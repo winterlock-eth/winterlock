@@ -26,15 +26,27 @@
 //
 // The box round To sign is one of three while they are compared on the play page (signLook): the
 // setting activity:signLook, 'tint', 'bar' or 'outline' (design/components.css, 39).
+//
+// Across the account's networks (#195): the networks it lists are the switcher's
+// (activityNetworks); History is read a page a network, one request each (readHistories), and merged
+// newest first down to the oldest moment every network with more to read has reached
+// (mergeHistory), so "Show more" reads only the networks the list waits on; what waits is read on
+// each network (readPendingOn). The filter (ActivityFilter) shows every network or one and every
+// token or one, a token on its network, so choosing a token chooses its network (withToken).
 
 import { type Address, getAddress, isAddress, isAddressEqual, isHex, size } from 'viem'
 import { roundUnits, rowUnits } from './amounts'
 import { tokenLabels } from './balance-changes'
-import { type Ctx, ctxFor } from './chain'
+import { accountNetworks, keptSafeNetworks, readCtx } from './account-networks'
+import { joinedSafes } from './admin-join'
+import { type Ctx, safeState } from './chain'
 import { type ChainConfig, chainById } from './chains'
 import { type Hex, setting } from './db'
 import { ensName } from './ens'
+import { type Env, queue } from './flows'
 import type { OwnerChange } from './owner-calls'
+import { hiddenHashes } from './queue-hidden'
+import { splitHidden } from './queue-view'
 import { symbolOf } from './prices'
 import { type Decoded, decode, fromService } from './safe'
 import { Service, ServiceError } from './service'
@@ -222,7 +234,7 @@ export function forgetTokenDetails() {
  * RPC can't be reached. */
 async function chainDetails(db: IDBDatabase, chainId: number, tokens: Address[]): Promise<Map<string, Details | null>> {
   const each = [...new Set(tokens.map((t) => t.toLowerCase()))]
-  const ctx = await ctxFor(db, chainId).catch(() => null)
+  const ctx = await readCtx(db, chainId).catch(() => null)
   const got = ctx ? await tokenDetails(db, ctx, each.map((t) => getAddress(t))) : each.map(() => null)
   return new Map(each.map((t, i) => [t, got[i]]))
 }
@@ -444,8 +456,8 @@ export function dayOf(at: number, now = Date.now()): { key: string; label: strin
 }
 
 /** Entries grouped by day, in the order given (newest first). */
-export function byDay(entries: ActivityEntry[], now = Date.now()): { key: string; label: string; entries: ActivityEntry[] }[] {
-  const out: { key: string; label: string; entries: ActivityEntry[] }[] = []
+export function byDay<T extends Pick<ActivityEntry, 'at'>>(entries: T[], now = Date.now()): { key: string; label: string; entries: T[] }[] {
+  const out: { key: string; label: string; entries: T[] }[] = []
   for (const e of entries) {
     const d = dayOf(e.at, now)
     const last = out[out.length - 1]
@@ -541,4 +553,161 @@ export async function pendingEntries(db: IDBDatabase, chainId: number, items: re
     of: threshold,
     broken: !i.hashOk,
   }))
+}
+
+// --- across the account's networks (#195: all networks to see, one network to act) ---
+
+/** Why a network's page didn't come. */
+export type ActivityStop = Exclude<ActivityPage, { status: 'ok' }>
+
+/** Something on a network. */
+export type OnNet<T> = T & { chain: number }
+
+/** The networks Activity lists for `safe`, as the switcher shows them (lib/account-networks.ts):
+ * the member's own wallet (`owner`'s) on every network of the build; a team Safe on those the member
+ * has it on and those Home read it standing on. The network the screen opened on always, first where
+ * the build doesn't use it. */
+export async function activityNetworks(db: IDBDatabase, chain: number, safe: Address, owner: Address | null): Promise<number[]> {
+  const listed = (await joinedSafes(db).catch(() => [])).filter((s) => isAddressEqual(s.safe, safe)).map((s) => s.chain)
+  const stands = (await keptSafeNetworks(db, safe).catch(() => [])).map((s) => s.chain)
+  const on = accountNetworks(safe, owner, listed.length ? listed : [chain], stands)
+  return on.includes(chain) ? on : [chain, ...on]
+}
+
+/** One network's History as read so far: its entries, newest first; the offset of its next page,
+ * or null after its last; why its last read didn't come, or null. */
+export interface NetHistory {
+  chain: number
+  entries: ActivityEntry[]
+  next: number | null
+  stop: ActivityStop | null
+}
+
+/** A page of each network in `chains` (one request to Safe's Transaction Service a network): the
+ * first page where `nets` holds none of it yet, else the page at its next offset; the networks not
+ * in `chains` as they were. A page that doesn't come keeps what was read and says why. */
+export async function readHistories(db: IDBDatabase, safe: Address, chains: number[], nets: NetHistory[] = []): Promise<NetHistory[]> {
+  const had = (chain: number): NetHistory => nets.find((n) => n.chain === chain) ?? { chain, entries: [], next: 0, stop: null }
+  const read = await Promise.all(
+    chains.map(async (chain): Promise<NetHistory> => {
+      const n = had(chain)
+      if (n.next === null) return n
+      let p: ActivityPage
+      try {
+        p = await readActivity(db, chain, safe, n.next)
+      } catch {
+        p = { status: 'failed', reason: 'unreadable' }
+      }
+      if (p.status !== 'ok') return { ...n, stop: p }
+      const seen = new Set(n.entries.map((e) => e.id))
+      return { chain, entries: [...n.entries, ...p.entries.filter((e) => !seen.has(e.id))], next: p.next, stop: null }
+    }),
+  )
+  const order = [...nets.map((n) => n.chain), ...chains.filter((c) => !nets.some((n) => n.chain === c))]
+  return order.map((c) => read.find((n) => n.chain === c) ?? had(c))
+}
+
+/** A token on a network: its contract, null for ETH. */
+export interface TokenOn {
+  chain: number
+  token: Address | null
+}
+
+/** What Activity shows: every network or one (`chain`), every token or one (`token`, a token on a
+ * network, so its network is chosen with it). */
+export interface ActivityFilter {
+  chain: number | null
+  token: TokenOn | null
+}
+
+export const NO_FILTER: ActivityFilter = { chain: null, token: null }
+
+/** Whether `f` filters anything. */
+export const filtering = (f: ActivityFilter) => f.chain !== null || f.token !== null
+
+/** `f` with a network chosen, null for every network: a token chosen on another network goes, as
+ * does any token with every network. */
+export function withNetwork(f: ActivityFilter, chain: number | null): ActivityFilter {
+  return { chain, token: f.token && chain !== null && f.token.chain === chain ? f.token : null }
+}
+
+/** `f` with a token chosen, null for every token: a token's network is chosen with it. */
+export function withToken(f: ActivityFilter, token: TokenOn | null): ActivityFilter {
+  return token ? { chain: token.chain, token } : { chain: f.chain, token: null }
+}
+
+/** What a row moved: its amount, what else moved, a swap's two. */
+export function amountsOf(e: { amount: ActivityAmount | null; moved?: ActivityMove[]; swap?: ActivitySwap }): ActivityAmount[] {
+  return [...(e.amount ? [e.amount] : []), ...(e.moved ?? []), ...(e.swap ? [e.swap.out, e.swap.in] : [])]
+}
+
+const sameToken = (a: Address | null, b: Address | null) => (a === null || b === null ? a === b : isAddressEqual(a, b))
+
+/** Whether a row on its network shows under `f`: on the network chosen, and where a token is
+ * chosen, moving that token on its network. */
+export function shows(e: OnNet<{ amount: ActivityAmount | null; moved?: ActivityMove[]; swap?: ActivitySwap }>, f: ActivityFilter): boolean {
+  if (f.chain !== null && e.chain !== f.chain) return false
+  if (!f.token) return true
+  const t = f.token
+  return e.chain === t.chain && amountsOf(e).some((a) => sameToken(a.token, t.token))
+}
+
+/** A token the filter's menu offers, with the symbol its rows show. */
+export interface TokenChoice extends TokenOn {
+  symbol: string
+}
+
+/** The tokens `rows` moved, for the filter's menu: each a token on a network, network by network in
+ * `nets`' order, ETH first, then by symbol. */
+export function tokenChoices(rows: OnNet<{ amount: ActivityAmount | null; moved?: ActivityMove[]; swap?: ActivitySwap }>[], nets: number[]): TokenChoice[] {
+  const got = new Map<string, TokenChoice>()
+  for (const r of rows)
+    for (const a of amountsOf(r)) {
+      const key = `${r.chain}:${a.token?.toLowerCase() ?? 'eth'}`
+      if (!got.has(key)) got.set(key, { chain: r.chain, token: a.token, symbol: a.symbol })
+    }
+  const at = (c: number) => (nets.includes(c) ? nets.indexOf(c) : nets.length)
+  return [...got.values()].sort((a, b) => at(a.chain) - at(b.chain) || (a.token === null ? -1 : b.token === null ? 1 : a.symbol.localeCompare(b.symbol) || a.token.localeCompare(b.token)))
+}
+
+/** History across networks, as `f` shows it: the entries of the networks it shows merged newest
+ * first, the same moment in `nets`' order; down to the oldest moment each network with more to read
+ * has reached, so no entry shows before a newer one still on another network's next page; a network
+ * whose page didn't come holds back none. `more`: the networks "Show more" reads, a page each, those
+ * with a next page whose entries all show. */
+export function mergeHistory(nets: NetHistory[], f: ActivityFilter): { entries: OnNet<ActivityEntry>[]; more: number[] } {
+  const on = nets.filter((n) => f.chain === null || n.chain === f.chain)
+  const oldest = (n: NetHistory) => Math.min(...n.entries.map((e) => e.at))
+  const until = Math.max(-Infinity, ...on.filter((n) => n.next !== null && !n.stop && n.entries.length).map(oldest))
+  const order = nets.map((n) => n.chain)
+  const entries = on
+    .flatMap((n) => n.entries.filter((e) => e.at >= until).map((e) => ({ ...e, chain: n.chain })))
+    .sort((a, b) => b.at - a.at || order.indexOf(a.chain) - order.indexOf(b.chain))
+    .filter((e) => shows(e, f))
+  const more = on.filter((n) => n.next !== null && !n.stop && n.entries.every((e) => e.at >= until)).map((n) => n.chain)
+  return { entries, more }
+}
+
+/** What waits on one network, in its two groups, or why its queues couldn't be read. */
+export type NetPending = { chain: number; toSign: PendingEntry[]; waiting: PendingEntry[] } | { chain: number; failed: true }
+
+/** What waits for `safe` on `chain` from its nonce on, as Home reads it, without the entries hidden
+ * here (lib/queue-hidden.ts), in To sign and Waiting (pendingGroups) for this browser's signer
+ * (`dev`); nothing where no Safe stands there, as nothing can wait; `failed` where its queues or its
+ * RPC don't answer. */
+export async function readPendingOn(env: Env, dev: { owner: Hex } | null, chain: number, safe: Address): Promise<NetPending> {
+  try {
+    const ctx = await readCtx(env.db, chain)
+    const code = await ctx.client.getCode({ address: safe })
+    if (!code || code === '0x') return { chain, toSign: [], waiting: [] }
+    const st = await safeState(ctx, safe)
+    const q = await queue(env, dev, chain, safe, st.nonce)
+    const hidden = await hiddenHashes(env.db, chain, safe).catch(() => new Set<string>())
+    const signer = !!dev && st.owners.some((o) => isAddressEqual(o, dev.owner as Address))
+    const g = pendingGroups(splitHidden(q.items, hidden).shown, st.threshold, signer)
+    const [toSign, waiting] = await Promise.all([pendingEntries(env.db, chain, g.toSign, st.threshold), pendingEntries(env.db, chain, g.waiting, st.threshold)])
+    return { chain, toSign, waiting }
+  } catch {
+    return { chain, failed: true }
+  }
 }

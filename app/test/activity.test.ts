@@ -539,7 +539,8 @@ describe('an amount on a row: one line, the same look at any size', () => {
     const time = new Date(0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     // the art's two letter discs, then the words
     expect(said(row, false)).toBe(`UWSwapped41.86${NB}USDC${time}0.0278${NB}WETH`)
-    expect(said(row, true)).toBe(`Swapped41.86 USDC for 0.0278 WETH${time}`)
+    // the network it happened on after the title, whose logo the art shows
+    expect(said(row, true)).toBe(`Swapped on Sepolia41.86 USDC for 0.0278 WETH${time}`)
     expect(find(row, 'activity-art')?.['data-art']).toBe('swap')
     // no party on a swap
     expect(find(row, 'activity-row__party')).toBeUndefined()

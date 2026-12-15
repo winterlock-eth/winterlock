@@ -34,6 +34,9 @@ import { ENS_GATEWAYS_ID } from '../lib/services'
 // all networks to see, one network to act (#195): imported apart, as Activity's
 import { NETWORKS_STAND_IN, keepSafeNetworks } from '../lib/account-networks'
 import { PROPOSER, holdsOn } from './world'
+// Activity across networks (#195): imported apart, as the lines above
+import { getAddress } from 'viem'
+import { L2_TOKENS, networksHistory } from './world'
 
 export interface State {
   id: string
@@ -382,6 +385,31 @@ const activityList = (team: boolean, box?: SignLook) => async (db: IDBDatabase, 
   }
   if (box) await putSetting(db, SIGN_LOOK_KEY, box)
 }
+
+/** Activity across a build of mainnets' three networks (#195): the week's wallet (networksWallet),
+ * its week on Ethereum (walletHistory) and what came in on OP Mainnet and Arbitrum One (world.ts,
+ * networksHistory); `down`: OP Mainnet's Safe's Transaction Service doesn't answer. */
+const acrossNetworks =
+  (down = false) =>
+  async (db: IDBDatabase, w: World) => {
+    await networksWallet(db, w)
+    networksHistory(w)
+    if (down) w.op.service.down = true
+  }
+
+/** Activity's filter, once History shows: its chip opened, and each of `keys`' choices made in turn
+ * (screens/activity.tsx, filterChoices: a network's chain id, a token's "chain:contract"); none, the
+ * menu left open. */
+const filterBy =
+  (...keys: string[]) =>
+  async () => {
+    await shown('[data-testid="activity-day"]')
+    await click('[data-testid="activity-filter-button"]')
+    for (const [i, key] of keys.entries()) {
+      if (i) await click('[data-testid="activity-filter-button"]')
+      await click(`[data-testid="activity-filter-choice"][data-key="${key}"]`)
+    }
+  }
 
 /** Settings' Notifications (#172), scrolled into view. */
 const notifications = async () => (await shown('[data-testid="waiting-panel"]')).scrollIntoView({ block: 'center' })
@@ -815,6 +843,39 @@ export const STATES: State[] = [
     label: 'Activity: your Winterlock Wallet’s week with long amounts in, 1,234.56 USDC from Carol an hour ago and 1,234,567,890 SHIB from an exchange two hours ago',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: pricedLong,
+  },
+  {
+    id: 'activity-networks',
+    label: 'Activity across a build of mainnets’ three networks (#195): your wallet’s week on Ethereum, 0.12 ETH and 0.8 WETH on OP Mainnet, 0.25 ETH and 1,000 USDC on Arbitrum One, one list newest first, each row its network’s logo on the art’s bottom-right corner; over the list the filter’s quiet chip, “Filter”; the three logos stacked in the bar',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(),
+  },
+  {
+    id: 'activity-networks-network',
+    label: 'Activity filtered by network: Arbitrum One alone, its 1,000 USDC and 0.25 ETH; the chip says “Arbitrum One” with its logo, “Clear” after it',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(),
+    then: filterBy('42161'),
+  },
+  {
+    id: 'activity-networks-token',
+    label: 'Activity filtered by token: USDC on Arbitrum One, its 1,000 USDC alone; the chip says “Arbitrum One” and “USDC” with their logos, “Clear” after it',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(),
+    then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
+  },
+  {
+    id: 'activity-networks-menu',
+    label: 'Activity’s filter menu open: “Network”, All networks checked, Ethereum, OP Mainnet and Arbitrum One with their logos; under a rule “Token”, All tokens checked, then each token the list moved on its network, the network’s name muted after its symbol',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(),
+    then: filterBy(),
+  },
+  {
+    id: 'activity-networks-down',
+    label: 'Activity across three networks with OP Mainnet’s Safe’s Transaction Service not answering: at the top “OP Mainnet: Safe’s Transaction Service didn’t answer.” with its logo and “Try again”; Ethereum’s and Arbitrum One’s rows listed',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(true),
   },
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three, each its address over what it is, one item (Q104)', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },

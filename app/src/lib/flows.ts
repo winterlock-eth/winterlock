@@ -3,6 +3,7 @@
 // these; screens report progress through `step`.
 
 import { type Address, getAddress, hexToBytes, isAddress, keccak256, toHex } from 'viem'
+import { readCtx } from './account-networks'
 import { chainById } from './chains'
 import { type Ctx, ctxFor, isOwnerContract, isValidSignature, safeState } from './chain'
 import { type CheckedConfirmation, checkConfirmations } from './confirmations'
@@ -92,7 +93,8 @@ export function listingHash(core: Core, chainId: number, safe: Address): FieldsH
  * makes one `mine` (null: no one's). */
 export async function queue(env: Env, dev: { owner: Hex } | null, chainId: number, safe: Address, fromNonce: number): Promise<Queued> {
   const { value: items, away } = await pending(await queuesFor(env.db, chainId), safe, fromNonce, listingHash(env.core, chainId, safe))
-  const ctx = await ctxFor(env.db, chainId)
+  // the play page's stand-in of a build of mainnets reads its networks its own way (readCtx)
+  const ctx = await readCtx(env.db, chainId)
   const block = await ctx.client.getBlockNumber({ cacheTime: 0 })
   const st = await safeState(ctx, safe, block)
   const out = await Promise.all(

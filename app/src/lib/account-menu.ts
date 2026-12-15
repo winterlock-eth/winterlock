@@ -111,9 +111,9 @@ export function accountLines(s: { chain: number; safe: Address; name?: string },
 /** The network the screen at `hash` (location.hash) acts on: on a screen under an account's home
  * (#/safe/<chain>/<address>/…: its signers, its queue, a transaction, Send, a token's page), that
  * network, the one the bar's indicator shows then; null elsewhere, where it shows every network the
- * account is on, as on its home (#195). */
+ * account is on, as on its home and on Activity, which lists them all (#195). */
 export function actsOn(hash: string): number | null {
-  const m = /^#\/safe\/(\d+)\/0x[0-9a-fA-F]{40}\/./.exec(hash)
+  const m = /^#\/safe\/(\d+)\/0x[0-9a-fA-F]{40}\/(?!activity(?:[/?]|$))./.exec(hash)
   return m ? Number(m[1]) : null
 }
 

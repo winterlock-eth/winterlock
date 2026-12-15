@@ -307,6 +307,8 @@ describe('the indicator on top (#195)', () => {
     expect(actsOn(`#/safe/1/${safe}/token/native`)).toBe(1)
     expect(actsOn(`#/safe/10/${safe}/tx/0x12`)).toBe(10)
     for (const home of [`#/safe/1/${safe}`, '#/', '#', '', '#/owner', '#/settings']) expect(actsOn(home), home).toBeNull()
+    // Activity lists every network the account is on, as its home shows them
+    expect(actsOn(`#/safe/1/${safe}/activity`)).toBeNull()
   })
 
   it('the account’s second line: each network’s logo, a third over the one before, their names in its tip and for a screen reader', () => {

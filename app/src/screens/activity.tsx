@@ -1,53 +1,70 @@
-// Activity: one list of a Safe's transactions (design/components.css, 39). First what waits in its
-// queues (lib/flows.ts, queue): To sign, what waits for this browser's signer, then Waiting, what
-// waits on the other signers or to be sent, each row opening the transaction's screen here, as
-// Home's waiting rows do; a group with nothing in it doesn't show. Then History: its past
-// transactions and the transfers in and out of it, newest first and by day, a page at a time, from
-// Safe's Transaction Service (lib/activity.ts) while it is on in Settings, each row opening the
-// transaction on the chain's explorer in a new tab. Home's Activity round action leads here.
+// Activity: one list of a Safe's transactions across the networks it is on (design/components.css,
+// 39; #195: all networks to see, one network to act). First what waits in its queues on each network
+// (lib/activity.ts, readPendingOn): To sign, what waits for this browser's signer, then Waiting, what
+// waits on the other signers or to be sent, each row opening the transaction's screen here on its
+// network, as Home's waiting rows do; a group with nothing in it doesn't show. Then History: its past
+// transactions and the transfers in and out of it on each network, merged newest first and by day, a
+// page at a time, one request a network to Safe's Transaction Service while it is on in Settings
+// (lib/activity.ts, readHistories and mergeHistory), each row opening the transaction on its chain's
+// explorer in a new tab. A network whose service or queues don't answer says so on its own line, at
+// the top where nothing of it is read, under the days where a later page didn't come, with "Try
+// again". Home's Activity round action leads here.
 //
 // A row, the ledger: on the left what moved, the token's logo (lib/token-logos.ts) or its letter
-// disc, a swap's two tokens trading places, else the other party's picture; on the first line the
-// kind's icon and the words ("Received", "Sent", "Swapped", "Contract call") and at its end what
-// moved, each amount on one line, never broken (fitAmounts); on the second the other party by name
-// where the member's own records or ENS name it (lib/activity.ts, partyName), over its short
-// address, and when. To sign stands in a subtle amber box with the count badge after its heading,
-// one of three boxes while they are compared (lib/activity.ts, signLook).
+// disc, a swap's two tokens trading places, else the other party's picture, and on its bottom-right
+// corner the network's logo; on the first line the kind's icon and the words ("Received", "Sent",
+// "Swapped", "Contract call") and at its end what moved, each amount on one line, never broken
+// (fitAmounts); on the second the other party by name where the member's own records or ENS name it
+// (lib/activity.ts, partyName), over its short address, and when. To sign stands in a subtle amber
+// box with the count badge after its heading, one of three boxes while they are compared
+// (lib/activity.ts, signLook).
+//
+// Over the list, a quiet chip opens the filter's menu (Filter): every network or one, every token or
+// one, a token on its network; filtered, the chip says what it shows and "Clear" stands after it.
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
+import { namesOf, shownName } from '../lib/account-networks'
 import {
   type ActivityAmount,
   type ActivityEntry,
+  type ActivityFilter,
   type ActivityKind,
-  type ActivityPage,
+  type ActivityStop,
   type ActivitySwap,
+  type NetHistory,
+  type NetPending,
+  NO_FILTER,
+  type OnNet,
   type PartyName,
   type PendingEntry,
   type SignLook,
+  type TokenChoice,
+  activityNetworks,
   byDay,
   compactUnits,
+  filtering,
+  mergeHistory,
   partyEnsNames,
   partyName,
-  pendingEntries,
-  pendingGroups,
-  readActivity,
+  readHistories,
+  readPendingOn,
+  shows,
   signLook,
+  tokenChoices,
+  withNetwork,
+  withToken,
 } from '../lib/activity'
 import { exactUnits, rowUnits } from '../lib/amounts'
-import { ctxFor, safeState } from '../lib/chain'
-import { chainById } from '../lib/chains'
+import { ctxFor } from '../lib/chain'
 import { ENS_RESOLVER } from '../lib/ens'
-import { queue } from '../lib/flows'
-import { hiddenHashes } from '../lib/queue-hidden'
-import { splitHidden } from '../lib/queue-view'
 import { addressBook } from '../lib/recipients'
 import { SAFE_SERVICE_ID } from '../lib/services'
 import { isSoloSafe, soloSafe } from '../lib/solo'
 import { tokenLogo } from '../lib/token-logos'
-import { AddrPic, Glyph, HASH_WORDS, Screen, ShortAddr, icon } from '../ui'
+import { AddrPic, Glyph, HASH_WORDS, NetworkMark, NetworkMarks, Screen, ShortAddr, icon } from '../ui'
 import { TokenMark } from './safe-shared'
 import { WaitMark, useJoinedSafes } from './switcher'
 
@@ -65,8 +82,27 @@ export const TEXTS = {
   /** Safe's service switched off in Settings, and the link there */
   off: 'You switched off Safe’s Transaction Service, where your activity comes from.',
   offLink: 'Switch it on in Settings',
-  /** a network where Safe runs no Transaction Service */
+  /** a network where Safe runs no Transaction Service: the only one listed, or some of them */
   unserved: (chain: string) => `Safe’s Transaction Service doesn’t run on ${chain}, so your activity can’t be read here.`,
+  unservedSome: (chains: string) => `Safe’s Transaction Service doesn’t run on ${chains}, so the list leaves out what happened there.`,
+  /** where the account is on several networks, the network a line is about, before it */
+  onNet: (chain: string, line: string) => `${chain}: ${line}`,
+  /** a network whose queues didn't answer: what waits there isn't listed */
+  queueDown: 'What waits to be signed couldn’t be read.',
+  /** after a row's title, for a screen reader: the network it happened on (the art's logo shows it) */
+  rowOn: (chain: string) => ` on ${chain}`,
+  /** the filter (#195): its chip unfiltered, its menu's groups and their first choices, the clear */
+  filter: 'Filter',
+  filterName: (what: string) => `Filter: ${what}`,
+  filterAll: 'every network and token',
+  network: 'Network',
+  token: 'Token',
+  allNetworks: 'All networks',
+  allTokens: 'All tokens',
+  clear: 'Clear',
+  clearName: 'Clear the filter',
+  /** a filtered list with nothing in what is read */
+  none: 'Nothing here with this filter.',
   /** why a page couldn't be read, and the button that asks again */
   down: 'Safe’s Transaction Service didn’t answer.',
   busy: (seconds?: number) =>
@@ -179,10 +215,8 @@ export function fitAmounts(amounts: Shown[], room: Room, swap = false): Fit {
 /** The exact amount, as a screen reader hears it and the title says it. */
 const exactOf = (a: ActivityAmount) => `${exactUnits(a.value, a.decimals)}${a.symbol ? ` ${a.symbol}` : ''}`
 
-type Stop = Exclude<ActivityPage, { status: 'ok' }>
-
-/** What waits, in its two groups. */
-type Pending = { toSign: PendingEntry[]; waiting: PendingEntry[] }
+/** What waits, in its two groups, each row on its network. */
+type Pending = { toSign: OnNet<PendingEntry>[]; waiting: OnNet<PendingEntry>[] }
 
 /** To sign's box, as each of the three compared draws it (design/components.css, 39): a tint, an
  * amber line on its left, or a hairline round it. */
@@ -192,123 +226,175 @@ const SIGN_BOX: Record<SignLook, string> = {
   outline: 'activity__group--outline',
 }
 
+/** The sentence for a page that didn't come because it failed. */
+function failure(s: ActivityStop): string {
+  if (s.status !== 'failed') return ''
+  return s.reason === 'down' ? TEXTS.down : s.reason === 'rate-limit' ? TEXTS.busy(s.retryAfter) : s.reason === 'http' ? TEXTS.http(s.code) : TEXTS.unreadable
+}
+
 export function ActivityScreen(props: { chain: number; safe: Address }) {
   const app = useApp()
-  const c = chainById(props.chain)
-  const [list, setList] = useState<{ entries: ActivityEntry[]; next: number | null } | null>(null)
-  // why the last page asked for didn't come
-  const [stop, setStop] = useState<Stop | null>(null)
-  const [reading, setReading] = useState(true)
-  const [pending, setPending] = useState<Pending | null>(null)
+  // the networks it lists, in the build's order (lib/activity.ts, activityNetworks)
+  const [nets, setNets] = useState<number[] | null>(null)
+  // each network's History as read so far; null while the first pages are read
+  const [history, setHistory] = useState<NetHistory[] | null>(null)
+  // the networks whose page is being read
+  const [reading, setReading] = useState<number[]>([])
+  // what waits on each network; null while it is read
+  const [pending, setPending] = useState<NetPending[] | null>(null)
+  const [filter, setFilter] = useState<ActivityFilter>(NO_FILTER)
   const [box, setBox] = useState<SignLook>('tint')
 
-  async function read(offset: number) {
-    setReading(true)
-    setStop(null)
-    let p: ActivityPage
-    try {
-      p = await readActivity(app.env.db, props.chain, props.safe, offset)
-    } catch {
-      p = { status: 'failed', reason: 'unreadable' }
-    }
-    setReading(false)
-    if (p.status !== 'ok') return setStop(p)
-    const page = p
-    setList((l) => {
-      const seen = new Set((l?.entries ?? []).map((e) => e.id))
-      return { entries: [...(l?.entries ?? []), ...page.entries.filter((e) => !seen.has(e.id))], next: page.next }
-    })
+  /** A page of each network in `chains`: the first, or the next (readHistories). */
+  async function readPages(chains: number[], had: NetHistory[]) {
+    if (!chains.length) return
+    setReading(chains)
+    const got = await readHistories(app.env.db, props.safe, chains, had)
+    setReading([])
+    setHistory((h) => (h ? h.map((n) => (chains.includes(n.chain) ? (got.find((g) => g.chain === n.chain) ?? n) : n)) : got))
   }
 
-  /** What waits in the Safe's queues from its nonce on, as Home reads it, without the entries
-   * hidden here; nothing where it can't be read (Home says why). */
-  async function readPending() {
-    const admin = app.adminDevice
-    try {
-      if (!admin) throw new Error('no signer in this browser')
-      const st = await safeState(await ctxFor(app.env.db, props.chain), props.safe)
-      const q = await queue(app.env, admin, props.chain, props.safe, Number(st.nonce))
-      const hidden = await hiddenHashes(app.env.db, props.chain, props.safe).catch(() => new Set<string>())
-      const signer = st.owners.some((o) => isAddressEqual(o, admin.owner as Address))
-      const g = pendingGroups(splitHidden(q.items, hidden).shown, Number(st.threshold), signer)
-      const [toSign, waiting] = await Promise.all([pendingEntries(app.env.db, props.chain, g.toSign, Number(st.threshold)), pendingEntries(app.env.db, props.chain, g.waiting, Number(st.threshold))])
-      setPending({ toSign, waiting })
-    } catch {
-      setPending({ toSign: [], waiting: [] })
-    }
+  /** What waits on each network in `chains`, in place of what was read there. */
+  async function readQueues(chains: number[], order: number[]) {
+    const got = await Promise.all(chains.map((c) => readPendingOn(app.env, app.adminDevice ?? null, c, props.safe)))
+    setPending((p) => [...(p ?? []).filter((x) => !chains.includes(x.chain)), ...got].sort((a, b) => order.indexOf(a.chain) - order.indexOf(b.chain)))
   }
 
   useEffect(() => {
     signLook(app.env.db).then(setBox, () => {})
-    read(0)
-    readPending()
+    let live = true
+    const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+    activityNetworks(app.env.db, props.chain, props.safe, owner)
+      .catch(() => [props.chain])
+      .then((on) => {
+        if (!live) return
+        setNets(on)
+        readPages(on, [])
+        readQueues(on, on)
+      })
+    return () => {
+      live = false
+    }
   }, [])
 
-  const nameOf = usePartyNames(props.chain, [...(list?.entries ?? []), ...(pending?.toSign ?? []), ...(pending?.waiting ?? [])])
+  const order = nets ?? [props.chain]
+  const several = order.length > 1
+  const merged = history ? mergeHistory(history, filter) : null
+  const ready = (pending ?? []).flatMap((p) => ('failed' in p ? [] : [p]))
+  const onNet = <T,>(chain: number, rows: T[]) => rows.map((r) => ({ ...r, chain }))
+  const all: Pending = { toSign: ready.flatMap((p) => onNet(p.chain, p.toSign)), waiting: ready.flatMap((p) => onNet(p.chain, p.waiting)) }
+  const shown: Pending = { toSign: all.toSign.filter((e) => shows(e, filter)), waiting: all.waiting.filter((e) => shows(e, filter)) }
+  // the tokens the menu offers: those every row read moved, on the network chosen
+  const loaded = (history ?? []).flatMap((n) => onNet(n.chain, n.entries))
+  const tokens = tokenChoices([...all.toSign, ...all.waiting, ...loaded], order)
+  const nameOf = usePartyNames(props.chain, [...loaded, ...all.toSign, ...all.waiting])
   const home = `/safe/${props.chain}/${props.safe}`
   const you = app.adminDevice?.owner as Address | undefined
   const groups = [
-    { id: 'to-sign' as const, rows: pending?.toSign ?? [] },
-    { id: 'waiting' as const, rows: pending?.waiting ?? [] },
+    { id: 'to-sign' as const, rows: shown.toSign },
+    { id: 'waiting' as const, rows: shown.waiting },
   ].filter((g) => g.rows.length)
-  const row = (r: RowModel) => <Row r={r} chain={props.chain} you={you} name={r.party && nameOf(r.party)} />
-  const history =
-    !list && reading ? (
-      <p class="activity__reading" role="status" data-testid="activity-reading">
-        <span class="bands bands--small bands--loading" aria-hidden="true">
-          {Array.from({ length: 5 }, (_, i) => (
-            <span key={i} class="band" />
-          ))}
-        </span>
-        <span>{TEXTS.reading}…</span>
-      </p>
-    ) : !list ? (
-      stop && <Stopped stop={stop} chain={c.name} again={() => read(0)} />
-    ) : !list.entries.length && list.next === null ? (
-      <p class="activity__empty" data-testid="activity-empty">
-        {TEXTS.empty}
-      </p>
-    ) : (
-      <>
-        {byDay(list.entries).map((d) => (
-          <section key={d.key} class="activity__day" aria-labelledby={`activity-day-${d.key}`} data-testid="activity-day">
-            <h3 class="activity__date" id={`activity-day-${d.key}`}>
-              {d.label}
-            </h3>
-            <ul class="activity__rows">
-              {d.entries.map((e) => (
-                <li key={e.id}>{row(pastRow(e))}</li>
-              ))}
-            </ul>
-          </section>
-        ))}
-        {stop ? (
-          <Stopped stop={stop} chain={c.name} again={() => read(list.next ?? 0)} />
-        ) : (
-          list.next !== null && (
-            <div class="activity__more">
-              <button
-                type="button"
-                class="btn btn--secondary"
-                data-testid="activity-more"
-                aria-busy={reading ? 'true' : undefined}
-                aria-disabled={reading ? 'true' : undefined}
-                onClick={() => !reading && read(list.next!)}
-              >
-                {TEXTS.more}
-              </button>
-            </div>
-          )
-        )}
-      </>
+  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && nameOf(r.party, chain)} />
+
+  // what didn't come: the service off (every network), networks it doesn't run on, networks whose
+  // first page or a later one didn't come, networks whose queues didn't answer
+  const stops = history ?? []
+  const off = stops.find((n) => n.stop?.status === 'off')?.stop ?? null
+  const unserved = stops.filter((n) => n.stop?.status === 'unserved').map((n) => n.chain)
+  const failedFirst = stops.filter((n) => n.stop?.status === 'failed' && !n.entries.length)
+  const failedLater = stops.filter((n) => n.stop?.status === 'failed' && n.entries.length)
+  const queuesDown = (pending ?? []).filter((p) => 'failed' in p).map((p) => p.chain)
+  const line = (chain: number, text: string) => (several ? TEXTS.onNet(shownName(chain), text) : text)
+  const again = (failed: NetHistory[], queues: number[]) => () => {
+    readPages(
+      failed.map((n) => n.chain),
+      history ?? [],
     )
+    if (queues.length) readQueues(queues, order)
+  }
+  const top = (
+    <Away
+      testid="activity-away"
+      lines={[
+        ...failedFirst.map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true })),
+        ...queuesDown.map((c) => ({ chain: c, text: line(c, TEXTS.queueDown), error: true })),
+        ...(unserved.length && unserved.length < stops.length ? [{ chains: unserved, text: TEXTS.unservedSome(namesOf(unserved)), error: false }] : []),
+      ]}
+      again={failedFirst.length || queuesDown.length ? again(failedFirst, queuesDown) : null}
+      busy={reading.length > 0}
+    />
+  )
+  const shownIn = (n: NetHistory) => filter.chain === null || n.chain === filter.chain
+  const foot = <Away testid="activity-away-later" lines={failedLater.filter(shownIn).map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true }))} again={again(failedLater, [])} busy={reading.length > 0} />
+  const answered = stops.every((n) => !n.stop || n.stop.status === 'unserved')
+  const historyPart = !merged ? (
+    <p class="activity__reading" role="status" data-testid="activity-reading">
+      <span class="bands bands--small bands--loading" aria-hidden="true">
+        {Array.from({ length: 5 }, (_, i) => (
+          <span key={i} class="band" />
+        ))}
+      </span>
+      <span>{TEXTS.reading}…</span>
+    </p>
+  ) : off ? (
+    <Stopped stop={off} chain={shownName(props.chain)} />
+  ) : unserved.length === stops.length ? (
+    <Stopped stop={{ status: 'unserved' }} chain={namesOf(unserved)} />
+  ) : (
+    <>
+      {merged.entries.length
+        ? byDay(merged.entries).map((d) => (
+            <section key={d.key} class="activity__day" aria-labelledby={`activity-day-${d.key}`} data-testid="activity-day">
+              <h3 class="activity__date" id={`activity-day-${d.key}`}>
+                {d.label}
+              </h3>
+              <ul class="activity__rows">
+                {d.entries.map((e) => (
+                  <li key={`${e.chain}:${e.id}`}>{row(pastRow(e), e.chain)}</li>
+                ))}
+              </ul>
+            </section>
+          ))
+        : filtering(filter)
+          ? !groups.length && (
+              <p class="activity__note" data-testid="activity-none">
+                {TEXTS.none}
+              </p>
+            )
+          : answered &&
+            !merged.more.length && (
+              <p class="activity__empty" data-testid="activity-empty">
+                {TEXTS.empty}
+              </p>
+            )}
+      {foot}
+      {!!merged.more.length && (
+        <div class="activity__more">
+          <button
+            type="button"
+            class="btn btn--secondary"
+            data-testid="activity-more"
+            data-chains={merged.more.join(' ')}
+            aria-busy={reading.length ? 'true' : undefined}
+            aria-disabled={reading.length ? 'true' : undefined}
+            onClick={() => !reading.length && readPages(merged.more, history ?? [])}
+          >
+            {TEXTS.more}
+          </button>
+        </div>
+      )}
+    </>
+  )
+  const offered = several || tokens.length > 1 || filtering(filter)
   return (
     <Screen title={TEXTS.title} back={home} testid="activity">
-      <section class="activity" aria-label={TEXTS.title} data-testid="activity-list" data-n={list?.entries.length}>
+      <section class="activity" aria-label={TEXTS.title} data-testid="activity-list" data-n={merged?.entries.length} data-chains={order.join(' ')}>
+        {offered && <Filter nets={order} tokens={tokens} filter={filter} set={setFilter} />}
+        {top}
         {groups.map((g) => (
           <PendingGroup key={g.id} id={g.id} n={g.rows.length} box={box}>
             {g.rows.map((p) => (
-              <li key={p.id}>{row(waitingRow(p, home))}</li>
+              <li key={`${p.chain}:${p.id}`}>{row(waitingRow(p, `/safe/${p.chain}/${props.safe}`), p.chain)}</li>
             ))}
           </PendingGroup>
         ))}
@@ -317,7 +403,7 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
           <h2 class={groups.length ? 'activity__heading' : 'sr-only'} id="activity-history">
             {TEXTS.history}
           </h2>
-          <div class="activity__days">{history}</div>
+          <div class="activity__days">{historyPart}</div>
         </section>
       </section>
     </Screen>
@@ -346,11 +432,10 @@ export function PendingGroup(props: { id: 'to-sign' | 'waiting'; n: number; box:
   )
 }
 
-/** Why a page didn't come: Safe's service off (one line and the way to Settings), a network it
- * doesn't run on, or a failure with a way to ask again. */
-function Stopped(props: { stop: Stop; chain: string; again: () => void }) {
-  const s = props.stop
-  if (s.status === 'off')
+/** Where the whole list can't be read here: Safe's service off (one line and the way to Settings),
+ * or a network it doesn't run on. */
+function Stopped(props: { stop: ActivityStop; chain: string }) {
+  if (props.stop.status === 'off')
     return (
       <div class="activity__state" data-testid="activity-off">
         <p class="activity__note">{TEXTS.off}</p>
@@ -360,29 +445,283 @@ function Stopped(props: { stop: Stop; chain: string; again: () => void }) {
         </a>
       </div>
     )
-  if (s.status === 'unserved')
-    return (
-      <div class="activity__state" data-testid="activity-unserved">
-        <p class="activity__note">{TEXTS.unserved(props.chain)}</p>
-      </div>
-    )
-  const text = s.reason === 'down' ? TEXTS.down : s.reason === 'rate-limit' ? TEXTS.busy(s.retryAfter) : s.reason === 'http' ? TEXTS.http(s.code) : TEXTS.unreadable
   return (
-    <div class="activity__state" data-testid="activity-error" data-reason={s.reason}>
-      <p class="activity__error" role="alert">
-        {text}
-      </p>
-      <button type="button" class="btn btn--secondary" data-testid="activity-again" onClick={props.again}>
-        {TEXTS.again}
-      </button>
+    <div class="activity__state" data-testid="activity-unserved">
+      <p class="activity__note">{TEXTS.unserved(props.chain)}</p>
+    </div>
+  )
+}
+
+/** A line about a network: its logo (or several networks' stacked) and its sentence, in the danger
+ * text where something didn't answer. */
+export interface AwayLine {
+  chain?: number
+  chains?: number[]
+  text: string
+  error: boolean
+}
+
+/** What didn't come, a line a network (design/components.css, 39, .activity__on), and "Try again"
+ * where asking again may bring it (`again`); nothing where nothing is missing. */
+export function Away(props: { lines: AwayLine[]; again: (() => void) | null; busy: boolean; testid: string }) {
+  if (!props.lines.length) return null
+  return (
+    <div class="activity__state" data-testid={props.testid}>
+      {props.lines.map((l) => (
+        <p
+          key={`${l.chain ?? l.chains?.join(' ')} ${l.text}`}
+          class={`${l.error ? 'activity__error' : 'activity__note'} activity__on`}
+          role={l.error ? 'alert' : undefined}
+          data-testid={l.error ? 'activity-error' : 'activity-unserved'}
+          data-chain={l.chain ?? l.chains?.join(' ')}
+        >
+          {l.chain !== undefined ? <NetworkMark chain={l.chain} /> : <NetworkMarks chains={l.chains ?? []} />}
+          <span>{l.text}</span>
+        </p>
+      ))}
+      {props.again && (
+        <button type="button" class="btn btn--secondary" data-testid="activity-again" aria-busy={props.busy ? 'true' : undefined} aria-disabled={props.busy ? 'true' : undefined} onClick={() => !props.busy && props.again!()}>
+          {TEXTS.again}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** The filter's words: the network chosen, its logo before its name, and the token chosen, its mark
+ * before its symbol; "Filter" where none is chosen. For the chip and its name. */
+export function filterWords(f: ActivityFilter, tokens: TokenChoice[]): { parts: { chain?: number; token?: TokenChoice; text: string }[]; name: string } {
+  const t = f.token && tokens.find((c) => c.chain === f.token!.chain && (c.token === null || f.token!.token === null ? c.token === f.token!.token : isAddressEqual(c.token, f.token!.token)))
+  const parts = [...(f.chain !== null ? [{ chain: f.chain, text: shownName(f.chain) }] : []), ...(t ? [{ token: t, text: t.symbol }] : [])]
+  return { parts, name: TEXTS.filterName(parts.length ? parts.map((p) => p.text).join(', ') : TEXTS.filterAll) }
+}
+
+/** A choice of the filter's menu. */
+interface FilterChoice {
+  key: string
+  checked: boolean
+  pick: ActivityFilter
+  art?: ComponentChildren
+  text: string
+  /** the network's name after a token's symbol, muted, where the menu lists several networks' */
+  meta?: string
+  title?: string
+}
+
+/** The filter's choices: every network or one (where it lists several), then every token or one
+ * on the network chosen, each a token on a network. */
+export function filterChoices(nets: number[], tokens: TokenChoice[], f: ActivityFilter): { network: FilterChoice[]; token: FilterChoice[] } {
+  const network: FilterChoice[] =
+    nets.length > 1
+      ? [
+          { key: 'all', checked: f.chain === null, pick: withNetwork(f, null), text: TEXTS.allNetworks },
+          ...nets.map((c) => ({ key: String(c), checked: f.chain === c, pick: withNetwork(f, c), art: <NetworkMark chain={c} size={24} />, text: shownName(c) })),
+        ]
+      : []
+  const on = tokens.filter((t) => f.chain === null || t.chain === f.chain)
+  const many = nets.length > 1 && f.chain === null
+  const same = (t: TokenChoice) => !!f.token && f.token.chain === t.chain && (t.token === null || f.token.token === null ? t.token === f.token.token : isAddressEqual(t.token, f.token.token))
+  const token: FilterChoice[] = on.length
+    ? [
+        { key: 'all', checked: !f.token, pick: withToken(f, null), text: TEXTS.allTokens },
+        ...on.map((t) => ({
+          key: `${t.chain}:${t.token ?? 'eth'}`,
+          checked: same(t),
+          pick: withToken(f, { chain: t.chain, token: t.token }),
+          art: (
+            <span class="activity-filter__token" aria-hidden="true">
+              <TokenMark symbol={t.symbol} logo={tokenLogo(t.chain, t.token)} />
+            </span>
+          ),
+          text: t.symbol,
+          meta: many ? shownName(t.chain) : undefined,
+          title: t.token ? `${t.symbol}, the token at ${t.token}` : undefined,
+        })),
+      ]
+    : []
+  return { network, token }
+}
+
+/** The filter over the list (design/components.css, 39): a quiet chip that opens a menu of choices
+ * (design/components.css, 44), every network or one and every token or one, each a menuitemradio,
+ * the chosen one checked; choosing closes it (FilterView). The menu keeps a menu's keys: open, focus
+ * on the choice made; the arrow keys, Home and End move round the choices; Escape, Tab, a tap
+ * outside or a choice close it, focus back on the chip but for Tab. */
+export function Filter(props: { nets: number[]; tokens: TokenChoice[]; filter: ActivityFilter; set: (f: ActivityFilter) => void }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const button = useRef<HTMLButtonElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const items = () => [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
+  useEffect(() => {
+    if (!open) return
+    const all = items()
+    ;(all.find((i) => i.getAttribute('aria-checked') === 'true') ?? all[0])?.focus()
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node | null
+      if (t && !button.current?.contains(t) && !box.current?.contains(t)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open])
+  const close = (focus: boolean) => {
+    setOpen(false)
+    if (focus) button.current?.focus()
+  }
+  const keys = (e: KeyboardEvent) => {
+    const all = items()
+    const at = all.indexOf(document.activeElement as HTMLElement)
+    const to = (i: number) => {
+      e.preventDefault()
+      all[(i + all.length) % all.length]?.focus()
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      close(true)
+    } else if (e.key === 'ArrowDown') to(at + 1)
+    else if (e.key === 'ArrowUp') to(at < 0 ? -1 : at - 1)
+    else if (e.key === 'Home') to(0)
+    else if (e.key === 'End') to(-1)
+    else if (e.key === 'Tab') close(false)
+  }
+  return (
+    <FilterView
+      {...props}
+      open={open}
+      id={id}
+      button={button}
+      box={box}
+      keys={keys}
+      toggle={() => setOpen(!open)}
+      pick={(f) => {
+        close(true)
+        props.set(f)
+      }}
+    />
+  )
+}
+
+/** The filter as it stands (Filter keeps whether its menu is open): the chip, its words what the list
+ * shows (filterWords), the menu while `open` (filterChoices), and "Clear" while it filters, one tap
+ * back to everything. */
+export function FilterView(props: {
+  nets: number[]
+  tokens: TokenChoice[]
+  filter: ActivityFilter
+  set: (f: ActivityFilter) => void
+  open: boolean
+  id?: string
+  button?: { current: HTMLButtonElement | null }
+  box?: { current: HTMLDivElement | null }
+  keys?: (e: KeyboardEvent) => void
+  toggle?: () => void
+  pick?: (f: ActivityFilter) => void
+}) {
+  const pick = props.pick ?? props.set
+  const words = filterWords(props.filter, props.tokens)
+  const choices = filterChoices(props.nets, props.tokens, props.filter)
+  const group = (label: string, list: FilterChoice[], testid: string) =>
+    !!list.length && (
+      <li role="none">
+        <ul class="menu__group" role="group" aria-label={label} data-testid={testid}>
+          <li role="presentation" class="menu__label" aria-hidden="true">
+            {label}
+          </li>
+          {list.map((c) => (
+            <li role="none" key={c.key}>
+              <button
+                type="button"
+                class="menu__item menu__item--choice"
+                role="menuitemradio"
+                aria-checked={c.checked ? 'true' : 'false'}
+                tabIndex={-1}
+                title={c.title}
+                data-testid="activity-filter-choice"
+                data-key={c.key}
+                onClick={() => pick(c.pick)}
+              >
+                {c.art}
+                <span>{c.text}</span>
+                {c.meta && <span class="menu__meta">{c.meta}</span>}
+                {c.checked && (
+                  <svg class="menu__check" aria-hidden="true" focusable="false">
+                    <use href={icon('state-yes')} />
+                  </svg>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </li>
+    )
+  return (
+    <div class="activity__filter" data-testid="activity-filter">
+      <span class="menu-anchor">
+        <button
+          ref={props.button}
+          type="button"
+          class="activity-filter"
+          aria-haspopup="menu"
+          aria-expanded={props.open}
+          aria-controls={props.open ? props.id : undefined}
+          aria-label={words.name}
+          title={words.name}
+          data-testid="activity-filter-button"
+          data-filtered={filtering(props.filter) ? 'true' : undefined}
+          onClick={props.toggle}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' && !props.open) {
+              e.preventDefault()
+              props.toggle?.()
+            }
+          }}
+        >
+          <span class="activity-filter__what">
+            {words.parts.length
+              ? words.parts.map((p) => (
+                  <span class="activity-filter__part" key={p.text}>
+                    {p.chain !== undefined && <NetworkMark chain={p.chain} />}
+                    {p.token && (
+                      <span class="activity-filter__token" aria-hidden="true">
+                        <TokenMark symbol={p.token.symbol} logo={tokenLogo(p.token.chain, p.token.token)} />
+                      </span>
+                    )}
+                    {p.text}
+                  </span>
+                ))
+              : TEXTS.filter}
+          </span>
+          <svg class="activity-filter__chevron" aria-hidden="true" focusable="false">
+            <use href={icon('nav-next')} />
+          </svg>
+        </button>
+        {props.open && (
+          <div class="menu menu--wide menu--start menu--scroll" ref={props.box} onKeyDown={props.keys} data-testid="activity-filter-menu">
+            <ul class="menu__list" role="menu" id={props.id} aria-label={TEXTS.filter}>
+              {group(TEXTS.network, choices.network, 'activity-filter-networks')}
+              {!!choices.network.length && !!choices.token.length && <li role="separator" class="menu__rule" />}
+              {group(TEXTS.token, choices.token, 'activity-filter-tokens')}
+            </ul>
+          </div>
+        )}
+      </span>
+      {filtering(props.filter) && (
+        <button type="button" class="activity-filter__clear" aria-label={TEXTS.clearName} title={TEXTS.clearName} data-testid="activity-filter-clear" onClick={() => props.set(NO_FILTER)}>
+          <svg class="activity-filter__clear-icon" aria-hidden="true" focusable="false">
+            <use href={icon('nav-close')} />
+          </svg>
+          {TEXTS.clear}
+        </button>
+      )}
     </div>
   )
 }
 
 /** The names over the other parties of `entries` (lib/activity.ts, partyName): the member's own
- * accounts on `chain` (their list of Safes, and their own Winterlock Wallet), their address book,
- * read once, and the ENS names of the parties neither names, each address read once (partyEnsNames). */
-function usePartyNames(chain: number, entries: { party: Address | null }[]): (party: Address) => PartyName | null {
+ * accounts on each row's network (their list of Safes there, and their own Winterlock Wallet), their
+ * address book, read once, and the ENS names of the parties neither names, each address read once
+ * on `chain`, the network the screen opened on (partyEnsNames). */
+function usePartyNames(chain: number, entries: { party: Address | null }[]): (party: Address, on: number) => PartyName | null {
   const app = useApp()
   const owner = app.adminDevice?.owner
   const safes = useJoinedSafes()
@@ -394,18 +733,20 @@ function usePartyNames(chain: number, entries: { party: Address | null }[]): (pa
       () => setBook(new Map()),
     )
   }, [])
-  const accounts = useMemo(() => {
-    const own = (safes ?? []).filter((s) => s.chain === chain)
+  const accountsOn = useMemo(() => {
     const wallet = owner ? soloSafe(getAddress(owner)) : null
-    return wallet && !own.some((s) => isAddressEqual(s.safe, wallet)) ? [...own, { safe: wallet, solo: true }] : own
-  }, [safes, chain, owner])
+    return (on: number) => {
+      const own = (safes ?? []).filter((s) => s.chain === on)
+      return wallet && !own.some((s) => isAddressEqual(s.safe, wallet)) ? [...own, { safe: wallet, solo: true }] : own
+    }
+  }, [safes, owner])
   const parties = [...new Set(entries.flatMap((e) => (e.party ? [e.party] : [])))]
   const key = parties.join()
   useEffect(() => {
     if (!book || !safes || !parties.length || !ENS_RESOLVER[chain]) return
     let live = true
     ctxFor(app.env.db, chain)
-      .then((ctx) => partyEnsNames(ctx, parties, accounts, book))
+      .then((ctx) => partyEnsNames(ctx, parties, accountsOn(chain), book))
       .then(
         (got) => live && setEns((had) => new Map([...had, ...got])),
         () => {},
@@ -413,8 +754,8 @@ function usePartyNames(chain: number, entries: { party: Address | null }[]): (pa
     return () => {
       live = false
     }
-  }, [key, book, accounts])
-  return (party) => partyName(party, accounts, book ?? new Map(), ens)
+  }, [key, book, accountsOn])
+  return (party, on) => partyName(party, accountsOn(on), book ?? new Map(), ens)
 }
 
 /** A row as Row lays it out: what happened, what moved and with whom, when, and where it opens. */
@@ -475,8 +816,10 @@ export function waitingRow(p: PendingEntry, home: string): RowModel {
   }
 }
 
-/** One row (design/components.css, 39). On the left what moved (Art), every mark one size; the
- * kind's icon before the title, on its line, where the art doesn't hold it. The first line: the
+/** One row (design/components.css, 39). On the left what moved (Art), every mark one size, the
+ * logo of the network it happened on (`chain`) at its bottom-right corner, the network's name after
+ * the title for a screen reader; the kind's icon before the title, on its line, where the art doesn't
+ * hold it. The first line: the
  * title and at its end what moved, the amount fitted (fitAmounts), or a swap's what left; on a
  * failed call "Failed" in its place, as nothing moved. The second: the other party (Party), its
  * picture with the badge where it is the member's own Winterlock signer `you` or their own
@@ -553,6 +896,7 @@ export function Row(props: { r: RowModel; chain: number; you?: Address; name?: P
       <span class="activity-row__main">
         <span class="activity-row__line">
           {title}
+          <span class="sr-only">{TEXTS.rowOn(shownName(props.chain))}</span>
           {failed || lead}
         </span>
         {r.swap && swapFit ? (
@@ -638,27 +982,31 @@ function Party(props: { party: Address; name?: PartyName | null; hash: boolean; 
 /** What moved, on the row's left (decoration), every mark one size, the large picture's, 32 px
  * (design/components.css, 39): the token's logo or its letter disc (TokenMark); a swap's two,
  * smaller, both one size, diagonal in the same square, trading places; where nothing moved, the
- * party's picture; else a ruled disc with the kind's icon (`icon`). The bottom-right corner stays
- * free for the network's mark (#195). */
+ * party's picture; else a ruled disc with the kind's icon (`icon`). On its bottom-right corner the
+ * logo of the network it happened on (`chain`; #195), over a swap's token that came in. */
 function Art(props: { chain: number; swap: ActivitySwap | null; token: ActivityAmount | null; party: Address | null; hash: boolean; icon: string | null }) {
   const mark = (a: ActivityAmount) => <TokenMark symbol={a.symbol} logo={tokenLogo(props.chain, a.token)} />
+  const net = <NetworkMark chain={props.chain} class="activity-art__net" />
   if (props.swap)
     return (
       <span class="activity-art activity-art--swap" aria-hidden="true" data-testid="activity-art" data-art="swap">
         <span class="activity-art__token activity-art__token--out">{mark(props.swap.out)}</span>
         <span class="activity-art__token activity-art__token--in">{mark(props.swap.in)}</span>
+        {net}
       </span>
     )
   if (props.token)
     return (
       <span class="activity-art" aria-hidden="true" data-testid="activity-art" data-art="token">
         {mark(props.token)}
+        {net}
       </span>
     )
   if (props.party)
     return (
       <span class="activity-art activity-art--party" aria-hidden="true" data-testid="activity-art" data-art="party">
         <AddrPic address={props.party} size={32} hash={props.hash} />
+        {net}
       </span>
     )
   return (
@@ -666,6 +1014,7 @@ function Art(props: { chain: number; swap: ActivitySwap | null; token: ActivityA
       <svg class="activity-art__icon" focusable="false">
         <use href={icon(props.icon ?? 'activity-call')} />
       </svg>
+      {net}
     </span>
   )
 }

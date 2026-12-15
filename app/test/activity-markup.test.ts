@@ -165,10 +165,12 @@ describe('Activity’s rows against the design copy', () => {
       const main = find(row, 'activity-row__main')!
       const [first, second] = main.kids as El[]
       expect(first.cls, name).toEqual(['activity-row__line'])
+      // the network's name after the title, for a screen reader (out of the line's flow: .sr-only)
+      expect((first.kids[1] as El).cls, name).toEqual(['sr-only'])
       if (r.swap) {
         // the title, then what left, alone; under it when, then the arrow and what came in
-        expect(first.kids.map((k) => (k as El).cls[0]), name).toEqual(['activity-row__title', 'activity-swap'])
-        const out = first.kids[1] as El
+        expect(first.kids.map((k) => (k as El).cls[0]), name).toEqual(['activity-row__title', 'sr-only', 'activity-swap'])
+        const out = first.kids[2] as El
         expect(out.props['data-part'], name).toBe('out')
         expect(out.kids.filter((k) => typeof k !== 'string').map((k) => (k as El).cls[0]), name).toEqual(['activity-amount', 'sr-only'])
         expect(second.cls, name).toEqual(['activity-row__line'])
