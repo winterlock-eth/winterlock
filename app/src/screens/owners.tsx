@@ -231,9 +231,8 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
   }
 
   const n = st?.owners.length ?? 0
-  /** a signer the address picture marks as signing with hash-based keys: as the check read it, and
-   * until it has, the member's own Winterlock signer */
-  const hashed = (o: Address) => (checked ? checked.signers.some((s) => isAddressEqual(s.address, o) && signsHashBased(s)) : isAddressEqual(o, me))
+  // Wait for verified signer evidence before showing the hash-based mark.
+  const hashed = (o: Address) => checked?.signers.some((s) => isAddressEqual(s.address, o) && signsHashBased(s)) ?? false
   const options = (from: number, to: number) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i)
   return (
     <Screen title="Signers and threshold" back={`/safe/${props.chain}/${props.safe}`} testid="owners">

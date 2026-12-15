@@ -1,4 +1,4 @@
-// The page's side of the core's workers: calls with progress, and the two kinds of worker.
+// The page's side of the core's workers: calls with progress and short-lived key sessions.
 
 import type { Progress } from './ops'
 
@@ -11,12 +11,8 @@ export class WorkerClient {
   private next = 1
   private pending = new Map<number, Pending>()
 
-  constructor(kind: 'device' | 'member') {
-    // two literal URLs, so that the bundler finds both workers
-    this.worker =
-      kind === 'member'
-        ? new Worker(new URL('./member-worker.ts', import.meta.url), { type: 'module' })
-        : new Worker(new URL('./device-worker.ts', import.meta.url), { type: 'module' })
+  constructor(worker: Worker) {
+    this.worker = worker
     this.worker.onmessage = (e: MessageEvent) => {
       const { id, ok, value, error, progress } = e.data
       const p = this.pending.get(id)
@@ -54,14 +50,13 @@ let device: WorkerClient | undefined
 
 /** The long-lived device worker. */
 export function core(): WorkerClient {
-  device ??= new WorkerClient('device')
+  device ??= new WorkerClient(new Worker(new URL('./device-worker.ts', import.meta.url), { type: 'module' }))
   return device
 }
 
-/** A new member session. Call end() as soon as the admin key has signed: it terminates the
- * worker, which discards the words' seed and the admin key with its memory. */
-export function memberSession() {
-  const w = new WorkerClient('member')
+// Keep each signing key in a dedicated worker and discard all of its WASM memory on end().
+export function keySession(worker: Worker) {
+  const w = new WorkerClient(worker)
   return {
     call: <T>(op: string, args?: unknown, progress?: Progress) => w.call<T>(op, args, progress),
     end() {
@@ -71,5 +66,7 @@ export function memberSession() {
     },
   }
 }
+
+export const memberSession = () => keySession(new Worker(new URL('./member-worker.ts', import.meta.url), { type: 'module' }))
 
 export type MemberSession = ReturnType<typeof memberSession>

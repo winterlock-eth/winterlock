@@ -170,7 +170,7 @@ describe('a list from before it was per signer (database version 3)', () => {
       r.onerror = () => rej(r.error)
     })
     const db = await openDb(factory)
-    expect(db.version).toBe(4)
+    expect(db.version).toBe(5)
     expect(await ops(db, OWNER)).toEqual([])
     await putOp(db, set(1, 0xd))
     expect((await ops(db, OWNER)).map((r) => r.op)).toEqual([set(1, 0xd).op])

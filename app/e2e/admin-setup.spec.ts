@@ -39,6 +39,22 @@ test.describe('AdminOwner setup', () => {
 
   test.afterAll(() => anvil?.kill())
 
+  test('a reset refuses a legacy phone code for the same EVM words', async ({ page, baseURL }) => {
+    const evm = '0x08a3608fc925f5ade09b9d81acb56037418cd495'
+    await page.goto(`${baseURL}/#/setup/again/1/${evm}`)
+    await tid(page, 'admin-phone').click()
+    const reader = tid(page, 'key-reader')
+    await reader.locator('summary').click()
+    await tid(page, 'reader-paste').fill(phoneWith('00'.repeat(16), 'setup')[0])
+    await tid(page, 'reader-paste-read').click()
+    await expect(tid(page, 'owner-again')).toHaveAttribute('data-same', 'no')
+    await expect(tid(page, 'key-next')).toBeDisabled()
+    await tid(page, 'different-wallet').locator('summary').click()
+    await tid(page, 'leave-recovery').click()
+    await expect(tid(page, 'welcome')).toBeVisible()
+    await expect(tid(page, 'setup-pair')).toHaveCount(0)
+  })
+
   test('choose, read the admin key, pair, status', async ({ page, baseURL }) => {
     await useLocalRpc(page, baseURL!, rpc)
     // no relayer runs here: a stand-in for its list, which takes the pairing

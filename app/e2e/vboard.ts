@@ -76,11 +76,15 @@ export class VBoard {
   }
 
   /** Recovery on the board (the app asked for it): the 12 words typed on its wheel, letter by
-   * letter, then the PIN twice, then its two pages after (the owner its words make, "Recovered"). */
-  async recover(words: string[], pin = PIN) {
+   * letter, then key version and address, PIN twice and two pages after (the owner its words make, "Recovered"). */
+  async recover(words: string[], pin = PIN, path: 'evm' | 'direct' = 'evm') {
     await this.until('Recover')
     await this.press('R')
     for (const w of words) await this.typeWord(w)
+    await this.until('Key path')
+    await this.press(path === 'evm' ? 'B' : 'RB')
+    await this.until('Check address')
+    await this.press('B')
     await this.until('Choose a PIN')
     await this.press('R')
     await this.pin(pin, 'key')

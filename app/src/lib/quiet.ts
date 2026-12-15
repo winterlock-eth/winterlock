@@ -11,7 +11,7 @@
 // A site is its origin as lib/dapp-ext.ts names it: the browser's word for a page, a WalletConnect
 // dapp's own URL or name.
 
-import { RpcFail } from './dapp'
+import { RpcFail } from './dapp-rpc'
 
 export const QUIET = { waitingPerSite: 4, rejects: 3, withinMs: 120_000, forMs: 300_000 }
 

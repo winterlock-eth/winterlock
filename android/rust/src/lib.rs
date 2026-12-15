@@ -9,6 +9,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex};
 
 use winterlock_core::admin::{self, Ask, KeyRef, Op};
+use winterlock_core::derive::erc8499::Derivation;
 use winterlock_core::{hex, leansphincs_f, phrase};
 
 uniffi::setup_scaffolding!();
@@ -16,6 +17,8 @@ uniffi::setup_scaffolding!();
 mod companion;
 mod companion_wire;
 mod companion_message;
+mod companion_transfer;
+pub use companion_transfer::TransferReview;
 pub use companion_message::MessageReview;
 pub use companion::*;
 
@@ -128,23 +131,59 @@ pub struct KeyView {
 /// The admin key of a session: made from the words typed, dropped with the session.
 #[derive(uniffi::Object)]
 pub struct AdminKey {
+    derivation: Derivation,
     key: leansphincs_f::Key,
     owner: [u8; 20],
 }
 
-#[uniffi::export]
 impl AdminKey {
-    /// The admin key of 12 words' 16-byte seed. Takes a while: run it off the main thread.
-    #[uniffi::constructor]
-    pub fn from_seed(mut seed: Vec<u8>) -> Result<Arc<AdminKey>, AdminError> {
+    fn derive(mut seed: Vec<u8>, derivation: Derivation) -> Result<Arc<Self>, AdminError> {
         let s = seed16(&seed);
         seed.fill(0);
         let mut s = s?;
-        let key = admin::admin_key(&s).map_err(|e| AdminError::Key(e.to_string()));
+        let key = admin::admin_key_versioned(&s, derivation).map_err(|e| AdminError::Key(e.to_string()));
         s.fill(0);
         let key = key?;
         let owner = admin::owner_address(&KeyRef::f(key.public_key())).map_err(|e| AdminError::Key(e.to_string()))?;
-        Ok(Arc::new(AdminKey { key, owner }))
+        Ok(Arc::new(AdminKey { derivation, key, owner }))
+    }
+}
+
+/// No words or seed persist on this phone. A nonempty log already binds the admin public
+/// key, even after it moved to another owner's address. An empty log needs a human choice.
+#[uniffi::export]
+pub fn recover_admin_keys(seed: Vec<u8>, log: Vec<Logged>) -> Result<Vec<Arc<AdminKey>>, AdminError> {
+    let evm = AdminKey::from_evm_seed(seed.clone());
+    let direct = AdminKey::from_seed(seed);
+    let mut keys = vec![evm?, direct?];
+    if let Some(state) = replay(&log)? {
+        keys.retain(|candidate| {
+            let pk = candidate.key.public_key();
+            state.key == pk || state.moving.is_some_and(|m| m.key == pk)
+        });
+        if keys.len() != 1 {
+            return Err(AdminError::Key("These words do not uniquely match the current or pending admin key in this phone’s signing history. Check your backup.".into()));
+        }
+    }
+    Ok(keys)
+}
+
+#[uniffi::export]
+impl AdminKey {
+    /// Compatibility constructor for the original direct path.
+    #[uniffi::constructor]
+    pub fn from_seed(seed: Vec<u8>) -> Result<Arc<AdminKey>, AdminError> {
+        Self::derive(seed, Derivation::Direct)
+    }
+
+    /// New words, including moves to new words, use the EVM sub-root.
+    #[uniffi::constructor]
+    pub fn from_evm_seed(seed: Vec<u8>) -> Result<Arc<AdminKey>, AdminError> {
+        Self::derive(seed, Derivation::Evm)
+    }
+
+    pub fn is_evm(&self) -> bool {
+        self.derivation == Derivation::Evm
     }
 
     pub fn view(&self) -> KeyView {
@@ -968,6 +1007,27 @@ mod tests {
         assert!(k.log_records(log.clone(), request(owner, 5, set(2)), first.clone()).is_err());
         assert!(k2.log_records(vec![], request(owner, 5, set(1)), first).is_err());
         assert_eq!(k.signed_list(log.clone()).len(), 2);
+    }
+
+    #[test]
+    fn history_recognizes_both_paths_through_a_move() {
+        let old = AdminKey::from_seed(vec![3; 16]).unwrap();
+        let new = AdminKey::from_evm_seed(vec![5; 16]).unwrap();
+        let owner = own(&old);
+        let mut log = vec![];
+        sign_logged(&mut log, &old, request(owner, 1, set(1)), None).unwrap();
+        let recover = |byte: u8, log: &Vec<Logged>| recover_admin_keys(vec![byte; 16], log.clone());
+        assert!(!recover(3, &log).unwrap()[0].is_evm());
+        assert!(recover(5, &log).is_err());
+        let up = request(owner, 2, Ask::UpdateToNewWords { reset: false });
+        sign_logged(&mut log, &old, up, Some(new.clone())).unwrap();
+        let pending = recover(5, &log).unwrap();
+        assert_eq!(pending.len(), 1);
+        assert!(pending[0].is_evm());
+        log.extend(pending[0].finish_records(log.clone()).unwrap());
+        assert!(recover(3, &log).is_err());
+        assert_eq!(recover(5, &log).unwrap()[0].view().key, new.view().key);
+        assert_eq!(list_view(log).unwrap().unwrap().owner, old.view().owner);
     }
 
     #[test]

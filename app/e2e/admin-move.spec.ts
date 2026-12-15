@@ -24,6 +24,7 @@ import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
 import { type Browser, type Page, expect, test } from './fixtures'
 import { type Address, type Hex, getAddress, hexToBytes, parseEther, toHex } from 'viem'
+import { EVM } from '../src/lib/derivation'
 import * as admin from '../src/wasm/admin.js'
 import * as core from '../src/wasm/core.js'
 import { deviceRecord, havePhone, newAdminSeed, newWords, pairHere, paste, phone, phoneWithLog, tid, useRelayer } from './admin'
@@ -170,7 +171,7 @@ test.describe('AdminOwner: the admin key moved to the board', () => {
     const a = await browserFor(browser, baseURL!, svc)
     const { owner } = await newWords(a, baseURL!)
     await pairHere(a, 1)
-    const oldSeed = (await deviceRecord(a)).adminSeed as Hex
+    const { adminSeed: oldSeed, adminDerivation } = await deviceRecord(a)
     const oldKey = (await deviceRecord(a)).firstAdmin.key.toLowerCase() as Hex
     const safe = await chain.createSafe([owner], 41n)
     await join(a, baseURL!, safe)
@@ -256,7 +257,7 @@ test.describe('AdminOwner: the admin key moved to the board', () => {
 
     // the old words sign the next operation: AdminOwner refuses it
     const request = admin.makeRequest(owner, '4', 'set', 3, admin.verifierF(), toHex(new Uint8Array(32).fill(0x44)), false, '', '')
-    const answer = core.AdminKey.from_seed(hexToBytes(oldSeed)).sign(admin.requestCbor(request))
+    const answer = core.AdminKey.from_seed_versioned(hexToBytes(oldSeed), adminDerivation).sign(admin.requestCbor(request))
     const { call } = JSON.parse(admin.answerCall(answer)) as { call: Hex }
     const refused = await chain
       .client()
@@ -484,7 +485,7 @@ test.describe('AdminOwner: the admin key moved to the board', () => {
     const newWords = await vb.newWords()
     expect(newWords).not.toEqual(oldWords)
     // the new words are the new key's backup
-    const newKey = (JSON.parse(admin.readAdminKeyCbor(core.AdminKey.from_seed(core.phrase_12_to_seed(newWords.join(' '))).info())).key as string).toLowerCase()
+    const newKey = (JSON.parse(admin.readAdminKeyCbor(core.AdminKey.from_seed_versioned(core.phrase_12_to_seed(newWords.join(' ')), EVM).info())).key as string).toLowerCase()
     await expect(tid(a, 'move-done')).toHaveAttribute('data-done', 'yes', { timeout: 300_000 })
     await expect(tid(a, 'move-new-key')).toContainText(newKey.slice(0, 10))
     expect(await adminOf(owner)).toEqual({ key: newKey, counter: 2 })

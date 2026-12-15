@@ -12,7 +12,14 @@ if (!existsSync(`${out}/index.html`)) throw new Error(`${out}/index.html is miss
 const manifest = JSON.parse(readFileSync('extension/manifest.json', 'utf8'))
 const { ids, mainnets } = JSON.parse(readFileSync(`${out}/networks.json`, 'utf8'))
 if (!Number.isSafeInteger(ids[0])) throw new Error('Missing default network in networks.json')
-if (mainnets.length || ids.length > 1) manifest.description = manifest.description.replace(' Sepolia test network for now.', mainnets.length ? '' : ' Test networks only.')
+if (ids[0] === 31337) {
+  if (mainnets.length || ids.length !== 1) throw new Error('Expected only the local Anvil chain')
+  manifest.name = 'Winterlock (Local Anvil)'
+  manifest.description = 'Disposable local wallet for Anvil. Test funds only.'
+  // Unpacked local builds must have their own vault and cannot serve public sites.
+  delete manifest.key
+  for (const script of manifest.content_scripts) script.matches = ['http://127.0.0.1/*']
+} else if (mainnets.length || ids.length > 1) manifest.description = manifest.description.replace(' Sepolia test network for now.', mainnets.length ? '' : ' Test networks only.')
 // which commit the package was built from, on the extensions page (chrome://extensions): its first
 // 12 hex digits, a fixed length (git's --short grows with a clone's objects, and the zip's bytes
 // mustn't depend on the clone; scripts/pack-extension.mjs)

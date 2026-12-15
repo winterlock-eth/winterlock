@@ -6,6 +6,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { isAddress } from 'viem'
+import { browserWallet } from '../lib/browser-profile'
 import { useApp } from '../app'
 import { clearAgain, noteAgain } from '../lib/again'
 import { short } from '../lib/chain'
@@ -34,7 +35,7 @@ import {
 } from '../lib/vault'
 import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, TurningMark, go, useAction } from '../ui'
 import { COMPANION, passwordSteps } from './setup'
-import { passwordBack, passwordFirst } from './intro'
+import { flatRoute, localOnboarding, passwordBack, passwordFirst, useLocalWallet } from './intro'
 import { Feedback } from '../feedback'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -59,13 +60,13 @@ const TEXTS = {
   longer: 'longer is better',
   // a forgotten password (Forgotten): `d` where the record says where the admin key is
   forgotLead: (d: AdminDevice | null) =>
-    `Nobody can recover the password. To go on, delete Winterlock’s keys here, then set this browser up again with your admin key: ${d === 'browser' ? 'your 12 words' : d ? `your ${deviceName(d)}` : 'your 12 words, or the phone or board that holds it'}. Make sure you have ${d === 'browser' ? 'them' : 'it'} before you delete. Your Safes and their funds stay where they are.`,
+    `Nobody can recover the password. To go on, delete Winterlock’s keys here, then set this browser up again with your admin key: ${d === 'browser' ? 'your 12 words and key version' : d ? `your ${deviceName(d)}` : 'your 12 words and key version, or the phone or board that holds it'}. Make sure you have ${d === 'browser' ? 'them' : 'it'} before you delete. Your Safes and their funds stay where they are.`,
   // the first password, before this browser holds keys (Forgotten, `later`)
   forgotLater:
-    'Nobody can recover the password. Forgetting it later means deleting Winterlock’s keys in this browser and setting it up again with your admin key: your 12 words, or the phone or board that holds it. Your Safes and their funds stay where they are.',
+    'Nobody can recover the password. Forgetting it later means deleting Winterlock’s keys in this browser and setting it up again with your admin key: your 12 words and key version, or the phone or board that holds it. Your Safes and their funds stay where they are.',
   forgotMore: 'What is lost, and why',
   forgotDetails: [
-    'Your 12 words give back your admin key, and with it your Winterlock signer. They don’t give back this browser’s own keys: those were made here at random and exist nowhere else. Without the password, nobody can open them.',
+    'Your 12 words and key version determine your admin key. Check your original signer address when you recover. They don’t give back this browser’s own keys: those were made here at random and exist nowhere else. Without the password, nobody can open them.',
     'So you start again: delete Winterlock’s keys here, with the list of your Safes and the settings, and set this browser up with your admin key. It gives this browser a new key; then you take the old one out and join your Safes again.',
     'One thing stays: the record of what your admin key signed. It stops your admin key from signing two changes that clash. Removing the extension deletes this record too.',
     'If you lose both your password and your admin key, nobody can give your Winterlock signer a new key, you included: a Safe that needs your Winterlock signer’s signature stays locked.',
@@ -89,7 +90,7 @@ const TEXTS = {
     link: 'Settings',
     after: ' first: setting this browser up already sends requests to them.',
   },
-  deletedNeed: (d: AdminDevice | null) => (d === 'phone' || d === 'board' ? `What you need now: your ${deviceName(d)}, which holds your admin key.` : 'What you need now: your 12 words.'),
+  deletedNeed: (d: AdminDevice | null) => (d === 'phone' || d === 'board' ? `What you need now: your ${deviceName(d)}, which holds your admin key.` : 'Enter your 12 words. Winterlock checks both key versions against your previous signer when available.'),
   /** the old key left in its slot: one line, and what to do in its tip */
   deletedSlot: (slot: number | null) =>
     slot
@@ -253,6 +254,7 @@ export function Forgotten(props: { later?: boolean; companion?: boolean } = {}) 
  * repeat it. `path`: where the setup opens, which gives the setup's step bar its steps and Back its
  * screen: the intro the path came from, or the welcome. */
 export function CreatePassword(props: { migrate: boolean; path?: string }) {
+  const flat = browserWallet || flatRoute(props.path)
   const companion = __COMPANION_PHONE__ && props.path === `/setup/device/${COMPANION}`
   const db = useApp().env.db
   const [a, setA] = useState('')
@@ -277,7 +279,7 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
     })
   }
   return (
-    <Screen title="Choose a password" back={props.migrate ? undefined : passwordBack(props.path)} testid="vault-create" steps={!props.migrate && props.path?.startsWith('/setup') ? passwordSteps(props.path) : null}>
+    <Screen title="Choose a password" back={props.migrate ? undefined : passwordBack(props.path)} testid="vault-create" steps={!flat && !props.migrate && props.path?.startsWith('/setup') ? passwordSteps(props.path) : null}>
       {props.migrate ? (
         <p>
           <strong>Winterlock now encrypts your keys in this browser.</strong> Until you set a password, the app stays closed.
@@ -317,11 +319,11 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
           <span class="disclosure__link">{TEXTS.createMore}</span>
         </summary>
         <div class="disclosure__body">
-          {!props.migrate && !companion && <p class="t-small">{TEXTS.createKeys}</p>}
+          {!props.migrate && !companion && !flat && <p class="t-small">{TEXTS.createKeys}</p>}
           <p class="t-small">{companion ? TEXTS.createCopyCompanion : TEXTS.createCopy}</p>
-          <p class="t-muted t-small">{TEXTS.createWhen}</p>
+          <p class="t-muted t-small">{browserWallet ? 'You unlock after the browser restarts, the extension updates or the wallet locks from inactivity.' : TEXTS.createWhen}</p>
           <div class="spaced" data-testid="password-forget-note">
-            <Forgotten later={!props.migrate} companion={companion} />
+            {flat ? <p>This local test wallet has no backup. Losing the password loses its keys.</p> : <Forgotten later={!props.migrate} companion={companion} />}
           </div>
         </div>
       </details>
@@ -338,6 +340,9 @@ export function Unlock() {
   const act = useAction()
   const waiting = useWaiting()
   const by = lockedBy(db)
+  const local = useLocalWallet(db)
+  const checkingLocal = (browserWallet || localOnboarding()) && (local === 'pending' || local === 'error')
+  const hasLocal = browserWallet || (localOnboarding() && local === 'open')
   async function submit(e: Event) {
     e.preventDefault()
     if (await act.run(async (step) => (step('Unlocking'), await unlock(db, pw), true))) setPw('')
@@ -349,8 +354,9 @@ export function Unlock() {
     // keeps the owner and the slot for a side panel closed in between (lib/again.ts)
     const was = app.adminDevice
     await act.run(async () => {
-      await deleteEverything(db)
       if (was) await noteAgain(db, was.owner, was.slot)
+      await deleteEverything(db)
+      if (hasLocal && !was) return go('/')
       go(was ? `/keys-deleted/${was.txDevice === 'phone' ? COMPANION : was.adminDevice}/${was.slot}/${was.owner}` : '/keys-deleted')
     })
   }
@@ -385,8 +391,15 @@ export function Unlock() {
             <span class="disclosure__link">Forgot your password?</span>
           </summary>
           <div class="disclosure__body">
-            <Forgotten />
-            <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
+            {checkingLocal ? (
+              <p>{local === 'error' ? 'Couldn’t read this browser’s wallet. Reload to try again.' : 'Checking this browser…'}</p>
+            ) : (
+              <>
+                {hasLocal && <p data-testid="forgot-local">This local test wallet has no backup. Deleting its keys permanently removes your access.</p>}
+                {(!hasLocal || app.adminDevice) && <Forgotten />}
+              </>
+            )}
+            <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy || checkingLocal} onDone={startAgain} />
           </div>
         </details>
         <Feedback />
@@ -557,7 +570,7 @@ export function LockSettings() {
             </p>
           )}
           <p class="t-muted t-small">
-            {companion ? 'Changing this password only affects this browser. Both signing keys stay on your phone.' : 'A new password protects the same keys. If someone may have a copy of this browser’s files and your old password, replace this browser’s key from your admin key instead.'}
+            {browserWallet ? 'A new password protects the same keys. Anyone with an old copy and the old password can still use those keys.' : companion ? 'Changing this password only affects this browser. Both signing keys stay on your phone.' : 'A new password protects the same keys. If someone may have a copy of this browser’s files and your old password, replace this browser’s key from your admin key instead.'}
           </p>
           <div class="actions">
             <button type="submit" class="btn btn--secondary" data-testid="password-change-submit" disabled={act.busy}>

@@ -28,6 +28,7 @@ use winterlock_board::proto::{Code, ty};
 use winterlock_board::sim::{SimFlash, WriteFault};
 use winterlock_board::store::log::record_size;
 use winterlock_board::store::{Phase, Store};
+use winterlock_core::derive::erc8499::Derivation;
 use winterlock_core::admin::{self, Ask, KeyRef, Op};
 use winterlock_core::phrase;
 
@@ -147,7 +148,7 @@ fn sign_new_key(b: &mut TestBoard, id: u16, req: &admin::Request) -> Result<Vec<
 #[test]
 fn an_adoption_survives_a_cut_anywhere() {
     let (base, words, setup_owner) = ready_flash(0);
-    let key = admin::admin_key(&seed_of(&words)).unwrap();
+    let key = admin::admin_key_versioned(&seed_of(&words), Derivation::Evm).unwrap();
     let me = KeyRef::f(key.public_key());
     let browser = admin::admin_key(&[0x33; 16]).unwrap();
     let owner = admin::owner_address(&KeyRef::f(browser.public_key())).unwrap();
@@ -505,7 +506,7 @@ fn move_words(b: &mut TestBoard) -> Option<Vec<String>> {
 #[test]
 fn a_move_survives_a_cut_anywhere() {
     let (base, words, owner) = ready_flash(1);
-    let key = admin::admin_key(&seed_of(&words)).unwrap();
+    let key = admin::admin_key_versioned(&seed_of(&words), Derivation::Evm).unwrap();
     let mv = admin::Request { owner, number: 2, ask: Ask::UpdateToNewWords { reset: false } };
     let payload = [admin_payload(&mv), vec![0x5A; 32]].concat();
     // the run with no cut: the new words, the answer
@@ -516,7 +517,7 @@ fn a_move_survives_a_cut_anywhere() {
     let new_words = move_words(&mut b).unwrap();
     b.button(Both);
     let answer_bytes = answer(&b, 7).unwrap().payload.clone();
-    let new_key = admin::admin_key(&seed_of(&new_words)).unwrap();
+    let new_key = admin::admin_key_versioned(&seed_of(&new_words), Derivation::Evm).unwrap();
     let new = new_key.public_key();
     let d = admin::digest(&owner, 2, &Op::Update { key: KeyRef::f(new), reset: false });
     let finish = [&2u32.to_be_bytes()[..], &new].concat();

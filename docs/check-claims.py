@@ -6,8 +6,8 @@ repository's root, or end a tracked path (the page often names a file once with 
 name must be defined somewhere in the code: a Lean theorem or definition, a Rust or Python function, a Solidity
 function or contract, a TypeScript function or test, a Kotlin class. Lean names may carry their
 namespace (`Flash.restart_finds`).
-What is neither a path nor a name (commands, numbers, words in code type) is skipped; NOT_DEFINED lists the names the
-page uses that are not definitions in this repository, with the reason.
+Names of external projects and commands belong in ordinary prose. Relative Markdown links in the claims and
+release record must resolve to tracked files.
 
 usage: python3 docs/check-claims.py      exit status 1 if anything cited is missing
 """
@@ -18,23 +18,6 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(ROOT, "docs", "claims.md")
-
-# names the page uses that nothing here defines, and why
-NOT_DEFINED = {
-    "Sound": "a hypothesis of OwnerEvm.refines, defined as a structure field set",
-    "ecRecover": "Ethereum's precompile at address 1",
-    "eth_getCode": "a JSON-RPC method",
-    "sorry": "Lean's placeholder for a missing proof",
-    "connect": "the earlier Python signer's command, at the tag pre-cleanup-2026-12",
-    "execTransaction": "Safe's function",
-    "signedMessages": "Safe's mapping of the messages it approved on-chain",
-    "isValidSignature": "ERC-1271's function, which AdminOwner implements in assembly",
-    "setSlot": "AdminOwner's function, implemented in assembly",
-    "update": "AdminOwner's function, implemented in assembly",
-    "enroll": "AdminOwner's function, implemented in assembly",
-    "WinterlockOwner": "the earlier owner, at the tag pre-cleanup-2026-12",
-    "CombinedOwner": "the earlier owner, at the tag pre-cleanup-2026-12",
-}
 
 DEFINES = r"(?:theorem|lemma|def|abbrev|structure|inductive|instance|fn|function|contract|interface|library|struct|enum|class|const|type|it|test)"
 
@@ -74,16 +57,22 @@ def main():
             if not path_exists(t, tracked):
                 missing.append(("path", t))
         elif re.fullmatch(r"[A-Za-z_][\w.]*", t) and not re.fullmatch(r"0x[0-9a-fA-F]+", t):
-            if t in NOT_DEFINED:
-                continue
             checked += 1
             if not defined(t):
                 missing.append(("name", t))
-    for name in sorted(set(NOT_DEFINED) - set(tokens)):
-        print(f"note: NOT_DEFINED lists {name}, which the page no longer uses")
+    for source in (PAGE, os.path.join(ROOT, "docs", "flat-release-evidence.md")):
+        with open(source) as f:
+            links = set(re.findall(r"\]\(([^)# ]+)(?:#[^)]*)?\)", f.read()))
+        for link in sorted(links):
+            if "://" in link:
+                continue
+            checked += 1
+            target = os.path.relpath(os.path.join(os.path.dirname(source), link), ROOT)
+            if target not in tracked or not os.path.isfile(os.path.join(ROOT, target)):
+                missing.append(("link", target))
     for kind, t in missing:
         print(f"MISSING {kind}: {t}")
-    print(f"docs/claims.md: {checked} paths and names checked, {len(missing)} missing")
+    print(f"Claims and release evidence: {checked} paths, names and links checked, {len(missing)} missing")
     return 1 if missing else 0
 
 

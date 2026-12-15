@@ -1,0 +1,157 @@
+import FlatV.EditBridge
+import Flat.External.Update
+
+/-! Connect the stored stamp to the reference journal. This is a proof
+about authenticated openings, independent of how an indexer finds them. -/
+namespace Blanc.Lift.FlatSafeOwner.Edit
+open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
+set_option autoImplicit false
+set_option maxHeartbeats 1300000
+variable {s : Sevm} {b d : Devm} {c : Codec} {m : Agile.State} {e : Agile.Env}
+  {reads : Agile.Row → Scheme → Prop} {k : Credential} {g : Local.Group}
+  {plans : Nat → Nat} {heads : Stamp.Heads} {j : External.Journal} {p : Reconcile.Plan}
+
+/-- The fixed-width registration format. Unsupported lists return zero,
+which cannot equal a stamp accepted by the installation path. -/
+def mix (s : Sevm) (plans : Nat → Nat) : Stamp.Mix := fun prior item =>
+  let ref := item.child
+  let context := contextHash (domainWord s (plans ref.era)) (rowId ⟨ref.group,ref.id⟩)
+    item.head.val ref.epoch ref.index
+  let bind := fun a b => (⟨bindHash prior.val context a b,Hk_lt _⟩ : Store.Digest)
+  match item.facts with
+  | [(.bootstrap,v)] => bind (factHash 0 (Agile.ident v)) 0
+  | [(.grant,v)] => bind (factHash 1 (Agile.ident v)) 0
+  | [(.grant,v),(.possession,w)] => bind (factHash 1 (Agile.ident v)) (factHash 2 (Agile.ident w))
+  | [(.release,v),(.acceptance,w)] => bind (factHash 3 (Agile.ident v)) (factHash 4 (Agile.ident w))
+  | _ => 0
+
+def refAt (s : Sevm) (m : Agile.State) (r : Agile.Row) (h : Local.Group) :=
+  External.name (domain s) m.ledger.current.base.era.height r.group r.id h
+
+def newPrefix (s : Sevm) (d : Devm) (m : Agile.State) :=
+  (m.ledger.current.base.book (target s).group).put (target s).id (replacement s d)
+
+def link (s : Sevm) (d : Devm) (m : Agile.State) (k : Credential) (g : Local.Group) : External.Link :=
+  ⟨refAt s m (target s) (newPrefix s d m), some (refAt s m (actor s) g),
+    (.grant,scheme k.key) :: Policy.possession (installed s d)⟩
+
+theorem edit_emitted (found : Agile.row m (actor s) = some (k,g)) :
+    External.emitted (domain s) (External.erase m) (action s d m g) =
+      if keyWord s 68 0 = 0 then none else some (link s d m k g) := by
+  unfold Agile.row at found
+  unfold action packet changeRequest link newPrefix
+  split_ifs with zero <;>
+    simp only [External.emitted,External.issue,External.erase,found,Option.map_some,
+      replacement,zero,↓reduceIte,refAt]
+
+theorem replay_eq (nz : keyWord s 68 0 ≠ 0)
+    (plan : plans m.ledger.current.base.era.height = c.plan m.ledger.current.base.era)
+    (head : (heads (refAt s m (target s) (newPrefix s d m))).val =
+      historyHead (target s).group (newPrefix s d m))
+    (parent : (Stamp.replay (mix s plans) heads j (some (refAt s m (actor s) g))).val =
+      c.stamp m.ledger (actor s) g) :
+    (Stamp.replay (mix s plans) heads (link s d m k g :: j)
+      (some (refAt s m (target s) (newPrefix s d m)))).val =
+    nextStamp s c m k g (replacement s d) (updated s d m g).ledger (target s) (newPrefix s d m) := by
+  change (Stamp.update _ _ (Stamp.replay (mix s plans) heads j) (link s d m k g)
+      (some (refAt s m (target s) (newPrefix s d m)))).val = _
+  simp only [Stamp.update,Stamp.item,link,↓reduceIte,mix,head,parent,nextStamp]
+  have next : replacement s d = some (installed s d) := ite_eq_right nz
+  rw [next]
+  simp only [refAt,External.name,plan,Policy.possession,possessionFact]
+  cases key : (installed s d).key <;> rfl
+
+/-- For an installation, the model's emitted link specifies both log
+topics via replay. Only the issuer's old replay result and the plan and
+head at the new name are inputs. Receipt availability is separate. -/
+theorem edit_replay_logs (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (sep : Separated s b) (run : Exec 0 s b (.ok d))
+    (old : Prior s b c m k g) (codec : c.head = historyHead)
+    (found : Agile.row m (actor s) = some (k,g))
+    (plan : plans m.ledger.current.base.era.height = c.plan m.ledger.current.base.era)
+    (head : (heads (refAt s m (target s) (newPrefix s d m))).val =
+      historyHead (target s).group (newPrefix s d m))
+    (parent : (Stamp.replay (mix s plans) heads j (some (refAt s m (actor s) g))).val =
+      c.stamp m.ledger (actor s) g) :
+    let l := link s d m k g
+    let dest := rowId ⟨l.child.group,l.child.id⟩
+    let ctx := contextHash (domainWord s (plans l.child.era)) dest
+      (heads l.child).val l.child.epoch l.child.index
+    let prior := (Stamp.replay (mix s plans) heads j l.parent).val
+    let stamp := (Stamp.replay (mix s plans) heads (l :: j) (some l.child)).val
+    External.emitted (domain s) (External.erase m) (action s d m g) = some l ∧
+    d.logs = b.logs ++ [installedLog s (Nat.toB256 stamp) (Nat.toB256 prior)
+      (Nat.toB256 ctx) (Nat.toB256 (factHash 1 (Agile.ident (scheme k.key))))
+      (Nat.toB256 (possessionFact (installed s d))),
+      writtenLog s (Nat.toB256 dest) (Nat.toB256 stamp) (toU8 (keyBytes (replacement s d)))] := by
+  refine ⟨(edit_emitted found).trans (ite_eq_right nz),?_⟩
+  have next := replay_eq (k := k) nz plan head parent
+  unfold link at next
+  simp only [link,next,parent,head]
+  simp only [refAt,External.name,plan]
+  exact edit_install_model_logs image fresh fork sel nz sep run old codec
+
+/-- A stored, live registration has an opening in the reference journal.
+The only pre-existing stamp we need to relate to journal replay is the
+issuer's. The two ghost tables supply the plan and group digest at the
+new name. Neither the new stamp nor the new path is a premise. -/
+theorem edit_opening (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) (ctx : Context s b d c m e reads)
+    (hist : External.History (domain s) p m j) (found : Agile.row m (actor s) = some (k,g))
+    (plan : plans m.ledger.current.base.era.height = c.plan m.ledger.current.base.era)
+    (head : (heads (refAt s m (target s) (newPrefix s d m))).val =
+      historyHead (target s).group (newPrefix s d m))
+    (parent : (Stamp.replay (mix s plans) heads j (some (refAt s m (actor s) g))).val =
+      c.stamp m.ledger (actor s) g) :
+    let l := link s d m k g
+    let t := updated s d m g
+    External.History (domain s) p t (l :: j) ∧
+    ∃ actual, Stamp.Chain (l :: j) heads (some l.child) actual ∧
+      (lookup s d 36).stamp = (Stamp.digest (mix s plans) actual).val ∧
+      t.ledger.paths (target s).group (target s).id = some (Stamp.facts actual) ∧
+      (∀ given, (lookup s d 36).stamp = (Stamp.digest (mix s plans) given).val →
+        ¬ Stamp.Bad (mix s plans) actual given →
+        t.ledger.paths (target s).group (target s).id = some (Stamp.facts given)) ∧
+      (∀ old xs, Stamp.Chain j heads (some old) xs → ¬ Stamp.Bad (mix s plans) xs actual →
+        (Stamp.digest (mix s plans) xs).val ≠ (lookup s d 36).stamp) := by
+  obtain ⟨k',g',issuer,_,bytes,step,_,_⟩ := edit_bridge image fresh fork sel run ctx
+  rw [found] at issuer
+  obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Option.some.inj issuer)
+  have event := edit_emitted (d := d) found
+  rw [ite_eq_right nz] at event
+  have post := External.History.next hist step
+  rw [event,External.record] at post
+  have row : Agile.row (updated s d m g) (target s) =
+      some (installed s d,newPrefix s d m) := by
+    rw [updated_target]
+    change (replacement s d).map (fun a => (a,newPrefix s d m)) = _
+    rw [show replacement s d = some (installed s d) from ite_eq_right nz]
+    rfl
+  obtain ⟨path,paths,route⟩ := External.complete post (target s).group (target s).id _ _ row
+  obtain ⟨actual,chain,facts⟩ := Stamp.from_route heads route
+  rw [← facts] at paths
+  have replay := Stamp.stored (Stamp.consistent (mix s plans) heads post) chain
+  obtain ⟨_,dst⟩ := ctx.dest
+  have old := prior ctx.hash ctx.head (ctx.pre _ _ (ctx.issuer k g found)) (ctx.pre _ _ dst) found
+  have bind := stamp_bind image fresh fork sel run old ctx.head bytes nz
+  have linked := replay_eq (k := k) nz plan head parent
+  have live := (edit_live image fresh fork sel nz ctx.sep run).1.live
+  have eq : (lookup s d 36).stamp = (Stamp.digest (mix s plans) actual).val := by
+    unfold lookup
+    rw [live,← replay]
+    exact bind.symm.trans linked.symm
+  refine ⟨post,actual,chain,eq,paths,?_,?_⟩
+  · intro given same safe
+    rw [← Stamp.binding (Fin.ext (eq.symm.trans same)) safe]
+    exact paths
+  intro oldRef xs oldChain safe equal
+  exact Stamp.no_replay hist oldChain step event (Stamp.chain_start chain) safe
+    (Fin.ext (equal.trans eq))
+
+end Blanc.Lift.FlatSafeOwner.Edit
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_emitted
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.replay_eq
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_replay_logs
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_opening

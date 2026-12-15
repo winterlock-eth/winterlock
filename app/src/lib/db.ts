@@ -25,12 +25,15 @@
 // Writes that a signature depends on use a strict-durability transaction and wait for it to
 // complete: the record is on disk before the signature exists.
 
-import { SECRET_STORES, type Sealed, openRecord, sealRecord } from './sealed'
+import { type Derivation, derivation } from './derivation'
+import { FLAT_TREE_PREFIX, SECRET_STORES, type Sealed, openRecord, sealRecord } from './sealed'
 
 export type Hex = `0x${string}`
 
 export const DB_NAME = 'winterlock'
-export const DB_VERSION = 4
+// A v4 client would silently read an EVM key as direct. Block older clients
+// without rewriting any existing secrets, operation history or one-time uses.
+export const DB_VERSION = 5
 
 /** A record of the earlier setup, before AdminOwner: a member's device key from a 24-word phrase
  * (a record without `kind`), or a board as the member key (`kind` 'board'). This version doesn't
@@ -76,6 +79,9 @@ export interface AdminDeviceRecord {
   txDevice?: TxDevice
   /** with the admin key in this browser: its 12 words' 16-byte seed (screens/setup.tsx) */
   adminSeed?: Hex
+  /** Sealed with the respective browser seeds. Older records derive directly. */
+  adminDerivation?: Derivation
+  deviceDerivation?: Derivation
   /** the 12 words were moved here from elsewhere: this browser knows nothing they signed before */
   wordsMovedIn?: boolean
   seed?: Hex
@@ -148,6 +154,7 @@ export interface OpRecord {
 }
 
 export interface TreeRecord {
+  derivation?: Derivation
   id: string
   chain: number
   safe: Hex
@@ -185,7 +192,7 @@ export interface UseRecord {
 
 export interface StatelessRecord {
   id?: number
-  kind: 'device-cert' | 'revocation' | 'tree-cert' | 'message'
+  kind: 'device-cert' | 'revocation' | 'tree-cert' | 'message' | 'flat-configure' | 'flat-grant' | 'flat-retire' | 'flat-possession' | 'flat-release' | 'flat-accept' | 'flat-payment'
   signer: 'member' | 'device'
   chain: number
   detail: string
@@ -352,7 +359,11 @@ export async function remove(db: IDBDatabase, store: string, key: IDBValidKey): 
  * `adminSeed`: they stay in `sealed`, and nothing signs. */
 export async function getAdminDevice(db: IDBDatabase): Promise<AdminDeviceRecord | undefined> {
   const r = await get<AdminDeviceRecord | { kind?: string }>(db, 'device', 'this')
-  return r && r.kind === 'admin' ? openRecord(db, 'device', r as AdminDeviceRecord) : undefined
+  if (!r || r.kind !== 'admin') return undefined
+  const device = await openRecord(db, 'device', r as AdminDeviceRecord)
+  derivation(device.adminDerivation)
+  derivation(device.deviceDerivation)
+  return device
 }
 
 /** A record of the earlier setup in this browser, if it holds one. */
@@ -506,7 +517,33 @@ export function usesOf(db: IDBDatabase, chain: number, safe: string, root: strin
   return all<UseRecord>(db, 'uses', IDBKeyRange.bound([chain, s, r, 0], [chain, s, r, Number.MAX_SAFE_INTEGER]))
 }
 
-/** A setting's value; a sealed one ('adminSetup') is undefined while locked. */
+/** The sealed D6 descriptor commits to the complete set of reservations. Advance
+ * it together with one unique use, only if the descriptor we checked is still
+ * current. Never resurrect a deleted tree, including during a concurrent wipe. */
+export async function reserveFlatUse(db: IDBDatabase, key: string, previous: Sealed, value: unknown, use: UseRecord) {
+  if (!key.startsWith(FLAT_TREE_PREFIX)) throw new Error('Expected a local D6 tree.')
+  const next = await sealRecord(db, 'settings', { key, value })
+  const t = db.transaction(['settings', 'uses'], 'readwrite', STRICT)
+  if (t.durability !== 'strict') {
+    t.abort()
+    throw new Error('Strict durability is required for one-time keys.')
+  }
+  const fin = done(t)
+  const settings = t.objectStore('settings')
+  const read = settings.get(key)
+  read.onsuccess = () => {
+    const current = read.result?.sealed
+    if (!current || current.iv !== previous.iv || current.ct !== previous.ct) {
+      t.abort()
+      return
+    }
+    t.objectStore('uses').add(use)
+    settings.put(next)
+  }
+  await fin
+}
+
+/** A setting's value. Sealed settings are undefined while locked. */
 export async function setting<T>(db: IDBDatabase, key: string): Promise<T | undefined> {
   const r = await get<{ key: string; value: T; sealed?: Sealed }>(db, 'settings', key)
   return (r?.sealed ? await openRecord(db, 'settings', r) : r)?.value

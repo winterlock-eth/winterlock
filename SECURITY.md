@@ -1,6 +1,6 @@
 # Security
 
-Winterlock is a research prototype. It is unaudited and runs on testnets only, so no real funds depend on it yet. Reports are very welcome all the same, and they matter most now, before anyone relies on it.
+Winterlock is unaudited. The [flat owner candidate](contracts/FLAT-DEPLOYMENT.md) is for local testing. Please report problems in this candidate and in previous testnet releases.
 
 ## Reporting a vulnerability
 
@@ -24,12 +24,8 @@ A useful report says:
 ## Scope
 
 **In scope:**
-- **Contracts** in `contracts/src/`:
-  - the current ones: the owner `AdminOwner` with each person's proxy (`contracts/script/DeployAdminOwner.s.sol`), the one-time verifier `WotsVerifierD6` and the key verifier `LeanSphincsFVerifier`;
-  - the earlier ones still on Sepolia: the owners `WinterlockOwner` and `CombinedOwner` with their factories, the Kernel validator, and the earlier verifiers. The verifiers are still in `contracts/src/`; the owners' and the validator's source left the repository in December 2026 and is at the tag [`pre-cleanup-2026-12`](https://github.com/winterlock-eth/winterlock/tree/pre-cleanup-2026-12/contracts/src).
-
-  This includes how they use the vendored leanSphincs-keccak verifier. A flaw in that verifier itself is also welcome here; we'll coordinate with its upstream author.
-- **The construction,** as described in [docs/decisions.md](docs/decisions.md): parameters, tweaks, nonce binding, certificates, and the wrapping of ERC-1271 messages.
+- [Contracts](contracts/src/flat/) and deployment tools. Include the member proxy, owner, verifier adapters and their dependencies, registration evidence and transaction guard. For a testnet report include the affected release and chain.
+- The [cryptographic construction](docs/decisions.md), including parameters, tweaks, nonce binding, signing domains and ERC-1271 message handling. Reports about vendored verifiers are welcome here too. We will coordinate with their upstream authors.
 - **The signers:** the browser extension (`app/`), the board (`hardware/board-signer/`) and the admin phone app (`android/`), and the Python reference that writes the shared test vectors (`signer/`). This covers key derivation, the key logs, device binding, recovery, the handling of Safe transactions and of dapps, and what each shows before it signs.
 - **The relayer** (in a repository of its own, private for now): report it here as the rest.
 - **The landing page** (`index.html`).
@@ -40,7 +36,7 @@ A useful report says:
 - the signer signing something it didn't show or didn't compute itself
 - a lost, copied or rolled-back device undoing a restore or reusing a key
 
-For each of these, [docs/claims.md](docs/claims.md) says what is proved, what is tested, what is assumed, and what nothing covers yet.
+The [flat verification record](docs/flat-release-evidence.md) distinguishes proved properties, tests and assumptions. In particular, signature safety depends on the device retaining its complete history of disclosures.
 
 **Out of scope:**
 - **Other projects:** Safe's contracts, Transaction Service and app; ZeroDev Kernel; WalletConnect and Reown; bundlers. Please report those to their projects, unless Winterlock's use of them makes things worse.

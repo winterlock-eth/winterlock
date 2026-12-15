@@ -141,7 +141,7 @@ test.describe('AdminOwner: a Safe of one’s own', () => {
     const p2 = await ctx2.newPage()
     await useLocalRpc(p2, baseURL!, chain.url)
     await useRelayer(p2, baseURL!, relayer.url)
-    expect(await haveWords(p2, baseURL!, words)).toBe(owner)
+    expect(await haveWords(p2, baseURL!, words, owner)).toBe(owner)
     await pairHere(p2, 2)
     await p2.goto(`${baseURL}/#/`)
     await tid(p2, 'make-own').click()

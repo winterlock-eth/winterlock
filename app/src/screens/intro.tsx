@@ -5,8 +5,37 @@
 // #/setup/start/{wallet|safe}/next; Back returns to the welcome, and the password's Back to the
 // intro. "Create a new wallet" has no intro. The intro is no step of the setup's step bar.
 
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { browserWallet } from '../lib/browser-profile'
 import { Screen, ScreenFoot, go } from '../ui'
+
+/** Only a development server with a configured local relayer changes the
+ * welcome screen. The explicit /flat route still works for direct local tests. */
+export const localOnboarding = () => import.meta.env.DEV && !!import.meta.env.VITE_FLAT_RELAYER?.trim()
+
+/** Check only the presence of the encrypted setting, even while locked. A
+ * password alone can also mean the user backed out before creating a wallet. */
+export function hasLocalWallet(db: IDBDatabase): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const req = db.transaction('settings').objectStore('settings').getKey('flat-owner.v1')
+    req.onsuccess = () => resolve(req.result !== undefined)
+    req.onerror = () => reject(req.error)
+  })
+}
+
+export function useLocalWallet(db: IDBDatabase) {
+  const [status, setStatus] = useState<'pending' | 'open' | 'create' | 'error'>('pending')
+  useEffect(() => {
+    if (!localOnboarding() && !browserWallet) return
+    let active = true
+    hasLocalWallet(db).then(
+      exists => active && setStatus(exists ? 'open' : 'create'),
+      () => active && setStatus('error'),
+    )
+    return () => { active = false }
+  }, [db])
+  return status
+}
 
 /** The welcome's choices that open on an intro. */
 export type IntroKind = 'wallet' | 'safe'
@@ -22,9 +51,11 @@ export function introAt(path: string): IntroKind | null {
 /** The intro's two ways out: Back to the welcome, Next on to the password and then the setup. */
 export const introWays = (kind: IntroKind) => ({ back: '/', next: `/setup/start/${kind}/next` })
 
+export const flatRoute = (path = '') => import.meta.env.DEV && ['/flat', '/flat/chains', '/flat/guardian'].includes(path)
+
 /** Whether a route asks for the password first while none is set: a setup's does, an intro's
  * doesn't, as its Next leads there (screens/lock.tsx, VaultGate). */
-export const passwordFirst = (path: string) => path.startsWith('/setup') && !introAt(path)
+export const passwordFirst = (path: string) => (path.startsWith('/setup') && !introAt(path)) || flatRoute(path)
 
 /** Where the password's Back goes: to the intro it came from, else to the welcome. */
 export function passwordBack(path = ''): string {

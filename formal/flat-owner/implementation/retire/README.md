@@ -1,0 +1,156 @@
+# What a successful group retirement changes
+
+A device can have several signing keys in one group. Removing the device row alone can leave a sibling tree usable. A successful `retireGroup` advances the group's epoch. The [storage lookup](../../storage/Layout.lean) then rejects every previously live row in that group, including one-time trees. This conclusion requires the member's era and the row's stored tag to occupy different slots from the two updated words.
+
+The storage proof does **not** establish that only an authorized manager can trigger this change. It also says nothing about whether a copied device can produce two signatures or whether another chain has processed the retirement.
+
+## From the actual runtime to two storage words
+
+[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,bytes,uint128)` to selector `0xeb616328`, checks the exact deployed code, compiles the modules here and audits 43 retirement and helper conclusions plus nine adapter and verifier results.
+
+[Retire.lean](Retire.lean) proves `retire_effect` for a successful execution starting at PC 0 of the pinned runtime with a fresh stack and memory on a covered fork. The signer and survivor fit in 128 bits, the target group fits in 64 bits, and the issuer belongs to a different group. For the executing account, let `era` be the low 64 bits of slot 0. Compute `slot` as follows, with each argument encoded as a 32-byte big-endian word.
+
+```text
+outer = keccak256(era || 2)
+slot  = keccak256(group || outer)
+```
+
+| Member storage | Proven final value |
+|---|---|
+| `slot` | Zero digest |
+| `slot + 1`, bits 0–63 | Previous epoch plus one, strictly below 2⁶⁴ |
+| `slot + 1`, bits 64–127 | Zero writes |
+| `slot + 1`, bits 128–255 | Unchanged padding |
+| Every other word in the executing account | Unchanged |
+
+Slot arithmetic wraps at 2²⁵⁶. The word-level result needs no collision assumption. The proof excludes successful rollover at the maximum epoch. It makes no claim that an invocation will succeed or how much gas is sufficient.
+
+* [Front](RetireFront.lean) follows the dispatcher. [Decode](RetireDecode.lean) inverts the fixed-width argument checks. The dynamic proof slice is extracted below.
+* [Calls](RetireCalls.lean) checks a closed set of internal helpers. It proves they preserve storage, including across STATICCALL, and cannot successfully halt the frame in place of returning. Blanc's checked frames preserve the caller's stack underneath each helper. [Body](RetireBody.lean) uses these results to reach the storage update and derive the different-group check.
+* [Hash](RetireHash.lean) proves that both words of each hash input overwrite scratch memory. [Write](RetireWrite.lean) derives the nested mapping location and rules out the overflow path. [Packing](RetirePacking.lean) and [Stores](RetireStores.lean) follow the three SSTORE instructions, the survivor check and the return.
+* `member_retire` gives a corresponding successful [proxy](../../proxy/README.md) execution with this same storage result. It requires the exact target and runtime, a clean delegated execution and the forwarding proof's fork, depth, size and gas premises.
+
+## From words to signing authority
+
+[Rows](RetireRows.lean) specializes the storage codec to the actual mapping hash. The word separations below are local assumptions about the queried locations.
+
+* `retire_live` requires only separation of the era and the row's packed tag from the two head words. The previous live lookup supplies its own epoch bound.
+* `retire_group` relates the target head and empty lookup to `Local.result (.retire epoch)`. For a row that was already inactive in the current era, it also requires that its tag cannot be from a future epoch. Otherwise an arbitrary preloaded tag could become current. A tag from another era needs no epoch bound.
+* `other_group` preserves the decoded credential and registration stamp when the era, that group's epoch and all five row words are outside the two updated locations.
+
+## What the compiled checks establish
+
+[Retire.lean](Retire.lean) proves `retire_checked` from the same execution premises as `retire_effect`. Its conclusion contains both the write result and `Checks`. The latter records a pre-state issuer check, an invocation of the verifier and a post-state survivor check. The proxy theorem carries the checks in the delegated context and the storage result back to the member.
+
+* [Manager](RetireManager.lean) and [Gate](RetireGate.lean) follow both uses of the same compiled helper. It calls `rowAt` with the supplied row, tests the low bit of the rights word in memory and loads the profile ID. Admission in slot 5 must match the current era and the low byte of the tombstone in slot 6 must be zero. The six profile fields are loaded from the mapping rooted at slot 4 and the profile presence helper must return a nonzero result.
+* [Slice](RetireSlice.lean) derives the offset and length of the proof from calldata. [Body](RetireBody.lean) follows the second issuer lookup and the digest helper for the supplied signer and target group. The result of that helper is passed to the verifier with index zero and the same proof slice.
+* [Verify](RetireVerify.lean) and [Load](RetireLoad.lean) derive the admission and tombstone reads, key material, height and profile load. [Check](RetireCheck.lean) rules out a proof longer than 32,768 bytes and requires the profile presence check to succeed. [Encode](RetireEncode.lean) follows the argument writes, CALLDATACOPY and padding. [Answer](RetireAnswer.lean) follows the selector write and the STATICCALL requesting 3,000,000 gas. A successful retirement requires a successful call, exactly 32 bytes of return data and precisely the word one. A revert, an empty reply or a longer reply starting with one cannot satisfy those checks.
+* [Receipt](RetireReceipt.lean) packages the execution evidence in `Invocation`. It fixes the target and input in terms of actual EVM memory and the output in terms of bytes. This is a proof witness. It introduces no on-chain receipt, event or extra call.
+
+## Where the memory bounds come from
+
+[Dispatch](RetireFront.lean) starts with empty memory. The compiled prologue stores 128 in the free-memory word at 0x40. `Room` records that memory is well formed, the pointer is at least 128 and adding the required number of bytes stays below 2²⁵⁶. The caller proves this for every row read, including the nested stamp lookup. No allocator premise remains in `retire_bridge`.
+
+| Path | Conservative address allowance in bytes |
+|---|---:|
+| Issuer row and profile | 3 × 320 + 192 |
+| Signing key row | 3 × 320 |
+| Body, domain, stamp lookup and statement | 96 + 160 + 3 × 320 + 192 |
+| Verifier profile | 192 |
+| ABI length, selector, arguments, maximum proof and trailing zero store | 32 + 4 + 256 + 32,768 + 32 |
+| Survivor row and profile | 3 × 320 + 192 |
+| **Total from the initial pointer** | **37,956** |
+
+The allowance covers the stale path with an extra blank row and counts the entire trailing store even if the proof needs no padding. It bounds the arithmetic used in these allocations. It gives no gas or success guarantee.
+
+[Digest memory](DigestMemory.lean) proves that the nested row lookup and hashing preserve the earlier signing key. [Profile memory](ProfileMemory.lean) proves the profile-presence code can extend memory but cannot change its bytes. [ABI memory](AbiMemory.lean) follows the rounded end pointer. The STATICCALL output window starts at zero and takes at most 32 bytes, so it leaves the free-memory word intact for the survivor check.
+
+## Row memory and the signed digest
+
+[Memory](RowMemory.lean), [Load](RowLoad.lean) and [Lookup](RowLookup.lean) prove `rowLookup` for the compiled helper with the space established by its caller. It reads five words starting at `keccak256(rowId || 3)` and preserves storage. If the stored era and epoch match the current era and the signer's group epoch, the ten words at the returned pointer contain the key pointer, stamp, era, epoch, profile ID, material, scope, start, height and rights. The key pointer points 128 bytes into that same allocation. If either tag differs, the pointer still leads to a key, but every data field is zero.
+
+[RowLaw](RowLaw.lean) connects this layout to `Storage.live`. For a live row, `row_corresponds` identifies the profile, management bit, stamp and key material. For reusable keys it also proves that the stored height is zero. For an inactive row it gives the blank data. The bridge now derives the manager's row observation for the issuer before the write and the survivor after it.
+
+[Hash inputs](DigestHash.lean) and [Digest memory](DigestMemory.lean) prove `digest_bytes` for the compiled retirement digest helper. Each field below occupies one 32-byte big-endian word. The version word is the fixed hash of the UTF-8 bytes of `Winterlock.flat.v1`.
+
+```text
+domain = keccak256(version || chainId || memberAddress || planHash)
+body   = keccak256(targetGroup || oldTargetEpoch)
+digest = keccak256(domain || 3 || signerRowId || stamp || body)
+```
+
+The compiled code reads the stamp again using the signer's row, so a stale row contributes zero. The epoch in the body comes from the target group before retirement. The two groups can have different epochs. Under the representation and epoch premises, [`digest_law`](DigestProof.lean) identifies the result with `modelHash` for the issuer's registration. Equality follows from the bytes and requires no hash injectivity.
+
+## What the verifier receives
+
+[`verifier_payload`](VerifierPayload.lean) proves that the successful child message targets the adapter in the signer's registered profile and carries exactly the bytes below. It uses the pre-state representation, the target epoch and a reusable issuer key. The theorem needs no assumption about whether the adapter verifies signatures correctly.
+
+| Offset from the start of child calldata | Contents |
+|---|---|
+| 0–3 | `0x4cb63b89`, the selector for `verify(address,bytes32,bytes32,bytes32,uint64,uint8,bytes)` |
+| 4–99 | Dependency address padded on the left, profile parameters and issuer key material |
+| 100–195 | Canonical retirement digest, zero index and zero height |
+| 196–227 | Offset 224 from the first argument to the dynamic bytes |
+| 228–259 | Proof length in bytes |
+| 260 onward | Exactly the decoded proof slice, then zero bytes to the next multiple of 32 relative to the start of the slice |
+
+[Key](VerifierKey.lean) and [Profile](VerifierProfile.lean) follow the ID, material, height and three profile fields through scratch writes and the presence check. [Selector](AbiSelector.lean) and [Wire](AbiWire.lean) show that the selector write preserves all 28 overlapping argument bytes. [Arguments](AbiArgs.lean) and [Payload](AbiPayload.lean) derive the complete input, including zero-length and word-aligned proofs. The input excludes the internal memory length word and any extra bytes after the padded proof.
+
+The EVM call evidence includes a successful child execution and exactly one 32-byte word equal to one. The target address alone does not establish which code implements the cryptography. The EVM model allows delegated code resolution. The profile and adapter laws below still matter.
+
+## Which code was checked
+
+[Presence](PresenceCheck.lean) follows EXTCODESIZE and EXTCODEHASH. Success requires nonempty adapter code of the expected hash. The dependency address and expected hash must both be zero, or the address must be nonzero with nonempty code of its expected hash. [Profile](PresenceProfile.lean) connects these tests to the profile in storage. [Environment](PresenceEnvironment.lean) derives the model presence law from registration and the model’s digest and observation functions.
+
+[Verifier code](PresenceVerifier.lean) proves the same runtime checks at the actual call site. A stored code hash does not identify the executed code under delegation. With delegation excluded, `verifier_direct` gives the child message with the adapter’s stored bytes.
+
+## Which keys may manage
+
+[Enrollment](Enrollment.lean) proves every reachable model state has only globally scoped, reusable managers, including after reset. The bridge uses a model history from an initial plan. Establishing that the deployed history corresponds to that run remains a separate proof.
+
+[Validation](EnrollmentValid.lean) follows the compiled `_valid` helper given its entry stack and allocation space. It checks the active profile, nonzero material and rights range. A one-time profile requires height 1 through 64, transaction rights alone and nonzero scope. A reusable key requires zero height and start. Management and recovery require zero scope. [Credential](EnrollmentCredential.lean) transfers these policy facts to a decoded row when scope, height and rights match. The [path proof](../operations/README.md) places validation before the eleven-write edit path. The [edit proof](../edit/README.md) derives the allocator bounds, follows the shared calldata offset and proves the six written fields, stamp and tags for non-deletion edits. The verifier and enrollment proofs preserve the issuer data used to construct the registration link. The [edit authorization proof](../edit/README.md#what-the-verifier-checked) reuses the verifier ABI and profile checks for the grant and optional possession calls.
+
+## What the reusable verifier proves
+
+[`retirement_lsf`](AdapterLsf.lean) starts at PC 0 of the owner. Given a successful retirement, a represented reusable issuer, the matching target epoch and the exact leanSphincs-f code identities at the call site, the proof derives two facts.
+
+* The submitted signature has length 4,660.
+* The leanSphincs-f reference algorithm accepts that signature for the represented issuer's key and canonical retirement digest.
+
+Both calls must go to ordinary addresses outside the precompile set on a covered fork. The byte lengths exclude delegated code at both addresses. The execution theorem assumes neither forwarding behavior nor a model verification result. It gives no unforgeability or device custody guarantee.
+
+### From the adapter ABI to the verifier
+
+[Adapter input](AdapterForward.lean) identifies the intended slices in the canonical message. The 480-byte [Solidity adapter](../../../../contracts/src/flat/Profiles.sol) keeps the typed decoder. Its terminal assembly writes two words and copies the signature once from calldata. Every path returns directly, so Solidity never resumes with its free-memory pointer overwritten.
+
+| Verifier input offsets | Length | Source in adapter calldata |
+|---|---:|---|
+| 0–31 | 32 | Key at byte 68 |
+| 32–63 | 32 | Digest at byte 100 |
+| 64–4,723 | 4,660 | Proof at byte 260 in a canonical call |
+
+[Decoder](PackedDecode.lean) follows the compiled ABI decoder and its stack permutation. [Input](PackedInput.lean) checks the dynamic offset, bounds and memory contents. [Call](PackedCall.lean) rules out a true result on the early rejection paths or a failed nested call. [Forwarding](PackedProof.lean) applies these results to a kernel-checked lift of the exact adapter. This discharges `ForwardsPacked` in [Adapter execution](AdapterRun.lean).
+
+A successful nested call suffices for the [verifier runtime proof](../../../lsf-evm/LsfEvm/Main.lean) to derive the return word one and reference acceptance. Interpreting the model verifier as that algorithm for the key and statement gives `AdapterSound`. The [adapter tests](../../../../contracts/test/flat/FlatAdapter.t.sol) separately exercise noncanonical dynamic offsets, invalid arguments, failed calls, empty, short and oversized replies, and incorrect return words.
+
+## Connecting the checks to the model
+
+[Bridge](RetireBridge.lean) derives `Authorized` and the successful model step under the interpretation laws below. It uses the decoded proof bytes as the model signature. [Authority](RetireAuthority.lean) derives both manager predicates and the survivor's different group. In particular, if the survivor were in the target group, the new epoch and the historical tag bound would make that row inactive. This contradicts the management bit derived from the returned row.
+
+[Model](RetireModel.lean) proves `model_step`, `preserve_lookup` and `Retired.step`. The lower-level lemmas take `Authorized` as a premise. The bridge supplies it and preserves `Rep` for the specified lookups. The read set must cover the relevant issuer and survivor lookups and all observations needed by the client theorem.
+
+| Remaining obligation | What still needs proof |
+|---|---|
+| `TargetEpoch` | Establish that the target's stored pre-state epoch agrees with the model, even when no target row is live. |
+| `ProfileEnvironment` | Establish the registered descriptor hash at the observed ID and interpret the model digest and observations using the stored profile and code. |
+| Model history | Connect construction, installation and the other compiled transitions to a reachable model state. This supplies canonical manager rows. |
+| `AdapterSound` | For leanSphincs-f, supply the byte identities and ordinary address conditions at the call site and interpret the model verifier. Other profiles need their own argument. |
+| `Rep` and `Lookup` | Supply pre-state representation, lookup coverage, local slot separation, historical bounds, zero digest for a cleared group and stable commitments for untouched rows. |
+
+## Exercising the proof boundary
+
+Run `forge test --match-contract FlatRetireTest` in `contracts` after repository setup. The [Forge tests](../../../../contracts/test/flat/FlatRetire.t.sol) use the pinned proxy and implementation with symbolic adapters. They check the three writes, counter limit, rollback, profile status and chain, group and epoch replay. They include a survivor who really was a manager before retirement and loses that status in the same call.
+
+Randomized storage tests populate all five words with nonzero padding, compare every returned field and independently build the digest. They change the era and epoch tags separately and check the blank row and zero stamp. A second test registers the same key twice and confirms that only a signature over the new stamp succeeds.
+
+A separate probe compares the entire verifier input against independently constructed bytes using the member address, chain, plan, registration stamp and previous epoch. Randomized calls place a gap before the dynamic proof and extra bytes after it. A second manager uses a different adapter, dependency and key from the survivor. Its adapter compares the complete input at proof lengths 0, 1, 31, 32, 33, 32,767 and 32,768. Separate tests check the size limit and malformed replies.

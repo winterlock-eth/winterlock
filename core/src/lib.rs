@@ -13,11 +13,13 @@
 //!   less signing work), checked against its upstream Rust signer instead of the Python signer
 //! - [`wots`]: one-time keys of parameter set D6 and their trees
 //! - [`derive`]: the member key, device keys and tree secret seeds from a seed
-//! - [`hbkd`]: hash-based key derivation from BIP-39 (draft ERC), library code not used yet
+//! - [`hbkd`]: hash-based key derivation from BIP-39 (draft ERC-8499)
 //!   (feature `hbkd`, on by default)
 //! - [`stateless`]: the two stateless key types behind one interface
 //! - [`admin`]: AdminOwner's admin key: the digests it signs, the owner's address, and the payloads
 //!   between an online device and the offline admin device
+//! - [`flat_offline`]: offline D6 payment review, journal reservation and readback
+//! - [`flat_owner`]: v1 signing contexts, management proofs, Safe approval envelopes and D6 reservations
 //! - [`admin_owner`]: AdminOwner's device side: what a slot's key and its trees sign, the Safe
 //!   signatures, the calls that change an owner, and its storage words
 //! - [`safe`]: the SafeTx and SafeMessage hashes, from fields
@@ -37,6 +39,8 @@ pub mod abi;
 pub mod admin;
 pub mod admin_owner;
 pub mod derive;
+pub mod flat_offline;
+pub mod flat_owner;
 #[cfg(feature = "hbkd")]
 pub mod hbkd;
 pub mod hex;

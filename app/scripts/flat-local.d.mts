@@ -1,0 +1,18 @@
+import type { ChildProcess } from 'node:child_process'
+import type { Address, PublicActions, WalletClient } from 'viem'
+import manifest from '../../contracts/flat-owner.json'
+
+interface FlatLocal {
+  url: string
+  account: Address
+  client: WalletClient & PublicActions
+  factory: Address
+  singleton: Address
+  fallbackHandler: Address
+  deployer: Address
+  implementation: Address
+  manifest: typeof manifest
+}
+
+export function setupFlatLocal(url: string): Promise<FlatLocal>
+export function startFlatLocal(port?: number, chainId?: number): Promise<FlatLocal & { proc: ChildProcess }>

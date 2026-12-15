@@ -12,6 +12,7 @@
 // tree starts at its nonce 0.
 
 import { type Address, bytesToHex, getAddress, hexToBytes, isAddressEqual } from 'viem'
+import { derivation, treeDerivation } from './derivation'
 import { readAdminTree, readOwner, sameKey } from './admin-chain'
 import { carryFor } from './admin-apply'
 import { type Ctx, ownerCodeOf, safeState } from './chain'
@@ -232,13 +233,15 @@ export async function buildBrowserTree(env: Env, dev: AdminDeviceRecord, chain: 
   if (txDeviceOf(dev) !== 'browser') throw new Error('Offline keys cannot sign in this browser.')
   if (!dev.seed) throw new Error('This browser has no signing key.')
   const salt = crypto.getRandomValues(new Uint8Array(32))
+  const path = derivation(dev.deviceDerivation)
   const built = await env.core.call<{ cache: Uint8Array; root: Uint8Array }>(
     'adminBuildTree',
-    { seed: hexToBytes(dev.seed), chain, owner: hexToBytes(dev.owner), safe: hexToBytes(safe), slot: dev.slot, setting: dev.setting, start, salt, height: TREE_HEIGHT },
+    { seed: hexToBytes(dev.seed), derivation: path, chain, owner: hexToBytes(dev.owner), safe: hexToBytes(safe), slot: dev.slot, setting: dev.setting, start, salt, height: TREE_HEIGHT },
     (done, total) => step('Making a key tree for this Safe', { done, total }),
   )
   const tree = {
     id: treeId(chain, safe, bytesToHex(built.root)),
+    derivation: path,
     chain,
     safe,
     owner: dev.owner,
@@ -260,6 +263,7 @@ export async function buildBrowserTree(env: Env, dev: AdminDeviceRecord, chain: 
 export async function enrollment(env: Env, dev: AdminDeviceRecord, tree: TreeRecord, step: Step): Promise<Hex> {
   const phone = txDeviceOf(dev) !== 'browser'
   const { chain, safe } = tree
+  const path = treeDerivation(dev, tree)
   const key = `enroll:${tree.id}`
   let enroll = phone ? tree.phoneEnroll : await setting<Hex | null>(env.db, key)
   if (!enroll) {
@@ -275,7 +279,7 @@ export async function enrollment(env: Env, dev: AdminDeviceRecord, tree: TreeRec
         dev,
         digest,
         { kind: 'tree-cert', chain, detail: `${safe} slot ${dev.slot} setting ${dev.setting} root ${tree.root} start ${tree.start} height ${tree.height}` },
-        (records) => env.core.call<Uint8Array>('adminEnrollCall', { seed: hexToBytes(seed), keptLeaves: hexToBytes(keptLeaves), publicKey: hexToBytes(dev.publicKey), ...at, records }),
+        (records) => env.core.call<Uint8Array>('adminEnrollCall', { derivation: path, seed: hexToBytes(seed), keptLeaves: hexToBytes(keptLeaves), publicKey: hexToBytes(dev.publicKey), ...at, records }),
       ),
     ) as Hex
     await putSetting(env.db, key, enroll)

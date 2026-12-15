@@ -7,7 +7,12 @@
 //   device    an AdminOwner record's `seed` (this browser's device key, which its key trees derive
 //             from too) and `adminSeed` (the 12 words' seed, while the admin key is in this browser)
 //   trees     each key tree's `salt`: with the seed it gives the tree's one-time keys
-//   settings  'adminSetup': a setup under way, which holds both seeds before the device record exists
+//             Key derivation IDs are authenticated alongside the respective seeds and salts.
+//   settings  'flat-chains.v1' or 'flat-guardian.v1' for separate local custody,
+//             'flat-payment.v1' for the signed transaction awaiting a verified receipt,
+//             'flat-outcome.v1:' for resolved approvals, receipts and the latest outcome,
+//             'flat-tree.v1:' + material for each local D6 salt and authenticated log digest,
+//             'adminSetup' for a setup in progress and 'flat-owner.v1' for both local test keys
 // A sealed record keeps its other fields as they were and its secrets in `sealed`: AES-GCM under the
 // main key, a fresh 12-byte IV each time, with the record's place (store and key) as associated
 // data, so that a sealed value doesn't open in another record.
@@ -97,15 +102,23 @@ export async function open<T>(key: CryptoKey, place: string, s: Sealed): Promise
   }
 }
 
-/** Settings whose value is secret. */
-export const SEALED_SETTINGS = ['adminSetup']
+/** The static keys also identify old plaintext settings for vault migration.
+ * D6 descriptors have always required a vault and must never be adopted from
+ * plaintext. signFlatTree rejects a missing seal or any unsealed value. */
+export const FLAT_TREE_PREFIX = 'flat-tree.v1:'
+export const SEALED_SETTINGS = ['adminSetup', 'flat-owner.v1']
 
 /** The fields of a record in `store` that are secret. */
 export function secretFields(store: string, rec: any): string[] {
   if (!rec || typeof rec !== 'object') return []
-  if (store === 'device') return rec.kind === 'admin' ? ['seed', 'adminSeed'] : []
-  if (store === 'trees') return ['salt']
-  if (store === 'settings') return SEALED_SETTINGS.includes(rec.key) ? ['value'] : []
+  if (store === 'device') return rec.kind === 'admin' ? ['seed', 'adminSeed', 'adminDerivation', 'deviceDerivation'] : []
+  if (store === 'trees') return ['salt', 'derivation']
+  if (store === 'settings') {
+    const local = rec.key === 'flat-chains.v1' || rec.key === 'flat-guardian.v1' || rec.key === 'flat-payment.v1' ||
+      (typeof rec.key === 'string' && rec.key.startsWith('flat-outcome.v1:')) ||
+      (typeof rec.key === 'string' && rec.key.startsWith(FLAT_TREE_PREFIX))
+    return local || SEALED_SETTINGS.includes(rec.key) ? ['value'] : []
+  }
   return []
 }
 

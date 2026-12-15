@@ -2,6 +2,7 @@
 // virtual board's screen and buttons.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { BOARD_STORAGE_WARNING } from '../board/client'
 import { type LinkState, link, useLink } from '../board/link'
 import { BOTH, LEFT, RIGHT } from '../board/runner'
 import type { Screen as OledScreen, VirtualTransport } from '../board/virtual'
@@ -119,7 +120,7 @@ export function linkLine(s: LinkState): { text: string; tone: 'ok' | 'warn' | 'p
   if (!st) return { text: `${s.label}: connected.`, tone: 'plain' }
   if (st.state === 'locked') return { text: 'The board is locked: enter your PIN on the board.', tone: 'warn' }
   if (st.state === 'blank') return { text: 'The board is blank: set it up or recover it.', tone: 'warn' }
-  if (st.state === 'damaged') return { text: 'The board’s storage is damaged: erase it from its menu.', tone: 'warn' }
+  if (st.state === 'damaged') return { text: BOARD_STORAGE_WARNING, tone: 'warn' }
   return { text: `Board unlocked: ${s.label}.`, tone: 'ok' }
 }
 

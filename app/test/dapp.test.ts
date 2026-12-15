@@ -323,7 +323,7 @@ describe('storage', () => {
     v1.close()
     const { openDb, setting, DB_VERSION } = await import('../src/lib/db')
     const db = await openDb(factory)
-    expect(DB_VERSION).toBe(4)
+    expect(DB_VERSION).toBe(5)
     expect(Array.from(db.objectStoreNames)).toContain('dapp')
     expect(Array.from(db.objectStoreNames)).toContain('ops')
     expect(await setting(db, 'rpc:11155111')).toBe('https://example.org')

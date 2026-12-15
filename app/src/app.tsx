@@ -2,6 +2,7 @@
 // hash router.
 
 import { createContext } from 'preact'
+import { lazy, Suspense } from 'preact/compat'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useLink } from './board/link'
 import { core } from './core/client'
@@ -31,15 +32,23 @@ import { OwnersScreen } from './screens/owners'
 import { MoveAdminKey } from './screens/admin-move'
 import { AdminJoin } from './screens/admin-join'
 import { ChooseAdminDevice, PairDevice, ReadAdminKey, StartSetup } from './screens/setup'
-import { Intro, introAt } from './screens/intro'
+import { Intro, flatRoute, introAt } from './screens/intro'
 import { BAR_TEXTS, HeaderAlerts, HeaderExtra, Screen, ScreenDb, panelBusy } from './ui'
 import { joinedSafes } from './lib/admin-join'
 import { type Chosen, currentSafe } from './lib/current'
 import { SafeSwitch } from './screens/switcher'
 import { EarlierOwnerNotice, EarlierOwnerScreen } from './screens/earlier-owner'
+import { assertWalletProfile, browserWallet } from './lib/browser-profile'
 import { resumeVault } from './lib/vault'
 import { AgainDone, KeysDeleted, VaultGate } from './screens/lock'
 import { bytesToHex, hexToBytes, isAddress } from 'viem'
+
+// The local flat owner uses fresh keys and a loopback gas sponsor. Keep its
+// deployment fixture out of the release bundle and the ordinary wallet routes.
+const BrowserWallet = import.meta.env.DEV && browserWallet ? lazy(() => import('./screens/browser-wallet')) : null
+const FlatWallet = import.meta.env.DEV ? lazy(() => import('./screens/flat-wallet')) : null
+const FlatChains = import.meta.env.DEV ? lazy(() => import('./screens/flat-chains')) : null
+const FlatGuardian = import.meta.env.DEV ? lazy(() => import('./screens/flat-guardian')) : null
 
 export interface AppState {
   env: Env
@@ -83,9 +92,10 @@ export function App() {
   useEffect(() => setBusyCheck(panelBusy), [])
   useEffect(() => watchPointerDowns(), [])
 
-  // in the extension's side panel: pages ask it through the content scripts
+  // The local flat screen owns its own listener while its Safe is open.
+  const flat = browserWallet || flatRoute(path)
   useEffect(() => {
-    if (!env) return
+    if (!env || flat) return
     let stop: (() => void) | null = null
     let gone = false
     startDapps(env, () => adminNow.current).then(
@@ -96,7 +106,7 @@ export function App() {
       gone = true
       stop?.()
     }
-  }, [env])
+  }, [env, flat])
 
   // an owner of AdminOwner's first version (set up with 0.2): its address doesn't follow from its
   // first admin key under the code this version knows
@@ -149,8 +159,10 @@ export function App() {
         const profile = await activeProfile(indexedDB)
         const db = await openDb(indexedDB, profile.db, () => setFatal('A newer version of the app opened in another tab: reload this page to use it.'))
         // the keys' lock (lib/vault.ts): unlocked still if this browser session kept the key
+        if (browserWallet) await assertWalletProfile(db)
         await resumeVault(db)
         setEnv({ db, core: core(), profile })
+        if (browserWallet) return setAdminDevice(null)
         setEarlier((await getEarlier(db)) ?? null)
         setAdminDevice((await getAdminDevice(db)) ?? null)
       } catch (err) {
@@ -177,6 +189,7 @@ export function App() {
     adminDevice,
     earlierOwner,
     reload: async () => {
+      if (browserWallet) return
       setEarlier((await getEarlier(env.db)) ?? null)
       setAdminDevice((await getAdminDevice(env.db)) ?? null)
     },
@@ -197,10 +210,10 @@ export function App() {
   return (
     <AppContext.Provider value={state}>
       <ScreenDb.Provider value={env.db}>
-      <HeaderExtra.Provider value={adminDevice ? <SafeSwitch /> : null}>
+      <HeaderExtra.Provider value={adminDevice && !flat ? <SafeSwitch /> : null}>
       <HeaderAlerts.Provider
         value={
-          adminDevice ? (
+          adminDevice && !flat ? (
             <>
               <AskBar />
               <RefusedBar />
@@ -211,8 +224,8 @@ export function App() {
         <div class={dock ? 'with-dock' : ''}>
           <div ref={pages} class="dock-pages">
             <VaultGate path={path}>
-              {__COMPANION_PHONE__ && adminDevice?.txDevice === "phone" && <Companion key={path} db={env.db} />}
-              {adminDevice && <BatchBar />}
+              {!flat && __COMPANION_PHONE__ && adminDevice?.txDevice === "phone" && <Companion key={path} db={env.db} />}
+              {adminDevice && !flat && <BatchBar />}
               {earlierOwner && (path === '/' || path === '/owner') && <EarlierOwnerNotice />}
               {/* a site's request over the screen the member left for it (keptUnder), first in the page */}
               {kept && page(path, adminDevice, earlierOwner)}
@@ -242,6 +255,10 @@ const againOf = (slot?: string, owner?: string) => ({ slot: Number(slot) || unde
 /** The screen at `path`, the hash router's route. */
 export function page(path: string, adminDevice: AdminDeviceRecord | null, earlierOwner = false) {
   const p = path.split('/').filter(Boolean)
+  if (BrowserWallet) return <Suspense fallback={<p>Opening wallet…</p>}><BrowserWallet key={path} path={path} /></Suspense>
+  if (FlatWallet && path === '/flat') return <Suspense fallback={<p>Opening local wallet…</p>}><FlatWallet /></Suspense>
+  if (FlatChains && path === '/flat/chains') return <Suspense fallback={<p>Checking chains…</p>}><FlatChains /></Suspense>
+  if (FlatGuardian && path === '/flat/guardian') return <Suspense fallback={<p>Opening guardian…</p>}><FlatGuardian /></Suspense>
   if (p[0] === 'install') return <Install />
   if (p[0] === 'settings') return <Settings at={p[1]} />
   if (adminDevice) {

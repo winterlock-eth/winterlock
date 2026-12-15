@@ -2,20 +2,19 @@
 //! original state, commits the reservation, rotates its sealing key and reads it back.
 //! Only the identical committed bytes can then unlock signing of this immutable request.
 use super::{
-    AdminError, AdminKey, LogKind, Logged, Signed, checksummed, companion_wire as wire, replay,
-    single_part,
+    AdminError, AdminKey, LogKind, Logged, Signed, TransferReview, checksummed,
+    companion_transfer::transfer, companion_wire as wire, replay, single_part,
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
 use winterlock_core::{
-    U256,
     admin::{self, AdminKeyInfo, KeyRef, Op},
     admin_owner::{self, TreePlace},
-    derive::erc8499,
+    derive::erc8499::{self, Derivation},
     hex,
     keccak::keccak256,
     keylog::{self, KeyLogStore, KeyUse, TreeRef},
-    safe::{Operation, SafeTx, decode_tx},
+    safe::{Account, decode_tx},
     stateless::DEVICE_KEY_BUDGET,
     wots,
 };
@@ -28,6 +27,8 @@ fn refuse(reason: impl ToString) -> AdminError {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct State {
+    // Authenticated by CompanionStore. v1 is always direct, v2 always uses slip44:60.
+    // Older builds refuse v2. Never upgrade v1 in place or reset its usage records.
     version: u8,
     owner: [u8; 20],
     seed: [u8; 32],
@@ -51,12 +52,23 @@ impl State {
     fn read(bytes: &[u8]) -> Result<Self> {
         let state: Self = serde_json::from_slice(bytes)
             .map_err(|_| refuse("Unreadable companion state. Stop using this transaction key."))?;
-        if state.version != 1
-            || (state.salts.len() + state.messages.len()) as u64 > DEVICE_KEY_BUDGET
-        {
+        state.derivation()?;
+        if (state.salts.len() + state.messages.len()) as u64 > DEVICE_KEY_BUDGET {
             return Err(refuse("Unsupported companion state."));
         }
         Ok(state)
+    }
+
+    fn derivation(&self) -> Result<Derivation> {
+        match self.version {
+            1 => Ok(Derivation::Direct),
+            2 => Ok(Derivation::Evm),
+            _ => Err(refuse("Unknown companion key derivation.")),
+        }
+    }
+
+    fn root(&self) -> Result<erc8499::Root> {
+        self.derivation()?.device_root(&self.seed).map_err(refuse)
     }
 
     fn bytes(&self) -> Result<Vec<u8>> {
@@ -69,7 +81,7 @@ impl State {
             .salts
             .get(&hex::encode(&place))
             .ok_or_else(|| refuse("This phone did not enroll that tree."))?;
-        let root = erc8499::device_root(&self.seed);
+        let root = self.root()?;
         let secret =
             erc8499::tree_secret_seed_in(&root, &place, wire::HEIGHT, salt).map_err(refuse)?;
         let tree = wots::Tree::create(
@@ -112,12 +124,26 @@ fn entropy(mut random: Vec<u8>) -> Result<[u8; 32]> {
     v
 }
 
+/// Compatibility constructor for reproducing v1 installations and upgrade tests.
 #[uniffi::export]
 pub fn new_companion(admin: Arc<AdminKey>, random: Vec<u8>) -> Result<Vec<u8>> {
+    make_companion(admin, random, Derivation::Direct)
+}
+
+/// A fresh device uses the EVM path independently of its admin key's path.
+#[uniffi::export]
+pub fn new_evm_companion(admin: Arc<AdminKey>, random: Vec<u8>) -> Result<Vec<u8>> {
+    make_companion(admin, random, Derivation::Evm)
+}
+
+fn make_companion(admin: Arc<AdminKey>, random: Vec<u8>, path: Derivation) -> Result<Vec<u8>> {
     let seed = entropy(random)?;
-    let key = erc8499::stateless_f_key(&erc8499::device_root(&seed)).map_err(refuse)?;
+    let key = erc8499::stateless_f_key(&path.device_root(&seed).map_err(refuse)?).map_err(refuse)?;
     State {
-        version: 1,
+        version: match path {
+            Derivation::Direct => 1,
+            Derivation::Evm => 2,
+        },
         owner: admin.owner,
         seed,
         public: key.public_key(),
@@ -190,125 +216,6 @@ fn check_pairing(k: &AdminKey, log: &[Logged], req: &wire::Request<'_>) -> Resul
     }
     Ok(())
 }
-
-#[derive(Clone, uniffi::Record)]
-pub struct TransferReview {
-    pub target: String,
-    pub recipient: String,
-    pub amount_eth: String,
-    pub value_wei: String,
-    pub token_units: Option<String>,
-    pub amount_usdc: Option<String>,
-    pub raw_call: bool,
-    pub selector: Option<String>,
-    pub calldata: String,
-    pub cancel: bool,
-    pub nonce: u64,
-    pub safe_tx_gas: u64,
-    pub base_gas: u64,
-    pub gas_price: u64,
-    pub receiver: String,
-    pub gas_token: String,
-    pub refund_usdc: bool,
-    pub base_refund: String,
-    pub refund_at_limit: String,
-    pub refund_units: String,
-    pub second: bool,
-}
-
-fn transfer(tx: &SafeTx, at: &TreePlace) -> Result<TransferReview> {
-    // Match the exact testnet address and six decimals in exposure/src/lib/chains.ts.
-    // The request supplies no trusted token metadata, ABI names or amounts for display.
-    let usdc = |address| {
-        at.chain == 11155111 && address == hex::h20("1c7D4B196Cb0C7B01d743Fbc6116a902379C7238")
-    };
-    let refund_usdc = usdc(tx.gas_token);
-    if tx.operation != Operation::Call {
-        return Err(refuse("Delegatecalls are not supported."));
-    }
-    if tx.gas_token != [0; 20] && !refund_usdc {
-        return Err(refuse(
-            "Only test ETH and Sepolia USDC refunds are supported.",
-        ));
-    }
-    let cancel = tx.to == at.safe && tx.value.is_zero() && tx.data.is_empty();
-    if tx.to == [0; 20] || tx.to == at.owner || (tx.to == at.safe && !cancel) {
-        return Err(refuse(
-            "Invalid target. Calls to this Safe are limited to cancellation.",
-        ));
-    }
-
-    // Only the canonical transfer(address,uint256) shape may display decoded fields.
-    // Any other contract can implement that selector, so an unpinned token still needs
-    // raw review and the second approval. Never silently downgrade malformed transfers.
-    let mut recipient = tx.to;
-    let mut token_units = None;
-    let mut amount_usdc = None;
-    if tx.data.starts_with(&[0xa9, 0x05, 0x9c, 0xbb]) {
-        if tx.data.len() != 68 || tx.data[4..16] != [0; 12] || !tx.value.is_zero() {
-            return Err(refuse(
-                "Malformed token transfer or unexpected ETH attached.",
-            ));
-        }
-        recipient.copy_from_slice(&tx.data[16..36]);
-        let amount = U256::from_be_bytes(tx.data[36..68].try_into().unwrap());
-        if recipient == [0; 20] || recipient == at.owner || recipient == at.safe || amount.is_zero()
-        {
-            return Err(refuse("Check the token recipient and amount."));
-        }
-        token_units = Some(amount.to_dec_string());
-        if usdc(tx.to) {
-            amount_usdc = Some(amount.format_units(6));
-        }
-    }
-    let raw_call = !cancel && amount_usdc.is_none() && (!tx.data.is_empty() || tx.value.is_zero());
-    let gas = |v: U256| {
-        v.to_u64()
-            .ok_or_else(|| refuse("Unsupported gas or nonce value."))
-    };
-    let (price, base, limit) = (gas(tx.gas_price)?, gas(tx.base_gas)?, gas(tx.safe_tx_gas)?);
-    if price > 0 && (tx.refund_receiver == [0; 20] || tx.refund_receiver == at.owner || limit == 0)
-    {
-        return Err(refuse(
-            "A paid refund must name its receiver and call gas limit.",
-        ));
-    }
-    // Same comparison amount as mostPaid in app/src/lib/safe.ts. The Safe counts
-    // overhead around the call as well, so this is not an absolute upper bound.
-    let decimals = if refund_usdc { 6 } else { 18 };
-    let refund = |gas: u64| U256::from_u128(u128::from(gas) * u128::from(price));
-    let at_limit = refund(
-        base.checked_add(limit)
-            .ok_or_else(|| refuse("Gas sum is too large."))?,
-    );
-    Ok(TransferReview {
-        target: checksummed(&tx.to),
-        recipient: checksummed(&recipient),
-        amount_eth: tx.value.format_units(18),
-        value_wei: tx.value.to_dec_string(),
-        token_units,
-        amount_usdc,
-        raw_call,
-        selector: tx.data.get(..4).map(hex::encode0x),
-        calldata: hex::encode0x(&tx.data),
-        cancel,
-        nonce: gas(tx.nonce)?,
-        safe_tx_gas: limit,
-        base_gas: base,
-        gas_price: price,
-        receiver: checksummed(&tx.refund_receiver),
-        gas_token: checksummed(&tx.gas_token),
-        refund_usdc,
-        base_refund: refund(base).format_units(decimals),
-        refund_at_limit: at_limit.format_units(decimals),
-        refund_units: at_limit.to_dec_string(),
-        second: false,
-    })
-}
-
-#[cfg(test)]
-#[path = "companion_transfer_tests.rs"]
-mod transfer_tests;
 
 #[derive(Clone, uniffi::Record)]
 pub struct CompanionDetails {
@@ -400,10 +307,11 @@ fn preview(
         11155420 => "OP Sepolia (11155420)",
         _ => return Err(refuse("Testnets only.")),
     };
+    let account = Account { chain: at.chain, owner: at.owner, safe: at.safe };
     let id = hex::encode(&admin_owner::tree_place_digest(at));
     let mut message = None;
     let (root, digest, repeat, payment) = if let Some(m) = &r.message {
-        message = Some(crate::companion_message::inspect(at, m).map_err(refuse)?);
+        message = Some(crate::companion_message::inspect(&account, m).map_err(refuse)?);
         let digest = admin_owner::message_key_digest(
             at.chain, &at.owner, &at.safe, at.slot, at.setting, &m.hash,
         )
@@ -417,7 +325,7 @@ fn preview(
         ([0; wots::N], digest, repeat, None)
     } else if let Some((expected, fields)) = r.transaction {
         let tx = decode_tx(fields).map_err(refuse)?;
-        let mut payment = transfer(&tx, at)?;
+        let mut payment = transfer(&tx, &account).map_err(refuse)?;
         let hash = tx.hash(at.chain, &at.safe);
         let nonce = payment.nonce;
         let pick = keylog::pick_slot(&s, &tree_ref(at, expected), nonce, &hash).map_err(refuse)?;
@@ -617,7 +525,7 @@ impl CompanionReview {
             if !s.messages.contains(&hex::encode(&digest)) {
                 return Err(refuse("Message reservation missing."));
             }
-            let key = erc8499::stateless_f_key(&erc8499::device_root(&s.seed)).map_err(refuse)?;
+            let key = erc8499::stateless_f_key(&s.root()?).map_err(refuse)?;
             if key.public_key() != r.key {
                 return Err(refuse("The device public key changed."));
             }
@@ -648,7 +556,7 @@ impl CompanionReview {
                     .map_err(refuse)?,
             );
         } else {
-            let key = erc8499::stateless_f_key(&erc8499::device_root(&s.seed)).map_err(refuse)?;
+            let key = erc8499::stateless_f_key(&s.root()?).map_err(refuse)?;
             if key.public_key() != r.key {
                 return Err(refuse("The device public key changed."));
             }

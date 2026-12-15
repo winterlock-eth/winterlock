@@ -9,6 +9,7 @@ import { isIOS, mayHoldKeys } from '../lib/platform'
 import { PRIVACY_PAGE } from '../lib/services'
 import { Feedback } from '../feedback'
 import { Addr, Panel, Screen, Term, TurningMark, go } from '../ui'
+import { localOnboarding, useLocalWallet } from './intro'
 import { AdminDeviceChoices, COMPANION } from './setup'
 
 /** The last release with the earlier setup. */
@@ -18,7 +19,7 @@ export const EARLIER_RELEASE = 'https://github.com/winterlock-eth/winterlock/rel
  * screen readers; the turning # mark centred over the claim, one door and two side doors, then
  * More options and the links at the panel's foot, Feedback with them as a link. A test build's note
  * on the offline phone stands in More options, under the choice it explains. */
-export function Welcome() {
+export function Welcome(props: { createOnly?: boolean } = {}) {
   const can = mayHoldKeys()
   return (
     <main class="screen" data-testid="welcome">
@@ -30,14 +31,19 @@ export function Welcome() {
         </p>
         {!can && <InstallFirst />}
         <div class="welcome__go" data-testid="welcome-choices">
-          <Choice testid="welcome-create" primary disabled={!can} to="/setup/start/create" label="Create a new wallet" />
-          <div class="welcome__doors">
+          {props.createOnly && <p class="t-small">Local Anvil · Test funds only · No backup</p>}
+          {!props.createOnly && import.meta.env.DEV && localOnboarding() ? (
+            <LocalChoice disabled={!can} />
+          ) : (
+            <Choice testid="welcome-create" primary disabled={!can} to="/setup/start/create" label="Create a new wallet" />
+          )}
+          {!props.createOnly && <div class="welcome__doors">
             <Choice testid="welcome-wallet" disabled={!can} to="/setup/start/wallet" label="I have a wallet" />
             <Choice testid="welcome-safe" disabled={!can} to="/setup/start/safe" label="I have a Safe" />
-          </div>
+          </div>}
         </div>
         {/* where else the admin key can live, opened in place; the password comes first (app.tsx) */}
-        <details class="disclosure disclosure--link welcome__more" data-testid="welcome-more">
+        {!props.createOnly && <details class="disclosure disclosure--link welcome__more" data-testid="welcome-more">
           <summary class="disclosure__summary" data-testid="go-setup">
             <span class="disclosure__link">More options</span>
           </summary>
@@ -51,10 +57,11 @@ export function Welcome() {
                 </p>
               }
             />
+            {import.meta.env.DEV && !localOnboarding() && <a class="t-small" href="#/flat">Test the flat owner on local Anvil</a>}
           </div>
-        </details>
+        </details>}
         <div class="t-small welcome__links">
-          <a href="#/settings">Settings</a> ·{' '}
+          {!props.createOnly && <><a href="#/settings">Settings</a> ·{' '}</>}
           <a href={PRIVACY_PAGE} target="_blank" rel="noopener noreferrer" data-testid="welcome-privacy">
             Privacy
           </a>{' '}
@@ -62,6 +69,22 @@ export function Welcome() {
         </div>
       </div>
     </main>
+  )
+}
+
+function LocalChoice(props: { disabled: boolean }) {
+  const status = useLocalWallet(useApp().env.db)
+  if (status === 'pending') return <p class="t-small">Checking this browser…</p>
+  if (status === 'error') return <p class="error" role="alert">Couldn’t read this browser’s wallet. Reload to try again.</p>
+  return (
+    <>
+      <p class="t-small" data-testid="welcome-local">Local Anvil wallet · Test funds only · No backup</p>
+      {status === 'open' ? (
+        <Choice testid="welcome-flat-open" primary disabled={props.disabled} to="/flat" label="Open local wallet" />
+      ) : (
+        <Choice testid="welcome-create" primary disabled={props.disabled} to="/flat" label="Create a new wallet" />
+      )}
+    </>
   )
 }
 

@@ -340,6 +340,7 @@ export function EmptySlot(props: { slot: number; chosen?: Hex }) {
             firstAdmin={dev.firstAdmin}
             adminDevice={dev.adminDevice}
             adminSeed={dev.adminSeed}
+            adminDerivation={dev.adminDerivation}
             title={`Operation ${op.number}: slot ${props.slot} is emptied`}
             what={
               <>

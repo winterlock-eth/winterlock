@@ -5,6 +5,7 @@ import eth.winterlock.admin.core.AdminKey
 import eth.winterlock.admin.core.CompanionReview
 import eth.winterlock.admin.core.companionIdentity
 import eth.winterlock.admin.core.newCompanion
+import eth.winterlock.admin.core.newEvmCompanion
 import eth.winterlock.admin.core.readRequest
 import eth.winterlock.admin.core.reviewCompanion
 import eth.winterlock.admin.core.reviewCompanionPair
@@ -30,6 +31,26 @@ class CompanionBindingsTest {
         val found = reader.read(frame, 640, 640, 480)!!.text
         assertEquals(text, found)
         return found
+    }
+
+    @Test
+    fun companionReopensWithItsOwnVersionUnderALegacyAdmin() {
+        AdminKey.fromSeed(ByteArray(16) { 1 }).use { k ->
+            val ids = listOf(::newCompanion, ::newEvmCompanion).map { create ->
+                val dir = Files.createTempDirectory("companion-version").toFile()
+                try {
+                    val ring = TestRing()
+                    fun reopen() = CompanionStore(dir, ring) {}
+                    val first = reopen().openOrCreate({ create(k, ByteArray(32) { 2 }) }) { companionIdentity(k, it) }
+                    val again = reopen().openOrCreate({ error("Existing key must survive upgrade") }) { companionIdentity(k, it) }
+                    assertEquals(first.key, again.key)
+                    first.key
+                } finally {
+                    dir.deleteRecursively()
+                }
+            }
+            assertNotEquals(ids[0], ids[1])
+        }
     }
 
     @Test

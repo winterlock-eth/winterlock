@@ -1,0 +1,186 @@
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { type Hex, encodeFunctionData, parseAbi, size, zeroAddress, zeroHash } from 'viem'
+import { afterEach, expect, it, vi } from 'vitest'
+import manifest from '../../contracts/flat-owner.json'
+import { flatMember } from '../src/lib/flat-address'
+import { startFlatLocal } from '../scripts/flat-local.mjs'
+import { flatManagerOps } from '../src/core/ops'
+import { type StatelessRecord, all, putSetting } from '../src/lib/db'
+import { confirmEnrollment, connectFlat, prepareEnrollment, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
+import { sponsorFlat } from '../src/lib/flat-relay'
+import type { Core } from '../src/lib/keylog'
+import { MULTISEND, multiSendData } from '../src/lib/safe'
+import { initializer, soloCreation } from '../src/lib/solo'
+import { directCore, freshDb, wasm } from './helpers'
+
+const relay = 'http://127.0.0.1:8547'
+const abi = parseAbi([
+  'function createProxyWithNonce(address,bytes,uint256) returns (address)',
+  'function retireGroup(uint128,uint64,bytes,uint128)',
+  'function edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)',
+])
+type Request = Parameters<typeof sponsorFlat>[1]
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
+
+it('rejects a response naming another device, chain or Safe and malformed receipts', async () => {
+  vi.stubEnv('VITE_FLAT_RELAYER', relay)
+  const setup = { chainId: 31337, owner: MULTISEND.address, safe: zeroAddress, manager: zeroHash, device: zeroHash, grant: zeroHash, possession: zeroHash }
+  for (const change of [{ device: '0x' }, { owner: zeroAddress }, { safe: MULTISEND.address }, { chainId: 1 }, { txHash: '0x1234' }, { txHash: undefined }]) {
+    vi.stubGlobal('fetch', async () => Response.json({ ...setup, txHash: null, ...change }))
+    await expect(sponsorFlat(relay, setup)).rejects.toThrow('different setup')
+  }
+})
+
+const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
+it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before deployment and recovers a sponsored replacement with no browser RPC writes', async () => {
+  const { proc, url, client, account, deployer, factory } = await startFlatLocal()
+  const session = flatManagerOps(wasm)
+  const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
+  const { db } = await freshDb()
+  const env = { db, core: directCore() }
+  const browser = url + '/readonly'
+  const reads: string[] = []
+  const setups: Request[] = []
+  const fetch = globalThis.fetch
+  try {
+    vi.stubEnv('VITE_FLAT_RELAYER', relay)
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      if (String(input) === browser) {
+        reads.push(JSON.parse(String(init.body)).method)
+        return fetch(url, init)
+      }
+      if (String(input) !== relay + '/flat/setup') return fetch(input, init)
+      expect(init.redirect).toBe('error')
+      const setup: Request = JSON.parse(String(init.body))
+      setups.push(setup)
+      const fields = ['chainId', 'device', 'grant', 'manager', 'owner', 'possession', 'safe']
+      if (setups.length === 3 || setups.length === 4) fields.push('retire')
+      if (setups.length === 5) fields.push('resumeRetired')
+      expect(Object.keys(setup).sort()).toEqual(fields.sort())
+      const { owner, safe, manager, device, grant, possession, chainId, retire } = setup
+      expect([size(manager), size(device), size(grant), size(possession)]).toEqual([32, 32, 4660, 4660])
+      const result = { owner, safe, device, chainId }
+      // A claim of earlier inclusion is never sufficient on its own.
+      if (setups.length === 1) return Response.json({ ...result, txHash: null })
+      const key = [manifest.profiles.leanSphincsF.id as Hex, device, safe, 0n, 0, 24] as const
+      const edit = encodeFunctionData({ abi, functionName: 'edit', args: [0n, 1n << 64n, key, grant, possession, 0n] })
+      const calls = []
+      if (setups.length === 2) {
+        expect(setup).toEqual(setups[0])
+        const creation = soloCreation(owner)
+        calls.push({ to: deployer, data: flatMember(manager).data, value: 0n })
+        calls.push({ to: factory, value: 0n, data: encodeFunctionData({
+          abi, functionName: 'createProxyWithNonce', args: [creation.singleton, initializer(creation), BigInt(creation.saltNonce)],
+        }) })
+      }
+      if (retire) {
+        expect(size(retire)).toBe(4660)
+        calls.push({ to: owner, value: 0n, data: encodeFunctionData({
+          abi, functionName: 'retireGroup', args: [0n, 1n, retire, 0n],
+        }) })
+      }
+      // A third party could submit just the first signed operation.
+      if (setups.length !== 4) calls.push({ to: owner, data: edit, value: 0n })
+      const txHash = await client.sendTransaction({ chain: null, account, to: MULTISEND.address, data: multiSendData(calls) })
+      expect((await client.waitForTransactionReceipt({ hash: txHash })).status).toBe('success')
+      if (setups.length === 3) throw new Error('lost response')
+      if (setups.length === 4) throw new Error('only the retirement landed')
+      return Response.json({ ...result, txHash })
+    })
+    const local = await connectFlat(browser)
+    expect(local.account).toBe(zeroAddress)
+    await expect(local.send(zeroAddress, '0x')).rejects.toThrow('disabled')
+    await expect(setupFlat(env, member, local)).rejects.toThrow()
+    const before = await setupFlat(env, member, local)
+    expect(before.safe).toBe(setups[0].safe)
+    expect(before.registration).not.toBe(zeroHash)
+    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(2)
+    expect(await setupFlat(env, member, local)).toEqual(before)
+    await expect(replaceFlatDevice(env, member, local, before)).rejects.toThrow('lost response')
+    await expect(readFlat(env, local)).rejects.toThrow('finish device replacement')
+    const after = await setupFlat(env, member, local)
+    expect(after.registration).not.toBe(before.registration)
+    expect(after.safe).toBe(before.safe)
+    expect(setups).toHaveLength(3)
+    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(5)
+    await expect(replaceFlatDevice(env, member, local, after)).rejects.toThrow('only the retirement landed')
+    await expect(readFlat(env, local)).rejects.toThrow('finish device replacement')
+    // An empty row in a retired group cannot start a second setup. A
+    // mismatched journal cannot enroll a different key into this epoch.
+    const orphan = await freshDb()
+    try {
+      const keys = await stored(db)
+      await putSetting(orphan.db, 'flat-owner.v1', { ...keys, pending: undefined })
+      await expect(setupFlat({ ...env, db: orphan.db }, member, local)).rejects.toThrow('Refusing to restore')
+      await putSetting(orphan.db, 'flat-owner.v1', { ...keys, pending: { ...keys.pending, expected: zeroHash } })
+      await expect(setupFlat({ ...env, db: orphan.db }, member, local)).rejects.toThrow('group changed')
+      expect(await all(orphan.db, 'stateless')).toHaveLength(0)
+    } finally { orphan.db.close() }
+    const recovered = await setupFlat(env, member, local)
+    expect(recovered.registration).not.toBe(after.registration)
+    expect(recovered.safe).toBe(after.safe)
+    expect(setups).toHaveLength(5)
+    const { retire: _retire, ...replacement } = setups[3]
+    expect(setups[4]).toEqual({ ...replacement, resumeRetired: true })
+    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(8)
+    expect(reads).toContain('eth_call')
+    expect(reads).not.toContain('eth_accounts')
+    expect(reads).not.toContain('eth_sendTransaction')
+  } finally {
+    await member.call('forget')
+    await env.core.call('forgetKeys')
+    db.close()
+    proc.kill()
+  }
+}, 120_000)
+
+it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('binds creation to the reviewed local chain, addresses and sealed device across an interrupted enrollment', async () => {
+  const { proc, url, client } = await startFlatLocal()
+  const session = flatManagerOps(wasm)
+  const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
+  const { db } = await freshDb()
+  const env = { db, core: directCore() }
+  try {
+    const local = await connectFlat(url)
+    const review = await prepareEnrollment(env, member, local)
+    expect(await prepareEnrollment(env, member, local)).toEqual(review)
+    await expect(setupFlat(env, member, local)).rejects.toThrow('Confirm')
+    await expect(readFlat(env, local)).rejects.toThrow('Confirm')
+    for (const change of [{ chain: 1 }, { safe: zeroAddress }, { owner: zeroAddress }, { device: zeroHash }]) {
+      await expect(confirmEnrollment(env, member, local, { ...review, ...change })).rejects.toThrow('reviewed')
+    }
+    expect(await client.getCode({ address: review.owner })).toBeUndefined()
+    expect(await client.getCode({ address: review.safe })).toBeUndefined()
+    expect(await all(db, 'stateless')).toEqual([])
+    const interrupted = {
+      ...local,
+      send: async (...args: Parameters<typeof local.send>) => {
+        const receipt = await local.send(...args)
+        if (args[0] === review.owner) throw new Error('registration response lost')
+        return receipt
+      },
+    }
+    await expect(confirmEnrollment(env, member, interrupted, review)).rejects.toThrow('response lost')
+    const after = await client.getBlockNumber()
+    await expect(readFlat(env, local)).rejects.toThrow('Confirm')
+    expect(await prepareEnrollment(env, member, local)).toEqual(review)
+    const active = await confirmEnrollment(env, member, local, review)
+    expect(active.safe).toBe(review.safe)
+    expect(active.owner).toBe(review.owner)
+    expect(await readFlat(env, local)).toEqual(active)
+    await expect(confirmEnrollment(env, member, local, review)).rejects.toThrow('reviewed')
+    await expect(prepareEnrollment(env, member, local)).rejects.toThrow('new enrollment')
+    expect(await client.getBlockNumber()).toBe(after)
+    expect(await all(db, 'stateless')).toHaveLength(2)
+  } finally {
+    await member.call('forget')
+    await env.core.call('forgetKeys')
+    db.close()
+    proc.kill()
+  }
+}, 120_000)

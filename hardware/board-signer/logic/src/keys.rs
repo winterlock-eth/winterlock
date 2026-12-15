@@ -10,8 +10,9 @@
 //!   phrase           the seed's 12 BIP-39 words (core::phrase, to_phrase_12)
 //!   root             HKDF-Extract("HBKD/v1", BIP-39 seed of the 12 words, no passphrase): made at
 //!                    setup, recovery and unlock (PBKDF2, 2,048 rounds)
-//!   admin key        the root's stateless key of type winterlock.eth/leanSPHINCS-f-keccak/b13,
-//!                    account 0 (leanSphincs-f, b = 13): the core's admin::admin_key(seed), its 1,024
+//!   key input        EVM sub-root slip44:60 for new words, the root itself for legacy words
+//!   admin key        stateless key of type winterlock.eth/leanSPHINCS-f-keccak/b13,
+//!                    account 0 (leanSphincs-f, b = 13): the core's admin::admin_key_versioned, its 1,024
 //!                    nodes of level 3 kept
 //!   owner            admin::owner_address of the admin key: AdminOwner's address for it, which
 //!                    moves while AdminOwner's bytes do (admin::OWNER_CODE)
@@ -26,10 +27,14 @@
 
 use winterlock_core::abi::label_hash;
 use winterlock_core::derive::{self, erc8499};
+pub use winterlock_core::derive::erc8499::Derivation;
 use winterlock_core::{Error, admin, leansphincs_f, phrase};
 
 /// A root: 64 bytes.
 pub type Root = erc8499::Root;
+
+/// Applies only when the board generates words. Unlock and recovery use the recorded or selected path.
+pub const NEW_WORDS: Derivation = Derivation::Evm;
 
 pub const SEED_LABEL: &[u8] = b"winterlock.board.seed.v1";
 pub const PIN_LABEL: &[u8] = b"winterlock.board.pin.v1";
@@ -63,10 +68,9 @@ pub fn seed_of_indices_12(ix: &[u16; phrase::WORDS_12]) -> Result<[u8; 16], phra
     phrase::from_words_12(&words)
 }
 
-/// An admin seed's root: PBKDF2 over its 12 words, then HKDF-Extract. Its stateless key
-/// ([`key_from_nodes`]) is the admin key.
-pub fn admin_root(seed: &[u8; 16]) -> Result<Root, Error> {
-    erc8499::phrase_root_12(seed)
+/// The input to the admin key derivation, after the path selected for this seed.
+pub fn admin_root(seed: &[u8; 16], path: Derivation) -> Result<Root, Error> {
+    path.phrase_root_12(seed)
 }
 
 /// The owner an admin key is the first admin key of.

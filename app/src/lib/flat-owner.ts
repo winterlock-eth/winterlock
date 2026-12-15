@@ -1,0 +1,934 @@
+// Flat v1 wallet for a fresh local Safe. A reusable scoped credential can sign
+// transactions and messages. The manager grants credentials and retires whole groups.
+import {
+  type Address, type Hex, type TransactionReceipt, bytesToHex, createWalletClient,
+  encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes,
+  http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
+  zeroAddress, zeroHash,
+} from 'viem'
+import manifest from '../../../contracts/flat-owner.json'
+import { assertWalletProfile, browserWallet } from './browser-profile'
+import { get, remove, writeStrict } from './db'
+import { EVM, type Derivation, derivation } from './derivation'
+import { FLAT_DEPLOYER, flatWallet } from './flat-address'
+import { checkTransferTarget } from './flat-transfer'
+import { signFlatTree } from './flat-tree'
+import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
+import { checkCoApproval, parseFlatRequest } from './flat-request'
+import { consumedNonce, type FlatOutcome } from './flat-receipt'
+import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, sponsorFlat, withFlatRefund } from './flat-relay'
+import { type Core, recordStatelessThen } from './keylog'
+import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
+import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, cancelTx, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
+import { MODULES_ABI, SENTINEL, SLOTS } from './safe-settings'
+import { SAFE_141, initializer } from './solo'
+
+export const OWNER_ABI = parseAbi([
+  'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
+  'struct Row { Key key; bytes32 stamp; uint64 era; uint64 epoch; }',
+  'struct Head { bytes32 digest; uint64 epoch; uint64 writes; }',
+  'event Written(uint128 indexed row, bytes32 indexed stamp, Key key)',
+  'event GroupRetired(uint64 indexed group, uint64 epoch)',
+  'function retireDigest(uint128,uint64) view returns (bytes32)',
+  'function retireGroup(uint128,uint64,bytes,uint128)',
+  'function planHash() view returns (bytes32)',
+  'function active(bytes32) view returns (bool)',
+  'function rowAt(uint128) view returns (Row)',
+  'function head(uint64) view returns (Head)',
+  'function editDigest(uint128,uint128,Key,bool) view returns (bytes32)',
+  'function edit(uint128,uint128,Key,bytes,bytes,uint128)',
+])
+export const FACTORY_ABI = parseAbi([
+  'event ProxyCreation(address indexed proxy,address singleton)',
+  'function proxyCreationCode() pure returns (bytes)',
+  'function createProxyWithNonce(address,bytes,uint256) returns (address)',
+])
+const MESSAGE_ABI = parseAbi(['function isValidSignature(bytes32 hash, bytes signature) view returns (bytes4)'])
+
+const profile = manifest.profiles.leanSphincsF.id as Hex
+// Serialize local profile creation across tabs, including guardian custody.
+export const FLAT_VAULT_LOCK = 'flat-owner.v1'
+const SETTING = FLAT_VAULT_LOCK
+const PAYMENT = 'flat-payment.v1'
+export const DEVICE = 1n << 64n // First row of a group independent of the manager
+const RIGHTS = 8 | 16
+
+interface Device {
+  deviceDerivation?: Derivation
+  publicKey: Hex
+  seed: Hex
+  keptLeaves: Hex
+}
+
+export type FlatTree = { material: Hex; stamp: Hex; device: Hex; start: number }
+type Held = { hash: Hex; safeTx: ReturnType<typeof flatTxJson>; signatures: Hex; url?: string; cosigner?: Address }
+
+interface Keys extends Device {
+  // A prepared identity is not yet a wallet. Only explicit confirmation
+  // of these addresses can submit or resume the initial enrollment.
+  enrolling?: true
+  tree?: FlatTree & { held?: Held; installing?: boolean }
+  manager: Hex
+  managerDerivation?: Derivation
+  managerSeed: Hex
+  chain: number
+  pending?: { device: Device; registration: Hex; head: Hex; expected: Hex; invalidate?: Hex }
+}
+
+export type Env = { db: IDBDatabase; core: Core }
+
+export interface FlatAccount {
+  cosigner?: Address
+  tree?: FlatTree
+  held?: { hash: Hex; to: Address; value: bigint; total: bigint; receiver: Address }
+  owner: Address
+  safe: Address
+  nonce: bigint
+  balance: bigint
+  registration: Hex
+}
+
+const stepNone = (_label: string) => {}
+
+/** A local gas sponsor sends the exact bytes that passed simulation. No
+ * signer key is exported to the RPC. Never call this adapter on public chains. */
+export async function connectFlat(url: string = import.meta.env.VITE_FLAT_RPC || 'http://127.0.0.1:8545') {
+  const endpoint = new URL(url)
+  if (endpoint.hostname !== '127.0.0.1' || endpoint.protocol !== 'http:') throw new Error('Expected local Anvil.')
+  const client = createWalletClient({ transport: http(url, { retryCount: 0, fetchOptions: { redirect: 'error' } }), pollingInterval: 100, cacheTime: 0 }).extend(publicActions)
+  const chain = await client.getChainId()
+  if (browserWallet && chain !== 31337) throw new Error('The browser wallet requires local chain 31337.')
+  if (![31337, 31338].includes(chain) || !/^anvil/i.test(await client.transport.request({ method: 'web3_clientVersion' }))) throw new Error('Expected a local Anvil chain.')
+  const relayer = flatRelayUrl()
+  const account = relayer ? zeroAddress : (await client.getAddresses())[0]
+  if (!account) throw new Error('No local gas payer.')
+  const send = async (to: Address, data: Hex, value = 0n) => {
+    if (relayer || flatRelayUrl()) throw new Error('Direct sends are disabled when using a relayer.')
+    if (await client.getChainId() !== chain) throw new Error('The active chain changed.')
+    const hash = await client.sendTransaction({ chain: null, account, to, data, value })
+    const receipt = await client.waitForTransactionReceipt({ hash })
+    if (receipt.status !== 'success') throw new Error('Local transaction reverted.')
+    return receipt
+  }
+  return { chain, client, account, send, relayer }
+}
+
+export type Local = Awaited<ReturnType<typeof connectFlat>>
+
+export async function checkedCode(local: Local, address: Address, expected: string) {
+  const code = await local.client.getCode({ address })
+  if (!code || keccak256(code) !== expected) throw new Error(`Unexpected flat contract code at ${address}.`)
+}
+
+export async function addresses(local: Local, manager: Hex, requireBootstrap = true) {
+  const { client } = local
+  if (await client.getChainId() !== local.chain) throw new Error('The active chain changed.')
+  const contracts = manifest.contracts
+  await Promise.all([
+    checkedCode(local, FLAT_DEPLOYER, manifest.deployerRuntimeKeccak256),
+    ...[contracts.FlatSafeOwner, ...(requireBootstrap ? [contracts.LeanSphincsProfile, contracts.LeanSphincsFVerifier] : [])]
+      .map(c => checkedCode(local, getAddress(c.address), c.runtimeKeccak256)),
+  ])
+  if (browserWallet) {
+    const pins = __LOCAL_SAFE_PINS__!
+    await Promise.all([
+      checkedCode(local, SAFE_141.factory, pins.SafeProxyFactory),
+      checkedCode(local, SAFE_141.singletonL2, pins.SafeL2),
+      checkedCode(local, SAFE_141.fallbackHandler, pins.CompatibilityFallbackHandler),
+      checkedCode(local, MULTISEND.address, pins.MultiSendCallOnly),
+    ])
+  }
+  // Local Safe builds include their own compiler metadata in CREATE2.
+  const code = await client.readContract({ address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'proxyCreationCode' })
+  return flatWallet(manager, code)
+}
+
+async function savedKeys(db: IDBDatabase) {
+  const raw = await get<{ key: string; sealed?: Sealed; value?: Keys }>(db, 'settings', SETTING)
+  if (!raw) return
+  if (!raw.sealed || 'value' in raw) throw new Error('Invalid local device seal.')
+  const { value } = await openRecord(db, 'settings', raw)
+  if (!value) throw new Error('Missing local device keys.')
+  return value
+}
+
+export async function sendFlatBatch(local: Local, calls: Call[]) {
+  const code = await local.client.getCode({ address: MULTISEND.address })
+  if (!code || keccak256(stripMetadata(hexToBytes(code))) !== MULTISEND.codeWithoutMetadataHash)
+    throw new Error('Unexpected MultiSendCallOnly code.')
+  return local.send(MULTISEND.address, multiSendData(calls))
+}
+
+export async function stored(db: IDBDatabase) {
+  assertUnlocked(db)
+  if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+  const keys = await savedKeys(db)
+  if (!keys) throw new Error('Create a flat wallet first.')
+  return keys
+}
+
+function deviceKey(k: Keys) {
+  return { derivation: derivation(k.deviceDerivation), publicKey: hexToBytes(k.publicKey), seed: hexToBytes(k.seed), keptLeaves: hexToBytes(k.keptLeaves) }
+}
+
+export function context(chain: number, owner: Address, plan: Hex, row: bigint, stamp: Hex) {
+  return hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,address,bytes32,uint128,bytes32'), [BigInt(chain), owner, plan, row, stamp]))
+}
+
+async function readMember(local: Local, owner: Address, manager: Hex, blockNumber: bigint) {
+  const { client, chain } = local
+  await checkedCode(local, owner, manifest.member.runtimeKeccak256)
+  const member = { address: owner, abi: OWNER_ABI, blockNumber }
+  const [plan, active, root, row] = await Promise.all([
+    client.readContract({ ...member, functionName: 'planHash' }),
+    client.readContract({ ...member, functionName: 'active', args: [profile] }),
+    client.readContract({ ...member, functionName: 'rowAt', args: [0n] }),
+    client.readContract({ ...member, functionName: 'rowAt', args: [DEVICE] }),
+  ])
+  const bootstrap = flatBootstrap(chain, owner, profile, manager)
+  if (!active || plan !== bootstrap.plan || root.key.material !== manager || root.key.profile !== profile ||
+      root.key.rights !== 3 || root.stamp !== bootstrap.stamp) throw new Error('The flat manager or verifier changed.')
+  return { member, row, plan }
+}
+
+export async function readSafe(local: Local, safe: Address, owner: Address, blockNumber: bigint, cosigner?: Address) {
+  const { client } = local
+  if (browserWallet) {
+    const [code, slot] = await Promise.all([
+      client.getCode({ address: safe, blockNumber }),
+      client.getStorageAt({ address: safe, slot: '0x0', blockNumber }),
+    ])
+    if (!code || keccak256(code) !== __LOCAL_SAFE_PINS__!.SafeProxy || !slot || BigInt(slot) !== BigInt(SAFE_141.singletonL2))
+      throw new Error('The local Safe proxy or singleton changed.')
+    const [guard, handler, [modules, next]] = await Promise.all([
+      client.getStorageAt({ address: safe, slot: SLOTS.guard, blockNumber }),
+      client.getStorageAt({ address: safe, slot: SLOTS.fallbackHandler, blockNumber }),
+      client.readContract({ address: safe, abi: MODULES_ABI, functionName: 'getModulesPaginated', args: [SENTINEL, 1n], blockNumber }),
+    ])
+    if (!guard || BigInt(guard) !== 0n || !handler || BigInt(handler) !== BigInt(SAFE_141.fallbackHandler) ||
+        modules.length || next !== SENTINEL) throw new Error('The local Safe guard, modules or fallback handler changed.')
+  }
+  const wallet = { address: safe, abi: SAFE_ABI, blockNumber }
+  const [owners, threshold, nonce, balance] = await Promise.all([
+    client.readContract({ ...wallet, functionName: 'getOwners' }),
+    client.readContract({ ...wallet, functionName: 'getThreshold' }),
+    client.readContract({ ...wallet, functionName: 'nonce' }),
+    client.getBalance({ address: safe, blockNumber }),
+  ])
+  const expected = cosigner ? [owner, cosigner] : [owner]
+  if (cosigner === owner || owners.length !== expected.length || !expected.every(a => owners.includes(a)) ||
+      threshold !== BigInt(expected.length)) throw new Error('The Safe owner or threshold changed.')
+  if (cosigner && await client.getCode({ address: cosigner, blockNumber }))
+    throw new Error('Expected an EOA co-signer.')
+  return { nonce, balance }
+}
+
+async function live(local: Local, k: Keys, cosigner?: Address) {
+  if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
+  const { owner, safe } = await addresses(local, k.manager)
+  const blockNumber = await local.client.getBlockNumber()
+  const [{ row, plan }, wallet] = await Promise.all([
+    readMember(local, owner, k.manager, blockNumber), readSafe(local, safe, owner, blockNumber, cosigner),
+  ])
+  const state: FlatAccount = { owner, safe, ...wallet, registration: row.stamp }
+  if (cosigner) state.cosigner = cosigner
+  return { blockNumber, state, row, ctx: context(local.chain, owner, plan, DEVICE, row.stamp) }
+}
+
+export async function signingState(local: Local, k: Keys, cosigner?: Address) {
+  if (k.enrolling) throw new Error('Confirm the wallet setup first.')
+  return registrationState(local, k, cosigner)
+}
+
+async function registrationState(local: Local, k: Keys, cosigner?: Address) {
+  if (k.pending) throw new Error('Open the local wallet again to finish device replacement.')
+  const { blockNumber, row, state, ctx } = await live(local, k, cosigner)
+  if (row.stamp === zeroHash || row.key.profile !== profile || row.key.material !== k.publicKey || row.key.rights !== RIGHTS || row.key.scope !== state.safe)
+    throw new Error('This device is no longer authorized for this Safe.')
+  if (k.tree) {
+    const { material, stamp, device, start, held, installing } = k.tree
+    const tree = { material, stamp, device, start }
+    // A lost enrollment response is reconciled from the exact predicted
+    // stamp. An empty row permits retry only through the enrollment screen.
+    if (!installing || (await local.client.readContract({
+      address: state.owner, abi: OWNER_ABI, functionName: 'rowAt', args: [DEVICE + 1n], blockNumber,
+    })).stamp === stamp) state.tree = tree
+    if (held) {
+      const tx = fromService(held.safeTx)
+      if (tx.nonce === state.nonce)
+        state.held = { hash: held.hash, to: tx.to, value: tx.value, total: mostPaid(tx), receiver: tx.refundReceiver }
+    }
+  }
+  return { blockNumber, state, ctx }
+}
+
+export async function readFlat(env: Env, local: Local, cosigner?: Address) {
+  return (await signingState(local, await stored(env.db), cosigner)).state
+}
+
+/** Persist both local test keys before deployment. An interrupted enrollment
+ * resumes from the live rows. Never recreate a revoked or retired grant. */
+export function setupFlat(env: Env, manager: Core, local: Local, step = stepNone) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => enroll(env, manager, local, step))
+}
+
+/** Retire all siblings before installing a device in the next epoch. Persist
+ * the fresh secret and expected stamp first so a lost receipt is recoverable. */
+export function replaceFlatDevice(env: Env, manager: Core, local: Local, reviewed: FlatAccount, step = stepNone) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => enroll(env, manager, local, step, reviewed))
+}
+
+async function newDevice(core: Core): Promise<Device> {
+  const seed = crypto.getRandomValues(new Uint8Array(32))
+  const device = await core.call<{ publicKey: Uint8Array; keptLeaves: Uint8Array }>('newDeviceKey', { seed, derivation: EVM })
+  return { deviceDerivation: EVM, publicKey: bytesToHex(device.publicKey), seed: bytesToHex(seed), keptLeaves: bytesToHex(device.keptLeaves) }
+}
+
+async function createKeys({ db, core }: Env, manager: Core, chain: number, step: typeof stepNone, review = false) {
+  step('Creating and encrypting the manager and device keys')
+  const managerSeed = crypto.getRandomValues(new Uint8Array(16))
+  const material = await manager.call<Uint8Array>('openFlatManager', { seed: managerSeed, derivation: EVM })
+  const value: Keys = {
+    ...(review ? { enrolling: true as const } : {}),
+    manager: bytesToHex(material), managerDerivation: EVM, managerSeed: bytesToHex(managerSeed), chain, ...await newDevice(core),
+  }
+  await writeStrict(db, 'settings', [{ key: SETTING, value }], 'add')
+  return stored(db)
+}
+
+export type Enrollment = { chain: number; owner: Address; safe: Address; device: Hex }
+
+/** Prepare keys under the same lock as enrollment, without any chain write.
+ * A reload always reviews the same sealed identity, even after a lost reply. */
+export async function prepareEnrollment(env: Env, manager: Core, local: Local, step = stepNone): Promise<Enrollment> {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    await assertWalletProfile(env.db)
+    assertUnlocked(env.db)
+    if (!keyOf(env.db)) throw new Error('Unlock the wallet first.')
+    await requireNoPayment(env.db)
+    const keys = await savedKeys(env.db) ?? await createKeys(env, manager, local.chain, step, true)
+    if (!keys.enrolling || keys.chain !== local.chain || keys.pending || keys.tree)
+      throw new Error('This profile cannot start a new enrollment.')
+    const { owner, safe } = await addresses(local, keys.manager)
+    return { chain: local.chain, owner, safe, device: keys.publicKey }
+  })
+}
+
+export function confirmEnrollment(env: Env, manager: Core, local: Local, review: Enrollment, step = stepNone) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    await assertWalletProfile(env.db)
+    await requireNoPayment(env.db)
+    const state = await enroll(env, manager, local, step, undefined, undefined, review)
+    const keys = await stored(env.db)
+    if (!keys.enrolling || keys.publicKey !== review.device) throw new Error('The reviewed enrollment changed.')
+    delete keys.enrolling
+    await writeStrict(env.db, 'settings', [{ key: SETTING, value: keys }])
+    return state
+  })
+}
+
+async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNone, reviewed?: FlatAccount, invalidate?: Hex, enrollment?: Enrollment) {
+  const { db, core } = env
+  const { client, chain, send } = local
+  assertUnlocked(db)
+  if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+  if (await get(db, 'settings', 'flat-guardian.v1')) throw new Error('Keep the guardian in a separate vault.')
+  let keys = await savedKeys(db)
+  if (enrollment) {
+    if (!keys?.enrolling || keys.pending || keys.tree || keys.chain !== enrollment.chain || keys.publicKey !== enrollment.device)
+      throw new Error('The reviewed enrollment changed.')
+  } else if (keys?.enrolling) throw new Error('Confirm the wallet setup first.')
+  if (!keys) {
+    if (reviewed) throw new Error('Open your local wallet first.')
+    keys = await createKeys(env, manager, chain, step)
+  } else {
+    if (keys.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
+    await manager.call('openFlatManager', {
+      seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager),
+    })
+  }
+  const initial = keys
+  step('Checking the local deployment')
+  const { owner, safe, creation, data } = await addresses(local, initial.manager)
+  if (enrollment && (enrollment.owner !== owner || enrollment.safe !== safe))
+    throw new Error('The reviewed wallet address changed.')
+  const replacing = !!(reviewed || initial.pending)
+  if (replacing) {
+    // Only the specifically reviewed revocation may proceed while its
+    // approval is outstanding. An interrupted replacement carries that hash.
+    invalidate ??= initial.pending?.invalidate
+    if (!invalidate) await requireNoPayment(db)
+    else {
+      const payment = await pendingPayment(db, local)
+      const registration = initial.pending?.registration ?? reviewed?.registration
+      if (!payment && initial.pending && !reviewed) {
+        // The user can check the chain before reopening after a lost
+        // replacement receipt. Only the authenticated archive of this
+        // exact approval can stand in for the removed pending record.
+        const key = outcomeKey(chain, safe, invalidate, initial.pending.registration)
+        const record = await get<{ key: string; sealed?: Sealed; value?: { saved: PendingPayment } }>(db, 'settings', key)
+        const archived = record?.sealed && !('value' in record) && (await openRecord(db, 'settings', record)).value?.saved
+        if (!archived || archived.hash !== invalidate || archived.registration !== registration || archived.safe !== safe)
+          throw new Error('Missing the verified outcome for this replacement.')
+      } else if (!payment || payment.hash !== invalidate || payment.safe !== safe || payment.registration !== registration)
+        throw new Error('Review the pending payment before replacing the key.')
+    }
+  }
+  const { relayer } = local
+  if (relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+  const [ownerCode, safeCode] = await Promise.all([client.getCode({ address: owner }), client.getCode({ address: safe })])
+  if (enrollment) {
+    // Refuse to deploy the counterpart of an unexpected existing contract.
+    const block = await client.getBlockNumber()
+    if (ownerCode) await readMember(local, owner, initial.manager, block)
+    if (safeCode) await readSafe(local, safe, owner, block)
+    assertUnlocked(db)
+  }
+  if (replacing && (!ownerCode || !safeCode)) throw new Error('The previous owner or Safe is missing.')
+  if (!relayer && !ownerCode) {
+    step('Deploying the flat owner')
+    await send(FLAT_DEPLOYER, data)
+  }
+  if (!relayer && !safeCode) {
+    step('Creating a single-owner Safe')
+    const call = encodeFunctionData({
+      abi: FACTORY_ABI, functionName: 'createProxyWithNonce',
+      args: [creation.singleton, initializer(creation), BigInt(creation.saltNonce)],
+    })
+    await send(SAFE_141.factory, call)
+  }
+
+  // The sponsor may deploy either or both contracts in the same transaction
+  // as the edit. Validate every part that exists before signing anything.
+  const block = await client.getBlockNumber()
+  const existing = ownerCode || !relayer ? await readMember(local, owner, initial.manager, block) : undefined
+  const hasSafe = !!safeCode || !relayer
+  if (hasSafe) await readSafe(local, safe, owner, block)
+  const registration = existing?.row.stamp ?? zeroHash
+  if (reviewed && (reviewed.owner !== owner || reviewed.safe !== safe || reviewed.registration !== registration))
+    throw new Error('The device registration changed. Open the wallet again.')
+  const verify = async () => (await registrationState(local, await stored(db))).state
+  if (!replacing && registration !== zeroHash && hasSafe) return verify()
+  const bootstrap = flatBootstrap(chain, owner, profile, initial.manager)
+  const ctx = context(chain, owner, bootstrap.plan, 0n, bootstrap.stamp)
+  // A grant can predate Safe creation. Only repeat its already consumed
+  // original proofs in that case, never sign another live edit for repair.
+  const repairSafe = !hasSafe && registration !== zeroHash
+  const current = existing && !repairSafe
+    ? await client.readContract({ ...existing.member, functionName: 'head', args: [1n] }) : EMPTY_HEAD
+  const deviceGrant = (device: Device) => ({
+    profile, material: device.publicKey, scope: safe, start: 0n, height: 0, rights: RIGHTS,
+  })
+  let pending = initial.pending
+  // The batch is atomic, but the two signed calls can be submitted separately.
+  // Resume only at the exact empty epoch committed by the journaled stamp.
+  const resumeRetired = !!pending && registration === zeroHash && current.writes === 0n && current.digest === zeroHash &&
+    current.epoch > 0n && pending.expected === bootstrap.grantStamp(DEVICE, current, deviceGrant(pending.device))
+  const head = replacing && !resumeRetired ? { ...EMPTY_HEAD, epoch: current.epoch + 1n } : current
+  const activate = async ({ device, expected }: NonNullable<Keys['pending']>) => {
+    const value = { ...initial, ...device, pending: undefined, tree: undefined }
+    const { state } = await signingState(local, value)
+    if (state.registration !== expected) throw new Error('The expected replacement registration is missing.')
+    assertUnlocked(db)
+    if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+    await writeStrict(db, 'settings', [{ key: SETTING, value }])
+    await core.call('forgetKeys')
+    return readFlat(env, local)
+  }
+  let retire: Hex | undefined
+  if (replacing && !resumeRetired) {
+    if (!existing) throw new Error('Missing previous owner.')
+    const { row } = existing
+    if (pending && row.key.material === pending.device.publicKey) return activate(pending)
+    if (pending && (pending.registration !== registration || pending.head !== current.digest))
+      throw new Error('The device group changed during replacement.')
+    if (registration === zeroHash || row.key.material !== initial.publicKey ||
+        row.key.scope !== safe || row.key.profile !== profile || row.key.rights !== RIGHTS)
+      throw new Error('The old device is no longer authorized.')
+    if (!pending) {
+      step('Encrypting the replacement device key')
+      const device = await newDevice(core)
+      pending = { device, registration, invalidate, head: current.digest, expected: bootstrap.grantStamp(DEVICE, head, deviceGrant(device)) }
+      assertUnlocked(db)
+      if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+      await writeStrict(db, 'settings', [{ key: SETTING, value: { ...initial, pending } }])
+    }
+    if (pending.expected !== bootstrap.grantStamp(DEVICE, head, deviceGrant(pending.device)))
+      throw new Error('The expected replacement registration changed.')
+    step('Authorizing retirement of this device and its one-time trees')
+    const intent = { ctx, op: 3, body: hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,uint64'), [1n, current.epoch])) }
+    const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
+    const onchain = await client.readContract({ ...existing.member, functionName: 'retireDigest', args: [0n, 1n] })
+    if (onchain !== bytesToHex(digest)) throw new Error('The flat owner disagrees with the retirement digest.')
+    retire = bytesToHex(await recordStatelessThen(
+      db, core, { kind: 'flat', signer: 'member', publicKey: initial.manager }, digest,
+      { kind: 'flat-retire', chain, detail: safe },
+      records => manager.call<Uint8Array>('flatSignRetire', { ...intent, records }),
+    ))
+  } else if (!resumeRetired && (head.writes !== 0n || head.epoch !== 0n || head.digest !== zeroHash)) {
+    throw new Error('The device group was changed or retired. Refusing to restore it.')
+  }
+  const k = pending ? { ...initial, ...pending.device } : initial
+  step('Granting payment and message rights for this Safe')
+  const next = deviceGrant(k)
+  const stamp = bootstrap.grantStamp(DEVICE, head, next)
+  if (repairSafe && registration !== stamp) throw new Error('The preexisting grant does not match this wallet.')
+  const body = hexToBytes(encodeAbiParameters(
+    parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8'),
+    [DEVICE, head.digest, head.epoch, head.writes, profile, next.material, safe, next.start, next.height, next.rights],
+  ))
+  async function proof(possession: boolean) {
+    const intent = { ctx, body, op: possession ? 2 : 1 }
+    const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
+    // During replacement the grant targets the empty post-retirement head.
+    if (existing && !repairSafe && !retire) {
+      const onchain = await client.readContract({ ...existing.member, functionName: 'editDigest', args: [0n, DEVICE, next, possession] })
+      if (onchain !== bytesToHex(digest)) throw new Error('The flat owner disagrees with the grant digest.')
+    }
+    return recordStatelessThen(
+      db, core, { kind: 'flat', signer: possession ? 'device' : 'member', publicKey: possession ? k.publicKey : k.manager }, digest,
+      { kind: possession ? 'flat-possession' : 'flat-grant', chain, detail: safe },
+      records => possession
+        ? core.call<Uint8Array>('flatSignPossession', { ...deviceKey(k), ...intent, records })
+        : manager.call<Uint8Array>('flatSignGrant', { ...intent, records }),
+    )
+  }
+  const grant = bytesToHex(await proof(false))
+  const possession = bytesToHex(await proof(true))
+  if (relayer) {
+    step('Requesting sponsored setup from the local relayer')
+    const hash = await sponsorFlat(relayer, {
+      chainId: chain, owner, safe, manager: k.manager, device: k.publicKey, grant, possession, retire,
+      resumeRetired: resumeRetired || undefined,
+    })
+    if (hash) {
+      const receipt = await client.getTransactionReceipt({ hash })
+      if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.to?.toLowerCase() !== MULTISEND.address.toLowerCase())
+        throw new Error('Unexpected sponsored setup receipt.')
+      if (retire) {
+        const events = parseEventLogs({ abi: OWNER_ABI, eventName: 'GroupRetired', logs: receipt.logs })
+        if (!events.some(l => getAddress(l.address) === owner && l.args.group === 1n && l.args.epoch === head.epoch))
+          throw new Error('No matching group retirement receipt.')
+      }
+      if (repairSafe) {
+        const created = parseEventLogs({ abi: FACTORY_ABI, eventName: 'ProxyCreation', logs: receipt.logs })
+        if (!created.some(l => getAddress(l.address) === SAFE_141.factory && l.args.proxy === safe && l.args.singleton === creation.singleton))
+          throw new Error('No matching Safe creation receipt.')
+      } else {
+        const events = parseEventLogs({ abi: OWNER_ABI, eventName: 'Written', logs: receipt.logs })
+        if (!events.some(l => getAddress(l.address) === owner && l.args.row === DEVICE && l.args.stamp === stamp))
+          throw new Error('No matching device registration receipt.')
+      }
+    }
+  } else {
+    const edit = encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, DEVICE, next, grant, possession, 0n] })
+    if (retire) {
+      const revoke = encodeFunctionData({ abi: OWNER_ABI, functionName: 'retireGroup', args: [0n, 1n, retire, 0n] })
+      await sendFlatBatch(local, [
+        { to: owner, value: 0n, data: revoke }, { to: owner, value: 0n, data: edit },
+      ])
+    } else await send(owner, edit)
+  }
+  if ((await live(local, k)).state.registration !== stamp) throw new Error('The expected device registration is missing.')
+  return pending ? activate(pending) : verify()
+}
+
+async function vote(env: Env, k: Keys, chain: number, safe: Address, ctx: Uint8Array, message: boolean, payload: Uint8Array) {
+  const intent = { ctx, safe: hexToBytes(safe), message, payload }
+  const digest = await env.core.call<Uint8Array>('flatVoteDigest', intent)
+  return recordStatelessThen(
+    env.db, env.core, { kind: 'flat', signer: 'device', publicKey: k.publicKey }, digest,
+    { kind: message ? 'message' : 'flat-payment', chain, detail: safe },
+    records => env.core.call<Uint8Array>('flatSignVote', { ...deviceKey(k), ...intent, records }),
+  )
+}
+
+export function requireReviewedAccount(reviewed: FlatAccount, actual: FlatAccount) {
+  if (reviewed.cosigner || actual.cosigner || actual.safe !== reviewed.safe ||
+      actual.owner !== reviewed.owner || actual.registration !== reviewed.registration)
+    throw new Error('The Safe or device registration changed. Open the wallet again.')
+}
+
+/** Sign a bytes32 EIP-1271 message, checked by the Safe's fallback handler. */
+export async function flatMessage(env: Env, local: Local, hash: Hex, reviewed?: FlatAccount) {
+  if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw new Error('Expected a 32-byte message hash.')
+  const k = await stored(env.db)
+  const { state, ctx } = await signingState(local, k)
+  if (reviewed) requireReviewedAccount(reviewed, state)
+  const { owner, safe } = state
+  const signature = contractSignature(owner, await vote(env, k, local.chain, safe, ctx, true, hexToBytes(hash)))
+  const magic = await local.client.readContract({ address: safe, abi: MESSAGE_ABI, functionName: 'isValidSignature', args: [hash, signature] })
+  if (magic !== '0x1626ba7e') throw new Error('The Safe rejected the message signature.')
+  return signature
+}
+
+interface PendingPayment extends Held {
+  safe: Address
+  chain: number
+  registration: Hex
+  treeStamp?: Hex
+  block: string
+  original?: PendingPayment
+}
+
+const OUTCOME = 'flat-outcome.v1:'
+
+function outcomeKey(chain: number, safe: Address, hash: Hex, registration: Hex) {
+  return OUTCOME + chain + ':' + safe + ':' + hash + ':' + registration
+}
+
+async function archive(db: IDBDatabase, saved: PendingPayment, result: Pick<FlatOutcome, 'status' | 'transaction' | 'winner' | 'refund'>) {
+  const { safe, chain, hash, safeTx } = saved
+  const summary: FlatOutcome = { ...result, safe, hash: saved.original?.hash ?? hash, nonce: safeTx.nonce }
+  if (result.status === 'paid') {
+    const { to, value } = (saved.original ?? saved).safeTx
+    summary.payment = { to, value }
+  }
+  // Recording first leaves a safe retry if the browser dies before deletion.
+  // Never drop a signed payment on the strength of a relay response alone.
+  await writeStrict(db, 'settings', [
+    { key: outcomeKey(chain, safe, hash, saved.registration), value: { saved, summary } },
+    { key: OUTCOME + chain + ':' + safe, value: summary },
+  ])
+  await remove(db, 'settings', PAYMENT)
+  return summary
+}
+
+export async function lastFlatOutcome(db: IDBDatabase, chain: number, safe: Address) {
+  const raw = await get<{ key: string; sealed?: Sealed; value?: FlatOutcome }>(db, 'settings', OUTCOME + chain + ':' + safe)
+  if (!raw) return
+  if (!raw.sealed || 'value' in raw) throw new Error('Invalid payment history seal.')
+  return (await openRecord(db, 'settings', raw)).value
+}
+
+export async function requireNoPayment(db: IDBDatabase) {
+  if (await get(db, 'settings', PAYMENT)) throw new Error('Check the pending payment first.')
+}
+
+async function pendingPayment(db: IDBDatabase, local: Local) {
+  assertUnlocked(db)
+  if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+  const raw = await get<{ key: string; sealed?: Sealed; value?: PendingPayment }>(db, 'settings', PAYMENT)
+  if (!raw) return
+  if (!raw.sealed || 'value' in raw) throw new Error('Invalid pending payment seal.')
+  const { value } = await openRecord(db, 'settings', raw)
+  if (!value || value.chain !== local.chain) throw new Error('The saved payment belongs to a different chain.')
+  return value
+}
+
+export async function readPendingFlat(env: Env, local: Local) {
+  const saved = await pendingPayment(env.db, local)
+  if (!saved) return
+  const tx = fromService(saved.safeTx)
+  return { safe: saved.safe, cosigner: saved.cosigner, receiver: tx.refundReceiver, to: tx.to, value: tx.value, nonce: tx.nonce, hash: saved.hash, total: mostPaid(tx),
+    original: saved.original && { hash: saved.original.hash, to: saved.original.safeTx.to, value: BigInt(saved.original.safeTx.value) } }
+}
+
+/** Enrollment, replacement, payment and recovery share this profile's lock.
+ * A second tab cannot replace an outstanding signature or its registration. */
+export async function flatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote?: FlatQuote, tree?: FlatTree, reviewed?: Hex | FlatAccount) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const { state, approval, blockNumber } = await approvePayment(env, local, intent, step, quote, tree, { reviewed })
+    return sendApproval(env, local, state, approval, blockNumber, step)
+  })
+}
+
+/** Keep signed bytes local until the user chooses to send them. Even a
+ * simulation would disclose the usable signature to the RPC. */
+export async function holdFlatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote: FlatQuote | undefined, tree: FlatTree) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    if (!tree || intent.value <= 0n) throw new Error('Only D6 payments can be held.')
+    const { k, approval } = await approvePayment(env, local, intent, step, quote, tree)
+    await writeStrict(env.db, 'settings', [{ key: SETTING, value: { ...k, tree: { ...k.tree, held: approval } } }])
+  })
+}
+
+export async function sendHeldFlatPayment(env: Env, local: Local, reviewed: FlatAccount, step = stepNone) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    await requireNoPayment(env.db)
+    const k = await stored(env.db)
+    const held = k.tree?.held
+    const { state, blockNumber } = await signingState(local, k)
+    if (!held || !reviewed.tree || held.hash !== reviewed.held?.hash || held.hash !== state.held?.hash ||
+        held.url !== local.relayer || held.url !== flatRelayUrl() || reviewed.registration !== state.registration ||
+        state.held.value + state.held.total > state.balance) throw new Error('Review the held payment again.')
+    await validateTree(local, k, reviewed.tree, state.nonce)
+    return sendApproval(env, local, state, held, blockNumber, step)
+  })
+}
+
+async function validateTree(local: Local, k: Keys, reviewed: FlatTree, nonce: bigint, issuer?: Hex) {
+  const { state, blockNumber } = await signingState(local, k)
+  const { tree, safe, owner, registration } = state
+  const root = flatBootstrap(local.chain, owner, profile, k.manager)
+  const row = DEVICE + 1n
+  const id = manifest.profiles.d6.id as Hex
+  if (!tree || tree.device !== registration || reviewed.device !== registration || tree.material !== reviewed.material ||
+      tree.start !== reviewed.start || tree.stamp !== reviewed.stamp || tree.stamp === zeroHash ||
+      (issuer && issuer !== bytesToHex(context(local.chain, owner, root.plan, 0n, root.stamp))))
+    throw new Error('The D6 issuer or registration changed. Review the current device.')
+  if (state.nonce !== nonce || nonce < BigInt(tree.start) || nonce >= BigInt(tree.start + 2))
+    throw new Error('The Safe nonce changed or is outside this tree.')
+  const member = { address: owner, abi: OWNER_ABI, blockNumber }
+  const [active, live] = await Promise.all([
+    local.client.readContract({ ...member, functionName: 'active', args: [id] }),
+    local.client.readContract({ ...member, functionName: 'rowAt', args: [row] }),
+  ])
+  const key = live.key
+  if (!active || live.stamp !== tree.stamp || key.profile !== id || key.material !== tree.material ||
+      key.scope !== safe || key.height !== 2 || key.start !== BigInt(tree.start) || key.rights !== 8)
+    throw new Error('The D6 grant is no longer active for this Safe.')
+  return context(local.chain, owner, root.plan, row, live.stamp)
+}
+
+/** Local direct payments only. The co-signer must already have approved
+ * the Safe's own EIP-712 digest. This never changes the Safe owner set. */
+export async function reviewFlatRequest(env: Env, local: Local, raw: string) {
+  if (local.relayer || flatRelayUrl()) throw new Error('Imported requests require direct local execution.')
+  await requireNoPayment(env.db)
+  const k = await stored(env.db)
+  const { safe } = await addresses(local, k.manager)
+  const { payment, approval } = parseFlatRequest(raw, local.chain, safe)
+  const { state } = await signingState(local, k, approval?.owner)
+  const tx = payment(state.nonce)
+  if (k.tree) throw new Error('Imported requests require a device without a D6 tree.')
+  if (tx.to === state.owner || tx.value > state.balance) throw new Error('Check the recipient and available funds.')
+  const payload = encodeForCore(tx)
+  const hash = bytesToHex(await env.core.call<Uint8Array>('safeTxHash', { chain: local.chain, safe: hexToBytes(safe), tx: payload }))
+  if (approval) await checkCoApproval(approval, hash)
+  return { chain: local.chain, state, hash, tx, approval }
+}
+
+export type FlatRequest = Awaited<ReturnType<typeof reviewFlatRequest>>
+
+export function sendFlatRequest(env: Env, local: Local, request: FlatRequest, step = stepNone) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const { state, approval, blockNumber } = await approvePayment(env, local, request.tx, step, undefined, undefined,
+      { reviewed: request.state.registration, request })
+    return sendApproval(env, local, state, approval, blockNumber, step)
+  })
+}
+
+async function approvePayment(env: Env, local: Local, intent: SafeTx, step: typeof stepNone, quote?: FlatQuote, tree?: FlatTree,
+  options: { original?: PendingPayment; reviewed?: Hex | FlatAccount; request?: FlatRequest } = {}) {
+  const { original, reviewed, request } = options
+  const co = request?.approval
+  if (!original) await requireNoPayment(env.db)
+  const { client, chain } = local
+  const k = await stored(env.db)
+  const { state, ctx, blockNumber } = await signingState(local, k, co?.owner)
+  const { owner, safe, nonce, balance, registration } = state
+  if (typeof reviewed === 'object') {
+    requireReviewedAccount(reviewed, state)
+    if (reviewed.nonce !== nonce || k.tree?.installing || k.tree?.held) throw new Error('Review the current nonce and signing key.')
+    await checkTransferTarget(env.db, local, state, intent.to, quote?.receiver)
+  } else if (reviewed && reviewed !== registration) throw new Error('Review the current signing key.')
+  if (nonce !== intent.nonce) throw new Error('The Safe nonce changed. Review the payment again.')
+  const to = getAddress(intent.to)
+  const cancel = (tree || original) && to === safe && intent.value === 0n
+  if (original && (!cancel || original.original || original.registration !== registration || original.safe !== safe ||
+      BigInt(original.safeTx.nonce) !== nonce || BigInt(original.safeTx.value) <= 0n || original.url !== local.relayer))
+    throw new Error('Review the current signed payment before cancelling.')
+  if (!tree && state.tree && nonce < BigInt(state.tree.start + 2))
+    throw new Error('Review the D6 payment before signing.')
+  if ((!cancel && (to === zeroAddress || to === owner || to === safe || intent.value <= 0n)) || intent.operation || intent.data !== '0x' ||
+      intent.safeTxGas || intent.baseGas || intent.gasPrice || intent.gasToken !== zeroAddress || intent.refundReceiver !== zeroAddress)
+    throw new Error('Only a direct local ETH payment with optional relayer terms is supported.')
+  if (local.relayer !== quote?.url || flatRelayUrl() !== quote?.url || (quote && (quote.chain !== chain || quote.safe !== safe || quote.registration !== registration)))
+    throw new Error('The relayer or wallet changed. Review the payment again.')
+  const tx = quote ? withFlatRefund(intent, quote) : intent
+  if (quote && mostPaid(tx) !== quote.total) throw new Error('The reviewed refund changed.')
+  if (tx.value + mostPaid(tx) > balance) throw new Error('Insufficient local Safe balance.')
+  const payload = encodeForCore(tx)
+  const hash = bytesToHex(await env.core.call<Uint8Array>('safeTxHash', { chain, safe: hexToBytes(safe), tx: payload }))
+  const onchain = await client.readContract({
+    address: safe, abi: SAFE_ABI, functionName: 'getTransactionHash',
+    args: [tx.to, tx.value, tx.data, tx.operation, tx.safeTxGas, tx.baseGas, tx.gasPrice, tx.gasToken, tx.refundReceiver, nonce],
+  })
+  if (quote && hash !== quote.hash) throw new Error('The quoted payment hash does not match the reviewed fields.')
+  if (hash !== onchain) throw new Error('The Safe disagrees with the payment hash.')
+  if (request) {
+    if (k.tree || request.hash !== hash || request.state.owner !== owner || request.state.safe !== safe || request.chain !== chain ||
+        request.state.registration !== registration || request.state.cosigner !== co?.owner) throw new Error('Review this payment request again.')
+    if (co) await checkCoApproval(co, hash)
+  }
+  step('Signing the payment')
+  let envelope: Uint8Array
+  if (tree) {
+    const placement = { ...tree, safe, height: 2, ctx: await validateTree(local, k, tree, nonce) }
+    const signed = await signFlatTree(env, placement, tx, async (issuer, slot) => {
+      if (slot === 1 && !cancel) throw new Error('The second leaf is reserved for cancellation.')
+      await validateTree(local, k, tree, nonce, issuer)
+    })
+    envelope = signed.data
+  } else envelope = await vote(env, k, chain, safe, ctx, false, payload)
+  const signatures = co ? pack([
+    { owner, contract: true, data: envelope },
+    { owner: co.owner, contract: false, data: hexToBytes(co.signature) },
+  ]) : contractSignature(owner, envelope)
+  return { state, k, blockNumber, approval: { cosigner: co?.owner, url: quote?.url, hash, signatures, safeTx: flatTxJson(tx) } }
+}
+
+// The only allowed replacement at a pending nonce is an explicit zero-value
+// self-call. The original signed bytes survive even if the cancellation wins.
+export async function cancelPendingFlat(env: Env, local: Local, expected: Hex, step = stepNone, quote?: FlatQuote, tree?: FlatTree) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const saved = await pendingPayment(env.db, local)
+    if (!saved || expected !== saved.hash) throw new Error('Review the current signed payment before cancelling.')
+    const intent = cancelTx(saved.safe, BigInt(saved.safeTx.nonce))
+    const { state, approval, blockNumber } = await approvePayment(env, local, intent, step, quote, tree, { original: saved })
+    return sendApproval(env, local, state, approval, blockNumber, step, saved)
+  })
+}
+
+export function retirePendingFlat(env: Env, manager: Core, local: Local, reviewed: FlatAccount, expected: Hex, step = stepNone) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const saved = await pendingPayment(env.db, local)
+    if (!saved || saved.hash !== expected || saved.safe !== reviewed.safe || reviewed.nonce !== BigInt(saved.safeTx.nonce) ||
+        (await readFlat(env, local)).nonce !== reviewed.nonce) throw new Error('Check the pending receipt before retiring.')
+    return enroll(env, manager, local, step, reviewed, expected)
+  })
+}
+
+function signerRow(saved: PendingPayment, owner: Address) {
+  const envelope = blobSignatureOf(saved.signatures, owner, saved.cosigner ? 2 : 1)
+  if (!envelope || envelope.length < 32) throw new Error('Missing device approval.')
+  return BigInt(toHex(envelope.slice(0, 32)))
+}
+
+async function sendApproval(env: Env, local: Local, state: FlatAccount, approval: Held, blockNumber: bigint, step: typeof stepNone, original?: PendingPayment) {
+  const { safe, registration } = state
+  assertUnlocked(env.db)
+  const value: PendingPayment = {
+    ...approval, chain: local.chain, safe, registration, treeStamp: state.tree?.stamp, original,
+    block: original?.block ?? String(blockNumber),
+  }
+  // Even eth_call would disclose the signed bytes. Seal before simulation.
+  await writeStrict(env.db, 'settings', [{ key: PAYMENT, value }], original ? 'put' : 'add')
+  return finishPayment(env, local, step, false)
+}
+
+async function simulatePayment(local: Local, safe: Address, data: Hex) {
+  const { client, account, relayer } = local
+  const result = await client.call({ to: safe, data, account, gasPrice: relayer ? await client.getGasPrice() : undefined })
+  if (result.data !== toHex(1, { size: 32 })) throw new Error('Safe simulation failed.')
+}
+
+function checkSuccess(receipt: TransactionReceipt, safe: Address, hash: Hex, payment: bigint) {
+  const success = parseEventLogs({ abi: SAFE_ABI, eventName: 'ExecutionSuccess', logs: receipt.logs })
+  if (!success.some(log => getAddress(log.address) === safe && log.args.txHash === hash && log.args.payment === payment))
+    throw new Error('No matching Safe payment receipt.')
+}
+
+function approvedInput(saved: PendingPayment) {
+  return execCalldata(fromService(saved.safeTx), saved.signatures)
+}
+
+function paidOrCancelled(saved: PendingPayment) {
+  const tx = fromService(saved.safeTx)
+  return tx.value === 0n && tx.to === saved.safe ? 'cancelled' : 'paid'
+}
+
+/** Read-only on the network. A permanent refusal still leaves a usable
+ * signature. Only a verified nonce consumer or loss of the exact signing
+ * registration closes the pending record. A device-row change alone would
+ * leave a sibling tree live. Compare each actual signing row. */
+export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, step = stepNone): Promise<FlatOutcome> {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const saved = await pendingPayment(env.db, local)
+    if (!saved || saved.hash !== expected) throw new Error('Review the pending transaction again.')
+    const k = await stored(env.db)
+    const { owner, safe } = await addresses(local, k.manager, false)
+    if (k.chain !== local.chain || safe !== saved.safe) throw new Error('The saved wallet changed.')
+    const { client } = local
+    const blockNumber = await client.getBlockNumber()
+    const block = await client.getBlock({ blockNumber })
+    const { nonce } = await readSafe(local, safe, owner, blockNumber, saved.cosigner)
+    const intended = BigInt(saved.safeTx.nonce)
+    if (blockNumber < BigInt(saved.block) || nonce < intended) throw new Error('The chain moved backwards. The transaction is still pending.')
+    const settle = async (result: Parameters<typeof archive>[2]) => {
+      if ((await client.getBlock({ blockNumber })).hash !== block.hash || await client.getChainId() !== local.chain)
+        throw new Error('The chain changed during verification. Check again.')
+      assertUnlocked(env.db)
+      return archive(env.db, saved, result)
+    }
+    if (nonce === intended) {
+      step('Checking each signing registration')
+      await checkedCode(local, owner, manifest.member.runtimeKeccak256)
+      for (const approval of saved.original ? [saved, saved.original] : [saved]) {
+        const id = signerRow(approval, owner)
+        const stamp = id === DEVICE ? approval.registration : id === DEVICE + 1n ? approval.treeStamp : undefined
+        if (!stamp) throw new Error('Missing signing registration. The approval is still pending.')
+        const row = await client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [id], blockNumber })
+        if (row.stamp === stamp) throw new Error('The nonce is still open. The signed transaction may execute.')
+      }
+      return settle({ status: 'retired' })
+    }
+    step('Finding the transaction that used this nonce')
+    const winner = await consumedNonce(local, safe, intended, BigInt(saved.block), blockNumber)
+    const match = winner.safeHash === saved.hash ? saved : saved.original?.hash === winner.safeHash ? saved.original : undefined
+    if (match && approvedInput(match) !== winner.input) throw new Error('The transaction does not match the saved signatures. Check the receipt.')
+    return settle({
+      status: !match ? 'superseded' : winner.success ? paidOrCancelled(match) : 'failed',
+      winner: winner.safeHash, transaction: winner.receipt.transactionHash, refund: String(winner.refund),
+    })
+  })
+}
+
+/** A retry never signs again. Confirm the original row, nonce and simulation
+ * before re-disclosing bytes, even when the relayer has lost its record. */
+export async function resumeFlatPayment(env: Env, local: Local, step = stepNone, expected?: Hex): Promise<TransactionReceipt> {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => finishPayment(env, local, step, true, expected))
+}
+
+async function finishPayment(env: Env, local: Local, step: typeof stepNone, resume: boolean, expected?: Hex) {
+  const saved = await pendingPayment(env.db, local)
+  if (!saved || (expected && saved.hash !== expected)) throw new Error('No matching pending payment.')
+  const { safe, hash, signatures, url } = saved
+  const { client } = local
+  if (url !== local.relayer || url !== flatRelayUrl() || await client.getChainId() !== saved.chain) throw new Error('The relayer or chain changed.')
+  const tx = fromService(saved.safeTx)
+  const data = approvedInput(saved)
+  const recover = async (missing: boolean) => {
+    const k = await stored(env.db)
+    const { state, blockNumber } = await signingState(local, k, saved.cosigner)
+    if (state.safe !== safe) throw new Error('The pending payment belongs to another Safe.')
+    if (state.nonce > tx.nonce) {
+      const winner = await consumedNonce(local, safe, tx.nonce, BigInt(saved.block), blockNumber)
+      if (winner.input !== data || winner.safeHash !== hash || !winner.success)
+        throw new Error('Another outcome used this nonce. Check the chain without retrying.')
+      return { hash: winner.receipt.transactionHash, payment: winner.refund }
+    }
+    if (!missing) return
+    if (state.nonce !== tx.nonce || state.registration !== saved.registration || tx.value + mostPaid(tx) > state.balance ||
+        blockNumber < BigInt(saved.block)) throw new Error('The Safe or registration changed. The payment remains pending.')
+    if (signerRow(saved, state.owner) === DEVICE + 1n) {
+      if (!state.tree || (saved.treeStamp && saved.treeStamp !== state.tree.stamp))
+        throw new Error('The saved tree changed. The payment remains pending.')
+      await validateTree(local, k, state.tree, tx.nonce)
+    }
+    if (browserWallet) await checkTransferTarget(env.db, local, state, tx.to, tx.refundReceiver)
+    step('Simulating the saved transaction')
+    await simulatePayment(local, safe, data)
+    assertUnlocked(env.db)
+  }
+
+  step(resume ? 'Checking the saved payment' : 'Preparing the signed transaction')
+  let included = !resume || !url ? await recover(true) : undefined
+  if (!included) {
+    step(url ? 'Checking delivery through the local relayer' : 'Sending the simulated transaction')
+    included = url
+      ? await deliverFlat({ ...saved, url }, tx, signatures, resume ? recover : undefined)
+      : { hash: (await local.send(safe, data)).transactionHash, payment: 0n }
+  }
+  step('Checking the receipt on Anvil')
+  const sent = await client.getTransaction({ hash: included.hash })
+  const receipt = await client.getTransactionReceipt({ hash: included.hash })
+  if (receipt.status !== 'success' || receipt.transactionHash !== included.hash || sent.to?.toLowerCase() !== safe.toLowerCase() ||
+      sent.value !== 0n || sent.input !== data) throw new Error('The transaction does not match the signed payment.')
+  checkSuccess(receipt, safe, hash, included.payment)
+  await archive(env.db, saved, {
+    status: paidOrCancelled(saved), transaction: included.hash, winner: hash, refund: String(included.payment),
+  })
+  return receipt
+}

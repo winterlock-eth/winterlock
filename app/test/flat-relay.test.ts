@@ -1,0 +1,94 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getAddress, toHex, zeroAddress } from 'viem'
+import { deliverFlat, flatRelayUrl, quoteFlat, withFlatRefund } from '../src/lib/flat-relay'
+import { safeTx, toService } from '../src/lib/safe'
+
+const url = 'http://127.0.0.1:8547'
+const chainId = 31337
+const address = (n: number) => getAddress(toHex(n, { size: 20 }))
+const safe = address(1)
+const owner = address(2)
+const feeAccount = address(3)
+const wallet = { safe, owner, registration: toHex(4, { size: 32 }), balance: 100_000n, nonce: 0n }
+const tx = safeTx({ to: address(5), value: 250n, nonce: 0n })
+const hash = toHex(5, { size: 32 })
+const txHash = toHex(6, { size: 32 })
+const terms = { feeAccount, chains: [{ chainId, currencies: { ETH: null } }] }
+const fields = {
+  ...toService(tx), nonce: '0', baseGas: '35000', safeTxGas: '30000', gasPrice: '1', refundReceiver: feeAccount,
+}
+const quote = {
+  chainId, safe, safeTx: fields, signers: [owner], safeTxHash: hash,
+  total: '65000', debt: '0', currency: 'ETH', decimals: 18, token: null,
+}
+const record = {
+  chainId, safe, safeTx: fields, nonce: '0', id: hash, status: 'included', txHash, currency: 'ETH',
+  callSuccess: true, payment: '48000',
+}
+const fetch = vi.fn<typeof globalThis.fetch>()
+const respond = (value: unknown) => fetch.mockResolvedValueOnce(Response.json(value))
+
+beforeEach(() => {
+  vi.stubEnv('VITE_FLAT_RELAYER', url)
+  vi.stubGlobal('fetch', fetch.mockReset())
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
+
+it('allows direct execution only without a configured relay and restricts HTTP to loopback', async () => {
+  for (const bad of ['https://example.com', 'http://127.0.0.1@evil.example', url + '/api', 'http://a@127.0.0.1'])
+    expect(() => flatRelayUrl(bad)).toThrow('local relayer')
+  vi.stubEnv('VITE_FLAT_RELAYER', '')
+  expect(await quoteFlat(chainId, wallet, tx)).toBeUndefined()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('supplies only the signed payment and waits for the matching transaction', async () => {
+  respond(terms)
+  respond(quote)
+  respond({ ...record, status: 'waiting' })
+  respond(record)
+  const q = (await quoteFlat(chainId, wallet, tx))!
+  const payment = withFlatRefund(tx, q)
+  expect(q.total).toBe(65000n)
+  expect(await deliverFlat(q, payment, '0x1234')).toEqual({ hash: txHash, payment: 48000n })
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual([url + '/', url + '/quote', url + '/transactions', url + '/transactions/' + hash])
+  expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({ chainId, safe, safeTx: fields, signatures: '0x1234' })
+  for (const [, init] of fetch.mock.calls) expect(init).toMatchObject({ redirect: 'error', credentials: 'omit' })
+})
+
+it('checks all signed fields, currency, payer, signer, setup debt and quote arithmetic', async () => {
+  for (const changes of [
+    { chainId: 1 }, { safe: owner }, { signers: [feeAccount] }, { debt: '1' }, { total: '5' },
+    { token: owner }, { currency: 'USDC' }, { decimals: 6 },
+    ...[
+      { to: owner }, { value: '777' }, { nonce: '1' }, { data: '0x12' }, { operation: 1 },
+      { gasToken: safe }, { gasPrice: '5' }, { refundReceiver: zeroAddress }, { baseGas: '0' }, { safeTxGas: '0x99' },
+    ].map(fieldsChanged => ({ safeTx: { ...fields, ...fieldsChanged } })),
+  ]) {
+    respond(terms)
+    respond({ ...quote, ...changes })
+    await expect(quoteFlat(chainId, wallet, tx)).rejects.toThrow()
+  }
+  respond(terms)
+  respond(quote)
+  await expect(quoteFlat(chainId, { ...wallet, balance: 65000n }, tx)).rejects.toThrow('Insufficient')
+})
+
+it('rejects a replaced or failed transaction and never retries via another endpoint', async () => {
+  respond(terms)
+  respond(quote)
+  const q = (await quoteFlat(chainId, wallet, tx))!
+  const payment = withFlatRefund(tx, q)
+  for (const changes of [
+    { id: txHash }, { nonce: '1' }, { safe: owner }, { safeTx: { ...fields, to: owner } }, { currency: 'USDC' },
+    { callSuccess: false }, { txHash: '' }, { status: 'refused' },
+  ]) {
+    respond({ ...record, ...changes })
+    await expect(deliverFlat(q, payment, '0x')).rejects.toThrow()
+  }
+  vi.stubEnv('VITE_FLAT_RELAYER', '')
+  await expect(deliverFlat(q, payment, '0x')).rejects.toThrow('changed')
+})

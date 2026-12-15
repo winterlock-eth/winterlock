@@ -1,5 +1,5 @@
 //! The admin device: a board set up with 12 words as AdminOwner's admin key. Its key and owner are
-//! the core's (admin::admin_key, admin::owner_address); it takes the phone's request and answers
+//! the core's (admin::admin_key_versioned, admin::owner_address); it takes the phone's request and answers
 //! with the phone's response, byte for byte; it signs one operation per number, across restarts;
 //! and it refuses the requests of a member's board (up to 0.2.0), which it no longer knows.
 
@@ -15,6 +15,7 @@ use winterlock_board::input::Button::{Both, Left, Right};
 use winterlock_board::proto::{self, Code, Reader, ty};
 use winterlock_board::store::{How, Phase, Role, Store};
 use winterlock_board::{Board, keys};
+use winterlock_core::derive::erc8499::Derivation;
 use winterlock_core::admin::{self, Ask, KeyRef, Op};
 use winterlock_core::{leansphincs_f, phrase};
 
@@ -32,7 +33,7 @@ fn admin_board(l: Rc<RefCell<Ledger>>) -> (TestBoard, Vec<String>, leansphincs_f
     let mut b = boot(Shared::new(), l);
     let words = setup(&mut b, 1, [9; 32], PIN);
     to_home(&mut b);
-    let key = admin::admin_key(&seed_of(&words)).unwrap();
+    let key = admin::admin_key_versioned(&seed_of(&words), Derivation::Evm).unwrap();
     (b, words, key)
 }
 
@@ -308,6 +309,16 @@ fn recovery_from_the_12_words() {
     for w in &words {
         type_word(&mut b, w);
     }
+    assert_eq!(title(&b), "Key path");
+    assert_eq!(text(&b)[1], "> EVM slip44:60");
+    b.button(Both);
+    assert_eq!(title(&b), "Check address");
+    assert_eq!(text(&b)[1..4].concat().replace(' ', ""), winterlock_core::hex::checksum(&owner));
+    b.button(Right);
+    assert_eq!(title(&b), "Check address");
+    assert!(answer(&b, 3).is_none());
+    assert_eq!(b.store.phase(), Phase::Blank);
+    b.button(Both);
     assert_eq!(title(&b), "Choose a PIN");
     b.button(Right);
     enter_pin(&mut b, PIN);
@@ -334,7 +345,7 @@ fn an_admin_key_of_an_earlier_admin_owner_is_refused() {
     {
         let (mut store, _) = Store::open(flash.clone()).unwrap();
         let salt = [5u8; 32];
-        store.setup(&seed, How::Setup, &key.public_key(), key.kept_nodes(), &salt, &keys::pin_check(&salt, PIN), &earlier).unwrap();
+        store.setup(&seed, How::Setup, Derivation::Direct, &key.public_key(), key.kept_nodes(), &salt, &keys::pin_check(&salt, PIN), &earlier).unwrap();
     }
     let mut b = boot(flash, ledger());
     enter_pin(&mut b, PIN);
@@ -527,11 +538,11 @@ fn the_admin_vectors_are_the_cores() {
         })).collect::<Vec<_>>(),
     });
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/vectors/admin.json");
-    let text = serde_json::to_string_pretty(&v).unwrap() + "\n";
+    let vector_text = serde_json::to_string_pretty(&v).unwrap() + "\n";
     if std::env::var("UPDATE_VECTORS").is_ok() {
-        std::fs::write(path, &text).unwrap();
+        std::fs::write(path, &vector_text).unwrap();
     }
-    assert_eq!(std::fs::read_to_string(path).expect("tests/vectors/admin.json: UPDATE_VECTORS=1 writes it"), text, "the vectors are the core's");
+    assert_eq!(std::fs::read_to_string(path).expect("tests/vectors/admin.json: UPDATE_VECTORS=1 writes it"), vector_text, "the vectors are the core's");
 
     // and the board recovered from those words gives the same answers
     let mut b = boot(Shared::new(), ledger());
@@ -540,10 +551,25 @@ fn the_admin_vectors_are_the_cores() {
     for w in &ws {
         type_word(&mut b, w);
     }
-    b.button(Right);
+    // Try EVM and return to the menu. No identity or seed is committed before the check.
+    let before = b.platform.flash.snapshot().mem;
+    b.button(Both);
+    assert_eq!(title(&b), "Check address");
+    let expected = winterlock_core::hex::checksum(&info.owner);
+    assert_ne!(text(&b)[1..4].concat().replace(' ', ""), expected);
+    press(&mut b, &[Left, Right]);
+    assert_eq!(text(&b)[2], "> Legacy direct");
+    b.button(Both);
+    assert_eq!(text(&b)[1..4].concat().replace(' ', ""), expected);
+    assert!(answer(&b, 1).is_none());
+    assert_eq!(b.platform.flash.snapshot().mem, before);
+    press(&mut b, &[Both, Right]);
     enter_pin(&mut b, PIN);
     enter_pin(&mut b, PIN);
     to_home(&mut b);
+    assert_eq!(b.store.identity().unwrap().derivation, Derivation::Direct);
+    let mut b = boot(Shared::from(b.platform.flash.snapshot()), ledger());
+    unlock(&mut b, PIN);
     request(&mut b, ty::ADMIN_INFO, 2, b"");
     assert_eq!(parse_admin_info(&answer(&b, 2).unwrap().payload).to_cbor(), info.to_cbor());
     assert_eq!(admin_sign(&mut b, 3, &reqs[0]).unwrap().to_cbor(), admin::sign(&key, &reqs[0], None).unwrap().to_cbor());
@@ -596,15 +622,69 @@ fn fresh_board(l: Rc<RefCell<Ledger>>) -> (TestBoard, Shared, leansphincs_f::Key
     let mut b = boot(flash.clone(), l);
     let words = setup(&mut b, 1, [9; 32], PIN);
     to_home(&mut b);
-    let key = admin::admin_key(&seed_of(&words)).unwrap();
+    let key = admin::admin_key_versioned(&seed_of(&words), Derivation::Evm).unwrap();
     (b, flash, key)
 }
 
+/// A pre-upgrade admin log, including operation 1. Use the original record layout
+/// directly so a regression in the new setup writer cannot also change this fixture.
+fn legacy_log() -> (Shared, leansphincs_f::Key, [u8; 20]) {
+    let flash = Shared::new();
+    Store::open(flash.clone()).unwrap();
+    let mut log = winterlock_board::store::log::Log::new(flash.clone());
+    log.scan(|_, _| {}).unwrap();
+    let seed = [0x31; 16];
+    let key = admin::admin_key(&seed).unwrap();
+    let pk = key.public_key();
+    let owner = keys::admin_owner(&pk).unwrap();
+    let salt = [0x7b; 32];
+    log.append(0x02, &[&seed, &[0]]).unwrap();
+    log.append(0x03, &[&pk, key.kept_nodes().as_flattened()]).unwrap();
+    log.append(0x04, &[&salt, &keys::pin_check(&salt, PIN)]).unwrap();
+    log.append(0x05, &[&owner]).unwrap();
+    let Ask::Op(op) = set(owner, 1, 1, [0x11; 32]).ask else { unreachable!() };
+    log.append(0x23, &[&1u64.to_be_bytes(), &admin::digest(&owner, 1, &op)]).unwrap();
+    (flash, key, owner)
+}
+
 #[test]
-fn a_board_moves_to_new_words_it_makes() {
+fn legacy_pending_words_resume_and_switch_on_the_direct_path() {
+    let (flash, key, owner) = legacy_log();
+    let mut log = winterlock_board::store::log::Log::new(flash.clone());
+    log.scan(|_, _| {}).unwrap();
+    let seed = [0xb2; 16];
+    let next = admin::admin_key(&seed).unwrap();
+    let pk = next.public_key();
+    let op = Op::Update { key: KeyRef::f(pk), reset: false };
+    log.append(0x27, &[&seed, &pk, next.kept_nodes().as_flattened()]).unwrap();
+    log.append(0x25, &[&2u64.to_be_bytes(), &admin::digest(&owner, 2, &op), &pk]).unwrap();
+    let mut b = boot(flash.clone(), ledger());
+    unlock(&mut b, PIN);
+    assert_eq!(b.store.fresh_seed().unwrap().derivation, Derivation::Direct);
+    let req = move_req(owner, 2, false);
+    request(&mut b, ty::ADMIN_NEW_WORDS, 1, &new_words_payload(&req, [4; 32]));
+    confirm(&mut b);
+    let response = parse_admin_signed(&answer(&b, 1).unwrap().payload);
+    assert_eq!(response.to_cbor(), admin::sign(&key, &req, Some(&next)).unwrap().to_cbor());
+    b.button(Right);
+    request(&mut b, ty::ADMIN_FINISH, 2, &finish_payload(2, pk));
+    press(&mut b, &[Right, Both]);
+    let mut b = boot(flash, ledger());
+    unlock(&mut b, PIN);
+    let id = b.store.identity().unwrap();
+    assert_eq!((id.derivation, id.key), (Derivation::Direct, pk));
+    assert_eq!(b.store.log_owner(), Some(owner));
+}
+
+#[test]
+fn a_legacy_board_moves_to_new_evm_words_it_makes() {
     let l = ledger();
-    let (mut b, flash, key) = fresh_board(l.clone());
-    let owner = b.store.identity().unwrap().owner;
+    let (flash, key, owner) = legacy_log();
+    let mut b = boot(flash.clone(), l.clone());
+    unlock(&mut b, PIN);
+    assert_eq!(b.store.identity().unwrap().derivation, Derivation::Direct);
+    assert_eq!(b.store.admin_ops().len(), 1);
+    assert_eq!(admin_sign(&mut b, 1, &set(owner, 1, 1, [0x22; 32])), Err((Code::Refused as u8, NUMBER_USED.to_string())));
     admin_sign(&mut b, 2, &set(owner, 1, 1, [0x11; 32])).unwrap();
 
     // checked before any words: another owner, a number signed for
@@ -624,7 +704,7 @@ fn a_board_moves_to_new_words_it_makes() {
     let req = move_req(owner, 2, false);
     request(&mut b, ty::ADMIN_NEW_WORDS, 6, &new_words_payload(&req, [3; 32]));
     let words = move_words(&mut b);
-    let new_key = admin::admin_key(&seed_of(&words)).unwrap();
+    let new_key = admin::admin_key_versioned(&seed_of(&words), Derivation::Evm).unwrap();
     let new = new_key.public_key();
     assert_ne!(new, key.public_key());
     assert_eq!(b.store.admin().unwrap().fresh, Some(new));
@@ -650,6 +730,8 @@ fn a_board_moves_to_new_words_it_makes() {
     let mut b = boot(flash.clone(), l.clone());
     unlock(&mut b, PIN);
     assert_eq!(moving(&mut b, 11), Some((2, new, false)));
+    assert_eq!(b.store.identity().unwrap().derivation, Derivation::Direct);
+    assert_eq!(b.store.fresh_seed().unwrap().derivation, Derivation::Evm);
     request(&mut b, ty::ADMIN_NEW_WORDS, 12, &new_words_payload(&req, [5; 32]));
     assert_eq!(title(&b), "New admin words");
     confirm(&mut b);
@@ -687,6 +769,7 @@ fn a_board_moves_to_new_words_it_makes() {
     let mut b = boot(flash, l.clone());
     unlock(&mut b, PIN);
     assert_eq!(b.store.identity().map(|i| (i.key, i.owner, i.how)), Some((new, own, How::Moved)));
+    assert_eq!(b.store.identity().unwrap().derivation, Derivation::Evm);
     let r = admin_sign(&mut b, 22, &set(owner, 4, 2, [0x33; 32])).unwrap();
     assert_eq!(r.signer, KeyRef::f(new));
     l.borrow().assert_no_reuse();
@@ -719,7 +802,7 @@ fn a_move_declined_or_abandoned() {
     b.button(Both);
     assert_eq!(answer(&b, 5).unwrap().ty, ty::A_ADMIN_SIGNED);
     b.button(Right);
-    let new = admin::admin_key(&seed_of(&words2)).unwrap().public_key();
+    let new = admin::admin_key_versioned(&seed_of(&words2), Derivation::Evm).unwrap().public_key();
     assert_eq!(moving(&mut b, 6), Some((1, new, true)));
     request(&mut b, ty::ADMIN_ABANDON, 7, &2u32.to_be_bytes());
     assert_eq!(parse_error(&answer(&b, 7).unwrap().payload), (Code::Refused as u8, admin::NOT_MOVING.to_string()));

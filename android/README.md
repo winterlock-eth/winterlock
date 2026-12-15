@@ -11,6 +11,18 @@ Sepolia for tests, `formal/owner-evm` proves its bytes against the model (on Pra
 Amsterdam), and it is not audited. Its address, and with it every owner's, moves with any change
 to its bytes.
 
+## Key versions and recovery
+
+New words, including moves to new words, use ERC-8499 EVM (`slip44:60`). Write that label and
+the full address beside your words. If the admin key moved, keep the original owner address as
+well. Older backups use the direct path. See [derivation and recovery](../docs/erc8499-recovery.md).
+
+Typing the words or scanning a SeedQR checks both versions offline. The phone compares the
+public keys with its signing history, including a pending move. With an empty history, choose
+the matching address and key version from your backup. If the key moved, its original owner
+can differ from the address derived from the words. Stop if you cannot identify the right key.
+Never clear the signing history to bypass a mismatch.
+
 ## Testnet companion
 
 Use **fresh disposable test words and test assets only**. The optional companion build
@@ -112,7 +124,13 @@ The offline phone does not contact GitHub.
 
 ### Storage and failure handling
 
-The phone generates an independent random transaction seed and a fresh salt per tree. Android
+Flat D6 remains disabled in all APKs. The [offline signer tests](../formal/flat-owner/SIGNING.md#offline-signer-tests)
+exercise this store with a host helper and disposable sealing keys. The [encrypted store](signer/src/main/java/eth/winterlock/admin/CompanionStore.kt) can run independently of pairing and the native bindings. The [transfer review](rust/src/companion_transfer.rs) takes the Safe, owner and chain. Host tests use it with the same immutable transaction that the [offline D6 signer](../core/README.md#offline-d6-review) reserves. The following behavior describes the existing testnet companion.
+
+The phone generates an independent random transaction seed and a fresh salt per tree.
+New encrypted state uses version 2 (EVM). Existing version 1 state keeps direct derivation
+and its original signing history. The admin key and payment key may use different versions.
+Older apps cannot open version 2 state. Android
 Keystore seals the seed, salts, certificate budget and one-time use history together with
 AES-GCM in `noBackupFilesDir`. The app locks updates, syncs the replacement file and directory,
 authenticates its contents, retires the previous sealing key and reads the reservation back

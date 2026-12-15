@@ -132,19 +132,22 @@ pub fn gas_key(seed: &[u8; 32]) -> Result<[u8; 32], Error> {
     Ok(key)
 }
 
-/// Winterlock's keys under ERC-8499 (`hbkd`), as erc8499.py derives them:
+/// Winterlock's keys under ERC-8499 (`hbkd`). Use [`Derivation`] with the stored identifier
+/// of the admin or device. The free root functions retain the legacy direct path.
 ///
 /// ```text
-///   phrase root   R = HKDF-Extract("HBKD/v1", BIP-39 seed of the phrase's 24 words, no passphrase)
+///   phrase root   R = HKDF-Extract("HBKD/v1", BIP-39 seed of 12 or 24 words, no passphrase)
 ///   device root   R = HKDF-Extract("HBKD/v1", 32 random bytes): a random root; a device has no phrase
+///   key input     K = sub-root of R under "slip44:60" for every EVM chain, or R for legacy keys
 ///
-///   member key    stateless, phrase root, key type KEY_TYPE, L = 32, account 0
-///   device key    stateless, device root, key type KEY_TYPE, L = 32, account 0
-///   tree secret   stateful, the root of the device that holds the tree, key type
+///   admin key     stateless, 12-word phrase K, key type KEY_TYPE_F, L = 32, account 0
+///   member key    stateless, 24-word phrase K, key type KEY_TYPE, L = 32, account 0
+///   device key    stateless, device K, key type KEY_TYPE_F (older owners: KEY_TYPE), L = 32, account 0
+///   tree secret   stateful, the K of the device that holds the tree, key type
 ///                 tree_key_type(height), L = 32, account 0; context = the digest of the tree's
 ///                 place (tree_place_digest; AdminOwner's own for its trees), instance = the tree's
 ///                 salt (32 random bytes made with the tree)
-///   gas key       application secret, phrase root, label GAS_LABEL, L = 32, account 0
+///   gas key       application secret, 24-word phrase K, label GAS_LABEL, L = 32, account 0
 /// ```
 ///
 /// The key types are Winterlock's, so they start with its name and `/`, as the ERC requires of a
@@ -162,8 +165,7 @@ pub fn gas_key(seed: &[u8; 32]) -> Result<[u8; 32], Error> {
 /// and less than a third of the signing work. A root's key of this type has a seed of its own
 /// ([`stateless_f_key_seed`]), so it shares nothing with the root's [`KEY_TYPE`] key. Its signature
 /// limit is what upstream estimates for this tier, about 31,500 signatures, which upstream rates
-/// at 20,000: an estimate, not a proof (decisions.md, D16). Nothing derives or uses this key yet
-/// outside this core.
+/// at 20,000: an estimate, not a proof (decisions.md, D16).
 #[cfg(feature = "hbkd")]
 pub mod erc8499 {
     use super::{STATELESS_B, STATELESS_F_B, TreePlace, check_secp256k1_key};
@@ -189,6 +191,66 @@ pub mod erc8499 {
 
     /// A root: 64 bytes.
     pub type Root = [u8; hbkd::HASH_LEN];
+
+    /// Every EVM chain shares this label. The chain ID still belongs in each tree's context.
+    pub const EVM_LABEL: &str = "slip44:60";
+
+    /// A persisted path, selected separately for each key holder. Never infer one from a chain ID.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Derivation {
+        Direct,
+        Evm,
+    }
+
+    impl Derivation {
+        /// Immutable identifiers for the draft revision and the full path to the key input.
+        pub const fn id(self) -> &'static str {
+            match self {
+                Self::Direct => "erc8499:5e3b94f9487900962002d7daa7b3310e799a78e3:direct",
+                Self::Evm => "erc8499:95080db7ff9030871dd8de2291bcab4810577681:slip44:60",
+            }
+        }
+
+        pub fn from_id(id: &str) -> Result<Self, Error> {
+            [Self::Direct, Self::Evm].into_iter().find(|d| d.id() == id)
+                .ok_or(Error::Invalid("unknown ERC-8499 derivation"))
+        }
+
+        fn key_root(self, mut root: Root) -> Result<Root, Error> {
+            if self == Self::Direct {
+                return Ok(root);
+            }
+            let k = hbkd::SubRoot::from_root(&root, EVM_LABEL);
+            root.fill(0);
+            core::hint::black_box(&mut root);
+            Ok(*k?.as_bytes())
+        }
+
+        /// Input to the 24-word member and gas key derivations.
+        pub fn phrase_root(self, seed: &[u8; 32]) -> Result<Root, Error> {
+            self.key_root(phrase_root(seed)?)
+        }
+
+        /// Input to the 12-word key derivation.
+        pub fn phrase_root_12(self, seed: &[u8; 16]) -> Result<Root, Error> {
+            self.key_root(phrase_root_12(seed)?)
+        }
+
+        /// A 12-word seed's leanSphincs-f key under its recorded derivation.
+        /// This fixes key identity independently of the owner's signing protocol.
+        pub fn phrase_key_12(self, seed: &[u8; 16]) -> Result<leansphincs_f::Key, Error> {
+            let mut root = self.phrase_root_12(seed)?;
+            let key = stateless_f_key(&root);
+            root.fill(0);
+            core::hint::black_box(&mut root);
+            key
+        }
+
+        /// Shared input to this device's stateless key and all of its tree secret seeds.
+        pub fn device_root(self, random: &[u8; 32]) -> Result<Root, Error> {
+            self.key_root(device_root(random))
+        }
+    }
 
     /// The root of a recovery phrase from its seed (the phrase's BIP-39 entropy): PBKDF2 over
     /// its 24 words, no passphrase, then HKDF-Extract.

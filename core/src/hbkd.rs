@@ -7,13 +7,18 @@
 //!   M     = the mnemonic's words as they appear in the BIP-39 wordlist, joined by single spaces
 //!   S     = PBKDF2-HMAC-SHA512(M, "mnemonic" ‖ passphrase, 2048)   BIP-39's seed, 64 bytes
 //!   R     = HKDF-Extract(salt = "HBKD/v1", IKM)   the root, 64 bytes; IKM is S, or ≥ 32 random bytes
-//!   value = HKDF-Expand(R, info, L)               32 ≤ L ≤ 16320 (255 blocks of SHA-512)
+//!   K     = HKDF-Expand(R, 0x04 ‖ be16(64) ‖ len8(label) ‖ label, 64)
+//!   value = HKDF-Expand(K, info, L)               32 ≤ L ≤ 16320 (255 blocks of SHA-512)
 //!   info  = purpose ‖ be32(account) ‖ be16(L) ‖ len8(name) ‖ name ‖ tail
 //!
 //!   stateless key:      purpose 0x01, name = key type, tail empty
 //!   stateful key:       purpose 0x02, name = key type, tail = context ‖ instance (32 bytes each)
 //!   application secret: purpose 0x03, name = UTF-8 label, tail empty
 //! ```
+//!
+//! Use [`SubRoot`] to derive K before deriving any seeds or application secrets. The low-level
+//! functions take the 64 bytes of K, or R for the historical direct derivation only. Winterlock
+//! selects this path once per key holder in [`crate::derive::erc8499::Derivation`].
 //!
 //! [`bip39_seed`] takes the words and refuses a count other than 12, 15, 18, 21 or 24, a word
 //! outside the English list, or a failed checksum, as the draft ERC requires; what a member types
@@ -24,7 +29,7 @@
 //! scheme, its parameters, its seed length L, its key generation and its signature limit. One
 //! without `/` is the ERC's own, so only an SLH-DSA name; any other starts with its definer and
 //! `/` (`eip-N/`, `erc-N/` or a domain name), so a `/` that isn't the first byte. An account is a `u32`, so
-//! 2^32 can't be given. L is a `usize`, checked at run time: 32 to 16320. A label is 1 to 255
+//! 2^32 can't be given. L is a `usize`, checked at run time: 32 to 16320. An application label is 1 to 255
 //! bytes of UTF-8 as given, without Unicode normalisation (the ERC says labels SHOULD be ASCII). A
 //! stateful instance's `instance` is 32 random bytes that the caller makes when it creates the
 //! instance and stores with the instance's state: nothing here is random. Roots, contexts and
@@ -43,8 +48,8 @@
 //! ASCII passphrase only and refuse any other byte with [`Error::Invalid`]; nothing is passed
 //! through unnormalised. NFKD leaves ASCII as it is, so for ASCII input the seed is BIP-39's. The
 //! Python signer (hbkd.py) normalises fully and takes any passphrase. Winterlock's own phrases are
-//! ASCII: words of the English list, separated by single spaces. Labels are not normalised by
-//! either side, so any label is taken.
+//! ASCII: words of the English list, separated by single spaces. Application labels are not
+//! normalised by either side.
 //!
 //! The signer app's keys come from here since 2026-11-14 ([`crate::derive::erc8499`]: member key,
 //! device keys, tree secret seeds, gas key). The command-line signer's come from the phrase's
@@ -71,6 +76,8 @@ pub const STATELESS: u8 = 1;
 pub const STATEFUL: u8 = 2;
 /// The purpose byte of `info` for an application secret.
 pub const APPLICATION: u8 = 3;
+/// The purpose byte for a sub-root. Its header omits the account.
+pub const SUBROOT: u8 = 4;
 /// SHA-512's output, and so R's length and HKDF-Expand's block.
 pub const HASH_LEN: usize = 64;
 /// The shortest derived value, L.
@@ -260,6 +267,54 @@ pub fn root(ikm: &[u8]) -> Result<[u8; HASH_LEN], Error> {
         return Err(Error::Invalid("input key material is at least 32 bytes"));
     }
     Ok(hkdf_extract(SALT, ikm))
+}
+
+/// A sub-root K. Chain labels are valid only in the first step from R. As with key
+/// types we check the syntax, leaving registration of coin types and names to callers.
+pub struct SubRoot([u8; HASH_LEN]);
+
+impl SubRoot {
+    /// Derive directly below R, under a chain label or a namespaced label.
+    pub fn from_root(root: &[u8; HASH_LEN], label: &str) -> Result<Self, Error> {
+        Self::derive(root, label, true)
+    }
+
+    /// Derive a nested sub-root. Only namespaced labels may appear at this depth.
+    pub fn child(&self, label: &str) -> Result<Self, Error> {
+        Self::derive(&self.0, label, false)
+    }
+
+    /// The input to the stateless, stateful and application derivations.
+    pub fn as_bytes(&self) -> &[u8; HASH_LEN] {
+        &self.0
+    }
+
+    fn derive(parent: &[u8; HASH_LEN], label: &str, allow_chain: bool) -> Result<Self, Error> {
+        if !(1..=255).contains(&label.len()) || !label.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(Error::Invalid("a sub-root label is 1 to 255 printable ASCII bytes excluding space"));
+        }
+        if !label.find('/').is_some_and(|i| i > 0) {
+            let chain = label.strip_prefix("slip44:").is_some_and(|digits| {
+                digits.bytes().all(|b| b.is_ascii_digit())
+                    && (digits == "0" || !digits.starts_with('0'))
+                    && digits.parse::<u32>().is_ok_and(|coin| coin < 1 << 31)
+            });
+            if !allow_chain || !chain {
+                return Err(Error::Invalid("a sub-root needs a namespaced label or, directly below the root, a chain label"));
+            }
+        }
+        let header = [SUBROOT, 0, HASH_LEN as u8, label.len() as u8];
+        let mut key = Self([0; HASH_LEN]);
+        expand(parent, &[&header, label.as_bytes()], &mut key.0)?;
+        Ok(key)
+    }
+}
+
+impl Drop for SubRoot {
+    fn drop(&mut self) {
+        self.0.fill(0);
+        core::hint::black_box(&mut self.0);
+    }
 }
 
 /// Whether `key_type` is a key type: 1 to 255 bytes of printable ASCII other than the space,

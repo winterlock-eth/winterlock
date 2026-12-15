@@ -3,6 +3,7 @@
 // endpoint and Safe's Transaction Service.
 
 import { type Page, expect, test } from '@playwright/test'
+import { FakeChain, SOME_CODE, addr } from '../test/fake'
 
 const LIVE = process.env.EXPOSURE_LIVE === '1'
 
@@ -74,32 +75,32 @@ test('on a phone-sized screen, pressing Check brings the result into view', asyn
   await expect(page.locator('#result')).toBeInViewport()
 })
 
+test('an unclassified signer stays unknown when opened from its Safe', async ({ page }) => {
+  const chain = new FakeChain()
+  const owner = chain.set(addr('unknown contract'), { code: SOME_CODE })
+  const safe = chain.safe(addr('safe'), { owners: [owner], threshold: 1 })
+  await page.route('https://**', async route => {
+    const input = route.request().postDataJSON()
+    const reply = async (call: { method: string; params?: unknown[]; id: number }) =>
+      ({ jsonrpc: '2.0', id: call.id, result: await chain.request(call) })
+    await route.fulfill({ json: Array.isArray(input) ? await Promise.all(input.map(reply)) : await reply(input) })
+  })
+  await page.goto('/#/sep:' + safe)
+  await expect(page.locator('#verdict')).toHaveText('Can’t tell')
+  await expect(page.locator('#sentence')).toContainText('the check can’t classify 1 owner')
+  await expect(page.locator('.c-signer .sstate')).toHaveText(['Can’t tell'])
+  const reads = chain.requests.length
+  await page.locator('.c-signer a.who').first().click()
+  await expect(page.locator('.path li')).toHaveCount(2)
+  await expect(page.locator('#verdict')).toHaveText('Can’t tell')
+  await expect(page.locator('#sentence')).toContainText('A contract the check doesn’t recognise')
+  await page.locator('.path a.step').click()
+  await expect(page.locator('#verdict')).toHaveText('Can’t tell')
+  expect(chain.requests).toHaveLength(reads)
+})
+
 test.describe('live lookups on Sepolia', () => {
   test.skip(!LIVE, 'EXPOSURE_LIVE=1 runs these')
-
-  test('a 1-of-1 Safe of an AdminOwner, from the hash route: protected', async ({ page, baseURL }) => {
-    const w = watch(page)
-    await page.goto('/#/sep:0x6FB63f45566e8154Ae94a0b442474f01109A36F1')
-    await expect(page.locator('#verdict')).toHaveText('Protected by hash-based owners', { timeout: 60_000 })
-    await expect(page.locator('.c-signer .sstate')).toHaveText(['Hash-based'])
-    await expect(page.locator('.c-key .klabel')).toHaveText(['Hash-based keys'])
-    await expect(page.locator('#sentence')).toHaveText('This Safe has one owner, and it is hash-based.')
-    await expect(page.locator('.finds')).toHaveCount(0)
-    await expect(page.locator('#result')).toContainText('No module is enabled.')
-    // a signer opens in place, from the report already read
-    let requests = 0
-    page.on('request', () => requests++)
-    await page.locator('.c-signer a.who').first().click()
-    await expect(page).toHaveURL(/#\/sep:0x6FB63f45566e8154Ae94a0b442474f01109A36F1\/0x[0-9a-fA-F]{40}$/)
-    await expect(page.locator('.path li')).toHaveCount(2)
-    await expect(page.locator('#verdict')).toHaveText('Hash-based')
-    await expect(page.locator('#sentence')).toHaveText('A Winterlock AdminOwner: a Safe owner that signs with hash-based keys only.')
-    await page.locator('.path a.step').click()
-    await expect(page.locator('#verdict')).toHaveText('Protected by hash-based owners')
-    expect(requests).toBe(0)
-    expect(new Set(w.origins)).toEqual(new Set([baseURL, 'https://ethereum-sepolia-rpc.publicnode.com']))
-    expect(w.errors).toEqual([])
-  })
 
   test('a Safe that replaced its signers in each of its latest transactions: rotates its keys', async ({ page, baseURL }) => {
     const w = watch(page)

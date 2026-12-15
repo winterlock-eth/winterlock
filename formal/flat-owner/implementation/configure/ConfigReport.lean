@@ -1,0 +1,27 @@
+import FlatV.ConfigMember
+import FlatV.ConfigLsf
+
+#print axioms Blanc.Lift.FlatSafeOwner.Config.dispatch
+#print axioms Blanc.Lift.FlatSafeOwner.Config.copy
+#print axioms Blanc.Lift.FlatSafeOwner.Config.hash
+#print axioms Blanc.Lift.FlatSafeOwner.Config.gate
+#print axioms Blanc.Lift.FlatSafeOwner.Config.digest
+#print axioms Blanc.Lift.FlatSafeOwner.Config.approved
+#print axioms Blanc.Lift.FlatSafeOwner.Config.authorize
+#print axioms Blanc.Lift.FlatSafeOwner.Config.path
+#print axioms Blanc.Lift.FlatSafeOwner.Config.enableGuard
+#print axioms Blanc.Lift.FlatSafeOwner.Config.writeProfile
+#print axioms Blanc.Lift.FlatSafeOwner.Config.enableWrite
+#print axioms Blanc.Lift.FlatSafeOwner.Config.retire
+#print axioms Blanc.Lift.FlatSafeOwner.Config.configure
+#print axioms Blanc.Lift.FlatSafeOwner.Config.managers
+#print axioms Blanc.Lift.FlatSafeOwner.Config.admission
+#print axioms Blanc.Lift.FlatSafeOwner.Config.retirement
+#print axioms Blanc.Lift.FlatSafeOwner.Config.configure_lsf
+#print axioms Blanc.Lift.FlatSafeOwner.Config.preserve
+#print axioms Blanc.Lift.FlatSafeOwner.Config.grant
+#print axioms Blanc.Lift.FlatSafeOwner.Config.permittedSwitch
+#print axioms Blanc.Lift.FlatSafeOwner.Config.step
+#print axioms Blanc.Lift.FlatSafeOwner.Config.configure_bridge
+#print axioms Blanc.Lift.FlatSafeOwner.Config.member_bridge
+#eval Blanc.Lift.FlatSafeOwner.Config.selector
