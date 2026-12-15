@@ -25,6 +25,7 @@ import {
   RANGE_DAYS,
   RANGE_KEY,
   TOP,
+  TOP_COINS,
   balanceChangeOf,
   changeOverDays,
   changeText,
@@ -84,13 +85,27 @@ const quotes = (q: Partial<Quotes> = {}): Quotes => ({ usd: DATA.usd, pct: DATA.
 
 describe('the prices asked', () => {
   it('lists each mainnet’s tokens at their checksummed contracts, ETH, USDT and USDC first; a test network prices nothing', () => {
-    for (const chain of [1, 10, 42161]) {
+    expect(Object.keys(PRICED).map(Number).sort((a, b) => a - b)).toEqual([1, 8453, 42161])
+    for (const chain of [1, 42161, 8453]) {
       const p = PRICED[chain]
-      expect(p.slice(0, TOP).map((t) => t.symbol)).toEqual(['ETH', 'USDT', 'USDC'])
       for (const t of p) if (t.token) expect(getAddress(t.token)).toBe(t.token)
       expect(p.find((t) => t.symbol === 'WETH')?.token).toBe(WETH[chain])
-      expect(new Set(p.map((t) => t.coin))).toEqual(new Set(COINS))
+      // in COINS's order, each coin once
+      expect(p.map((t) => t.coin)).toEqual(COINS.filter((c) => p.some((t) => t.coin === c)))
     }
+    for (const chain of [1, 42161]) {
+      expect(PRICED[chain].slice(0, TOP).map((t) => t.symbol)).toEqual(['ETH', 'USDT', 'USDC'])
+      expect(new Set(PRICED[chain].map((t) => t.coin))).toEqual(new Set(COINS))
+    }
+    expect(TOP_COINS).toEqual(['coingecko:ethereum', 'coingecko:tether', 'coingecko:usd-coin'])
+    // Base: Circle's native USDC and WETH9's predeploy, no USDT, DAI or WBTC
+    expect(PRICED[8453].map((t) => [t.symbol, t.token])).toEqual([
+      ['ETH', null],
+      ['USDC', '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'],
+      ['WETH', '0x4200000000000000000000000000000000000006'],
+    ])
+    expect(emptyRows(8453, null)).toEqual([{ token: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', symbol: 'USDC', decimals: 6 }])
+    expect(emptyRows(1, null).map((r) => r.symbol)).toEqual(['USDT', 'USDC'])
     expect(coinOf(1, null)).toBe('coingecko:ethereum')
     expect(coinOf(1, USDC_1.toLowerCase() as Address)).toBe('coingecko:usd-coin')
     expect(coinOf(1, OTHER)).toBeNull()

@@ -4,8 +4,8 @@
 // seen the Safe deal with (a transfer it signed, a site's request, a transaction in its queue, the
 // tokens an estimate saw move), kept per Safe; the ones it ships with (the chain's WETH,
 // lib/balance-changes.ts); those its ERC-7730 registry describes as tokens (lib/erc7730.ts); and
-// those the chain prices (lib/prices.ts, PRICED: on a mainnet USDT, USDC, WETH, DAI and WBTC). No
-// other service is asked: a token none of these names isn't listed. Each is asked for the Safe's
+// those the chain prices (lib/prices.ts, PRICED: USDT, USDC, WETH, DAI and WBTC on Ethereum and
+// Arbitrum One, USDC and WETH on Base). No other service is asked: a token none of these names isn't listed. Each is asked for the Safe's
 // balance; only one it holds some of is asked for its symbol and decimals. Home and Send both list
 // what knownHoldings reads, so they offer the same tokens.
 //

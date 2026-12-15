@@ -24,12 +24,14 @@ const NOTICE = readFileSync(`${DIR}NOTICE`, 'utf8')
 const FILES = readdirSync(DIR).filter((f) => f.endsWith('.svg'))
 const nameOf = (chain: number, token: string | null) => `${chain}-${token ? token.toLowerCase() : 'native'}`
 const byChain = (chain: number, symbol: string) => PRICED[chain].find((t) => t.symbol === symbol)!.token
+const prices = (chain: number, symbol: string) => PRICED[chain].some((t) => t.symbol === symbol)
 
 describe('token logos', () => {
-  it('every token PRICED prices has its logo on its chain: Ethereum, OP Mainnet and Arbitrum One', () => {
-    expect(Object.keys(PRICED).map(Number).sort((a, b) => a - b)).toEqual([1, 10, 42161])
+  it('every token PRICED prices has its logo on its chain: Ethereum, Arbitrum One and Base', () => {
+    expect(Object.keys(PRICED).map(Number).sort((a, b) => a - b)).toEqual([1, 8453, 42161])
+    const symbols: Record<number, string[]> = { 1: ['ETH', 'USDT', 'USDC', 'WETH', 'DAI', 'WBTC'], 42161: ['ETH', 'USDT', 'USDC', 'WETH', 'DAI', 'WBTC'], 8453: ['ETH', 'USDC', 'WETH'] }
     for (const [chain, tokens] of Object.entries(PRICED)) {
-      expect(tokens.map((t) => t.symbol)).toEqual(['ETH', 'USDT', 'USDC', 'WETH', 'DAI', 'WBTC'])
+      expect(tokens.map((t) => t.symbol)).toEqual(symbols[Number(chain)])
       for (const t of tokens) {
         const name = nameOf(Number(chain), t.token)
         expect(FILES, `${t.symbol} on ${chain}`).toContain(`${name}.svg`)
@@ -45,16 +47,16 @@ describe('token logos', () => {
     expect(tokenLogo(11155111, usdt)).toBeNull()
     expect(tokenLogo(11155111, null)).toBeNull()
     expect(tokenLogo(1, randAddress())).toBeNull()
-    // DAI has one address on OP Mainnet and Arbitrum One, and a file on each
-    expect(byChain(10, 'DAI')).toBe(byChain(42161, 'DAI'))
-    expect(tokenLogo(10, byChain(10, 'DAI'))!.src).toMatch(/\/10-0xda10009cbd5d07dd0cecc66161fc93d7c9000da1\.svg$/)
-    expect(tokenLogo(42161, byChain(42161, 'DAI'))!.src).toMatch(/\/42161-0xda10009cbd5d07dd0cecc66161fc93d7c9000da1\.svg$/)
+    // WETH has one address on Base and Base Sepolia, and a file on Base only
+    expect(byChain(8453, 'WETH')).toBe('0x4200000000000000000000000000000000000006')
+    expect(tokenLogo(8453, byChain(8453, 'WETH'))!.src).toMatch(/\/8453-0x4200000000000000000000000000000000000006\.svg$/)
+    expect(tokenLogo(84532, byChain(8453, 'WETH'))).toBeNull()
   })
 
   it('a token on several chains has the same drawing on each', () => {
     for (const t of PRICED[1]) {
       const drawing = readFileSync(`${DIR}${nameOf(1, t.token)}.svg`, 'utf8')
-      for (const chain of [10, 42161]) expect(readFileSync(`${DIR}${nameOf(chain, byChain(chain, t.symbol))}.svg`, 'utf8'), `${t.symbol} on ${chain}`).toBe(drawing)
+      for (const chain of [42161, 8453]) if (prices(chain, t.symbol)) expect(readFileSync(`${DIR}${nameOf(chain, byChain(chain, t.symbol))}.svg`, 'utf8'), `${t.symbol} on ${chain}`).toBe(drawing)
     }
   })
 
@@ -62,11 +64,12 @@ describe('token logos', () => {
     const start = NOTICE.indexOf('never recoloured:\n')
     const list = NOTICE.slice(start, NOTICE.indexOf('\n\n', start))
     const listed = [...list.matchAll(/^ {2}(\d+-(?:native|0x[0-9a-f]{40}))\.svg /gm)].map((m) => m[1])
-    expect(listed).toHaveLength(9)
+    expect(listed).toHaveLength(7)
     expect(new Set(listed)).toEqual(ON_DISC)
-    for (const chain of [1, 10, 42161]) {
-      for (const symbol of ['ETH', 'USDT', 'DAI']) expect(tokenLogo(chain, byChain(chain, symbol))!.disc, `${symbol} on ${chain}`).toBe(true)
-      for (const symbol of ['USDC', 'WETH', 'WBTC']) expect(tokenLogo(chain, byChain(chain, symbol))!.disc, `${symbol} on ${chain}`).toBe(false)
+    for (const chain of [1, 42161, 8453]) {
+      const has = (symbol: string) => prices(chain, symbol)
+      for (const symbol of ['ETH', 'USDT', 'DAI'].filter(has)) expect(tokenLogo(chain, byChain(chain, symbol))!.disc, `${symbol} on ${chain}`).toBe(true)
+      for (const symbol of ['USDC', 'WETH', 'WBTC'].filter(has)) expect(tokenLogo(chain, byChain(chain, symbol))!.disc, `${symbol} on ${chain}`).toBe(false)
     }
   })
 
@@ -101,22 +104,25 @@ describe('Home’s token rows', () => {
   const held = (chain: number, ...symbols: string[]) => symbols.map((s) => ({ token: getAddress(byChain(chain, s)!), symbol: s, decimals: 6, balance: 5n }))
 
   it('show each priced token’s logo, ETH’s, USDT’s and DAI’s on a disc; a token with none its letter', () => {
-    for (const chain of [1, 10, 42161]) {
+    for (const chain of [1, 42161, 8453]) {
       const usdc = byChain(chain, 'USDC')!
+      const others = ['USDT', 'WETH', 'DAI', 'WBTC'].filter((s) => prices(chain, s))
       const other = { token: randAddress(), symbol: 'FROST', decimals: 18, balance: 1n }
-      const tree = expand(TokenList({ safe: SAFE, chain, eth: 10n ** 18n, usdc: 5n, usdcToken: usdc, held: [...held(chain, 'USDT', 'WETH', 'DAI', 'WBTC'), other], read: true }))
+      const tree = expand(TokenList({ safe: SAFE, chain, eth: 10n ** 18n, usdc: 5n, usdcToken: usdc, held: [...held(chain, ...others), other], read: true }))
       expect(marks(tree)).toEqual([
         { file: `${nameOf(chain, null)}.svg`, disc: true, alt: '' },
         { file: `${nameOf(chain, usdc)}.svg`, disc: false, alt: '' },
-        ...['USDT', 'WETH', 'DAI', 'WBTC'].map((s) => ({ file: `${nameOf(chain, byChain(chain, s))}.svg`, disc: ['USDT', 'DAI'].includes(s), alt: '' })),
+        ...others.map((s) => ({ file: `${nameOf(chain, byChain(chain, s))}.svg`, disc: ['USDT', 'DAI'].includes(s), alt: '' })),
         { letter: 'F' },
       ])
     }
   })
 
-  it('a wallet that holds nothing on Ethereum: ETH, USDT and USDC at 0, each with its logo', () => {
+  it('a wallet that holds nothing on Ethereum: ETH, USDT and USDC at 0, each with its logo; on Base, which prices no USDT, ETH and USDC', () => {
     const tree = expand(TokenList({ safe: SAFE, chain: 1, eth: 0n, usdc: null, usdcToken: null, held: [], read: true }))
     expect(marks(tree).map((m) => m.file)).toEqual(['1-native.svg', '1-0xdac17f958d2ee523a2206206994597c13d831ec7.svg', '1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.svg'])
+    const base = expand(TokenList({ safe: SAFE, chain: 8453, eth: 0n, usdc: null, usdcToken: null, held: [], read: true }))
+    expect(marks(base).map((m) => m.file)).toEqual(['8453-native.svg', '8453-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.svg'])
   })
 
   it('on a test network, where no file names its tokens, every row keeps its letter', () => {
