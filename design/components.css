@@ -8731,21 +8731,25 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 /* =============================================================================================
-   48. The site bar (extension, 14 Dec; one row since 15 Dec; issue #181 of the public repository):
-   the site in the active tab of the panel's window, whether it is connected, and Disconnect or
-   Connect one tap away. MetaMask, Rabby and Rainbow show it. The panel learns the active tab's site
-   from the browser's word for each tab's sender (the app's lib/site-here.ts), never from what a
-   page says, and its icon from the browser too: Chrome's favicon cache (the `favicon` permission,
-   chrome-extension://<id>/_favicon/, read from the browser's own store, never fetched from the
-   site), Firefox's tab (favIconUrl, a data: URL).
+   48. The site bar (extension, 14 Dec; one row since 15 Dec, its third round the same day; issue
+   #181 of the public repository): the site in the active tab of the panel's window, whether it is
+   connected, and Disconnect or Connect one tap away. MetaMask, Rabby and Rainbow show it. The panel
+   learns the active tab's site from the browser's word for each tab's sender (the app's
+   lib/site-here.ts), never from what a page says, and its icon from the browser too: Chrome's
+   favicon cache (the `favicon` permission, chrome-extension://<id>/_favicon/, read from the
+   browser's own store, never fetched from the site), Firefox's tab (favIconUrl, a data: URL).
    Where (Max, 15 Dec: on top; the foot variant is gone): under the screen bar and the switcher's
-   row, before the screen's body, on Home before the balance; ruled above and below, on night with
-   its grain; not sticky, it scrolls away with the screen. Never on Lock, the welcome, the intros,
-   setup, a site's request (#/dapp), the join screens, or a screen with a foot of its own (Send and
-   its review, a signing screen, the batch's, a flow's step bar).
-   One row (.site-bar__row), 44 px, the screen's side space from the panel's edges:
+   row, before the screen's body, on Home before the balance; ruled below only, the screen bar's own
+   rule above it (Spacing: never a rule round one row), on night with its grain; not sticky, it
+   scrolls away with the screen. Never on Lock, the welcome, the intros, setup, a site's request
+   (#/dapp), the join screens, or a screen with a foot of its own (Send and its review, a signing
+   screen, the batch's, a flow's step bar).
+   One row (.site-bar__row), 44 px at least, the screen's side space from the panel's edges, in two
+   groups --space-3 apart (Spacing): the site (.site-bar__site), its icon, its host and the mark,
+   --space-2 apart; then its actions.
      The site's icon (.site-icon, --site-icon, 16 px; decoration, aria-hidden), in one of four looks
-     while they are compared (the app's play page sets site:iconLook): the favicon in full colour
+     while they are compared (the app's play page sets site:iconLook, and shows them on Uniswap's
+     own favicon, loaded from its site at run time, never kept here): the favicon in full colour
      (.site-icon--colour), in grey (.site-icon--grey), tinted on the spot in the system's duotone,
      sky in the shadows and dusk in the lights (.site-icon--tint: an SVG filter, #site-icon-duotone,
      which the bar carries in its markup, its two colours --stratum-sky and --stratum-dusk written
@@ -8755,76 +8759,116 @@ a.activity-row:is(:focus-visible, .is-focus) {
      The host (.site-bar__host), semibold at the ui size in the heading colour: never the scheme or
      a path, the port where it has one ("localhost:5173"), an IDN in the punycode the browser gives
      ("xn--…"), never in Unicode, so no homograph renders. Its subdomains (.site-bar__sub) and its
-     registrable domain (.site-bar__domain, eTLD+1 by the Public Suffix List). A host too long for
-     its room loses its subdomains from their start ("…claim.example.org"), never the registrable
-     domain, which wraps where it alone is longer than the room, as Chrome elides an origin (its
-     URL display guidelines). The subdomains run right to left with the text a left-to-right isolate
-     (<bdi>), so the ellipsis stands first and the host's own order stays. The whole origin in the
-     host's title.
+     registrable domain (.site-bar__domain, eTLD+1 by the Public Suffix List), a break allowed after
+     each dot (<wbr>) and between the two. Two lines at most (Max, 15 Dec: "shorten a long host when
+     two lines are extended"): the registrable domain keeps one line where one line holds it
+     (.site-bar__domain--line, never broken, it starts the next line instead), and past two lines
+     the subdomains lose their first labels, "…" in their place ("…wallet.app.example.org." over
+     "claim-rewards.example"), as few as let the host fit; the registrable domain is never cut,
+     and where it alone takes more than two lines it keeps them all. A box can't cut a wrapped text
+     at its start, so the app measures the host with the browser's own layout in a hidden copy at
+     the room's width, as the panel's width changes and once the fonts are in (screens/site-bar.tsx,
+     measureHost). Cut, the host is a term's label (2; .site-bar__term): a tap, a click, focus or a
+     hover shows the whole host in its tip (.site-bar__full, a break after each dot), and a screen
+     reader hears the whole host; whole, it is words and no control.
      Connected: a mark after the host (.site-bar__mark, --site-connected, a dusk square of
-     --space-2): not green, which reads as safe while a phishing site gets it too, and not amber, the
-     toolbar badge's "waiting for you"; "Connected" for a screen reader. The state is never the mark
-     alone: a connected site has Disconnect, one that isn't has Connect in words. At the row's end two
-     icon buttons (.menu-button, 44, each named and with a tip): Details (nav-next, turned down while
-     the panel is open; aria-expanded) and Disconnect (site-disconnect; "Disconnect app.example.org"),
-     one tap: the site sees no account until it asks again, and a polite live region beside the bar
-     says "app.example.org disconnected". The last button's icon stands at the side space.
-     Not connected: "Connect", a secondary button at the row's end (.site-bar__connect), --space-3 at
-     its sides; "Cancel" while the connect panel is open.
+     --space-2; Max, 15 Dec, Q89: "I like it"): not green, which reads as safe while a phishing site
+     gets it too, and not amber, the toolbar badge's "waiting for you"; "Connected" for a screen
+     reader. The state is never the mark alone: a connected site has Disconnect, one that isn't has
+     Connect in words. At the row's end two icon buttons (.site-bar__tools, --space-2 apart;
+     .menu-button, 44, each named and with a tip): Details (nav-next, turned down while the panel is
+     open; aria-expanded) and Disconnect ("Disconnect app.example.org"), one tap: the site sees no
+     account until it asks again, and a polite live region beside the bar says "app.example.org
+     disconnected". The last button's icon stands at the side space. Disconnect's icon is one of
+     four while they are compared (Max, 15 Dec: "give me another 'disconnect' icon -> check how the
+     other apps are also doing it -> give me three version"; the play page sets site:disconnectLook):
+     site-disconnect, the link broken in two, until one is chosen; site-disconnect-exit, an arrow
+     leaving a box (MetaMask's connection bar, RainbowKit); site-disconnect-power, the power sign
+     (Uniswap's web app and extension); site-disconnect-plug, a plug pulled from the wall. Rabby
+     strikes a link through, as ours breaks one; a browser's site settings take a permission back
+     with a cross or a switch, no icon of their own.
+     Not connected: "Connect" (.site-bar__connect; Max, 15 Dec: "make the connect button way
+     smaller, it is pretty agressive atm"), a quiet chip at the row's end: the small size,
+     semibold, in the main ink inside the field's edge, the state chip's shape (5) and its
+     --space-1 --space-2 padding, no fill; its target the row's 44 px; "Cancel" while the connect
+     panel is open, tinted as a pressed control is.
    The panel (.site-bar__panel) drops from the row over what is under it, the balance on Home, as a
    layer on night with its grain, ruled below, under the screen bar's layers; it scrolls with the
    bar. Escape, Cancel or a tap outside the bar closes it, and the active tab's site changing too.
      Details: the account the site sees (.site-bar__account, 44 px): its address picture (40) at 24 px,
      the person's own Winterlock Wallet's with the badge; its name as the switcher names it, cut with
-     "…" where it is long; " · ", the network's mark (43) and its name in words, never cut; all at
-     the label size, muted. For a screen reader "Sees Winterlock Wallet on Sepolia". Where that
-     account isn't the one on screen (Q36) the line is a link to its home, with a chevron
-     (.site-bar__chevron); its name ends ". Switch to it". Under it "Switch account", a secondary
-     button: the steps below, to connect the site to another account.
-     Connect (Max, 15 Dec), three steps in the panel, no new screen, each under its title
+     "…" where it is long; " · ", the network's logo (below) or, for a test network, its mark (43)
+     and its name in words, never cut; all at the label size, muted. For a screen reader "Sees
+     Winterlock Wallet on Sepolia". The line is a button (Max, 15 Dec: "when I click expand and see
+     my wallet -> I could click it to switch it out with a different one. I don't need the switch
+     account one"): a chevron right after the network's name, --space-1 from it and on its line, and
+     a tap opens the steps below on that account, to connect the site to another; ". Choose another
+     account" for a screen reader. "Switch account" is gone, and with it the line's link to the
+     account's home (Q36): the switcher opens an account.
+     Connect (Max, 15 Dec), the steps in the panel, no new screen, each under its title
      (.site-bar__title, focused as the step shows): the wallet, radio choices (4) of the person's
      accounts, each its picture, name and short address (.choice--account); the network, radio
-     choices of the networks that account is on, each its mark and name; then what the site gets
-     (.site-bar__gets): the account and network chosen as the account's line shows them, and "Sees
-     this account's address and balances. Asks you before anything is signed or sent." One choice
-     shows as its row, no radio. Next (primary) and Back (secondary) between the steps, Connect
-     (primary) on the last (.site-bar__actions). The grant is the origin the browser gave for the tab,
-     and the bar refuses it if the tab's site changed meanwhile; the site's provider hears
-     accountsChanged and, on another network, chainChanged. A page that reads its accounts only as it
-     loads sees it after a reload.
-   Measured at Chrome's 320 px side panel: the row is 288 px; connected, the icon and its gap 24, the
-   mark and its two gaps 24, the two buttons 88 less the 12 px the last one's icon reaches past, so
-   the host has 164 px (204 at 360); not connected, Connect (about 81 px) leaves it about 175.
-   Contrast on night (#141929): the host --ink-on-dark, 15.3:1; the account's line and a step's
-   words --ink-muted-night, 6.2:1; the mark, dusk, 9.9:1; an icon button's glyph --ink-on-dark,
-   15.3:1; the letter --ink-on-dark on --tint-surface, 13.9:1; the focus ring
-   --state-violet-text-dark, 12.0:1; the rules --rule-night, 1.5:1 (decoration).
+     choices of the networks that account is on (.choice--network: the radio, the network's logo at
+     24 px and its name, one 44 px line), and in a build of mainnets those the wallet doesn't serve
+     yet after them, their radio disabled, the name muted and "Soon" after it (.site-bar__soon,
+     small, muted): Ethereum, OP Mainnet, Arbitrum One, then Base; the network step only where the
+     account is on more than one (Q92: a Safe on one network, or the wallet in a build of one, goes
+     from the wallet to the last step); then what the site gets (.site-bar__gets): the account and
+     network chosen as the account's line shows them, and "Sees this account's address and
+     balances. Asks you before anything is signed or sent." One account shows as its row, no radio.
+     Next (primary) and Back (secondary) between the steps, Connect (primary) on the last
+     (.site-bar__actions). The grant is the origin the browser gave for the tab, and the bar refuses
+     it if the tab's site changed meanwhile; the site's provider hears accountsChanged and, on
+     another network, chainChanged. A page that reads its accounts only as it loads sees it after a
+     reload.
+   A network's logo (.net-logo; Max, 15 Dec: "use the respective logos"), in the site bar only: its
+   file in network-logos/, by chain id, as published, drawn round, --net-mark (16 px) in a line,
+   --picture (24 px) in the choice; decoration, the name beside it and in its tip. Elsewhere a
+   network keeps its mark (43) until Max decides.
+   Measured at Chrome's 320 px side panel: the row is 288 px; connected, the actions 84 (two 44 px
+   buttons 8 apart, less the 12 px the last one's icon reaches past) and the gap to them 12, so the
+   site has 192: the icon and its gap 24, the mark and its gap 16, the host 152 a line (192 at
+   360); not connected, Connect about 68 px (49 of words at the small size, 16 of padding, 3 of
+   edge), the host 184. Measured with the fonts' advances: app.uniswap.org is 113 px, one line;
+   app.example.org.claim-rewards.example (279) takes two lines at 192 and is cut to
+   "…example.org.claim-" over "rewards.example" at 152, where claim-rewards.example (161) is longer
+   than a line; connect.wallet.app.example.org.claim-rewards.example (383) is cut to
+   "…wallet.app.example.org." over "claim-rewards.example" at 192, and as the shorter one at 152.
+   Contrast on night (#141929): the host --ink-on-dark, 15.3:1; the account's line, a step's words
+   and "Soon" --ink-muted-night, 6.2:1; Connect's words --ink-on-dark, 15.3:1, its edge
+   --rule-field, 4.7:1; the mark, dusk, 9.9:1; an icon button's glyph --ink-on-dark, 15.3:1; the
+   letter --ink-on-dark on --tint-surface, 13.9:1; the focus ring --state-violet-text-dark, 12.0:1;
+   the rules --rule-night, 1.5:1 (decoration); the network logos, decoration, their names beside
+   them.
    <section class="site-bar stratum--night stratum--grain" aria-label="The site in this tab" data-connected="yes">
      <div class="site-bar__row">
-       <span class="site-icon site-icon--colour" aria-hidden="true"><img src="…" alt="" width="16" height="16"></span>
        <p class="site-bar__site">
-         <span class="site-bar__host" title="https://app.example.org"><span class="site-bar__sub"><bdi dir="ltr">app.</bdi></span><span class="site-bar__domain">example.org</span></span>
+         <span class="site-icon site-icon--colour" aria-hidden="true"><img src="…" alt="" width="16" height="16"></span>
+         <span class="site-bar__host"><span class="site-bar__sub">app.</span><wbr><span class="site-bar__domain site-bar__domain--line">uniswap.<wbr>org</span></span>
          <span class="site-bar__mark" aria-hidden="true"></span><span class="sr-only">, connected</span></p>
-       <button class="menu-button site-bar__expand" type="button" aria-expanded="false" aria-controls="site-bar-panel" aria-label="Details of app.example.org" title="Details">
-         <svg class="menu-button__icon site-bar__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></button>
-       <button class="menu-button site-bar__disconnect" type="button" aria-label="Disconnect app.example.org" title="Disconnect">
-         <svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="icons.svg#site-disconnect"/></svg></button>
+       <span class="site-bar__tools">
+         <button class="menu-button site-bar__expand" type="button" aria-expanded="false" aria-controls="site-bar-panel" aria-label="Details of app.uniswap.org" title="Details">
+           <svg class="menu-button__icon site-bar__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></button>
+         <button class="menu-button site-bar__disconnect" type="button" aria-label="Disconnect app.uniswap.org" title="Disconnect">
+           <svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="icons.svg#site-disconnect"/></svg></button></span>
      </div>
      <div class="site-bar__panel stratum--night stratum--grain" id="site-bar-panel">
-       <p class="site-bar__account">… as before …</p>
-       <div class="site-bar__actions"><button class="btn btn--secondary" type="button">Switch account</button></div>
+       <button class="site-bar__account" type="button">… <span class="site-bar__network">… Sepolia <svg class="site-bar__chevron" …><use href="icons.svg#nav-next"/></svg></span><span class="sr-only">. Choose another account</span></button>
      </div>
    </section>
-   Not connected: <button class="btn btn--secondary site-bar__connect" type="button" aria-expanded="false" aria-controls="site-bar-panel" aria-label="Connect app.example.org">Connect</button>
-   in the buttons' place, no mark. A step: <div class="site-bar__panel …"><p class="site-bar__title" tabindex="-1">Choose a wallet</p>
-   <fieldset class="choice-group">…</fieldset><div class="site-bar__actions">…</div></div>
-   The letter: <span class="site-icon site-icon--letter" aria-hidden="true">E</span>
+   Cut: <span class="term site-bar__term"><button type="button" class="term__label site-bar__host"><span aria-hidden="true"><span class="site-bar__sub">…example.<wbr>org.</span><wbr><span class="site-bar__domain">claim-rewards.<wbr>example</span></span><span class="sr-only">app.example.org.claim-rewards.example</span></button><span class="term__tip site-bar__full" aria-hidden="true">app.<wbr>example.<wbr>…</span></span>
+   Not connected: <button class="site-bar__connect" type="button" aria-expanded="false" aria-controls="site-bar-panel" aria-label="Connect app.uniswap.org">Connect</button>
+   in the actions' place, no mark. A step: <div class="site-bar__panel …"><p class="site-bar__title" tabindex="-1">Choose a network</p>
+   <fieldset class="choice-group"><label class="choice choice--network"><input type="radio" name="…"><span class="site-bar__net"><img class="net-logo" src="network-logos/1.svg" alt="" width="24" height="24">Ethereum</span></label> …
+   <label class="choice choice--network"><input type="radio" name="…" disabled><span class="site-bar__net"><img class="net-logo" src="network-logos/8453.svg" alt="" width="24" height="24">Base<span class="site-bar__soon">Soon</span></span></label></fieldset>
+   <div class="site-bar__actions">…</div></div>
+   The letter: <span class="site-icon site-icon--letter" aria-hidden="true">U</span>
    ============================================================================================= */
 
 .site-bar {
   position: relative;
   z-index: 1;
-  border-block: var(--rule-w) solid var(--rule);
+  border-bottom: var(--rule-w) solid var(--rule);
   background: var(--surface);
   color: var(--text-main);
 }
@@ -8832,9 +8876,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
 .site-bar__row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-height: var(--target);
-  padding-inline: var(--screen-side);
+  padding: var(--space-1) var(--screen-side);
 }
 
 /* The site's icon, square as a favicon is drawn; the letter disc round. */
@@ -8883,6 +8927,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
   overflow: hidden;
 }
 
+/* The site: its icon, its host and the mark, one group. */
 .site-bar__site {
   display: flex;
   flex: 1 1 auto;
@@ -8892,30 +8937,34 @@ a.activity-row:is(:focus-visible, .is-focus) {
   margin: 0;
 }
 
+/* The host, two lines at most: the app cuts the subdomains' start past them (measureHost). */
 .site-bar__host {
-  display: flex;
+  display: block;
+  flex: 0 1 auto;
   min-width: 0;
   font-size: var(--text-ui);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   color: var(--heading-color);
+  overflow-wrap: anywhere;
 }
 
-/* The subdomains give way first, cut at their start: the box runs right to left, so what overflows
-   is their start and the ellipsis stands first; the text, a left-to-right isolate, keeps its order. */
-.site-bar__sub {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  direction: rtl;
-  text-overflow: ellipsis;
+/* The registrable domain where one line holds it: never broken, it starts the next line instead. */
+.site-bar__domain--line {
   white-space: nowrap;
 }
 
-/* The registrable domain is never cut: where it alone is longer than the room, it wraps. */
-.site-bar__domain {
-  flex: 0 0 auto;
-  max-width: 100%;
+/* Cut, the host is a term's label (2), its tip the whole host. */
+.site-bar__term {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.site-bar__term > .site-bar__host {
+  text-align: start;
+}
+
+.site-bar__full {
   overflow-wrap: anywhere;
 }
 
@@ -8927,6 +8976,14 @@ a.activity-row:is(:focus-visible, .is-focus) {
   forced-color-adjust: none;
 }
 
+/* The connected site's actions: Details and Disconnect. */
+.site-bar__tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .site-bar__expand .site-bar__chevron {
   transition: transform var(--duration) var(--ease);
 }
@@ -8935,14 +8992,42 @@ a.activity-row:is(:focus-visible, .is-focus) {
   transform: rotate(90deg);
 }
 
-/* The row's last button: its icon at the side space, its target reaching past it. */
-.site-bar__row > .menu-button:last-child {
+/* The last button: its icon at the side space, its target reaching past it. */
+.site-bar__tools > .menu-button:last-child {
   margin-inline-end: calc((var(--space-5) - var(--target)) / 2);
 }
 
+/* Connect: a quiet chip, the state chip's shape (5), its target the row's 44 px. */
 .site-bar__connect {
+  position: relative;
   flex: none;
-  padding-inline: var(--space-3);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule-w) solid var(--field-edge);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.site-bar__connect::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--target));
+  height: max(100%, var(--target));
+  transform: translate(-50%, -50%);
+}
+
+.site-bar__connect:is(:hover, :active, [aria-expanded="true"], .is-hover, .is-pressed) {
+  background: var(--tint-hover);
 }
 
 /* Over what is under the bar, from the row's foot to its own rule. */
@@ -9012,6 +9097,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
   white-space: nowrap;
 }
 
+/* The network, its logo or mark and its name, and in Details the chevron: one piece. */
 .site-bar__network {
   display: inline-flex;
   flex: none;
@@ -9020,24 +9106,28 @@ a.activity-row:is(:focus-visible, .is-focus) {
   white-space: nowrap;
 }
 
-/* Another account than the one on screen: a link to its home, its tint reaching past its words
-   as a list row's does, the words where the plain line's stand. */
-a.site-bar__account {
+/* Details' line, a button that opens the choice of another account: its tint reaching past its
+   words as a list row's does, the words where the plain line's stand. */
+button.site-bar__account {
   align-self: flex-start;
   max-width: calc(100% + 2 * var(--space-2));
   margin-inline: calc(-1 * var(--space-2));
-  padding-inline: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 0;
   border-radius: var(--radius);
+  background: none;
+  font-family: inherit;
+  text-align: start;
   cursor: pointer;
   transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
 }
 
-a.site-bar__account:is(:hover, .is-hover) {
+button.site-bar__account:is(:hover, .is-hover) {
   background: var(--tint-hover);
   color: var(--text-main);
 }
 
-a.site-bar__account:is(:focus-visible, .is-focus) {
+button.site-bar__account:is(:focus-visible, .is-focus) {
   outline-offset: calc(-1 * var(--focus-w));
 }
 
@@ -9049,6 +9139,48 @@ a.site-bar__account:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
+/* A network's logo, round: 16 px in a line, 24 px in the choice. */
+.net-logo {
+  display: block;
+  flex: none;
+  width: var(--net-mark);
+  height: var(--net-mark);
+  border-radius: var(--radius-round);
+}
+
+/* The choice of a network: the radio, the logo and the name on one 44 px line. */
+.choice--network {
+  align-items: center;
+  padding-block: 0;
+}
+
+.choice--network > input {
+  margin: 0;
+}
+
+.choice--network .net-logo {
+  width: var(--picture);
+  height: var(--picture);
+}
+
+/* A network the wallet doesn't serve yet: shown, not to be chosen. */
+.choice--network:has(> input:disabled) {
+  cursor: default;
+  color: var(--text-muted);
+}
+
+.site-bar__net {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.site-bar__soon {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
 @container (min-width: 28rem) {
   .site-bar__row,
   .site-bar__panel {
@@ -9057,7 +9189,8 @@ a.site-bar__account:is(:focus-visible, .is-focus) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  a.site-bar__account,
+  button.site-bar__account,
+  .site-bar__connect,
   .site-bar__expand .site-bar__chevron {
     transition: none;
   }
