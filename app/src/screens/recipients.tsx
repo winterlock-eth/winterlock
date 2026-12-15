@@ -244,7 +244,13 @@ export const NAME_TEXTS = {
   /** on an L2, the Ethereum address, an ordinary account's, the ENS name first: "bob.eth ·
    * Ethereum’s, not Arbitrum One’s", 232 px of 242.5 (#267) */
   ethereum: (name: string, chain: string) => `${name} · Ethereum’s, not ${chain}’s`,
-  /** where the person's own records name the address, which stands over it: the ENS name first */
+  /** where the person's own records name the address, which stands over it: the ENS name first,
+   * which says the address is ENS's, then whose it is, so the line keeps one line beside the
+   * picture at 320 px: "bob.eth · its address for Arbitrum One", 215 px of 242.5, where "bob.eth ·
+   * ENS: its address for Arbitrum One." took two (248 px); every network's 217 px */
+  addressFor: (name: string, chain: string) => `${name} · its address for ${chain}`,
+  everyNetwork: 'every network',
+  /** the same for a gateway's line: "carol.cb.id · ENS via api.coinbase.com" */
   withName: (name: string, line: string) => `${name} · ${line}`,
   /** the default address, a contract on Ethereum with no code on the network sent on (#201) */
   noCode: (chain: string) => `That address is a contract on Ethereum but has no code on ${chain}. Check that they can receive here.`,
@@ -286,8 +292,9 @@ export interface NameShown {
 export function nameShown(got: Extract<TypedName, { ok: true }>, chain: number, known?: { kind: 'own' | 'book'; name: string } | null): NameShown {
   const on = chainById(chain).name
   const source = got.via ? NAME_TEXTS.through(got.via) : got.from === 'ethereum' ? NAME_TEXTS.ethereum(got.name, on) : got.from === 'network' ? NAME_TEXTS.network(on) : NAME_TEXTS.default
-  // the Ethereum address's line names the ENS name already
-  const line = known?.name && (got.via || got.from !== 'ethereum') ? NAME_TEXTS.withName(got.name, source) : source
+  // under another name, the ENS name leads; the Ethereum address's line names it already
+  const named = got.via ? NAME_TEXTS.withName(got.name, source) : got.from === 'ethereum' ? source : NAME_TEXTS.addressFor(got.name, got.from === 'network' ? on : NAME_TEXTS.everyNetwork)
+  const line = known?.name ? named : source
   const over = known?.name ? { name: known.name, kind: known.kind } : { name: got.name, kind: 'ens' as const }
   return { ...over, ens: got.name, from: got.from, line, ...(got.noCode ? { warn: NAME_TEXTS.noCode(on) } : {}) }
 }

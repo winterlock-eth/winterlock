@@ -65,7 +65,12 @@ describe('a name typed into Send’s “To”', () => {
 
   it('follows Activity’s rule: where your accounts or the address book name the address, that name stands over it and the ENS name leads the line under it', () => {
     const base = { ok: true as const, name: 'alice.eth', address: SOMEONE, noCode: false }
-    expect(nameShown({ ...base, from: 'network' }, ARB, { kind: 'book', name: 'Alice' })).toEqual({ name: 'Alice', kind: 'book', ens: 'alice.eth', from: 'network', line: 'alice.eth · ENS: its address for Arbitrum One.' })
+    // the ENS name says the address is ENS's, so the line keeps one line beside the picture at 320 px
+    // ("bob.eth · its address for Arbitrum One" 215 px of 242.5; with "ENS: " and the full stop 248)
+    expect(nameShown({ ...base, from: 'network' }, ARB, { kind: 'book', name: 'Alice' })).toEqual({ name: 'Alice', kind: 'book', ens: 'alice.eth', from: 'network', line: 'alice.eth · its address for Arbitrum One' })
+    expect(nameShown({ ...base, name: 'bob.eth', from: 'network' }, ARB, { kind: 'book', name: 'Bob' }).line).toBe('bob.eth · its address for Arbitrum One')
+    expect(nameShown({ ...base, from: 'network' }, 10, { kind: 'own', name: 'Treasury' }).line).toBe('alice.eth · its address for OP Mainnet')
+    expect(nameShown({ ...base, from: 'default' }, ARB, { kind: 'book', name: 'Alice' }).line).toBe('alice.eth · its address for every network')
     expect(nameShown({ ...base, from: 'default', via: 'api.coinbase.com' }, ARB, { kind: 'own', name: 'Treasury' })).toMatchObject({ name: 'Treasury', kind: 'own', line: 'alice.eth · ENS via api.coinbase.com' })
     // the Ethereum address's line names the ENS name already; a gateway's takes it first, as every line
     expect(nameShown({ ...base, from: 'ethereum' }, ARB, { kind: 'book', name: 'Alice' })).toMatchObject({ name: 'Alice', line: 'alice.eth · Ethereum’s, not Arbitrum One’s' })
@@ -117,7 +122,7 @@ describe('play states: a name typed into “To”', () => {
     ['send-name-ethereum', 'dave.eth', 1, { ok: true, address: DAVE, from: 'network' }, 'ENS: its address for Ethereum.'],
     ['send-name-default', 'dave.eth', 42161, { ok: true, address: DAVE, from: 'default', noCode: false }, 'ENS: its address for every network.'],
     ['send-name-fallback', 'bob.eth', 42161, { ok: true, address: BOB, from: 'ethereum' }, 'bob.eth · Ethereum’s, not Arbitrum One’s', 'Bob'],
-    ['send-name-known', 'bob.eth', 1, { ok: true, address: BOB, from: 'network' }, 'bob.eth · ENS: its address for Ethereum.', 'Bob'],
+    ['send-name-known', 'bob.eth', 1, { ok: true, address: BOB, from: 'network' }, 'bob.eth · its address for Ethereum', 'Bob'],
     ['send-name-gateway', 'carol.cb.id', 1, { ok: true, address: CAROL, from: 'network', via: 'api.coinbase.com' }, 'carol.cb.id · ENS via api.coinbase.com', 'Carol'],
     ['send-name-contract', 'team.eth', 42161, { ok: false, why: 'contract', chain: 1 }, 'This name points to a contract on Ethereum, which may not be the same on Arbitrum One. Ask for their Arbitrum One address.'],
     ['send-name-invalid', 'bad name.eth', 42161, { ok: false, why: 'invalid' }, 'That isn’t an address or an ENS name.'],
