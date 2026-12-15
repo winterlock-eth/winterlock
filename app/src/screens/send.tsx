@@ -48,7 +48,7 @@ import { tokenLogo } from '../lib/token-logos'
 import { AMOUNT_FIELD, MAX, STOPS, shareFill, shareOf, snapShare, tokensFor, usdFor } from '../lib/send-amount'
 import { type FeeCoin, quoteAll } from '../lib/send-max'
 import { FIRST_LOOKS, type SendLooks, type SliderLook, sendLooks } from '../lib/send-looks'
-import { sendList, sendPick } from '../lib/send-routes'
+import { sendList, sendPick, txPage } from '../lib/send-routes'
 import { knownLabel, readToken, routeNetwork, routeToken } from './token'
 
 /** The sentences #70 and #76 added or changed here, in one place (wl-market reads them). `wallet`:
@@ -204,7 +204,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
   const token = fill ? fill.token : props.token
   if (token === undefined) return <SendList chain={props.chain} safe={props.safe} nonce={props.nonce} />
   const { back, home } = sendBack({ chain: props.chain, safe: props.safe, homeChain, token, from: props.from, nonce: props.nonce, filled: !!fill })
-  return <SendForm chain={props.chain} safe={props.safe} nonce={props.nonce} token={token} fill={fill} back={back} home={home} />
+  return <SendForm chain={props.chain} safe={props.safe} nonce={props.nonce} token={token} fill={fill} back={back} home={home} homeChain={homeChain} />
 }
 
 /** A row of Send's list: the network's ETH (`token` null) or a token, on `chain`, and what the
@@ -426,8 +426,9 @@ export function ReviewNetwork(props: { chain: number }) {
  * on and names, and its review: the amount (in dollars too, where the token has a price), the share
  * slider and the balance under it, the network, "To" with the address book beside it, then Review
  * in the foot. `fill`: the transfer it replaces, filled in (#70); `back`: where the screen's back
- * control leads; `home`: the account's Home, where the way back after a transfer leads. */
-function SendForm(props: { chain: number; safe: Address; nonce?: number; token: Address | null; fill: Fill | null; back: string; home: string }) {
+ * control leads; `home`: the account's Home, where the way back after a transfer leads, on the
+ * network it acts on (`homeChain`), which the transaction's screen after it names too (txPage). */
+function SendForm(props: { chain: number; safe: Address; nonce?: number; token: Address | null; fill: Fill | null; back: string; home: string; homeChain: number }) {
   const app = useApp()
   const admin = app.adminDevice!
   // a quote at a nonce the member chose (lib/replace.ts) carries this browser's keys left there
@@ -890,7 +891,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
               <p class="okline" data-testid="done" data-hash={done.hash}>
                 {done.text}
               </p>
-              <button class="btn btn--primary" type="button" onClick={() => go(`/safe/${props.chain}/${props.safe}/tx/${done.hash}`)}>
+              <button class="btn btn--primary" type="button" onClick={() => go(txPage(props.chain, props.safe, done.hash, props.homeChain))}>
                 See it
               </button>
               <button type="button" class="btn btn--secondary" onClick={() => go(props.home)}>

@@ -36,7 +36,7 @@ import { SEND_OFF, noteSend, whyNoSend } from '../lib/send-state'
 import { L2Long, L2Short, NoSafeApp } from './l2'
 import { useKeyHolder } from './replace-cancel'
 import { WaitMark, useSafeNames } from './switcher'
-import { pendingGroups } from '../lib/activity'
+import { activityShown, pendingGroups } from '../lib/activity'
 
 /** Each range's words, on the range's button and after the change (#178). */
 const RANGE_WORDS: Record<Range, string> = { '24h': '24h', '1w': '1W', '1m': '1M' }
@@ -337,9 +337,11 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     </p>
   )
   const relayerAway = away.some((a) => a.source === 'relayer')
-  // Activity, as a round action (no row under the tokens): once the Safe is created, on a chain
-  // where Safe's Transaction Service keeps its history
-  const hasActivity = !aview?.toCreate && !!c.service
+  // Activity, as a round action (no row under the tokens): where Safe's Transaction Service keeps
+  // something of the account's on any network it is on (lib/activity.ts, activityShown), this one
+  // once the Safe is created, a team Safe's others, where it stands, the wallet's where it holds
+  // something
+  const hasActivity = activityShown(props.chain, !aview?.toCreate, others, wallet)
   // what it holds on every network it is on (#195), valued where there are prices: the balance in
   // dollars, its change, its 30 days; the tokens hidden and those that look like spam left out (#171)
   const assets = aview

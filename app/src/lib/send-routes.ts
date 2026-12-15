@@ -3,7 +3,8 @@
 // list on the network the account's Home acts on; its form on the network of the token row picked,
 // in the list or on a token's page. Where that is another network than the Home's, the route names
 // the Home's network too (`home`), so Send's list, the way back and the way home after it stay on
-// the account's Home, and nothing but the transfer acts on the token's network.
+// the account's Home, and nothing but the transfer acts on the token's network. The transaction's
+// screen a team Safe's transfer leads to ("See it") names it the same way (txPage).
 
 import type { Address } from 'viem'
 
@@ -20,3 +21,7 @@ export const sendPick = (chain: number, safe: Address, token: Address | null, no
 /** Send's form on `token` on `chain`, the token's network, from the token's page; `home` as
  * sendPick's. */
 export const sendToken = (chain: number, safe: Address, token: Address | null, home?: number) => `/safe/${chain}/${safe}/send/token/${token ?? 'native'}${homeOf(chain, home)}`
+
+/** The transaction screen of `hash` on `chain`, the network it acts on; `home` as sendPick's, so its
+ * way back leads to the account's Home (app.tsx; screens/transaction.tsx, TxScreen). */
+export const txPage = (chain: number, safe: Address, hash: string, home?: number) => `/safe/${chain}/${safe}/tx/${hash}${homeOf(chain, home)}`

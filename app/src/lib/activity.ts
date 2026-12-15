@@ -636,6 +636,27 @@ export function withToken(f: ActivityFilter, token: TokenOn | null): ActivityFil
   return token ? { chain: token.chain, token } : { chain: f.chain, token: null }
 }
 
+/** Activity's route on `safe`'s home on `chain` (app.tsx; screens/activity.tsx, activityRoute):
+ * with `token`, filtered to that token on its network, its contract or "native" after /activity,
+ * then its network where that is another than `chain`, as a token's page names it. */
+export const activityPage = (chain: number, safe: Address, token?: TokenOn) =>
+  `/safe/${chain}/${safe}/activity${token ? `/${token.token ?? 'native'}${token.chain !== chain ? `/${token.chain}` : ''}` : ''}`
+
+/** What Home read on another network the account is on (screens/safe-shared.tsx, Holdings): its ETH,
+ * the relayer's USDC, and the tokens it holds there, in the list, under "Other tokens" or hidden. */
+type HeldOn = { chain: number; eth: bigint; usdc: bigint | null; held: unknown[]; other?: unknown[]; hidden?: unknown[] }
+
+/** Whether Home shows Activity's round action: where, on any network the account is on, Safe's
+ * Transaction Service runs (chains.ts) and the account has something Activity lists there. Its
+ * history and its queue where the Safe stands: on the Home's network (`chain`) once it is created
+ * there (`created`); on a team Safe's `others`, which Home reads only where it stands. On the
+ * wallet's `others` (`wallet`), which Home doesn't read it standing on, what came in where it holds
+ * something. */
+export function activityShown(chain: number, created: boolean, others: HeldOn[], wallet: boolean): boolean {
+  const holds = (n: HeldOn) => n.eth > 0n || !!n.usdc || !!n.held.length || !!n.other?.length || !!n.hidden?.length
+  return [{ chain, has: created }, ...others.map((n) => ({ chain: n.chain, has: !wallet || holds(n) }))].some((n) => n.has && !!chainById(n.chain).service)
+}
+
 /** What a row moved: its amount, what else moved, a swap's two. */
 export function amountsOf(e: { amount: ActivityAmount | null; moved?: ActivityMove[]; swap?: ActivitySwap }): ActivityAmount[] {
   return [...(e.amount ? [e.amount] : []), ...(e.moved ?? []), ...(e.swap ? [e.swap.out, e.swap.in] : [])]

@@ -13,13 +13,14 @@
 // Activity, the two quiet buttons side by side with their icons (design/components.css, 47). A token
 // on another network than the one the account's Home acts on (#195) keeps the page and its back step
 // on that Home: everything the page reads and shows of the token is of its own network (`on`), and
-// Send acts there, the only step that does (lib/send-routes.ts, sendToken); Receive and Activity
-// stay the account's.
+// Send acts there, the only step that does (lib/send-routes.ts, sendToken); Receive stays the
+// account's, and Activity is the account's on that Home, filtered to the token on its network
+// (lib/activity.ts, activityPage), where Safe's Transaction Service runs there.
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
 import { useApp } from '../app'
-import { dayOf } from '../lib/activity'
+import { activityPage, dayOf } from '../lib/activity'
 import { adminSafeView } from '../lib/admin-flows'
 import { readCtx, shownName } from '../lib/account-networks'
 import { type Ctx, short } from '../lib/chain'
@@ -54,7 +55,7 @@ export const TEXTS = {
   contract: 'Contract',
   /** the contract's line for the chain's own coin */
   native: (symbol: string) => `None: ${symbol} is the network’s own coin`,
-  /** the foot's quiet button to the account's Activity, which lists every token */
+  /** the foot's quiet button to the account's Activity, filtered to this token on its network */
   activity: 'Activity',
   reading: 'Reading…',
   notToken: 'This isn’t a token this page can show.',
@@ -214,10 +215,11 @@ const footIcon = (id: string) => (
  * the token's change over `range` and the range's control to step it on (`choose`); the price over
  * the range as the horizon in the blue hour, where the chain prices the token, and when the price
  * was set; Send, the token chosen, and Receive; the facts, the amount held to every digit where the
- * figure isn't it (ExactAmount), the network and the contract; at the foot Activity
- * and Hide this token (or Show this token), two quiet buttons side by side with their icons. A
- * token without a price: its amount and a line that says so, no chart. `label` null while it is
- * read, `balance` null while it is, `quotes` undefined while they are, null where there are none.
+ * figure isn't it (ExactAmount), the network and the contract; at the foot Activity, filtered to the
+ * token on its network, where Safe's Transaction Service runs there, and Hide this token (or Show
+ * this token), two quiet buttons side by side with their icons. A token without a price: its amount
+ * and a line that says so, no chart. `label` null while it is read, `balance` null while it is,
+ * `quotes` undefined while they are, null where there are none.
  * Send is off while `noSend` is undefined (read) or a reason, which shows under the actions; on
  * where it is null. */
 export function TokenView(props: {
@@ -240,10 +242,10 @@ export function TokenView(props: {
   toggle?: () => void
 }) {
   const { token, range } = props
-  // everything of the token is of its own network; the way back, Receive and Activity the Home's
+  // everything of the token is of its own network; the way back, Receive and Activity the Home's,
+  // Activity filtered to the token on its network
   const chain = props.on ?? props.chain
   const c = chainById(chain)
-  const home = chainById(props.chain)
   const here = `/safe/${props.chain}/${props.safe}`
   const symbol = props.label?.symbol
   const q = props.quotes ?? null
@@ -336,7 +338,7 @@ export function TokenView(props: {
           </dd>
         </div>
       </dl>
-      {(!!home.service || props.place) && (
+      {(!!c.service || props.place) && (
         <div class="token-foot">
           {props.place && props.place !== 'main' && (
             <p class="t-small t-muted" data-testid="token-place" data-place={props.place}>
@@ -344,8 +346,8 @@ export function TokenView(props: {
             </p>
           )}
           <div class="token-foot__actions">
-            {!!home.service && (
-              <a class="btn btn--quiet" href={`#${here}/activity`} data-testid="token-activity">
+            {!!c.service && (
+              <a class="btn btn--quiet" href={`#${activityPage(props.chain, props.safe, { chain, token })}`} data-testid="token-activity">
                 {footIcon(ACTION_ICONS.activity)}
                 {TEXTS.activity}
               </a>

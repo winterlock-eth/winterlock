@@ -253,8 +253,13 @@ function cancelFee(tx: SafeTx): string {
   return BigInt(tx.gasToken) === 0n ? `${formatEther(mostPaid(tx))} ETH` : `${mostPaid(tx)} units of token ${tx.gasToken}`
 }
 
-export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
+/** A transaction of `safe` on `chain`, the network it acts on, at /safe/{chain}/{safe}/tx/{hash};
+ * `home`: the network the account's Home acts on, where it is another (lib/send-routes.ts, txPage),
+ * as after a team Safe's transfer on another network: its way back leads to the account's Home
+ * there (#195). */
+export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?: number }) {
   const app = useApp()
+  const homePage = `/safe/${props.home ?? props.chain}/${props.safe}`
   const admin = app.adminDevice!
   const [rec, setRec] = useState<ServiceTx | null>(null)
   const [away, setAway] = useState<Away[]>([])
@@ -417,7 +422,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
   // only while Confirm (or the copy) is offered: not with Reject open, which says what applies to the cancel (#93)
   const competes = !!t && !rec?.isExecuted && hashOk === true && !refused && !rejecting && !resent && keysAt?.left === 1 && !signedThis && signedOther.length > 0 && (!mineValid || resign)
   return (
-    <Screen title="Transaction" back={`/safe/${props.chain}/${props.safe}`} testid="tx" steps={rec && t ? txSteps(rec.isExecuted, !!ready) : null}>
+    <Screen title="Transaction" back={homePage} testid="tx" steps={rec && t ? txSteps(rec.isExecuted, !!ready) : null}>
       {loadError && <p class="error">{loadError}</p>}
       {rec?.dataDropped && (
         <Panel>
@@ -674,7 +679,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
                 </p>
               )}
               {resent && (
-                <SentResult sent={resent} explorer={c.explorer} busy={act.busy} onAgain={resendAgain} back={() => go(`/safe/${props.chain}/${props.safe}`)} wallet={wallet} />
+                <SentResult sent={resent} explorer={c.explorer} busy={act.busy} onAgain={resendAgain} back={() => go(homePage)} wallet={wallet} />
               )}
               {resigning && resignQ && !act.busy && (
                 <div data-testid="resign-panel" data-nonce={String(resignQ.tx.nonce)}>

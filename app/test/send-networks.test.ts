@@ -95,10 +95,11 @@ describe('a row on another network than the one Home acts on', () => {
 
   it('the page: back to the Home on Ethereum, the token and its facts of Arbitrum One, Send acting on Arbitrum One alone', () => {
     const tree = expand(TokenView({ chain: ETH, on: ARB, safe: SAFE, token: USDC(ARB), label: knownLabel(ARB, USDC(ARB)), balance: 1_000_000000n, quotes: null, range: '24h', choose: () => {}, noSend: null, place: 'main' })) as Node
-    // the way back, Receive and Activity: the account's Home, where it acts
+    // the way back, Receive and Activity: the account's Home, where it acts; Activity filtered to
+    // the token on its network (test/networks-nav.test.ts)
     expect(tree.props).toMatchObject({ back: `/safe/1/${SAFE}`, testid: 'token', data: { chain: '42161' } })
     expect(one(tree, 'token-receive').props.href).toBe(`#/safe/1/${SAFE}/receive`)
-    expect(one(tree, 'token-activity').props.href).toBe(`#/safe/1/${SAFE}/activity`)
+    expect(one(tree, 'token-activity').props.href).toBe(`#/safe/1/${SAFE}/activity/${USDC(ARB)}/42161`)
     // the token: its network, its logo, its contract on Arbitrum One's explorer
     expect(one(tree, 'token-network').props['data-chain']).toBe(ARB)
     expect(text(one(tree, 'token-network'))).toBe('Arbitrum One')

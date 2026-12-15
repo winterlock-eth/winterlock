@@ -21,6 +21,8 @@
 //
 // Over the list, a quiet chip opens the filter's menu (Filter): every network or one, every token or
 // one, a token on its network; filtered, the chip says what it shows and "Clear" stands after it.
+// A token's page opens Activity filtered to that token on its network, through its route
+// (activityRoute).
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
@@ -67,6 +69,7 @@ import { tokenLogo } from '../lib/token-logos'
 import { AddrPic, Glyph, HASH_WORDS, NetworkMark, NetworkMarks, Screen, ShortAddr, icon } from '../ui'
 import { TokenMark } from './safe-shared'
 import { WaitMark, useJoinedSafes } from './switcher'
+import { knownLabel, routeNetwork, routeToken } from './token'
 
 /** The sentences of this screen, in one place for the wording read. */
 export const TEXTS = {
@@ -232,7 +235,27 @@ function failure(s: ActivityStop): string {
   return s.reason === 'down' ? TEXTS.down : s.reason === 'rate-limit' ? TEXTS.busy(s.retryAfter) : s.reason === 'http' ? TEXTS.http(s.code) : TEXTS.unreadable
 }
 
-export function ActivityScreen(props: { chain: number; safe: Address }) {
+/** The filter Activity's route sets (app.tsx; lib/activity.ts, activityPage), from what follows
+ * /safe/{chain}/{safe}/activity: a token, its contract or "native", on the network after it, else on
+ * `chain`, as a token's page names them; nothing, or anything else, every network and token. */
+export function activityRoute(rest: string[], chain: number): ActivityFilter {
+  const token = rest[0] ? routeToken(rest[0]) : undefined
+  return token === undefined ? NO_FILTER : withToken(NO_FILTER, { chain: routeNetwork(rest[1]) ?? chain, token })
+}
+
+/** The tokens the filter's menu offers (lib/activity.ts, tokenChoices): those `rows` moved, and the
+ * one `f` chooses where none of them did yet, as a token's page's route chooses it, by the symbol the
+ * app knows without asking (screens/token.tsx, knownLabel), so the chip names it before its rows are
+ * read. */
+export function menuTokens(rows: Parameters<typeof tokenChoices>[0], nets: number[], f: ActivityFilter): TokenChoice[] {
+  const t = f.token
+  const label = t && knownLabel(t.chain, t.token)
+  return tokenChoices([...rows, ...(t && label ? [{ chain: t.chain, amount: { token: t.token, symbol: label.symbol, decimals: label.decimals, value: 0n } }] : [])], nets)
+}
+
+/** Activity on `safe`'s home on `chain`; `filter`, what it shows first, as its route sets it
+ * (activityRoute): a token's page's Activity, that token on its network. */
+export function ActivityScreen(props: { chain: number; safe: Address; filter?: ActivityFilter }) {
   const app = useApp()
   // the networks it lists, in the build's order (lib/activity.ts, activityNetworks)
   const [nets, setNets] = useState<number[] | null>(null)
@@ -242,7 +265,7 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
   const [reading, setReading] = useState<number[]>([])
   // what waits on each network; null while it is read
   const [pending, setPending] = useState<NetPending[] | null>(null)
-  const [filter, setFilter] = useState<ActivityFilter>(NO_FILTER)
+  const [filter, setFilter] = useState<ActivityFilter>(props.filter ?? NO_FILTER)
   const [box, setBox] = useState<SignLook>('tint')
 
   /** A page of each network in `chains`: the first, or the next (readHistories). */
@@ -286,7 +309,7 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
   const shown: Pending = { toSign: all.toSign.filter((e) => shows(e, filter)), waiting: all.waiting.filter((e) => shows(e, filter)) }
   // the tokens the menu offers: those every row read moved, on the network chosen
   const loaded = (history ?? []).flatMap((n) => onNet(n.chain, n.entries))
-  const tokens = tokenChoices([...all.toSign, ...all.waiting, ...loaded], order)
+  const tokens = menuTokens([...all.toSign, ...all.waiting, ...loaded], order, filter)
   const nameOf = usePartyNames(props.chain, [...loaded, ...all.toSign, ...all.waiting])
   const home = `/safe/${props.chain}/${props.safe}`
   const you = app.adminDevice?.owner as Address | undefined
