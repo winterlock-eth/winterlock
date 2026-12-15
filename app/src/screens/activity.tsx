@@ -6,12 +6,13 @@
 // Safe's Transaction Service (lib/activity.ts) while it is on in Settings, each row opening the
 // transaction on the chain's explorer in a new tab. Home's Activity round action leads here.
 //
-// A row: on the left what moved, the token's logo (lib/token-logos.ts) or its letter disc, a swap's
-// two tokens trading places, else the other party's picture; the kind's icon before the words
-// ("Received", "Sent", "Contract call"); the other party by name where the member's own records
-// or ENS name it (lib/activity.ts, partyName), over its short address; the amount on one line,
-// never broken (fitAmounts). Five looks while they are compared (lib/activity.ts, activityLook):
-// the ledger, the pair, the headline, the strip and the people.
+// A row, the ledger: on the left what moved, the token's logo (lib/token-logos.ts) or its letter
+// disc, a swap's two tokens trading places, else the other party's picture; on the first line the
+// kind's icon and the words ("Received", "Sent", "Swapped", "Contract call") and at its end what
+// moved, each amount on one line, never broken (fitAmounts); on the second the other party by name
+// where the member's own records or ENS name it (lib/activity.ts, partyName), over its short
+// address, and when. To sign stands in a subtle amber box with the count badge after its heading,
+// one of three boxes while they are compared (lib/activity.ts, signLook).
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
@@ -21,12 +22,11 @@ import {
   type ActivityAmount,
   type ActivityEntry,
   type ActivityKind,
-  type ActivityLook,
   type ActivityPage,
   type ActivitySwap,
   type PartyName,
   type PendingEntry,
-  activityLook,
+  type SignLook,
   byDay,
   compactUnits,
   partyEnsNames,
@@ -34,6 +34,7 @@ import {
   pendingEntries,
   pendingGroups,
   readActivity,
+  signLook,
 } from '../lib/activity'
 import { exactUnits, rowUnits } from '../lib/amounts'
 import { ctxFor, safeState } from '../lib/chain'
@@ -48,7 +49,7 @@ import { isSoloSafe, soloSafe } from '../lib/solo'
 import { tokenLogo } from '../lib/token-logos'
 import { AddrPic, Glyph, HASH_WORDS, Screen, ShortAddr, icon } from '../ui'
 import { TokenMark } from './safe-shared'
-import { useJoinedSafes } from './switcher'
+import { WaitMark, useJoinedSafes } from './switcher'
 
 /** The sentences of this screen, in one place for the wording read. */
 export const TEXTS = {
@@ -123,24 +124,15 @@ export type Room = readonly [number, number]
 
 /**
  * Characters of DM Mono an amount keeps to one line in Chrome's 320 px side panel, at the row's
- * size and a step smaller (design/components.css, 39), for each look and place:
+ * size and a step smaller (design/components.css, 39), in each place:
  *   - `short` and `long`, beside the title, after its icon (1em, 16 px) and 4 px: after
- *     "Received", "Sent" or "Send" (67 px at the title's size), and after "Contract call" (94 px)
- *     or another title of a row with an amount, 12 px before the amount;
- *   - `line`, a line of its own: a swap's (its arrow counted as 3), an amount under the first, and
- *     the headline's.
- * The words have 228 px beside the 32 px art (the ledger, the headline, the people), 220 beside the
- * pair's 40 px, 272 in the strip, which has no art but sets each token's 24 px logo and 4 px before
- * its amount. The amounts are 14 px (8.4 px a character) and 13 px a step smaller (7.8; the small
- * size, the smallest text step), the headline's 16 px (9.6) and 14 px.
+ *     "Received", "Sent", "Send" or "Swapped" (67 px at the title's size), and after "Contract
+ *     call" (94 px) or another title of a row with an amount, 12 px before the amount;
+ *   - `line`, a line of its own: an amount under the first.
+ * The words have 228 px beside the 32 px art. The amounts are 14 px (8.4 px a character) and 13 px
+ * a step smaller (7.8; the small size, the smallest text step).
  */
-export const ROOM: Record<ActivityLook, { short: Room; long: Room; line: Room }> = {
-  ledger: { short: [15, 16], long: [12, 13], line: [27, 29] },
-  pair: { short: [14, 15], long: [11, 12], line: [26, 28] },
-  headline: { short: [23, 27], long: [23, 27], line: [23, 27] },
-  strip: { short: [17, 18], long: [14, 15], line: [25, 27] },
-  people: { short: [15, 16], long: [12, 13], line: [27, 29] },
-}
+export const ROOM: { short: Room; long: Room; line: Room } = { short: [15, 16], long: [12, 13], line: [27, 29] }
 
 /** An amount as a row may show it. */
 export interface Shown {
@@ -176,12 +168,11 @@ export interface Fit {
 
 /** The posters' rule, in a row (design/components.css, 4 and 39): amounts that keep to one line in
  * `room` at the row's size stay so; past that, a step smaller; past that, a step smaller in compact
- * notation ("1.23B SHIB"). `amounts` stand one to a line, the longest deciding, or share one line
- * (`swap`: a swap's two, its arrow counted as 3 characters). A symbol too long even then is cut
+ * notation ("1.23B SHIB"). `amounts` stand one to a line, the longest deciding; in a `swap` the
+ * arrow before what came in, its last, counts as 3 characters. A symbol too long even then is cut
  * with "…" (CSS), whole in the amount's title and for a screen reader. */
 export function fitAmounts(amounts: Shown[], room: Room, swap = false): Fit {
-  const each = amounts.map((s) => [...amountText(s)].length)
-  const n = swap ? each.reduce((a, b) => a + b, 0) + 3 : Math.max(0, ...each)
+  const n = Math.max(0, ...amounts.map((s, i) => [...amountText(s)].length + (swap && i === amounts.length - 1 ? 3 : 0)))
   return n <= room[0] ? { step: false, compact: false } : { step: true, compact: n > room[1] }
 }
 
@@ -193,6 +184,14 @@ type Stop = Exclude<ActivityPage, { status: 'ok' }>
 /** What waits, in its two groups. */
 type Pending = { toSign: PendingEntry[]; waiting: PendingEntry[] }
 
+/** To sign's box, as each of the three compared draws it (design/components.css, 39): a tint, an
+ * amber line on its left, or a hairline round it. */
+const SIGN_BOX: Record<SignLook, string> = {
+  tint: 'activity__group--tint',
+  bar: 'activity__group--bar',
+  outline: 'activity__group--outline',
+}
+
 export function ActivityScreen(props: { chain: number; safe: Address }) {
   const app = useApp()
   const c = chainById(props.chain)
@@ -201,7 +200,7 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
   const [stop, setStop] = useState<Stop | null>(null)
   const [reading, setReading] = useState(true)
   const [pending, setPending] = useState<Pending | null>(null)
-  const [look, setLook] = useState<ActivityLook>('ledger')
+  const [box, setBox] = useState<SignLook>('tint')
 
   async function read(offset: number) {
     setReading(true)
@@ -240,7 +239,7 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
   }
 
   useEffect(() => {
-    activityLook(app.env.db).then(setLook, () => {})
+    signLook(app.env.db).then(setBox, () => {})
     read(0)
     readPending()
   }, [])
@@ -249,10 +248,10 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
   const home = `/safe/${props.chain}/${props.safe}`
   const you = app.adminDevice?.owner as Address | undefined
   const groups = [
-    { id: 'to-sign', label: TEXTS.toSign, rows: pending?.toSign ?? [] },
-    { id: 'waiting', label: TEXTS.waiting, rows: pending?.waiting ?? [] },
+    { id: 'to-sign' as const, rows: pending?.toSign ?? [] },
+    { id: 'waiting' as const, rows: pending?.waiting ?? [] },
   ].filter((g) => g.rows.length)
-  const row = (r: RowModel) => <Row r={r} look={look} chain={props.chain} you={you} name={r.party && nameOf(r.party)} />
+  const row = (r: RowModel) => <Row r={r} chain={props.chain} you={you} name={r.party && nameOf(r.party)} />
   const history =
     !list && reading ? (
       <p class="activity__reading" role="status" data-testid="activity-reading">
@@ -305,18 +304,13 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
     )
   return (
     <Screen title={TEXTS.title} back={home} testid="activity">
-      <section class={`activity activity--${look}`} aria-label={TEXTS.title} data-testid="activity-list" data-look={look} data-n={list?.entries.length}>
+      <section class="activity" aria-label={TEXTS.title} data-testid="activity-list" data-n={list?.entries.length}>
         {groups.map((g) => (
-          <section key={g.id} class="activity__group" aria-labelledby={`activity-${g.id}`} data-testid={`activity-${g.id}`} data-n={g.rows.length}>
-            <h2 class="activity__heading" id={`activity-${g.id}`}>
-              {g.label}
-            </h2>
-            <ul class="activity__rows">
-              {g.rows.map((p) => (
-                <li key={p.id}>{row(waitingRow(p, home))}</li>
-              ))}
-            </ul>
-          </section>
+          <PendingGroup key={g.id} id={g.id} n={g.rows.length} box={box}>
+            {g.rows.map((p) => (
+              <li key={p.id}>{row(waitingRow(p, home))}</li>
+            ))}
+          </PendingGroup>
         ))}
         <section class="activity__group" aria-labelledby="activity-history" data-testid="activity-history">
           {/* its heading only beside another group; alone, the screen's title says it */}
@@ -327,6 +321,28 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
         </section>
       </section>
     </Screen>
+  )
+}
+
+/** A group of what waits under its heading, its `n` rows the children: To sign in its subtle amber
+ * box edge to edge (`box`, one of three compared), the count badge after its heading, as on Home's
+ * Activity (WaitMark); Waiting as it is. */
+export function PendingGroup(props: { id: 'to-sign' | 'waiting'; n: number; box: SignLook; children: ComponentChildren }) {
+  const sign = props.id === 'to-sign'
+  return (
+    <section
+      class={sign ? `activity__group activity__group--to-sign ${SIGN_BOX[props.box]}` : 'activity__group'}
+      aria-labelledby={`activity-${props.id}`}
+      data-testid={`activity-${props.id}`}
+      data-n={props.n}
+      data-box={sign ? props.box : undefined}
+    >
+      <h2 class="activity__heading" id={`activity-${props.id}`}>
+        {sign ? TEXTS.toSign : TEXTS.waiting}
+        {sign && <WaitMark n={props.n} />}
+      </h2>
+      <ul class="activity__rows">{props.children}</ul>
+    </section>
   )
 }
 
@@ -401,7 +417,7 @@ function usePartyNames(chain: number, entries: { party: Address | null }[]): (pa
   return (party) => partyName(party, accounts, book ?? new Map(), ens)
 }
 
-/** A row as each look lays it out: what happened, what moved and with whom, when, and where it opens. */
+/** A row as Row lays it out: what happened, what moved and with whom, when, and where it opens. */
 export interface RowModel {
   key: string
   kind: ActivityKind
@@ -459,118 +475,70 @@ export function waitingRow(p: PendingEntry, home: string): RowModel {
   }
 }
 
-/** One row in `look` (design/components.css, 39). On the left what moved (Art), every mark one
- * size; the kind's icon before the title, on its line, where the art doesn't hold it; the other
- * party (Party), its picture with the badge where it is the member's own Winterlock signer `you` or
- * their own Winterlock Wallet; when, or the signatures; the amounts on one line each, fitted
- * (fitAmounts), a swap's two on one line; on a failed call "Failed" in their place, as nothing
- * moved. A swap names no party.
- *   - ledger: the title and the amount on the first line, the party and the time on the second;
- *   - pair: the same, the party's picture on the token's logo and its words alone, the time at
- *     the end of their line, under the amount;
- *   - headline: the amount alone first, a size larger, then the title and the time, then the
- *     party; a row with no amount as the ledger's;
- *   - strip: no art; as the ledger, each token's logo before its amount, the party's picture before
- *     its name, its short address and the time on the same line;
- *   - people: as the ledger, the party's picture on the left in the token's place, what moved in
- *     words; a swap's two tokens, and a row with no party, as the ledger's art. */
-export function Row(props: { r: RowModel; look: ActivityLook; chain: number; you?: Address; name?: PartyName | null }) {
-  const { r, look } = props
+/** One row (design/components.css, 39). On the left what moved (Art), every mark one size; the
+ * kind's icon before the title, on its line, where the art doesn't hold it. The first line: the
+ * title and at its end what moved, the amount fitted (fitAmounts), or a swap's what left; on a
+ * failed call "Failed" in its place, as nothing moved. The second: the other party (Party), its
+ * picture with the badge where it is the member's own Winterlock signer `you` or their own
+ * Winterlock Wallet, then when, or the signatures; a swap names no party, so when alone, and at the
+ * line's end the arrow and what came in, under what left. So every row has its time in one place,
+ * the second line's words. What else moved follows, one amount to a line. */
+export function Row(props: { r: RowModel; chain: number; you?: Address; name?: PartyName | null }) {
+  const { r } = props
   const party = r.swap ? null : r.party
   const hash = !!props.you && !!party && (isAddressEqual(party, props.you) || isSoloSafe(party, props.you))
   const token = r.swap ? null : (r.amounts[0]?.a ?? null)
-  const strip = look === 'strip'
-  // the art holds the party's picture where nothing moved, in the pair on the token's logo, and in
-  // the people in the token's place; the strip has none
-  const picInArt = !strip && !!party && (!token || look === 'pair' || look === 'people')
-  // the art holds the kind's icon where it holds nothing else
-  const bare = !strip && !r.swap && !token && !party
-  const art = !strip && <Art chain={props.chain} swap={r.swap} token={look === 'people' && party ? null : token} party={picInArt ? party : null} hash={hash} icon={bare ? iconOf(r.kind, false) : null} />
+  // the art holds the party's picture where nothing moved, the kind's icon where it holds nothing else
+  const picInArt = !!party && !token
+  const bare = !r.swap && !token && !party
+  const art = <Art chain={props.chain} swap={r.swap} token={token} party={picInArt ? party : null} hash={hash} icon={bare ? iconOf(r.kind, false) : null} />
   const title = <Title text={r.title} icon={bare ? null : iconOf(r.kind, !!r.swap)} />
-  const who = (after?: ComponentChildren) => party && <Party party={party} name={props.name} hash={hash} pic={!picInArt} line={strip} after={after} />
-  // the strip's tokens: each logo before its amount
-  const logo = strip ? props.chain : undefined
   const when = 'at' in r.when ? <When at={r.when.at} /> : <span data-testid="activity-signed" data-n={r.when.signed}>{TEXTS.signed(r.when.signed, r.when.of)}</span>
-  const room = ROOM[look]
   const failed = !r.ok && (
     <span class="state-mark state-mark--danger" data-testid="activity-failed">
       <Glyph id="state-no" />
       {TEXTS.failed}
     </span>
   )
-  // what moved, as amounts: none on a swap, whose line says it, nor on a failed call
+  // what moved, as amounts: none on a swap, whose two stand as a swap, nor on a failed call
   const amounts = r.ok && !r.swap ? r.amounts : []
   const rest = amounts.slice(1)
   const titled = r.kind === 'sent' || r.kind === 'received'
-  const lead = r.swap ? (
-    <SwapLine swap={r.swap} fit={fitAmounts(swapShown(r.swap), room.line, true)} logo={logo} />
-  ) : amounts.length ? (
-    <Amount s={amounts[0]} fit={fitAmounts(amounts.slice(0, 1), look === 'headline' ? room.line : r.short ? room.short : room.long)} titled={titled} logo={logo} />
-  ) : null
+  // a swap's two one size, what left beside "Swapped" deciding, the arrow before what came in
+  const swapFit = r.swap && fitAmounts(swapShown(r.swap), ROOM.short, true)
+  const lead =
+    r.swap && swapFit ? (
+      <SwapPart swap={r.swap} fit={swapFit} part="out" />
+    ) : amounts.length ? (
+      <Amount s={amounts[0]} fit={fitAmounts(amounts.slice(0, 1), r.short ? ROOM.short : ROOM.long)} titled={titled} />
+    ) : null
   const more = !!rest.length && (
     <span class="activity-row__more">
       {rest.map((s) => (
-        <Amount key={`${s.out} ${s.a.token ?? 'ETH'}`} s={s} fit={fitAmounts(rest, room.line)} logo={logo} />
+        <Amount key={`${s.out} ${s.a.token ?? 'ETH'}`} s={s} fit={fitAmounts(rest, ROOM.line)} />
       ))}
     </span>
   )
-  const dot = <span aria-hidden="true"> · </span>
-  let main: ComponentChildren
-  if (look === 'headline' && lead) {
-    // the amount alone, then the title and when, then the party
-    main = (
-      <>
-        <span class="activity-row__line activity-row__line--lead">{lead}</span>
-        {more}
-        <span class="activity-row__flow">
-          {title}
-          <span class="activity-row__meta">
-            {dot}
-            {when}
-          </span>
-        </span>
-        {party && <span class="activity-row__meta">{who()}</span>}
-      </>
-    )
-  } else if (look === 'pair' && !r.swap) {
-    // the party's words alone, when at the end of their line, under the amount
-    main = (
-      <>
-        <span class="activity-row__line">
-          {title}
-          {failed || lead}
-        </span>
-        <span class="activity-row__line activity-row__line--meta activity-row__meta">
-          {who() || <span />}
-          <span class="activity-row__when">{when}</span>
-        </span>
-        {more}
-      </>
-    )
-  } else {
-    // the title and the amount, then the party and when; a swap's line under its title and when
-    main = (
-      <>
-        <span class="activity-row__line">
-          {title}
-          {r.swap ? <span class="activity-row__when activity-row__meta">{when}</span> : failed || lead}
-        </span>
-        {r.swap ? (
-          <span class="activity-row__line activity-row__line--swap">{lead}</span>
-        ) : (
-          <span class="activity-row__flow activity-row__meta">
-            {who(
-              <>
-                {dot}
-                {when}
-              </>,
-            ) || when}
-          </span>
-        )}
-        {more}
-      </>
-    )
-  }
+  // the second line's words: the party and when, or when alone
+  const meta = (
+    <span class="activity-row__flow activity-row__meta">
+      {(party && (
+        <Party
+          party={party}
+          name={props.name}
+          hash={hash}
+          pic={!picInArt}
+          after={
+            <>
+              <span aria-hidden="true"> · </span>
+              {when}
+            </>
+          }
+        />
+      )) ||
+        when}
+    </span>
+  )
   const attrs = {
     class: 'activity-row',
     'data-kind': r.kind,
@@ -582,7 +550,21 @@ export function Row(props: { r: RowModel; look: ActivityLook; chain: number; you
   const inner = (
     <>
       {art}
-      <span class="activity-row__main">{main}</span>
+      <span class="activity-row__main">
+        <span class="activity-row__line">
+          {title}
+          {failed || lead}
+        </span>
+        {r.swap && swapFit ? (
+          <span class="activity-row__line">
+            {meta}
+            <SwapPart swap={r.swap} fit={swapFit} part="in" />
+          </span>
+        ) : (
+          meta
+        )}
+        {more}
+      </span>
     </>
   )
   return r.href ? (
@@ -594,7 +576,7 @@ export function Row(props: { r: RowModel; look: ActivityLook; chain: number; you
   )
 }
 
-/** A swap's two amounts, as its line shows them: no sign, the arrow between says which way. */
+/** A swap's two amounts, as a row shows them: no sign, the arrow says which way. */
 const swapShown = (s: ActivitySwap): Shown[] => [
   { a: s.out, out: true, signed: false },
   { a: s.in, out: false, signed: false },
@@ -622,31 +604,19 @@ function When(props: { at: number }) {
 
 /** The other party: its 24 px picture (`pic`; the art may hold it instead) beside its name, which
  * stands over its short address, or beside its short address; `after` (" · 09:41") after the name,
- * or after the short address where it has none. On one `line` (the strip), the name, its short
- * address and `after` follow each other, wrapping between them, never inside one. */
-function Party(props: { party: Address; name?: PartyName | null; hash: boolean; pic: boolean; line?: boolean; after?: ComponentChildren }) {
+ * or after the short address where it has none. */
+function Party(props: { party: Address; name?: PartyName | null; hash: boolean; pic: boolean; after?: ComponentChildren }) {
   const n = props.name
   const cue = props.hash && <span class="sr-only">, {HASH_WORDS}</span>
-  const name = n && (
-    <span class="named__name" data-testid="activity-name" data-from={n.from} title={n.from === 'book' ? TEXTS.bookName(n.name) : n.from === 'ens' ? TEXTS.ensName(n.name) : undefined}>
-      {n.name}
-    </span>
-  )
   return (
     <span class="activity-row__party">
       {props.pic && <AddrPic address={props.party} hash={props.hash} />}
-      {n && props.line ? (
-        <span data-testid="activity-party" data-address={props.party}>
-          {name}
-          <span aria-hidden="true"> · </span>
-          <ShortAddr value={props.party} />
-          {cue}
-          {props.after}
-        </span>
-      ) : n ? (
+      {n ? (
         <span class="named" data-testid="activity-party" data-address={props.party}>
           <span>
-            {name}
+            <span class="named__name" data-testid="activity-name" data-from={n.from} title={n.from === 'book' ? TEXTS.bookName(n.name) : n.from === 'ens' ? TEXTS.ensName(n.name) : undefined}>
+              {n.name}
+            </span>
             {props.after}
           </span>
           <span class="named__addr">
@@ -666,9 +636,8 @@ function Party(props: { party: Address; name?: PartyName | null; hash: boolean; 
 }
 
 /** What moved, on the row's left (decoration), every mark one size, the large picture's, 32 px
- * (design/components.css, 39): the token's logo or its letter disc (TokenMark), in the pair with the
- * other party's 24 px picture on its top-left corner (`party`); a swap's two, smaller, both one
- * size, diagonal in the same square, trading places; where nothing moved, or in the people, the
+ * (design/components.css, 39): the token's logo or its letter disc (TokenMark); a swap's two,
+ * smaller, both one size, diagonal in the same square, trading places; where nothing moved, the
  * party's picture; else a ruled disc with the kind's icon (`icon`). The bottom-right corner stays
  * free for the network's mark (#195). */
 function Art(props: { chain: number; swap: ActivitySwap | null; token: ActivityAmount | null; party: Address | null; hash: boolean; icon: string | null }) {
@@ -682,9 +651,8 @@ function Art(props: { chain: number; swap: ActivitySwap | null; token: ActivityA
     )
   if (props.token)
     return (
-      <span class={props.party ? 'activity-art activity-art--pair' : 'activity-art'} aria-hidden="true" data-testid="activity-art" data-art={props.party ? 'pair' : 'token'}>
+      <span class="activity-art" aria-hidden="true" data-testid="activity-art" data-art="token">
         {mark(props.token)}
-        {props.party && <AddrPic address={props.party} hash={props.hash} class="activity-art__party" />}
       </span>
     )
   if (props.party)
@@ -706,9 +674,8 @@ function Art(props: { chain: number; swap: ActivitySwap | null; token: ActivityA
  * plus, what left muted after a minus; its symbol cut with "…" only where nothing else fits. The
  * eye's text is hidden from a screen reader, which hears the exact amount, after "received" or
  * "sent" unless the row's title says it (`titled`) or it is a swap's; the exact amount and the
- * token behind its symbol in its title. In the strip the token's logo or letter disc on chain
- * `logo` (lib/token-logos.ts) stands before the figure. */
-export function Amount(props: { s: Shown; fit: Fit; titled?: boolean; logo?: number }) {
+ * token behind its symbol in its title. */
+export function Amount(props: { s: Shown; fit: Fit; titled?: boolean }) {
   const { a, out, signed } = props.s
   const f = figureOf(props.s, props.fit.compact)
   return (
@@ -720,11 +687,6 @@ export function Amount(props: { s: Shown; fit: Fit; titled?: boolean; logo?: num
       data-compact={props.fit.compact ? 'true' : undefined}
       title={a.token ? TEXTS.tokenTitle(exactUnits(a.value, a.decimals), a.symbol, a.token) : exactOf(a)}
     >
-      {props.logo !== undefined && (
-        <span class="activity-amount__logo" aria-hidden="true">
-          <TokenMark symbol={a.symbol} logo={tokenLogo(props.logo, a.token)} />
-        </span>
-      )}
       <span class="sr-only">
         {signed && !props.titled ? `${out ? TEXTS.way.out : TEXTS.way.in} ` : ''}
         {exactOf(a)}
@@ -735,26 +697,34 @@ export function Amount(props: { s: Shown; fit: Fit; titled?: boolean; logo?: num
       </span>
       {a.symbol && (
         <span class="activity-amount__unit" aria-hidden="true">
-          {`\u00a0${a.symbol}`}
+          {` ${a.symbol}`}
         </span>
       )}
     </span>
   )
 }
 
-/** A swap on one line: what left, the arrow, what came in ("41.86 USDC → 0.0278 WETH"), fitted as
- * one (fitAmounts), each token's logo before its amount in the strip (`logo`, the chain); a screen
- * reader hears "41.86 USDC for 0.0278 WETH", exactly. */
-export function SwapLine(props: { swap: ActivitySwap; fit: Fit; logo?: number }) {
+/** A swap where a row's amount goes, its two fitted as one (fitAmounts), no signs: what left at the
+ * end of the title's line (`part` 'out'), and under it, at the end of the second line, the arrow
+ * and what came in ('in'): "41.86 USDC" over "→ 0.0278 WETH". A screen reader hears both on the
+ * title's line, "41.86 USDC for 0.0278 WETH", exactly; the second line's part is for the eye. */
+export function SwapPart(props: { swap: ActivitySwap; fit: Fit; part: 'out' | 'in' }) {
   const [out, got] = swapShown(props.swap)
-  return (
-    <span class={props.fit.step ? 'activity-swap activity-swap--step' : 'activity-swap'} data-testid="activity-swap">
-      <Amount s={out} fit={props.fit} logo={props.logo} />
+  const cls = props.fit.step ? 'activity-swap activity-swap--step' : 'activity-swap'
+  return props.part === 'out' ? (
+    <span class={cls} data-testid="activity-swap" data-part="out">
+      <Amount s={out} fit={props.fit} />
+      <span class="sr-only">
+        {' '}
+        {TEXTS.swapFor} {exactOf(got.a)}
+      </span>
+    </span>
+  ) : (
+    <span class={cls} aria-hidden="true" data-testid="activity-swap" data-part="in">
       <svg class="activity-swap__arrow" aria-hidden="true" focusable="false">
         <use href={icon('nav-arrow')} />
       </svg>
-      <span class="sr-only"> {TEXTS.swapFor} </span>
-      <Amount s={got} fit={props.fit} logo={props.logo} />
+      <Amount s={got} fit={props.fit} />
     </span>
   )
 }

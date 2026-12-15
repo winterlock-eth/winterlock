@@ -1,12 +1,13 @@
-// The play states of Activity's three looks (src/play/states.ts, activityLook): the team Safe with
-// what waits, To sign and Waiting, over its History; the Winterlock Wallet's History alone, with
+// Activity's play states (src/play/states.ts): the team Safe with what waits, To sign and Waiting,
+// over its History, To sign in each of its three boxes (activity-sign-*, lib/activity.ts, signLook)
+// and in the tint where none is set (activity-ledger); the Winterlock Wallet's History alone, with
 // two swaps read from the service's transfers, a call that moved nothing, one that failed and long
-// amounts; each with its look set.
+// amounts (activity-ledger-history).
 
 import { IDBFactory } from 'fake-indexeddb'
 import { parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ACTIVITY_LOOKS, activityLook, pendingGroups, readActivity } from '../src/lib/activity'
+import { SIGN_LOOKS, pendingGroups, readActivity, signLook } from '../src/lib/activity'
 import { adminSafeView } from '../src/lib/admin-flows'
 import { getAdminDevice, openDb } from '../src/lib/db'
 import { queue } from '../src/lib/flows'
@@ -24,18 +25,24 @@ async function seeded(id: string) {
   return { w, db, env: { db, core: w.core }, dev: (await getAdminDevice(db))! }
 }
 
-describe('Activity’s looks on the play page', () => {
-  it('a state for each look, the team Safe’s and the wallet’s, each with its look set', async () => {
-    for (const look of ACTIVITY_LOOKS) {
-      expect(STATES.find((s) => s.id === `activity-${look}`)!.route).toBe(`/safe/${CHAIN}/${SAFE}/activity`)
-      expect(STATES.find((s) => s.id === `activity-${look}-history`)!.route).toBe(`/safe/${CHAIN}/${WALLET}/activity`)
-      expect(await activityLook((await seeded(`activity-${look}-history`)).db)).toBe(look)
+describe('Activity’s play states', () => {
+  it('the ledger’s, the team Safe’s and the wallet’s; a state for each of To sign’s boxes, each set, on the team Safe; no other look', async () => {
+    expect(STATES.find((s) => s.id === 'activity-ledger')!.route).toBe(`/safe/${CHAIN}/${SAFE}/activity`)
+    expect(STATES.find((s) => s.id === 'activity-ledger-history')!.route).toBe(`/safe/${CHAIN}/${WALLET}/activity`)
+    // none set: the tint
+    expect(await signLook((await seeded('activity-ledger')).db)).toBe('tint')
+    for (const box of SIGN_LOOKS) {
+      expect(STATES.find((s) => s.id === `activity-sign-${box}`)!.route).toBe(`/safe/${CHAIN}/${SAFE}/activity`)
+      expect(await signLook((await seeded(`activity-sign-${box}`)).db)).toBe(box)
     }
+    // A is decided: the other looks' states are gone
+    for (const look of ['pair', 'headline', 'strip', 'people'])
+      for (const id of [`activity-${look}`, `activity-${look}-history`]) expect(STATES.find((s) => s.id === id), id).toBeUndefined()
   })
 
   it('the team Safe: To sign, the two transfers that wait for your signature; Waiting, the site’s call you signed, 1 of 2', async () => {
-    const { db, env, dev } = await seeded('activity-pair')
-    expect(await activityLook(db)).toBe('pair')
+    const { db, env, dev } = await seeded('activity-sign-bar')
+    expect(await signLook(db)).toBe('bar')
     const v = await adminSafeView(env, dev, CHAIN, SAFE)
     const q = await queue(env, dev, CHAIN, SAFE, v.state.nonce)
     const g = pendingGroups(q.items, v.state.threshold, v.isOwner)
@@ -62,7 +69,7 @@ describe('Activity’s looks on the play page', () => {
   })
 
   it('the wallet: two swaps from the transfers, a call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in', async () => {
-    const { db } = await seeded('activity-headline-history')
+    const { db } = await seeded('activity-ledger-history')
     const p = await readActivity(db, CHAIN, WALLET)
     if (p.status !== 'ok') throw new Error(p.status)
     const swaps = p.entries.filter((e) => e.swap).map((e) => `${e.swap!.out.value} ${e.swap!.out.symbol} → ${e.swap!.in.value} ${e.swap!.in.symbol}`)

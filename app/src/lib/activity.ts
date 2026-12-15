@@ -24,9 +24,8 @@
 // moved (no NFT, no third token). What waits in the queues (pendingGroups, pendingEntries) is the
 // queue's read (lib/flows.ts, queue), each entry decoded and checked there.
 //
-// The rows' look is one of five while they are compared on the play page (activityLook): the
-// setting activity:look, 'ledger', 'pair', 'headline', 'strip' or 'people' (design/components.css,
-// 39).
+// The box round To sign is one of three while they are compared on the play page (signLook): the
+// setting activity:signLook, 'tint', 'bar' or 'outline' (design/components.css, 39).
 
 import { type Address, getAddress, isAddress, isAddressEqual, isHex, size } from 'viem'
 import { roundUnits, rowUnits } from './amounts'
@@ -456,19 +455,16 @@ export function byDay(entries: ActivityEntry[], now = Date.now()): { key: string
   return out
 }
 
-/** The looks of Activity's rows compared on the play page (design/components.css, 39): A, the
- * ledger, the amount on the title's line and the other party's picture beside its name; B, the
- * pair, the party's picture on the token's logo; C, the headline, the amount over the words; D, the
- * strip, no art, each token's logo before its amount and the party's picture before its name; E,
- * the people, the other party's picture on the row's left, what moved in words. */
-export const ACTIVITY_LOOKS = ['ledger', 'pair', 'headline', 'strip', 'people'] as const
-export type ActivityLook = (typeof ACTIVITY_LOOKS)[number]
-export const ACTIVITY_LOOK_KEY = 'activity:look'
+/** The subtle amber box round Activity's To sign, edge to edge, compared on the play page
+ * (design/components.css, 39): a tint, a line on its left, or a hairline round it. */
+export const SIGN_LOOKS = ['tint', 'bar', 'outline'] as const
+export type SignLook = (typeof SIGN_LOOKS)[number]
+export const SIGN_LOOK_KEY = 'activity:signLook'
 
-/** The look this browser's setting chooses, the ledger where none is set. */
-export async function activityLook(db: IDBDatabase): Promise<ActivityLook> {
-  const l = await setting<string>(db, ACTIVITY_LOOK_KEY).catch(() => undefined)
-  return (ACTIVITY_LOOKS as readonly string[]).includes(l ?? '') ? (l as ActivityLook) : ACTIVITY_LOOKS[0]
+/** The box this browser's setting chooses, the tint where none is set. */
+export async function signLook(db: IDBDatabase): Promise<SignLook> {
+  const l = await setting<string>(db, SIGN_LOOK_KEY).catch(() => undefined)
+  return (SIGN_LOOKS as readonly string[]).includes(l ?? '') ? (l as SignLook) : SIGN_LOOKS[0]
 }
 
 /** The suffixes of compact notation, a thousand times each. */

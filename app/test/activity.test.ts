@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, multicall3Abi, parseAbi, parseEther, parseUnits, toBytes, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ACTIVITY_LOOKS, ACTIVITY_LOOK_KEY, type ActivityEntry, activityLook, byDay, compactUnits, dayOf, forgetTokenDetails, partyEnsNames, partyName, pendingEntries, pendingGroups, readActivity, swapOf } from '../src/lib/activity'
+import { type ActivityEntry, SIGN_LOOKS, SIGN_LOOK_KEY, byDay, compactUnits, dayOf, forgetTokenDetails, partyEnsNames, partyName, pendingEntries, pendingGroups, readActivity, signLook, swapOf } from '../src/lib/activity'
 import type { Ctx } from '../src/lib/chain'
 import { MULTICALL3, chainById } from '../src/lib/chains'
 import { putSetting } from '../src/lib/db'
@@ -19,7 +19,7 @@ import { ownerChangeData } from '../src/lib/owner-calls'
 import { batchTx, cancelTx, safeTx } from '../src/lib/safe'
 import { PRICED } from '../src/lib/prices'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
-import { Amount, type Fit, ROOM, Row, type Shown, SwapLine, amountText, fitAmounts, pastRow, titleOf, waitingRow } from '../src/screens/activity'
+import { Amount, type Fit, ROOM, Row, type Shown, SwapPart, amountText, fitAmounts, pastRow, titleOf, waitingRow } from '../src/screens/activity'
 import { type CallHandler, ChainStandIn, json, revert, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
 import { QueueStandIn, listing } from './queue-stand-in'
@@ -510,34 +510,40 @@ describe('an amount on a row: one line, the same look at any size', () => {
     expect(find(Amount({ s: { a: eth('0.05'), out: true, signed: true }, fit: AT_SIZE }), 'activity-amount')!.class).toBe('activity-amount activity-amount--out')
   })
 
-  it('a swap on one line, no signs: what left, the arrow, what came in; heard as “… for …”', () => {
+  it('a swap where an amount goes, no signs: what left, then under it the arrow and what came in, one size; heard as “… for …”', () => {
     const swap = { out: usdc('41.86'), in: { value: parseEther('0.0278'), decimals: 18, symbol: 'WETH', token: addr('weth') } }
-    const fit = fitAmounts([{ a: swap.out, out: true, signed: false }, { a: swap.in, out: false, signed: false }], ROOM.ledger.line, true)
+    const shown: Shown[] = [
+      { a: swap.out, out: true, signed: false },
+      { a: swap.in, out: false, signed: false },
+    ]
+    // beside "Swapped": "41.86 USDC" 10 characters, "→ 0.0278 WETH" 11 and the arrow's 3
+    const fit = fitAmounts(shown, ROOM.short, true)
     expect(fit).toEqual(AT_SIZE)
-    expect(said(SwapLine({ swap, fit }), false)).toBe(`41.86${NB}USDC0.0278${NB}WETH`)
-    expect(said(SwapLine({ swap, fit }), true)).toBe('41.86 USDC for 0.0278 WETH')
-    // in the headline, 16 px: 24 characters, a step smaller
-    expect(fitAmounts([{ a: swap.out, out: true, signed: false }, { a: swap.in, out: false, signed: false }], ROOM.headline.line, true)).toEqual({ step: true, compact: false })
-    expect(find(SwapLine({ swap, fit: { step: true, compact: false } }), 'activity-swap')!.class).toBe('activity-swap activity-swap--step')
+    const out = SwapPart({ swap, fit, part: 'out' })
+    const got = SwapPart({ swap, fit, part: 'in' })
+    expect([said(out, false), said(got, false)]).toEqual([`41.86${NB}USDC`, `0.0278${NB}WETH`])
+    // a screen reader hears both where what left stands, and nothing of the line under it
+    expect([said(out, true), said(got, true)]).toEqual(['41.86 USDC for 0.0278 WETH', ''])
+    // what came in, with its arrow, past the room: both a step smaller, one size
+    const big = { ...swap, in: usdc('1234.56') }
+    expect(fitAmounts([shown[0], { a: big.in, out: false, signed: false }], ROOM.short, true)).toEqual({ step: true, compact: false })
+    for (const part of ['out', 'in'] as const) expect(find(SwapPart({ swap, fit: { step: true, compact: false }, part }), 'activity-swap')!.class).toBe('activity-swap activity-swap--step')
   })
 
-  it('a swap’s row: its art the two tokens, its title, when and its line, and no other amount; a failed call’s, “Failed” and no amount', () => {
+  it('a swap’s row: its art the two tokens, its title and what left on its first line, when and what came in on its second, and no other amount; a failed call’s, “Failed” and no amount', () => {
     const WETH = addr('weth')
     const swap = { out: usdc('41.86'), in: { value: parseEther('0.0278'), decimals: 18, symbol: 'WETH', token: WETH } }
     // as Safe's service lists a swap of USDC for WETH: what moved, and the swap read from it
     const e: ActivityEntry = { id: 's', kind: 'call', amount: null, moved: [{ ...swap.out, way: 'out' }, { ...swap.in, way: 'in' }], swap, party: DAPP, at: 0, hash: label('s'), explorer: null, ok: true }
-    for (const look of ACTIVITY_LOOKS) {
-      const row = Row({ r: pastRow(e), look, chain: CHAIN })
-      const eye = said(row, false)
-      // the strip sets each token's mark before its amount, here their letter discs
-      expect(eye, look).toContain(look === 'strip' ? `U41.86${NB}USDCW0.0278${NB}WETH` : `41.86${NB}USDC0.0278${NB}WETH`)
-      expect(eye, look).not.toContain('+0.0278')
-      expect(said(row, true), look).toContain('Swapped')
-      expect(find(row, 'activity-art')?.['data-art'], look).toBe(look === 'strip' ? undefined : 'swap')
-      // no party on a swap
-      expect(find(row, 'activity-row__party'), look).toBeUndefined()
-    }
-    const failed = Row({ r: pastRow({ ...e, swap: undefined, moved: undefined, amount: eth('0.02'), ok: false }), look: 'ledger', chain: CHAIN })
+    const row = Row({ r: pastRow(e), chain: CHAIN })
+    const time = new Date(0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    // the art's two letter discs, then the words
+    expect(said(row, false)).toBe(`UWSwapped41.86${NB}USDC${time}0.0278${NB}WETH`)
+    expect(said(row, true)).toBe(`Swapped41.86 USDC for 0.0278 WETH${time}`)
+    expect(find(row, 'activity-art')?.['data-art']).toBe('swap')
+    // no party on a swap
+    expect(find(row, 'activity-row__party')).toBeUndefined()
+    const failed = Row({ r: pastRow({ ...e, swap: undefined, moved: undefined, amount: eth('0.02'), ok: false }), chain: CHAIN })
     expect(said(failed, false)).toContain('Contract callFailed')
     expect(find(failed, 'activity-amount')).toBeUndefined()
     expect(find(failed, 'activity-art')!['data-art']).toBe('token')
@@ -548,32 +554,30 @@ describe('an amount on a row: one line, the same look at any size', () => {
     const shib = (v: string): Shown => ({ a: { value: parseEther(v), decimals: 18, symbol: 'SHIB', token: USDC }, out: false, signed: true })
     // the ledger beside "Received": 15 characters, then 16
     expect(amountText(s(eth('0.5')))).toBe('+0.5 ETH')
-    expect(fitAmounts([s(eth('0.5'))], ROOM.ledger.short)).toEqual(AT_SIZE)
-    expect(fitAmounts([s(usdc('1234.56'))], ROOM.ledger.short)).toEqual(AT_SIZE)
+    expect(fitAmounts([s(eth('0.5'))], ROOM.short)).toEqual(AT_SIZE)
+    expect(fitAmounts([s(usdc('1234.56'))], ROOM.short)).toEqual(AT_SIZE)
     expect(amountText(s(usdc('1234567.89')))).toBe('+1,234,567 USDC')
-    expect(fitAmounts([s(usdc('1234567.89'))], ROOM.ledger.short)).toEqual(AT_SIZE)
+    expect(fitAmounts([s(usdc('1234567.89'))], ROOM.short)).toEqual(AT_SIZE)
     expect(amountText(s(usdc('12345678.9')))).toBe('+12,345,678 USDC')
-    expect(fitAmounts([s(usdc('12345678.9'))], ROOM.ledger.short)).toEqual({ step: true, compact: false })
+    expect(fitAmounts([s(usdc('12345678.9'))], ROOM.short)).toEqual({ step: true, compact: false })
     expect(amountText(shib('1234567890'))).toBe('+1,234,567,890 SHIB')
-    expect(fitAmounts([shib('1234567890')], ROOM.ledger.short)).toEqual({ step: true, compact: true })
+    expect(fitAmounts([shib('1234567890')], ROOM.short)).toEqual({ step: true, compact: true })
     expect(amountText(shib('1234567890'), true)).toBe('+1.23B SHIB')
     // beside "Contract call": 12, then 13
-    expect(fitAmounts([s(eth('0.02'), true)], ROOM.ledger.long)).toEqual(AT_SIZE)
-    expect(fitAmounts([s(usdc('160.12'))], ROOM.ledger.long)).toEqual(AT_SIZE)
+    expect(fitAmounts([s(eth('0.02'), true)], ROOM.long)).toEqual(AT_SIZE)
+    expect(fitAmounts([s(usdc('160.12'))], ROOM.long)).toEqual(AT_SIZE)
     expect(amountText(s(usdc('160.123')))).toBe('+160.123 USDC')
-    expect(fitAmounts([s(usdc('160.123'))], ROOM.ledger.long)).toEqual({ step: true, compact: false })
-    expect(fitAmounts([s(usdc('1234.56'))], ROOM.ledger.long)).toEqual({ step: true, compact: true })
-    // the headline's line: 23, then 26
-    expect(fitAmounts([shib('1234567890')], ROOM.headline.line)).toEqual(AT_SIZE)
+    expect(fitAmounts([s(usdc('160.123'))], ROOM.long)).toEqual({ step: true, compact: false })
+    expect(fitAmounts([s(usdc('1234.56'))], ROOM.long)).toEqual({ step: true, compact: true })
     // the sign and "<" count: "+ < 0.000001 ETH" is 16
     expect(amountText(s({ ...ETH, value: 1n }))).toBe(`+${NB}<${NB}0.000001 ETH`)
-    expect(fitAmounts([s({ ...ETH, value: 1n })], ROOM.ledger.short)).toEqual({ step: true, compact: false })
+    expect(fitAmounts([s({ ...ETH, value: 1n })], ROOM.short)).toEqual({ step: true, compact: false })
     // amounts one to a line: the longest decides
-    expect(fitAmounts([s(eth('0.05'), true), s(usdc('1234.56'))], ROOM.ledger.line)).toEqual(AT_SIZE)
-    expect(fitAmounts([], ROOM.ledger.line)).toEqual(AT_SIZE)
+    expect(fitAmounts([s(eth('0.05'), true), s(usdc('1234.56'))], ROOM.line)).toEqual(AT_SIZE)
+    expect(fitAmounts([], ROOM.line)).toEqual(AT_SIZE)
   })
 
-  it('every look holds its rooms in Chrome’s 320 px side panel, measured with the design copy’s tokens', () => {
+  it('a row holds its rooms in Chrome’s 320 px side panel, measured with the design copy’s tokens', () => {
     const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
     const px = (name: string): number => {
       const v = tokens.match(new RegExp(`\\n\\s*${name}: ([^;]+);`))![1].trim()
@@ -584,27 +588,20 @@ describe('an amount on a row: one line, the same look at any size', () => {
     // DM Mono's every character is 600 of its 1000 units
     const ch = (size: string) => 0.6 * px(size)
     // the words: the panel less the screen's sides, the row's padding, the art (one size, the large
-    // picture's; the pair's a step more) and its gap; the strip has no art
-    const words = (art: number) => 320 - 2 * px('--screen-side') - 2 * px('--space-2') - (art ? art + px('--space-3') : 0)
-    const ledger = words(px('--picture-lg'))
-    const pair = words(px('--picture-lg') + px('--space-2'))
-    const strip = words(0)
-    expect([ledger, pair, strip]).toEqual([228, 220, 272])
+    // picture's) and its gap
+    const words = 320 - 2 * px('--screen-side') - 2 * px('--space-2') - px('--picture-lg') - px('--space-3')
+    expect(words).toBe(228)
     // beside the title: its icon (1em of the title's size) and a glyph's gap, the title (Atkinson
-    // Hyperlegible Next semibold at 16 px, measured shaped: "Received" 67.0 px, "Contract call"
-    // 93.9) and the gap before the amount; in the strip, the token's logo and its gap before it
-    const logo = px('--picture') + px('--space-1')
-    const beside = (w: number, title: number, mark: number) => w - px('--text-body') - px('--space-1') - title - px('--space-3') - mark
+    // Hyperlegible Next semibold at 16 px, measured shaped: "Received" and "Swapped" 67.0 px,
+    // "Contract call" 93.9) and the gap before the amount
+    const beside = (title: number) => words - px('--text-body') - px('--space-1') - title - px('--space-3')
     const fits = (room: number, size: string) => Math.floor(room / ch(size))
-    for (const [look, w, mark] of [['ledger', ledger, 0], ['pair', pair, 0], ['people', ledger, 0], ['strip', strip, logo]] as const) {
-      expect(ROOM[look].short, look).toEqual([fits(beside(w, 67.0, mark), '--text-mono'), fits(beside(w, 67.0, mark), '--text-mono-long')])
-      expect(ROOM[look].long, look).toEqual([fits(beside(w, 93.9, mark), '--text-mono'), fits(beside(w, 93.9, mark), '--text-mono-long')])
-      // a line of its own: a swap's two amounts, each with its logo in the strip
-      expect(ROOM[look].line, look).toEqual([fits(w - 2 * mark, '--text-mono'), fits(w - 2 * mark, '--text-mono-long')])
-    }
-    expect(ROOM.headline.line).toEqual([fits(ledger, '--text-body'), fits(ledger, '--text-mono')])
-    // a swap's arrow, 1em and a gap at each side, is under 3 characters at every size
-    for (const size of ['--text-body', '--text-mono', '--text-mono-long']) expect(px(size) + 2 * px('--space-1')).toBeLessThanOrEqual(3 * ch(size))
+    expect(ROOM.short).toEqual([fits(beside(67.0), '--text-mono'), fits(beside(67.0), '--text-mono-long')])
+    expect(ROOM.long).toEqual([fits(beside(93.9), '--text-mono'), fits(beside(93.9), '--text-mono-long')])
+    // a line of its own: an amount under the first
+    expect(ROOM.line).toEqual([fits(words, '--text-mono'), fits(words, '--text-mono-long')])
+    // a swap's arrow, 1em and its gap before what came in, is under 3 characters at every size
+    for (const size of ['--text-mono', '--text-mono-long']) expect(px(size) + px('--space-1')).toBeLessThanOrEqual(3 * ch(size))
   })
 
   it('the design copy keeps the amount to one line and no longer moves it under the words', () => {
@@ -666,14 +663,14 @@ describe('the list’s groups: To sign, Waiting, History', () => {
     expect(pastRow({ ...e, kind: 'received' }).short).toBe(true)
   })
 
-  it('the look: the setting activity:look, the ledger where none is set', async () => {
+  it('To sign’s box: the setting activity:signLook, the tint where none is set', async () => {
     const { db } = await freshDb()
-    expect(await activityLook(db)).toBe('ledger')
-    for (const look of ACTIVITY_LOOKS) {
-      await putSetting(db, ACTIVITY_LOOK_KEY, look)
-      expect(await activityLook(db)).toBe(look)
+    expect(await signLook(db)).toBe('tint')
+    for (const look of SIGN_LOOKS) {
+      await putSetting(db, SIGN_LOOK_KEY, look)
+      expect(await signLook(db)).toBe(look)
     }
-    await putSetting(db, ACTIVITY_LOOK_KEY, 'another')
-    expect(await activityLook(db)).toBe('ledger')
+    await putSetting(db, SIGN_LOOK_KEY, 'another')
+    expect(await signLook(db)).toBe('tint')
   })
 })
