@@ -16,7 +16,6 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 is the one the release check left. -/
 theorem accept {K E x f L : Nat} {P : Outcome → Prop}
     (fork : CoveredFork s.benvStat.fork) (shape : ResetShape s) (gh : GenesisHashes s b)
-    (ngh : ¬ (eraWord (sto b s.currentTarget) = 1 ∧ cdw s 4 / 2^64 = 0))
     (root : Reset.RootAt M K s) (lo0 : 128 ≤ K) (hK : K + 192 ≤ f)
     (gate : Gate s b (cdw s 100)) (code1 : builtinCode (cdw s 100) = 1)
     (len : Reset.lenAt s (Reset.acceptPos s) = Nat.toB256 4660)
@@ -71,7 +70,7 @@ theorem accept {K E x f L : Nat} {P : Outcome → Prop}
   swalk 2
   refine Reaches.callRet (j := 97) (g := t_0cf7_c97) rfl
     (digest (role := 1) (L := L - 2048) fork shape (gh.state sb2)
-      (by rw [sto_state sb2]; exact ngh) (by omega) wf fp al (by omega) (by omega) (by omega) lo fin
+      (by omega) wf fp al (by omega) (by omega) (by omega) lo fin
       (by slen) (by omega)) Ret1.ret fun D r run => ?_
   obtain ⟨b3, x3, m3, g3, e3, af3, hg3⟩ := r
   cases e3

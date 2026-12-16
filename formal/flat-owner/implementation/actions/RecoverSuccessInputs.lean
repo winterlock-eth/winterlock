@@ -29,7 +29,6 @@ structure Prepared (s : Sevm) (b : Devm) : Prop where
   guarded : Reset.Guarded s b
   genesis : GenesisHashes s b
   history : Edit.dateHash 0 (genesisStampOf s (genesisMaterial s b)) (createdWord (sto b s.currentTarget)) ≠ 0
-  head : ¬ (eraWord (sto b s.currentTarget) = 1 ∧ cdw s 4 / 2^64 = 0)
   self : (selfCode s b).toList ≠ []
   issuerGate : Gate s b (rowView s b (cdw s 4)).id
   issuerBuiltin : builtinCode (rowView s b (cdw s 4)).id = 1

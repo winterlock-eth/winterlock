@@ -24,7 +24,6 @@ abbrev lsfInput (s : Sevm) (k d : Nat) (p : B256) : Bytes :=
 /-- From the plan's era to the release verifier's answer. -/
 theorem release {f0 f1 x y E f L : Nat} {P : Outcome → Prop}
     (fork : CoveredFork s.benvStat.fork) (shape : ResetShape s) (gh : GenesisHashes s b)
-    (ngh : ¬ (eraWord (sto b s.currentTarget) = 1 ∧ cdw s 4 / 2^64 = 0))
     (at1 : RowAt M f0 f1 x y (rowView s b (cdw s 4))) (lo0 : 128 ≤ f0) (le : f1 ≤ f)
     (gate : Gate s b (rowView s b (cdw s 4)).id) (code1 : builtinCode (rowView s b (cdw s 4)).id = 1)
     (height : (rowView s b (cdw s 4)).height = 0)
@@ -87,7 +86,7 @@ theorem release {f0 f1 x y E f L : Nat} {P : Outcome → Prop}
   swalk 2
   refine Reaches.callRet (j := 97) (g := t_0cf7_c97) rfl
     (digest (role := 0) (L := L - 2048) fork shape (gh.state sb2)
-      (by rw [sto_state sb2]; exact ngh) (by omega) wf fp al (by omega) (by omega) (by omega) lo fin
+      (by omega) wf fp al (by omega) (by omega) (by omega) lo fin
       (by slen) (by omega)) Ret1.ret fun D r run => ?_
   obtain ⟨b3, x3, m3, g3, e3, af3, hg3⟩ := r
   cases e3

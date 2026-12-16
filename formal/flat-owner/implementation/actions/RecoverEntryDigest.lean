@@ -1,4 +1,5 @@
 import FlatV.RecoverCopy
+import FlatV.UpdateHead
 import FlatV.LiveDigest
 
 /-! Forward walk of `resetDigest(signer, next, accepting, deadline)` (entry 97, join 16):
@@ -118,7 +119,6 @@ theorem encode {pv : B256} {p q j dl v T L : Nat} (fork : CoveredFork s.benvStat
 `f + 2432` bytes). -/
 private theorem path {op a z : B256} {dl role f L : Nat} (fork : CoveredFork s.benvStat.fork)
     (hop : op.toNat < 7) (shape : ResetShape s) (gh : GenesisHashes s b)
-    (ngh : ¬ (eraWord (sto b s.currentTarget) = 1 ∧ cdw s 4 / 2^64 = 0))
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hM0 : M.size + 4800 ≤ L) (hf : f + 7200 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
     (room : S.length ≤ 12)
@@ -138,7 +138,7 @@ private theorem path {op a z : B256} {dl role f L : Nat} (fork : CoveredFork s.b
     (by onorm; congr 1; simp only [and128l, Nat.reducePow]; omega) ?_
   -- `head(uint64(signer >> 64))`
   refine Reaches.callRet (j := 89) (g := t_0f90_c89) rfl
-    (headPub_fwd (L := K) fork (by omega) ngh (by omega) wf fp al (by omega) (by omega) (by omega) lo fin
+    (Update.headPubAll_fwd (L := K) fork gh (by omega) wf fp al (by omega) (by omega) (by omega) lo fin
       (by slen) (by omega)) Ret1.ret fun D q run => ?_
   obtain ⟨b1, _, m1, g1, e1, af1, hg1⟩ := q
   cases e1
@@ -228,7 +228,7 @@ private theorem path {op a z : B256} {dl role f L : Nat} (fork : CoveredFork s.b
 /-- `resetDigest(signer, next, accepting, deadline)` (entry 97) returns: role 0 is the release
 (`Op.Release`, 4), any other role the acceptance (`Op.Accept`, 5). -/
 theorem digest {role dl f L : Nat} (fork : CoveredFork s.benvStat.fork) (shape : ResetShape s)
-    (gh : GenesisHashes s b) (ngh : ¬ (eraWord (sto b s.currentTarget) = 1 ∧ cdw s 4 / 2^64 = 0))
+    (gh : GenesisHashes s b)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hM : M.size + 4800 ≤ L) (hf : f + 7200 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
     (room : S.length ≤ 12)
@@ -245,12 +245,12 @@ theorem digest {role dl f L : Nat} (fork : CoveredFork s.benvStat.fork) (shape :
     fpay 20
     fwalk 2
     refine Reaches.jump (g := t_0d0a_c16) rfl ?_
-    exact Reaches.mono (path fork (by decide) shape gh ngh hLb wf fp al hL hM hf lo fin room (by omega))
+    exact Reaches.mono (path fork (by decide) shape gh hLb wf fp al hL hM hf lo fin room (by omega))
       fun o h => Ret1.from h (Nat.le_refl _) (by omega) (by decide) (Nat.le_refl _)
   · try unfold t_0d07_c97
     fpay 20
     fwalk 2
-    exact Reaches.mono (path fork (by decide) shape gh ngh hLb wf fp al hL hM hf lo fin room (by omega))
+    exact Reaches.mono (path fork (by decide) shape gh hLb wf fp al hL hM hf lo fin room (by omega))
       fun o h => Ret1.from h (Nat.le_refl _) (by omega) (by decide) (Nat.le_refl _)
 
 end Blanc.Lift.FlatSafeOwner.Live.Recover
