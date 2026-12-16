@@ -24,7 +24,7 @@ theorem untilVerify {survivor group signer f n : Nat} (fork : CoveredFork s.benv
     (run : SFunc.Run prog s (St b (Nat.toB256 survivor :: Nat.toB256 (signedPos s) :: Nat.toB256 group ::
       Nat.toB256 signer :: tag :: S) M G) t_0d47_c93 (.returned d)) :
     Manager s b (Nat.toB256 signer) ∧ s.benvStat.time.toNat ≤ deadlineOf s ∧ deadlineOf s < 2^64 ∧
-    signer / 2^64 ≠ group ∧
+    signer / 2^64 ≠ group ∧ (s.data.length < 2^256 → (proofPtr s).toNat + (proofLen s).toNat < 2^256) ∧
     ∃ a m g x y f1 f2, a.state = b.state ∧ a.logs = b.logs ∧
       RowAt m f f1 x y (rowView s b signer) ∧ f1 ≤ f2 ∧ Room m f2 n ∧
       SFunc.RunCut prog s [] (St a (Nat.toB256 5933 :: proofLen s :: proofPtr s :: Nat.toB256 0 ::
@@ -38,9 +38,9 @@ theorem untilVerify {survivor group signer f n : Nat} (fork : CoveredFork s.benv
   obtain ⟨mgr,a0,m0,g0,f0,sa0,rfl,r0,l0,u0,k0⟩ := manager_check (n := 24576+n) fork hs
     ⟨room.wf,room.free,room.low,by have := room.high; unfold managerSpace at this; omega⟩ e
   clear e
-  obtain ⟨now,dl,differ,a,m,g,x,y,f1,f2,sa,la,at1,l12,r2,p⟩ := beforeVerify fork r0 hs hg p
+  obtain ⟨now,dl,differ,span,a,m,g,x,y,f1,f2,sa,la,at1,l12,r2,p⟩ := beforeVerify fork r0 hs hg p
   rw [rowView_state sa0, retireDigestWord_state sa0] at *
-  refine ⟨mgr,now,dl,differ,a,m,g,x,y,f1,f2,sa.trans sa0,la.trans log0,at1.lower l0,l12,r2,p⟩
+  refine ⟨mgr,now,dl,differ,span,a,m,g,x,y,f1,f2,sa.trans sa0,la.trans log0,at1.lower l0,l12,r2,p⟩
 
 /-- What the compiled checks of a successful `retireGroup` establish: the issuer is a manager before the
 call, the block time is not after the signed deadline, the verifier accepted the digest for the issuer's
@@ -49,6 +49,8 @@ structure Checks (s : Sevm) (b d : Devm) : Prop where
   issuer : Manager s b (Nat.toB256 (cdw s 4))
   current : s.benvStat.time.toNat ≤ deadlineOf s
   deadline : deadlineOf s < 2^64
+  /-- Entry 121's bound checks: the proof slice ends below 2^256 (for calldata shorter than 2^256). -/
+  span : (s.data.length < 2^256 → (proofPtr s).toNat + (proofLen s).toNat < 2^256)
   proof : ∃ (row : Devm) (memory : Mem) (ptr : Nat), row.state = b.state ∧
     (∃ x f, RowAt memory 128 f x ptr (rowView s b (cdw s 4))) ∧
     Verified s row memory ptr (retireDigestWord s b (cdw s 4) (cdw s 36) (deadlineOf s)) 0
@@ -61,7 +63,7 @@ theorem retire_logged (image : s.code = code) (fresh : Exec.FreshEntry s b)
   obtain ⟨b',g,M,t,rest,raw,left,right,llog,rlog,h1,h2,h3,h4,room,main⟩ := dispatch image fresh fork sel run
   have high : 128 + (managerSpace + (24576 + (verifySpace + (16384 + 0)))) < 2^256 :=
     Nat.lt_of_le_of_lt (Nat.add_le_add_left (by unfold managerSpace verifySpace abiSpace entrySpace; omega) 128) room.high
-  obtain ⟨mgr,now,dl,sep,a,m,g1,x,y,f1,f2,sa,la,at1,l12,r2,p⟩ :=
+  obtain ⟨mgr,now,dl,sep,span,a,m,g1,x,y,f1,f2,sa,la,at1,l12,r2,p⟩ :=
     untilVerify (n := verifySpace + (16384 + 0)) fork ⟨room.wf,room.free,room.low,high⟩ h1 h2 main
   rw [rowView_state left] at at1
   rw [retireDigestWord_state left] at p
@@ -80,7 +82,7 @@ theorem retire_logged (image : s.code = code) (fresh : Exec.FreshEntry s b)
     unfold epochOf
     rw [so]
   refine ⟨⟨h1,h2,h4,sep,eff.transport s2 (fromState (du.symm.trans right.symm)),?_⟩,
-    ⟨(Manager.state left _).mp mgr,now,dl,⟨_,m,y,sa.trans left,⟨x,f1,at1⟩,ver⟩,
+    ⟨(Manager.state left _).mp mgr,now,dl,span,⟨_,m,y,sa.trans left,⟨x,f1,at1⟩,ver⟩,
       (Manager.state (right.trans du) _).mpr surv⟩,?_⟩
   · intro z hz
     have ea := getCode_of_state (sa.trans left) z
@@ -135,7 +137,7 @@ theorem member_retire {raw : Devm} {g : Nat} {key : B256}
     effect.code⟩
   refine ⟨post,exec,output,err,⟨e.signer,e.group,e.survivor,e.separate,e.writes.transport rfl same,
     fun x hx => (getCode_of_state state x).trans (e.code x hx)⟩,
-    ⟨(Manager.state hst _).mp checks.issuer,checks.current,checks.deadline,⟨r,mm,p,h.trans hst,k,v⟩,
+    ⟨(Manager.state hst _).mp checks.issuer,checks.current,checks.deadline,checks.span,⟨r,mm,p,h.trans hst,k,v⟩,
       (Manager.state state _).mpr checks.survivor⟩,?_⟩
   rw [logs,events,initial,List.nil_append]
   rfl
