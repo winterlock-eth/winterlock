@@ -2,6 +2,7 @@
 // follow from the wallet's balances and its owners, kept apart from the screens so they are tested.
 
 import { getAddress, isAddress } from 'viem'
+import { setting } from './db'
 
 /** The names this file gives (#69, #145), in one place for the wording read. */
 const TEXTS = {
@@ -27,6 +28,19 @@ export function plainWallet(own: boolean, threshold: number | undefined): boolea
  * or a queue didn't answer. */
 export function showWaiting(pending: number, queueAway: boolean): boolean {
   return pending > 0 || queueAway
+}
+
+/** How the home's row of what waits says its count where it is said apart (lib/activity.ts,
+ * waitShown's split), compared on the play page (Q135): 'line', one chip, "2 to sign · 1 waiting";
+ * 'chips', a chip for each, "2 to sign" in amber and "1 waiting" in the pending chip. */
+export const PENDING_LOOKS = ['line', 'chips'] as const
+export type PendingLook = (typeof PENDING_LOOKS)[number]
+export const PENDING_LOOK_KEY = 'home:pendingLook'
+
+/** The look this browser's setting chooses, the line where none is set. */
+export async function pendingLook(db: IDBDatabase): Promise<PendingLook> {
+  const v = await setting<string>(db, PENDING_LOOK_KEY).catch(() => undefined)
+  return (PENDING_LOOKS as readonly string[]).includes(v ?? '') ? (v as PendingLook) : PENDING_LOOKS[0]
 }
 
 /** Whether this browser's one-time keys for a Safe run low, so the home shows its key tree: a

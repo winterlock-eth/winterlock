@@ -111,14 +111,14 @@ describe('Home’s count', () => {
 
   it('the design copy: the amber chip’s words in the text amber, its rule in the badge’s amber; Home’s badge only where the place shows it', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
-    const at = css.indexOf('\n.pending-block__line > .pending-block__sign {')
+    const at = css.indexOf('\n.pending-block__line .pending-block__sign {')
     expect(at).toBeGreaterThan(-1)
     const rule = css.slice(at, css.indexOf('}', at))
     expect(rule).toContain('color: var(--text-amber);')
     expect(rule).toContain('border-color: var(--state-amber);')
     const home = readFileSync(new URL('../src/screens/safe-home.tsx', import.meta.url), 'utf8')
     expect(home).toContain('mark={show.badge && toSign > 0 && <WaitMark n={toSign} />}')
-    expect(home).toContain('{pending > 0 && <PendingCount split={show.split} {...counts} />}')
+    expect(home).toContain("{pending > 0 && <PendingCount split={show.split} chips={look === 'chips'} {...counts} />}")
   })
 })
 

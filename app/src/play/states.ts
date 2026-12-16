@@ -33,6 +33,8 @@ import { L2_TOKENS, networksHistory } from './world'
 import { putRange } from '../lib/prices'
 // Where waiting transactions live (Q126): imported apart, as the lines above
 import { WAIT_PLACE_KEY, type WaitPlace } from '../lib/activity'
+// Home's count in one chip or a chip for each (Q135): imported apart, as the lines above
+import { PENDING_LOOK_KEY, type PendingLook } from '../lib/wallet-view'
 // A team Safe's Activity across networks (Q130): imported apart, as the lines above
 import { keccak256, parseUnits, toBytes } from 'viem'
 
@@ -405,6 +407,22 @@ const waitsAt =
     await putSetting(db, WAIT_PLACE_KEY, place)
   }
 
+/** A picked (Q135): Home's count in `look` (lib/wallet-view.ts, pendingLook) on the team Safe as
+ * waitsAt('history') has it; with `othersOnly`, nothing waits for your signature: only the site's
+ * call you signed waits on the other signers, 1 of 2, the two transfers not proposed. */
+const countLook =
+  (look: PendingLook, othersOnly = false) =>
+  async (db: IDBDatabase, w: World) => {
+    if (othersOnly) {
+      await nothingWaits(db, w)
+      pricedAsMainnet()
+      history(w)
+      waitingSigned(w)
+      await putSetting(db, WAIT_PLACE_KEY, 'history')
+    } else await waitsAt('history')(db, w)
+    await putSetting(db, PENDING_LOOK_KEY, look)
+  }
+
 /** The team Safe's Activity across a build of mainnets (Q130): standing on Ethereum and Arbitrum
  * One (networksDifferKept), its History on Ethereum (history) and 500 USDC from Carol on Arbitrum One
  * two hours ago, so the list mixes networks and every row carries its network's logo. */
@@ -688,6 +706,24 @@ export const STATES: State[] = [
     label: 'A (Q126), nothing waits: the team Safe’s Home, no block and no badge on Activity; its Activity, History alone',
     route: '/',
     seed: waitsAt('history', true),
+  },
+  {
+    id: 'pending-a-waiting',
+    label: 'A picked (Q135), nothing to sign: the team Safe’s Home, “1 waiting” in the violet pending chip (the site’s call you signed, 1 of 2), Review and its chevron after it; the chip 12 px under “Pending transactions”, where 16 stood',
+    route: '/',
+    seed: countLook('line', true),
+  },
+  {
+    id: 'pending-a-chips',
+    label: 'A, a chip for each count (Q135; setting home:pendingLook, chips): “2 to sign” in amber, then “1 waiting” in violet, 8 px apart, Review and its chevron 12 px after them, 260 of 272 px at 320 px (&w=320)',
+    route: '/',
+    seed: countLook('chips'),
+  },
+  {
+    id: 'pending-a-chips-waiting',
+    label: 'A, a chip for each, nothing to sign (Q135): “1 waiting” alone in violet, as in the line (pending-a-waiting)',
+    route: '/',
+    seed: countLook('chips', true),
   },
   {
     id: 'pending-b-home',
