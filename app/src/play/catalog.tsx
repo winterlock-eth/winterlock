@@ -17,6 +17,7 @@ import { VaultGate } from '../screens/lock'
 import { Welcome } from '../screens/onboarding'
 import { OwnersScreen } from '../screens/owners'
 import { Receive } from '../screens/receive'
+import { WordsPage } from '../screens/recovery-words'
 import { InspectSafe } from '../screens/safe-ask'
 import { SafeScreen } from '../screens/safe-home'
 import { TokenScreen, routeNetwork } from '../screens/token'
@@ -81,6 +82,8 @@ export function page(path: string, device: SafeAccount | null) {
   if (!device && !p.length) return <Welcome fixture />
   if (p[0] === 'flat') return <Screen title="Local wallet"><p>Open the local app to create a wallet.</p></Screen>
   if (p[0] === 'settings') return <Settings at={p[1]} />
+  // setup's recovery words and their check, before there is a wallet (screens/recovery-words.tsx)
+  if (p[0] === 'words') return <WordsPage key={path} p={p} />
   if (device && p[0] === 'dapp') return <DappAskScreen />
   if (device && p[0] === 'safe' && p[1] && p[2] && p[3] === 'check') {
     return <InspectSafe key={path} safe={p[2]} chain={p[1]} owner={device.owner} />

@@ -571,6 +571,15 @@ const ask = (origin: string, method: string, params: unknown[] = []) => async ()
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
+  // setup's recovery words, 24 by default and 12 to choose (#279), the switch in three looks to compare, and their check (#274)
+  { id: 'words-a-24', label: 'Recovery words, A: the switch above the words, “24 words” pressed; 24 sample words, numbered, two columns at 320 px', route: '/words/a/24' },
+  { id: 'words-a-12', label: 'Recovery words, A: “12 words” pressed, the hint under the switch, over the 12 words: “12 words: 128 bits, less secure than 24 words (256 bits).”', route: '/words/a/12' },
+  { id: 'words-b-24', label: 'Recovery words, B: 24 words, “Use 12 words instead” a quiet button under them, then “I wrote them down”', route: '/words/b/24' },
+  { id: 'words-b-12', label: 'Recovery words, B: 12 words, the hint under them, then “Use 24 words instead”', route: '/words/b/12' },
+  { id: 'words-c-24', label: 'Recovery words, C: 24 words, the toggle “24 | 12” in the foot beside “I wrote them down”, the step bar under them', route: '/words/c/24' },
+  { id: 'words-c-12', label: 'Recovery words, C: 12 words, the hint the foot’s first line, over the toggle and “I wrote them down”', route: '/words/c/12' },
+  { id: 'words-check-24', label: 'Check your words, from 24: word #6, then #11 and #22, each among four of your own words; a wrong pick shows the words again', route: '/words/a/24/confirm' },
+  { id: 'words-check-12', label: 'Check your words, from 12: word #3, then #11 and #12', route: '/words/a/12/confirm' },
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 to sign', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign, each in its own amber-tinted box with the dot (Q148)', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
