@@ -1,51 +1,35 @@
 import FlatV.EditCalls
 
+/-! The group head an edit commits to and advances: `_head(era(), target >> 64)`,
+which is group 0's computed genesis head in era 1 while its stored head is untouched. -/
 namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
-set_option maxHeartbeats 4200000
-variable {s : Sevm} {b d : Devm} {M : Mem} {f G n : Nat} {tag : B256} {S : List B256}
+variable {s : Sevm} {b d : Devm}
 
-/-- The edit commits to the target group's current digest, epoch and write count. -/
-def editHeadSlot (s : Sevm) (w : Nat → Nat) := headSlot (w 0 % 2^64) (cdw s 36 / 2^64)
+/-- `_head(era(), dest >> 64)` in the state `b`. -/
+def headOf (s : Sevm) (b : Devm) (dest : Nat) : HeadWords :=
+  let w := sto b s.currentTarget
+  headWords w (genesisMaterial s b) (eraWord w) (dest / 2^64 % 2^64)
 
-theorem digest_head {op role : Nat}
-    (fork : CoveredFork s.benvStat.fork) (ht : cdw s 36 < 2^128)
-    (room : Room M f (192+n))
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 op :: Nat.toB256 5018 :: Nat.toB256 0 :: Nat.toB256 role ::
-      Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      t_12fc_c19 (.done (.returned d))) :
-    let w := sto b s.currentTarget
-    let k := editHeadSlot s w
-    ∃ c m gas, sto c s.currentTarget = w ∧ Room m (f+192) n ∧ Keeps M m f ∧
-      mword m (f+96) = Nat.toB256 (w k) ∧ mword m (f+96+32) = Nat.toB256 (w (k+1) % 2^64) ∧
-      mword m (f+96+64) = Nat.toB256 (w (k+1) / 2^64 % 2^64) ∧
-      SFunc.RunCut prog s [] (St c (Nat.toB256 (f+96) :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) ::
-        Nat.toB256 op :: Nat.toB256 5018 :: Nat.toB256 0 :: Nat.toB256 role :: Nat.toB256 68 ::
-        Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) m gas) t_1387_c103 (.done (.returned d)) := by
-  obtain ⟨wf,fp,lo,hi⟩ := room
-  have hS := fork.shanghaiOnwards
-  ow at p
-  okec at p
-  ow at p
-  okec at p
-  ow at p
-  obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
-  onorm at p
-  simp only [fp,scratch,mask64,Nat.and_comm 340282366920938463463374607431768211455,and128,List.set] at p
-  onorm at p
-  mem_simp at p
-  onorm at p
-  have low64 (a : Nat) : a % 2^256 % 2^64 = a % 2^64 := by omega
-  simp only [Nat.reducePow] at low64
-  simp only [Nat.add_comm 1,low64] at p
-  refine ⟨_,_,_,?_,⟨by mem_disch,?_,by omega,by omega⟩,?_,?_,?_,?_,p⟩
-  · funext slot
-    simp only [sto_afterSload]
-  · mem_simp
-  · intro i l u
-    unfold mword
-    mem_simp
-  all_goals unfold mword; mem_simp; rfl
+/-- The slot of the target group's head in the current era. -/
+def editHeadSlot (s : Sevm) (w : Nat → Nat) := headSlot (eraWord w) (cdw s 36 / 2^64 % 2^64)
+
+theorem headOf_state {a : Devm} {dest : Nat} (h : a.state = b.state) : headOf s a dest = headOf s b dest := by
+  unfold headOf
+  rw [sto_state h, genesisMaterial_state h]
+
+theorem headWords_bounds (w : Nat → Nat) (pk e g : Nat) (hw : w (headSlot e g) < 2^256) :
+    (headWords w pk e g).digest < 2^256 ∧ (headWords w pk e g).epoch < 2^64 ∧
+      (headWords w pk e g).writes < 2^64 := by
+  unfold headWords
+  dsimp only
+  split
+  · exact ⟨Hk_lt _, by dsimp only; decide, by dsimp only; decide⟩
+  · exact ⟨hw, Nat.mod_lt _ (by decide), Nat.mod_lt _ (by decide)⟩
+
+theorem headOf_bounds (s : Sevm) (b : Devm) (dest : Nat) :
+    (headOf s b dest).digest < 2^256 ∧ (headOf s b dest).epoch < 2^64 ∧ (headOf s b dest).writes < 2^64 :=
+  headWords_bounds _ _ _ _ (sto_lt _ _ _)
 
 end Blanc.Lift.FlatSafeOwner.Edit

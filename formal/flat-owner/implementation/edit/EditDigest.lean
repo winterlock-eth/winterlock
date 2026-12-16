@@ -1,54 +1,110 @@
 import FlatV.EditDigestEncoding
-import FlatV.EditDomain
-import FlatV.EditDigestHead
+import FlatV.DigestMemory
 
+/-! `editDigest(signer, target, next, possession, deadline)` (entry 80, join 17):
+`_statement(possession ? Possess : Edit, signer, keccak256(abi.encode(target,
+head(target >> 64), next, deadline)))`. -/
 namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 3200000
 variable {s : Sevm} {b d : Devm} {M : Mem} {f G n : Nat} {tag : B256} {S : List B256}
 
-/-- Role 0 requests an edit proof (op 1), role 1 a possession proof (op 2). -/
-def editHash (s : Sevm) (w : Nat → Nat) (role : Nat) :=
-  let k := editHeadSlot s w
-  signedHash s w (role+1)
-    (editBody s (w k) (w (k+1) % 2^64) (w (k+1) / 2^64 % 2^64))
+/-- Role 0 requests an edit proof (op 1), role 1 a possession proof (op 2). The
+statement binds the signer row's stamp and the plan through the domain. -/
+def editHash (s : Sevm) (b : Devm) (role deadline : Nat) :=
+  statementWord s (planWord s b % 2^256) (role+1) (cdw s 4) ((rowView s b (cdw s 4)).stamp % 2^256)
+    (editBody s (headOf s b (cdw s 36)) deadline)
 
-private theorem digest_path {role : Nat}
+theorem editHash_state {a : Devm} {role deadline : Nat} (h : a.state = b.state) :
+    editHash s a role deadline = editHash s b role deadline := by
+  unfold editHash
+  rw [planWord_state h, rowView_state h, headOf_state h]
+
+/-- The target group's head, the ABI body and the signed statement. -/
+def editDigestSpace := 4384 + 384 + 8832
+
+private theorem digest_path {role op deadline : Nat}
     (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128) (ht : cdw s 36 < 2^128)
-    (room : Room M f (192+(352+(160+(3*320+(192+n))))))
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (role+1) :: Nat.toB256 5018 :: Nat.toB256 0 :: Nat.toB256 role ::
-      Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      t_12fc_c19 (.done (.returned d))) :
-    d.stack = Nat.toB256 (editHash s (sto b s.currentTarget) role) :: S ∧ (∃ g, Room d.memory g n ∧ f ≤ g) ∧ Keeps M d.memory f := by
-  obtain ⟨_,m,_,same,⟨wf,fp,lo,hi⟩,first,mem,ep,wr,p⟩ := digest_head fork ht room p
+    (hop : op = role + 1) (hrole : role ≤ 1) (room : Room M f (editDigestSpace+n))
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 op :: Nat.toB256 4102 :: Nat.toB256 0 ::
+      Nat.toB256 deadline :: Nat.toB256 role :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) ::
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0fd0_c17 (.done (.returned d))) :
+    ∃ a m g fe, a.state = b.state ∧ d = St a (Nat.toB256 (editHash s b role deadline) :: S) m g ∧
+      Room m fe n ∧ f ≤ fe ∧ fe ≤ f + editDigestSpace ∧ Keeps M m f := by
+  have hS := fork.shanghaiOnwards
+  obtain ⟨wf,fp,lo,hi⟩ := room
+  unfold editDigestSpace at hi
   ow at p
   onorm at p
-  rw [fp] at p
+  obtain ⟨_,_,e,p⟩ := enter (k := 89) (by decide) rfl p
+  have m36 : (340282366920938463463374607431768211455 &&& cdw s 36) %
+      115792089237316195423570985008687907853269984665640564039457584007913129639936 / 18446744073709551616 =
+      cdw s 36 / 2^64 % 2^64 := by
+    rw [mask128]
+    omega
+  rw [m36] at e
+  have hg : cdw s 36 / 2^64 % 2^64 < 2^64 := Nat.mod_lt _ (by decide)
+  obtain ⟨a1,m1,_,hp,f1,sa1,rfl,hin,r1,l1,u1,k1⟩ :=
+    headPubRun (n := 384+8832+n) fork ⟨wf,fp,lo,by omega⟩ hg e
+  clear e
+  have hd := hin.digest
+  have he := hin.epoch
+  have hw := hin.writes
+  have hh := hin.hi
+  have hl := hin.lo
+  have wf1 := r1.wf
+  have fp1 := r1.free
+  have lo1 := r1.low
+  have hi1 := r1.high
+  have hb := headOf_bounds s b (cdw s 36)
+  unfold headOf at hb
+  dsimp only at hb
+  ow at p
+  mnorm [fp1] at p
+  obtain ⟨_,_,e,p⟩ := call (k := 129) (by decide) rfl p
+  simp only [List.set] at e
+  unfold mword at hd he hw
+  obtain ⟨m2,_,rfl,r2,k2,body⟩ := digestEncoding (M := m1.extend 64 32) (f := f1) (n := 8832+n) (j := hp)
+    ht (by unfold mword; rw [read_extend]; exact hd) (by unfold mword; rw [read_extend]; exact he)
+    (by unfold mword; rw [read_extend]; exact hw) hb.2.1 hb.2.2
+    (by omega) ⟨by mem_disch,by rw [read_extend]; exact fp1,lo1,by omega⟩ e
+  clear e
+  have wf2 := r2.wf
+  have fp2 := r2.free
+  ow at p
+  mnorm [fp2] at p
+  enclen f1 384 at p
+  okec at p
   onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 144) (by decide) rfl p
-  obtain ⟨_,_,rfl,r,second,body⟩ := digestEncoding (M := (m.read 64 32).2) (f := f+192)
-    (n := 160+(3*320+(192+n))) ht mem ep wr
-    (Nat.mod_lt _ (by decide)) (Nat.mod_lt _ (by decide)) (by omega)
-    ⟨by mem_disch,fp,lo,hi⟩ a
-  obtain ⟨st,⟨g,space,le⟩,third⟩ := finish_body fork hs r p
-  rw [same,body] at st
-  refine ⟨st,⟨g,space,by omega⟩,?_⟩
-  intro i l u
-  have h := Nat.le_trans u (Nat.le_add_right f 192)
-  rw [third i l (by omega),second i l h,← first i l u]
-  rfl
+  simp (disch := mem_disch) only [read_extend, read_write_disj, Nat.add_comm 32 f1, body] at p
+  ow at p
+  obtain ⟨_,_,e,p⟩ := enter (k := 128) (by decide) rfl p
+  obtain ⟨a3,m3,_,f3,sa3,rfl,r3,l3,u3,k3⟩ := statementCut (f := f1+384) (n := n) fork
+    ⟨by mem_disch, by mem_simp, by omega, by omega⟩ (by omega) hs e.cut
+  clear e
+  ow at p
+  obtain ⟨gas,eq⟩ := ric_ret p
+  cases eq
+  refine ⟨a3,m3,gas,f3,sa3.trans sa1,St.congrStack ?_,r3,by omega,by unfold editDigestSpace; omega,?_⟩
+  · subst hop
+    simp only [List.set, editHash, headOf, planWord_state sa1, rowView_state sa1, editBody]
+    rw [Nat.mod_eq_of_lt (Hk_lt _)]
+  · refine k1.thenKeep (Keeps.thenKeep ?_ (k2.thenKeep (Keeps.thenKeep ?_ k3 (by omega)) le_rfl) l1) le_rfl
+    · intro i a h
+      unfold mword
+      mem_simp
+    · intro i a h
+      unfold mword
+      mem_simp
 
-/-- Two group heads, ABI body, domain, issuer lookup and signed statement. -/
-def editDigestSpace := 192 + 352 + 160 + 3*320 + 192
-
-theorem edit_digest_bytes {role : Nat}
+theorem edit_digest_bytes {role deadline : Nat}
     (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128) (ht : cdw s 36 < 2^128)
     (hrole : role ≤ 1) (room : Room M f (editDigestSpace+n))
-    (run : SFunc.Run prog s (St b (Nat.toB256 role :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_12e9_c61 (.returned d)) :
-    d.stack = Nat.toB256 (editHash s (sto b s.currentTarget) role) :: S ∧ (∃ g, Room d.memory g n ∧ f ≤ g) ∧ Keeps M d.memory f := by
-  rw [show editDigestSpace+n = 192+(352+(160+(3*320+(192+n)))) by unfold editDigestSpace; omega] at room
+    (run : SFunc.Run prog s (St b (Nat.toB256 deadline :: Nat.toB256 role :: Nat.toB256 68 ::
+      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0fbd_c80 (.returned d)) :
+    ∃ a m g fe, a.state = b.state ∧ d = St a (Nat.toB256 (editHash s b role deadline) :: S) m g ∧
+      Room m fe n ∧ f ≤ fe ∧ fe ≤ f + editDigestSpace ∧ Keeps M m f := by
   have p := run.cut
   ow at p
   rcases ric_branch p with ⟨zero,_,p⟩ | ⟨nonzero,_,p⟩
@@ -57,11 +113,12 @@ theorem edit_digest_bytes {role : Nat}
     onorm at zero p
     have eq : role = 0 := by omega
     subst role
-    exact digest_path fork hs ht room p
+    exact digest_path fork hs ht rfl hrole room p
   walk 2 at p
   onorm at nonzero p
   have eq : role = 1 := by omega
   subst role
-  exact digest_path fork hs ht room p
+  exact digest_path fork hs ht rfl hrole room p
 
 end Blanc.Lift.FlatSafeOwner.Edit
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_digest_bytes
