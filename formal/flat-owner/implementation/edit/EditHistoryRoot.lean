@@ -7,9 +7,8 @@ import FlatV.HeadRead
 import FlatV.Registration
 import FlatV.EditLogFrame
 
-/-! Copied from proof/reset (ResetHistory, 07370e80) into the edit namespace: `edit` calls
-`historyRoot(signer)` at the install join and proof/reset is not on proof/port yet.
-`historyRoot(row)` (entry 95): the row's dated history root, or for row 0 in era 1 before
+/-! `historyRoot(row)` in the edit namespace (`edit` calls `historyRoot(signer)` at the install
+join). `historyRoot(row)` (entry 95): the row's dated history root, or for row 0 in era 1 before
 the root row is written the computed genesis row's root `Registration.date(0, stamp,
 _created)` (0 before `_created` is set). -/
 namespace Blanc.Lift.FlatSafeOwner.Edit
