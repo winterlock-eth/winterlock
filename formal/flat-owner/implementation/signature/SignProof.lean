@@ -3,30 +3,30 @@ import FlatV.SignRights
 import FlatV.SignIndex
 
 namespace Blanc.Lift.FlatSafeOwner.Sign
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
 variable {s : Sevm} {b d : Devm}
 
-/-- No height premise is needed to derive permission or exclude a
-message on a tree. The verifier takes a uint64, so its exact input
-is stated for a computed index in range. -/
+/-- No height premise is needed to derive permission, exclude a message on a tree, or get the
+verifier's acceptance: the index is passed to `_verify` as computed (the uint64 encoding is
+`Accepted`'s business). -/
 theorem signed_path (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : Selector s) (run : Exec 0 s b (.ok d)) :
     Envelope s b ∧ d.getStor = b.getStor ∧ Allowed s b ∧
       ∃ idx, Index s (voter s b) idx ∧ (idx < 2^64 → Accepted s b idx ∧ d.output = magic s) := by
-  obtain ⟨env,st,u,_,_,_,_,_,_,same,room,vote,body,magic⟩ := envelope image fresh fork sel run
+  obtain ⟨env,st,u,f,m,gas,t,tail,after,same,kept,room,vote,body,magic⟩ := envelope image fresh fork sel run
   have auth := rights fork room vote env.row env.kind body
-  have store : sto u s.currentTarget = words s b :=
-    funext (sto_of_stor (congrFun same) s.currentTarget)
   dsimp only at auth
-  rw [store] at auth
-  obtain ⟨nz,scope,mask,_,_,_,_,unchanged,outside,frame,atVote,p⟩ := auth
-  obtain ⟨height,start,_⟩ := widths s b
-  obtain ⟨idx,_,_,frame',vote',rule,p⟩ := Sign.index outside frame atVote env.kind height start p
-  refine ⟨env,st,⟨nz,scope,mask⟩,idx,rule,fun small => ?_⟩
-  obtain ⟨space,answer⟩ := checked fork env (unchanged.trans same) outside frame' vote' small p
-  exact ⟨answer,magic space⟩
+  obtain ⟨nz,scope,mask,c,x,y,fe,m',gas',sc,frame,atVote,p⟩ := auth
+  obtain ⟨_,_,height,start⟩ := rowView_widths s u (row s)
+  obtain ⟨idx,_,_,frame',vote',rule,p⟩ := Sign.index frame atVote env.kind height start p
+  obtain ⟨space,answer⟩ := checked fork env.row env.kind same kept sc frame' vote' p
+  obtain ⟨_,_,fstart,fheight,_⟩ := rowView_stored (s := s) (z := row s) same
+  refine ⟨env,st,allowed_keep same ⟨nz,scope,mask⟩,idx,?_,fun _ => ⟨answer,magic space⟩⟩
+  unfold Index voter
+  rw [← fstart, ← fheight]
+  exact rule
 
 theorem signed (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : Selector s) (run : Exec 0 s b (.ok d))
