@@ -41,7 +41,7 @@ theorem Watched.post (image : s.code = code) (fresh : Exec.FreshEntry s b)
         (before _ _ read c ctx.hash)).transport (hash.trans ctx.hash.symm)
     | reset sel =>
       obtain ⟨_,u,obs,_⟩ := Reset.reset_bridge image fresh fork sel run data
-      have ctx := checks.reset sel u obs
+      have ctx := (checks.reset sel u obs).context
       exact (Reset.tags image fresh fork sel run ctx read
         (before _ _ read c ctx.hash)).transport (hash.trans ctx.hash.symm)
     | retire sel =>
