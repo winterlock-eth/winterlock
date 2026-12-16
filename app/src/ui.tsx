@@ -5,7 +5,7 @@ import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 
 import qrcode from 'qrcode-generator'
 import { type Address, type Hex, keccak256 } from 'viem'
 import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from './feedback'
-import { explorerUrl } from './lib/account-menu'
+import { explorerUrl, switcherShown } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
 import { namesOf, shownAs, shownName } from './lib/account-networks'
@@ -21,12 +21,12 @@ export function go(path: string) {
   location.hash = path
 }
 
-/** What the app puts under each screen's title: the Safe switcher once the browser has an owner. */
+/** What the app puts in each screen's bar, in its row: the Safe switcher once the browser has an
+ * owner (Screen). */
 export const HeaderExtra = createContext<ComponentChildren>(null)
 
-/** What the app puts in each screen's bar, under its row and over the switcher: a site's request
- * waiting, and the requests refused. Never in the row, also where the switcher takes the title's
- * place. */
+/** What the app puts in each screen's bar, under its row: a site's request waiting, and the
+ * requests refused. Never in the row, also where the switcher takes the title's place. */
 export const HeaderAlerts = createContext<ComponentChildren>(null)
 
 /** What the app puts under the screen bar of each screen with no foot of its own, once the browser
@@ -37,7 +37,7 @@ export const SiteSlot = createContext<{ bar: ComponentChildren } | null>(null)
  * a foot of its own (a ScreenFoot in its body, or its step bar). */
 export const siteBarIn = (slot: object | null, ownFoot: boolean): boolean => !!slot && !ownFoot
 
-/** Whether the switcher stands in the bar's row, where the # mark stood (Screen's `switcher`). */
+/** Whether the switcher stands in the bar's row, where the # mark stood (Screen). */
 export const InBar = createContext(false)
 
 /** The app's database, for the screen bar's menu (app.tsx): its Lock now, while unlocked. None
@@ -138,22 +138,26 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
   )
 }
 
-/** A screen: the sticky screen bar (the mark or a back control, the title, the bar's menu) with the
- * switcher under it, then the body, all on the panel's night (app.tsx); the bar and a foot, which
- * stay in view while the body scrolls under them, carry the night and its grain themselves. While
- * the bar sticks, the page's scroll padding at the top is its height (stuckPadding), so what takes
- * focus scrolls into view under it. A flow's step bar
- * is the last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot,
- * the step bar alone. On a screen with no foot of its own, the site bar (SiteSlot) under the
- * screen bar, before the body. `switcher`: the
- * switcher takes the title's place in the bar, as on the home; the title is still there for screen
- * readers. `menu`: the bar's menu's first section, the account's (an account's home only). `data`:
- * data-* attributes for the screen's element, as tests read them. */
+/** A screen: the sticky screen bar, then the body, all on the panel's night (app.tsx); the bar and a
+ * foot, which stay in view while the body scrolls under them, carry the night and its grain
+ * themselves. Where the switcher shows (HeaderExtra; lib/account-menu.ts, switcherShown), the bar
+ * is the switcher and the bar's menu on every screen, as on the home, and the back control and the
+ * title stand under it, in the screen's head, which scrolls with the screen (design/components.css,
+ * 9); elsewhere (no switcher, a token's page, a Safe's check, a site's request) the bar is the mark
+ * or a back control, the title and the bar's menu. While the bar sticks, the page's scroll padding
+ * at the top is its height (stuckPadding), so what takes focus scrolls into view under it. A flow's
+ * step bar is the last line of the body's ScreenFoot, or, on a screen without one, the screen's own
+ * foot, the step bar alone. On a screen with no foot of its own, the site bar (SiteSlot) under the
+ * screen bar, before the head and the body. `switcher`: the account's home, with no head: its title
+ * is there for screen readers only. `menu`: the bar's menu's first section, the account's (an
+ * account's home only). `data`: data-* attributes for the screen's element, as tests read them. */
 export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
   const extra = useContext(HeaderExtra)
   const alerts = useContext(HeaderAlerts)
   const site = useContext(SiteSlot)
-  const inBar = !!props.switcher && !!extra
+  const inBar = !!extra && (!!props.switcher || switcherShown(location.hash))
+  /** the back control and the title under the bar: wherever the switcher is in it, but the home */
+  const head = inBar && !props.switcher
   const [nested, setNested] = useState<StepSpec | null>(null)
   const steps = props.steps ?? nested
   /** the ScreenFoots in the body, which then hold the step bar */
@@ -173,36 +177,43 @@ export function Screen(props: { title: string; back?: string; children: Componen
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
+  const back = props.back !== undefined && (
+    <a class="screen-bar__back" href={`#${props.back}`} aria-label="Back">
+      <Chevron back class="screen-bar__icon" />
+    </a>
+  )
+  const title = (
+    <div class="screen-bar__heading">
+      <h1 class="screen-bar__title">{props.title}</h1>
+    </div>
+  )
   return (
     <StepSlot.Provider value={setNested}>
     <FootSteps.Provider value={{ steps, held: (by) => setFeet((n) => n + by) }}>
     <main class="screen" data-testid={props.testid} {...data}>
       <div ref={bar} class="screen-bar screen-bar--sticky stratum--night stratum--grain">
         <header class="screen-bar__row">
-          {props.back !== undefined ? (
-            <a class="screen-bar__back" href={`#${props.back}`} aria-label="Back">
-              <Chevron back class="screen-bar__icon" />
-            </a>
-          ) : (
-            // in the bar the switcher puts the account's picture in the mark's place
-            !inBar && <Mark />
-          )}
+          {/* in the bar the switcher puts the account's picture in the mark's place */}
+          {!head && (back || (!inBar && <Mark />))}
           {inBar ? (
             <>
-              <h1 class="sr-only">{props.title}</h1>
+              {!head && <h1 class="sr-only">{props.title}</h1>}
               <InBar.Provider value={true}>{extra}</InBar.Provider>
             </>
           ) : (
-            <div class="screen-bar__heading">
-              <h1 class="screen-bar__title">{props.title}</h1>
-            </div>
+            title
           )}
           <BarMenu section={props.menu} />
         </header>
         {alerts}
-        {!inBar && extra}
       </div>
       {siteIn && site!.bar}
+      {head && (
+        <div class="screen-head" data-testid="screen-head">
+          {back}
+          {title}
+        </div>
+      )}
       <div class="body">
         {props.children}
         {steps && feet === 0 && (

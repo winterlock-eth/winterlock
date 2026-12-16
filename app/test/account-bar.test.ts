@@ -1,0 +1,132 @@
+// The account bar on top of every screen (Max's note of 16 Dec, Q162: "the current wallet stays on
+// top as it does on home"; design/components.css, 9): wherever the switcher shows, the sticky bar's
+// row is the switcher and the bar's menu, and the back control and the title stand under the bar in
+// the screen's head, after the site bar; the home unchanged; screens without the switcher (the
+// local wallet's, a token's page, a Safe's check, a site's request) keep the back control and the
+// title in the bar. Nothing here renders preact: Screen is called as a function, its contexts given
+// by a stand-in for preact's hooks, its tree walked.
+
+import { readFileSync } from 'node:fs'
+import { Fragment } from 'preact'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const H = vi.hoisted(() => ({ contexts: new Map<unknown, unknown>() }))
+
+vi.mock('preact/hooks', async (orig) => ({
+  ...(await orig<typeof import('preact/hooks')>()),
+  useState: (v: unknown) => [typeof v === 'function' ? (v as () => unknown)() : v, () => {}],
+  useEffect: () => {},
+  useLayoutEffect: () => {},
+  useRef: (current: unknown) => ({ current }),
+  useId: () => 'bar-id',
+  useContext: (c: unknown) => (H.contexts.has(c) ? H.contexts.get(c) : null),
+}))
+
+import { HeaderAlerts, HeaderExtra, InBar, Screen, SiteSlot } from '../src/ui'
+
+type Node = { type: unknown; props: Record<string, unknown> & { children?: unknown; class?: string } }
+const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
+const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat(Infinity).filter((c) => c !== undefined && c !== null && c !== false) : [])
+const all = (n: unknown, ok: (n: Node) => boolean): Node[] => [...(isNode(n) && ok(n) ? [n] : []), ...(Array.isArray(n) ? n : kids(n)).flatMap((x) => all(x, ok))]
+/** A node's children, a fragment's taken in its place. */
+const parts = (n: unknown): Node[] => (kids(n) as Node[]).flatMap((c) => (isNode(c) && c.type === Fragment ? parts(c) : [c]))
+const classed = (c: string) => (n: Node) => String(n.props.class ?? '').split(' ').includes(c)
+const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(text).join('') : kids(n).map(text).join(''))
+
+const SAFE = '0x00000000000000000000000000000000000000a1'
+const switcher = { type: 'switcher-stand-in', props: {} }
+const siteBar = { type: 'site-bar-stand-in', props: {} }
+const alerts = { type: 'alerts-stand-in', props: {} }
+
+/** A screen at a route, with the switcher, the alerts and the site bar given, or none (the local
+ * wallet's screens); its main element's parts. */
+function screen(hash: string, props: Partial<Parameters<typeof Screen>[0]>, given = true) {
+  vi.stubGlobal('location', { hash })
+  H.contexts = new Map<unknown, unknown>(given ? [[HeaderExtra, switcher], [HeaderAlerts, alerts], [SiteSlot, { bar: siteBar }]] : [])
+  const tree = Screen({ title: 'Activity', children: 'body', ...props })
+  const [main] = all(tree, (n) => n.type === 'main')
+  const [bar] = all(main, classed('screen-bar'))
+  const [row] = all(bar, classed('screen-bar__row'))
+  return { main, bar, row, parts: parts(main), inRow: parts(row), head: all(main, classed('screen-head'))[0] }
+}
+const isBack = (n: Node) => classed('screen-bar__back')(n)
+const h1 = (n: unknown) => all(n, (x) => x.type === 'h1')
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('the account bar on top, the title and back under it (Q162)', () => {
+  const routes = ['activity', 'receive', 'send/token/native', 'owners', 'waiting', `tx/0x${'ab'.repeat(32)}`].map((r) => `#/safe/1/${SAFE}/${r}`)
+
+  it('on every screen that shows the switcher: the bar’s row is the switcher and the menu, no back control and no title', () => {
+    for (const hash of [...routes, '#/settings']) {
+      const s = screen(hash, { back: `/safe/1/${SAFE}` })
+      const [provider] = s.inRow
+      expect(provider.type, hash).toBe(InBar.Provider)
+      expect(provider.props.value).toBe(true)
+      expect(kids(provider)).toEqual([switcher])
+      expect((s.inRow.at(-1)!.type as { name: string }).name).toBe('BarMenu')
+      expect(s.inRow, hash).toHaveLength(2)
+      expect(all(s.row, isBack)).toHaveLength(0)
+      expect(h1(s.row)).toHaveLength(0)
+      // the alerts stay in the bar, under its row
+      expect(kids(s.bar)).toEqual([s.row, alerts])
+    }
+  })
+
+  it('the back control and the title in the screen’s head, under the bar and the site bar, before the body: the same link and the same heading as in the bar', () => {
+    const s = screen(routes[0], { back: `/safe/1/${SAFE}` })
+    expect(s.parts.map((p) => p.props.class ?? p.type)).toEqual(['screen-bar screen-bar--sticky stratum--night stratum--grain', 'site-bar-stand-in', 'screen-head', 'body'])
+    expect(s.head.props['data-testid']).toBe('screen-head')
+    const [back, heading] = parts(s.head)
+    expect(back.props).toMatchObject({ class: 'screen-bar__back', href: `#/safe/1/${SAFE}`, 'aria-label': 'Back' })
+    expect(heading.props.class).toBe('screen-bar__heading')
+    const [title] = h1(heading)
+    expect(title.props.class).toBe('screen-bar__title')
+    expect(text(title)).toBe('Activity')
+  })
+
+  it('a screen with no way back: the title alone in its head', () => {
+    const s = screen(routes[0], {})
+    expect(parts(s.head).map((n) => n.props.class)).toEqual(['screen-bar__heading'])
+  })
+
+  it('the home unchanged: the title for screen readers, the switcher and the menu in the row, no head', () => {
+    const s = screen('#/', { title: 'Home', switcher: true })
+    expect(s.inRow.map((n) => n.props.class ?? n.type)).toEqual(['sr-only', InBar.Provider, expect.anything()])
+    expect(text(s.inRow[0])).toBe('Home')
+    expect(s.head).toBeUndefined()
+  })
+
+  it('no switcher (the local wallet’s screens), a token’s page, a Safe’s check, a site’s request: the back control, the title and the menu in the bar, as before, no head', () => {
+    const cases: [string, boolean][] = [
+      ['#/flat', false],
+      [`#/safe/1/${SAFE}/token/native`, true],
+      [`#/safe/1/${SAFE}/check`, true],
+      ['#/dapp', true],
+    ]
+    for (const [hash, given] of cases) {
+      const s = screen(hash, { back: '/' }, given)
+      expect(s.head, hash).toBeUndefined()
+      expect(isBack(s.inRow[0]), hash).toBe(true)
+      expect(s.inRow[1].props.class).toBe('screen-bar__heading')
+      expect(text(h1(s.row)[0])).toBe('Activity')
+      expect(all(s.main, (n) => n === (switcher as unknown))).toHaveLength(0)
+    }
+  })
+})
+
+describe('in the design copy (components.css, 9)', () => {
+  const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+  const rule = (selector: string) => {
+    const at = css.indexOf(`\n${selector} {`)
+    expect(at, selector).toBeGreaterThan(-1)
+    return css.slice(at, css.indexOf('}', at))
+  }
+
+  it('the head a row of the back control and the title, the screen’s side space in, not sticky: it scrolls with the screen', () => {
+    const head = rule('.screen-head')
+    for (const d of ['display: flex;', 'align-items: center;', 'gap: var(--space-2);', 'min-height: var(--target);', 'padding: var(--space-1) var(--screen-side) 0;']) expect(head).toContain(d)
+    expect(head).not.toContain('sticky')
+    expect(css).toMatch(/\n {2}\.screen-bar__row,\n {2}\.screen-head \{\s+padding-inline: var\(--screen-side-wide\);/)
+  })
+})
