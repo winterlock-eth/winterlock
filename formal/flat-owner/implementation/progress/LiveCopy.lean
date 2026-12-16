@@ -85,8 +85,8 @@ theorem bytes_fwd {cp pv : B256} {q n f L : Nat} (fork : CoveredFork s.benvStat.
   fpay 25
   fwalk 5
   have hr : ceilDiv n 32 ≤ 1024 := by unfold ceilDiv; split <;> omega
-  refine Reaches.cdcopyP (d' := q + 32) (n' := n) (L := L) (by first | omega | (onorm <;> omega))
-    (by first | omega | (onorm <;> omega)) al hL hM (by omega) (by omega) ?_
+  refine Reaches.cdcopyP (d' := q + 32) (n' := n) (L := L) (by onorm)
+    (by onorm) al hL hM (by omega) (by omega) ?_
   clear al hcm hM
   intro Mc gc al grow hM top pot hcm wfk kk _
   have fp := (kk wf 64 (by omega)).trans fp

@@ -54,7 +54,7 @@ theorem statement_fwd {body op : B256} {zN f L : Nat} (fork : CoveredFork s.benv
   try unfold t_1d14_c128
   fpay 34
   fwalk 3
-  refine Reaches.mread (i' := x + 32) (n := _) (by onorm <;> omega) rfl al1 (by omega) (by wroom) ?_
+  refine Reaches.mread (i' := x + 32) (n := _) (by onorm; omega) rfl al1 (by omega) (by wroom) ?_
   fwalk 2
   refine Reaches.callRet (j := 192) (g := t_37b5_c192) rfl
     (statementOf_fwd fork hop hLb room1.wf fp1 al1 hL (by omega) (by omega) (by omega) fin1 (by slen)
@@ -202,7 +202,7 @@ theorem retireDigest_fwd {dl gN zN f L : Nat} (fork : CoveredFork s.benvStat.for
   try unfold t_0a39_c105
   fpay 65
   fwalk 3
-  refine Reaches.mread (i' := hp + 32) (n := _) (by onorm <;> omega) rfl al (by omega) (by wroom) ?_
+  refine Reaches.mread (i' := hp + 32) (n := _) (by onorm; omega) rfl al (by omega) (by wroom) ?_
   fwalk 2
   rdfp
   fwalk 12
@@ -222,7 +222,7 @@ theorem retireDigest_fwd {dl gN zN f L : Nat} (fork : CoveredFork s.benvStat.for
   fpay 27
   fwalk 3
   refine Reaches.callRet (j := 165) (g := t_0a07_c165) rfl
-    (body_fwd fork (by wv) (by first | decide | (onorm; omega) | (rw [lit_eq _ (by decide)]; onorm)) hz gh
+    (body_fwd fork (by wv) (by decide) hz gh
       hLb wf fp al hL (by omega) (by omega) (by omega) (by omega) (by slen) (by omega)) Ret1.ret fun D q _ => ?_
   obtain ⟨_, _, m2, g2, e2, af2, hg2⟩ := q
   cases e2

@@ -1,4 +1,5 @@
 import FlatV.ResetSigner
+import FlatV.EditHistory
 
 /-! Reset starts a fresh book in a higher era. Only the successor's row carries the new
 era; other rows keep their old bytes and read as absent, and the successor's profile is
@@ -29,6 +30,28 @@ for a history codec that starts from zero and chains `installHash` over the writ
 structure HeadCodec (s : Sevm) (c : Codec) : Prop where
   first : c.head (heir s).group (newGroup s) = firstHash s
   empty : ∀ g, c.head g ⟨0,[]⟩ = 0
+
+/-- The successor's root key has the bytes of `_root(next)`. -/
+theorem root_bytes (s : Sevm) : Edit.keyBytes (some (managerKey s)) = Edit.fieldBytes (rootFields s) := by
+  simp only [Edit.keyBytes, managerKey, firstKey, scheme, Agile.ident, keyMaterial, Edit.scopeWord,
+    Edit.keyStart, Edit.keyHeight, Edit.encodeMask, Edit.fieldBytes, rootFields]
+  rfl
+
+/-- The history codec's head of the successor's group is the head `_install` computes. -/
+theorem first_head (s : Sevm) : Edit.historyHead (heir s).group (newGroup s) = firstHash s := by
+  have id : rowId ⟨(heir s).group,(heir s).id⟩ = cdw s 68 := rowId_heir s
+  rw [newGroup, Edit.historyHead_single (root_bytes s), id]
+  rfl
+
+/-- The history codec (edit's `c.head = historyHead`) has the genesis head. -/
+theorem genesisHead_of_history (head : c.head = Edit.historyHead) : GenesisHead c := by
+  unfold GenesisHead
+  rw [head]
+  exact Edit.historyHead_genesis c.genesis
+
+/-- The history codec has the heads of the book after a reset. -/
+theorem heads_of_history (s : Sevm) (head : c.head = Edit.historyHead) : HeadCodec s c :=
+  ⟨by rw [head]; exact first_head s, fun g => by rw [head]; exact Edit.historyHead_empty g 0⟩
 
 /-- What a lookup of row `r` and scheme `v` needs from the pre-state: the words reset writes
 are apart from the words the lookup reads, an old row tag is at most the old era, the new

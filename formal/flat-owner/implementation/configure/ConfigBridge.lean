@@ -28,7 +28,8 @@ structure Context (s : Sevm) (b d : Devm) (i : Inspection s b (actor s)) (j : In
   envJ : ProfileEnvironment c e.votes j
   env : TargetEnvironment s u e.votes
   history : ∃ plan, Agile.Run (domain s) (Agile.initial plan) m
-  sound : ∀ k g, Agile.row m (actor s) = some (k,g) → VerifierSound s b c m e k g
+  sound : ∀ k g, Agile.row m (actor s) = some (k,g) → Agile.kind (scheme k.key) = false →
+    VerifierSound s b c m e k g
 
 /-- A successful configure at PC 0 of the pinned runtime is the deadline model's
 configure step at the block's time, under the interpretation laws: the issuer and
