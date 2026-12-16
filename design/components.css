@@ -2482,6 +2482,26 @@ select.input:focus {
    Its row, the amber strip and a notice stand the screen's side space from the panel's edges, as
    the body does (14 Dec, Max: "16px everywhere where there is text or a button"): --screen-side,
    16 px (12 before), and --screen-side-wide, 20 px, from 28rem.
+   The account bar on every screen (16 Dec, Max: "the wallet section on top of every screen ->
+   shall we not stick it to the top - where currently the back instruction sits and switch it
+   with it. so the caption and back sits in the frame and the current wallet stays on top as it
+   does on home"): wherever the switcher shows (27), the bar's row is the switcher and the menu
+   control on every screen, as on Home, and the back control and the title stand under the bar,
+   in the screen's head (.screen-head): after the site bar (48), first in the screen's frame, and
+   scrolling away under the bar with the screen, so only the account stays on top. The head holds
+   the bar's own back control and title (.screen-bar__back, .screen-bar__heading,
+   .screen-bar__title) as they stood in the row: 44 px tall, the screen's side space from the
+   panel's edges, 4 px over it, the body's 16 px under it; a screen without a way back shows the
+   title alone. On a screen that names no account (a site's request, the join screens, a token's
+   page, the setup before a wallet, Lock) the row is still the mark or the back control, the title
+   and the menu control, with no head.
+   <div class="screen-bar screen-bar--sticky stratum--night stratum--grain">
+     <header class="screen-bar__row"><div class="switcher">…</div><span class="menu-anchor">…</span></header>
+   </div>
+   <div class="screen-head">
+     <a class="screen-bar__back" href="…" aria-label="Back"><svg class="screen-bar__icon" …><use href="icons.svg#nav-back"/></svg></a>
+     <div class="screen-bar__heading"><h1 class="screen-bar__title">Activity</h1></div>
+   </div>
    ============================================================================================= */
 
 .screen-bar {
@@ -2663,8 +2683,19 @@ html:has(.screen-bar--sticky) {
   min-width: 0;
 }
 
+/* The screen's head (16 Dec): under the account bar, the back control and the title, as they stood
+   in the bar's row; it scrolls with the screen. */
+.screen-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  padding: var(--space-1) var(--screen-side) 0;
+}
+
 @container (min-width: 28rem) {
-  .screen-bar__row {
+  .screen-bar__row,
+  .screen-head {
     padding-inline: var(--screen-side-wide);
     gap: var(--space-3);
   }
@@ -4717,7 +4748,9 @@ html:has(.screen-bar--sticky) {
    accounts that opens under the bar. On the home it takes the title's place in the bar (the
    title stays for screen readers, .sr-only), first in the bar's row, so the account's picture
    stands where the # mark stood (13 Dec; the mark stays where the bar names no account, and on
-   the welcome and Lock, which have no bar); on other screens it is a row under the bar, except
+   the welcome and Lock, which have no bar); on every other screen that names the account, first
+   in the bar's row too, as on the home, the back control and the title under the bar in the
+   screen's head (9; 16 Dec: until then the switcher was a row under the bar there), except
    where the person chooses no account: a site's request, which decides for one, and the join
    screens (14 Dec), where the person adds a Safe rather than switches to one: joining a team's
    Safe (its check, its ask and its setup, and joined), the setup's last step that joins it, and
@@ -4835,6 +4868,8 @@ html:has(.screen-bar--sticky) {
   min-width: 0;
 }
 
+/* A row under the bar, as screens other than Home drew it until 16 Dec; the website's wallet page
+   still draws its shots so. */
 .screen-bar > .switcher {
   border-top: var(--rule-w) solid var(--rule);
 }
