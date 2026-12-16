@@ -19,13 +19,14 @@ structure Reset.Layout (s : Sevm) (r : Agile.Row) (v : Scheme) : Prop where
   profile : Agile.ident v = cdw s 100 → Reset.Untouched s (mapSlot (cdw s 100) 4 + 5)
 
 /-- The reset context's fields that history does not supply: the codec laws, the represented
-pre-state, coverage, the profile environments, reachability and the verifier interpretations. -/
+pre-state, coverage, the profile environments, reachability and the verifier interpretations.
+The codec uses edit's history heads (`head`, as `Reset.HistoryContext`): the genesis head and the
+heads after a reset follow from them (`Reset.genesisHead_of_history`, `Reset.heads_of_history`). -/
 structure Reset.Checks (s : Sevm) (b u : Devm) (c : Codec) (m : Agile.State) (e : Deadline.Env)
     (reads : Agile.Row → Scheme → Prop) : Prop where
   hash : c.slot = mapSlot
   genesis : GenesisOf s b c
-  genesisHead : Reset.GenesisHead c
-  heads : Reset.HeadCodec s c
+  head : c.head = Edit.historyHead
   pre : Rep c reads (words s b) m
   source : ∀ k g, Agile.row m (actor s) = some (k,g) → reads (actor s) (scheme k.key)
   target : reads (actor s) (scheme (Reset.plan s).key)
@@ -46,7 +47,8 @@ theorem Reset.context_of_history (image : s.code = code) (fresh : Exec.FreshEntr
   have later : eraOf (words s b) < cdw s 36 := by
     rw [eraOf_words]
     exact auth.guarded.step.1
-  refine ⟨checks.hash,checks.genesis,checks.genesisHead,checks.heads,checks.pre,sep,?_,?_,checks.source,
+  refine ⟨checks.hash,checks.genesis,Reset.genesisHead_of_history checks.head,
+    Reset.heads_of_history s checks.head,checks.pre,sep,?_,?_,checks.source,
     checks.target,checks.envRelease,checks.envAccept,checks.history,checks.sound⟩
   · intro i hi
     have z := unused _ _ root later i hi
