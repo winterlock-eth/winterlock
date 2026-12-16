@@ -1328,6 +1328,215 @@
   }
 }
 
+/* ---- Hold to send: Send's hold in four looks to compare (16 Dec, Q151) -------------------------
+   Max, 16 Dec: "I like the press and hold mechanism - its also not too long - give me the options
+   so I can test myself - as this would also mean adding a longer copy inside the button". On
+   Send's review only, while they are compared; every other hold stays .btn--hold, above.
+   Anatomy: the button (.hold, in a button's tone: .btn--primary, .btn--danger past a warning)
+   holds its words, which stay while it is held, so they can say more than "Keep holding" did; one
+   of three fills (below); and its length, .hold--short, .hold--mid or .hold--long
+   (--duration-hold-short, -mid and -long: 0.6, 0.9 and 1.2 s), which its script waits too. Held
+   by the pointer, or by Space or Enter, it carries .is-holding and fills at an even pace over its
+   length; it acts as the fill ends. Let go early, it drains back (--duration-drain from full, less
+   from part-way) and its words say "Keep holding" until the next press. Its accessible name is
+   its words; its description, an .sr-only span that aria-describedby names, "Hold for about one
+   second." With reduced motion nothing moves: held, it is full at once, and it still acts only
+   after its length.
+   The looks (the play page's hold-a to hold-d, and -warning past a warning, where the words end
+   in "anyway"):
+     A  .hold--fill .hold--mid    "Hold to sign and send"   0.9 s
+     B  .hold--fill .hold--long   "Press and hold to send"  1.2 s
+     C  .hold--line .hold--short  "Hold to sign and send"   0.6 s
+     D  .hold--ring .hold--mid    "Hold to send"            0.9 s
+   Each keeps to one line at the body's size in the foot's button at 320 px, where its words have
+   231 px beside a scroll bar: "Press and hold to send anyway" takes 227. Beside D's ring (28 px,
+   8 px from the words) "Hold to sign and send anyway" would take 256, so D says "Hold to send".
+   The fills:
+     .hold--fill  A and B: at rest the amber outline, its words amber; held, amber fills it from
+                  its start behind the words, its edge at the slant, and the words turn ink where
+                  it has passed (.hold__fill: the words again, aria-hidden, clipped to the part
+                  filled); full, it is the primary button. Past a warning the danger outline,
+                  filled with --state-danger and its ink, as the danger button hovered.
+     .hold__line  C: a thin line under the button, a row of the foot's own, 4 px under it: the
+                  stratum's rule, and amber along it from its start (--bar-amber; --bar-danger
+                  past a warning). The button stays the amber primary. The line carries the
+                  length's class and .is-holding too.
+     .hold__ring  D: a round icon at the button's start, Send's arrow in an 18 px circle a rule
+                  thick (.hold__circle); held, a ring a strong rule thick runs round it from the
+                  top, 2 px outside it (.hold__arc), 28 px across. In the words' colour, on the
+                  amber primary.
+   Contrast on night: the outline --state-amber 8.3:1 and its words --text-amber 12.1:1; ink on
+   amber 7.3:1; snow on --state-danger 5.9:1; the line's amber 8.3:1 and its track --rule-night
+   1.5:1 (decoration); the ring, ink on amber, 7.3:1. .is-half shows a hold half filled, for the
+   reference page.
+   <button class="btn btn--primary hold hold--fill hold--mid" type="button"
+     aria-label="Hold to sign and send" aria-describedby="hold-about">
+     <span class="btn__labels" aria-live="polite"><span data-s="rest">Hold to sign and send</span>
+     <span data-s="hint">Keep holding</span></span>
+     <span class="hold__fill" aria-hidden="true">Hold to sign and send</span>
+     <span class="sr-only" id="hold-about">Hold for about one second.</span></button>
+   C: .hold--line .hold--short, no .hold__fill, and after the button
+     <span class="hold__line hold--short" aria-hidden="true"></span>
+   D: .hold--ring, no .hold__fill, and before the words
+     <svg class="hold__ring" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+     <circle class="hold__circle" cx="14" cy="14" r="8.25"/><use href="icons.svg#action-send"
+     x="8" y="8" width="12" height="12"/><circle class="hold__arc" cx="14" cy="14" r="12.5"
+     pathLength="1"/></svg> */
+.hold,
+.hold--mid {
+  --hold-for: var(--duration-hold-mid);
+}
+
+.hold--short {
+  --hold-for: var(--duration-hold-short);
+}
+
+.hold--long {
+  --hold-for: var(--duration-hold-long);
+}
+
+.hold {
+  user-select: none;
+  touch-action: none;
+}
+
+/* Let go early: "Keep holding" in the words' cell until the next press, the words kept beside it
+   so the button keeps its width. */
+.hold[data-hint] .btn__labels > [data-s="rest"] {
+  visibility: hidden;
+}
+
+.hold[data-hint] .btn__labels > [data-s="hint"] {
+  visibility: visible;
+}
+
+/* A and B, the fill: the amber outline at rest, hovered too, the light passing in its own colour. */
+.hold--fill.btn--primary,
+.hold--fill.btn--primary:is(:hover, :active, .is-hover, .is-pressed) {
+  background: transparent;
+  border-color: var(--bar-amber);
+  color: var(--text-amber);
+}
+
+.hold--fill.btn--primary::before {
+  background: var(--light-pass);
+}
+
+.hold--fill.btn--danger:is(:hover, :active, .is-hover, .is-pressed) {
+  background: transparent;
+  border-color: currentColor;
+  color: var(--text-danger);
+}
+
+/* The leading edge leans at the slant over the foot's button's height. */
+.hold__fill {
+  --hold-edge: calc(var(--action-disc) * tan(-1 * var(--slant)));
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: inherit;
+  background: var(--state-amber);
+  color: var(--state-amber-ink);
+  clip-path: polygon(calc(-1 * var(--hold-edge)) 0, 0 0, calc(-1 * var(--hold-edge)) 100%, calc(-1 * var(--hold-edge)) 100%);
+  transition: clip-path var(--duration-drain) var(--ease);
+  pointer-events: none;
+}
+
+.btn--danger .hold__fill {
+  background: var(--state-danger);
+  color: var(--state-danger-ink);
+}
+
+.hold.is-holding .hold__fill {
+  clip-path: polygon(calc(-1 * var(--hold-edge)) 0, calc(100% + var(--hold-edge)) 0, 100% 100%, calc(-1 * var(--hold-edge)) 100%);
+  transition: clip-path var(--hold-for) var(--ease-light);
+}
+
+.hold.is-half .hold__fill {
+  clip-path: polygon(calc(-1 * var(--hold-edge)) 0, calc(50% + var(--hold-edge) / 2) 0, calc(50% - var(--hold-edge) / 2) 100%, calc(-1 * var(--hold-edge)) 100%);
+}
+
+/* C, the line under the button. */
+.hold__line {
+  position: relative;
+  display: block;
+  height: var(--rule-w-strong);
+  margin-top: calc(var(--space-1) - var(--space-2));
+  overflow: hidden;
+  background: var(--rule);
+}
+
+.hold__line::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--bar-amber);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--duration-drain) var(--ease);
+}
+
+.btn--danger + .hold__line::before {
+  background: var(--bar-danger);
+}
+
+.hold__line.is-holding::before {
+  transform: scaleX(1);
+  transition: transform var(--hold-for) var(--ease-light);
+}
+
+.hold.is-half + .hold__line::before {
+  transform: scaleX(0.5);
+}
+
+/* D, the ring round Send's arrow: the round icon 18 px, the ring 2 px outside it. */
+.hold__ring {
+  flex: none;
+  width: var(--space-7);
+  height: var(--space-7);
+}
+
+.hold__ring circle {
+  fill: none;
+  stroke: currentColor;
+}
+
+.hold__circle {
+  stroke-width: var(--rule-w);
+}
+
+.hold__arc {
+  stroke-width: var(--rule-w-strong);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transform: rotate(-90deg);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: stroke-dashoffset var(--duration-drain) var(--ease);
+}
+
+.hold.is-holding .hold__arc {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset var(--hold-for) var(--ease-light);
+}
+
+.hold.is-half .hold__arc {
+  stroke-dashoffset: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hold__fill,
+  .hold.is-holding .hold__fill,
+  .hold__line::before,
+  .hold__line.is-holding::before,
+  .hold__arc,
+  .hold.is-holding .hold__arc {
+    transition: none;
+  }
+}
+
 /* =============================================================================================
    4. Input fields: label above, a hint, an error; a white field with a 1.5 px rule; mono for
    addresses (.input--mono). On night (13 Dec) the field is the night lifted by its own text

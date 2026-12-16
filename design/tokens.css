@@ -328,6 +328,10 @@
   --duration-fill: 600ms; /* a band fills when its signer signs (V-39) */
   --duration-flat: 700ms; /* the bands go flat on a failure (V-38) */
   --duration-hold: 1500ms; /* how long a hold-to-confirm button is held before it acts (.btn--hold); its script waits as long */
+  --duration-hold-short: 600ms; /* Send's hold in the looks compared (.hold--short; components.css, 3, "Hold to send", 16 Dec): C's; its script waits as long */
+  --duration-hold-mid: 900ms; /* the same, A's and D's (.hold--mid) */
+  --duration-hold-long: 1200ms; /* the same, B's (.hold--long) */
+  --duration-drain: var(--duration-light); /* such a hold let go early drains back: from full in 400 ms, from part-way in that part of it */
   --band-step: var(--duration); /* the light moves one band on (V-36) */
   --loop: 6s; /* the shortest loop anything may run */
   --duration-stack: 700ms; /* a screen of the shot stack coming forward, the others going back */
