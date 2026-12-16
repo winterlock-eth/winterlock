@@ -78,7 +78,8 @@ theorem rowWordsFive {target K W2 W3 pv code stamp e epoch : Nat} {fields : Nat 
     have rt := Flat.Storage.builtin_roundtrip (fields 0)
     rw [hpv]
     subst hcode
-    by_cases h : Flat.Storage.builtinCode (fields 0) = 0 <;> simp only [h, ↓reduceIte] at rt ⊢ <;> exact rt
+    by_cases h : Flat.Storage.builtinCode (fields 0) = 0 <;> simp only [h, ↓reduceIte] at rt ⊢
+    all_goals exact rt
   · intro j hj
     have n0 := hj 0 (by decide)
     have n1 := hj 1 (by decide)

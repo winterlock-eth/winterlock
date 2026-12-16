@@ -57,7 +57,7 @@ theorem installPath {base xp yp : Nat} {r : RowData} {empty : B256} (fork : Cove
     omega
   ow at p
   mnorm [] at p
-  simp only [hx, hx32, rs, rp, hy, ri, List.set] at p
+  simp only [rs, rp, hy, ri, List.set] at p
   obtain ⟨_,_,e,p⟩ := call (k := 135) (by decide) rfl p
   obtain ⟨m3,_,rfl,r3,k3,fnz⟩ := grant (n := installSpace + n)
     ⟨by mem_disch, by mem_simp; exact r2.free, r2.low, r2.high⟩ e

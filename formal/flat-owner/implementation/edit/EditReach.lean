@@ -73,7 +73,7 @@ theorem reach (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128) (ht : 
     obtain ⟨surv,a3,m3,g3,sa3,la3,rfl⟩ := finishManager fork hsur r2 q
     have occ : (lookup s b 36).stamp ≠ 0 := by
       intro z
-      rw [if_pos z] at he
+      rw [ite_eq_left z] at he
       exact absurd he (by decide)
     refine ⟨now, dl, allowed, answer, (Survivor.state (a := St a3 S m3 g3) sa3).mpr surv, fun _ => ⟨a, ?_⟩, fun nz => (nz zero).elim⟩
     refine ⟨occ, noProof, fits, hash, al, ⟨c, v, w, adv, cnt, rows, date, root.transport sa3⟩, ?_⟩

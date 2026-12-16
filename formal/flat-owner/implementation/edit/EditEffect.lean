@@ -42,7 +42,7 @@ structure HeadEffect (s : Sevm) (b d : Devm) : Prop where
     sto d s.currentTarget (headWord s b + 1) / 2^64 % 2^64 = newCount s o
   frame : ∀ j, Untouched s b j → sto d s.currentTarget j = sto b s.currentTarget j
 
-theorem eraWord_marked (s : Sevm) (w : Nat → Nat) (hw : w 0 < 2^256) :
+theorem eraWord_marked (s : Sevm) (w : Nat → Nat) :
     eraWord (fun j => if j = 0 then markedSlot0 s w else w j) = eraWord w := by
   unfold eraWord markedSlot0
   simp only [↓reduceIte]
@@ -79,7 +79,7 @@ theorem RootMark.frame {v u : Devm} {t j : Nat} (h : RootMark s v u t) (hj : t =
     sto u s.currentTarget j = sto v s.currentTarget j := by
   by_cases z : j % 2^256 = 0
   · have t0 : t ≠ 0 := fun e => hj e z
-    rw [sto_key u, sto_key v, z, h.slot0, if_neg t0]
+    rw [sto_key u, sto_key v, z, h.slot0, ite_eq_right t0]
   · exact h.other j z
 
 /-- The common shape of both branches after `_advance`. -/
@@ -205,7 +205,7 @@ theorem Removed.blank {o : Devm} (h : Removed s b o d) (ht : cdw s 36 < 2^128) :
     rintro ⟨z, _, bit⟩
     have t0 : cdw s 36 = 0 := by rw [tm] at z; exact z
     have s0 := root.slot0
-    rw [if_pos t0] at s0
+    rw [ite_eq_left t0] at s0
     rw [s0] at bit
     have := sto_lt w s.currentTarget 0
     omega
@@ -222,7 +222,7 @@ theorem Removed.blank {o : Devm} (h : Removed s b o d) (ht : cdw s 36 < 2^128) :
   have era : sto d s.currentTarget (mapSlot (cdw s 36) 3 + 3) % 2^64 = 0 := by
     by_cases h0 : cdw s 36 = 0 ∧ (mapSlot (cdw s 36) 3 + 3) % 2^256 = 0
     · have s0 := root.slot0
-      rw [if_pos h0.1] at s0
+      rw [ite_eq_left h0.1] at s0
       have k0 : sto w s.currentTarget 0 = sto w s.currentTarget (mapSlot (cdw s 36) 3 + 3) := by
         rw [sto_key w _ (mapSlot (cdw s 36) 3 + 3), h0.2]
       rw [sto_key d, h0.2, s0, k0]
@@ -231,7 +231,7 @@ theorem Removed.blank {o : Devm} (h : Removed s b o d) (ht : cdw s 36 < 2^128) :
       exact ew
   unfold lookup rowView rawRow
   dsimp only
-  rw [if_neg hg, tm, if_neg]
+  rw [ite_eq_right hg, tm, ite_eq_right]
   rintro ⟨e, _⟩
   simp only [loadData] at e
   have := eraWord_ne_zero (sto d s.currentTarget)
@@ -261,7 +261,7 @@ theorem edit_delete_blank (image : s.code = code) (fresh : Exec.FreshEntry s b)
   · have al := edit_permission image fresh fork sel run
     unfold Allowed at al
     dsimp only at al
-    rw [if_neg other] at al
+    rw [ite_eq_right other] at al
     rcases al with m | ⟨_, z, _⟩
     · exact m
     · exact (r.occupied z).elim
@@ -336,7 +336,7 @@ theorem Applied.live {o : Devm} (h : Applied s b o d) (sep : Separated s b) (ht 
     rintro ⟨z, _, bit⟩
     have t0 : cdw s 36 = 0 := by rw [tm] at z; exact z
     have s0 := root.slot0
-    rw [if_pos t0] at s0
+    rw [ite_eq_left t0] at s0
     rw [d0eq, s0] at bit
     have := sto_lt v s.currentTarget 0
     omega
@@ -360,7 +360,7 @@ theorem Applied.live {o : Devm} (h : Applied s b o d) (sep : Separated s b) (ht 
   have look : lookup s d 36 = liveRow s b c o := by
     unfold lookup rowView rawRow
     dsimp only
-    rw [if_neg hg, tm, rowEq, rows.row, if_pos]
+    rw [ite_eq_right hg, tm, rowEq, rows.row, ite_eq_left]
     · unfold liveRow
       rw [era_c]
     · dsimp only

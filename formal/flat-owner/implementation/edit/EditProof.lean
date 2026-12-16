@@ -36,10 +36,10 @@ theorem Applied.transport {b' o raw : Devm} (h : Applied s b' o raw) (hb : b'.st
     (Alike.of_state hb).trans al, by rw [logs, lb], ?_⟩
   · split
     · next z =>
-      rw [if_pos z] at pos
+      rw [ite_eq_left z] at pos
       exact ⟨pos.1.state hb, pos.2⟩
     · next z =>
-      rw [if_neg z] at pos
+      rw [ite_eq_right z] at pos
       exact pos
   · rw [← lookup_state hb]
     exact inst.transport hd ld
@@ -128,10 +128,10 @@ theorem edit_install_facts (image : s.code = code) (fresh : Exec.FreshEntry s b)
   unfold acceptance
   split
   · next z =>
-    rw [if_pos z] at pos
+    rw [ite_eq_left z] at pos
     exact ⟨rfl, pos.2, pos.1⟩
   · next z =>
-    rw [if_neg z] at pos
+    rw [ite_eq_right z] at pos
     exact ⟨rfl, pos⟩
 
 end Blanc.Lift.FlatSafeOwner.Edit
