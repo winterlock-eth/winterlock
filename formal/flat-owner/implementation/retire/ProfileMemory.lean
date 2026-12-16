@@ -201,3 +201,4 @@ end Blanc.Lift.FlatSafeOwner
 #print axioms Blanc.Lift.FlatSafeOwner.presentIdRun
 #print axioms Blanc.Lift.FlatSafeOwner.presentRun
 #print axioms Blanc.Lift.FlatSafeOwner.plainRun
+#print axioms Blanc.Lift.FlatSafeOwner.presentScratch
