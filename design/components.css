@@ -60,7 +60,8 @@
     48. The site bar: the site in the active tab, whether it is connected, Details and Disconnect or
         Connect (extension)
     49. All networks to see, one to act: the networks' logos stacked, a token row's network, a
-        Safe whose signers differ between networks (extension)
+        Safe whose signers differ between networks, what a team Safe's address holds where no
+        Safe stands (extension)
     50. Send: the list first, the amount's share slider, dollars and the address book (extension)
     51. What waits: Home's block of pending transactions, and the count badge, the mark of what
         waits for the person's own signature (extension)
@@ -9693,8 +9694,25 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    network's logo and its name in the display face at --text-h3, so the band reads "Send 250 USDC
    to 0x… on Arbitrum One"; the logo takes the field's edge on dusk as its ring. Send's list holds
    every network's rows, as Home's, each with its network's badge.
-   Contrast on night (#141929): the change under the symbol --ink-muted-night, 6.2:1;
-   Receive's names --ink-on-dark, 15.3:1; the logos and marks as in 43, their ring the night
+   What a team Safe's address holds where no Safe stands (16 Dec; issue #200 of the public
+   repository): funds sent to its address on another network of the build, where no Safe was set
+   up, lie at an address nothing can move them from until a Safe is set up there. Home reads them
+   in the read it makes on each network already (no request more) and lists them apart, after the
+   tokens and their folds (.held-apart, a column, 4 px between its parts as Home's block of what
+   waits, 51): a heading at the label size in the display face, muted, as that block's: "Not in the
+   balance", as they stay out of the balance, its change and its ridge; the rows as Home's, each
+   its network's badge and its value where it has a price, but plain rows (.list-row.token-row,
+   no .list-row--link, no hover): they open nothing, as no screen can act where no Safe stands; then
+   one note at the small size, muted (.held-apart__note): "No Safe is set up at this address on
+   Arbitrum One, so these funds can't be moved yet.", the networks by name ("OP Mainnet or Arbitrum
+   One"). Only what Home's list would show: ETH where held, the relayer's USDC, the tokens in the
+   list; none that looks like spam, none hidden. The Winterlock Wallet has none of it: it can be
+   created at its address on any network, so what it holds on each is in its rows and its balance.
+   Measured in Chrome at 320 px with the fonts' kerning: the heading 122.4 px on one line; the note
+   487.2 px in one line, so two lines in the group's 272, 256.2 and 227.4; the group 129.3 px tall
+   with one row, 20 px under the tokens.
+   Contrast on night (#141929): the change under the symbol --ink-muted-night, 6.2:1, and so the
+   apart group's heading and note (--text-muted); Receive's names --ink-on-dark, 15.3:1; the logos and marks as in 43, their ring the night
    (decoration). On dusk (#E8B6C2): "on" --ink, 8.7:1; the name --ink-headline-dusk, 5.5:1; the
    logo's ring --rule-field-dusk, 3.4:1.
    <span class="net-marks" aria-hidden="true" title="Ethereum, OP Mainnet and Arbitrum One"><img class="net-logo" src="network-logos/1.svg" alt="" width="16" height="16" title="Ethereum"><img class="net-logo" src="network-logos/10.svg" alt="" width="16" height="16" title="OP Mainnet"><img class="net-logo" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One"></span><span class="sr-only">Ethereum, OP Mainnet and Arbitrum One · </span><code class="addr-short">…</code>
@@ -9705,6 +9723,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    <div class="note note--pending receive__network"><ul class="receive__networks" role="list"><li><img class="net-logo" …>Ethereum</li>…</ul>
      <p class="receive__network-line">Send only on these networks.</p></div>
    <p class="tx-summary__network">on <img class="net-logo" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One" aria-hidden="true"><strong>Arbitrum One</strong></p>
+   <section class="held-apart" aria-labelledby="held-apart-head"><h2 class="held-apart__head" id="held-apart-head">Not in the balance</h2>
+     <ul class="list token-list"><li><div class="list-row token-row"><span class="token-row__art">…</span><span class="list-row__main">…</span><span class="token-row__side">…</span></div></li></ul>
+     <p class="held-apart__note">No Safe is set up at this address on Arbitrum One, so these funds can’t be moved yet.</p></section>
    ============================================================================================= */
 
 .net-marks {
@@ -9780,6 +9801,33 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 .tx-summary__network > :is(.net-logo, .net-mark) {
   box-shadow: 0 0 0 var(--rule-w) var(--field-edge);
+}
+
+/* What a team Safe's address holds where no Safe stands (#200): the heading as Home's block's
+   (51), the rows Home's without the link, the note under them. */
+.held-apart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.held-apart__head {
+  margin: 0;
+  padding-inline: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.held-apart__note {
+  margin: 0;
+  padding-inline: var(--space-2);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
 }
 
 /* =============================================================================================
