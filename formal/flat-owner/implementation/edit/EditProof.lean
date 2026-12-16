@@ -50,18 +50,37 @@ theorem edit_reach (image : s.code = code) (fresh : Exec.FreshEntry s b)
     s.benvStat.time.toNat ≤ grantDeadline s ∧ grantDeadline s < 2^64 ∧ Allowed s b ∧ Answer s b ∧
     Survivor s d ∧ (keyWord s 68 0 = 0 → ∃ o, Removed s b o d) ∧
     (keyWord s 68 0 ≠ 0 → ∃ o, Applied s b o d) := by
-  obtain ⟨b', _, M, _, _, raw, hb, hd, lb, ld, _, _, _, _, hs, ht, hsur, _, _, start, body⟩ :=
+  obtain ⟨b', _, M, _, _, raw, hb, hd, lb, ld, _, _, _, _, hs, ht, hsur, _, _, _, start, body⟩ :=
     dispatchFull image fresh sel run
   have room := start editSpace (by
     unfold editSpace joinSpace deleteSpace installSpace advanceSpace managerSpace editDigestSpace verifySpace
     decide)
-  obtain ⟨now, dl, allowed, answer, surv, del, ins⟩ := reach fork hs ht hsur room body
+  obtain ⟨now, dl, allowed, answer, surv, del, ins, _⟩ := reach fork hs ht hsur room body
   refine ⟨now, dl, (Allowed.state hb).mp allowed, (Answer.state hb).mp answer,
     (Survivor.state hd).mpr surv, fun z => ?_, fun nz => ?_⟩
   · obtain ⟨o, r⟩ := del z
     exact ⟨o, r.transport hb lb hd ld⟩
   · obtain ⟨o, r⟩ := ins nz
     exact ⟨o, r.transport hb lb hd ld⟩
+
+/-- What the proofs bound and keep: the signer, target and survivor rows below `2^128`, the two
+offset words below `2^64`, both proof slices within the word size (the grant's given calldata
+shorter than `2^256`), and every nonempty code of the entry state, the owner's included. -/
+theorem edit_bounds (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (run : Exec 0 s b (.ok d)) :
+    cdw s 4 < 2^128 ∧ cdw s 36 < 2^128 ∧ cdw s 324 < 2^128 ∧ cdw s 260 < 2^64 ∧ cdw s 292 < 2^64 ∧
+    (s.data.length < 2^256 → (grantPtr s).toNat + (grantLen s).toNat < 2^256) ∧
+    (slicePtr s 292).toNat + (sliceLen s 292).toNat < 2^256 ∧
+    ∀ z, (b.getCode z).toList ≠ [] → d.getCode z = b.getCode z := by
+  obtain ⟨b', _, M, _, _, raw, hb, hd, _, _, _, _, _, _, hs, ht, hsur, h260, h292, pspan, start, body⟩ :=
+    dispatchFull image fresh sel run
+  have room := start editSpace (by
+    unfold editSpace joinSpace deleteSpace installSpace advanceSpace managerSpace editDigestSpace verifySpace
+    decide)
+  obtain ⟨_, _, _, _, _, _, _, code, gspan⟩ := reach fork hs ht hsur room body
+  refine ⟨hs, ht, hsur, h260, h292, gspan, pspan, fun z hz => ?_⟩
+  have hz' : (b'.getCode z).toList ≠ [] := by rw [getCode_of_state hb z]; exact hz
+  rw [getCode_of_state hd z, code z hz', getCode_of_state hb z]
 
 /-- The signer may write the target (`_allowed`, over `rowAt` as of the call). -/
 theorem edit_permission (image : s.code = code) (fresh : Exec.FreshEntry s b)
@@ -110,7 +129,7 @@ theorem edit_install_logs (image : s.code = code) (fresh : Exec.FreshEntry s b)
     ∃ o c, Alike o b ∧ d.logs = b.logs ++ installLogs s c (cdw s 36) (keyWord s 68) (headOf s o (cdw s 36))
       (lookup s b 4).stamp (factHash 1 (lookup s b 4).id) (acceptance s) := by
   obtain ⟨o, r⟩ := edit_path image fresh fork sel nz run
-  obtain ⟨c, _, _, _, _, _, _, _, _, logs, _⟩ := r.install
+  obtain ⟨c, _, _, _, _, _, _, _, _, logs, _, _⟩ := r.install
   exact ⟨o, c, r.alike, by rw [logs, r.logs]⟩
 
 /-- What the install relied on: the issuer's fact, and for an `ots` key (height 0) the possession
@@ -136,6 +155,7 @@ theorem edit_install_facts (image : s.code = code) (fresh : Exec.FreshEntry s b)
 
 end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_reach
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_bounds
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_permission
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_grant
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_survivor

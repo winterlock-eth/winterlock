@@ -2,7 +2,7 @@
 
 The [entry theorems](EditProof.lean) start at PC 0 of the pinned implementation, with a fresh frame, a covered fork, the compiled edit selector and a successful execution. Lean derives all internal allocator bounds from that frame. The proof derives the old row contents from storage and verifies that the key copy survives until the writer reads it.
 
-[Permissions](EditPermission.lean) checks every successful edit, including deletion, against the issuer and target as they appeared in storage at entry. [Grant authorization](EditAuthorization.lean) covers deletion too. A successful edit requires a current issuer and a positive response from the adapter registered for its key. The adapter receives the exact grant digest and proof. Installation adds a second check when the proposed key is reusable.
+[Permissions](EditPermission.lean) checks every successful edit, including deletion, against the issuer and target as they appeared in storage at entry. [Grant authorization](EditChecks.lean) (`Answer`) covers deletion too. A successful edit requires a current issuer and a positive response from the verifier of its profile (built-in or configured). The verifier receives the exact grant digest and proof. Installation adds a second check when the proposed key is reusable.
 
 The following results concern a **nonzero proposed profile**.
 
@@ -52,16 +52,35 @@ Building blocks renamed: `Edit.install`/`installLogged`/`registrationLogs`/`even
 (all of `_install`), `storeRun` (`_store`), `advanceFields`, `datedHash`, `eventKey`; new `historyRun` (a copy of
 reset's, see notes), `deletePath`, `installPath`, `untilJoin`, `finishManager`.
 
-Not ported yet (old modules kept where the model side needs them, removed where superseded):
-`edit_other`, `edit_install_trace`, `edit_proofs`, `edit_rotation_logs`, `edit_credential`,
-`edit_rotation`, `edit_delegation`, `member_edit`, the model and bridge results (`edit_rep`, `edit_bridge`,
-`Context`, journal, opening, LSF). EditClear, EditDelete, EditDomain, EditFields, EditLocate, EditMetadata,
-EditRelay, EditResult and EditLive were removed (replaced by EditDeleteGuard, EditJoin, EditReach, EditEffect).
-The history codec and journal definitions are ported for reset and creation: [EditHistory](EditHistory.lean)
-(`historyDigest` chains `installHash`; `historyHead_empty`, `historyDigest_install`, `historyHead_single`,
-`historyHead_genesis`, so a codec with `c.head = historyHead` meets reset's `GenesisHead` and `HeadCodec`)
-and [EditJournal](EditJournal.lean) (`mix`, `refAt`, `Linked`). The model-side `Prior` moved to EditPrior and
-`edit_journal` to EditOpening; both wait for the edit model bridge.
+More changed statements (model bridge, 2026-12-16):
+
+| Result | Change | Why |
+|---|---|---|
+| `Installed` (EditRegister) | Adds `∀ x, c.getCode x = b.getCode x` for the advanced state `c`. | The plan word `_install` binds is read at `c`; through the genesis row it reads the owner's code. |
+| `reach`, `untilGrant`, `untilBranch` | Add code kept and the grant slice span (`s.data.length < 2^256 → grantPtr + grantLen < 2^256`). | `VerifyAt.accepts` needs the span to name the grant's bytes. |
+| `arguments`, `dispatchFull` | Add the possession slice span (new `readBytes_span`, entry 167); `dispatchFull` has 22 components (one more). | The same for the possession proof. |
+| `LiveEdit.live` | Adds slots 0 and 1 and the code kept at the advanced state `c`. | Plan word and context of the stamp. |
+| `edit_code` | Renamed `edit_bounds`: the five calldata bounds, both spans, nonempty code kept. | One place for the bounds the model results use. |
+| `Frame` (EditFrame) | Now `row` (five row words), `rest` (the group's two head words), `status` (status word) and `profileFlag` (profile word 5) as `Untouched` facts, over the new layout. Was a codec-level frame with admission (slot 5) and tombstone (slot 6) slots. | Packed rows, the status word, one-time flag in the profile. |
+| `Context` (EditBridge) | Now `Context s b d o c m e reads` with `e : Deadline.Env` and `o` the state where the submitted profile was checked. New fields `genesis`, `unique`, `grantEnv`/`newEnv`, `environment`, `grant`/`possession` (interpretation of the verifiers, `GrantSound`/`PossessionSound`); the old `era` and `checks` fields are gone. | Built-in profiles, signed deadlines, possession checked after the grant. |
+| `edit_bridge` | `∃ o, Alike o b ∧ ∀ c m e reads, Context … → ∃ k g, row ∧ reusable issuer ∧ keyBytes ∧ Deadline.step e (domain s) time m (action …) survivor = some (updated …) ∧ Rep (nextCodec …) ∧ survivor manager`. `edit_step` is the same for a given `Checked s b o`. | The model step carries the block time; the possession check's state is existential. |
+| `edit_emitted`, `edit_replay_logs`, `edit_opening`, `edit_journal` | Over `Deadline.plain (action …)`; the stamp journal step is `(Deadline.lands …).2`. `edit_replay_logs` takes `hash`, `genesis`, `src`, `dst` instead of `Prior`; `edit_opening`/`edit_journal` take `data` and `checked`. | Deadline model; `Prior` changed with the row layout. |
+| `Prior` (EditPrior) | Fields: plan word, issuer row live/credential/stamp, target head (`headOf`). `Prior.head_eq` covers installations only. | Packed rows and the computed genesis head. |
+| `grant_lsf`, `possession_lsf` | Over the model digest; built-in profile 1 needs no code premise (verifies, or a Keccak collision at the pinned address); a configured profile needs `LsfPins`. `sound_lsf` split into `grant_sound_lsf` and `possession_sound_lsf`. | Every member starts on built-in leanSphincs-f. |
+| `member_bridge` | `∃ post, run ∧ output ∧ no error ∧ ∃ o, Alike o init ∧ ∀ c m e reads, Context (delegated frame) … → …`. | As `edit_bridge`. |
+| `edit_install_trace` | `∃ o, Alike o b ∧ Logged s b o d`; `Logged`: nonzero stamp, row words with that stamp, the two events. | `_install` reads head and plan after the verifier calls. |
+| `edit_proofs` | `time ≤ deadline ∧ Answer s b ∧ if oneTimeByte = 0 then Possession s b else empty possession slice`. | Signed grant; the one-time flag comes from the profile (built-in or stored). |
+| `edit_rotation_logs`, `edit_rotation`, `edit_delegation` | Premise `Separated s b` instead of `Apart s`; the final row is `lookup s d 36`; `edit_rotation_logs` names the head `o` and advanced state `c` of `installContext`. | New layout. |
+| `member_edit` | Checks (`Answer`, `Removed`, `Applied`, `Survivor`) stated for the delegated frame; `Allowed s b` and the member's logs (`b.logs ++ …`) as before. | `Removed`/`Applied` carry their own log equations. |
+
+Removed as superseded: EditAnswer, EditAuthorization, EditEnvironment, EditSurvivorModel, EditTarget,
+EditTransfer, EditWire (their content is in EditView, EditModel, EditCredential, EditSigner,
+EditPermissionModel, EditStamp, EditFrame, EditCandidate, EditBridge). EditClear, EditDelete, EditDomain,
+EditFields, EditLocate, EditMetadata, EditRelay, EditResult and EditLive were removed earlier (replaced by
+EditDeleteGuard, EditJoin, EditReach, EditEffect). The history codec and journal definitions:
+[EditHistory](EditHistory.lean) (`historyDigest` chains `installHash`; `historyHead_empty`,
+`historyDigest_install`, `historyHead_single`, `historyHead_genesis`) and [EditJournal](EditJournal.lean)
+(`mix`, `refAt`, `Linked`).
 
 `edit_other` (another row's lookup unchanged) is not restated: callers use `HeadEffect.frame` on the row's
 words and group head. A lookup of row 0 also reads the owner's code (the computed genesis row), and the
@@ -76,27 +95,27 @@ A newly installed manager can be the survivor. An ID that has just lost MANAGE c
 When the proposed profile is zero, `edit_delete` proves the following.
 
 * The [guard](EditDeleteGuard.lean) requires a nonzero live target stamp, an empty possession slice and a hash equal to the hash of 192 zero bytes. The issuer still needs a successful grant.
-* The [group update](EditAdvance.lean) uses the submitted tuple. The [five row writes](EditClear.lean) clear all six credential fields, stamp, era and epoch. The clearing step preserves the high 16 bits of word 2 and high 128 bits of word 4. The live lookup is blank, and the survivor ID differs from the target. These conclusions require no assumption about hash collisions.
+* The [group update](EditAdvance.lean) uses the submitted tuple. The [five row writes](EditDeleteGuard.lean) clear all six credential fields, stamp, era and epoch. The clearing step preserves the high 16 bits of word 2 and high 128 bits of word 4. The live lookup is blank, and the survivor ID differs from the target. These conclusions require no assumption about hash collisions.
 * A different issuer must have MANAGE. The delegated issuance path requires an empty target, contradicting the nonzero stamp.
 
 **Why self-deletion needs a hash assumption.** Solidity compares hashes of the proposed and blank encodings. To conclude that the bytes themselves are zero, `delete_authority` assumes that this particular submitted encoding cannot be a distinct second preimage of the blank tuple. With zero proposed rights, self-rotation cannot both preserve the issuer’s rights and require ROTATE. Thus a different manager authorized the deletion. This premise is local to that conclusion.
 
 For either branch, `edit_head` gives the updated digest, incremented count, unchanged epoch and storage outside the affected slots under [local separation](#registration-and-live-lookup). Under the additional conditions for a second row, `edit_other` proves that its lookup is unchanged, including for a sibling in the same group.
 
-With the [proxy forwarding premises](../../proxy/README.md) and a clean delegated run, `member_edit` carries the permissions, survivor check and verifier results through the call in the member’s context. It gives [Applied](EditResult.lean) and credential validity for installation, or [Removed](EditDelete.lean) and a distinct survivor for deletion.
+With the [proxy forwarding premises](../../proxy/README.md) and a clean delegated run, `member_edit` carries the permissions, survivor check and verifier results through the call in the member’s context. It gives [Applied](EditReach.lean) for installation, or [Removed](EditReach.lean) for deletion, in the delegated frame ([`member_edit`](EditRoles.lean)).
 
 ## What the verifier checked
 
-The [grant theorem](EditAuthorization.lean) derives the issuer’s era and group epoch from the permission check. A stale issuer would have a zero permission mask. Lean follows the key pointer through the second lookup, the permission check and the digest computation. Possession uses a separate copy of the proposed key.
+The [grant theorem](EditChecks.lean) derives the issuer’s era and group epoch from the permission check. A stale issuer would have a zero permission mask. Lean follows the key pointer through the second lookup, the permission check and the digest computation. Possession uses a separate copy of the proposed key.
 
 | Check | Key | Signed operation | Proof offset field |
 |---|---|---|---:|
 | Grant, including deletion | Issuer row at entry | 1 (Edit) | 260 |
 | Possession for a reusable installation | Proposed key | 2 (Possess) | 292 |
 
-Both [digests](EditDigest.lean) commit to the same [ten words](EditDigestEncoding.lean). These are the target row ID, the target group’s [digest, epoch and write count](EditDigestHead.lean) before the edit, and all six proposed fields. The [statement](EditDomain.lean) binds the domain, operation, signer ID, issuer stamp and body hash. The domain covers the protocol tag, chain ID, owner address and plan hash. The survivor is an unsigned hint.
+Both [digests](EditDigest.lean) commit to the same [ten words](EditDigestEncoding.lean). These are the target row ID, the target group’s [digest, epoch and write count](EditDigestHead.lean) before the edit, and all six proposed fields. The statement (`statementWord`, shared with retire) binds the domain, operation, signer ID, issuer stamp and body hash. The domain covers the protocol tag, chain ID, owner address and plan hash. The survivor is an unsigned hint.
 
-[Accepted](EditAuthorization.lean) requires admission in the current era and no retirement. The [verifier proof](EditAnswer.lean) checks the stored adapter and dependency code conditions at the call site. It derives the exact ABI bytes, including dependency, parameters, material, digest, index zero, key height, proof length, contents and padding. The child call must succeed with exactly one true word.
+[`Answer`](EditChecks.lean) requires admission in the current era and no retirement. The [verifier proof](../retire/VerifierPayload.lean) checks the stored adapter and dependency code conditions at the call site. It derives the exact ABI bytes, including dependency, parameters, material, digest, index zero, key height, proof length, contents and padding. The child call must succeed with exactly one true word.
 
 A positive response alone says nothing about an arbitrary adapter’s algorithm. For [leanSphincs-f](EditLsf.lean), `grant_lsf` and `possession_lsf` reach the [reference verifier](../retire/AdapterLsf.lean). Given the exact adapter and verifier runtimes at ordinary addresses at the actual call site, each corresponding proof is 4,660 bytes and verifies under the indicated key and digest. Grant requires a zero-height issuer. Enrollment establishes zero height for the reusable possession check. Each call has its own code assumptions, so the two keys may use different profiles. This proves acceptance, without assuming that a stored code hash uniquely identifies executable bytes.
 
@@ -115,12 +134,12 @@ A positive response alone says nothing about an arbitrary adapter’s algorithm.
 
 The signatures cover the **old** target group head. The registration stamp commits to the **updated** head. Lean follows both through a successful non-deletion edit starting at PC 0.
 
-1. [Advance](EditAdvance.lean) hashes the write tag, previous digest, epoch, write count, target and six key fields. The [counter update](EditAdvanceWrite.lean) adds one to the 64-bit write count without wrapping and preserves the epoch.
-2. [Registration](EditResult.lean) takes the issuer’s stamp and profile from before the edit, including on self-rotation. The context binds the domain and target to the new group digest, epoch and count. The grant fact names the issuer’s profile. A reusable installation adds a nonzero possession fact for the new profile. A tree uses zero in its place.
+1. [Advance](EditAdvance.lean) hashes the write tag, previous digest, epoch, write count, target and six key fields. The [counter update](EditAdvance.lean) adds one to the 64-bit write count without wrapping and preserves the epoch.
+2. [Registration](EditRegister.lean) takes the issuer’s stamp and profile from before the edit, including on self-rotation. The context binds the domain and target to the new group digest, epoch and count. The grant fact names the issuer’s profile. A reusable installation adds a nonzero possession fact for the new profile. A tree uses zero in its place.
 3. [The writer](EditKey.lean) stores the key in words 0–2, the nonzero stamp in word 3 and the era and epoch in the low two 64-bit fields of word 4. The proof checks the stamp against the exact [hash preimages](EditUpdate.lean).
-4. [Live lookup](EditLive.lean) reads all nine resulting fields using the same stale-tag rules as the compiled lookup helper. Every storage word outside the two group slots and five row slots keeps its entry value.
+4. [Live lookup](EditEffect.lean) reads all nine resulting fields using the same stale-tag rules as the compiled lookup helper. Every storage word outside the two group slots and five row slots keeps its entry value.
 
-The two-stage results `Applied` and `Removed` describe what was written even when mapping slots alias. The [separation premise](EditLive.lean) for `edit_live` requires the group and row to miss the era and plan slots and to miss one another, modulo 2²⁵⁶. It only concerns the slots used here. For another row, `Unrelated` also requires its five words to miss the edited slots. A different group’s epoch word must miss them too. A sibling shares the counter word, so the proof uses the preserved epoch directly.
+The two-stage results `Applied` and `Removed` describe what was written even when mapping slots alias. The [separation premise](EditEffect.lean) `Separated` for `edit_live` requires the head words, row words and dated slot to miss slots 0 and 1 and one another where written, modulo 2²⁵⁶. It only concerns the slots used here. For another row, [`Frame`](EditFrame.lean) requires its five words, its group's head words, the status word and the profile flag to be `Untouched`.
 
 An unchanged sibling lookup does not preserve a pending edit signature for that group. The signature commits to the old head, which includes the old count. The proof concerns storage and lookup. It makes no claim that two distinct preimages always hash to different values.
 
@@ -130,9 +149,9 @@ An unchanged sibling lookup does not preserve a pending edit signature for that 
 
 [Reach](EditReach.lean) and [Possession](EditPossession.lean) follow the grant and optional possession paths. [Checks](EditChecks.lean) connects each returned digest to the corresponding verifier call at index zero with the slice selected by the ABI decoder. It uses the [existing verifier proof](../retire/RetireVerify.lean) for the response and remaining memory. The role flag passed to the edit digest helper is zero for a grant and one for possession.
 
-[Copy](EditCopy.lean) checks the width of the narrow fields and copies six words. [Transfer](EditTransfer.lean) tracks the pointer across the [grant](EditFact.lean), [group update](EditAdvance.lean), [domain](EditRelay.lean) and [registration](EditRegister.lean). Each stage proves that its scratch space and allocations preserve the earlier key. [Locate](EditLocate.lean) checks the two words hashed for the mapping slot, using the target and mapping base 3.
+[Copy](EditCopy.lean) checks the width of the narrow fields and copies six words. [`installPath`](EditJoin.lean) tracks the pointer across the [grant](EditFact.lean), [group update](EditAdvance.lean) and [registration](EditRegister.lean). Each stage proves that its scratch space and allocations preserve the earlier key. [`storeRun`](EditKey.lean) checks the two words hashed for the mapping slot, using the target and mapping base 3.
 
-[Key](EditKey.lean) composes two full-word writes with four [packed writes](EditFields.lean). One [mask lemma](EditPack.lean) handles all four insertions, including a previous word with arbitrary high bits. [Metadata](EditMetadata.lean) derives the stamp and both tags and proves that their writes miss the three credential words even under modular slot arithmetic. The [event helpers](EditEvents.lean) and final manager path preserve storage. [The log proofs](#registration-logs) recover the topics and data of every event emitted by a successful edit.
+[Key](EditKey.lean) (`storeRun`) writes the five packed row words. One [mask lemma](EditPack.lean) handles the insertions, including a previous word with arbitrary high bits. The [event helpers](EditEvents.lean) and final manager path preserve storage. [The log proofs](#registration-logs) recover the topics and data of every event emitted by a successful edit.
 
 ## Allocation bounds
 
@@ -153,12 +172,12 @@ The [memory checker](EditAllowed.lean) proves that successful permission checks 
 
 ## From a call to a model step
 
-[`edit_bridge`](EditBridge.lean) starts at PC 0. For a successful edit it finds the issuer and its registration in the old book, proves that the issuer is reusable, constructs the corresponding [Agile action](../../Flat/Agile/Model.lean), takes the step and proves the storage relation for the requested lookups in the new state. [`member_bridge`](EditMember.lean) carries the result through a clean delegated execution. Both use the member’s domain, calldata and storage.
+[`edit_bridge`](EditBridge.lean) starts at PC 0. For a successful edit it finds the issuer and its registration in the old book, proves that the issuer is reusable, constructs the corresponding [deadline action](../../Flat/Agile/Deadline.lean), takes the step at the block's time and proves the storage relation for the requested lookups in the new state. [`member_bridge`](EditMember.lean) carries the result through a clean delegated execution. Both use the member’s domain, calldata and storage.
 
-* [The request](EditModel.lean) uses the decoded issuer, target, previous registration and previous target group. The two signatures are the exact decoded byte slices. The replacement is read from the resulting credential or set to `none` for deletion. [`key_bytes`](EditWire.lean) reconstructs the six signed words from this model value, including the zero start of a reusable key and each bit of the permission mask.
+* [The request](EditModel.lean) uses the decoded issuer, target, previous registration and previous target group. The two signatures are the exact decoded byte slices. The replacement is read from the resulting credential or set to `none` for deletion. [`key_bytes`](EditCredential.lean) reconstructs the six signed words from this model value, including the zero start of a reusable key and each bit of the permission mask.
 * [The permission proof](EditPermissionModel.lean) derives `Local.permission` for rotation, delegation, management and deletion. A reachable WOTS credential only has the payment right, so it cannot authorize any of those operations. [The candidate proof](EditCandidate.lean) also checks the previous group, issuance stamp, new credential validity, required possession and grant.
-* [The group digest](EditHistory.lean) starts at zero and hashes writes in chronological order, including removals. Each increment commits to the previous digest, epoch, write count, full target ID and model key bytes. The two signed digests use the pre-edit group, domain and issuer stamp.
-* [The next stamp](EditStamp.lean) uses the updated group, old issuer stamp, grant and any possession fact. The proof advances the codec’s stamp function for the edited row. This is specification state only. The contract stores a single word per registration. The [target](EditTarget.lean) and [frame](EditFrame.lean) proofs derive the new representation. The [manager proof](EditSurvivorModel.lean) reads that state before applying the model’s final manager filter. A new manager can satisfy the filter in the same edit.
+* [The group digest](EditHistory.lean) starts at zero and hashes writes in chronological order, including removals. Each increment commits to the previous digest, epoch, write count, full target ID and model key bytes. The two signed digests use the pre-edit group, domain and issuer stamp, and end with the grant's deadline ([`digest_law`](EditSigner.lean)).
+* [The next stamp](EditStamp.lean) uses the updated group, old issuer stamp, grant and any possession fact. The proof advances the codec’s stamp function for the edited row. This is specification state only. The contract stores a single word per registration. The [target](EditStamp.lean) (`edit_target`) and [frame](EditFrame.lean) (`preserve_edit`) proofs derive the new representation. The [manager proof](EditCandidate.lean) (`survivor_manager`) reads that state before applying the model’s final manager filter. A new manager can satisfy the filter in the same edit.
 
 ### Assumptions of the step
 
@@ -167,43 +186,43 @@ The [context](EditBridge.lean) makes these premises explicit.
 | Premise | What it supplies |
 |---|---|
 | Prior state | A reachable Agile state and [representation](../../storage/Layout.lean) for the read set, including issuer, target, proposed scheme when present and survivor. The mapping codec is the EVM slot hash, the chain matches, and the head codec uses the write history above. |
-| Layout | The local slot exclusions for the edit and observed fields. The era is nonzero, so a deleted row with cleared tags cannot look current. Existing target registrations have nonzero stamps. |
+| Layout | `Separated` (head words, row words, dated slot, slots 0 and 1 apart where written) and a `Frame` for every read row and scheme. Existing target registrations have nonzero stamps. The genesis row is the codec's (`GenesisOf`). |
 | Blank encoding | The second-preimage premise above. It lets the model encode deletion as the canonical zero tuple even though the contract compares hashes. |
-| Profile environment | Registered descriptor hashes and the model interpretation of the observed code, including the final manager. [Active checks](EditEnvironment.lean) derive admission, absence of retirement, and agreement with the profile kind. |
-| Adapter interpretation | For each required role, a positive response to the exact ABI input implies the reference verdict. [`sound_lsf`](EditLsf.lean) proves this implication for leanSphincs-f under exact code, ordinary address and model verifier premises. Each role can use a different profile. |
+| Profile environment | The model interpretation of the observed profiles: the issuer's (`grantEnv`), the submitted one at the checked state `o` (`newEnv`) and every inspection of the final manager (`environment`). [`new_active`](EditSigner.lean) derives admission, absence of retirement and agreement with the profile kind. |
+| Verifier interpretation | For each required role, an accepted proof for the model digest implies the model's signing verdict (`GrantSound`, `PossessionSound`). [`grant_sound_lsf` and `possession_sound_lsf`](EditLsf.lean) prove this for leanSphincs-f: built-in profile 1 with the verified runtime at its pinned address, or a configured profile with `LsfPins`. Each role can use a different profile. |
 
 ### Authenticated openings
 
 [`edit_opening`](EditOpening.lean) relates the actual stamp read back from storage to the [reference journal](../../Flat/External/Journal.lean). It assumes an existing journal history, agreement of the issuer’s old stamp with replay, and the plan and group digest at the new registration name. It derives an opening for the installed row. Given no [binding failure](../../Flat/External/Stamp.lean) on the two paths compared, a matching opening has exactly the model’s authorization facts. A stamp on an earlier chain of links in this same forward history cannot equal the new stamp under that condition. This result does not cover forks or restored signing devices.
 
-[`edit_journal`](EditJournal.lean) preserves agreement of nonzero live stamps with replay across installations, replacements and deletions. The journal records one link per installation and none on deletion. The proof concerns the reference journal and the stored commitment. The proofs below cover EVM log topics and data for registration and deletion.
+[`edit_journal`](EditOpening.lean) preserves agreement of nonzero live stamps with replay across installations, replacements and deletions. The journal records one link per installation and none on deletion. The proof concerns the reference journal and the stored commitment. The proofs below cover EVM log topics and data for registration and deletion.
 
 ## Registration logs
 
-[`edit_install_trace`](EditProof.lean) starts at PC zero. A successful `edit` with a nonzero proposed profile preserves the incoming logs and appends exactly two events at the current execution address, in the order below. This covers installation and replacement regardless of the previous target contents. The context uses the plan word read after the group update. No slot separation or hash uniqueness is needed for this result.
+[`edit_install_trace`](EditRoles.lean) starts at PC zero. A successful `edit` with a nonzero proposed profile preserves the incoming logs and appends exactly two events at the current execution address, in the order below. This covers installation and replacement regardless of the previous target contents. The context uses the plan word read after the group update. No slot separation or hash uniqueness is needed for this result.
 
 The first topic of each event is its compiled signature hash.
 
 | Event | Indexed topics after the signature | Data |
 | --- | --- | --- |
-| `Installed` | New stamp, prior stamp | Context, authority, acceptance and the execution height in four 32-byte words |
+| `Installed` | New stamp, prior stamp | Context, authority, acceptance and the block timestamp in four 32-byte words |
 | `Written` | Target row, new stamp | The same six ABI words as [the group update](EditUpdate.lean), totaling 192 bytes |
 
-[`datedHash` and `datedLogs`](EditDate.lean) check the compiled hash, nonzero test, mapping write and both event payloads. [`transfer`](EditTransfer.lean) reads the issuer’s root before the update. [`Applied.live`](EditLive.lean) relates the final target root to that prior root, the new stamp and the frame’s block number. `Apart` excludes collisions between this mapping cell and the five words of the target row. The frame condition also excludes that cell from the words promised unchanged. Explicit deletion zeroes the cell.
+[`datedHash`](EditDate.lean) checks the compiled hash and nonzero test; [`installRun`](EditRegister.lean) the mapping write and both event payloads. [`historyRun`](EditHistoryRoot.lean) reads the issuer’s dated root before the update. [`edit_live`](EditEffect.lean) relates the final dated slot to that prior root, the new stamp and the block timestamp. `Separated` excludes collisions between this mapping cell and the five words of the target row. The frame condition also excludes that cell from the words promised unchanged. Explicit deletion zeroes the cell.
 
 With local slot separation, [`edit_install_logs`](EditProof.lean) identifies that plan with the entry plan and the new stamp in both events with the nonzero stamp read back from the final live row. The prior stamp and authority always come from the issuer at entry. For self-rotation, `edit_rotation_logs` identifies them with the previous target’s stamp and the grant fact for its old profile.
 
 [`edit_install_facts`](EditProof.lean) proves that authority is nonzero and explains the third data word in `Installed`. Reusable enrollment has a nonzero possession fact for the proposed profile and a positive verifier response. One-time enrollment has a zero acceptance word and an empty possession slice. Self-rotation can only take the reusable path.
 
-[`edit_install_model_logs`](EditStamp.lean) uses local slot separation, the prior storage relation and the history digest codec to express both events in model terms. [`install_key_bytes`](EditWire.lean) identifies the six words with the model’s replacement key without any blank-key hash assumption. [`edit_replay_logs`](EditOpening.lean) relates these same logs to the link returned by `External.emitted`. Given the issuer row, agreement with replay at the issuer’s old name, and the plan and group digest at the new name, replay before and after the link supplies the prior and new stamp topics.
+[`edit_install_model_logs`](EditStamp.lean) uses local slot separation, the prior storage relation and the history digest codec to express both events in model terms. [`edit_credential`](EditCredential.lean) identifies the six words with the model’s replacement key without any blank-key hash assumption. [`edit_replay_logs`](EditOpening.lean) relates these same logs to the link returned by `External.emitted`. Given the issuer row, agreement with replay at the issuer’s old name, and the plan and group digest at the new name, replay before and after the link supplies the prior and new stamp topics.
 
-[The relay](EditRelay.lean) connects the group update to [`registrationLogs`](EditRegister.lean). [The writer](EditLocate.lean) derives the stored stamp and [the event helpers](EditEvents.lean) recover both logs. [Reset](../reset/README.md#events-and-journal-replay) shares the writer and binds both release and acceptance.
+[`installRun`](EditRegister.lean) connects the group update, the stored stamp and both logs ([the event helpers](EditEvents.lean)). [Reset](../reset/README.md#events-and-journal-replay) shares the writer and binds both release and acceptance.
 
 ## Deletion logs
 
 [`edit_delete_logs`](EditProof.lean) starts at PC zero of the pinned implementation. A successful `edit` with a zero replacement ID preserves the incoming logs and appends exactly one `Written` at the current execution address. The indexed arguments are the target row and the zero stamp. There is no `Installed` event.
 
-[The clearing proof](EditClear.lean) recovers the 192 bytes from the same six calldata words used by the digest encoder. That exact result requires no hash assumption. The guard checks only the hash of the blank tuple. [`edit_delete_blank_logs`](EditWire.lean) uses `BlankUnique` to identify the payload with the model’s 192 zero bytes.
+[The removing branch](EditDeleteGuard.lean) (`deletePath`) recovers the 192 bytes from the same six calldata words used by the digest encoder. That exact result requires no hash assumption. The guard checks only the hash of the blank tuple. [`key_bytes`](EditCredential.lean) uses `BlankUnique` to identify the payload with the model’s 192 zero bytes.
 
 [The helper check](EditLogFrame.lean) uses Blanc’s `LogSilentSet` for the lookup, permission, digest, verifier, enrollment, fact, group update and survivor calls, including the verifier’s static descendants.
 
@@ -211,7 +230,7 @@ With local slot separation, [`edit_install_logs`](EditProof.lean) identifies tha
 
 [Journal replay across calls](../creation/README.md#replay-across-member-calls) includes creation, all edit forms, reset, configuration and group retirement.
 
-[`member_edit`](EditProof.lean) starts from a clean execution of the pinned implementation in the delegated frame and the usual [proxy forwarding premises](../../proxy/README.md). It constructs a successful proxy execution from PC zero. The emitter is the member address. All pre-existing logs remain in order. A deletion appends exactly one `Written` with stamp zero. An installation or replacement appends exactly the `Installed`, `Written` pair described above. [`Logged`](EditResult.lean) binds the two events to the same group update and final row, using the prior issuer stamp even on self-rotation. These log identities need no slot separation or collision assumption.
+[`member_edit`](EditRoles.lean) starts from a clean execution of the pinned implementation in the delegated frame and the usual [proxy forwarding premises](../../proxy/README.md). It constructs a successful proxy execution from PC zero. The emitter is the member address. All pre-existing logs remain in order. A deletion appends exactly one `Written` with stamp zero. An installation or replacement appends exactly the `Installed`, `Written` pair described above. [`Logged`](EditRoles.lean) binds the two events to the nonzero stamp written to the row, using the prior issuer stamp even on self-rotation. The checks and the branch's effect (`Removed`, `Applied`) are stated for the delegated frame. These log identities need no slot separation or collision assumption.
 
 The [proxy](../../proxy/Forward.lean) also proves that an explicit child revert leaves the incoming log list intact. A successful member call may still be rolled back by an enclosing frame. For journal replay, select committed executions on the intended finalized chain, obtain a complete set of the relevant logs and retain block, transaction and log order. The proof does not establish finality or completeness of an RPC response. Interpreting a stamp as a unique opening additionally needs the collision assumptions of the journal model.
 

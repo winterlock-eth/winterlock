@@ -173,7 +173,7 @@ theorem Removed.head {o : Devm} (h : Removed s b o d) (sep : Separated s b) : He
   rw [dz]
 
 theorem Applied.head {o : Devm} (h : Applied s b o d) (sep : Separated s b) : HeadEffect s b d := by
-  obtain ⟨c, v, w, hu, _, _, rows, root, date, _, _⟩ := h.install
+  obtain ⟨c, v, w, hu, _, _, rows, root, date, _, _, _⟩ := h.install
   refine effect h.alike sep hu rows.other (fun j z t => (date.other j t).trans (root.frame z)) ?_
   rw [date.other 0 (by have := (sep.low (mapSlot (cdw s 36) 6) (by simp [rowWrites])).1; exact fun e => this e.symm),
     root.slot0]
@@ -244,7 +244,7 @@ theorem edit_delete_blank (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (zero : keyWord s 68 0 = 0) (run : Exec 0 s b (.ok d)) :
     lookup s d 36 = FlatSafeOwner.blank ∧ cdw s 324 ≠ cdw s 36 ∧
       (cdw s 4 ≠ cdw s 36 → (lookup s b 4).rights &&& 1 ≠ 0) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, _, _, _, _, _⟩ := dispatchFull image fresh sel run
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, _, _, _, _, _, _⟩ := dispatchFull image fresh sel run
   obtain ⟨o, r⟩ := edit_delete image fresh fork sel zero run
   have bl := r.blank ht
   refine ⟨bl, fun same => ?_, fun other => ?_⟩
@@ -289,12 +289,14 @@ structure LiveEdit (s : Sevm) (b d : Devm) : Prop where
     lookup s d 36 = liveRow s b c o ∧ (liveRow s b c o).stamp ≠ 0 ∧
     sto d s.currentTarget (mapSlot (cdw s 36) 6) =
       dateHash (historyOf s o (cdw s 4)) (liveRow s b c o).stamp s.benvStat.time.toNat ∧
-    sto d s.currentTarget (mapSlot (cdw s 36) 6) ≠ 0
+    sto d s.currentTarget (mapSlot (cdw s 36) 6) ≠ 0 ∧
+    sto c s.currentTarget 0 = sto b s.currentTarget 0 ∧ sto c s.currentTarget 1 = sto b s.currentTarget 1 ∧
+    (∀ x, (b.getCode x).toList ≠ [] → c.getCode x = b.getCode x)
 
 theorem Applied.live {o : Devm} (h : Applied s b o d) (sep : Separated s b) (ht : cdw s 36 < 2^128) :
     LiveEdit s b d := by
   have eff := h.head sep
-  obtain ⟨c, v, w, hu, _, snz, rows, root, date, logs, _⟩ := h.install
+  obtain ⟨c, v, w, hu, _, snz, rows, root, date, logs, _, ccode⟩ := h.install
   have so : sto o s.currentTarget = sto b s.currentTarget := h.alike.sto
   have hk : installHead (cdw s 36) (sto o s.currentTarget) = headWord s b := by
     unfold headWord
@@ -370,7 +372,12 @@ theorem Applied.live {o : Devm} (h : Applied s b o d) (sep : Separated s b) (ht 
         rw [ed, ← hwdef, ep, Nat.mod_eq_of_lt eb]
   have stamp : (liveRow s b c o).stamp = installStamp s c (cdw s 36) (keyWord s 68) (headOf s o (cdw s 36))
       (lookup s b 4).stamp (factHash 1 (lookup s b 4).id) (acceptance s) := rfl
-  refine ⟨eff, o, c, h.alike, ?_, look, ?_, ?_, ?_⟩
+  have c1eq : sto c s.currentTarget 1 = sto b s.currentTarget 1 := by
+    rw [← so]
+    obtain ⟨_, k1⟩ := sep.low (headWord s b) (by simp)
+    obtain ⟨_, l1⟩ := sep.low (headWord s b + 1) (by simp)
+    exact hu.other 1 (by rw [hk]; exact fun e => k1 e.symm) (by rw [hk]; exact fun e => l1 e.symm)
+  refine ⟨eff, o, c, h.alike, ?_, look, ?_, ?_, ?_, c0eq, c1eq, fun x hx => (ccode x).trans (h.alike.code x hx)⟩
   · rw [logs, h.logs]
   · rw [stamp]
     exact snz
@@ -385,7 +392,7 @@ theorem edit_live (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (nz : keyWord s 68 0 ≠ 0) (sep : Separated s b) (run : Exec 0 s b (.ok d)) :
     LiveEdit s b d ∧ (lookup s d 36).stamp ≠ 0 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, _, _, _, _, _⟩ := dispatchFull image fresh sel run
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, _, _, _, _, _, _⟩ := dispatchFull image fresh sel run
   obtain ⟨o, r⟩ := edit_path image fresh fork sel nz run
   have l := r.live sep ht
   obtain ⟨_, _, _, _, look, nz', _⟩ := l.live
@@ -427,4 +434,3 @@ end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete_blank
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_live
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.delete_authority
-#eval Blanc.Lift.FlatSafeOwner.Edit.selector
