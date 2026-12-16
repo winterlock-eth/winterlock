@@ -194,6 +194,3 @@ theorem history_fwd {row f L : Nat} (fork : CoveredFork s.benvStat.fork) (hr : r
   exact ⟨_, ⟨b', m, g, rfl, (St.state_inj eq).trans sa, af, hg⟩, run⟩
 
 end Blanc.Lift.FlatSafeOwner.Live.Update
-
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.historyWalk
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.history_fwd

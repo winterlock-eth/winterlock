@@ -112,6 +112,3 @@ theorem dateAt_fwd {prior stamp at_ f L : Nat} (fork : CoveredFork s.benvStat.fo
   exact h
 
 end Blanc.Lift.FlatSafeOwner.Live.Update
-
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.date_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.dateAt_fwd

@@ -284,7 +284,3 @@ theorem advance_fwd {ptr dest f L : Nat} (fork : CoveredFork s.benvStat.fork) (h
   ret1
 
 end Blanc.Lift.FlatSafeOwner.Live.Update
-
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.inc_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.headEncAll_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.advance_fwd
