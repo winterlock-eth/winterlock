@@ -105,11 +105,11 @@ SIGNATURE = (
     "SignModel", "SignBridge", "SignMember", "SignReport",
 )
 SIGNATURE_RESULTS = [
-    "Sign.selector_bind", "Sign.dispatch", "Sign.split", "Sign.digest", "Sign.nonceGuard",
+    "Sign.selector_bind", "Sign.dispatch", "Sign.versionRun", "Sign.split", "Sign.digest", "Sign.nonceGuard",
     "Sign.envelope", "Sign.rights", "Sign.index", "Sign.index64", "Sign.approval", "Sign.verify",
     "Sign.signed_path", "Sign.signed", "Sign.tree_transaction", "Sign.signed_leaf", "Sign.leaf_unique",
-    "Sign.prior", "Sign.digest_eq", "Sign.model_check", "Sign.counted", "Sign.signed_bridge",
-    "Sign.member_bridge", "Sign.signed_lsf", "Sign.sound_lsf", "Sign.versionRun", "Sign.row_decoded",
+    "Sign.row_decoded", "Sign.prior", "Sign.digest_eq", "Sign.model_check", "Sign.counted", "Sign.signed_bridge",
+    "Sign.member_bridge", "Sign.signed_lsf", "Sign.sound_lsf",
 ]
 SIGNATURE_METHODS = ("isValidSignature(bytes32,bytes)", "isValidSignature(bytes,bytes)")
 CONFIGURE = (
