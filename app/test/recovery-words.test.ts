@@ -157,7 +157,7 @@ describe('the recovery words', () => {
     expect(first(24)).toBe(first(24))
   })
 
-  it('takes its look from the design copy (design/components.css, 12): the switch, the hint, the quiet button and the foot’s toggle', () => {
+  it('takes its look from the design copy (design/components.css, 12): the grid on night, the switch, the hint, the quiet button and the foot’s toggle', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
     const rule = (selector: string) => {
       const at = css.indexOf(`\n${selector} {`)
@@ -180,6 +180,14 @@ describe('the recovery words', () => {
     expect(rule('.screen-foot .word-length--foot .btn')).toContain('min-height: calc(var(--action-disc) - 2 * var(--rule-w))')
     expect(rule('.screen-foot > .word-length.word-length--foot')).toContain('flex: none')
     expect(rule('.screen-foot:has(> .word-length--foot)')).toContain('margin-top: auto')
+    // on night three columns of eight, the word at the mono size and never broken, so the screen fits 600 px
+    const grid = rule('.stratum--night .word-grid:not(.word-grid--input) .word-grid__list')
+    expect(grid).toContain('grid-template-columns: repeat(3, minmax(0, 1fr))')
+    expect(grid).toContain('gap: var(--space-2);')
+    expect(rule('.stratum--night .word-grid:not(.word-grid--input) .word-grid__item')).toContain('gap: var(--space-1)')
+    const word = rule('.stratum--night .word-grid__word')
+    expect(word).toContain('font-size: var(--text-mono)')
+    expect(word).toContain('white-space: nowrap')
   })
 
   it('has a play state for each look and count, and for the check of each count', () => {
