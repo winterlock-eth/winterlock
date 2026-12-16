@@ -52,7 +52,7 @@ theorem row_corresponds {z : Nat} (hash : c.slot = mapSlot)
   have hgen : genesisRow (words s b) r ↔ genesisFlag (sto b s.currentTarget) z (eraWord (sto b s.currentTarget)) := by
     have ew2 : eraWord (sto b s.currentTarget) % 18446744073709551616 = eraWord (sto b s.currentTarget) :=
       Nat.mod_eq_of_lt ew.2
-    simp only [genesisRow, genesisFlag, hera, rootWritten, Field.read, words, hera', Nat.reducePow,
+    simp only [genesisRow, genesisFlag, rootWritten, Field.read, words, hera', Nat.reducePow,
       Nat.reduceMul, hzz, ew2]
     constructor
     · rintro ⟨a1,a2,a3,a4⟩
