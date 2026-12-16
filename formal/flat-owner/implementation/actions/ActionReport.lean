@@ -4,7 +4,6 @@ import FlatV.RecoverSuccess
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.decode
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.front
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.entry
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.headAll_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.headPubAll_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.opening
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.allowed_fwd
@@ -53,4 +52,8 @@ import FlatV.RecoverSuccess
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.body
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.entry
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.Prepared.verifier
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.ReleaseLsf.walk
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.AcceptLsf.walk
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.PreparedLsf.prepared
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.succeeds_lsf

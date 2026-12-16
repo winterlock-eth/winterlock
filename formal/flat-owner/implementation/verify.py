@@ -258,37 +258,39 @@ PROGRESS = (
     "LivePlanHash", "LiveLoad", "LiveGenesis", "LiveGenesisWalk", "LiveRowAt",
     "LiveStatement", "LiveCopy", "LiveStaticFrame", "LiveCap", "LivePrepare",
     "LiveReply", "LiveAnswer", "LiveDecode", "LiveBuiltin", "LiveVerify", "LiveBuiltinOriginal",
-    "LiveCall", "LiveVerifyTable", "LiveVerifyAny", "LiveManager", "LiveHead", "LiveDigest",
+    "LiveCall", "LiveVerifyTable", "LiveManager", "LiveHead", "LiveDigest",
     "LiveHeadAll", "LiveRetireCheck", "LiveRetireStore",
-    "LiveSurvival", "LiveD6", "LiveVerifyWalk", "LiveEntry", "LiveRetire", "LiveRetireReport",
+    "LiveSurvival", "LiveD6", "LiveD6Answer", "LiveVerifyWalk", "LiveEntry", "LiveRetire", "LiveRetireReport",
 )
 PROGRESS_RESULTS = [
     "startRoom", "startSize", "era_fwd", "load_fwd", "genesis_fwd",
     "rowAt_fwd", "active_fwd", "plan_fwd", "domain_fwd", "statementOf_fwd",
     "args_fwd", "call_capped", "prepare", "reply", "answer",
     "arg128_fwd", "arg64_fwd", "decode_fwd", "deadline_fwd", "slice_fwd",
-    "add_fwd", "builtin141_fwd", "verify_fwd", "argWire32", "check_fwd", "verifyTable_fwd",
-    "Verifies.state", "verifyAny_fwd", "current_fwd", "manager_fwd",
+    "add_fwd", "builtin141_fwd", "verify_fwd", "verifyOriginal_fwd", "argWire32", "check_fwd", "verifyTable_fwd",
+    "ProfilePresent.preserved", "VerifyWalk.lsf", "VerifyWalk.original", "VerifyWalk.table", "VerifyWalk.d6", "current_fwd", "manager_fwd",
     "head_fwd", "headEvery_fwd", "headPubEvery_fwd", "statement_fwd", "retireDigest_fwd",
     "retireDigestEvery_fwd", "retireCheck_fwd", "retireVerify_fwd",
     "retireHead_fwd", "retireEmit_fwd", "Manager.of_frame", "retireBody_fwd", "retireFront_fwd",
     "retire_succeeds", "mul151_fwd", "enc158_fwd", "ask155Root_fwd", "d6Ask_fwd", "d6Key_fwd", "d6_fwd",
     "builtin141D6_fwd", "pinned3_code", "D6Verifies.preserved", "verifyD6_fwd",
+    "d6_not_precompile", "d6_ordinary", "d6_image_keccak", "d6_pinned", "d6_extHash", "d6_root_answer",
+    "d6_verifies",
 ]
 VOTES = (
     "VoteArgs", "VoteSlice", "VoteNonceRuns", "VoteVersion", "VoteSplit", "VoteDigest",
     "VoteKey", "VoteVote", "VoteReady", "VoteNonce", "VoteValidate", "VoteEntry", "VoteSuccess",
-    "VoteReport",
+    "VoteD6", "VoteReport",
 )
 VOTE_RESULTS = [
     "bytesArg", "unpack32", "unpack66", "slice147", "load148", "add149",
     "sub146", "staticcallAt", "staticcallGrow", "Reaches.staticcallAll", "Reaches.staticcallGrow", "gate",
     "header_fwd", "splitTail_fwd", "split_fwd", "copy209_fwd", "join53_fwd", "digest_fwd",
-    "KeyPath.state", "verifyKey_fwd", "dec150_fwd",
+    "dec150_fwd",
     "encode152_fwd", "voteTail_fwd", "voteTree_fwd", "voteChecks_fwd", "voteFlag_fwd", "vote_fwd", "pinned_code",
-    "Ready.keep", "Voting.keep", "Voting.path", "decode190", "nonce_word", "nonceCall", "nonceGuard", "allocateCall",
+    "Ready.keep", "index_eq", "Voting.keep", "Voting.path", "Ready.voting", "ReadyD6.voting", "decode190", "nonce_word", "nonceCall", "nonceGuard", "allocateCall",
     "allocate", "validate", "copy125_fwd", "body115_fwd", "body111_fwd", "magic_fwd",
-    "entry237_fwd", "entry234_fwd", "succeeds", "succeedsVoting", "succeedsD6",
+    "entry237_fwd", "entry234_fwd", "succeeds", "succeedsVoting", "succeedsD6", "d6_succeeds",
 ]
 CATALOG = (
     "CatalogArgs", "CatalogHash", "CatalogDigest", "CatalogWrite", "CatalogBegin",
@@ -310,7 +312,7 @@ ACTIONS = (
     "RecoverSuccessInputs", "RecoverFinishInstall", "RecoverSuccess", "ActionReport",
 )
 ACTIONS_RESULTS = [
-    "Live.Update.decode", "Live.Update.front", "Live.Update.entry", "Live.Update.headAll_fwd",
+    "Live.Update.decode", "Live.Update.front", "Live.Update.entry",
     "Live.Update.headPubAll_fwd", "Live.Update.opening", "Live.Update.allowed_fwd", "Live.Update.encodeKey_fwd",
     "Live.Update.encodeBody_fwd", "Live.Update.join17_fwd", "Live.Update.digest", "Live.Update.grant",
     "Live.Update.deleteGuard", "Live.Update.copy", "Live.Update.deleteEvent_fwd", "Live.Update.advance_fwd",
@@ -323,7 +325,8 @@ ACTIONS_RESULTS = [
     "Live.Recover.guard", "Live.Recover.release", "Live.Recover.accept", "Live.Recover.finish",
     "Live.Recover.finishBegin", "Live.Recover.finishInstall", "Live.Recover.installedManager",
     "Live.Recover.facts", "Live.Recover.body", "Live.Recover.entry", "Live.Recover.Prepared.verifier",
-    "Live.Recover.succeeds",
+    "Live.Recover.ReleaseLsf.walk", "Live.Recover.AcceptLsf.walk", "Live.Recover.PreparedLsf.prepared",
+    "Live.Recover.succeeds", "Live.Recover.succeeds_lsf",
 ]
 REFERENCE = (
     "ReferenceKey", "ReferenceManager", "ReferenceCall", "ReferenceMember", "ReferenceReport",
@@ -338,7 +341,7 @@ ADAPTER_LIVE = (
     "AdapterChild", "LsfRuns", "LsfDecode", "LsfJumps", "LsfReply", "LsfCall", "LsfSuccess",
     "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
     "WotsKey", "WotsCommit", "LiveEncodeBound", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
-    "WotsSuccess", "WotsApproval", "AdapterReport",
+    "WotsSuccess", "WotsApproval", "WotsOwner", "LsfManagement", "AdapterReport",
 )
 ADAPTER_LIVE_RESULTS = [
     "Init.Member.error_eq", "FlatSafeOwner.Live.verifier_child", "FlatSafeOwner.Live.lsf_length",
@@ -347,13 +350,17 @@ ADAPTER_LIVE_RESULTS = [
     "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_extHash",
     "FlatSafeOwner.Live.lsf_direct", "FlatSafeOwner.Live.lsf_retire_succeeds",
     "FlatSafeOwner.Live.lsf_table_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
+    "FlatSafeOwner.Live.lsf_table_vote_succeeds",
     "D6Profile.verifier_decoded", "D6Profile.verifier_runs", "D6Profile.valid_runs", "D6Profile.call",
     "D6Profile.valid", "D6Profile.Valid.index64", "D6Profile.jumps_ok", "D6Profile.Live.dispatch",
     "D6Profile.Live.bounds", "D6Profile.Live.slice", "D6Profile.Live.read", "D6Profile.Live.bindKey",
     "D6Profile.Live.body_size", "D6Profile.Live.allocation", "D6Profile.Live.encode",
     "D6Profile.Live.reply", "D6Profile.Live.finish", "D6Profile.Live.answer",
     "D6Profile.Live.forward", "D6Profile.Live.shape", "D6Profile.Live.succeeds",
-    "FlatSafeOwner.Live.d6_accepts",
+    "FlatSafeOwner.Live.d6_accepts", "FlatSafeOwner.Live.d6_table_vote_succeeds",
+    "FlatSafeOwner.Live.LsfSignature.walk",
+    "FlatSafeOwner.Live.LsfSignature.possession", "FlatSafeOwner.Live.lsf_configure_succeeds",
+    "FlatSafeOwner.Live.lsf_edit_succeeds", "FlatSafeOwner.Live.lsf_reset_succeeds",
 ]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",

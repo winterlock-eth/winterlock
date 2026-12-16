@@ -1,11 +1,12 @@
 import FlatV.RecoverEntryDigest
 import FlatV.LiveVerify
+import FlatV.LiveVerifyWalk
 import FlatV.LiveRetireCheck
 import FlatV.ResetVerify
 
 /-! The release check of `reset`, forward (join 8 from t_07c8_c8 to t_07ef_c8):
 `release.deadline`, `resetDigest(signer, next, false, release.deadline)`, the proof slice and
-`_verify(issuer.key, digest, 0, release.proof)` for an issuer key in the built-in leanSPHINCS-f. -/
+`_verify(issuer.key, digest, 0, release.proof)`, given as a `VerifyWalk` premise (any method). -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Recover
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -14,25 +15,15 @@ set_option maxHeartbeats 1500000
 
 variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-/-- The verifier of the built-in leanSPHINCS-f profile. -/
-abbrev lsfVerifier : Adr := (Nat.toB256 (builtinProfile 1).dependency).toAdr
-
-/-- The verifier's input for the key material `k`, the digest `d` and the 4,660-byte proof at `p`. -/
-abbrev lsfInput (s : Sevm) (k d : Nat) (p : B256) : Bytes :=
-  (Nat.toB256 k).toBytes ++ ((Nat.toB256 d).toBytes ++ s.data.sliceD p.toNat 4660 0)
-
 /-- From the plan's era to the release verifier's answer. -/
 theorem release {f0 f1 x y E f L : Nat} {P : Outcome → Prop}
     (fork : CoveredFork s.benvStat.fork) (shape : ResetShape s) (gh : GenesisHashes s b)
     (at1 : RowAt M f0 f1 x y (rowView s b (cdw s 4))) (lo0 : 128 ≤ f0) (le : f1 ≤ f)
-    (gate : Gate s b (rowView s b (cdw s 4)).id) (code1 : builtinCode (rowView s b (cdw s 4)).id = 1)
-    (height : (rowView s b (cdw s 4)).height = 0)
-    (len : Reset.lenAt s (Reset.releasePos s) = Nat.toB256 4660)
-    (hash : extHash b lsfVerifier = Nat.toB256 (builtinProfile 1).dependencyRuntime)
-    (ok : Accepts s b lsfVerifier (lsfInput s (rowView s b (cdw s 4)).material
-      (Reset.resetHash s b 0 (Reset.releaseDeadline s)) (Reset.ptrAt s (Reset.releasePos s))))
+    (walk : VerifyWalk s b (rowView s b (cdw s 4)).id (rowView s b (cdw s 4)).material
+      (rowView s b (cdw s 4)).height (Reset.resetHash s b 0 (Reset.releaseDeadline s)) 0
+      (Reset.ptrAt s (Reset.releasePos s)) (Reset.lenAt s (Reset.releasePos s)))
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
-    (hL : L % 32 = 0) (hM : M.size + 30000 ≤ L) (hf : f + 40000 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
+    (hL : L % 32 = 0) (hM : M.size + 30000 ≤ L) (hf : f + 47000 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
     (room : S.length ≤ 2)
     (gas : 3300000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size)
     (k : ∀ a m g, a.getStor = b.getStor → (∀ z, (b.getCode z).toList ≠ [] → a.getCode z = b.getCode z) →
@@ -110,8 +101,8 @@ theorem release {f0 f1 x y E f L : Nat} {P : Outcome → Prop}
     rw [keep3 y (by omega) (by omega), at1.id]
   have kmat : mword m3 (y + 32) = Nat.toB256 (rowView s b (cdw s 4)).material := by
     rw [keep3 (y + 32) (by omega) (by omega), at1.material]
-  have khgt : mword m3 (y + 128) = Nat.toB256 0 := by
-    rw [keep3 (y + 128) (by omega) (by omega), at1.height, height]
+  have khgt : mword m3 (y + 128) = Nat.toB256 (rowView s b (cdw s 4)).height := by
+    rw [keep3 (y + 128) (by omega) (by omega), at1.height]
   have wf := af3.wf
   have fp := fp3
   have al := af3.al
@@ -137,16 +128,13 @@ theorem release {f0 f1 x y E f L : Nat} {P : Outcome → Prop}
   clear hX4
   change Reaches prog s (St b4 (Reset.lenAt s (Reset.releasePos s) :: Reset.ptrAt s (Reset.releasePos s) :: _)
     _ _) _ _
-  rw [len]
   try unfold t_0522_c8
   fpay 22
   swalk 2
   have sb43 : b4.state = b.state := sb4.trans sb3
   refine Reaches.callRet (j := 122) (g := t_172d_c122) rfl
-    (verify_fwd (id := (rowView s b (cdw s 4)).id) (kN := (rowView s b (cdw s 4)).material) (L := L) fork
-      (by omega) (by omega) kid kmat khgt (gate_of_state gate sb43) code1
-      ((extHash_state sb43 _).trans hash) (ok.same sb43) (rowView_id_lt s b (cdw s 4)) hLb wf fp al hL hM
-      (by omega) fin3 (by slen) (by omega)) Ret0.ret fun D r run => ?_
+    (walk b4 m3 _ _ y fe3 L _ (Preserves.of_state sb43) (by omega) (by omega) kid kmat khgt hLb wf fp al hL hM
+      (by unfold verifyRoom abiSpace; omega) fin3 (by slen) (by omega)) Ret0.ret fun D r run => ?_
   obtain ⟨b5, m5, g5, e5, af5, hg5⟩ := r
   cases e5
   obtain ⟨_, a5, mm, gg, fe5, st5, code5, eq5, room5, flo5, keep5⟩ :=

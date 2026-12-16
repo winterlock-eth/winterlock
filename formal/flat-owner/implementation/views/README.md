@@ -22,6 +22,8 @@ The proofs make no assumption that the row is authorized.
 
 The transaction guard is not deployed at first launch, so the guard results are not covered for this runtime and are not in the pipeline: `rowOutput`, `guardReply`, `guardHistoryReply` ([ViewGuard](ViewGuard.lean)), `memberAnswers`, `directAnswers`, `memberHistoryAnswers`, `directHistoryAnswers` ([ViewMember](ViewMember.lean)), `stable`, `implementationCall` ([ViewCall](ViewCall.lean)), `observed` ([ViewSigner](ViewSigner.lean)), `accepted` and `countedCalls` ([ViewThreshold](ViewThreshold.lean)). Those five files stay as the template for a later guard port and are not compiled.
 
+ViewCall, ViewGuard, ViewMember, ViewSigner and ViewThreshold are guard-bundle modules outside the views list in verify.py: they import the bundle in [implementation/guard](../guard/BUNDLE.md), and the guard (out of the first launch, but kept) imports them, so the cleanup that deleted the unused modules kept them.
+
 ## Group and profile storage
 
 These proofs use the same zero-value, selector and length requirements as `rowAt`. The [common dispatch proof](ViewRead.lean) connects the return bytes to a unique execution and unchanged storage.
