@@ -9907,7 +9907,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    left alligned. put the dollar estimate closer to the dollar amount. make three versions where
    you put the balance over the slider [...] one version where is underneath and one where it is on
    the right of the "switcher" on one line with all other infos"; Q120: "an option B for 119";
-   Q129, G4).
+   Q129, G4; Q133, G5 and B close under the amount).
    Each line holds its own amount in the other unit, switch and balance (.send-line, in
    .send-share--lines, one column). G1 to G3: G's slider, 64 px, at the line's start
    (.send-line__row), the amount in the other unit right after it, under the amount it converts,
@@ -9932,6 +9932,19 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      --track-line   B, a line of the switch first, the amount in the other unit right after it
                     and the balance at its end, over A's track, the row less 72 px (beside the
                     switch it had the row less 52).
+     --tight        G5 and B close (Max, 16 Dec, Q133: "make another version where you reduce the
+                    gap to the horizontal line of the amount and the one line of G4. so it looks
+                    more connected to each other. make also another version of B"): G4's line and
+                    B's, each with this modifier, pulled 16 px (--space-4) up under the amount's
+                    rule, so the line's first mark, the switch's icon, stands 8 px (--space-2)
+                    under the rule, where G4's and B's stand 24 px under it (the field's 4, the
+                    share's 8 and the 12 of the target's ground over the 20 px icon); G5's needle
+                    10 px under it, its hairline 18. The targets keep 44 px: their top 4 px lie
+                    over the field's padding and its rule, never over its figure. The row is a
+                    target tall with no switch too, a token with no price, so its words stand
+                    where they would. Nothing moves across: G5's widths are G4's, B close's B's.
+                    Each is shown alone, never in the comparison (the play page's send-line-g5
+                    and send-line-b-tight).
    On the four, the amount in the other unit stands wherever the token has a price, "≈ $0.00" (or
    "0 ETH") while none is typed, and the switch with it, so nothing comes and goes as the share
    leaves 0 (Max: "always show it, as it currently jumps to on and off"). The balance takes at most
@@ -9947,7 +9960,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    G4's slider at 320 px, measured in Chrome (13 px, tabular figures): 77.5 px with 0.42 ETH,
    91.2 with 320 USDC, 52.8 with 12,345.67 USDC, 67.3 in dollars with 0.42 ETH, the same at every
    share; one line in each, with a 15 px scroll bar too (37.8 px at 12,345.67 USDC). With the unit,
-   "Max: 0.42 ETH", it took 50.
+   "Max: 0.42 ETH", it took 50. B's line (and B close's), reckoned with the font and Chrome's
+   10.9 px "≈": 232.7 px with 0.21 ETH typed, 243.7 with all of 0.42 ETH, 240 with all of 320 USDC,
+   269.8 and 278 with 75 % and all of 12,345.67 USDC, 210 in dollars; one line in each.
    <div class="share-slider share-slider--track" style="--share: 50%">
      <input class="share-slider__input" type="range" min="0" max="100" step="1" value="50"
        aria-label="Share of the balance" aria-valuetext="50 %">
@@ -10139,6 +10154,16 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 .send-line--half-max > .send-line__row > .send-share__balance {
   margin-inline-start: var(--space-2);
+}
+
+/* G5 and B close (Q133): the line 16 px up under the amount's rule, its first mark 8 px under it,
+   so the amount and the line read as one; the row a target tall with no switch too. Shown alone. */
+.send-line--tight {
+  margin-top: calc(-1 * var(--space-4));
+}
+
+.send-line--tight > .send-line__row {
+  min-height: var(--target);
 }
 
 /* Words in one cell with the widest they can be, unseen and unread, so what follows keeps its
