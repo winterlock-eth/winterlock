@@ -420,7 +420,7 @@ D6_SHA256 = "25e72eba69ce4215e9fd37779a6bb7626ab29d2ee2df7452ec86fbe3c61303a2"
 D6 = (
     "D6Lift", "D6Input", "D6Verifier", "D6Decode", "D6Call", "D6Commit", "D6Encode",
     "D6Bounds", "D6Slice", "D6Reference", "D6Gate", "D6Read", "D6Dispatch",
-    "D6Forward", "D6Root", "D6Bind", "D6Adapter", "SignD6", "D6Model", "D6Counted", "D6Report",
+    "D6Forward", "D6Root", "D6Bind", "D6Adapter", "D6Builtin", "SignD6", "D6Model", "D6Counted", "D6Report",
 )
 D6_RESULTS = [
     "D6Profile." + name for name in (
@@ -429,7 +429,8 @@ D6_RESULTS = [
         "called", "forward", "verifier_of_answer", "verify_root", "accepted",
     )
 ] + [
-    "FlatSafeOwner.adapter_d6_verify", "FlatSafeOwner.Sign.signed_d6", "FlatSafeOwner.Sign.signed_d6_pinned",
+    "FlatSafeOwner.adapter_d6_verify", "FlatSafeOwner.d6_leaf", "FlatSafeOwner.Sign.d6_accepts",
+    "FlatSafeOwner.Sign.signed_d6", "FlatSafeOwner.Sign.signed_d6_pinned",
     "FlatSafeOwner.D6Valid.verify", "FlatSafeOwner.Sign.sound_d6", "FlatSafeOwner.Sign.counted_d6",
 ]
 

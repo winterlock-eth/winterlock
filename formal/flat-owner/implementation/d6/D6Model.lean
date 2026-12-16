@@ -34,30 +34,33 @@ theorem D6Valid.verify {p : Profile} {key digest index height : Nat} {sig : Byte
   exact decide_eq_true ⟨pa,lo,hi,limit,len,nz,aligned,sd,eq,rootEq⟩
 
 namespace Sign
+/-- The model interprets a D6 key by the reference check; the D6 runtimes are pinned on the
+entry state (`D6Pinned`: the built-in verifier, or a configured profile's adapter and
+dependency). -/
 theorem sound_d6 {s : Sevm} {b : Devm} {c : Codec} {m : Agile.State} {e : Agile.Env}
     {k : Credential} {g : Local.Group} {idx : Nat}
     (fork : CoveredFork s.benvStat.fork) (old : Prior s b c m k g)
     (env : Envelope s b) (height : (voter s b).height ≤ 64)
     (rule : Index s (voter s b) idx)
-    (pins : ∀ (u : Devm), u.getStor = b.getStor →
-      ProfileMatches u (evmProfile s b (Agile.ident (scheme k.key))) →
-      D6Pins s u (evmProfile s b (Agile.ident (scheme k.key))))
+    (pins : D6Pinned s b (Agile.ident (scheme k.key))
+      (profileWord (words s b) (Agile.ident (scheme k.key))))
     (model : e.verify k.key (statementFor s m g k.key idx) =
-      d6Verify (evmProfile s b (Agile.ident (scheme k.key))).parameters
-        (keyMaterial k.key) (modelDigest s c m g) idx (Edit.keyHeight k.key)) :
+      d6Verify (profileWord (words s b) (Agile.ident (scheme k.key))).parameters
+        (keyMaterial k.key) (modelDigest s c m g) idx (keyHeight k.key)) :
     SoundFor s b c m e k g idx := by
-  intro u sig same checked bound yes
+  intro u same kept yes
   have material : keyMaterial k.key < 2^256 := by
     rw [← old.material]
-    simp only [voter,lookupData]
-    split_ifs
-    · exact sto_lt ..
-    all_goals decide
-  have depth : Edit.keyHeight k.key < 2^8 := old.height ▸ (widths s b).1
+    exact rowView_material_lt s b (row s)
+  have depth : keyHeight k.key < 2^8 := by
+    rw [← old.height]
+    have := (rowView_widths s b (row s)).2.2.1
+    unfold voter
+    omega
   have small := index64 env.kind height rule
   rw [model]
-  exact (adapter_d6_verify fork (pins u same checked) (Nat.mod_lt _ (by decide)) (Nat.mod_lt _ (by decide))
-    material (show modelDigest s c m g < 2^256 from Hk_lt _) small depth bound yes).verify
+  exact (d6_accepts fork (pins.keep kept) (fun _ => sto_lt ..) material (Hk_lt _) small depth
+    yes).verify
 
 end Sign
 end Blanc.Lift.FlatSafeOwner

@@ -24,6 +24,16 @@ theorem rowView_id_lt (s : Sevm) (b : Devm) (z : Nat) : (rowView s b z).id < 2^2
        · unfold Flat.Storage.builtinId; repeat' split
          all_goals decide)
 
+/-- Every key material `rowAt` returns fits a word. -/
+theorem rowView_material_lt (s : Sevm) (b : Devm) (z : Nat) : (rowView s b z).material < 2^256 := by
+  unfold rowView rawRow
+  dsimp only
+  split <;> (try split) <;> (try split) <;> simp only [blank, genesisData, loadData]
+  all_goals first
+    | decide
+    | exact sto_lt ..
+    | exact genesisMaterial_lt s b
+
 /-- `_verify` accepted the vote, stated without memory (invoke's `Accepts`). `a` is the state the
 vote read its row on and called `_verify` in: the entry's storage, and every account with code keeps
 it (the nonce or `VERSION()` call came first). The row's profile is admitted and not retired

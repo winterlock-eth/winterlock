@@ -57,16 +57,6 @@ theorem lsf_accepts {id key digest : Nat} {p : Profile} {sig : Bytes}
     · rw [toNat_toB256', toNat_toB256', toNat_toB256', Nat.mod_eq_of_lt hk, Nat.mod_eq_of_lt hd] at answer
       exact adapter_lsf_verify fork pins bound answer
 
-/-- Every key material `rowAt` returns fits a word. -/
-theorem rowView_material_lt (s : Sevm) (b : Devm) (z : Nat) : (rowView s b z).material < 2^256 := by
-  unfold rowView rawRow
-  dsimp only
-  split <;> (try split) <;> (try split) <;> simp only [blank, genesisData, loadData]
-  all_goals first
-    | decide
-    | exact sto_lt ..
-    | exact genesisMaterial_lt s b
-
 /-- The reference signature covers the approval digest of the selected row, on the state the vote
 read it in. -/
 def LsfCheck (s : Sevm) (b : Devm) : Prop :=

@@ -21,6 +21,8 @@ import FlatV.D6Counted
 #print axioms Blanc.Lift.D6Profile.verify_root
 #print axioms Blanc.Lift.D6Profile.accepted
 #print axioms Blanc.Lift.FlatSafeOwner.adapter_d6_verify
+#print axioms Blanc.Lift.FlatSafeOwner.d6_leaf
+#print axioms Blanc.Lift.FlatSafeOwner.Sign.d6_accepts
 #print axioms Blanc.Lift.FlatSafeOwner.Sign.signed_d6
 #print axioms Blanc.Lift.FlatSafeOwner.Sign.signed_d6_pinned
 #print axioms Blanc.Lift.FlatSafeOwner.D6Valid.verify
