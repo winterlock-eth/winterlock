@@ -62,6 +62,15 @@ theorem HeadEffect.era_eq (h : HeadEffect s b d) :
     rw [e]
   · rfl
 
+/-- The low 128 bits of slot 0 (era and creation) are kept. -/
+theorem HeadEffect.low_eq (h : HeadEffect s b d) :
+    sto d s.currentTarget 0 % 2^128 = sto b s.currentTarget 0 % 2^128 := by
+  rw [h.slot0]
+  unfold markedSlot0
+  split
+  · omega
+  · rfl
+
 private theorem sto_key (u : Devm) (a : Adr) (j : Nat) : sto u a j = sto u a (j % 2^256) := by
   unfold sto
   rw [toB256_mod]
@@ -181,5 +190,83 @@ theorem edit_head (image : s.code = code) (fresh : Exec.FreshEntry s b)
   · obtain ⟨o, r⟩ := edit_path image fresh fork sel zero run
     exact r.head sep
 
+theorem eraWord_ne_zero (w : Nat → Nat) : eraWord w ≠ 0 := by
+  unfold eraWord
+  split <;> omega
+
+/-- After a removal the target reads back blank: its era field is cleared, so `rowAt` cannot
+take it as live; the computed genesis row is off since `_rootWritten` is set for row 0. No slot
+separation is needed. -/
+theorem Removed.blank {o : Devm} (h : Removed s b o d) (ht : cdw s 36 < 2^128) :
+    lookup s d 36 = FlatSafeOwner.blank := by
+  obtain ⟨c, v, w, _, _, rows, date, root⟩ := h.change
+  have tm : cdw s 36 % 2^128 = cdw s 36 := Nat.mod_eq_of_lt ht
+  have hg : ¬ genesisFlag (sto d s.currentTarget) (cdw s 36) (eraWord (sto d s.currentTarget)) := by
+    rintro ⟨z, _, bit⟩
+    have t0 : cdw s 36 = 0 := by rw [tm] at z; exact z
+    have s0 := root.slot0
+    rw [if_pos t0] at s0
+    rw [s0] at bit
+    have := sto_lt w s.currentTarget 0
+    omega
+  have e0 := congrArg RowData.era rows.row
+  simp only [loadData] at e0
+  -- the era word is zero after the row writes, the dated slot and `_rootWritten`, whatever
+  -- slots coincide: the dated slot is cleared and `_rootWritten` keeps the low 128 bits
+  have ew : sto w s.currentTarget (mapSlot (cdw s 36) 3 + 3) % 2^64 = 0 := by
+    by_cases hD : (mapSlot (cdw s 36) 3 + 3) % 2^256 = mapSlot (cdw s 36) 6 % 2^256
+    · rw [sto_key w, hD, ← sto_key w, date.root]
+      rfl
+    · rw [date.other _ hD]
+      exact e0
+  have era : sto d s.currentTarget (mapSlot (cdw s 36) 3 + 3) % 2^64 = 0 := by
+    by_cases h0 : cdw s 36 = 0 ∧ (mapSlot (cdw s 36) 3 + 3) % 2^256 = 0
+    · have s0 := root.slot0
+      rw [if_pos h0.1] at s0
+      have k0 : sto w s.currentTarget 0 = sto w s.currentTarget (mapSlot (cdw s 36) 3 + 3) := by
+        rw [sto_key w _ (mapSlot (cdw s 36) 3 + 3), h0.2]
+      rw [sto_key d, h0.2, s0, k0]
+      omega
+    · rw [root.frame (fun t0 z => h0 ⟨t0, z⟩)]
+      exact ew
+  unfold lookup rowView rawRow
+  dsimp only
+  rw [if_neg hg, tm, if_neg]
+  rintro ⟨e, _⟩
+  simp only [loadData] at e
+  have := eraWord_ne_zero (sto d s.currentTarget)
+  omega
+
+/-- A removal leaves the target blank, so the survivor is another row; when the signer is not the
+target it holds MANAGE (the delegation path needs an empty target). -/
+theorem edit_delete_blank (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (zero : keyWord s 68 0 = 0) (run : Exec 0 s b (.ok d)) :
+    lookup s d 36 = FlatSafeOwner.blank ∧ cdw s 324 ≠ cdw s 36 ∧
+      (cdw s 4 ≠ cdw s 36 → (lookup s b 4).rights &&& 1 ≠ 0) := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, _, _, _, _, _⟩ := dispatchFull image fresh sel run
+  obtain ⟨o, r⟩ := edit_delete image fresh fork sel zero run
+  have bl := r.blank ht
+  refine ⟨bl, fun same => ?_, fun other => ?_⟩
+  · have surv := edit_survivor image fresh fork sel run
+    unfold Survivor Manager at surv
+    have e : (Nat.toB256 (cdw s 324)).toNat = cdw s 36 := by
+      rw [toNat_toB256', same]
+      omega
+    rw [e] at surv
+    have r1 := surv.1
+    unfold lookup at bl
+    rw [bl] at r1
+    simp [FlatSafeOwner.blank] at r1
+  · have al := edit_permission image fresh fork sel run
+    unfold Allowed at al
+    dsimp only at al
+    rw [if_neg other] at al
+    rcases al with m | ⟨_, z, _⟩
+    · exact m
+    · exact (r.occupied z).elim
+
 end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_head
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete_blank
+#eval Blanc.Lift.FlatSafeOwner.Edit.selector
