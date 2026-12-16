@@ -198,7 +198,7 @@ export function DetailView(props: {
   )
   return (
     <Screen title={DETAIL_TEXTS.title} back={back} testid="activity-detail" data={{ look, kind: entry.kind, ok: String(entry.ok) }}>
-      <div class={`tx-detail tx-detail--${look}`}>
+      <div class="tx-detail">
         {summary ? <Hero entry={entry} chain={on} name={entry.party ? nameOf(entry.party) : null} usd={usd} /> : <Head entry={entry} chain={on} usd={usd} />}
         {facts}
       </div>
@@ -222,16 +222,15 @@ export function DetailView(props: {
 /** When it was executed, in full: "Wed, 16 Dec 2026, 14:34", in this browser's way. */
 export const fullDate = (at: number) => new Date(at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-/** What a head shows as moved: a swap's two legs, else the one amount its call or transfer made. */
-const headAmounts = (e: ActivityEntry) =>
-  e.swap ? [{ a: e.swap.out, out: true }, { a: e.swap.in, out: false }] : e.amount ? [{ a: e.amount, out: e.kind === 'sent' || e.kind === 'call' }] : []
-
 /** A's head: what moved, as the row's art shows it; the kind's icon and title, as the row's first
- * line; then each amount large with its sign, and its value in dollars today where its token has a
- * price; "Failed" in their place where the call failed, as on the row. */
+ * line; then the amount large with its sign (a swap's what left), its value in dollars today where
+ * its token has a price, and a swap's what came in after "for", as on the row; "Failed" in their
+ * place where the call failed. */
 function Head(props: { entry: ActivityEntry; chain: number; usd: (a: ActivityAmount) => number | null }) {
   const e = props.entry
-  const amounts = headAmounts(e)
+  const first = e.swap ? e.swap.out : e.amount
+  const out = !!e.swap || e.kind === 'sent' || e.kind === 'call'
+  const v = first && props.usd(first)
   const token = e.swap ? null : (e.amount ?? null)
   const party = e.swap ? null : e.party
   return (
@@ -249,21 +248,23 @@ function Head(props: { entry: ActivityEntry; chain: number; usd: (a: ActivityAmo
             <FailedMark />
           </p>
         ) : (
-          amounts.map((s) => {
-            const v = props.usd(s.a)
-            return (
-              <div key={`${s.out}`} class="tx-head__leg">
-                <p class="tx-head__amount" data-testid="activity-detail-amount" data-way={s.out ? 'out' : 'in'} data-value={s.a.value.toString()} title={exactOf(s.a)}>
-                  {amountText({ a: s.a, out: s.out, signed: true })}
+          first && (
+            <>
+              <p class="tx-head__amount" data-testid="activity-detail-amount" data-way={out ? 'out' : 'in'} data-value={first.value.toString()} title={exactOf(first)}>
+                {amountText({ a: first, out, signed: true })}
+              </p>
+              {v !== null && (
+                <p class="tx-head__usd" data-testid="activity-detail-usd">
+                  {DETAIL_TEXTS.today(usdText(v))}
                 </p>
-                {v !== null && (
-                  <p class="tx-head__usd" data-testid="activity-detail-usd">
-                    {DETAIL_TEXTS.today(usdText(v))}
-                  </p>
-                )}
-              </div>
-            )
-          })
+              )}
+              {e.swap && (
+                <p class="tx-head__usd" data-testid="activity-detail-for">
+                  {DETAIL_TEXTS.swappedFor} {amountText({ a: e.swap.in, out: false, signed: false })}
+                </p>
+              )}
+            </>
+          )
         )}
       </div>
     </section>
