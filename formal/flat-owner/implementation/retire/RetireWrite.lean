@@ -23,16 +23,17 @@ theorem afterVerify {survivor sp group signer f n : Nat} (fork : CoveredFork s.b
     (room : Room M f (16384+n)) (hg : group < 2^64) (hv : survivor < 2^128)
     (p0 : SFunc.RunCut prog s [] (St b (Nat.toB256 survivor :: Nat.toB256 sp :: Nat.toB256 group ::
       Nat.toB256 signer :: tag :: S) M G) t_0df8_c93 (.done (.returned d))) :
-    ∃ u, Effect s b u (headKey s b group) ∧ Manager s u (Nat.toB256 survivor) ∧ d.state = u.state ∧
+    ∃ u, Effect s b u (headKey s b group) ∧ (∀ x, u.getCode x = b.getCode x) ∧
+      Manager s u (Nat.toB256 survivor) ∧ d.state = u.state ∧
       d.logs = b.logs ++ [groupRetiredLog s group (1 + epochOf s b (headKey s b group))] := by
-  obtain ⟨u,m,g,fe,eff,log0,r,p⟩ := storeHead fork room hg p0
+  obtain ⟨u,m,g,fe,eff,log0,code,r,p⟩ := storeHead fork room hg p0
   obtain ⟨_,_,e,p⟩ := enter (k := 119) (by decide) rfl p
   have log1 := silentCall (k := 119) (by decide) rfl e
   obtain ⟨mgr,a,m1,g1,f1,sa,rfl,r1,_,_,_⟩ := manager_check (n := 32+n) fork hv
     ⟨r.wf,r.free,r.low,by have := r.high; omega⟩ e
   clear e
   obtain ⟨st,logs⟩ := emitTail r1 (by have := eff.bounded; omega) hg p
-  refine ⟨u,eff,mgr,st.trans sa,?_⟩
+  refine ⟨u,eff,code,mgr,st.trans sa,?_⟩
   rw [logs]
   change a.logs = u.logs at log1
   rw [log1, log0]

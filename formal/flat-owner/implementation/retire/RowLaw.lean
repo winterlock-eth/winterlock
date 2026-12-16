@@ -10,10 +10,34 @@ set_option maxHeartbeats 600000
 
 variable {s : Sevm} {b d : Devm} {r : Agile.Row} {c : Codec} {e : Agile.Env}
 
-/-- The codec names the genesis key the member's code carries and row 0's genesis stamp. -/
+/-- The codec names the genesis key the member's code carries and row 0's genesis stamp.
+The key is nonzero: the constructor (`_announce`) reverts on material 0. -/
 structure GenesisOf (s : Sevm) (b : Devm) (c : Codec) : Prop where
   key : genesisMaterial s b = c.genesis
   stamp : genesisStampOf s c.genesis = c.genesisStamp
+  nonzero : c.genesis ≠ 0
+
+/-- A step that keeps every nonempty code keeps the member's genesis key. -/
+theorem GenesisOf.keep {a : Devm} (g : GenesisOf s b c)
+    (code : ∀ x, (b.getCode x).toList ≠ [] → a.getCode x = b.getCode x) : GenesisOf s a c := by
+  refine ⟨?_, g.stamp, g.nonzero⟩
+  have ne : genesisMaterial s b ≠ 0 := by
+    rw [g.key]
+    exact g.nonzero
+  have size : (selfCode s b).size % 2^256 = 77 := by
+    by_cases h : (selfCode s b).size % 2^256 = 77
+    · exact h
+    · exact absurd (by unfold genesisMaterial; rw [ite_eq_right h]) ne
+  have nonempty : (selfCode s b).toList ≠ [] := by
+    intro h
+    have len := ByteArray.size_eq_length_toList (selfCode s b)
+    rw [h, List.length_nil] at len
+    rw [len] at size
+    exact absurd size (by decide)
+  have same : selfCode s a = selfCode s b := code _ nonempty
+  rw [← g.key]
+  unfold genesisMaterial
+  rw [same]
 
 def keyMaterial : Key → Nat
   | .reusable _ k | .wots _ k .. => k
