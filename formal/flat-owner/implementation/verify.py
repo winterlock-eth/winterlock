@@ -415,8 +415,8 @@ TAGS = (
     "RegistryReset", "RegistryAll", "RegistryVote", "TagMember", "TagReport",
 )
 TAG_RESULTS = [
-    "Init.tags_of_reads", "Init.tags", "Config.tags", "Edit.tags", "Reset.tags_of_effect", "Reset.tags",
-    "All.retire_tags", "Tags.transport", "Watched.initial",
+    "Init.tags_of_reads", "Init.tags", "Config.tags", "Edit.stored_tag", "Edit.tags", "Reset.tags_of_effect",
+    "Reset.tags", "All.retire_tags", "Tags.transport", "Watched.initial", "All.retire_lookup",
     "Watched.post", "Watched.advance", "Future.initial", "Future.keep", "Future.post",
     "Reset.context_of_history", "Reach.initial", "Reach.advance",
     "profile_eq", "Registered.keep", "Config.registered", "All.retire_registered", "Edit.registered",

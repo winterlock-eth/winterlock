@@ -3,12 +3,14 @@ import FlatV.TagMember
 #print axioms Blanc.Lift.FlatSafeOwner.Init.tags_of_reads
 #print axioms Blanc.Lift.FlatSafeOwner.Init.tags
 #print axioms Blanc.Lift.FlatSafeOwner.Config.tags
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.stored_tag
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.tags
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.tags_of_effect
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.tags
 #print axioms Blanc.Lift.FlatSafeOwner.All.retire_tags
 #print axioms Blanc.Lift.FlatSafeOwner.Tags.transport
 #print axioms Blanc.Lift.FlatSafeOwner.Watched.initial
+#print axioms Blanc.Lift.FlatSafeOwner.All.retire_lookup
 #print axioms Blanc.Lift.FlatSafeOwner.Watched.post
 #print axioms Blanc.Lift.FlatSafeOwner.Watched.advance
 #print axioms Blanc.Lift.FlatSafeOwner.Future.initial
