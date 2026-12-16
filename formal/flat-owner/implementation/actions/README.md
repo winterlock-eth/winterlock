@@ -46,29 +46,32 @@ Changed statements and why:
 | `Removal` | `blank` is `Edit.editKeyBytes s = List.replicate 192 0`; `inc` (room for the group's write count) is new. | Edit's `Removed` and `_advance` state these. |
 | `Enrollment` | `ValidEnrollment s b 68` for any profile `_valid` accepts (built-in or configured), with `pinnedNext`: if `next.profile` is built in, its dependency has code; `proof`: a reusable key is the built-in leanSPHINCS-f with a possession proof (`PossessionLsf`), a one-time tree (any accepted profile) has an empty slice; `history`, `grantFact`, `stamp`, `date` are the nonzero hashes `_install` requires (`installStamp`, `dateHash` of the block's timestamp); `inc`, `apart` as `install_fwd`. | New registration hashes (history v3, dated by `block.timestamp`). `pinnedNext` carries `ValidEnrollment` over the grant's verifier call (`validEnrollment_alike`; a configured profile's adapter is `Plain`, so its code is nonempty and kept). Possession through a configured adapter is not covered (open item). |
 | `Prepared.survivor` | Was a frame argument (`Manager.of_frame`). Now `SurvivorAfter s b`: for every state `o` alike to the entry and every post-state of either branch's writes, `Edit.Survivor s d`. | The precondition of `_manager(survivor)` on the written storage: a survivor in the target's group (its head epoch slot is rewritten) or target row 0 (`_rootWritten`) is not carried by a frame lemma. |
+| `Prepared.grant`, `Enrollment.proof`, `grant`, `possession`, `enroll` (2026-12-16) | The code-1 premises (`gate`, `builtin`, `height`, `length`, `pinned`, `pinnedCode` and the `Accepts` fact) are one premise `VerifyWalk …` for the issuer's grant and for the proposed key's possession proof (`Possession`: `walk` and `fact`). `GrantLsf` and `PossessionLsf` keep the old fields as corollaries (`GrantLsf.walk`, `PossessionLsf.possession`). `enroll` no longer takes `pinned`. The walk may use `verifyRoom` = 192 + `abiSpace` bytes above the free pointer (what a configured profile's adapter call with a 32,768-byte proof needs), so the free-pointer margins grew by 27,200 bytes (`grant` 47,200; `possession` 47,616; `enroll` 67,616; `action` 71,840) and the body's memory bound from 131,072 to 163,840 bytes (`front` now asks 84,000 gas beyond the body, `entry` 84,300; `succeeds` still asks 7,500,000). | One statement for every signature method: the built-in original leanSPHINCS (`VerifyWalk.original`) is covered now, D6 and configured profiles add instances later. Needed for a scheme migration (`Migration.migrate`). |
 | `succeeds` | Conclusion is edit's new form: `Survivor s post`, `Edit.Answer s b`, then `(∃ o, Removed s b o post) ∧ lookup s post 36 = blank ∧ cdw s 324 ≠ cdw s 36` or `∃ o, Applied s b o post`. Gas bound unchanged: 7,500,000 at implementation entry. | `edit_grant`, `edit_delete`, `edit_delete_blank`, `edit_path` changed this way (see [edit](../edit/README.md#port-to-runtime-05870c16-state-of-this-folder)). |
-| `body`, `action`, `opening`, `grant`, `enroll`, `place`, `possession`, `remove`, `finish` | Forward `Reaches` statements with explicit memory bounds (body: 131,072 bytes) and continuations, in place of the old `Room`/`Preserves` forms. `possession` takes any issuer row in memory (it only carries the row across the calls); `place` needs no bound on the acceptance word (the fact hash or 0). | Live's framework. |
+| `body`, `action`, `opening`, `grant`, `enroll`, `place`, `possession`, `remove`, `finish` | Forward `Reaches` statements with explicit memory bounds (body: 163,840 bytes since 2026-12-16, 131,072 before) and continuations, in place of the old `Room`/`Preserves` forms. `possession` takes any issuer row in memory (it only carries the row across the calls); `place` needs no bound on the acceptance word (the fact hash or 0). | Live's framework. |
 | `valid`, `allowed`, `advance`, `install`, `date`, `oneTime` | Now `valid_fwd`, `allowed_fwd`, `advance_fwd`, `install_fwd`, `date_fwd`, `oneTime_fwd`. `valid_fwd` covers every profile `_valid` accepts. | Forward walks on live's framework. |
 | `statementOf_fwd`, `domain_fwd`, `plan_fwd`, `material_fwd` ([progress](../progress/)), `materialRun` ([liveness](../liveness/LivePlan.lean)) | Stack-room premise raised by 8 words (24, 32, 36, 40, 40 to 32, 40, 44, 48, 48). Weaker premises, same conclusions. `statement_fwd` keeps its statement (room 18) and is now a corollary of the new `statementWide_fwd` (room 26). | The grant's `editDigest` reaches `_statement` with 20 words below its return address; the old bounds were conservative choices. |
 | `GrantDomain` | Removed with `UpdateCopyRest`, `UpdateOpeningBlank` and `UpdateOpeningLookup` (views/ no longer imports them). | The digest domain is live's `_statement` (`statement_fwd`, entry 128); `digest` uses it. |
 | Other old `Update*` results | Removed with their modules (37 modules: the old encoders, `UpdateWrite*` stores, `UpdateFact*`, `UpdateValidDispatch`/`OneTime`/`Reusable`, `UpdateZero`, ...). | Their steps are now inside the walks above or in edit's backward lemmas. |
 
-Open items: an issuer whose key is not the built-in leanSPHINCS-f (D6 one-time keys and configured profiles,
-which need a `_verify` walk for those profiles in progress); a reusable proposed key with a configured profile
-(possession through its adapter).
+Open items: an edit issuer or a reusable proposed key whose method is the built-in D6 or a configured profile
+needs a [VerifyWalk](../progress/LiveVerifyWalk.lean) instance for that method (the edit statements take any walk);
+a reset still requires the built-in leanSPHINCS-f.
 
 ## Editing a row
 
-[Prepared](UpdateAction.lean) requires a current issuer (`Gate`) whose key is the built-in leanSPHINCS-f at height 0,
-the [permission check](../edit/EditPermission.lean), a grant deadline at or after the block's time and a pinned verifier
-that accepts the grant proof on the exact input. [Opening](UpdateOpening.lean) reads both rows through `rowAt`, with row 0
+[Prepared](UpdateAction.lean) requires the walk of `_verify` on the grant for the issuer's signature method
+(`grant`, a [VerifyWalk](../progress/LiveVerifyWalk.lean): [GrantLsf.walk](UpdateAction.lean) for the built-in
+leanSPHINCS-f with a 4,660-byte proof, [VerifyWalk.original](../progress/LiveVerifyWalk.lean) for the built-in original
+leanSPHINCS with a 5,684-byte proof), the [permission check](../edit/EditPermission.lean) and a grant deadline at or
+after the block's time. [Opening](UpdateOpening.lean) reads both rows through `rowAt`, with row 0
 computed from the genesis key. A target from an old era or group epoch is empty, even if its underlying storage contains
 a credential.
 
 | Branch | Additional inputs | Derived result |
 | --- | --- | --- |
 | [Delete](UpdateRemove.lean) | Occupied target, all-zero key tuple, empty possession slice, room for the group's write count | The two encoded hashes match. The group advances, the row's words and dated slot are cleared (row 0 also marks `_rootWritten`), the target lookup is blank and the survivor differs from the target. |
-| [Install a reusable key](UpdatePossession.lean) | The proposed key is the built-in leanSPHINCS-f with a 4,660-byte possession proof the pinned verifier accepts on the possession digest | The registration binds the grant and possession facts. |
+| [Install a reusable key](UpdatePossession.lean) | The walk of `_verify` for the proposed key on the possession digest (`Possession`; `PossessionLsf.possession` for a 4,660-byte leanSPHINCS-f proof, `VerifyWalk.original` for a 5,684-byte original leanSPHINCS proof) | The registration binds the grant and possession facts. |
 | [Install a one-time tree](UpdateEnroll.lean) | A profile `_valid` accepts (built-in or configured), empty possession slice | The credential is installed without a second verifier call. |
 
 [Placement](UpdatePlace.lean) reads the signer's history root before writing the target, including when a key replaces
