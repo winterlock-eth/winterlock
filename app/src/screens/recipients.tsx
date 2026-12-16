@@ -13,7 +13,6 @@ import type { NameSource, TypedName } from '../lib/ens'
 import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
 import { type BookEntry, NAME_MAX, type OwnAccounts, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, bookName, contractElsewhere, howAlike, ownRows, putBookEntry, recipientName, removeBookEntry, saveToBook } from '../lib/recipients'
-import type { BookClose, BookLook } from '../lib/send-looks'
 import { shortAddress } from '../lib/wallet-view'
 import { AddrBlocks, AddrPic, ErrorLine, HoldButton, Panel, ShortAddr, icon } from '../ui'
 import { useWallet } from '../wallet-context'
@@ -393,15 +392,11 @@ export function NameState(props: { named: NamedTo }) {
 export const BOOK_TEXTS = {
   /** the button's name and tip */
   button: 'Address book',
-  /** the open book's close button: its name and tip, and its words where it is a row at the book's
-   * foot */
+  /** the open book's close button, its own button turned to a cross: its tip */
   close: 'Close the address book',
-  closeWords: 'Close',
   own: 'Your accounts',
   book: 'Address book',
   none: 'No addresses yet. Add one after a transfer, or in Settings.',
-  /** the pictures' row (look 'pictures'), for a screen reader */
-  picks: 'Your accounts and address book',
   /** the hint under "To" for an address neither the book nor the person's accounts know, and its
    * naming step (ToRecipient) */
   hint: 'Add to address book',
@@ -440,11 +435,10 @@ function useKnown(chain: number, from: Address) {
 }
 
 /** The button beside Send's "To" that opens the address book on the screen (RecipientBook,
- * `controls` its id): the book's icon, named for a screen reader and in its tip. With `cross`
- * (send-looks.ts, 'toggle'), while the book is open it shows the cross in the book's place and its
- * tip says it closes it. */
-export function BookButton(props: { open: boolean; controls: string; onToggle: () => void; disabled?: boolean; cross?: boolean; buttonRef?: Ref<HTMLButtonElement> }) {
-  const x = !!props.cross && props.open
+ * `controls` its id): the book's icon, named for a screen reader and in its tip; while the book is
+ * open it shows the cross in the book's place, and its tip says it closes it. */
+export function BookButton(props: { open: boolean; controls: string; onToggle: () => void; disabled?: boolean; buttonRef?: Ref<HTMLButtonElement> }) {
+  const x = props.open
   return (
     <button ref={props.buttonRef} type="button" class="menu-button" aria-expanded={props.open} aria-controls={props.controls} aria-label={BOOK_TEXTS.button} title={x ? BOOK_TEXTS.close : BOOK_TEXTS.button} data-testid="book-button" data-cross={x ? '' : undefined} disabled={props.disabled} onClick={props.onToggle}>
       <svg class="menu-button__icon" aria-hidden="true" focusable="false">
@@ -454,35 +448,19 @@ export function BookButton(props: { open: boolean; controls: string; onToggle: (
   )
 }
 
-/** The address book's look C, the fold (send-looks.ts, 'fold'): "Address book" under "To", the
- * disclosure's link on a button (design/components.css, 18), opening the book in place under it. */
-export function BookFold(props: { open: boolean; controls: string; onToggle: () => void; disabled?: boolean }) {
-  return (
-    <button type="button" class="disclosure__button recipient-fold" aria-expanded={props.open} aria-controls={props.controls} data-testid="book-button" disabled={props.disabled} onClick={props.onToggle}>
-      <span class="disclosure__link">{BOOK_TEXTS.button}</span>
-    </button>
-  )
-}
-
 /** The address book beside Send's "To" (design/components.css, 50): the person's own accounts on
- * `chain` first, their Winterlock Wallet and the Safes they joined there, but `from`, the one
+ * `chain` first, their Winterlock Wallet and the Safes they have there, but `from`, the one
  * sending, and those hidden from the switcher's list; then the address book's entries, by name.
- * Each a row with its picture, its name and its short address; a tap fills "To" (`onPick`). `look`
- * (send-looks.ts): 'box', inside the field's edge, and 'layer', grained as the account menu, open
- * upward over what stands above the field's row (Max, 15 Dec: "open the address book to the top not
- * to the bottom, where I have to scroll"), as tall as the room between the row and the screen's bar
- * allows, and close (`onClose`) by Escape, a tap outside the field (the element with
- * data-book-root) or their close button, `close`: 'corner', a cross at the top right, on the first
- * group's label's line; 'foot', a row at the book's foot, by the field; 'toggle', none in the book,
- * as the book's own button turns to a cross (BookButton). 'fold', in place under its fold, no edge. */
-export function RecipientBook(props: { id: string; chain: number; from: Address; onPick: (a: Address) => void; look?: BookLook; close?: BookClose; onClose?: () => void }) {
+ * Each a row with its picture, its name and its short address; a tap fills "To" (`onPick`). A box
+ * inside the field's edge, open upward over what stands above the field's row (Max, 15 Dec: "open
+ * the address book to the top not to the bottom, where I have to scroll"), as tall as the room
+ * between the row and the screen's bar allows, so nobody scrolls the page to scroll inside it. It
+ * closes (`onClose`) by Escape, a tap outside the field (the element with data-book-root) or its
+ * own button beside "To", turned to a cross (BookButton): no close button in the book. */
+export function RecipientBook(props: { id: string; chain: number; from: Address; onPick: (a: Address) => void; onClose?: () => void }) {
   const known = useKnown(props.chain, props.from)
-  const look = props.look ?? 'box'
-  const up = look === 'box' || look === 'layer'
-  const close = props.close ?? 'corner'
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!up) return
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') props.onClose?.()
     }
@@ -495,12 +473,12 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
       removeEventListener('keydown', key)
       removeEventListener('pointerdown', outside)
     }
-  }, [up])
-  // open upward: no taller than the room over the field's row, under the screen's sticky bar, and
-  // in view, the page scrolled where it stood further down (its scroll margin clears the bar)
+  }, [])
+  // no taller than the room over the field's row, under the screen's sticky bar, and in view, the
+  // page scrolled where it stood further down (its scroll margin clears the bar)
   useLayoutEffect(() => {
     const el = ref.current
-    if (!up || !known || !el) return
+    if (!known || !el) return
     const screen = el.closest('.screen')
     const bar = screen?.querySelector('.screen-bar--sticky')
     if (screen && bar) {
@@ -508,7 +486,7 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
       if (room > 0) el.style.maxHeight = `${room}px`
     }
     el.scrollIntoView?.({ block: 'nearest' })
-  }, [up, !!known])
+  }, [!!known])
   if (!known) return null
   const { here, entries } = known
   const row = (a: Address, name: string, kind: 'own' | 'book') => (
@@ -529,54 +507,12 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
     { label: BOOK_TEXTS.book, body: entries.length ? <ul class="list">{entries.map((e) => row(e.address, e.name || shortAddress(e.address), 'book'))}</ul> : <p class="recipient-book__none">{BOOK_TEXTS.none}</p> },
   ]
   return (
-    <div ref={ref} class={`recipient-book${look === 'box' ? '' : ` recipient-book--${look}`}`} id={props.id} data-testid="recipient-book" data-look={look} data-close={up ? close : undefined}>
-      {groups.map((g, i) => (
+    <div ref={ref} class="recipient-book" id={props.id} data-testid="recipient-book">
+      {groups.map((g) => (
         <Fragment key={g.label}>
-          {i === 0 && up && close === 'corner' ? (
-            <div class="recipient-book__head">
-              <p class="recipient-book__label">{g.label}</p>
-              <button type="button" class="menu-button recipient-book__close" aria-label={BOOK_TEXTS.close} title={BOOK_TEXTS.close} data-testid="book-close" onClick={props.onClose}>
-                <svg class="menu-button__icon" aria-hidden="true" focusable="false">
-                  <use href={icon('nav-close')} />
-                </svg>
-              </button>
-            </div>
-          ) : (
-            <p class="recipient-book__label">{g.label}</p>
-          )}
+          <p class="recipient-book__label">{g.label}</p>
           {g.body}
         </Fragment>
-      ))}
-      {up && close === 'foot' && (
-        <button type="button" class="recipient-book__foot" data-testid="book-close" onClick={props.onClose}>
-          <svg class="recipient-book__foot-icon" aria-hidden="true" focusable="false">
-            <use href={icon('nav-close')} />
-          </svg>
-          <span>{BOOK_TEXTS.closeWords}</span>
-        </button>
-      )}
-    </div>
-  )
-}
-
-/** The address book's look B, the pictures (send-looks.ts, 'pictures'): no button; under "To",
- * while it holds no address, a row of the same accounts and names as RecipientBook's, each its
- * picture over its name, cut with "…", the row scrolling sideways past the panel's width; a tap
- * fills "To" (`onPick`). Nothing where there are none. */
-export function BookPicks(props: { chain: number; from: Address; onPick: (a: Address) => void; disabled?: boolean }) {
-  const known = useKnown(props.chain, props.from)
-  if (!known) return null
-  const { here, entries } = known
-  const rows = [...here.map((o) => ({ ...o, kind: 'own' as const })), ...entries.map((e) => ({ address: e.address, name: e.name || shortAddress(e.address), kind: 'book' as const }))]
-  if (!rows.length) return null
-  return (
-    <div class="recipient-picks" role="group" aria-label={BOOK_TEXTS.picks} data-testid="recipient-book" data-look="pictures">
-      {rows.map((r) => (
-        <button key={r.address} type="button" class="recipient-pick" data-testid="book-pick" data-address={r.address} data-kind={r.kind} title={r.address} disabled={props.disabled} onClick={() => props.onPick(r.address)}>
-          <AddrPic address={r.address} />
-          <span class="recipient-pick__name">{r.name}</span>
-          <span class="sr-only">, {shortAddress(r.address)}</span>
-        </button>
       ))}
     </div>
   )

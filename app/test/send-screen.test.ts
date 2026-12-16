@@ -1,0 +1,405 @@
+// Send's screens on a stand-in host (screens/send.tsx through lib/send-port.ts): the list shows
+// every row the host gives, on its one network; the form's amount line is G5; the address book
+// opens upward over "To", the person's own accounts first, closed by its own button; the review
+// keeps the fee (the first data-value of relayer-cost) and "Total at most" in view, the fee's
+// recipient and the signing key under Details, Change keeps the fields, and signing is a hold
+// (hold-send). Nothing here renders preact in a browser: the components are called as functions,
+// their state and effects kept by a small stand-in for preact's hooks, their trees walked.
+
+import { type Address, formatEther, getAddress, parseEther } from 'viem'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const H = vi.hoisted(() => ({
+  slots: new Map<string, unknown[]>(),
+  effects: new Map<string, { deps?: unknown[]; cleanup?: () => void }>(),
+  pending: [] as (() => void)[],
+  contexts: new Map<unknown, unknown>(),
+  owner: '',
+  index: 0,
+  dirty: false,
+  db: null as IDBDatabase | null,
+}))
+
+vi.mock('preact/hooks', async (orig) => {
+  const slot = <T>(init: () => T): [unknown[], number] => {
+    let s = H.slots.get(H.owner)
+    if (!s) H.slots.set(H.owner, (s = []))
+    const i = H.index++
+    if (!(i in s)) s[i] = init()
+    return [s, i]
+  }
+  return {
+    ...(await orig<typeof import('preact/hooks')>()),
+    useState: (v: unknown) => {
+      const [s, i] = slot(() => (typeof v === 'function' ? (v as () => unknown)() : v))
+      const set = (x: unknown) => {
+        s[i] = typeof x === 'function' ? (x as (p: unknown) => unknown)(s[i]) : x
+        H.dirty = true
+      }
+      return [s[i], set]
+    },
+    useRef: (v: unknown) => {
+      const [s, i] = slot(() => ({ current: v }))
+      return s[i]
+    },
+    useEffect: (f: () => void | (() => void), deps?: unknown[]) => {
+      const key = `${H.owner}#${H.index++}`
+      const prev = H.effects.get(key)
+      if (prev && deps && prev.deps && deps.length === prev.deps.length && deps.every((d, j) => Object.is(d, prev.deps![j]))) return
+      H.effects.set(key, { deps, cleanup: prev?.cleanup })
+      H.pending.push(() => {
+        prev?.cleanup?.()
+        const c = f()
+        H.effects.set(key, { deps, cleanup: typeof c === 'function' ? c : undefined })
+      })
+    },
+    useLayoutEffect: () => {
+      H.index++
+    },
+    useContext: (ctx: unknown) => H.contexts.get(ctx),
+    useId: () => 'id',
+    useMemo: (f: () => unknown) => f(),
+    useCallback: (f: unknown) => f,
+  }
+})
+vi.mock('../src/wallet-context', () => ({ useWallet: () => ({ env: { db: H.db } }) }))
+// no network reads: the warning of a contract on another network finds none
+vi.mock('../src/lib/recipients', async (orig) => ({ ...(await orig<typeof import('../src/lib/recipients')>()), contractElsewhere: async () => [] }))
+
+import { putBookEntry } from '../src/lib/recipient-book'
+import type { RecipientCheck } from '../src/lib/recipients'
+import type { ListRow, SendAsk, SendPort, SendReview } from '../src/lib/send-port'
+import { OwnAccountsContext } from '../src/screens/recipients'
+import { Send } from '../src/screens/send'
+import { HoldButton, Screen } from '../src/ui'
+import { freshDb } from './helpers'
+
+type Node = { type: unknown; props: { children?: unknown; class?: string; [k: string]: unknown } }
+const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n && 'props' in n
+/** The components drawn in the last render, with their props. */
+let drawn: { type: unknown; props: Record<string, unknown> }[] = []
+
+/** `n` drawn: each component called with its own state (by its place in the tree), the screen's
+ * frame left out, the context Send gives its own accounts in kept for those under it. */
+function expand(n: unknown, parent: string, seen: Map<string, number>): unknown {
+  if (Array.isArray(n)) return n.flatMap((c) => expand(c, parent, seen) as never)
+  if (!isNode(n)) return n
+  if (n.type === OwnAccountsContext.Provider) {
+    H.contexts.set(OwnAccountsContext, n.props.value)
+    return expand(n.props.children, parent, seen)
+  }
+  if (n.type === Screen) return { type: 'main', props: { ...n.props, 'data-testid': n.props.testid, children: expand(n.props.children, parent, seen) } }
+  if (typeof n.type === 'function') {
+    const at = `${parent}/${(n.type as { name: string }).name}`
+    const k = seen.get(at) ?? 0
+    seen.set(at, k + 1)
+    const owner = `${at}#${k}`
+    const [o, i] = [H.owner, H.index]
+    H.owner = owner
+    H.index = 0
+    drawn.push({ type: n.type, props: n.props })
+    const out = (n.type as (p: unknown) => unknown)(n.props)
+    H.owner = o
+    H.index = i
+    return expand(out, owner, new Map())
+  }
+  return { ...n, props: { ...n.props, children: expand(n.props.children, parent, seen) } }
+}
+const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat().filter((c) => c !== undefined && c !== null && c !== false) : [])
+const find = (n: unknown, f: (x: Node) => boolean): Node[] => [...(isNode(n) && f(n) ? [n] : []), ...(Array.isArray(n) ? n : kids(n)).flatMap((x) => find(x, f))]
+const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(text).join('') : kids(n).map(text).join(''))
+const all = (tree: unknown, id: string) => find(tree, (n) => n.props['data-testid'] === id)
+const one = (tree: unknown, id: string) => all(tree, id)[0]
+
+/** Send on `port`, drawn until its state and effects settle; `act` acts on the tree and settles. */
+async function open(port: SendPort, token?: Address | null) {
+  H.slots.clear()
+  H.effects.clear()
+  H.pending.length = 0
+  H.contexts.clear()
+  let tree: unknown
+  const settle = async () => {
+    for (let quiet = 0, n = 0; quiet < 3 && n < 60; n++) {
+      H.dirty = false
+      drawn = []
+      tree = expand({ type: Send, props: token === undefined ? { port } : { port, token } }, '', new Map())
+      const run = H.pending.splice(0)
+      run.forEach((f) => f())
+      await new Promise((r) => setTimeout(r, 0))
+      quiet = H.dirty || run.length ? 0 : quiet + 1
+    }
+    return tree
+  }
+  await settle()
+  return {
+    get tree() {
+      return tree
+    },
+    async act(f: (tree: unknown) => unknown) {
+      await f(tree)
+      return settle()
+    },
+  }
+}
+const type = (tree: unknown, id: string, value: string) => (one(tree, id).props.onInput as (e: unknown) => void)({ target: { value } })
+const click = (tree: unknown, id: string) => (one(tree, id).props.onClick as () => void)()
+const submit = (tree: unknown) => (find(tree, (n) => n.type === 'form')[0].props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} })
+/** The hold button drawn with `testid`, as its component was given it. */
+const hold = (testid: string) => drawn.find((c) => c.type === HoldButton && c.props.testid === testid)?.props as { label: string; disabled?: boolean; tone?: string; onDone: () => void } | undefined
+
+const CHAIN = 84532
+const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
+const WALLET = getAddress('0x1111111111111111111111111111111111111111')
+const TEAM = getAddress('0x7ea0000000000000000000000000000000000001')
+const BOB = getAddress('0xb0b0000000000000000000000000000000000002')
+const TO = getAddress('0x2222222222222222222222222222222222222222')
+const RECEIVER = getAddress('0xfee0000000000000000000000000000000000003')
+const USDC = getAddress('0x036cbd53842c5426634e7929541ec2318f3dcf7e')
+const ODD = getAddress('0x0dd0000000000000000000000000000000000004')
+const FEE = 362617541722300n
+
+const check = (over: Partial<RecipientCheck> = {}): RecipientCheck => ({ to: TO, lookAlikes: [], firstTime: false, code: false, contract: false, unrecognised: false, ...over })
+
+/** A host on Base Sepolia, sending from SAFE, which holds `rows`; its review gives `review` for
+ * what the form asks, or throws `refuse`. */
+function port(p: { rows?: ListRow[]; review?: Partial<SendReview>; refuse?: string; sign?: SendPort['sign'] | null; own?: SendPort['own']; canOther?: boolean; quotes?: SendPort['quotes']; chain?: number } = {}) {
+  const chain = p.chain ?? CHAIN
+  const asked: SendAsk[] = []
+  const signed: SendReview[] = []
+  const host: SendPort = {
+    chain,
+    safe: SAFE,
+    homeChain: chain,
+    network: 'Base Sepolia',
+    canOther: p.canOther ?? false,
+    paths: { home: '/', list: '/send', pick: (c, t) => `/send/pick/${t ?? 'native'}${c !== chain ? `/home/${c}` : ''}` },
+    rows: async () => p.rows ?? [{ chain, token: null, symbol: 'ETH', decimals: 18, balance: parseEther('0.42') }],
+    token: async (t) => (t === null ? { label: { symbol: 'ETH', decimals: 18 }, balance: parseEther('0.42') } : { label: { symbol: 'USDC', decimals: 6 }, balance: 320_000000n }),
+    quotes: p.quotes ?? (async () => null),
+    own: p.own ?? { wallet: SAFE, accounts: [] },
+    review: async (ask) => {
+      asked.push(ask)
+      if (p.refuse) throw new Error(p.refuse)
+      return { to: ask.to, amount: parseEther(ask.amount), decimals: 18, unit: 'ETH', nonce: 3, fee: { total: FEE, coin: 'ETH', receiver: RECEIVER }, less: false, check: check({ to: ask.to }), listed: [], key: 'A one-time key for nonce 3', ...p.review }
+    },
+    ...(p.sign === null ? {} : { sign: p.sign ?? (async (r) => void signed.push(r)) }),
+  }
+  return { host, asked, signed }
+}
+
+beforeEach(async () => {
+  H.db = (await freshDb()).db
+  // the address book's Escape and tap outside listen on the window
+  vi.stubGlobal('addEventListener', vi.fn())
+  vi.stubGlobal('removeEventListener', vi.fn())
+})
+
+describe('Send’s list', () => {
+  it('shows every row the host gives, on its one network, in its order, each a token-row link to its form', async () => {
+    const rows: ListRow[] = [
+      { chain: CHAIN, token: null, symbol: 'ETH', decimals: 18, balance: parseEther('0.42') },
+      { chain: CHAIN, token: USDC, symbol: 'USDC', decimals: 6, balance: 320_000000n },
+      // a token the screen knows nothing of, and one with nothing held: the host decides
+      { chain: CHAIN, token: ODD, symbol: 'ODD', decimals: 0, balance: 0n },
+    ]
+    const s = await open(port({ rows }).host)
+    expect(one(s.tree, 'send-list').props.back).toBe('/')
+    const list = one(s.tree, 'send-tokens')
+    const links = all(list, 'token-row')
+    expect(links.map((l) => l.props.href)).toEqual(['#/send/pick/native', `#/send/pick/${USDC}`, `#/send/pick/${ODD}`])
+    expect(all(list, 'send-token').map((r) => r.props['data-chain'])).toEqual([CHAIN, CHAIN, CHAIN])
+    expect(links.map((l) => text(l))).toEqual([expect.stringContaining('0.42 ETH'), expect.stringContaining('320 USDC'), expect.stringContaining('0 ODD')])
+    // "Another token" only where the host takes it
+    expect(one(s.tree, 'send-other')).toBeUndefined()
+    expect(one((await open(port({ canOther: true }).host)).tree, 'send-other')).toBeDefined()
+  })
+
+  it('where the rows can’t be read: the network’s ETH alone, and why', async () => {
+    const { host } = port()
+    host.rows = async () => {
+      throw new Error('The network didn’t answer')
+    }
+    const s = await open(host)
+    expect(all(s.tree, 'token-row').map((l) => l.props.href)).toEqual(['#/send/pick/native'])
+    expect(text(one(s.tree, 'error'))).toContain('The network didn’t answer')
+  })
+})
+
+describe('Send’s form', () => {
+  it('draws the amount’s line G5 under the amount, the network as the host names it, Review in the foot', async () => {
+    const s = await open(port().host, null)
+    const send = one(s.tree, 'send')
+    expect(send.props).toMatchObject({ title: 'Send ETH', back: '/send' })
+    const line = one(s.tree, 'send-line')
+    expect(line.props.class).toBe('send-line send-line--half-max send-line--tight')
+    expect(find(one(s.tree, 'amount-field'), () => true).length).toBeGreaterThan(0)
+    // no price on a test network: the slider and "Max" alone
+    expect(one(line, 'amount-other')).toBeUndefined()
+    expect(text(one(line, 'send-balance'))).toBe('Max: 0.42Balance: 0.42 ETH')
+    expect(one(s.tree, 'send-network').props['data-chain']).toBe(CHAIN)
+    expect(text(one(s.tree, 'send-network'))).toBe('OnBase Sepolia')
+    expect(one(one(s.tree, 'send-form-foot'), 'review')).toBeDefined()
+  })
+
+  it('shows the amount in dollars on the line where the network prices the token, with its room', async () => {
+    const s = await open(port({ chain: 42161, quotes: async () => ({ usd: { 'coingecko:ethereum': 3214.37 }, pct: null, days: null, hours: null }) }).host, null)
+    const line = one(s.tree, 'send-line')
+    expect(text(one(line, 'amount-other'))).toBe('≈ $0.00')
+    expect(text(find(line, (n) => n.props.class === 'send-line__room')[0])).toBe('≈ $1,350.04')
+    expect(one(line, 'unit-switch')).toBeDefined()
+  })
+
+  it('sets Max from the balance on the line, and the host’s review is asked for all of it, the amount as typed', async () => {
+    const { host, asked } = port()
+    const s = await open(host, null)
+    await s.act((t) => click(t, 'balance-max'))
+    expect(one(s.tree, 'amount-input').props.value).toBe('0.42')
+    expect(one(s.tree, 'share-slider').props['data-share']).toBe(100)
+    await s.act((t) => type(t, 'to-input', TO))
+    await s.act((t) => submit(t))
+    expect(asked).toEqual([{ to: TO, amount: '0.42', token: null, max: true, balance: parseEther('0.42') }])
+    // typed by hand: the text as it stands, never parsed here, and no longer Max
+    await s.act((t) => click(t, 'edit-payment'))
+    await s.act((t) => type(t, 'amount-input', '0.1000000000000000001'))
+    await s.act((t) => submit(t))
+    expect(asked[1]).toMatchObject({ amount: '0.1000000000000000001', max: false })
+  })
+
+  it('shows the host’s refusal in its own words, and stays on the form', async () => {
+    const s = await open(port({ refuse: 'ETH amounts have at most 18 decimal places.' }).host, null)
+    await s.act((t) => type(t, 'to-input', TO))
+    await s.act((t) => type(t, 'amount-input', '0.1000000000000000001'))
+    await s.act((t) => submit(t))
+    expect(text(one(s.tree, 'error'))).toContain('18 decimal')
+    expect(one(s.tree, 'amount-input')).toBeDefined()
+    expect(one(s.tree, 'send-review')).toBeUndefined()
+  })
+})
+
+describe('the address book above “To”', () => {
+  it('opens upward from its button beside the field, your own accounts first, then the book’s names; its button closes it', async () => {
+    await putBookEntry(H.db!, BOB, 'Bob')
+    const own = { wallet: WALLET, accounts: [{ chain: CHAIN, address: TEAM, name: 'Team' }, { chain: CHAIN, address: SAFE }] }
+    const s = await open(port({ own }).host, null)
+    expect(one(s.tree, 'recipient-book')).toBeUndefined()
+    await s.act((t) => click(t, 'book-button'))
+    const field = find(s.tree, (n) => n.props.class === 'to-field')[0]
+    // in the field's row, after the field and its button: the box over the row (design copy, 50)
+    expect(kids(field).map((k) => (k as Node).props['data-testid'])).toEqual(['to-input', 'book-button', 'recipient-book'])
+    const picks = all(one(field, 'recipient-book'), 'book-pick')
+    expect(picks.map((p) => [p.props['data-kind'], p.props['data-address']])).toEqual([
+      ['own', WALLET],
+      ['own', TEAM],
+      ['book', BOB],
+    ])
+    // no close button in the book: its own button, a cross now, closes it
+    expect(one(s.tree, 'book-close')).toBeUndefined()
+    expect(one(s.tree, 'book-button').props).toMatchObject({ 'aria-expanded': true, 'data-cross': '' })
+    await s.act((t) => click(t, 'book-button'))
+    expect(one(s.tree, 'recipient-book')).toBeUndefined()
+    // a pick fills "To" and closes it
+    await s.act((t) => click(t, 'book-button'))
+    await s.act((t) => click(t, 'book-pick'))
+    expect(one(s.tree, 'to-input').props.value).toBe(WALLET)
+    expect(one(s.tree, 'recipient-book')).toBeUndefined()
+  })
+})
+
+describe('Send’s review', () => {
+  async function reviewed(p: Parameters<typeof port>[0] = {}) {
+    const made = port(p)
+    const s = await open(made.host, null)
+    await s.act((t) => type(t, 'to-input', TO))
+    await s.act((t) => type(t, 'amount-input', '0.1'))
+    await s.act((t) => submit(t))
+    return { s, ...made }
+  }
+
+  it('keeps the fee, its first data-value, and "Total at most" under it in view', async () => {
+    const { s } = await reviewed()
+    expect(text(one(s.tree, 'review-summary'))).toContain('0.1')
+    expect(text(one(s.tree, 'review-network'))).toBe('onBase Sepolia')
+    const cost = one(s.tree, 'relayer-cost')
+    const first = find(cost, (n) => n.props['data-value'] !== undefined)[0]
+    expect(first.props['data-value']).toBe(String(FEE))
+    expect(first.props.title).toBe(`${formatEther(FEE)} ETH`)
+    expect(text(cost)).toMatch(/^Fee.*: at most 0\.000363 ETH$/)
+    const total = one(s.tree, 'send-total')
+    expect(text(total)).toBe('Total at most 0.100363 ETH')
+    // neither under Details
+    const details = one(s.tree, 'tx-details')
+    expect(one(details, 'relayer-cost')).toBeUndefined()
+    expect(one(details, 'send-total')).toBeUndefined()
+  })
+
+  it('puts the nonce, the exact amount, the fee’s recipient and the key that signs under Details', async () => {
+    const { s } = await reviewed()
+    const details = one(s.tree, 'tx-details')
+    expect(text(one(details, 'tx-nonce'))).toBe('3')
+    expect(one(details, 'tx-exact-amount').props['data-value']).toBe(String(parseEther('0.1')))
+    expect(one(details, 'fee-receiver').props['data-value']).toBe(RECEIVER)
+    expect(text(one(details, 'signing-key'))).toBe('A one-time key for nonce 3')
+    expect(text(details)).toContain('Fee recipient')
+    expect(text(details)).toContain('Signed with')
+  })
+
+  it('signs by a hold (hold-send), handing the review to the host', async () => {
+    const { s, signed } = await reviewed()
+    const h = hold('hold-send')!
+    expect(h).toMatchObject({ label: 'Hold to sign and send', disabled: false })
+    expect(h.tone).toBeUndefined()
+    expect(one(one(s.tree, 'send-foot'), 'hold-send')).toBeDefined()
+    await s.act(() => h.onDone())
+    expect(signed).toHaveLength(1)
+    expect(signed[0]).toMatchObject({ to: TO, amount: parseEther('0.1'), nonce: 3 })
+  })
+
+  it('after a failed signature: the host’s words, no hold, Change back to a fresh review', async () => {
+    const { s } = await reviewed({
+      sign: async () => {
+        throw new Error('The recipient now has code: pay only an address without code.')
+      },
+    })
+    await s.act(() => hold('hold-send')!.onDone())
+    expect(text(one(s.tree, 'error'))).toContain('without code')
+    expect(one(s.tree, 'hold-send')).toBeUndefined()
+    expect(one(one(s.tree, 'send-foot'), 'edit-payment')).toBeDefined()
+  })
+
+  it('Change (edit-payment) leads back to the form, every field as it stood', async () => {
+    const { s } = await reviewed()
+    expect(text(one(s.tree, 'edit-payment'))).toBe('Change')
+    await s.act((t) => click(t, 'edit-payment'))
+    expect(one(s.tree, 'send-review')).toBeUndefined()
+    expect(one(s.tree, 'amount-input').props.value).toBe('0.1')
+    expect(one(s.tree, 'to-input').props.value).toBe(TO)
+  })
+
+  it('a look-alike: its warning, and the hold says “anyway”', async () => {
+    const alike = { address: getAddress('0x2222222222222222222222222222222222222223'), kind: 'sent' as const, label: 'an earlier recipient', lead: 39, trail: 0, differ: 1 }
+    const { s } = await reviewed({ review: { check: check({ to: TO, lookAlikes: [alike] }) } })
+    expect(one(s.tree, 'look-alike').props['data-address']).toBe(alike.address)
+    expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign and send anyway', tone: 'danger' })
+  })
+
+  it('a host that can’t sign: the hold off, saying where to sign', async () => {
+    const { s } = await reviewed({ sign: null })
+    expect(hold('hold-send')).toMatchObject({ label: 'Sign in the wallet', disabled: true })
+    expect(one(s.tree, 'hold-send')).toBeDefined()
+  })
+
+  it('a token: the fee alone, no total; no fee: said so', async () => {
+    const { s } = await reviewed({ review: { token: USDC, decimals: 6, unit: 'USDC', amount: 1_000000n } })
+    expect(one(s.tree, 'relayer-cost')).toBeDefined()
+    expect(one(s.tree, 'send-total')).toBeUndefined()
+    const free = await reviewed({ review: { fee: null } })
+    expect(text(one(free.s.tree, 'relayer-cost'))).toBe('No fee.')
+    expect(one(free.s.tree, 'send-total')).toBeUndefined()
+    expect(one(free.s.tree, 'fee-receiver')).toBeUndefined()
+  })
+
+  it('Max, less the fee, where the host took the fee out of the amount', async () => {
+    const { s } = await reviewed({ review: { less: true } })
+    expect(text(one(s.tree, 'send-max-less'))).toBe('Max, less the fee.')
+  })
+})

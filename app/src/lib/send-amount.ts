@@ -92,7 +92,7 @@ export function shareFill(balance: bigint, share: number, decimals: number, pric
 export const BALANCE_DIGITS = 4
 const THOUSANDS = ['', 'K', 'M', 'B', 'T']
 
-/** The balance on the share slider's lines (lib/send-looks.ts, LINE_LOOKS; Max, 15 Dec: "only show
+/** The balance on the share slider's lines (screens/send.tsx, ShareLine; Max, 15 Dec: "only show
  * max 4 digits and use k or m for short"), rounded down, as a balance is: at most BALANCE_DIGITS
  * significant digits, from a thousand counted in K, M, B or T, as wallets and Activity's compact
  * figures write them ("1.234K", "12.34K", "1.234M"; past 999T, T with every digit); below a

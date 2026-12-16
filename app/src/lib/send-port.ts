@@ -40,6 +40,19 @@ export interface SendReview extends Transfer {
   checkAway?: string
   /** the warning lists' entries that name the recipient or the token */
   listed: Hit[]
+  /** which key signs it, in the host's words, under the review's Details; none where the host
+   * doesn't say */
+  key?: string
+}
+
+/** Where Send's screens lead, as the host routes them. */
+export interface SendPaths {
+  /** the account's Home, where the list's way back leads */
+  home: string
+  /** Send's list, where the form's way back leads unless the host gives another */
+  list: string
+  /** the form on `token` (null: ETH) on `chain`, as a row of the list or "Another token" picks it */
+  pick(chain: number, token: Address | null): string
 }
 
 export interface SendPort {
@@ -52,7 +65,9 @@ export interface SendPort {
   network: string
   /** whether the list offers "Another token" */
   canOther: boolean
-  /** what the account holds that can be sent */
+  /** where the screens lead */
+  paths: SendPaths
+  /** what the account holds that can be sent: the list shows every row, in this order */
   rows(): Promise<ListRow[]>
   /** for the token `t` (null: ETH), its symbol and decimals where they are known, and what the
    * account holds of it, null where that couldn't be read */
