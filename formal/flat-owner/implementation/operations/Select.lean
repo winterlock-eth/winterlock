@@ -5,13 +5,13 @@ open Jaune Blanc Blanc.Lift OwnerEvm Event
 set_option autoImplicit false
 set_option maxHeartbeats 6000000
 
-def mutableSelectors : List Nat := [0x1407f688, 0x9d37f7b0, 0x8b66853c, 0xeb616328]
+def mutableSelectors : List Nat := [0x16f034f5, 0xf61a85ee, 0x195bdf67, 0x5fb551ea]
 
 def plans (n : Nat) : List (List Event) :=
-  if n = 0x1407f688 then configure else
-  if n = 0x9d37f7b0 then edit else
-  if n = 0x8b66853c then reset else
-  if n = 0xeb616328 then retire else
+  if n = 0x16f034f5 then configure else
+  if n = 0xf61a85ee then edit else
+  if n = 0x195bdf67 then reset else
+  if n = 0x5fb551ea then retire else
   if n = 0x1626ba7e ∨ n = 0x20c13b0b then [[verify]] else [[]]
 
 private theorem selected {sevm : Sevm} {pre post : Devm} {M : Mem}
@@ -59,38 +59,38 @@ theorem operation_paths {sevm : Sevm} {pre post : Devm} (image : sevm.code = cod
     all_goals
       ow at path
       rcases ric_branch path with ⟨_, _, path⟩ | ⟨_, _, path⟩
-  · dispatch path fork 159 0xa7e5b751
-    dispatch path fork 160 0xe26e4cf9
-    dispatch path fork 161 0xeb616328
-    dispatch path fork 162 0xee11acdf
+  · dispatch path fork 213 0xe0651b00
+    dispatch path fork 214 0xe26e4cf9
+    dispatch path fork 215 0xee13aa7a
+    dispatch path fork 216 0xf61a85ee
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 163 0x8c5fe32a
-    dispatch path fork 164 0x9d37f7b0
-    dispatch path fork 165 0xa47a97f7
+  · dispatch path fork 217 0x6b2817f5
+    dispatch path fork 218 0x721672d8
+    dispatch path fork 219 0xa7e5b751
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 166 0x6b2817f5
-    dispatch path fork 167 0x721672d8
-    dispatch path fork 168 0x8b66853c
+  · dispatch path fork 220 0x5fb551ea
+    dispatch path fork 221 0x68fa8822
+    dispatch path fork 222 0x6976cb67
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 169 0x632195b1
-    dispatch path fork 170 0x68fa8822
-    dispatch path fork 171 0x6976cb67
+  · dispatch path fork 223 0x4fcf8636
+    dispatch path fork 224 0x5a7c04d6
+    dispatch path fork 225 0x5bf341c1
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 172 0x49dd8510
-    dispatch path fork 173 0x5a7c04d6
-    dispatch path fork 174 0x5bf341c1
+  · dispatch path fork 226 0x264ce8ef
+    dispatch path fork 227 0x32235cdf
+    dispatch path fork 228 0x49dd8510
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 175 0x250cc8d6
-    dispatch path fork 176 0x264ce8ef
-    dispatch path fork 177 0x32235cdf
+  · dispatch path fork 229 0x22468e48
+    dispatch path fork 230 0x250cc8d6
+    dispatch path fork 231 0x264cbc18
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 178 0x1626ba7e
-    dispatch path fork 179 0x20c13b0b
-    dispatch path fork 180 0x22468e48
+  · dispatch path fork 232 0x16f034f5
+    dispatch path fork 233 0x195bdf67
+    dispatch path fork 234 0x20c13b0b
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 181 0x1407f688
-    dispatch path fork 182 0x143e55e0
-    dispatch path fork 183 0x14afb633
+  · dispatch path fork 235 0x143e55e0
+    dispatch path fork 236 0x14afb633
+    dispatch path fork 237 0x1626ba7e
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
 
 theorem view_storage {sevm : Sevm} {pre post : Devm} (image : sevm.code = code)

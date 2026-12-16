@@ -1,4 +1,4 @@
-import FlatV.ViewThreshold
+import FlatV.ViewProxy
 import FlatV.ViewHead
 import FlatV.ViewActivity
 import FlatV.ViewProfile
@@ -42,20 +42,8 @@ import FlatV.ViewApprovalDigest
 #print axioms Blanc.Lift.FlatSafeOwner.Views.retireDigest
 #print axioms Blanc.Lift.FlatSafeOwner.Views.approvalDigest
 
-#print axioms Blanc.Lift.FlatSafeOwner.Views.rowOutput
-#print axioms Blanc.Lift.FlatSafeOwner.Views.guardReply
-#print axioms Blanc.Lift.FlatSafeOwner.Views.stable
-#print axioms Blanc.Lift.FlatSafeOwner.Views.memberAnswers
-#print axioms Blanc.Lift.FlatSafeOwner.Views.directAnswers
-#print axioms Blanc.Lift.FlatSafeOwner.Views.implementationCall
-#print axioms Blanc.Lift.FlatSafeOwner.Views.observed
-#print axioms Blanc.Lift.FlatSafeOwner.Views.accepted
-#print axioms Blanc.Lift.FlatSafeOwner.Views.countedCalls
 #print axioms Blanc.Lift.FlatSafeOwner.Views.historyRoot
 #print axioms Blanc.Lift.FlatSafeOwner.Views.historyRoot_succeeds
-#print axioms Blanc.Lift.FlatSafeOwner.Views.guardHistoryReply
-#print axioms Blanc.Lift.FlatSafeOwner.Views.memberHistoryAnswers
-#print axioms Blanc.Lift.FlatSafeOwner.Views.directHistoryAnswers
 
 open Blanc.Lift.FlatSafeOwner.Views in
 #eval [rowSelector, planSelector, eraSelector, retiredSelector, headSelector, activeSelector, profileSelector,
