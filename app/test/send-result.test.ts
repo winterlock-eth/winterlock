@@ -1,14 +1,15 @@
 // The screen after signing a payment (screens/send-result.tsx; design/components.css, 53): its four
 // states and the flat wallet's pending screen's test ids (screens/wallet-send.tsx), the hash and its
-// explorer, the foot's buttons, the three paid pictures (design/visuals/paid.js, V-44), their
-// classes and animations in the design copy, the end frame at once with reduced motion, the setting
-// that picks the picture, and the play page's stand-in run and states. The screen is called as a
-// function, its tree walked with the frame left out.
+// explorer, the foot's buttons, the four paid pictures (design/visuals/paid.js, V-44), the blocks
+// from the moment it is sent to the check or the cross, their classes and animations in the design
+// copy, the end frame at once with reduced motion, the setting that picks the picture, and the play
+// page's stand-in run and states. The screen is called as a function, its tree walked with the frame
+// left out.
 
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, getAddress, keccak256, parseEther, toBytes } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
-import { COLS, ROWS, paidArt } from '../../design/visuals/paid.js'
+import { COLS, ROWS, blocksArt, paidArt } from '../../design/visuals/paid.js'
 import { IDBFactory } from 'fake-indexeddb'
 import { openDb, putSetting, setting } from '../src/lib/db'
 import { STAND_IN_KEY, STEP_MS, standInSteps } from '../src/play/catalog-send'
@@ -178,12 +179,16 @@ describe('the paid pictures', () => {
 
   it('every class the screen uses is one the design copy’s CSS names, and the pictures’ animations are there', () => {
     const classes = new Set(
-      [...SUCCESS_LOOKS.map((look) => view({ look })), view({ phase: 'sending', onCheck: () => {} }), view({ phase: 'failed', onAgain: () => {} })].flatMap((t) =>
-        els(t).flatMap((e) => String(e.props.class ?? '').split(/\s+/).filter(Boolean)),
-      ),
+      [
+        ...SUCCESS_LOOKS.map((look) => view({ look })),
+        view({ phase: 'sending', onCheck: () => {} }),
+        view({ phase: 'failed', onAgain: () => {} }),
+        view({ look: 'blocks', phase: 'sending', onCheck: () => {} }),
+        view({ look: 'blocks', phase: 'failed', onAgain: () => {} }),
+      ].flatMap((t) => els(t).flatMap((e) => String(e.props.class ?? '').split(/\s+/).filter(Boolean))),
     )
     expect([...classes].filter((c) => !css.includes(`.${c}`))).toEqual([])
-    for (const k of ['paid-in', 'paid-out', 'paid-ring', 'paid-rise']) {
+    for (const k of ['paid-in', 'paid-out', 'paid-ring', 'paid-rise', 'blocks-fill', 'blocks-hex', 'blocks-alt', 'blocks-go']) {
       expect(section).toContain(`@keyframes ${k} {`)
       expect(section).toMatch(new RegExp(`animation:[^;]*\\b${k}\\b`))
     }
@@ -207,12 +212,14 @@ describe('the paid pictures', () => {
     const outside = section.slice(0, open) + section.slice(end)
     expect(outside).not.toMatch(/animation:/)
     const selectors = [...block.matchAll(/\n {2}([^{}\n][^{}]*)\{/g)].map((m) => m[1].trim())
-    expect(selectors.length).toBe(4)
+    expect(selectors.length).toBe(10)
     for (const s of selectors) expect(s).toContain(':not(.is-still)')
     // the keyframes start from their first frame and end on the element's own style: the end frame
     expect(section).toMatch(/@keyframes paid-in \{\s*from \{ color: transparent; \}\s*\}/)
     expect(section).toMatch(/@keyframes paid-out \{\s*from \{ opacity: 1; \}\s*\}/)
     expect(section).toMatch(/@keyframes paid-rise \{[^}]*\}[^}]*\}\s*100% \{ transform: none; \}/)
+    expect(section).toMatch(/@keyframes blocks-fill \{\s*from \{ opacity: 0; \}\s*\}/)
+    expect(section).toMatch(/@keyframes blocks-go \{\s*from \{ color: var\(--text-muted\); \}\s*\}/)
     // still: the class on the picture, in each look
     for (const look of SUCCESS_LOOKS) expect(one(view({ look, still: true }), 'paid-art').props.class).toMatch(/ is-still$/)
     expect(one(view(), 'paid-art').props.class).not.toContain('is-still')
@@ -223,8 +230,101 @@ describe('the paid pictures', () => {
     expect(await successLook(db)).toBe('mark')
     await putSetting(db, SUCCESS_LOOK_KEY, 'check')
     expect(await successLook(db)).toBe('check')
+    await putSetting(db, SUCCESS_LOOK_KEY, 'blocks')
+    expect(await successLook(db)).toBe('blocks')
     await putSetting(db, SUCCESS_LOOK_KEY, 'confetti')
     expect(await successLook(db)).toBe('mark')
+  })
+})
+
+describe('the blocks', () => {
+  const cellsOf = (t: (El | string)[]) => els([one(t, 'paid-art')]).filter((e) => String(e.props.class).startsWith('paid-art__cell'))
+  const rule = (sel: string) => {
+    const at = section.indexOf(`\n${sel} {`)
+    expect(at, sel).toBeGreaterThan(0)
+    return section.slice(at, section.indexOf('}', at))
+  }
+
+  it('from the moment it is sent, in place of the bands, its state on the picture; the test ids stay', () => {
+    for (const [phase, end, testid] of [
+      ['sending', 'waiting', 'pending-kind'],
+      ['included', 'waiting', 'pending-included'],
+      ['paid', 'paid', 'done'],
+      ['failed', 'failed', 'done'],
+    ] as const) {
+      const t = view({ look: 'blocks', phase })
+      const art = one(t, 'paid-art')
+      expect([art.props.class, art.props['data-look'], art.props['aria-hidden']]).toEqual([`paid-art paid-art--blocks is-${end}`, 'blocks', 'true'])
+      expect(els([one(t, 'send-result-stage')]).filter((e) => String(e.props.class).startsWith('bands'))).toEqual([])
+      expect(byId(t, testid)).toHaveLength(1)
+      expect(els(t)[0].props.testid).toBe(end === 'waiting' ? 'send-pending' : 'send-result')
+    }
+  })
+
+  it('while it waits: the check’s hex and another under each cell, never the same; it fills in three beats and first switches a beat or more after', () => {
+    const cells = cellsOf(view({ look: 'blocks', phase: 'sending' }))
+    expect(cells.length).toBe(COLS * ROWS)
+    expect(cells.map((e) => e.props['data-h'])).toEqual(paidArt('check').map((c) => c.hex))
+    for (const e of cells) {
+      expect([e.props.class, text(e)]).toEqual(['paid-art__cell', ' '])
+      expect(e.props['data-alt']).toMatch(/^[0-9a-f]$/)
+      expect(e.props['data-alt']).not.toBe(e.props['data-h'])
+      const [fill, swap] = [Number(e.props.style['--fill']), Number(e.props.style['--swap'])]
+      expect(fill).toBeGreaterThanOrEqual(0)
+      expect(fill).toBeLessThanOrEqual(3 * 340)
+      expect(swap - fill).toBeGreaterThanOrEqual(340)
+    }
+    // the same cells, in the same places, from one phase to the next
+    expect(cellsOf(view({ look: 'blocks', phase: 'included' })).map((e) => e.props.style)).toEqual(cells.map((e) => e.props.style))
+    // a loop of 18 beats, its hex the first half, the other the second: a character changes every 9 beats
+    expect(section).toMatch(/@keyframes blocks-hex \{\s*0% \{ opacity: 1; \}\s*50%, 100% \{ opacity: 0; \}\s*\}/)
+    expect(section).toMatch(/@keyframes blocks-alt \{\s*0% \{ opacity: 0; \}\s*50%, 100% \{ opacity: 1; \}\s*\}/)
+    const loop = 'calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite'
+    expect(rule('  .paid-art--blocks:not(.is-still) .paid-art__cell[data-h]::before')).toContain(`blocks-hex ${loop};`)
+    expect(rule('  .paid-art--blocks:not(.is-still) .paid-art__cell[data-alt]::after')).toContain(`blocks-alt ${loop};`)
+    // once it ends the same loop, paused where it is, so a character changes a beat or more after its last switch
+    expect(rule('  .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell[data-h]::before')).toContain(`blocks-hex ${loop} paused,`)
+    expect(rule('  .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell[data-alt]::after')).toContain(`blocks-alt ${loop} paused,`)
+    expect(Math.min(...blocksArt('paid').map((c) => c.at))).toBeGreaterThanOrEqual(340)
+    expect(Math.min(...blocksArt('failed').map((c) => c.at))).toBeGreaterThanOrEqual(340)
+  })
+
+  it('paid: the block resolves into the check’s end frame, in amber', () => {
+    const cells = cellsOf(view({ look: 'blocks' }))
+    const check = paidArt('check')
+    expect(cells.map((e) => [text(e), e.props.class === 'paid-art__cell is-amber', e.props['data-h'], e.props.style['--at']])).toEqual(
+      check.map((c) => [c.ch, c.amber, c.hex, String(c.at)]),
+    )
+    expect(cells.some((e) => e.props.class.includes('is-danger'))).toBe(false)
+  })
+
+  it('failed: the block dims into the cross in the night’s red, slower; Try again stays', () => {
+    const again = vi.fn()
+    const t = view({ look: 'blocks', phase: 'failed', onAgain: again })
+    const cells = cellsOf(t)
+    const red = cells.map((e) => e.props.class === 'paid-art__cell is-danger')
+    expect(cells.some((e) => e.props.class.includes('is-amber'))).toBe(false)
+    expect(cells.filter((e, i) => red[i] !== (text(e) !== ' '))).toEqual([])
+    // a cross: both diagonals of the square, the same mirrored left to right
+    const at = (c: number, r: number) => red[r * COLS + c]
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) expect(at(c, r), `${c},${r}`).toBe(at(COLS - 1 - c, r))
+    expect([at(4, 2), at(13, 6), at(14, 7), at(23, 11), at(1, 7), at(14, 1)]).toEqual([true, true, true, true, false, false])
+    expect(Math.max(...blocksArt('failed').map((c) => c.at))).toBe(340 + 4 * 340)
+    expect(rule('.paid-art__cell.is-danger')).toContain('color: var(--bar-danger);')
+    expect(rule('.paid-art--blocks.is-failed')).toContain('--paid-go: calc(var(--beat) * 2);')
+    expect([one(t, 'done').props['data-status'], text(one(t, 'try-again'))]).toEqual(['failed', 'Try again'])
+    one(t, 'try-again').props.onClick()
+    expect(again).toHaveBeenCalledOnce()
+  })
+
+  it('with reduced motion, or still: a still block while it waits, the check or the cross at once', () => {
+    // no animation outside the block for no preference (above); what shows without one:
+    expect(rule('.paid-art--blocks .paid-art__cell[data-h]::before')).toContain('opacity: 1;')
+    expect(rule('.paid-art__cell[data-alt]::after')).toContain('opacity: 0;')
+    expect(section).toContain('.paid-art--blocks:not(.is-waiting) .paid-art__cell::before,\n.paid-art--blocks:not(.is-waiting) .paid-art__cell::after {\n  color: transparent;\n}')
+    for (const [phase, end] of [['sending', 'waiting'], ['paid', 'paid'], ['failed', 'failed']] as const) {
+      expect(one(view({ look: 'blocks', phase, still: true }), 'paid-art').props.class).toBe(`paid-art paid-art--blocks is-${end} is-still`)
+    }
   })
 })
 
@@ -236,8 +336,8 @@ describe('the play page', () => {
     expect(standInSteps('failed')).toEqual([['sending', 0], ['failed', STEP_MS]])
   })
 
-  it('a state for each picture, for Sending, for a failure and for reduced motion, each from Send’s review', { timeout: 30_000 }, async () => {
-    const ids = ['send-paid-mark', 'send-paid-ridge', 'send-paid-check', 'send-sending', 'send-failed', 'send-paid-still']
+  it('a state for each picture, for Sending, for a failure and for reduced motion, the blocks’ too, each from Send’s review', { timeout: 30_000 }, async () => {
+    const ids = ['send-paid-mark', 'send-paid-ridge', 'send-paid-check', 'send-sending', 'send-failed', 'send-paid-still', 'send-paid-blocks', 'send-sending-blocks', 'send-failed-blocks', 'send-paid-blocks-still']
     const states = ids.map((id) => STATES.find((s) => s.id === id)!)
     expect(states.every((s) => s && s.route.endsWith('/send/pick/native') && s.seed && s.then)).toBe(true)
     const seeded = []
@@ -255,6 +355,10 @@ describe('the play page', () => {
       ['mark', { end: 'sending' }],
       ['mark', { end: 'failed' }],
       ['mark', { still: true }],
+      ['blocks', {}],
+      ['blocks', { end: 'sending' }],
+      ['blocks', { end: 'failed' }],
+      ['blocks', { still: true }],
     ])
   })
 })

@@ -639,6 +639,10 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-sending': pick(WALLET),
     'send-failed': pick(WALLET),
     'send-paid-still': pick(WALLET),
+    'send-paid-blocks': pick(WALLET),
+    'send-sending-blocks': pick(WALLET),
+    'send-failed-blocks': pick(WALLET),
+    'send-paid-blocks-still': pick(WALLET),
   }
 
   it('each Send state on its route: the lists with nothing to do, every form with its steps', () => {

@@ -160,7 +160,8 @@ export function catalogPort(env: Env, at: { chain: number; safe: Address; homeCh
  * stand-in run, its steps as standInSteps gives them for the setting send:standIn, with a stand-in
  * transaction hash and block; Paid shows the picture send:successLook picks. The recipient's name
  * from the address book, else from the person's own accounts. "Try again" after a failure runs it
- * again, to Paid. Nothing until the settings are read. */
+ * again, to Paid, on a screen drawn anew, so a picture shown from the moment it is sent starts
+ * again too. Nothing until the settings are read. */
 export function StandInResult(props: { db: IDBDatabase; review: SendReview; chain: number; home: string; own: OwnAccounts }) {
   const { review } = props
   const [set, setSet] = useState<{ look: SuccessLook; standIn: StandIn; name: string | null } | null>(null)
@@ -188,6 +189,7 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
   if (!set) return null
   return (
     <SendResult
+      key={run}
       phase={phase}
       amount={{ value: review.amount, decimals: review.decimals, unit: review.unit }}
       to={review.to}
@@ -199,7 +201,10 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
       look={set.look}
       still={!!set.standIn.still}
       home={props.home}
-      onAgain={() => setRun((n) => n + 1)}
+      onAgain={() => {
+        setPhase('sending')
+        setRun((n) => n + 1)
+      }}
     />
   )
 }
