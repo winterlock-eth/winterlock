@@ -55,17 +55,25 @@ The forward results (progress, votes, catalog, actions, views, construction, mig
 
 ### Main premises
 
-* **Code.** The pinned implementation bytes. A member call also needs the proxy's forwarding conditions: the implementation's code at its address, call depth and gas.
+* **Code.** The pinned implementation bytes. A member call also needs the proxy's forwarding conditions: the implementation's code at its address, call depth and gas. The constructor accepts the implementation by its code hash (`runtimeHash`). No Lean theorem computes that hash from the proved bytes: [check-proxy.py](check-proxy.py) compares the hash in the creation code with the Keccak-256 of the compiled runtime, and the runtime with the proved bytes.
 * **Frame.** A fresh frame on a covered fork: Prague, Osaka, BPO1 or BPO2. Glamsterdam is not covered. The mutations and signature methods take zero value. Calldata is shorter than 2^256 bytes, as in every real frame.
+* **Chains.** The forks are Ethereum's. On Arbitrum One and Base the proofs apply only as far as those chains run the EVM rules of a covered fork: the same instructions, gas costs, precompiles and `block.timestamp` semantics. Nothing here proves that they do.
 * **External answers.** Each verifier answers as the profile says (`Accepts`, `RootAnswer`). In adapters/ this follows from the reference verifier's acceptance with the verified runtime at the pinned address. Safe transactions need the Safe's `nonce()` answer. The legacy `isValidSignature(bytes,bytes)` needs the caller's `VERSION()` answer (`VersionAnswer`).
 * **Storage layout.** The slots a call writes lie apart from the slots the results read (`Separated`, and generations' `FutureLayout`, `Protect` and `Reset.Layout`). The mapping slots follow the codec.
-* **Hashes.** The genesis stamp and the genesis fact hash are nonzero (`GenesisHashes`); edit, reset and migration also need the genesis row's dated root to be nonzero. No theorem here proves these Keccak facts. Where code is identified by its hash, the result is the verified code or an explicit Keccak collision (`KeccakCollision`). Ruling out self-deletion needs a second-preimage premise for the blank key.
-* **History.** At each management check in a signed history, the code that answers is the leanSphincs-f verifier (`Signed.Management`).
+* **Nonzero hashes.** The forward results assume that some Keccak outputs are nonzero. Each is the negation of a `require(result != 0)` in Registration, so a call whose value is zero reverts; for one value the chance is about 2^-256. No safety result uses these premises.
+  * The genesis fact hash is a constant. `Init.Member.fact_ne` proves it nonzero in the kernel.
+  * The genesis stamp (`GenesisHashes`) is the stamp a successful creation of the member checked on the same chain.
+  * The genesis row's dated root includes the creation time and stays a premise (`history` in edit, reset and migration).
+  * Per call: an edit's grant and possession facts, its new stamp and dated root (`Update.Enrollment`, `Update.Possession`); a reset's release and acceptance facts, new stamp and dated root (`Recover.Common`); the same for each migration step (`Rotation`); the constructor's stamp (`Ready.root`).
+* **Other hash premises.** `BuiltinNamed` (configure, and through it the refinement): a proposed descriptor for a built-in ID is that built-in profile. It fails only if two different descriptors have the same profile hash. Where code is identified by its hash, the result is the verified code or an explicit Keccak collision (`KeccakCollision`). Ruling out self-deletion needs a second-preimage premise for the blank key (`BlankUnique`).
+* **History.** At each management check in a signed history, the code that answers is the leanSphincs-f verifier (`Signed.Management`). So the signed-history results do not cover a history with a management step by an original leanSPHINCS (code 2) or D6 key. That includes every member migrated to another scheme.
 * **Gas.** The bounds apply at implementation entry: 3,590,000 for `retireGroup`, 3,780,000 for `configure`, 7,500,000 for `edit` and `reset`, 4,000,000 for the signature methods. The constructor needs 57,287 at creation frame entry. Proxy and transaction costs are separate.
 
 ### Open
 
 * A reset to a successor whose profile is configured, not built in, is not proved to succeed. The final manager check is proved for built-in profiles only.
+* An edit other than a self-rotation needs the caller to show that the survivor is still a manager after the writes (`SurvivorAfter`). Only self-rotation discharges it.
+* The signature methods and the getters are proved to succeed at implementation entry only, not through the member's proxy. Only the three migration calls are composed with the proxy.
 * The gas bounds say nothing about Glamsterdam pricing. A member creation measured on Sepolia, which runs Glamsterdam, used 512,602 gas.
 * The transaction guard, its bundle and the guard-bundle view modules are kept but not checked for this runtime.
 

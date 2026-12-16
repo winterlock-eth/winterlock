@@ -29,25 +29,13 @@ python3 formal/flat-owner/check-proxy.py --work .work/flat --only retire edit
 
 A copied work directory is reused as long as the Lean toolchain, Blanc, the owner-evm, lsf-evm and wots-evm builds and the flat model produce the same `.olean` files. Copy those builds along with it, or build them from the same sources. Each part of the certificate peaks at about 5.4 GB. Two parts side by side peaked at 6.4 GB. Under a 7 GB cap, use `--jobs 1` if the parts must be rebuilt.
 
-During the bytecode port, a built base (certificate, lift, dispatch, both adapter certificates and the Blanc copies) lives in `/mnt/scratch/wl-proof/base/.work/flat`. To check a folder against it from a worktree `W`, use the same Blanc and dependency builds. Then copy the directory and run the check in a shared slot:
-
-```sh
-for p in owner-evm lsf-evm wots-evm; do
-  ln -sfn /mnt/scratch/wl-proof/tmp/base/pkgx W/formal/$p/.lake/packages
-  cp -a /mnt/scratch/wl-proof/base/formal/$p/.lake/build/. W/formal/$p/.lake/build/
-done
-mkdir -p W/.work && cp -a /mnt/scratch/wl-proof/base/.work/flat W/.work/flat
-cd W && PATH=$HOME/.elan/bin:$HOME/.foundry/bin:$PATH /mnt/scratch/wl-proof/slot.sh \
-  python3 formal/flat-owner/check-proxy.py --work W/.work/flat --only FOLDER --jobs 1
-```
-
 ## What the proof establishes
 
-* [Forward execution](liveness/README.md) checks dispatch costs for 25 methods and constructs unique successful executions for all four mutations, both signature methods and all 19 getters. [Edits and resets](actions/README.md) include both verifier calls when required. [Constructor execution](construction/README.md) proves installation from valid inputs with 57,287 gas at frame entry, including the deposit.
+* [Forward execution](liveness/README.md) checks dispatch costs for 25 methods and constructs unique successful executions for all four mutations, both signature methods and all 19 getters. These start at implementation entry. Only the three migration calls are composed with the member's proxy; the signature methods and getters are not proved to succeed through the member. A reset to a successor in a configured profile is not proved to succeed. An edit other than a self-rotation needs the caller to show that the survivor is still a manager after the writes (`SurvivorAfter`). [Edits and resets](actions/README.md) include both verifier calls when required. [Constructor execution](construction/README.md) proves installation from valid inputs with 57,287 gas at frame entry, including the deposit.
 * [Getter results](views/README.md) specify the exact ABI return values of all 19 getters: `rowAt`, `historyRoot`, `head`, `retired`, `profileOf`, `active`, the five signing digests, the six permission constants, `planHash` and `era`. The `active` proof gives the value of the admission, retirement and code checks for every input. The `rowAt` execution proof covers stale and current rows and era 1's computed genesis row for arbitrary storage.
 * [Reference.refines](reference/README.md) derives the verifier implications for leanSphincs-f and WOTS D6 from the pinned code and the interpretation of the model on the checked statements. [Reference.member_refines](reference/ReferenceMember.lean) applies that result to the proxy.
 * [Verifier liveness](adapters/README.md) constructs all four mutations and both Safe validation executions from reference-accepted leanSphincs-f signatures through both pinned runtimes. For WOTS D6 it constructs both Safe validation executions for transactions from reference acceptance at the nonce-selected leaf.
-* [Creation](creation/README.md) proves that a successful creation installs the exact proxy and establishes all 16 initial storage words, zero elsewhere, and the represented initial book. The [bootstrap events](creation/README.md#bootstrap-events) survive deposit and both stamp topics agree with genesis replay. It assumes the selected image, zero value and local slot separation.
+* [Creation](creation/README.md) proves that a successful creation installs the 77-byte member (the proxy and the key) and writes exactly one storage word: slot 0 holds the creation time, every other slot is zero. The [bootstrap events](creation/README.md#bootstrap-events) survive deposit and both stamp topics agree with genesis replay. It assumes the selected image and zero value. The computed genesis and the represented initial book also need `0 < block.timestamp mod 2^64`.
 * [Journal replay](creation/README.md#replay-across-member-calls) composes creation and the four mutations. The member appends the exact events for each call and replay agrees with every live stamp, given the selected plan hashes, group prefix digests and method premises.
 * [Calls](Calls.lean) checks every external instruction in the lifted program. STATICCALL limits what an adapter can do. It gives no guarantee that the adapter returns a correct verdict.
 * [Execution](Execution.lean) and [Lift](Lift.lean) use the checked certificate to show that a successful execution in Jaune's EVM semantics has a corresponding run of the structured Blanc program. The generator's own self-check is unnecessary for this implication.
