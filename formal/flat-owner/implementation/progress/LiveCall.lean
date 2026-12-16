@@ -66,7 +66,7 @@ theorem check_fwd {n p f L kN iN hN : Nat} {ptr dg : B256} {q : Profile}
     (hn : n ≤ 32768) (hi : iN < 2^64) (hh : hN < 2^8)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hM : M.size ≤ L) (hf : f + abiSpace ≤ L) (fin : f ≤ M.size)
-    (room : S.length ≤ 30)
+    (room : S.length ≤ 70)
     (gas : 3130000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (Nat.toB256 n :: ptr :: Nat.toB256 hN :: Nat.toB256 iN :: dg :: Nat.toB256 kN ::
       Nat.toB256 p :: tag :: S) M G) t_2f7b_c139 (RetW L 3030000 M S G 1) := by

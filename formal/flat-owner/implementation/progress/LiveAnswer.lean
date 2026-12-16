@@ -25,7 +25,7 @@ theorem answer {i : Nat} (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
     (aligned : M.size%32=0) (lo : 32 ≤ i) (high : i ≤ 2^32) (inside : i + n.toNat ≤ M.size)
     (wire : (M.read i n.toNat).1 = input)
     (ok : Accepts s b adapter.toAdr input)
-    (stack : S.length ≤ 40) (gas : 3100000 ≤ G) :
+    (stack : S.length ≤ 80) (gas : 3100000 ≤ G) :
     ∃ (u : Devm) (m : Mem) (g : Nat), G ≤ g+3002700 ∧ Preserves b u ∧
       m.size = M.size ∧ Mem.Wf m ∧ mword m 64 = mword M 64 ∧
       SFunc.RunExact prog s (St b

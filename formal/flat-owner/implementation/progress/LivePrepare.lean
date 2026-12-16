@@ -37,7 +37,7 @@ windows fit in the already allocated memory, so there is no expansion. -/
 theorem prepare (fork : CoveredFork s.benvStat.fork)
     (high : f ≤ 2^32) (room : Room M f abiSpace) (al : M.size%32=0)
     (inside : endPtr.toNat ≤ M.size) (cap : len.toNat ≤ 32768)
-    (ep : endPtr = endOfArgs (Nat.toB256 (f+36)) len) (stack : S.length ≤ 40)
+    (ep : endPtr = endOfArgs (Nat.toB256 (f+36)) len) (stack : S.length ≤ 80)
     (tail : ∀ (m : Mem) (n : B256), m.size = M.size → Mem.Wf m → mword m 64 = endPtr →
       32 ≤ m.size → (f+32)+n.toNat = endPtr.toNat →
       (m.read (f+32) n.toNat).1 = wire M endPtr →

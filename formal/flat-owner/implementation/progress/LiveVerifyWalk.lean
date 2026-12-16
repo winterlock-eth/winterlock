@@ -26,13 +26,14 @@ def verifyRoom : Nat := 192 + abiSpace
 
 /-- `_verify(key, digest, idx, proof)` (entry 122) returns for the key at `y` whose
 profile, material and height words are `id`, `kN` and `hN`, with the proof slice `ptr`/`len`,
-from every state that keeps `b`'s storage and nonempty code: memory grows by at most
-`verifyRoom` bytes above the free pointer and at most 3,060,000 gas is spent (beyond memory). -/
+from every state that keeps `b`'s storage and nonempty code, with up to 60 stack words
+below `tag`: memory grows by at most `verifyRoom` bytes above the free pointer and at most
+3,060,000 gas is spent (beyond memory). -/
 def VerifyWalk (s : Sevm) (b : Devm) (id kN hN dgN idx : Nat) (ptr len : B256) : Prop :=
   ∀ (a : Devm) (M : Mem) (S : List B256) (G y f L : Nat) (tag : B256), Preserves b a →
     128 ≤ y → y + 192 ≤ f → mword M y = Nat.toB256 id → mword M (y + 32) = Nat.toB256 kN →
     mword M (y + 128) = Nat.toB256 hN → L ≤ 2^32 → Mem.Wf M → mword M 64 = Nat.toB256 f →
-    M.size % 32 = 0 → L % 32 = 0 → M.size ≤ L → f + verifyRoom ≤ L → f ≤ M.size → S.length ≤ 20 →
+    M.size % 32 = 0 → L % 32 = 0 → M.size ≤ L → f + verifyRoom ≤ L → f ≤ M.size → S.length ≤ 60 →
     3160000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size →
     Reaches prog s (St a (len :: ptr :: Nat.toB256 idx :: Nat.toB256 dgN :: Nat.toB256 y :: tag :: S) M G)
       t_172d_c122 (Ret0 L 3060000 M S G)
