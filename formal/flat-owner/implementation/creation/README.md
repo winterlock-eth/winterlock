@@ -1,5 +1,7 @@
 # Creation of a FlatMember
 
+> **Port in progress (D17 contracts).** The constructor changed: `constructor(address implementation, bytes32 material)` checks the implementation's code hash against `FLAT_SAFE_OWNER_RUNTIME`, stores only the creation time in slot 0 and returns the 45-byte proxy followed by the 32-byte genesis key (77 bytes). The genesis plan, head, row and history root are computed by the implementation, not written. The image pipeline ([generate.py](generate.py), [Local/Interop.lean](Local/Interop.lean)) already follows the new creation code; the `Init*` proofs and the text below still describe the previous constructor and are ported separately.
+
 [Member.deployed](InitResult.lean) starts at Jaune's `processCreateMessage`. If a zero-value creation with the specified image succeeds on a covered fork, the member has the exact 45-byte proxy code, the supplied reusable profile, and the initial manager in row zero. The [postcondition](InitMember.lean) covers the entire storage image. It also supplies the invariant used by [All.advance](../refinement/README.md) for the selected reads.
 
 The arguments are the pinned implementation address, six profile words and a key commitment. The theorem covers all inputs of those widths. It requires separation of the 17 written slots modulo the EVM word size and the [local conditions](InitStorage.lean) for the requested reads. These include consistent scheme naming and separation of untouched observations from the initialized slots. It derives the narrower address widths, the reusable flag, profile code checks, nonzero material, a nonzero registration stamp, a nonzero dated history root and empty storage at the start of creation.
@@ -7,7 +9,7 @@ The arguments are the pinned implementation address, six profile words and a key
 ## How the proof works
 
 1. [Settlement](InitSettlement.lean) recovers the raw execution from a successful creation and proves that a returned proxy could pay its code-deposit charge.
-2. [The constructor lift](Local/Lift.lean) checks the first 3,189 bytes and permits an arbitrary [suffix](Local/Suffix.lean). [The image](Local/Interop.lean) appends the checked 14,772-byte implementation and the constructor arguments. CODESIZE and CODECOPY operate on this full image.
+2. [The constructor lift](Local/Lift.lean) checks the whole 2,881-byte creation code (2,849 bytes of code and the 32-byte LEAN_SPHINCS_F ID it copies with CODECOPY) and permits an arbitrary [suffix](Local/Suffix.lean). [The image](Local/Interop.lean) appends the constructor arguments, the implementation address and the genesis key. The creation code embeds no runtime. CODESIZE and CODECOPY operate on this full image.
 3. [Dispatch](InitFront.lean), [argument decoding](InitDecode.lean) and [profile checks](InitProfile.lean) connect the ABI bytes to the six descriptor writes and the plan in memory.
 4. [The initial book](InitEnd.lean) binds the plan, first group head and bootstrap fact to the manager stamp. [The storage proof](InitComplete.lean) includes the high bits of the packed words and the final write to the row-zero history entry in mapping slot 7. It establishes zero everywhere else.
 5. [The return path](InitReturn.lean) proves the exact proxy bytes. [Deposit](InitDeposit.lean) installs them for 9,000 gas and preserves the constructor's storage and logs.
@@ -45,9 +47,11 @@ The [method-specific requirements](../refinement/README.md) still apply to succe
 
 ## Reproducing the check
 
-Run `python3 formal/flat-owner/check-proxy.py --implementation` with the [proof dependencies](../README.md#run-locally). The checker compares the fresh Forge creation object against the selected deployment prefix and the implementation bytes. It compares all 18,217 bytes of the example, including the ABI words, with the creation image exported from Lean.
+Run `python3 formal/flat-owner/check-proxy.py --implementation` with the [proof dependencies](../README.md#run-locally). The checker compares the fresh Forge creation object against the manifest's `member.initCodePrefix` (creation code and the ABI-encoded implementation address) and requires that it does not contain the implementation runtime. It compares all 2,945 bytes of the example, including both ABI words, with the creation image exported from Lean.
 
-The pinned Blanc generator loses the constant destination of a jump after a left shift followed by a right shift. [generate.py](generate.py) adds constant folding for SHL and SHR in a separate namespace for the constructor. Lean checks the two additional soundness cases, all 27 entry points and suffix extension. The runtime checker and the dependency checkout stay unchanged. The generator can propose a tree but cannot establish a theorem by itself.
+The constructor reads a profile's code with EXTCODECOPY (`Profiles._plain`). The pinned Blanc has no lifted transfer for EXTCODECOPY, so the generator needs the Blanc patch the implementation certificate needs too.
+
+The pinned Blanc generator loses the constant destination of a jump after a left shift followed by a right shift. [generate.py](generate.py) adds constant folding for SHL and SHR in a separate namespace for the constructor. Lean checks the two additional soundness cases, all entry points (32 for the current creation code) and suffix extension. The runtime checker and the dependency checkout stay unchanged. The generator can propose a tree but cannot establish a theorem by itself.
 
 ## Settlement in both directions
 
