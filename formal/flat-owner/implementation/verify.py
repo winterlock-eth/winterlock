@@ -80,7 +80,7 @@ PACKED = ("PackedDecode", "PackedInput", "PackedCall", "PackedProof")
 PACKED_RESULTS = ["decoded", "packed_input", "called", "cert_check", "forwards"]
 LSF_RESULTS = ["lsf_of_answer", "adapter_lsf_verify", "lsf_pinned", "adapter_lsf_sound", "retirement_lsf"]
 OPERATIONS = ("Routes", "Trail", "Select", "Guards")
-OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
+OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks", "Routes.deadline_check"]
 EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields",
         "EditEvents", "Registration", "EditDate", "EditMetadata",
         "EditKey", "EditLocate", "EditAllowed", "EditRows", "EditRotation", "EditIssue", "EditPermission",
@@ -225,7 +225,7 @@ VIEWS = (
     "ViewHeadEncode", "ViewHead", "ViewMismatch", "ViewActivity",
     "ViewProfileEncode", "ViewProfile", "ViewDigest", "ViewDigestArgs", "ViewGrant",
     "ViewConfigureDigest", "ViewRetireDigest", "ViewApprovalArgs", "ViewApprovalDigest",
-    "ViewGuard", "ViewProxy", "ViewMember", "ViewCall", "ViewSigner", "ViewThreshold", "ViewReport",
+    "ViewProxy", "ViewReport",
 )
 VIEW_RESULTS = [
     "widths", "encode", "id_decode", "rowAt", "decodeExact", "encodeExact", "rowAt_succeeds",
@@ -234,9 +234,7 @@ VIEW_RESULTS = [
     "presenceMiss", "active", "encodeProfile", "profileOf",
     "returnDigest", "digestBody", "retireArgs", "configureArgs", "resetArgs", "editArgs",
     "approvalArgs", "editDigest", "resetDigest", "configureDigest", "retireDigest", "approvalDigest",
-    "rowOutput", "guardReply", "stable", "memberAnswers", "directAnswers",
-    "implementationCall", "observed", "accepted", "countedCalls",
-    "historyRoot", "historyRoot_succeeds", "guardHistoryReply", "memberHistoryAnswers", "directHistoryAnswers",
+    "historyRoot", "historyRoot_succeeds",
 ]
 VIEW_METHODS = (
     "rowAt(uint128)", "planHash()", "era()", "retired(bytes32)", "head(uint64)", "active(bytes32)", "profileOf(bytes32)",
@@ -709,7 +707,7 @@ def check_d6(output, ctx):
 
 def check_views(output, ctx):
     verify_views(output, ctx.methods, ctx.check_axioms)
-    print(f"Checked {len(VIEW_RESULTS)} getter results.")
+    print(f"Checked {len(VIEW_RESULTS)} getter results and the member relay.")
 
 
 def check_adapters(output, ctx):
@@ -809,7 +807,8 @@ def verify_build(output, check_axioms):
 
 
 def verify_views(output, methods, check_axioms):
-    lines = check_axioms(output, NAMESPACE + ".Views", VIEW_RESULTS)
+    rest = check_axioms(output, "FlatProxy", ["delegated"])
+    lines = check_axioms("\n".join(rest), NAMESPACE + ".Views", VIEW_RESULTS)
     # Every method except the four mutations and two signature methods must
     # occur exactly once in the getter proof inventory.
     expected = set(methods).difference(MUTATORS, SIGNATURE_METHODS)
