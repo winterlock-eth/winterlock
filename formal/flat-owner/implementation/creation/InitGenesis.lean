@@ -90,12 +90,10 @@ theorem writeEncode {pos key profile material : Nat} (wf : Mem.Wf M)
   have p := run.cut
   ow at p
   settle p
-  simp only [k0,k1,k2,k3,k4,k5] at p
+  simp only [show 160 + key = key + 160 by omega,k0,k1,k2,k3,k4,k5] at p
   settle p
   obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
   ow at p
-  settle p
-  simp only [show 160 + key = key + 160 by omega,k5] at p
   settle p
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
@@ -106,6 +104,45 @@ theorem writeEncode {pos key profile material : Nat} (wf : Mem.Wf M)
   rw [read352]
   simp (disch := mem_disch) only [read_write_word,read_write_disj,read_extend,Nat.add_assoc,
     Nat.reduceAdd,← toU8_append,writeBytes,← List.append_assoc]
+
+/-- `_root(plan)` encoded as the six words of `FlatOwner.Key`. -/
+def rootBytes (profile material : Nat) : List Nat :=
+  be 32 profile ++ be 32 material ++ be 32 0 ++ be 32 0 ++ be 32 0 ++ be 32 3
+
+theorem read192 (m : Mem) (i : Nat) :
+    (m.read i 192).1 = (m.read i 32).1 ++ ((m.read (i+32) 32).1 ++ ((m.read (i+64) 32).1 ++
+      ((m.read (i+96) 32).1 ++ ((m.read (i+128) 32).1 ++ (m.read (i+160) 32).1)))) := by
+  rw [show (192:Nat) = 32+160 from rfl,read_split,
+    show (160:Nat) = 32+128 from rfl,read_split,show (128:Nat) = 32+96 from rfl,read_split,
+    show (96:Nat) = 32+64 from rfl,read_split,show (64:Nat) = 32+32 from rfl,read_split]
+
+/-- The ABI encoding of the root key (`abi.encode` of a `Key` in memory). -/
+theorem keyEncode {pos key profile material : Nat} (wf : Mem.Wf M)
+    (sep : key + 192 ≤ pos) (hi : pos + 192 < 2^256)
+    (k0 : mword M key = Nat.toB256 profile) (k1 : mword M (key+32) = Nat.toB256 material)
+    (k2 : mword M (key+64) = Nat.toB256 0) (k3 : mword M (key+96) = Nat.toB256 0)
+    (k4 : mword M (key+128) = Nat.toB256 0) (k5 : mword M (key+160) = Nat.toB256 3)
+    (run : SFunc.Run prog s (St b (Nat.toB256 pos :: Nat.toB256 key :: tag :: S) M G) t_09f7_c24 (.returned d)) :
+    ∃ m gas, d = St b (Nat.toB256 (pos+192) :: S) m gas ∧ Mem.Wf m ∧
+      (∀ i, i + 32 ≤ pos → mword m i = mword M i) ∧
+      (m.read pos 192).1 = toU8 (rootBytes profile material) := by
+  unfold mword at k0 k1 k2 k3 k4 k5
+  have p := run.cut
+  ow at p
+  settle p
+  simp only [show 160 + key = key + 160 by omega,k0,k1,k2,k3,k4,k5] at p
+  settle p
+  obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+  ow at p
+  obtain ⟨_,eq⟩ := ric_ret p
+  cases eq
+  refine ⟨_,_,rfl,by mem_disch,?_,?_⟩
+  · intro i h
+    unfold mword
+    mem_simp
+  rw [read192]
+  simp (disch := mem_disch) only [read_write_word,read_write_disj,read_extend,Nat.add_assoc,
+    Nat.reduceAdd,← toU8_append,rootBytes,← List.append_assoc]
 
 /-- Group 0's head digest after the bootstrap write. -/
 def headWord (material : Nat) := Hk (writeBytes Flat.Storage.lsfId material)
