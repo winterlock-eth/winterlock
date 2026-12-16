@@ -1,12 +1,50 @@
-import FlatV.EditRows
+import FlatV.EditAllowed
 import FlatV.EditRotation
 import FlatV.EditIssue
+import FlatV.RowLookup
+import FlatV.DigestProof
 
+/-! `_allowed(signer, target, issuer.key, next, empty)` (entry 169) as a property of the
+rows `rowAt` returns at entry. -/
 namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
 variable {s : Sevm} {b d : Devm}
+
+/-- `rowAt(row)` for the row at calldata offset `offset`, read at entry: stale rows read as blank. -/
+def lookup (s : Sevm) (b : Devm) (offset : Nat) : RowData :=
+  rowView s b (cdw s offset)
+
+theorem lookup_state {a : Devm} (h : a.state = b.state) (offset : Nat) : lookup s a offset = lookup s b offset := by
+  unfold lookup
+  rw [rowView_state h]
+
+theorem loadData_fields (w : Nat → Nat) (k : Nat) :
+    (loadData w k).rights < 256 ∧ (loadData w k).scope < 2^160 ∧ (loadData w k).height < 256 := by
+  simp only [loadData]
+  exact ⟨Nat.mod_lt _ (by decide), Nat.mod_lt _ (by decide), Nat.mod_lt _ (by decide)⟩
+
+theorem rawRow_fields (s : Sevm) (b : Devm) (z : Nat) :
+    (rawRow s b z).rights < 256 ∧ (rawRow s b z).scope < 2^160 ∧ (rawRow s b z).height < 256 := by
+  unfold rawRow
+  dsimp only
+  split
+  · split
+    · exact ⟨by simp [blank], by simp [blank], by simp [blank]⟩
+    · exact ⟨by simp [genesisData], by simp [genesisData], by simp [genesisData]⟩
+  · exact loadData_fields _ _
+
+theorem rowView_fields (s : Sevm) (b : Devm) (z : Nat) :
+    (rowView s b z).rights < 256 ∧ (rowView s b z).scope < 2^160 ∧ (rowView s b z).height < 256 ∧
+      (rowView s b z).stamp < 2^256 := by
+  suffices h : (rowView s b z).rights < 256 ∧ (rowView s b z).scope < 2^160 ∧ (rowView s b z).height < 256 from
+    ⟨h.1, h.2.1, h.2.2, rowView_stamp_lt s b z⟩
+  unfold rowView
+  dsimp only
+  split
+  · exact rawRow_fields s b z
+  · exact ⟨by simp [blank], by simp [blank], by simp [blank]⟩
 
 /-- The permission check uses the live issuer and the target's pre-edit stamp.
 A zero stamp is the contract's emptiness test. -/
@@ -19,32 +57,28 @@ def Allowed (s : Sevm) (b : Devm) : Prop :=
     (cdw s 4 / 2^64 = cdw s 36 / 2^64 ∧ (lookup s b 36).stamp = 0 ∧ keyWord s 68 128 ≠ 0 ∧
       issuer.rights &&& 12 = 12 ∧ (issuer.scope = 0 ∨ keyWord s 68 64 = issuer.scope))
 
-private theorem widths (s : Sevm) (b : Devm) (offset : Nat) :
-    (lookup s b offset).rights < 256 ∧ (lookup s b offset).scope < 2^160 ∧
-      (lookup s b offset).stamp < 2^256 := by
-  simp only [lookup,lookupData]
-  split_ifs
-  · exact ⟨Nat.mod_lt _ (by decide),Nat.mod_lt _ (by decide),sto_lt ..⟩
-  all_goals exact ⟨by decide,by decide,by decide⟩
+theorem Allowed.state {a : Devm} (h : a.state = b.state) : Allowed s a ↔ Allowed s b := by
+  unfold Allowed
+  rw [lookup_state h, lookup_state h]
 
-theorem edit_permission (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
-    (run : Exec 0 s b (.ok d)) : Allowed s b := by
-  obtain ⟨base,_,_,_,_,_,init,_,hs,ht,_,start,body⟩ := dispatch image fresh sel run
-  obtain ⟨guard,_⟩ := rows (n := 0) fork hs ht ⟨_,start _ (by decide)⟩ body
-  have same : sto base s.currentTarget = sto b s.currentTarget :=
-    funext (sto_of_stor (congrFun init) s.currentTarget)
-  have read (off : Nat) : lookup s base off = lookup s b off := by unfold lookup; rw [same]
-  simp only [checkRun,read] at guard
-  obtain ⟨_,_,_,_,_,_,_,bound,r,a,h⟩ := guard
-  obtain ⟨hr,ha,_⟩ := widths s b 4
+/-- A returning entry 169 on the issuer key that `rowAt(signer)` placed at `y`, with a flag
+that is nonzero only for an empty target. -/
+theorem allowedRun {M : Mem} {G base fe x y : Nat} {a : Devm} {empty tag : B256} {S : List B256}
+    (hs : cdw s 4 < 2^128) (ht : cdw s 36 < 2^128)
+    (at1 : RowAt M base fe x y (lookup s b 4)) (hfe : fe < 2^256)
+    (hempty : empty ≠ 0 → (lookup s b 36).stamp = 0)
+    (run : SFunc.Run prog s (St a (empty :: Nat.toB256 68 :: Nat.toB256 y ::
+      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_230c_c169 (.returned d)) :
+    Allowed s b := by
+  obtain ⟨hr,ha,_,_⟩ := rowView_fields s b (cdw s 4)
+  have qhi := at1.qhi
   unfold Allowed
   split_ifs with eq
-  · exact rotation hs ht eq bound hr ha r a h
-  rcases issue hs ht eq bound hr ha r a h with manage | ⟨group,empty,tree,tx,scope⟩
+  · exact rotation hs ht eq (by omega) hr ha at1.rights at1.scope run
+  rcases issue hs ht eq (by omega) hr ha at1.rights at1.scope run with manage | ⟨group,empty,tree,tx,scope⟩
   · exact .inl manage
-  refine .inr ⟨group,?_,tree,tx,scope⟩
-  have zero := eqCheck_ne_zero empty
-  rwa [toB256_eq_zero_iff,Nat.mod_eq_of_lt (widths s b 36).2.2] at zero
+  exact .inr ⟨group,hempty empty,tree,tx,scope⟩
 
 end Blanc.Lift.FlatSafeOwner.Edit
+
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.allowedRun
