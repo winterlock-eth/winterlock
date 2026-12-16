@@ -8,7 +8,7 @@ open OwnerEvm.Proxy (Runs writtenAligned)
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
 set_option maxRecDepth 8192
-variable {s : Sevm} {b post : Devm} {body : Body} {g : Nat}
+variable {s : Sevm} {b post : Devm} {body : Body} {g : Nat} {key : B256}
 
 /-- The size and gas premises for the proxy suffix apply on either
 settled branch. They make no assumption on whether the child succeeds. -/
@@ -32,7 +32,7 @@ private theorem resumed (p d : Devm) (stack : p.stack = [0]) :
   rfl
 
 private theorem suffix {d : Devm}
-    (image : s.code = runtime) (size : d.output.length < 2^256)
+    (image : s.code = runtime key) (size : d.output.length < 2^256)
     (budget : afterCost (inputMem s) d.output (!d.error.isSome) ≤ (parentAt s b g (grant b g)).gasLeft + d.gasLeft) :
     ∃ r t, Resume.run (.call (parentAt s b g (grant b g)) 0 0) (.ok d) = .ok r ∧
       Runs 32 s r (result (!d.error.isSome) t) ∧ t.output = d.output := by
@@ -49,7 +49,7 @@ private theorem suffix {d : Devm}
 /-- Converse of forwarding. A successful proxy execution forces a
 successful delegated execution and preserves its complete return buffer.
 The prefix and suffix are the same checked bytecode paths as in forward. -/
-theorem delegated (image : s.code = runtime)
+theorem delegated (image : s.code = runtime key)
     (target : b.state.getCode implementation.toAdr = body.val)
     (fork : CoveredFork s.benvStat.fork) (depth : s.depth ≠ 0)
     (fresh : Exec.FreshEntry s b) (empty : b.returnData = [])
@@ -91,3 +91,5 @@ theorem delegated (image : s.code = runtime)
     simp [result,h] at eq
 
 end FlatProxy
+
+#print axioms FlatProxy.delegated
