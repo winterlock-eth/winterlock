@@ -136,4 +136,11 @@ theorem edit_install_facts (image : s.code = code) (fresh : Exec.FreshEntry s b)
 
 end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_reach
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_permission
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_grant
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_survivor
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_path
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete_logs
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_install_logs
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_install_facts

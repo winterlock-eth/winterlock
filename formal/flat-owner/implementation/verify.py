@@ -81,29 +81,18 @@ PACKED_RESULTS = ["decoded", "packed_input", "called", "cert_check", "forwards"]
 LSF_RESULTS = ["lsf_of_answer", "adapter_lsf_verify", "lsf_pinned", "adapter_lsf_sound", "retirement_lsf"]
 OPERATIONS = ("Routes", "Trail", "Select", "Guards")
 OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks", "Routes.deadline_check"]
-EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields",
-        "EditEvents", "Registration", "EditDate", "EditMetadata",
-        "EditKey", "EditLocate", "EditAllowed", "EditRows", "EditRotation", "EditIssue", "EditPermission",
-        "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "EditUpdate",
-        "EditHeadEncoding", "EditAdvanceRead", "EditAdvanceWrite", "EditAdvance", "EditFact", "EditEnc",
-        "EditRegister", "EditRelay", "EditResult", "EditLive", "EditSurvivor", "EditTransfer",
-        "EditPossession", "EditDeleteGuard", "EditClear", "EditDelete", "EditReach",
-        "EditAnswer", "EditAuthorization", "EditProof", "EditModel", "EditWire", "EditHistory",
-        "EditStamp", "EditFrame", "EditTarget", "EditPermissionModel", "EditSurvivorModel", "EditEnvironment",
-        "EditCandidate", "EditBridge", "EditOpening", "EditJournal", "EditMember", "EditLsf")
-EDIT_RESULTS = ["Edit.eventLogs", "Edit.datedHash", "Edit.datedLogs", "Edit.installLogged", "Edit.registrationLogs",
-                "Edit.edit_permission", "Edit.edit_path", "Edit.edit_live", "Edit.edit_survivor",
-                "Edit.edit_install_trace", "Edit.edit_install_logs",
-                "Edit.edit_delete_logs", "Edit.edit_delete", "Edit.delete_authority", "Edit.edit_head", "Edit.edit_other",
-                "Edit.copy", "Edit.install",
-                "Edit.edit_grant", "Edit.edit_proofs", "Edit.edit_install_facts", "Edit.edit_rotation_logs",
-                "Edit.edit_credential", "Edit.edit_rotation", "Edit.edit_delegation",
-                "Edit.member_edit", "Edit.edit_delete_blank_logs", "Edit.install_key_bytes", "Edit.edit_install_model_logs",
-                "Edit.key_bytes", "Edit.Prior.digest_eq", "Edit.Prior.head_eq",
-                "Edit.stamp_bind", "Edit.edit_permission_model", "Edit.issuer_reusable", "Edit.candidate_eq",
-                "Edit.edit_survivor_model", "Edit.edit_rep", "Edit.edit_bridge", "Edit.edit_emitted",
-                "Edit.replay_eq", "Edit.edit_replay_logs", "Edit.edit_opening", "Edit.edit_journal", "Edit.member_bridge",
-                "Edit.grant_lsf", "Edit.possession_lsf", "Edit.sound_lsf"]
+EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditEvents", "Registration", "EditDate",
+        "EditKey", "EditAllowed", "EditRotation", "EditIssue", "EditPermission", "EditDigestHead",
+        "EditDigestEncoding", "EditDigest", "EditRows", "EditValid", "EditChecks", "EditUpdate", "EditHeadEncoding",
+        "EditAdvance", "EditFact", "EditEnc", "EditRegister", "EditPossession", "EditHistoryRoot", "EditJoin",
+        "EditDeleteGuard", "EditSurvivor", "EditReach", "EditProof", "EditHistory", "EditJournal", "EditEffect")
+EDIT_RESULTS = ["Edit.copy", "Edit.eventKey", "Edit.datedHash", "Edit.storeRun", "Edit.allowedRun",
+                "Edit.edit_digest_bytes", "Edit.untilGrant", "Edit.untilBranch", "Edit.advanceFields",
+                "Edit.installRun", "Edit.untilJoin", "Edit.historyRun", "Edit.installPath", "Edit.deletePath",
+                "Edit.finishManager", "Edit.reach",
+                "Edit.edit_reach", "Edit.edit_permission", "Edit.edit_grant", "Edit.edit_survivor", "Edit.edit_path",
+                "Edit.edit_delete", "Edit.edit_delete_logs", "Edit.edit_install_logs", "Edit.edit_install_facts",
+                "Edit.historyDigest_install", "Edit.historyHead_genesis", "Edit.edit_head", "Edit.edit_delete_blank"]
 SIGNATURE = (
     "SignDefs", "SignAbi", "SignVersion", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
     "SignSplit", "SignDomain", "SignDigest", "SignCheck", "SignReturn", "SignNonceRead",
