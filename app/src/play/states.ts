@@ -30,8 +30,12 @@ import { getAddress } from 'viem'
 import { L2_TOKENS, networksHistory } from './world'
 // A stablecoin's week on its token's page (Max, 15 Dec): imported apart, as the lines above
 import { putRange } from '../lib/prices'
-// The waiting screen's mark of what waits for your signature (Q148): imported apart, as the lines above
-import { SIGN_LOOK_KEY, type SignLook } from '../lib/wallet-view'
+// Home's block across networks (#195): imported apart, as the lines above
+import { setting } from '../lib/db'
+import type { JoinedSafe } from '../lib/safe-list'
+import { safeTx } from '../lib/safe'
+import { safeTxHashOf } from '../../test/chain-stand-in'
+import { listing } from '../../test/queue-stand-in'
 // A team Safe's Activity across networks (Q130): imported apart, as the lines above
 import { keccak256, parseUnits, toBytes } from 'viem'
 // A transaction's details (design/components.css, 52): imported apart, as the lines above
@@ -422,12 +426,30 @@ async function othersWait(db: IDBDatabase, w: World) {
   waitingSigned(w)
 }
 
-/** The waiting screen's mark of what waits for your signature (Q148; lib/wallet-view.ts, signLook):
- * `look` on the team Safe as teamWaits() has it, the two transfers that wait for your signature
- * each in its own box, the site's call you signed a plain row. */
-const signAt = (look: SignLook) => async (db: IDBDatabase, w: World) => {
+/** What waits on the team Safe across a build of mainnets (#195): on Ethereum as teamWaits() has
+ * it, 2 to sign and 1 waiting; on Arbitrum One a Safe at its address with the same signers, 2 of 3,
+ * and three payments to Carol, 0.1, 0.2 and 0.3 ETH, listed at Safe's service there, each with the
+ * proposer's signature, one of the two it needs. The team Safe is joined there too, so the
+ * background watches it there and counts them, as after the panel read that queue (as counted() has
+ * it on the play page's chain); Home reads no queue but its own network's. */
+async function waitsOnTwo(db: IDBDatabase, w: World) {
   await teamWaits()(db, w)
-  await putSetting(db, SIGN_LOOK_KEY, look)
+  asMainnets(w)
+  const t = w.chain.safe(SAFE)
+  w.arb.chain.addSafe({ address: SAFE, owners: t.owners, threshold: t.threshold, balance: parseEther('0.2') })
+  await keepSafeNetworks(db, SAFE, [CHAIN, 42161, 8453], [CHAIN, 42161].map((chain) => ({ chain, threshold: t.threshold, owners: t.owners })))
+  const rows = await Promise.all(
+    ['0.1', '0.2', '0.3'].map(async (eth, i) => {
+      const tx = safeTx({ to: CAROL, value: parseEther(eth), nonce: BigInt(i) })
+      const hash = safeTxHashOf(42161, SAFE, tx)
+      const confirmations = [{ owner: PROPOSER.address, signature: await PROPOSER.sign({ hash }), signatureType: 'EOA', submissionDate: new Date().toISOString() }]
+      return listing(SAFE, tx, hash, { proposer: PROPOSER.address, confirmationsRequired: t.threshold, confirmations })
+    }),
+  )
+  w.arb.service.put(...rows)
+  await putSetting(db, 'joinedSafes', [...((await setting<JoinedSafe[]>(db, 'joinedSafes')) ?? []), { chain: 42161, safe: SAFE, at: Date.now() }])
+  if (!ext()?.runtime?.sendMessage) return
+  await ext().runtime.sendMessage({ type: WAITING_MESSAGE, db: db.name, watch: await watchList(db), read: { chain: 42161, safe: SAFE, nonce: 0, owners: t.owners, threshold: t.threshold, rows } })
 }
 
 /** The team Safe's Activity across a build of mainnets (Q130): standing on Ethereum and Arbitrum
@@ -911,13 +933,13 @@ export const STATES: State[] = [
   },
   {
     id: 'pending-a-home',
-    label: 'Where waiting transactions live, A, picked (Q126, Q148): Activity is History alone; what waits lives on Home’s block and the waiting screen. The team Safe’s Home: “Pending transactions”, then “2 to sign” in the amber chip and “1 waiting” in the violet one, its rule the stronger violet so the two pair (Q147), Review and its chevron after them, 260 of 272 px at 320 px (&w=320); no badge on Activity, the block marks what waits',
+    label: 'Where waiting transactions live, A, picked (Q126, Q148): Activity is History alone; what waits lives on Home’s block and the waiting screen. The team Safe’s Home: “Pending transactions” with no rule under it (Q157), then “2 to sign” in the amber chip and “1 waiting” in the violet one, its rule the stronger violet so the two pair (Q147), 8 px apart, Review and its chevron 12 px after them, 260 of 272 px at 320 px (&w=320); no badge on Activity, the block marks what waits',
     route: '/',
     seed: teamWaits(),
   },
   {
     id: 'pending-a-review',
-    label: 'A (Q126): what Review opens, the waiting screen: the two transfers that wait for your signature, 1 of 2 signatures each, each in its own amber-tinted box with the dot (the look where none is set; Q148); the site’s call you signed, 1 of 2, including yours, a plain row',
+    label: 'A (Q126): what Review opens, the waiting screen: the two transfers that wait for your signature, 1 of 2 signatures each, each in its own amber-tinted box with the amber dot at the end of its first line (Q148, Q157: the dot only); the site’s call you signed, 1 of 2, including yours, a plain row with “waiting” in the violet chip where the dot sits on yours (Q157)',
     route: `/safe/${CHAIN}/${SAFE}/waiting`,
     seed: teamWaits(),
   },
@@ -934,34 +956,22 @@ export const STATES: State[] = [
     seed: teamWaits(true),
   },
   {
-    id: 'pending-a-chips',
-    label: 'A, a chip for each count (Q135, Q147): “2 to sign” in amber, then “1 waiting” in violet, its rule the stronger violet so the two pair, 8 px apart, Review and its chevron 12 px after them, 260 of 272 px at 320 px (&w=320)',
-    route: '/',
-    seed: teamWaits(),
-  },
-  {
     id: 'pending-a-chips-waiting',
     label: 'A, a chip for each, nothing to sign (Q135): “1 waiting” alone in violet, its rule the stronger violet (Q147), Review and its chevron after it; the chip 12 px under “Pending transactions”',
     route: '/',
     seed: othersWait,
   },
   {
-    id: 'pending-sign-dot',
-    label: 'The waiting screen, what waits for your signature, three marks to compare (Q148; setting waiting:signLook, dot, the look where none is set): the team Safe’s two transfers each in its own box in To sign’s amber tint, an amber dot at the end of its first line, after the nonce; the site’s call you signed, waiting on the other signers, a plain row',
-    route: `/safe/${CHAIN}/${SAFE}/waiting`,
-    seed: signAt('dot'),
+    id: 'pending-a-networks',
+    label: 'Home’s block across a build of mainnets (#195): the team Safe’s Home on Ethereum, where 2 wait for your signature and 1 on the other signers, and on Arbitrum One 3 more for your signature, as the count badge counts them; “5 to sign” in amber and “1 waiting” in violet, and Review opens Arbitrum One’s waiting screen, which has the most for you to sign',
+    route: '/',
+    seed: waitsOnTwo,
   },
   {
-    id: 'pending-sign-chip',
-    label: 'The waiting screen (Q148; setting waiting:signLook, chip): the two transfers each in its amber-tinted box, “Your signature” in an amber chip at the end of its first line, after the nonce; the site’s call you signed a plain row',
-    route: `/safe/${CHAIN}/${SAFE}/waiting`,
-    seed: signAt('chip'),
-  },
-  {
-    id: 'pending-sign-bar',
-    label: 'The waiting screen (Q148; setting waiting:signLook, bar): the two transfers each in its amber-tinted box with an amber bar on its leading edge, and the dot at the end of its first line; the site’s call you signed a plain row',
-    route: `/safe/${CHAIN}/${SAFE}/waiting`,
-    seed: signAt('bar'),
+    id: 'pending-a-networks-review',
+    label: 'What Review opens from pending-a-networks: the team Safe’s waiting screen on Arbitrum One, its three payments to Carol each in its own amber-tinted box with the dot, 1 of 2 signatures each',
+    route: `/safe/42161/${SAFE}/waiting`,
+    seed: waitsOnTwo,
   },
   {
     id: 'activity-long',

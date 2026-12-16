@@ -78,7 +78,7 @@ describe('Home’s count', () => {
     expect(rule).toContain('border-color: var(--state-amber);')
     const home = readFileSync(new URL('../src/screens/safe-home.tsx', import.meta.url), 'utf8')
     expect(home).not.toContain('WaitMark')
-    expect(home).toContain('{pending > 0 && <PendingCount {...counts} />}')
+    expect(home).toContain('{pendingAll > 0 && <PendingCount toSign={across.toSign} waiting={across.waiting} />}')
   })
 })
 

@@ -2,7 +2,6 @@
 // follow from the wallet's balances and its owners, kept apart from the screens so they are tested.
 
 import { getAddress, isAddress } from 'viem'
-import { setting } from './db'
 
 /** The names this file gives (#69, #145), in one place for the wording read. */
 const TEXTS = {
@@ -30,19 +29,15 @@ export function showWaiting(pending: number, queueAway: boolean): boolean {
   return pending > 0 || queueAway
 }
 
-/** How the waiting screen marks an entry that waits for this browser's signer, in its own box in
- * the amber tint (design/components.css, 51; Q148), compared on the play page: 'dot', an
- * amber dot at the end of its first line; 'chip', "Your signature" in an amber chip there; 'bar',
- * an amber bar on the box's leading edge, and the dot. The entries that wait on the others stay
- * plain rows. */
-export const SIGN_LOOKS = ['dot', 'chip', 'bar'] as const
-export type SignLook = (typeof SIGN_LOOKS)[number]
-export const SIGN_LOOK_KEY = 'waiting:signLook'
-
-/** The look this browser's setting chooses, the dot where none is set. */
-export async function signLook(db: IDBDatabase): Promise<SignLook> {
-  const v = await setting<string>(db, SIGN_LOOK_KEY).catch(() => undefined)
-  return (SIGN_LOOKS as readonly string[]).includes(v ?? '') ? (v as SignLook) : SIGN_LOOKS[0]
+/** Home's count of what waits on every network the account is on (#195), and the network whose
+ * waiting screen its Review opens: `here`, what Home's own read of its network's queue found; `on`,
+ * what waits for this browser's signer on each other network, as the background last counted it for
+ * the count badge (lib/waiting-badge.ts, waitingForYou), which counts nothing else, so what waits on
+ * the other signers is counted on Home's network alone. Review opens the network with the most to
+ * sign, Home's where none has more. */
+export function pendingAcross(here: { chain: number; toSign: number; waiting: number }, on: readonly { chain: number; toSign: number }[]): { toSign: number; waiting: number; review: number } {
+  const most = on.reduce((m, n) => (n.toSign > m.toSign ? n : m), { chain: here.chain, toSign: here.toSign })
+  return { toSign: on.reduce((n, o) => n + o.toSign, here.toSign), waiting: here.waiting, review: most.chain }
 }
 
 /** Whether this browser's one-time keys for a Safe run low, so the home shows its key tree: a

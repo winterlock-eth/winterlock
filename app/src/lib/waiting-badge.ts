@@ -9,6 +9,7 @@
 
 import { getAddress } from 'viem'
 import type { JoinedSafe } from './safe-list'
+import { NETWORKS_STAND_IN } from './chain'
 import { chainEnabled } from './chains'
 import { getSafeAccount, putSetting, setting } from './db'
 import { ext, inExtension } from './extension'
@@ -66,10 +67,13 @@ export interface QueueRead {
 }
 
 /** The profile's accounts as the background watches them: the Safes in the switcher, not those
- * hidden from it, on the networks this build has on (as lib/safe-list.ts's joinedSafes). */
+ * hidden from it, on the networks this build has on (as lib/safe-list.ts's joinedSafes), and on the
+ * play page those it stands in for a build of mainnets (lib/chain.ts, NETWORKS_STAND_IN, empty in
+ * the extension). */
 export async function watchList(db: IDBDatabase): Promise<WatchList> {
   const owner = await ownerOf(db)
-  const joined = owner ? ((await setting<JoinedSafe[] | null>(db, 'joinedSafes')) ?? []).filter((s) => chainEnabled(s.chain) && !s.hidden) : []
+  const on = (chain: number) => chainEnabled(chain) || NETWORKS_STAND_IN.some((n) => n.chain === chain)
+  const joined = owner ? ((await setting<JoinedSafe[] | null>(db, 'joinedSafes')) ?? []).filter((s) => on(s.chain) && !s.hidden) : []
   const queues = new Map<number, string[]>()
   for (const chain of new Set(joined.map((s) => s.chain))) {
     const q = await queuesFor(db, chain)

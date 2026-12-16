@@ -86,9 +86,9 @@ describe('the count (Q135)', () => {
 })
 
 describe('the play states', () => {
-  it('A picked (Q135): a chip for each, with both counts and with waiting only; the line’s states are gone', async () => {
+  it('A picked (Q135): a chip for each, with both counts and with waiting only; the line’s states and pending-a-chips are gone', async () => {
     const want = [
-      ['pending-a-chips', { toSign: 2, waiting: 1, pending: 3 }, [['state-mark state-mark--chip pending-block__sign', '2 to sign'], ['state-mark state-mark--pending state-mark--chip', '1 waiting']]],
+      ['pending-a-home', { toSign: 2, waiting: 1, pending: 3 }, [['state-mark state-mark--chip pending-block__sign', '2 to sign'], ['state-mark state-mark--pending state-mark--chip', '1 waiting']]],
       ['pending-a-chips-waiting', { toSign: 0, waiting: 1, pending: 1 }, [['state-mark state-mark--pending state-mark--chip', '1 waiting']]],
     ] as const
     for (const [id, counts, chips] of want) {
@@ -103,6 +103,7 @@ describe('the play states', () => {
       // the waiting one is the site's call you signed, 1 of 2, as Review's list shows it
       expect(waits, id).toEqual([[1, true]])
     }
-    for (const id of ['pending-a-line', 'pending-a-waiting']) expect(STATES.find((x) => x.id === id), id).toBeUndefined()
+    // pending-a-chips seeded what pending-a-home does
+    for (const id of ['pending-a-line', 'pending-a-waiting', 'pending-a-chips']) expect(STATES.find((x) => x.id === id), id).toBeUndefined()
   })
 })

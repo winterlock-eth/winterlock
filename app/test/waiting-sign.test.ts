@@ -1,8 +1,7 @@
-// The waiting screen's mark of what waits for your signature (Max's note of 16 Dec on Q148;
-// design/components.css, 51): each entry that waits for your signer in a box of its own in the amber
-// tint, its hint at the end of its first line in three looks to compare (the setting
-// waiting:signLook, lib/wallet-view.ts), what waits on the others a plain row; the design copy's
-// rules and the play states that show each look. Nothing here renders preact: the head is called as
+// The waiting screen's marks (Max's notes of 16 Dec on Q148 and Q157; design/components.css, 51):
+// each entry that waits for your signer in a box of its own in the amber tint, the amber dot at the
+// end of its first line; each that waits on the other signers a plain row, "waiting" in the pending
+// chip where the dot sits on yours; the design copy's rules and the play state that shows them. Nothing here renders preact: the head is called as
 // a function and its tree walked.
 
 import { readFileSync } from 'node:fs'
@@ -10,12 +9,11 @@ import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
 import { pendingGroups } from '../src/lib/activity'
 import { safeView } from '../src/lib/safe-view'
-import { getSafeAccount, openDb, putSetting } from '../src/lib/db'
+import { getSafeAccount, openDb } from '../src/lib/db'
 import { queue } from '../src/lib/flows'
-import { SIGN_LOOKS, SIGN_LOOK_KEY, type SignLook, signLook } from '../src/lib/wallet-view'
 import { STATES } from '../src/play/states'
 import { CHAIN, SAFE, network, standIns } from '../src/play/world'
-import { EntryHead, entryClass } from '../src/screens/safe-home'
+import { EntryHead, entryClass, entryMark } from '../src/screens/safe-home'
 
 type Node = { type: unknown; props: { children?: unknown; class?: string; [k: string]: unknown } }
 const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
@@ -30,66 +28,59 @@ const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'num
 const els = (n: unknown): Node[] => kids(n).filter(isNode)
 const head = (p: Parameters<typeof EntryHead>[0]) => expand(EntryHead(p)) as Node
 
-describe('the setting', () => {
-  it('the dot where none is set, or one it doesn’t know; the chip and the bar where set', async () => {
-    expect([SIGN_LOOK_KEY, SIGN_LOOKS]).toEqual(['waiting:signLook', ['dot', 'chip', 'bar']])
-    const db = await openDb(new IDBFactory())
-    expect(await signLook(db)).toBe('dot')
-    for (const l of ['chip', 'bar', 'dot'] as const) {
-      await putSetting(db, SIGN_LOOK_KEY, l)
-      expect(await signLook(db)).toBe(l)
-    }
-    await putSetting(db, SIGN_LOOK_KEY, 'glow')
-    expect(await signLook(db)).toBe('dot')
-  })
-})
-
 describe('an entry', () => {
-  it('one that waits for your signature in its box, in each look; the others plain', () => {
-    expect(SIGN_LOOKS.map((l) => entryClass(true, l))).toEqual(['entry queue-sign queue-sign--dot', 'entry queue-sign queue-sign--chip', 'entry queue-sign queue-sign--bar'])
-    for (const l of SIGN_LOOKS) expect(entryClass(false, l)).toBe('entry')
+  it('its mark: yours where To sign counts it; “waiting” where it is sound and short of the threshold; none where fully signed or broken', () => {
+    expect(entryMark({ hashOk: true, confirmations: 1 }, true, 2)).toBe('sign')
+    expect(entryMark({ hashOk: true, confirmations: 1 }, false, 2)).toBe('wait')
+    expect(entryMark({ hashOk: true, confirmations: 2 }, false, 2)).toBe(null)
+    expect(entryMark({ hashOk: false, confirmations: 0 }, false, 2)).toBe(null)
+    expect(entryMark({ hashOk: true, confirmations: 0 }, false, undefined)).toBe(null)
+  })
+
+  it('one that waits for your signature in its box; the others plain', () => {
+    expect(entryClass('sign')).toBe('entry queue-sign')
+    expect(entryClass('wait')).toBe('entry')
+    expect(entryClass(null)).toBe('entry')
   })
 
   it('a plain entry’s first line: its nonce, as before', () => {
-    for (const l of SIGN_LOOKS) {
-      const h = head({ nonce: 5n, sign: false, look: l })
-      expect(h.props.class).toBe('list-row__eyebrow')
-      expect(text(h)).toBe('Nonce 5')
-      expect(els(h).map((e) => e.props.class)).toEqual(['mono'])
-    }
+    const h = head({ nonce: 5n, mark: null })
+    expect(h.props.class).toBe('list-row__eyebrow')
+    expect(text(h)).toBe('Nonce 5')
+    expect(els(h).map((e) => e.props.class)).toEqual(['mono'])
   })
 
-  it('the dot and the bar: the nonce, then the amber dot at the line’s end, “Your signature” for a screen reader, a space before it', () => {
-    for (const l of ['dot', 'bar'] as SignLook[]) {
-      const h = head({ nonce: 3n, sign: true, look: l })
-      expect(h.props.class, l).toBe('list-row__eyebrow queue-sign__head')
-      const [nonce, space, ...rest] = kids(h)
-      expect(text(nonce), l).toBe('Nonce 3')
-      expect(space, l).toBe(' ')
-      const [dot, words] = rest as Node[]
-      expect([dot.props.class, dot.props['aria-hidden'], kids(dot)], l).toEqual(['queue-sign__dot', 'true', []])
-      expect([words.props.class, text(words)], l).toEqual(['sr-only', 'Your signature'])
-      expect(text(h), l).toBe('Nonce 3 Your signature')
-    }
-  })
-
-  it('the chip: the nonce, then “Your signature” in the amber chip with its glyph', () => {
-    const h = head({ nonce: 4n, sign: true, look: 'chip' })
-    expect(h.props.class).toBe('list-row__eyebrow queue-sign__head')
-    const [nonce, space, chip] = kids(h) as [Node, string, Node]
-    expect(text(nonce)).toBe('Nonce 4')
+  it('yours: the nonce, then the amber dot at the line’s end, “Your signature” for a screen reader, a space before it', () => {
+    const h = head({ nonce: 3n, mark: 'sign' })
+    expect(h.props.class).toBe('list-row__eyebrow queue-head')
+    const [nonce, space, ...rest] = kids(h)
+    expect(text(nonce)).toBe('Nonce 3')
     expect(space).toBe(' ')
-    expect(chip.props.class).toBe('state-mark state-mark--chip queue-sign__chip')
-    expect((kids(chip)[0] as Node).props.class).toBe('state-mark__glyph')
-    expect(text(chip)).toBe('Your signature')
-    expect(text(h)).toBe('Nonce 4 Your signature')
+    const [dot, words] = rest as Node[]
+    expect([dot.props.class, dot.props['aria-hidden'], kids(dot)]).toEqual(['queue-sign__dot', 'true', []])
+    expect([words.props.class, text(words)]).toEqual(['sr-only', 'Your signature'])
+    expect(text(h)).toBe('Nonce 3 Your signature')
   })
 
-  it('the waiting screen marks the entries To sign counts, in the look read', () => {
+  it('one on the other signers: the nonce, then “waiting” in the pending chip with its glyph, where the dot sits on yours (Q157)', () => {
+    const h = head({ nonce: 5n, mark: 'wait' })
+    expect(h.props.class).toBe('list-row__eyebrow queue-head')
+    const [nonce, space, chip] = kids(h) as [Node, string, Node]
+    expect(text(nonce)).toBe('Nonce 5')
+    expect(space).toBe(' ')
+    expect(chip.props.class).toBe('state-mark state-mark--pending state-mark--chip queue-wait__chip')
+    expect((kids(chip)[0] as Node).props.class).toBe('state-mark__glyph')
+    expect(text(chip)).toBe('waiting')
+    expect(text(h)).toBe('Nonce 5 waiting')
+  })
+
+  it('the waiting screen marks each entry by what To sign counts and the Safe’s threshold; the look’s setting is gone', () => {
     const home = readFileSync(new URL('../src/screens/safe-home.tsx', import.meta.url), 'utf8')
-    expect(home).toContain('<li class={entryClass(!!grouped?.toSign.includes(it), mark)}>')
-    expect(home).toContain('<EntryHead nonce={it.tx.nonce} sign={!!grouped?.toSign.includes(it)} look={mark} />')
-    expect(home).toContain('signLook(app.env.db).then(setMark)')
+    expect(home).toContain('<li class={entryClass(entryMark(it, !!grouped?.toSign.includes(it), state?.threshold))}>')
+    expect(home).toContain('<EntryHead nonce={it.tx.nonce} mark={entryMark(it, !!grouped?.toSign.includes(it), state?.threshold)} />')
+    expect(home).not.toContain('signLook')
+    const view = readFileSync(new URL('../src/lib/wallet-view.ts', import.meta.url), 'utf8')
+    expect(view).not.toContain('waiting:signLook')
   })
 })
 
@@ -108,16 +99,16 @@ describe('the design copy', () => {
     expect(rule('.list > .queue-sign > .list-row')).toContain('border-bottom: 0;')
   })
 
-  it('the hint: the first line’s end; the dot the badge’s amber, 8 px; the chip the amber chip; the bar the amber bar on the leading edge', () => {
-    expect(rule('.queue-sign__head')).toContain('justify-content: space-between;')
+  it('the mark at the first line’s end: the dot the badge’s amber, 8 px; “waiting” the pending chip with Home’s stronger violet rule; the chip and the bar looks gone', () => {
+    expect(rule('.queue-head')).toContain('justify-content: space-between;')
     const dot = rule('.queue-sign__dot')
     for (const d of ['width: var(--space-2);', 'height: var(--space-2);', 'border-radius: var(--radius-round);', 'background: var(--state-amber);']) expect(dot).toContain(d)
     expect(rule('.count-badge')).toContain('background: var(--state-amber);')
-    expect(rule('.queue-sign__chip')).toContain('color: var(--text-amber);')
-    expect(rule('.queue-sign__chip')).toContain('border-color: var(--state-amber);')
-    expect(rule('.list > .queue-sign--bar')).toContain('border-inline-start: var(--rule-w-strong) solid var(--bar-amber);')
-    // the chip's colours after the chip's own rule, so they win at the same weight
-    expect(css.indexOf('\n.queue-sign__chip {')).toBeGreaterThan(css.indexOf('\n.state-mark--chip {'))
+    expect(rule('.queue-wait__chip')).toContain('border-color: var(--bar-violet);')
+    expect(rule('.queue-wait__chip')).not.toContain('color: var(--text')
+    // the chip's rule after the chip's own, so it wins at the same weight
+    expect(css.indexOf('\n.queue-wait__chip {')).toBeGreaterThan(css.indexOf('\n.state-mark--chip {'))
+    for (const gone of ['.queue-sign__chip', '.queue-sign--bar', '.queue-sign--dot', '.queue-sign__head']) expect(css, gone).not.toContain(gone)
   })
 })
 
@@ -130,30 +121,17 @@ describe('the play states', () => {
     return { db, env: { db, core: w.core }, dev: (await getSafeAccount(db))! }
   }
 
-  it('one for each look, on the waiting screen: the two transfers in their boxes, the site’s call you signed a plain row', async () => {
-    for (const l of SIGN_LOOKS) {
-      const id = `pending-sign-${l}`
-      expect(STATES.find((s) => s.id === id)?.route, id).toBe(`/safe/${CHAIN}/${SAFE}/waiting`)
-      const st = await seeded(id)
-      expect(await signLook(st.db), id).toBe(l)
-      const v = await safeView(st.env, st.dev, CHAIN, SAFE)
-      const q = await queue(st.env, st.dev, CHAIN, SAFE, v.state.nonce)
-      const toSign = pendingGroups(q.items, v.state.threshold, v.isOwner).toSign
-      expect(
-        q.items.map((it) => [Number(it.tx.nonce), it.confirmations, it.mine, entryClass(toSign.includes(it), l)]),
-        id,
-      ).toEqual([
-        [3, 1, false, `entry queue-sign queue-sign--${l}`],
-        [4, 1, false, `entry queue-sign queue-sign--${l}`],
-        [5, 1, true, 'entry'],
-      ])
-    }
-  })
-
-  it('the waiting screen’s other states show the dot, the look where none is set', async () => {
-    for (const id of ['waiting', 'pending-a-review']) {
-      expect(STATES.find((s) => s.id === id)?.route, id).toBe(`/safe/${CHAIN}/${SAFE}/waiting`)
-      expect(await signLook((await seeded(id)).db), id).toBe('dot')
-    }
+  it('Review’s list: the two transfers in their boxes with the dot, the site’s call you signed with “waiting”; the looks’ states are gone', async () => {
+    expect(STATES.find((s) => s.id === 'pending-a-review')?.route).toBe(`/safe/${CHAIN}/${SAFE}/waiting`)
+    const st = await seeded('pending-a-review')
+    const v = await safeView(st.env, st.dev, CHAIN, SAFE)
+    const q = await queue(st.env, st.dev, CHAIN, SAFE, v.state.nonce)
+    const toSign = pendingGroups(q.items, v.state.threshold, v.isOwner).toSign
+    expect(q.items.map((it) => [Number(it.tx.nonce), it.confirmations, it.mine, entryMark(it, toSign.includes(it), v.state.threshold)])).toEqual([
+      [3, 1, false, 'sign'],
+      [4, 1, false, 'sign'],
+      [5, 1, true, 'wait'],
+    ])
+    for (const id of ['pending-sign-dot', 'pending-sign-chip', 'pending-sign-bar']) expect(STATES.find((s) => s.id === id), id).toBeUndefined()
   })
 })
