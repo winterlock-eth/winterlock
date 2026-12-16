@@ -83,6 +83,11 @@ theorem eqWord (x y : B256) : (x =? y) = Nat.toB256 (if x = y then 1 else 0) := 
   unfold B256.eqCheck
   split <;> rfl
 
+/-- Close `Scratch m X` where `X` is a chain of reads and extensions over the
+memory that the given proof reaches. -/
+macro "scr " sc:term : tactic =>
+  `(tactic| ((repeat (first | apply Scratch.read | apply Scratch.extend)); exact $sc))
+
 theorem Scratch.extend {M m : Mem} (h : Scratch M m) (i n : Nat) : Scratch M (m.extend i n) :=
   ⟨by have := h.wf; mem_disch, fun j lo => by unfold mword; rw [read_extend]; exact h.same j lo⟩
 
@@ -254,6 +259,130 @@ theorem presentRun {ptr : Nat} {q : Flat.Storage.Profile} (fork : CoveredFork s.
     refine ⟨_,_,gas,sa1,sc1',St.congrStack ?_⟩
     simp only [List.set]
     rw [ite_eq_right h1, ite_eq_right (fun h => h1 h.1)]
+
+open _root_.Lean _root_.Lean.Elab _root_.Lean.Elab.Tactic in
+/-- `ow` that stops, instead of failing, at a node it cannot take (such as a
+SWAP deeper than the stack). -/
+elab "owu" " at " h:ident : tactic => do
+  let mut i := 0
+  while i < 100000 do
+    let s ← saveState
+    let ok ← try OwnerEvm.Walk.stepTac h catch _ => do s.restore; pure false
+    unless ok do break
+    i := i + 1
+
+/-- The next node is a SWAP deeper than the stack: no run goes past it. -/
+macro "under" " at " h:ident : tactic =>
+  `(tactic| (obtain ⟨_, hd, _⟩ := ric_next $h
+             have hs := Blanc.of_run_swap hd
+             simp only [St.stack] at hs
+             cases hs))
+
+/-- `Profiles.present` on any pointer and any memory writes the two scratch
+words only (the one-byte EXTCODECOPY of `_plain`). Discharges invoke's
+`PresentScratch s`. -/
+theorem presentScratch (fork : CoveredFork s.benvStat.fork) :
+    ∀ (u a : Devm) (p : B256) (S : List B256) (m : Mem) (g : Nat),
+      Mem.Wf m → SFunc.Run prog s (St u (p :: S) m g) t_3464_c194 (.returned a) →
+      Scratch m a.memory := by
+  intro u a x S m g wf run
+  have hS := fork.shanghaiOnwards
+  have p := run.cut
+  ow at p
+  obtain ⟨_,_,e,p⟩ := enter (k := 159) (by decide) rfl p
+  obtain ⟨a1,m1,g1,sa1,sc1,rfl⟩ := plainRun fork (by mem_disch) e
+  have sc1' := (Scratch.refl wf).read _ 32 |>.trans sc1
+  clear e
+  rcases S with _ | ⟨tag, S⟩
+  · ow at p
+    obrto p with h1
+    · ow at p
+      obtain ⟨_,step,p⟩ := ric_next p
+      obtain ⟨a2,_,sa2,rfl⟩ := hash_step step
+      ow at p
+      obrto p with h2
+      · ow at p
+        rcases ric_branch p with ⟨h3,_,p⟩ | ⟨h3,_,p⟩
+        · ow at p
+          obtain ⟨_,_,e,p⟩ := enter (k := 159) (by decide) rfl p
+          obtain ⟨a3,m3,g3,sa3,sc4,rfl⟩ :=
+            plainRun fork ((((sc1'.read _ 32).read _ 32).read _ 32).read _ 32).wf e
+          have sc5 := ((((sc1'.read _ 32).read _ 32).read _ 32).read _ 32).trans sc4
+          clear e
+          ow at p
+          obrto p with h4
+          · ow at p
+            obtain ⟨_,step,p⟩ := ric_next p
+            obtain ⟨a4,_,sa4,rfl⟩ := hash_step step
+            ow at p
+            obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+            owu at p
+            under at p
+          · ow at p
+            obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+            owu at p
+            under at p
+        · owu at p
+          under at p
+      · owu at p
+        under at p
+    · ow at p
+      obrto p with h2
+      · exact absurd h2 h1
+      owu at p
+      under at p
+  ow at p
+  obrto p with h1
+  · ow at p
+    obtain ⟨_,step,p⟩ := ric_next p
+    obtain ⟨a2,_,sa2,rfl⟩ := hash_step step
+    ow at p
+    obrto p with h2
+    · ow at p
+      rcases ric_branch p with ⟨h3,_,p⟩ | ⟨h3,_,p⟩
+      · ow at p
+        obtain ⟨_,_,e,p⟩ := enter (k := 159) (by decide) rfl p
+        obtain ⟨a3,m3,g3,sa3,sc4,rfl⟩ :=
+          plainRun fork ((((sc1'.read _ 32).read _ 32).read _ 32).read _ 32).wf e
+        have sc5 := ((((sc1'.read _ 32).read _ 32).read _ 32).read _ 32).trans sc4
+        clear e
+        ow at p
+        obrto p with h4
+        · ow at p
+          obtain ⟨_,step,p⟩ := ric_next p
+          obtain ⟨a4,_,sa4,rfl⟩ := hash_step step
+          ow at p
+          obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+          ow at p
+          obtain ⟨gas,eq⟩ := ric_ret p
+          cases eq
+          rw [St.memory]
+          exact (sc5.read _ _).read _ _
+        · ow at p
+          obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+          ow at p
+          obtain ⟨gas,eq⟩ := ric_ret p
+          cases eq
+          rw [St.memory]
+          exact sc5
+      · ow at p
+        obtain ⟨gas,eq⟩ := ric_ret p
+        cases eq
+        rw [St.memory]
+        exact (((sc1'.read _ _).read _ _).read _ _).read _ _
+    · ow at p
+      obtain ⟨gas,eq⟩ := ric_ret p
+      cases eq
+      rw [St.memory]
+      exact (sc1'.read _ _).read _ _
+  · ow at p
+    obrto p with h2
+    · exact absurd h2 h1
+    ow at p
+    obtain ⟨gas,eq⟩ := ric_ret p
+    cases eq
+    rw [St.memory]
+    exact sc1'
 
 open Flat.Storage (builtinCode builtinCode_lt) in
 /-- `FlatOwner._present(id, p)`: a built-in profile needs only its pinned

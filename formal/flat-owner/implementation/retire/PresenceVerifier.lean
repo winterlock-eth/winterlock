@@ -1,60 +1,65 @@
 import FlatV.PresenceProfile
-import FlatV.VerifierPayload
 
-/-! The verifier performs its own presence check. Link the stored code
-at that check to the world used for STATICCALL. EIP-7702 delegation
-can change the code used by the child message. -/
+/-! The verifier call performs its own presence check (`_verify`): a
+configured profile passes `Profiles.check`, whose first test is
+`Profiles.present` (entry 194); a built-in profile passes
+`Profiles.checkBuiltin`, whose first test is the pinned verifier's code hash.
+These lemmas turn either test into `ObservedMatches` at the state of the
+check; the call-level results `verifier_code` and `verifier_direct` wrap them
+once the invocation record (sets S and V) exposes the two tests. -/
 namespace Blanc.Lift.FlatSafeOwner
-open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
+open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage
 set_option autoImplicit false
 set_option maxHeartbeats 600000
 
-variable {s : Sevm} {b d : Devm} {c : Codec} {m : Agile.State} {k : Credential} {g : Local.Group}
+variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-theorem verifier_code (fork : CoveredFork s.benvStat.fork) (call : Retired s b d)
-    (hash : c.slot = mapSlot) (x : Invocation s b)
-    (rep : RepAt c (words s b) m (actor s) (scheme k.key))
-    (row : Agile.row m (actor s) = some (k,g)) (kind : Agile.kind (scheme k.key) = false) :
-    ProfileMatches x.after (keyProfile s b c k) := by
-  have key := invocation_key fork call hash x rep row kind
-  obtain ⟨u,v,gas,t,tail,us,_,pr,ok,_⟩ := x.profile
-  obtain ⟨f,fp,room⟩ := key.next
-  rw [key.slot,fp] at pr
-  have room' : Room (profileFree x.result.memory (keyPtr x.row x.ptr).1.toB256).2 f 192 := by
-    obtain ⟨wf,ptr,lo,hi⟩ := room
-    exact ⟨wf,ptr,lo,by omega⟩
-  obtain ⟨state,matched⟩ := profile_run fork hash room' pr ok
-  have same : words s u = words s b :=
-    funext (sto_of_stor (congrFun (us.trans (x.storage.trans x.same))) s.currentTarget)
-  rw [same] at matched
-  exact matched.transport state.symm
+/-- `Profiles.present` returned true on a loaded profile: the adapter and the
+dependency carry their pinned code and are not delegations; the test leaves
+the account state as it was. -/
+theorem check_presence {ptr : Nat} {q : Profile} (fork : CoveredFork s.benvStat.fork)
+    (wf : Mem.Wf M) (at_ : ProfileAt M ptr q)
+    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: tag :: S) M G) t_3464_c194 (.returned d))
+    (accepted : d.stack.head? ≠ some 0) :
+    d.state = b.state ∧ ProfileMatches b q ∧ ProfileDirect b q := by
+  obtain ⟨a,m,g,sa,_,rfl⟩ := presentRun fork wf at_ run
+  by_cases h : ProfilePresent b q
+  · exact ⟨sa,presence_check at_.adapterBound at_.dependencyBound h⟩
+  · rw [St.stack] at accepted
+    simp only [h, ↓reduceIte, List.head?_cons] at accepted
+    exact (accepted (by decide)).elim
 
-/-- This extra premise excludes delegation for the adapter. It gives
-the direct message's code bytes, without claiming that the adapter
-consults its dependency or implements the intended signature scheme. -/
-theorem verifier_direct (fork : CoveredFork s.benvStat.fork) (call : Retired s b d)
-    (hash : c.slot = mapSlot) (x : Invocation s b)
-    (rep : RepAt c (words s b) m (actor s) (scheme k.key))
-    (target : TargetEpoch c s b m) (row : Agile.row m (actor s) = some (k,g))
-    (kind : Agile.kind (scheme k.key) = false)
-    (direct : getDelegatedCodeAddress
-      (x.after.getCode (Nat.toB256 (keyProfile s b c k).adapter).toAdr) = none) :
-    let p := keyProfile s b c k
-    let a := (Nat.toB256 p.adapter).toAdr
-    let input := adapterInput p (keyMaterial k.key) (modelHash s c m g) (proofBytes s)
-    ProfileMatches x.after p ∧
-    ∃ (parent child : Devm) (xl : Xlot) (gas : Nat), parent.state = x.after.state ∧
-      Xlot.Filled xl ∧ ProcessMessage
-        (callMsg s parent gas 0 s.currentTarget a a true true input (x.after.getCode a) false)
-        xl (.ok child) ∧ child.error.isSome = false ∧ child.output = toU8 (be 32 1) := by
-  refine ⟨verifier_code fork call hash x rep row kind,?_⟩
-  obtain ⟨parent,child,xl,dp,na,code,gas,state,choice,filled,msg,ok,out⟩ :=
-    verifier_payload fork call hash x rep target row kind
-  rcases choice with ⟨_,rfl,rfl,rfl⟩ | ⟨_,delegated,_⟩
-  · exact ⟨parent,child,xl,gas,state,filled,msg,ok,out⟩
-  · rw [direct] at delegated
-    cases delegated
+/-- The same at the state after the test (the account state is unchanged). -/
+theorem check_presence_after {ptr : Nat} {q : Profile} (fork : CoveredFork s.benvStat.fork)
+    (wf : Mem.Wf M) (at_ : ProfileAt M ptr q)
+    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: tag :: S) M G) t_3464_c194 (.returned d))
+    (accepted : d.stack.head? ≠ some 0) : ProfileMatches d q ∧ ProfileDirect d q := by
+  obtain ⟨st,m,dr⟩ := check_presence fork wf at_ run accepted
+  exact ⟨m.transport st.symm,dr.transport st.symm⟩
+
+/-- A configured profile accepted by `Profiles.present`, as `_present` reads it. -/
+theorem table_observed {id : Nat} {q : Profile} (hb : builtinCode id = 0)
+    (m : ProfileMatches b q) (dr : ProfileDirect b q) : ObservedMatches b id q :=
+  Or.inr ⟨hb,m,dr⟩
+
+/-- `checkBuiltin`'s first test passed: the built-in profile is observed. -/
+theorem builtin_observed {id : Nat} (hb : builtinCode id ≠ 0)
+    (hash : extHash b (Nat.toB256 (builtinProfile (builtinCode id)).dependency).toAdr =
+      Nat.toB256 (builtinProfile (builtinCode id)).dependencyRuntime) (w : Nat → Nat) :
+    ObservedMatches b id (profileWord w id) := by
+  unfold profileWord
+  rw [if_pos hb]
+  exact Or.inl ⟨hb,hash⟩
+
+/-- A configured profile's adapter runs its own code: no delegation premise
+is needed for the call to the adapter. -/
+theorem observed_direct {id : Nat} {q : Profile} (hb : builtinCode id = 0)
+    (h : ObservedMatches b id q) :
+    getDelegatedCodeAddress (b.getCode (Nat.toB256 q.adapter).toAdr) = none := by
+  rcases h with ⟨n,_⟩ | ⟨_,_,dr⟩
+  · exact (n hb).elim
+  · exact dr.1
 
 end Blanc.Lift.FlatSafeOwner
-#print axioms Blanc.Lift.FlatSafeOwner.verifier_code
-#print axioms Blanc.Lift.FlatSafeOwner.verifier_direct
+#print axioms Blanc.Lift.FlatSafeOwner.check_presence_after
+#print axioms Blanc.Lift.FlatSafeOwner.builtin_observed
