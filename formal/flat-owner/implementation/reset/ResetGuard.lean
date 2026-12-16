@@ -195,7 +195,6 @@ theorem guard {f f1 fe n x y : Nat} (fork : CoveredFork s.benvStat.fork)
         obrto p with same
         · ow at p
           mnorm [pt2, hmat2] at p
-          ow at p
           obr p with diff
           onorm at ot same diff
           refine ⟨⟨⟨adv,n64,dist⟩,mat,reus.1 ot,.inr (Ne.symm diff)⟩,a2,_,_,f2,sa2.trans sa1,log2.trans log1,

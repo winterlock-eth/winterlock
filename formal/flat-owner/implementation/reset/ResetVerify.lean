@@ -12,7 +12,7 @@ set_option autoImplicit false
 set_option maxHeartbeats 3200000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-theorem slicePos {a : Nat} (h : a < 2^65) : Nat.toB256 a + Nat.toB256 32 = Nat.toB256 (a + 32) := by
+theorem slicePos {a : Nat} (_h : a < 2^65) : Nat.toB256 a + Nat.toB256 32 = Nat.toB256 (a + 32) := by
   rw [add_eq]
 
 /-- What the release check establishes: the verifier accepted the release digest for the

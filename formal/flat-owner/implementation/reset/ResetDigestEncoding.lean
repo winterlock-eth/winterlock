@@ -60,11 +60,10 @@ theorem digestEncoding {j deadline : Nat} {h : HeadWords}
   have e1 : h.epoch % 2^256 = h.epoch := Nat.mod_eq_of_lt (by omega)
   have e2 : h.writes % 2^256 = h.writes := Nat.mod_eq_of_lt (by omega)
   simp only [Nat.reducePow] at e1 e2
-  simp only [mem, ep, wr, and_eq, e1, e2, Nat.reduceMod, and_64, Nat.mod_eq_of_lt lt1, Nat.mod_eq_of_lt lt2, and128,
-    Nat.mod_eq_of_lt who', mask64, Nat.mod_eq_of_lt hd, word_tail _ (show 0 + 32 = 32 from rfl)]
+  simp only [mem, ep, wr, and_eq, and128, Nat.mod_eq_of_lt who', mask64, Nat.mod_eq_of_lt hd, word_tail _ (show 0 + 32 = 32 from rfl)]
   have l1 : h.epoch % 18446744073709551616 = h.epoch := Nat.mod_eq_of_lt lt1
   have l2 : h.writes % 18446744073709551616 = h.writes := Nat.mod_eq_of_lt lt2
   simp only [Nat.reducePow, Nat.reduceMod, e1, e2, and_64, l1, l2]
-  simp only [← toU8_append, kec_toU8, ← List.append_assoc, resetBody, Nat.reducePow]
+  simp only [← toU8_append, kec_toU8, resetBody]
 
 end Blanc.Lift.FlatSafeOwner.Reset

@@ -106,7 +106,6 @@ theorem beginRun {f n acc auth prior old P : Nat} (fork : CoveredFork s.benvStat
   onorm at p
   mnorm [pe, pr, pp, pm] at p
   rw [mask64, Nat.mod_eq_of_lt he, packLow (sto_lt ..) he (by decide) clear64] at p
-  ow at p
   rw [Nat.add_comm 64 P, pp] at p
   okec at p
   ow at p
@@ -123,8 +122,7 @@ theorem beginRun {f n acc auth prior old P : Nat} (fork : CoveredFork s.benvStat
   obtain ⟨_,_,e,p⟩ := Edit.call (k := 136) (by decide) rfl p
   obtain ⟨u,m6,g6,fe6,rfl,inst,r6,l6,u6,k6⟩ := installRun (n := n) (f := f+544) fork
     (by refine ⟨by mem_disch,?_,by omega,by unfold installSpace advanceSpace; omega⟩
-        mem_simp
-        done)
+        mem_simp)
     hr (by omega) (by omega)
     (by refine ⟨?_,?_,?_,?_,?_,?_⟩ <;> unfold mword <;> mem_simp <;> simp [rootFields])
     rootWidths (rootBounds s) e

@@ -52,7 +52,7 @@ theorem planCopy {f n : Nat} {e : B256} (room : Room M f (128+n))
   refine ⟨_,g,St.congrStack ?_,⟨by mem_disch,by mem_simp,by omega,by omega⟩,
     fun i a h => by unfold mword; mem_simp,⟨?_,?_,?_,?_⟩,era',who'⟩
   · simp only [List.set]
-  all_goals unfold mword; mem_simp; done
+  all_goals unfold mword; mem_simp
 
 /-- The successor's root key at `K`: the plan's profile and material, no scope, start or
 height, and rights MANAGER | MEMBER (3). -/
@@ -104,6 +104,6 @@ theorem root {f n E x : Nat} (room : Room M f (512+n))
   refine ⟨_,_,⟨by mem_disch,by mem_simp,by omega,by omega⟩,
     k1.thenKeep (fun i a h => by unfold mword; mem_simp) le_rfl,
     plan.keep lo (fun i a h => by unfold mword; mem_simp),⟨?_,?_,?_,?_,?_,?_⟩,era,who,p⟩
-  all_goals unfold mword; mem_simp; done
+  all_goals unfold mword; mem_simp
 
 end Blanc.Lift.FlatSafeOwner.Reset
