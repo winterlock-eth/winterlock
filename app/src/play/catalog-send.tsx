@@ -34,6 +34,7 @@ import { Send, reviewTransfer, sendRoute } from '../screens/send'
 import { type ResultPhase, SendResult, type SuccessLook, successLook } from '../screens/send-result'
 import { useJoinedOwn } from '../screens/switcher'
 import { knownLabel, readToken } from '../screens/token'
+import { catalogFees } from './catalog-fees'
 
 export const TEXTS = {
   quoting: 'Asking the relayer for its quote',
@@ -91,6 +92,8 @@ export function catalogPort(env: Env, at: { chain: number; safe: Address; homeCh
     canOther: true,
     paths: { home: `/safe/${homeChain}/${safe}`, list: sendList(homeChain, safe), pick: (c, t) => sendPick(c, safe, t, undefined, homeChain) },
     own: at.own,
+    /** the fee options' stand-in values (play/catalog-fees.ts): a design option, no relayer quotes speeds yet */
+    fees: (review) => catalogFees(chain, review),
     /** every network the account is on, the list's first; one that doesn't answer left out, the
      * list's own failure the list's */
     async rows() {
