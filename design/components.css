@@ -10947,7 +10947,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    transactions that happened ... Have in amber: 2 to sign and 1 waiting -> review. And keep
    activity on stuff that happened on the safe or wallet"); the extension keeps the look above
    until one is chosen (its setting activity:waitPlace):
-     A, Activity is history only: no To sign and no Waiting there (39).
+     A, Activity is To sign over History (39; Q135): no Waiting there.
      B, Activity is history plus Waiting (39): To sign only here and in the list Review opens.
    In both, the block says the count apart, "2 to sign · 1 waiting": to sign, what waits for the
    person's own signature (39's To sign); waiting, what waits on the other signers or to be sent;
@@ -10955,10 +10955,30 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    person, the chip is amber (.pending-block__sign): its words and glyph --text-amber, its rule
    --state-amber, the badge's amber, which says "waiting for you"; where only the others' wait, the
    pending chip, violet, as above. Review opens the same list. The block is then the one mark of the
-   account's own: the count badge leaves Activity's round action, which lists no To sign; the
+   account's own: the count badge leaves Activity's round action; the
    switcher's and its menu's badges, for the person's other accounts, stay. Measured in Chrome at
    320 px with the fonts' kerning: the amber chip 150 px, Review and its chevron 66, 12 between,
    228 of the row's 272 on one line. Contrast on night: the words 12.1:1, the rule 8.3:1.
+   A picked (Max's notes of 16 Dec on Q135); B stays in the extension until it is taken out. From
+   the same notes:
+     Less space under the heading: the row's ground over the count 8 px (--space-2), where 12
+       stood, so the chip stands 12 px under the heading's line, as Activity's rows under a day's
+       heading (39: the 4 px gap and a row's 8); the 12 px under the count stay, so the tokens keep
+       their place (Q104).
+     Nothing for the person to sign: the count is the pending chip, violet, "1 waiting" (Max: "when
+       there is only 1 waiting only show the blue colour instead"); amber only while something
+       waits for the person's own signature. Violet is the system's colour for what waits on a
+       signature (README, Colour), so no new token.
+     A second look to compare, a chip for each count (Max: "make another option by splitting '2 to
+       sign' and '1 waiting' into two squares with different colours"; the extension's setting
+       home:pendingLook, 'line' or 'chips', the line where none is set): "2 to sign" in the amber
+       chip, then "1 waiting" in the pending chip, each only where there is some, 8 px apart, two
+       items of one group (.pending-block__counts); Review and its chevron 12 px after them, as
+       after the one chip. Reckoned from the CSS and the fonts with their kerning at 320 px: the
+       amber chip 87 px, the pending chip 88, Review and its chevron 66, 260 of the row's 272 on
+       one line; with two figures in both counts ("12 to sign", "10 waiting") Review goes under
+       them.
+     Contrast on night: the pending chip's words and rule --state-violet-text-dark, 12.0:1.
    <section class="pending-block" aria-labelledby="pending-head">
      <h2 class="pending-block__head" id="pending-head">Pending transactions</h2>
      <ul class="list"><li><a class="list-row list-row--link" href="…">
@@ -10972,6 +10992,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      class="sr-only">, 2 to sign</span></a>
    A and B, the count apart, in amber:
      <span class="state-mark state-mark--chip pending-block__sign"><svg class="state-mark__glyph" …><use href="icons.svg#state-part"/></svg>2 to sign · 1 waiting</span>
+   A chip for each (Q135), a space between them for a screen reader:
+     <span class="pending-block__counts"><span class="state-mark state-mark--chip pending-block__sign">…2 to sign</span> <span class="state-mark state-mark--pending state-mark--chip">…1 waiting</span></span>
    ============================================================================================= */
 
 .pending-block {
@@ -10991,7 +11013,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
+/* The row's ground over the count 8 px, under it 12 (Q135): the chip 12 px under the heading's
+   line, as Activity's rows under a day's heading. */
 .pending-block .list-row {
+  padding-block-start: var(--space-2);
   border-radius: var(--radius);
 }
 
@@ -11022,10 +11047,21 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 }
 
 /* A and B (Q126): the count apart, in amber where something waits for the person's signature; its
-   words and glyph in the text amber, its rule in the badge's amber. */
-.pending-block__line > .pending-block__sign {
+   words and glyph in the text amber, its rule in the badge's amber; in the line, or as the first
+   of the two chips (Q135). */
+.pending-block__line .pending-block__sign {
   color: var(--text-amber);
   border-color: var(--state-amber);
+}
+
+/* A chip for each count (Q135; the setting home:pendingLook): "2 to sign" in amber, then "1
+   waiting" in the pending chip, 8 px apart, two items of one group; Review 12 px after them, as
+   after the one chip. */
+.pending-block__counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .count-badge {
