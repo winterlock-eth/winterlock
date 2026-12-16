@@ -162,6 +162,18 @@ describe('the design copy', () => {
     expect(space(3) + (space(gap) - space(3)) + space(2)).toBe(28)
   })
 
+  it('less space under the heading (Q135): the row’s ground over the count 8 px, so the chip 12 px under the heading’s line, where 16 stood; the 12 under it kept', () => {
+    const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+    const space = (n: number) => Number(new RegExp(`--space-${n}: (\\d+)px;`).exec(tokens)![1])
+    const row = rule('.pending-block .list-row')
+    expect(row).toContain('padding-block-start: var(--space-2);')
+    expect(row).not.toMatch(/padding(-block)?(-end)?:/)
+    expect(rule('.pending-block')).toContain('gap: var(--space-1);')
+    expect(rule('.list-row')).toContain('padding: var(--space-3) var(--space-2);')
+    expect(space(1) + space(2)).toBe(12)
+    expect(space(1) + space(3)).toBe(16)
+  })
+
   it('the spacing rules: a row’s side and chevron beside its words; on night rules only between rows; 8 px before a mark in the switcher', () => {
     expect(rule('.list-row:has(> :is(.list-row__side, .list-row__chevron))')).toContain('grid-template-columns: minmax(0, 1fr) auto')
     expect(rule('.stratum--night :is(.list, .kv)')).toContain('border-top: 0')
