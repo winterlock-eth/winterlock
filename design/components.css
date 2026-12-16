@@ -10824,6 +10824,122 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   background: var(--surface);
 }
 
+/* Send's fee options (16 Dec; Max, Q153: "give me an option together with a more \"settings\" send
+   page to adjust gas prices etc. with options of low, mid and high and tip increase. But only hidden
+   behind a drop down", and "send when gas is low"), a design option, not decided: the relayer
+   doesn't quote by speed yet, and what is signed stays its one quote. On Send's review, a quiet
+   fold (18) after the fee and "Total at most", closed at first, its summary the choice ("Fee
+   options: Normal", "Fee options: High, +1 gwei tip", "Fee options: When gas is low"); only where
+   the host gives options, and no fold at all where it gives none. The fee line, its dollars and
+   "Total at most" follow the choice. Open, three parts, 12 px apart (--space-3), each after the
+   first under a rule:
+     .fee-options__part   one part: the speeds, the tip, or when gas is low.
+     .fee-choice          a radio choice (4, .choice), one group across the parts: the radio, then
+                          .fee-choice__body in two columns, the words (.fee-choice__words: the
+                          speed, its rough wait under it, "about 1 min") and the most paid at the
+                          row's end (.fee-choice__fee: the fee in its coin, under it its value in
+                          dollars where there are prices, tabular figures, never wrapping); a line
+                          under both (.fee-choice__line) for what more the choice says.
+     Speed                a .choice-group, "Speed" its legend: Low, Normal (where it starts) and
+                          High, each its fee and wait.
+     .fee-tip             "Tip" and its line (.fee-tip__words: "Raises the priority fee to go out
+                          sooner.", or with a tip "+1 gwei to the priority fee, Fee with the tip: at
+                          most 0.000418 ETH"), then two quiet buttons (.fee-tip__step, each a 44 px
+                          target): "−", named "Less tip", and "+ tip", a step each, up to the
+                          host's most; both off while sending when gas is low.
+     When gas is low      on Ethereum alone, where the host gives the window: one more choice, "Send
+                          when gas is low", its fee at the end, and under both the window of the
+                          last days ("Over the last 7 days, usually under 4 gwei around 03:00–06:00
+                          UTC.") and when it likely goes out ("Likely goes out in about 6 hours.");
+                          chosen, the note under its words (.fee-low-gas__note) that it waits,
+                          signed, and can be cancelled. Nothing of it on Arbitrum One or Base, and
+                          no room left where it would stand.
+   Contrast on night (#141929): the words and fees --ink-on-dark, 15.3:1; the waits, the dollars and
+   the lines --ink-muted-night, 6.2:1; the rules are decoration.
+   <details class="disclosure fee-options">
+     <summary class="disclosure__summary">Fee options: Normal</summary>
+     <div class="disclosure__body">
+       <fieldset class="choice-group fee-options__part"><legend class="field__label">Speed</legend>
+         <label class="choice fee-choice"><input type="radio" name="fee" value="normal" checked>
+           <span class="fee-choice__body"><span class="fee-choice__words">Normal<small>about 1 min</small></span>
+             <span class="fee-choice__fee">0.00022 ETH<small>$0.71</small></span></span></label> …
+       </fieldset>
+       <div class="fee-tip fee-options__part">
+         <p class="fee-tip__words"><span class="field__label">Tip</span><small>Raises the priority fee to go out sooner.</small></p>
+         <button type="button" class="btn btn--quiet fee-tip__step" aria-label="Less tip" disabled>−</button>
+         <button type="button" class="btn btn--quiet fee-tip__step">+ tip</button>
+       </div>
+       <div class="fee-options__part">
+         <label class="choice fee-choice"><input type="radio" name="fee" value="lowGas">
+           <span class="fee-choice__body"><span class="fee-choice__words">Send when gas is low</span>
+             <span class="fee-choice__fee">0.000088 ETH<small>$0.29</small></span>
+             <small class="fee-choice__line">Over the last 7 days, …</small><small class="fee-choice__line">Likely goes out in about 6 hours.</small></span></label>
+         <p class="fee-low-gas__note">It waits, signed, until then. You can cancel it before it goes out.</p>
+       </div>
+     </div>
+   </details> */
+.fee-options > .disclosure__body {
+  gap: var(--space-3);
+}
+
+.fee-options__part + .fee-options__part {
+  padding-top: var(--space-3);
+  border-top: var(--rule-w) solid var(--rule);
+}
+
+.fee-choice__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fee-choice__fee {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fee-choice__line {
+  grid-column: 1 / -1;
+}
+
+.fee-tip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.fee-tip__words {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.fee-tip__words small {
+  display: block;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.fee-tip__step {
+  flex: none;
+  min-width: var(--target);
+  padding-inline: var(--space-2);
+}
+
+/* The note under the low-gas choice's words, in line with them: the radio's width and the row's gap
+   in from the part's start. */
+.fee-low-gas__note {
+  margin: 0;
+  padding-inline-start: calc(var(--space-5) + var(--space-3));
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-main);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .send-share__max,
   .to-hint {
