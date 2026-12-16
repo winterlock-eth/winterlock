@@ -1,16 +1,12 @@
 // Activity: one list of a Safe's transactions across the networks it is on (design/components.css,
-// 39; #195: all networks to see, one network to act). First what waits in its queues on each network
-// (lib/activity.ts, readPendingOn): To sign, what waits for this browser's signer, then Waiting, what
-// waits on the other signers or to be sent, each row opening the transaction's screen here on its
-// network, as Home's waiting rows do; a group with nothing in it doesn't show. Which groups show is
-// this browser's setting (lib/activity.ts, waitPlace and waitShown; Q126): neither (A, picked; Q148),
-// where the queues aren't read here at all, both, or Waiting alone (B). Then History: its past
-// transactions and the transfers in and out of it on each network, merged newest first and by day, a
-// page at a time, one request a network to Safe's Transaction Service while it is on in Settings
-// (lib/activity.ts, readHistories and mergeHistory), each row opening the transaction's details here
-// (screens/activity-detail.tsx, historyRow), its hash and explorer there. A network whose service or queues don't answer says so on its own line, at
-// the top where nothing of it is read, under the days where a later page didn't come, with "Try
-// again". Home's Activity round action leads here.
+// 39; #195: all networks to see, one network to act), History alone: what waits for signatures is on
+// Home's block and the waiting screen its Review opens, never here (Q148). Its past transactions and
+// the transfers in and out of it on each network, merged newest first and by day, a page at a time,
+// one request a network to Safe's Transaction Service while it is on in Settings (lib/activity.ts,
+// readHistories and mergeHistory), each row opening the transaction's details here
+// (screens/activity-detail.tsx, historyRow), its hash and explorer there. A network whose service
+// doesn't answer says so on its own line, at the top where nothing of it is read, under the days
+// where a later page didn't come, with "Try again". Home's Activity round action leads here.
 //
 // A row, the ledger, on one grid, every piece in the same slot on every row (Row): on the left what
 // moved, the token's logo (lib/token-logos.ts) or its letter disc, a swap's two tokens trading
@@ -19,11 +15,10 @@
 // first line the kind's icon and the words ("Received", "Sent", "Swapped", "Contract call"), at its
 // end the amount, on one line, never broken (fitAmounts); the second the other party's picture, its
 // name where the member's own records or ENS name it (lib/activity.ts, partyName), else its short
-// address, a swap's "for" and what came in in its place, and at its end when. To sign stands in a
-// subtle amber tint with the count badge after its heading.
+// address, a swap's "for" and what came in in its place, and at its end when.
 //
-// At the end of the list's first heading's line (To sign's or Waiting's where one shows, else the
-// first day's; a line of its own where no heading shows), a quiet icon button opens the filter's
+// At the end of the first day's heading's line (a line of its own where no day shows), a quiet icon
+// button opens the filter's
 // menu (Filter): every network or one, every token or one, a token on its network, and "Clear the
 // filter" first while it filters. The button's name says what the list shows; filtered, a dot on it
 // says so. A token's page opens
@@ -42,15 +37,10 @@ import {
   type ActivityStop,
   type ActivitySwap,
   type NetHistory,
-  type NetPending,
   NO_FILTER,
   type OnNet,
   type PartyName,
-  type PendingEntry,
-  type RowEnd,
   type TokenChoice,
-  WAIT_PLACES,
-  type WaitPlace,
   activityNetworks,
   byDay,
   compactUnits,
@@ -59,37 +49,27 @@ import {
   mergeHistory,
   partyEnsNames,
   partyName,
-  pendingShown,
   readHistories,
-  readPendingOn,
-  rowEnd,
-  shows,
   tokenChoices,
-  waitPlace,
-  waitShown,
   withNetwork,
   withToken,
 } from '../lib/activity'
 import { exactUnits, rowUnits } from '../lib/amounts'
 import { ctxFor } from '../lib/chain'
 import { ENS_RESOLVER } from '../lib/ens'
-import { type Quotes, pricedTokens, quotesFor, usdOf, usdText } from '../lib/prices'
 import { addressBook } from '../lib/recipients'
-import { txPage } from '../lib/send-routes'
 import { SAFE_SERVICE_ID } from '../lib/services'
 import { soloSafe } from '../lib/solo'
 import { tokenLogo } from '../lib/token-logos'
 import { AddrPic, Glyph, NetworkMark, NetworkMarks, Screen, ShortAddr, icon } from '../ui'
 import { TokenMark } from './safe-shared'
-import { WaitMark, useJoinedSafes } from './switcher'
+import { useJoinedSafes } from './switcher'
 import { knownLabel, routeNetwork, routeToken } from './token'
 
 /** The sentences of this screen, in one place for the wording read. */
 export const TEXTS = {
   title: 'Activity',
-  /** the list's groups: what waits for this browser's signer, what waits on others, the past */
-  toSign: 'To sign',
-  waiting: 'Waiting',
+  /** the list's heading, for a screen reader: the screen's title says it */
   history: 'History',
   /** beside the signer bands while a page is read */
   reading: 'Reading your activity',
@@ -103,8 +83,6 @@ export const TEXTS = {
   unservedSome: (chains: string) => `Safe’s Transaction Service doesn’t run on ${chains}, so the list leaves out what happened there.`,
   /** where the account is on several networks, the network a line is about, before it */
   onNet: (chain: string, line: string) => `${chain}: ${line}`,
-  /** a network whose queues didn't answer: what waits there isn't listed */
-  queueDown: 'What waits to be signed couldn’t be read.',
   /** after a row's title, for a screen reader: the network it happened on (the art's logo shows it) */
   rowOn: (chain: string) => ` on ${chain}`,
   /** the filter (#195): its menu's name, its button's name, its menu's groups and their first
@@ -133,14 +111,10 @@ export const TEXTS = {
   swapped: 'Swapped',
   /** before what a swap brought in, under what left */
   swapFor: 'for',
-  /** a waiting transaction's signatures that count: at the end of its second line, and whole for a
-   * screen reader and on hover */
+  /** a transaction's signatures that count, of its threshold (screens/activity-detail.tsx) */
   signed: (n: number, of: number) => `${n} of ${of} signed`,
-  signedShort: (n: number, of: number) => `${n} of ${of}`,
   /** after a row's amount, where more moved in the transaction than its one amount */
   moved: (n: number) => `+${n}`,
-  /** a waiting entry whose fields don't hash to the hash it is listed under */
-  broken: 'Broken or forged',
   /** what a screen reader hears before an amount, where the row's title doesn't say it */
   way: { in: 'received', out: 'sent' },
   /** a token's amount, on hover: the exact amount and the token behind its symbol */
@@ -150,24 +124,22 @@ export const TEXTS = {
   ensName: (name: string) => `${name}: its ENS name, chosen by whoever controls the address`,
 }
 
-/** A row's title: what happened, or for one that waits (`waits`), what it will do. */
-export function titleOf(e: Pick<ActivityEntry, 'kind' | 'change' | 'calls'> & { swap?: ActivitySwap | null; broken?: boolean }, waits = false): string {
-  if (e.broken) return TEXTS.broken
+/** A row's title: what happened. */
+export function titleOf(e: Pick<ActivityEntry, 'kind' | 'change' | 'calls'> & { swap?: ActivitySwap | null }): string {
   if (e.swap) return TEXTS.swapped
   switch (e.kind) {
     case 'received':
       return 'Received'
     case 'sent':
-      return waits ? 'Send' : 'Sent'
+      return 'Sent'
     case 'signers':
-      if (waits) return e.change === 'add' ? 'Add signer' : e.change === 'remove' ? 'Remove signer' : e.change === 'swap' ? 'Replace signer' : 'Change threshold'
       return e.change === 'add' ? 'Signer added' : e.change === 'remove' ? 'Signer removed' : e.change === 'swap' ? 'Signer replaced' : 'Threshold changed'
     case 'call':
       return 'Contract call'
     case 'batch':
       return `Batch of ${e.calls ?? 0}`
     case 'other':
-      return e.change === 'rejection' ? 'Rejection' : e.change === 'settings' ? (waits ? 'Change settings' : 'Settings changed') : 'Transaction'
+      return e.change === 'rejection' ? 'Rejection' : e.change === 'settings' ? 'Settings changed' : 'Transaction'
   }
 }
 
@@ -238,9 +210,6 @@ export function fitAmounts(amounts: Shown[], room: Room, extra = 0): Fit {
 /** The exact amount, as a screen reader hears it and the title says it. */
 const exactOf = (a: ActivityAmount) => `${exactUnits(a.value, a.decimals)}${a.symbol ? ` ${a.symbol}` : ''}`
 
-/** What waits, in its two groups, each row on its network. */
-type Pending = { toSign: OnNet<PendingEntry>[]; waiting: OnNet<PendingEntry>[] }
-
 /** The sentence for a page that didn't come because it failed. */
 function failure(s: ActivityStop): string {
   if (s.status !== 'failed') return ''
@@ -275,14 +244,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const [history, setHistory] = useState<NetHistory[] | null>(null)
   // the networks whose page is being read
   const [reading, setReading] = useState<number[]>([])
-  // what waits on each network; null while it is read, and where none of it shows here
-  const [pending, setPending] = useState<NetPending[] | null>(null)
-  // which of what waits shows here, as this browser's setting chooses (Q126)
-  const [place, setPlace] = useState<WaitPlace>(WAIT_PLACES[0])
   const [filter, setFilter] = useState<ActivityFilter>(props.filter ?? NO_FILTER)
-  // what the end of a row's second line holds, and for the dollar value, today's prices
-  const [end, setEnd] = useState<RowEnd>('time')
-  const [quotes, setQuotes] = useState<Quotes | null>(null)
   // set by a choice in the filter's menu, so the button takes focus back wherever it stands next
   const refocus = useRef(false)
 
@@ -295,32 +257,15 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
     setHistory((h) => (h ? h.map((n) => (chains.includes(n.chain) ? (got.find((g) => g.chain === n.chain) ?? n) : n)) : got))
   }
 
-  /** What waits on each network in `chains`, in place of what was read there. */
-  async function readQueues(chains: number[], order: number[]) {
-    const got = await Promise.all(chains.map((c) => readPendingOn(app.env, app.safeAccount ?? null, c, props.safe)))
-    setPending((p) => [...(p ?? []).filter((x) => !chains.includes(x.chain)), ...got].sort((a, b) => order.indexOf(a.chain) - order.indexOf(b.chain)))
-  }
-
   useEffect(() => {
     let live = true
     const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
-    Promise.all([activityNetworks(app.env.db, props.chain, props.safe, owner).catch(() => [props.chain]), waitPlace(app.env.db)])
-      .then(([on, p]) => {
+    activityNetworks(app.env.db, props.chain, props.safe, owner)
+      .catch(() => [props.chain])
+      .then((on) => {
         if (!live) return
         setNets(on)
-        setPlace(p)
         readPages(on, [])
-        // the queues, only where some of what waits shows here
-        const s = waitShown(p)
-        if (s.toSign || s.waiting) readQueues(on, on)
-        // the dollar value, where this browser's setting asks for it: the prices one priced network
-        // reads, the same coins for every network (lib/prices.ts)
-        const priced = on.find((c) => pricedTokens(c).length)
-        rowEnd(app.env.db).then((e) => {
-          if (!live) return
-          setEnd(e)
-          if (e === 'value' && priced !== undefined) quotesFor(app.env.db, priced).then((q) => live && setQuotes(q), () => {})
-        }, () => {})
       })
     return () => {
       live = false
@@ -330,59 +275,48 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const order = nets ?? [props.chain]
   const several = order.length > 1
   const merged = history ? mergeHistory(history, filter) : null
-  const ready = (pending ?? []).flatMap((p) => ('failed' in p ? [] : [p]))
   const onNet = <T,>(chain: number, rows: T[]) => rows.map((r) => ({ ...r, chain }))
-  const all: Pending = pendingShown(ready, place)
-  const shown: Pending = { toSign: all.toSign.filter((e) => shows(e, filter)), waiting: all.waiting.filter((e) => shows(e, filter)) }
   // the tokens the menu offers: those every row read moved, on the network chosen
   const loaded = (history ?? []).flatMap((n) => onNet(n.chain, n.entries))
-  const tokens = menuTokens([...all.toSign, ...all.waiting, ...loaded], order, filter)
-  const nameOf = usePartyNames(props.chain, [...loaded, ...all.toSign, ...all.waiting])
+  const tokens = menuTokens(loaded, order, filter)
+  const nameOf = usePartyNames(props.chain, loaded)
   const home = `/safe/${props.chain}/${props.safe}`
   const you = app.safeAccount?.owner as Address | undefined
-  const groups = [
-    { id: 'to-sign' as const, rows: shown.toSign },
-    { id: 'waiting' as const, rows: shown.waiting },
-  ].filter((g) => g.rows.length)
-  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && nameOf(r.party, chain)} end={end} usd={end === 'value' && quotes ? valueOf(r, chain, quotes) : null} />
+  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && nameOf(r.party, chain)} />
 
   // what didn't come: the service off (every network), networks it doesn't run on, networks whose
-  // first page or a later one didn't come, networks whose queues didn't answer
+  // first page or a later one didn't come
   const stops = history ?? []
   const off = stops.find((n) => n.stop?.status === 'off')?.stop ?? null
   const unserved = stops.filter((n) => n.stop?.status === 'unserved').map((n) => n.chain)
   const failedFirst = stops.filter((n) => n.stop?.status === 'failed' && !n.entries.length)
   const failedLater = stops.filter((n) => n.stop?.status === 'failed' && n.entries.length)
-  const queuesDown = (pending ?? []).filter((p) => 'failed' in p).map((p) => p.chain)
   const line = (chain: number, text: string) => (several ? TEXTS.onNet(shownName(chain), text) : text)
-  const again = (failed: NetHistory[], queues: number[]) => () => {
+  const again = (failed: NetHistory[]) => () =>
     readPages(
       failed.map((n) => n.chain),
       history ?? [],
     )
-    if (queues.length) readQueues(queues, order)
-  }
   const top = (
     <Away
       testid="activity-away"
       lines={[
         ...failedFirst.map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true })),
-        ...queuesDown.map((c) => ({ chain: c, text: line(c, TEXTS.queueDown), error: true })),
         ...(unserved.length && unserved.length < stops.length ? [{ chains: unserved, text: TEXTS.unservedSome(namesOf(unserved)), error: false }] : []),
       ]}
-      again={failedFirst.length || queuesDown.length ? again(failedFirst, queuesDown) : null}
+      again={failedFirst.length ? again(failedFirst) : null}
       busy={reading.length > 0}
     />
   )
   const shownIn = (n: NetHistory) => filter.chain === null || n.chain === filter.chain
-  const foot = <Away testid="activity-away-later" lines={failedLater.filter(shownIn).map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true }))} again={again(failedLater, [])} busy={reading.length > 0} />
+  const foot = <Away testid="activity-away-later" lines={failedLater.filter(shownIn).map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true }))} again={again(failedLater)} busy={reading.length > 0} />
   const answered = stops.every((n) => !n.stop || n.stop.status === 'unserved')
-  // the filter, where there is a choice, at the end of the list's first heading's line: To sign's or
-  // Waiting's where one shows, else the first day's; a line of its own where no heading shows
+  // the filter, where there is a choice, at the end of the first day's heading's line; a line of its
+  // own where no day shows
   const offered = several || tokens.length > 1 || filtering(filter)
   const filterButton = offered ? <Filter nets={order} tokens={tokens} filter={filter} set={setFilter} refocus={refocus} /> : null
   const dated = !!merged && !off && unserved.length !== stops.length && merged.entries.length > 0
-  const filterOn = groups.length ? 'group' : dated ? 'day' : 'alone'
+  const filterOn = dated ? 'day' : 'alone'
   const historyPart = !merged ? (
     <p class="activity__reading" role="status" data-testid="activity-reading">
       <span class="bands bands--small bands--loading" aria-hidden="true">
@@ -414,7 +348,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
             </section>
           ))
         : filtering(filter)
-          ? !groups.length && (
+          ? (
               <p class="activity__note" data-testid="activity-none">
                 {TEXTS.none}
               </p>
@@ -448,40 +382,15 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
       <section class="activity" aria-label={TEXTS.title} data-testid="activity-list" data-n={merged?.entries.length} data-chains={order.join(' ')}>
         {filterButton && filterOn === 'alone' && <div class="activity__head">{filterButton}</div>}
         {top}
-        {groups.map((g, i) => (
-          <PendingGroup key={g.id} id={g.id} n={g.rows.length} filter={!i ? filterButton : null}>
-            {g.rows.map((p) => (
-              <li key={`${p.chain}:${p.id}`}>{row(waitingRow(p, props.safe, props.chain), p.chain)}</li>
-            ))}
-          </PendingGroup>
-        ))}
         <section class="activity__group" aria-labelledby="activity-history" data-testid="activity-history">
-          {/* its heading only beside another group; alone, the screen's title says it */}
-          <h2 class={groups.length ? 'activity__heading' : 'sr-only'} id="activity-history">
+          {/* the screen's title says it */}
+          <h2 class="sr-only" id="activity-history">
             {TEXTS.history}
           </h2>
           <div class="activity__days">{historyPart}</div>
         </section>
       </section>
     </Screen>
-  )
-}
-
-/** A group of what waits under its heading, its `n` rows the children: To sign in its subtle amber
- * tint edge to edge, the count badge after its heading, as on Home's Activity (WaitMark); Waiting as
- * it is. `filter`, at the end of the heading's line where the group is the list's first. */
-export function PendingGroup(props: { id: 'to-sign' | 'waiting'; n: number; filter?: ComponentChildren; children: ComponentChildren }) {
-  const sign = props.id === 'to-sign'
-  return (
-    <section class={sign ? 'activity__group activity__group--to-sign' : 'activity__group'} aria-labelledby={`activity-${props.id}`} data-testid={`activity-${props.id}`} data-n={props.n}>
-      <Head filter={props.filter}>
-        <h2 class="activity__heading" id={`activity-${props.id}`}>
-          {sign ? TEXTS.toSign : TEXTS.waiting}
-          {sign && <WaitMark n={props.n} />}
-        </h2>
-      </Head>
-      <ul class="activity__rows">{props.children}</ul>
-    </section>
   )
 }
 
@@ -832,8 +741,8 @@ export interface RowModel {
   swap: ActivitySwap | null
   party: Address | null
   ok: boolean
-  /** when it was executed, or for one that waits, its signatures */
-  when: { at: number } | { signed: number; of: number }
+  /** when it was executed */
+  when: { at: number }
   /** where it opens: the explorer's page in a new tab (`external`), or its screen here */
   href: string | null
   external: boolean
@@ -869,32 +778,6 @@ export function historyRow(e: OnNet<ActivityEntry>, safe: Address, home: number)
   return { ...pastRow(e), href: `#${detailPage(home, safe, e.chain, e.id)}`, external: false }
 }
 
-/** A waiting entry's row, opening its screen on its network, as Home's waiting rows do, with `home`
- * after it where that is another: the network the account's Home acts on, so its way back leads to
- * that Home (lib/send-routes.ts, txPage; #195); what it would send muted after a minus. */
-export function waitingRow(p: OnNet<PendingEntry>, safe: Address, home: number): RowModel {
-  return {
-    key: p.id,
-    kind: p.kind,
-    title: titleOf(p, true),
-    amounts: p.amount ? [{ a: p.amount, out: true, signed: true }] : [],
-    swap: null,
-    party: p.party,
-    ok: true,
-    when: { signed: p.signed, of: p.of },
-    href: `#${txPage(p.chain, safe, p.id, home)}`,
-    external: false,
-    short: p.kind === 'sent',
-  }
-}
-
-/** Today's dollar value of the amount at a row's first line's end (a swap's what left), where its
- * token on `chain` has a price in `q`; null where it has none, or nothing moved. */
-export function valueOf(r: RowModel, chain: number, q: Quotes): number | null {
-  const a = r.swap ? r.swap.out : r.ok ? (r.amounts[0]?.a ?? null) : null
-  return a && usdOf(chain, { token: a.token, symbol: a.symbol, decimals: a.decimals, balance: a.value }, q)
-}
-
 /** One row on the row's grid (design/components.css, 39): every piece in the same slot on every
  * row, so the eye finds each in one place down the list.
  *   - The art (Art): what moved, one size, the logo of the network it happened on (`chain`) at its
@@ -906,11 +789,9 @@ export function valueOf(r: RowModel, chain: number, q: Quotes): number | null {
  *     failed transaction; "+2" after it where more moved.
  *   - The second line: the party's picture in the first column, under the kind's icon, where the
  *     art doesn't hold it (no badge: only a verified signer quorum takes one); then its name (`name`), or its short address where it has none, never
- *     both; a swap's "for" and what came in in their place; and at the line's end when, or the
- *     signatures. With `end` 'value', the line's end holds today's dollar value of the first line's
- *     amount (`usd`), and when moves after the party.
+ *     both; a swap's "for" and what came in in their place; and at the line's end when.
  * Never a third line: each line's words are cut before they wrap. */
-export function Row(props: { r: RowModel; chain: number; you?: Address; name?: PartyName | null; end?: RowEnd; usd?: number | null }) {
+export function Row(props: { r: RowModel; chain: number; you?: Address; name?: PartyName | null }) {
   const { r } = props
   // the network's mark, on every row but a signer or threshold change
   const netMark = r.kind !== 'signers'
@@ -919,16 +800,12 @@ export function Row(props: { r: RowModel; chain: number; you?: Address; name?: P
   // the art holds the party's picture where nothing moved, the kind's icon where it holds nothing else
   const picInArt = !!party && !token
   const bare = !r.swap && !token && !party
-  const when = 'at' in r.when ? <When at={r.when.at} /> : <Signed n={r.when.signed} of={r.when.of} />
-  const valued = props.end === 'value'
-  const usd = valued && props.usd != null ? props.usd : null
   const attrs = {
     class: 'activity-row',
     'data-kind': r.kind,
     'data-swap': r.swap ? 'true' : undefined,
     'data-ok': r.ok ? undefined : 'false',
     'data-hash': r.hash,
-    'data-end': valued ? 'value' : undefined,
     'data-testid': 'activity-row',
   }
   const inner = (
@@ -957,21 +834,9 @@ export function Row(props: { r: RowModel; chain: number; you?: Address; name?: P
         <span class="activity-row__line activity-row__meta">
           <span class="activity-row__party" data-slot="party">
             {r.swap ? <SwapIn swap={r.swap} /> : party && <Party party={party} name={props.name} />}
-            {valued && (
-              <>
-                {(r.swap || party) && <span aria-hidden="true">·</span>}
-                {when}
-              </>
-            )}
           </span>
           <span class="activity-row__end" data-slot="end">
-            {!valued
-              ? when
-              : usd !== null && (
-                  <span data-testid="activity-value" data-usd={usd.toFixed(2)}>
-                    ${usdText(usd)}
-                  </span>
-                )}
+            <When at={r.when.at} />
           </span>
         </span>
       </span>
@@ -1031,16 +896,6 @@ export function SwapIn(props: { swap: ActivitySwap }) {
 function When(props: { at: number }) {
   const d = new Date(props.at)
   return <time dateTime={d.toISOString()}>{d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-}
-
-/** A waiting transaction's signatures that count: "1 of 2", whole for a screen reader and on hover. */
-function Signed(props: { n: number; of: number }) {
-  return (
-    <span data-testid="activity-signed" data-n={props.n} title={TEXTS.signed(props.n, props.of)}>
-      <span aria-hidden="true">{TEXTS.signedShort(props.n, props.of)}</span>
-      <span class="sr-only">{TEXTS.signed(props.n, props.of)}</span>
-    </span>
-  )
 }
 
 /** The other party's words: its name (one of the member's accounts, their address book's, or its

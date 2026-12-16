@@ -21,15 +21,14 @@
 //
 // A swap (swapOf) is read from the service's list of the transaction's transfers alone, never from
 // its call: where one token, ETH or an ERC-20, left the Safe and one other came in, and nothing else
-// moved (no NFT, no third token). What waits in the queues (pendingGroups, pendingEntries) is the
-// queue's read (lib/flows.ts, queue), each entry decoded and checked there; where Activity and Home
-// show it, this browser's setting activity:waitPlace (waitPlace, waitShown).
+// moved (no NFT, no third token). What waits in the queues (pendingGroups) is the queue's read
+// (lib/flows.ts, queue), each entry decoded and checked there; Home's block counts it and the
+// waiting screen lists it, never Activity, which is History alone (Q148).
 //
 // Across the account's networks (#195): the networks it lists are the switcher's
 // (activityNetworks); History is read a page a network, one request each (readHistories), and merged
 // newest first down to the oldest moment every network with more to read has reached
-// (mergeHistory), so "Show more" reads only the networks the list waits on; what waits is read on
-// each network (readPendingOn). The filter (ActivityFilter) shows every network or one and every
+// (mergeHistory), so "Show more" reads only the networks the list waits on. The filter (ActivityFilter) shows every network or one and every
 // token or one, a token on its network, so choosing a token chooses its network (withToken).
 
 import { type Address, getAddress, isAddress, isAddressEqual, isHex, keccak256, size, toEventSelector } from 'viem'
@@ -37,15 +36,12 @@ import { roundUnits, rowUnits } from './amounts'
 import { tokenLabels } from './balance-changes'
 import { accountNetworks, keptSafeNetworks, readCtx } from './account-networks'
 import { joinedSafes } from './safe-list'
-import { type Ctx, safeState } from './chain'
+import type { Ctx } from './chain'
 import { type ChainConfig, chainById } from './chains'
 import { safeTxData } from './confirmations'
 import { type Hex, setting } from './db'
 import { ensName } from './ens'
-import { type Env, queue } from './flows'
 import type { OwnerChange } from './owner-calls'
-import { hiddenHashes } from './queue-hidden'
-import { splitHidden } from './queue-view'
 import { symbolOf } from './prices'
 import { type Decoded, type SafeTx, decode, fromService } from './safe'
 import { Service, ServiceError } from './service'
@@ -512,18 +508,6 @@ export function byDay<T extends Pick<ActivityEntry, 'at'>>(entries: T[], now = D
   return out
 }
 
-/** What the end of a row's second line holds, compared on the play page (design/components.css,
- * 39): the time, or today's dollar value of the row's amount, the time then after the party. */
-export const ROW_ENDS = ['time', 'value'] as const
-export type RowEnd = (typeof ROW_ENDS)[number]
-export const ROW_END_KEY = 'activity:rowEnd'
-
-/** The end this browser's setting chooses, the time where none is set. */
-export async function rowEnd(db: IDBDatabase): Promise<RowEnd> {
-  const m = await setting<string>(db, ROW_END_KEY).catch(() => undefined)
-  return (ROW_ENDS as readonly string[]).includes(m ?? '') ? (m as RowEnd) : ROW_ENDS[0]
-}
-
 /** The suffixes of compact notation, a thousand times each. */
 const COMPACT = ['', 'K', 'M', 'B', 'T']
 
@@ -550,29 +534,14 @@ export function compactUnits(v: bigint, decimals: number, how: 'down' | 'up' = '
   return `${r}${COMPACT[g]}`
 }
 
-/** An entry that waits in the queues, as Activity lists it (lib/flows.ts, QueueItem): its listed
- * hash, what its fields do and the signatures that count. */
+/** An entry that waits in the queues, as Home counts it (lib/flows.ts, QueueItem): whether its
+ * fields hash to its listed hash, and the signatures that count. */
 export interface Waiting {
-  hash: Hex
   hashOk: boolean
-  service: { safeTxHash: string }
-  tx: { to: Address; value: bigint }
-  decoding: { decoded: Decoded }
   /** the signers whose signature counts */
   confirmations: number
   /** this browser's signer's is among them */
   mine: boolean
-}
-
-/** A transaction that waits for signatures, as a row of To sign or Waiting shows it. */
-export interface PendingEntry extends Pick<ActivityEntry, 'kind' | 'change' | 'calls' | 'amount' | 'party'> {
-  /** the hash it is listed under, which its screen opens */
-  id: string
-  /** the signatures that count, of the threshold */
-  signed: number
-  of: number
-  /** its fields don't hash to the hash it is listed under: nothing here shows what it does */
-  broken: boolean
 }
 
 /** What waits in the queues, in two groups: To sign, the entries that wait for this browser's
@@ -584,59 +553,10 @@ export function pendingGroups<T extends Pick<Waiting, 'hashOk' | 'mine' | 'confi
   return { toSign, waiting: items.filter((i) => !toSign.includes(i)) }
 }
 
-/** Where what waits is shown (Q126; design/components.css, 39 and 51): 'history' (A), picked,
- * Activity History alone, what waits only on Home's block and the list it opens (Q148); 'groups',
- * the look before, To sign and Waiting over Activity's History, Home's count in the pending chip
- * and the count badge on Home's Activity; 'waiting' (B), Activity Waiting over History, To sign
- * only on Home's block and the list it opens. In A and B Home's block says the two counts apart,
- * "2 to sign · 1 waiting", in amber where something waits for this browser's signer, and Home's
- * Activity carries no badge: the block marks what waits. */
-export const WAIT_PLACES = ['history', 'groups', 'waiting'] as const
-export type WaitPlace = (typeof WAIT_PLACES)[number]
-export const WAIT_PLACE_KEY = 'activity:waitPlace'
-
-/** The place this browser's setting chooses, A (History alone) where none is set. */
-export async function waitPlace(db: IDBDatabase): Promise<WaitPlace> {
-  const m = await setting<string>(db, WAIT_PLACE_KEY).catch(() => undefined)
-  return (WAIT_PLACES as readonly string[]).includes(m ?? '') ? (m as WaitPlace) : WAIT_PLACES[0]
-}
-
-/** What `p` shows where: Activity's To sign and Waiting groups; Home's count said apart (split);
- * the count badge on Home's Activity. */
-export function waitShown(p: WaitPlace): { toSign: boolean; waiting: boolean; split: boolean; badge: boolean } {
-  return { toSign: p === 'groups', waiting: p !== 'history', split: p !== 'groups', badge: p === 'groups' }
-}
-
-/** What waits that Activity shows where `p` is the setting (waitShown), from each network's read
- * (readPendingOn, those that answered): To sign's rows and Waiting's, each on its network, in the
- * networks' order; none of a group `p` doesn't show. */
-export function pendingShown<T>(nets: readonly { chain: number; toSign: T[]; waiting: T[] }[], p: WaitPlace): { toSign: OnNet<T>[]; waiting: OnNet<T>[] } {
-  const s = waitShown(p)
-  const on = (rows: (n: (typeof nets)[number]) => T[]) => nets.flatMap((n) => rows(n).map((r) => ({ ...r, chain: n.chain })))
-  return { toSign: s.toSign ? on((n) => n.toSign) : [], waiting: s.waiting ? on((n) => n.waiting) : [] }
-}
-
-/** Home's count said apart (waitShown's split): what waits for this browser's signer and what
- * waits on the others or to be sent (pendingGroups), each where there is some: "2 to sign · 1
- * waiting". */
+/** Home's count said apart: what waits for this browser's signer and what waits on the others or
+ * to be sent (pendingGroups), each where there is some: "2 to sign · 1 waiting". */
 export function pendingWords(c: { toSign: number; waiting: number }): string {
   return [c.toSign ? `${c.toSign} to sign` : '', c.waiting ? `${c.waiting} waiting` : ''].filter(Boolean).join(' · ')
-}
-
-/** The rows of entries that wait (pendingGroups), each as its decoding says (whatItDid), an
- * ERC-20's symbol and decimals as the chain gives them (tokenLabels, once a session for each
- * token); an entry whose fields don't hash shows none of it. */
-export async function pendingEntries(db: IDBDatabase, chainId: number, items: readonly Waiting[], threshold: number): Promise<PendingEntry[]> {
-  const tokens = items.flatMap((i) => (i.hashOk && i.decoding.decoded.kind === 'erc20' ? [i.decoding.decoded.token] : []))
-  const chain = tokens.length ? await chainDetails(db, chainId, tokens) : new Map<string, Details | null>()
-  const known: Known = (token) => detailsOf(chainId, token, null) ?? chain.get(token.toLowerCase()) ?? null
-  return items.map((i) => ({
-    id: (i.hashOk ? i.hash : i.service.safeTxHash).toLowerCase(),
-    ...(i.hashOk ? whatItDid(i.decoding.decoded, i.tx.to, i.tx.value, undefined, known) : { kind: 'other' as const, amount: null, party: null }),
-    signed: i.confirmations,
-    of: threshold,
-    broken: !i.hashOk,
-  }))
 }
 
 // --- across the account's networks (#195: all networks to see, one network to act) ---
@@ -791,30 +711,6 @@ export function mergeHistory(nets: NetHistory[], f: ActivityFilter): { entries: 
     .filter((e) => shows(e, f))
   const more = on.filter((n) => n.next !== null && !n.stop && n.entries.every((e) => e.at >= until)).map((n) => n.chain)
   return { entries, more }
-}
-
-/** What waits on one network, in its two groups, or why its queues couldn't be read. */
-export type NetPending = { chain: number; toSign: PendingEntry[]; waiting: PendingEntry[] } | { chain: number; failed: true }
-
-/** What waits for `safe` on `chain` from its nonce on, as Home reads it, without the entries hidden
- * here (lib/queue-hidden.ts), in To sign and Waiting (pendingGroups) for this browser's signer
- * (`dev`); nothing where no Safe stands there, as nothing can wait; `failed` where its queues or its
- * RPC don't answer. */
-export async function readPendingOn(env: Env, dev: { owner: Hex } | null, chain: number, safe: Address): Promise<NetPending> {
-  try {
-    const ctx = await readCtx(env.db, chain)
-    const code = await ctx.client.getCode({ address: safe })
-    if (!code || code === '0x') return { chain, toSign: [], waiting: [] }
-    const st = await safeState(ctx, safe)
-    const q = await queue(env, dev, chain, safe, st.nonce)
-    const hidden = await hiddenHashes(env.db, chain, safe).catch(() => new Set<string>())
-    const signer = !!dev && st.owners.some((o) => isAddressEqual(o, dev.owner as Address))
-    const g = pendingGroups(splitHidden(q.items, hidden).shown, st.threshold, signer)
-    const [toSign, waiting] = await Promise.all([pendingEntries(env.db, chain, g.toSign, st.threshold), pendingEntries(env.db, chain, g.waiting, st.threshold)])
-    return { chain, toSign, waiting }
-  } catch {
-    return { chain, failed: true }
-  }
 }
 
 // --- a transaction's details (screens/activity-detail.tsx) ---

@@ -413,8 +413,6 @@ describe('valuing a wallet', () => {
     expect(Object.keys(q.hours!)).toEqual(['coingecko:ethereum', 'coingecko:dai'])
     expect(q.hours!['coingecko:ethereum']).toEqual(Array.from({ length: HOURS }, (_, i) => 1480 + i))
     expect(q.hours!['coingecko:dai']).toHaveLength(HOURS)
-    // the service's time for each price now, where it gives one
-    expect(q.at).toEqual({ 'coingecko:ethereum': 1797179775 })
   })
 })
 

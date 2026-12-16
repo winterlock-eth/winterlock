@@ -30,21 +30,8 @@ export function showWaiting(pending: number, queueAway: boolean): boolean {
   return pending > 0 || queueAway
 }
 
-/** How the home's row of what waits says its count where it is said apart (lib/activity.ts,
- * waitShown's split): 'chips', a chip for each, "2 to sign" in amber and "1 waiting" in the pending
- * chip, the look (Q147); 'line', one chip, "2 to sign · 1 waiting", kept on the play page for now. */
-export const PENDING_LOOKS = ['chips', 'line'] as const
-export type PendingLook = (typeof PENDING_LOOKS)[number]
-export const PENDING_LOOK_KEY = 'home:pendingLook'
-
-/** The look this browser's setting chooses, the chips where none is set. */
-export async function pendingLook(db: IDBDatabase): Promise<PendingLook> {
-  const v = await setting<string>(db, PENDING_LOOK_KEY).catch(() => undefined)
-  return (PENDING_LOOKS as readonly string[]).includes(v ?? '') ? (v as PendingLook) : PENDING_LOOKS[0]
-}
-
 /** How the waiting screen marks an entry that waits for this browser's signer, in its own box in
- * To sign's amber tint (design/components.css, 51; Q148), compared on the play page: 'dot', an
+ * the amber tint (design/components.css, 51; Q148), compared on the play page: 'dot', an
  * amber dot at the end of its first line; 'chip', "Your signature" in an amber chip there; 'bar',
  * an amber bar on the box's leading edge, and the dot. The entries that wait on the others stay
  * plain rows. */

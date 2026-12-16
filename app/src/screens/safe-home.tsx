@@ -26,15 +26,14 @@ import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark,
 import { amountAttrs } from '../lib/amounts'
 import { amountFigure, usdFigure } from '../lib/poster-figure'
 import { SafeSettingsView, useSafeSettings } from './guards'
-import { PENDING_LOOKS, type PendingLook, SIGN_LOOKS, type SignLook, pendingLook, plainWallet, safeName, showWaiting, signLook } from '../lib/wallet-view'
+import { SIGN_LOOKS, type SignLook, plainWallet, safeName, showWaiting, signLook } from '../lib/wallet-view'
 import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
 import { hiddenHashes, hideEntry, unhideEntry } from '../lib/queue-hidden'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSafeService, useTokens } from './safe-shared'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, NoSafeApp } from './l2'
-import { WaitMark, useSafeNames, useWaitsForYou } from './switcher'
-import { waitsOnOthers } from '../lib/account-menu'
-import { WAIT_PLACES, type WaitPlace, activityShown, pendingGroups, pendingWords, waitPlace, waitShown } from '../lib/activity'
+import { useSafeNames } from './switcher'
+import { activityShown, pendingGroups, pendingWords } from '../lib/activity'
 
 /** Each range's words, on the range's button and after the change (#178). */
 const RANGE_WORDS: Record<Range, string> = { '24h': '24h', '1w': '1W', '1m': '1M' }
@@ -87,8 +86,6 @@ const TEXTS = {
   /** Home's block of what waits for signatures (design/components.css, 51; data-testid=
    * "pending-block"): its heading, the count and the link to the list */
   pendingHead: 'Pending transactions',
-  /** the count together; said apart, lib/activity.ts's pendingWords ("2 to sign · 1 waiting") */
-  waiting: (n: number) => `${n} waiting`,
   review: 'Review',
   /** on the waiting screen, on an entry that waits for this browser's signer: its chip, or the
    * dot's words for a screen reader (Q148) */
@@ -119,19 +116,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [away, setAway] = useState<Away[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
-  // what waits for the signer in each account, as the background last counted it (lib/waiting-
-  // badge.ts, waitingForYou): no request to a queue, read again with the rest
-  const waits = useWaitsForYou(k)
   const pendingId = useId()
-  // where what waits shows, as this browser's setting chooses (lib/activity.ts, waitPlace; Q126)
-  const [place, setPlace] = useState<WaitPlace>(WAIT_PLACES[0])
-  // and how its count is said there, one line or a chip for each (lib/wallet-view.ts; Q135)
-  const [look, setLook] = useState<PendingLook>(PENDING_LOOKS[0])
-  // and how the waiting screen marks what waits for your signature (lib/wallet-view.ts; Q148)
+  // how the waiting screen marks what waits for your signature (lib/wallet-view.ts; Q148)
   const [mark, setMark] = useState<SignLook>(SIGN_LOOKS[0])
   useEffect(() => {
-    waitPlace(app.env.db).then(setPlace)
-    pendingLook(app.env.db).then(setLook)
     signLook(app.env.db).then(setMark)
   }, [])
   useEffect(() => {
@@ -353,11 +341,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // sign and Waiting list it (lib/activity.ts, pendingGroups)
   const grouped = state ? pendingGroups(split?.shown ?? [], state.threshold, !!isOwner) : null
   const counts = { toSign: grouped?.toSign.length ?? 0, waiting: grouped?.waiting.length ?? pending }
-  // what waits for this browser's signer: the count badge on Activity, on every network the account
-  // is on (#195): this one's from Home's own read of its queue, the others' as the background last
-  // counted them from theirs (waitsOnOthers)
-  const toSign = counts.toSign + waitsOnOthers(waits, props.chain, props.safe)
-  const show = waitShown(place)
 
   // its Details, on their own screen from the bar's menu, and in Home's page unseen
   const detailsId = plain ? 'wallet-details' : 'safe-details'
@@ -488,7 +471,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           <a class="list-row list-row--link" href={`#${here}/waiting`} data-testid="go-waiting" data-count={pending}>
             <span class="list-row__main">
               <span class="pending-block__line">
-                {pending > 0 && <PendingCount split={show.split} chips={look === 'chips'} {...counts} />}
+                {pending > 0 && <PendingCount {...counts} />}
                 <span class="pending-block__review">
                   {TEXTS.review}
                   <Chevron />
@@ -529,7 +512,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       <div class="wallet-actions wallet-actions--poster">
         <RoundAction icon="send" label="Send" primary disabled onClick={() => go(`${here}/send`)} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
-        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" mark={show.badge && toSign > 0 && <WaitMark n={toSign} />} />}
+        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
       {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
@@ -745,29 +728,24 @@ function SignersDiffer(props: { on: SafeOn[] }) {
   )
 }
 
-/** The count on Home's block of what waits (design/components.css, 51): every entry together in the
- * pending chip, "3 waiting"; or, said apart (`split`, lib/activity.ts, waitShown; Q126), what waits
- * for this browser's signer and what waits on the others or to be sent, "2 to sign · 1 waiting", in
- * amber where something waits for the signer (.pending-block__sign), else in the pending chip; or,
- * with `chips` (Q135), a chip for each where there is some, "2 to sign" in amber and "1 waiting" in
- * the pending chip, a space between them for a screen reader. */
-export function PendingCount(props: { split: boolean; chips?: boolean; toSign: number; waiting: number }) {
-  const data = { 'data-testid': 'pending-count', 'data-to-sign': props.toSign, 'data-waiting': props.waiting }
-  if (props.split && props.chips)
-    return (
-      <span class="pending-block__counts" {...data}>
-        {props.toSign > 0 && <CountChip amber words={pendingWords({ toSign: props.toSign, waiting: 0 })} />}
-        {props.toSign > 0 && props.waiting > 0 && ' '}
-        {props.waiting > 0 && <CountChip words={pendingWords({ toSign: 0, waiting: props.waiting })} />}
-      </span>
-    )
-  return <CountChip amber={props.split && props.toSign > 0} words={props.split ? pendingWords(props) : TEXTS.waiting(props.toSign + props.waiting)} data={data} />
+/** The count on Home's block of what waits (design/components.css, 51; Q135, Q147): a chip for each
+ * where there is some, what waits for this browser's signer, "2 to sign" in amber
+ * (.pending-block__sign), then what waits on the others or to be sent (lib/activity.ts,
+ * pendingGroups), "1 waiting" in the pending chip, a space between them for a screen reader. */
+export function PendingCount(props: { toSign: number; waiting: number }) {
+  return (
+    <span class="pending-block__counts" data-testid="pending-count" data-to-sign={props.toSign} data-waiting={props.waiting}>
+      {props.toSign > 0 && <CountChip amber words={pendingWords({ toSign: props.toSign, waiting: 0 })} />}
+      {props.toSign > 0 && props.waiting > 0 && ' '}
+      {props.waiting > 0 && <CountChip words={pendingWords({ toSign: 0, waiting: props.waiting })} />}
+    </span>
+  )
 }
 
 /** A count in a chip: amber where something waits for the signer, else the pending chip. */
-function CountChip(props: { amber?: boolean; words: string; data?: Record<string, string | number> }) {
+function CountChip(props: { amber?: boolean; words: string }) {
   return (
-    <span class={props.amber ? 'state-mark state-mark--chip pending-block__sign' : 'state-mark state-mark--pending state-mark--chip'} {...props.data}>
+    <span class={props.amber ? 'state-mark state-mark--chip pending-block__sign' : 'state-mark state-mark--pending state-mark--chip'}>
       <Glyph id="state-part" />
       {props.words}
     </span>

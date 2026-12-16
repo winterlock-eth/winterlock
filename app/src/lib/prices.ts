@@ -162,14 +162,12 @@ export const hoursUrl = (now: number) => `${PRICE_API}/chart/${list}?start=${hou
 
 /** What Home prices with: each coin's price now, its change over 24 hours in % (null: not read),
  * its price at 00:00 UTC on each of the last DAYS days, and on each of the last HOURS hours, oldest
- * first (null: not read; a coin without every day, or every hour, is left out); and when the
- * service set each price now, in seconds since 1970, where it says. */
+ * first (null: not read; a coin without every day, or every hour, is left out). */
 export interface Quotes {
   usd: Partial<Record<Coin, number>>
   pct: Partial<Record<Coin, number>> | null
   days: Partial<Record<Coin, number[]>> | null
   hours: Partial<Record<Coin, number[]>> | null
-  at?: Partial<Record<Coin, number>>
 }
 
 type Kept<T> = { at: number; url: string; value: T }
@@ -189,16 +187,11 @@ async function kept<T>(db: IDBDatabase, key: string, url: string, maxAge: number
 
 const positive = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0
 
-/** Each coin's price now, and the time the service gives it, where it gives one. */
-function parseCurrent(body: any): { usd: Partial<Record<Coin, number>>; at: Partial<Record<Coin, number>> } {
+/** Each coin's price now. */
+function parseCurrent(body: any): { usd: Partial<Record<Coin, number>> } {
   const usd: Partial<Record<Coin, number>> = {}
-  const at: Partial<Record<Coin, number>> = {}
-  for (const c of COINS) {
-    if (!positive(body?.coins?.[c]?.price)) continue
-    usd[c] = body.coins[c].price
-    if (positive(body.coins[c].timestamp)) at[c] = body.coins[c].timestamp
-  }
-  return { usd, at }
+  for (const c of COINS) if (positive(body?.coins?.[c]?.price)) usd[c] = body.coins[c].price
+  return { usd }
 }
 
 /** The prices now, kept as Home's are. */
@@ -239,7 +232,7 @@ export async function quotesFor(db: IDBDatabase, chain: number, now = Date.now()
     kept(db, 'prices:hours', hoursUrl(now), HOURLY_MINUTES * MINUTE, now, parseChart(hoursStart(now), HOURS, HOUR_S)).catch(() => null),
   ])
   if (!prices || !Object.keys(prices.usd).length) return null
-  return { usd: prices.usd, pct, days, hours, at: prices.at }
+  return { usd: prices.usd, pct, days, hours }
 }
 
 /** The price in dollars of `chain`'s own coin (its ETH) now, for a fee's value under a review: null
