@@ -14,10 +14,20 @@ def installedLog (s : Sevm) (stamp prior context authority acceptance : B256) : 
     [Nat.toB256 0x8307d5eb0a0c1bf370ebd46de58967623e068a3d5defa9c96b987f3c425d5485,stamp,prior],
     context.toBytes ++ (authority.toBytes ++ (acceptance.toBytes ++ s.benvStat.time.toBytes))⟩
 
+theorem opening {context authority acceptance time : B256} (wf : Mem.Wf M) :
+    (((((M.write f context.toBytes).write (f+32) authority.toBytes).write (f+64)
+      acceptance.toBytes).write (f+96) time.toBytes).read f 128).1 =
+      context.toBytes ++ (authority.toBytes ++ (acceptance.toBytes ++ time.toBytes)) := by
+  have word {m : Mem} {i : Nat} {w : B256} (h : Mem.Wf m) :
+      ((m.write i w.toBytes).read i 32).1 = w.toBytes :=
+    read_write_self h (B256.length_toBytes _).symm
+  simp (disch := mem_disch) only [read128,word,read_write_disj]
+
+/-- The row topic is `uint128(row)`; callers pass rows below `2^128`. -/
 def writtenLog (s : Sevm) (target stamp : B256) (payload : Bytes) : Log :=
   ⟨s.currentTarget,
     [Nat.toB256 0x5f8773c792bf5a134cb253293bd454bb4757afea3728aa474a9648be0ebe0f11,
-      Nat.toB256 (2^128-1) &&& target,stamp],payload⟩
+      target,stamp],payload⟩
 
 /-- The ABI encoding of a `Key` in memory (entry 170, returning through entry 11). -/
 theorem eventKey {ptr : Nat} {fields : Nat → Nat} (wf : Mem.Wf M) (lower : 128 ≤ ptr) (outside : ptr + 192 ≤ f)

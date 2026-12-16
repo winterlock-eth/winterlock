@@ -158,8 +158,114 @@ theorem installRun {target ptr oldRoot prior authority acceptance : Nat} {fields
     (by omega)) fits hSTl ew.2 hb.2.1 e bounds
   clear e
   ow at p
-  clear * - p
-  trace_state
-  sorry
+  obtain ⟨_,step,p⟩ := ric_next p
+  obtain ⟨_,rfl⟩ := ri_timestamp step
+  clear step
+  ow at p
+  obtain ⟨_,_,e,p⟩ := call (k := 175) (by decide) rfl p
+  simp only [List.set] at e p
+  obtain ⟨dnz,m7,_,rfl,r7,k7⟩ := datedHash (n := 96+n) (roomLess r6 (by omega)) e
+  clear e
+  have wf7 := r7.wf
+  have fp7 := r7.free
+  have htm : target &&& 340282366920938463463374607431768211455 = target := by
+    rw [and128, Nat.mod_eq_of_lt ht]
+  ow at p
+  onorm at p
+  simp only [htm] at p
+  okec at p
+  have hslot : kec (toU8 (be 32 target) ++ toU8 (be 32 6)) = mapSlot target 6 := by
+    simp only [mapSlot, ← toU8_append, kec_toU8]
+  mnorm [hslot, fp7] at p
+  ow at p
+  mnorm [fp7] at p
+  obtain ⟨_,step,p⟩ := ric_next p
+  obtain ⟨_,rfl⟩ := ri_timestamp step
+  clear step
+  ow at p
+  mnorm [fp7] at p
+  have kk7 : Keeps M m7 f := by
+    refine kk4.thenKeep (Keeps.thenKeep (f := 480+f2) ?_ (k6.thenKeep k7 (by omega)) le_rfl) (by omega)
+    intro i a h
+    unfold mword
+    mem_simp
+  obtain ⟨_,_,e,p⟩ := call (k := 170) (by decide) rfl p
+  simp only [List.set] at e p
+  obtain ⟨m8,_,rfl,payload,wf8,below8⟩ := eventKey (by mem_disch) lower (by omega) (by omega)
+    (key.transport (kk7.thenKeep (fun i a h => by unfold mword; mem_simp) le_rfl) lower outside) fits e
+  clear e
+  have f8 : (m8.read 64 32).1.toB256 = Nat.toB256 (480 + (f2 + 480)) := by
+    have := below8 64 (by omega)
+    unfold mword at this
+    rw [this]
+    mem_simp
+    rw [fp7]
+    congr 1
+  have l192 : (Nat.toB256 (480 + (f2 + 480) + 192) - Nat.toB256 (480 + (f2 + 480))).toNat = 192 := by
+    rw [sub_eq, toNat_toB256']
+    omega
+  have clean : (Nat.toB256 (480 + (f2 + 480))).toNat = 480 + (f2 + 480) := by
+    rw [toNat_toB256']
+    omega
+  have l128 : (115792089237316195423570985008687907853269984665640564039457584007913129639936 + (128 + (480 + (f2 + 480))) - (480 + (f2 + 480))) % 115792089237316195423570985008687907853269984665640564039457584007913129639936 = 128 := by omega
+  ow at p
+  simp only [show (Bytes.toB256 [64]).toNat = 64 by decide, f8, l192, clean, l128] at p
+  obtain ⟨g9,eq⟩ := ric_ret p
+  cases eq
+  have st2 : sto c2 = sto c := sto_state sc2
+  have st5 : sto c5 = sto c := sto_state (sc5.trans sc2)
+  have hCTeq : installContext s c target fields (headOf s b target) = CT := by
+    rw [← hCT]
+    rfl
+  have hSTeq : installStamp s c target fields (headOf s b target) prior authority acceptance = ST := by
+    rw [← hST]
+    unfold installStamp
+    rw [hCTeq]
+  have htm' : 340282366920938463463374607431768211455 &&& target = target := by
+    rw [Nat.land_comm]
+    exact htm
+  have wfa : Mem.Wf ((((m7.write 0 (Nat.toB256 target).toBytes).write 32 (Nat.toB256 6).toBytes).extend 0 64).extend
+      64 32) := by mem_disch
+  have open4 := opening (f := 480 + (f2 + 480)) (context := Nat.toB256 CT) (authority := Nat.toB256 authority)
+    (acceptance := Nat.toB256 acceptance) (time := s.benvStat.time) wfa
+  rw [show 480 + (f2 + 480) + 32 = 480 + (f2 + 512) by omega, show 480 + (f2 + 480) + 64 = 480 + (f2 + 544) by omega,
+    show 480 + (f2 + 480) + 96 = 480 + (f2 + 576) by omega] at open4
+  refine ⟨_, _, _, 480 + (f2 + 480), rfl, ?_, ⟨by mem_disch, ?_, by omega, by omega⟩, by omega,
+    by unfold installSpace; omega, ?_⟩
+  · refine ⟨c, v6, u6, upd, inc, ?_, ?_, root, ?_, ?_, ?_⟩
+    · rw [hSTeq]
+      exact nz
+    · rw [hSTeq, ← st2]
+      exact ⟨rows.row, fun j hj => (rows.other j hj).trans (by rw [st5])⟩
+    · rw [hSTeq]
+      refine ⟨?_, dnz, ?_⟩
+      · simp only [sto_addLog, sto_afterSstore, ↓reduceIte]
+        exact Nat.mod_eq_of_lt (Hk_lt _)
+      · intro j hj
+        simp only [sto_addLog, sto_afterSstore, hj, ↓reduceIte]
+    · simp only [installLogs, hSTeq, hCTeq]
+      have log5' : c5.logs = c2.logs := log5
+      have log2' : c2.logs = c.logs := log2
+      rw [Devm.addLog_logs, Devm.addLog_logs, afterSstore_logs, log6, log5', log2', log1, List.append_assoc,
+        open4, htm', read_snd, read_extend, payload]
+      unfold installedLog writtenLog
+      rfl
+    · intro x
+      show (afterSstore s u6 _ _).getCode x = _
+      rw [afterSstore_getCode, code6]
+      unfold Devm.getCode Devm.getAcct
+      rw [sc5, sc2]
+      exact code1 x
+  · mem_simp
+    exact f8
+  · intro i a h
+    have e8 := below8 i (by omega)
+    rw [← kk7 i a h]
+    unfold mword at e8 ⊢
+    simp (disch := mem_disch) only [read_snd, read_extend]
+    rw [e8]
+    mem_simp
 
 end Blanc.Lift.FlatSafeOwner.Edit
+
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.installRun

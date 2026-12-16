@@ -1,4 +1,4 @@
-import FlatV.EditHistory
+import FlatV.EditPrior
 
 /-! A model stamp for the row installed by an edit. Self-rotation uses the
 issuer's prior stamp. A one-time key has no possession proof. -/
