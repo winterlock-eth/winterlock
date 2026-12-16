@@ -26,7 +26,7 @@ import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark,
 import { amountAttrs } from '../lib/amounts'
 import { amountFigure, usdFigure } from '../lib/poster-figure'
 import { SafeSettingsView, useSafeSettings } from './guards'
-import { PENDING_LOOKS, type PendingLook, pendingLook, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
+import { PENDING_LOOKS, type PendingLook, SIGN_LOOKS, type SignLook, pendingLook, plainWallet, safeName, showWaiting, signLook } from '../lib/wallet-view'
 import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
 import { hiddenHashes, hideEntry, unhideEntry } from '../lib/queue-hidden'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSafeService, useTokens } from './safe-shared'
@@ -90,6 +90,9 @@ const TEXTS = {
   /** the count together; said apart, lib/activity.ts's pendingWords ("2 to sign · 1 waiting") */
   waiting: (n: number) => `${n} waiting`,
   review: 'Review',
+  /** on the waiting screen, on an entry that waits for this browser's signer: its chip, or the
+   * dot's words for a screen reader (Q148) */
+  yours: 'Your signature',
   /** a team Safe whose signers or threshold differ between the networks it is on (#195, Max's Q63;
    * data-testid="signers-differ"): the warning's title, its line, and each network's */
   differTitle: 'Signers differ between networks',
@@ -124,9 +127,12 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [place, setPlace] = useState<WaitPlace>(WAIT_PLACES[0])
   // and how its count is said there, one line or a chip for each (lib/wallet-view.ts; Q135)
   const [look, setLook] = useState<PendingLook>(PENDING_LOOKS[0])
+  // and how the waiting screen marks what waits for your signature (lib/wallet-view.ts; Q148)
+  const [mark, setMark] = useState<SignLook>(SIGN_LOOKS[0])
   useEffect(() => {
     waitPlace(app.env.db).then(setPlace)
     pendingLook(app.env.db).then(setLook)
+    signLook(app.env.db).then(setMark)
   }, [])
   useEffect(() => {
     hiddenHashes(app.env.db, props.chain, props.safe)
@@ -382,7 +388,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   }
   const menu = { label: section.label, actions: section.actions.map((k) => sectionActions[k]) }
 
-  // what waits for signatures, on its own screen
+  // what waits for signatures, on its own screen: what waits for this browser's signer each in its
+  // own box (EntryHead, entryClass; Q148)
   if (props.view === 'waiting')
     return (
       <Screen title="Waiting for signatures" back={here} testid="waiting">
@@ -397,12 +404,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
               <Fragment key={it.hash}>
                 {/* the entries at one nonce compete: said once, before the first of them (#75) */}
                 {state && items && (i === 0 || listed[i - 1].tx.nonce !== it.tx.nonce) && <Competing split={splitCancelApprovals(props.safe, items, it.tx.nonce)} n={countingAt(state.nonce, items, Number(it.tx.nonce)).length} nonce={Number(it.tx.nonce)} />}
-                <li class="entry">
+                <li class={entryClass(!!grouped?.toSign.includes(it), mark)}>
                   <a class="list-row list-row--link" href={`#${here}/tx/${it.hashOk ? it.hash : it.service.safeTxHash}`} data-testid="queue-item" data-hash={it.hash}>
                     <span class="list-row__main">
-                      <span class="list-row__eyebrow">
-                        Nonce <span class="mono">{it.tx.nonce.toString()}</span>
-                      </span>
+                      <EntryHead nonce={it.tx.nonce} sign={!!grouped?.toSign.includes(it)} look={mark} />
                       {it.hashOk ? (
                         <Describe d={it.decoding.decoded} tokens={tokens} safe={props.safe} />
                       ) : (
@@ -765,6 +770,41 @@ function CountChip(props: { amber?: boolean; words: string; data?: Record<string
     <span class={props.amber ? 'state-mark state-mark--chip pending-block__sign' : 'state-mark state-mark--pending state-mark--chip'} {...props.data}>
       <Glyph id="state-part" />
       {props.words}
+    </span>
+  )
+}
+
+/** The class of an entry on the waiting screen (design/components.css, 51; Q148): one that waits
+ * for this browser's signer (`sign`, lib/activity.ts's pendingGroups) in its own box in To sign's
+ * amber tint, the box in `look` (lib/wallet-view.ts, signLook); the others plain rows. */
+export function entryClass(sign: boolean, look: SignLook): string {
+  return sign ? `entry queue-sign queue-sign--${look}` : 'entry'
+}
+
+/** An entry's first line on the waiting screen: its nonce; where it waits for this browser's signer,
+ * at the line's end, "Your signature" in an amber chip ('chip'), or an amber dot ('dot', 'bar') with
+ * the same words for a screen reader, a space before them. */
+export function EntryHead(props: { nonce: bigint; sign: boolean; look: SignLook }) {
+  const nonce = (
+    <>
+      Nonce <span class="mono">{props.nonce.toString()}</span>
+    </>
+  )
+  if (!props.sign) return <span class="list-row__eyebrow">{nonce}</span>
+  return (
+    <span class="list-row__eyebrow queue-sign__head">
+      <span>{nonce}</span>{' '}
+      {props.look === 'chip' ? (
+        <span class="state-mark state-mark--chip queue-sign__chip">
+          <Glyph id="state-part" />
+          {TEXTS.yours}
+        </span>
+      ) : (
+        <>
+          <span class="queue-sign__dot" aria-hidden="true" />
+          <span class="sr-only">{TEXTS.yours}</span>
+        </>
+      )}
     </span>
   )
 }

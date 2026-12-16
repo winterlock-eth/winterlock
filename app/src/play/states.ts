@@ -34,7 +34,7 @@ import { putRange } from '../lib/prices'
 // Where waiting transactions live (Q126): imported apart, as the lines above
 import { WAIT_PLACE_KEY, type WaitPlace } from '../lib/activity'
 // Home's count in one chip or a chip for each (Q135): imported apart, as the lines above
-import { PENDING_LOOK_KEY, type PendingLook } from '../lib/wallet-view'
+import { PENDING_LOOK_KEY, type PendingLook, SIGN_LOOK_KEY, type SignLook } from '../lib/wallet-view'
 // A team Safe's Activity across networks (Q130): imported apart, as the lines above
 import { keccak256, parseUnits, toBytes } from 'viem'
 
@@ -429,6 +429,14 @@ const countLook =
     await putSetting(db, PENDING_LOOK_KEY, look)
   }
 
+/** The waiting screen's mark of what waits for your signature (Q148; lib/wallet-view.ts, signLook):
+ * `look` on the team Safe as waitsAt('history') has it, the two transfers that wait for your
+ * signature each in its own box, the site's call you signed a plain row. */
+const signAt = (look: SignLook) => async (db: IDBDatabase, w: World) => {
+  await waitsAt('history')(db, w)
+  await putSetting(db, SIGN_LOOK_KEY, look)
+}
+
 /** The team Safe's Activity across a build of mainnets (Q130): standing on Ethereum and Arbitrum
  * One (networksDifferKept), its History on Ethereum (history) and 500 USDC from Carol on Arbitrum One
  * two hours ago, one list over two networks. */
@@ -563,16 +571,16 @@ const ask = (origin: string, method: string, params: unknown[] = []) => async ()
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
-  { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 waiting', route: '/', seed: home },
+  { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 to sign', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
-  { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
+  { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign, each in its own amber-tinted box with the dot (Q148)', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
   { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
-  { id: 'waiting-top', label: 'What waits, on top: the team Safe’s Home, “Pending transactions” right after the round actions, “2 waiting” with Review and its chevron beside it, then its five tokens, the first 28 px under the chip (Q104); the count badge 2 on Activity (to sign)', route: '/', seed: waitingHome() },
+  { id: 'waiting-top', label: 'What waits, on top: the team Safe’s Home, “Pending transactions” right after the round actions, “2 to sign” in the amber chip with Review and its chevron beside it, then its five tokens, the first 28 px under the chip (Q104); no badge on Activity, the block marks what waits', route: '/', seed: waitingHome() },
   { id: 'waiting-top-many', label: 'What waits on top, a Safe of eleven tokens: the block where it was, the eleven under it', route: '/', seed: waitingHome(true) },
   { id: 'waiting-none', label: 'Nothing waits: no block on Home, no badge on Activity, the switcher or the menu', route: '/', seed: nothingWaits },
-  { id: 'waiting-badge', label: 'The count badge: on the team Safe’s Home, 2 on Activity (to sign) and 1 on the switcher after its chevron (Treasury’s, in your other accounts)', route: '/', seed: badged() },
+  { id: 'waiting-badge', label: 'The count badge: on the team Safe’s Home, 1 on the switcher after its chevron (Treasury’s, in your other accounts); none on Activity, the block says “2 to sign”', route: '/', seed: badged() },
   { id: 'waiting-badge-menu', label: 'The count badge in the account menu, from your wallet: 3 on the switcher (in your other accounts), 2 after the team Safe’s name, 1 after “Show all” and its chevron (Treasury’s, under it)', route: '/', seed: badged(true), then: () => click('[data-testid="safe-switch"]') },
   { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
@@ -663,7 +671,7 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-ledger',
-    label: 'Activity, every row on one grid: the kind’s icon, the title and the amount on its first line; the party’s picture, its name or its short address and the time, or “1 of 2”, on its second; each in the same place on every row. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc); every row its network’s logo on the art’s bottom-right corner but your signer added, as no signer or threshold change carries one (Q130); To sign in its tint, the filter’s quiet funnel at the end of its line, in “Today”’s colour',
+    label: 'Activity, every row on one grid: the kind’s icon, the title and the amount on its first line; the party’s picture, its name or its short address and the time on its second; each in the same place on every row. The team Safe’s History alone (A, Q148: what waits is on Home’s block and the waiting screen): received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc); every row its network’s logo on the art’s bottom-right corner but your signer added, as no signer or threshold change carries one (Q130); the filter’s quiet funnel at the end of the first day’s line, in its colour',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: activityList(true),
   },
@@ -681,31 +689,31 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-value-team',
-    label: 'Activity on one grid, the second look to compare (Q109), on the team Safe: “Bob · 1 of 2” and “$803.59” in To sign, then Waiting and History. At 360 px every row fits; at 320 px (&w=320) the Waiting call’s short address and “Winterlock Wallet” are cut',
+    label: 'Activity on one grid, the second look to compare (Q109), on the team Safe: its History alone (A, Q148), today’s dollar value at the end of each row’s second line where its token has a price, the time after the party and a dot',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: withValue(activityList(true)),
   },
   {
     id: 'activity-sign-tint',
-    label: 'Activity, To sign in its subtle amber tint, edge to edge, ending where Waiting starts (decided: the line on its left and the hairline round it are gone). The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading, the filter’s funnel at the end of its line; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc)',
+    label: 'The look before A (setting activity:waitPlace, groups), kept to compare: Activity, To sign in its subtle amber tint, edge to edge, ending where Waiting starts, the tint the waiting screen’s boxes take (Q148). The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading, the filter’s funnel at the end of its line; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc)',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
-    seed: activityList(true),
+    seed: waitsAt('groups'),
   },
   {
     id: 'pending-a-home',
-    label: 'Where waiting transactions live, A (Q126): Activity is To sign over history (Q135). The team Safe’s Home: “Pending transactions”, then “2 to sign · 1 waiting” in amber and Review with its chevron on one line, 228 of 272 px at 320 px (&w=320); no badge on Activity, the block marks what waits',
+    label: 'Where waiting transactions live, A, picked (Q126, Q148): Activity is History alone; what waits lives on Home’s block and the waiting screen. The team Safe’s Home: “Pending transactions”, then “2 to sign” in the amber chip and “1 waiting” in the violet one, its rule the stronger violet so the two pair (Q147), Review and its chevron after them, 260 of 272 px at 320 px (&w=320); no badge on Activity, the block marks what waits',
     route: '/',
     seed: waitsAt('history'),
   },
   {
     id: 'pending-a-review',
-    label: 'A (Q126): what Review opens, the list of what waits, as today: the two transfers that wait for your signature, 1 of 2 signatures each, and the site’s call you signed, 1 of 2, including yours',
+    label: 'A (Q126): what Review opens, the waiting screen: the two transfers that wait for your signature, 1 of 2 signatures each, each in its own amber-tinted box with the dot (the look where none is set; Q148); the site’s call you signed, 1 of 2, including yours, a plain row',
     route: `/safe/${CHAIN}/${SAFE}/waiting`,
     seed: waitsAt('history'),
   },
   {
     id: 'pending-a-activity',
-    label: 'A (Q126, Q135): Activity, To sign over History. To sign on top in its amber tint, edge to edge, its count badge after the heading and the filter’s funnel at the end of its line: 0.25 ETH to Bob and 500 USDC to Carol, 1 of 2 each; then History under its heading: received, sent, your signer added, a call that failed, 1,500 FROST in. No Waiting: the site’s call you signed, waiting on the other signers, stays on Home’s block and the waiting screen. Rows 4 px apart, each with its network’s logo but your signer added (Q130)',
+    label: 'A (Q126, Q148): Activity, History alone: received, sent, your signer added, a call that failed, 1,500 FROST in; the filter’s funnel at the end of the first day’s line. What waits, for your signature or on the other signers, is off Activity, on Home’s block and the waiting screen. Rows 4 px apart, each with its network’s logo but your signer added (Q130)',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: waitsAt('history'),
   },
@@ -717,31 +725,55 @@ export const STATES: State[] = [
   },
   {
     id: 'pending-a-waiting',
-    label: 'A picked (Q135), nothing to sign: the team Safe’s Home, “1 waiting” in the violet pending chip (the site’s call you signed, 1 of 2), Review and its chevron after it; the chip 12 px under “Pending transactions”, where 16 stood',
+    label: 'A, the line, kept for now (setting home:pendingLook, line), nothing to sign: the team Safe’s Home, “1 waiting” in the violet pending chip (the site’s call you signed, 1 of 2), its rule the stronger violet (Q147), Review and its chevron after it; the chip 12 px under “Pending transactions”',
     route: '/',
     seed: countLook('line', true),
   },
   {
     id: 'pending-a-chips',
-    label: 'A, a chip for each count (Q135; setting home:pendingLook, chips): “2 to sign” in amber, then “1 waiting” in violet, 8 px apart, Review and its chevron 12 px after them, 260 of 272 px at 320 px (&w=320)',
+    label: 'A, a chip for each count, the look (Q135, Q147; setting home:pendingLook, chips, where none is set): “2 to sign” in amber, then “1 waiting” in violet, its rule the stronger violet so the two pair, 8 px apart, Review and its chevron 12 px after them, 260 of 272 px at 320 px (&w=320)',
     route: '/',
     seed: countLook('chips'),
   },
   {
+    id: 'pending-a-line',
+    label: 'A, the line, kept for now (setting home:pendingLook, line): “2 to sign · 1 waiting” in one amber chip, Review and its chevron after it, 228 of 272 px at 320 px (&w=320)',
+    route: '/',
+    seed: countLook('line'),
+  },
+  {
     id: 'pending-a-chips-waiting',
-    label: 'A, a chip for each, nothing to sign (Q135): “1 waiting” alone in violet, as in the line (pending-a-waiting)',
+    label: 'A, a chip for each, nothing to sign (Q135): “1 waiting” alone in violet, its rule the stronger violet, as in the line (pending-a-waiting)',
     route: '/',
     seed: countLook('chips', true),
   },
   {
+    id: 'pending-sign-dot',
+    label: 'The waiting screen, what waits for your signature, three marks to compare (Q148; setting waiting:signLook, dot, the look where none is set): the team Safe’s two transfers each in its own box in To sign’s amber tint, an amber dot at the end of its first line, after the nonce; the site’s call you signed, waiting on the other signers, a plain row',
+    route: `/safe/${CHAIN}/${SAFE}/waiting`,
+    seed: signAt('dot'),
+  },
+  {
+    id: 'pending-sign-chip',
+    label: 'The waiting screen (Q148; setting waiting:signLook, chip): the two transfers each in its amber-tinted box, “Your signature” in an amber chip at the end of its first line, after the nonce; the site’s call you signed a plain row',
+    route: `/safe/${CHAIN}/${SAFE}/waiting`,
+    seed: signAt('chip'),
+  },
+  {
+    id: 'pending-sign-bar',
+    label: 'The waiting screen (Q148; setting waiting:signLook, bar): the two transfers each in its amber-tinted box with an amber bar on its leading edge, and the dot at the end of its first line; the site’s call you signed a plain row',
+    route: `/safe/${CHAIN}/${SAFE}/waiting`,
+    seed: signAt('bar'),
+  },
+  {
     id: 'pending-b-home',
-    label: 'Where waiting transactions live, B (Q126): Activity is history plus Waiting. The team Safe’s Home as A’s: “2 to sign · 1 waiting” in amber with Review and its chevron on one line (&w=320); no badge on Activity, the block marks what waits',
+    label: 'Where waiting transactions live, B (Q126): Activity is history plus Waiting. The team Safe’s Home as A’s: “2 to sign” in amber and “1 waiting” in violet, Review and its chevron after them (&w=320); no badge on Activity, the block marks what waits',
     route: '/',
     seed: waitsAt('waiting'),
   },
   {
     id: 'pending-b-review',
-    label: 'B (Q126): what Review opens, as A’s and today’s: the two transfers that wait for your signature, 1 of 2 signatures each, and the site’s call you signed, 1 of 2, including yours',
+    label: 'B (Q126): what Review opens, as A’s: the two transfers that wait for your signature, 1 of 2 signatures each, each in its own amber-tinted box with the dot; the site’s call you signed, 1 of 2, including yours, a plain row',
     route: `/safe/${CHAIN}/${SAFE}/waiting`,
     seed: waitsAt('waiting'),
   },
@@ -798,7 +830,7 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-networks-team',
-    label: 'Activity of a team Safe on two networks (Q130): To sign’s two transfers on Ethereum, then its History on Ethereum and 500 USDC from Carol on Arbitrum One two hours ago, one list; every row carries its network’s logo but your signer added, as no signer or threshold change does. Filtered to one network, the logos stay',
+    label: 'Activity of a team Safe on two networks (Q130): its History alone (A, Q148), on Ethereum and 500 USDC from Carol on Arbitrum One two hours ago, one list; every row carries its network’s logo but your signer added, as no signer or threshold change does. Filtered to one network, the logos stay',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: teamOnTwo,
   },

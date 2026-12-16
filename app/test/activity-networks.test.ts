@@ -404,8 +404,8 @@ describe('the play states across networks', () => {
     for (const c of [CHAIN, 42161, 8453]) expect(marks(mergeHistory(nets, withNetwork(NO_FILTER, c)).entries).every(([, marked]) => marked), String(c)).toBe(true)
     expect(marks(mergeHistory(nets, withToken(NO_FILTER, { chain: 42161, token: ARB_USDC })).entries)).toEqual([['received', true]])
     NETWORKS_STAND_IN.length = 0
-    // A's Activity on the team Safe, on one network: To sign's two transfers over its History, each
-    // with its logo but the signer added
+    // A's Activity on the team Safe, on one network: its History alone (Q148), each row with its logo
+    // but the signer added; To sign's two transfers, where the groups show them, with theirs
     const team = await seeded('pending-a-activity')
     const on = await activityNetworks(team.db, CHAIN, TEAM, getAddress(team.dev.owner))
     expect(on).toEqual([CHAIN])
@@ -414,7 +414,8 @@ describe('the play states across networks', () => {
     expect(everyButSigners(history)).toBe(true)
     const read = await readPendingOn({ db: team.db, core: team.w.core }, team.dev, CHAIN, TEAM)
     if ('failed' in read) throw new Error('the queue didn’t answer')
-    const shown = pendingShown([read], 'history')
+    expect(pendingShown([read], 'history')).toEqual({ toSign: [], waiting: [] })
+    const shown = pendingShown([read], 'groups')
     expect(shown.toSign.map((p) => [p.kind, walk(Row({ r: waitingRow(p, TEAM, CHAIN), chain: p.chain })).some((x) => x.cls.includes('activity-art__net'))])).toEqual([
       ['sent', true],
       ['sent', true],

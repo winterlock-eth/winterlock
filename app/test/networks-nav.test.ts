@@ -38,6 +38,9 @@ vi.mock('preact/hooks', async (orig) => ({
 // what the background last counted waiting for the signer, by account (lib/waiting-badge.ts)
 const waits = vi.hoisted(() => ({ counts: new Map<string, number>() }))
 vi.mock('../src/screens/switcher', async (orig) => ({ ...(await orig<typeof import('../src/screens/switcher')>()), useWaitsForYou: () => waits.counts }))
+// the badge on Home's Activity shows in the groups' look alone (lib/activity.ts, waitShown; A, where
+// none is set, has none, Q148): the screens start there, as the stub hooks keep the first place
+vi.mock('../src/lib/activity', async (orig) => ({ ...(await orig<typeof import('../src/lib/activity')>()), WAIT_PLACES: ['groups', 'history', 'waiting'] }))
 
 const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
 const HASH = `0x${'ab'.repeat(32)}`

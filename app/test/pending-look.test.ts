@@ -1,5 +1,6 @@
-// Home's count of what waits once A is picked (Max's notes of 16 Dec on Q135; design/components.css,
-// 51): one chip or a chip for each (the setting home:pendingLook, lib/wallet-view.ts), and the pending
+// Home's count of what waits once A is picked (Max's notes of 16 Dec on Q135 and Q147;
+// design/components.css, 51): a chip for each, the look, or the line, kept for now (the setting
+// home:pendingLook, lib/wallet-view.ts), the pending chip's rule the stronger violet, and the pending
 // chip where nothing waits for your signature; the play states that show them, read as Home reads
 // them. Nothing here renders preact: the count is called as a function and its tree walked.
 
@@ -44,14 +45,14 @@ async function homeCounts(s: Awaited<ReturnType<typeof seeded>>) {
 }
 
 describe('the count’s look (Q135)', () => {
-  it('the setting: the line where none is set, or one it doesn’t know; the chips where set', async () => {
-    expect([PENDING_LOOK_KEY, PENDING_LOOKS]).toEqual(['home:pendingLook', ['line', 'chips']])
+  it('the setting: the chips where none is set, or one it doesn’t know (Q147); the line where set', async () => {
+    expect([PENDING_LOOK_KEY, PENDING_LOOKS]).toEqual(['home:pendingLook', ['chips', 'line']])
     const db = await openDb(new IDBFactory())
-    expect(await pendingLook(db)).toBe('line')
-    await putSetting(db, PENDING_LOOK_KEY, 'chips')
     expect(await pendingLook(db)).toBe('chips')
-    await putSetting(db, PENDING_LOOK_KEY, 'squares')
+    await putSetting(db, PENDING_LOOK_KEY, 'line')
     expect(await pendingLook(db)).toBe('line')
+    await putSetting(db, PENDING_LOOK_KEY, 'squares')
+    expect(await pendingLook(db)).toBe('chips')
   })
 
   it('a chip for each, where there is some: “2 to sign” in amber, then “1 waiting” in the pending chip, a space between them', () => {
@@ -84,12 +85,22 @@ describe('the count’s look (Q135)', () => {
     expect(rule('.pending-block__counts')).toContain('flex-wrap: wrap;')
     expect(rule('.pending-block__line')).toContain('gap: var(--space-2) var(--space-3);')
     expect(css).not.toContain('.pending-block__line > .pending-block__sign')
+    // the pending chip's rule the stronger violet, a bar's on the stratum, so it pairs with the
+    // amber chip's (Q147); its words the pending mark's ink, as before
+    expect(rule('.pending-block__line .state-mark--pending.state-mark--chip')).toContain('border-color: var(--bar-violet);')
+    expect(rule('.pending-block__line .state-mark--pending.state-mark--chip')).not.toContain('color: var(--text')
+    expect(rule('.pending-block__line .pending-block__sign')).toContain('border-color: var(--state-amber);')
+    // --bar-violet: --state-violet on night, 3.3:1
+    const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+    const night = tokens.slice(tokens.indexOf('\n.stratum--night {'))
+    expect(night.slice(0, night.indexOf('}'))).toContain('--bar-violet: var(--state-violet);')
   })
 })
 
 describe('the play states', () => {
-  it('A picked (Q135): nothing to sign, the pending chip; a chip for each, with both counts and with waiting only', async () => {
+  it('A picked (Q135): nothing to sign, the pending chip; a chip for each, with both counts and with waiting only; the line with both, kept for now', async () => {
     const want = [
+      ['pending-a-line', 'line', { toSign: 2, waiting: 1, pending: 3 }, [['state-mark state-mark--chip pending-block__sign', '2 to sign · 1 waiting']]],
       ['pending-a-waiting', 'line', { toSign: 0, waiting: 1, pending: 1 }, [['state-mark state-mark--pending state-mark--chip', '1 waiting']]],
       ['pending-a-chips', 'chips', { toSign: 2, waiting: 1, pending: 3 }, [['state-mark state-mark--chip pending-block__sign', '2 to sign'], ['state-mark state-mark--pending state-mark--chip', '1 waiting']]],
       ['pending-a-chips-waiting', 'chips', { toSign: 0, waiting: 1, pending: 1 }, [['state-mark state-mark--pending state-mark--chip', '1 waiting']]],
