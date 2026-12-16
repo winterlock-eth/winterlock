@@ -144,7 +144,7 @@ theorem GenesisHashes.state {a : Devm} (gh : GenesisHashes s b) (h : a.state = b
 /-- `rowAt(row)` (entry 100), for any row: a stored row, era 1's genesis row
 0 of a created member (computed by `_genesis`), or of a member whose
 creation word is zero (blank). -/
-theorem rowAt_fwd {z f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32) (hz : z < 2^128)
+theorem rowAt_fwd {z f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32) (_hz : z < 2^128)
     (gh : GenesisHashes s b)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
     (hM : M.size ≤ L) (hf : f + 3456 ≤ L) (lo : 128 ≤ f) (room : S.length ≤ 890) (sz : 96 ≤ M.size)
@@ -201,7 +201,7 @@ theorem rowAt_fwd {z f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L �
   fwalk 7
   try simp only [List.set]
   refine Reaches.callRet (j := 174) (g := t_1de5_c174) rfl
-    (genesisRow_fwd fork (by simp only [List.length_set, List.length_cons]; omega) (by omega)) Leaf1.ret
+    (genesisRow_fwd fork (by simp only [List.length_cons]; omega) (by omega)) Leaf1.ret
     fun D q run => ?_
   obtain ⟨b2, x2, g2, e2, hg2⟩ := q
   cases e2
@@ -215,7 +215,6 @@ theorem rowAt_fwd {z f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L �
     unfold t_0b11_c100
     fpay 27
     fwalk 3
-    try simp only [List.set]
     refine Reaches.callRet (j := 177) (g := t_1e38_c177) rfl
       (load_fwd fork hLb wf fp al hL hM (by omega) (by omega) (by simp only [List.length_cons]; omega)
         (by omega) (by omega)) Ret1.ret fun D q run => ?_

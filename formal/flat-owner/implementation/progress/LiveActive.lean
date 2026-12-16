@@ -123,7 +123,7 @@ theorem plain_fwd {a fv : B256} {L : Nat} (fork : CoveredFork s.benvStat.fork) (
   · try unfold t_3c5a_c159
     fpay 20
     fwalk 4
-    refine Reaches.extcopy1 fork (by first | rfl | decide | onorm) (by first | rfl | decide | onorm) al
+    refine Reaches.extcopy1 fork (by rfl) (by rfl) al
       (by omega) (by omega) fun Mc gc szc wfc kc gc1 gc2 => ?_
     have same := fun j (hj : 64 ≤ j) => (kc wf j (by omega)).trans (same j hj)
     have fp := (kc wf 64 (by omega)).trans fp

@@ -79,17 +79,17 @@ theorem manager_fwd {z f L : Nat} (fork : CoveredFork s.benvStat.fork) (hz : z <
   try unfold t_1657_c119
   fpay 59
   fwalk 1
-  refine Reaches.mread (i' := x) (n := _) (by onorm <;> omega) rfl al1 (by omega) (by wroom) ?_
+  refine Reaches.mread (i' := x) (n := _) (by onorm) rfl al1 (by omega) (by wroom) ?_
   rw [at1.ptr]
   fwalk 3
-  refine Reaches.mread (i' := y + 160) (n := _) (by onorm <;> omega) rfl al1 (by omega) (by wroom) ?_
+  refine Reaches.mread (i' := y + 160) (n := _) (by onorm) rfl al1 (by omega) (by wroom) ?_
   rw [at1.rights]
   fwalk 8
   refine Reaches.branchTo_cases (g := t_1677_c27) rfl (fun _ => ?_) (fun h => ?_)
   · try unfold t_166a_c119
     fpay 35
     fwalk 2
-    refine Reaches.mread (i' := y) (n := _) (by onorm <;> omega) rfl al1 (by omega) (by wroom) ?_
+    refine Reaches.mread (i' := y) (n := _) (by onorm) rfl al1 (by omega) (by wroom) ?_
     rw [at1.id]
     fwalk 3
     refine Reaches.callRet (j := 83) (g := t_1010_c83) rfl
@@ -102,7 +102,7 @@ theorem manager_fwd {z f L : Nat} (fork : CoveredFork s.benvStat.fork) (hz : z <
     have hx2 := (List.cons.inj (St.stack_inj eq2)).1
     subst hx2
     have act1 : Active s b1 (rowView s b z).id := (Active.state sb1 _).2 act
-    rw [if_pos act1]
+    rw [ite_eq_left act1]
     have cm2 := calc_mono af2.cap
     try unfold t_1675_c119
     fpay 31
@@ -112,7 +112,7 @@ theorem manager_fwd {z f L : Nat} (fork : CoveredFork s.benvStat.fork) (hz : z <
     refine Reaches.branchTo_cases (g := t_16ae_c28) rfl (fun h => ?_) (fun _ => ?_)
     · exfalso
       revert h
-      first | decide | (onorm; simp)
+      decide
     · try unfold t_16ae_c28
       fpay 23
       fwalk 3
@@ -121,6 +121,6 @@ theorem manager_fwd {z f L : Nat} (fork : CoveredFork s.benvStat.fork) (hz : z <
     apply h
     have one : (rowView s b z).rights % 2 = 1 := bit
     rw [lit_eq _ (by decide), show Bytes.toNat [1] = 1 from rfl, and_one, one]
-    first | decide | rfl | (onorm; simp)
+    decide
 
 end Blanc.Lift.FlatSafeOwner.Live

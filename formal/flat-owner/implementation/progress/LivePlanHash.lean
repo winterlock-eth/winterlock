@@ -163,7 +163,7 @@ theorem domainOf_fwd {v : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork)
   wr (f + 128)
   fpay 57
   fwalk 4
-  try simp only [List.set, Fin.val_zero, Fin.isValue, Nat.cast_zero, Nat.cast_ofNat]
+  try simp only [List.set, Fin.val_zero, Fin.isValue]
   fwalk 1
   refine Reaches.jump (g := t_147f_c24) rfl ?_
   try unfold t_147f_c24

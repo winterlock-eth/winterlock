@@ -126,7 +126,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h5a => ?_) (fun h5b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            exact eg_contra he hg ng h1a h2a
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -136,7 +136,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h6a => ?_) (fun h6b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            exact eg_contra he hg ng h1a h2a
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -155,7 +155,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h8a => ?_) (fun h8b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            exact eg_contra he hg ng h1a h2a
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -165,7 +165,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h9a => ?_) (fun h9b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            exact eg_contra he hg ng h1a h2a
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -192,7 +192,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h12a => ?_) (fun h12b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -202,7 +202,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h13a => ?_) (fun h13b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -221,7 +221,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h15a => ?_) (fun h15b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -231,7 +231,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h16a => ?_) (fun h16b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -266,7 +266,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h20a => ?_) (fun h20b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -276,7 +276,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h21a => ?_) (fun h21b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -295,7 +295,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h23a => ?_) (fun h23b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -305,7 +305,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h24a => ?_) (fun h24b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -332,7 +332,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h27a => ?_) (fun h27b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -342,7 +342,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h28a => ?_) (fun h28b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -361,7 +361,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h30a => ?_) (fun h30b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
@@ -371,7 +371,7 @@ theorem head_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (he : eN
           fwalk 3
           refine Reaches.branchTo_cases (g := t_0a22_c11) rfl (fun h31a => ?_) (fun h31b => ?_)
           · exfalso
-            first | exact eg_contra he hg ng h1a h2a | contradiction
+            contradiction
           · try unfold t_0a22_c11
             fpay 29
             fwalk 5
