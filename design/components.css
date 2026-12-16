@@ -10946,7 +10946,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      Speed                a .choice-group, "Speed" its legend: Low, Normal (where it starts) and
                           High, each its fee and wait.
      .fee-tip             "Tip" and its line (.fee-tip__words: "Raises the priority fee to go out
-                          sooner.", or with a tip "+1 gwei to the priority fee, Fee with the tip: at
+                          sooner.", or with a tip two, "+1 gwei to the priority fee" and "Fee at
                           most 0.000418 ETH"), then two quiet buttons (.fee-tip__step, each a 44 px
                           target): "−", named "Less tip", and "+ tip", a step each, up to the
                           host's most; both off while sending when gas is low.
@@ -10957,6 +10957,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
                           chosen, the note under its words (.fee-low-gas__note) that it waits,
                           signed, and can be cancelled. Nothing of it on Arbitrum One or Base, and
                           no room left where it would stand.
+   A choice's waits, dollars and lines are regular, as the tip's line and the fee's dollars
+   (.fee-usd), under the choice's semibold words and fee.
    Contrast on night (#141929): the words and fees --ink-on-dark, 15.3:1; the waits, the dollars and
    the lines --ink-muted-night, 6.2:1; the rules are decoration.
    <details class="disclosure fee-options">
@@ -11002,6 +11004,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   text-align: end;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.fee-choice__body small {
+  font-weight: var(--weight-regular);
 }
 
 .fee-choice__line {
