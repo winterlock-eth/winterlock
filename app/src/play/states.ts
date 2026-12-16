@@ -37,6 +37,12 @@ import { WAIT_PLACE_KEY, type WaitPlace } from '../lib/activity'
 import { PENDING_LOOK_KEY, type PendingLook, SIGN_LOOK_KEY, type SignLook } from '../lib/wallet-view'
 // A team Safe's Activity across networks (Q130): imported apart, as the lines above
 import { keccak256, parseUnits, toBytes } from 'viem'
+// A transaction's details (design/components.css, 52): imported apart, as the lines above
+import { padHex, toEventSelector, zeroAddress } from 'viem'
+import { DETAIL_LOOKS, DETAIL_LOOK_KEY, type DetailLook } from '../lib/activity'
+import { safeTxData } from '../lib/confirmations'
+import { fromService } from '../lib/safe'
+import { THIRD_OWNER } from './world'
 
 export interface State {
   id: string
@@ -568,6 +574,100 @@ const ask = (origin: string, method: string, params: unknown[] = []) => async ()
   )
 }
 
+/** The relayer that sent the sample transactions whose details the play page shows: an address of
+ * its own. */
+const RELAY_SENDER = getAddress(`0x${keccak256(toBytes('winterlock play: the relayer')).slice(26)}`)
+
+/** A sample transaction's hash on the chain, as world.ts makes it from its label. */
+const chainHash = (label: string) => keccak256(toBytes(`winterlock play: ${label}`))
+
+/** `safe`'s executed transaction at `nonce` (`label` in world.ts) as its details read it
+ * (lib/activity.ts, readFee): with `refund`, it paid back the relayer that sent it, in ETH or
+ * `token`; with `signed`, the service lists those signers' confirmations; and the chain gives its
+ * receipt, 98,421 gas at 1.5 gwei from `sender` (the relayer where none is given), with the Safe's
+ * ExecutionSuccess or ExecutionFailure and what it paid back. */
+function receiptOf(w: World, safe: Address, nonce: number, label: string, o: { refund?: { value: bigint; token?: Address }; signed?: Address[]; sender?: Address }) {
+  const row = w.service.atNonce(safe, nonce).find((r) => r.isExecuted)!
+  if (o.refund) Object.assign(row, { gasPrice: '1', gasToken: o.refund.token ?? zeroAddress, refundReceiver: RELAY_SENDER })
+  if (o.signed) row.confirmations = o.signed.map((owner) => ({ owner, signature: null, signatureType: 'EOA', submissionDate: new Date().toISOString() }))
+  const safeTxHash = keccak256(safeTxData(CHAIN, safe, fromService(row)))
+  const hash = chainHash(label)
+  const event = row.isSuccessful === false ? 'ExecutionFailure(bytes32,uint256)' : 'ExecutionSuccess(bytes32,uint256)'
+  const receipt = {
+    transactionHash: hash,
+    blockNumber: '0x1',
+    from: o.sender ?? RELAY_SENDER,
+    to: safe,
+    status: '0x1',
+    gasUsed: toHex(98_421),
+    effectiveGasPrice: toHex(1_500_000_000),
+    logs: [{ address: safe, topics: [toEventSelector(event), safeTxHash], data: padHex(toHex(o.refund?.value ?? 0n), { size: 32 }) }],
+  }
+  w.chain.intercept((method, params) => (method === 'eth_getTransactionReceipt' && String(params[0]).toLowerCase() === hash.toLowerCase() ? receipt : undefined))
+}
+
+/** A transaction's details in `look` (lib/activity.ts, detailLook), on Activity as `seed` leaves it. */
+const detailIn = (look: DetailLook, seed: (db: IDBDatabase, w: World) => Promise<void>) => async (db: IDBDatabase, w: World) => {
+  await seed(db, w)
+  await putSetting(db, DETAIL_LOOK_KEY, look)
+}
+
+/** The details opened as a person opens them, from the row in Activity of the transaction `label`
+ * names (world.ts); with `fold`, a team Safe's Details opened too. */
+const openRow =
+  (label: string, fold = false) =>
+  async () => {
+    await click(`[data-testid="activity-row"][data-hash="${chainHash(label)}"]`)
+    if (fold) await click('[data-testid="activity-detail-more"] > summary')
+  }
+
+/** The five transactions the details are shown with: the team Safe's 0.5 ETH from Carol (a transfer
+ * in: the sender paid, nothing read) and 200 USDC to Bob (your address book), sent by the relayer
+ * and paid back 0.00042 ETH, signed by you and the proposer; your Winterlock Wallet's 41.86 USDC
+ * swapped for WETH, paid back 1.24 USDC, and its call to the site that failed, paid back 0.00031 ETH;
+ * your signer added to the team Safe, signed by the proposer and the third signer, sent by the
+ * proposer, who paid the fee. */
+const DETAILS: { kind: string; label: string; what: string; seed: (db: IDBDatabase, w: World) => Promise<void>; fold?: boolean }[] = [
+  { kind: 'received', label: '0.5 ETH from Carol', what: 'the team Safe’s 0.5 ETH from Carol: a transfer in, so the sender paid the fee and nothing is read', seed: activityList(true) },
+  {
+    kind: 'sent',
+    label: '200 USDC to Bob',
+    what: 'the team Safe’s 200 USDC to Bob, a name from your address book; the relayer sent it and the Safe paid it back 0.00042 ETH; its Details fold closed',
+    seed: async (db, w) => {
+      await activityList(true)(db, w)
+      receiptOf(w, SAFE, 1, '200 USDC to Bob', { refund: { value: parseEther('0.00042') }, signed: [OWNER, PROPOSER.address] })
+    },
+  },
+  {
+    kind: 'swap',
+    label: '41.86 USDC swapped for WETH',
+    what: 'your Winterlock Wallet’s 41.86 USDC swapped for 0.0278 WETH at the site’s contract, the relayer paid back 1.24 USDC; no Details fold on your own wallet',
+    seed: async (db, w) => {
+      await activityList(false)(db, w)
+      receiptOf(w, WALLET, 2, '41.86 USDC swapped for WETH', { refund: { value: parseUnits('1.24', 6), token: USDC } })
+    },
+  },
+  {
+    kind: 'failed',
+    label: 'a call to the site that failed',
+    what: 'your Winterlock Wallet’s call to the site with 0.01 ETH that failed: Failed in red with why, nothing moved, the relayer still paid back 0.00031 ETH',
+    seed: async (db, w) => {
+      await activityList(false)(db, w)
+      receiptOf(w, WALLET, 4, 'a call to the site that failed', { refund: { value: parseEther('0.00031') } })
+    },
+  },
+  {
+    kind: 'signer',
+    label: 'your signer added',
+    what: 'your signer added to the team Safe, threshold 2; its Details fold open: nonce 0, the SafeTx hash, 2 of 2 signed by the proposer and the third signer, sent by the proposer, who paid the fee',
+    seed: async (db, w) => {
+      await activityList(true)(db, w)
+      receiptOf(w, SAFE, 0, 'your signer added', { signed: [PROPOSER.address, THIRD_OWNER], sender: PROPOSER.address })
+    },
+    fold: true,
+  },
+]
+
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
@@ -669,6 +769,17 @@ export const STATES: State[] = [
       history(w)
     },
   },
+  // A transaction's details (design/components.css, 52; Max, 16 Dec), each opened from its row in
+  // Activity: A, the plain list, and B, the summary first
+  ...DETAILS.flatMap((d) =>
+    DETAIL_LOOKS.map((look) => ({
+      id: `activity-detail-${d.kind}${look === 'list' ? '' : '-summary'}`,
+      label: `A transaction’s details, ${look === 'list' ? 'A, a plain list: the head, then the facts in groups' : 'B, the summary first: the party and the amount as the hero, the hash and “View on Etherscan” at the foot'} (activity:detailLook ${look}), opened from its row in Activity: ${d.what}`,
+      route: d.kind === 'swap' || d.kind === 'failed' ? `/safe/${CHAIN}/${WALLET}/activity` : `/safe/${CHAIN}/${SAFE}/activity`,
+      seed: detailIn(look, d.seed),
+      then: openRow(d.label, d.fold),
+    })),
+  ),
   {
     id: 'activity-swap',
     label: 'Activity: your Winterlock Wallet’s week, a swap through a site two hours ago, 0.05 ETH paid and 160.12 USDC back',

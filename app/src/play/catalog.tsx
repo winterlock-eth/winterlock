@@ -10,6 +10,7 @@ import { joinedSafes } from '../lib/safe-list'
 import { startSiteHere } from '../lib/site-here'
 import { BAR_TEXTS, HeaderAlerts, HeaderExtra, Screen, ScreenDb, SiteSlot } from '../ui'
 import { ActivityScreen, activityRoute } from '../screens/activity'
+import { ActivityDetail } from '../screens/activity-detail'
 import { BatchScreen } from '../screens/batch'
 import { AskBar, ConnectedSites, DappAskScreen } from '../screens/dapp-ask'
 import { RefusedBar } from '../screens/dapp-refused'
@@ -137,6 +138,7 @@ function safePage(p: string[]) {
   if (p[3] === 'owners') return <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} />
   if (p[3] === 'batch') return <BatchScreen key={`${chain}/${safe}/batch`} chain={chain} safe={safe} />
   // Activity, from a token's page filtered to that token on its network (screens/activity.tsx, activityRoute)
+  if (p[3] === 'activity' && p[4] === 'tx' && p[5]) return <ActivityDetail key={p.join('/')} chain={chain} safe={safe} on={routeNetwork(p[6]) ?? chain} id={decodeURIComponent(p[5])} />
   if (p[3] === 'activity') return <ActivityScreen key={`${chain}/${safe}/activity/${p.slice(4).join('/')}`} chain={chain} safe={safe} filter={activityRoute(p.slice(4), chain)} />
   if (p[3] === 'receive') return <Receive key={`${chain}/${safe}/receive/${p[4] ?? ''}`} chain={chain} safe={safe} move={p[4] === 'move'} />
   if (p[3] === 'waiting') return <SafeScreen key={`${chain}/${safe}/waiting`} chain={chain} safe={safe} view="waiting" />

@@ -7,8 +7,8 @@
 // where the queues aren't read here at all, both, or Waiting alone (B). Then History: its past
 // transactions and the transfers in and out of it on each network, merged newest first and by day, a
 // page at a time, one request a network to Safe's Transaction Service while it is on in Settings
-// (lib/activity.ts, readHistories and mergeHistory), each row opening the transaction on its chain's
-// explorer in a new tab. A network whose service or queues don't answer says so on its own line, at
+// (lib/activity.ts, readHistories and mergeHistory), each row opening the transaction's details here
+// (screens/activity-detail.tsx, historyRow), its hash and explorer there. A network whose service or queues don't answer says so on its own line, at
 // the top where nothing of it is read, under the days where a later page didn't come, with "Try
 // again". Home's Activity round action leads here.
 //
@@ -54,6 +54,7 @@ import {
   activityNetworks,
   byDay,
   compactUnits,
+  detailPage,
   filtering,
   mergeHistory,
   partyEnsNames,
@@ -407,7 +408,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
               </Head>
               <ul class="activity__rows">
                 {d.entries.map((e) => (
-                  <li key={`${e.chain}:${e.id}`}>{row(pastRow(e), e.chain)}</li>
+                  <li key={`${e.chain}:${e.id}`}>{row(historyRow(e, props.safe, props.chain), e.chain)}</li>
                 ))}
               </ul>
             </section>
@@ -784,7 +785,7 @@ export function FilterView(props: {
  * accounts on each row's network (their list of Safes there, and their own Winterlock Wallet), their
  * address book, read once, and the ENS names of the parties neither names, each address read once
  * on `chain`, the network the screen opened on (partyEnsNames). */
-function usePartyNames(chain: number, entries: { party: Address | null }[]): (party: Address, on: number) => PartyName | null {
+export function usePartyNames(chain: number, entries: { party: Address | null }[]): (party: Address, on: number) => PartyName | null {
   const app = useApp()
   const owner = app.safeAccount?.owner
   const safes = useJoinedSafes()
@@ -859,6 +860,13 @@ export function pastRow(e: ActivityEntry): RowModel {
     short: e.kind === 'received' || e.kind === 'sent',
     hash: e.hash,
   }
+}
+
+/** A History row in Activity: the past entry's row (pastRow), opening its details here on its
+ * network (screens/activity-detail.tsx; lib/activity.ts, detailPage) in place of the explorer, Activity
+ * on `home` its way back. */
+export function historyRow(e: OnNet<ActivityEntry>, safe: Address, home: number): RowModel {
+  return { ...pastRow(e), href: `#${detailPage(home, safe, e.chain, e.id)}`, external: false }
 }
 
 /** A waiting entry's row, opening its screen on its network, as Home's waiting rows do, with `home`
@@ -1059,7 +1067,7 @@ function Party(props: { party: Address; name?: PartyName | null }) {
  * party's picture; else a ruled disc with the kind's icon (`icon`). On its bottom-right corner the
  * logo of the network it happened on (`chain`; #195), over a swap's token that came in; none where
  * `netMark` is false (a signer or threshold change). */
-function Art(props: { chain: number; netMark: boolean; swap: ActivitySwap | null; token: ActivityAmount | null; party: Address | null; icon: string | null }) {
+export function Art(props: { chain: number; netMark: boolean; swap: ActivitySwap | null; token: ActivityAmount | null; party: Address | null; icon: string | null }) {
   const mark = (a: ActivityAmount) => <TokenMark symbol={a.symbol} logo={tokenLogo(props.chain, a.token)} />
   const net = props.netMark && <NetworkMark chain={props.chain} class="activity-art__net" />
   if (props.swap)

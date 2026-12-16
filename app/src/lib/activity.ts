@@ -32,13 +32,14 @@
 // each network (readPendingOn). The filter (ActivityFilter) shows every network or one and every
 // token or one, a token on its network, so choosing a token chooses its network (withToken).
 
-import { type Address, getAddress, isAddress, isAddressEqual, isHex, size } from 'viem'
+import { type Address, getAddress, isAddress, isAddressEqual, isHex, keccak256, size, toEventSelector } from 'viem'
 import { roundUnits, rowUnits } from './amounts'
 import { tokenLabels } from './balance-changes'
 import { accountNetworks, keptSafeNetworks, readCtx } from './account-networks'
 import { joinedSafes } from './safe-list'
 import { type Ctx, safeState } from './chain'
 import { type ChainConfig, chainById } from './chains'
+import { safeTxData } from './confirmations'
 import { type Hex, setting } from './db'
 import { ensName } from './ens'
 import { type Env, queue } from './flows'
@@ -46,7 +47,7 @@ import type { OwnerChange } from './owner-calls'
 import { hiddenHashes } from './queue-hidden'
 import { splitHidden } from './queue-view'
 import { symbolOf } from './prices'
-import { type Decoded, decode, fromService } from './safe'
+import { type Decoded, type SafeTx, decode, fromService } from './safe'
 import { Service, ServiceError } from './service'
 import { SAFE_SERVICE_ID, serviceOn } from './services'
 import { accountName } from './wallet-view'
@@ -102,6 +103,25 @@ export interface ActivityEntry {
   explorer: string | null
   /** false where the Safe's call failed (Safe's ExecutionFailure) */
   ok: boolean
+  /** a multisig transaction of the Safe's own (safeTxFacts); none for a module's or a transfer */
+  safeTx?: SafeTxFacts
+  /** for 'signers', the threshold the change sets, where it sets one, and the signer a replacement
+   * took out, from its decoding */
+  threshold?: number
+  replaced?: Address
+}
+
+/** What a multisig transaction's details show beside its entry: its nonce; its SafeTx hash, hashed
+ * here from its fields (confirmations.ts, safeTxData), as the chain's ExecutionSuccess names it; the
+ * signers whose confirmations the service lists, and the threshold it lists as needed then (the
+ * service's record, as its transfers are); and where it paid back whoever sent it (a gas price above
+ * 0), the token it paid in, null for ETH. */
+export interface SafeTxFacts {
+  nonce: number
+  hash: Hex
+  signed: Address[]
+  threshold: number | null
+  refund: { token: Address | null } | null
 }
 
 /** Why a page couldn't be read: the service didn't answer, it asked to wait (HTTP 429), it
@@ -149,6 +169,7 @@ export async function readActivity(db: IDBDatabase, chainId: number, safe: Addre
   if (missing.length) entries = parse(await chainDetails(db, chainId, missing))
   // newest first, as the service orders them; the same moment keeps the service's order
   entries.sort((a, b) => b.at - a.at)
+  for (const e of entries) listed.set(listedKey(chainId, safe, e.id), e)
   return { status: 'ok', entries, next: nextOffset(page.next, offset, limit) }
 }
 
@@ -263,10 +284,36 @@ function ownEntry(r: any, safe: Address, c: ChainConfig, known: Known): Activity
   const id = String((multisig ? r.safeTxHash : r.moduleTransactionId) ?? hash)
   const ok = r.isSuccessful !== false
   const base = { id, at, hash, explorer: explorerOf(c, hash), ok }
-  const did = whatItDid(decode(tx, safe).decoded, tx.to, tx.value, r.transfers, known)
+  const decoded = decode(tx, safe).decoded
+  const did = whatItDid(decoded, tx.to, tx.value, r.transfers, known)
   const moved = ok ? movedIn(r.transfers, safe, did.amount && did.party ? { ...did.amount, to: did.party } : null, known) : []
   const swap = ok ? swapOf(r.transfers, safe, known) : null
-  return { ...base, ...did, ...(moved.length ? { moved } : {}), ...(swap ? { swap } : {}) }
+  const change = decoded.kind === 'owners' ? decoded.change : null
+  return {
+    ...base,
+    ...did,
+    ...(moved.length ? { moved } : {}),
+    ...(swap ? { swap } : {}),
+    ...(multisig ? { safeTx: safeTxFacts(r, tx, safe, c.id) } : {}),
+    ...(change && 'threshold' in change ? { threshold: change.threshold } : {}),
+    ...(change?.kind === 'swap' ? { replaced: change.oldOwner } : {}),
+  }
+}
+
+/** A multisig transaction's facts (SafeTxFacts): the signers its row's confirmations name, each once. */
+function safeTxFacts(r: any, tx: SafeTx, safe: Address, chainId: number): SafeTxFacts {
+  const signed: Address[] = []
+  for (const c of Array.isArray(r.confirmations) ? r.confirmations : []) {
+    const owner = address(c?.owner)
+    if (owner && !signed.some((s) => isAddressEqual(s, owner))) signed.push(owner)
+  }
+  return {
+    nonce: Number(tx.nonce),
+    hash: keccak256(safeTxData(chainId, safe, tx)),
+    signed,
+    threshold: Number.isSafeInteger(r.confirmationsRequired) && r.confirmationsRequired > 0 ? r.confirmationsRequired : null,
+    refund: tx.gasPrice > 0n ? { token: BigInt(tx.gasToken) === 0n ? null : tx.gasToken } : null,
+  }
 }
 
 /** The swap a transaction of the Safe's own made, from the service's list of its transfers alone:
@@ -768,4 +815,92 @@ export async function readPendingOn(env: Env, dev: { owner: Hex } | null, chain:
   } catch {
     return { chain, failed: true }
   }
+}
+
+// --- a transaction's details (screens/activity-detail.tsx) ---
+
+/** The entries read this session (readActivity), by network, Safe and id, so a row's details open
+ * on what its list read, with no request of their own. */
+const listed = new Map<string, ActivityEntry>()
+const listedKey = (chain: number, safe: Address, id: string) => `${chain}:${safe.toLowerCase()}:${id}`
+
+/** The entry `id` of `safe` on `chain`: as a list read it this session; else, where the details open
+ * afresh (a reload), from the first page of its Activity there, the request Activity makes; null
+ * where that page doesn't hold it or can't be read. */
+export async function entryOf(db: IDBDatabase, chain: number, safe: Address, id: string): Promise<ActivityEntry | null> {
+  const kept = listed.get(listedKey(chain, safe, id))
+  if (kept) return kept
+  const p = await readActivity(db, chain, safe)
+  return p.status === 'ok' ? (p.entries.find((e) => e.id === id) ?? null) : null
+}
+
+/** The route of an entry's details: under Activity on `home`, its id, then its network where that is
+ * another, as a token's Activity names its network (screens/activity.tsx, activityRoute). */
+export const detailPage = (home: number, safe: Address, on: number, id: string) => `/safe/${home}/${safe}/activity/tx/${encodeURIComponent(id)}${on !== home ? `/${on}` : ''}`
+
+/** The explorer's name, from its address: its domain's name, "Etherscan" for etherscan.io and
+ * sepolia.etherscan.io, "Arbiscan", "Basescan"; null where there is none. */
+export function explorerName(url: string | null): string | null {
+  if (!url) return null
+  try {
+    const name = new URL(url).hostname.split('.').at(-2) ?? ''
+    return name ? name[0].toUpperCase() + name.slice(1) : null
+  } catch {
+    return null
+  }
+}
+
+/** How a transaction's details are laid out, compared on the play page (design/components.css, 52):
+ * a plain list of facts under the amount, or a summary first, the party and the amount as the hero,
+ * the transaction's hash and its explorer at the screen's foot. */
+export const DETAIL_LOOKS = ['list', 'summary'] as const
+export type DetailLook = (typeof DETAIL_LOOKS)[number]
+export const DETAIL_LOOK_KEY = 'activity:detailLook'
+
+/** The look this browser's setting chooses, the list where none is set. */
+export async function detailLook(db: IDBDatabase): Promise<DetailLook> {
+  const m = await setting<string>(db, DETAIL_LOOK_KEY).catch(() => undefined)
+  return (DETAIL_LOOKS as readonly string[]).includes(m ?? '') ? (m as DetailLook) : DETAIL_LOOKS[0]
+}
+
+/** What a multisig transaction cost and who paid it, from its receipt (feeOf). */
+export interface FeePaid {
+  /** the network's fee its sender paid: the gas used at its price, and an OP Stack network's L1 fee */
+  network: bigint
+  sender: Address
+  /** what the Safe paid its sender back (a refund, the relayer's fee in it), in the transaction's
+   * gas token (SafeTxFacts.refund); 0 where it paid nothing back */
+  refund: bigint
+}
+
+/** The Safe's events at the end of an execution: ExecutionSuccess and ExecutionFailure, each with the
+ * SafeTx hash and what the Safe paid back. */
+const EXECUTED = [toEventSelector('ExecutionSuccess(bytes32,uint256)'), toEventSelector('ExecutionFailure(bytes32,uint256)')]
+
+/** The fee of `safe`'s transaction `safeTxHash` from the chain's receipt of the transaction that
+ * executed it: null where the receipt doesn't parse or holds no execution of that SafeTx hash by
+ * `safe`. Safe v1.4.1 indexes the SafeTx hash and logs the payment; v1.3.0 logs both, so the hash is
+ * the first topic after the event's, else the data's first word, and the payment the data's last. */
+export function feeOf(receipt: any, safe: Address, safeTxHash: Hex): FeePaid | null {
+  const big = (v: unknown) => (typeof v === 'string' && isHex(v) && v.length > 2 ? BigInt(v) : null)
+  const gas = big(receipt?.gasUsed)
+  const price = big(receipt?.effectiveGasPrice)
+  const sender = address(receipt?.from)
+  if (gas === null || price === null || !sender || !Array.isArray(receipt.logs)) return null
+  for (const l of receipt.logs) {
+    const topics: unknown[] = Array.isArray(l?.topics) ? l.topics : []
+    const data = typeof l?.data === 'string' && isHex(l.data) ? l.data.slice(2) : ''
+    if (!same(l?.address, safe) || !EXECUTED.includes(String(topics[0]).toLowerCase() as Hex) || !data.length || data.length % 64) continue
+    const hash = String(topics[1] ?? `0x${data.slice(0, 64)}`)
+    if (hash.toLowerCase() !== safeTxHash.toLowerCase()) continue
+    return { network: gas * price + (big(receipt.l1Fee) ?? 0n), sender, refund: BigInt(`0x${data.slice(-64)}`) }
+  }
+  return null
+}
+
+/** The one read a multisig transaction's details make: the receipt of the chain's transaction `hash`
+ * at the network's RPC, for its fee (feeOf); null where it can't be read. */
+export async function readFee(ctx: Pick<Ctx, 'client'>, hash: Hex, safe: Address, safeTxHash: Hex): Promise<FeePaid | null> {
+  const r = await ctx.client.request({ method: 'eth_getTransactionReceipt', params: [hash] } as never).catch(() => null)
+  return r ? feeOf(r, safe, safeTxHash) : null
 }
