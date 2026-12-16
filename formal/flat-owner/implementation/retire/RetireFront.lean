@@ -12,6 +12,17 @@ def entrySpace := 2^20
 
 def retireSelector : Nat := 0x5fb551ea
 
+/-- The head slot of the retired group in the era of the pre-state. -/
+def slotOf (s : Sevm) (b : Devm) := headKey s b (cdw s 36)
+
+/-- The storage effect of a successful `retireGroup` and its argument bounds. -/
+structure Retired (s : Sevm) (b d : Devm) : Prop where
+  signer : cdw s 4 < 2^128
+  group : cdw s 36 < 2^64
+  survivor : cdw s 100 < 2^128
+  separate : cdw s 4 / 2^64 ≠ cdw s 36
+  writes : Effect s b d (slotOf s b)
+
 theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
     (fresh : Exec.FreshEntry s b) (_fork : CoveredFork s.benvStat.fork)
     (sel : cdw s 0 / 2^224 = retireSelector) (run : Exec 0 s b (.ok d)) :
