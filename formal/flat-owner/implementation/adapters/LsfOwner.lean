@@ -138,4 +138,49 @@ theorem lsf_vote_succeeds (image : s.code = code) (fresh : Exec.FreshEntry s b)
     ⟨split, lane, digest, self, genesis, allowed, gate, builtin, height, length, lsf_extHash pinned,
       fun _ _ kept => lsf_direct fork depth ((kept _ nonempty).trans pinned) ok⟩ tx version gas bound
 
+/-- Both Safe overloads signed with a key of a configured table profile whose adapter is
+`LeanSphincsProfile` and whose dependency is the verified leanSphincs-f runtime, from the
+reference verifier's acceptance: the configured-profile path of `Vote.succeedsVoting`. The
+premises are `lsf_vote_succeeds`'s with the table route in place of the built-in one
+(`table`, `present`, `pins`, `params` and a call depth of at least 2 for the adapter's own
+call), as in `lsf_table_retire_succeeds`. The reference verifier accepts only 4,660-byte
+proofs, so no length premise is needed. -/
+theorem lsf_table_vote_succeeds (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (zero : s.value = 0) (layout : Vote.Layout s)
+    (hi : s.data.length < 2^64) (span : Sign.pos s + Sign.size s ≤ s.data.length)
+    (split : Vote.Split s) (lane : Sign.kind s ≠ 1)
+    (digest : Sign.asked s = Sign.envelopeHash s (Sign.message s))
+    (self : (selfCode s b).toList ≠ []) (genesis : GenesisHashes s b)
+    (allowed : Sign.Allowed s b) (gate : Gate s b (Sign.voter s b).id)
+    (table : builtinCode (Sign.voter s b).id = 0) (height : (Sign.voter s b).height = 0)
+    (present : ProfilePresent b (tableAt (sto b s.currentTarget) (mapSlot (Sign.voter s b).id 4)))
+    (pins : LsfPins s b (tableAt (sto b s.currentTarget) (mapSlot (Sign.voter s b).id 4)))
+    (params : (tableAt (sto b s.currentTarget) (mapSlot (Sign.voter s b).id 4)).parameters = 0)
+    (depth : 2 ≤ s.depth)
+    (ok : LeanSphincsF.verify LsfEvm.Hk (be 32 (Sign.voter s b).material) (be 32 (Sign.signedDigest s b))
+      ((Sign.signature s).map UInt8.toNat) = true)
+    (tx : Sign.kind s ≠ 2 → Sign.nonce s + 1 < 2^256 ∧ Vote.NonceAnswer s b)
+    (version : cdw s 0 / 2^224 = 0x20c13b0b → Vote.VersionAnswer s b)
+    (gas : 4000000 ≤ b.gasLeft) (bound : b.gasLeft < 2^256) :
+    ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧ post.output = Sign.magic s ∧
+      post.getStor = b.getStor ∧ ∀ out, Exec 0 s b out → out = .ok post := by
+  have len := lsf_length ok
+  rw [Sign.signature, sliceD_length] at len
+  have hpp : Sign.proofPtr s < 2^66 := by
+    have := split.ptr
+    unfold Sign.proofPtr Sign.start
+    split <;> omega
+  have i0 : Vote.voteIndex s (Sign.voter s b) = 0 := by simp only [Vote.voteIndex, height, ↓reduceIte]
+  refine Vote.succeedsVoting image fresh fork zero layout hi span
+    ⟨split, digest, self, genesis, allowed, ?_, ?_, ?_⟩ tx version gas bound
+  · rw [i0]
+    exact .inl ⟨height, lane, rfl⟩
+  · rw [i0]
+    decide
+  · rw [i0, height]
+    refine VerifyWalk.table fork gate table (rowView_id_lt s b _) (by omega) (by decide) (by decide) present ?_
+    rw [OwnerEvm.toNat_toB256', Nat.mod_eq_of_lt (by omega)]
+    exact lsf_accepts fork depth pins (by unfold tableAt; exact Nat.mod_lt _ (by decide)) params
+      (Sign.rowView_material_lt s b _) (show Sign.signedDigest s b < 2^256 from Hk_lt _) ok
+
 end Blanc.Lift.FlatSafeOwner.Live

@@ -25,10 +25,13 @@ import FlatV.LiveD6Answer
 #print axioms Blanc.Lift.FlatSafeOwner.Live.add_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.builtin141_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.verify_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.verifyOriginal_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.argWire32
 #print axioms Blanc.Lift.FlatSafeOwner.Live.check_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.verifyTable_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.ProfilePresent.preserved
+#print axioms Blanc.Lift.FlatSafeOwner.Live.VerifyWalk.lsf
+#print axioms Blanc.Lift.FlatSafeOwner.Live.VerifyWalk.original
 #print axioms Blanc.Lift.FlatSafeOwner.Live.VerifyWalk.table
 #print axioms Blanc.Lift.FlatSafeOwner.Live.VerifyWalk.d6
 #print axioms Blanc.Lift.FlatSafeOwner.Live.current_fwd
