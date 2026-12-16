@@ -8,9 +8,9 @@ set_option autoImplicit false
 set_option maxHeartbeats 1500000
 variable {s : Sevm} {b d : Devm}
 
-/-- No height premise is needed to derive permission, exclude a message on a tree, or get the
-verifier's acceptance: the index is passed to `_verify` as computed (the uint64 encoding is
-`Accepted`'s business). -/
+/-- No height premise is needed to derive permission or exclude a
+message on a tree. The verifier takes a uint64, so its exact input
+is stated for a computed index in range. -/
 theorem signed_path (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : Selector s) (run : Exec 0 s b (.ok d)) :
     Envelope s b ∧ d.getStor = b.getStor ∧ Allowed s b ∧
@@ -21,9 +21,9 @@ theorem signed_path (image : s.code = code) (fresh : Exec.FreshEntry s b)
   obtain ⟨nz,scope,mask,c,x,y,fe,m',gas',sc,frame,atVote,p⟩ := auth
   obtain ⟨_,_,height,start⟩ := rowView_widths s u (row s)
   obtain ⟨idx,_,_,frame',vote',rule,p⟩ := Sign.index frame atVote env.kind height start p
-  obtain ⟨space,answer⟩ := checked fork env.row env.kind same kept sc frame' vote' p
+  obtain ⟨space,answer⟩ := checked fork env same kept sc frame' vote' p
   obtain ⟨_,_,fstart,fheight,_⟩ := rowView_stored (s := s) (z := row s) same
-  refine ⟨env,st,allowed_keep same ⟨nz,scope,mask⟩,idx,?_,fun _ => ⟨answer,magic space⟩⟩
+  refine ⟨env,st,allowed_keep same ⟨nz,scope,mask⟩,idx,?_,fun small => ⟨answer small,magic space⟩⟩
   unfold Index voter
   rw [← fstart, ← fheight]
   exact rule

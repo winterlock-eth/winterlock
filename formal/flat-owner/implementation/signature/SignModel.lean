@@ -45,18 +45,6 @@ def statementFor (s : Sevm) (m : Agile.State) (g : Local.Group) (key : Key) (idx
   | .reusable .. => Agile.Statement.reusable (FlatSafeOwner.domain s) era (signer s).group g q.id q.gen q.account q.purpose q.hash
   | .wots .. => Agile.Statement.leaf (FlatSafeOwner.domain s) era (signer s).group g q.id q.gen q.account idx q.hash
 
-/-- Every row ID `rowAt` returns fits a word. -/
-theorem rowView_id_lt (s : Sevm) (b : Devm) (z : Nat) : (rowView s b z).id < 2^256 := by
-  unfold rowView rawRow
-  dsimp only
-  split <;> (try split) <;> (try split) <;> simp only [blank, genesisData, loadData]
-  all_goals first
-    | decide
-    | (split
-       · exact sto_lt ..
-       · unfold builtinId; repeat' split
-         all_goals decide)
-
 /-- With the member's genesis key known (`GenesisOf`), the state a vote read its row on (same
 storage, code kept) gives the entry state's row and digest. -/
 theorem voter_keep (genesis : GenesisOf s b c) (same : a.getStor = b.getStor) (kept : CodeKept b a) :
@@ -78,33 +66,25 @@ structure Interprets (s : Sevm) (b : Devm) (c : Codec) (e : Agile.Env) (v : Sche
     ObservedMatches u (Agile.ident v) (profileOf c (words s b) (Agile.ident v)) →
     e.observe v = observeProfile u (Agile.ident v) (profileOf c (words s b) (Agile.ident v))
 
-/-- `_verify` accepted the key `k` (its ID, material and height at `y`), a digest, an index and
-the envelope's proof slice, on state `a`. -/
-def VerifiedKey (s : Sevm) (a : Devm) (mem : Mem) (y : Nat) (k : Key) (digest idx : Nat) : Prop :=
-  keyId mem y = Agile.ident (scheme k) ∧ mword mem (y+32) = Nat.toB256 (keyMaterial k) ∧
-    mword mem (y+128) = Nat.toB256 (keyHeight k) ∧
-    VerifiedAt s a mem y digest idx (Nat.toB256 (proofPtr s)) (Nat.toB256 (proofLen s))
-
-/-- Only the interpretation of a positive `_verify` for this exact approval, key and proof is
-required from the verifier. -/
+/-- Only the interpretation of a positive answer for this exact approval, key and proof is
+required from the verifier: the pinned verifier of a built-in profile, or the configured
+profile's adapter (`Accepts`), on any state with the entry's storage that keeps its code. -/
 def SoundFor (s : Sevm) (b : Devm) (c : Codec) (m : Agile.State) (e : Agile.Env)
     (k : Credential) (g : Local.Group) (idx : Nat) :=
-  ∀ (a : Devm) (mem : Mem) (y : Nat), a.getStor = b.getStor → CodeKept b a →
-    VerifiedKey s a mem y k.key (modelDigest s c m g) idx →
+  let id := Agile.ident (scheme k.key)
+  ∀ (a : Devm), a.getStor = b.getStor → CodeKept b a →
+    Accepts s a id (profileWord (words s b) id) (Nat.toB256 (keyMaterial k.key))
+      (Nat.toB256 (modelDigest s c m g)) (Nat.toB256 idx) (Nat.toB256 (keyHeight k.key)) (signature s) →
     e.verify k.key (statementFor s m g k.key idx) (query s g).sig = true
 
-/-- A profile `_verify` accepted (admitted, not retired, observed) is active in the model. -/
-theorem active_of_verify {v : Scheme} {mem : Mem} {y digest i : Nat} {ptr len : B256}
-    (fork : CoveredFork s.benvStat.fork) (hash : c.slot = mapSlot)
+/-- A profile the owner gated (admitted, not retired) and observed is active in the model. -/
+theorem active_of_check {v : Scheme} (hash : c.slot = mapSlot)
     (rep : RepAt c (words s b) m (signer s) v) (profile : Interprets s b c e v)
-    (same : a.getStor = b.getStor) (x : VerifyAt s a mem y digest i ptr len)
-    (id : keyId mem y = Agile.ident v) :
+    (same : a.getStor = b.getStor) (gate : Gate s a (Agile.ident v))
+    (obs : ObservedMatches a (Agile.ident v) (profileWord (sto a s.currentTarget) (Agile.ident v))) :
     Agile.active e m.catalog v = true := by
   have stor : sto a s.currentTarget = sto b s.currentTarget :=
     funext (sto_of_stor (congrFun same) s.currentTarget)
-  have gate := x.gate
-  have obs := x.observed_at fork
-  rw [id] at gate obs
   rw [profileWord_eq hash, stor] at obs
   have obs' : ObservedMatches a (Agile.ident v) (profileOf c (words s b) (Agile.ident v)) := obs
   have enabled : m.catalog v = .enabled := by
@@ -121,26 +101,18 @@ theorem active_of_verify {v : Scheme} {mem : Mem} {y digest i : Nat} {ptr len : 
     exact ⟨kind, profile.digest.trans ((descriptor_hash lt).trans profile.registered)⟩
   simp [Agile.active, enabled, present]
 
-theorem model_check (fork : CoveredFork s.benvStat.fork) (hash : c.slot = mapSlot)
+theorem model_check (hash : c.slot = mapSlot)
     (genesis : GenesisOf s b c) (rep : RepAt c (words s b) m (signer s) (scheme k.key))
     (env : Envelope s b) (old : Prior s b c m k g) (answer : Accepted s b idx)
     (profile : Interprets s b c e (scheme k.key)) (sound : SoundFor s b c m e k g idx) :
     Agile.checkKey e m.catalog k.key (statementFor s m g k.key idx) (query s g).sig = true := by
-  obtain ⟨a,mem,x,y,fe,same,kept,key,⟨ver⟩⟩ := answer
+  obtain ⟨a,same,kept,gate,obs,acc⟩ := answer
   obtain ⟨hrow,dig⟩ := voter_keep genesis same kept
-  rw [hrow] at key
-  rw [dig, ← digest_eq env old] at ver
-  have id : keyId mem y = Agile.ident (scheme k.key) := by
-    unfold keyId
-    rw [key.id, toNat_toB256', voter, Nat.mod_eq_of_lt (rowView_id_lt s b (row s))]
-    exact old.profile
-  have material : mword mem (y+32) = Nat.toB256 (keyMaterial k.key) := by
-    rw [key.material]
-    exact congrArg Nat.toB256 old.material
-  have height : mword mem (y+128) = Nat.toB256 (keyHeight k.key) := by
-    rw [key.height]
-    exact congrArg Nat.toB256 old.height
-  refine Bool.and_eq_true_iff.mpr ⟨active_of_verify fork hash rep profile same ver id,
-    sound a mem y same kept ⟨id,material,height,⟨ver⟩⟩⟩
+  have stor : sto a s.currentTarget = sto b s.currentTarget :=
+    funext (sto_of_stor (congrFun same) s.currentTarget)
+  rw [hrow, old.profile] at gate obs acc
+  rw [old.material, old.height, dig, ← digest_eq env old, stor] at acc
+  exact Bool.and_eq_true_iff.mpr ⟨active_of_check hash rep profile same gate obs,
+    sound a same kept acc⟩
 
 end Blanc.Lift.FlatSafeOwner.Sign

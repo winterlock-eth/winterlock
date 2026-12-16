@@ -67,7 +67,7 @@ theorem signed_bridge (image : s.code = code) (fresh : Exec.FreshEntry s b)
   obtain ⟨_,rep⟩ := ctx.row
   obtain ⟨k,g,found,old,allowed⟩ := prior ctx.hash ctx.chain ctx.genesis env.row rep auth
   obtain ⟨src,profile⟩ := ctx.profile k g found
-  have yes := model_check fork ctx.hash ctx.genesis src env old ans profile (ctx.sound k g found idx rule)
+  have yes := model_check ctx.hash ctx.genesis src env old ans profile (ctx.sound k g found idx rule)
   exact ⟨env,st,magic,k,g,found,digest_eq env old,counted env old found allowed rule yes⟩
 
 end Blanc.Lift.FlatSafeOwner.Sign
