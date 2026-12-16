@@ -96,7 +96,7 @@ theorem advance (image : s.code = code) (fresh : Exec.FreshEntry s b)
   | reset sel plan head =>
     obtain ⟨auth,_⟩ := Reset.reset image fresh fork sel run
     obtain ⟨x⟩ := Reset.acceptance auth
-    have ctx := checks.reset sel x.row ⟨x.stor,x.code⟩
+    have ctx := (checks.reset sel x.row ⟨x.stor,x.code⟩).context
     obtain ⟨k,g,found,_,step,post,_⟩ := Reset.reset_step image fresh fork sel run data x ctx
     obtain ⟨event,_,_,logs⟩ := Reset.reset_replay_logs image fresh fork sel run ctx.sep ctx.blank ctx.hash
       ctx.genesis (ctx.pre _ _ ctx.target) found plan head (prior.linked _ _ _ found).2
