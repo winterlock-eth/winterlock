@@ -1,120 +1,116 @@
+import FlatV.LiveDecode
 import FlatV.ResetFront
-import FlatV.LiveEntry
 
-namespace Blanc.Lift.FlatSafeOwner.Live
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+/-! Forward walks of `reset`'s argument decoding (entry 108, with the head check of
+the four-word `Plan` struct, entry 176) for well-formed calldata. -/
+
+namespace Blanc.Lift.FlatSafeOwner.Live.Recover
+open Jaune Blanc Blanc.Lift OwnerEvm Forward
 set_option autoImplicit false
-set_option maxHeartbeats 1500000
+set_option maxHeartbeats 4000000
+
 variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-/-- The proof header and its bytes fit the calldata. The last bound is
-the common adapter limit, stated on the raw calldata length word. -/
-def SliceFits (s : Sevm) (field : Nat) :=
-  field+32 ≤ s.data.length ∧ cdw s field < 2^64 ∧
-  4+cdw s field+32 + cdw s (4+cdw s field) ≤ s.data.length ∧ cdw s (4+cdw s field) ≤ 32768
+/-- Well-formed `reset(uint128,(uint64,uint128,bytes32,bytes32),(uint64,bytes),(uint64,bytes))`
+calldata: the head words in range, both `Signed` structs, their deadlines and proof slices
+inside calldata shorter than 2^64 bytes. Trailing bytes are allowed. -/
+structure ResetShape (s : Sevm) : Prop where
+  size : s.data.length < 2^64
+  head : 228 ≤ s.data.length
+  signer : cdw s 4 < 2^128
+  era : cdw s 36 < 2^64
+  row : cdw s 68 < 2^128
+  releaseOffset : cdw s 164 < 2^64
+  acceptOffset : cdw s 196 < 2^64
+  releaseStruct : Reset.releasePos s + 64 ≤ s.data.length
+  releaseDeadline : cdw s (Reset.releasePos s) < 2^64
+  releaseProof : Reset.releasePos s + cdw s (Reset.releasePos s + 32) + 32 ≤ s.data.length
+  releaseEnd : Reset.releasePos s + cdw s (Reset.releasePos s + 32) + 32 +
+    cdw s (Reset.releasePos s + cdw s (Reset.releasePos s + 32)) ≤ s.data.length
+  acceptStruct : Reset.acceptPos s + 64 ≤ s.data.length
+  acceptDeadline : cdw s (Reset.acceptPos s) < 2^64
+  acceptProof : Reset.acceptPos s + cdw s (Reset.acceptPos s + 32) + 32 ≤ s.data.length
+  acceptEnd : Reset.acceptPos s + cdw s (Reset.acceptPos s + 32) + 32 +
+    cdw s (Reset.acceptPos s + cdw s (Reset.acceptPos s + 32)) ≤ s.data.length
 
-theorem SliceFits.cap {field : Nat} (fits : SliceFits s field) :
-    (sliceLen s field).toNat ≤ 32768 := by
-  obtain ⟨_,_,_,_⟩ := fits
-  unfold sliceLen sliceWord
-  rw [Nat.mod_eq_of_lt (by omega : 4+cdw s field < 2^256),toNat_toB256']
-  omega
-
-theorem readAt {field : Nat} (fork : CoveredFork s.benvStat.fork) (room : S.length ≤ 32)
-    (fits : SliceFits s field) (hi : s.data.length < 2^64) :
-    SFunc.RunExact prog s (St b ((Nat.toB256 4 + Nat.toB256 (cdw s field)) ::
-      Nat.toB256 s.data.length :: tag :: S) M (G+141)) t_2a1e_c118
-      (.returned (St b (sliceLen s field :: slicePtr s field :: S) M G)) := by
-  have off := fits.2.1
-  unfold sliceLen slicePtr sliceWord
-  rw [Nat.mod_eq_of_lt (by omega : 4+cdw s field < 2^256),add_eq]
-  exact readSlice fork room fits.2.2.1 hi
-
-namespace Recover
-
-theorem tuple128 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 32)
-    (lo : 164 ≤ s.data.length) (hi : s.data.length < 2^255) :
-    SFunc.RunExact prog s (St b (Nat.toB256 36 :: Nat.toB256 s.data.length :: tag :: S)
-        M (G+53)) t_2e75_c122 (.returned (St b (Nat.toB256 36 :: S) M G)) := by
+/-- The head check of the four-word calldata struct `Plan` (entry 176). -/
+theorem structFour_fwd {a n : Nat} (hn : n < 2^64) (fit : a + 128 ≤ n) (fork : CoveredFork s.benvStat.fork)
+    (room : S.length ≤ 1000) (gas : 200 ≤ G) :
+    Reaches prog s (St b (Nat.toB256 a :: Nat.toB256 n :: tag :: S) M G) t_3dc9_c176 (Leaf1 M S G 200) := by
   have push := fork.rules_push0
-  owalk 6
-  refine rx_slt (v := 0) ?_ (by wroom) ?_
-  · unfold B256.sltCheck
-    apply ite_eq_right
-    rw [B256.slt_iff (by decide),sub_eq,toNat_toB256']
-    change ¬ (2^255 ≤ _ ∨ _ < 128)
-    omega
-  owalk 2
-  refine rx_branchTo_succ (g := t_2a0b_c52) (by decide) rfl ?_
-  owalk 5
-  exact rx_ret
+  unfold t_3dc9_c176
+  fpay 44
+  cwalk 9
+  refine Reaches.branchTo_cases (g := t_0cf1_c15) rfl (fun h => ?_) (fun _ => ?_)
+  · bad
+  · try unfold t_0cf1_c15
+    fpay 29
+    cwalk 5
+    exact Reaches.ret ⟨_, _, _, rfl, by omega⟩
 
-theorem decode (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 16)
-    (first : SliceFits s 164) (second : SliceFits s 196)
-    (hi : s.data.length < 2^64) (actor : cdw s 4 < 2^128) :
-    SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S)
-      M (G+683)) t_2e85_c70 (.returned (St b (Reset.args s ++ S) M G)) := by
+/-- `reset`'s decoder (entry 108) passes on well-formed calldata. -/
+theorem decode (shape : ResetShape s) (fork : CoveredFork s.benvStat.fork)
+    (room : S.length ≤ 900) (gas : 2500 ≤ G) :
+    Reaches prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M G) t_3dd9_c108
+      (LeafS M S G 2500) := by
   have push := fork.rules_push0
-  have head := second.1
-  owalk 11
-  refine rx_slt (v := 0) ?_ (by wroom) ?_
-  · unfold B256.sltCheck
-    apply ite_eq_right
-    rw [B256.slt_iff (by decide),sub_eq,toNat_toB256']
-    change ¬ (2^255 ≤ _ ∨ _ < 224)
-    omega
-  owalk 2
-  refine rx_bs (by decide) ?_
-  owalk 4
-  refine rx_callRet rfl (arg128 (by wroom) (by decide) actor) ?_
-  owalk 9
-  refine rx_callRet rfl (tuple128 fork (by wroom) (by omega) (by omega)) ?_
-  owalk 7
-  rw [show Sevm.dataWord s (Nat.toB256 4 + Bytes.toB256 [160]) = Nat.toB256 (cdw s 164) by
-    change Sevm.dataWord s (Nat.toB256 164) = _
-    rw [dataWord_eq,Nat.mod_eq_of_lt (by decide : 164 < 2^256)]]
-  owalk 5
-  refine rx_bs ?_ ?_
-  · have := first.2.1; onorm; omega
-  owalk 7
-  refine rx_callRet rfl (readAt fork (by wroom) first hi) ?_
-  owalk 11
-  rw [show Sevm.dataWord s (Nat.toB256 4 + Bytes.toB256 [192]) = Nat.toB256 (cdw s 196) by
-    change Sevm.dataWord s (Nat.toB256 196) = _
-    rw [dataWord_eq,Nat.mod_eq_of_lt (by decide : 196 < 2^256)]]
-  owalk 5
-  refine rx_bs ?_ ?_
-  · have := second.2.1; onorm; omega
-  owalk 7
-  refine rx_callRet rfl (readAt fork (by wroom) second hi) ?_
-  owalk 17
-  exact rx_ret
+  have hl := shape.size
+  have hh := shape.head
+  have r1 := shape.releaseOffset
+  have r2 := shape.acceptOffset
+  have rs := shape.releaseStruct
+  have as := shape.acceptStruct
+  unfold Reset.releasePos at rs
+  unfold Reset.acceptPos at as
+  unfold t_3dd9_c108
+  fpay 50
+  cwalk 12
+  refine Reaches.branch_cases (fun h => ?_) (fun _ => ?_)
+  · bad
+  try unfold t_3dec_c108
+  fpay 28
+  cwalk 4
+  refine Reaches.callRet (j := 160) (g := t_3cfc_c160) rfl
+    (arg128_fwd (a := 4) (by decide) shape.signer (by slen) (by omega)) Leaf1.ret fun D r _ => ?_
+  obtain ⟨_, _, _, e1, _⟩ := r
+  cases e1
+  try unfold t_3df5_c108
+  fpay 42
+  cwalk 9
+  try onorm
+  refine Reaches.callRet (j := 176) (g := t_3dc9_c176) rfl
+    (structFour_fwd (a := 36) hl (by omega) fork (by slen) (by omega)) Leaf1.ret fun D r _ => ?_
+  obtain ⟨_, _, _, e2, _⟩ := r
+  cases e2
+  try unfold t_3e04_c108
+  fpay 53
+  cwalk 12
+  refine Reaches.branch_cases (fun h => ?_) (fun _ => ?_)
+  · bad
+  try unfold t_3e1f_c108
+  fpay 37
+  cwalk 7
+  try onorm
+  refine Reaches.callRet (j := 166) (g := t_3d3a_c166) rfl
+    (struct_fwd (a := 4 + cdw s 164) hl (by omega) fork (by slen) (by omega)) Leaf1.ret fun D r _ => ?_
+  obtain ⟨_, _, _, e3, _⟩ := r
+  cases e3
+  try unfold t_3e2b_c108
+  fpay 55
+  cwalk 13
+  refine Reaches.branch_cases (fun h => ?_) (fun _ => ?_)
+  · bad
+  try unfold t_3e47_c108
+  fpay 37
+  cwalk 7
+  try onorm
+  refine Reaches.callRet (j := 166) (g := t_3d3a_c166) rfl
+    (struct_fwd (a := 4 + cdw s 196) hl (by omega) fork (by slen) (by omega)) Leaf1.ret fun D r _ => ?_
+  obtain ⟨_, _, _, e4, _⟩ := r
+  cases e4
+  try unfold t_3e53_c108
+  fpay 45
+  cwalk 11
+  exact Reaches.ret ⟨_, [_, _, _, _], _, rfl, by omega⟩
 
-theorem entry (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (value : s.value = 0)
-    (sel : cdw s 0 / 2^224 = Reset.selector)
-    (first : SliceFits s 164) (second : SliceFits s 196)
-    (hi : s.data.length < 2^64) (actor : cdw s 4 < 2^128)
-    (gas : 1500 ≤ b.gasLeft)
-    (main : ∀ G, b.gasLeft-1500 ≤ G → ∃ u N g,
-      SFunc.RunExact prog s (St b (Reset.args s ++ [Nat.toB256 433,Nat.toB256 Reset.selector])
-        startMem G) t_0aad_c71 (.returned (St u [Nat.toB256 Reset.selector] N (g+1)))) :
-    ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧ ∀ out, Exec 0 s b out → out = .ok post := by
-  have head := second.1
-  refine succeeds (k := 168) (c := 133) (f := t_0446_c168)
-    image fresh fork value (by omega) (by omega) sel (by decide +kernel) rfl (by omega) ?_
-  let G := b.gasLeft-925
-  obtain ⟨u,N,g,run⟩ := main G (by unfold G; omega)
-  refine ⟨St u [Nat.toB256 Reset.selector] N g,?_⟩
-  rw [show b.gasLeft-(133+74) = G+718 by unfold G; omega]
-  owalk 3
-  refine rx_calldatasize (by wroom) ?_
-  owalk 2
-  refine rx_callRet rfl (decode fork (by wroom) first second hi actor) ?_
-  simp only [Reset.args,List.cons_append,List.nil_append]
-  owalk 2
-  refine rx_callRet rfl run ?_
-  exact rx_dest rx_stop
-
-end Recover
-end Blanc.Lift.FlatSafeOwner.Live
+end Blanc.Lift.FlatSafeOwner.Live.Recover
