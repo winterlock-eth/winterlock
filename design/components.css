@@ -65,6 +65,8 @@
     50. Send: the list first, the amount's share slider, dollars and the address book (extension)
     51. What waits: Home's block of pending transactions, the count badge, the mark of what waits
         for the person's own signature, and the waiting screen's box round each (extension)
+    52. A transaction's details: what a row of Activity's History opens, its hash to the network's
+        explorer (extension)
     53. After signing: a payment's amount, recipient and state, its hash and explorer, and the
         three pictures of it paid, to compare (V-44, extension)
 
@@ -10928,9 +10930,12 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      "waiting" on the others: each transaction that waits only on the other signers (its fields
        sound, short of the threshold) has "waiting" in the pending chip where the dot sits on yours
        (.queue-wait__chip), the same chip as Home's "1 waiting": the state-part glyph, its words
-       --state-violet-text-dark on night, 12.0:1, its rule --bar-violet, 3.3:1; the first line
-       8 px taller for it. One fully signed keeps its "ready" tag, one broken or forged its own
-       words. No new colour.
+       --state-violet-text-dark on night, 12.0:1, its rule --bar-violet, 3.3:1. One fully signed
+       keeps its "ready" tag, one broken or forged its own words. No new colour.
+     One row height (information always at the same place): the chip, 8 px taller than the
+       first line, hangs into the row's padding and the gap under the line, 4 px each way, its
+       block margins taking that back, so its row keeps the height of the dot's rows and the
+       plain rows, and each first line sits in one place.
      No rule under the heading on any stratum (.pending-block > .list): on night none stood there
        (11), and on a stratum that rules a list's top the heading and its one row are now one
        piece; the 4 px gap over the row stays.
@@ -11072,8 +11077,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 }
 
 /* "waiting" on what waits on the other signers (Q157): the pending chip as Home's "1 waiting", its
-   rule the stronger violet; its words keep the pending mark's ink. */
+   rule the stronger violet; its words keep the pending mark's ink. It hangs into the row's padding:
+   its block margins take back what it stands over the first line (its glyph, padding and rule
+   against the eyebrow's line), so its row keeps one height with the others. */
 .queue-wait__chip {
+  margin-block: calc((var(--text-small) * var(--leading-small) - var(--space-4) - 2 * var(--space-1) - 2 * var(--rule-w)) / 2);
   border-color: var(--bar-violet);
 }
 
@@ -11494,7 +11502,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    <main class="screen" data-phase="paid" data-look="mark">… <div class="send-result">
      <div class="send-result__stage"><p class="paid-art paid-art--mark" aria-hidden="true">
        <span class="paid-art__row">  <span class="paid-art__cell" style="--at: 0; --ring: 2950">-</span>…</span>…</p></div>
-     <section class="poster send-result__poster" aria-label="Payment"><p class="poster__figure">0.01 <span class="poster__unit">ETH</span></p>
+     <section class="poster" aria-label="Payment"><p class="poster__figure">0.01 <span class="poster__unit">ETH</span></p>
        <p class="send-result__to">to <span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><span class="send-result__name">Bob</span></p></section>
      <div class="send-result__state" role="status"><p class="state-mark state-mark--protected"><svg class="state-mark__glyph">…</svg>Paid</p></div>
      <div class="tx-facts"><dl class="tx-facts__group"><div class="tx-facts__row"><dt>Network</dt><dd>…Sepolia</dd></div>

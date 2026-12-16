@@ -110,6 +110,15 @@ describe('the design copy', () => {
     expect(css.indexOf('\n.queue-wait__chip {')).toBeGreaterThan(css.indexOf('\n.state-mark--chip {'))
     for (const gone of ['.queue-sign__chip', '.queue-sign--bar', '.queue-sign--dot', '.queue-sign__head']) expect(css, gone).not.toContain(gone)
   })
+
+  it('one row height: “waiting” hangs into the row’s padding, its margins taking back what the chip stands over the first line, so its row keeps the dot rows’ height', () => {
+    expect(rule('.queue-wait__chip')).toContain('margin-block: calc((var(--text-small) * var(--leading-small) - var(--space-4) - 2 * var(--space-1) - 2 * var(--rule-w)) / 2);')
+    // what the margins take back is the chip's own height: its glyph, its padding and its rule
+    expect(rule('.state-mark__glyph')).toContain('height: var(--space-4);')
+    expect(rule('.state-mark--chip')).toContain('padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);')
+    expect(rule('.state-mark--chip')).toContain('border: var(--rule-w) solid currentColor;')
+    expect(rule('.list-row__eyebrow')).toContain('line-height: var(--leading-small);')
+  })
 })
 
 describe('the play states', () => {
