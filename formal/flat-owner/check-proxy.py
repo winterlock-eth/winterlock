@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 
 from forge_inputs import CONTRACTS, stage_deployment
+from implementation.verify import prepare_blanc
 
 HERE = Path(__file__).resolve().parent
 OWNER = HERE.parent / "owner-evm"
@@ -32,6 +33,7 @@ def require(ok, message):
 
 
 def proof():
+    prepare_blanc()  # Forward.lean builds on owner-evm's Blanc: the patched one (formal/patches)
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
     subprocess.run([lake, "build", "Flat.Agile.Safety"], cwd=HERE, check=True)
     env = dict(os.environ, LEAN_PATH=str(HERE / ".lake/build/lib/lean"))

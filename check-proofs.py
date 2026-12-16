@@ -26,7 +26,9 @@ SEPOLIA_RPC, ARBITRUM_SEPOLIA_RPC and OP_SEPOLIA_RPC override the public RPCs. L
 7 GiB of memory that way. With SHARE_LAKE_PACKAGES=1 the verifier proofs and shared EVM helpers, which pin the same
 Blanc, Jaune and mathlib, share formal/wots-evm's packages folder, so Blanc and Jaune build once, and the device's
 rules (formal/device, the same mathlib and Aeneas's library besides) share it too (CI does this; it adds symlinks
-under formal/*/.lake): the flat owner has its own check scripts.
+under formal/*/.lake): the flat owner has its own check scripts. Before each build of a project that pins Blanc, the
+repository's Blanc patch (formal/patches) is applied to the Blanc Lake fetched, or found already there; a Blanc at
+another revision or with other changes fails the project.
 
 Exit status: 0 when every check passes, 1 otherwise. Logs of failed steps are printed in part and kept in full in
 the folder the summary names.
@@ -36,6 +38,7 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -46,6 +49,8 @@ import urllib.request
 ROOT = os.path.dirname(os.path.abspath(__file__))
 FORMAL = os.path.join(ROOT, "formal")
 STANDARD = {"propext", "Classical.choice", "Quot.sound"}
+# Applies formal/patches/blanc-extcodecopy.patch to a fetched Blanc (formal/patches/README.md).
+BLANC_PATCH = runpy.run_path(os.path.join(FORMAL, "patches", "blanc.py"))
 # The chains the contracts are deployed on, each at the same address, and an RPC for each.
 CHAINS = [
     ("Sepolia", os.environ.get("SEPOLIA_RPC", "https://ethereum-sepolia-rpc.publicnode.com")),
@@ -174,6 +179,23 @@ def share_packages():
             os.symlink(os.path.join("..", "..", SHARED[0], ".lake", "packages"), here)
 
 
+def patch_blanc(project, cwd, env):
+    """The repository's Blanc patch on the Blanc a project builds against, checked just before its build: Lake may
+    have fetched Blanc afresh since the last run (a removed packages folder, a new pin). Passes for a project that pins
+    no Blanc; fails for a Blanc at another revision, with other changes, or where the patch does not apply cleanly."""
+    try:
+        blanc = BLANC_PATCH["blanc_of"](cwd)
+        if blanc is None:
+            return True
+        if not os.path.isdir(blanc):  # not fetched yet: loading the workspace makes Lake fetch the manifest's packages
+            run(["lake", "env", "true"], cwd, f"{project}-fetch.log", env)
+        written = BLANC_PATCH["ensure"](blanc)
+    except BLANC_PATCH["PatchError"] as e:
+        return report(False, f"proof {project}: Blanc patch", str(e))
+    return report(True, f"proof {project}: Blanc patch",
+                  f"applied to {', '.join(written)}" if written else f"already in {os.path.realpath(blanc)}")
+
+
 def translated(project, recorded):
     """The sources a translation was made from are the sources as they are."""
     changed = []
@@ -201,6 +223,8 @@ def check_proofs():
             if code != 0:
                 report(False, f"proof {project}: prebuilt mathlib")
                 continue
+        if not patch_blanc(project, cwd, env):
+            continue
         start = time.time()
         code, out = run(["lake", "build"], cwd, f"{project}-build.log", env)
         sorry = re.search(r"declaration uses [`']sorry[`']", out) is not None  # Lean 4.35 quotes with `, 4.22 with '

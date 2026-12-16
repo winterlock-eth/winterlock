@@ -1,10 +1,11 @@
-import FlatV.InitArgs
+import FlatV.InitCalls
+import FlatV.PresenceInstructions
 
 namespace Blanc.Lift.Init.Member
 open Jaune Blanc Blanc.Lift OwnerEvm
+open _root_.Blanc.Lift.FlatSafeOwner (mword)
 set_option autoImplicit false
 set_option maxHeartbeats 1600000
-
 
 private theorem codesize {s : Sevm} {b d : Devm} {M : Mem} {S : List B256} {G : Nat}
     (h : Ninst.Run s (St b S M G) (.reg .codesize) d) :
@@ -16,15 +17,15 @@ private theorem codesize {s : Sevm} {b d : Devm} {M : Mem} {S : List B256} {G : 
   rw [hs] at eq
   exact ⟨_,eq⟩
 
-/-- The selected creation bytes include the implementation and exactly
-eight ABI words. CODESIZE and CODECOPY use that entire image. -/
-theorem dispatch {s : Sevm} {b d : Devm} {p : Flat.Storage.Profile} {pk : Nat}
-    (image : s.code = creation (args p pk)) (fresh : Exec.FreshEntry s b)
+/-- The selected creation bytes are the code and exactly two ABI words.
+CODESIZE and CODECOPY use that entire image. -/
+theorem dispatch {s : Sevm} {b d : Devm} {pk : Nat}
+    (image : s.code = creation (args pk)) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (run : Exec 0 s b (.ok d)) :
-    ∃ u gas, SFunc.Run prog s (St b [Nat.toB256 128,Nat.toB256 384,Nat.toB256 46]
-      (buf (args p pk)) gas) t_0a51_c7 (.returned u) ∧
+    ∃ u gas, SFunc.Run prog s (St b [Nat.toB256 128,Nat.toB256 192,Nat.toB256 46]
+      (buf (args pk)) gas) t_09c0_c11 (.returned u) ∧
       SFunc.RunCut prog s [] u t_002e_c0 (.done (.halted d)) := by
-  have size := (congrArg ByteArray.size image).trans (creation_size p pk)
+  have size := (congrArg ByteArray.size image).trans (creation_size pk)
   have hS := fork.shanghaiOnwards
   obtain ⟨f,hf,h⟩ := member_init image run
   have hf0 : prog[0]? = some t_0000_c0 := rfl
@@ -44,7 +45,7 @@ theorem dispatch {s : Sevm} {b d : Devm} {p : Flat.Storage.Profile} {pk : Nat}
   simp only [read_snd,read_write_word Mem.wf_empty] at p
   ow at p
   onorm at p
-  have len : Nat.toB256 (2^256+256) = Nat.toB256 256 := by decide
+  have len : Nat.toB256 (2^256+64) = Nat.toB256 64 := by decide
   simp only [Nat.reducePow,Nat.reduceAdd] at len
   rw [len] at p
   obtain ⟨_,copy,p⟩ := ric_next p
@@ -52,7 +53,8 @@ theorem dispatch {s : Sevm} {b d : Devm} {p : Flat.Storage.Profile} {pk : Nat}
   ow at p
   onorm at p
   simp only [List.set] at p
-  obtain ⟨_,u,dec,p⟩ := Member.call (k := 7) (by decide) rfl p
-  rw [toB256_toU8_be, image,window] at dec
+  obtain ⟨_,u,dec,p⟩ := Member.call (k := 11) (by decide) rfl p
+  rw [toB256_toU8_be,image,window] at dec
   exact ⟨u,_,dec,p⟩
+
 end Blanc.Lift.Init.Member

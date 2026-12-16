@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -28,6 +29,19 @@ HERE = Path(__file__).resolve().parent
 FLAT = HERE.parent
 OWNER = FLAT.parent / "owner-evm"
 BLANC = OWNER / ".lake/packages/blanc"
+# The repository's Blanc patch (formal/patches/README.md): it adds the EXTCODECOPY the runtime and the member's creation
+# code use to Blanc's lifter and checker.
+BLANC_PATCH = runpy.run_path(str(FLAT.parent / "patches/blanc.py"))
+
+
+def prepare_blanc():
+    """Apply the Blanc patch where this proof reads Blanc: owner-evm's packages, whose Blanc lifts the code and checks
+    the certificates, and those of the two verifier projects whose builds the proof imports. Require each build to be
+    up to date with it. Lake may fetch Blanc afresh at any time, so each check runs this before it lifts or compiles."""
+    try:
+        BLANC_PATCH["prepare"](OWNER, FLAT.parent / "lsf-evm", FLAT.parent / "wots-evm", built=True)
+    except BLANC_PATCH["PatchError"] as e:
+        raise SystemExit(str(e))
 NAMESPACE = "Blanc.Lift.FlatSafeOwner"
 SHA256 = "ce2b2139d947b4fdb425f19c38cd567059b6bf7c577dcc0984b9b493d25617ae"
 RESULTS = ["code_size", "cert_execs_staticcall", "cert_check", "jumps_ok", "lifted", "member_run"]
@@ -140,33 +154,26 @@ REFINEMENT_RESULTS = [
     "Encoding.compiled_eq", "Encoding.fits", "Encoding.digest_collision", "Encoding.cross_role",
 ]
 CREATION = (
-    "InitDeposit", "InitStorage", "InitCalls", "InitDecode", "InitArgs", "InitFront",
-    "InitProfile", "InitFact", "InitPlan", "InitProfileWrite", "InitReturn", "InitStart",
-    "InitPath", "InitRowEvents", "InitRowFields", "InitRowMetadata", "InitRowFull", "InitRowKey",
-    "InitRow", "InitDomain", "InitHeadEncoding", "InitAdvanceRead", "InitAdvanceWrite",
-    "InitAdvance", "InitRegister", "InitRelay", "InitBeginHash", "InitBeginRoot", "InitBegin",
-    "InitHead", "InitComplete", "InitApply", "InitEnd", "InitProof", "InitOpening", "InitMember",
-    "InitSettlement", "InitResult", "InstallClean", "InstallSettlement",
-    "InitJournal", "InitJournalStep", "InitJournalMember", "InitReport",
+    "InitArgs", "InitCalls", "InitFront", "InitDecode", "InitCheck", "InitReturn", "InitHash", "InitGenesis",
+    "InitProfile", "InitAnnounce", "InitPath", "InitStorage", "InitDeposit", "InitSettlement", "InitMember",
+    "InitResult", "InstallClean", "InstallSettlement", "InitReport",
 )
 CREATION_RESULTS = [
-    "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init",
-    "Init.Member.args_len", "Init.Member.creation_size", "Init.Member.window", "Init.Member.abi",
-    "Init.Member.dispatch", "Init.Member.decode", "Init.Member.profile",
-    "Init.Member.writeProfile", "Init.Member.bootstrapFact", "Init.Member.start",
-    "Init.Member.beginPlan", "Init.Member.advanceFields", "Init.Member.register",
-    "Init.Member.firstHead", "Init.Member.eventRoom", "Init.Member.installFields", "Init.Member.complete",
-    "Init.Member.firstManager", "Init.Member.firstBook", "Init.Member.proxy_return",
-    "Init.Member.path", "Init.Member.constructor_run", "Init.Member.constructor_frame",
-    "Init.Member.install", "Init.Member.genesis_replay", "Init.Member.Installed.replay_logs",
-    "Init.Member.Installed.journal", "Init.Member.deployed", "FlatSafeOwner.Init.empty_storage",
-    "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement",
-    "FlatSafeOwner.Init.bootstrap_reads", "FlatSafeOwner.Init.bootstrap",
-    "FlatSafeOwner.Init.registered", "FlatSafeOwner.Init.interprets",
-    "Init.Member.raw_clean", "Init.Member.installs", "Init.Member.creation_iff",
-    "FlatSafeOwner.Journal.initial", "FlatSafeOwner.Journal.Invariant.frame",
-    "FlatSafeOwner.Journal.retire_linked", "FlatSafeOwner.Journal.advance",
-    "FlatSafeOwner.Journal.member_advance",
+    "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init", "Init.Member.args_len",
+    "Init.Member.creation_size", "Init.Member.window", "Init.Member.abi", "Init.Member.constant",
+    "Init.Member.dispatch", "Init.Member.decode", "Init.Member.check", "Init.Member.profileId",
+    "Init.Member.builtinLsf", "Init.Member.present", "Init.Member.keep", "Init.Member.nonzero",
+    "Init.Member.plain", "Init.Member.domain", "Init.Member.fact", "Init.Member.bind",
+    "Init.Member.genesisPlan", "Init.Member.writeEncode", "Init.Member.keyEncode", "Init.Member.genesis",
+    "Init.Member.announce", "Init.Member.proxy_return", "Init.Member.path", "Init.Member.written",
+    "Init.Member.first_fields", "Init.Member.member_plan", "Init.Member.member_head",
+    "Init.Member.member_stamp", "Init.Member.code_material", "Init.Member.genesis_state",
+    "Init.Member.bootstrap_reads", "Init.Member.bootstrap", "Init.Member.constructor_run",
+    "Init.Member.constructor_frame", "Init.Member.install", "Init.Member.Installed.genesis",
+    "Init.Member.Installed.bootstrap", "Init.Member.deployed", "Init.Member.checked", "Init.Member.refuses",
+    "Init.Member.refuses_message", "FlatSafeOwner.Init.empty_storage", "FlatSafeOwner.Init.runtime_head",
+    "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement", "Init.Member.raw_clean",
+    "Init.Member.installs", "Init.Member.creation_iff",
 ]
 TRACE = (
     "TraceOrigin", "TraceKeys", "TraceVote", "TraceAll", "TraceReceipt", "TraceManage", "TraceAdvance",
@@ -707,7 +714,7 @@ def check_adapters(output, ctx):
 def check_fixture(output, ctx):
     if (ctx.work / "creation.bin").read_bytes() != ctx.fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")
-    print(f"Checked {len(CREATION_RESULTS)} creation and journal results and {len(ctx.fixture)} fixture bytes.")
+    print(f"Checked {len(CREATION_RESULTS)} creation results and {len(ctx.fixture)} fixture bytes.")
 
 
 def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6, *, only=None, cache=False,
@@ -926,6 +933,7 @@ def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material
         unknown = sorted(set(only) - set(FOLDERS))
         if unknown:
             raise SystemExit(f"Unknown proof folders {unknown}. Choose from {sorted(FOLDERS)}.")
+    prepare_blanc()
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
     subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime", "Flat.Safe.Model",
                     "Flat.Reconcile.Bounded"],

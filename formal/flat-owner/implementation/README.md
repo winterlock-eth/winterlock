@@ -1,10 +1,10 @@
 # FlatSafeOwner bytecode
 
-[All.refines](refinement/README.md) covers every successful execution of the pinned implementation from a fresh entry on a covered fork. Under the selected method’s premises, the result is a represented Agile step, a counted Safe approval or one of the other 19 storage-preserving views. The proof follows the result through the member proxy. All four external call sites use STATICCALL: the Safe's `nonce()`, the caller's `VERSION()`, and two calls bounded to 3,000,000 gas, one to a configured adapter and one straight to a built-in profile's verifier. The two `EXTCODECOPY` reads (the first byte of a profile's code, a member's trailing key) are ordinary lifted instructions. They need a Blanc lifter and checker that accept `EXTCODECOPY` (a stack transfer that pops four words); the pinned Blanc revision does not.
+[All.refines](refinement/README.md) covers every successful execution of the pinned implementation from a fresh entry on a covered fork. Under the selected method’s premises, the result is a represented Agile step, a counted Safe approval or one of the other 19 storage-preserving views. The proof follows the result through the member proxy. All four external call sites use STATICCALL: the Safe's `nonce()`, the caller's `VERSION()`, and two calls bounded to 3,000,000 gas, one to a configured adapter and one straight to a built-in profile's verifier. The two `EXTCODECOPY` reads (the first byte of a profile's code, a member's trailing key) are ordinary lifted instructions. They need a Blanc lifter and checker that accept `EXTCODECOPY`, a stack transfer that pops four words. The pinned Blanc revision does not accept it. The repository's [Blanc patch](../../patches/README.md) adds it with one lemma, proved against Blanc's EVM semantics, and adds no axiom or assumption.
 
 ## Run locally
 
-From the repository root, use the toolchains in the proof workflow. The first command builds the shared EVM helpers and both verifier proofs. Rebuild when their sources or pins change. The flat proof imports the [callee execution theorem](../../owner-evm/OwnerEvm/Callee.lean), [Safe hashes](../../owner-evm/OwnerEvm/SafeHash.lean) and [word encoding](../../owner-evm/OwnerEvm/WordEncoding.lean) directly. These helpers require no owner model, runtime certificate or joint proof.
+From the repository root, use the toolchains in the proof workflow. The first command applies the Blanc patch to the fetched Blanc, then builds the shared EVM helpers and both verifier proofs. Rebuild when their sources, pins or the patch change. `check-proxy.py` applies the patch to the Blanc used by `owner-evm`, `lsf-evm` and `wots-evm`, or confirms that it is already there. The script stops if one of their builds predates the patch. The flat proof imports the [callee execution theorem](../../owner-evm/OwnerEvm/Callee.lean), [Safe hashes](../../owner-evm/OwnerEvm/SafeHash.lean) and [word encoding](../../owner-evm/OwnerEvm/WordEncoding.lean) directly. These helpers require no owner model, runtime certificate or joint proof.
 
 ```sh
 SHARE_LAKE_PACKAGES=1 ./check-proofs.py proofs bytes
@@ -17,7 +17,7 @@ The transaction guard (the [guard proofs](guard/README.md), their bundle and [ch
 
 [CheckFlatProxy](../../../contracts/script/CheckFlatProxy.s.sol) deploys the local fixture. [check-proxy.py](../check-proxy.py) compares the implementation's deployed code with the Forge artifact and checks the candidate manifest. [verify.py](verify.py) pins SHA-256 of all 19,629 runtime bytes to `ce2b2139d947b4fdb425f19c38cd567059b6bf7c577dcc0984b9b493d25617ae`. The same script pins the 480-byte leanSphincs-f adapter to SHA-256 `1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f`. The deployment check also compares the dependency with the [proved verifier bytes](../../lsf/LeanSphincsFVerifier.runtime.hex). The 1,251-byte D6 adapter is pinned to SHA-256 `25e72eba69ce4215e9fd37779a6bb7626ab29d2ee2df7452ec86fbe3c61303a2` and its deployment is checked together with the [WOTS verifier](../../wots/test/WotsVerifierD6.runtime.hex). A changed runtime requires review of the target and a new proof run.
 
-The pinned Blanc generator produces separate owner and adapter certificates in a temporary directory. Lean checks the owner certificate in three parts, with at most two parts in parallel. The script compares the images exported from Lean byte for byte with the deployment and the selector list with the compiler's method identifiers. It rejects any reported theorem dependency outside `propext`, `Classical.choice` and `Quot.sound`.
+The pinned, patched Blanc generator produces separate owner and adapter certificates in a temporary directory. Lean checks the owner certificate in three parts, with at most two parts in parallel. The script compares the images exported from Lean byte for byte with the deployment and the selector list with the compiler's method identifiers. It rejects any reported theorem dependency outside `propext`, `Classical.choice` and `Quot.sound`.
 
 ### Developer mode
 
@@ -67,7 +67,7 @@ cd W && PATH=$HOME/.elan/bin:$HOME/.foundry/bin:$PATH /mnt/scratch/wl-proof/slot
 * [Digest binding](refinement/AllEncoding.lean) shows that distinct signed fields with the same digest imply a Keccak collision. Different roles imply a collision in the outer statement.
 * [Reusable verification](retire/README.md#what-the-reusable-verifier-proves) follows the adapter into the exact leanSphincs-f verifier and derives reference acceptance for retirement, configuration, edit grants, reusable possession, both reset roles and Safe approvals under the respective key, code and dispatch premises.
 
-The EVM model, Lean kernel and imported definitions underlie these results. The local deployment link also relies on Forge, the compiler, Lean evaluation and Python comparisons. It queries no live chain.
+The EVM model, Lean kernel and imported definitions underlie these results, including Blanc with the repository's patch. The local deployment link also relies on Forge, the compiler, Lean evaluation and Python comparisons. It queries no live chain.
 
 ## Next proof step
 

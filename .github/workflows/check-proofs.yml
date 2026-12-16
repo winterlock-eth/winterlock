@@ -59,11 +59,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # the Lean toolchains and the packages the projects pin: a change to either starts the Lake caches afresh
+      # the Lean toolchains, the packages the projects pin and the repository's Blanc patch (formal/patches): a change
+      # to any of them starts the Lake caches afresh, so no build of Blanc without the patch, or with another version
+      # of it, is restored
       - name: The Lake caches' key
         id: lake
         env:
-          PINS: ${{ hashFiles('formal/*/lean-toolchain', 'formal/*/lake-manifest.json') }}
+          PINS: ${{ hashFiles('formal/*/lean-toolchain', 'formal/*/lake-manifest.json', 'formal/patches/*.patch',
+            'formal/patches/blanc.py') }}
         run: echo "key=lake-$RUNNER_OS-$PINS" >> "$GITHUB_OUTPUT"
 
       # each project's lean-toolchain picks its Lean version
@@ -73,7 +76,9 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       # The packages built here, in the folder the projects share (SHARE_LAKE_PACKAGES): Blanc, Jaune and Aeneas's
-      # library. Mathlib and its dependencies come prebuilt from `lake exe cache get` and are not kept here.
+      # library. Mathlib and its dependencies come prebuilt from `lake exe cache get` and are not kept here. Blanc is
+      # kept with the repository's patch applied; check-proofs.py and check-proxy.py check for it before each build
+      # and apply it to a Blanc that Lake fetched afresh.
       - name: Restore Lake's build of the shared packages
         id: lake-packages
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -133,6 +138,8 @@ jobs:
           python3 formal/flat-owner/check-storage.py
           git submodule update --init --depth 1 contracts/lib/safe-smart-account-v1.5.0
           python3 formal/flat-owner/check-proxy.py --implementation
+          # the Blanc the packages cache keeps has the patch
+          python3 formal/patches/blanc.py --check
 
       # the packages once all checks passed (they are kept under their pins, never saved again); the projects' builds
       # also when a check failed, so that the next run builds only what changed since

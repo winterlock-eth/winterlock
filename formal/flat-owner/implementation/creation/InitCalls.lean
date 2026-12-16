@@ -1,8 +1,7 @@
+import OwnerEvm.Walk
+import OwnerEvm.ReturnWord
 import FlatV.LogSilent
-import FlatV.EditPack
-import FlatV.EditUpdate
-import FlatV.Registration
-import Local.Interop
+import FlatV.InitArgs
 
 namespace Blanc.Lift.Init.Member
 open Jaune Blanc Blanc.Lift OwnerEvm
@@ -10,11 +9,35 @@ set_option autoImplicit false
 set_option maxHeartbeats 1500000
 
 abbrev prog := cert.prog
-def internal := (List.range 27).filter (fun k => decide (k ∉ [0,1,2,9]))
+
+/-- The subtree after `n` straight-line nodes. -/
+def tail : Nat → SFunc → SFunc
+  | 0, f => f
+  | n+1, .next _ f | n+1, .dest f => tail n f
+  | _, f => f
+
+/-- Normalize words, resolve memory reads and stack updates in one hypothesis. -/
+macro "settle " h:ident : tactic =>
+  `(tactic| (
+    try onorm at $h:ident
+    try mem_simp at $h:ident
+    try onorm at $h:ident
+    try mem_simp at $h:ident
+    try onorm at $h:ident
+    try simp only [List.set] at $h:ident))
+
+/- Split a long straight-line stretch at an instruction boundary. -/
+open _root_.Lean _root_.Lean.Elab _root_.Lean.Elab.Tactic in
+elab "cwalk " n:num " at " h:ident : tactic => do
+  for _ in [:n.getNat] do
+    unless ← OwnerEvm.Walk.stepTac h do throwError "expected another straight-line step"
+
+/-- Every entry but the top one and the return path (12) returns to its caller or reverts. -/
+def internal := (List.range 32).filter (fun k => decide (k ∉ [0,12]))
 theorem returns : NoHaltSet prog internal = true := by decide +kernel
 
-/-- The profile check, bootstrap fact and group update cannot emit logs. -/
-def silentEntries := [3,4,5,8,12,15,18,20,21,25]
+/-- The entries that cannot emit logs: all but the top, `_announce` and its joins. -/
+def silentEntries := (List.range 32).filter (fun k => decide (k ∉ [0,1,2,3,12,17,19]))
 
 private theorem closed : LogSilentSet prog silentEntries = true := by decide +kernel
 

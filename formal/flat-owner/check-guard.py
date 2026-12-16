@@ -214,6 +214,7 @@ def check(safe_root, prove, owner=None):
     with tempfile.TemporaryDirectory(dir=owner) as tmp:
         images, selectors = deployment(Path(tmp), safe_root)
         if prove:
+            verify.prepare_blanc()
             lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
             subprocess.run([lake, "build", "Flat.Store.Model"], cwd=HERE, check=True)
             subprocess.run([lake, "build", "Jaune.KeccakSpec"], cwd=verify.OWNER, check=True)

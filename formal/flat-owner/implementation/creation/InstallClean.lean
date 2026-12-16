@@ -7,13 +7,14 @@ set_option maxHeartbeats 850000
 
 variable {s : Sevm} {b d : Devm}
 
-private def plain : Ninst → Bool
+private def plainInst : Ninst → Bool
   | .push _ _ => true
   | .reg (.dup _) | .reg (.swap _) | .reg (.log _) => true
   | .reg .byte | .reg .mod | .reg .calldataload | .reg .calldatasize
   | .reg .add | .reg .mul | .reg .sub | .reg .div | .reg .exp | .reg .and | .reg .or | .reg .not | .reg .shl | .reg .shr | .reg .eq |
-    .reg .iszero | .reg .slt | .reg .gt | .reg .lt | .reg .address | .reg .chainid | .reg .number | .reg .codesize | .reg .callvalue |
-    .reg .codecopy | .reg .extcodehash | .reg .extcodesize | .reg .keccak256 | .reg .mload | .reg .mstore | .reg .pop | .reg .sload | .reg .sstore => true
+    .reg .iszero | .reg .slt | .reg .gt | .reg .lt | .reg .address | .reg .chainid | .reg .timestamp | .reg .codesize |
+    .reg .callvalue | .reg .codecopy | .reg .extcodehash | .reg .extcodesize | .reg .extcodecopy | .reg .keccak256 |
+    .reg .mload | .reg .mstore | .reg .pop | .reg .sload | .reg .sstore => true
   | _ => false
 
 def supported : SFunc → Bool
@@ -21,7 +22,7 @@ def supported : SFunc → Bool
   | .branchTo f _ | .dest f | .callNext _ f => supported f
   | .last .return_ | .last .revert => true
   | .last _ | .pcAt _ _ => false
-  | .next n f => plain n && supported f
+  | .next n f => plainInst n && supported f
   | _ => true
 
 private theorem log_error {i : Fin 5} (h : Ninst.Run s b (.reg (.log i)) d) : b.error = d.error := by
@@ -55,8 +56,31 @@ private theorem code_error {r : Rinst} (fork : CoveredFork s.benvStat.fork)
     split at r <;> obtain ⟨b2,h2,h3⟩ := Except.bind_eq_ok r <;>
       exact p1.symm.trans (Eq.trans (Devm.burn_of_chargeGas h2).error (Devm.push_of_push h3).error)
 
+private theorem copy_error (fork : CoveredFork s.benvStat.fork)
+    (h : Ninst.Run s b (.reg .extcodecopy) d) : b.error = d.error := by
+  obtain ⟨_,run⟩ := of_run_reg h
+  simp only [Rinst.run,Rinst.runCore,fork.shanghaiOnwards.rules_access,
+    Devm.balReadAccount_of_bal_none fork.shanghaiOnwards.rules_bal_none] at run
+  obtain ⟨⟨_,b1⟩,h1,r⟩ := Except.bind_eq_ok run
+  unfold Devm.popToAdr at h1
+  have p1 := liftMach_error_of_ok h1
+  obtain ⟨⟨_,b2⟩,h2,r⟩ := Except.bind_eq_ok r
+  obtain ⟨⟨_,b3⟩,h3,r⟩ := Except.bind_eq_ok r
+  obtain ⟨⟨_,b4⟩,h4,r⟩ := Except.bind_eq_ok r
+  obtain ⟨_,p2⟩ := Devm.pop_of_popToNat h2
+  obtain ⟨_,p3⟩ := Devm.pop_of_popToNat h3
+  obtain ⟨_,p4⟩ := Devm.pop_of_popToNat h4
+  split at r
+  · obtain ⟨b5,h5,h6⟩ := Except.bind_eq_ok r
+    cases h6
+    exact p1.symm.trans (p2.error.trans (p3.error.trans (p4.error.trans (Devm.burn_of_chargeGas h5).error)))
+  · obtain ⟨b5,h5,h6⟩ := Except.bind_eq_ok r
+    cases h6
+    exact p1.symm.trans (p2.error.trans (p3.error.trans (p4.error.trans
+      ((addAccessedAddress_error _ _).symm.trans (Devm.burn_of_chargeGas h5).error))))
+
 private theorem plain_error {n : Ninst} (fork : CoveredFork s.benvStat.fork)
-    (ok : plain n = true) (h : Ninst.Run s b n d) : b.error = d.error := by
+    (ok : plainInst n = true) (h : Ninst.Run s b n d) : b.error = d.error := by
   cases n with
   | push => exact (Devm.pushBurn_of_run (Ninst.run_push_eq h)).error
   | reg r =>
@@ -66,6 +90,7 @@ private theorem plain_error {n : Ninst} (fork : CoveredFork s.benvStat.fork)
     case dup => exact (of_run_dup h).choose_spec.2.error
     case extcodehash => exact code_error fork (.inl rfl) h
     case extcodesize => exact code_error fork (.inr rfl) h
+    case extcodecopy => exact copy_error fork h
     case mstore =>
       obtain ⟨x,y,p⟩ := of_run_mstore h
       rw [St.self (show b.stack = x :: y :: d.stack from p) rfl] at h

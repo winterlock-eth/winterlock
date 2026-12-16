@@ -1,210 +1,186 @@
-import FlatV.EditEnvironment
+import FlatV.InitPath
+import Flat.Store.Genesis
 
-/-! The storage boundary for creation of a member. The raw image is an
-ordered list of complete slot values on an empty store. There is no
-assumption about the results of any getter or about unused Keccak inputs. -/
-namespace Blanc.Lift.FlatSafeOwner.Init
+/-! The storage boundary of creation. The constructor writes slot 0 and
+nothing else, so the member's storage words afterwards are the creation time
+in slot 0 and zero elsewhere. Read through the layout, they are the model's
+`Flat.Genesis.creation`, whose computed genesis equals the genesis the
+previous constructor stored; and every query apart from slot 0 reads the
+represented initial book. -/
+namespace Blanc.Lift.Init.Member
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
+open _root_.Blanc.Lift.FlatSafeOwner renaming mapSlot → slotHash
+open _root_.Blanc.Lift.FlatSafeOwner.Edit (factHash bindHash dateHash)
 set_option autoImplicit false
-set_option maxHeartbeats 450000
-variable {s : Sevm} {d : Devm} {p : Profile} {pk : Nat} {r : Agile.Row} {v : Scheme}
+set_option maxHeartbeats 400000
+variable {s : Sevm} {b d : Devm} {pk : Nat}
 
-def planWord (a : Reconcile.Plan) :=
-  Hk (be 32 a.height ++ be 32 (rowId ⟨a.group,a.id⟩) ++
-    be 32 a.verifier ++ be 32 a.pk)
+/-- Slot 0 after creation: era 0 (read as era 1), `_created` the block time
+modulo 2^64, row 0 not yet written. -/
+def createdWord (s : Sevm) : Nat := s.benvStat.time.toNat % 2^64 * 2^64
 
-def digest (p : Profile) (pk : Nat) :=
-  Edit.historyHead 0 (firstGroup (profileHash p) pk)
+/-- The complete storage of the member after creation. -/
+def Written (s : Sevm) (d : Devm) : Prop :=
+  ∀ j, sto d s.currentTarget j = if j % 2^256 = 0 then createdWord s else 0
 
-theorem digest_bytes (p : Profile) (pk : Nat) :
-    digest p pk =
-      Hk (be 32 0x29f50163255a203ae2ad7b7ec98051abeedcfd6ddc1f415507f3809ff95b99ff ++
-        be 32 0 ++ be 32 0 ++ be 32 0 ++ be 32 0 ++
-        (be 32 (profileHash p) ++ be 32 pk ++ be 32 0 ++ be 32 0 ++ be 32 0 ++ be 32 3)) := by
-  simp only [digest,Edit.historyHead,firstGroup,Edit.historyDigest]
+/-- On an empty store, the constructor's storage is exactly one word. -/
+theorem written (out : Constructed s b d pk) (empty : ∀ j, sto b s.currentTarget j = 0) : Written s d := by
+  intro j
+  rw [out.storage j]
+  split
+  · rfl
+  · exact empty j
+
+theorem slot_zero (w : Written s d) : sto d s.currentTarget 0 = createdWord s := by
+  rw [w 0, ite_eq_left (Nat.zero_mod _)]
+
+/-- The packed fields of slot 0 are those of `Flat.Genesis.creation` at the block time. -/
+theorem first_fields (w : Written s d) :
+    era.read (sto d s.currentTarget) = (Genesis.creation s.benvStat.time.toNat).era ∧
+      created.read (sto d s.currentTarget) = (Genesis.creation s.benvStat.time.toNat).created ∧
+      rootWritten.read (sto d s.currentTarget) = 0 ∧ (Genesis.creation s.benvStat.time.toNat).rootWritten = false := by
+  have f := first_word (sto d s.currentTarget) 0 (s.benvStat.time.toNat % 2^64) 0 0 (by decide)
+    (Nat.mod_lt _ (by decide)) (by decide)
+    (by rw [slot_zero w]; unfold createdWord; simp only [Nat.zero_add, Nat.zero_mul, Nat.add_zero])
+  exact ⟨f.1, f.2.1, f.2.2, rfl⟩
+
+/-! The member in the model's terms. The hash functions are those the
+contract computes (`abi.encode` of 32-byte words); the creation code computes
+the plan, the head, the context and the stamp with exactly these words. -/
+
+/-- `keccak256(abi.encode(WRITE, digest, epoch, writes, target, k))` in `_advance`. -/
+def writeWord (digest epoch writes target : Nat) (k : Genesis.Key) : Nat :=
+  Hk (be 32 writeTag ++ be 32 digest ++ be 32 epoch ++ be 32 writes ++ be 32 target ++
+    be 32 k.profile ++ be 32 k.material ++ be 32 k.scope ++ be 32 k.start ++ be 32 k.height ++ be 32 k.rights)
+
+/-- `keccak256(abi.encode(_domainOf(plan), target, h))`. -/
+def contextOf (s : Sevm) (plan target : Nat) (h : Genesis.Head) : Nat :=
+  Hk (be 32 (domainWord s plan) ++ be 32 target ++ be 32 h.digest ++ be 32 h.epoch ++ be 32 h.writes)
+
+def hashes (s : Sevm) : Genesis.Hash where
+  plan p := planWord p.era p.row p.profile p.material
+  write := writeWord
+  context := contextOf s
+  stamp := bindHash
+  date := dateHash
+  bootstrap := factHash 0
+
+/-- The key the member's code carries after the proxy. -/
+abbrev keyOf (pk : Nat) : Nat := (Nat.toB256 pk).toNat
+
+/-- The genesis of a member created with key `pk` at owner and chain `s`. -/
+def member (s : Sevm) (pk : Nat) : Genesis.Member := ⟨hashes s, lsfId, keyOf pk⟩
+
+private theorem be_key (pk : Nat) : be 32 (keyOf pk) = be 32 pk := by
+  simp only [keyOf]
+  rw [B256.toNat_toB256, Nat.lo_eq, show (2 : Nat) ^ 256 = 256 ^ 32 by norm_num, be_mod]
+
+/-- Era 1's plan hash: the Reset topic. -/
+theorem member_plan : (member s pk).hash.plan (member s pk).plan = planWord 1 0 lsfId pk := by
+  show planWord 1 0 lsfId (keyOf pk) = _
+  unfold planWord
+  rw [be_key]
+
+/-- Group 0's head after the bootstrap write. -/
+theorem member_head : (member s pk).head = ⟨headWord pk, 0, 1⟩ := by
+  show (⟨writeWord 0 0 0 0 ⟨lsfId, keyOf pk, 0, 0, 0, 3⟩, 0, 0 + 1⟩ : Genesis.Head) = _
+  unfold writeWord headWord writeBytes
+  rw [be_key]
+
+/-- Row 0's genesis stamp: both stamp topics of the bootstrap events. -/
+theorem member_stamp : (member s pk).stamp = stampWord s pk := by
+  unfold Genesis.Member.stamp
+  rw [member_head, member_plan]
   rfl
 
-def stamp (s : Sevm) (p : Profile) (pk : Nat) :=
-  let domain := domainWord s (planWord (firstPlan (profileHash p) pk))
-  Edit.bindHash 0 (Edit.contextHash domain 0 (digest p pk) 0 1)
-    (Edit.factHash 0 (profileHash p)) 0
+/-- `Flat.Genesis.material` of the 77 bytes the constructor returns is its key. -/
+theorem word_be (k x : Nat) : Genesis.word (be k x) = x % 256 ^ k := by
+  induction k generalizing x with
+  | zero => simp [be_zero, Genesis.word, Nat.mod_one]
+  | succ k ih =>
+    rw [be_succ]
+    unfold Genesis.word at ih ⊢
+    rw [List.foldl_append, ih, List.foldl_cons, List.foldl_nil, Nat.pow_succ', Nat.mod_mul]
+    ring
 
-def historyRoot (s : Sevm) (p : Profile) (pk : Nat) :=
-  Edit.dateHash 0 (stamp s p pk) s.benvStat.number
+theorem code_material (key : B256) :
+    Genesis.material ((FlatProxy.runtime key).toList.map UInt8.toNat) = key.toNat := by
+  have bytes : (FlatProxy.runtime key).toList.map UInt8.toNat =
+      FlatProxy.proxy.data.toList.map UInt8.toNat ++ be 32 key.toNat := by
+    rw [ByteArray.toList_eq_toList_data, FlatProxy.runtime_bytes, List.map_append, toBytes_eq, List.map_map]
+    congr 1
+    unfold be
+    simp only [List.map_map, Function.comp_def, UInt8.toNat_ofNat', Nat.reducePow, Nat.mod_mod]
+  have plen : (FlatProxy.proxy.data.toList.map UInt8.toNat).length = 45 := by decide +kernel
+  have len : (FlatProxy.proxy.data.toList.map UInt8.toNat ++ be 32 key.toNat).length = 77 := by
+    rw [List.length_append, plen, be_length]
+  rw [bytes]
+  simp only [Genesis.material, len, ↓reduceIte]
+  rw [List.drop_append_of_le_length (by omega), List.drop_of_length_le (by omega), List.nil_append,
+    List.take_of_length_le (by rw [be_length]), word_be, show (256 : Nat) ^ 32 = 2 ^ 256 by norm_num,
+    Nat.mod_eq_of_lt (B256.toNat_lt _)]
 
-def codec (s : Sevm) (p : Profile) (pk : Nat) : Codec :=
-  ⟨mapSlot,planWord,Edit.historyHead,fun _ _ _ => stamp s p pk,chainOf s⟩
+/-- At creation the member's computed genesis, for the key in its code and
+the block time, is what the previous constructor stored: era 1's plan, group
+0's head, row 0 and its dated root, with the genesis profile admitted. The
+words are those the creation code hashed and emitted. -/
+theorem genesis_state (started : s.benvStat.time.toNat % 2^64 ≠ 0) :
+    let m := member s pk
+    let now := s.benvStat.time.toNat % 2^64
+    m.hash.plan m.plan = planWord 1 0 lsfId pk ∧ m.head = ⟨headWord pk, 0, 1⟩ ∧ m.stamp = stampWord s pk ∧
+    Genesis.era (Genesis.creation now) = 1 ∧ Genesis.planHash m (Genesis.creation now) = m.hash.plan m.plan ∧
+    Genesis.head m (Genesis.creation now) 0 = m.head ∧ Genesis.rowAt m (Genesis.creation now) 0 = some m.row ∧
+    Genesis.historyRoot m (Genesis.creation now) 0 = m.hash.date 0 m.stamp now ∧
+    Genesis.admitted m (Genesis.creation now) m.profile = true ∧
+    Genesis.planHash m (Genesis.creation now) = (Genesis.storedCreation m now).planHash ∧
+    (∀ g, Genesis.head m (Genesis.creation now) g = Genesis.storedHead (Genesis.storedCreation m now) g) ∧
+    (∀ row, Genesis.rowAt m (Genesis.creation now) row = Genesis.storedRow (Genesis.storedCreation m now) row) ∧
+    (∀ row, Genesis.historyRoot m (Genesis.creation now) row = (Genesis.storedCreation m now).dated row) :=
+  ⟨member_plan, member_head, member_stamp,
+    Genesis.genesis (Nat.pos_of_ne_zero started) (Nat.mod_lt _ (by decide))⟩
 
-def cell (slot value : Nat) := (slot % 2^256,value)
+/-! The represented initial book. -/
 
-/-- Final packed words, most recent first. The profile includes its
-parameters even for deployments where that word happens to be zero. -/
-def cells (s : Sevm) (p : Profile) (pk : Nat) : List (Nat × Nat) :=
-  let id := profileHash p
-  let row := mapSlot 0 3
-  let h := headSlot 1 0
-  let desc := mapSlot id 4
-  [cell (mapSlot 0 7) (historyRoot s p pk),
-   cell (row+4) 1, cell (row+3) (stamp s p pk), cell (row+2) (3 * 2^232),
-   cell (row+1) pk, cell row id,
-   cell (h+1) (2^64), cell h (digest p pk),
-   cell (mapSlot id 5) 1, cell 1 (planWord (firstPlan id pk)), cell 0 1,
-   cell (desc+5) (if p.oneTime then 1 else 0), cell (desc+4) p.parameters,
-   cell (desc+3) p.dependencyRuntime, cell (desc+2) p.dependency,
-   cell (desc+1) p.runtime, cell desc p.adapter]
+/-- The codec of a member created with key `pk`: the contract's slot and
+plan hashes, a group-head commitment `head` chosen by the runtime proofs, and
+row 0's genesis stamp. -/
+def codec (s : Sevm) (pk : Nat) (head : Nat → Local.Group → Nat) : Codec :=
+  ⟨slotHash, fun a => planWord a.height (rowId ⟨a.group, a.id⟩) a.verifier a.pk, head,
+    fun _ _ _ => stampWord s pk, chainOf s, keyOf pk, stampWord s pk⟩
 
-def Writes (s : Sevm) (d : Devm) (p : Profile) (pk : Nat) : Prop :=
-  ∀ j, words s d j = ((cells s p pk).lookup (j % 2^256)).getD 0
+/-- The words a query reads besides slot 0 are not slot 0 (era 1). -/
+structure Away (r : Agile.Row) (q : Scheme) : Prop where
+  digest : (slotHash r.group (slotHash 1 groups.slot) + 0) % 2^256 ≠ 0
+  head : (slotHash r.group (slotHash 1 groups.slot) + 1) % 2^256 ≠ 0
+  row : (slotHash (rowId r) rows.slot + 3) % 2^256 ≠ 0
+  status : (slotHash (Agile.ident q) status.slot + 0) % 2^256 ≠ 0
 
-def Distinct (s : Sevm) (p : Profile) (pk : Nat) : Prop :=
-  ((cells s p pk).map Prod.fst).Nodup
+theorem bootstrap_reads {head : Nat → Local.Group → Nat} {r : Agile.Row} {q : Scheme}
+    (w : Written s d) (started : s.benvStat.time.toNat % 2^64 ≠ 0)
+    (blank : head r.group ⟨0, []⟩ = 0) (away : Away r q) :
+    BootstrapReads (codec s pk head) (sto d s.currentTarget) r q := by
+  obtain ⟨e, _, _, _⟩ := first_fields w
+  have one : eraOf (sto d s.currentTarget) = 1 := by
+    simp only [eraOf, e, Genesis.creation, Genesis.empty, ↓reduceIte]
+  have zero : ∀ j, j % 2^256 ≠ 0 → sto d s.currentTarget j = 0 := fun j h => by rw [w j, ite_eq_right h]
+  refine ⟨⟨s.benvStat.time.toNat % 2^64, Nat.pos_of_ne_zero started, Nat.mod_lt _ (by decide), slot_zero w⟩,
+    blank, ?_, ?_, ?_, ?_, rfl⟩
+  · simp only [groupWords, atSlot, one, codec]
+    rw [zero _ (by rw [Nat.mod_mod]; exact away.digest)]
+  · simp only [groupWords, atSlot, one, codec]
+    exact zero _ (by rw [Nat.mod_mod]; exact away.head)
+  · simp only [rowWords, atSlot, codec]
+    exact zero _ (by rw [Nat.mod_mod]; exact away.row)
+  · simp only [statusWords, atSlot, codec]
+    exact zero _ (by rw [Nat.mod_mod]; exact away.status)
 
-def Outside (s : Sevm) (p : Profile) (pk j : Nat) : Prop :=
-  j % 2^256 ∉ (cells s p pk).map Prod.fst
+/-- Every query apart from slot 0 reads the initial book of era 1's plan with
+the key in the member's code. -/
+theorem bootstrap {head : Nat → Local.Group → Nat} {reads : Agile.Row → Scheme → Prop}
+    (w : Written s d) (started : s.benvStat.time.toNat % 2^64 ≠ 0)
+    (blank : ∀ g, head g ⟨0, []⟩ = 0) (away : ∀ r q, reads r q → Away r q)
+    (named : ∀ r q, reads r q → Agile.ident q = genesisId → q = .reusable genesisId) :
+    Rep (codec s pk head) reads (sto d s.currentTarget) (Agile.initial (firstPlan genesisId (keyOf pk))) :=
+  Flat.Storage.bootstrap (fun r q h => bootstrap_reads w started (blank r.group) (away r q h)) named
 
-/-- Only the absent entries touched by this query need extra separation.
-The row tag is sufficient to rule out an absent credential. -/
-structure Frame (s : Sevm) (p : Profile) (pk : Nat) (r : Agile.Row) (v : Scheme) : Prop where
-  named : Agile.ident v = profileHash p → v = .reusable (profileHash p)
-  head : r.group ≠ 0 → ∀ i, i < 2 → Outside s p pk (headSlot 1 r.group + i)
-  row : ¬ (r.group = 0 ∧ r.id = 0) → Outside s p pk (mapSlot (rowId r) 3 + 4)
-  admission : Agile.ident v ≠ profileHash p → Outside s p pk (mapSlot (Agile.ident v) 5)
-  tombstone : Outside s p pk (mapSlot (Agile.ident v) 6)
-
-private theorem found {xs : List (Nat × Nat)} {k x : Nat}
-    (dis : (xs.map Prod.fst).Nodup) (mem : (k,x) ∈ xs) :
-    xs.lookup k = some x := by
-  induction xs with
-  | nil => cases mem
-  | cons a xs ih =>
-    obtain ⟨j,y⟩ := a
-    obtain ⟨fresh,rest⟩ := List.nodup_cons.mp dis
-    rcases List.mem_cons.mp mem with eq | tail
-    · cases eq
-      simp only [List.lookup_cons,beq_self_eq_true]
-    have ne : k ≠ j := by
-      intro h
-      subst k
-      exact fresh (List.mem_map.mpr ⟨_,tail,rfl⟩)
-    simp only [List.lookup_cons,beq_eq_false_iff_ne.mpr ne,ih rest tail]
-
-theorem Writes.read (raw : Writes s d p pk) (dis : Distinct s p pk)
-    (i : Nat) {j x : Nat} (entry : (cells s p pk)[i]? = some (cell j x)) :
-    words s d j = x := by
-  have eq := found (xs := cells s p pk) (k := j % 2^256) (x := x)
-    dis (List.mem_of_getElem? entry)
-  rw [raw j,eq]
-  rfl
-
-theorem Writes.empty (raw : Writes s d p pk) {j : Nat} (away : Outside s p pk j) :
-    words s d j = 0 := by
-  have miss : (cells s p pk).lookup (j % 2^256) = none := by
-    apply List.lookup_eq_none_iff.mpr
-    intro a h
-    exact bne_iff_ne.mpr (fun eq => away (List.mem_map.mpr ⟨a,h,eq.symm⟩))
-  rw [raw j,miss]
-  rfl
-
-private theorem stored_lt {j x : Nat} (eq : words s d j = x) : x < 2^256 := by
-  rw [← eq]
-  exact sto_lt ..
-
-theorem stored_profile (raw : Writes s d p pk) (dis : Distinct s p pk)
-    (adapterBound : p.adapter < 2^160) (dependencyBound : p.dependency < 2^160) :
-    evmProfile s d (profileHash p) = p := by
-  let base := mapSlot (profileHash p) 4
-  have a : words s d base = p.adapter := raw.read dis 16 rfl
-  have rt : words s d (base+1) = p.runtime := raw.read dis 15 rfl
-  have dep : words s d (base+2) = p.dependency := raw.read dis 14 rfl
-  have dr : words s d (base+3) = p.dependencyRuntime := raw.read dis 13 rfl
-  have par : words s d (base+4) = p.parameters := raw.read dis 12 rfl
-  have flag : words s d (base+5) = (if p.oneTime then 1 else 0) := raw.read dis 11 rfl
-  simp only [evmProfile,profiles,adapter,runtime,dependency,dependencyRuntime,
-    parameters,oneTime,Field.read,atOffset,Nat.add_zero]
-  change Profile.mk (words s d base / 1 % 2^160) (words s d (base+1) / 1 % 2^256)
-    (words s d (base+2) / 1 % 2^160) (words s d (base+3) / 1 % 2^256)
-    (words s d (base+4) / 1 % 2^256) (decide (words s d (base+5) / 1 % 256 ≠ 0)) = _
-  simp only [Nat.div_one,a,rt,dep,dr,par,flag,Nat.mod_eq_of_lt adapterBound,
-    Nat.mod_eq_of_lt dependencyBound,Nat.mod_eq_of_lt (stored_lt rt),
-    Nat.mod_eq_of_lt (stored_lt dr),Nat.mod_eq_of_lt (stored_lt par)]
-  cases p with
-  | mk _ _ _ _ _ bit => cases bit <;> rfl
-
-theorem registered (raw : Writes s d p pk) (dis : Distinct s p pk)
-    (adapterBound : p.adapter < 2^160) (dependencyBound : p.dependency < 2^160) :
-    profileHash (evmProfile s d (profileHash p)) = profileHash p :=
-  congrArg profileHash (stored_profile raw dis adapterBound dependencyBound)
-
-theorem interprets {e : Agile.Env} (raw : Writes s d p pk) (dis : Distinct s p pk)
-    (adapterBound : p.adapter < 2^160) (dependencyBound : p.dependency < 2^160)
-    (hash : e.digest (profileDescriptor p) = descriptorHash (profileDescriptor p))
-    (seen : ∀ u : Devm, u.getStor = d.getStor → ProfileMatches u p →
-      e.observe (.reusable (profileHash p)) = observeProfile u p) :
-    Edit.Interprets s d e (.reusable (profileHash p)) := by
-  have eq := stored_profile raw dis adapterBound dependencyBound
-  refine ⟨registered raw dis adapterBound dependencyBound,?_,?_⟩
-  · simp only [Agile.ident,eq,hash]
-  simp only [Agile.ident,eq]
-  exact seen
-
-theorem bootstrap_reads (raw : Writes s d p pk) (dis : Distinct s p pk)
-    (reusable : p.oneTime = false) (frame : Frame s p pk r v) :
-    BootstrapReads (codec s p pk) (words s d) (profileHash p) pk r v := by
-  have gen : words s d 0 = 1 := raw.read dis 10 rfl
-  have eraEq : era.read (words s d) = 1 := by
-    change words s d 0 / 1 % 2^64 = 1
-    rw [gen]
-  have group (i : Nat) : groupWords (codec s p pk) (words s d) r.group i =
-      words s d (headSlot 1 r.group + i) := by
-    simp only [groupWords,eraEq,codec,groups,atOffset,headSlot]
-  have row (i : Nat) : rowWords (codec s p pk) (words s d) r i =
-      words s d (mapSlot (rowId r) 3 + i) := by
-    simp only [rowWords,codec,Storage.rows,atOffset]
-  have root (g : r.group = 0) (i : r.id = 0) : rowId r = 0 := by
-    simp only [rowId,g,i,Nat.zero_mul,Nat.add_zero]
-  refine ⟨gen,?_,rfl,?_,?_,?_,?_,?_,raw.empty frame.tombstone,?_⟩
-  · have eq : words s d 1 = planWord (firstPlan (profileHash p) pk) := raw.read dis 9 rfl
-    rw [Nat.mod_eq_of_lt (show words s d 1 < 2^256 from sto_lt ..)]
-    exact eq
-  · rw [group]
-    split_ifs with same
-    · rw [same,Nat.add_zero,Nat.mod_eq_of_lt (show words s d (headSlot 1 0) < 2^256 from sto_lt ..)]
-      exact raw.read dis 7 rfl
-    rw [raw.empty (frame.head same 0 (by decide)),Nat.zero_mod]
-  · rw [group]
-    split_ifs with same
-    · rw [same]
-      exact raw.read dis 6 rfl
-    exact raw.empty (frame.head same 1 (by decide))
-  · rw [row]
-    split_ifs with same
-    · rw [root same.1 same.2]
-      exact raw.read dis 1 rfl
-    exact raw.empty (frame.row same)
-  · intro g i
-    simp only [row,root g i,Nat.add_zero]
-    have h0 : words s d (mapSlot 0 3) = profileHash p := raw.read dis 5 rfl
-    have h1 : words s d (mapSlot 0 3 + 1) = pk := raw.read dis 4 rfl
-    have h2 : words s d (mapSlot 0 3 + 2) = 3 * 2^232 := raw.read dis 3 rfl
-    have h3 : words s d (mapSlot 0 3 + 3) = stamp s p pk := raw.read dis 2 rfl
-    simp only [h0,h1,h2,h3,Nat.mod_eq_of_lt (stored_lt h0),Nat.mod_eq_of_lt (stored_lt h1),
-      Nat.mod_eq_of_lt (stored_lt h3),codec,and_self]
-  · split_ifs with same
-    · rw [same]
-      exact raw.read dis 8 rfl
-    exact raw.empty (frame.admission same)
-  intro same
-  rw [same,atOffset]
-  have flag : words s d (mapSlot (profileHash p) 4 + 5) = (if p.oneTime then 1 else 0) :=
-    raw.read dis 11 rfl
-  rw [reusable] at flag
-  exact flag
-
-theorem bootstrap {reads : Agile.Row → Scheme → Prop}
-    (raw : Writes s d p pk) (dis : Distinct s p pk) (reusable : p.oneTime = false)
-    (frames : ∀ r v, reads r v → Frame s p pk r v) :
-    Rep (codec s p pk) reads (words s d) (Agile.initial (firstPlan (profileHash p) pk)) :=
-  fun r v query => bootstrap_rep (bootstrap_reads raw dis reusable (frames r v query))
-    (frames r v query).named
-
-end Blanc.Lift.FlatSafeOwner.Init
+end Blanc.Lift.Init.Member

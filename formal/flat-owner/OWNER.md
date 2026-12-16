@@ -87,6 +87,11 @@ An immediate reset needs a successor profile available on both sides. A profile 
 | Historical evidence stored correctly and checked without granting new permissions | [Evidence](Flat/Agile/Evidence.lean) — `roots_step`, `narrows`, `faithful`, `enough` |
 | Composition over all finite runs, explicit demand binding and scoped transaction-only leaves | [Machine](Flat/Agile/Machine.lean) — `consistent`, `vote_sound`, `strict_vote`, `leaf_vote` |
 | Concrete positive and negative decisions with symbolic inputs | [Examples](Flat/Agile/Examples.lean) |
+| Expired statements change nothing, separate release and acceptance deadlines, the safety results above with deadlines | [Deadline](Flat/Agile/Deadline.lean) — `expired`, `unchanged`, `release_until`, `accept_until`, `retained`, `issuer_active`, `vote_sound`; [examples](Flat/Agile/DeadlineExamples.lean) |
+| History dated by block time binds its path and times | [Dated](Flat/External/Dated.lean) — `binding`, `retimed`, `checked`, `chain_sorted` |
+| Computed genesis equals the genesis creation used to store | [Genesis](Flat/Store/Genesis.lean) — `computed`, `genesis`, `no_genesis` |
+| Built-in profiles present by the verifier's hash, delegated code refused | [Builtin](Flat/Agile/Builtin.lean) — `builtin_present`, `delegated_adapter`, `delegated_dependency`, `agile_builtin` |
+| Safe version gate on the legacy signature entry | [Version](Flat/Safe/Version.lean) — `refuses_old`, `accepts_new`, `pre14_refused` |
 
 ## What remains before a replacement can ship
 
