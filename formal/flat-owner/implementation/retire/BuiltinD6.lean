@@ -283,6 +283,7 @@ theorem d6Check {q f n : Nat} {v len ptr height idx digest key code : B256}
       code :: tag :: S) M G) t_3247_c141 (.done (.returned d)))
     (ok : Good d) :
     D6Asked s b (mword M (q + 64)) key digest idx height ptr len ∧
+      d.getStor = b.getStor ∧ (∀ x, (b.getCode x).toList ≠ [] → d.getCode x = b.getCode x) ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have hi' := hi
@@ -395,7 +396,7 @@ theorem d6Check {q f n : Nat} {v len ptr height idx digest key code : B256}
               obtain ⟨w3,room3,keep3,input⟩ := d6Memory (q := q) (n := n) wf lo hi hLb hm3
               simp only [List.set] at p
               obtain ⟨_,_,e,p⟩ := enter (k := 155) (by decide) rfl p
-              obtain ⟨w,st,stor,scr,yes⟩ := askRun fork w3 e
+              obtain ⟨w,st,stor,codes,scr,yes⟩ := askRun fork w3 e
               rw [St.self st rfl] at p
               ow at p
               obtain ⟨g,eq⟩ := ric_ret p
@@ -414,7 +415,7 @@ theorem d6Check {q f n : Nat} {v len ptr height idx digest key code : B256}
               have hal := high_zero (eqCheck_ne_zero (eqCheck_eq_zero i7))
               have hkey := eqCheck_ne_zero (eqCheck_eq_zero (eqCheck_ne_zero i8))
               subst hL
-              exact ⟨⟨⟨by omega,by omega⟩,hidx,rfl,hseed,hroot,hal,hkey,yes⟩,_,scr.room room3,by omega,
+              exact ⟨⟨⟨by omega,by omega⟩,hidx,rfl,hseed,hroot,hal,hkey,yes⟩,stor,codes,_,scr.room room3,by omega,
                 keep3.thenKeep scr.keeps le_rfl⟩
             · ow at p
               otrue p with k using ok

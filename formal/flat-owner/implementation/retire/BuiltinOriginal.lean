@@ -125,6 +125,7 @@ theorem originalCheck {q f n : Nat} {v len ptr height idx digest key code : B256
       code :: tag :: S) M G) t_3150_c141 (.done (.returned d)))
     (ok : Good d) :
     OriginalAsked s b (mword M (q + 64)) key digest idx height ptr len ∧
+      d.getStor = b.getStor ∧ (∀ x, (b.getCode x).toList ≠ [] → d.getCode x = b.getCode x) ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have hi' := hi
@@ -154,7 +155,7 @@ theorem originalCheck {q f n : Nat} {v len ptr height idx digest key code : B256
       obtain ⟨w3,room3,keep3,input⟩ := originalMemory wf fp lo hi hm3
       simp only [List.set] at p
       obtain ⟨_,_,e,p⟩ := enter (k := 155) (by decide) rfl p
-      obtain ⟨w,st,stor,scr,yes⟩ := askRun fork w3 e
+      obtain ⟨w,st,stor,codes,scr,yes⟩ := askRun fork w3 e
       rw [St.self st rfl] at p
       ow at p
       obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
@@ -165,7 +166,7 @@ theorem originalCheck {q f n : Nat} {v len ptr height idx digest key code : B256
       have yes := yes (ok.ne (St.stack ..))
       rw [input] at yes
       mem_simp at yes
-      exact ⟨⟨low64_zero (flagZero i1),low8_zero (flagZero i2),rfl,yes⟩,_,scr.room room3,by omega,
+      exact ⟨⟨low64_zero (flagZero i1),low8_zero (flagZero i2),rfl,yes⟩,stor,codes,_,scr.room room3,by omega,
         keep3.thenKeep scr.keeps le_rfl⟩
     · ow at p
       otrue p with k using ok
