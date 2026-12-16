@@ -919,8 +919,8 @@ export const STATES: State[] = [
   { id: 'token-eth', label: 'A token’s page, priced as on mainnet: your 0.42 ETH, its price over the range on the token’s band in the alpenglow’s duotone, the network’s own coin, no contract', route: `/safe/${CHAIN}/${WALLET}/token/native`, seed: pricedWeek },
   {
     id: 'token-hover',
-    label: 'A token’s line read at a point (Max, 16 Dec, Q142): your 0.42 ETH over 1W, the pointer parked mid-line: a hairline and a dot on the line, the day at the band’s top, and the price line that day’s price with its change from the week’s start. Move the pointer along the line, or focus it and use the arrow keys; off it, the page returns to now',
-    route: `/safe/${CHAIN}/${WALLET}/token/native`,
+    label: 'A token’s line read at a point (Max, 16 Dec, Q142): your 0.42 ETH over 1W, the pointer parked mid-line: a hairline and a dot on the line, the day at the band’s top, and the price line that day’s price with its change from the week’s start. Move the pointer along the line, or focus it and use the arrow keys; off it, the page returns to now. The page naming its network, Home’s own, so the route is this state’s alone',
+    route: `/safe/${CHAIN}/${WALLET}/token/native/${CHAIN}`,
     seed: async (db, w) => {
       await pricedWeek(db, w)
       await putRange(db, '1w')
