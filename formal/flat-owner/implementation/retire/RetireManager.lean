@@ -10,9 +10,9 @@ set_option maxHeartbeats 6000000
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-/-- The row `z` manages: the manage bit is set and its profile is active. -/
-def Manager (s : Sevm) (b : Devm) (z : Nat) : Prop :=
-  (rowView s b z).rights % 2 = 1 ∧ Active s b (rowView s b z).id
+/-- The row `row` manages: the row `rowAt` returns has the manage bit and an active profile. -/
+def Manager (s : Sevm) (b : Devm) (row : B256) : Prop :=
+  (rowView s b row.toNat).rights % 2 = 1 ∧ Active s b (rowView s b row.toNat).id
 
 theorem rawRow_id_lt (s : Sevm) (b : Devm) (z : Nat) : (rawRow s b z).id < 2^256 := by
   unfold rawRow
@@ -37,9 +37,9 @@ theorem rowView_id_lt (s : Sevm) (b : Devm) (z : Nat) : (rowView s b z).id < 2^2
   · exact rawRow_id_lt s b z
   · exact (by decide : (0:Nat) < 2^256)
 
-theorem Manager.state {a : Devm} (h : a.state = b.state) (z : Nat) : Manager s a z ↔ Manager s b z := by
+theorem Manager.state {a : Devm} (h : a.state = b.state) (z : B256) : Manager s a z ↔ Manager s b z := by
   unfold Manager
-  have e : rowView s a z = rowView s b z := by
+  have e : rowView s a z.toNat = rowView s b z.toNat := by
     unfold rowView rawRow genesisData
     rw [sto_state h, genesisMaterial_state h]
   rw [e, Active.state h]
@@ -59,7 +59,7 @@ def managerSpace : Nat := 8192 + 768
 theorem manager_check {z f n : Nat} (fork : CoveredFork s.benvStat.fork) (hz : z < 2^128)
     (room : Room M f (8192+(768+n)))
     (run : SFunc.Run prog s (St b (Nat.toB256 z :: tag :: S) M G) t_164d_c119 (.returned d)) :
-    Manager s b z ∧ ∃ a m g fe, a.state = b.state ∧ d = St a S m g ∧
+    Manager s b (Nat.toB256 z) ∧ ∃ a m g fe, a.state = b.state ∧ d = St a S m g ∧
       Room m fe n ∧ f ≤ fe ∧ fe ≤ f + managerSpace ∧ Keeps M m f := by
   have hS := fork.shanghaiOnwards
   have p := run.cut
@@ -107,7 +107,10 @@ theorem manager_check {z f n : Nat} (fork : CoveredFork s.benvStat.fork) (hz : z
       rw [ne_eq, flag_eq_zero, not_not] at h
       exact h
     rw [Active.state sa1] at act
-    exact ⟨⟨one,act⟩,a2,m2,_,f2,sa2.trans sa1,rfl,r2,by omega,by unfold managerSpace; omega,
+    have nat : (Nat.toB256 z).toNat = z := by
+      rw [toNat_toB256']
+      exact Nat.mod_eq_of_lt (by omega)
+    exact ⟨⟨by rw [nat]; exact one,by rw [nat]; exact act⟩,a2,m2,_,f2,sa2.trans sa1,rfl,r2,by omega,by unfold managerSpace; omega,
       k1.thenKeep (k0.thenKeep k2 (le_refl _)) (by omega)⟩
   · ow at p
     obrto p with bad
