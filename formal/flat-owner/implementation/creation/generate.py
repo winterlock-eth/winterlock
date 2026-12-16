@@ -1,4 +1,4 @@
-"""Generate isolated constructor modules from pinned Blanc sources and fresh Forge bytes.
+"""Generate isolated constructor modules from pinned, patched Blanc sources and fresh Forge bytes.
 
 Place the three project proofs in Local/{Suffix,Lift,Interop}.lean next to this
 file. Only generated files live in the destination. Compile MODULES in order
@@ -12,6 +12,7 @@ The two ABI words, the implementation address and the genesis key, follow it.
 import hashlib
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 
@@ -72,6 +73,13 @@ def generate(work, blanc, creation, runtime, init_pin, package="Local"):
         raise ValueError("FlatMember constructor changed")
     work = Path(work).resolve()
     blanc = Path(blanc).resolve()
+    # The creation code has EXTCODECOPY: Blanc's lifter and the checker sources copied below need the repository's
+    # Blanc patch (formal/patches). The caller applies it; this only confirms it is there.
+    patch = runpy.run_path(str(Path(__file__).resolve().parents[3] / "patches/blanc.py"))
+    try:
+        patch["ensure"](blanc, check=True)
+    except patch["PatchError"] as e:
+        raise ValueError(str(e))
     out = work.joinpath(*package.split("."))
     out.mkdir(parents=True, exist_ok=True)
     target = work / "member-lift"

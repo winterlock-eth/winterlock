@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -28,6 +29,19 @@ HERE = Path(__file__).resolve().parent
 FLAT = HERE.parent
 OWNER = FLAT.parent / "owner-evm"
 BLANC = OWNER / ".lake/packages/blanc"
+# The repository's Blanc patch (formal/patches/README.md): it adds the EXTCODECOPY the runtime and the member's creation
+# code use to Blanc's lifter and checker.
+BLANC_PATCH = runpy.run_path(str(FLAT.parent / "patches/blanc.py"))
+
+
+def prepare_blanc():
+    """Apply the Blanc patch where this proof reads Blanc: owner-evm's packages, whose Blanc lifts the code and checks
+    the certificates, and those of the two verifier projects whose builds the proof imports. Require each build to be
+    up to date with it. Lake may fetch Blanc afresh at any time, so each check runs this before it lifts or compiles."""
+    try:
+        BLANC_PATCH["prepare"](OWNER, FLAT.parent / "lsf-evm", FLAT.parent / "wots-evm", built=True)
+    except BLANC_PATCH["PatchError"] as e:
+        raise SystemExit(str(e))
 NAMESPACE = "Blanc.Lift.FlatSafeOwner"
 SHA256 = "ce2b2139d947b4fdb425f19c38cd567059b6bf7c577dcc0984b9b493d25617ae"
 RESULTS = ["code_size", "cert_execs_staticcall", "cert_check", "jumps_ok", "lifted", "member_run"]
@@ -919,6 +933,7 @@ def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material
         unknown = sorted(set(only) - set(FOLDERS))
         if unknown:
             raise SystemExit(f"Unknown proof folders {unknown}. Choose from {sorted(FOLDERS)}.")
+    prepare_blanc()
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
     subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime", "Flat.Safe.Model",
                     "Flat.Reconcile.Bounded"],
