@@ -1,5 +1,5 @@
-import FlatV.RecoverSuccess
 import FlatV.UpdateSuccess
+import FlatV.RecoverSuccess
 
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.decode
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.front
@@ -30,6 +30,9 @@ import FlatV.UpdateSuccess
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.action
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.body
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.keccak_empty
+#print axioms Blanc.Lift.FlatSafeOwner.Live.pinned_ne_empty
+#print axioms Blanc.Lift.FlatSafeOwner.Live.pinned_code
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.decode
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.copy
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.root
@@ -48,4 +51,5 @@ import FlatV.UpdateSuccess
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.facts
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.body
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.entry
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.Prepared.verifier
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.succeeds

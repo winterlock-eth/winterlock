@@ -1,6 +1,7 @@
 import FlatV.RecoverEntry
 import FlatV.ResetEffect
 import FlatV.LiveRetire
+import FlatV.PinnedCode
 
 /-! The inputs of a successful reset on the default path (both keys in the built-in
 leanSPHINCS-f), and what they give on the states the walk meets: the states the two verifier
@@ -18,7 +19,7 @@ variable {s : Sevm} {b a c u : Devm}
 /-- The inputs of a successful reset. Both signed deadlines are input conditions (the block
 time is not after them). The issuer's key and the successor's key are in the built-in
 leanSPHINCS-f (index 0, height 0, 4,660-byte proofs), whose pinned verifier has code of its
-pinned hash and accepts both signed messages. The successor group's head in the new era is
+pinned hash (so the code is nonempty: `Prepared.verifier`) and accepts both signed messages. The successor group's head in the new era is
 empty, and the hash words the writes produce are nonzero. -/
 structure Prepared (s : Sevm) (b : Devm) : Prop where
   write : s.isStatic = false
@@ -39,7 +40,6 @@ structure Prepared (s : Sevm) (b : Devm) : Prop where
   acceptLength : Reset.lenAt s (Reset.acceptPos s) = Nat.toB256 4660
   pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
     Nat.toB256 (builtinProfile 1).dependencyRuntime
-  verifier : (b.getCode (Nat.toB256 (builtinProfile 1).dependency).toAdr).toList ≠ []
   release : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
     ((Nat.toB256 (rowView s b (cdw s 4)).material).toBytes ++
       ((Nat.toB256 (Reset.resetHash s b 0 (Reset.releaseDeadline s))).toBytes ++
@@ -54,6 +54,12 @@ structure Prepared (s : Sevm) (b : Devm) : Prop where
   blank : ∀ i, i < 2 → sto b s.currentTarget (Reset.rootHead s + i) = 0
   stamp : Reset.newStamp s b ≠ 0
   date : Edit.dateHash (Edit.historyOf s b (cdw s 4)) (Reset.newStamp s b) s.benvStat.time.toNat ≠ 0
+
+/-- The pinned verifier has nonempty code: its code hash is the pinned runtime hash, which is
+neither 0 nor the hash of empty code. -/
+theorem Prepared.verifier (p : Prepared s b) :
+    (b.getCode (Nat.toB256 (builtinProfile 1).dependency).toAdr).toList ≠ [] :=
+  pinned_code p.pinned
 
 /-! ### States with the entry's storage and nonempty code -/
 

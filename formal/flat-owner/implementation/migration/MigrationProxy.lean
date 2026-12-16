@@ -6,11 +6,13 @@ set_option autoImplicit false
 set_option maxHeartbeats 1100000
 
 /-- An external member call. The gas parameter is measured just before
-the proxy pays for access and forwards the EIP-150 stipend. -/
+the proxy pays for access and forwards the EIP-150 stipend; `key` is the
+32-byte key the member's runtime carries after the proxy bytes. -/
 structure MemberCall where
   s : Sevm
   b : Devm
   gas : Nat
+  key : B256
 
 namespace MemberCall
 variable {x y : MemberCall} {raw post : Devm} {sel fuel : Nat}
@@ -19,8 +21,8 @@ def inner (x : MemberCall) := initSevm (child body x.s x.b x.gas)
 def start (x : MemberCall) := initDevm (child body x.s x.b x.gas)
 
 structure Ready (x : MemberCall) : Prop where
-  deployed : x.b.state.getCode x.s.currentTarget = FlatProxy.runtime
-  image : x.s.code = FlatProxy.runtime
+  deployed : x.b.state.getCode x.s.currentTarget = FlatProxy.runtime x.key
+  image : x.s.code = FlatProxy.runtime x.key
   target : x.b.state.getCode implementation.toAdr = code
   depth : x.s.depth ≠ 0
   fresh : x.b.stack = [] ∧ x.b.memory = .empty ∧ x.b.returnData = [] ∧ x.b.error = none
@@ -64,16 +66,18 @@ theorem deliver (ok : Ready x) (entry : Entry x.inner x.start sel fuel)
     (by rw [empty]; decide) (by rw [empty]; exact Nat.le_add_right_of_le left)
   exact ⟨post,done,⟨run,fun _ e => Exec.result_unique e run.some⟩,err,out.trans empty,state⟩
 
-theorem enter (x : MemberCall) : Continues x.s x.b x.inner x.start := ⟨rfl,rfl,rfl⟩
+theorem enter (x : MemberCall) : Continues x.s x.b x.inner x.start := ⟨rfl,rfl,rfl,rfl⟩
 
 theorem Delivered.exit (h : Delivered x raw post) : Continues x.inner raw x.s post := by
-  refine ⟨rfl,rfl,?_⟩
-  have eq : post.getStor = raw.getStor := fromState h.state
-  exact congrArg (fun f => fun i => ((f x.s.currentTarget).get (Nat.toB256 i)).toNat) eq
+  refine ⟨rfl,rfl,?_,?_⟩
+  · have eq : post.getStor = raw.getStor := fromState h.state
+    exact congrArg (fun f => fun i => ((f x.s.currentTarget).get (Nat.toB256 i)).toNat) eq
+  · unfold selfCode ownerOf
+    exact getCode_of_state h.state _
 
 theorem Delivered.next (h : Delivered x raw post) (link : Continues x.s post y.s y.b) :
     Continues x.inner raw y.inner y.start :=
-  ⟨link.account,link.chain,link.storage.trans h.exit.storage⟩
+  ⟨link.account,link.chain,link.storage.trans h.exit.storage,link.self.trans h.exit.self⟩
 
 end MemberCall
 end Blanc.Lift.FlatSafeOwner.Live.Migration

@@ -306,8 +306,8 @@ ACTIONS = (
     "UpdateWriteContext", "UpdateWriteKey", "UpdateWriteEvents", "UpdateOpening", "RecoverEntryDigest",
     "UpdateWriteInstall", "RecoverEntryRelease", "UpdateEntryDigest", "UpdateEnd", "RecoverEntryGuard",
     "UpdateDelete", "UpdateEntryGrant", "UpdatePossession", "RecoverEntryAccept", "UpdatePlace", "UpdateRemove",
-    "RecoverFinishBegin", "RecoverSuccessInputs", "UpdateEnroll", "RecoverFinish", "RecoverFinishInstall",
-    "UpdateAction", "RecoverSuccess", "UpdateSuccess", "ActionReport",
+    "RecoverFinishBegin", "UpdateEnroll", "RecoverFinish", "UpdateAction", "UpdateSuccess", "PinnedCode",
+    "RecoverSuccessInputs", "RecoverFinishInstall", "RecoverSuccess", "ActionReport",
 )
 ACTIONS_RESULTS = [
     "Live.Update.decode", "Live.Update.front", "Live.Update.entry",
@@ -317,11 +317,12 @@ ACTIONS_RESULTS = [
     "Live.Update.clear", "Live.Update.remove", "Live.Update.valid_fwd", "Live.Update.oneTime_fwd",
     "Live.Update.possession", "Live.Update.history_fwd", "Live.Update.date_fwd", "Live.Update.install_fwd",
     "Live.Update.place", "Live.Update.enroll", "Live.Update.finish", "Live.Update.action", "Live.Update.body",
-    "Live.Update.succeeds", "Live.Recover.decode", "Live.Recover.copy", "Live.Recover.root",
-    "Live.Recover.rowArg", "Live.Recover.encode", "Live.Recover.digest", "Live.Recover.issuer",
-    "Live.Recover.oneTime", "Live.Recover.guard", "Live.Recover.release", "Live.Recover.accept",
-    "Live.Recover.finish", "Live.Recover.finishBegin", "Live.Recover.finishInstall",
-    "Live.Recover.installedManager", "Live.Recover.facts", "Live.Recover.body", "Live.Recover.entry",
+    "Live.Update.succeeds", "Live.keccak_empty", "Live.pinned_ne_empty", "Live.pinned_code",
+    "Live.Recover.decode", "Live.Recover.copy", "Live.Recover.root", "Live.Recover.rowArg",
+    "Live.Recover.encode", "Live.Recover.digest", "Live.Recover.issuer", "Live.Recover.oneTime",
+    "Live.Recover.guard", "Live.Recover.release", "Live.Recover.accept", "Live.Recover.finish",
+    "Live.Recover.finishBegin", "Live.Recover.finishInstall", "Live.Recover.installedManager",
+    "Live.Recover.facts", "Live.Recover.body", "Live.Recover.entry", "Live.Recover.Prepared.verifier",
     "Live.Recover.succeeds",
 ]
 REFERENCE = (
@@ -360,11 +361,11 @@ MIGRATION = (
     "MigrationReturned", "MigrationVoid", "MigrationMember", "MigrationContinue", "MigrationReport",
 )
 MIGRATION_RESULTS = [
-    "Admitted.resume", "Admitted.enabled", "Admitted.keep", "Holds.resume", "Holds.current",
+    "Admitted.resume", "Admitted.active", "Admitted.keep", "Holds.resume", "Holds.current",
     "Holds.usable", "Holds.keep", "Change.execute", "enable", "retire", "Admitted.reusable",
-    "Rotation.prepare", "rotate", "blocked", "again", "migrate", "permanent",
+    "Rotation.prepare", "rotate", "blocked", "again", "migrate", "migrate_original", "permanent",
     "MemberCall.reserve", "MemberCall.deliver", "MemberCall.enter", "sameStep", "helper_exit",
-    "member_migrate", "MemberCall.funded", "member_again",
+    "member_migrate", "member_original", "MemberCall.funded", "member_again",
 ]
 TAGS = (
     "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",

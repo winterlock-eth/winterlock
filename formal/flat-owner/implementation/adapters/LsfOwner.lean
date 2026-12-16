@@ -22,17 +22,6 @@ theorem lsf_extHash {x : Adr} (code : b.getCode x = LeanSphincsFVerifier.code) :
   rw [ite_eq_right nb, code]
   exact lsf_pinned
 
-/-- The verified leanSphincs-f runtime is not empty code. -/
-theorem lsf_nonempty {x : Adr} (code : b.getCode x = LeanSphincsFVerifier.code) :
-    (b.getCode x).toList ≠ [] := by
-  have size : (b.getCode x).size ≠ 0 := by
-    rw [code]
-    decide +kernel
-  intro h
-  apply size
-  rw [ByteArray.size_eq_length_toList, h]
-  rfl
-
 /-- Built-in profile 1: the owner calls the pinned verifier directly with the
 3,000,000-gas stipend. When the verified runtime is at the pinned address, a
 reference acceptance of the key, digest and proof is the answer the owner needs. -/
@@ -80,7 +69,7 @@ theorem lsf_retire_succeeds (image : s.code = code) (fresh : Exec.FreshEntry s b
     ⟨write, shape, deadline, other, issuer, survivor, sep, nonwrap, genesis, by
       rw [height, length]
       exact VerifyWalk.lsf fork (issuer_gate shape issuer) builtin (rowView_id_lt s b _) (lsf_extHash pinned)
-        (lsf_nonempty pinned) (lsf_direct fork depth pinned ok)⟩ gas
+        (lsf_direct fork depth pinned ok)⟩ gas
 
 /-- Retirement signed with a key of a configured table profile whose adapter is
 `LeanSphincsProfile` and whose dependency is the verified leanSphincs-f runtime,
