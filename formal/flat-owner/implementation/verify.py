@@ -228,21 +228,21 @@ BUILD_RESULTS = [
     "build_announce", "build_return", "build_check", "build_raw", "build_install",
 ]
 VIEWS = (
-    "ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan",
-    "ViewForwardEncoder", "ViewForward", "ViewRead", "ViewRetired",
-    "ViewHeadEncode", "ViewHead", "ViewMismatch", "ViewActivity",
-    "ViewProfileEncode", "ViewProfile", "ViewDigest", "ViewDigestArgs", "ViewGrant",
+    "ViewRead", "ViewWalks", "ViewFlags", "ViewPlan", "ViewActivity", "ViewRetired", "ViewEntry",
+    "ViewRow", "ViewHistory", "ViewQuery",
+    "ViewHeadEncode", "ViewHeadWalk", "ViewHead", "ViewProfileEncode", "ViewProfile",
+    "ViewDigestArgs", "ViewDigest", "ViewGrant",
     "ViewConfigureDigest", "ViewRetireDigest", "ViewApprovalArgs", "ViewApprovalDigest",
     "ViewProxy", "ViewReport",
 )
 VIEW_RESULTS = [
-    "widths", "encode", "id_decode", "rowAt", "decodeExact", "encodeExact", "rowAt_succeeds",
-    "finishWord", "flag", "planHash", "era",
-    "readView", "decodeWord", "returnBool", "retired", "decodeGroup", "encodeHead", "head",
-    "presenceMiss", "active", "encodeProfile", "profileOf",
-    "returnDigest", "digestBody", "retireArgs", "configureArgs", "resetArgs", "editArgs",
+    "readView", "decodeWord", "decodeExact", "decodeGroup", "returnWord", "returnBool",
+    "finishWord", "flag", "planW_fwd", "planHash", "era", "activeW_fwd", "active", "retired",
+    "entered", "id_decode", "widths", "encode", "rowAt", "encodeExact", "rowAt_succeeds",
+    "history_fwd", "historyRoot", "historyRoot_succeeds",
+    "encodeHead", "viewHead_fwd", "viewHeadPub_fwd", "head", "encodeProfile", "profileBlank_fwd", "profileOf",
+    "digestBody", "retireArgs", "configureArgs", "resetArgs", "editArgs",
     "approvalArgs", "editDigest", "resetDigest", "configureDigest", "retireDigest", "approvalDigest",
-    "historyRoot", "historyRoot_succeeds",
 ]
 VIEW_METHODS = (
     "rowAt(uint128)", "planHash()", "era()", "retired(bytes32)", "head(uint64)", "active(bytes32)", "profileOf(bytes32)",
