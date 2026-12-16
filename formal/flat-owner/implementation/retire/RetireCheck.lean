@@ -20,9 +20,9 @@ def payload (s : Sevm) (m : Mem) (profile key digest idx height ptr len : B256) 
     key digest idx height ptr len) (endOfArgs start len)
 
 def Checked (s : Sevm) (b : Devm) (m : Mem) (profile key digest idx height ptr len : B256) : Prop :=
-  len.toNat ≤ 32768 ∧ ∃ g t tail after,
+  len.toNat ≤ 32768 ∧ (∃ f, Room m f abiSpace) ∧ ∃ g t tail after,
     SFunc.Run prog s (St b (profile :: t :: tail) m g) t_3464_c194 (.returned after) ∧
-    Good after ∧ after.getStor = b.getStor ∧
+    Good after ∧ after.state = b.state ∧
     StaticAnswered s after (adapterAt after.memory profile).1.toB256.toAdr
       (payload s after.memory profile key digest idx height ptr len) (toU8 (be 32 1))
 
@@ -78,8 +78,8 @@ theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key 
       omega
     onorm at answer
     obtain ⟨answered,room,stor,codes⟩ := answer
-    refine ⟨⟨bound,_,_,_,_,pr,⟨flag,_,st,eqCheck_eq_zero (eqCheck_ne_zero present)⟩,hs,answered⟩,
-      stor.trans hs,fun x hx => ?_,?_⟩
+    refine ⟨⟨bound,⟨f,space.wf,space.free,space.low,by have := space.high; omega⟩,_,_,_,_,pr,
+      ⟨flag,_,st,eqCheck_eq_zero (eqCheck_ne_zero present)⟩,state,answered⟩,stor.trans hs,fun x hx => ?_,?_⟩
     · have hx' : (after.getCode x).toList ≠ [] := by rwa [getCode_of_state state x]
       rw [codes x hx']
       exact getCode_of_state state x

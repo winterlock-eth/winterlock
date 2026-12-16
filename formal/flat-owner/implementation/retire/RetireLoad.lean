@@ -40,7 +40,7 @@ def Loaded (s : Sevm) (b : Devm) (m : Mem) (id key digest idx ptr len : B256) :=
   let free := words.2.read 64 32
   let p := free.1.toB256
   ProfileAt (loadImage s b free.2 p (kec words.1)) p.toNat (tableAt (sto b s.currentTarget) (kec words.1)) ∧
-  ∃ u, u.getStor = b.getStor ∧ Checked s u (loadImage s b free.2 p (kec words.1)) p
+  ∃ u, u.state = b.state ∧ Checked s u (loadImage s b free.2 p (kec words.1)) p
     (materialAt m key).1.toB256 digest idx (heightAt m key).1.toB256 ptr len
 
 /-- The six words `_verify` copies from `profiles[id]` form the table profile at `p`. -/
@@ -74,7 +74,7 @@ theorem verifier_load {f n : Nat} (space : Room M f (192+(abiSpace+n))) {v code 
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (v :: code :: id :: len :: ptr :: idx :: digest :: key :: tag :: S) M G)
       t_17ac_c30 (.done (.returned d))) : Loaded s b M id key digest idx ptr len ∧
-      d.getStor = b.getStor ∧ (∀ x, (b.getCode x).toList ≠ [] → d.getCode x = b.getCode x) ∧
+      d.stack = S ∧ d.getStor = b.getStor ∧ (∀ x, (b.getCode x).toList ≠ [] → d.getCode x = b.getCode x) ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have hS := fork.shanghaiOnwards
   have p := run
@@ -110,7 +110,7 @@ theorem verifier_load {f n : Nat} (space : Room M f (192+(abiSpace+n))) {v code 
     onorm
     refine ⟨by mem_disch,?_,by omega,by omega⟩
     mem_simp) fork (toB256_toNat _).symm at_ pr ⟨flag,_,st,good⟩
-  refine ⟨⟨at_,_,?_,checked⟩,stor.trans (by funext a; simp only [afterSload_getStor]),fun x hx => ?_,
+  refine ⟨⟨at_,_,?_,checked⟩,rfl,stor.trans (by funext a; simp only [afterSload_getStor]),fun x hx => ?_,
     g,left,by omega,?_⟩
   rotate_left
   · exact (codes x (by simp only [getCode_afterSload]; exact hx)).trans (by simp only [getCode_afterSload])
@@ -120,7 +120,6 @@ theorem verifier_load {f n : Nat} (space : Room M f (192+(abiSpace+n))) {v code 
     simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp]
     onorm
     mem_simp
-  funext a
-  simp only [afterSload_getStor]
+  simp only [loadState]
 
 end Blanc.Lift.FlatSafeOwner
