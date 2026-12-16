@@ -2794,7 +2794,8 @@ html:has(.screen-bar--sticky) {
 
 /* =============================================================================================
    12. Recovery-word grid (extension): numbered BIP-39 words in DM Mono, 2 columns in the side
-   panel and 3 columns when wider. Supports visible, masked (.word-grid--hidden), verification
+   panel and 3 columns when wider; 24 by default, with a switch to 12 and the hint on 12
+   (.word-length, 16 Dec). Supports visible, masked (.word-grid--hidden), verification
    inputs (.word-grid--input), disabled, loading, error and empty states. The backup check of a
    written copy, a word at a time, is the word check (.word-check, at the end of this section).
    ============================================================================================= */
@@ -2942,6 +2943,117 @@ html:has(.screen-bar--sticky) {
 .stratum--night .word-grid__word {
   font-size: var(--text-body);
   line-height: var(--leading-body);
+}
+
+/* 24 words or 12 (16 Dec; issue #279 of the public repository: 24 words by default, 12 to choose;
+   Max: "the user sees 24 words and we give a little button switcher on top or down to switch to 12
+   words - on 12 words we give the hint of the entropy - less secure"). Setup shows 24 words in the
+   grid above, numbered 01 to 24, row by row (01 02, 03 04 …), the screen's title naming the count
+   ("Your 24 words"). On night at 320 px the two columns are 132 px each and the longest BIP-39
+   word, eight letters in DM Mono at the body's size, 77 px after its number, so nothing scrolls
+   sideways; twelve rows of 25 px and eleven gaps of 8 px, about 388 px (twelve words, 190). So
+   24 words scroll at 360 × 600 px (A's screen about 735 px; twelve fit), where C's foot keeps the
+   next step in view.
+   The switch, .word-length, in one of three looks while Max compares them; one is to stay:
+   A, above the words: "24 words" and "12 words" side by side, quiet, drawn as the table switch (1)
+     draws its two units: each a whole 44 px target, what shows of it --space-7 high in the label
+     size, muted; the count shown in the text colour, lit by the light pass, its 3 px underline in
+     currentColor, aria-pressed.
+     <div class="word-length" role="group" aria-label="How many words">
+       <button type="button" class="btn btn--quiet" aria-pressed="true">24 words</button>
+       <button type="button" class="btn btn--quiet" aria-pressed="false">12 words</button>
+     </div>
+   B, under the words: one quiet text button that names the other count, "Use 12 words instead" or
+     "Use 24 words instead", in the label size, semibold and muted, underlined, a 44 px target as
+     wide as its words, the text colour on hover; then the next step, "I wrote them down".
+     <button type="button" class="word-length__swap">Use 12 words instead</button>
+   C, in the screen's foot (28), beside the next step: the two counts as one two-way toggle at the
+     foot's 56 px, outlined in the field's edge (--rule-field, 4.7:1 on night), "24" and "12" at
+     the body's size with " words" said for a screen reader, the count shown lit and underlined as
+     in A; "I wrote them down" the primary beside it, the step bar under both. The foot rests at the
+     panel's foot on a short screen, as the intro's (41). At 320 px the toggle is 90 px and the
+     primary 190. <div class="word-length word-length--foot" role="group" aria-label="How many
+     words"><button type="button" class="btn btn--quiet" aria-pressed="true">24<span
+     class="sr-only"> words</span></button>…</div>
+   The hint, .word-length__hint, only while 12 words show: "12 words: 128 bits, less secure than 24
+   words (256 bits).", a no-break space between each number and "bits", in the small size and the
+   muted ink (--ink-muted-night, 6.2:1 on night). It stands between the words and the switch: in A
+   under the switch, over the words; in B under the words, over the quiet button; in C the foot's
+   first line, over the toggle and the button, as a notice that belongs to the action (28). No
+   colour of its own: it says what each count holds, it isn't a warning. Never a date or a
+   likelihood for quantum computers. A switch says the count shown, and the hint on 12, in a polite
+   live region (.sr-only), there from the first render. */
+.word-length {
+  display: flex;
+  align-self: flex-start;
+}
+
+.word-length .btn {
+  min-width: var(--target);
+  padding: 0 var(--space-2);
+  border-block-width: calc((var(--target) - var(--space-7)) / 2);
+  background-clip: padding-box;
+  font-size: var(--text-label);
+  color: var(--text-muted);
+}
+
+.word-length .btn[aria-pressed="true"] {
+  background-color: var(--light-pass);
+  box-shadow: inset 0 calc(-1 * var(--rule-w-strong)) 0 currentColor;
+  color: var(--text-main);
+}
+
+.word-length__hint {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.word-length__swap {
+  align-self: flex-start;
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--underline-offset);
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+.word-length__swap:is(:hover, .is-hover) {
+  color: var(--text-main);
+}
+
+/* C: the toggle in the foot, not grown to the foot's width (28 gives a part that isn't a button
+   a line of its own); its two halves at the foot's height inside the outline. */
+.word-length--foot {
+  align-self: stretch;
+  border: var(--rule-w) solid var(--rule-field);
+  border-radius: var(--radius);
+}
+
+.screen-foot > .word-length.word-length--foot {
+  flex: none;
+}
+
+.screen-foot .word-length--foot .btn {
+  min-height: calc(var(--action-disc) - 2 * var(--rule-w));
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 0;
+  font-size: var(--text-body);
+}
+
+.screen-foot:has(> .word-length--foot) {
+  margin-top: auto;
 }
 
 /* The word check (12 Dec): the backup check of the written words, a word at a time, so it fits
