@@ -55,6 +55,8 @@ import { joinedOwn, needsHold } from '../src/lib/recipients'
 import { SENT_WAIT_MS, catalogPort } from '../src/play/catalog-send'
 import { LOOKS_LIKE_BOB } from '../src/play/states'
 import { sendRoute } from '../src/screens/send'
+// Send's fee options, a design option: imported apart, as the lines above
+import { catalogFees } from '../src/play/catalog-fees'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -624,6 +626,11 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-review': pick(WALLET),
     'send-review-warning': pick(WALLET),
     'send-review-team': pick(SAFE),
+    // Send's fee options, a design option (play/catalog-fees.ts)
+    'send-fees': pick(WALLET),
+    'send-fees-high-tip': pick(WALLET),
+    'send-fees-low-gas': pick(WALLET),
+    'send-fees-l2': pick(WALLET),
     // after signing (screens/send-result.tsx): the review held to the end, the stand-in run after it
     'send-paid-mark': pick(WALLET),
     'send-paid-ridge': pick(WALLET),
@@ -714,6 +721,22 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     const r = await port.review({ to: LOOKS_LIKE_BOB, amount: '0.01', token: null, max: false, balance: parseEther('0.42') }, step)
     expect(r.check?.lookAlikes.map((l) => l.address)).toEqual([BOB])
     expect(needsHold(r.check, r.listed.length > 0)).toBe(true)
+  })
+
+  it('send-fees: the stand-in options on Ethereum, Normal the relayer’s one quote, the low-gas window there; send-fees-l2: on Arbitrum One, none', async () => {
+    for (const id of ['send-fees', 'send-fees-high-tip', 'send-fees-low-gas']) {
+      const { port } = await portOf(id, WALLET)
+      const r = await port.review({ to: BOB, amount: '0.01', token: null, max: false, balance: parseEther('0.42') }, step)
+      const fees = (await catalogFees(CHAIN, r))!
+      expect(fees.speeds.normal.total, id).toBe(r.fee!.total)
+      expect(fees.lowGas, id).not.toBeNull()
+    }
+    // the play page's chain standing in for Arbitrum One
+    const { port } = await portOf('send-fees-l2', WALLET)
+    expect(port.network).toBe('Arbitrum One')
+    const r = await port.review({ to: BOB, amount: '0.01', token: null, max: false, balance: parseEther('0.42') }, step)
+    const fees = (await catalogFees(CHAIN, r))!
+    expect([fees.lowGas, fees.speeds.normal.wait]).toEqual([null, 10])
   })
 
   it('send-review-team: the team Safe’s transfer at the nonce after its two waiting', async () => {

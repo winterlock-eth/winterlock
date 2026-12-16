@@ -769,6 +769,19 @@ const reviewTo = (to: Address, details = false) => async () => {
   if (details) fold.open = true
 }
 
+/** Send's review of 0.01 ETH to Bob, its fee options opened (screens/send.tsx, FeeOptions), then
+ * each tap in turn, and what it shows next waited for. */
+const feesOpen =
+  (...taps: [tap: string, then: string][]) =>
+  async () => {
+    await reviewTo(BOB)()
+    ;((await shown('[data-testid="fee-options"]')) as HTMLDetailsElement).open = true
+    for (const [tap, then] of taps) {
+      await click(`[data-testid="${tap}"]`)
+      await shown(then)
+    }
+  }
+
 /** Send's review as send-review seeds it, the paid picture `look` (setting send:successLook) and
  * the play page's stand-in run `standIn` (play/catalog-send.tsx, send:standIn). */
 const paidSeed = (look: SuccessLook, standIn?: StandIn) => async (db: IDBDatabase, w: World) => {
@@ -826,6 +839,11 @@ export const STATES: State[] = [
   { id: 'send-review', label: 'Send’s review from your wallet: 0.01 ETH to Bob (your address book); “Fee: at most 0.00022 ETH” and its dollars, “Total at most 0.01022 ETH” under it; Details open: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, a stand-in here: after the hold, what follows the signature, “Sending”, “In block 21,345,678”, then “Paid” (the send-paid states)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
   { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold in the danger tone, “Hold to sign and send anyway”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
   { id: 'send-review-team', label: 'Send’s review from the team Safe: 0.01 ETH to Bob, the fee and “Total at most”; the hold a stand-in here', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
+  // Send's fee options (Q153; design/components.css, 50, "Fee options"), a design option: the catalog's stand-in figures (play/catalog-fees.ts), and what is signed stays the review; the play page's chain standing in for Ethereum, or for Arbitrum One (nameSeed)
+  { id: 'send-fees', label: 'Send’s fee options open, Normal (design option: the relayer doesn’t quote speeds yet, so the figures are stand-ins and nothing sends differently): your wallet on Ethereum, 0.01 ETH to Bob; after the fee and “Total at most”, the fold “Fee options: Normal” opened: Speed, Low about 5 min, Normal about 1 min, High about 15 s, each its fee in ETH and dollars; Tip, “−” and “+ tip”; “Send when gas is low”, its fee, “Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.” and “Likely goes out in about 6 hours.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen() },
+  { id: 'send-fees-high-tip', label: 'Send’s fee options, High and two steps of tip (design option: the relayer doesn’t quote speeds yet): “+1 gwei to the priority fee” and the fee with the tip; the fee line, its dollars and “Total at most” follow; the fold’s summary “Fee options: High, +1 gwei tip”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen(['fee-speed-high', '[data-testid="fee-options"][data-choice="high"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="1"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="2"]']) },
+  { id: 'send-fees-low-gas', label: 'Send’s fee options on Ethereum, “Send when gas is low” chosen (design option: the relayer doesn’t quote speeds yet, and a scheduled send is #290): under its window and estimate the note “It waits, signed, until then. You can cancel it before it goes out.”, the tip off; the fee line and “Total at most” the window’s fee', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen(['fee-low-gas', '[data-testid="fee-low-gas-note"]']) },
+  { id: 'send-fees-l2', label: 'Send’s fee options on Arbitrum One (design option: the relayer doesn’t quote speeds yet): 0.01 ETH to Bob, the speeds with shorter waits and the tip; no “Send when gas is low”, and no room left where it would stand', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: feesOpen() },
   // Send's hold in four looks to compare (Q151; design/components.css, 3, "Hold to send"), on the
   // review of send-review and past send-review-warning's look-alike
   ...(Object.keys(SEND_HOLDS) as SendHold[]).flatMap((look) => [
