@@ -141,19 +141,21 @@ CONFIGURE_RESULTS = [
 ]
 RESET = (
     "ResetFront", "ResetIssuer", "ResetGuard", "ResetDigestEncoding", "ResetDigest", "ResetVerify",
-    "ResetCopy", "ResetAccept", "ResetHistory", "ResetPath", "ResetFacts", "ResetBegin", "ResetFinal",
+    "ResetCopy", "ResetAccept", "ResetPath", "ResetFacts", "ResetBegin", "ResetFinal",
     "ResetProof", "ResetEffect", "ResetModel", "ResetSigner", "ResetRepresentation", "ResetStep",
-    "ResetGrant", "ResetBridge", "ResetMember", "ResetLsf", "ResetReport",
+    "ResetGrant", "ResetBridge", "ResetMember", "ResetLsf", "ResetOpening", "ResetReport",
 )
 RESET_RESULTS = [
     "Reset.bounded_step",
     "Reset.dispatch", "Reset.issuer", "Reset.guard", "Reset.digestEncoding", "Reset.digest",
-    "Reset.release", "Reset.accept", "Reset.planCopy", "Reset.root", "Reset.historyRun", "Reset.path",
+    "Reset.release", "Reset.accept", "Reset.planCopy", "Reset.root", "Reset.path",
     "Reset.facts", "Reset.beginRun", "Reset.rowArg", "Reset.finish", "Reset.reset", "Reset.final_manager",
     "Reset.reset_lsf", "Reset.effect", "Reset.nextCodec_plan", "Reset.next_row", "Reset.heir_live",
-    "Reset.preserve_reset", "Reset.digest_law", "Reset.can_release", "Reset.signer",
+    "Reset.preserve_reset", "Reset.first_head", "Reset.genesisHead_of_history", "Reset.heads_of_history",
+    "Reset.digest_law", "Reset.can_release", "Reset.signer",
     "Reset.release_payload", "Reset.accept_payload", "Reset.released", "Reset.accepted",
     "Reset.manager_of_acceptance", "Reset.step", "Reset.grant", "Reset.reset_bridge",
+    "Reset.reset_step", "Reset.reset_emitted", "Reset.reset_replay_logs", "Reset.reset_journal",
     "Reset.member_logs", "Reset.member_bridge",
 ]
 REFINEMENT = (
