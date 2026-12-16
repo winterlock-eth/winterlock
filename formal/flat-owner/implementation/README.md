@@ -24,8 +24,21 @@ The pinned Blanc generator produces separate owner and adapter certificates in a
 `--work DIR` keeps the implementation proof in a persistent directory. A module is compiled again only when its `.lean` bytes or one of its imports changed. `--only FOLDER...` checks the base (certificate, lift and dispatch) and the named folders of this directory, with whatever they import, and runs only those folders' result checks. `--jobs N` sets how many certificate parts compile side by side. The default run without `--work` stays fresh and checks everything.
 
 ```sh
-cp -a /path/to/built/work /tmp/flat-work   # optional: start from a built directory
-python3 formal/flat-owner/check-proxy.py --work /tmp/flat-work --only retire edit
+python3 formal/flat-owner/check-proxy.py --work .work/flat --only retire edit
+```
+
+A copied work directory is reused as long as the Lean toolchain, Blanc, the owner-evm, lsf-evm and wots-evm builds and the flat model produce the same `.olean` files. Copy those builds along with it, or build them from the same sources. Each part of the certificate peaks at about 5.4 GB. Two parts side by side peaked at 6.4 GB. Under a 7 GB cap, use `--jobs 1` if the parts must be rebuilt.
+
+During the bytecode port, a built base (certificate, lift, dispatch, both adapter certificates and the Blanc copies) lives in `/mnt/scratch/wl-proof/base/.work/flat`. To check a folder against it from a worktree `W`, use the same Blanc and dependency builds. Then copy the directory and run the check in a shared slot:
+
+```sh
+for p in owner-evm lsf-evm wots-evm; do
+  ln -sfn /mnt/scratch/wl-proof/tmp/base/pkgx W/formal/$p/.lake/packages
+  cp -a /mnt/scratch/wl-proof/base/formal/$p/.lake/build/. W/formal/$p/.lake/build/
+done
+mkdir -p W/.work && cp -a /mnt/scratch/wl-proof/base/.work/flat W/.work/flat
+cd W && PATH=$HOME/.elan/bin:$HOME/.foundry/bin:$PATH /mnt/scratch/wl-proof/slot.sh \
+  python3 formal/flat-owner/check-proxy.py --work W/.work/flat --only FOLDER --jobs 1
 ```
 
 ## What the proof establishes
