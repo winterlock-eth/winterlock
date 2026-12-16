@@ -1,171 +1,230 @@
 import Flat.Reconcile.Bounded
-import FlatV.ResetFront
-import FlatV.EditRows
+import FlatV.ResetIssuer
 
+/-! `reset` from `era()` to the release's digest: the era rule (a later era, at most
+2^32 eras on and below 2^64), a nonzero successor material, a reusable successor profile
+(`_oneTime`, entry 120) and new material or profile. -/
 namespace Blanc.Lift.FlatSafeOwner.Reset
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
-set_option maxHeartbeats 2800000
-variable {s : Sevm} {b d : Devm} {M : Mem} {i G : Nat} {tag flag : B256} {S : List B256}
+set_option maxHeartbeats 4000000
+variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-private theorem passed
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0ba9_c12 (.done (.returned d))) :
-    flag = 0 ∧ ∃ gas, SFunc.RunCut prog s [] (St b S M gas) t_0be0_c12 (.done (.returned d)) := by
-  ow at p
-  obr p with ok
-  exact ⟨eqCheck_ne_zero ok,_,p⟩
+/-- The word `_oneTime(id)` returns: a built-in profile's flag, else the stored flag
+byte (Solidity reads the bool as the low byte). -/
+def oneTimeRaw (w : Nat → Nat) (id : Nat) : Nat :=
+  if Flat.Storage.builtinCode id ≠ 0 then
+    (if (Flat.Storage.builtinProfile (Flat.Storage.builtinCode id)).oneTime then 1 else 0)
+  else w (mapSlot id 4 + 5) % 256
 
-private theorem needReusable
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0b86_c11 (.done (.returned d))) : flag = 0 := by
-  ow at p
-  obrto p with h
-  · exact h
-  exact (passed p).1
+theorem oneTimeRaw_zero (w : Nat → Nat) (id : Nat) :
+    oneTimeRaw w id = 0 ↔ (profileWord w id).oneTime = false := by
+  unfold oneTimeRaw profileWord tableAt
+  split
+  · split <;> simp_all
+  · simp
 
-private theorem carry {m : Mem} {free : Nat}
-    (room : Room M free 190000) (issuer : IssuerAt s b M i free)
-    (key : KeyFrame M (i+128) (issuerKey s b)) (wf : Mem.Wf m) (data : m.data = M.data) :
-    Room m free 190000 ∧ IssuerAt s b m i free ∧ KeyFrame m (i+128) (issuerKey s b) := by
-  have keep : Keeps M m free := by
-    intro j l h
-    unfold mword Mem.read
-    rw [data]
-  refine ⟨⟨wf,?_,room.low,room.high⟩,issuer.move keep le_rfl,key.transport keep issuer.high⟩
-  unfold Mem.read
-  rw [data]
-  exact room.free
+theorem oneTimeRaw_lt (w : Nat → Nat) (id : Nat) : oneTimeRaw w id < 256 := by
+  unfold oneTimeRaw
+  split
+  · split <;> decide
+  · exact Nat.mod_lt _ (by decide)
 
-private theorem carry2 {free : Nat}
-    (room : Room M free 190000) (issuer : IssuerAt s b M i free)
-    (key : KeyFrame M (i+128) (issuerKey s b)) (x y : Nat) :
-    let m := ((M.read x 32).2.read y 32).2
-    Room m free 190000 ∧ IssuerAt s b m i free ∧ KeyFrame m (i+128) (issuerKey s b) := by
-  simp only [read_snd]
-  exact carry room issuer key ((room.wf.extend _ _).extend _ _) rfl
-
-private theorem carry4 {free : Nat}
-    (room : Room M free 190000) (issuer : IssuerAt s b M i free)
-    (key : KeyFrame M (i+128) (issuerKey s b)) (x y z w : Nat) :
-    let m := ((((M.read x 32).2.read y 32).2.read z 32).2.read w 32).2
-    Room m free 190000 ∧ IssuerAt s b m i free ∧ KeyFrame m (i+128) (issuerKey s b) := by
-  obtain ⟨rm,iss,k⟩ := carry2 room issuer key x y
-  exact carry2 rm iss k z w
-
-private theorem different {origin : Devm} {free : Nat}
-    (room : Room M free 190000) (issuer : IssuerAt s origin M i free)
-    (key : KeyFrame M (i+128) (issuerKey s origin))
-    (p : SFunc.RunCut prog s [] (St b (flag :: Nat.toB256 i :: (args s ++ tag :: S)) M G)
-      t_0b8c_c11 (.done (.returned d))) :
-    ((lookup s origin 4).id ≠ cdw s 100 ∨ (lookup s origin 4).material ≠ cdw s 132) ∧
-    ∃ m gas, (Room m free 190000 ∧ IssuerAt s origin m i free ∧ KeyFrame m (i+128) (issuerKey s origin)) ∧
-      SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) m gas) t_0be0_c12 (.done (.returned d)) := by
-  have wf := room.wf
-  have hi := room.high
-  have bound := issuer.high
-  have ptr := issuer.ptr
-  have id := key.id
-  have mat := key.material
-  unfold mword at ptr id mat
-  simp only [args,List.cons_append,List.nil_append] at p
-  ow at p
-  obrto p with diff
-  · ow at p
-    obr p with ok
-    have ne := eqCheck_eq_zero (eqCheck_ne_zero ok)
-    refine ⟨.inr ?_,_,_,?_,p⟩
-    · onorm at ne
-      simp only [read_snd,read_extend,ptr] at ne
-      onorm at ne
-      rw [Nat.add_comm 32 (i+128),mat] at ne
-      intro eq
-      exact ne (congrArg Nat.toB256 eq.symm)
-    exact carry4 room issuer key _ _ _ _
-  obtain ⟨ne,_,p⟩ := passed p
-  have ne := eqCheck_eq_zero ne
-  refine ⟨.inl ?_,_,_,?_,p⟩
-  · onorm at ne
-    simp only [read_snd,read_extend,ptr] at ne
-    onorm at ne
-    rw [id] at ne
-    intro eq
-    exact ne (congrArg Nat.toB256 eq.symm)
-  exact carry2 room issuer key _ _
-
-/-- The non-increasing branch reverts before subtraction. After both
-uint64 width checks the low word of the difference is the natural step. -/
-private theorem checkEra (fork : CoveredFork s.benvStat.fork)
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) M G)
-      t_0ad3_c71 (.done (.returned d))) :
-    Flat.Reconcile.Bounded.Step (sto b s.currentTarget 0 % 2^64) (cdw s 36) ∧
-    ∃ gas, SFunc.RunCut prog s [] (St (afterSload s (afterSload s b 0) 0)
-      (Nat.toB256 i :: (args s ++ tag :: S)) M gas) t_0b62_c10 (.done (.returned d)) := by
+/-- `_oneTime(id)` (entry 120): `Profiles.builtin(id)`, then the built-in descriptor's
+flag (allocating it) or the table's flag byte. -/
+theorem oneTimeRun {id f n : Nat} (fork : CoveredFork s.benvStat.fork) (hid : id < 2^256)
+    (room : Room M f (576+n))
+    (run : SFunc.Run prog s (St b (Nat.toB256 id :: tag :: S) M G) t_1a1e_c120 (.returned d)) :
+    ∃ a m g fe, a.state = b.state ∧ a.logs = b.logs ∧
+      d = St a (Nat.toB256 (oneTimeRaw (sto b s.currentTarget) id) :: S) m g ∧
+      Room m fe n ∧ f ≤ fe ∧ fe ≤ f + 576 ∧ Keeps M m f := by
   have hS := fork.shanghaiOnwards
-  simp only [args,List.cons_append,List.nil_append] at p
+  obtain ⟨wf,fp,lo,hi⟩ := room
+  have p := run.cut
+  ow at p
+  obtain ⟨_,_,e,p⟩ := Edit.call (k := 138) (by decide) rfl p
+  obtain ⟨_,rfl⟩ := builtinRun e
+  clear e
+  have cl := Flat.Storage.builtinCode_lt (id % 2^256)
+  rw [Nat.mod_eq_of_lt hid] at cl
+  rw [Nat.mod_eq_of_lt hid] at p
+  ow at p
+  rcases ric_branch p with ⟨h,_,p⟩ | ⟨h,_,p⟩
+  · -- table profile
+    onorm at h
+    ow at p
+    okec at p
+    ow at p
+    onorm at p
+    simp only [scratch] at p
+    obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+    ow at p
+    obtain ⟨gas,eq⟩ := ric_ret p
+    onorm at eq
+    cases eq
+    have code : Flat.Storage.builtinCode id = 0 := by
+      rw [Nat.and_comm, and_8] at h
+      omega
+    refine ⟨_,_,gas,f,loadState _ _ _,afterSload_logs ..,St.congrStack ?_,⟨by mem_disch,by mem_simp; exact fp,lo,by omega⟩,le_rfl,
+      by omega,fun i a h => by unfold mword; mem_simp⟩
+    simp only [List.set, oneTimeRaw, code, ne_eq, not_true_eq_false, ↓reduceIte]
+    rw [Nat.and_comm, and_8, Nat.add_comm 5]
+    rfl
+  · -- built-in profile
+    onorm at h
+    have code : Flat.Storage.builtinCode id ≠ 0 := by
+      rw [Nat.and_comm, and_8] at h
+      omega
+    ow at p
+    obtain ⟨_,_,e,p⟩ := Edit.call (k := 186) (by decide) rfl p
+    obtain ⟨m,g,r,k,at_,rfl⟩ := builtinProfileRun (n := n) (by omega) ⟨wf,fp,lo,by omega⟩ e
+    clear e
+    have ot := at_.oneTime
+    unfold mword at ot
+    rw [Nat.add_comm (f+384) 160] at ot
+    ow at p
+    mnorm [ot] at p
+    obtain ⟨gas,eq⟩ := ric_ret p
+    cases eq
+    have wfm := r.wf
+    have fpm := r.free
+    refine ⟨_,_,gas,f+576,rfl,rfl,St.congrStack ?_,⟨by mem_disch,by mem_simp; exact fpm,r.low,
+      by have := r.high; omega⟩,by omega,le_rfl,k.thenKeep (fun i a h => by unfold mword; mem_simp) le_rfl⟩
+    simp only [List.set, oneTimeRaw, ne_eq, code, not_false_eq_true, ↓reduceIte]
+
+/-- Every key material `rowAt` returns fits a word. -/
+theorem material_lt (s : Sevm) (b : Devm) (z : Nat) : (rowView s b z).material < 2^256 := by
+  unfold rowView rawRow
+  dsimp only
+  split <;> (try split) <;> (try split) <;> simp only [blank, genesisData, loadData]
+  all_goals first
+    | decide
+    | exact sto_lt ..
+    | exact genesisMaterial_lt s b
+
+/-- What `reset` checked about its arguments before the release's digest. -/
+structure Guarded (s : Sevm) (b : Devm) : Prop where
+  step : Flat.Reconcile.Bounded.Step (eraWord (sto b s.currentTarget)) (cdw s 36)
+  material : cdw s 132 ≠ 0
+  reusable : (profileWord (sto b s.currentTarget) (cdw s 100)).oneTime = false
+  distinct : (rowView s b (cdw s 4)).id ≠ cdw s 100 ∨ (rowView s b (cdw s 4)).material ≠ cdw s 132
+
+theorem Guarded.state {a : Devm} (h : a.state = b.state) : Guarded s a ↔ Guarded s b := by
+  constructor <;> intro g <;>
+    exact ⟨by simpa only [sto_state h] using g.step,g.material,by simpa only [sto_state h] using g.reusable,
+      by simpa only [rowView_state h] using g.distinct⟩
+
+theorem guard {f f1 fe n x y : Nat} (fork : CoveredFork s.benvStat.fork)
+    (at1 : RowAt M f f1 x y (rowView s b (cdw s 4))) (lo : 128 ≤ f) (le : f1 ≤ fe)
+    (room : Room M fe (576+n))
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 x :: Nat.toB256 (acceptPos s) :: Nat.toB256 (releasePos s) ::
+      Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_06c8_c109 (.done (.returned d))) :
+    Guarded s b ∧
+    ∃ a m g fe', a.state = b.state ∧ a.logs = b.logs ∧ RowAt m f f1 x y (rowView s b (cdw s 4)) ∧
+      Room m fe' n ∧ fe ≤ fe' ∧ fe' ≤ fe + 576 ∧
+      SFunc.RunCut prog s [] (St a (Nat.toB256 (eraWord (sto b s.currentTarget)) :: Nat.toB256 x ::
+        Nat.toB256 (acceptPos s) :: Nat.toB256 (releasePos s) :: Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: tag :: S)
+        m g) t_07c8_c8 (.done (.returned d)) := by
+  have hS := fork.shanghaiOnwards
+  have ep := eraWord_pos (sto b s.currentTarget)
+  obtain ⟨wf,fp,flo,hi⟩ := room
+  ow at p
+  obtain ⟨_,_,e,p⟩ := Edit.call (k := 112) (by decide) rfl p
+  obtain ⟨a1,_,sa1,rfl⟩ := eraRun fork e
+  have log1 := silentCall (k := 112) (by decide) rfl e
+  clear e
+  ow at p
+  obtain ⟨_,_,e,p⟩ := Edit.call (k := 88) (by decide) rfl p
+  onorm at e
+  obtain ⟨_,rfl,nlt⟩ := deadlineArg e
+  clear e
   ow at p
   onorm at p
-  obtain ⟨_,p,size⟩ := enrollmentRead (k := 68) rfl enrollmentArg64 p
-  ow at p
-  obrto p with era
-  swap
-  · ow at p
+  obrto p with later
+  · -- next.era > era(): the distance check
+    ow at p
+    obtain ⟨_,_,e,p⟩ := Edit.call (k := 88) (by decide) rfl p
+    onorm at e
+    obtain ⟨_,rfl,_⟩ := deadlineArg e
+    clear e
+    ow at p
+    onorm at p
     obr p with ok
-    exact (era (eqCheck_ne_zero ok)).elim
-  ow at p
-  onorm at p
-  obtain ⟨_,p,_⟩ := enrollmentRead (k := 68) rfl enrollmentArg64 p
-  ow at p
-  obr p with ok
-  have limit := eqCheck_ne_zero ok
-  onorm at era limit
-  simp only [mask64] at era limit
-  change cdw s 36 < 2^64 at size
-  exact ⟨⟨by omega,size,by omega⟩,_,p⟩
-
-/-- Successful resets select a later era, a reusable profile and new key
-material. The manager path can leave the allocator above the issuer row. -/
-theorem guard (fork : CoveredFork s.benvStat.fork)
-    (frame : ∃ free, Room M free 190000 ∧ IssuerAt s b M i free ∧ KeyFrame M (i+128) (issuerKey s b))
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) M G)
-      t_0ad3_c71 (.done (.returned d))) :
-    Flat.Reconcile.Bounded.Step (sto b s.currentTarget 0 % 2^64) (cdw s 36) ∧ cdw s 132 ≠ 0 ∧
-    sto b s.currentTarget (mapSlot (cdw s 100) 4 + 5) % 256 = 0 ∧
-    ((lookup s b 4).id ≠ cdw s 100 ∨ (lookup s b 4).material ≠ cdw s 132) ∧
-    ∃ u m gas, u.getStor = b.getStor ∧ u.logs = b.logs ∧
-      (∃ free, Room m free 190000 ∧ IssuerAt s b m i free ∧ KeyFrame m (i+128) (issuerKey s b)) ∧
-      SFunc.RunCut prog s [] (St u (Nat.toB256 i :: (args s ++ tag :: S)) m gas)
-        t_0be0_c12 (.done (.returned d)) := by
-  obtain ⟨free,room,issuer,key⟩ := frame
-  have hS := fork.shanghaiOnwards
-  obtain ⟨step,_,p⟩ := checkEra fork p
-  simp only [args,List.cons_append,List.nil_append] at p
-  ow at p
-  obrto p with mat
-  swap
-  · exact (mat (needReusable p)).elim
-  ow at p
-  okec at p
-  ow at p
-  obrto p with bits
-  swap
-  · exact (bits (passed p).1).elim
-  onorm at mat bits p
-  simp only [scratch] at bits p
-  rw [mask8,Nat.add_comm 5] at bits
-  refine ⟨step,mat,by omega,?_⟩
-  have wf := room.wf
-  have keep : Keeps M (((M.write 0 (Nat.toB256 (cdw s 100)).toBytes).write 32
-      (Nat.toB256 4).toBytes).extend 0 64) free := by
-    intro j l h
-    unfold mword
-    mem_simp
-  have start := issuer.move keep le_rfl
-  have key' := key.transport keep issuer.high
-  obtain ⟨diff,m,gas,frame,p⟩ := different (by
-    refine ⟨by mem_disch,?_,room.low,room.high⟩
-    mem_simp
-    exact room.free) start key' p
-  refine ⟨diff,_,m,gas,?_,by simp only [afterSload_logs],⟨free,frame⟩,p⟩
-  funext addr
-  simp only [afterSload_getStor]
+    onorm at later ok
+    have n64 : cdw s 36 < 2^64 := by simpa using nlt
+    rw [mask64, Nat.mod_eq_of_lt n64] at later
+    have adv : eraWord (sto b s.currentTarget) < cdw s 36 := by
+      rwa [Nat.mod_eq_of_lt (by omega)] at later
+    have dist : cdw s 36 - eraWord (sto b s.currentTarget) ≤ 2^32 := by
+      rw [mask64] at ok
+      have e1 : (2^256 + cdw s 36 - eraWord (sto b s.currentTarget)) % 2^256 =
+          cdw s 36 - eraWord (sto b s.currentTarget) := by omega
+      simp only [Nat.reducePow] at e1 ok
+      rw [e1, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at ok
+      omega
+    have xh := at1.hi
+    have yh := at1.qhi
+    ow at p
+    have il := rowView_id_lt s b (cdw s 4)
+    have ml := material_lt s b (cdw s 4)
+    rcases ric_branch p with ⟨mz,_,p⟩ | ⟨mz,_,p⟩
+    · -- material nonzero: `_oneTime(next.profile)`
+      onorm at mz
+      have mat : cdw s 132 ≠ 0 := by simpa using mz
+      ow at p
+      obtain ⟨_,_,e,p⟩ := Edit.call (k := 120) (by decide) rfl p
+      onorm at e
+      obtain ⟨a2,m2,_,f2,sa2,log2,rfl,r2,l2,u2,k2⟩ := oneTimeRun (n := n) fork (cdw_lt s 100) ⟨wf,fp,flo,hi⟩ e
+      clear e
+      rw [sto_state sa1] at *
+      have k2' : Keeps M m2 f1 := fun i a h => k2 i a (by omega)
+      have at2 := at1.keep lo k2'
+      have pt2 := at2.ptr
+      have hid2 := at2.id
+      have hmat2 := at2.material
+      unfold mword at pt2 hid2 hmat2
+      rw [Nat.add_comm y 32] at hmat2
+      have otl := oneTimeRaw_lt (sto b s.currentTarget) (cdw s 100)
+      have wf2 := r2.wf
+      have fp2 := r2.free
+      have reus := (oneTimeRaw_zero (sto b s.currentTarget) (cdw s 100))
+      ow at p
+      obrto p with ot
+      · ow at p
+        mnorm [pt2, hid2] at p
+        obrto p with same
+        · ow at p
+          mnorm [pt2, hmat2] at p
+          ow at p
+          obr p with diff
+          onorm at ot same diff
+          refine ⟨⟨⟨adv,n64,dist⟩,mat,reus.1 ot,.inr (Ne.symm diff)⟩,a2,_,_,f2,sa2.trans sa1,log2.trans log1,
+            at2.keep lo (fun i a h => by unfold mword; mem_simp),
+            ⟨by mem_disch,by mem_simp; exact fp2,r2.low,r2.high⟩,l2,u2,p⟩
+        · ow at p
+          obr p with diff
+          onorm at ot same diff
+          refine ⟨⟨⟨adv,n64,dist⟩,mat,reus.1 ot,.inl (Ne.symm same)⟩,a2,_,_,f2,sa2.trans sa1,log2.trans log1,
+            at2.keep lo (fun i a h => by unfold mword; mem_simp),
+            ⟨by mem_disch,by mem_simp; exact fp2,r2.low,r2.high⟩,l2,u2,p⟩
+      · exfalso
+        ow at p
+        obr p with bad
+        onorm at ot bad
+        exact ot bad
+    · exfalso
+      onorm at mz
+      ow at p
+      obrto p with h1
+      · onorm at h1
+        simp_all
+      · ow at p
+        obr p with bad
+        onorm at bad
+        simp_all
+  · ow at p
+    obr p with bad
+    onorm at later bad
+    exact absurd bad later
 
 end Blanc.Lift.FlatSafeOwner.Reset

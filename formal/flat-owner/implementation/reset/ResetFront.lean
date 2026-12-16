@@ -1,70 +1,96 @@
-import FlatV.EditFront
+import FlatV.RetireFront
+import FlatV.EditCalls
 
+/-! The selector dispatch of `reset(uint128,(uint64,uint128,bytes32,bytes32),(uint64,bytes),(uint64,bytes))`,
+its argument decoding (entry 108) and the call into the function body (entry 109).
+The plan is a static struct of four words at calldata 36; release and acceptance are
+`Signed{uint64 deadline; bytes proof}` structs at the offsets in words 164 and 196. -/
 namespace Blanc.Lift.FlatSafeOwner.Reset
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
-set_option maxHeartbeats 2400000
+set_option maxHeartbeats 4000000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-def selector : Nat := 0x8b66853c
+def selector : Nat := 0x195bdf67
 
-def args (s : Sevm) := [sliceLen s 196, slicePtr s 196, sliceLen s 164, slicePtr s 164,
-  Nat.toB256 36, Nat.toB256 (cdw s 4)]
+/-- Start of the release's `Signed` struct. -/
+def releasePos (s : Sevm) := 4 + cdw s 164
+/-- Start of the acceptance's `Signed` struct. -/
+def acceptPos (s : Sevm) := 4 + cdw s 196
 
-private theorem tuple {x last : B256}
-    (run : SFunc.Run prog s (St b (x :: last :: tag :: S) M G) t_2e75_c122 (.returned d)) :
-    ∃ g, d = St b (x :: S) M g := by
+/-- The deadline word of the `Signed` struct at `a`. -/
+def deadlineAt (s : Sevm) (a : Nat) := cdw s (a % 2^256)
+/-- The proof of the `Signed` struct at `a`: length word, data pointer and bytes. -/
+def lenAt (s : Sevm) (a : Nat) := Nat.toB256 (cdw s ((a + cdw s ((a + 32) % 2^256)) % 2^256))
+def ptrAt (s : Sevm) (a : Nat) := Nat.toB256 (a + cdw s ((a + 32) % 2^256) + 32)
+def bytesAt (s : Sevm) (a : Nat) := s.data.sliceD (ptrAt s a).toNat (lenAt s a).toNat 0
+
+def releaseDeadline (s : Sevm) := deadlineAt s (releasePos s)
+def acceptDeadline (s : Sevm) := deadlineAt s (acceptPos s)
+
+/-- The head check of the four-word calldata struct `Plan`: returns its start. -/
+theorem structFour {a e : B256}
+    (run : SFunc.Run prog s (St b (a :: e :: tag :: S) M G) t_3dc9_c176 (.returned d)) :
+    ∃ g, d = St b (a :: S) M g := by
   have p := run.cut
   ow at p
-  obtain ⟨_,step,p⟩ := ric_next p
-  obtain ⟨_,_,rfl⟩ := ri_slt step
+  oslt at p
   ow at p
   obrto p with h
   · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
   ow at p
-  obtain ⟨_,eq⟩ := ric_ret p
+  obtain ⟨g,eq⟩ := ric_ret p
   cases eq
-  exact ⟨_,rfl⟩
+  exact ⟨g,rfl⟩
 
-private theorem arguments
+/-- Entry 108: the signer (checked to 128 bits), the plan's start 36 and the starts of
+both `Signed` structs, whose offsets fit in 64 bits. -/
+theorem decode
     (run : SFunc.Run prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M G)
-      t_2e85_c70 (.returned d)) :
-    ∃ g, d = St b (args s ++ S) M g ∧ cdw s 4 < 2^128 := by
+      t_3dd9_c108 (.returned d)) :
+    ∃ g, d = St b (Nat.toB256 (acceptPos s) :: Nat.toB256 (releasePos s) :: Nat.toB256 36 ::
+        Nat.toB256 (cdw s 4) :: S) M g ∧
+      cdw s 4 < 2^128 ∧ cdw s 164 < 2^64 ∧ cdw s 196 < 2^64 := by
   have p := run.cut
   ow at p
-  obtain ⟨_,step,p⟩ := ric_next p
-  obtain ⟨_,_,rfl⟩ := ri_slt step
+  oslt at p
   ow at p
   obr p with enough
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 116) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := Edit.call (k := 160) (by decide) rfl p
   onorm at a
-  obtain ⟨_,rfl,signer⟩ := arg128 a
+  obtain ⟨_,rfl,h1⟩ := arg128 a
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 122) (by decide) rfl p
-  onorm at a
-  obtain ⟨_,rfl⟩ := tuple a
-  iterate 2
-    ow at p
-    obr p with size
-    ow at p
-    obtain ⟨_,_,slice,p⟩ := call (k := 118) (by decide) rfl p
-    onorm at slice
-    obtain ⟨_,rfl⟩ := readSlice slice
+  obtain ⟨_,_,st,p⟩ := Edit.call (k := 176) (by decide) rfl p
+  onorm at st
+  obtain ⟨_,rfl⟩ := structFour st
   ow at p
-  obtain ⟨_,eq⟩ := ric_ret p
-  onorm at eq
-  cases eq
-  exact ⟨_,rfl,signer⟩
+  obr p with off1
+  ow at p
+  obtain ⟨_,_,st,p⟩ := Edit.call (k := 166) (by decide) rfl p
+  obtain ⟨_,rfl⟩ := structTwo st
+  ow at p
+  obr p with off2
+  ow at p
+  obtain ⟨_,_,st,p⟩ := Edit.call (k := 166) (by decide) rfl p
+  obtain ⟨_,rfl⟩ := structTwo st
+  ow at p
+  obtain ⟨_,hd⟩ := ric_ret p
+  have b1 := cdw_lt s 164
+  have b2 := cdw_lt s 196
+  onorm at off1 off2 hd
+  simp only [Nat.reducePow] at b1 b2 off1 off2 h1
+  cases hd
+  refine ⟨_,St.congrStack ?_,h1,by simp only [Nat.reducePow]; omega,by simp only [Nat.reducePow]; omega⟩
+  simp only [List.set, releasePos, acceptPos]
 
-/-- Dispatch and ABI checks for reset. The two proof slices are taken
-from their dynamic offsets in the supplied calldata. -/
 theorem dispatch (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (sel : cdw s 0 / 2^224 = selector) (run : Exec 0 s b (.ok d)) :
-    ∃ base gas M tag tail after, base.getStor = b.getStor ∧ after.getStor = d.getStor ∧
-      base.logs = b.logs ∧ d.logs = after.logs ∧
-      cdw s 4 < 2^128 ∧ Space M 200000 ∧
-      SFunc.Run prog s (St base (args s ++ tag :: tail) M gas) t_0aad_c71 (.returned after) := by
+    (_fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (run : Exec 0 s b (.ok d)) :
+    ∃ b' g M t rest raw,
+      b'.state = b.state ∧ d.state = raw.state ∧ b'.logs = b.logs ∧ d.logs = raw.logs ∧
+      cdw s 4 < 2^128 ∧ cdw s 164 < 2^64 ∧ cdw s 196 < 2^64 ∧
+      Room M 128 entrySpace ∧ SFunc.Run prog s (St b' (Nat.toB256 (acceptPos s) :: Nat.toB256 (releasePos s) ::
+        Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: t :: rest) M g) t_0682_c109 (.returned raw) := by
   obtain ⟨f,hf,h⟩ := lifted image run
   have hf0 : prog[0]? = some t_0000_c0 := rfl
   rw [hf0] at hf
@@ -78,20 +104,10 @@ theorem dispatch (image : s.code = code) (fresh : Exec.FreshEntry s b)
   obr p with hv
   ow at p
   obr p with length
-  ow at p
-  rcases ric_branch p with ⟨_,_,p⟩ | ⟨bad,_,p⟩
-  swap
-  · onorm at bad
-    omega
-  ow at p
-  rcases ric_branch p with ⟨bad,_,p⟩ | ⟨_,_,p⟩
-  · onorm at bad
-    omega
-  ow at p
-  rcases ric_branch p with ⟨_,_,p⟩ | ⟨bad,_,p⟩
-  swap
-  · onorm at bad
-    omega
+  iterate 3
+    ow at p
+    rcases ric_branch p with ⟨bad,_,p⟩ | ⟨bad,_,p⟩
+    all_goals try (onorm at bad; omega)
   ow at p
   obrto p with first
   swap
@@ -99,23 +115,19 @@ theorem dispatch (image : s.code = code) (fresh : Exec.FreshEntry s b)
     omega
   ow at p
   obrto p with second
-  swap
   · onorm at second
     omega
   ow at p
-  obrto p with third
-  · onorm at third
-    omega
-  ow at p
-  obtain ⟨_,_,dec,p⟩ := call (k := 70) (by decide) rfl p
+  obtain ⟨_,_,dec,p⟩ := Edit.call (k := 108) (by decide) rfl p
   onorm at dec
-  obtain ⟨_,rfl,signer⟩ := arguments dec
+  obtain ⟨_,rfl,h1,h2,h3⟩ := decode dec
   ow at p
-  obtain ⟨gas,after,main,p⟩ := call (k := 71) (by decide) rfl p
+  obtain ⟨g,raw,main,p⟩ := Edit.call (k := 109) (by decide) rfl p
   obtain ⟨_,p⟩ := ric_dest p
   have r := ric_stop p
   cases r
-  refine ⟨_,gas,_,_,_,after,rfl,rfl,rfl,rfl,signer,⟨128,by mem_disch,?_,by decide,by decide⟩,main⟩
+  refine ⟨_,g,_,_,_,raw,rfl,rfl,rfl,rfl,h1,h2,h3,?_,main⟩
+  refine ⟨by mem_disch,?_,by decide,by decide⟩
   mem_simp
 
 end Blanc.Lift.FlatSafeOwner.Reset
