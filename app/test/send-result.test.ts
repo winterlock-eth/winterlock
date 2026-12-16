@@ -188,7 +188,7 @@ describe('the paid pictures', () => {
       ].flatMap((t) => els(t).flatMap((e) => String(e.props.class ?? '').split(/\s+/).filter(Boolean))),
     )
     expect([...classes].filter((c) => !css.includes(`.${c}`))).toEqual([])
-    for (const k of ['paid-in', 'paid-out', 'paid-ring', 'paid-rise', 'blocks-fill', 'blocks-hex', 'blocks-alt', 'blocks-go']) {
+    for (const k of ['paid-in', 'paid-out', 'paid-ring', 'paid-rise', 'blocks-swap', 'blocks-go']) {
       expect(section).toContain(`@keyframes ${k} {`)
       expect(section).toMatch(new RegExp(`animation:[^;]*\\b${k}\\b`))
     }
@@ -212,13 +212,12 @@ describe('the paid pictures', () => {
     const outside = section.slice(0, open) + section.slice(end)
     expect(outside).not.toMatch(/animation:/)
     const selectors = [...block.matchAll(/\n {2}([^{}\n][^{}]*)\{/g)].map((m) => m[1].trim())
-    expect(selectors.length).toBe(10)
+    expect(selectors.length).toBe(8)
     for (const s of selectors) expect(s).toContain(':not(.is-still)')
     // the keyframes start from their first frame and end on the element's own style: the end frame
     expect(section).toMatch(/@keyframes paid-in \{\s*from \{ color: transparent; \}\s*\}/)
     expect(section).toMatch(/@keyframes paid-out \{\s*from \{ opacity: 1; \}\s*\}/)
     expect(section).toMatch(/@keyframes paid-rise \{[^}]*\}[^}]*\}\s*100% \{ transform: none; \}/)
-    expect(section).toMatch(/@keyframes blocks-fill \{\s*from \{ opacity: 0; \}\s*\}/)
     expect(section).toMatch(/@keyframes blocks-go \{\s*from \{ color: var\(--text-muted\); \}\s*\}/)
     // still: the class on the picture, in each look
     for (const look of SUCCESS_LOOKS) expect(one(view({ look, still: true }), 'paid-art').props.class).toMatch(/ is-still$/)
@@ -261,7 +260,7 @@ describe('the blocks', () => {
     }
   })
 
-  it('while it waits: the check’s hex and another under each cell, never the same; it fills in three beats and first switches a beat or more after', () => {
+  it('while it waits: the check’s hex and another for each cell, never the same; it fills in three beats and first switches a beat or more after', () => {
     const cells = cellsOf(view({ look: 'blocks', phase: 'sending' }))
     expect(cells.length).toBe(COLS * ROWS)
     expect(cells.map((e) => e.props['data-h'])).toEqual(paidArt('check').map((c) => c.hex))
@@ -277,14 +276,18 @@ describe('the blocks', () => {
     // the same cells, in the same places, from one phase to the next
     expect(cellsOf(view({ look: 'blocks', phase: 'included' })).map((e) => e.props.style)).toEqual(cells.map((e) => e.props.style))
     // a loop of 18 beats, its hex the first half, the other the second: a character changes every 9 beats
-    expect(section).toMatch(/@keyframes blocks-hex \{\s*0% \{ opacity: 1; \}\s*50%, 100% \{ opacity: 0; \}\s*\}/)
-    expect(section).toMatch(/@keyframes blocks-alt \{\s*0% \{ opacity: 0; \}\s*50%, 100% \{ opacity: 1; \}\s*\}/)
-    const loop = 'calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite'
-    expect(rule('  .paid-art--blocks:not(.is-still) .paid-art__cell[data-h]::before')).toContain(`blocks-hex ${loop};`)
-    expect(rule('  .paid-art--blocks:not(.is-still) .paid-art__cell[data-alt]::after')).toContain(`blocks-alt ${loop};`)
-    // once it ends the same loop, paused where it is, so a character changes a beat or more after its last switch
-    expect(rule('  .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell[data-h]::before')).toContain(`blocks-hex ${loop} paused,`)
-    expect(rule('  .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell[data-alt]::after')).toContain(`blocks-alt ${loop} paused,`)
+    expect(section).toMatch(/@keyframes blocks-swap \{\s*0% \{ content: attr\(data-h\); \}\s*50%, 100% \{ content: attr\(data-alt\); \}\s*\}/)
+    const fill = 'paid-in var(--duration) var(--ease) calc(var(--fill) * 1ms) backwards'
+    const loop = 'blocks-swap calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite'
+    expect(rule('  .paid-art--blocks:not(.is-still) .paid-art__cell[data-h]::before')).toContain(`${fill},\n      ${loop};`)
+    // once it ends the same, the loop paused where it is, so a character changes a beat or more after its last switch
+    expect(rule('  .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell[data-h]::before')).toContain(`${fill},\n      ${loop} paused,\n      blocks-go`)
+    // the cell waits still, so its character starts at the end
+    expect(rule('  .paid-art--blocks:not(.is-still) .paid-art__cell')).toContain('animation: none;')
+    expect(rule('  .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell')).toContain('animation: paid-in var(--paid-go)')
+    // only content and colour move, never opacity: 392 cells and no compositor layer each
+    const keyframes = (k: string) => section.slice(section.indexOf(`@keyframes ${k} {`), section.indexOf('\n}', section.indexOf(`@keyframes ${k} {`)))
+    for (const k of ['paid-in', 'blocks-swap', 'blocks-go']) expect(keyframes(k), k).not.toContain('opacity')
     expect(Math.min(...blocksArt('paid').map((c) => c.at))).toBeGreaterThanOrEqual(340)
     expect(Math.min(...blocksArt('failed').map((c) => c.at))).toBeGreaterThanOrEqual(340)
   })
@@ -320,8 +323,7 @@ describe('the blocks', () => {
   it('with reduced motion, or still: a still block while it waits, the check or the cross at once', () => {
     // no animation outside the block for no preference (above); what shows without one:
     expect(rule('.paid-art--blocks .paid-art__cell[data-h]::before')).toContain('opacity: 1;')
-    expect(rule('.paid-art__cell[data-alt]::after')).toContain('opacity: 0;')
-    expect(section).toContain('.paid-art--blocks:not(.is-waiting) .paid-art__cell::before,\n.paid-art--blocks:not(.is-waiting) .paid-art__cell::after {\n  color: transparent;\n}')
+    expect(rule('.paid-art--blocks:not(.is-waiting) .paid-art__cell::before')).toContain('color: transparent;')
     for (const [phase, end] of [['sending', 'waiting'], ['paid', 'paid'], ['failed', 'failed']] as const) {
       expect(one(view({ look: 'blocks', phase, still: true }), 'paid-art').props.class).toBe(`paid-art paid-art--blocks is-${end} is-still`)
     }

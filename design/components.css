@@ -11620,8 +11620,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
             sent, in place of the bands, its state on the picture: .is-waiting, .is-paid or
             .is-failed. While it waits it fills from left to right, a front at the slant crossing
             it in three beats, each character showing in --duration; then each switches to its
-            other hex (data-alt, over it) and back, 9 beats apart, a loop of 18 beats (6.1 s), each
-            at its own time, the first a beat or more after it shows; only for as long as the wait.
+            other hex (data-alt) and back, 9 beats apart, a loop of 18 beats (6.1 s), each at its
+            own time, the first a beat or more after it shows; only for as long as the wait. Only
+            the characters' content and colour move, never their opacity, so the 392 cells make no
+            layers of their own (with opacity, 1,152 at 320 px, and frames up to 83 ms apart).
             Paid: the switching stops where it is, and the block resolves into the check as the
             check does, in amber. 1.5 s. Failed: the switching stops; behind a slower front, four
             beats, each character dims away in two beats or becomes the cross, the state glyph's
@@ -11759,9 +11761,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   }
 }
 
-/* The blocks: the check's hex over each cell while it waits, the hex it switches to over that;
-   once it ends the hex has gone, the check's characters amber, the cross's the night's red. A
-   failure's characters go slower (--paid-go). */
+/* The blocks: the check's hex over each cell while it waits; once it ends the hex has gone, the
+   check's characters amber, the cross's the night's red. A failure's characters go slower
+   (--paid-go). */
 .paid-art--blocks {
   --paid-go: var(--duration);
 }
@@ -11774,16 +11776,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   opacity: 1;
 }
 
-.paid-art__cell[data-alt]::after {
-  content: attr(data-alt);
-  position: absolute;
-  inset: 0;
-  color: var(--text-muted);
-  opacity: 0;
-}
-
-.paid-art--blocks:not(.is-waiting) .paid-art__cell::before,
-.paid-art--blocks:not(.is-waiting) .paid-art__cell::after {
+.paid-art--blocks:not(.is-waiting) .paid-art__cell::before {
   color: transparent;
 }
 
@@ -11810,36 +11803,28 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
     animation: paid-rise calc(var(--beat) * 7) var(--ease) both;
   }
 
-  /* The blocks: each character shows as the front passes, then switches to its other hex and
+  /* The blocks: each hex shows as the front passes (--fill), then switches to its other and
      back, 9 beats apart, from --swap; once it ends the switching stops where it is, the hex goes
-     and the check's or the cross's character shows at --at. */
+     and the check's or the cross's character shows at --at. The cell itself waits still, so its
+     character starts at the end. */
   .paid-art--blocks:not(.is-still) .paid-art__cell {
-    animation: blocks-fill var(--duration) var(--ease) calc(var(--fill) * 1ms) backwards;
+    animation: none;
   }
 
   .paid-art--blocks:not(.is-still) .paid-art__cell[data-h]::before {
-    animation: blocks-hex calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite;
-  }
-
-  .paid-art--blocks:not(.is-still) .paid-art__cell[data-alt]::after {
-    animation: blocks-alt calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite;
+    animation:
+      paid-in var(--duration) var(--ease) calc(var(--fill) * 1ms) backwards,
+      blocks-swap calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite;
   }
 
   .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell {
-    animation:
-      blocks-fill var(--duration) var(--ease) calc(var(--fill) * 1ms) backwards,
-      paid-in var(--paid-go) var(--ease) calc(var(--at) * 1ms) backwards;
+    animation: paid-in var(--paid-go) var(--ease) calc(var(--at) * 1ms) backwards;
   }
 
   .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell[data-h]::before {
     animation:
-      blocks-hex calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite paused,
-      blocks-go var(--paid-go) var(--ease) calc(var(--at) * 1ms) backwards;
-  }
-
-  .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell[data-alt]::after {
-    animation:
-      blocks-alt calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite paused,
+      paid-in var(--duration) var(--ease) calc(var(--fill) * 1ms) backwards,
+      blocks-swap calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite paused,
       blocks-go var(--paid-go) var(--ease) calc(var(--at) * 1ms) backwards;
   }
 }
@@ -11866,20 +11851,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   100% { transform: none; }
 }
 
-/* The blocks: a character shows; its hex the first half of the loop, its other hex the second;
-   the hex goes as the end's character shows. */
-@keyframes blocks-fill {
-  from { opacity: 0; }
-}
-
-@keyframes blocks-hex {
-  0% { opacity: 1; }
-  50%, 100% { opacity: 0; }
-}
-
-@keyframes blocks-alt {
-  0% { opacity: 0; }
-  50%, 100% { opacity: 1; }
+/* The blocks: a cell's hex the first half of the loop, its other hex the second; the hex goes as
+   the end's character shows. */
+@keyframes blocks-swap {
+  0% { content: attr(data-h); }
+  50%, 100% { content: attr(data-alt); }
 }
 
 @keyframes blocks-go {
