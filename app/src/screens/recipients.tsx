@@ -3,22 +3,20 @@
 // network with no code on the one sent on (#201), and HoldGate: a hold button in place of an action
 // while a warning stands.
 
-import { type ComponentChildren, Fragment, type Ref } from 'preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { type ComponentChildren, Fragment, type Ref, createContext } from 'preact'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
-import { useApp } from '../app'
 import { namesOf, shownName } from '../lib/account-networks'
 import { short } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import type { NameSource, TypedName } from '../lib/ens'
 import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
-import { type BookEntry, NAME_MAX, type OwnAccount, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, bookName, contractElsewhere, howAlike, putBookEntry, recipientName, removeBookEntry, saveToBook } from '../lib/recipients'
+import { type BookEntry, NAME_MAX, type OwnAccounts, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, bookName, contractElsewhere, howAlike, ownRows, putBookEntry, recipientName, removeBookEntry, saveToBook } from '../lib/recipients'
 import type { BookClose, BookLook } from '../lib/send-looks'
-import { isSoloSafe, soloSafe } from '../lib/solo'
-import { accountName, shortAddress } from '../lib/wallet-view'
+import { shortAddress } from '../lib/wallet-view'
 import { AddrBlocks, AddrPic, ErrorLine, HoldButton, Panel, ShortAddr, icon } from '../ui'
-import { useJoinedSafes } from './switcher'
+import { useWallet } from '../wallet-context'
 
 export const TEXTS = {
   /** a first transfer, when no red warning is shown */
@@ -56,12 +54,12 @@ export const TEXTS = {
  * (lib/recipients.ts, contractElsewhere), read once the address is whole: none while they are read,
  * none for no address. */
 export function useContractElsewhere(chain: number, address: Address | null): number[] {
-  const app = useApp()
+  const { env } = useWallet()
   const [got, setGot] = useState<{ chain: number; address: Address; on: number[] } | null>(null)
   useEffect(() => {
     if (!address) return
     let live = true
-    contractElsewhere(app.env.db, chain, address).then((on) => live && setGot({ chain, address, on }))
+    contractElsewhere(env.db, chain, address).then((on) => live && setGot({ chain, address, on }))
     return () => {
       live = false
     }
@@ -137,7 +135,7 @@ export function Compare(props: { a: string; aLabel: string; b: string; bLabel: s
  * `pending`: the nonces of pending transactions with an owner's valid signature that pay it too;
  * `name`: the ENS name typed into "To", offered as its name in the address book. */
 export function RecipientNotes(props: { check: RecipientCheck | null; away?: string | null; what: 'ETH' | 'tokens'; ethTaken?: boolean; wallet?: boolean; listed?: boolean; pending?: number[]; name?: string }) {
-  const app = useApp()
+  const { env } = useWallet()
   const c = props.check
   const [name, setName] = useState(bookName(props.name ?? ''))
   const [added, setAdded] = useState<BookEntry | null>(null)
@@ -151,7 +149,7 @@ export function RecipientNotes(props: { check: RecipientCheck | null; away?: str
 
   async function add() {
     try {
-      setAdded(await putBookEntry(app.env.db, c!.to, name))
+      setAdded(await putBookEntry(env.db, c!.to, name))
       setError(null)
     } catch (e) {
       setError(short(e))
@@ -416,34 +414,29 @@ export const BOOK_TEXTS = {
   added: (name: string) => `Added to your address book as “${name}”.`,
 }
 
+/** The person's own accounts for Send's address book and the name over "To", as the host Send runs
+ * in gives them; null while it reads them. None where no host gives them. */
+export const OwnAccountsContext = createContext<OwnAccounts | null>({ wallet: null, accounts: [] })
+
 /** What the person's own records know on Send's form, for `chain`, sending from `from`: the book's
  * rows (`here`, their accounts on the chain but `from` and those hidden from the switcher's list,
  * their Winterlock Wallet named before it is in the list, as the switcher names it; `entries`, the
  * address book's other entries, by name), and `own`, every account of theirs, for the name over an
- * address (lib/recipients.ts, recipientName). Null while it is read; `put` adds a book entry read. */
+ * address (lib/recipients.ts, ownRows, recipientName). Null while it is read; `put` adds a book
+ * entry read. */
 function useKnown(chain: number, from: Address) {
-  const app = useApp()
-  const joined = useJoinedSafes()
+  const { env } = useWallet()
+  const accounts = useContext(OwnAccountsContext)
   const [book, setBook] = useState<BookEntry[] | null>(null)
   useEffect(() => {
-    addressBook(app.env.db).then(setBook, () => setBook([]))
+    addressBook(env.db).then(setBook, () => setBook([]))
   }, [])
-  if (joined === null || book === null) return null
-  const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
+  if (accounts === null || book === null) return null
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-  const name = (s: { safe: string; name?: string }) => accountName(!!owner && isSoloSafe(getAddress(s.safe), owner), s.name)
-  const listed = joined.filter((s) => s.chain === chain && !s.hidden && !same(s.safe, from))
-  const wallet = owner && !joined.some((s) => s.chain === chain && isSoloSafe(s.safe, owner)) && !isSoloSafe(from, owner) ? soloSafe(owner) : null
-  const here: OwnAccount[] = [...(wallet ? [{ address: wallet, name: accountName(true) }] : []), ...listed.map((s) => ({ address: getAddress(s.safe), name: name(s) }))]
+  const { here, every: own } = ownRows(accounts, chain, from)
   const entries = book.filter((e) => !here.some((o) => same(o.address, e.address)) && !same(e.address, from))
-  // every account of theirs, this chain's names first
-  const own: OwnAccount[] = [
-    ...joined.filter((s) => s.chain === chain).map((s) => ({ address: getAddress(s.safe), name: name(s) })),
-    ...(owner ? [{ address: soloSafe(owner), name: accountName(true) }] : []),
-    ...joined.filter((s) => s.chain !== chain).map((s) => ({ address: getAddress(s.safe), name: name(s) })),
-  ]
   const put = (e: BookEntry) => setBook([...book.filter((x) => !same(x.address, e.address)), e])
-  return { here, entries, own, book, owner, put }
+  return { here, entries, own, book, put }
 }
 
 /** The button beside Send's "To" that opens the address book on the screen (RecipientBook,
@@ -647,7 +640,7 @@ export function BookNaming(props: { name: string; onName: (name: string) => void
  * the address, for nameShown. `elsewhere`: the networks where it is a contract while it has no code
  * on `chain` (useContractElsewhere), warned of under it. */
 export function ToRecipient(props: { address: Address; chain: number; from: Address; testid?: string; disabled?: boolean; ens?: NameShown; elsewhere?: number[]; onKnown?: (k: { address: Address; kind: 'own' | 'book'; name: string } | null) => void }) {
-  const app = useApp()
+  const { env } = useWallet()
   const known = useKnown(props.chain, props.from)
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
@@ -679,7 +672,7 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
   async function save(anyway: boolean) {
     if (!bookName(name)) return
     try {
-      const got = await saveToBook(app.env.db, a, name, anyway)
+      const got = await saveToBook(env.db, a, name, anyway)
       if ('alike' in got) return setAlike(got.alike)
       known?.put(got.entry)
       setNaming(false)
@@ -776,7 +769,7 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
 
 /** The address book in Settings: its entries, one to add, one to remove. */
 export function AddressBookSetting() {
-  const app = useApp()
+  const { env } = useWallet()
   const [book, setBook] = useState<BookEntry[] | null>(null)
   const [k, setK] = useState(0)
   const [address, setAddress] = useState('')
@@ -785,17 +778,17 @@ export function AddressBookSetting() {
   // look-alikes of the address being added, shown until the member holds to add it anyway
   const [alike, setAlike] = useState<{ to: string; found: Awaited<ReturnType<typeof bookLookAlikes>> } | null>(null)
   useEffect(() => {
-    addressBook(app.env.db).then(setBook)
+    addressBook(env.db).then(setBook)
   }, [k])
 
   async function put(anyway: boolean) {
     try {
       const a = parseAddress(address)
       if (!anyway) {
-        const found = await bookLookAlikes(app.env.db, a)
+        const found = await bookLookAlikes(env.db, a)
         if (found.length) return setAlike({ to: a, found })
       }
-      await putBookEntry(app.env.db, a, name)
+      await putBookEntry(env.db, a, name)
       setAddress('')
       setName('')
       setAlike(null)
@@ -831,7 +824,7 @@ export function AddressBookSetting() {
             class="btn btn--secondary"
             data-testid="book-remove"
             onClick={async () => {
-              await removeBookEntry(app.env.db, e.address)
+              await removeBookEntry(env.db, e.address)
               setK(k + 1)
             }}
           >

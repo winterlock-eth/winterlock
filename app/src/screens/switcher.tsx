@@ -28,7 +28,7 @@ import { accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/acc
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
-import { NAME_MAX } from '../lib/recipients'
+import { NAME_MAX, type OwnAccounts, joinedOwn } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { waitingForYou } from '../lib/waiting-badge'
 import { AddrBlocks, AddrPic, Chevron, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, go, icon, useCopy } from '../ui'
@@ -157,6 +157,15 @@ export function useJoinedSafes(): JoinedSafe[] | null {
     }
   }, [])
   return list
+}
+
+/** The member's own accounts in the catalog, kept current (useJoinedSafes; lib/recipients.ts,
+ * joinedOwn): what Send's address book and the name over "To" know there (screens/recipients.tsx,
+ * OwnAccountsContext). null until the list is read. */
+export function useJoinedOwn(): OwnAccounts | null {
+  const app = useApp()
+  const joined = useJoinedSafes()
+  return joined && joinedOwn(app.safeAccount ? getAddress(app.safeAccount.owner) : null, joined)
 }
 
 /** The names the member gave their Safes here (Rename), kept current (useJoinedSafes). Gives a

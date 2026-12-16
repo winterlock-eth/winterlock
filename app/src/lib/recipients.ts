@@ -1,7 +1,8 @@
 // The checks on a transfer's recipient in the Send screen, before anything is signed, and the
 // member's small address book. All of it is local: the member's own records in this profile's
-// database, the Safe's earlier transfers from the relayer's queue (which already holds them), and
-// reads of the chain for the recipient's code (and, for tokens, whether it answers as a wallet).
+// database, the Safe's earlier transfers from the relayer's queue (which already holds them) or
+// from the host Send runs in, and reads of the chain for the recipient's code (and, for tokens,
+// whether it answers as a wallet).
 //
 //   - a token sent to its own contract is refused: most tokens keep it there for good
 //   - an address that only looks like one the member knows (a look-alike, below) needs "hold to
@@ -29,7 +30,7 @@
 
 import { type Address, type Hex, getAddress } from 'viem'
 import { buildNetworks, readCtx, shownAs } from './account-networks'
-import { joinedSafes } from './safe-list'
+import { type JoinedSafe, joinedSafes } from './safe-list'
 import { chainById } from './chains'
 import { type Ctx, safeState } from './chain'
 import { type TokenAt, type WalletKind, hasCode, isDelegation, recogniseWallet, tokenAt } from './recipient-wallets'
@@ -39,6 +40,7 @@ import { Refused } from './keylog'
 import { queuesFor } from './queues'
 import { decode, fromService } from './safe'
 import { soloSafe } from './solo'
+import { accountName } from './wallet-view'
 
 export * from './recipient-book'
 
@@ -46,6 +48,49 @@ export * from './recipient-book'
 export interface OwnAccount {
   address: Address
   name: string
+}
+
+/** The person's own accounts, as the host Send runs in knows them: the recipient checks name them
+ * (knownAddresses) and Send's address book lists them (screens/recipients.tsx, ownRows). */
+export interface OwnAccounts {
+  /** their Winterlock Wallet, named so wherever it shows; null where they have none */
+  wallet: Address | null
+  /** the contract that signs for it, named in the checks only */
+  signer?: Address
+  /** their accounts on each network, the wallet among them where it is listed: the name given it,
+   * if any, and whether the switcher's list leaves it out */
+  accounts: readonly { chain: number; address: Address; name?: string; hidden?: boolean }[]
+}
+
+/** Whether `a` is the person's Winterlock Wallet. */
+export const isOwnWallet = (own: OwnAccounts, a: string): boolean => !!own.wallet && a.toLowerCase() === own.wallet.toLowerCase()
+
+/** The own accounts of the member whose signer contract is `owner` (none: no Winterlock Wallet),
+ * with the Safes joined here: what the catalog knows. */
+export function joinedOwn(owner: Address | null, joined: readonly JoinedSafe[]): OwnAccounts {
+  return {
+    wallet: owner ? soloSafe(owner) : null,
+    ...(owner ? { signer: getAddress(owner) } : {}),
+    accounts: joined.map((s) => ({ chain: s.chain, address: getAddress(s.safe), ...(s.name ? { name: s.name } : {}), ...(s.hidden ? { hidden: true } : {}) })),
+  }
+}
+
+/** Send's own accounts for a transfer on `chain` from `from`: `here`, the address book's rows of
+ * them (the accounts on the chain but `from` and those the switcher's list leaves out, the
+ * Winterlock Wallet first where it isn't listed there, as the switcher names it); `every`, all of
+ * them for the name over an address (recipientName), the chain's names first. */
+export function ownRows(own: OwnAccounts, chain: number, from: Address): { here: OwnAccount[]; every: OwnAccount[] } {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const name = (s: OwnAccounts['accounts'][number]) => accountName(isOwnWallet(own, s.address), s.name)
+  const listed = own.accounts.filter((s) => s.chain === chain && !s.hidden && !same(s.address, from))
+  const wallet = own.wallet && !own.accounts.some((s) => s.chain === chain && isOwnWallet(own, s.address)) && !isOwnWallet(own, from) ? getAddress(own.wallet) : null
+  const here: OwnAccount[] = [...(wallet ? [{ address: wallet, name: accountName(true) }] : []), ...listed.map((s) => ({ address: getAddress(s.address), name: name(s) }))]
+  const every: OwnAccount[] = [
+    ...own.accounts.filter((s) => s.chain === chain).map((s) => ({ address: getAddress(s.address), name: name(s) })),
+    ...(own.wallet ? [{ address: getAddress(own.wallet), name: accountName(true) }] : []),
+    ...own.accounts.filter((s) => s.chain !== chain).map((s) => ({ address: getAddress(s.address), name: name(s) })),
+  ]
+  return { here, every }
 }
 
 /** What Send shows over the address "To" holds (screens/recipients.tsx, ToRecipient): the name of
@@ -153,23 +198,40 @@ export function refuseTokenToItself(to: Address, token?: Address): void {
 
 const RANK: Record<Known['kind'], number> = { book: 0, own: 1, sent: 2 }
 
+/** Whose transfer the checks are for: `own`, the person's own accounts as the host knows them, or,
+ * without it, those of the member whose signer contract is `owner` (joinedOwn); `history`, the
+ * recipients of the account's earlier transfers as the host knows them, read in place of the
+ * relayer's queue. */
+export interface Whose {
+  chain: number
+  safe: Address
+  owner?: Address
+  own?: OwnAccounts
+  history?: readonly Address[]
+}
+
 /**
  * Everything the member's records know, for a transfer from `safe`: the address book, the member's
- * Safes and owner contract, the recipients of transfers signed here, and the Safe's earlier
- * transfers in the relayer's queue. One entry per address, the member's own choices first.
+ * own accounts and signer contract, the recipients of transfers signed here, and the account's
+ * earlier transfers (`history`, else the relayer's queue). One entry per address, the member's own
+ * choices first.
  */
-export async function knownAddresses(env: Env, ctx: Ctx, p: { chain: number; safe: Address; owner: Address }): Promise<{ known: Known[]; historyAway?: string }> {
+export async function knownAddresses(env: Env, ctx: Ctx, p: Whose): Promise<{ known: Known[]; historyAway?: string }> {
   const out = new Map<string, Known>()
   const add = (k: Known) => {
     const had = out.get(k.address.toLowerCase())
     if (!had || RANK[k.kind] < RANK[had.kind]) out.set(k.address.toLowerCase(), k)
   }
-  const own = soloSafe(p.owner)
-  add({ address: own, kind: 'own', label: 'your Winterlock Wallet' })
-  add({ address: getAddress(p.owner), kind: 'own', label: 'your Winterlock signer contract' })
-  for (const s of await joinedSafes(env.db)) add({ address: getAddress(s.safe), kind: 'own', label: s.safe.toLowerCase() === own.toLowerCase() ? 'your Winterlock Wallet' : 'one of your Safes' })
+  const own = p.own ?? joinedOwn(p.owner ?? null, await joinedSafes(env.db))
+  if (own.wallet) add({ address: getAddress(own.wallet), kind: 'own', label: 'your Winterlock Wallet' })
+  if (own.signer) add({ address: getAddress(own.signer), kind: 'own', label: 'your Winterlock signer contract' })
+  for (const s of own.accounts) add({ address: getAddress(s.address), kind: 'own', label: isOwnWallet(own, s.address) ? 'your Winterlock Wallet' : 'one of your Safes' })
   for (const e of await addressBook(env.db)) add({ address: e.address, kind: 'book', label: e.name ? `“${e.name}” in your address book` : 'an address in your address book' })
   for (const r of await sentTo(env.db)) add({ address: r.address, kind: 'sent', label: 'an earlier recipient' })
+  if (p.history) {
+    for (const a of p.history) add({ address: getAddress(a), kind: 'sent', label: 'an earlier recipient' })
+    return { known: [...out.values()] }
+  }
   let historyAway: string | undefined
   try {
     const nonce = await safeState(ctx, p.safe)
@@ -184,7 +246,7 @@ export async function knownAddresses(env: Env, ctx: Ctx, p: { chain: number; saf
 
 /** The checks on a transfer's recipient `to`, from `safe` (`token`: the token sent, if not ETH;
  * `tokens`: the tokens the app knows on the chain, such as the relayer's USDC). */
-export async function checkRecipient(env: Env, ctx: Ctx, p: { chain: number; safe: Address; owner: Address; to: Address; token?: Address; tokens?: readonly string[] }): Promise<RecipientCheck> {
+export async function checkRecipient(env: Env, ctx: Ctx, p: Whose & { to: Address; token?: Address; tokens?: readonly string[] }): Promise<RecipientCheck> {
   refuseTokenToItself(p.to, p.token)
   const to = getAddress(p.to)
   let codeAway: string | undefined
