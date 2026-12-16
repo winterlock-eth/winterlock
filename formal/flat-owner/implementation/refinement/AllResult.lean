@@ -51,7 +51,7 @@ inductive Decodes (s : Sevm) (b : Devm) (c : Codec) (m : Agile.State) :
       Decodes s b c m (.edit m.ledger.current.base.era
         ⟨(actor s).group,(actor s).id,g,(Edit.target s).group,
           .set (m.ledger.current.base.book (Edit.target s).group) (Edit.target s).id x⟩
-        ⟨Edit.grantDeadline s,Edit.grantBytes s⟩ (Edit.bytesAt s 292))
+        ⟨Edit.grantDeadline s,(Edit.grantBytes s).map UInt8.toNat⟩ (Edit.bytesAt s 292))
         (Edit.survivor s) (Edit.nextCodec s c m k g x)
   | reset (h : cdw s 0 / 2^224 = Reset.selector) :
       Decodes s b c m (Reset.action s m) (Reset.heir s) (Reset.nextCodec s b c)

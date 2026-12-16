@@ -51,11 +51,19 @@ theorem Bounded.retire (h : Bounded m) {g : Local.Group} {now : Nat}
   exact h r k stamp found
 
 /-- Only the replacement can introduce a new height. Its bound comes
-from the enrollment branch of the concrete execution. -/
+from the enrollment branch of the concrete execution (`_valid`). -/
 theorem Bounded.edit (h : Bounded m) (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = Edit.selector)
-    (run : Exec 0 s b (.ok d)) (g : Local.Group) : Bounded (Edit.updated s d m g) :=
-  Edit.bounded_updated image fresh fork sel run g h
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = Edit.selector) (sep : Edit.Separated s b)
+    (run : Exec 0 s b (.ok d)) (g : Local.Group) : Bounded (Edit.updated s d m g) := by
+  intro r k stamp found
+  by_cases hit : r = Edit.target s
+  · subst hit
+    rw [Edit.updated_target] at found
+    obtain ⟨a,replace,eq⟩ := Option.map_eq_some_iff.mp found
+    cases eq
+    exact Edit.replacement_height image fresh fork sel sep run replace
+  rw [Edit.updated_other hit] at found
+  exact h r k stamp found
 
 /-- Permission is established before using the index bound. The live
 signer's represented key supplies the height required for the ABI index. -/
