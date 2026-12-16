@@ -1,143 +1,120 @@
-import FlatV.RowMemory
+import FlatV.RowEra
 
-/-! Compute the three hashes over the exact memory windows used by the compiled method. -/
+/-! The owner's domain (`_domainOf`) and the hashed statement words, over the
+exact memory windows used by the compiled helpers. -/
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 4000000
 
+/-- Resolve reads of the free-memory pointer: rewrite with its known value
+and read through the writes the helper made since. -/
+syntax "freeptr " ident " at " ident : tactic
+
+macro_rules
+  | `(tactic| freeptr $fp:ident at $h:ident) =>
+    `(tactic| repeat (first
+        | (simp only [$fp:ident] at $h:ident; try onorm at $h:ident)
+        | (mem_simp at $h:ident; try onorm at $h:ident)))
+
+/-- Normalize a walked run: rewrite with the given facts, read through writes,
+and normalize words, until nothing changes. -/
+syntax "mnorm " "[" Lean.Parser.Tactic.simpLemma,* "]" " at " ident : tactic
+
+macro_rules
+  | `(tactic| mnorm [$hs,*] at $h:ident) =>
+    `(tactic| repeat (first
+        | (simp only [$hs,*, Nat.add_assoc, Nat.reduceAdd] at $h:ident)
+        | (mem_simp at $h:ident)
+        | (onorm at $h:ident)))
+
+theorem encLen (g k : Nat) (hk : 32 ≤ k) (hk2 : k < 2^256) :
+    (2^256 + (2^256 + (k + g) - g) % 2^256 - 32) % 2^256 = k - 32 := by omega
+
+theorem encWord (g k : Nat) (hk : 32 ≤ k) (hk2 : k < 2^256) :
+    Nat.toB256 (2^256 + (2^256 + (k + g) - g) % 2^256 - 32) = Nat.toB256 (k - 32) := by
+  rw [← toB256_mod, encLen g k hk hk2]
+
+theorem encLen' (g k : Nat) (hk : 32 ≤ k) (hk2 : k < 2^256) :
+    (2^256 + (2^256 + (g + k) - g) % 2^256 - 32) % 2^256 = k - 32 := by omega
+
+theorem encWord' (g k : Nat) (hk : 32 ≤ k) (hk2 : k < 2^256) :
+    Nat.toB256 (2^256 + (2^256 + (g + k) - g) % 2^256 - 32) = Nat.toB256 (k - 32) := by
+  rw [← toB256_mod, encLen' g k hk hk2]
+
+theorem encLenNeg (g k : Nat) (hk : 32 ≤ k) (hk2 : k < 2^256) :
+    (2^256 + (g + k) - g + (2^256 - 32)) % 2^256 = k - 32 := by omega
+
+theorem encWordNeg (g k : Nat) (hk : 32 ≤ k) (hk2 : k < 2^256) :
+    Nat.toB256 (2^256 + (g + k) - g + (2^256 - 32)) = Nat.toB256 (k - 32) := by
+  rw [← toB256_mod, encLenNeg g k hk hk2]
+
+/-- The length of an `abi.encode` whose end is `k` bytes past its start `g`. -/
+syntax "enclen " term:max term:max " at " ident : tactic
+
+macro_rules
+  | `(tactic| enclen $g $k at $h:ident) =>
+    `(tactic| (have l1 := encLen $g $k (by decide) (by decide)
+               have l2 := encWord $g $k (by decide) (by decide)
+               have l3 := encLen' $g $k (by decide) (by decide)
+               have l4 := encWord' $g $k (by decide) (by decide)
+               have l5 := encLenNeg $g $k (by decide) (by decide)
+               have l6 := encWordNeg $g $k (by decide) (by decide)
+               simp only [Nat.reducePow, Nat.reduceSub] at l1 l2 l3 l4 l5 l6
+               simp only [l1, l2, l3, l4, l5, l6] at $h:ident
+               clear l1 l2 l3 l4 l5 l6))
+
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-theorem lengthWord (f : Nat) :
-    Nat.toB256 (2^256 + (2^256 + (96 + f) - f) % 2^256 - 32) = Nat.toB256 64 := by
-  rw [show 2^256 + (2^256 + (96 + f) - f) % 2^256 - 32 = 2^256 + 64 by omega, ← toB256_mod]
-  rfl
-
-theorem hashBody {f z n : Nat} (room : Room M f (96+n))
-    (run : SFunc.Run prog s (St b (Nat.toB256 (96+f) :: Nat.toB256 z :: Nat.toB256 3 :: tag :: S) M G)
-      t_083a_c126 (.returned d)) :
-    ∃ m gas, Room m (f+96) n ∧ Keeps M m f ∧ SFunc.RunCut prog s [] (St b
-      (Nat.toB256 (kec (M.read (f+32) 64).1) :: Nat.toB256 z :: Nat.toB256 3 :: tag :: S) m gas)
-      t_180c_c96 (.done (.returned d)) := by
-  obtain ⟨wf,fp,lo,hi⟩ := room
-  have p := run.cut
-  ow at p
-  okec at p
-  ow at p
-  obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
-  onorm at p
-  simp only [fp] at p
-  onorm at p
-  have size := lengthWord f
-  simp only [Nat.reducePow] at size
-  simp only [size] at p
-  simp only [Nat.add_comm 32 f, Nat.add_comm 96 f] at p
-  simp (disch := mem_disch) only [read_snd, read_extend, read_write_word, read_write_disj,
-    toB256_toU8_be,toNat_toB256',Nat.reduceMod,Nat.reducePow] at p
-  refine ⟨_,_,⟨by mem_disch,?_,by omega,by omega⟩,?_,p⟩
-  · mem_simp
-  intro i a h
-  unfold mword
-  mem_simp
+theorem read320 (m : Mem) (i : Nat) :
+    (m.read i 320).1 = (m.read i 32).1 ++ (m.read (i+32) 288).1 := read_split m i 32 288
 
 def domainWord (s : Sevm) (plan : Nat) :=
   Hk (be 32 0xd2694cd36849ef46896d4701de31dd9b8832ce82e063e9fb0b76e5e65ecd4fac ++
     be 32 (chainOf s) ++ be 32 (ownerOf s) ++ be 32 plan)
 
-theorem domainLength (f : Nat) :
-    Nat.toB256 (2^256 + (2^256 + (160 + f) - f) % 2^256 - 32) = Nat.toB256 128 := by
-  rw [show 2^256 + (2^256 + (160 + f) - f) % 2^256 - 32 = 2^256 + 128 by omega, ← toB256_mod]
-  rfl
+/-- The length word of an `abi.encode` of `k` bytes at the free pointer `f`. -/
+theorem encLength (f k : Nat) (hk : k + 32 < 2^256) :
+    Nat.toB256 (2^256 + (2^256 + (k + 32 + f) - f) % 2^256 - 32) = Nat.toB256 k := by
+  rw [show 2^256 + (2^256 + (k + 32 + f) - f) % 2^256 - 32 = 2^256 + k by omega, ← toB256_mod]
+  congr 1
+  omega
 
-theorem hashDomain {body z : B256} {role f n : Nat} (room : Room M f (160+n)) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.RunCut prog s [] (St b (body :: z :: Nat.toB256 role :: tag :: S) M G) t_180c_c96 (.done (.returned d))) :
-    ∃ m gas, Room m (f+160) n ∧ Keeps M m f ∧ SFunc.RunCut prog s [] (St (afterSload s b (Nat.toB256 1))
-      (Nat.toB256 (domainWord s (sto b s.currentTarget 1)) :: Nat.toB256 0 :: body :: z :: Nat.toB256 role :: tag :: S)
-      m gas) t_1873_c139 (.done (.returned d)) := by
-  have hS := fork.shanghaiOnwards
-  obtain ⟨wf,fp,lo,hi⟩ := room
-  have p := run
-  ow at p
-  okec at p
-  ow at p
-  obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
-  onorm at p
-  simp only [fp] at p
-  onorm at p
-  simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp] at p
-  onorm at p
-  have sz := domainLength f
-  simp only [Nat.reducePow] at sz
-  simp only [sz,List.set] at p
-  simp only [Nat.add_comm 32 f,Nat.add_comm 160 f] at p
-  simp (disch := mem_disch) only [read_extend,read_write_word,read_write_disj,
-    toB256_toU8_be,toNat_toB256',Nat.reduceMod,Nat.reducePow,read128,Nat.add_assoc,Nat.reduceAdd,
-    ← toU8_append, kec_toU8, ← List.append_assoc] at p
-  refine ⟨_,_,⟨by mem_disch,?_,by omega,by omega⟩,?_,p⟩
-  · mem_simp
-  intro i a h
-  unfold mword
-  mem_simp
-
-def statementWord (dom role z stamp body : Nat) :=
-  Hk (be 32 dom ++ be 32 role ++ be 32 z ++ be 32 stamp ++ be 32 body)
-
-theorem packStatement {f role z body dom stamp n : Nat} (room : Room M f (192+n)) (hz : z < 2^128)
-    (run : SFunc.Run prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 body :: Nat.toB256 stamp ::
-      Nat.toB256 z :: Nat.toB256 role :: Nat.toB256 dom :: tag :: S) M G) t_370a_c150 (.returned d)) :
-    ∃ m gas, Room m f (192+n) ∧ Keeps M m f ∧ kec (m.read (f+32) 160).1 = statementWord dom role z stamp body ∧
-      d = St b (Nat.toB256 (f+192) :: S) m gas := by
+/-- `_domainOf(plan)`. -/
+theorem domainOfRun {plan f n : Nat} (room : Room M f (160+n))
+    (run : SFunc.Run prog s (St b (Nat.toB256 plan :: tag :: S) M G) t_3880_c203 (.returned d)) :
+    ∃ m g, Room m (f+160) n ∧ Keeps M m f ∧
+      d = St b (Nat.toB256 (domainWord s (plan % 2^256)) :: S) m g := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run.cut
   ow at p
-  obtain ⟨_,u,f1,p⟩ := enter (k := 151) (by decide) rfl p
-  have q := f1.cut
-  ow at q
-  obrto q with h
-  · exact (SFunc.RunCutP.false_of_noOk q (by decide)).elim
-  ow at q
-  obtain ⟨_,eq⟩ := ric_ret q
-  cases eq
-  ow at p
-  obtain ⟨_,last⟩ := ric_ret p
-  onorm at last
-  simp only [List.set, and128, Nat.add_comm 32 f, Nat.add_assoc, Nat.reduceAdd] at last
-  rw [Nat.mod_eq_of_lt hz] at last
-  cases last
-  refine ⟨_,_,⟨by mem_disch,?_,lo,hi⟩,?_,?_,rfl⟩
-  · mem_simp
-    exact fp
-  · intro i a h
-    unfold mword
-    mem_simp
-  simp (disch := mem_disch) only [read160,read_write_word,read_write_disj,Nat.add_assoc,
-    Nat.reduceAdd,← toU8_append,kec_toU8,← List.append_assoc,statementWord]
-
-theorem hashStatement {f role z body n : Nat} (room : Room M f (192+n))
-    (run : SFunc.RunCut prog s [] (St b (Nat.toB256 (f+192) :: Nat.toB256 0 :: Nat.toB256 body ::
-      Nat.toB256 z :: Nat.toB256 role :: tag :: S) M G) t_1897_c139 (.done (.returned d))) :
-    d.stack = Nat.toB256 (kec (M.read (f+32) 160).1) :: S ∧ Room d.memory (f+192) n ∧ Keeps M d.memory f := by
-  obtain ⟨wf,fp,lo,hi⟩ := room
-  have p := run
+  obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
   ow at p
   okec at p
   ow at p
-  obtain ⟨_,last⟩ := ric_ret p
-  onorm at last
-  simp only [List.set, fp] at last
-  onorm at last
-  have size : Nat.toB256 (2^256 + (2^256 + (f+192) - f) % 2^256 - 32) = Nat.toB256 160 := by
-    rw [show 2^256 + (2^256 + (f+192) - f) % 2^256 - 32 = 2^256 + 160 by omega, ← toB256_mod]
-    rfl
-  simp only [Nat.reducePow] at size
-  simp only [size, Nat.add_comm 32 f] at last
-  simp (disch := mem_disch) only [read_snd, read_extend, read_write_word, read_write_disj,
-    toB256_toU8_be,toNat_toB256',Nat.reduceMod,Nat.reducePow] at last
-  cases last
-  simp only [St.memory,St.stack]
-  refine ⟨trivial,⟨by mem_disch,?_,by omega,by omega⟩,?_⟩
+  obtain ⟨gas,eq⟩ := ric_ret p
+  onorm at eq
+  simp only [fp] at eq
+  onorm at eq
+  mem_simp at eq
+  simp only [fp] at eq
+  onorm at eq
+  have sz := encLength f 128 (by decide)
+  simp only [Nat.reducePow, Nat.reduceAdd] at sz
+  simp only [sz, List.set] at eq
+  mem_simp at eq
+  onorm at eq
+  simp only [Nat.add_comm 32 f] at eq
+  simp (disch := mem_disch) only [read128, read_write_word, read_write_disj,
+    Nat.add_assoc, Nat.reduceAdd, ← toU8_append, kec_toU8, ← List.append_assoc] at eq
+  cases eq
+  refine ⟨_,gas,⟨by mem_disch,?_,by omega,by omega⟩,?_,St.congrStack ?_⟩
   · mem_simp
-  intro i a h
-  unfold mword
-  mem_simp
+    rw [Nat.add_comm]
+  · intro i a h
+    unfold mword
+    mem_simp
+  · unfold domainWord
+    rw [show (2:Nat)^256 = 256^32 by rfl, be_mod]
+
 end Blanc.Lift.FlatSafeOwner
