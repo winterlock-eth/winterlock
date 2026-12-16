@@ -2,11 +2,12 @@ import FlatV.CatalogEnable
 import FlatV.LiveRetire
 import FlatV.ConfigProof
 
-/-! A `configure` call with valid inputs and enough gas succeeds: the default
-path, where the issuer's key is the built-in leanSPHINCS-f (`builtinCode = 1`,
-index 0, height 0, a 4,660-byte proof). Both branches are covered: retiring
-the target, and enabling a target that is not yet admitted in this era and
-whose profile is present. -/
+/-! A `configure` call with valid inputs and enough gas succeeds, for an issuer
+whose signature method supplies the walk of `_verify` (`VerifyWalk`): the
+built-in leanSPHINCS-f (`ApprovalLsf.walk`, code 1, index 0, height 0, a 4,660-byte
+proof) and the built-in original leanSPHINCS (`VerifyWalk.original`, code 2, a
+5,684-byte proof). Both branches are covered: retiring the target, and enabling a
+target that is not yet admitted in this era and whose profile is present. -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Catalog
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -42,7 +43,8 @@ theorem wrEnable_kept {q : Profile} {id i : Nat} {w : Nat → Nat} (h : Kept id 
     simp only [ite_eq_right a0, ite_eq_right a1, ite_eq_right a2, ite_eq_right a3, ite_eq_right a4, ite_eq_right a5]
   · rfl
 
-/-- The inputs of a successful `configure` call on the default path. The
+/-- The inputs of a successful `configure` call. The issuer's signature method
+supplies the walk of `_verify` on the signed digest (`approval`). The
 signed deadline is an input condition (`deadline`). `sep` names what makes the
 survivor a manager after the call: the words its check reads are not among
 the words the call writes, so a survivor that relies on the newly enabled or
@@ -56,41 +58,57 @@ structure Ready (s : Sevm) (b : Devm) : Prop where
   sep : ManagerReads s b (cdw s 292) (Kept (Config.targetId s))
   genesis : GenesisHashes s b
   unretired : sto b s.currentTarget (mapSlot (Config.targetId s) 5) / 2^64 % 256 = 0
+  approval : VerifyWalk s b (rowView s b (cdw s 4)).id (rowView s b (cdw s 4)).material
+    (rowView s b (cdw s 4)).height (signedDigest s b) 0 (Config.configPtr s) (Config.configLen s)
+  fresh : cdw s 228 ≠ 0 → ¬ admittedFlag (sto b s.currentTarget) (Config.targetId s)
+  present : cdw s 228 ≠ 0 → PresentFor b (Config.targetId s) (Config.proposed s)
+  dependency : cdw s 228 ≠ 0 → builtinCode (Config.targetId s) ≠ 0 →
+    (b.getCode (Nat.toB256 (Config.proposed s).dependency).toAdr).toList ≠ []
+
+/-- An approval by an issuer whose key is the built-in leanSPHINCS-f at height 0: a
+4,660-byte proof the pinned verifier (with code) accepts on the signed digest. -/
+structure ApprovalLsf (s : Sevm) (b : Devm) : Prop where
+  gate : Gate s b (rowView s b (cdw s 4)).id
   builtin : builtinCode (rowView s b (cdw s 4)).id = 1
   height : (rowView s b (cdw s 4)).height = 0
   length : cdw s (Config.configSigned s + cdw s (Config.configSigned s + 32)) = 4660
   pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
     Nat.toB256 (builtinProfile 1).dependencyRuntime
+  pinnedCode : (b.getCode (Nat.toB256 (builtinProfile 1).dependency).toAdr).toList ≠ []
   approval : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
     ((Nat.toB256 (rowView s b (cdw s 4)).material).toBytes ++
       ((Nat.toB256 (signedDigest s b)).toBytes ++ s.data.sliceD (Config.configPtr s).toNat 4660 0))
-  fresh : cdw s 228 ≠ 0 → ¬ admittedFlag (sto b s.currentTarget) (Config.targetId s)
-  present : cdw s 228 ≠ 0 → PresentFor b (Config.targetId s) (Config.proposed s)
-  dependency : cdw s 228 ≠ 0 → builtinCode (Config.targetId s) ≠ 0 →
-    (b.getCode (Nat.toB256 (Config.proposed s).dependency).toAdr).toList ≠ []
+
+/-- Built-in code 1 supplies the approval's walk. -/
+theorem ApprovalLsf.walk (fork : CoveredFork s.benvStat.fork) (shape : ConfigShape s) (a : ApprovalLsf s b) :
+    VerifyWalk s b (rowView s b (cdw s 4)).id (rowView s b (cdw s 4)).material
+      (rowView s b (cdw s 4)).height (signedDigest s b) 0 (Config.configPtr s) (Config.configLen s) := by
+  have dsz := shape.size
+  have dst := shape.struct
+  have dpo := shape.proofOffset
+  have sp32 : (Config.configSigned s + 32) % 2^256 = Config.configSigned s + 32 := Nat.mod_eq_of_lt (by omega)
+  have hlen : Config.configLen s = Nat.toB256 4660 := by
+    unfold Config.configLen
+    rw [sp32, Nat.mod_eq_of_lt (by omega), a.length]
+  rw [hlen, a.height]
+  exact VerifyWalk.lsf fork a.gate a.builtin (rowView_id_lt s b _) a.pinned a.pinnedCode a.approval
 
 /-- `configure`'s body (entry 107) from the entry memory. -/
 theorem body {b0 : Devm} (ready : Ready s b) (sb : b0.state = b.state)
     (fork : CoveredFork s.benvStat.fork)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 128) (al : M.size % 32 = 0) (sz : 96 ≤ M.size)
     (hMs : M.size ≤ 128) (room : S.length ≤ 2) (gas : 3750000 ≤ G) :
-    Reaches prog s (St b0 (bodyStack s tag S) M G) t_0467_c107 (Ret0 65536 3750000 M S G) := by
+    Reaches prog s (St b0 (bodyStack s tag S) M G) t_0467_c107 (Ret0 81920 3750000 M S G) := by
   have sh := ready.shape
   have hs := sh.signer
   have hv := sh.survivor
   have he := sh.enable
-  have nat : (Nat.toB256 (cdw s 4)).toNat = cdw s 4 := by rw [toNat_toB256', Nat.mod_eq_of_lt (by omega)]
-  have gate : Gate s b (rowView s b (cdw s 4)).id := by
-    have m := ready.issuer
-    unfold Manager at m
-    rw [nat] at m
-    exact m.2.1
   have hcm := calc_mono hMs
   have k1 : calculateMemoryGasCost 8192 ≤ 1000 := by decide
-  have k2 : calculateMemoryGasCost 49152 ≤ 10000 := by decide
-  have k3 : calculateMemoryGasCost 49536 ≤ 10500 := by decide
-  have k4 : calculateMemoryGasCost 62976 ≤ 14000 := by decide
-  have k6 : calculateMemoryGasCost 49344 ≤ 10300 := by decide
+  have k2 : calculateMemoryGasCost 66560 ≤ 14700 := by decide
+  have k3 : calculateMemoryGasCost 66944 ≤ 14830 := by decide
+  have k4 : calculateMemoryGasCost 76160 ≤ 18203 := by decide
+  have k6 : calculateMemoryGasCost 66752 ≤ 14760 := by decide
   refine begin (L := 8192) fork sh (ready.genesis.state sb) ((Manager.state sb _).mpr ready.issuer)
     ready.deadline (by rw [sto_state sb]; exact ready.unretired) (by decide) wf fp al (by decide) (by omega)
     (by omega) (by decide) sz (by slen) (by omega) ?_
@@ -103,11 +121,11 @@ theorem body {b0 : Devm} (ready : Ready s b) (sb : b0.state = b.state)
   have cap1 := af1.cap
   have gr1 := af1.grow
   have cm1 := calc_mono cap1
-  refine authorize (L := 49152) fork sh (ready.genesis.state s1) ready.length
-    (by rw [rowView_state s1]; exact gate_of_state gate s1)
-    (by rw [rowView_state s1]; exact ready.builtin) (by rw [rowView_state s1]; exact ready.height)
-    ((extHash_state s1 _).trans ready.pinned)
-    (by unfold signedDigest; rw [rowView_state s1, Config.configDigestWord_state s1]; exact ready.approval.same s1)
+  refine authorize (L := 66560) fork sh (ready.genesis.state s1)
+    (by
+      unfold signedDigest
+      rw [rowView_state s1, Config.configDigestWord_state s1]
+      exact ready.approval.mono (Preserves.of_state s1))
     (by decide) af1.wf fp1 af1.al (by decide) (by omega) (by omega) lo1 fin1 (by slen) (by omega) ?_
   intro a3 m3 g3 st3 code3 af3 hg3
   have so3 : sto a3 = sto b := by
@@ -127,10 +145,10 @@ theorem body {b0 : Devm} (ready : Ready s b) (sb : b0.state = b.state)
   -- the tail after the writes, for either branch
   have tail : ∀ (u : Devm) (m : Mem) (g : Nat),
       (∀ i, Kept (Config.targetId s) i → sto u s.currentTarget i = sto b s.currentTarget i) →
-      (∀ x, u.getCode x = a3.getCode x) → After 51200 M m →
-      G + calculateMemoryGasCost M.size ≤ g + calculateMemoryGasCost m.size + 3664000 →
+      (∀ x, u.getCode x = a3.getCode x) → After 66944 M m →
+      G + calculateMemoryGasCost M.size ≤ g + calculateMemoryGasCost m.size + 3658000 →
       Reaches prog s (St u (Nat.toB256 (Config.targetId s) :: bodyStack s tag S) m g) t_0635_c5
-        (Ret0 65536 3750000 M S G) := by
+        (Ret0 81920 3750000 M S G) := by
     intro u m g same codeu afu hgu
     have codeu' : ∀ x, (b.getCode x).toList ≠ [] → u.getCode x = b.getCode x := by
       intro x hx
@@ -144,7 +162,7 @@ theorem body {b0 : Devm} (ready : Ready s b) (sb : b0.state = b.state)
     have cap4 := afu.cap
     have gr4 := afu.grow
     have cm4 := calc_mono cap4
-    refine Reaches.mono (finish (L := 62976) fork ready.write sh ghu mgru (by decide) afu.wf fp4 afu.al
+    refine Reaches.mono (finish (L := 76160) fork ready.write sh ghu mgru (by decide) afu.wf fp4 afu.al
       (by decide) (by omega) (by omega) lo4 fin4 (by slen) (by omega)) fun o h => ?_
     obtain ⟨b5, m5, g5, e5, af5, hg5⟩ := h
     exact ⟨b5, m5, g5, e5, af5.trans (by omega) (by decide), by omega⟩
@@ -159,7 +177,7 @@ theorem body {b0 : Devm} (ready : Ready s b) (sb : b0.state = b.state)
       revert h
       rw [z]
       decide
-    refine Catalog.guard (L := 49344) fork sh (by rw [so3]; exact ready.fresh en)
+    refine Catalog.guard (L := 66752) fork sh (by rw [so3]; exact ready.fresh en)
       (PresentFor.kept (ready.present en) (ready.dependency en) codeb) (by decide) af3.wf fp3 af3.al
       (by decide) (by omega) (by omega) lo3 fin3 (by omega) (by slen) (by omega) ?_
     intro a4 m4 g4 sa4 af4 hg4
@@ -170,7 +188,7 @@ theorem body {b0 : Devm} (ready : Ready s b) (sb : b0.state = b.state)
     have cap4 := af4.cap
     have gr4 := af4.grow
     have cm4 := calc_mono cap4
-    refine enableWrite (L := 49536) fork ready.write sh (by decide) af4.wf fp4 af4.al (by decide) (by omega)
+    refine enableWrite (L := 66944) fork ready.write sh (by decide) af4.wf fp4 af4.al (by decide) (by omega)
       (by omega) lo4 fin4 (by omega) (by slen) (by omega) ?_
     intro u m5 g5 su cu af5 hg5
     refine tail u m5 g5 ?_ ?_ (af5.trans (by omega) (by decide)) ?_
@@ -187,7 +205,7 @@ theorem body {b0 : Devm} (ready : Ready s b) (sb : b0.state = b.state)
       revert h
       rw [one]
       decide
-    refine Catalog.retire (L := 49152) fork ready.write (by decide) af3.wf fp3 af3.al (by decide) cap3 lo3 fin3
+    refine Catalog.retire (L := 66560) fork ready.write (by decide) af3.wf fp3 af3.al (by decide) cap3 lo3 fin3
       (by slen) (by omega) ?_
     intro u m5 g5 su cu af5 hg5
     refine tail u m5 g5 ?_ ?_ (af5.trans (by omega) (by decide)) ?_
@@ -198,7 +216,7 @@ theorem body {b0 : Devm} (ready : Ready s b) (sb : b0.state = b.state)
       omega
 
 /-- Entry 232 (`configure`): calldata decoding (106), the body (107), `STOP`. -/
-theorem entry (fork : CoveredFork s.benvStat.fork) (ready : Ready s b) (gas : 3770000 ≤ G) :
+theorem entry (fork : CoveredFork s.benvStat.fork) (ready : Ready s b) (gas : 3776000 ≤ G) :
     Reaches prog s (St b [Nat.toB256 Config.selector] startMem G) t_021e_c232
       (fun o => ∃ D, o = .halted D) := by
   have push := fork.rules_push0
@@ -228,7 +246,7 @@ theorem entry (fork : CoveredFork s.benvStat.fork) (ready : Ready s b) (gas : 37
   obtain ⟨b2, m2, g2, e2, af2, hg2⟩ := r
   cases e2
   have cm2 := calc_mono af2.cap
-  have k5 : calculateMemoryGasCost 65536 ≤ 15000 := by decide
+  have k5 : calculateMemoryGasCost 81920 ≤ 20480 := by decide
   try unfold t_0231_c232
   fpay 11
   swalk 1
