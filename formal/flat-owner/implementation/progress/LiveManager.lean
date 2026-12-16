@@ -36,10 +36,9 @@ theorem current_fwd {t : Nat} (fork : CoveredFork s.benvStat.fork) (ok : s.benvS
 
 /-- `_manager(row)` passes for a managing row with an active profile. -/
 theorem manager_fwd {z f L : Nat} (fork : CoveredFork s.benvStat.fork) (hz : z < 2^128)
-    (ng : ¬ genesisFlag (sto b s.currentTarget) z (eraWord (sto b s.currentTarget)))
-    (mgr : Manager s b (Nat.toB256 z)) (hLb : L ≤ 2^32)
+    (gh : GenesisHashes s b) (mgr : Manager s b (Nat.toB256 z)) (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size + 768 ≤ L) (hf : f + 1920 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 900)
+    (hM : M.size + 768 ≤ L) (hf : f + 4224 ≤ L) (lo : 128 ≤ f) (sz : 96 ≤ M.size) (room : S.length ≤ 880)
     (gas : 70000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (Nat.toB256 z :: tag :: S) M G) t_164d_c119 (Ret0 L 70000 M S G) := by
   have push := fork.rules_push0
@@ -53,7 +52,7 @@ theorem manager_fwd {z f L : Nat} (fork : CoveredFork s.benvStat.fork) (hz : z <
   fpay 30
   fwalk 5
   refine Reaches.callRet (j := 100) (g := t_0aa9_c100) rfl
-    (rowAt_fwd (L := L - 768) fork (by omega) hz ng wf fp al (by omega) (by omega) (by omega) lo (by slen)
+    (rowAt_fwd (L := L - 768) fork (by omega) hz gh wf fp al (by omega) (by omega) (by omega) lo (by slen)
       (by omega) (by omega)) Ret1.ret fun D q run => ?_
   obtain ⟨b1, x1, m1, g1, e1, af1, hg1⟩ := q
   cases e1

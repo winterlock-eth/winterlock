@@ -1,10 +1,10 @@
 import FlatV.LivePlanHash
 import FlatV.LiveRowAt
 
-/-! Forward walks of the statement digest: the operation range check
-(entry 211), the statement encoder (210), `_statementOf` (192),
-`_statement` (128, with the signer's row) and the body hash in front of it
-(165). -/
+/-! Forward walks of the statement digest: the statement encoder (210),
+`_statementOf` (192), `_statement` (128, with the signer's row) and the body
+hash in front of it (165). The operation range check (211, `op_fwd`) is in
+LiveGenesis, which uses it for the role of a fact. -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm Forward
@@ -29,24 +29,7 @@ theorem _root_.Blanc.Lift.Forward.After.free {L : Nat} {M m : Mem} (h : After L 
       Mem.Wf m ∧ m.size % 32 = 0 :=
   ⟨_, h.fp, h.lo, h.fin, h.cap, h.grow, h.wf, h.al⟩
 
-/-- The operation is one of the seven. -/
-theorem op_fwd {op : B256} (fork : CoveredFork s.benvStat.fork) (hop : op.toNat < 7)
-    (room : S.length ≤ 1000) (gas : 100 ≤ G) :
-    Reaches prog s (St b (op :: tag :: S) M G) t_48ef_c211 (Leaf0 M S G 100) := by
-  have push := fork.rules_push0
-  unfold t_48ef_c211
-  fpay 33
-  fwalk 5
-  refine Reaches.branchTo_cases (g := t_16f6_c29) rfl (fun h => ?_) (fun _ => ?_)
-  · exfalso
-    rw [← toB256_toNat op] at h
-    first
-      | (onorm at h; simp only [flag_eq_zero] at h; omega)
-      | (onorm at h; omega)
-  · try unfold t_16f6_c29
-    fpay 21
-    fwalk 2
-    exact Reaches.ret ⟨_, _, rfl, by omega⟩
+-- `op_fwd` (entry 211) is in LiveGenesis.
 
 /-- The statement encoder: domain, operation, signer, stamp and body at `p`;
 returns `p + 160`. -/

@@ -17,10 +17,9 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 /-- `_statement(op, signer, body)`: the signer's row (for its stamp), then
 `_statementOf`. -/
 theorem statement_fwd {body op : B256} {zN f L : Nat} (fork : CoveredFork s.benvStat.fork)
-    (hop : op.toNat < 7) (hz : zN < 2^128)
-    (ng : ¬ genesisFlag (sto b s.currentTarget) zN (eraWord (sto b s.currentTarget))) (hLb : L ≤ 2^32)
+    (hop : op.toNat < 7) (hz : zN < 2^128) (gh : GenesisHashes s b) (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size + 992 ≤ L) (hf : f + 2144 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 18)
+    (hM : M.size + 992 ≤ L) (hf : f + 4448 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 18)
     (gas : 38000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (body :: Nat.toB256 zN :: op :: tag :: S) M G) t_1d05_c128 (Ret1 L 38000 M S G) := by
   have push := fork.rules_push0
@@ -31,7 +30,7 @@ theorem statement_fwd {body op : B256} {zN f L : Nat} (fork : CoveredFork s.benv
   fpay 39
   fwalk 8
   refine Reaches.callRet (j := 100) (g := t_0aa9_c100) rfl
-    (rowAt_fwd (L := K) fork (by omega) hz ng wf fp al (by omega) (by omega) (by omega) lo (by slen)
+    (rowAt_fwd (L := K) fork (by omega) hz gh wf fp al (by omega) (by omega) (by omega) lo (by slen)
       (by omega) (by omega)) Ret1.ret fun D q run => ?_
   obtain ⟨b1, x1, m1, g1, e1, af1, hg1⟩ := q
   cases e1
@@ -70,10 +69,10 @@ theorem statement_fwd {body op : B256} {zN f L : Nat} (fork : CoveredFork s.benv
 
 /-- The body hash of a three-word encoding at `f+32`, then `_statement`. -/
 theorem body_fwd {op pv : B256} {zN f L : Nat} (fork : CoveredFork s.benvStat.fork)
-    (hpv : pv = Nat.toB256 (f + 128)) (hop : op.toNat < 7) (hz : zN < 2^128)
-    (ng : ¬ genesisFlag (sto b s.currentTarget) zN (eraWord (sto b s.currentTarget))) (hLb : L ≤ 2^32)
+    (hpv : pv = Nat.toB256 (f + 128)) (hop : op.toNat < 7) (hz : zN < 2^128) (gh : GenesisHashes s b)
+    (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size + 992 ≤ L) (hf : f + 2272 ≤ L) (lo : 128 ≤ f) (fin : f + 128 ≤ M.size)
+    (hM : M.size + 992 ≤ L) (hf : f + 4576 ≤ L) (lo : 128 ≤ f) (fin : f + 128 ≤ M.size)
     (room : S.length ≤ 18)
     (gas : 39000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (pv :: Nat.toB256 zN :: op :: tag :: S) M G) t_0a07_c165 (Ret1 L 39000 M S G) := by
@@ -105,7 +104,7 @@ theorem body_fwd {op pv : B256} {zN f L : Nat} (fork : CoveredFork s.benvStat.fo
   kc (f + 32) 96 48
   fwalk 1
   refine Reaches.jump (g := t_1d05_c128) rfl ?_
-  exact Reaches.mono (statement_fwd fork hop hz ng hLb wf fp al hL (by omega) (by omega) (by omega)
+  exact Reaches.mono (statement_fwd fork hop hz gh hLb wf fp al hL (by omega) (by omega) (by omega)
     (by omega) (by slen) (by omega)) fun o h => Ret1.from h (by omega) (by omega) (by decide) (Nat.le_refl _)
 
 /-- `head(group)`: a zeroed head at `f`, `era()`, then `_head`. -/
@@ -158,18 +157,17 @@ theorem headPub_fwd {gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (hg : gN
 
 /-- `retireDigest(signer, group, deadline)`. -/
 theorem retireDigest_fwd {dl gN zN f L : Nat} (fork : CoveredFork s.benvStat.fork) (hg : gN < 2^64)
-    (hz : zN < 2^128)
-    (ngr : ¬ genesisFlag (sto b s.currentTarget) zN (eraWord (sto b s.currentTarget)))
+    (hz : zN < 2^128) (gh : GenesisHashes s b)
     (ngh : ¬ (eraWord (sto b s.currentTarget) = 1 ∧ gN = 0)) (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size + 2272 ≤ L) (hf : f + 2560 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 12)
+    (hM : M.size + 4576 ≤ L) (hf : f + 4864 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 12)
     (gas : 52000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (Nat.toB256 dl :: Nat.toB256 gN :: Nat.toB256 zN :: tag :: S) M G) t_0a28_c105
       (Ret1 L 52000 M S G) := by
   have push := fork.rules_push0
   have hM' : M.size ≤ L := by omega
   have hcm := calc_mono hM'
-  obtain ⟨K, hK⟩ : ∃ K, L = K + 2272 := ⟨L - 2272, by omega⟩
+  obtain ⟨K, hK⟩ : ∃ K, L = K + 4576 := ⟨L - 4576, by omega⟩
   have cK := calc_mono (show K ≤ L by omega)
   unfold t_0a28_c105
   fpay 42
@@ -200,7 +198,7 @@ theorem retireDigest_fwd {dl gN zN f L : Nat} (fork : CoveredFork s.benvStat.for
   have hcm := calc_mono hM
   have hl := hin.lo
   have hh := hin.hi
-  rw [← sto_state sb1] at ngr
+  have gh := gh.state sb1
   try unfold t_0a39_c105
   fpay 65
   fwalk 3
@@ -224,7 +222,7 @@ theorem retireDigest_fwd {dl gN zN f L : Nat} (fork : CoveredFork s.benvStat.for
   fpay 27
   fwalk 3
   refine Reaches.callRet (j := 165) (g := t_0a07_c165) rfl
-    (body_fwd fork (by wv) (by first | decide | (onorm; omega) | (rw [lit_eq _ (by decide)]; onorm)) hz ngr
+    (body_fwd fork (by wv) (by first | decide | (onorm; omega) | (rw [lit_eq _ (by decide)]; onorm)) hz gh
       hLb wf fp al hL (by omega) (by omega) (by omega) (by omega) (by slen) (by omega)) Ret1.ret fun D q _ => ?_
   obtain ⟨_, _, m2, g2, e2, af2, hg2⟩ := q
   cases e2
