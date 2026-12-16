@@ -1017,7 +1017,7 @@ export const STATES: State[] = [
   },
   {
     id: 'pending-a-activity',
-    label: 'A (Q126, Q135): Activity, To sign over History. To sign on top in its amber tint, edge to edge, its count badge after the heading and the filter’s funnel at the end of its line: 0.25 ETH to bob.eth and 500 USDC to Carol, 1 of 2 each; then History under its heading: received, sent, your signer added, a call that failed, 1,500 FROST in. No Waiting: the site’s call you signed, waiting on the other signers, stays on Home’s block and the waiting screen. Rows 4 px apart, none with a network’s logo, as all are on one network (Q130)',
+    label: 'A (Q126, Q135): Activity, To sign over History. To sign on top in its amber tint, edge to edge, its count badge after the heading and the filter’s funnel at the end of its line: 0.25 ETH to Bob and 500 USDC to Carol, 1 of 2 each; then History under its heading: received, sent, your signer added, a call that failed, 1,500 FROST in. No Waiting: the site’s call you signed, waiting on the other signers, stays on Home’s block and the waiting screen. Rows 4 px apart, none with a network’s logo, as all are on one network (Q130)',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: waitsAt('history'),
   },
@@ -1110,7 +1110,7 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-networks-team',
-    label: 'Activity of a team Safe on two networks (Q130): its History on Ethereum and 500 USDC from Carol on Arbitrum One two hours ago, one list; as it mixes networks, every row carries its network’s logo, your signer added too, on its picture’s top-right corner clear of the # badge: a team Safe’s signers are per network. Filtered to one network, the logos go',
+    label: 'Activity of a team Safe on two networks (Q130): To sign’s two transfers on Ethereum, then its History on Ethereum and 500 USDC from Carol on Arbitrum One two hours ago, one list; as it mixes networks, every row carries its network’s logo, your signer added too, on its picture’s top-right corner clear of the # badge: a team Safe’s signers are per network. Filtered to one network, the logos go',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: teamOnTwo,
   },
