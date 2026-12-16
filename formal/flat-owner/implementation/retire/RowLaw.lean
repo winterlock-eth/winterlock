@@ -1,4 +1,5 @@
-import FlatV.RetireRows
+import FlatV.RetireAuthority
+import FlatV.PresenceEnvironment
 
 /-! Interpret `rowAt` with the storage codec: the row the bytecode loads is the layout's
 `live` row, the computed genesis row included. Profile observation remains a separate law. -/
@@ -7,10 +8,17 @@ open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
 set_option autoImplicit false
 set_option maxHeartbeats 600000
 
-variable {s : Sevm} {b d : Devm} {r : Agile.Row} {c : Codec}
+variable {s : Sevm} {b d : Devm} {r : Agile.Row} {c : Codec} {e : Agile.Env}
+
+/-- The codec names the genesis key the member's code carries and row 0's genesis stamp. -/
+structure GenesisOf (s : Sevm) (b : Devm) (c : Codec) : Prop where
+  key : genesisMaterial s b = c.genesis
+  stamp : genesisStampOf s c.genesis = c.genesisStamp
 
 def keyMaterial : Key → Nat
   | .reusable _ k | .wots _ k .. => k
+
+theorem keyMaterial_genesis (v pk : Nat) : keyMaterial (firstKey v pk).key = pk := rfl
 
 theorem manage_bit (n : Nat) :
     Nat.toB256 1 &&& Nat.toB256 n ≠ 0 ↔ n.testBit 0 = true := by
@@ -204,5 +212,54 @@ theorem row_corresponds {z : Nat} (hash : c.slot = mapSlot)
       rw [hE, hP, hera, hepoch]
       exact t'
 
+def ProfileLaw (c : Codec) (e : Agile.Env) (i : Inspection s b r) : Prop :=
+  ∀ v, (rowView s i.state (rowId r)).id = Agile.ident v → Observed s i.state (Agile.ident v) →
+    (profileOf c (words s b) (Agile.ident v)).oneTime = Agile.kind v →
+    Agile.present e v = true
+
+theorem read_law {i : Inspection s b r} (_fork : CoveredFork s.benvStat.fork)
+    (hash : c.slot = mapSlot) (hz : rowId r < 2^128) (hg : r.group = rowId r / 2^64)
+    (genesis : GenesisOf s b c) (observe : ProfileLaw c e i) : ReadLaw c e i := by
+  have corr := row_corresponds (s := s) (b := b) hash genesis.key genesis.stamp rfl hg hz
+  dsimp only at corr
+  refine ⟨hash,?_,observe⟩
+  dsimp only
+  rw [rowView_state i.same]
+  cases h : live c (words s b) r with
+  | none =>
+    rw [h] at corr
+    dsimp only
+    rw [corr]
+    rfl
+  | some pair =>
+    obtain ⟨k,stamp⟩ := pair
+    rw [h] at corr
+    dsimp only
+    obtain ⟨prof,rights,_,_⟩ := corr
+    refine ⟨?_,prof⟩
+    rw [← rights, Nat.testBit_zero]
+    simp only [decide_eq_true_eq]
+
+/-- The inspected row's profile in the storage layout. -/
+def inspectedProfile (c : Codec) (i : Inspection s b r) :=
+  profileOf c (words s b) (rowView s i.state (rowId r)).id
+
+/-- The environment assumptions for the inspected profile only. -/
+def ProfileEnvironment (c : Codec) (e : Agile.Env) (i : Inspection s b r) : Prop :=
+  ProfileEnvironmentAt e i.state (rowView s i.state (rowId r)).id (inspectedProfile c i)
+
+theorem profile_law {i : Inspection s b r} (fork : CoveredFork s.benvStat.fork)
+    (hash : c.slot = mapSlot) (env : ProfileEnvironment c e i) : ProfileLaw c e i := by
+  intro v id obs kind
+  have same : words s i.state = words s b := by
+    unfold words
+    rw [sto_state i.same]
+  rw [← id] at obs kind
+  unfold ProfileEnvironment inspectedProfile at env
+  rw [← same] at env kind
+  exact observed_law fork hash env obs v id kind
+
 end Blanc.Lift.FlatSafeOwner
 #print axioms Blanc.Lift.FlatSafeOwner.row_corresponds
+#print axioms Blanc.Lift.FlatSafeOwner.read_law
+#print axioms Blanc.Lift.FlatSafeOwner.profile_law
