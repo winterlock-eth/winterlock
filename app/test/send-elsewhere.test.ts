@@ -5,7 +5,7 @@
 // other main network, in parallel, once per network and address while the app runs. A delegation
 // (EIP-7702) is an ordinary account's; a read that fails names nothing and is made again. The
 // networks are the play page's stand-ins of a build of mainnets (lib/chain.ts, NETWORKS_STAND_IN),
-// each a chain stand-in whose requests are counted.
+// each a chain stand-in whose requests are counted; and the play page's state of the warning.
 
 import type { VNode } from 'preact'
 import { type Address, type Hex, getAddress, keccak256, toBytes } from 'viem'
@@ -13,6 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
 import { contractElsewhere, forgetCodes } from '../src/lib/recipients'
 import { ContractElsewhere, TEXTS } from '../src/screens/recipients'
+import { IDBFactory } from 'fake-indexeddb'
+import { openDb } from '../src/lib/db'
+import { STATES } from '../src/play/states'
+import { CHAIN, SAFE as TEAM_SAFE, WALLET, network, standIns } from '../src/play/world'
 import { ChainStandIn } from './chain-stand-in'
 import { freshDb } from './helpers'
 
@@ -131,5 +135,19 @@ describe('the warning’s words, on the form and the review', () => {
     expect(TEXTS.elsewhere('Arbitrum One', 'Base')).toBe('A contract on Arbitrum One, but not on Base. Funds sent may be lost.')
     // nothing to warn of: nothing at all, never a line that says the address is clear
     expect(ContractElsewhere({ chain: ARB, on: [], testid: 'to-elsewhere' })).toBeNull()
+  })
+})
+
+describe('play state: send-contract-elsewhere', () => {
+  it('Send on Arbitrum One with the team Safe’s address, a Safe on Ethereum alone: warned of, naming Ethereum', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    const state = STATES.find((s) => s.id === 'send-contract-elsewhere')!
+    expect(state.route).toBe(`/safe/${ARB}/${WALLET}/send/pick/native/home/${CHAIN}`)
+    expect(state.then).toBeTypeOf('function')
+    await state.seed!(db, w)
+    expect(await contractElsewhere(db, ARB, TEAM_SAFE)).toEqual([CHAIN])
+    expect(words(ContractElsewhere({ chain: ARB, on: [CHAIN], testid: 'to-elsewhere' }))).toBe('A contract on Ethereum, but not on Arbitrum One. Funds sent may be lost.')
   })
 })

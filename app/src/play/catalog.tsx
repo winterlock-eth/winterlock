@@ -29,6 +29,7 @@ import { TxScreen } from '../screens/transaction'
 import { WalletConnectPanel } from '../screens/walletconnect'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
+import { CatalogSend } from './catalog-send'
 
 export function Catalog({ db }: { db: IDBDatabase }) {
   const [env] = useState(() => ({ db, core: standInCore() }))
@@ -134,7 +135,8 @@ function safePage(p: string[]) {
   // keyed, so going from one transaction or Safe to another starts the screen afresh
   if (p[3] === 'tx' && p[4]) return <TxScreen key={`${chain}/${safe}/${p[4]}`} chain={chain} safe={safe} hash={p[4] as `0x${string}`} home={p[5] === 'home' ? routeNetwork(p[6]) : undefined} />
   if (p[3] === 'token' && p[4]) return <TokenScreen key={`${chain}/${safe}/token/${p.slice(4).join('/')}`} chain={chain} safe={safe} token={p[4]} on={routeNetwork(p[5])} />
-  if (p[3] === 'send') return <Screen title="Transfer preview"><p>Use the local wallet to review a transfer.</p></Screen>
+  // Send's list, or its form on a token, through the catalog's own port (play/catalog-send.tsx)
+  if (p[3] === 'send') return <CatalogSend key={p.join('/')} chain={chain} safe={safe} rest={p.slice(4)} />
   if (p[3] === 'owners') return <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} />
   if (p[3] === 'batch') return <BatchScreen key={`${chain}/${safe}/batch`} chain={chain} safe={safe} />
   // Activity, from a token's page filtered to that token on its network (screens/activity.tsx, activityRoute)

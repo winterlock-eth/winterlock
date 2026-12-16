@@ -40,6 +40,9 @@ import { DETAIL_LOOKS, DETAIL_LOOK_KEY, type DetailLook } from '../lib/activity'
 import { safeTxData } from '../lib/confirmations'
 import { fromService } from '../lib/safe'
 import { THIRD_OWNER } from './world'
+// Send through the catalog's port (play/catalog-send.tsx): imported apart, as the lines above
+import { ENS_GATEWAYS_ID } from '../lib/services'
+import { DAVE } from './world'
 
 export interface State {
   id: string
@@ -650,6 +653,81 @@ const DETAILS: { kind: string; label: string; what: string; seed: (db: IDBDataba
   },
 ]
 
+// --- Send, through the catalog's port (play/catalog-send.tsx) ---
+
+/** Types `value` into the field `selector` finds, as a person does. */
+async function type(selector: string, value: string) {
+  const el = (await shown(selector)) as HTMLInputElement
+  el.value = value
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/** An address that looks like Bob's: his first six and last six hex digits, zeros between. */
+export const LOOKS_LIKE_BOB = getAddress(`0x${BOB.slice(2, 8)}${'0'.repeat(28)}${BOB.slice(-6)}`)
+
+/** The week's wallet (pricedWeek) with the team Safe joined beside it, named "Treasury": an account
+ * of the person's own for Send's address book. */
+async function weekWithTreasury(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  await addSafe(db, CHAIN, SAFE)
+  await renameSafe(db, CHAIN, SAFE, 'Treasury')
+}
+
+/** `amount` in Send's amount field, once the form has read the balance (the slider follows it). */
+const amountOf = (amount: string) => async () => {
+  await shown('[data-testid="send-balance"]')
+  await type('[data-testid="amount-input"]', amount)
+}
+
+/** Send's form once it has read the balance: Dave's address in "To", which neither the person's
+ * accounts nor the address book know; "Add to address book" tapped and "Dave" typed as its name,
+ * and, where `saved`, that saved. */
+const toDave = (saved: boolean) => async () => {
+  await shown('[data-testid="send-balance"]')
+  await type('[data-testid="to-input"]', DAVE)
+  await click('[data-testid="to-book-hint"]')
+  await type('[data-testid="to-book-name"]', 'Dave')
+  if (saved) await click('[data-testid="to-book-save"]:not([disabled])')
+}
+
+/** Send's form on the week's wallet, the play page's chain standing in for `as` (lib/chain.ts,
+ * NETWORKS_STAND_IN), as a build of mainnets sends there, so the form names that network and names
+ * are looked up for it; the ENS gateways for offchain names switched off where `gateways` is false. */
+const nameSeed =
+  (as: number, gateways = true) =>
+  async (db: IDBDatabase, w: World) => {
+    await pricedWeek(db, w)
+    NETWORKS_STAND_IN.splice(0, NETWORKS_STAND_IN.length, { chain: CHAIN, as })
+    if (!gateways) await setServiceOn(db, ENS_GATEWAYS_ID, false)
+  }
+
+/** `typed` in Send's "To" once the form has read the balance, then the lookup's answer under it. */
+const toName = (typed: string) => async () => {
+  await shown('[data-testid="send-balance"]')
+  await type('[data-testid="to-input"]', typed)
+  await shown('[data-testid="to-name-source"], [data-testid="to-name-state"][data-state="failed"]')
+}
+
+/** Send's form once it has read the balance, the team Safe's address in "To": a Safe on Ethereum
+ * alone, so on another network its warning stands under the address (#201). */
+const toTeamSafe = async () => {
+  await shown('[data-testid="send-balance"]')
+  await type('[data-testid="to-input"]', SAFE)
+  await shown('[data-testid="to-elsewhere"]')
+}
+
+/** Send's form once it has read the balance: 0.01 ETH to `to`, then Review, and the review shown,
+ * its Details fold open where `details`. */
+const reviewTo = (to: Address, details = false) => async () => {
+  await shown('[data-testid="send-balance"]')
+  await type('[data-testid="amount-input"]', '0.01')
+  await type('[data-testid="to-input"]', to)
+  await shown('[data-testid="to-address"]')
+  await click('[data-testid="review"]')
+  const fold = (await shown('[data-testid="tx-details"]')) as HTMLDetailsElement
+  if (details) fold.open = true
+}
+
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
@@ -677,6 +755,20 @@ export const STATES: State[] = [
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'bar-copy', label: 'The top bar on the team Safe’s Home (the note of 16 Dec on Q149): the menu control two stacked bars, named “Menu”, its 44 px target; the address line one copy target, the networks’ logos, the short address and the copy icon in one button, “Copy address”: hover or focus it for one tint over the three, a tap anywhere on it copies the whole address, the check in amber and “Copied”; the picture, the name and the chevron open the account menu', route: '/', seed: home },
   { id: 'bar-sticky', label: 'The bar stuck (Max’s note of 16 Dec, “make the top bar with the address frozen”): the team Safe of eleven tokens scrolled down, the switcher and the menu control on top, the tokens going under the bar’s own ground, no rule under it; the name and the short address a step smaller (16 and 14 px), the address line one copy target, a tap on it copies the address and shows the check', route: '/', seed: waitingHome(true), then: scrolledDown },
+  // Send through the catalog's port (play/catalog-send.tsx; Max, 16 Dec: “for the send, use our design and flow”): your wallet's, then a team Safe's; the hold is a stand-in here
+  { id: 'send-list', label: 'Send’s list on your wallet across a build of mainnets: every token it holds on each network, Ethereum’s first (0.42 ETH, 320 USDC, 1,500 FROST, 0.05 WETH), then Arbitrum One’s (0.25 ETH, 1,000 USDC) and Base’s (0.12 ETH, 0.8 WETH), each row with its network’s logo, its value in dollars under its amount where it has a price, and opening the form on its network; “Another token” for a token by its contract', route: `/safe/${CHAIN}/${WALLET}/send`, seed: networksWallet },
+  { id: 'send-list-team', label: 'Send’s list on the team Safe: its 1.42 ETH, 2,480 USDC and 0.75 WETH on Sepolia, a test network, so no dollars; each row opening the form on it; “Another token”', route: `/safe/${CHAIN}/${SAFE}/send`, seed: home },
+  { id: 'send-amount', label: 'Send’s form on ETH, the amount’s line G5: 0.21 ETH typed; close under the amount’s rule the slider at half, “≈ $675.02”, “Max: 0.42” and the $ switch; “On Sepolia”; “To” with the address book’s button beside it; Review in the foot', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: amountOf('0.21') },
+  { id: 'send-book', label: 'Send’s address book open upward over “To” from its button beside the field, the button a cross while it is open: your own accounts first (Treasury), then the address book’s names (Bob, Carol); a tap fills “To”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: weekWithTreasury, then: () => click('[data-testid="book-button"]') },
+  { id: 'send-book-naming', label: 'Dave’s address in “To”, which neither your accounts nor the address book know, and “Add to address book” tapped: a name field over the address, “Dave” typed, Save, and the cross that cancels it (Escape too), adding nothing', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave(false) },
+  { id: 'send-book-saved', label: 'Saved: “Dave” over the address in “To”, now in the address book', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave(true) },
+  { id: 'send-name-ens', label: 'Send on Ethereum to dave.eth: its address for Ethereum in full under “To”, “dave.eth” over it, “ENS: its address for Ethereum.” under it, and “Add to address book”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('dave.eth') },
+  { id: 'send-name-offchain', label: 'Send on Ethereum with carol.cb.id in “To” while ENS gateways for offchain names are switched off in Settings: “carol.cb.id is kept offchain, and ENS gateways are switched off in Settings.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1, false), then: toName('carol.cb.id') },
+  { id: 'send-name-expired', label: 'Send on Ethereum with old.eth in “To”, a name whose registration expired in 2023, its old records still answering: refused, “Expired name. Ask for their address.” (#260)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('old.eth') },
+  { id: 'send-contract-elsewhere', label: 'Send on Arbitrum One with the team Safe’s address in “To”, a Safe on Ethereum never created on Arbitrum One: “A contract on Ethereum, but not on Arbitrum One. Funds sent may be lost.” under the address (#201)', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: toTeamSafe },
+  { id: 'send-review', label: 'Send’s review from your wallet: 0.01 ETH to Bob (your address book); “Fee: at most 0.00022 ETH” and its dollars, “Total at most 0.01022 ETH” under it; Details open: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, a stand-in here: after the hold, “Sent (play page only)” and Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
+  { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold in the danger tone, “Hold to sign and send anyway”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
+  { id: 'send-review-team', label: 'Send’s review from the team Safe: 0.01 ETH to Bob, the fee and “Total at most”; the hold a stand-in here', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here) tinted in our duotone, its host and the dusk mark, then Details and Disconnect, the exit (Q110, Q111); the bar 44 px tall, as with Connect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
