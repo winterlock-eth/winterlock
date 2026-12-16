@@ -44,7 +44,7 @@ theorem ProfileDirect.transport {p : Profile} (h : ProfileDirect u p) (eq : u.st
 
 /-- `Profiles.present` on a profile with 160-bit addresses: pinned code for
 the adapter and the dependency (or both words zero), and no delegation. -/
-theorem presence_check {q : Profile} (ab : q.adapter < 2^160) (db : q.dependency < 2^160)
+theorem presence_check {q : Profile} (_ab : q.adapter < 2^160) (db : q.dependency < 2^160)
     (h : ProfilePresent b q) : ProfileMatches b q ∧ ProfileDirect b q := by
   obtain ⟨pa,ha,dep⟩ := h
   rcases dep with ⟨dz,rz⟩ | ⟨dn,pd,hd⟩

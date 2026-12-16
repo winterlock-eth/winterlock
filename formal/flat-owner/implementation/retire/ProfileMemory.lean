@@ -138,7 +138,6 @@ theorem profileRun {id f n : Nat} (fork : CoveredFork s.benvStat.fork) (hid : id
     ow at p
     obtain ⟨gas,eq⟩ := ric_ret p
     try onorm at h1
-    try simp only [mask8] at h1
     cases eq
     have z : builtinCode id = 0 := by omega
     have sp : profileSpace id = 384 := by simp only [profileSpace, z, ↓reduceIte]
@@ -163,7 +162,6 @@ theorem profileRun {id f n : Nat} (fork : CoveredFork s.benvStat.fork) (hid : id
   · ow at p
     obtain ⟨_,_,e,p⟩ := enter (k := 186) (by decide) rfl p
     try onorm at h1
-    try simp only [mask8] at h1
     have z : builtinCode id ≠ 0 := by omega
     obtain ⟨m1,g1,r1,k1,at1,rfl⟩ := builtinProfileRun (f := f+192) (n := n) (by omega)
       ⟨by mem_disch, by mem_simp, by omega, by omega⟩ e

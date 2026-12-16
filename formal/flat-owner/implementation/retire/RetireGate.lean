@@ -83,7 +83,6 @@ theorem activeRun {id f n : Nat} (fork : CoveredFork s.benvStat.fork) (hid : id 
     ow at p
     onorm at p
     simp only [scratch, sto_state sa1] at p
-    ow at p
     simp only [mask8] at p
     onorm at h1
     have sc2 := sc1.trans (scratch_hash sc1.wf (Nat.toB256 id) (Nat.toB256 5))
