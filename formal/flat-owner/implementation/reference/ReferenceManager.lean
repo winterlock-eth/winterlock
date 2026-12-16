@@ -87,6 +87,65 @@ theorem ReferenceContext.context (ctx : ReferenceContext s b u c m e reads)
 
 end Blanc.Lift.FlatSafeOwner.Reset
 
+namespace Blanc.Lift.FlatSafeOwner.Edit
+open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
+set_option autoImplicit false
+set_option maxHeartbeats 850000
+variable {s : Sevm} {b d o : Devm} {c : Codec} {m : Agile.State} {e : Deadline.Env}
+  {reads : Agile.Row → Scheme → Prop}
+
+/-- `Context` with both checked keys fixed to leanSPHINCS-f on the entry state: the
+issuer's grant and, when a reusable key is installed, the new key's possession proof,
+both with the grant's deadline. -/
+structure ReferenceContext (s : Sevm) (b d o : Devm) (c : Codec) (m : Agile.State) (e : Deadline.Env)
+    (reads : Agile.Row → Scheme → Prop) : Prop where
+  hash : c.slot = mapSlot
+  chain : c.chain = chainOf s
+  head : c.head = historyHead
+  genesis : GenesisOf s b c
+  unique : BlankUnique s
+  sep : Separated s b
+  frames : ∀ r v, reads r v → Frame s b r v
+  pre : Rep c reads (words s b) m
+  history : ∃ plan, Agile.Run (domain s) (Agile.initial plan) m
+  source : ∃ v, reads (actor s) v
+  dest : ∃ v, reads (target s) v
+  hint : ∃ v, reads (survivor s) v
+  issuer : ∀ a h, Agile.row m (actor s) = some (a,h) → reads (actor s) (scheme a.key)
+  proposed : keyWord s 68 0 ≠ 0 → reads (target s) (scheme (installed s d).key)
+  other : survivor s ≠ target s → ∀ a h, Agile.row m (survivor s) = some (a,h) →
+    reads (survivor s) (scheme a.key)
+  stamps : ∀ a h, Agile.row m (target s) = some (a,h) → c.stamp m.ledger (target s) h ≠ 0
+  grantEnv : GrantEnvironment s b c e.votes
+  newEnv : keyWord s 68 0 ≠ 0 → NewEnvironment s o c e.votes
+  environment : ∀ i : Inspection s d (survivor s), ProfileEnvironment c e.votes i
+  grant : ∀ a h, Agile.row m (actor s) = some (a,h) → Agile.kind (scheme a.key) = false →
+    Reference.Reusable s b (Agile.ident (scheme a.key)) (keyProfile s b c a) (keyMaterial a.key)
+      (modelDigest s c m h (replacement s d) 0 (grantDeadline s))
+      (e.signed a.key (.edit (domain s) m.ledger.current.base.era (changeRequest s d m h)) (grantDeadline s))
+  possession : ∀ a h, Agile.row m (actor s) = some (a,h) → keyWord s 68 0 ≠ 0 →
+    Agile.kind (scheme (installed s d).key) = false →
+    Reference.Reusable s b (keyWord s 68 0) (profileOf c (words s b) (keyWord s 68 0)) (keyWord s 68 32)
+      (modelDigest s c m h (replacement s d) 1 (grantDeadline s))
+      (e.signed (installed s d).key (.possession (domain s) m.ledger.current.base.era (changeRequest s d m h))
+        (grantDeadline s))
+
+/-- The possession check runs on `o`, which has the entry's storage and keeps the
+pinned (nonempty) runtimes. -/
+theorem ReferenceContext.context (ctx : ReferenceContext s b d o c m e reads)
+    (fork : CoveredFork s.benvStat.fork) (alike : Alike o b) : Context s b d o c m e reads := by
+  refine ⟨ctx.hash,ctx.chain,ctx.head,ctx.genesis,ctx.unique,ctx.sep,ctx.frames,ctx.pre,ctx.history,
+    ctx.source,ctx.dest,ctx.hint,ctx.issuer,ctx.proposed,ctx.other,ctx.stamps,ctx.grantEnv,ctx.newEnv,
+    ctx.environment,?_,?_⟩
+  · intro a h found kind sig yes
+    exact (ctx.grant a h found kind).sound fork (Sign.CodeKept.refl b) yes
+  · intro a h found nz kind sig yes
+    have same : words s o = words s b := alike.sto
+    rw [same] at yes
+    exact (ctx.possession a h found nz kind).sound fork alike.code yes
+
+end Blanc.Lift.FlatSafeOwner.Edit
+
 namespace Blanc.Lift.FlatSafeOwner.All
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
 set_option autoImplicit false

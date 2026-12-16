@@ -82,7 +82,7 @@ theorem sound (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (ctx : Conditions s b d c m e reads)
     (run : Exec 0 s b (.ok d)) : All.Sound s b d c m e reads := by
   refine ⟨⟨fun sel i j u st kept => (ctx.configure sel i j u st kept).context fork,
-    fun sel o alike => (ctx.edit sel o alike).context fork,
+    fun sel o alike => (ctx.edit sel o alike).context fork alike,
     fun sel u obs => (ctx.reset sel u obs).context fork obs,fun sel => (ctx.retire sel).context fork,?_⟩,
     ctx.bounded⟩
   intro sel
