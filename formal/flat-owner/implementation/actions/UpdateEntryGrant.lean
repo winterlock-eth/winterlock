@@ -1,11 +1,12 @@
 import FlatV.UpdateOpening
 import FlatV.UpdateEntryDigest
+import FlatV.LiveVerifyWalk
 
 /-! `edit`'s body from the return of `_allowed` to the branch on
 `next.profile` (entry 87, blocks 10c9 to 10f1): the grant's deadline (88),
 `editDigest(signer, target, next, false, deadline)` (80), the grant's proof
 slice (121) and `_verify(issuer.key, digest, 0, grant.proof)` (122) for an
-issuer whose key is the built-in leanSPHINCS-f at height 0. -/
+issuer whose signature method supplies the walk (`VerifyWalk`). -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Update
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -22,18 +23,11 @@ set_option maxRecDepth 8192 in
 theorem grant {f fe f2 L x y : Nat} {E : B256} {P : Outcome → Prop}
     (fork : CoveredFork s.benvStat.fork) (shape : EditShape s) (gh : GenesisHashes s b)
     (fits : Edit.Fits s 68)
-    (gate : Gate s b (Edit.lookup s b 4).id) (code1 : builtinCode (Edit.lookup s b 4).id = 1)
-    (height : (Edit.lookup s b 4).height = 0)
-    (len : cdw s (Edit.grantAt s) = 4660)
-    (pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-      Nat.toB256 (builtinProfile 1).dependencyRuntime)
-    (approval : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
-      ((Nat.toB256 (Edit.lookup s b 4).material).toBytes ++
-        ((Nat.toB256 (Edit.editHash s b 0 (Edit.grantDeadline s))).toBytes ++
-          s.data.sliceD (Edit.grantPtr s).toNat 4660 0)))
+    (walk : VerifyWalk s b (Edit.lookup s b 4).id (Edit.lookup s b 4).material (Edit.lookup s b 4).height
+      (Edit.editHash s b 0 (Edit.grantDeadline s)) 0 (Edit.grantPtr s) (Edit.grantLen s))
     (at1 : RowAt M f fe x y (Edit.lookup s b 4)) (lo : 128 ≤ f) (hfe : fe ≤ f2)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f2) (al : M.size % 32 = 0)
-    (hL : L % 32 = 0) (hM : M.size + 20000 ≤ L) (hf : f2 + 20000 ≤ L) (fin : f2 ≤ M.size)
+    (hL : L % 32 = 0) (hM : M.size + 20000 ≤ L) (hf : f2 + 47200 ≤ L) (fin : f2 ≤ M.size)
     (room : S.length ≤ 1)
     (gas : 3300000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size)
     (k : ∀ a m g f3, a.getStor = b.getStor → (∀ x, (b.getCode x).toList ≠ [] → a.getCode x = b.getCode x) →
@@ -57,9 +51,6 @@ theorem grant {f fe f2 L x y : Nat} {E : B256} {P : Outcome → Prop}
   have gat : Edit.grantAt s = Edit.grantPos s + cdw s (Edit.grantPos s + 32) := by
     unfold Edit.grantAt
     rw [gp32]
-  have hlen : Edit.grantLen s = Nat.toB256 4660 := by
-    unfold Edit.grantLen
-    rw [Nat.mod_eq_of_lt (by omega), len]
   have xl := at1.lo
   have xh := at1.hi
   have yl := at1.qlo
@@ -114,7 +105,7 @@ theorem grant {f fe f2 L x y : Nat} {E : B256} {P : Outcome → Prop}
   have at2 := at1.keep lo keep2'
   have kid : mword m2 y = Nat.toB256 (Edit.lookup s b 4).id := at2.id
   have kmat : mword m2 (y + 32) = Nat.toB256 (Edit.lookup s b 4).material := at2.material
-  have khgt : mword m2 (y + 128) = Nat.toB256 0 := by rw [at2.height, height]
+  have khgt : mword m2 (y + 128) = Nat.toB256 (Edit.lookup s b 4).height := at2.height
   have wf2 := af2.wf
   have al2 := af2.al
   have hM2 := af2.cap
@@ -135,8 +126,9 @@ theorem grant {f fe f2 L x y : Nat} {E : B256} {P : Outcome → Prop}
   have sb3 : b3.state = b2.state := St.state_inj eq3
   clear eq3
   have hlen' : Nat.toB256 (cdw s ((Edit.grantPos s + cdw s ((Edit.grantPos s + 32) % 2^256)) % 2^256)) =
-      Nat.toB256 4660 := by
-    rw [gp32, ← gat, Nat.mod_eq_of_lt (show Edit.grantAt s < 2^256 by omega), len]
+      Edit.grantLen s := by
+    rw [gp32, ← gat]
+    rfl
   have hptr : Nat.toB256 (Edit.grantPos s + cdw s ((Edit.grantPos s + 32) % 2^256) + 32) = Edit.grantPtr s := by
     unfold Edit.grantPtr
     rw [gat, gp32]
@@ -147,10 +139,8 @@ theorem grant {f fe f2 L x y : Nat} {E : B256} {P : Outcome → Prop}
   swalk 2
   have sb32 : b3.state = b.state := sb3.trans sb2
   refine Reaches.callRet (j := 122) (g := t_172d_c122) rfl
-    (verify_fwd (id := (Edit.lookup s b 4).id) (kN := (Edit.lookup s b 4).material) (L := L) fork
-      (by omega) (by omega) kid kmat khgt (gate_of_state gate sb32) code1
-      ((extHash_state sb32 _).trans pinned) (approval.same sb32) (rowView_id_lt s b _) hLb wf2 fp2 al2 hL
-      (by omega) (by omega) fin2 (by slen) (by omega)) Ret0.ret fun D r run => ?_
+    (walk _ _ _ _ _ _ L _ (Preserves.of_state sb32) (by omega) (by omega) kid kmat khgt hLb wf2 fp2 al2 hL
+      (by omega) (by unfold verifyRoom abiSpace; omega) fin2 (by slen) (by omega)) Ret0.ret fun D r run => ?_
   obtain ⟨b5, m5, g5, e5, af5, hg5⟩ := r
   cases e5
   obtain ⟨_, a5, mm, gg, fe5, st5, code5, eq5, room5, flo5, keep5⟩ :=

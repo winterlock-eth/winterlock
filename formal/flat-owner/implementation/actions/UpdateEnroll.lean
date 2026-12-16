@@ -101,18 +101,40 @@ theorem validEnrollment_alike {a : Devm} {off : Nat} (v : ValidEnrollment s b of
     rw [e]
     exact kind
 
-/-- What a reusable key's possession proof needs: `next` is the built-in
-leanSPHINCS-f with a 4,660-byte proof the pinned verifier accepts on the
-role-1 digest, and the possession fact is nonzero. -/
+/-- What a reusable key's possession proof needs: `_verify` for `next`'s key (at
+height 0) on the role-1 digest and the possession slice returns (`VerifyWalk`, which
+each signature method supplies), and the possession fact is nonzero. -/
+structure Possession (s : Sevm) (b : Devm) : Prop where
+  walk : VerifyWalk s b (cdw s 68) (keyWord s 68 32) 0 (Edit.editHash s b 1 (Edit.grantDeadline s)) 0
+    (Edit.slicePtr s 292) (Edit.sliceLen s 292)
+  fact : Edit.factHash 2 (cdw s 68) ≠ 0
+
+/-- A possession proof for a `next` key that is the built-in leanSPHINCS-f
+(code 1): a 4,660-byte proof the pinned verifier accepts on the role-1 digest. -/
 structure PossessionLsf (s : Sevm) (b : Devm) : Prop where
   gate : Gate s b (cdw s 68)
   code1 : builtinCode (cdw s 68) = 1
   length : cdw s (Edit.sliceWord s 292) = 4660
+  pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
+    Nat.toB256 (builtinProfile 1).dependencyRuntime
+  pinnedCode : (b.getCode (Nat.toB256 (builtinProfile 1).dependency).toAdr).toList ≠ []
   approval : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
     ((Nat.toB256 (keyWord s 68 32)).toBytes ++
       ((Nat.toB256 (Edit.editHash s b 1 (Edit.grantDeadline s))).toBytes ++
         s.data.sliceD (Edit.slicePtr s 292).toNat 4660 0))
   fact : Edit.factHash 2 (cdw s 68) ≠ 0
+
+/-- Built-in code 1 supplies the possession walk. -/
+theorem PossessionLsf.possession (fork : CoveredFork s.benvStat.fork) (shape : EditShape s)
+    (p : PossessionLsf s b) : Possession s b := by
+  have pe := shape.possession
+  have dsz := shape.size
+  have hlen : Edit.sliceLen s 292 = Nat.toB256 4660 := by
+    unfold Edit.sliceLen
+    rw [Nat.mod_eq_of_lt (by unfold Edit.sliceWord at pe ⊢; omega), p.length]
+  refine ⟨?_, p.fact⟩
+  rw [hlen]
+  exact VerifyWalk.lsf fork p.gate p.code1 (cdw_lt _ _) p.pinned p.pinnedCode p.approval
 
 set_option maxRecDepth 8192 in
 /-- The installing branch from block 1300 for the issuer row `r` in memory at
@@ -122,9 +144,7 @@ theorem enroll {f fe f2 L x y : Nat} {r : RowData} {E : B256} {P : Outcome → P
     (fork : CoveredFork s.benvStat.fork) (hstatic : s.isStatic = false) (shape : EditShape s)
     (gh : GenesisHashes s b) (own : (selfCode s b).toList ≠ []) (fits : Edit.Fits s 68)
     (valid : ValidEnrollment s b 68)
-    (proof : if keyWord s 68 128 = 0 then PossessionLsf s b else Edit.sliceLen s 292 = 0)
-    (pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-      Nat.toB256 (builtinProfile 1).dependencyRuntime)
+    (proof : if keyWord s 68 128 = 0 then Possession s b else Edit.sliceLen s 292 = 0)
     (nzh : Edit.dateHash 0 (genesisStampOf s (genesisMaterial s b)) (createdWord (sto b s.currentTarget)) ≠ 0)
     (nzg : Edit.factHash 1 r.id ≠ 0) (hid : r.id < 2^256) (hst : r.stamp < 2^256)
     (inc : (Edit.headOf s b (cdw s 36)).writes + 1 < 2^64)
@@ -135,7 +155,7 @@ theorem enroll {f fe f2 L x y : Nat} {r : RowData} {E : B256} {P : Outcome → P
       (Edit.headOf s b (cdw s 36)) r.stamp (Edit.factHash 1 r.id) (Edit.acceptance s)) s.benvStat.time.toNat ≠ 0)
     (at1 : RowAt M f fe x y r) (lo : 128 ≤ f) (hfe : fe ≤ f2)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f2) (al : M.size % 32 = 0)
-    (hL : L % 32 = 0) (hM : M.size + 40000 ≤ L) (hf : f2 + 40000 ≤ L) (fin : f2 ≤ M.size)
+    (hL : L % 32 = 0) (hM : M.size + 40000 ≤ L) (hf : f2 + 67616 ≤ L) (fin : f2 ≤ M.size)
     (room : S.length ≤ 1)
     (gas : 3750000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size)
     (k : ∀ o u m g, o.getStor = b.getStor → (∀ z, (b.getCode z).toList ≠ [] → o.getCode z = b.getCode z) →
@@ -206,9 +226,9 @@ theorem enroll {f fe f2 L x y : Nat} {r : RowData} {E : B256} {P : Outcome → P
       rw [ite_eq_left z]
       rfl
     rw [hacc] at nzs nzd k
-    refine possession (L := L - 12000) fork shape (gh.state sb1) fits z (gate_of_state proof.gate sb1)
-      proof.code1 proof.length ((extHash_state sb1 _).trans pinned)
-      (by rw [Edit.editHash_state sb1]; exact proof.approval.same sb1) proof.fact at1' lo hfe1 (by omega) wf1 fp1
+    refine possession (L := L - 12000) fork shape (gh.state sb1) fits z
+      (by rw [Edit.editHash_state sb1]; exact proof.walk.mono (Preserves.of_state sb1)) proof.fact at1' lo hfe1
+      (by omega) wf1 fp1
       al1 (by omega) (by omega) (by omega) fin1 room (by omega) ?_
     intro a m g f4 st4 code4 at4 hf4 fp4 fin4 af4 hg4
     have al4 : Edit.Alike a b := alike_of st4 code4 sb1
