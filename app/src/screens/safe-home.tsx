@@ -448,7 +448,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
             </button>
           )}
           <div class="actions row">
-            <button type="button" class="btn btn--primary" data-testid="new-transfer" disabled onClick={() => go(`${here}/send`)}>
+            <button type="button" class="btn btn--primary" data-testid="new-transfer" onClick={() => go(`${here}/send`)}>
               New transfer
             </button>
             <button type="button" class="btn btn--secondary" data-testid="refresh" onClick={() => setK(k + 1)}>
@@ -510,7 +510,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </section>
       <Horizon points={ridge} range={range} />
       <div class="wallet-actions wallet-actions--poster">
-        <RoundAction icon="send" label="Send" primary disabled onClick={() => go(`${here}/send`)} testid="new-transfer" />
+        <RoundAction icon="send" label="Send" primary onClick={() => go(`${here}/send`)} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>

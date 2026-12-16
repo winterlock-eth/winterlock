@@ -16,9 +16,10 @@ import type { SafeAccount } from '../src/lib/db'
 import { PRICED } from '../src/lib/prices'
 import { sendList, sendPick, sendToken, txPage } from '../src/lib/send-routes'
 import { ActivityScreen, Filter, activityRoute, filterWords, menuTokens } from '../src/screens/activity'
+import { SafeScreen } from '../src/screens/safe-home'
 import { TokenView, knownLabel } from '../src/screens/token'
 import { TxScreen } from '../src/screens/transaction'
-import { Screen } from '../src/ui'
+import { RoundAction, Screen } from '../src/ui'
 
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
@@ -154,5 +155,25 @@ describe('the bar on Send’s list', () => {
     expect(actsOn(`#${txPage(ARB, SAFE, HASH, ETH)}`)).toBe(ARB)
     // Activity filtered from a token's page lists every network still, as unfiltered
     expect(actsOn(`#${activityPage(ETH, SAFE, { chain: ARB, token: USDC(ARB) })}`)).toBeNull()
+  })
+})
+
+describe('Send from a Safe’s Home, now that the play page has Send', () => {
+  it('Home’s Send and the waiting screen’s New transfer are enabled and open Send on the Home’s network', () => {
+    const at = { hash: '' }
+    vi.stubGlobal('location', at)
+    try {
+      const [send] = find((SafeScreen as (p: unknown) => VNode)({ chain: ETH, safe: SAFE }), (n) => n.type === RoundAction && n.props.testid === 'new-transfer')
+      expect(send.props.disabled).toBeFalsy()
+      ;(send.props.onClick as () => void)()
+      expect(at.hash).toBe(`/safe/1/${SAFE}/send`)
+      at.hash = ''
+      const button = one((SafeScreen as (p: unknown) => VNode)({ chain: ETH, safe: SAFE, view: 'waiting' }), 'new-transfer')
+      expect([button.type, button.props.disabled]).toEqual(['button', undefined])
+      ;(button.props.onClick as () => void)()
+      expect(at.hash).toBe(`/safe/1/${SAFE}/send`)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
