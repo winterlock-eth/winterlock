@@ -504,7 +504,7 @@ function Party(props: { address: Address; name: PartyName | null }) {
 /** A value and the copy icon as one button (the switcher's rule, design/components.css, 27): a tap
  * anywhere on it copies `text` whole; copied, the check in amber in the icon's place and "Copied"
  * said. */
-function CopyValue(props: { text: string; label: string; testid: string; children: ComponentChildren }) {
+export function CopyValue(props: { text: string; label: string; testid: string; children: ComponentChildren }) {
   const [done, copy] = useCopy(props.text)
   return (
     <>

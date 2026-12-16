@@ -624,6 +624,13 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-review': pick(WALLET),
     'send-review-warning': pick(WALLET),
     'send-review-team': pick(SAFE),
+    // after signing (screens/send-result.tsx): the review held to the end, the stand-in run after it
+    'send-paid-mark': pick(WALLET),
+    'send-paid-ridge': pick(WALLET),
+    'send-paid-check': pick(WALLET),
+    'send-sending': pick(WALLET),
+    'send-failed': pick(WALLET),
+    'send-paid-still': pick(WALLET),
   }
 
   it('each Send state on its route: the lists with nothing to do, every form with its steps', () => {

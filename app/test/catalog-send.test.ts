@@ -1,8 +1,8 @@
 // The play page's Send (play/catalog-send.tsx): the list's rows on one network from what Home reads
 // there, and the catalog's stand-in signature. The hold hands the review to the port's sign (Send's
 // own tests, send-screen.test.ts); here, the catalog gives Send a port that signs, nothing is signed
-// or sent, and once its moment has passed the catalog shows "Sent (play page only)" and the way back
-// to Home. CatalogSend is called as a function, its one state kept by a small stand-in for preact's
+// or sent, and once its moment has passed the catalog shows the stand-in run of what follows a
+// signature (StandInResult; screens/send-result.tsx), the review in hand and the way back to Home. CatalogSend is called as a function, its one state kept by a small stand-in for preact's
 // hooks; the app's context and the member's own accounts are given here.
 
 import type { VNode } from 'preact'
@@ -22,9 +22,8 @@ vi.mock('../src/app', async (orig) => ({ ...(await orig<typeof import('../src/ap
 vi.mock('../src/screens/switcher', async (orig) => ({ ...(await orig<typeof import('../src/screens/switcher')>()), useJoinedOwn: () => H.own }))
 
 import type { SendPort, SendReview } from '../src/lib/send-port'
-import { CatalogSend, SENT_WAIT_MS, SentStandIn, TEXTS, listRows } from '../src/play/catalog-send'
+import { CatalogSend, SENT_WAIT_MS, StandInResult, TEXTS, listRows } from '../src/play/catalog-send'
 import { Send } from '../src/screens/send'
-import { Screen } from '../src/ui'
 
 const CHAIN = 11155111
 const ARB = 42161
@@ -77,7 +76,7 @@ describe('the catalog’s stand-in signature', () => {
     expect(draw()).toBeNull()
   })
 
-  it('gives Send a port that signs, so the hold is on; after the hold and a moment, “Sent (play page only)” and Back to Home', async () => {
+  it('gives Send a port that signs, so the hold is on; after the hold and a moment, the stand-in run of the review, its way back to Home', async () => {
     vi.useFakeTimers()
     H.own = { wallet: SAFE, accounts: [] }
     H.app = { env: { db: null, core: null }, safeAccount: null }
@@ -94,12 +93,7 @@ describe('the catalog’s stand-in signature', () => {
     await vi.advanceTimersByTimeAsync(1)
     await signing
     const done = draw()!
-    expect([done.type, done.props.home]).toEqual([SentStandIn, `/safe/${CHAIN}/${SAFE}`])
-    const screen = SentStandIn({ home: `/safe/${CHAIN}/${SAFE}` }) as El
-    expect([screen.type, screen.props.testid, screen.props.back]).toEqual([Screen, 'send-sent', `/safe/${CHAIN}/${SAFE}`])
-    expect(words(find(screen, (n) => n.props['data-testid'] === 'send-sent-note')[0])).toBe('Sent (play page only)')
-    const home = find(screen, (n) => n.props['data-testid'] === 'send-sent-home')[0]
-    expect([home.type, home.props.href, words(home)]).toEqual(['a', `#/safe/${CHAIN}/${SAFE}`, 'Back to Home'])
+    expect([done.type, done.props.home, done.props.review, done.props.chain]).toEqual([StandInResult, `/safe/${CHAIN}/${SAFE}`, review, CHAIN])
   })
 
   it('a form on another network leads back to the list on the Home’s network; one from a token’s page, to that page', () => {

@@ -47,6 +47,9 @@ import { THIRD_OWNER } from './world'
 // Send through the catalog's port (play/catalog-send.tsx): imported apart, as the lines above
 import { ENS_GATEWAYS_ID } from '../lib/services'
 import { DAVE } from './world'
+// What follows the signature (screens/send-result.tsx): imported apart, as the lines above
+import { SUCCESS_LOOK_KEY, type SuccessLook } from '../screens/send-result'
+import { STAND_IN_KEY, type StandIn } from './catalog-send'
 // Send's hold in the looks compared (Q151): apart, as the lines above
 import { HOLD_LENGTHS, SEND_HOLDS, SEND_HOLD_KEY, type SendHold, holdWords } from '../lib/send-hold'
 
@@ -766,6 +769,22 @@ const reviewTo = (to: Address, details = false) => async () => {
   if (details) fold.open = true
 }
 
+/** Send's review as send-review seeds it, the paid picture `look` (setting send:successLook) and
+ * the play page's stand-in run `standIn` (play/catalog-send.tsx, send:standIn). */
+const paidSeed = (look: SuccessLook, standIn?: StandIn) => async (db: IDBDatabase, w: World) => {
+  await pricedWeek(db, w)
+  await putSetting(db, SUCCESS_LOOK_KEY, look)
+  if (standIn) await putSetting(db, STAND_IN_KEY, standIn)
+}
+
+/** Send's review of 0.01 ETH to Bob, its hold pressed and held to the end, then `until` shown: the
+ * stand-in run after the signature. */
+const heldUntil = (until: string) => async () => {
+  await reviewTo(BOB)()
+  ;(await shown('[data-testid="hold-send"]:not([disabled])')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  await shown(until)
+}
+
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
@@ -804,7 +823,7 @@ export const STATES: State[] = [
   { id: 'send-name-offchain', label: 'Send on Ethereum with carol.cb.id in “To” while ENS gateways for offchain names are switched off in Settings: “carol.cb.id is kept offchain, and ENS gateways are switched off in Settings.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1, false), then: toName('carol.cb.id') },
   { id: 'send-name-expired', label: 'Send on Ethereum with old.eth in “To”, a name whose registration expired in 2023, its old records still answering: refused, “Expired name. Ask for their address.” (#260)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('old.eth') },
   { id: 'send-contract-elsewhere', label: 'Send on Arbitrum One with the team Safe’s address in “To”, a Safe on Ethereum never created on Arbitrum One: “A contract on Ethereum, but not on Arbitrum One. Funds sent may be lost.” under the address (#201)', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: toTeamSafe },
-  { id: 'send-review', label: 'Send’s review from your wallet: 0.01 ETH to Bob (your address book); “Fee: at most 0.00022 ETH” and its dollars, “Total at most 0.01022 ETH” under it; Details open: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, a stand-in here: after the hold, “Sent (play page only)” and Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
+  { id: 'send-review', label: 'Send’s review from your wallet: 0.01 ETH to Bob (your address book); “Fee: at most 0.00022 ETH” and its dollars, “Total at most 0.01022 ETH” under it; Details open: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, a stand-in here: after the hold, what follows the signature, “Sending”, “In block 21,345,678”, then “Paid” (the send-paid states)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
   { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold in the danger tone, “Hold to sign and send anyway”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
   { id: 'send-review-team', label: 'Send’s review from the team Safe: 0.01 ETH to Bob, the fee and “Total at most”; the hold a stand-in here', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
   // Send's hold in four looks to compare (Q151; design/components.css, 3, "Hold to send"), on the
@@ -825,6 +844,13 @@ export const STATES: State[] = [
       then: reviewTo(LOOKS_LIKE_BOB),
     },
   ]),
+  // After signing (design/components.css, 53; Max, 16 Dec: “give it our look now … on-brand success animations … Give me options please”): the stand-in run after the hold, the picture once paid in three looks to compare
+  { id: 'send-paid-mark', label: 'After signing, the mark (setting send:successLook mark): the review of 0.01 ETH to Bob held to the end; “Sending”, the bands’ light crossing them, then “In block 21,345,678”, then “Paid”: the # mark draws itself from its characters, the bars from the left, the strokes from the top, the cell of light amber, then one amber ring runs out; “to Bob”, the network, the hash with its copy and “View on Etherscan”, Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('mark'), then: heldUntil('[data-testid="done"][data-status="paid"]') },
+  { id: 'send-paid-ridge', label: 'After signing, the ridge (setting send:successLook ridge): the same run, then “Paid”: the alpenglow, Home’s horizon, rises behind the amount, a little past its place, and settles', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('ridge'), then: heldUntil('[data-testid="done"][data-status="paid"]') },
+  { id: 'send-paid-check', label: 'After signing, the check (setting send:successLook check): the same run, then “Paid”: a field of hex resolves into the check in amber characters, a front at the slant crossing it from the left', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('check'), then: heldUntil('[data-testid="done"][data-status="paid"]') },
+  { id: 'send-sending', label: 'After signing, still sending (setting send:standIn, its end at Sending): the bands’ light crossing them every 6 s, “Sending” and “Waiting for a block, usually under a minute.”, the hash and “View on Etherscan”, Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('mark', { end: 'sending' }), then: heldUntil('[data-testid="pending-kind"]') },
+  { id: 'send-failed', label: 'After signing, a failure (setting send:standIn, its end at Failed): the bands lie flat in red, “Failed” and “Nothing was sent.”; “Try again” runs it again, to Paid, and Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('mark', { end: 'failed' }), then: heldUntil('[data-testid="done"][data-status="failed"]') },
+  { id: 'send-paid-still', label: 'After signing, Paid with reduced motion (setting send:standIn, still): the mark’s end frame at once, nothing moves', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('mark', { still: true }), then: heldUntil('[data-testid="done"][data-status="paid"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here) tinted in our duotone, its host and the dusk mark, then Details and Disconnect, the exit (Q110, Q111); the bar 44 px tall, as with Connect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
