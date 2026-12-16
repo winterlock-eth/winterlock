@@ -327,7 +327,7 @@ describe('the amount’s line, G5', () => {
     // in the row's 44 px the switch's 20 px icon, and the slider's 16 px needle, centred
     const target = px('var(--target)', 16)
     const icon = value('.menu-button__icon', 'width')
-    const needle = value('.share-slider--half .share-slider__thumb', 'height')
+    const needle = value('.share-slider__thumb', 'height')
     expect([target, icon, needle]).toEqual([44, 20, 16])
     expect(ruleOf('.send-line__row')).toMatch(/align-items:\s*center/)
     // close: the line pulled up 16 px, its first mark 8 px under the rule, the needle 10

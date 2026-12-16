@@ -3,9 +3,9 @@
 // <svg> in a row has its size from a rule, every mark in the art is one size; the row's grid: every
 // kind of row fills the same six slots in the same order (the kind's icon, the title, the amount;
 // the party's picture, the party, the time), each holding what the section's table says, never a
-// third line; the rows 4 px apart; the second look, the dollar value at the second line's end; a swap's two tokens from
-// bottom left to top right, clear of the network's logo. To sign's tint and its count badge, and the
-// filter at the end of the first heading's line with its dot, in a day's heading's colour; the
+// third line; the rows 4 px apart; a swap's two tokens from bottom left to top right, clear of the
+// network's logo. The filter at the end of the first day's line with its dot, in a day's heading's
+// colour; the
 // network's logo clear of the # badge on a party's picture; all against the same rules.
 // Nothing here lays anything out: the rows are called as functions and their trees walked, and the
 // CSS is read as text, rule by rule; the layout itself was measured in Chrome at 320 and 360 px.
@@ -13,8 +13,8 @@
 import { readFileSync } from 'node:fs'
 import { type Address, getAddress, keccak256, parseEther, parseUnits, toBytes } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { type ActivityEntry, NO_FILTER, type PendingEntry, filtering, withToken } from '../src/lib/activity'
-import { FilterView, Head, PendingGroup, type RowModel, Row, pastRow, waitingRow } from '../src/screens/activity'
+import { type ActivityEntry, NO_FILTER, filtering, withToken } from '../src/lib/activity'
+import { FilterView, Head, type RowModel, Row, pastRow } from '../src/screens/activity'
 
 const CHAIN = 1
 const addr = (s: string): Address => getAddress(`0x${keccak256(toBytes(`activity markup: ${s}`)).slice(26)}`)
@@ -30,12 +30,10 @@ const weth = (v: string) => ({ value: parseEther(v), decimals: 18, symbol: 'WETH
 const frost = (v: string) => ({ value: parseEther(v), decimals: 18, symbol: 'FROST', token: FROST })
 
 const past = (e: Partial<ActivityEntry> & Pick<ActivityEntry, 'kind'>): ActivityEntry => ({ id: e.kind + Math.random(), amount: null, party: null, at: Date.UTC(2026, 11, 15, 11, 21), hash: '0x01' as const, explorer: 'https://etherscan.io/tx/0x01', ok: true, ...e })
-const waiting = (p: Partial<PendingEntry> & Pick<PendingEntry, 'kind'>): PendingEntry => ({ id: '0x02', amount: null, party: null, signed: 1, of: 2, broken: false, ...p })
 
 /** A row of every kind: in and out with their logos, a letter disc, a name, a
  * party alone, your own signer, a call that moved ETH, a failed call, a swap of two coins and one
- * from ETH's disc, what else moved, a long amount, a row with nothing moved and no party, and what
- * waits. */
+ * from ETH's disc, what else moved, a long amount, and a row with nothing moved and no party. */
 const ROWS: { name: string; r: RowModel; named?: boolean }[] = [
   { name: 'received from a name', r: pastRow(past({ kind: 'received', amount: usdc('1234.56'), party: CAROL })), named: true },
   { name: 'sent, a short address', r: pastRow(past({ kind: 'sent', amount: ETH('0.08'), party: CAROL })) },
@@ -50,8 +48,6 @@ const ROWS: { name: string; r: RowModel; named?: boolean }[] = [
   { name: 'a swap past its room', r: pastRow(past({ kind: 'call', party: DAPP, swap: { out: weth('0.5'), in: usdc('1234.56') } })) },
   { name: 'what else moved', r: pastRow(past({ kind: 'call', amount: ETH('0.02'), moved: [{ ...usdc('5'), way: 'in' }, { ...frost('3'), way: 'out' }], party: DAPP })) },
   { name: 'nothing moved and no party', r: pastRow(past({ kind: 'other', change: 'settings' })) },
-  { name: 'waiting to send', r: waitingRow({ ...waiting({ kind: 'sent', amount: ETH('0.25'), party: CAROL }), chain: CHAIN }, CAROL, CHAIN), named: true },
-  { name: 'waiting, a call', r: waitingRow({ ...waiting({ kind: 'call', party: DAPP }), chain: CHAIN }, CAROL, CHAIN) },
 ]
 
 /** An element of a row, its function components called. */
@@ -120,15 +116,15 @@ describe('Activity’s rows against the design copy', () => {
     expect([...SECTION_NAMED].filter((c) => /^activity__/.test(c) && !screen.includes(c))).toEqual([])
     // A is decided: no class of another look, nor its pieces, in the section or the screen; nor
     // the pieces the grid replaced: the swap's arrow under what left, the lines' flow, what else
-    // moved one to a line
-    for (const gone of ['activity--pair', 'activity--headline', 'activity--strip', 'activity--people', 'activity-art--pair', 'activity-art__party', 'activity-amount__logo', 'activity-row__line--lead', 'activity-swap__arrow', 'activity-swap--step', 'activity-row__flow', 'activity-row__more']) {
+    // moved one to a line; nor To sign's box and the groups' headings (Q148)
+    for (const gone of ['activity__group--to-sign', 'activity__heading', 'activity--pair', 'activity--headline', 'activity--strip', 'activity--people', 'activity-art--pair', 'activity-art__party', 'activity-amount__logo', 'activity-row__line--lead', 'activity-swap__arrow', 'activity-swap--step', 'activity-row__flow', 'activity-row__more']) {
       expect(SECTION_NAMED.has(gone), gone).toBe(false)
       expect(screen.includes(gone), gone).toBe(false)
     }
     expect(SECTION_NAMED.has('activity-swap')).toBe(false)
   })
 
-  it('the rows 4 px apart in every list of them, To sign’s, Waiting’s and each day’s (Q130): a gap from the space tokens, the row’s own box as it was', () => {
+  it('the rows 4 px apart in each day’s list (Q130): a gap from the space tokens, the row’s own box as it was', () => {
     const rows = rule('.activity__rows')
     expect([rows.display, rows['flex-direction'], rows.gap]).toEqual(['flex', 'column', 'var(--space-1)'])
     const row = rule('.activity-row')
@@ -191,7 +187,7 @@ describe('Activity’s rows against the design copy', () => {
     }
     const eye = (el: El) =>
       all(el)
-        .filter((e) => e.tag === 'time' || e.props['data-testid'] === 'activity-signed' || e.props['data-testid'] === 'activity-name' || e.cls.includes('addr-short'))
+        .filter((e) => e.tag === 'time' || e.props['data-testid'] === 'activity-name' || e.cls.includes('addr-short'))
         .map((e) => e.tag)
     const byName = Object.fromEntries(ROWS.map((x) => [x.name, x]))
     const of = (n: string) => slots(byName[n].r, byName[n].named)
@@ -228,11 +224,6 @@ describe('Activity’s rows against the design copy', () => {
     expect([signer.kind, signer.title, signer.amount, signer.pic]).toEqual(['activity-signers', 'Signer added', '', false])
     expect(eye(signer.party)).toEqual(['code'])
     expect(eye(signer.end)).toEqual(['time'])
-    // what waits: its signatures where the time stands, "1 of 2", whole for a screen reader
-    const waits = of('waiting to send')
-    expect([waits.title, waits.amount, waits.pic]).toEqual(['Send', '−0.25 ETH', true])
-    const signed = all(waits.end).find((e) => e.props['data-testid'] === 'activity-signed')!
-    expect([signed.props.title, text(signed.kids[0] as El), text(signed.kids[1] as El)]).toEqual(['1 of 2 signed', '1 of 2', '1 of 2 signed'])
     // what else moved: the first amount, then how many more
     const more = of('what else moved')
     expect(more.amount).toBe('−0.02 ETH+2')
@@ -241,10 +232,10 @@ describe('Activity’s rows against the design copy', () => {
     // a row with nothing moved and no party: the art holds the kind's icon, the kind's slot is empty
     const bare = of('nothing moved and no party')
     expect([bare.kind, bare.title, bare.amount, bare.pic, seen(bare.party)]).toEqual(['', 'Settings changed', '', false, ''])
-    // the time, or the signatures, only ever in the end slot, once a row
+    // the time only ever in the end slot, once a row
     for (const { name, r, named } of ROWS) {
       const row = rowOf(r, named)
-      const isWhen = (e: El) => e.tag === 'time' || e.props['data-testid'] === 'activity-signed'
+      const isWhen = (e: El) => e.tag === 'time'
       expect(all(row).filter(isWhen).length, name).toBe(1)
       expect(all(slots(r, named).end).filter(isWhen).length, name).toBe(1)
     }
@@ -275,24 +266,6 @@ describe('Activity’s rows against the design copy', () => {
     expect(rule('.activity-amount').color).toBe('var(--text-main)')
     expect(rule('.activity-amount--out').color).toBe('var(--text-muted)')
     expect(rule('.activity-row__who > .activity-amount').display).toBe('inline')
-  })
-
-  it('the second look, the dollar value at the second line’s end: the value there where the token has a price, the time after the party and a dot; empty where it has none', () => {
-    const valued = (r: RowModel, usd: number | null, named = false) => find(expand(Row({ r, chain: CHAIN, you: YOU, name: named ? { name: 'Carol', from: 'book' } : null, end: 'value', usd }), null)[0] as El, 'activity-row__main')!
-    const at = (main: El, s: string) => all(main).find((e) => e.props['data-slot'] === s)!
-    const received = ROWS[0]
-    const main = valued(received.r, 1234.44, true)
-    expect(text(at(main, 'end'))).toBe('$1,234.44')
-    expect(all(at(main, 'end')).find((e) => e.props['data-testid'] === 'activity-value')!.props['data-usd']).toBe('1234.44')
-    const party = at(main, 'party')
-    expect(party.kids.map((k) => (typeof k === 'string' ? k : (k as El).tag))).toEqual(['span', 'span', 'time'])
-    expect(text(party.kids[1] as El)).toBe('·')
-    // no price: the end empty, the time still after the party
-    const call = valued(ROWS.find((x) => x.name === 'a call that moved nothing')!.r, null)
-    expect(text(at(call, 'end'))).toBe('')
-    expect(all(at(call, 'party')).some((e) => e.tag === 'time')).toBe(true)
-    // the same six slots
-    expect(all(main).flatMap((e) => (e.props['data-slot'] ? [e.props['data-slot']] : []))).toEqual(['kind', 'title', 'amount', 'pic', 'party', 'end'])
   })
 
   it('every mark in the art one size, the large picture’s, 32 px: a coin, ETH’s disc, a letter disc and the party’s picture; a swap’s two smaller, one size, in the same square', () => {
@@ -367,49 +340,7 @@ describe('Activity’s rows against the design copy', () => {
   })
 })
 
-describe('To sign’s box and its count badge, against the design copy', () => {
-  const group = (id: 'to-sign' | 'waiting' = 'to-sign') => expand(PendingGroup({ id, n: 2, children: [] }), null)[0] as El
-
-  it('To sign: its box’s class, and the count badge after its heading’s words; Waiting: neither', () => {
-    const g = group()
-    expect(g.cls).toEqual(['activity__group', 'activity__group--to-sign'])
-    expect(g.props['data-box']).toBeUndefined()
-    const h = find(g, 'activity__heading')!
-    expect(h.kids[0]).toBe('To sign')
-    const badge = find(h, 'count-badge')!
-    expect([text(badge), badge.props['aria-hidden'], badge.props['data-testid']]).toEqual(['2', 'true', 'wait-mark'])
-    // the words a screen reader hears after the heading's
-    expect(text(find(h, 'sr-only')!)).toBe(', 2 to sign')
-    const w = group('waiting')
-    expect(w.cls).toEqual(['activity__group'])
-    expect(find(w, 'count-badge')).toBeUndefined()
-    expect(text(find(w, 'activity__heading')!)).toBe('Waiting')
-  })
-
-  it('the badge 8 px after the heading’s words, on its line; the box edge to edge, a tint, its rows at their own place, amber only from the tokens', () => {
-    const h = rule('.activity__heading')
-    expect([h.display, h['align-items'], h.gap]).toEqual(['flex', 'center', 'var(--space-2)'])
-    // edge to edge: the screen's side given back, and the same side inside, so the rows keep their place
-    // under 28rem the screen's side, from it the wide one, as the body's (the @container rule after)
-    expect(RULES.filter((r) => r.sel === '.activity').map((r) => r.decls['--activity-side'])).toEqual(['var(--screen-side)', 'var(--screen-side-wide)'])
-    const box = rule('.activity__group--to-sign')
-    expect([box['margin-inline'], box['padding-inline']]).toEqual(['calc(-1 * var(--activity-side))', 'var(--activity-side)'])
-    expect(box['padding-block']).toMatch(/^var\(--space-\d\)$/)
-    // the tint, the one box (Max, 15 Dec: "I like 1 with the box and the tint"); the line on its
-    // left and the hairline round it are gone
-    expect(box.background).toBe('var(--tint-amber)')
-    expect(box['box-shadow']).toBeUndefined()
-    for (const gone of ['activity__group--tint', 'activity__group--bar', 'activity__group--outline']) expect(NAMED.has(gone), gone).toBe(false)
-    // its rows untouched: no rule of the box reaches into them
-    expect(RULES.filter((r) => r.sel.startsWith('.activity__group--') && r.sel.includes('activity-row'))).toEqual([])
-    // the tint is the badge's amber, the toolbar's (section 51), thinned
-    const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
-    expect(tokens).toMatch(/\n\s*--tint-amber: color-mix\(in srgb, var\(--state-amber\) \d+%, transparent\);/)
-    expect(rule('.count-badge').background).toBe('var(--state-amber)')
-  })
-})
-
-describe('the filter on the first heading’s line, against the design copy', () => {
+describe('the filter on the first day’s line, against the design copy', () => {
   const NETS = [1, 42161, 8453]
   const ARB_USDC = getAddress('0xaf88d065e77c8cc2239327c5edb3a432268e5831')
   const TOKENS = [
@@ -426,11 +357,6 @@ describe('the filter on the first heading’s line, against the design copy', ()
     expect(line.kids[0]).toBe('Today')
     expect((line.kids[1] as El).cls).toEqual(['menu-anchor', 'activity__filter'])
     expect(expand(Head({ children: 'Today' }), null)).toEqual(['Today'])
-    // To sign's heading on its line with the filter, the badge still after its words
-    const g = expand(PendingGroup({ id: 'to-sign', n: 1, filter: filterOf(), children: [] }), null)[0] as El
-    const head = find(g, 'activity__head')!
-    expect(head.kids.map((k) => (k as El).cls[0])).toEqual(['activity__heading', 'menu-anchor'])
-    expect(find(head, 'count-badge')).toBeDefined()
     // the line: a flex row, 12 px at least between the heading and the filter, the filter at its end
     const r = rule('.activity__head')
     expect([r.display, r['align-items'], r.gap]).toEqual(['flex', 'center', 'var(--space-3)'])

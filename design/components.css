@@ -7259,40 +7259,16 @@ html:has(.screen-bar--sticky) {
    account's transactions in one list on a
    screen of their own that Home's Activity round action opens. The rows stand straight on the ground, as the token rows do on Home (30): no rules
    between them, and no line under a heading.
-   Three groups, each under a heading (.activity__group, .activity__heading, an <h2>), the list's
-   breakers: "To sign", what waits for this person's signer (a signer of the Safe who hasn't signed,
-   and a signature still needed); "Waiting", what waits on the other signers or to be sent; then
-   "History", the past, by day. A group with nothing in it doesn't show, so most often History alone
-   shows, its heading then for a screen reader only (.sr-only), as the screen's title says it. A
-   group's heading is the days' look in the text colour; under History each day's heading, an <h3>
-   (.activity__date: "Today", "Yesterday", "Fri 11 Dec", with the year when it isn't this year's),
-   in the display face at the label size, muted, over its rows (.activity__rows, a <ul>), the days
-   in .activity__days.
-   To sign, what waits for the person's own signature, stands out (15 Dec, Max: "the to sign
-   section would need a subtle highlight -> like showing next to "To sign" the notification badge
-   and wrapping the entire section in a subtle amber box from left to right to the waiting"): the
-   count badge (51) after its heading's words, 8 px after them on its line, and the whole group in
-   a box edge to edge (.activity__group--to-sign). The box gives back the screen's side space
-   (--activity-side: --screen-side, 16 px, or --screen-side-wide from 28rem, as .stratum--bleed
-   does, 1) and takes it again inside, so its heading and rows stand where they stand without it,
-   each keeping its own spacing, with 12 px over the heading and under the last row; it ends where
-   Waiting starts, the list's 24 px after it. The box is a tint (15 Dec, Max: "I like 1 with the
-   box and the tint"): --tint-amber, the toolbar badge's amber, --state-amber, at 6 % on the
-   ground, moving none of the rows. The line on its left and the hairline round it, compared with
-   it, are gone, with the setting activity:signLook.
-   Where what waits lives (Q126, 15 Dec; 51): A, picked, Activity is History alone (16 Dec, Max on
-   Q148: "leave out the signing from the activity and only use the flow from the pending
-   transactions"): no To sign and no Waiting, so no box and no badge here; what waits, for the
-   person's signature or on the other signers, is on Home's block and in the list its Review
-   opens, where each transaction that waits for the person's signature stands in a box of To
-   sign's tint (51); the filter on the first day's line. To sign's box over History, kept in A
-   earlier that day (Q135: "keep the tinted yellow box for the transactions that need signing"),
-   is gone from A. B, Activity is history plus Waiting, no To sign, the filter on Waiting's line,
-   and the three groups above, the look before A, stay in the extension until they are taken out
-   (its setting activity:waitPlace: 'history' for A, where none is set; 'groups'; 'waiting' for
-   B).
-   A row (.activity-row): the whole row one link: in To sign and Waiting to the transaction's own
-   screen in the extension, as Home's waiting rows open it; in History to the transaction's details
+   One list, History, the past, by day, its heading for a screen reader only (.sr-only, an <h2>),
+   as the screen's title says it (16 Dec, Max on Q148: "leave out the signing from the activity and
+   only use the flow from the pending transactions"): what waits, for the person's signature or on
+   the other signers, is on Home's block and in the list its Review opens (51), never here. Under
+   it each day's heading, an <h3> (.activity__date: "Today", "Yesterday", "Fri 11 Dec", with the
+   year when it isn't this year's), in the display face at the label size, muted, over its rows
+   (.activity__rows, a <ul>), the days in .activity__days. To sign and Waiting over History, To
+   sign's tinted box and its count badge, and B, Waiting over History, are gone, with the setting
+   activity:waitPlace.
+   A row (.activity-row): the whole row one link, to the transaction's details
    (52, 16 Dec), where its hash and "View on Etherscan" are; a <div> where a row has nowhere to go.
    So a row holds no term (a term's label is a button).
    The row's anatomy: one grid, every piece in the same slot on every row (15 Dec, Max, on History
@@ -7357,16 +7333,13 @@ html:has(.screen-bar--sticky) {
                  address"); a swap names no party, so "for" and what came in stand there
                  (below). Its words (.activity-row__who) are cut with "…" before they would wrap;
          end     (.activity-row__end; line 2, its end): when, always there: the time of the day (a
-                 <time>) in History, under its day's heading; the signatures in To sign and Waiting,
-                 "1 of 2", "1 of 2 signed" for a screen reader and in its tip (with "signed" an
-                 unnamed party's short address, 117 px, and the 12 px gap left the words 5.5 px
-                 short of 196 at 320 px, and the line wrapped).
+                 <time>), under its day's heading.
      So the title's words and the party's start at one x on every row, 32 px into the words; the
      amount and when end at one x; the kind's icon and the party's picture stand in one column; the
      art in another. Never a third line: a line's words are cut before they would wrap, its figure
      never. Measured in Chrome at 320 and 360 px: every row 62.4 px, both lines' words from one x,
-     both figures to one x, nothing cut on History, To sign and Waiting.
-   What each kind puts in each slot (time as History shows it; in To sign and Waiting "1 of 2"):
+     both figures to one x, nothing cut.
+   What each kind puts in each slot (time as History shows it):
        row            art           kind     title           amount        pic    party             end
        received       token's logo  receive  Received        +0.5 ETH      party  Carol             09:41
        sent           token's logo  send     Sent            −0.08 ETH     party  Bob               18:30
@@ -7419,17 +7392,8 @@ html:has(.screen-bar--sticky) {
    "for" 13 at 13 px.
    One look, A, the ledger (15 Dec, Max: "I like A the most"; B, the pair, C, the headline, D, the
    strip and E, the people, are gone, with the setting activity:look), on the grid above.
-   The second line's end, one of two while they are compared (15 Dec, Q109: today's dollar value,
-   Max: "yes if it fits"; the setting activity:rowEnd, the time where none is set):
-     1, when (the default): as above;
-     2, the value (data-end="value"): today's value in dollars of the first line's amount, a swap's
-       what left ("$1,234.56", as Home writes it), where its token has a price, empty where it has
-       none or nothing moved; when moves into the party's slot, after its words and a dot, 4 px
-       apart, never cut. Seen in Chrome: at 360 px every row of History, To sign and Waiting fits;
-       at 320 px it doesn't: an unnamed party's short address (117 px), the dot and "08:28 PM" (56
-       px) leave no room for a value in 196, nor do "Winterlock Wallet" or a swap's "for 0.0278
-       WETH" (105 px) with the time, so their words are cut ("0x68e42b…32…", "Winterloc…", "for
-       0.0278 W…"); short names fit ("Carol · 08:12 PM", "$1,234.44"). So 1 stays the default.
+   The second line's end holds when, no dollar value (16 Dec, Q130): the value compared with it
+   (15 Dec, Q109) is gone, with the setting activity:rowEnd.
    Under the days, "Show more" for the next page, a secondary button (3) in the column's centre
    (.activity__more), loading as B-1 does (aria-busy) while the page is read.
    History's other states, each in place of its days: while it reads, the signer bands loading
@@ -7439,13 +7403,12 @@ html:has(.screen-bar--sticky) {
    person can change it, a link on its own line to the place (.more-link, 24), together in
    .activity__state; a failure, one plain sentence in the danger text (.activity__error, role=
    "alert") with a secondary "Try again", in .activity__state too. A failure on a later page shows
-   under the days, which stay. To sign and Waiting don't wait for History: each shows once read.
+   under the days, which stay.
    Across the account's networks (#195, its second half; Max's notes of 15 Dec, Q80: "activity -
    give filter options with a little on brand drop down menu -> which network, which tokens filtered
    out. also give a small indicator of in the activity list of the network this transaction
    happened"): one list over every network the account is on (49: the wallet on each the build
-   uses, a team Safe on those it stands on). To sign and Waiting gather each network's queue, each
-   row opening its transaction's screen on its own network; History merges each network's pages
+   uses, a team Safe on those it stands on). History merges each network's pages
    newest first, the same moment in the build's order, one request a network to Safe's Transaction
    Service for the first page and at most one for each "Show more", which reads only the networks
    the list waits on: a network's entry shows only once every other network with more to read has
@@ -7467,8 +7430,7 @@ html:has(.screen-bar--sticky) {
    columns there, as it covers the lower ridge's on the bottom-right of any other picture.
    The filter (.activity__filter), where there is a choice (more than one network, or more than one
    token), stands at the end of the list's first heading's line (15 Dec, Max: "put the filter on
-   the same line as "today" and on the very right. make it more subtle"): To sign's or Waiting's
-   where one shows, else the first day's, most often "Today", in one line with it (.activity__head:
+   the same line as "today" and on the very right. make it more subtle"): the first day's, most often "Today", in one line with it (.activity__head:
    the heading's words, then the filter at the line's end, 12 px at least between them); where no
    heading shows (while History is read, a filtered list with nothing in it, a list that can't be
    read here), on a line of its own at the list's top, at its end. A quiet icon button
@@ -7499,8 +7461,7 @@ html:has(.screen-bar--sticky) {
    then a rule: one tap back to everything. A choice or the clear closes the menu, focus back on
    the button.
    A filtered list says so by the button's mark; with nothing in what is read, one line (.activity__note,
-   "Nothing here with this filter."), "Show more" under it where there is more to read. The count
-   after To sign counts the rows the filter shows.
+   "Nothing here with this filter."), "Show more" under it where there is more to read.
    A network whose page or queue didn't answer says so on its own line, never left out without a
    word (.activity__on, the network's logo 8 px before its sentence, centred on its first line):
    where nothing of its History is read, at the list's top, "Base: Safe’s
@@ -7520,33 +7481,14 @@ html:has(.screen-bar--sticky) {
    ring in the field's edge (40), --rule-field 4.7:1; "Failed" and
    the error --state-danger-text-dark, 11.5:1; on a hovered row (--tint-hover over night, #262A39)
    the title 12.5:1, the muted words 5.1:1, "Failed" 9.4:1; the focus ring
-   --state-violet-text-dark, 12.0:1. In To sign's tint (--tint-amber over night, #21212A) the title
-   14.0:1, the muted words 5.7:1, the badge's amber 7.5:1; on a hovered row in it (#32323A) 11.2:1
-   and 4.5:1.
-   The filter's icon and its dot --ink-muted-night, as a day's heading, 6.2:1 (5.7:1 in To sign's
-   tint); hovered or open, on the hover tint, 5.1:1 (4.5:1 in the tint);
+   --state-violet-text-dark, 12.0:1.
+   The filter's icon and its dot --ink-muted-night, as a day's heading, 6.2:1; hovered or open, on the hover tint, 5.1:1;
    "Clear the filter" as the menu's actions; a choice's network name in the menu
-   --ink-muted-night, 6.2:1 (5.1:1 on the tint); a network's line as the note and the error are; a
+   --ink-muted-night, 6.2:1; a network's line as the note and the error are; a
    row's network logo decoration, ringed in the ground.
    <section class="activity" aria-label="Activity">
-     <section class="activity__group activity__group--to-sign" aria-labelledby="g-sign">
-       <div class="activity__head"><h2 class="activity__heading" id="g-sign">To sign<span class="count-badge" aria-hidden="true" title="1 to sign">1</span><span class="sr-only">, 1 to sign</span></h2>
-         …the filter, where To sign is the first heading…</div>
-       <ul class="activity__rows">
-         <li><a class="activity-row" data-kind="sent" href="#/safe/1/0x…/tx/0x…">
-           <span class="activity-art" aria-hidden="true"><img class="token-row__logo token-row__logo--disc" src="token-logos/1-native.svg" alt=""></span>
-           <span class="activity-row__main">
-             <span class="activity-row__kind" data-slot="kind"><svg class="activity-row__icon" aria-hidden="true" focusable="false"><use href="icons.svg#action-send"/></svg></span>
-             <span class="activity-row__line"><span class="activity-row__title" data-slot="title">Send</span>
-               <span class="activity-row__amount" data-slot="amount"><span class="activity-amount activity-amount--out" title="0.25 ETH"><span class="sr-only">0.25 ETH</span><span class="activity-amount__figure" aria-hidden="true">−0.25</span><span class="activity-amount__unit" aria-hidden="true">ETH</span></span></span></span>
-             <span class="activity-row__pic" data-slot="pic"><span class="addr-pic" aria-hidden="true">…</span></span>
-             <span class="activity-row__line activity-row__meta"><span class="activity-row__party" data-slot="party"><span class="activity-row__who"><span class="named__name" title="Bob, from your address book&#10;0x…">Bob</span></span></span>
-               <span class="activity-row__end" data-slot="end"><span title="1 of 2 signed"><span aria-hidden="true">1 of 2</span><span class="sr-only">1 of 2 signed</span></span></span></span>
-           </span></a></li>
-       </ul>
-     </section>
      <section class="activity__group" aria-labelledby="g-history">
-       <h2 class="activity__heading" id="g-history">History</h2>   (class="sr-only" where it stands alone)
+       <h2 class="sr-only" id="g-history">History</h2>
        <div class="activity__days">
          <section class="activity__day" aria-labelledby="day-1">
            <h3 class="activity__date" id="day-1">Today</h3>
@@ -7595,33 +7537,16 @@ html:has(.screen-bar--sticky) {
 
 .activity {
   --activity-art: var(--picture-lg);
-  --activity-side: var(--screen-side);
   container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
 }
 
-@container (min-width: 28rem) {
-  .activity {
-    --activity-side: var(--screen-side-wide);
-  }
-}
-
 .activity__group {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-}
-
-/* To sign's box, edge to edge: the screen's side given back and taken again inside, so its heading
-   and rows keep their place and their own spacing; 12 px over the heading and under the last row.
-   A tint, the badge's amber thinned, drawn without moving them. */
-.activity__group--to-sign {
-  margin-inline: calc(-1 * var(--activity-side));
-  padding-block: var(--space-3);
-  padding-inline: var(--activity-side);
-  background: var(--tint-amber);
 }
 
 .activity__days {
@@ -7636,7 +7561,6 @@ html:has(.screen-bar--sticky) {
   gap: var(--space-1);
 }
 
-.activity__heading,
 .activity__date {
   margin: 0;
   padding-inline: var(--space-2);
@@ -7648,21 +7572,11 @@ html:has(.screen-bar--sticky) {
   color: var(--text-muted);
 }
 
-/* A heading's line with the filter at its end: the list's first heading (To sign's, Waiting's or the
-   first day's), or the filter's own line where no heading shows. 12 px at least between them. */
+/* A heading's line with the filter at its end: the list's first heading (the first day's), or the filter's own line where no heading shows. 12 px at least between them. */
 .activity__head {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-}
-
-/* A group's heading in the text colour, over the days' muted ones; To sign's count badge 8 px
-   after its words, on their line (51). */
-.activity__heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-main);
 }
 
 /* A list's rows 4 px apart (16 Dec, Max on Q130: "make 4px more room between each entry"): a
@@ -10063,13 +9977,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    token; then "Another token", the disclosure's link variant (18), with a token's contract field
    and Next. A token's page's Send opens the form on its token at once. The form has no
    "What", no token contract and no other token's balance: the amount field (4), then:
-     .send-share          under the field: the share slider (or three or four, one under the
-                          other, each named, while they are compared), the balance under it
-                          ("Balance: 0.42 ETH", in the rows' rule: rowUnits), a button that sets
-                          the amount to Max (.send-share__max), and the switch to
-                          dollars (.unit-switch) beside both, where the token has a price. The amount
-                          in the other unit stands small under the field (.field__hint): "≈ $812.40",
-                          or in dollars "0.25 ETH"; in G on the slider's right (.send-share__half).
+     .send-share          under the field, close under its rule, one line, G5 (.send-line, below):
+                          the share slider, the amount in the other unit ("≈ $812.40", or in
+                          dollars "0.25 ETH"), the balance as "Max: 0.42", a button that sets the
+                          amount to Max (.send-share__max), and the switch to dollars
+                          (.unit-switch) where the token has a price.
      .unit-switch         a .menu-button (44) with amount-units, a toggle (aria-pressed), named
                           "Amount in dollars" for a screen reader and in its tip; pressed, the field's
                           edge inside it. The figure, the balance and the placeholder take dollars.
@@ -10087,7 +9999,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
                           book's entries, each a row with its picture (40), its name and its short
                           address; a tap fills "To" and closes it, as do its close button, Escape
                           and a tap outside. Inside the field's edge, no rules between rows, a small
-                          muted label over each group. Four looks to compare (below).
+                          muted label over each group. Its look, A, the box (below).
      .to-recipient        the address "To" holds, under it: its picture beside it in blocks, the
                           name the person's own records give it over it, and where none does, the
                           hint to add it to the address book; an ENS name typed into "To", its
@@ -10096,112 +10008,52 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    The token's logo beside "Amount", before the field's label on its line (.send-amount__label with
    .send-amount__logo, 20 px): D, decided (Max, 15 Dec: "I would use D"), of four compared. A, the
    head over the amount, B, in the figure's row, and C, on the balance's line, are gone.
-   The share slider (Max: "under the amount input just give an on brand slider (give me three
-   options on the same screen)"): a share of the balance, its stops 25 %, 50 %, 75 % and Max, their
-   words under it, the share in words for a screen reader ("50 %", "Max, all of it"). A drag within
-   3 points of a stop takes it. One native range input (0 to 100), unseen, lies over the whole
-   control and takes the pointer, a drag and the keys; the look is drawn under it from --share,
-   the share in %, which the page sets with each stop's --at. The input's thumb, --share-thumb
-   wide, insets the drawn track by half of it at each end, so a share is drawn where the input
-   puts it. Its focus ring stands round the drawn track. Seven looks, to choose one:
-     --track   A, a track: the field's edge, 3 px, amber up to the share, a slanted tick at each of
-               the first three stops (amber once passed), the thumb a slanted amber band.
-     --bands   B, eight slanted bands, an eighth each, amber up to the share, the rest the field's
-               edge, as the step bar's (34) and the signer bands (6).
-     --chars   C, twenty characters in DM Mono, a twentieth each: "#" in the amber text up to the
-               share, "·" muted after it, as the pictures in characters are drawn.
-   D to F, quieter (Max, 15 Dec, on A to C: "make the slider way more subtle. this is too
-   aggressive now. give me three more options"): hairlines of --rule-w, no band, no bar, few marks.
-     --hairline   D, a hairline in the field's edge, amber up to the share, a thin slanted amber
-                  needle at the share (3 × 16 px); no ticks.
-     --segments   E, four hairline quarters, a short gap at each stop, each amber as far as the
-                  share reaches into it (.share-slider__segment, --from its start); no thumb.
-     --underline  F, the stops' words over a hairline, amber up to the share; no thumb, no marks.
-     --half       G (Max, 15 Dec: "make an option without the percentage selections and only on
-                  one half of the side under the amount on the right half you can put the amount
-                  and next to it the currency switcher token / dollar"): D's hairline and needle
-                  with no stops' words, the whole control a 44 px target, on the left half of its
-                  row (.send-share__half); on the right half the amount in the other unit, small and
-                  muted, and the switch to dollars after it at the row's end (.send-share__other),
-                  so nothing stands under the field. The right half is at least its words, never
-                  cut: "≈ $1,350.04" and the switch take 121 px of its 138. With no price the slider
-                  takes the row.
-   G's line in five versions, to compare (Max, 15 Dec, Q119: "make the slider shorter and make it
-   left alligned. put the dollar estimate closer to the dollar amount. make three versions where
-   you put the balance over the slider [...] one version where is underneath and one where it is on
-   the right of the "switcher" on one line with all other infos"; Q120: "an option B for 119";
-   Q129, G4; Q133, G5 and B close under the amount).
-   Each line holds its own amount in the other unit, switch and balance (.send-line, in
-   .send-share--lines, one column). G1 to G3: G's slider, 64 px, at the line's start
-   (.send-line__row), the amount in the other unit right after it, under the amount it converts,
-   taking the room left, so the switch keeps the line's end whatever is typed:
-     --half-over    G1, the balance's line over it, at its start.
-     --half-under   G2, the balance's line under it.
-     --half-line    G3, the balance on it after the switch, its figure and unit alone ("0.42
-                    ETH"), "Balance: " in its name and title.
-     --half-max     G4, from G3 (Max, Q129: "make another version with G3: use "Max: XXXX
-                    amount" put the switcher to the very right. make the slider wider with the
-                    remaining space - but still that there is a visual gap between the dollar
-                    amount and the "Max" amount"): the slider takes the room left, at least 36 px
-                    (--space-8); the amount in the other unit right after it, in a box as wide as
-                    the widest the slider sets (.send-line__steady: the words and that widest,
-                    unseen and unread, .send-line__room, in one cell), the balance's value at Max,
-                    or in dollars the longest amount a share sets, so the slider keeps its length
-                    under a drag; then, 16 px on (--space-4: at a group's 12 the two figures read
-                    as one, with the switch's 20 px of ground after "Max"), the balance as "Max:
-                    0.42", its figure alone, the unit in the field over it ("Max: $1.35K" in
-                    dollars), a button that sets Max, "Balance: 0.42 ETH" in its name and title;
-                    the switch at the line's very end.
-     --track-line   B, a line of the switch first, the amount in the other unit right after it
-                    and the balance at its end, over A's track, the row less 72 px (beside the
-                    switch it had the row less 52).
-     --tight        G5 and B close (Max, 16 Dec, Q133: "make another version where you reduce the
-                    gap to the horizontal line of the amount and the one line of G4. so it looks
-                    more connected to each other. make also another version of B"): G4's line and
-                    B's, each with this modifier, pulled 16 px (--space-4) up under the amount's
-                    rule, so the line's first mark, the switch's icon, stands 8 px (--space-2)
-                    under the rule, where G4's and B's stand 24 px under it (the field's 4, the
-                    share's 8 and the 12 of the target's ground over the 20 px icon); G5's needle
-                    10 px under it, its hairline 18. The targets keep 44 px: their top 4 px lie
-                    over the field's padding and its rule, never over its figure. The row is a
-                    target tall with no switch too, a token with no price, so its words stand
-                    where they would. Nothing moves across: G5's widths are G4's, B close's B's.
-                    Each is shown alone, never in the comparison (the play page's send-line-g5
-                    and send-line-b-tight).
-   On the four, the amount in the other unit stands wherever the token has a price, "≈ $0.00" (or
-   "0 ETH") while none is typed, and the switch with it, so nothing comes and goes as the share
-   leaves 0 (Max: "always show it, as it currently jumps to on and off"). The balance takes at most
-   4 significant digits, rounded down, from a thousand in K, M, B or T as wallets and Activity's
-   compact figures write them ("1.234K", "12.34K", "1.234M"), in dollars to the cent below $1,000
-   and so from it ("$1.35K"); the exact balance in its title and for a screen reader. Measured in
-   Atkinson Hyperlegible Next at 13 px, tabular figures and the font's kerning, G3's line at 320 px
-   is 248.8 px of 288 with 0.21 of 0.42 ETH typed, 259.7 with all of it, 256 with 240 of 320 USDC,
-   276.2 with all of 0.4199 ETH, 258.5 and 285.8 with none and 75 % of 12,345.67 USDC; "Balance: "
-   before the figure took 300.7 at 0.21 ETH, and without the unit 300.6 at all of 0.4199 ETH. Past
-   288 (an estimate of $10,000 or more beside a balance in K) the balance wraps to the line's start
-   under it. B's line: 228.7 px with 0.21 ETH typed, 274 with all of 12,345.67 USDC.
-   G4's slider at 320 px, measured in Chrome (13 px, tabular figures): 77.5 px with 0.42 ETH,
-   91.2 with 320 USDC, 52.8 with 12,345.67 USDC, 67.3 in dollars with 0.42 ETH, the same at every
-   share; one line in each, with a 15 px scroll bar too (37.8 px at 12,345.67 USDC). With the unit,
-   "Max: 0.42 ETH", it took 50. B's line (and B close's), reckoned with the font and Chrome's
-   10.9 px "≈": 232.7 px with 0.21 ETH typed, 243.7 with all of 0.42 ETH, 240 with all of 320 USDC,
-   269.8 and 278 with 75 % and all of 12,345.67 USDC, 210 in dollars; one line in each.
-   <div class="share-slider share-slider--track" style="--share: 50%">
-     <input class="share-slider__input" type="range" min="0" max="100" step="1" value="50"
-       aria-label="Share of the balance" aria-valuetext="50 %">
-     <span class="share-slider__track" aria-hidden="true">
-       <span class="share-slider__fill"></span>
-       <span class="share-slider__tick" style="--at: 25%" data-on></span> …
-       <span class="share-slider__thumb"></span>
-     </span>
-     <span class="share-slider__stops" aria-hidden="true">
-       <span class="share-slider__stop" style="--at: 25%">25%</span> …
-       <span class="share-slider__stop" style="--at: 100%">Max</span>
-     </span>
-   </div>
+   The share slider (Max, 15 Dec: "under the amount input just give an on brand slider"; G5 picked
+   on 16 Dec of the sliders A to G and the lines G1 to G5 and B compared, which are gone with the
+   setting send:sliderLook): a share of the balance, its stops 25 %, 50 %, 75 % and Max, the share in
+   words for a screen reader ("50 %", "Max, all of it"); a drag within 3 points of a stop takes it.
+   One native range input (0 to 100), unseen, lies over the whole control and takes the pointer, a
+   drag and the keys; the look is drawn under it from --share, the share in %. The input's thumb,
+   --share-thumb wide, insets the drawn track by half of it at each end, so a share is drawn where
+   the input puts it. Its focus ring stands round the drawn track. The look (.share-slider--half):
+   a hairline in the field's edge, amber up to the share, a thin slanted amber needle at it (3 x
+   16 px), no stops' words, the whole control a 44 px target.
+   The line, G5 (Max, Q119, Q129 and Q133: "reduce the gap to the horizontal line of the amount and
+   the one line of G4"): .send-share--lines, one column, holds one .send-line (--half-max, --tight),
+   its row (.send-line__row): the slider taking the room left, at least 36 px (--space-8); the
+   amount in the other unit right after it, in a box as wide as the widest the slider sets
+   (.send-line__steady: the words and that widest, unseen and unread, .send-line__room, in one
+   cell), the balance's value at Max, or in dollars the longest amount a share sets, so the slider
+   keeps its length under a drag; then, 16 px on (--space-4), the balance as "Max: 0.42", its figure
+   alone, the unit in the field over it ("Max: $1.35K" in dollars), a button that sets Max,
+   "Balance: 0.42 ETH" in its name and title; the switch at the line's very end. The line is pulled
+   16 px (--space-4) up under the amount's rule, so its first mark stands 8 px (--space-2) under the
+   rule, the needle 10 px under it, its hairline 18; the targets keep 44 px, their top 4 px over the
+   field's padding and its rule, never over its figure. The row is a target tall with no switch too,
+   a token with no price, so its words stand where they would.
+   The amount in the other unit stands wherever the token has a price, "≈ $0.00" (or "0 ETH") while
+   none is typed, and the switch with it, so nothing comes and goes as the share leaves 0 (Max:
+   "always show it, as it currently jumps to on and off"). The balance takes at most 4 significant
+   digits, rounded down, from a thousand in K, M, B or T as wallets and Activity's compact figures
+   write them ("1.234K", "12.34K", "1.234M"), in dollars to the cent below $1,000 and so from it
+   ("$1.35K"); the exact balance in its title and for a screen reader.
+   The slider at 320 px, measured in Chrome (13 px, tabular figures): 77.5 px with 0.42 ETH, 91.2
+   with 320 USDC, 52.8 with 12,345.67 USDC, 67.3 in dollars with 0.42 ETH, the same at every share;
+   one line in each, with a 15 px scroll bar too (37.8 px at 12,345.67 USDC).
+   <div class="send-share send-share--lines"><div class="send-line send-line--half-max send-line--tight"><div class="send-line__row">
+     <div class="share-slider share-slider--half" style="--share: 50%">
+       <input class="share-slider__input" type="range" min="0" max="100" step="1" value="50"
+         aria-label="Share of the balance" aria-valuetext="50 %">
+       <span class="share-slider__track" aria-hidden="true">
+         <span class="share-slider__fill"></span><span class="share-slider__thumb"></span>
+       </span>
+     </div>
+     <span class="send-share__other-amount send-line__steady"><span>≈ $675.02</span><span class="send-line__room" aria-hidden="true">≈ $1,350.04</span></span>
+     <p class="send-share__balance"><button type="button" class="send-share__max" …>Max: 0.42</button></p>
+     <button type="button" class="menu-button unit-switch" aria-pressed="false" …>…</button>
+   </div></div></div>
    Contrast on night (#141929): amber 8.3:1, the amber text 12.1:1; the field's edge 4.7:1, so the
-   share not taken reads as a control's part (3:1); the stops' words --ink-muted-night 6.2:1, the
-   stop at hand in the text colour, semibold; the network's line, "On" and its name, --ink-on-dark
+   share not taken reads as a control's part (3:1); the network's line, "On" and its name, --ink-on-dark
    15.3:1, its logo decoration.
    ============================================================================================= */
 
@@ -10219,18 +10071,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
-}
-
-.send-share__name {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-small);
-  line-height: var(--leading-small);
-  color: var(--text-muted);
-}
-
-.send-share > .unit-switch {
-  grid-column: 2;
-  grid-row: 1 / span 2;
 }
 
 .unit-switch[aria-pressed="true"] {
@@ -10294,26 +10134,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   color: var(--heading-color);
 }
 
-/* G: the slider on the left half, the other unit and the switch on the right, the right half at
-   least as wide as its words. */
-.send-share__half {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr);
-  align-items: center;
-  column-gap: var(--space-3);
-}
-
-.send-share__half > .share-slider:only-child {
-  grid-column: 1 / -1;
-}
-
-.send-share__other {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-
 .send-share__other-amount {
   font-size: var(--text-small);
   line-height: var(--leading-small);
@@ -10322,8 +10142,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   white-space: nowrap;
 }
 
-/* G's lines and B, to compare: each line its own amount in the other unit, switch and balance, so
-   the share's block is one column. */
+/* G5's line: the share's block one column. */
 .send-share--lines {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -10341,26 +10160,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   gap: var(--space-2);
 }
 
-/* G1 to G3: the slider 64 px at the line's start, so G3's line keeps to 288 px. */
-.send-line__row > .share-slider {
-  flex: none;
-  width: calc(var(--space-9) + var(--space-4));
-}
-
-/* The amount in the other unit takes the room left: the switch, and G3's balance, keep the line's
-   end whatever is typed. */
-.send-line__row > .send-share__other-amount {
-  flex: 1 1 auto;
-}
-
 .send-line__row > .send-share__balance {
   flex: none;
   white-space: nowrap;
-}
-
-/* B: A's track under the line, at its start, a bit shorter: the row less 72 px. */
-.send-line--track-line > .share-slider {
-  width: calc(100% - var(--space-10));
 }
 
 /* G4: the slider takes the room left; the amount in the other unit keeps the room of the widest
@@ -10379,8 +10181,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   margin-inline-start: var(--space-2);
 }
 
-/* G5 and B close (Q133): the line 16 px up under the amount's rule, its first mark 8 px under it,
-   so the amount and the line read as one; the row a target tall with no switch too. Shown alone. */
+/* G5 (Q133): the line 16 px up under the amount's rule, its first mark 8 px under it, so the
+   amount and the line read as one; the row a target tall with no switch too. */
 .send-line--tight {
   margin-top: calc(-1 * var(--space-4));
 }
@@ -10450,8 +10252,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   opacity: var(--disabled-opacity);
 }
 
-.share-slider__track,
-.share-slider__stops {
+.share-slider__track {
   position: relative;
   display: block;
   margin-inline: calc(var(--share-thumb) / 2);
@@ -10462,118 +10263,28 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   outline-offset: var(--space-1);
 }
 
-.share-slider__stops {
-  height: calc(var(--text-small) * var(--leading-small));
-  font-size: var(--text-small);
-  line-height: var(--leading-small);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-}
-
-.share-slider__stop {
-  position: absolute;
-  top: 0;
-  left: var(--at);
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-
-/* Max ends at the control's edge. */
-.share-slider__stop:last-child {
-  transform: translateX(calc(-100% + var(--share-thumb) / 2));
-}
-
-.share-slider__stop[data-on] {
-  font-weight: var(--weight-semibold);
-  color: var(--text-main);
-}
-
-/* A, the track. */
-.share-slider--track > .share-slider__track::before,
 .share-slider__fill {
-  content: "";
   position: absolute;
   top: 50%;
   left: 0;
-  height: var(--rule-w-strong);
-  margin-top: calc(var(--rule-w-strong) / -2);
-}
-
-.share-slider--track > .share-slider__track::before {
-  right: 0;
-  background: var(--field-edge);
-}
-
-.share-slider__fill {
   width: var(--share);
+  height: var(--rule-w);
+  margin-top: calc(var(--rule-w) / -2);
   background: var(--state-amber);
 }
 
-.share-slider__tick {
-  position: absolute;
-  top: 50%;
-  left: var(--at);
-  width: var(--rule-w-strong);
-  height: var(--space-3);
-  margin: calc(var(--space-3) / -2) 0 0 calc(var(--rule-w-strong) / -2);
-  background: var(--field-edge);
-  transform: skewX(var(--slant));
-}
-
-.share-slider__tick[data-on] {
-  background: var(--state-amber);
-}
-
+/* The needle at the share: thin, slanted, amber. */
 .share-slider__thumb {
   position: absolute;
   top: 50%;
   left: var(--share);
-  width: var(--space-3);
-  height: var(--space-6);
-  margin: calc(var(--space-6) / -2) 0 0 calc(var(--space-3) / -2);
+  width: var(--rule-w-strong);
+  height: var(--space-4);
+  margin: calc(var(--space-4) / -2) 0 0 calc(var(--rule-w-strong) / -2);
   background: var(--state-amber);
   transform: skewX(var(--slant));
   mask-image: var(--edge-band);
   mask-size: 100% 100%;
-}
-
-/* B, the bands. */
-.share-slider--bands > .share-slider__track {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  column-gap: var(--space-1);
-  padding-inline: calc(var(--space-7) * tan(var(--slant)) / -2);
-}
-
-.share-slider__band {
-  display: block;
-  background: var(--field-edge);
-  transform: skewX(var(--slant));
-  mask-image: var(--edge-band);
-  mask-size: 100% 100%;
-}
-
-.share-slider__band[data-on] {
-  background: var(--state-amber);
-}
-
-/* C, the characters. */
-.share-slider--chars > .share-slider__track {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  align-items: center;
-  font-family: var(--font-mono);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  line-height: 1;
-  text-align: center;
-  color: var(--text-muted);
-}
-
-.share-slider__char[data-on] {
-  color: var(--text-amber);
 }
 
 .to-field {
@@ -10623,9 +10334,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   border-bottom: 0;
 }
 
-/* D, E and F, the quieter sliders: hairlines of --rule-w, amber up to the share.
-   D, a hairline: the field's edge, the amber part over it, a thin slanted needle at the share. */
-.share-slider--hairline > .share-slider__track::before,
+/* The hairline: the field's edge, the amber part over it up to the share. */
 .share-slider--half > .share-slider__track::before {
   content: "";
   position: absolute;
@@ -10637,71 +10346,13 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   background: var(--field-edge);
 }
 
-.share-slider--hairline .share-slider__fill,
-.share-slider--underline .share-slider__fill,
-.share-slider--half .share-slider__fill {
-  height: var(--rule-w);
-  margin-top: calc(var(--rule-w) / -2);
-}
-
-.share-slider--hairline .share-slider__thumb,
-.share-slider--half .share-slider__thumb {
-  width: var(--rule-w-strong);
-  height: var(--space-4);
-  margin: calc(var(--space-4) / -2) 0 0 calc(var(--rule-w-strong) / -2);
-}
-
-/* E, four quarters, a short gap at each stop, each amber as far as the share reaches into it. */
-.share-slider--segments > .share-slider__track {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--space-1);
-}
-
-.share-slider__segment {
-  --taken: clamp(0%, (var(--share) - var(--from)) * 4, 100%);
-  display: block;
-  height: var(--rule-w);
-  background: linear-gradient(to right, var(--state-amber) var(--taken), var(--field-edge) var(--taken));
-}
-
-/* G, no stops' words: the hairline's row the whole 44 px target. */
+/* No stops' words: the hairline's row the whole 44 px target. */
 .share-slider--half {
   grid-template-rows: var(--target);
 }
 
-/* F, the stops' words first, the hairline under them, the control's target still 44 px. */
-.share-slider--underline {
-  grid-template-rows: auto var(--space-6);
-}
-
-.share-slider--underline > .share-slider__stops {
-  grid-row: 1;
-}
-
-.share-slider--underline > .share-slider__track {
-  grid-row: 2;
-}
-
-.share-slider--underline > .share-slider__track::before {
-  content: "";
-  position: absolute;
-  top: var(--space-1);
-  right: 0;
-  left: 0;
-  height: var(--rule-w);
-  background: var(--field-edge);
-}
-
-.share-slider--underline .share-slider__fill {
-  top: var(--space-1);
-  margin-top: 0;
-}
-
 /* The balance's line, a button (Max, 15 Dec: "make the Balance of 320 USDC clickable which
-   translates into "max""): it sets the amount to Max, as the slider's last stop does. Its words
+   translates into "max""): it sets the amount to Max, as the slider's end does. Its words
    the line's size and muted ink, no underline (Max, 15 Dec: "don't underline the Balance but make
    it still clickable"): on hover the text colour on the hover tint, --space-1 round its words (a
    negative margin keeps them in place), as a menu button's; keyboard focus the focus ring; a 44 px
@@ -10933,36 +10584,18 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   color: var(--text-main);
 }
 
-/* The address book's looks, to compare (Max, 15 Dec: "make a couple other brand version of the
-   address book"):
-     A, the box     the button beside "To", the book inside the field's edge, opening upward over
-                    the field's row (below).
-     B, pictures    no button: under "To", while it holds no address, a row of the same accounts
-                    and names (.recipient-picks), each its 24 px picture over its name in the small
-                    size, cut with "…", 72 px wide (.recipient-pick), the row scrolling sideways;
-                    named "Your accounts and address book" for a screen reader, each pick its name
-                    and short address.
-     C, the fold    "Address book" under "To", the disclosure's link on a button (18,
-                    .recipient-fold), opening the book in place with no edge, its rows and labels
-                    straight on the ground, level with the field (.recipient-book--fold).
-     D, the layer   the button beside "To" as A, the book a layer, as the account menu (44): night
-                    grained inside the field's edge (.recipient-book--layer), opening upward as A.
-   A and D open upward (Max, 15 Dec: "open the address book to the top not to the bottom, where I
-   have to scroll"): from the field's row (.to-field, their anchor), their foot --space-1 over it,
-   over what stands above "To", on the night (--surface); no taller than the room between the row
-   and the screen's sticky bar (the app sets max-height from it), scrolling inside past that, and
-   in view, the page scrolled where it stood further down, clear of the bar (scroll-margin-top).
-   A pick, Escape, a tap outside the field or the close button closes either. The close button,
-   three places to compare (Max, 15 Dec: "when I click a cancel is missing. like an x somewhere.
-   give me options"), each nav-close, named "Close the address book" for a screen reader and in
-   its tip:
-     corner         a .menu-button at the top right, on the first group's label's line
-                    (.recipient-book__head, .recipient-book__close).
-     toggle         none in the book: the book's own button beside "To" shows the cross while it
-                    is open, its tip "Close the address book".
-     foot           a row at the book's foot, by the field it opens from: the cross and "Close"
-                    in the label size and muted ink, under a rule that parts it from the rows
-                    (.recipient-book__foot). */
+/* The address book, A, the box (Max, 15 Dec: "make a couple other brand version of the address
+   book"; picked on 16 Dec of A to D; the pictures, the fold and the layer are gone, with the setting
+   send:bookLook): the button beside "To", the book inside the field's edge, opening upward (Max,
+   15 Dec: "open the address book to the top not to the bottom, where I have to scroll"): from the
+   field's row (.to-field, its anchor), its foot --space-1 over it, over what stands above "To", on
+   the night (--surface); no taller than the room between the row and the screen's sticky bar (the
+   app sets max-height from it), scrolling inside past that, and in view, the page scrolled where
+   it stood further down, clear of the bar (scroll-margin-top). A pick, Escape, a tap outside the
+   field or its close closes it. The close (Max, 15 Dec: "a cancel is missing. like an x
+   somewhere"): the book's own button beside "To" shows the cross, nav-close, while it is open, its
+   name and tip "Close the address book"; the close at the book's top right and the row at its
+   foot, compared, are gone with the setting send:bookClose. */
 .to-field {
   position: relative;
 }
@@ -10978,126 +10611,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   background: var(--surface);
 }
 
-.recipient-book__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.recipient-book__head > .recipient-book__label {
-  min-width: 0;
-  padding-block: 0;
-}
-
-.recipient-book__close {
-  margin-inline-end: var(--space-1);
-}
-
-.recipient-book__foot {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  width: 100%;
-  min-height: var(--target);
-  margin: var(--space-1) 0 calc(-1 * var(--space-1));
-  padding: 0 var(--space-3);
-  border: 0;
-  border-top: var(--rule-w) solid var(--rule);
-  background: none;
-  color: var(--text-muted);
-  font-family: var(--font-sans);
-  font-size: var(--text-label);
-  line-height: var(--leading-label);
-  cursor: pointer;
-  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
-}
-
-.recipient-book__foot:is(:hover, .is-hover) {
-  background: var(--tint-hover);
-  color: var(--text-main);
-}
-
-.recipient-book__foot-icon {
-  flex: none;
-  width: var(--space-4);
-  height: var(--space-4);
-}
-
-.recipient-picks {
-  display: flex;
-  gap: var(--space-1);
-  padding-block: var(--space-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.recipient-pick {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-1);
-  width: var(--space-10);
-  min-height: var(--target);
-  padding: var(--space-2) var(--space-1);
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--text-muted);
-  font-size: var(--text-small);
-  line-height: var(--leading-small);
-  cursor: pointer;
-  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
-}
-
-.recipient-pick:is(:hover, .is-hover) {
-  background: var(--tint-hover);
-  color: var(--text-main);
-}
-
-.recipient-pick__name {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recipient-fold {
-  align-self: flex-start;
-}
-
-.recipient-book--fold {
-  padding-block: 0;
-  border: 0;
-}
-
-.recipient-book--fold .recipient-book__label,
-.recipient-book--fold .recipient-book__none,
-.recipient-book--fold .list-row {
-  padding-inline: 0;
-}
-
-.recipient-book--layer {
-  isolation: isolate;
-}
-
-.stratum--night .recipient-book--layer::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image: var(--grain);
-  background-size: var(--grain-size);
-  opacity: var(--grain-opacity-dark);
-  pointer-events: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .send-share__max,
-  .to-hint,
-  .recipient-pick,
-  .recipient-book__foot {
+  .to-hint {
     transition: none;
   }
 
@@ -11135,37 +10651,29 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    --state-amber-ink), --space-5 tall and at least as wide, "99+" past 99. Amber says "waiting for
    you" and nothing else here; what waits on the other signers takes none. Ringed in the ground
    (--surface), so it stands clear of an outline under it, its colours kept in forced colours.
-   One look, two places:
-     on an icon, at its upper right: on Activity's round action (30), its centre on the disc's rim
-       at 45°, as the browser sets its count on the toolbar icon;
-     after words, on their line, 8 px after them (27): on the switcher's toggle after the chevron
+   One look, after words, on their line, 8 px after them (27): on the switcher's toggle after the chevron
        while another of the person's accounts has something (the account at hand shows its own
        on its Home), in the switcher's menu after the name of each account that has, after
-       "Show all" and its chevron while one under it has, and after Activity's "To sign" (39). Never between words and their chevron,
+       "Show all" and its chevron while one under it has. Never between words and their chevron,
        never on an account's picture, whose corner holds the # cue (40).
    Words: the badge is aria-hidden, with ", 2 to sign" in .sr-only words after it and "2 to sign"
    in its title; on the toggle ", 2 to sign in your other accounts".
    The dot and the chip, compared until 15 Dec, are gone with the setting that chose them: the dot
    said it in colour alone, and the chip took a line of its own under the action's word.
    Contrast on night (#141929): amber 8.3:1; the ink on amber 7.3:1.
-   Where what waits lives, two options to compare (Q126, 15 Dec; Max: "activity stays activity of
-   transactions that happened ... Have in amber: 2 to sign and 1 waiting -> review. And keep
-   activity on stuff that happened on the safe or wallet"); the extension keeps the look above
-   until one is chosen (its setting activity:waitPlace):
-     A, Activity is To sign over History (39; Q135): no Waiting there.
-     B, Activity is history plus Waiting (39): To sign only here and in the list Review opens.
-   In both, the block says the count apart, "2 to sign · 1 waiting": to sign, what waits for the
-   person's own signature (39's To sign); waiting, what waits on the other signers or to be sent;
-   each said only where there is some ("2 to sign", "1 waiting"). Where something waits for the
-   person, the chip is amber (.pending-block__sign): its words and glyph --text-amber, its rule
-   --state-amber, the badge's amber, which says "waiting for you"; where only the others' wait, the
-   pending chip, violet, as above. Review opens the same list. The block is then the one mark of the
-   account's own: the count badge leaves Activity's round action; the
-   switcher's and its menu's badges, for the person's other accounts, stay. Measured in Chrome at
-   320 px with the fonts' kerning: the amber chip 150 px, Review and its chevron 66, 12 between,
-   228 of the row's 272 on one line. Contrast on night: the words 12.1:1, the rule 8.3:1.
-   A picked (Max's notes of 16 Dec on Q135); B stays in the extension until it is taken out. From
-   the same notes:
+   Where what waits lives (Q126, 15 Dec; Max: "activity stays activity of transactions that
+   happened ... Have in amber: 2 to sign and 1 waiting -> review. And keep activity on stuff that
+   happened on the safe or wallet"): A, picked (16 Dec, Q135, Q148), Activity is History alone (39);
+   what waits is on this block and in the list its Review opens. B, Activity history plus Waiting,
+   and the groups before A are gone, with the setting activity:waitPlace. The block says the count
+   apart: to sign, what waits for the person's own signature; waiting, what waits on the other
+   signers or to be sent; each said only where there is some. Where something waits for the
+   person, its chip is amber (.pending-block__sign): its words and glyph --text-amber, its rule
+   --state-amber, the badge's amber, which says "waiting for you"; else the pending chip, violet.
+   The block is the one mark of the account's own: no count badge on Activity's round action; the
+   switcher's and its menu's badges, for the person's other accounts, stay. Contrast on night: the
+   words 12.1:1, the rule 8.3:1.
+   From Max's notes of 16 Dec on Q135:
      Less space under the heading: the row's ground over the count 8 px (--space-2), where 12
        stood, so the chip stands 12 px under the heading's line, as Activity's rows under a day's
        heading (39: the 4 px gap and a row's 8); the 12 px under the count stay, so the tokens keep
@@ -11174,30 +10682,27 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
        there is only 1 waiting only show the blue colour instead"); amber only while something
        waits for the person's own signature. Violet is the system's colour for what waits on a
        signature (README, Colour), so no new token.
-     A second look to compare, a chip for each count (Max: "make another option by splitting '2 to
-       sign' and '1 waiting' into two squares with different colours"; the extension's setting
-       home:pendingLook, 'line' or 'chips', the line where none is set): "2 to sign" in the amber
+     A chip for each count (Max: "make another option by splitting '2 to sign' and '1 waiting'
+       into two squares with different colours"): "2 to sign" in the amber
        chip, then "1 waiting" in the pending chip, each only where there is some, 8 px apart, two
-       items of one group (.pending-block__counts); Review and its chevron 12 px after them, as
-       after the one chip. Reckoned from the CSS and the fonts with their kerning at 320 px: the
+       items of one group (.pending-block__counts); Review and its chevron 12 px after them. Reckoned from the CSS and the fonts with their kerning at 320 px: the
        amber chip 87 px, the pending chip 88, Review and its chevron 66, 260 of the row's 272 on
        one line; with two figures in both counts ("12 to sign", "10 waiting") Review goes under
        them.
      Contrast on night: the pending chip's words and rule --state-violet-text-dark, 12.0:1.
    From Max's notes of 16 Dec on Q147 and Q148:
-     A chip for each, the look (Q147: "agree"; the extension's home:pendingLook, 'chips' where none
-       is set; the line stays in the extension until it is taken out). The pending chip's rule in
+     A chip for each, the look (Q147: "agree"; the line, one chip for both counts, and the setting
+       home:pendingLook are gone). The pending chip's rule in
        the stronger violet, --bar-violet, so the two chips pair, the amber chip's rule the badge's
        amber; its words stay --state-violet-text-dark, 12.0:1. --bar-violet is --state-violet on
        night, 3.3:1 (2.7:1 on the hovered row, where the words, 9.8:1, carry the chip), and on each
        other stratum the state's colour or the nearest of its inks that reaches 3:1, as a bar's
-       (tokens.css): snow 4.6, dusk 3.9, sky 5.1, conifer 8.5:1. In the block, the line's pending
-       chip too.
+       (tokens.css): snow 4.6, dusk 3.9, sky 5.1, conifer 8.5:1.
      Activity is History alone in A (39; Q148: "only use the flow from the pending transactions").
      The waiting screen, the list Review opens: each transaction that waits for the person's own
-       signature (39's To sign) in a box of its own (.queue-sign; Q148: "a tinted box for each
+       signature in a box of its own (.queue-sign; Q148: "a tinted box for each
        unsigned transaction with a notification hint - give me an option"): the row's own area in
-       To sign's tint, --tint-amber, its corners --radius, 4 px of ground (--space-1) between it
+       the amber tint, --tint-amber, its corners --radius, 4 px of ground (--space-1) between it
        and the rows next to it, and no rule under its row, the tint parting it; what waits on the
        other signers or to be sent stays a plain row. The hint, three marks to compare (the
        extension's setting waiting:signLook, the dot where none is set), at the end of the box's
@@ -11209,8 +10714,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
            (.queue-sign__chip: its words --text-amber, its rule --state-amber, the state-part
            glyph); the first line 8 px taller for it;
          bar (.queue-sign--bar): the box's leading edge an amber bar, --rule-w-strong in
-           --bar-amber, as an error row's red bar (11), and the dot. Activity's To sign box had a
-           line on its left, compared on 15 Dec and gone then.
+           --bar-amber, as an error row's red bar (11), and the dot.
        No new colour: the tint, the badge's amber and the text amber. Contrast in the tint over
        night (#21212A): the dot and the bar --state-amber 7.6:1 (6.1:1 on the hovered row in it,
        #32313A); the chip's words --state-amber-text-dark 11.1:1 (8.9:1); the row's words as in To
@@ -11223,12 +10727,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
          <span class="pending-block__review">Review<svg class="list-row__chevron" …><use href="icons.svg#nav-next"/></svg></span>
        </span></span></a></li></ul>
    </section>
-   <a class="wallet-action" href="…"><span class="wallet-action__disc">…</span>Activity<span
-     class="count-badge" aria-hidden="true" title="2 to sign">2</span><span
-     class="sr-only">, 2 to sign</span></a>
-   A and B, the count apart, in amber:
-     <span class="state-mark state-mark--chip pending-block__sign"><svg class="state-mark__glyph" …><use href="icons.svg#state-part"/></svg>2 to sign · 1 waiting</span>
-   A chip for each (Q135), a space between them for a screen reader:
+   The count apart, a chip for each (Q135), a space between them for a screen reader:
      <span class="pending-block__counts"><span class="state-mark state-mark--chip pending-block__sign">…2 to sign</span> <span class="state-mark state-mark--pending state-mark--chip">…1 waiting</span></span>
    The waiting screen (Q148): an entry that waits for the person's signature, the dot; the chip in
    the dot's place; the bar, the dot with .queue-sign--bar:
@@ -11288,17 +10787,15 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   white-space: nowrap;
 }
 
-/* A and B (Q126): the count apart, in amber where something waits for the person's signature; its
-   words and glyph in the text amber, its rule in the badge's amber; in the line, or as the first
-   of the two chips (Q135). */
+/* The count apart (Q126): "2 to sign" in amber, its words and glyph in the text amber, its rule in
+   the badge's amber, the first of the two chips (Q135). */
 .pending-block__line .pending-block__sign {
   color: var(--text-amber);
   border-color: var(--state-amber);
 }
 
-/* A chip for each count (Q135; the setting home:pendingLook): "2 to sign" in amber, then "1
-   waiting" in the pending chip, 8 px apart, two items of one group; Review 12 px after them, as
-   after the one chip. */
+/* A chip for each count (Q135): "2 to sign" in amber, then "1 waiting" in the pending chip, 8 px
+   apart, two items of one group; Review 12 px after them. */
 .pending-block__counts {
   display: flex;
   flex-wrap: wrap;
@@ -11313,7 +10810,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 }
 
 /* The waiting screen (Q148): each transaction that waits for the person's own signature in a box of
-   its own, the row's area in To sign's tint (39), 4 px of ground between it and the rows next to
+   its own, the row's area in the amber tint, 4 px of ground between it and the rows next to
    it, no rule under its row. */
 .list > .queue-sign {
   border-radius: var(--radius);
@@ -11378,20 +10875,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   forced-color-adjust: none;
-}
-
-/* On an icon: Activity's round action, the badge's centre on the disc's rim at its upper right, at
-   45° from its centre (the rim's point there is 14.64 % of the disc down from its top and 35.36 %
-   of it right of its centre). */
-.wallet-action:has(> .count-badge) {
-  position: relative;
-}
-
-.wallet-action > .count-badge {
-  position: absolute;
-  top: calc(var(--space-9) * 0.1464);
-  left: calc(50% + var(--space-9) * 0.3536);
-  transform: translate(-50%, -50%);
 }
 
 /* =============================================================================================

@@ -118,11 +118,11 @@ describe('the design copy', () => {
     return css.slice(at, css.indexOf('}', at))
   }
 
-  it('the count badge in the toolbar count’s amber, ringed in the ground, at the disc’s rim on a round action; the dot and the chip gone', () => {
+  it('the count badge in the toolbar count’s amber, ringed in the ground; none on a round action; the dot and the chip gone', () => {
     expect(rule('.count-badge')).toContain('background: var(--state-amber)')
     expect(rule('.count-badge')).toContain('color: var(--state-amber-ink)')
     expect(rule('.count-badge')).toContain('border: var(--rule-w) solid var(--surface)')
-    expect(rule('.wallet-action > .count-badge')).toContain('position: absolute')
+    expect(css).not.toContain('.wallet-action > .count-badge')
     expect(css).not.toContain('.wait-mark')
   })
 
