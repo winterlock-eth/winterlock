@@ -4,9 +4,11 @@ import FlatV.LiveEntry
 import FlatV.Retire
 
 /-! A `retireGroup` call with valid inputs and enough gas succeeds: the
-default path, where the issuer's key is the built-in leanSPHINCS-f
-(`builtinCode = 1`, index 0, height 0, a 4,660-byte proof), its row may be
-era 1's genesis row 0, and the retired group is not era 1's group 0. -/
+issuer's key `Verifies`, either through the built-in leanSPHINCS-f
+(`builtinCode = 1`, index 0, height 0, a 4,660-byte proof) or through a
+configured table profile (`builtinCode = 0`, the adapter and dependency
+present, the adapter's answer on `adapterInputAt` with index 0); its row may be
+era 1's genesis row 0, and the retired group may be era 1's group 0. -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -27,16 +29,9 @@ structure ReadyRetirement (s : Sevm) (b : Devm) : Prop where
   sep : Untouched s b (cdw s 100) (slotOf s b)
   nonwrap : epochOf s b (slotOf s b) + 1 < 2^64
   genesis : GenesisHashes s b
-  head : ¬ (eraWord (sto b s.currentTarget) = 1 ∧ cdw s 36 = 0)
-  builtin : builtinCode (rowView s b (cdw s 4)).id = 1
-  height : (rowView s b (cdw s 4)).height = 0
-  length : cdw s (slicePos s) = 4660
-  pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-    Nat.toB256 (builtinProfile 1).dependencyRuntime
-  approval : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
-    ((Nat.toB256 (rowView s b (cdw s 4)).material).toBytes ++
-      ((Nat.toB256 (retireDigestWord s b (cdw s 4) (cdw s 36) (deadlineOf s))).toBytes ++
-        s.data.sliceD (proofPtr s).toNat 4660 0))
+  verifier : Verifies s b (rowView s b (cdw s 4)).id (rowView s b (cdw s 4)).material
+    (rowView s b (cdw s 4)).height (retireDigestWord s b (cdw s 4) (cdw s 36) (deadlineOf s)) 0
+    (cdw s (slicePos s)) (proofPtr s)
 
 theorem genesisHashes_code {u : Devm} (gh : GenesisHashes s b) (self : (selfCode s b).toList ≠ [])
     (code : ∀ x, (b.getCode x).toList ≠ [] → u.getCode x = b.getCode x) : GenesisHashes s u := by
@@ -52,7 +47,7 @@ theorem retireBody_fwd {b0 : Devm} (ready : ReadyRetirement s b) (sb : b0.state 
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 128) (al : M.size % 32 = 0) (sz : 96 ≤ M.size)
     (hMs : M.size ≤ 128) (room : S.length ≤ 2) (gas : 3560000 ≤ G) :
     Reaches prog s (St b0 (Nat.toB256 (cdw s 100) :: Nat.toB256 (signedPos s) :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0d47_c93 (Ret0 65536 3560000 M S G) := by
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0d47_c93 (Ret0 81920 3560000 M S G) := by
   have sh := ready.shape
   have hs := sh.signer
   have hg := sh.group
@@ -72,9 +67,9 @@ theorem retireBody_fwd {b0 : Devm} (ready : ReadyRetirement s b) (sb : b0.state 
     exact m.2.1
   have hcm := calc_mono hMs
   have k1 : calculateMemoryGasCost 8192 ≤ 1000 := by decide
-  have k2 : calculateMemoryGasCost 49152 ≤ 10000 := by decide
-  have k3 : calculateMemoryGasCost 53760 ≤ 11000 := by decide
-  have k4 : calculateMemoryGasCost 62976 ≤ 14000 := by decide
+  have k2 : calculateMemoryGasCost 66560 ≤ 15000 := by decide
+  have k3 : calculateMemoryGasCost 71168 ≤ 17000 := by decide
+  have k4 : calculateMemoryGasCost 80384 ≤ 20000 := by decide
   refine retireCheck_fwd (L := 8192) fork hs hg (ready.genesis.state sb) ((Manager.state sb _).mpr ready.issuer)
     hp dlw ready.deadline ready.other (by decide) wf fp al (by decide) (by omega) (by decide) (by decide) sz
     (by slen) (by omega) ?_
@@ -87,12 +82,9 @@ theorem retireBody_fwd {b0 : Devm} (ready : ReadyRetirement s b) (sb : b0.state 
   have cap1 := af1.cap
   have gr1 := af1.grow
   have cm1 := calc_mono cap1
-  refine retireVerify_fwd (L := 49152) fork sh hs hg (ready.genesis.state s1)
-    (by rw [sto_state s1]; exact ready.head) ready.length
+  refine retireVerify_fwd (L := 66560) fork sh hs hg (ready.genesis.state s1)
     (by rw [rowView_state s1]; exact gate_of_state gate s1)
-    (by rw [rowView_state s1]; exact ready.builtin) (by rw [rowView_state s1]; exact ready.height)
-    ((extHash_state s1 _).trans ready.pinned)
-    (by rw [rowView_state s1, retireDigestWord_state s1]; exact ready.approval.same s1)
+    (by rw [rowView_state s1, retireDigestWord_state s1]; exact ready.verifier.state s1)
     (by decide) af1.wf fp1 af1.al (by decide) (by omega) (by omega) lo1 fin1 (by slen) (by omega) ?_
   intro a3 m3 g3 st3 code3 af3 hg3
   have so3 : sto a3 = sto b := by
@@ -105,7 +97,9 @@ theorem retireBody_fwd {b0 : Devm} (ready : ReadyRetirement s b) (sb : b0.state 
   have cap3 := af3.cap
   have gr3 := af3.grow
   have cm3 := calc_mono cap3
-  refine retireHead_fwd (L := 53760) fork ready.write hg (by rw [so3]; exact ready.head)
+  have gh3 : GenesisHashes s a3 := genesisHashes_code ready.genesis ready.sep.self
+    (fun x hx => (code3 x (by rw [code_eq_of_state s1]; exact hx)).trans (code_eq_of_state s1 x))
+  refine retireHead_fwd (L := 71168) fork ready.write hg gh3
     (by rw [so3]; exact ready.nonwrap) (by decide) af3.wf fp3 af3.al (by decide) (by omega) (by omega)
     lo3 fin3 (by slen) (by omega) ?_
   intro u m4 g4 d tg n e frame4 code4 af4 hg4
@@ -125,14 +119,14 @@ theorem retireBody_fwd {b0 : Devm} (ready : ReadyRetirement s b) (sb : b0.state 
   have cap4 := af4.cap
   have gr4 := af4.grow
   have cm4 := calc_mono cap4
-  refine Reaches.mono (retireEmit_fwd (L := 62976) fork ready.write hv ghu mgru (by decide) af4.wf fp4 af4.al
+  refine Reaches.mono (retireEmit_fwd (L := 80384) fork ready.write hv ghu mgru (by decide) af4.wf fp4 af4.al
     (by decide) (by omega) (by omega) lo4 fin4 (by slen) (by omega)) fun o h => ?_
   obtain ⟨b5, m5, g5, e5, af5, hg5⟩ := h
   exact ⟨b5, m5, g5, e5, af5.trans (by omega) (by decide), by omega⟩
 
 /-- Entry 220 (`retireGroup`): calldata decoding (92), the body (93), `STOP`. -/
 theorem retireFront_fwd (fork : CoveredFork s.benvStat.fork) (ready : ReadyRetirement s b)
-    (gas : 3580000 ≤ G) :
+    (gas : 3585000 ≤ G) :
     Reaches prog s (St b [Nat.toB256 retireSelector] startMem G) t_0304_c220 (fun o => ∃ D, o = .halted D) := by
   have push := fork.rules_push0
   have sh := ready.shape
@@ -161,7 +155,7 @@ theorem retireFront_fwd (fork : CoveredFork s.benvStat.fork) (ready : ReadyRetir
   obtain ⟨b2, m2, g2, e2, af2, hg2⟩ := r
   cases e2
   have cm2 := calc_mono af2.cap
-  have k5 : calculateMemoryGasCost 65536 ≤ 15000 := by decide
+  have k5 : calculateMemoryGasCost 81920 ≤ 21000 := by decide
   try unfold t_0231_c220
   fpay 11
   swalk 1

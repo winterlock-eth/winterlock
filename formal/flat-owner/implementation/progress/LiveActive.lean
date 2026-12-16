@@ -297,9 +297,9 @@ theorem present131_fwd {id fv : B256} {p L : Nat} (fork : CoveredFork s.benvStat
     sret
 
 /-- `Profiles.builtinProfile(code)` (entry 186): two allocations. -/
-theorem builtinProfile_fwd {c : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32)
+theorem builtinProfileAny_fwd {c : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size ≤ L) (hf : f + 576 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 1000)
+    (hM : M.size ≤ L) (hf : f + 576 ≤ L) (lo : 128 ≤ f) (big : 96 ≤ M.size) (room : S.length ≤ 1000)
     (gas : 1600 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (c :: tag :: S) M G) t_3504_c186 (Ret1 L 1600 M S G) := by
   have push := fork.rules_push0
@@ -502,11 +502,19 @@ theorem builtinProfile_fwd {c : B256} {f L : Nat} (fork : CoveredFork s.benvStat
     fwalk 5
     ret1
 
+/-- `builtinProfileAny_fwd` for memory already holding the free pointer's word. -/
+theorem builtinProfile_fwd {c : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
+    (hM : M.size ≤ L) (hf : f + 576 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 1000)
+    (gas : 1600 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
+    Reaches prog s (St b (c :: tag :: S) M G) t_3504_c186 (Ret1 L 1600 M S G) :=
+  builtinProfileAny_fwd (big := by omega) fork hLb wf fp al hL hM hf lo room gas
+
 /-- `_profile(id)` (entry 130): a blank descriptor, then the built-in one or
 the six stored words. -/
-theorem profile_fwd {id : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32)
+theorem profileAny_fwd {id : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size ≤ L) (hf : f + 768 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 990)
+    (hM : M.size ≤ L) (hf : f + 768 ≤ L) (lo : 128 ≤ f) (big : 96 ≤ M.size) (room : S.length ≤ 990)
     (gas : 15000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (id :: tag :: S) M G) t_1d1e_c130 (Ret1 L 15000 M S G) := by
   have push := fork.rules_push0
@@ -608,7 +616,7 @@ theorem profile_fwd {id : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork)
     fpay 28
     fwalk 4
     refine Reaches.callRet (j := 186) (g := t_3504_c186) rfl
-      (builtinProfile_fwd fork hLb wf fp al hL hM (by omega) (by omega) (by omega) (by slen) (by omega))
+      (builtinProfileAny_fwd fork hLb wf fp al hL hM (by omega) (by omega) (by omega) (by slen) (by omega))
       Ret1.ret fun D q _ => ?_
     obtain ⟨_, _, m1, g1, e1, af1, hg1⟩ := q
     cases e1
@@ -619,6 +627,14 @@ theorem profile_fwd {id : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork)
     try unfold t_0cf1_c15
     fwalk 5
     exact Reaches.ret ⟨_, _, _, _, rfl, af1.trans (by omega) (Nat.le_refl _), by omega⟩
+
+/-- `profileAny_fwd` for memory already holding the free pointer's word. -/
+theorem profile_fwd {id : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
+    (hM : M.size ≤ L) (hf : f + 768 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 990)
+    (gas : 15000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
+    Reaches prog s (St b (id :: tag :: S) M G) t_1d1e_c130 (Ret1 L 15000 M S G) :=
+  profileAny_fwd (big := by omega) fork hLb wf fp al hL hM hf lo room gas
 
 /-- `active(id)` from the status test on (entry 18). -/
 theorem active18_fwd {w z : B256} {id f L : Nat} (fork : CoveredFork s.benvStat.fork) (hid : id < 2^256)

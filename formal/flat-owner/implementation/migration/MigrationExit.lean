@@ -1,6 +1,6 @@
 import FlatV.MigrationKeep
-import FlatV.MigrationProxy
 import Blanc.Lift.ReturnDataBound
+import OwnerEvm.FwdCall
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Migration
 open Jaune Blanc Blanc.Lift OwnerEvm

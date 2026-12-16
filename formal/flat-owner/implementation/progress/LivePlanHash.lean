@@ -15,9 +15,9 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
 /-- `_genesisPlan(material)`: the plan at `f`, its encoding at `f+128`,
 hashed. -/
-theorem genesisPlan_fwd {v : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32)
+theorem genesisPlanAny_fwd {v : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size ≤ L) (hf : f + 288 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 1000)
+    (hM : M.size ≤ L) (hf : f + 288 ≤ L) (lo : 128 ≤ f) (big : 96 ≤ M.size) (room : S.length ≤ 1000)
     (gas : 1400 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (v :: tag :: S) M G) t_1400_c185 (Ret1 L 1400 M S G) := by
   have push := fork.rules_push0
@@ -81,9 +81,17 @@ theorem genesisPlan_fwd {v : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fo
   fwalk 5
   ret1
 
+/-- `genesisPlanAny_fwd` for memory already holding the free pointer's word. -/
+theorem genesisPlan_fwd {v : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
+    (hM : M.size ≤ L) (hf : f + 288 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 1000)
+    (gas : 1400 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
+    Reaches prog s (St b (v :: tag :: S) M G) t_1400_c185 (Ret1 L 1400 M S G) :=
+  genesisPlanAny_fwd (big := by omega) fork hLb wf fp al hL hM hf lo room gas
+
 /-- `_genesisMaterial()` as a scratch-only callee. -/
 theorem material_fwd (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M) (al : M.size % 32 = 0)
-    (big : 64 ≤ M.size) (room : S.length ≤ 48) (gas : 2800 ≤ G) :
+    (big : 64 ≤ M.size) (room : S.length ≤ 80) (gas : 2800 ≤ G) :
     Reaches prog s (St b (tag :: S) M G) t_13e9_c142 (Scr1 M S G 2800) :=
   materialRun fork rfl al (by omega) room gas fun u v m g _ sz wfm km hg =>
     ⟨u, v, m, g, rfl, sz, ⟨wfm wf, fun j hj => km wf j (by omega)⟩, hg⟩
@@ -91,7 +99,7 @@ theorem material_fwd (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M) (al : 
 /-- `planHash()`: slot 1 after a reset, otherwise the genesis plan. -/
 theorem plan_fwd {f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size ≤ L) (hf : f + 288 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 44)
+    (hM : M.size ≤ L) (hf : f + 288 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 76)
     (gas : 7000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (tag :: S) M G) t_0400_c113 (Ret1 L 7000 M S G) := by
   have push := fork.rules_push0
@@ -188,7 +196,7 @@ theorem domainOf_fwd {v : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork)
 /-- `_domain()`: `_domainOf(planHash())`. -/
 theorem domain_fwd {f L : Nat} (fork : CoveredFork s.benvStat.fork) (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size + 160 ≤ L) (hf : f + 448 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 40)
+    (hM : M.size + 160 ≤ L) (hf : f + 448 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 72)
     (gas : 8500 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (tag :: S) M G) t_391f_c199 (Ret1 L 8500 M S G) := by
   have push := fork.rules_push0

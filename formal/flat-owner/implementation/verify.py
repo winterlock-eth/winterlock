@@ -154,7 +154,8 @@ RESET_RESULTS = [
     "Reset.preserve_reset", "Reset.first_head", "Reset.genesisHead_of_history", "Reset.heads_of_history",
     "Reset.digest_law", "Reset.can_release", "Reset.signer",
     "Reset.release_payload", "Reset.accept_payload", "Reset.released", "Reset.accepted",
-    "Reset.manager_of_acceptance", "Reset.step", "Reset.grant", "Reset.reset_bridge",
+    "Reset.manager_of_acceptance", "Reset.step", "Reset.grant", "Reset.HistoryContext.context",
+    "Reset.reset_bridge",
     "Reset.reset_step", "Reset.reset_emitted", "Reset.reset_replay_logs", "Reset.reset_journal",
     "Reset.member_logs", "Reset.member_bridge",
 ]
@@ -228,21 +229,21 @@ BUILD_RESULTS = [
     "build_announce", "build_return", "build_check", "build_raw", "build_install",
 ]
 VIEWS = (
-    "ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan",
-    "ViewForwardEncoder", "ViewForward", "ViewRead", "ViewRetired",
-    "ViewHeadEncode", "ViewHead", "ViewMismatch", "ViewActivity",
-    "ViewProfileEncode", "ViewProfile", "ViewDigest", "ViewDigestArgs", "ViewGrant",
+    "ViewRead", "ViewWalks", "ViewFlags", "ViewPlan", "ViewActivity", "ViewRetired", "ViewEntry",
+    "ViewRow", "ViewHistory", "ViewQuery",
+    "ViewHeadEncode", "ViewHead", "ViewProfileEncode", "ViewProfile",
+    "ViewDigestArgs", "ViewDigest", "ViewGrant",
     "ViewConfigureDigest", "ViewRetireDigest", "ViewApprovalArgs", "ViewApprovalDigest",
     "ViewProxy", "ViewReport",
 )
 VIEW_RESULTS = [
-    "widths", "encode", "id_decode", "rowAt", "decodeExact", "encodeExact", "rowAt_succeeds",
-    "finishWord", "flag", "planHash", "era",
-    "readView", "decodeWord", "returnBool", "retired", "decodeGroup", "encodeHead", "head",
-    "presenceMiss", "active", "encodeProfile", "profileOf",
-    "returnDigest", "digestBody", "retireArgs", "configureArgs", "resetArgs", "editArgs",
+    "readView", "decodeWord", "decodeExact", "decodeGroup", "returnWord", "returnBool",
+    "finishWord", "flag", "planW_fwd", "planHash", "era", "activeW_fwd", "active", "retired",
+    "entered", "id_decode", "widths", "encode", "rowAt", "encodeExact", "rowAt_succeeds",
+    "history_fwd", "historyRoot", "historyRoot_succeeds",
+    "encodeHead", "head", "encodeProfile", "profileBlank_fwd", "profileOf",
+    "digestBody", "retireArgs", "configureArgs", "resetArgs", "editArgs",
     "approvalArgs", "editDigest", "resetDigest", "configureDigest", "retireDigest", "approvalDigest",
-    "historyRoot", "historyRoot_succeeds",
 ]
 VIEW_METHODS = (
     "rowAt(uint128)", "planHash()", "era()", "retired(bytes32)", "head(uint64)", "active(bytes32)", "profileOf(bytes32)",
@@ -257,7 +258,8 @@ PROGRESS = (
     "LivePlanHash", "LiveLoad", "LiveGenesis", "LiveGenesisWalk", "LiveRowAt",
     "LiveStatement", "LiveCopy", "LiveStaticFrame", "LiveCap", "LivePrepare",
     "LiveReply", "LiveAnswer", "LiveDecode", "LiveBuiltin", "LiveVerify",
-    "LiveManager", "LiveHead", "LiveDigest", "LiveRetireCheck", "LiveRetireStore",
+    "LiveCall", "LiveVerifyTable", "LiveVerifyAny", "LiveManager", "LiveHead", "LiveDigest",
+    "LiveHeadAll", "LiveRetireCheck", "LiveRetireStore",
     "LiveSurvival", "LiveEntry", "LiveRetire", "LiveRetireReport",
 )
 PROGRESS_RESULTS = [
@@ -265,39 +267,36 @@ PROGRESS_RESULTS = [
     "rowAt_fwd", "active_fwd", "plan_fwd", "domain_fwd", "statementOf_fwd",
     "args_fwd", "call_capped", "prepare", "reply", "answer",
     "arg128_fwd", "arg64_fwd", "decode_fwd", "deadline_fwd", "slice_fwd",
-    "add_fwd", "builtin141_fwd", "verify_fwd", "current_fwd", "manager_fwd",
-    "head_fwd", "statement_fwd", "retireDigest_fwd", "retireCheck_fwd", "retireVerify_fwd",
+    "add_fwd", "builtin141_fwd", "verify_fwd", "argWire32", "check_fwd", "verifyTable_fwd",
+    "Verifies.state", "verifyAny_fwd", "current_fwd", "manager_fwd",
+    "head_fwd", "headEvery_fwd", "headPubEvery_fwd", "statement_fwd", "retireDigest_fwd",
+    "retireDigestEvery_fwd", "retireCheck_fwd", "retireVerify_fwd",
     "retireHead_fwd", "retireEmit_fwd", "Manager.of_frame", "retireBody_fwd", "retireFront_fwd",
     "retire_succeeds",
 ]
 VOTES = (
-    "VoteAllocateMemory", "VoteReady", "VoteStatement", "VotePack", "VoteSplitWords",
-    "VoteEntryAbi", "VoteIndexArithmetic", "VoteNonceRuns", "VoteRightsMask",
-    "VoteAllocateCall", "VoteReturn", "VoteConfirm", "VoteDigestRun", "VoteSplitTail",
-    "VoteEntryBody", "VoteEntryMagic", "VoteIndex", "VoteNonceReply", "VoteRights",
-    "VoteAllocate", "VoteDigestFinal", "VoteSplit", "VoteEntry", "VoteNonceCall", "VoteVerify",
-    "VoteDigestDomain", "VoteDigestMessage", "VoteDigestTx", "VoteNonce", "VoteCheck",
-    "VoteDigest", "VoteValidateFront", "VoteValidate", "VoteSuccess", "VoteReport",
+    "VoteArgs", "VoteSlice", "VoteNonceRuns", "VoteVersion", "VoteSplit", "VoteDigest",
+    "VoteVote", "VoteReady", "VoteNonce", "VoteValidate", "VoteEntry", "VoteSuccess",
+    "VoteReport",
 )
 VOTE_RESULTS = [
-    "unpack32", "unpack66", "body32", "body66", "emit", "entry32", "entry66", "splitTail",
-    "split", "digestDomain", "digestTx", "digestMessage", "digest", "staticcallAt",
-    "nonceReply", "nonceCall", "nonceGuard", "voteMemFrame", "allocateCall", "allocate",
-    "rights", "index", "Ready.preserved", "statement", "pack", "confirm", "finish", "verify",
-    "check", "validateFront", "validate", "succeeds",
+    "bytesArg", "unpack32", "unpack66", "slice147", "load148", "add149",
+    "sub146", "staticcallAt", "staticcallGrow", "Reaches.staticcallAll", "Reaches.staticcallGrow", "gate",
+    "header_fwd", "splitTail_fwd", "split_fwd", "copy209_fwd", "join53_fwd", "digest_fwd",
+    "encode152_fwd", "voteTail_fwd", "voteChecks_fwd", "voteFlag_fwd", "vote_fwd", "pinned_code",
+    "Ready.keep", "decode190", "nonce_word", "nonceCall", "nonceGuard", "allocateCall",
+    "allocate", "validate", "copy125_fwd", "body115_fwd", "body111_fwd", "magic_fwd",
+    "entry237_fwd", "entry234_fwd", "succeeds",
 ]
 CATALOG = (
-    "CatalogEntry", "CatalogBeginArg", "CatalogBeginEncode", "CatalogPolicy",
-    "CatalogAuthorizeDigest", "CatalogFinish", "CatalogWriteProfile", "CatalogBeginRest",
-    "CatalogBeginHash", "CatalogGate", "CatalogAuthorize", "CatalogFinishRetire",
-    "CatalogWrite", "CatalogBeginCopy", "CatalogBegin", "CatalogGuard", "CatalogApply",
-    "CatalogSuccess", "CatalogReport",
+    "CatalogArgs", "CatalogHash", "CatalogDigest", "CatalogWrite", "CatalogBegin",
+    "CatalogAuthorize", "CatalogFinish", "CatalogRetire", "CatalogEnable", "CatalogSuccess",
+    "CatalogReport",
 )
 CATALOG_RESULTS = [
-    "tuple192", "boolean", "decode", "entry", "arg160", "boolArg", "allocate", "endArg",
-    "rest", "copy", "encode", "hash", "begin", "digest", "authorize", "Available.preserved",
-    "Change.preserved", "fresh", "guard", "storeProfile", "enableWrite", "retire", "finish",
-    "unchanged", "applyChange", "body", "succeeds",
+    "tuple192", "decode", "arg160", "boolArg", "allocate", "copy", "encode", "hash", "begin",
+    "digest", "authorize", "storeProfile", "finish", "mark", "markWord", "retire", "PresentFor.kept",
+    "guard", "enableWrite", "wrRetire_kept", "wrEnable_kept", "body", "entry", "succeeds",
 ]
 ACTIONS = (
     "RecoverEntry", "RecoverCopy", "UpdateEntry", "UpdateHead", "UpdateWriteDate", "UpdateHistory",
@@ -334,26 +333,24 @@ REFERENCE_RESULTS = [
 ]
 ADAPTER_LIVE = (
     "AdapterChild", "LsfRuns", "LsfDecode", "LsfJumps", "LsfReply", "LsfCall", "LsfSuccess",
-    "LsfApproval", "LsfOwner", "LsfManagement", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
-    "WotsKey", "WotsCommit", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
-    "WotsSuccess", "WotsApproval", "WotsOwner", "AdapterReport",
+    "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
+    "WotsKey", "WotsCommit", "LiveEncodeBound", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
+    "WotsSuccess", "WotsApproval", "AdapterReport",
 )
 ADAPTER_LIVE_RESULTS = [
     "Init.Member.error_eq", "FlatSafeOwner.Live.verifier_child", "FlatSafeOwner.Live.lsf_length",
     "FlatSafeOwner.Live.lsf_runs", "LeanSphincsProfile.jumps_ok", "LeanSphincsProfile.dispatch",
     "LeanSphincsProfile.reply", "LeanSphincsProfile.payload_size", "LeanSphincsProfile.verified",
-    "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_approval",
-    "FlatSafeOwner.Live.lsf_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
-    "FlatSafeOwner.Live.LsfSignature.approval", "FlatSafeOwner.Live.lsf_configure_succeeds",
-    "FlatSafeOwner.Live.lsf_edit_succeeds", "FlatSafeOwner.Live.lsf_reset_succeeds",
+    "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_extHash",
+    "FlatSafeOwner.Live.lsf_direct", "FlatSafeOwner.Live.lsf_retire_succeeds",
+    "FlatSafeOwner.Live.lsf_table_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
     "D6Profile.verifier_decoded", "D6Profile.verifier_runs", "D6Profile.valid_runs", "D6Profile.call",
     "D6Profile.valid", "D6Profile.Valid.index64", "D6Profile.jumps_ok", "D6Profile.Live.dispatch",
     "D6Profile.Live.bounds", "D6Profile.Live.slice", "D6Profile.Live.read", "D6Profile.Live.bindKey",
     "D6Profile.Live.body_size", "D6Profile.Live.allocation", "D6Profile.Live.encode",
     "D6Profile.Live.reply", "D6Profile.Live.finish", "D6Profile.Live.answer",
     "D6Profile.Live.forward", "D6Profile.Live.shape", "D6Profile.Live.succeeds",
-    "FlatSafeOwner.Live.d6_accepts", "FlatSafeOwner.Live.d6_approval",
-    "FlatSafeOwner.Live.d6_vote_succeeds",
+    "FlatSafeOwner.Live.d6_accepts",
 ]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",
@@ -373,8 +370,8 @@ TAGS = (
     "RegistryReset", "RegistryAll", "RegistryVote", "TagMember", "TagReport",
 )
 TAG_RESULTS = [
-    "Init.tags_of_reads", "Init.tags", "Config.tags", "Edit.tags", "Reset.tags_of_effect", "Reset.tags",
-    "All.retire_tags", "Tags.transport", "Watched.initial",
+    "Init.tags_of_reads", "Init.tags", "Config.tags", "Edit.stored_tag", "Edit.tags", "Reset.tags_of_effect",
+    "Reset.tags", "All.retire_tags", "Tags.transport", "Watched.initial", "All.retire_lookup",
     "Watched.post", "Watched.advance", "Future.initial", "Future.keep", "Future.post",
     "Reset.context_of_history", "Reach.initial", "Reach.advance",
     "profile_eq", "Registered.keep", "Config.registered", "All.retire_registered", "Edit.registered",

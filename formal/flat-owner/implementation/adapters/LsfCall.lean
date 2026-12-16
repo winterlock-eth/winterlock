@@ -28,7 +28,7 @@ private theorem pack {o : Outcome} (fork : CoveredFork s.benvStat.fork)
     (len : cdw s 228 = 4660)
     (tail : SFunc.RunExact prog s (St b (Nat.toB256 G :: Nat.toB256 (cdw s 4) ::
       Nat.toB256 0 :: Nat.toB256 4724 :: Nat.toB256 0 :: Nat.toB256 32 :: remaining s)
-      (payload s startMem) G) (FlatSafeOwner.tailAt 17 t_0085_c6) o) :
+      (payload s startMem) G) (FlatSafeOwner.Live.tailAt 17 t_0085_c6) o) :
     SFunc.RunExact prog s (St b (remaining s) startMem (G+1015)) t_0062_c6 o := by
   have push := fork.rules_push0
   simp only [remaining,args,List.cons_append,List.nil_append] at tail ⊢
@@ -56,7 +56,7 @@ private theorem invoke {M : Mem} (fork : CoveredFork s.benvStat.fork) (depth : s
       (toU8 (be 32 1)) 96703) :
     ∃ post, SFunc.RunExact prog s (St b (Nat.toB256 G :: Nat.toB256 (cdw s 4) ::
       Nat.toB256 0 :: Nat.toB256 4724 :: Nat.toB256 0 :: Nat.toB256 32 :: remaining s)
-      M G) (FlatSafeOwner.tailAt 17 t_0085_c6)
+      M G) (FlatSafeOwner.Live.tailAt 17 t_0085_c6)
         (.halted post) ∧ post.output = toU8 (be 32 1) ∧ post.error = b.error ∧
         post.gasLeft = G - accessCost (Nat.toB256 (cdw s 4)).toAdr b.accessedAddresses - 96703 - 57 := by
   obtain ⟨d,step,post,err,left,enough⟩ :=

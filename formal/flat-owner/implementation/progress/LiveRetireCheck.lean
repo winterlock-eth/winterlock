@@ -1,13 +1,15 @@
-import FlatV.LiveVerify
+import FlatV.LiveVerifyAny
 import FlatV.LiveManager
 import FlatV.LiveDigest
+import FlatV.LiveHeadAll
 import FlatV.RetireBody
 
 /-! `retireGroup`'s body up to the verifier's answer, forward: the issuer is a
 manager (119), the block time is not after the signed deadline (88, 168), the
 signer's group differs from the retired group, the signer's row is read (100),
 the retirement digest is built (105), the proof slice is read (121) and
-`_verify` (122) accepts for the built-in leanSPHINCS-f key. -/
+`_verify` (122) accepts for a key that `Verifies`: the built-in leanSPHINCS-f
+profile or a configured table profile. -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -106,21 +108,16 @@ theorem retireCheck_fwd {survivor group signer f L : Nat} {P : Outcome → Prop}
     exact k _ _ _ (sb3.trans (sb2.trans sb1)) af1 (by omega)
 
 /-- From the signer's row to the verifier's answer: `rowAt(signer)`, the
-deadline, `retireDigest`, the proof slice and `_verify` for the built-in key. -/
+deadline, `retireDigest`, the proof slice and `_verify` for a key that
+`Verifies` (built-in leanSPHINCS-f or a configured table profile). -/
 theorem retireVerify_fwd {survivor group signer f L : Nat} {P : Outcome → Prop}
     (fork : CoveredFork s.benvStat.fork) (shape : RetireShape s) (hs : signer < 2^128) (hg : group < 2^64)
-    (gh : GenesisHashes s b) (ngh : ¬ (eraWord (sto b s.currentTarget) = 1 ∧ group = 0))
-    (len : cdw s (slicePos s) = 4660)
-    (gate : Gate s b (rowView s b signer).id) (code1 : builtinCode (rowView s b signer).id = 1)
-    (height : (rowView s b signer).height = 0)
-    (hash : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-      Nat.toB256 (builtinProfile 1).dependencyRuntime)
-    (ok : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
-      ((Nat.toB256 (rowView s b signer).material).toBytes ++
-        ((Nat.toB256 (retireDigestWord s b signer group (deadlineOf s))).toBytes ++
-          s.data.sliceD (proofPtr s).toNat 4660 0)))
+    (gh : GenesisHashes s b)
+    (gate : Gate s b (rowView s b signer).id)
+    (v : Verifies s b (rowView s b signer).id (rowView s b signer).material (rowView s b signer).height
+      (retireDigestWord s b signer group (deadlineOf s)) 0 (cdw s (slicePos s)) (proofPtr s))
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
-    (hL : L % 32 = 0) (hM : M.size + 30000 ≤ L) (hf : f + 40000 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
+    (hL : L % 32 = 0) (hM : M.size + 30000 ≤ L) (hf : f + 58000 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
     (room : S.length ≤ 2)
     (gas : 3300000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size)
     (k : ∀ a m g, a.getStor = b.getStor → (∀ x, (b.getCode x).toList ≠ [] → a.getCode x = b.getCode x) →
@@ -141,9 +138,9 @@ theorem retireVerify_fwd {survivor group signer f L : Nat} {P : Outcome → Prop
   have slp : slicePos s = signedPos s + cdw s (signedPos s + 32) := by unfold slicePos; rw [sp32]
   have fits : signedPos s + cdw s (signedPos s + 32) + 32 + cdw s (signedPos s + cdw s (signedPos s + 32)) ≤
       s.data.length := by rw [← slp]; omega
-  have hlen : proofLen s = Nat.toB256 4660 := by
+  have hlen : proofLen s = Nat.toB256 (cdw s (slicePos s)) := by
     unfold proofLen
-    rw [Nat.mod_eq_of_lt (by omega), len]
+    rw [Nat.mod_eq_of_lt (by omega)]
   have cL1 := calc_mono (show L - 8192 ≤ L by omega)
   have cL2 := calc_mono (show L - 2048 ≤ L by omega)
   unfold t_0dcb_c93
@@ -201,9 +198,8 @@ theorem retireVerify_fwd {survivor group signer f L : Nat} {P : Outcome → Prop
   fpay 22
   swalk 2
   refine Reaches.callRet (j := 105) (g := t_0a28_c105) rfl
-    (retireDigest_fwd (L := L - 2048) fork hg hs (gh.state (sb2.trans sb1))
-      (by rw [sto_state (sb2.trans sb1)]; exact ngh) (by omega) wf fp al (by omega) (by omega) (by omega)
-      (by omega) fin1 (by slen) (by omega)) Ret1.ret fun D r run => ?_
+    (retireDigestEvery_fwd (L := L - 2048) fork hg hs (gh.state (sb2.trans sb1)) (by omega) wf fp al
+      (by omega) (by omega) (by omega) (by omega) (by omega) (by slen) (by omega)) Ret1.ret fun D r run => ?_
   obtain ⟨b3, x3, m3, g3, e3, af3, hg3⟩ := r
   cases e3
   obtain ⟨a3, mm3, gg3, fe3, sa3, eq3, room3, flo3, fhi3, keep3⟩ :=
@@ -226,8 +222,8 @@ theorem retireVerify_fwd {survivor group signer f L : Nat} {P : Outcome → Prop
     rw [keep3 y (by omega) (by omega), at1.id]
   have kmat : mword m3 (y + 32) = Nat.toB256 (rowView s b signer).material := by
     rw [keep3 (y + 32) (by omega) (by omega), at1.material]
-  have khgt : mword m3 (y + 128) = Nat.toB256 0 := by
-    rw [keep3 (y + 128) (by omega) (by omega), at1.height, height]
+  have khgt : mword m3 (y + 128) = Nat.toB256 (rowView s b signer).height := by
+    rw [keep3 (y + 128) (by omega) (by omega), at1.height]
   have wf := af3.wf
   have fp := fp3
   have al := af3.al
@@ -256,10 +252,10 @@ theorem retireVerify_fwd {survivor group signer f L : Nat} {P : Outcome → Prop
   swalk 2
   have sb43 : b4.state = b.state := sb4.trans sb3
   refine Reaches.callRet (j := 122) (g := t_172d_c122) rfl
-    (verify_fwd (id := (rowView s b signer).id) (kN := (rowView s b signer).material) (L := L) fork
-      (by omega) (by omega) kid kmat khgt (gate_of_state gate sb43) code1
-      ((extHash_state sb43 _).trans hash) (ok.same sb43) (rowView_id_lt s b signer) hLb wf fp al hL hM
-      (by omega) fin3 (by slen) (by omega)) Ret0.ret fun D r run => ?_
+    (verifyAny_fwd (id := (rowView s b signer).id) (kN := (rowView s b signer).material) (L := L) fork
+      (by omega) (by omega) kid kmat khgt (gate_of_state gate sb43) (v.state sb43) (rowView_id_lt s b signer)
+      hLb wf fp al hL hM (by unfold verifySpace abiSpace; omega) fin3 (by slen) (by omega)) Ret0.ret
+    fun D r run => ?_
   obtain ⟨b5, m5, g5, e5, af5, hg5⟩ := r
   cases e5
   obtain ⟨_, a5, mm, gg, fe5, st5, code5, eq5, -, -, -⟩ :=

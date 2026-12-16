@@ -2,19 +2,17 @@
 
 ## leanSphincs-f
 
-[Live.lsf_retire_succeeds and Live.lsf_vote_succeeds](LsfOwner.lean) construct unique successful owner executions from a signature that passes `LeanSphincsF.verify` on the selected key and digest. The signature length of 4,660 bytes follows from acceptance. Both Safe selectors return the specified magic word and preserve storage. Transactions still require the account nonce response.
+### Built-in profile 1
 
-These theorems use the existing owner entry conditions and gas bounds, 3,410,000 for retirement and 4,000,000 for Safe validation. They require a reusable key of height zero, zero profile parameters, both pinned runtime images at ordinary addresses and at least two remaining call levels. The owner still checks admission, permissions and deployed code hashes. Proxy and transaction costs are separate.
+[Live.lsf_retire_succeeds and Live.lsf_vote_succeeds](LsfOwner.lean) construct unique successful owner executions from a signature that passes `LeanSphincsF.verify` on the signer's key and the signed digest. For a built-in leanSphincs-f key the owner calls the pinned verifier directly with the fixed 3,000,000-gas stipend; no adapter is involved. The premise `pinned` puts the verified runtime at the pinned address. [lsf_extHash](LsfOwner.lean) derives the pinned code hash from it, and [lsf_direct](LsfOwner.lean) derives the verifier's answer on `key || digest || proof` ([Accepts](../progress/LiveAnswer.lean)) for every static frame the owner can enter, from [lsf_runs](LsfRuns.lean). Neither the verifier's answer nor the execution of the owner is a hypothesis.
 
-[Management and possession](LsfManagement.lean) use the same entry conditions as the generic proofs. The `ApprovalRule` parameter defaults to the generic verifier answer. For these results, `LsfSignature` requires a successful reference check on the exact key, digest and unpadded slice, with a pinned adapter and dependency, zero parameters, height and lane. [Live.lsf_approval](LsfApproval.lean) derives each call result separately. This needs two remaining call levels, including for the second signature.
+The other premises are those of [ReadyRetirement](../progress/LiveRetire.lean) (retirement, 3,590,000 gas at implementation entry) and [Vote.Ready](../votes/VoteReady.lean) (both Safe overloads, 4,000,000 gas), with `pinned` and the reference acceptance in place of the code-hash and answer fields. They need one remaining call level (`s.depth ≠ 0`). Transactions still require the account's nonce answer, and the legacy overload the account's version answer.
 
-| Theorem | Reference signatures | Gas at implementation entry |
-| --- | --- | ---: |
-| `lsf_configure_succeeds` | Manager authorizes profile admission or retirement | 3,700,000 |
-| `lsf_edit_succeeds` | Issuer grants the edit. A reusable successor also proves possession. Trees and deletions require no possession signature. | 7,500,000 |
-| `lsf_reset_succeeds` | A manager or recovery credential releases the old plan and the new manager accepts. Both use the old domain. The plan advances the 64-bit era by 1 through 2³² inclusive. | 7,500,000 |
+### Configured table profile
 
-The same survivor, layout, authority and storage conditions still apply. [Installation](../actions/README.md#storage-and-memory-conditions) requires a nonzero stamp and a nonzero dated history root. The gas allowances are unchanged. The configured profile or newly installed tree can have a different verifier. Only the credentials providing reusable signatures here must use the pinned pair.
+[Live.lsf_table_retire_succeeds](LsfOwner.lean) is the configured-profile path of `retire_succeeds`: the issuer's key has a table profile (built-in code 0) whose adapter is `LeanSphincsProfile` and whose dependency is the verified leanSphincs-f runtime ([LsfPins](../retire/AdapterLsf.lean)), with zero parameters and height zero. The owner checks that the adapter and dependency are present (`present`: plain code whose hashes match the stored ones, a premise), encodes `adapterInputAt` and calls the adapter, which calls the verifier. [Live.lsf_accepts](LsfApproval.lean) derives the adapter's answer on the owner's exact input from the reference acceptance. This needs two remaining call levels.
+
+The adapter's execution:
 
 1. [Decode](LsfDecode.lean) the canonical 4,932-byte outer input, including Solidity's width and slice checks.
 2. [Pack](LsfCall.lean) the key, digest and unpadded proof into 4,724 bytes, then [execute STATICCALL](AdapterChild.lean) using the actual cold or warm access cost and the EIP-150 allowance.
@@ -23,9 +21,7 @@ The same survivor, layout, authority and storage conditions still apply. [Instal
 
 ## WOTS D6
 
-[Live.d6_vote_succeeds](WotsOwner.lean) constructs the unique successful execution of either Safe validation method for a transaction signature accepted by [d6Verify](../d6/D6Model.lean). It gives the method's exact magic word and unchanged storage. The owner selects leaf `2 * (nonce - start) + kind` in the active tree. The [index rule](../signature/SignQuery.lean) excludes WOTS messages.
-
-This theorem uses the same [entry and transaction conditions](../votes/README.md) and 4,000,000 gas at implementation entry. The account must answer the nonce query. Both pinned runtime images must be present at ordinary addresses with two remaining call levels. [Live.d6_approval](WotsApproval.lean) proves the adapter response for the requested slice and digest from those runtime conditions and reference acceptance.
+[Live.d6_accepts](WotsApproval.lean) proves that a configured table profile whose adapter is `D6Profile` over the verified WOTS runtime answers true on `adapterInputAt` for a signature accepted by [d6Verify](../d6/D6Model.lean).
 
 1. [Dispatch](WotsDecode.lean) and [check](WotsBounds.lean) the ABI widths, zero parameter word, height in 1 through 64, index below `2^height` and signature length `1240 + 24 * height`.
 2. [Decode](WotsKey.lean) the nonzero aligned root and 128-bit seed. [Hash](WotsCommit.lean) the domain, root and seed and compare with the stored key.
@@ -33,3 +29,13 @@ This theorem uses the same [entry and transaction conditions](../votes/README.md
 4. [Run the verifier](WotsRuns.lean) for exactly `49,843 + 261 × height` gas. [Read](WotsAnswer.lean) the returned word, [compare](WotsReply.lean) it with the committed root and return the 32-byte true word. [The complete adapter execution](WotsSuccess.lean) starts at PC zero with the owner's 3,000,000-gas grant.
 
 The [inverse proof](../d6/README.md) derives the reference root from a successful vote.
+
+## Changes from the previous version
+
+The previous owner called an adapter for every key, so the leanSphincs-f results went through `LeanSphincsProfile`. In this runtime leanSphincs-f (code 1) and D6 (code 3) are built-in profiles that the owner checks in place.
+
+* `lsf_retire_succeeds`: same conclusion, now through the built-in path. The premises follow the new `ReadyRetirement` (`shape`, `deadline`, `Manager`, the new `Untouched`, `genesis`, `builtin`, `height`, `length`) and the gas premise is 3,590,000 (was 3,410,000). `LsfPins`, `params` and `2 ≤ s.depth` are replaced by `pinned` (the verified runtime at the pinned address) and `s.depth ≠ 0`. The reference acceptance is on the 4,660 calldata bytes at the proof pointer.
+* `lsf_vote_succeeds`: same conclusion, now through the built-in path and the new `Vote.succeeds`: the premises are `Vote.Ready`'s (`split`, `lane`, `digest`, `self`, `genesis`, `allowed`, `gate`, `builtin`, `height`, `length`) plus `pinned`, `s.depth ≠ 0` and the new `version` premise for the legacy overload.
+* New: `lsf_extHash`, `lsf_direct` (built-in path) and `lsf_table_retire_succeeds` (configured-profile path). `lsf_accepts` keeps its premises; its input is written `adapterInputAt p key md 0 0 sig` (the same bytes as the old `adapterInput`).
+* Not built in this version: `lsf_approval` and `d6_approval` (the old `Approval` premise of the earlier runtime), `d6_vote_succeeds` (D6 is now built-in code 3; the votes/ D6 path belongs to the build helper), and `LsfManagement` (`LsfSignature.approval`, `lsf_configure_succeeds`, `lsf_edit_succeeds`, `lsf_reset_succeeds`), which waits for catalog/ and actions/ on the new runtime. Their files stay in the folder.
+* Module changes without a statement change: [LiveEncodeBound](LiveEncodeBound.lean) moved here from progress/ (only the WOTS encoder uses it) and lost `padIndex`, `encoded_window` and `encoded_size`, which described the previous owner's argument encoding (the new one is `argWire32` in [LiveCall](../progress/LiveCall.lean)). The adapter walks name `Live.tailAt`, the same definition that `FlatSafeOwner.tailAt` was. [MigrationExit](../migration/MigrationExit.lean), whose `sameStep` the [child call](AdapterChild.lean) uses, imports only Blanc and OwnerEvm modules, so adapters/ no longer compiles the migration and action chain.

@@ -40,36 +40,6 @@ theorem Window.copy (h : Window M n) (s : Sevm) (ptr len : B256) :
     Window (M.write n (s.data.sliceD ptr.toNat len.toNat 0)) (n+len.toNat) :=
   h.more le_rfl (by rw [sliceD_length]) (.inl rfl)
 
-theorem padIndex (hi : f ≤ 50000) (bound : len.toNat ≤ 32768) :
-    (Nat.toB256 256 + (len + Nat.toB256 (f+36))).toNat = f+292+len.toNat := by
-  rw [B256.toNat_add,B256.toNat_add]
-  simp only [toNat_toB256',Nat.lo]
-  omega
-
-theorem encoded_window (hi : f ≤ 50000) (size : f ≤ M.size) (upper : M.size ≤ f+31)
-    (aligned : M.size%32=0) (bound : len.toNat ≤ 32768) :
-    Window (encodeArgs s M (Nat.toB256 (f+36)) dep params key digest idx height ptr len)
-      (f+324+len.toNat) := by
-  unfold encodeArgs
-  rw [padIndex hi bound]
-  onorm
-  refine Window.word (n := f+292+len.toNat) ?_ le_rfl (by omega)
-  apply Window.copy
-  refine Window.word (n := f+260) ?_ le_rfl rfl
-  refine Window.word (n := f+228) ?_ le_rfl rfl
-  refine Window.word (n := f+196) ?_ le_rfl rfl
-  refine Window.word (n := f+164) ?_ le_rfl rfl
-  refine Window.word (n := f+132) ?_ le_rfl rfl
-  refine Window.word (n := f+100) ?_ le_rfl rfl
-  refine Window.word (n := f+68) ?_ le_rfl rfl
-  exact Window.word ⟨size,upper,aligned⟩ (by omega) rfl
-
-theorem encoded_size (hi : f ≤ 50000) (size : f ≤ M.size) (upper : M.size ≤ f+31)
-    (aligned : M.size%32=0) (bound : len.toNat ≤ 32768) :
-    (encodeArgs s M (Nat.toB256 (f+36)) dep params key digest idx height ptr len).size =
-      ceil32 (f+324+len.toNat) :=
-  (encoded_window hi size upper aligned bound).eq
-
 def copyCharge (n j l : Nat) := gVerylow + gasCopy * ceilDiv l 32 +
   (calculateMemoryGasCost (memExtSize n j l) - calculateMemoryGasCost n)
 def padCharge (n j : Nat) := 3 +
