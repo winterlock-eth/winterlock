@@ -25,7 +25,7 @@ Old three-word openings have no authenticated time. Strict mode cannot accept th
 
 ## Verification scope
 
-The results below were proved for the previous runtime, which dated history by block number. They have not yet been redone for the timestamp version.
+The edit, reset and creation results below cover runtime `05870c16`, which dates history by block timestamp. The guard results were proved for the previous runtime, which dated history by block number. They are not checked for this runtime.
 
 The abstract model covers the timestamp version in [Dated](Flat/External/Dated.lean). Each emitted link carries its block time. The dated root binds the path with its times (`binding`, `retimed`), and the root at a live approval's row opens to an actual dated path (`checked`). It does not assume times increase. Ordering results take the explicit hypothesis that one chain's block times never decrease, which Ethereum, Base and Arbitrum guarantee (`newest_first`, `chain_sorted`). How far a time may lie from real time is outside the model.
 

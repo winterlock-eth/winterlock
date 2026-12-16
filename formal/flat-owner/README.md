@@ -1,6 +1,6 @@
 # Flat owner candidate
 
-**The contracts changed on 15 December 2026 and these proofs have not been redone.** Management statements now sign a deadline, dated history uses the block timestamp (`Winterlock.history.v3`), three profiles are served from code, rows are packed tighter, a member's genesis state is computed from the key in its 77-byte code and FlatMember checks the implementation against a constant hash ([D17](../../docs/decisions.md)). The bytecode results in this folder were checked against the previous FlatSafeOwner, FlatMember and FlatTransactionGuard images (main `b1ff21be`), and `check.py` will refuse the new ones until they are ported.
+**The bytecode proofs cover the contracts of 15 December 2026.** FlatSafeOwner at contract commit `05870c16` has 19,629 runtime bytes (Keccak-256 `0xb521fdbe…546c`; [verify.py](implementation/verify.py) pins its SHA-256). A member's runtime is 77 bytes: the 45-byte proxy and the initial key. Management statements sign a deadline, dated history uses the block timestamp (`Winterlock.history.v3`), three profiles are served from code, rows are packed tighter, a member's genesis state is computed from the key in its code and FlatMember checks the implementation against a constant hash ([D17](../../docs/decisions.md)). [What is proved](#what-is-proved-for-runtime-05870c16) lists the proof folders, their result counts and the main premises. The transaction guard is not covered for this runtime.
 
 [The v1 permission model is frozen](FREEZE.md). Try the [local flat wallet](../../app/README.md#flat-owner-on-local-anvil) or review the [remaining work](FREEZE.md#replacement-checklist).
 
@@ -9,6 +9,9 @@ Start with the [Solidity candidate, wire format and measurements](SOLIDITY.md), 
 The [history experiments](HISTORY.md) compare stored commitments, authenticated events and the linked registration stamp used by the candidate.
 The [Lean machine](Flat/Agile/Machine.lean) provides the integrated reference verdict.
 The [design comparison](DESIGN.md) records the earlier experiments and recovery options.
+[Model](Flat/Model.lean), [Props](Flat/Props.lean), [Authority](Flat/Authority.lean)
+and [Payments](Flat/Payments.lean) describe independent rows. [Example](Flat/Example.lean)
+shows why revoking one row leaves a WOTS root it issued active.
 The experiments build on Lean
 4.35.0. Run the clean build and check every named result with `python3 check.py`.
 For incremental work run these commands from this directory.
@@ -18,16 +21,57 @@ lake build
 lake env lean test/axioms.lean
 ```
 
-The [bytecode check](implementation/README.md) covers proxy forwarding, the compiled implementation’s control flow, static calls and selector dispatch. The [group retirement proof](implementation/retire/README.md) derives the actual EVM writes and connects them to the [storage relation](storage/README.md). It derives both manager checks, allocator bounds and the verifier response. For a represented reusable issuer and matching target epoch it proves the exact verifier target and payload, including the retirement digest. It checks the profile code hashes and derives the manager invariant for reachable model states. The [operation paths](implementation/operations/README.md) establish storage preservation for the 21 read-only methods and the order of selected checks and writes for the four mutators. For the exact leanSphincs-f adapter and verifier at ordinary addresses, the retirement proof reaches reference acceptance. The model step still needs storage, registration, environment and history premises, plus profile-specific verifier bindings. The [edit proof](implementation/edit/README.md) derives permission checks and connects non-deletion edits to the six stored fields, including rotation and delegation restrictions. It binds the grant and optional possession calls to their keys and canonical digests. For leanSphincs-f, reference acceptance follows under the [key and code premises](implementation/edit/README.md#what-the-verifier-checked). For installations, Lean checks the registration stamp and group update. [Local slot separation](implementation/edit/README.md#registration-and-live-lookup) gives the live row and unchanged sibling lookups. The [survivor proof](implementation/edit/README.md#survivor-and-deletion) checks the named manager after every edit and proves deletion clears the target. Ruling out self-deletion uses a second-preimage premise for the blank key encoding. The [edit refinement](implementation/edit/README.md#from-a-call-to-a-model-step) constructs the Agile step, proves the new storage relation for the read set and relates live stamps to the reference journal under explicit premises.
+## What is proved for runtime 05870c16
 
-[Configuration](implementation/configure/README.md) proves the signed catalog change, including the requirement that a surviving manager cannot rely on the profile just retired. [Reset](implementation/reset/README.md) checks both authorizations against the old catalog and establishes the fresh book and manager under storage and environment premises. [Both Safe signature methods](implementation/signature/README.md) now reach counted approvals under explicit storage, profile and verifier premises. Lean checks the digest, nonce response and permissions and proves when two WOTS calls select the same index. The [D6 proof](implementation/d6/README.md) follows the deployed adapter and verifier to the reference WOTS root for that exact leaf. The [signed history proof](implementation/history/README.md) traces this tree to its reusable issuer and the original manager. The [combined theorem](implementation/refinement/README.md) covers all 25 selectors through the member proxy and carries the live-key height bound from initialization across each successful call under explicit conditions. The [storage history proof](implementation/generations/README.md) carries the generation and profile registration facts for the selected reads. The [creation theorem](implementation/creation/README.md) establishes initial storage and proxy byte identity for successful zero-value creations under the selected image and local layout assumptions. [Forward execution](implementation/liveness/README.md) covers all four mutations, both signature methods and `planHash()` with explicit gas, input and callee conditions. The [combined verifier proof](implementation/reference/README.md) specializes the implementation and proxy results to leanSphincs-f and WOTS D6. [Constructor execution](implementation/construction/README.md) gives sufficient conditions for installation with 57,287 gas at frame entry (at most 41,887 for the constructor and 15,400 for the code deposit) on the covered forks.
-[Model](Flat/Model.lean), [Props](Flat/Props.lean), [Authority](Flat/Authority.lean)
-and [Payments](Flat/Payments.lean) describe independent rows. [Example](Flat/Example.lean)
-shows why revoking one row leaves a WOTS root it issued active.
+The [implementation check](implementation/README.md#run-locally) checks 791 named results and the dispatch of all 25 selectors. Every result depends only on `propext`, `Classical.choice` and `Quot.sound`. The [Blanc patch](../patches/README.md) adds `EXTCODECOPY` to Blanc's lifter and checker with one stack rule that Lean's kernel checks against Blanc's EVM semantics. It adds no `sorry` and no axiom. The counts below are from the full run of 16 December 2026.
+
+| Folder | What it shows | Results |
+|---|---|---:|
+| [proxy](proxy/README.md) | The member's 45-byte proxy forwards to the implementation and returns its result. | 11 |
+| [base](implementation/README.md) | The certificate matches all 19,629 bytes. A successful run follows the lifted program. Every external call is a STATICCALL. Dispatch reaches the 25 selectors and has no successful fallback. | 6, and 25 selectors |
+| [retire](implementation/retire/README.md) | A successful `retireGroup`: both manager checks, the exact writes, the event and the verifier input. The leanSphincs-f adapter certificate. | 65 and 10 |
+| [operations](implementation/operations/README.md) | The 21 other selectors keep storage. The order of checks and writes in the four mutations. | 4 |
+| [edit](implementation/edit/README.md) | A successful `edit`: permissions, both verifier checks, the stored row, the events and the model step. | 76 |
+| [signature](implementation/signature/README.md) | A successful `isValidSignature`: the counted approval, Safe hash, nonce, index and magic value. | 26 |
+| [configure](implementation/configure/README.md) | A successful `configure`: authorization, the profile change, the manager check and the event. | 30 |
+| [reset](implementation/reset/README.md) | A successful `reset`: both signatures, the fresh book, the new manager and the events. | 44 |
+| [refinement](implementation/refinement/README.md) | Every successful call is a model step, a counted approval or a read that keeps storage, also through the member. | 18 |
+| [d6](implementation/d6/README.md) | A counted D6 approval matches the WOTS reference root at the leaf the nonce selects. | 28 |
+| [creation](implementation/creation/README.md) | A successful creation installs the 77-byte member with its exact storage and events. Journal replay across member calls. | 62 |
+| [history](implementation/history/README.md) | A live key traces back to the first manager through signed grants. | 20 |
+| [liveness](implementation/liveness/README.md) | Forward dispatch and routing for the 25 selectors, the forward rules for `EXTCODEHASH` and `EXTCODECOPY`, `planHash()` and the creation code's jumps. | 13 |
+| [construction](implementation/construction/README.md) | The constructor succeeds with 57,287 gas at creation frame entry. | 28 |
+| [progress](implementation/progress/README.md) | `retireGroup` succeeds with 3,590,000 gas. The shared walk of `_verify` (`VerifyWalk`) and its instances. | 65 |
+| [votes](implementation/votes/README.md) | Both `isValidSignature` methods succeed with 4,000,000 gas. | 49 |
+| [catalog](implementation/catalog/README.md) | `configure` succeeds with 3,780,000 gas. | 24 |
+| [generations](implementation/generations/README.md) | Stale rows stay stale, chosen future heads stay empty and admissions name their descriptor. | 35 |
+| [actions](implementation/actions/README.md) | `edit` and `reset` succeed with 7,500,000 gas. | 56 |
+| [views](implementation/views/README.md) | The 19 getters succeed and return their exact values. The member relays them. | 40 |
+| [reference](implementation/reference/README.md) | The refinement with leanSphincs-f and WOTS D6 as the verifiers. | 9 |
+| [migration](implementation/migration/README.md) | A single manager switches schemes in three calls through the member. | 27 |
+| [adapters](implementation/adapters/README.md) | From the reference verifier's acceptance, the verifier answers, so the mutations and Safe approvals succeed without an answer premise. | 45 |
+
+The forward results (progress, votes, catalog, actions, views, construction, migration, adapters) construct a run and prove that every run from that entry has the same result. The other folders start from a successful run and derive what it did. The [group retirement proof](implementation/retire/README.md) connects its writes to the [storage relation](storage/README.md). Each step into the model still needs storage, registration, environment and history premises, and a verifier binding for each profile.
+
+### Main premises
+
+* **Code.** The pinned implementation bytes. A member call also needs the proxy's forwarding conditions: the implementation's code at its address, call depth and gas.
+* **Frame.** A fresh frame on a covered fork: Prague, Osaka, BPO1 or BPO2. Glamsterdam is not covered. The mutations and signature methods take zero value. Calldata is shorter than 2^256 bytes, as in every real frame.
+* **External answers.** Each verifier answers as the profile says (`Accepts`, `RootAnswer`). In adapters/ this follows from the reference verifier's acceptance with the verified runtime at the pinned address. Safe transactions need the Safe's `nonce()` answer. The legacy `isValidSignature(bytes,bytes)` needs the caller's `VERSION()` answer (`VersionAnswer`).
+* **Storage layout.** The slots a call writes lie apart from the slots the results read (`Separated`, and generations' `FutureLayout`, `Protect` and `Reset.Layout`). The mapping slots follow the codec.
+* **Hashes.** The genesis stamp and the genesis fact hash are nonzero (`GenesisHashes`); edit, reset and migration also need the genesis row's dated root to be nonzero. No theorem here proves these Keccak facts. Where code is identified by its hash, the result is the verified code or an explicit Keccak collision (`KeccakCollision`). Ruling out self-deletion needs a second-preimage premise for the blank key.
+* **History.** At each management check in a signed history, the code that answers is the leanSphincs-f verifier (`Signed.Management`).
+* **Gas.** The bounds apply at implementation entry: 3,590,000 for `retireGroup`, 3,780,000 for `configure`, 7,500,000 for `edit` and `reset`, 4,000,000 for the signature methods. The constructor needs 57,287 at creation frame entry. Proxy and transaction costs are separate.
+
+### Open
+
+* A reset to a successor whose profile is configured, not built in, is not proved to succeed. The final manager check is proved for built-in profiles only.
+* The gas bounds say nothing about Glamsterdam pricing. A member creation measured on Sepolia, which runs Glamsterdam, used 512,602 gas.
+* The transaction guard, its bundle and the guard-bundle view modules are kept but not checked for this runtime.
 
 ## The contract of 15 December in the abstract model
 
-Six modules describe the behaviour added at `05870c16` ([D17](../../docs/decisions.md)). They add to the model: no earlier definition or result changed. The bytecode results are still those of the previous runtime.
+Six modules describe the behaviour added at `05870c16` ([D17](../../docs/decisions.md)). They add to the model: no earlier definition or result changed. The [bytecode proofs](#what-is-proved-for-runtime-05870c16) cover the same runtime.
 
 - **Signed deadlines.** [Deadline](Flat/Agile/Deadline.lean) runs the Agile step only when the block time is at or before every deadline the call carries (`current_iff`). Otherwise the call reverts and the state is unchanged (`expired`, `unchanged`). A reset's release and acceptance carry separate deadlines. The signature oracle checks each management statement with its own deadline, so the deadline-free safety results carry over: `retained`, `permanent`, `issuer_active`, `possession_required`, `limited`, `group_retired` and `reset_retired`. Safe approvals have no deadline and are decided exactly as before (`approvals`, `vote_sound`, `strict_vote`). If a key signed a statement only with deadline D, any call that lands with it has block time at most D, whatever deadline the submitter claims (`configure_until`, `edit_until`, `release_until`, `accept_until`). The clock is the executing block's timestamp. Nothing assumes it increases, except `stays_expired`, which takes the explicit hypothesis `Clocked`: block times on one chain never decrease, and may repeat. [Examples](Flat/Agile/DeadlineExamples.lean) land a group retirement at and before its deadline, refuse it one second later and refuse a proof whose signed deadline differs from the claimed one.
 - **History dated by block time.** [Dated](Flat/External/Dated.lean) records the block time with each emitted link. The dated root binds its path, including the times: replaying the same links at other times gives another root unless the date hash fails on the two openings, by a collision or a zero root (`binding`, `retimed`). The root the owner maintains at a live approval's row opens to an actual dated path of the journal (`checked`). An installation's time is at most every deadline its call signed (`within_deadline`). Under `Clocked` the journal and every dated path run back in time (`newest_first`, `chain_sorted`). Without it the order still comes from the hash chain alone.
