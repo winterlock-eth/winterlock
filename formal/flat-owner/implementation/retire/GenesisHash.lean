@@ -16,6 +16,10 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256
 def genesisPlanOf (pk : Nat) : Nat :=
   Hk (be 32 1 ++ be 32 0 ++ be 32 Flat.Storage.lsfId ++ be 32 pk)
 
+theorem genesisPlanOf_mod (pk : Nat) :
+    genesisPlanOf pk % 115792089237316195423570985008687907853269984665640564039457584007913129639936 =
+      genesisPlanOf pk := Hk_mod _
+
 theorem genesisPlanRun {pk f n : Nat} (room : Room M f (288+n))
     (run : SFunc.Run prog s (St b (Nat.toB256 pk :: tag :: S) M G) t_1400_c185 (.returned d)) :
     ∃ m g, Room m (f+288) n ∧ Keeps M m f ∧
@@ -131,6 +135,10 @@ theorem bindRun {prior lp ctx auth extra f n : Nat} (room : Room M f (192+n)) (h
 def genesisHeadOf (pk : Nat) : Nat :=
   Hk (be 32 0x29f50163255a203ae2ad7b7ec98051abeedcfd6ddc1f415507f3809ff95b99ff ++ be 32 0 ++ be 32 0 ++
     be 32 0 ++ be 32 0 ++ be 32 Flat.Storage.lsfId ++ be 32 pk ++ be 32 0 ++ be 32 0 ++ be 32 0 ++ be 32 3)
+
+theorem genesisHeadOf_mod (pk : Nat) :
+    genesisHeadOf pk % 115792089237316195423570985008687907853269984665640564039457584007913129639936 =
+      genesisHeadOf pk := Hk_mod _
 
 theorem genesisHead_fold (pk : Nat) :
     Hk (be 32 18977713897499323358455105735027597015829572680288084066191009222921981499903 ++ be 32 0 ++
