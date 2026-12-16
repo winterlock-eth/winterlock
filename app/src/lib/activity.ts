@@ -539,8 +539,9 @@ export function pendingGroups<T extends Pick<Waiting, 'hashOk' | 'mine' | 'confi
 
 /** Where what waits is shown, compared on the play page (Q126; design/components.css, 39 and 51):
  * 'groups', To sign and Waiting over Activity's History, Home's count in the pending chip and the
- * count badge on Home's Activity; 'history' (A), Activity History alone; 'waiting' (B), Activity
- * Waiting over History, To sign only on Home's block and the list it opens. In A and B Home's block
+ * count badge on Home's Activity; 'history' (A), Activity To sign over History (Q135), Waiting only
+ * on Home's block and the list it opens; 'waiting' (B), Activity Waiting over History, To sign only
+ * on Home's block and the list it opens. In A and B Home's block
  * says the two counts apart, "2 to sign · 1 waiting", in amber where something waits for this
  * browser's signer, and Home's Activity carries no badge: the block marks what waits. */
 export const WAIT_PLACES = ['groups', 'history', 'waiting'] as const
@@ -556,7 +557,7 @@ export async function waitPlace(db: IDBDatabase): Promise<WaitPlace> {
 /** What `p` shows where: Activity's To sign and Waiting groups; Home's count said apart (split);
  * the count badge on Home's Activity. */
 export function waitShown(p: WaitPlace): { toSign: boolean; waiting: boolean; split: boolean; badge: boolean } {
-  return { toSign: p === 'groups', waiting: p !== 'history', split: p !== 'groups', badge: p === 'groups' }
+  return { toSign: p !== 'waiting', waiting: p !== 'history', split: p !== 'groups', badge: p === 'groups' }
 }
 
 /** What waits that Activity shows where `p` is the setting (waitShown), from each network's read
@@ -566,6 +567,12 @@ export function pendingShown<T>(nets: readonly { chain: number; toSign: T[]; wai
   const s = waitShown(p)
   const on = (rows: (n: (typeof nets)[number]) => T[]) => nets.flatMap((n) => rows(n).map((r) => ({ ...r, chain: n.chain })))
   return { toSign: s.toSign ? on((n) => n.toSign) : [], waiting: s.waiting ? on((n) => n.waiting) : [] }
+}
+
+/** Whether `rows`, those a list shows, come from two or more networks: only then does each row
+ * carry its network's mark (design/components.css, 39; Q130). */
+export function mixesNetworks(rows: readonly { chain: number }[]): boolean {
+  return new Set(rows.map((r) => r.chain)).size > 1
 }
 
 /** Home's count said apart (waitShown's split): what waits for this browser's signer and what

@@ -4,7 +4,7 @@
 // waits on the other signers or to be sent, each row opening the transaction's screen here on its
 // network, as Home's waiting rows do; a group with nothing in it doesn't show. Which groups show is
 // this browser's setting (lib/activity.ts, waitPlace and waitShown; Q126): both, Waiting alone (B), or
-// neither (A), where the queues aren't read here at all. Then History: its past
+// To sign alone (A; Q135). Then History: its past
 // transactions and the transfers in and out of it on each network, merged newest first and by day, a
 // page at a time, one request a network to Safe's Transaction Service while it is on in Settings
 // (lib/activity.ts, readHistories and mergeHistory), each row opening the transaction on its chain's
@@ -14,7 +14,8 @@
 //
 // A row, the ledger, on one grid, every piece in the same slot on every row (Row): on the left what
 // moved, the token's logo (lib/token-logos.ts) or its letter disc, a swap's two tokens trading
-// places, else the other party's picture, and on its bottom-right corner the network's logo; the
+// places, else the other party's picture, and on its bottom-right corner the network's logo where
+// the rows shown come from two or more networks (lib/activity.ts, mixesNetworks; Q130); the
 // first line the kind's icon and the words ("Received", "Sent", "Swapped", "Contract call"), at its
 // end the amount, on one line, never broken (fitAmounts); the second the other party's picture, its
 // name where the member's own records or ENS name it (lib/activity.ts, partyName), else its short
@@ -55,6 +56,7 @@ import {
   compactUnits,
   filtering,
   mergeHistory,
+  mixesNetworks,
   partyEnsNames,
   partyName,
   pendingShown,
@@ -64,7 +66,6 @@ import {
   shows,
   tokenChoices,
   waitPlace,
-  waitShown,
   withNetwork,
   withToken,
 } from '../lib/activity'
@@ -273,7 +274,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const [history, setHistory] = useState<NetHistory[] | null>(null)
   // the networks whose page is being read
   const [reading, setReading] = useState<number[]>([])
-  // what waits on each network; null while it is read, and where none of it shows here
+  // what waits on each network; null while it is read
   const [pending, setPending] = useState<NetPending[] | null>(null)
   // which of what waits shows here, as this browser's setting chooses (Q126)
   const [place, setPlace] = useState<WaitPlace>(WAIT_PLACES[0])
@@ -308,9 +309,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
         setNets(on)
         setPlace(p)
         readPages(on, [])
-        // the queues, only where some of what waits shows here
-        const s = waitShown(p)
-        if (s.toSign || s.waiting) readQueues(on, on)
+        readQueues(on, on)
         // the dollar value, where this browser's setting asks for it: the prices one priced network
         // reads, the same coins for every network (lib/prices.ts)
         const priced = on.find((c) => pricedTokens(c).length)
@@ -342,7 +341,9 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
     { id: 'to-sign' as const, rows: shown.toSign },
     { id: 'waiting' as const, rows: shown.waiting },
   ].filter((g) => g.rows.length)
-  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && nameOf(r.party, chain)} end={end} usd={end === 'value' && quotes ? valueOf(r, chain, quotes) : null} />
+  // each row's network mark, only where the rows shown come from two or more networks
+  const netMark = mixesNetworks([...shown.toSign, ...shown.waiting, ...(merged?.entries ?? [])])
+  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} netMark={netMark} you={you} name={r.party && nameOf(r.party, chain)} end={end} usd={end === 'value' && quotes ? valueOf(r, chain, quotes) : null} />
 
   // what didn't come: the service off (every network), networks it doesn't run on, networks whose
   // first page or a later one didn't come, networks whose queues didn't answer
@@ -889,7 +890,9 @@ export function valueOf(r: RowModel, chain: number, q: Quotes): number | null {
 /** One row on the row's grid (design/components.css, 39): every piece in the same slot on every
  * row, so the eye finds each in one place down the list.
  *   - The art (Art): what moved, one size, the logo of the network it happened on (`chain`) at its
- *     bottom-right corner; the party's picture only where nothing moved.
+ *     bottom-right corner, and its name after the title for a screen reader, unless `netMark` is
+ *     false (a list whose rows are all on one network); the party's picture only where nothing
+ *     moved.
  *   - The first line: the kind's icon in the grid's first column, the title, and at the line's end
  *     the amount (fitAmounts), every amount by one rule: what came in after a plus in the text
  *     colour, what left after a minus muted, a swap's what left too; "Failed" in its place on a
@@ -900,8 +903,9 @@ export function valueOf(r: RowModel, chain: number, q: Quotes): number | null {
  *     signatures. With `end` 'value', the line's end holds today's dollar value of the first line's
  *     amount (`usd`), and when moves after the party.
  * Never a third line: each line's words are cut before they wrap. */
-export function Row(props: { r: RowModel; chain: number; you?: Address; name?: PartyName | null; end?: RowEnd; usd?: number | null }) {
+export function Row(props: { r: RowModel; chain: number; netMark?: boolean; you?: Address; name?: PartyName | null; end?: RowEnd; usd?: number | null }) {
   const { r } = props
+  const netMark = props.netMark !== false
   const party = r.swap ? null : r.party
   const token = r.swap ? null : (r.amounts[0]?.a ?? null)
   // the art holds the party's picture where nothing moved, the kind's icon where it holds nothing else
@@ -921,7 +925,7 @@ export function Row(props: { r: RowModel; chain: number; you?: Address; name?: P
   }
   const inner = (
     <>
-      <Art chain={props.chain} swap={r.swap} token={token} party={picInArt ? party : null} icon={bare ? iconOf(r.kind, false) : null} />
+      <Art chain={props.chain} netMark={netMark} swap={r.swap} token={token} party={picInArt ? party : null} icon={bare ? iconOf(r.kind, false) : null} />
       <span class="activity-row__main">
         <span class="activity-row__kind" data-slot="kind">
           {!bare && (
@@ -934,7 +938,7 @@ export function Row(props: { r: RowModel; chain: number; you?: Address; name?: P
           <span class="activity-row__title" data-slot="title">
             {r.title}
           </span>
-          <span class="sr-only">{TEXTS.rowOn(shownName(props.chain))}</span>
+          {netMark && <span class="sr-only">{TEXTS.rowOn(shownName(props.chain))}</span>}
           <span class="activity-row__amount" data-slot="amount">
             <Lead r={r} />
           </span>
@@ -1053,10 +1057,11 @@ function Party(props: { party: Address; name?: PartyName | null }) {
  * (design/components.css, 39): the token's logo or its letter disc (TokenMark); a swap's two,
  * smaller, both one size, diagonal in the same square, trading places; where nothing moved, the
  * party's picture; else a ruled disc with the kind's icon (`icon`). On its bottom-right corner the
- * logo of the network it happened on (`chain`; #195), over a swap's token that came in. */
-function Art(props: { chain: number; swap: ActivitySwap | null; token: ActivityAmount | null; party: Address | null; icon: string | null }) {
+ * logo of the network it happened on (`chain`; #195), over a swap's token that came in; none where
+ * `netMark` is false. */
+function Art(props: { chain: number; netMark: boolean; swap: ActivitySwap | null; token: ActivityAmount | null; party: Address | null; icon: string | null }) {
   const mark = (a: ActivityAmount) => <TokenMark symbol={a.symbol} logo={tokenLogo(props.chain, a.token)} />
-  const net = <NetworkMark chain={props.chain} class="activity-art__net" />
+  const net = props.netMark && <NetworkMark chain={props.chain} class="activity-art__net" />
   if (props.swap)
     return (
       <span class="activity-art activity-art--swap" aria-hidden="true" data-testid="activity-art" data-art="swap">

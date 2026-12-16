@@ -3,9 +3,10 @@
 // network for each "Show more", a network that doesn't answer said on its own line and never left
 // out silently, what waits on each network, the filter (every network or one, every token or one,
 // a token on its network), its clear first in its menu and its mark, and each row's network on its
-// art. The trees are walked
+// art, only where the rows shown come from two or more networks (Q130). The trees are walked
 // as the other Activity tests walk them: nothing here lays anything out.
 
+import { readFileSync } from 'node:fs'
 import { IDBFactory } from 'fake-indexeddb'
 import { type Address, type Hex, getAddress, keccak256, parseEther, parseUnits, toBytes } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,6 +18,8 @@ import {
   activityNetworks,
   filtering,
   mergeHistory,
+  mixesNetworks,
+  pendingShown,
   readHistories,
   readPendingOn,
   shows,
@@ -28,7 +31,7 @@ import { getSafeAccount, openDb } from '../src/lib/db'
 import { chainById } from '../src/lib/chains'
 import { soloSafe } from '../src/lib/solo'
 import { STATES } from '../src/play/states'
-import { CHAIN, L2_TOKENS, WALLET, network, standIns } from '../src/play/world'
+import { CHAIN, L2_TOKENS, SAFE as TEAM, WALLET, network, standIns } from '../src/play/world'
 import { Away, FilterView as Filter, Row, filterChoices, filterWords, pastRow } from '../src/screens/activity'
 import { ChainStandIn, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
@@ -309,6 +312,44 @@ describe('each row’s network', () => {
     const sepolia = walk(Row({ r: pastRow(entry('s', 1)), chain: SEPOLIA })).find((e) => e.cls.includes('activity-art__net'))!
     expect([sepolia.tag, sepolia.props['data-mark']]).toEqual(['span', 'sepolia'])
   })
+
+  it('only where the rows shown come from two or more networks (Q130): mixesNetworks', () => {
+    expect(mixesNetworks([])).toBe(false)
+    expect(mixesNetworks([{ chain: 1 }, { chain: 1 }, { chain: 1 }])).toBe(false)
+    expect(mixesNetworks([{ chain: 1 }, { chain: 42161 }])).toBe(true)
+    expect(mixesNetworks([{ chain: 1 }, { chain: 42161 }, { chain: 8453 }, { chain: 1 }])).toBe(true)
+  })
+
+  it('without it, no logo on any art and no network’s name for a screen reader; with it, both, “Signer added” on its party’s picture too', () => {
+    NETWORKS_STAND_IN.push({ chain: SEPOLIA, as: 1 }, { chain: 42161, as: 42161 }, { chain: 8453, as: 8453 })
+    const ME = addr('your signer')
+    const rows = {
+      token: entry('t', 1),
+      party: entry('g', 2, { kind: 'signers', change: 'add', amount: null, party: ME }),
+      swap: entry('w', 3, { kind: 'call', amount: null, swap: { out: { value: 1n, decimals: 18, symbol: 'ETH', token: null }, in: { value: 2n, decimals: 6, symbol: 'USDC', token: ARB_USDC } } }),
+      none: entry('n', 4, { kind: 'other', change: 'settings', amount: null, party: null }),
+    }
+    for (const [art, e] of Object.entries(rows)) {
+      for (const netMark of [undefined, true, false]) {
+        const row = walk(Row({ r: pastRow(e), chain: 42161, netMark, you: ME }))
+        const a = row.find((x) => x.cls.includes('activity-art'))!
+        expect(a.props['data-art'], art).toBe(art)
+        const shows = netMark !== false
+        expect(
+          row.filter((x) => x.cls.includes('activity-art__net')).map((x) => x.parent?.cls[0]),
+          `${art} ${netMark}`,
+        ).toEqual(shows ? ['activity-art'] : [])
+        const said = row.filter((x) => x.cls.includes('sr-only')).map((x) => textOf(x))
+        expect(said.includes(' on Arbitrum One'), `${art} ${netMark}`).toBe(shows)
+      }
+    }
+  })
+
+  it('the screen marks its rows by the rows it shows: To sign’s, Waiting’s and History’s, after the filter', () => {
+    const screen = readFileSync(new URL('../src/screens/activity.tsx', import.meta.url), 'utf8')
+    expect(screen).toContain('const netMark = mixesNetworks([...shown.toSign, ...shown.waiting, ...(merged?.entries ?? [])])')
+    expect(screen).toContain('<Row r={r} chain={chain} netMark={netMark} ')
+  })
 })
 
 describe('the play states across networks', () => {
@@ -348,6 +389,38 @@ describe('the play states across networks', () => {
       NETWORKS_STAND_IN.length = 0
     }
     for (const gone of ['activity-filter-invert', 'activity-filter-count']) expect(STATES.some((s) => s.id === gone), gone).toBe(false)
+  })
+
+  it('a row’s network mark (Q130): on every row of the wallet’s three networks; none filtered to one; none on the team Safe on one network, its “Signer added” too', async () => {
+    const wallet = await seeded('activity-networks')
+    const nets = await readHistories(wallet.db, WALLET, [CHAIN, 42161, 8453])
+    expect(mixesNetworks(mergeHistory(nets, NO_FILTER).entries)).toBe(true)
+    for (const c of [CHAIN, 42161, 8453]) expect(mixesNetworks(mergeHistory(nets, withNetwork(NO_FILTER, c)).entries), String(c)).toBe(false)
+    expect(mixesNetworks(mergeHistory(nets, withToken(NO_FILTER, { chain: 42161, token: ARB_USDC })).entries)).toBe(false)
+    NETWORKS_STAND_IN.length = 0
+    // A's Activity on the team Safe: To sign's two transfers over its History, all on one network
+    const team = await seeded('pending-a-activity')
+    const on = await activityNetworks(team.db, CHAIN, TEAM, getAddress(team.dev.owner))
+    expect(on).toEqual([CHAIN])
+    const history = mergeHistory(await readHistories(team.db, TEAM, on), NO_FILTER).entries
+    expect(history.some((e) => e.kind === 'signers')).toBe(true)
+    const read = await readPendingOn({ db: team.db, core: team.w.core }, team.dev, CHAIN, TEAM)
+    if ('failed' in read) throw new Error('the queue didn’t answer')
+    const shown = pendingShown([read], 'history')
+    expect(shown.toSign.length).toBe(2)
+    expect(mixesNetworks([...shown.toSign, ...shown.waiting, ...history])).toBe(false)
+    NETWORKS_STAND_IN.length = 0
+    // the team Safe on Ethereum and Arbitrum One: its History on each, so every row is marked, its
+    // signer added too
+    const two = await seeded('activity-networks-team')
+    expect(two.s.route).toBe(`/safe/${CHAIN}/${TEAM}/activity`)
+    const both = await activityNetworks(two.db, CHAIN, TEAM, getAddress(two.dev.owner))
+    expect(both).toEqual([CHAIN, 42161])
+    const rows = mergeHistory(await readHistories(two.db, TEAM, both), NO_FILTER).entries
+    expect(mixesNetworks(rows)).toBe(true)
+    expect(rows.filter((e) => e.kind === 'signers').map((e) => e.chain)).toEqual([CHAIN])
+    expect(rows.filter((e) => e.chain === 42161).map((e) => `${e.kind} ${e.amount?.value} ${e.amount?.symbol}`)).toEqual([`received ${parseUnits('500', 6)} USDC`])
+    expect(mixesNetworks(mergeHistory(await readHistories(two.db, TEAM, both), withNetwork(NO_FILTER, CHAIN)).entries)).toBe(false)
   })
 
   it('Arbitrum One’s 1,000 USDC and 0.25 ETH, Base’s 0.12 ETH and 0.8 WETH, among the wallet’s week on Ethereum', async () => {
