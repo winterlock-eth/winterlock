@@ -42,7 +42,8 @@ theorem storeHead {survivor sp group signer f n : Nat} (fork : CoveredFork s.ben
     (room : Room M f (16384+n)) (hg : group < 2^64)
     (p0 : SFunc.RunCut prog s [] (St b (Nat.toB256 survivor :: Nat.toB256 sp :: Nat.toB256 group ::
       Nat.toB256 signer :: tag :: S) M G) t_0df8_c93 (.done (.returned d))) :
-    ∃ u m g fe, Effect s b u (headKey s b group) ∧ u.logs = b.logs ∧ Room m fe (12000+n) ∧
+    ∃ u m g fe, Effect s b u (headKey s b group) ∧ u.logs = b.logs ∧ (∀ x, u.getCode x = b.getCode x) ∧
+      Room m fe (12000+n) ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 5709 :: Nat.toB256 survivor :: Nat.toB256 3766 ::
         Nat.toB256 (1 + epochOf s b (headKey s b group)) :: Nat.toB256 (eraWord (sto b s.currentTarget)) ::
         Nat.toB256 survivor :: Nat.toB256 sp :: Nat.toB256 group :: Nat.toB256 signer :: tag :: S) m g)
@@ -90,10 +91,13 @@ theorem storeHead {survivor sp group signer f n : Nat} (fork : CoveredFork s.ben
   simp only [Nat.reducePow] at diff
   simp only [sto_afterSstore, Nat.reducePow, ite_eq_right diff, st2, headSlot] at p
   simp only [packHead x1 bound] at p
-  refine ⟨?u,?m,?g,f2+96,?_,?_,?_,?_⟩
-  all_goals first
-    | (simp only [epochOf, headKey, headSlot, Nat.reducePow]; exact p)
-    | skip
+  refine ⟨?u,?m,?g,f2+96,?_,?_,?code,?_,?_⟩
+  all_goals try (simp only [epochOf, headKey, headSlot, Nat.reducePow]; exact p)
+  case code =>
+    intro x
+    simp only [afterSstore_getCode, afterSload_getCode]
+    unfold Devm.getCode Devm.getAcct
+    rw [sa2.trans sa1]
   rotate_left 2
   · exact ⟨by mem_disch,by mem_simp,by omega,by omega⟩
   swap
@@ -111,7 +115,7 @@ theorem storeHead {survivor sp group signer f n : Nat} (fork : CoveredFork s.ben
     omega
   all_goals simp only [epochOf, sto_afterSstore, sto_afterSload, Nat.reducePow, ite_eq_right (Ne.symm diff),
     ite_eq_right diff,
-    eq_self_iff_true, if_true, Nat.zero_mod, st2, Nat.mod_eq_of_lt hW]
+    ite_true, Nat.zero_mod, st2, Nat.mod_eq_of_lt hW]
   · omega
   · omega
   · omega

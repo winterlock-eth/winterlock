@@ -296,3 +296,4 @@ theorem digest_bytes {signer group deadline f n : Nat} (fork : CoveredFork s.ben
     mem_simp
 
 end Blanc.Lift.FlatSafeOwner
+#print axioms Blanc.Lift.FlatSafeOwner.digest_bytes

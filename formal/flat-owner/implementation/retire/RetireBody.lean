@@ -16,10 +16,10 @@ theorem retireDigestWord_state {a : Devm} {signer group deadline : Nat} (h : a.s
   rw [planWord_state h, rowView_state h, sto_state h, genesisMaterial_state h]
 
 theorem beforeVerify {survivor group signer f n : Nat} (fork : CoveredFork s.benvStat.fork)
-    (room : Room M f (24576+n)) (hs : signer < 2^128) (hg : group < 2^64) (h68 : cdw s 68 < 2^64)
+    (room : Room M f (24576+n)) (hs : signer < 2^128) (hg : group < 2^64)
     (p0 : SFunc.RunCut prog s [] (St b (Nat.toB256 survivor :: Nat.toB256 (signedPos s) :: Nat.toB256 group ::
       Nat.toB256 signer :: tag :: S) M G) t_0d50_c93 (.done (.returned d))) :
-    s.benvStat.time.toNat ≤ deadlineOf s % 2^64 ∧ signer / 2^64 ≠ group ∧
+    s.benvStat.time.toNat ≤ deadlineOf s ∧ deadlineOf s < 2^64 ∧ signer / 2^64 ≠ group ∧
     ∃ a m g x y f1 f2, a.state = b.state ∧ a.logs = b.logs ∧
       RowAt m f f1 x y (rowView s b signer) ∧ f1 ≤ f2 ∧ Room m f2 n ∧
       SFunc.RunCut prog s [] (St a (Nat.toB256 5933 :: proofLen s :: proofPtr s :: Nat.toB256 0 ::
@@ -91,7 +91,8 @@ theorem beforeVerify {survivor group signer f n : Nat} (fork : CoveredFork s.ben
     intro i a h
     unfold mword
     mem_simp
-  refine ⟨now,differ,a2,m2,_,x,y,f1,f2,sa2.trans sa1,?_,
+  rw [Nat.mod_eq_of_lt dl] at now
+  refine ⟨now,dl,differ,a2,m2,_,x,y,f1,f2,sa2.trans sa1,?_,
     at1.keep lo (k0.thenKeep k2 (le_refl _)),l2,r2,p⟩
   exact log2.trans log1
 

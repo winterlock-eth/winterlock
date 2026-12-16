@@ -50,7 +50,8 @@ theorem askRun {exact expected data verifier : B256} (fork : CoveredFork s.benvS
     (wf : Mem.Wf M)
     (run : SFunc.Run prog s (St b (exact :: expected :: data :: verifier :: tag :: S) M G) t_3c21_c155
       (.returned d)) :
-    ∃ v, d.stack = v :: S ∧ d.getStor = b.getStor ∧ Scratch M d.memory ∧
+    ∃ v, d.stack = v :: S ∧ d.getStor = b.getStor ∧
+      (∀ x, (b.getCode x).toList ≠ [] → d.getCode x = b.getCode x) ∧ Scratch M d.memory ∧
       (v ≠ 0 → Asked s b verifier (askInput M data) expected exact) := by
   have p := run.cut
   ow at p
@@ -61,7 +62,7 @@ theorem askRun {exact expected data verifier : B256} (fork : CoveredFork s.benvS
   have short : (List.take (Bytes.toB256 [32]).toNat out).length ≤ 32 := by
     rw [List.length_take]
     exact Nat.min_le_left _ _
-  refine ⟨_,rfl,?_,?_,?_⟩
+  refine ⟨_,rfl,?_,code,?_,?_⟩
   · funext a
     exact post.stor a
   · rw [St.memory]

@@ -260,3 +260,4 @@ theorem rowLookup {z f n : Nat} (fork : CoveredFork s.benvStat.fork) (room : Roo
         mem_simp
 
 end Blanc.Lift.FlatSafeOwner
+#print axioms Blanc.Lift.FlatSafeOwner.rowLookup

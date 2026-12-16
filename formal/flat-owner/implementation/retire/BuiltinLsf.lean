@@ -126,6 +126,7 @@ theorem lsfCheck {q f n : Nat} {v len ptr height idx digest key code : B256}
       code :: tag :: S) M G) t_30b3_c141 (.done (.returned d)))
     (ok : Good d) :
     LsfAsked s b (mword M (q + 64)) key digest idx height ptr len ∧
+      d.getStor = b.getStor ∧ (∀ x, (b.getCode x).toList ≠ [] → d.getCode x = b.getCode x) ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have hi' := hi
@@ -155,7 +156,7 @@ theorem lsfCheck {q f n : Nat} {v len ptr height idx digest key code : B256}
       obtain ⟨w2,room2,keep2,input⟩ := lsfMemory wf fp lo hi hm2
       simp only [List.set] at p
       obtain ⟨_,_,e,p⟩ := enter (k := 155) (by decide) rfl p
-      obtain ⟨w,st,stor,scr,yes⟩ := askRun fork w2 e
+      obtain ⟨w,st,stor,codes,scr,yes⟩ := askRun fork w2 e
       rw [St.self st rfl] at p
       ow at p
       obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
@@ -165,7 +166,7 @@ theorem lsfCheck {q f n : Nat} {v len ptr height idx digest key code : B256}
       onorm at i1 i2
       have yes := yes (ok.ne (St.stack ..))
       rw [input, Nat.add_comm 64 q] at yes
-      refine ⟨⟨low64_zero (flagZero i1),low8_zero (flagZero i2),rfl,yes⟩,_,scr.room room2,by omega,
+      refine ⟨⟨low64_zero (flagZero i1),low8_zero (flagZero i2),rfl,yes⟩,stor,codes,_,scr.room room2,by omega,
         keep2.thenKeep scr.keeps le_rfl⟩
     · ow at p
       otrue p with k using ok
