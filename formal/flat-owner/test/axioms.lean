@@ -508,3 +508,8 @@ import Flat
 #print axioms Flat.Genesis.proxy_length
 #print axioms Flat.Genesis.member_material
 #print axioms Flat.Genesis.other_code
+#print axioms Flat.Safe.Version.word_cons
+#print axioms Flat.Safe.Version.word_inj
+#print axioms Flat.Safe.Version.starts_of_padded
+#print axioms Flat.Safe.Version.prefix_of_word
+#print axioms Flat.Safe.Version.accepts_new
