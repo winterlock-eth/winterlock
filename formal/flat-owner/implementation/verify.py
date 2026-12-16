@@ -121,18 +121,19 @@ SIGNATURE_RESULTS = [
 ]
 SIGNATURE_METHODS = ("isValidSignature(bytes32,bytes)", "isValidSignature(bytes,bytes)")
 CONFIGURE = (
-    "ConfigFront", "ConfigAnswer", "ConfigArgs", "ConfigGate", "ConfigDigest", "ConfigAuthorize",
-    "ConfigProfile", "ConfigCopy", "ConfigHash", "ConfigBegin", "ConfigFinish", "ConfigRetire",
-    "ConfigWrite", "ConfigEnableWrite", "ConfigEnableGuard", "ConfigStored", "ConfigPath",
-    "ConfigProof", "ConfigModel", "ConfigManager", "ConfigFrame", "ConfigGrant", "ConfigSwitch",
-    "ConfigStep", "ConfigBridge", "ConfigMember", "ConfigLsf", "ConfigReport",
+    "ConfigCalls", "ConfigArgs", "ConfigFront", "ConfigCopy", "ConfigHash", "ConfigDigest", "ConfigGate",
+    "ConfigAuthorize", "ConfigFinish", "ConfigPack", "ConfigRetire", "ConfigWrite", "ConfigEnableGuard",
+    "ConfigEnableWrite", "ConfigPath", "ConfigStored", "ConfigProof", "ConfigModel", "ConfigGrant",
+    "ConfigSwitch", "ConfigFrame", "ConfigStep", "ConfigBridge", "ConfigMember", "ConfigLsf", "ConfigReport",
 )
 CONFIGURE_RESULTS = [
-    "Config.dispatch", "Config.copy", "Config.hash", "Config.gate", "Config.digest",
-    "Config.approved", "Config.authorize", "Config.path", "Config.enableGuard", "Config.writeProfile",
-    "Config.enableWrite", "Config.retire", "Config.configure_logged", "Config.configure", "Config.managers", "Config.admission",
-    "Config.retirement", "Config.configure_lsf", "Config.preserve", "Config.grant",
-    "Config.permittedSwitch", "Config.step", "Config.configure_bridge", "Config.member_logs", "Config.member_bridge",
+    "Config.dispatch", "Config.copy", "Config.hash", "Config.gate", "Config.digest", "Config.authorize",
+    "Config.path", "Config.enableGuard", "Config.writeProfile", "Config.enableWrite", "Config.retire",
+    "Config.finish", "Config.stored", "Config.configure_logged", "Config.configure", "Config.managers",
+    "Config.admission", "Config.retirement", "Config.digest_law", "Config.invocation_key",
+    "Config.verifier_payload", "Config.configure_lsf", "Config.preserve", "Config.grant",
+    "Config.permittedSwitch", "Config.builtin_collision", "Config.step", "Config.configure_bridge",
+    "Config.member_logs", "Config.member_bridge",
 ]
 RESET = (
     "ResetFront", "ResetGuard", "ResetIssuer", "ResetDigestEncoding", "ResetDigestDomain",
@@ -408,7 +409,7 @@ TAGS = (
 )
 TAG_RESULTS = [
     "Init.tags_of_reads", "Init.tags", "Config.tags", "Edit.tags", "Reset.tags_of_effect", "Reset.tags",
-    "All.retire_tags", "Tags.transport", "Watched.initial", "admission_collision", "separated_or_collision",
+    "All.retire_tags", "Tags.transport", "Watched.initial",
     "Watched.post", "Watched.advance", "Future.initial", "Future.keep", "Future.post",
     "Reset.context_of_history", "Reach.initial", "Reach.advance",
     "profile_eq", "Registered.keep", "Config.registered", "All.retire_registered", "Edit.registered",
