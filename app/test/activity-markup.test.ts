@@ -166,8 +166,9 @@ describe('Activity’s rows against the design copy', () => {
       // the grid's four children: the kind's icon, the first line, the party's picture, the second line
       const kids = main.kids as El[]
       expect(kids.map((k) => k.cls.join(' ')), name).toEqual(['activity-row__kind', 'activity-row__line', 'activity-row__pic', 'activity-row__line activity-row__meta'])
-      // each line its words' slot first and its figure's last; the network's name for a screen reader between
-      expect(kids[1].kids.map((k) => (k as El).cls[0]), name).toEqual(['activity-row__title', 'sr-only', 'activity-row__amount'])
+      // each line its words' slot first and its figure's last; the network's name for a screen reader
+      // between, on every row but a signer or threshold change (Q130)
+      expect(kids[1].kids.map((k) => (k as El).cls[0]), name).toEqual(r.kind === 'signers' ? ['activity-row__title', 'activity-row__amount'] : ['activity-row__title', 'sr-only', 'activity-row__amount'])
       expect(kids[3].kids.map((k) => (k as El).cls[0]), name).toEqual(['activity-row__party', 'activity-row__end'])
       // never a third line: nothing else in the words
       expect(kids.length, name).toBe(4)
@@ -339,15 +340,19 @@ describe('Activity’s rows against the design copy', () => {
 
   it('on a party’s picture with the # badge, the network’s logo on the art’s top-right corner, clear of the badge on the bottom-right; on any other art, the bottom-right', () => {
     const artOf = (name: string) => find(rowOf(ROWS.find((x) => x.name === name)!.r), 'activity-art')!
-    // your signer added: the picture, the network's logo beside it in the art; Activity's pictures
-    // carry no # badge here, so its logo stays on the bottom-right, as on any other party's
+    // your signer added: the picture alone, no network's logo, as on every signer or threshold
+    // change (Q130)
     const signer = artOf('your signer added')
     expect(signer.cls).toEqual(['activity-art', 'activity-art--party'])
     const pic = signer.kids[0] as El
     expect(pic.cls).toContain('addr-pic')
     expect(all(pic).some((e) => e.cls.includes('addr-pic__cue'))).toBe(false)
-    expect((signer.kids[1] as El).cls).toContain('activity-art__net')
-    expect(all(artOf('a call that moved nothing')).some((e) => e.cls.includes('addr-pic__cue'))).toBe(false)
+    expect(signer.kids.length).toBe(1)
+    // a call that moved nothing: the party's picture, the network's logo beside it in the art;
+    // Activity's pictures carry no # badge here, so its logo stays on the bottom-right
+    const call = artOf('a call that moved nothing')
+    expect(all(call).some((e) => e.cls.includes('addr-pic__cue'))).toBe(false)
+    expect((call.kids[1] as El).cls).toContain('activity-art__net')
     // the rule: the top-right corner, its centre on the same rim at 45°
     const top = rule('.activity-art--party:has(.addr-pic__cue) > .activity-art__net')
     expect([top['inset-block-start'], top['inset-block-end']]).toEqual(['calc(var(--picture-lg) * 0.1464 - var(--net-mark) / 2)', 'auto'])

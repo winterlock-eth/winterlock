@@ -440,7 +440,7 @@ const countLook =
 
 /** The team Safe's Activity across a build of mainnets (Q130): standing on Ethereum and Arbitrum
  * One (networksDifferKept), its History on Ethereum (history) and 500 USDC from Carol on Arbitrum One
- * two hours ago, so the list mixes networks and every row carries its network's logo. */
+ * two hours ago, one list over two networks. */
 async function teamOnTwo(db: IDBDatabase, w: World) {
   await networksDifferKept(db, w)
   history(w)
@@ -674,13 +674,13 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-ledger',
-    label: 'Activity, every row on one grid: the kind’s icon, the title and the amount on its first line; the party’s picture, its name or its short address and the time, or “1 of 2”, on its second; each in the same place on every row. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added (no network’s logo, as every row is on one network, Q130), a call that failed, 1,500 FROST (a letter disc); To sign in its tint, the filter’s quiet funnel at the end of its line, in “Today”’s colour',
+    label: 'Activity, every row on one grid: the kind’s icon, the title and the amount on its first line; the party’s picture, its name or its short address and the time, or “1 of 2”, on its second; each in the same place on every row. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc); every row its network’s logo on the art’s bottom-right corner but your signer added, as no signer or threshold change carries one (Q130); To sign in its tint, the filter’s quiet funnel at the end of its line, in “Today”’s colour',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: activityList(true),
   },
   {
     id: 'activity-ledger-history',
-    label: 'Activity, A, the ledger, History alone: your Winterlock Wallet’s day, two swaps (0.05 ETH for 160.12 USDC, 41.86 USDC for 0.0278 WETH), their two logos from bottom left to top right (no network’s logo: every row is on one network, Q130), each what left after its minus where every row has its amount and “for” what came in where every row has its party, the time where every row has it; the filter’s quiet funnel at the end of “Today”’s line; a call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in; at 320 px (&w=320) the SHIB’s amount in compact notation',
+    label: 'Activity, A, the ledger, History alone: your Winterlock Wallet’s day, two swaps (0.05 ETH for 160.12 USDC, 41.86 USDC for 0.0278 WETH), their two logos from bottom left to top right, clear of the network’s logo (Q130), each what left after its minus where every row has its amount and “for” what came in where every row has its party, the time where every row has it; the filter’s quiet funnel at the end of “Today”’s line; a call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in; at 320 px (&w=320) the SHIB’s amount in compact notation',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: activityList(false),
   },
@@ -716,7 +716,7 @@ export const STATES: State[] = [
   },
   {
     id: 'pending-a-activity',
-    label: 'A (Q126, Q135): Activity, To sign over History. To sign on top in its amber tint, edge to edge, its count badge after the heading and the filter’s funnel at the end of its line: 0.25 ETH to Bob and 500 USDC to Carol, 1 of 2 each; then History under its heading: received, sent, your signer added, a call that failed, 1,500 FROST in. No Waiting: the site’s call you signed, waiting on the other signers, stays on Home’s block and the waiting screen. Rows 4 px apart, none with a network’s logo, as all are on one network (Q130)',
+    label: 'A (Q126, Q135): Activity, To sign over History. To sign on top in its amber tint, edge to edge, its count badge after the heading and the filter’s funnel at the end of its line: 0.25 ETH to Bob and 500 USDC to Carol, 1 of 2 each; then History under its heading: received, sent, your signer added, a call that failed, 1,500 FROST in. No Waiting: the site’s call you signed, waiting on the other signers, stays on Home’s block and the waiting screen. Rows 4 px apart, each with its network’s logo but your signer added (Q130)',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: waitsAt('history'),
   },
@@ -776,13 +776,13 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-networks',
-    label: 'Activity across a build of mainnets’ three networks (#195): your wallet’s week on Ethereum, 0.25 ETH and 1,000 USDC on Arbitrum One, 0.12 ETH and 0.8 WETH on Base, one list newest first, each row its network’s logo on the art’s bottom-right corner, as the list mixes networks (Q130); at the end of “Today”’s line the filter’s quiet funnel; the three logos stacked in the bar',
+    label: 'Activity across a build of mainnets’ three networks (#195): your wallet’s week on Ethereum, 0.25 ETH and 1,000 USDC on Arbitrum One, 0.12 ETH and 0.8 WETH on Base, one list newest first, each row its network’s logo on the art’s bottom-right corner (Q130); at the end of “Today”’s line the filter’s quiet funnel; the three logos stacked in the bar',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: acrossNetworks(),
   },
   {
     id: 'activity-networks-network',
-    label: 'Activity filtered by network: Arbitrum One alone, its 1,000 USDC and 0.25 ETH, no row with a network’s logo, as all are on one (Q130); the funnel at the end of “Today”’s line marked with its dot, its name and tip “Filter: Arbitrum One”; no line names the filter',
+    label: 'Activity filtered by network: Arbitrum One alone, its 1,000 USDC and 0.25 ETH, each row still with its network’s logo (Q130); the funnel at the end of “Today”’s line marked with its dot, its name and tip “Filter: Arbitrum One”; no line names the filter',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: acrossNetworks(),
     then: filterBy('42161'),
@@ -809,7 +809,7 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-networks-team',
-    label: 'Activity of a team Safe on two networks (Q130): To sign’s two transfers on Ethereum, then its History on Ethereum and 500 USDC from Carol on Arbitrum One two hours ago, one list; as it mixes networks, every row carries its network’s logo, your signer added too, on its picture’s top-right corner clear of the # badge: a team Safe’s signers are per network. Filtered to one network, the logos go',
+    label: 'Activity of a team Safe on two networks (Q130): To sign’s two transfers on Ethereum, then its History on Ethereum and 500 USDC from Carol on Arbitrum One two hours ago, one list; every row carries its network’s logo but your signer added, as no signer or threshold change does. Filtered to one network, the logos stay',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: teamOnTwo,
   },

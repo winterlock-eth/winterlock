@@ -569,12 +569,6 @@ export function pendingShown<T>(nets: readonly { chain: number; toSign: T[]; wai
   return { toSign: s.toSign ? on((n) => n.toSign) : [], waiting: s.waiting ? on((n) => n.waiting) : [] }
 }
 
-/** Whether `rows`, those a list shows, come from two or more networks: only then does each row
- * carry its network's mark (design/components.css, 39; Q130). */
-export function mixesNetworks(rows: readonly { chain: number }[]): boolean {
-  return new Set(rows.map((r) => r.chain)).size > 1
-}
-
 /** Home's count said apart (waitShown's split): what waits for this browser's signer and what
  * waits on the others or to be sent (pendingGroups), each where there is some: "2 to sign · 1
  * waiting". */
