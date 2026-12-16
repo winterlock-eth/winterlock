@@ -18,3 +18,18 @@ export interface PaidCell {
 
 /** The picture `look` as its cells, ROWS rows of COLS, row by row. */
 export declare function paidArt(look: 'mark' | 'check'): PaidCell[]
+
+/** A cell of the blocks: the check's hex (hex) and the hex it switches to while it waits (alt),
+ * when it shows (fill) and first switches (swap), in ms from the picture's start; once it ends, its
+ * character then, amber (the check's) or danger (the cross's), and when it changes (at), in ms from
+ * the end. */
+export interface BlocksCell extends PaidCell {
+  hex: string
+  alt: string
+  danger: boolean
+  fill: number
+  swap: number
+}
+
+/** The blocks at `end` as their cells, ROWS rows of COLS, row by row. */
+export declare function blocksArt(end: 'waiting' | 'paid' | 'failed'): BlocksCell[]

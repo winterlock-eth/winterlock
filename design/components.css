@@ -11579,7 +11579,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    From the top (.send-result, a column as the details' (52)):
      the stage (.send-result__stage), a box of the paid picture's height, the screen's width: while
        it waits the signer bands, the light crossing them every 6 s (6, V-36); a failure lays them
-       flat (V-38); once paid, the picture (below);
+       flat (V-38); once paid, the picture (below); with the blocks, the blocks from the moment it
+       is sent to its end, in place of the bands;
      the amount as the poster's figure (30), and under it "to", the recipient's 16 px picture (40)
        and its name, or its short address (.send-result__to);
      the state in words, a state mark (5), said as it changes (role="status",
@@ -11593,7 +11594,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
        known, the Safe transaction hash, without the explorer;
      the screen's foot (28): Back to Home, primary; after a failure "Try again" primary and Back to
        Home secondary; where the host can send the same signed payment again, its hold primary.
-   The paid pictures, three to compare (the extension's setting send:successLook), each
+   The paid pictures, four to compare (the extension's setting send:successLook), each
    aria-hidden, the words "Paid" beside them; slow, one soft ease, at most 3 changes a second; with
    reduced motion, or .is-still on the picture (the play page's state of it), the end frame at once:
      mark   (.paid-art--mark, V-44, visuals/paid.js) the # mark draws itself from its characters,
@@ -11611,9 +11612,26 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
             glyph's own stroke (icons.svg, state-yes) in amber characters on the ramp " .:-=+*%#":
             after a beat a front at the slant crosses the field from left to right in three beats;
             behind it each character becomes the check's or goes. 1.5 s in all.
+     blocks (.paid-art--blocks, 16 Dec; Max: "use a characters block (like check option before
+            the check sign) from left to right during sending with animations switching
+            characters inside - and when success to to "check". and a success check or an
+            animation to the current failed state. give me this as an extra option."; V-44,
+            visuals/paid.js, blocksArt) the check's field of hex from the moment the payment is
+            sent, in place of the bands, its state on the picture: .is-waiting, .is-paid or
+            .is-failed. While it waits it fills from left to right, a front at the slant crossing
+            it in three beats, each character showing in --duration; then each switches to its
+            other hex (data-alt, over it) and back, 9 beats apart, a loop of 18 beats (6.1 s), each
+            at its own time, the first a beat or more after it shows; only for as long as the wait.
+            Paid: the switching stops where it is, and the block resolves into the check as the
+            check does, in amber. 1.5 s. Failed: the switching stops; behind a slower front, four
+            beats, each character dims away in two beats or becomes the cross, the state glyph's
+            own stroke (icons.svg, state-no), in the night's red (--bar-danger, .is-danger) as the
+            failed bands; no shake. 2.4 s. "Try again" stays. With reduced motion, or .is-still, a
+            still block while it waits, and the end frame at once.
    Contrast on night (#141929): the figure and the name --ink-on-dark, 15.3:1; "to", the note and
    the labels --ink-muted-night, 6.2:1; the state marks as 5; the pictures are decoration: the
-   mark's ink 15.3:1, its amber 8.3:1, the hex --ink-muted-night 6.2:1.
+   mark's ink 15.3:1, its amber 8.3:1, the hex --ink-muted-night 6.2:1, the blocks' cross
+   --state-danger-night 3.5:1.
    <main class="screen" data-phase="paid" data-look="mark">… <div class="send-result">
      <div class="send-result__stage"><p class="paid-art paid-art--mark" aria-hidden="true">
        <span class="paid-art__row">  <span class="paid-art__cell" style="--at: 0; --ring: 2950">-</span>…</span>…</p></div>
@@ -11741,6 +11759,38 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   }
 }
 
+/* The blocks: the check's hex over each cell while it waits, the hex it switches to over that;
+   once it ends the hex has gone, the check's characters amber, the cross's the night's red. A
+   failure's characters go slower (--paid-go). */
+.paid-art--blocks {
+  --paid-go: var(--duration);
+}
+
+.paid-art--blocks.is-failed {
+  --paid-go: calc(var(--beat) * 2);
+}
+
+.paid-art--blocks .paid-art__cell[data-h]::before {
+  opacity: 1;
+}
+
+.paid-art__cell[data-alt]::after {
+  content: attr(data-alt);
+  position: absolute;
+  inset: 0;
+  color: var(--text-muted);
+  opacity: 0;
+}
+
+.paid-art--blocks:not(.is-waiting) .paid-art__cell::before,
+.paid-art--blocks:not(.is-waiting) .paid-art__cell::after {
+  color: transparent;
+}
+
+.paid-art__cell.is-danger {
+  color: var(--bar-danger);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .paid-art:not(.is-still) .paid-art__cell {
     animation: paid-in var(--duration) var(--ease) calc(var(--at) * 1ms) backwards;
@@ -11758,6 +11808,39 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
   .paid-glow:not(.is-still)::before {
     animation: paid-rise calc(var(--beat) * 7) var(--ease) both;
+  }
+
+  /* The blocks: each character shows as the front passes, then switches to its other hex and
+     back, 9 beats apart, from --swap; once it ends the switching stops where it is, the hex goes
+     and the check's or the cross's character shows at --at. */
+  .paid-art--blocks:not(.is-still) .paid-art__cell {
+    animation: blocks-fill var(--duration) var(--ease) calc(var(--fill) * 1ms) backwards;
+  }
+
+  .paid-art--blocks:not(.is-still) .paid-art__cell[data-h]::before {
+    animation: blocks-hex calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite;
+  }
+
+  .paid-art--blocks:not(.is-still) .paid-art__cell[data-alt]::after {
+    animation: blocks-alt calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite;
+  }
+
+  .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell {
+    animation:
+      blocks-fill var(--duration) var(--ease) calc(var(--fill) * 1ms) backwards,
+      paid-in var(--paid-go) var(--ease) calc(var(--at) * 1ms) backwards;
+  }
+
+  .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell[data-h]::before {
+    animation:
+      blocks-hex calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite paused,
+      blocks-go var(--paid-go) var(--ease) calc(var(--at) * 1ms) backwards;
+  }
+
+  .paid-art--blocks:not(.is-waiting):not(.is-still) .paid-art__cell[data-alt]::after {
+    animation:
+      blocks-alt calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite paused,
+      blocks-go var(--paid-go) var(--ease) calc(var(--at) * 1ms) backwards;
   }
 }
 
@@ -11781,4 +11864,24 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   0% { transform: translateY(76%); }
   57% { transform: translateY(-8%); }
   100% { transform: none; }
+}
+
+/* The blocks: a character shows; its hex the first half of the loop, its other hex the second;
+   the hex goes as the end's character shows. */
+@keyframes blocks-fill {
+  from { opacity: 0; }
+}
+
+@keyframes blocks-hex {
+  0% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@keyframes blocks-alt {
+  0% { opacity: 0; }
+  50%, 100% { opacity: 1; }
+}
+
+@keyframes blocks-go {
+  from { color: var(--text-muted); }
 }

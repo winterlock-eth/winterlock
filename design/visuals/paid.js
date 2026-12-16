@@ -1,4 +1,4 @@
-// V-44: the paid pictures (components.css, 53; 16 Dec, three to compare): what a payment shows once
+// V-44: the paid pictures (components.css, 53; 16 Dec, four to compare): what a payment shows once
 // it is paid, drawn in DM Mono characters on a grid of COLS × ROWS, square at DM Mono's advance
 // (0.6 em) and the grid's row (--leading-tight, 1.2 em). An ES module with nothing to load: it
 // returns each character, what it shows first and when it changes; components.css moves them, in
@@ -11,8 +11,16 @@
 //   check  a field of hex resolves into the check, the state glyph's own stroke (icons.svg,
 //          state-yes) in amber characters: a front at the slant (--slant, 18.3°) crosses the field
 //          from left to right in three beats; behind it a character becomes the check's or goes.
+//   blocks the check's field of hex from the moment the payment is sent: it fills from left to
+//          right in three beats, the front at the slant, and while the payment waits each
+//          character switches to another hex and back, 9 beats apart (a loop of 18 beats, 6.1 s).
+//          Once paid it resolves into the check as the check does; on a failure it stops
+//          switching, and behind a slower front (four beats) each character dims away or becomes
+//          the cross, the state glyph state-no, in the night's red (blocksArt).
 // The times are in ms, on the beat of the system's characters (BEAT, 0.34 s). A character changes
-// at most twice, at least a beat apart, so nothing changes more than 3 times a second. The cells
+// at most twice, at least a beat apart (the blocks' characters while they wait, 9 beats apart, and
+// once it ends a beat or more after their last switch), so nothing changes more than 3 times a
+// second. The cells
 // the # mark covers come from the brand mark's paths (addr-pic.js, CUE).
 import { CUE } from './addr-pic.js';
 
@@ -52,10 +60,12 @@ const inConvex = (poly, px, py) => {
   return true;
 };
 
-// The check: icons.svg's state-yes, M5 12.5 9.5 17 19 7 at a stroke of 3, seen through 2 2 20 20 so
-// it fills more of the square.
-const CHECK = [[5, 12.5], [9.5, 17], [19, 7]];
-const CHECK_HALF = 1.5, CHECK_BOX = [2, 2, 20];
+// The check and the cross: icons.svg's state-yes, M5 12.5 9.5 17 19 7, and state-no, M6.5 6.5
+// 17.5 17.5 M17.5 6.5 6.5 17.5, as their strokes, at a stroke of 3, seen through 2 2 20 20 so they
+// fill more of the square.
+const CHECK = [[[5, 12.5], [9.5, 17]], [[9.5, 17], [19, 7]]];
+const CROSS = [[[6.5, 6.5], [17.5, 17.5]], [[17.5, 6.5], [6.5, 17.5]]];
+const GLYPH_HALF = 1.5, GLYPH_BOX = [2, 2, 20];
 
 const toSegment = (px, py, [ax, ay], [bx, by]) => {
   const dx = bx - ax, dy = by - ay;
@@ -116,22 +126,29 @@ function mark() {
   });
 }
 
-function check() {
-  const [bx, by, size] = CHECK_BOX;
-  const cells = [];
+// A state glyph's strokes on the grid, row by row: each cell's share of its samples on a stroke (0
+// to 9) and how far the front at the slant has to come to reach it (0 to 1; it leans as the slant
+// does, its top ahead, so a cell lower down is reached later).
+function glyph(strokes) {
+  const [bx, by, size] = GLYPH_BOX;
   const wide = (COLS - 1) * ADVANCE + (ROWS - 1) * LINE * SLANT;
+  const cells = [];
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const hits = sample(c, r, (u, v) => {
         const px = bx + u * size, py = by + v * size;
-        return Math.min(toSegment(px, py, CHECK[0], CHECK[1]), toSegment(px, py, CHECK[1], CHECK[2])) <= CHECK_HALF;
+        return Math.min(...strokes.map(([a, b]) => toSegment(px, py, a, b))) <= GLYPH_HALF;
       }).length;
-      // the front leans as the slant does, its top ahead: a cell lower down is reached later
-      const along = (c * ADVANCE + r * LINE * SLANT) / wide;
-      cells.push({ ch: hits ? rampOf(hits) : ' ', amber: hits > 0, hex: HEX[Math.floor(hash(c, r) * 16)], at: BEAT + Math.round(3 * BEAT * along), ring: null });
+      cells.push({ c, r, hits, along: (c * ADVANCE + r * LINE * SLANT) / wide });
     }
   }
   return cells;
+}
+
+const hexOf = (c, r) => Math.floor(hash(c, r) * 16);
+
+function check() {
+  return glyph(CHECK).map(({ c, r, hits, along }) => ({ ch: hits ? rampOf(hits) : ' ', amber: hits > 0, hex: HEX[hexOf(c, r)], at: BEAT + Math.round(3 * BEAT * along), ring: null }));
 }
 
 /** The picture `look` ('mark' or 'check') as its cells, ROWS rows of COLS, row by row: each one's
@@ -140,4 +157,28 @@ function check() {
  * in ms from the picture's start. */
 export function paidArt(look) {
   return look === 'check' ? check() : mark();
+}
+
+/** The blocks at `end` ('waiting', 'paid' or 'failed') as their cells, ROWS rows of COLS, row by
+ * row, each with the check's hex (hex) and the hex it switches to while it waits (alt, never the
+ * same), when it shows (fill) and first switches (swap), in ms from the picture's start; and, once
+ * it ends, its character then (the check's in amber, the cross's in red, or a space) and when it
+ * changes (at), in ms from the end. While it waits every character is a space. */
+export function blocksArt(end) {
+  return glyph(end === 'failed' ? CROSS : CHECK).map(({ c, r, hits: on, along }) => {
+    const h = hexOf(c, r);
+    const hits = end === 'waiting' ? 0 : on;
+    const fill = Math.round(3 * BEAT * along);
+    return {
+      ch: hits ? rampOf(hits) : ' ',
+      amber: end === 'paid' && hits > 0,
+      danger: end === 'failed' && hits > 0,
+      hex: HEX[h],
+      alt: HEX[(h + 1 + Math.floor(hash(r + COLS, c + ROWS) * 15)) % 16],
+      fill,
+      swap: fill + BEAT + Math.round(9 * BEAT * hash(c + ROWS, r + COLS)),
+      at: BEAT + Math.round((end === 'failed' ? 4 : 3) * BEAT * along),
+      ring: null,
+    };
+  });
 }
