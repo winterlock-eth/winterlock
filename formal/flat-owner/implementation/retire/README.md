@@ -6,9 +6,9 @@ The storage proof does **not** establish that only an authorized manager can tri
 
 ## From the actual runtime to two storage words
 
-[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,bytes,uint128)` to selector `0xeb616328`, checks the exact deployed code, compiles the modules here and audits 44 retirement and helper conclusions plus nine adapter and verifier results.
+[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,(uint64,bytes),uint128)` to selector `0x5fb551ea`, checks the exact deployed code, compiles the modules here and audits 44 retirement and helper conclusions plus nine adapter and verifier results.
 
-[Retire.lean](Retire.lean) proves `retire_effect` for a successful execution starting at PC 0 of the pinned runtime with a fresh stack and memory on a covered fork. The signer and survivor fit in 128 bits, the target group fits in 64 bits, and the issuer belongs to a different group. For the executing account, let `era` be the low 64 bits of slot 0. Compute `slot` as follows, with each argument encoded as a 32-byte big-endian word.
+[Retire.lean](Retire.lean) proves `retire_effect` for a successful execution starting at PC 0 of the pinned runtime with a fresh stack and memory on a covered fork. The signer and survivor fit in 128 bits, the target group fits in 64 bits, and the issuer belongs to a different group. For the executing account, let `era` be the low 64 bits of slot 0, or 1 when they are zero (`era()`). Compute `slot` as follows, with each argument encoded as a 32-byte big-endian word.
 
 ```text
 outer = keccak256(era || 2)
@@ -25,9 +25,9 @@ slot  = keccak256(group || outer)
 
 Slot arithmetic wraps at 2²⁵⁶. The word-level result needs no collision assumption. The proof excludes successful rollover at the maximum epoch. It makes no claim that an invocation will succeed or how much gas is sufficient.
 
-* [Front](RetireFront.lean) follows the dispatcher. [Decode](RetireDecode.lean) inverts the fixed-width argument checks. The dynamic proof slice is extracted below.
-* [Calls](RetireCalls.lean) checks a closed set of internal helpers. It proves they preserve storage, including across STATICCALL, and cannot successfully halt the frame in place of returning. Blanc's checked frames preserve the caller's stack underneath each helper. [Body](RetireBody.lean) uses these results to reach the storage update and derive the different-group check.
-* [Hash](RetireHash.lean) proves that both words of each hash input overwrite scratch memory. [Write](RetireWrite.lean) derives the nested mapping location and rules out the overflow path. [Packing](RetirePacking.lean) and [Stores](RetireStores.lean) follow the three SSTORE instructions, the survivor check and the return.
+* [Front](RetireFront.lean) follows the dispatcher. [Decode](RetireDecode.lean) inverts the fixed-width argument checks and finds the `Signed` struct; its deadline and the dynamic proof slice are read where the body uses them.
+* [Calls](RetireCalls.lean) checks a closed set of internal helpers. It proves they cannot successfully halt the frame in place of returning, and `silentCall` proves that a closed subset (`LogSilentSet`) emits no log. Blanc's checked frames preserve the caller's stack underneath each helper. [Body](RetireBody.lean) uses these results to follow `_manager(signer)`, `_current(deadline)`, the different-group check, the signer's row and the digest up to the verifier call (`beforeVerify`, and `untilVerify` in [Retire](Retire.lean)).
+* [Hash](RetireHash.lean) proves that both words of each hash input overwrite scratch memory. [Stores](RetireStores.lean) follows `era()`, `_head`, the checked `epoch + 1`, the nested mapping location and the two SSTORE instructions (`storeHead`), and the log and return (`emitTail`). [Write](RetireWrite.lean) joins them with the survivor check (`afterVerify`). [Packing](RetirePacking.lean) states the effect on the two words.
 * `member_retire` gives a corresponding successful [proxy](../../proxy/README.md) execution with this same storage result. It requires the exact target and runtime, a clean delegated execution and the forwarding proof's fork, depth, size and gas premises.
 
 ## Group retirement log
@@ -38,16 +38,16 @@ Slot arithmetic wraps at 2²⁵⁶. The word-level result needs no collision ass
 
 [Rows](RetireRows.lean) specializes the storage codec to the actual mapping hash. The word separations below are local assumptions about the queried locations.
 
-* `retire_live` requires only separation of the era and the row's packed tag from the two head words. The previous live lookup supplies its own epoch bound.
-* `retire_group` relates the target head and empty lookup to `Local.result (.retire epoch)`. For a row that was already inactive in the current era, it also requires that its tag cannot be from a future epoch. Otherwise an arbitrary preloaded tag could become current. A tag from another era needs no epoch bound.
-* `other_group` preserves the decoded credential and registration stamp when the era, that group's epoch and all five row words are outside the two updated locations.
+* `retire_live` requires only separation of slot 0 and the row's era and epoch tag (row word 3) from the two head words. The previous live lookup supplies its own epoch bound.
+* `retire_group` relates the target head and empty lookup to `Local.result (.retire epoch)`. For a row that was already inactive in the current era, it also requires that its tag (`rowTag`, which also covers row 0's genesis row computed from the member's code) cannot be from a future epoch. Otherwise an arbitrary preloaded tag could become current. A tag from another era needs no epoch bound.
+* `other_group` preserves the decoded credential and registration stamp when slot 0, that group's epoch and all five row words are outside the two updated locations. `live_congr` states that a lookup depends only on slot 0, the row's five words and its group's head epoch.
 
 ## What the compiled checks establish
 
-[Retire.lean](Retire.lean) proves `retire_checked` from the same execution premises as `retire_effect`. Its conclusion contains both the write result and `Checks`. The latter records a pre-state issuer check, an invocation of the verifier and a post-state survivor check. The proxy theorem carries the checks in the delegated context and the storage result back to the member.
+[Retire.lean](Retire.lean) proves `retire_checked` from the same execution premises as `retire_effect`. Its conclusion contains both the write result and `Checks`. The latter records a pre-state issuer check, the block time against the signed deadline, an invocation of the verifier and a post-state survivor check. The proxy theorem carries the checks in the delegated context and the storage result back to the member.
 
-* [Manager](RetireManager.lean) and [Gate](RetireGate.lean) follow both uses of the same compiled helper. It calls `rowAt` with the supplied row, tests the low bit of the rights word in memory and loads the profile ID. Admission in slot 5 must match the current era and the low byte of the tombstone in slot 6 must be zero. The six profile fields are loaded from the mapping rooted at slot 4 and the profile presence helper must return a nonzero result.
-* [Slice](RetireSlice.lean) derives the offset and length of the proof from calldata. [Body](RetireBody.lean) follows the second issuer lookup and the digest helper for the supplied signer and target group. The result of that helper is passed to the verifier with index zero and the same proof slice.
+* [Manager](RetireManager.lean) and [Gate](RetireGate.lean) follow both uses of the same compiled helper `_manager`. It calls `rowAt` with the supplied row, tests the low bit of the returned rights and calls `active` on the returned profile ID. `manager_check` states the result about storage and code, not memory: `Manager s b row` says that `rowAt`'s row (`rowView`) has the manage bit and an `Active` profile. `Active` is `Gate` and `Observed`. `Gate`: the status word in the mapping at slot 5 has the current era as its admission tag (or the profile is leanSPHINCS-f in era 1, the genesis profile) and a clear retired byte. `Observed`: for a built-in profile, the pinned verifier's code hash; for a stored profile, the six fields in the mapping at slot 4 pass `Profiles.present` (plain, undelegated adapter and dependency code of the pinned hashes).
+* [Slice](RetireSlice.lean) derives the deadline, the offset and the length of the proof from the `Signed` struct in calldata. [Body](RetireBody.lean) follows `_current`, which reverts when the block time is after the deadline, the second issuer lookup and the digest helper for the supplied signer, target group and deadline. The result of that helper is passed to the verifier with index zero and the same proof slice.
 * [Verify](RetireVerify.lean) and [Load](RetireLoad.lean) derive the admission and tombstone reads, key material, height and profile load. [Check](RetireCheck.lean) rules out a proof longer than 32,768 bytes and requires the profile presence check to succeed. [Encode](RetireEncode.lean) follows the argument writes, CALLDATACOPY and padding. [Answer](RetireAnswer.lean) follows the selector write and the STATICCALL requesting 3,000,000 gas. A successful retirement requires a successful call, exactly 32 bytes of return data and precisely the word one. A revert, an empty reply or a longer reply starting with one cannot satisfy those checks.
 * [Receipt](RetireReceipt.lean) packages the execution evidence in `Invocation`. It fixes the target and input in terms of actual EVM memory and the output in terms of bytes. This is a proof witness. It introduces no on-chain receipt, event or extra call.
 
@@ -71,19 +71,19 @@ The allowance covers the stale path with an extra blank row and counts the entir
 
 ## Row memory and the signed digest
 
-[Memory](RowMemory.lean), [Load](RowLoad.lean) and [Lookup](RowLookup.lean) prove `rowLookup` for the compiled helper with the space established by its caller. It reads five words starting at `keccak256(rowId || 3)` and preserves storage. If the stored era and epoch match the current era and the signer's group epoch, the ten words at the returned pointer contain the key pointer, stamp, era, epoch, profile ID, material, scope, start, height and rights. The key pointer points 128 bytes into that same allocation. If either tag differs, the pointer still leads to a key, but every data field is zero.
+[Memory](RowMemory.lean), [Load](RowLoad.lean) and [Lookup](RowLookup.lean) prove `rowLookup` for the compiled `rowAt` with the space established by its caller. It preserves the state. Row 0 of era 1 while `_rootWritten` is clear is the genesis row: when `_created` is set, `rowAt` computes it from the member's own code (`_genesisMaterial`: the 32 bytes after the proxy when the member's code is 77 bytes long, read with EXTCODECOPY) and `_genesis` (plan hash, genesis head, context and stamp), and when `_created` is clear it is the empty row. Any other row is read from four words starting at `keccak256(rowId || 3)` and, when the packed built-in code is zero, a fifth word with the profile ID. The result (`rowView`) is blanked unless its era and epoch match the current era and the stored epoch of the row's group. The words at the returned pointer hold the key pointer, stamp, era and epoch, and the six words at the key pointer hold the profile ID, material, scope, start, height and rights (`RowAt`).
 
-[RowLaw](RowLaw.lean) connects this layout to `Storage.live`. For a live row, `row_corresponds` identifies the profile, management bit, stamp and key material. For reusable keys it also proves that the stored height is zero. For an inactive row it gives the blank data. The bridge now derives the manager's row observation for the issuer before the write and the survivor after it.
+[RowLaw](RowLaw.lean) connects this layout to `Storage.live`. For a live row, `row_corresponds` identifies the profile, management bit, stamp and key material. For reusable keys it also proves that the stored height is zero. For an inactive row it gives the blank data. For the computed genesis row it needs the codec to name the key in the member's code and the stamp `_genesis` computes (`GenesisOf`). `read_law` turns a manager inspection into these facts. The bridge derives the manager's row observation for the issuer before the write and the survivor after it.
 
 [Hash inputs](DigestHash.lean) and [Digest memory](DigestMemory.lean) prove `digest_bytes` for the compiled retirement digest helper. Each field below occupies one 32-byte big-endian word. The version word is the fixed hash of the UTF-8 bytes of `Winterlock.flat.v1`.
 
 ```text
 domain = keccak256(version || chainId || memberAddress || planHash)
-body   = keccak256(targetGroup || oldTargetEpoch)
+body   = keccak256(targetGroup || oldTargetEpoch || deadline)
 digest = keccak256(domain || 3 || signerRowId || stamp || body)
 ```
 
-The compiled code reads the stamp again using the signer's row, so a stale row contributes zero. The epoch in the body comes from the target group before retirement. The two groups can have different epochs. Under the representation and epoch premises, [`digest_law`](DigestProof.lean) identifies the result with `modelHash` for the issuer's registration. Equality follows from the bytes and requires no hash injectivity.
+The compiled code reads the stamp again using the signer's row, so a stale row contributes zero. The epoch in the body comes from the target group before retirement. The two groups can have different epochs. In era 1 before the first reset the plan hash is computed from the genesis key. Under the representation, epoch and genesis premises, [`digest_law`](DigestProof.lean) identifies the result with `modelHash` for the issuer's registration and the signed deadline. Equality follows from the bytes and requires no hash injectivity.
 
 ## What the verifier receives
 
@@ -139,13 +139,14 @@ A successful nested call suffices for the [verifier runtime proof](../../../lsf-
 
 ## Connecting the checks to the model
 
-[Bridge](RetireBridge.lean) derives `Authorized` and the successful model step under the interpretation laws below. It uses the decoded proof bytes as the model signature. [Authority](RetireAuthority.lean) derives both manager predicates and the survivor's different group. In particular, if the survivor were in the target group, the new epoch and the historical tag bound would make that row inactive. This contradicts the management bit derived from the returned row.
+[Bridge](RetireBridge.lean) derives `Authorized` and the successful model step under the interpretation laws below. The model is the deadline model (`Flat.Deadline`): the action is `.edit era request ⟨deadline, proof⟩ []` with the signed deadline and the decoded proof bytes, `now` is the block time, and `Deadline.step` accepts only when `now ≤ deadline`, which `_current` establishes. The signature check of the model then takes the deadline as part of the signed message (`Env.signed`). [Authority](RetireAuthority.lean) derives both manager predicates and the survivor's different group. In particular, if the survivor were in the target group, the new epoch and the historical tag bound would make that row inactive. This contradicts the management bit derived from the returned row.
 
 [Model](RetireModel.lean) proves `model_step`, `preserve_lookup` and `Retired.step`. The lower-level lemmas take `Authorized` as a premise. The bridge supplies it and preserves `Rep` for the specified lookups. The read set must cover the relevant issuer and survivor lookups and all observations needed by the client theorem.
 
 | Remaining obligation | What still needs proof |
 |---|---|
 | `TargetEpoch` | Establish that the target's stored pre-state epoch agrees with the model, even when no target row is live. |
+| `GenesisOf` | The codec names the genesis key in the member's code, its stamp and its plan as `_genesis` computes them, and the genesis key is nonzero. The bridge needs it at the state before the call and derives it after the call. |
 | `ProfileEnvironment` | Establish the registered descriptor hash at the observed ID and interpret the model digest and observations using the stored profile and code. |
 | Model history | Connect construction, installation and the other compiled transitions to a reachable model state. This supplies canonical manager rows. |
 | `AdapterSound` | For leanSphincs-f, supply the byte identities and ordinary address conditions at the call site and interpret the model verifier. Other profiles need their own argument. |
