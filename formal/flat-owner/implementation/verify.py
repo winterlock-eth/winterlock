@@ -139,10 +139,27 @@ REFINEMENT_RESULTS = [
     "All.refines", "All.member_refines", "All.initial", "All.invariant", "All.advance",
     "Encoding.compiled_eq", "Encoding.fits", "Encoding.digest_collision", "Encoding.cross_role",
 ]
-CREATION = ("InitArgs", "InitCalls", "InitReport")
+CREATION = (
+    "InitArgs", "InitCalls", "InitFront", "InitDecode", "InitCheck", "InitReturn", "InitHash", "InitGenesis",
+    "InitProfile", "InitAnnounce", "InitPath", "InitStorage", "InitDeposit", "InitSettlement", "InitMember",
+    "InitResult", "InstallClean", "InstallSettlement", "InitReport",
+)
 CREATION_RESULTS = [
-    "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init",
-    "Init.Member.args_len", "Init.Member.creation_size", "Init.Member.window", "Init.Member.abi",
+    "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init", "Init.Member.args_len",
+    "Init.Member.creation_size", "Init.Member.window", "Init.Member.abi", "Init.Member.constant",
+    "Init.Member.dispatch", "Init.Member.decode", "Init.Member.check", "Init.Member.profileId",
+    "Init.Member.builtinLsf", "Init.Member.present", "Init.Member.keep", "Init.Member.nonzero",
+    "Init.Member.plain", "Init.Member.domain", "Init.Member.fact", "Init.Member.bind",
+    "Init.Member.genesisPlan", "Init.Member.writeEncode", "Init.Member.keyEncode", "Init.Member.genesis",
+    "Init.Member.announce", "Init.Member.proxy_return", "Init.Member.path", "Init.Member.written",
+    "Init.Member.first_fields", "Init.Member.member_plan", "Init.Member.member_head",
+    "Init.Member.member_stamp", "Init.Member.code_material", "Init.Member.genesis_state",
+    "Init.Member.bootstrap_reads", "Init.Member.bootstrap", "Init.Member.constructor_run",
+    "Init.Member.constructor_frame", "Init.Member.install", "Init.Member.Installed.genesis",
+    "Init.Member.Installed.bootstrap", "Init.Member.deployed", "Init.Member.checked", "Init.Member.refuses",
+    "Init.Member.refuses_message", "FlatSafeOwner.Init.empty_storage", "FlatSafeOwner.Init.runtime_head",
+    "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement", "Init.Member.raw_clean",
+    "Init.Member.installs", "Init.Member.creation_iff",
 ]
 TRACE = (
     "TraceOrigin", "TraceKeys", "TraceVote", "TraceAll", "TraceReceipt", "TraceManage", "TraceAdvance",
@@ -683,7 +700,7 @@ def check_adapters(output, ctx):
 def check_fixture(output, ctx):
     if (ctx.work / "creation.bin").read_bytes() != ctx.fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")
-    print(f"Checked {len(CREATION_RESULTS)} creation and journal results and {len(ctx.fixture)} fixture bytes.")
+    print(f"Checked {len(CREATION_RESULTS)} creation results and {len(ctx.fixture)} fixture bytes.")
 
 
 def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6, *, only=None, cache=False,

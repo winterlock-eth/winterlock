@@ -109,13 +109,6 @@ theorem writeEncode {pos key profile material : Nat} (wf : Mem.Wf M)
 def rootBytes (profile material : Nat) : List Nat :=
   be 32 profile ++ be 32 material ++ be 32 0 ++ be 32 0 ++ be 32 0 ++ be 32 3
 
-theorem read192 (m : Mem) (i : Nat) :
-    (m.read i 192).1 = (m.read i 32).1 ++ ((m.read (i+32) 32).1 ++ ((m.read (i+64) 32).1 ++
-      ((m.read (i+96) 32).1 ++ ((m.read (i+128) 32).1 ++ (m.read (i+160) 32).1)))) := by
-  rw [show (192:Nat) = 32+160 from rfl,read_split,
-    show (160:Nat) = 32+128 from rfl,read_split,show (128:Nat) = 32+96 from rfl,read_split,
-    show (96:Nat) = 32+64 from rfl,read_split,show (64:Nat) = 32+32 from rfl,read_split]
-
 /-- The ABI encoding of the root key (`abi.encode` of a `Key` in memory). -/
 theorem keyEncode {pos key profile material : Nat} (wf : Mem.Wf M)
     (sep : key + 192 ≤ pos) (hi : pos + 192 < 2^256)
@@ -140,9 +133,9 @@ theorem keyEncode {pos key profile material : Nat} (wf : Mem.Wf M)
   · intro i h
     unfold mword
     mem_simp
-  rw [read192]
-  simp (disch := mem_disch) only [read_write_word,read_write_disj,read_extend,Nat.add_assoc,
-    Nat.reduceAdd,← toU8_append,rootBytes,← List.append_assoc]
+  rw [read_192]
+  simp (disch := mem_disch) only [read_write_word,read_write_disj,read_extend,
+    ← toU8_append,rootBytes,← List.append_assoc]
 
 /-- Group 0's head digest after the bootstrap write. -/
 def headWord (material : Nat) := Hk (writeBytes Flat.Storage.lsfId material)
@@ -200,7 +193,6 @@ theorem genesis (fork : CoveredFork s.benvStat.fork) (code : Constant s) {materi
   settle p
   simp only [show 64 + (f+96) = f+160 by omega,show 96 + (f+96) = f+192 by omega,prof1,mat1,
     Nat.add_assoc,Nat.reduceAdd] at p
-  settle p
   obtain ⟨_,_,call,p⟩ := Member.call (k := 27) (by decide) rfl p
   obtain ⟨m2,_,rfl,wf2,below2,enc⟩ := writeEncode (pos := f+1024) (key := f+800)
     (profile := Flat.Storage.lsfId) (material := material) (by mem_disch) (by omega) (by omega)
@@ -243,7 +235,6 @@ theorem genesis (fork : CoveredFork s.benvStat.fork) (code : Constant s) {materi
     rfl
   simp only [Nat.reducePow] at len2
   simp only [len2] at p
-  settle p
   okec at p
   ow at p
   settle p

@@ -112,7 +112,6 @@ theorem announce (fork : CoveredFork s.benvStat.fork) (code : Constant s) {pk : 
   ow at p
   settle p
   simp only [one1] at p
-  settle p
   obrto p with hc
   swap
   · exact absurd hc (by decide)
@@ -169,7 +168,7 @@ theorem announce (fork : CoveredFork s.benvStat.fork) (code : Constant s) {pk : 
   simp only [Nat.reduceAdd] at fp4
   ow at p
   settle p
-  iterate 3 (try simp only [fp4,pr4,ma4] at p); settle p
+  iterate 3 (try simp only [fp4] at p); settle p
   obtain ⟨_,step,p⟩ := ric_next p
   obtain ⟨_,rfl⟩ := ri_timestamp step
   ow at p
@@ -178,7 +177,6 @@ theorem announce (fork : CoveredFork s.benvStat.fork) (code : Constant s) {pk : 
   obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
   ow at p
   settle p
-  iterate 3 (try simp only [fp4,pr4,ma4] at p); settle p
   obtain ⟨_,_,call,p⟩ := Member.call (k := 24) (by decide) rfl p
   obtain ⟨m5,_,rfl,wf5,below5,enc5⟩ := keyEncode (pos := 3616) (key := 3424)
     (profile := Flat.Storage.lsfId) (material := pk) (by mem_disch) (by omega) (by omega)
@@ -211,11 +209,9 @@ theorem announce (fork : CoveredFork s.benvStat.fork) (code : Constant s) {pk : 
     simp only [Devm.addLog_logs,afterSstore_logs,afterSload_logs,lg1,d1,enc5,read128]
     mem_simp
     simp only [toBytes_eq s.benvStat.time,announceLogs,rootBytes,toU8_append,List.append_assoc,
-      List.singleton_append,List.cons_append,List.nil_append]
+      List.cons_append,List.nil_append]
     have sl : List.sliceD (toU8 (be 32 s.benvStat.time.toNat)) 0 32 0 = toU8 (be 32 s.benvStat.time.toNat) := by
-      first
-        | exact Blanc.sliceD_self _ (by simp only [toU8_length,be_length])
-        | exact Bytes.sliceD_zero_length (by simp only [toU8_length,be_length])
+      exact Bytes.sliceD_zero_length (by simp only [toU8_length,be_length])
     rw [sl]
     rfl
 

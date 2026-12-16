@@ -1,4 +1,4 @@
-import FlatV.InitCalls
+import FlatV.InstallSettlement
 
 #print axioms Blanc.Lift.Init.Member.suffix_checked
 #print axioms Blanc.Lift.Init.Member.lifted
@@ -7,3 +7,48 @@ import FlatV.InitCalls
 #print axioms Blanc.Lift.Init.Member.creation_size
 #print axioms Blanc.Lift.Init.Member.window
 #print axioms Blanc.Lift.Init.Member.abi
+#print axioms Blanc.Lift.Init.Member.constant
+#print axioms Blanc.Lift.Init.Member.dispatch
+#print axioms Blanc.Lift.Init.Member.decode
+#print axioms Blanc.Lift.Init.Member.check
+#print axioms Blanc.Lift.Init.Member.profileId
+#print axioms Blanc.Lift.Init.Member.builtinLsf
+#print axioms Blanc.Lift.Init.Member.present
+#print axioms Blanc.Lift.Init.Member.keep
+#print axioms Blanc.Lift.Init.Member.nonzero
+#print axioms Blanc.Lift.Init.Member.plain
+#print axioms Blanc.Lift.Init.Member.domain
+#print axioms Blanc.Lift.Init.Member.fact
+#print axioms Blanc.Lift.Init.Member.bind
+#print axioms Blanc.Lift.Init.Member.genesisPlan
+#print axioms Blanc.Lift.Init.Member.writeEncode
+#print axioms Blanc.Lift.Init.Member.keyEncode
+#print axioms Blanc.Lift.Init.Member.genesis
+#print axioms Blanc.Lift.Init.Member.announce
+#print axioms Blanc.Lift.Init.Member.proxy_return
+#print axioms Blanc.Lift.Init.Member.path
+#print axioms Blanc.Lift.Init.Member.written
+#print axioms Blanc.Lift.Init.Member.first_fields
+#print axioms Blanc.Lift.Init.Member.member_plan
+#print axioms Blanc.Lift.Init.Member.member_head
+#print axioms Blanc.Lift.Init.Member.member_stamp
+#print axioms Blanc.Lift.Init.Member.code_material
+#print axioms Blanc.Lift.Init.Member.genesis_state
+#print axioms Blanc.Lift.Init.Member.bootstrap_reads
+#print axioms Blanc.Lift.Init.Member.bootstrap
+#print axioms Blanc.Lift.Init.Member.constructor_run
+#print axioms Blanc.Lift.Init.Member.constructor_frame
+#print axioms Blanc.Lift.Init.Member.install
+#print axioms Blanc.Lift.Init.Member.Installed.genesis
+#print axioms Blanc.Lift.Init.Member.Installed.bootstrap
+#print axioms Blanc.Lift.Init.Member.deployed
+#print axioms Blanc.Lift.Init.Member.checked
+#print axioms Blanc.Lift.Init.Member.refuses
+#print axioms Blanc.Lift.Init.Member.refuses_message
+#print axioms Blanc.Lift.FlatSafeOwner.Init.empty_storage
+#print axioms Blanc.Lift.FlatSafeOwner.Init.runtime_head
+#print axioms Blanc.Lift.FlatSafeOwner.Init.deposit
+#print axioms Blanc.Lift.FlatSafeOwner.Init.settlement
+#print axioms Blanc.Lift.Init.Member.raw_clean
+#print axioms Blanc.Lift.Init.Member.installs
+#print axioms Blanc.Lift.Init.Member.creation_iff

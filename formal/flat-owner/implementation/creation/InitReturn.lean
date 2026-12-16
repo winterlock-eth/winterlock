@@ -43,9 +43,9 @@ theorem proxy_return (room : Room M f 200)
   cases eq
   refine ⟨funext stor,logs,?_⟩
   onorm at out
-  simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp] at out
+  simp (disch := mem_disch) only [read_snd,read_extend,fp] at out
   onorm at out
-  simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp] at out
+  simp (disch := mem_disch) only [read_extend,read_write_disj,fp] at out
   onorm at out
   have length : Nat.toB256 (2^256 + (2^256 + (109+f) - f) % 2^256 - 32) = Nat.toB256 77 := by
     rw [show 2^256 + (2^256 + (109+f) - f) % 2^256 - 32 = 2^256+77 by omega,← toB256_mod]

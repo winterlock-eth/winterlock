@@ -9,6 +9,7 @@ previous constructor stored; and every query apart from slot 0 reads the
 represented initial book. -/
 namespace Blanc.Lift.Init.Member
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
+open _root_.Blanc.Lift.FlatSafeOwner renaming mapSlot → slotHash
 open _root_.Blanc.Lift.FlatSafeOwner.Edit (factHash bindHash dateHash)
 set_option autoImplicit false
 set_option maxHeartbeats 400000
@@ -31,7 +32,7 @@ theorem written (out : Constructed s b d pk) (empty : ∀ j, sto b s.currentTarg
   · exact empty j
 
 theorem slot_zero (w : Written s d) : sto d s.currentTarget 0 = createdWord s := by
-  rw [w 0, if_pos (Nat.zero_mod _)]
+  rw [w 0, ite_eq_left (Nat.zero_mod _)]
 
 /-- The packed fields of slot 0 are those of `Flat.Genesis.creation` at the block time. -/
 theorem first_fields (w : Written s d) :
@@ -144,15 +145,15 @@ theorem genesis_state (started : s.benvStat.time.toNat % 2^64 ≠ 0) :
 plan hashes, a group-head commitment `head` chosen by the runtime proofs, and
 row 0's genesis stamp. -/
 def codec (s : Sevm) (pk : Nat) (head : Nat → Local.Group → Nat) : Codec :=
-  ⟨_root_.Blanc.Lift.FlatSafeOwner.mapSlot, fun a => planWord a.height (rowId ⟨a.group, a.id⟩) a.verifier a.pk, head,
+  ⟨slotHash, fun a => planWord a.height (rowId ⟨a.group, a.id⟩) a.verifier a.pk, head,
     fun _ _ _ => stampWord s pk, chainOf s, keyOf pk, stampWord s pk⟩
 
 /-- The words a query reads besides slot 0 are not slot 0 (era 1). -/
 structure Away (r : Agile.Row) (q : Scheme) : Prop where
-  digest : (_root_.Blanc.Lift.FlatSafeOwner.mapSlot r.group (_root_.Blanc.Lift.FlatSafeOwner.mapSlot 1 groups.slot) + 0) % 2^256 ≠ 0
-  head : (_root_.Blanc.Lift.FlatSafeOwner.mapSlot r.group (_root_.Blanc.Lift.FlatSafeOwner.mapSlot 1 groups.slot) + 1) % 2^256 ≠ 0
-  row : (_root_.Blanc.Lift.FlatSafeOwner.mapSlot (rowId r) rows.slot + 3) % 2^256 ≠ 0
-  status : (_root_.Blanc.Lift.FlatSafeOwner.mapSlot (Agile.ident q) status.slot + 0) % 2^256 ≠ 0
+  digest : (slotHash r.group (slotHash 1 groups.slot) + 0) % 2^256 ≠ 0
+  head : (slotHash r.group (slotHash 1 groups.slot) + 1) % 2^256 ≠ 0
+  row : (slotHash (rowId r) rows.slot + 3) % 2^256 ≠ 0
+  status : (slotHash (Agile.ident q) status.slot + 0) % 2^256 ≠ 0
 
 theorem bootstrap_reads {head : Nat → Local.Group → Nat} {r : Agile.Row} {q : Scheme}
     (w : Written s d) (started : s.benvStat.time.toNat % 2^64 ≠ 0)
@@ -161,7 +162,7 @@ theorem bootstrap_reads {head : Nat → Local.Group → Nat} {r : Agile.Row} {q 
   obtain ⟨e, _, _, _⟩ := first_fields w
   have one : eraOf (sto d s.currentTarget) = 1 := by
     simp only [eraOf, e, Genesis.creation, Genesis.empty, ↓reduceIte]
-  have zero : ∀ j, j % 2^256 ≠ 0 → sto d s.currentTarget j = 0 := fun j h => by rw [w j, if_neg h]
+  have zero : ∀ j, j % 2^256 ≠ 0 → sto d s.currentTarget j = 0 := fun j h => by rw [w j, ite_eq_right h]
   refine ⟨⟨s.benvStat.time.toNat % 2^64, Nat.pos_of_ne_zero started, Nat.mod_lt _ (by decide), slot_zero w⟩,
     blank, ?_, ?_, ?_, ?_, rfl⟩
   · simp only [groupWords, atSlot, one, codec]
