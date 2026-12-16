@@ -29,3 +29,13 @@ For deletion, the forward proof starts with the blank bytes and obtains equal ha
 The operation must leave room for the group write count to increment, keep the required storage slots separate, and produce nonzero registration hashes where checked. [`stamp_pre` and `date_pre`](RecoverSuccessInputs.lean) reduce the two nonzero checks to the initial words and the execution block number when the group update cannot alias the plan hash. The proofs use the actual unaligned free pointer after each ABI encoding. A shared [memory bound](../progress/LiveMemory.lean) covers a word write adding at most 21 words in the first 80 KiB.
 
 These are sufficient conditions. The [inverse edit](../edit/README.md) and [inverse reset](../reset/README.md) proofs describe successful executions independently of the gas bounds above.
+
+## Port status for 05870c16 (reset part)
+
+The `Recover*` modules are not ported to 05870c16 yet. They import the forward-execution helpers of [progress](../progress/), [construction](../construction/), [catalog](../catalog/) and the `Update*` modules, which are not ported, and they still use reset names that changed:
+
+* `ResetRoot` and `ResetInstall` are gone. The successor's root key in memory is [`root`/`RootAt`](../reset/ResetCopy.lean); `_begin` through `_install` is [`beginRun`](../reset/ResetBegin.lean), which uses edit's `installRun`.
+* [`Authorized`](../reset/ResetPath.lean) carries both signed deadlines (`releaseOpen`, `acceptOpen`), `Power` over `rowView` and `Guarded` (era step over the effective era). `Released`/`Consented` are `VerifiedAt`-based; the acceptance check is stated on a state with the entry's storage and nonempty code.
+* `resetHash s b role deadline` includes the role's deadline; the plan copy is [`planCopy`](../reset/ResetCopy.lean) and the history root read is [`historyRun`](../reset/ResetHistory.lean).
+
+A forward proof must also supply both deadlines at or after the block's time, as the inverse proofs now require.

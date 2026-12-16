@@ -136,21 +136,21 @@ CONFIGURE_RESULTS = [
     "Config.member_logs", "Config.member_bridge",
 ]
 RESET = (
-    "ResetFront", "ResetGuard", "ResetIssuer", "ResetDigestEncoding", "ResetDigestDomain",
-    "ResetDigestHead", "ResetDigest", "ResetVerify", "ResetCopy", "ResetRoot", "ResetRelease",
-    "ResetAccept", "ResetPath", "ResetModel", "ResetSigner", "ResetStep", "ResetGrant",
-    "ResetBeginHash", "ResetFacts", "ResetInstall", "ResetBegin", "ResetProof", "ResetEffectDefs",
-    "ResetEffect", "ResetRepresentation", "ResetBridge", "ResetOpening", "ResetMember", "ResetLsf", "ResetReport",
+    "ResetFront", "ResetIssuer", "ResetGuard", "ResetDigestEncoding", "ResetDigest", "ResetVerify",
+    "ResetCopy", "ResetAccept", "ResetHistory", "ResetPath", "ResetFacts", "ResetBegin", "ResetFinal",
+    "ResetProof", "ResetEffect", "ResetModel", "ResetSigner", "ResetRepresentation", "ResetStep",
+    "ResetGrant", "ResetBridge", "ResetMember", "ResetLsf", "ResetReport",
 )
 RESET_RESULTS = [
     "Reset.bounded_step",
     "Reset.dispatch", "Reset.issuer", "Reset.guard", "Reset.digestEncoding", "Reset.digest",
-    "Reset.prepare", "Reset.verify", "Reset.release", "Reset.accept", "Reset.path", "Reset.facts",
-    "Reset.beginPlan", "Reset.install", "Reset.reset", "Reset.final_manager", "Reset.reset_lsf",
-    "Reset.effect", "Reset.nextCodec_plan", "Reset.next_row", "Reset.heir_live",
-    "Reset.preserve_reset", "Reset.signer", "Reset.checked", "Reset.manager_of_acceptance",
-    "Reset.step", "Reset.grant", "Reset.reset_bridge", "Reset.reset_emitted",
-    "Reset.reset_replay_logs", "Reset.reset_journal", "Reset.member_logs", "Reset.member_bridge",
+    "Reset.release", "Reset.accept", "Reset.planCopy", "Reset.root", "Reset.historyRun", "Reset.path",
+    "Reset.facts", "Reset.beginRun", "Reset.rowArg", "Reset.finish", "Reset.reset", "Reset.final_manager",
+    "Reset.reset_lsf", "Reset.effect", "Reset.nextCodec_plan", "Reset.next_row", "Reset.heir_live",
+    "Reset.preserve_reset", "Reset.digest_law", "Reset.can_release", "Reset.signer",
+    "Reset.release_payload", "Reset.accept_payload", "Reset.released", "Reset.accepted",
+    "Reset.manager_of_acceptance", "Reset.step", "Reset.grant", "Reset.reset_bridge",
+    "Reset.member_logs", "Reset.member_bridge",
 ]
 REFINEMENT = (
     "AllCases", "AllRetire", "AllHeight", "AllResult", "AllMain", "AllMember",
