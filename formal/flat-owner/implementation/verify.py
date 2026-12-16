@@ -148,13 +148,13 @@ REFINEMENT = (
 REFINEMENT_RESULTS = [
     "All.cases_of_run", "All.retire_step", "All.Bounded.initial", "All.Bounded.configure",
     "All.Bounded.edit", "All.Bounded.reset", "All.Bounded.retire", "All.Bounded.voter",
-    "All.refines", "All.member_refines", "All.initial", "All.invariant", "All.advance",
+    "All.keyHeight_sign", "All.refines", "All.member_refines", "All.initial", "All.invariant", "All.advance",
     "Encoding.compiled_eq", "Encoding.fits", "Encoding.digest_collision", "Encoding.cross_role",
 ]
 CREATION = (
     "InitArgs", "InitCalls", "InitFront", "InitDecode", "InitCheck", "InitReturn", "InitHash", "InitGenesis",
     "InitProfile", "InitAnnounce", "InitPath", "InitStorage", "InitDeposit", "InitSettlement", "InitMember",
-    "InitResult", "InstallClean", "InstallSettlement", "InitReport",
+    "InitResult", "InstallClean", "InstallSettlement", "InitInvariant", "InitReport",
 )
 CREATION_RESULTS = [
     "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init", "Init.Member.args_len",
@@ -171,7 +171,7 @@ CREATION_RESULTS = [
     "Init.Member.Installed.bootstrap", "Init.Member.deployed", "Init.Member.checked", "Init.Member.refuses",
     "Init.Member.refuses_message", "FlatSafeOwner.Init.empty_storage", "FlatSafeOwner.Init.runtime_head",
     "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement", "Init.Member.raw_clean",
-    "Init.Member.installs", "Init.Member.creation_iff",
+    "Init.Member.installs", "Init.Member.creation_iff", "Init.Member.codec_head", "Init.Member.Installed.initial",
 ]
 TRACE = (
     "TraceOrigin", "TraceKeys", "TraceVote", "TraceAll", "TraceReceipt", "TraceManage", "TraceAdvance",

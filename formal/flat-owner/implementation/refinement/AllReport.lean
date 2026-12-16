@@ -9,6 +9,7 @@ import FlatV.AllEncoding
 #print axioms Blanc.Lift.FlatSafeOwner.All.Bounded.reset
 #print axioms Blanc.Lift.FlatSafeOwner.All.Bounded.retire
 #print axioms Blanc.Lift.FlatSafeOwner.All.Bounded.voter
+#print axioms Blanc.Lift.FlatSafeOwner.All.keyHeight_sign
 #print axioms Blanc.Lift.FlatSafeOwner.All.refines
 #print axioms Blanc.Lift.FlatSafeOwner.All.member_refines
 #print axioms Blanc.Lift.FlatSafeOwner.All.initial
