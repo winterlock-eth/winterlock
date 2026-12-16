@@ -1,4 +1,5 @@
 import FlatV.ConfigSwitch
+import OwnerEvm.WordEncoding
 
 /-! A configuration changes the scheme catalog while keeping the observed rows
 and groups intact. Only the slots read by this query need separation. -/
@@ -26,17 +27,91 @@ structure Frame (s : Sevm) (b : Devm) (c : Codec) (r : Agile.Row) (v : Scheme) :
 
 /-- Built-in profiles are not stored: the target's kind after enabling a built-in
 ID is the built-in profile's. The submitted profile hashes to that ID, so it is
-the built-in profile unless the two collide under `profileHash`
-(`builtin_collision`). -/
+the built-in profile unless their two 224-byte encodings collide under Keccak-256
+(`builtin_collision`). This is a hash assumption. -/
 def BuiltinNamed (s : Sevm) : Prop :=
   builtinCode (targetId s) ≠ 0 → proposed s = builtinProfile (builtinCode (targetId s))
 
+/-- The seven words `Profiles.id` hashes: the format tag and the six profile fields. -/
+def profileWords (p : Profile) : List Nat :=
+  [profileFormat, p.adapter, p.runtime, p.dependency, p.dependencyRuntime, p.parameters,
+    if p.oneTime then 1 else 0]
+
+/-- The 224 bytes `Profiles.id` hashes. -/
+def profileBytes (p : Profile) : Bytes := toU8 (OwnerEvm.words (profileWords p))
+
+theorem profileHash_bytes (p : Profile) : profileHash p = (Bytes.keccak (profileBytes p)).toNat := by
+  simp only [profileHash, profileBytes, profileWords, OwnerEvm.words, List.append_nil, List.append_assoc, Hk]
+
+private theorem words_bytes (xs : List Nat) : ∀ x ∈ OwnerEvm.words xs, x < 256 := by
+  induction xs with
+  | nil => intro x h; cases h
+  | cons y ys ih =>
+    intro x h
+    rcases List.mem_append.mp h with h | h
+    · exact be_lt 32 y x h
+    · exact ih x h
+
+private theorem toU8_inj {xs ys : List Nat} (hx : ∀ x ∈ xs, x < 256) (hy : ∀ y ∈ ys, y < 256)
+    (h : toU8 xs = toU8 ys) : xs = ys := by
+  induction xs generalizing ys with
+  | nil => cases ys with
+    | nil => rfl
+    | cons y ys => cases h
+  | cons x xs ih => cases ys with
+    | nil => cases h
+    | cons y ys =>
+      simp only [toU8, List.map_cons, List.cons.injEq] at h
+      obtain ⟨hd,tl⟩ := h
+      have ex := hx x (List.mem_cons_self ..)
+      have ey := hy y (List.mem_cons_self ..)
+      have e : x = y := by
+        have := congrArg UInt8.toNat hd
+        simp only [UInt8.toNat_ofNat', Nat.reducePow] at this
+        omega
+      rw [e, ih (fun a ha => hx a (List.mem_cons_of_mem _ ha)) (fun a ha => hy a (List.mem_cons_of_mem _ ha)) tl]
+
+private theorem profileWords_inj {p q : Profile} (h : profileWords p = profileWords q) : p = q := by
+  obtain ⟨a,r,d,dr,pa,o⟩ := p
+  obtain ⟨a',r',d',dr',pa',o'⟩ := q
+  simp only [profileWords, List.cons.injEq] at h
+  obtain ⟨_,ha,hr,hd,hdr,hpa,ho,_⟩ := h
+  subst ha hr hd hdr hpa
+  have : o = o' := by cases o <;> cases o' <;> simp_all
+  subst this
+  rfl
+
+private theorem flag_lt (o : Bool) : (if o = true then (1:Nat) else 0) < 2^256 := by
+  cases o <;> decide
+
+private theorem proposed_fits (s : Sevm) : ∀ x ∈ profileWords (proposed s), x < 2^256 := by
+  simp only [profileWords, proposed, List.mem_cons, List.not_mem_nil, or_false]
+  rintro x (rfl|rfl|rfl|rfl|rfl|rfl|rfl)
+  · exact Hk_lt _
+  all_goals first | exact cdw_lt .. | exact flag_lt _
+
+private theorem builtin_fits (c : Nat) : ∀ x ∈ profileWords (builtinProfile c), x < 2^256 := by
+  unfold builtinProfile
+  split_ifs <;>
+  · simp only [profileWords, List.mem_cons, List.not_mem_nil, or_false]
+    rintro x (rfl|rfl|rfl|rfl|rfl|rfl|rfl) <;> first | exact Hk_lt _ | norm_num
+
+/-- A configure call that violates `BuiltinNamed` exhibits a Keccak-256 collision on full
+inputs: the submitted profile and the built-in profile its ID names have different 224-byte
+encodings with the same hash. -/
 theorem builtin_collision (h : ¬ BuiltinNamed s) :
-    ∃ p q : Profile, p ≠ q ∧ profileHash p = profileHash q := by
+    profileBytes (proposed s) ≠ profileBytes (builtinProfile (builtinCode (targetId s))) ∧
+      Bytes.keccak (profileBytes (proposed s)) =
+        Bytes.keccak (profileBytes (builtinProfile (builtinCode (targetId s)))) := by
   unfold BuiltinNamed at h
   rw [Classical.not_imp] at h
   obtain ⟨bc,ne⟩ := h
-  exact ⟨_,_,ne,(builtin_hash _ bc).symm⟩
+  refine ⟨fun eq => ne (profileWords_inj (words_inj _ _ (proposed_fits s) (builtin_fits _)
+    (toU8_inj (words_bytes _) (words_bytes _) eq))), ?_⟩
+  apply B256.toNat_inj
+  rw [← profileHash_bytes, ← profileHash_bytes, builtin_hash _ bc]
+  rfl
+
 
 theorem Effect.other (effect : Effect s b d) (j : Nat) (away : Untouched s j) :
     words s d j = words s b j := by
