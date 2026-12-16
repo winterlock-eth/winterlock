@@ -1,74 +1,203 @@
+import FlatV.PresenceCheck
 import FlatV.RowMemory
-import Blanc.Lift.StepMemory
 
-/-! The profile presence helper may touch accounts and expand memory, but it never writes bytes. -/
+/-! `FlatOwner._profile(id)` and `Profiles.builtinProfile(code)`: the profile is
+written into fresh memory (a blank return value first, then the loaded or
+constant profile), and the presence helpers write scratch memory only. -/
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
+open Flat.Storage (Profile builtinCode builtinCode_lt builtinProfile)
 set_option autoImplicit false
 set_option maxHeartbeats 4000000
 
-private def readStep (n : Ninst) :=
-  ninstMemKeeps n || n == .reg .extcodesize || n == .reg .extcodehash
+variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-private theorem readStep_keep {s : Sevm} {b d : Devm} {n : Ninst}
-    (h : readStep n = true) (step : Ninst.Run s b n d) : MemKeep b d := by
-  simp only [readStep,Bool.or_eq_true,beq_iff_eq] at h
-  rcases h with (h | rfl) | rfl
-  · exact ninstMemKeeps_run h step
-  · exact .of_eq (run_extcodesize_memory step).symm
-  · exact .of_eq (run_extcodehash_memory step).symm
+theorem builtin_bounds (c : Nat) :
+    (builtinProfile c).adapter < 2^160 ∧ (builtinProfile c).dependency < 2^160 := by
+  unfold builtinProfile
+  split
+  · decide
+  · split <;> decide
 
-private def memCalls : List Nat := [7,23,24,102]
+/-- The end of `builtinProfile`: three allocations of 192 bytes, the last one
+holding the constants. -/
+macro "close_builtin" : tactic => `(tactic| (
+    refine ⟨_,_,⟨by mem_disch,?_,by omega,by omega⟩,?_,⟨by omega,by omega,?_,?_,?_,?_,?_,?_,
+      (builtin_bounds _).1,(builtin_bounds _).2⟩,
+      St.congrStack (by simp only [List.set])⟩
+    · mem_simp
+    · intro i l u
+      unfold mword
+      mem_simp
+    all_goals
+      simp only [builtinProfile, ↓reduceIte, Nat.reduceEqDiff, Bool.false_eq_true]
+      unfold mword
+      mem_simp))
 
-private def readsMem : SFunc → Bool
-  | .branch f g => readsMem f && readsMem g
-  | .branchTo f _ | .dest f | .callNext _ f => readsMem f
-  | .last _ => false
-  | .next n f => readStep n && readsMem f
-  | .pcAt _ _ => false
-  | _ => true
+theorem builtinProfileRun {code f n : Nat} (hc : code < 256) (room : Room M f (576+n))
+    (run : SFunc.Run prog s (St b (Nat.toB256 code :: tag :: S) M G) t_3504_c186 (.returned d)) :
+    ∃ m g, Room m (f+576) n ∧ Keeps M m f ∧ ProfileAt m (f+384) (builtinProfile code) ∧
+      d = St b (Nat.toB256 (f+384) :: S) m g := by
+  obtain ⟨wf,fp,lo,hi⟩ := room
+  have p := run.cut
+  ow at p
+  pnorm [fp, List.set] at p
+  simp only [mask8] at p
+  rcases ric_branch p with ⟨h1,_,p⟩ | ⟨h1,_,p⟩
+  · ow at p
+    pnorm [fp, List.set] at p
+    simp only [mask8] at p
+    onorm at h1
+    have c1 : ¬code = 1 := by omega
+    rcases ric_branch p with ⟨h2,_,p⟩ | ⟨h2,_,p⟩
+    · ow at p
+      pnorm [fp, List.set] at p
+      obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+      ow at p
+      obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+      ow at p
+      obtain ⟨gas,eq⟩ := ric_ret p
+      onorm at h2
+      cases eq
+      have c2 : ¬code = 2 := by omega
+      have e : builtinProfile code = builtinProfile 3 := by simp only [builtinProfile, c1, c2, ↓reduceIte, Nat.reduceEqDiff]
+      rw [e]
+      close_builtin
+    · ow at p
+      pnorm [fp, List.set] at p
+      obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+      ow at p
+      obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+      ow at p
+      obtain ⟨gas,eq⟩ := ric_ret p
+      onorm at h2
+      cases eq
+      have c2 : code = 2 := by omega
+      subst c2
+      close_builtin
+  · ow at p
+    pnorm [fp, List.set] at p
+    obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+    ow at p
+    obtain ⟨gas,eq⟩ := ric_ret p
+    onorm at h1
+    cases eq
+    have c1 : code = 1 := by omega
+    subst c1
+    close_builtin
 
-private theorem memClosed : memCalls.all (fun k => match prog[k]? with
-    | some g => readsMem g && g.refs.all (· ∈ memCalls)
-    | none => false) = true := by decide +kernel
+/-- The six profile words at storage key `k` (`profiles[id]` with `k = mapSlot id 4`),
+as `_profile` loads them: both addresses masked, the flag as one bit. -/
+def tableAt (w : Nat → Nat) (k : Nat) : Profile :=
+  ⟨w k % 2^160, w (k+1), w (k+2) % 2^160, w (k+3), w (k+4), decide (w (k+5) % 256 ≠ 0)⟩
 
-private def safeMem (f : SFunc) : Prop := readsMem f = true ∧ f.refs.all (· ∈ memCalls) = true
+/-- `_profile(id)` on storage `w`: built-in profiles from code, any other from the table. -/
+def profileWord (w : Nat → Nat) (id : Nat) : Profile :=
+  if builtinCode id ≠ 0 then builtinProfile (builtinCode id) else tableAt w (mapSlot id 4)
 
-private theorem memHelper {k : Nat} {f : SFunc} (mem : k ∈ memCalls)
-    (lookup : prog[k]? = some f) : safeMem f := by
-  have h := List.all_eq_true.mp memClosed k mem
-  rw [lookup] at h
-  simpa only [safeMem, Bool.and_eq_true] using h
+/-- Bytes `_profile` allocates: a blank return value, then the table copy (384
+in all), or `builtinProfile`'s blank, `leanSphincsF()`'s (or the other
+constructor's) blank and the constants (768 in all). -/
+def profileSpace (id : Nat) : Nat := if builtinCode id = 0 then 384 else 768
 
-private theorem keepMemory {s : Sevm} {b : Devm} {f : SFunc} {o : Outcome}
-    (ok : safeMem f)
-    (run : SFunc.Run prog s b f o) : MemKeep b o.devm := by
-  unfold safeMem at ok
-  induction run with
-  | zero _ pop _ ih | succ _ _ _ pop _ ih =>
-    simp only [readsMem, SFunc.refs, List.all_append, Bool.and_eq_true] at ok
-    first
-    | exact (MemKeep.of_eq pop.memory).trans (ih ⟨ok.1.1, ok.2.1⟩)
-    | exact (MemKeep.of_eq pop.memory).trans (ih ⟨ok.1.2, ok.2.2⟩)
-  | toZero _ pop _ ih =>
-    simp only [SFunc.refs, List.all_cons, Bool.and_eq_true] at ok
-    exact (MemKeep.of_eq pop.memory).trans (ih ⟨ok.1, ok.2.2⟩)
-  | toSucc _ _ _ lookup pop _ ih | jump _ lookup pop _ ih | callHalt _ lookup pop _ ih =>
-    simp only [SFunc.refs, List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at ok
-    exact (MemKeep.of_eq pop.memory).trans (ih (memHelper ok.2.1 lookup))
-  | last _ | pcAt _ _ _ _ => simp [readsMem] at ok
-  | next step _ ih =>
-    simp only [readsMem, Bool.and_eq_true] at ok
-    exact (readStep_keep ok.1.1 step).trans (ih ⟨ok.1.2, ok.2⟩)
-  | dest burn _ ih => exact (MemKeep.of_eq burn.memory).trans (ih ok)
-  | ret _ pop => exact MemKeep.of_eq pop.memory
-  | callRet _ lookup pop _ _ ih tail =>
-    simp only [readsMem, SFunc.refs, List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at ok
-    exact (MemKeep.of_eq pop.memory).trans ((ih (memHelper ok.2.1 lookup)).trans (tail ⟨ok.1, ok.2.2⟩))
+theorem profileSpace_le (id : Nat) : 384 ≤ profileSpace id ∧ profileSpace id ≤ 768 := by
+  unfold profileSpace; split <;> omega
 
-theorem presence_memory {s : Sevm} {b d : Devm}
-    (run : SFunc.Run prog s b t_159a_c102 (.returned d)) : MemKeep b d :=
-  keepMemory (memHelper (k := 102) (by decide) rfl) run
+theorem tableAt_state {a b : Devm} {x : Adr} (h : a.state = b.state) (k : Nat) :
+    tableAt (sto a x) k = tableAt (sto b x) k := by
+  rw [sto_state h]
+
+theorem profileRun {id f n : Nat} (fork : CoveredFork s.benvStat.fork) (hid : id < 2^256)
+    (room : Room M f (768+n))
+    (run : SFunc.Run prog s (St b (Nat.toB256 id :: tag :: S) M G) t_1d1e_c130 (.returned d)) :
+    ∃ a m g, a.state = b.state ∧ Room m (f + profileSpace id) n ∧ Keeps M m f ∧
+      ProfileAt m (f + profileSpace id - 192) (profileWord (sto b s.currentTarget) id) ∧
+      d = St a (Nat.toB256 (f + profileSpace id - 192) :: S) m g := by
+  have hS := fork.shanghaiOnwards
+  obtain ⟨wf,fp,lo,hi⟩ := room
+  have code := builtinCode_lt id
+  have p := run.cut
+  ow at p
+  pnorm [fp, List.set] at p
+  obtain ⟨_,_,e,p⟩ := enter (k := 138) (by decide) rfl p
+  obtain ⟨_,rfl⟩ := builtinRun e
+  clear e
+  rw [Nat.mod_eq_of_lt hid] at p
+  ow at p
+  onorm at p
+  simp only [mask8] at p
+  rcases ric_branch p with ⟨h1,_,p⟩ | ⟨h1,_,p⟩
+  · ow at p
+    onorm at p
+    okec at p
+    ow at p
+    onorm at p
+    simp only [scratch] at p
+    pnorm [fp, List.set] at p
+    obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+    ow at p
+    obtain ⟨gas,eq⟩ := ric_ret p
+    try onorm at h1
+    try simp only [mask8] at h1
+    cases eq
+    have z : builtinCode id = 0 := by omega
+    have sp : profileSpace id = 384 := by simp only [profileSpace, z, ↓reduceIte]
+    have pw : profileWord (sto b s.currentTarget) id = tableAt (sto b s.currentTarget) (mapSlot id 4) := by
+      simp only [profileWord, z, ne_eq, not_true_eq_false, ↓reduceIte]
+    have e : f + 384 - 192 = f + 192 := by omega
+    rw [sp, pw, e]
+    have w5 : sto b s.currentTarget (mapSlot id 4 + 5) % 256 %
+        115792089237316195423570985008687907853269984665640564039457584007913129639936 =
+        sto b s.currentTarget (mapSlot id 4 + 5) % 256 := Nat.mod_eq_of_lt (by omega)
+    refine ⟨_,_,gas,by simp only [loadState],⟨by mem_disch,?_,by omega,by omega⟩,?_,
+      ⟨by omega,by omega,?_,?_,?_,?_,?_,?_,Nat.mod_lt _ (by decide),Nat.mod_lt _ (by decide)⟩,
+      St.congrStack (by simp only [List.set])⟩
+    · mem_simp
+    · intro i l u
+      unfold mword
+      mem_simp
+    all_goals
+      simp only [tableAt, mask160, mask8, w5, decide_eq_true_eq]
+      unfold mword
+      mem_simp
+  · ow at p
+    obtain ⟨_,_,e,p⟩ := enter (k := 186) (by decide) rfl p
+    try onorm at h1
+    try simp only [mask8] at h1
+    have z : builtinCode id ≠ 0 := by omega
+    obtain ⟨m1,g1,r1,k1,at1,rfl⟩ := builtinProfileRun (f := f+192) (n := n) (by omega)
+      ⟨by mem_disch, by mem_simp, by omega, by omega⟩ e
+    clear e
+    ow at p
+    obtain ⟨gas,eq⟩ := ric_ret p
+    cases eq
+    have sp : profileSpace id = 768 := by simp only [profileSpace, z, ↓reduceIte]
+    have pw : profileWord (sto b s.currentTarget) id = builtinProfile (builtinCode id) := by
+      simp only [profileWord, z, ne_eq, not_false_eq_true, ↓reduceIte]
+    have e : f + 768 - 192 = f + 192 + 384 := by omega
+    rw [sp, pw, e]
+    refine ⟨_,_,gas,rfl,?_,?_,at1,St.congrStack (by simp only [List.set])⟩
+    · rw [show f + 768 = f + 192 + 576 by omega]
+      exact r1
+    · intro i l u
+      rw [k1 i l (by omega)]
+      unfold mword
+      mem_simp
+
+/-- The presence helper `_present(id, p)` writes scratch memory only (EXTCODECOPY
+of one byte into word 0); every word from 64 on, including the free-memory
+pointer and every allocation, is kept. -/
+theorem presence_memory {id ptr : Nat} {q : Profile} (fork : CoveredFork s.benvStat.fork)
+    (hid : id < 2^256) (wf : Mem.Wf M) (at_ : ProfileAt M ptr q)
+    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: Nat.toB256 id :: tag :: S) M G) t_1905_c131
+      (.returned d)) : Scratch M d.memory := by
+  obtain ⟨_,_,_,_,sc,rfl⟩ := presentIdRun fork hid wf at_ run
+  exact sc
 
 end Blanc.Lift.FlatSafeOwner
 #print axioms Blanc.Lift.FlatSafeOwner.presence_memory
+#print axioms Blanc.Lift.FlatSafeOwner.profileRun
+#print axioms Blanc.Lift.FlatSafeOwner.builtinProfileRun
+#print axioms Blanc.Lift.FlatSafeOwner.presentIdRun
+#print axioms Blanc.Lift.FlatSafeOwner.presentRun
+#print axioms Blanc.Lift.FlatSafeOwner.plainRun
