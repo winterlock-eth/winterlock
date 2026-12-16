@@ -19,7 +19,8 @@ export const WORD_TEXTS = {
   lead: 'Write them down in order, with their numbers. Anyone who has them can take your wallet.',
   group: 'How many words',
   count: (n: WordCount) => `${n} words`,
-  hint: '12 words: 128 bits, less secure than 24 words (256 bits).',
+  // a no-break space between each number and "bits", so neither wraps alone
+  hint: '12 words: 128\u00a0bits, less secure than 24 words (256\u00a0bits).',
   swap: (n: WordCount) => `Use ${n} words instead`,
   shown: (n: WordCount) => `Showing ${n} words.`,
   written: 'I wrote them down',

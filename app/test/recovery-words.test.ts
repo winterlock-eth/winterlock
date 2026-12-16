@@ -116,7 +116,7 @@ describe('the recovery words', () => {
   })
 
   it('says the hint only on 12, in plain words: what each count holds', () => {
-    expect(WORD_TEXTS.hint).toBe('12 words: 128 bits, less secure than 24 words (256 bits).')
+    expect(WORD_TEXTS.hint).toBe('12 words: 128\u00a0bits, less secure than 24 words (256\u00a0bits).')
     for (const look of WORD_LOOKS) {
       expect(find(words(look, 24), testid('word-hint'))).toEqual([])
       const hint = find(words(look, 12), testid('word-hint'))
@@ -150,6 +150,31 @@ describe('the recovery words', () => {
     const first = (n: WordCount) => find(expand(WordCheckScreen({ look: 'a', count: n })), classed('word-check'))[0].props['data-position']
     expect([first(24), first(12)]).toEqual([6, 3])
     expect(first(24)).toBe(first(24))
+  })
+
+  it('takes its look from the design copy (design/components.css, 12): the switch, the hint, the quiet button and the foot’s toggle', () => {
+    const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+    const rule = (selector: string) => {
+      const at = css.indexOf(`\n${selector} {`)
+      expect(at, selector).toBeGreaterThan(-1)
+      return css.slice(at, css.indexOf('}', at))
+    }
+    // A: the table switch's look, a 44 px target, --space-7 of it seen, the count shown lit and underlined
+    expect(rule('.word-length .btn')).toContain('border-block-width: calc((var(--target) - var(--space-7)) / 2)')
+    expect(rule('.word-length .btn')).toContain('color: var(--text-muted)')
+    expect(rule('.word-length .btn[aria-pressed="true"]')).toContain('background-color: var(--light-pass)')
+    expect(rule('.word-length .btn[aria-pressed="true"]')).toContain('box-shadow: inset 0 calc(-1 * var(--rule-w-strong)) 0 currentColor')
+    // the hint small and muted, no colour of its own
+    expect(rule('.word-length__hint')).toContain('font-size: var(--text-small)')
+    expect(rule('.word-length__hint')).toContain('color: var(--text-muted)')
+    // B: a quiet underlined button, a 44 px target
+    expect(rule('.word-length__swap')).toContain('min-height: var(--target)')
+    expect(rule('.word-length__swap')).toContain('text-decoration: underline')
+    // C: outlined in the field's edge, at the foot's 56 px, not grown to the foot's width, the foot at the panel's foot
+    expect(rule('.word-length--foot')).toContain('border: var(--rule-w) solid var(--rule-field)')
+    expect(rule('.screen-foot .word-length--foot .btn')).toContain('min-height: calc(var(--action-disc) - 2 * var(--rule-w))')
+    expect(rule('.screen-foot > .word-length.word-length--foot')).toContain('flex: none')
+    expect(rule('.screen-foot:has(> .word-length--foot)')).toContain('margin-top: auto')
   })
 
   it('has a play state for each look and count, and for the check of each count', () => {
