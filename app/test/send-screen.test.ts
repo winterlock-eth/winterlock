@@ -461,7 +461,8 @@ describe('Send’s fee options (a design option)', () => {
     await s.act((t) => click(t, 'fee-tip-more'))
     expect(feeShown(s.tree)).toBe('600000000000000')
     expect(text(one(s.tree, 'send-total'))).toBe('Total at most 0.1006 ETH')
-    expect(text(one(s.tree, 'fee-tip-total'))).toBe('+1 gwei to the priority fee, Fee with the tip: at most 0.0006 ETH')
+    expect(find(one(s.tree, 'fee-tip'), (n) => n.type === 'small').map(text)).toEqual(['+1 gwei to the priority fee', 'Fee at most 0.0006 ETH'])
+    expect(one(s.tree, 'fee-tip-total')).toBeDefined()
     expect(text(find(one(s.tree, 'fee-options'), (n) => n.type === 'summary')[0])).toBe('Fee options: High, +1 gwei tip')
     // the host's most steps
     expect(one(s.tree, 'fee-tip-more').props.disabled).toBe(true)

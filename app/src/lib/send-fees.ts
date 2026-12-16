@@ -63,7 +63,7 @@ export const FEE_TEXTS = {
   tipOf: (gwei: number) => `+${gwei} gwei to the priority fee`,
   tipMore: '+ tip',
   tipLess: 'Less tip',
-  tipFee: 'Fee with the tip: at most',
+  tipFee: 'Fee at most',
   lowGas: 'Send when gas is low',
   lowGasNote: 'It waits, signed, until then. You can cancel it before it goes out.',
 }

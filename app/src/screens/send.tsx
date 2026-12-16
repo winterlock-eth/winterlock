@@ -410,8 +410,8 @@ export function ReviewFee(props: { review: SendReview; chain: number; quotes: Qu
 /** The review's fee options (lib/send-fees.ts; design/components.css, 50, "Fee options"), a quiet
  * fold under the fee, closed at first, its summary the choice. Open, three parts: the speeds, each
  * a radio with its rough wait, its most paid in the fee's `coin` and that in dollars where `price`
- * gives it; the tip, "+ tip" a step up to the host's most and "Less tip" a step down, with the fee
- * it makes; and on Ethereum, where the host gives a window, sending when gas is low: the window of
+ * gives it; the tip, "+ tip" a step up to the host's most and "Less tip" a step down, the gwei it
+ * adds and the fee it makes on lines of their own; and on Ethereum, where the host gives a window, sending when gas is low: the window of
  * the last days, when it likely goes out and, once chosen, that it waits signed. Nothing for it on
  * any other network, and the tip is off while it is chosen. The choice goes to `onChoice`. */
 export function FeeOptions(props: { fees: SendFees; coin: FeeCoin; chain: number; price: number | null; choice: FeeChoice; onChoice: (c: FeeChoice) => void }) {
@@ -455,9 +455,12 @@ export function FeeOptions(props: { fees: SendFees; coin: FeeCoin; chain: number
           <p class="fee-tip__words">
             <span class="field__label">{FEE_TEXTS.tip}</span>
             {choice.tips && !lowChosen ? (
-              <small data-testid="fee-tip-total">
-                {FEE_TEXTS.tipOf(tipGwei(fees, choice.tips))}, {FEE_TEXTS.tipFee} {most(feeFor(fees, choice))}
-              </small>
+              <>
+                <small>{FEE_TEXTS.tipOf(tipGwei(fees, choice.tips))}</small>
+                <small data-testid="fee-tip-total">
+                  {FEE_TEXTS.tipFee} {most(feeFor(fees, choice))}
+                </small>
+              </>
             ) : (
               <small>{FEE_TEXTS.tipNone}</small>
             )}
