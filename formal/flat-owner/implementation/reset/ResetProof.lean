@@ -1,49 +1,67 @@
 import FlatV.ResetPath
 import FlatV.ResetFacts
-import FlatV.ResetInstall
 import FlatV.ResetBegin
-import FlatV.EditSurvivor
+import FlatV.ResetFinal
 
+/-! Successful execution of the pinned runtime at the reset selector. -/
 namespace Blanc.Lift.FlatSafeOwner.Reset
 open Jaune Blanc Blanc.Lift OwnerEvm Edit
 set_option autoImplicit false
-set_option maxHeartbeats 1500000
-variable {s : Sevm} {b d initial : Devm}
+set_option maxHeartbeats 1600000
+variable {s : Sevm} {b d : Devm}
 
-def Applied (s : Sevm) (b d : Devm) :=
-  let w := beginWords s (words s b)
-  Installed s d w (lookup s b 4).stamp (releaseFact s b) (acceptFact s) (priorRoot s b)
-    (b.logs ++ beginEvents s (w 0 % 2^64) (w 1))
+/-- The writes of a successful reset. `o` is the state the two verifier calls leave: the entry's
+storage and logs, every nonempty code kept. `c` is the state after `_begin`'s writes and events,
+`u` the state after `_install` of the successor's root key in `next.row`. -/
+def Applied (s : Sevm) (b d : Devm) : Prop :=
+  ∃ o c u, o.getStor = b.getStor ∧ (∀ z, (b.getCode z).toList ≠ [] → o.getCode z = b.getCode z) ∧
+    sto c s.currentTarget = beginWords s (sto b s.currentTarget) ∧
+    c.logs = b.logs ++ beginEvents s ∧ (∀ z, c.getCode z = o.getCode z) ∧
+    Installed s c u (cdw s 68) (rootFields s) (historyOf s o (cdw s 4)) (rowView s b (cdw s 4)).stamp
+      (factHash 3 (rowView s b (cdw s 4)).id) (factHash 4 (cdw s 100)) ∧
+    d.state = u.state ∧ d.logs = u.logs
 
 theorem reset (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (run : Exec 0 s b (.ok d)) :
-    Authorized s b ∧ releaseFact s b ≠ 0 ∧ acceptFact s ≠ 0 ∧ Applied s b d ∧
-      Manager s d (Nat.toB256 (cdw s 68)) := by
-  obtain ⟨auth,_,_,_,f,_,_,_,init,final,start,done,room,issuer,p⟩ := path image fresh fork sel run
-  obtain ⟨rel,acc,c,_,_,_,_,_,st,quiet,space,plan,a⟩ := facts fork init auth.signer room issuer p
-  obtain ⟨run,complete⟩ := a
-  obtain ⟨v,_,_,written,admission,free,copy,p⟩ :=
-    beginPlan fork space (by omega) plan auth.era auth.row run
-  obtain ⟨_,_,⟨wf,fp,lo,hi⟩,_,root,p⟩ := rootInstall (u := 49616) copy free (by omega) p
-  obtain ⟨installed,left⟩ := Reset.install (free := f+384+160+384) fork auth.row
-    ⟨wf,fp,lo,by unfold managerSpace; omega⟩ (by omega) (by omega) root p
-  obtain ⟨after,silent,mgr⟩ := complete left auth.row
-  have post := final.symm.trans after
-  refine ⟨auth,rel,acc,?_,mgr.transport final.symm⟩
-  have eq : words s v = beginWords s (words s b) := by
-    unfold words
-    rw [written,funext (sto_of_stor (congrFun st) s.currentTarget)]
-  rw [eq] at installed
-  obtain ⟨u,head,nz,key,events⟩ := installed
-  refine ⟨u,head,nz,key.transport post,?_⟩
-  have observed : sto v s.currentTarget = beginWords s (words s b) := eq
-  rw [done,silent,events,admission,observed,quiet,start]
+    Authorized s b ∧ factHash 3 (rowView s b (cdw s 4)).id ≠ 0 ∧ factHash 4 (cdw s 100) ≠ 0 ∧
+      Applied s b d ∧ Manager s d (Nat.toB256 (cdw s 68)) := by
+  obtain ⟨auth,o,m,g,f,fb,f1,x,y,t,rest,raw,so,co,lo,sd,ld,at1,lb,le,room,p⟩ := path image fresh fork sel run
+  have high : f + (factsSpace + (beginSpace + (managerSpace + 0))) < 2^256 := by
+    have := room.high
+    unfold tailSpace at this
+    unfold factsSpace beginSpace installSpace advanceSpace managerSpace
+    omega
+  obtain ⟨nz3,nz4,era,row,a,m1,g1,fe1,sa,la,r1,l1,u1,k1,plan,p⟩ :=
+    facts (n := beginSpace + (managerSpace + 0)) fork auth.signer at1 lb le
+      ⟨room.wf,room.free,room.low,high⟩ p
+  obtain ⟨_,_,e,p⟩ := Edit.call (k := 187) (by decide) rfl p
+  obtain ⟨c,u,m2,g2,fe2,sc,lc,cc,inst,rfl,r2,l2,u2,k2⟩ :=
+    beginRun (n := managerSpace + 0) fork r1 plan room.low (by omega) era row e
+  clear e
+  obtain ⟨_,mgr,a3,m3,g3,sa3,la3,rfl⟩ := finish fork r2 p
+  have qa : a.state = o.state := sa
+  refine ⟨auth,nz3,nz4,⟨o,c,u,so,co,?_,?_,?_,?_,sd.trans sa3,ld.trans la3⟩,
+    (Manager.state (sd.trans sa3) _).mpr mgr⟩
+  · rw [sc, sto_state qa, funext (sto_of_stor (congrFun so) s.currentTarget)]
+  · rw [lc, la, lo]
+  · intro z
+    rw [cc, getCode_of_state qa]
+  · exact inst
 
+/-- After a successful reset the successor row `next.row` holds a manager. -/
 theorem final_manager (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
-    (run : Exec 0 s b (.ok d)) : CheckedManager s d 68 := by
+    (run : Exec 0 s b (.ok d)) : cdw s 68 < 2^128 ∧ Manager s d (Nat.toB256 (cdw s 68)) := by
   obtain ⟨auth,_,_,_,manager⟩ := reset image fresh fork sel run
-  exact manager_checked fork auth.row manager
+  exact ⟨auth.row,manager⟩
+
+/-- The compiled reset path enforces the finite era rule (over the effective era) with no
+assumptions about the releasing credential or the behavior of either verifier. -/
+theorem bounded_step (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (run : Exec 0 s b (.ok d)) :
+    Flat.Reconcile.Bounded.Step (eraWord (sto b s.currentTarget)) (cdw s 36) :=
+  (path image fresh fork sel run).1.guarded.step
 
 end Blanc.Lift.FlatSafeOwner.Reset
