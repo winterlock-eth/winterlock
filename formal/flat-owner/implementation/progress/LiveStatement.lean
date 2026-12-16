@@ -77,7 +77,7 @@ statement hashed. -/
 theorem statementOf_fwd {body st z op : B256} {f L : Nat} (fork : CoveredFork s.benvStat.fork)
     (hop : op.toNat < 7) (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size + 352 ≤ L) (hf : f + 640 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 24)
+    (hM : M.size + 352 ≤ L) (hf : f + 640 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 32)
     (gas : 11500 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (body :: st :: z :: op :: tag :: S) M G) t_37b5_c192 (Ret1 L 11500 M S G) := by
   have push := fork.rules_push0

@@ -15,11 +15,11 @@ set_option maxHeartbeats 4000000
 variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
 /-- `_statement(op, signer, body)`: the signer's row (for its stamp), then
-`_statementOf`. -/
-theorem statement_fwd {body op : B256} {zN f L : Nat} (fork : CoveredFork s.benvStat.fork)
+`_statementOf`, under any caller stack of up to 26 words. -/
+theorem statementWide_fwd {body op : B256} {zN f L : Nat} (fork : CoveredFork s.benvStat.fork)
     (hop : op.toNat < 7) (hz : zN < 2^128) (gh : GenesisHashes s b) (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size + 992 ≤ L) (hf : f + 4448 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 18)
+    (hM : M.size + 992 ≤ L) (hf : f + 4448 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 26)
     (gas : 38000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (body :: Nat.toB256 zN :: op :: tag :: S) M G) t_1d05_c128 (Ret1 L 38000 M S G) := by
   have push := fork.rules_push0
@@ -66,6 +66,16 @@ theorem statement_fwd {body op : B256} {zN f L : Nat} (fork : CoveredFork s.benv
   fpay 33
   fwalk 7
   exact Reaches.ret ⟨_, _, _, _, rfl, af2.trans (by have := af1.grow; omega) (Nat.le_refl _), by omega⟩
+
+/-- `_statement(op, signer, body)`: the signer's row (for its stamp), then
+`_statementOf`. -/
+theorem statement_fwd {body op : B256} {zN f L : Nat} (fork : CoveredFork s.benvStat.fork)
+    (hop : op.toNat < 7) (hz : zN < 2^128) (gh : GenesisHashes s b) (hLb : L ≤ 2^32)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
+    (hM : M.size + 992 ≤ L) (hf : f + 4448 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 18)
+    (gas : 38000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
+    Reaches prog s (St b (body :: Nat.toB256 zN :: op :: tag :: S) M G) t_1d05_c128 (Ret1 L 38000 M S G) :=
+  statementWide_fwd fork hop hz gh hLb wf fp al hL hM hf lo fin (by omega) gas
 
 /-- The body hash of a three-word encoding at `f+32`, then `_statement`. -/
 theorem body_fwd {op pv : B256} {zN f L : Nat} (fork : CoveredFork s.benvStat.fork)
