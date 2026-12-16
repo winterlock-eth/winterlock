@@ -72,6 +72,10 @@ describe('the bar sticks (Max: “make the top bar with the address frozen”)',
     expect(stuckPadding({ offsetHeight: 140 }, 'relative')).toBe('0px')
     expect(stuckPadding({ offsetHeight: 0 }, 'sticky')).toBeNull()
     expect(read('../src/ui.tsx')).toContain("document.documentElement.style.setProperty('--screen-bar-stuck', pad)")
+    // while the board's dock holds the window's foot, the pages scroll in their own box: its padding too
+    const styles = read('../src/styles.css')
+    const pages = styles.slice(styles.indexOf('\n  .with-dock .dock-pages {'))
+    expect(pages.slice(0, pages.indexOf('}'))).toMatch(/overflow-y: auto;\s+scroll-padding-top: var\(--screen-bar-stuck, 0\);/)
   })
 })
 

@@ -508,7 +508,9 @@ textarea.input {
   color: var(--text-amber);
 }
 
-/* Let the board take its actual height, leaving the sticky actions in the scrollable page. */
+/* Let the board take its actual height, leaving the sticky actions in the scrollable page. The
+   pages scroll there, so their scroll padding at the top is the stuck screen bar's, as the
+   page's is (components.css, 9). */
 @media (width < 84rem) {
   .with-dock {
     display: grid;
@@ -519,6 +521,7 @@ textarea.input {
   .with-dock .dock-pages {
     min-width: 0;
     overflow-y: auto;
+    scroll-padding-top: var(--screen-bar-stuck, 0);
   }
 
   .with-dock .screen {
