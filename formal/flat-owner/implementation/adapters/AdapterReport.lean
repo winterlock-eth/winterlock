@@ -1,6 +1,5 @@
 import FlatV.LsfOwner
-import FlatV.LsfManagement
-import FlatV.WotsOwner
+import FlatV.WotsApproval
 
 #print axioms Blanc.Lift.Init.Member.error_eq
 #print axioms Blanc.Lift.FlatSafeOwner.Live.verifier_child
@@ -13,13 +12,11 @@ import FlatV.WotsOwner
 #print axioms Blanc.Lift.LeanSphincsProfile.verified
 #print axioms Blanc.Lift.LeanSphincsProfile.succeeds
 #print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_accepts
-#print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_approval
+#print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_extHash
+#print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_direct
 #print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_retire_succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_table_retire_succeeds
 #print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_vote_succeeds
-#print axioms Blanc.Lift.FlatSafeOwner.Live.LsfSignature.approval
-#print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_configure_succeeds
-#print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_edit_succeeds
-#print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_reset_succeeds
 #print axioms Blanc.Lift.D6Profile.verifier_decoded
 #print axioms Blanc.Lift.D6Profile.verifier_runs
 #print axioms Blanc.Lift.D6Profile.valid_runs
@@ -42,5 +39,3 @@ import FlatV.WotsOwner
 #print axioms Blanc.Lift.D6Profile.Live.shape
 #print axioms Blanc.Lift.D6Profile.Live.succeeds
 #print axioms Blanc.Lift.FlatSafeOwner.Live.d6_accepts
-#print axioms Blanc.Lift.FlatSafeOwner.Live.d6_approval
-#print axioms Blanc.Lift.FlatSafeOwner.Live.d6_vote_succeeds

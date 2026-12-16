@@ -258,7 +258,8 @@ PROGRESS = (
     "LivePlanHash", "LiveLoad", "LiveGenesis", "LiveGenesisWalk", "LiveRowAt",
     "LiveStatement", "LiveCopy", "LiveStaticFrame", "LiveCap", "LivePrepare",
     "LiveReply", "LiveAnswer", "LiveDecode", "LiveBuiltin", "LiveVerify",
-    "LiveManager", "LiveHead", "LiveDigest", "LiveHeadAll", "LiveRetireCheck", "LiveRetireStore",
+    "LiveCall", "LiveVerifyTable", "LiveVerifyAny", "LiveManager", "LiveHead", "LiveDigest",
+    "LiveHeadAll", "LiveRetireCheck", "LiveRetireStore",
     "LiveSurvival", "LiveEntry", "LiveRetire", "LiveRetireReport",
 )
 PROGRESS_RESULTS = [
@@ -266,7 +267,8 @@ PROGRESS_RESULTS = [
     "rowAt_fwd", "active_fwd", "plan_fwd", "domain_fwd", "statementOf_fwd",
     "args_fwd", "call_capped", "prepare", "reply", "answer",
     "arg128_fwd", "arg64_fwd", "decode_fwd", "deadline_fwd", "slice_fwd",
-    "add_fwd", "builtin141_fwd", "verify_fwd", "current_fwd", "manager_fwd",
+    "add_fwd", "builtin141_fwd", "verify_fwd", "argWire32", "check_fwd", "verifyTable_fwd",
+    "Verifies.state", "verifyAny_fwd", "current_fwd", "manager_fwd",
     "head_fwd", "headEvery_fwd", "headPubEvery_fwd", "statement_fwd", "retireDigest_fwd",
     "retireDigestEvery_fwd", "retireCheck_fwd", "retireVerify_fwd",
     "retireHead_fwd", "retireEmit_fwd", "Manager.of_frame", "retireBody_fwd", "retireFront_fwd",
@@ -368,26 +370,24 @@ REFERENCE_RESULTS = [
 ]
 ADAPTER_LIVE = (
     "AdapterChild", "LsfRuns", "LsfDecode", "LsfJumps", "LsfReply", "LsfCall", "LsfSuccess",
-    "LsfApproval", "LsfOwner", "LsfManagement", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
-    "WotsKey", "WotsCommit", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
-    "WotsSuccess", "WotsApproval", "WotsOwner", "AdapterReport",
+    "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
+    "WotsKey", "WotsCommit", "LiveEncodeBound", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
+    "WotsSuccess", "WotsApproval", "AdapterReport",
 )
 ADAPTER_LIVE_RESULTS = [
     "Init.Member.error_eq", "FlatSafeOwner.Live.verifier_child", "FlatSafeOwner.Live.lsf_length",
     "FlatSafeOwner.Live.lsf_runs", "LeanSphincsProfile.jumps_ok", "LeanSphincsProfile.dispatch",
     "LeanSphincsProfile.reply", "LeanSphincsProfile.payload_size", "LeanSphincsProfile.verified",
-    "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_approval",
-    "FlatSafeOwner.Live.lsf_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
-    "FlatSafeOwner.Live.LsfSignature.approval", "FlatSafeOwner.Live.lsf_configure_succeeds",
-    "FlatSafeOwner.Live.lsf_edit_succeeds", "FlatSafeOwner.Live.lsf_reset_succeeds",
+    "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_extHash",
+    "FlatSafeOwner.Live.lsf_direct", "FlatSafeOwner.Live.lsf_retire_succeeds",
+    "FlatSafeOwner.Live.lsf_table_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
     "D6Profile.verifier_decoded", "D6Profile.verifier_runs", "D6Profile.valid_runs", "D6Profile.call",
     "D6Profile.valid", "D6Profile.Valid.index64", "D6Profile.jumps_ok", "D6Profile.Live.dispatch",
     "D6Profile.Live.bounds", "D6Profile.Live.slice", "D6Profile.Live.read", "D6Profile.Live.bindKey",
     "D6Profile.Live.body_size", "D6Profile.Live.allocation", "D6Profile.Live.encode",
     "D6Profile.Live.reply", "D6Profile.Live.finish", "D6Profile.Live.answer",
     "D6Profile.Live.forward", "D6Profile.Live.shape", "D6Profile.Live.succeeds",
-    "FlatSafeOwner.Live.d6_accepts", "FlatSafeOwner.Live.d6_approval",
-    "FlatSafeOwner.Live.d6_vote_succeeds",
+    "FlatSafeOwner.Live.d6_accepts",
 ]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",
