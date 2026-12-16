@@ -1,4 +1,5 @@
 import FlatV.MigrationExit
+import FlatV.MigrationProxy
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Migration
 open Jaune Blanc Blanc.Lift OwnerEvm

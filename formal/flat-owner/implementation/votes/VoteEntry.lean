@@ -73,7 +73,7 @@ theorem copy125_fwd {L : Nat} {pt : B256} (fork : CoveredFork s.benvStat.fork) (
 
 /-- Body 115 (`isValidSignature(bytes32,bytes)`): `_validate(digest, envelope)`,
 then the selector word. -/
-theorem body115_fwd {b0 : Devm} (ok : Ready s b0)
+theorem body115_fwd {b0 : Devm} (ok : Voting s b0)
     (tx : Sign.kind s ≠ 2 → Sign.nonce s + 1 < 2^256 ∧ NonceAnswer s b0)
     (fork : CoveredFork s.benvStat.fork) (st : b.getStor = b0.getStor) (kept : Sign.CodeKept b0 b)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 128) (al : M.size % 32 = 0) (big : 96 ≤ M.size)
@@ -112,7 +112,7 @@ macro "gbad" : tactic => `(tactic| (
 
 /-- Body 111 (`isValidSignature(bytes,bytes)`): exactly 66 data bytes, the
 version gate, the hash of the 66 bytes, `_validate`, then the selector word. -/
-theorem body111_fwd {b0 : Devm} {pt : B256} (ok : Ready s b0)
+theorem body111_fwd {b0 : Devm} {pt : B256} (ok : Voting s b0)
     (tx : Sign.kind s ≠ 2 → Sign.nonce s + 1 < 2^256 ∧ NonceAnswer s b0) (ver : VersionAnswer s b)
     (fork : CoveredFork s.benvStat.fork) (st : b.getStor = b0.getStor) (kept : Sign.CodeKept b0 b)
     (hk : kec (s.data.sliceD pt.toNat 66 0) = Sign.asked s)
@@ -238,7 +238,7 @@ theorem magic_fwd {w : B256} {La : Nat} {M0 : Mem} (fork : CoveredFork s.benvSta
     rfl⟩
 
 /-- Entry 237 (`isValidSignature(bytes32,bytes)`) from the selected entry. -/
-theorem entry237_fwd (ok : Ready s b) (tx : Sign.kind s ≠ 2 → Sign.nonce s + 1 < 2^256 ∧ NonceAnswer s b)
+theorem entry237_fwd (ok : Voting s b) (tx : Sign.kind s ≠ 2 → Sign.nonce s + 1 < 2^256 ∧ NonceAnswer s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = 0x1626ba7e) (off : cdw s 36 = 64)
     (hi : s.data.length < 2^64) (span : Sign.pos s + Sign.size s ≤ s.data.length)
     (gas : 3880000 ≤ G) (bound : G < 2^256) :
@@ -276,7 +276,7 @@ theorem entry237_fwd (ok : Ready s b) (tx : Sign.kind s ≠ 2 → Sign.nonce s +
   exact magic_fwd fork af2 le_rfl (by elen) (by omega)
 
 /-- Entry 234 (`isValidSignature(bytes,bytes)`) from the selected entry. -/
-theorem entry234_fwd (ok : Ready s b) (tx : Sign.kind s ≠ 2 → Sign.nonce s + 1 < 2^256 ∧ NonceAnswer s b)
+theorem entry234_fwd (ok : Voting s b) (tx : Sign.kind s ≠ 2 → Sign.nonce s + 1 < 2^256 ∧ NonceAnswer s b)
     (ver : VersionAnswer s b) (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = 0x20c13b0b)
     (first : cdw s 4 = 64) (off : cdw s 36 = 192) (plen : cdw s 68 = 66)
     (hi : s.data.length < 2^64) (span : Sign.pos s + Sign.size s ≤ s.data.length)

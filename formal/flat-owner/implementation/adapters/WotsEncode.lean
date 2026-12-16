@@ -1,5 +1,6 @@
 import FlatV.D6Encode
 import FlatV.LiveEncodeBound
+import FlatV.LivePrepare
 
 namespace Blanc.Lift.D6Profile.Live
 open Jaune Blanc Blanc.Lift OwnerEvm FlatSafeOwner.Live.Arguments
@@ -33,7 +34,7 @@ private theorem copy (fork : CoveredFork s.benvStat.fork)
       SFunc.RunExact prog s (St b (Nat.toB256 452 :: Nat.toB256 324 :: Nat.toB256 n ::
         Nat.toB256 260 :: Nat.toB256 n :: Nat.toB256 324 :: Nat.toB256 md :: Nat.toB256 idx ::
         Nat.toB256 seed :: Nat.toB256 0x1af00000418 :: tag :: S) M G)
-        (FlatSafeOwner.tailAt 38 t_043b_c18) (.returned (St b
+        (FlatSafeOwner.Live.tailAt 38 t_043b_c18) (.returned (St b
           (Nat.toB256 (452+n+FlatSafeOwner.pad n) :: S)
           ((M.write 452 (s.data.sliceD 324 n 0)).write (452+n) (Nat.toB256 0).toBytes) g)) := by
   let c := copyCharge M.size 452 n

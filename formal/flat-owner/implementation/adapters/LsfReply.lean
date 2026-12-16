@@ -1,5 +1,6 @@
 import FlatV.LiveEntry
 import FlatV.PackedProof
+import FlatV.LivePrepare
 
 namespace Blanc.Lift.LeanSphincsProfile
 open Jaune Blanc Blanc.Lift OwnerEvm
@@ -13,7 +14,7 @@ theorem reply (fork : CoveredFork s.benvStat.fork) (room : S.length ≤ 20)
     (out : b.returnData = toU8 (be 32 1)) (size : M.size = 4736)
     (word : (M.read 0 32).1 = toU8 (be 32 1)) :
     ∃ post, SFunc.RunExact prog s (St b (1 :: S) M (G+57))
-      (FlatSafeOwner.tailAt 18 t_0085_c6) (.halted post) ∧ post.output = toU8 (be 32 1) ∧
+      (FlatSafeOwner.Live.tailAt 18 t_0085_c6) (.halted post) ∧ post.output = toU8 (be 32 1) ∧
         post.error = b.error ∧ post.gasLeft = G := by
   have push := fork.rules_push0
   have read : Bytes.toB256 (M.read 0 32).1 = Nat.toB256 1 := by rw [word,toB256_toU8_be]
@@ -23,7 +24,7 @@ theorem reply (fork : CoveredFork s.benvStat.fork) (room : S.length ≤ 20)
     rw [Mem.size_write_of_size size (by decide) (B256.length_toBytes _)]
     rfl
   have h : ∀ o, SFunc.RunExact prog s (St b (Nat.toB256 0 :: Nat.toB256 32 :: S) m G) (.last .return_) o →
-      SFunc.RunExact prog s (St b (1 :: S) M (G+57)) (FlatSafeOwner.tailAt 18 t_0085_c6) o := by
+      SFunc.RunExact prog s (St b (1 :: S) M (G+57)) (FlatSafeOwner.Live.tailAt 18 t_0085_c6) o := by
     intro o done
     ostep
     refine rx_bs (by decide) ?_

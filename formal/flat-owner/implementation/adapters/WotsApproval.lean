@@ -1,11 +1,11 @@
 import FlatV.WotsSuccess
-import FlatV.LiveApprove
+import FlatV.LiveAnswer
 
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm Flat.Storage
 set_option autoImplicit false
 set_option maxHeartbeats 1300000
-variable {s : Sevm} {b : Devm} {p : Profile} {id key md index height : Nat} {sig : Bytes}
+variable {s : Sevm} {b : Devm} {p : Profile} {key md index height : Nat} {sig : Bytes}
 
 /-- Supply the outer call contract for every static frame the owner can
 enter. The dependency code is carried through any earlier static call. -/
@@ -33,16 +33,5 @@ theorem d6_accepts (fork : CoveredFork s.benvStat.fork) (depth : 2 ≤ s.depth)
     dep keyBound mdBound frame.data ((same _ nonempty).trans verifier)
     (by change msg.benv.stat.rules.isPrecomp _ = false; rw [frame.rules]; exact pins.dependency) ok
   exact ⟨post,run,clean,out⟩
-
-/-- The shared owner premise for a D6 signature over this exact calldata
-slice, nonce-selected index, stored height and digest. -/
-theorem d6_approval {digest ptr len : B256}
-    (fork : CoveredFork s.benvStat.fork) (depth : 2 ≤ s.depth)
-    (pins : D6Pins s b (evmProfile s b id)) (keyBound : key < 2^256)
-    (ok : d6Verify (evmProfile s b id).parameters key digest.toNat index height
-      ((s.data.sliceD ptr.toNat len.toNat 0).map UInt8.toNat) = true) :
-    Approval s b id key index height digest ptr len :=
-  d6_accepts fork depth pins (Nat.mod_lt _ (by decide : 0 < 2^160)) keyBound
-    (B256.toNat_lt _) ok
 
 end Blanc.Lift.FlatSafeOwner.Live

@@ -1,4 +1,5 @@
 import FlatV.LiveRetire
+import FlatV.LiveD6
 
 #print axioms Blanc.Lift.FlatSafeOwner.Live.startRoom
 #print axioms Blanc.Lift.FlatSafeOwner.Live.startSize
@@ -23,6 +24,11 @@ import FlatV.LiveRetire
 #print axioms Blanc.Lift.FlatSafeOwner.Live.add_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.builtin141_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.verify_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.argWire32
+#print axioms Blanc.Lift.FlatSafeOwner.Live.check_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.verifyTable_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Verifies.state
+#print axioms Blanc.Lift.FlatSafeOwner.Live.verifyAny_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.current_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.manager_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.head_fwd
@@ -39,3 +45,13 @@ import FlatV.LiveRetire
 #print axioms Blanc.Lift.FlatSafeOwner.Live.retireBody_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.retireFront_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.retire_succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.mul151_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.enc158_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.ask155Root_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.d6Ask_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.d6Key_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.d6_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.builtin141D6_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.pinned3_code
+#print axioms Blanc.Lift.FlatSafeOwner.Live.D6Verifies.preserved
+#print axioms Blanc.Lift.FlatSafeOwner.Live.verifyD6_fwd

@@ -18,13 +18,19 @@ import FlatV.VoteSuccess
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.copy209_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.join53_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.digest_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.KeyPath.state
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.verifyKey_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.dec150_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.encode152_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.voteTail_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.voteTree_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.voteChecks_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.voteFlag_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.vote_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.pinned_code
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.Ready.keep
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.Voting.keep
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.Voting.path
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.decode190
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.nonce_word
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.nonceCall
@@ -39,3 +45,5 @@ import FlatV.VoteSuccess
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.entry237_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.entry234_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.succeedsVoting
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.succeedsD6
