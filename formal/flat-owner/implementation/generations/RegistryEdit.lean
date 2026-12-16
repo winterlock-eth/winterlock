@@ -16,27 +16,4 @@ theorem Edit.registered (image : s.code = code) (fresh : Exec.FreshEntry s b)
   rw [ctx.hash] at adm
   exact pre.keep away adm (Edit.edit_head image fresh fork sel ctx.sep run).frame
 
-/-- The gate proves admission in the current era, so a nonzero era
-activates the registration invariant for the actual inspected ID. -/
-theorem Registered.inspection {i : Inspection s b r}
-    (pre : Registered s b (idAt i.state i.ptr).toNat)
-    (hash : c.slot = mapSlot) (eraNZ : era.read (words s b) ≠ 0) :
-    profileHash (inspectedProfile c i) = (idAt i.state i.ptr).toNat := by
-  rw [inspectedProfile,profileOf_evm _ hash]
-  apply pre
-  have adm := i.gate.admitted
-  rw [sto_of_stor (congrFun i.same),sto_of_stor (congrFun i.same)] at adm
-  simp only [era,Field.read,Nat.reduceMul,Nat.reducePow,Nat.div_one] at eraNZ
-  exact adm.trans_ne eraNZ
-
-theorem Registered.environment {i : Inspection s b r}
-    (pre : Registered s b (idAt i.state i.ptr).toNat)
-    (hash : c.slot = mapSlot) (eraNZ : era.read (words s b) ≠ 0)
-    (digest : e.digest (profileDescriptor (inspectedProfile c i)) =
-      descriptorHash (profileDescriptor (inspectedProfile c i)))
-    (observe : ∀ v, (idAt i.state i.ptr).toNat = Agile.ident v →
-      e.observe v = observeProfile i.state (inspectedProfile c i)) :
-    ProfileEnvironment c e i :=
-  ⟨pre.inspection hash eraNZ,digest,observe⟩
-
 end Blanc.Lift.FlatSafeOwner

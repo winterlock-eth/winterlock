@@ -19,7 +19,7 @@
 
 [The enable checks](ConfigEnableGuard.lean) read `_admitted(id)` and `_present(id, p)` at the actual observation point. [`_keep`](ConfigWrite.lean) writes nothing for a built-in ID and otherwise the six words, preserving the high 96 bits above both addresses and the high 248 bits above the one-time flag. [The status write](ConfigEnableWrite.lean) reads the era after those stores and preserves everything above the 64-bit admission field, including the retirement byte. The raw write theorems describe these sequences even if mapping slots coincide.
 
-[The read-back](ConfigStored.lean) requires the era slot and the status word to miss the profile words. Under those local exclusions, `_profile(id)` returns the submission (a built-in ID: its built-in profile, which hashes to the same ID), the status word holds the original era and the retirement byte is kept.
+[The read-back](ConfigStored.lean) requires slot 0 (the era) to miss the status word and the profile words, and the status word to miss the profile words. Under those local exclusions, `_profile(id)` returns the submission (a built-in ID: its built-in profile, which hashes to the same ID), the status word holds the original era and the retirement byte is kept.
 
 [Retirement](ConfigRetire.lean) changes only byte 8 (bits 64 to 71) of the status word. [The final manager check](ConfigFinish.lean) runs after either branch. It requires MANAGE on a live row, a current admission, no retirement and matching code. Therefore **the manager that survives retirement cannot use the just-retired ID**. This follows without storage separation or a hash assumption. Control of a corresponding secret key remains outside the check.
 
