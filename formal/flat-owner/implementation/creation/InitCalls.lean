@@ -10,6 +10,28 @@ set_option maxHeartbeats 1500000
 
 abbrev prog := cert.prog
 
+/-- The subtree after `n` straight-line nodes. -/
+def tail : Nat → SFunc → SFunc
+  | 0, f => f
+  | n+1, .next _ f | n+1, .dest f => tail n f
+  | _, f => f
+
+/-- Normalize words, resolve memory reads and stack updates in one hypothesis. -/
+macro "settle " h:ident : tactic =>
+  `(tactic| (
+    try onorm at $h:ident
+    try mem_simp at $h:ident
+    try onorm at $h:ident
+    try mem_simp at $h:ident
+    try onorm at $h:ident
+    try simp only [List.set] at $h:ident))
+
+/- Split a long straight-line stretch at an instruction boundary. -/
+open _root_.Lean _root_.Lean.Elab _root_.Lean.Elab.Tactic in
+elab "cwalk " n:num " at " h:ident : tactic => do
+  for _ in [:n.getNat] do
+    unless ← OwnerEvm.Walk.stepTac h do throwError "expected another straight-line step"
+
 /-- Every entry but the top one and the return path (12) returns to its caller or reverts. -/
 def internal := (List.range 32).filter (fun k => decide (k ∉ [0,12]))
 theorem returns : NoHaltSet prog internal = true := by decide +kernel

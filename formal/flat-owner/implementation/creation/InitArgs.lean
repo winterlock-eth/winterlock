@@ -1,6 +1,7 @@
 import FlatV.Forward
 import FlatV.RetireHash
 import Local.Interop
+import FlatV.Layout
 
 namespace Blanc.Lift.Init.Member
 open Jaune Blanc Blanc.Lift OwnerEvm
@@ -34,6 +35,27 @@ theorem window (pk : Nat) :
   have eq := middle code.data.toList (args pk) []
   simp only [List.append_nil,code_len,args_len] at eq
   rw [ByteArray.sliceD_eq]
+  simp only [creation,ByteArray.toList_eq_toList_data]
+  exact eq
+
+/-- The last 32 code bytes, before the arguments, hold `Profiles.LEAN_SPHINCS_F`
+(the genesis profile): the compiler copies this constant from code. -/
+theorem code_tail : code.data.toList.drop 2849 = (Nat.toB256 Flat.Storage.lsfId).toBytes := by
+  decide +kernel
+
+/-- CODECOPY of 32 bytes at 0xb21 reads the genesis profile ID. -/
+def Constant (s : Sevm) : Prop :=
+  s.code.sliceD 2849 32 (Linst.toUInt8 .stop) = (Nat.toB256 Flat.Storage.lsfId).toBytes
+
+theorem constant {s : Sevm} {pk : Nat} (image : s.code = creation (args pk)) : Constant s := by
+  have split := List.take_append_drop 2849 code.data.toList
+  rw [code_tail] at split
+  have len : (code.data.toList.take 2849).length = 2849 := by
+    rw [List.length_take,code_len]; rfl
+  have eq := middle (code.data.toList.take 2849) (Nat.toB256 Flat.Storage.lsfId).toBytes (args pk)
+  rw [len,B256.length_toBytes,split] at eq
+  unfold Constant
+  rw [image,ByteArray.sliceD_eq]
   simp only [creation,ByteArray.toList_eq_toList_data]
   exact eq
 
