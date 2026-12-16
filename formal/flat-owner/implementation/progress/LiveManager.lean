@@ -1,44 +1,126 @@
-import FlatV.LiveRow
 import FlatV.LiveActive
-import FlatV.LiveRights
+import FlatV.LiveRowAt
+import FlatV.RetireManager
+
+/-! Forward walks of `_current(deadline)` (entry 168) and `_manager(row)`
+(entry 119) for a row that is not era 1's genesis row. -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live
-open Jaune Blanc Blanc.Lift OwnerEvm
+open Jaune Blanc Blanc.Lift OwnerEvm Forward
 set_option autoImplicit false
-set_option maxHeartbeats 850000
-variable {δ : Nat} {s : Sevm} {b : Devm} {z f n G : Nat} {M : Mem}
-    {tag : B256} {S : List B256}
+set_option maxHeartbeats 4000000
 
-/-- A live row with the management bit and a present, admitted profile
-passes the same check both before and after the operation. -/
-theorem manager (fork : CoveredFork s.benvStat.fork) (room : Room M f (1152+n))
-    (size : 96 ≤ M.size) (near : f ≤ M.size+32) (high : f+1152 ≤ 81920)
-    (al : M.size%32=0) (fits : M.size < 2^256) (af : (f+δ)%32=0) (small : δ<32)
-    (mgr : CanManage s b z) (stack : S.length ≤ 36) (gas : 75000 ≤ G) :
-    ∃ c m g, G ≤ g+75000 ∧ c.state = b.state ∧ m.size = max M.size (f+832+δ) ∧
-      Room m (f+832) n ∧ Keeps M m f ∧ SFunc.RunExact prog s (St b (Nat.toB256 z :: tag :: S) M G)
-        t_13a3_c90 (.returned (St c S m g)) := by
-  have space : Room M f (320+(320+(320+(192+n)))) :=
-    ⟨room.wf,room.free,room.low,by have := room.high; omega⟩
-  obtain ⟨c,m,g,paid,st,sz,frame,keep,rows⟩ :=
-    row_lookup (G := G-20) (tag := Nat.toB256 5037)
-      (S := Nat.toB256 0 :: Nat.toB256 z :: tag :: S)
-      fork space mgr.width mgr.era mgr.epoch size near (by omega) al af small (by wroom) (by omega)
-  have alignment : m.size%32=0 := by omega
-  have gate := mgr.enabled.same st
-  obtain ⟨u,N,h,cost,state,sn,wn,kept,act⟩ :=
-    active (δ := δ) (G := g-74) (tag := Nat.toB256 5067)
-      (S := Nat.toB256 (f+320+128) :: Nat.toB256 z :: tag :: S)
-      fork frame.room (by omega) (by omega) (by omega) alignment (by omega) (by omega) small
-      gate.gate gate.checked gate.adapter gate.dependency (by wroom) (by omega)
-  refine ⟨u,N,h-34,by omega,state.trans st,by omega,wn,keep.thenKeep kept (by omega),?_⟩
+variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
+
+/-- `_current(deadline)` passes when the block time is at most the deadline. -/
+theorem current_fwd {t : Nat} (fork : CoveredFork s.benvStat.fork) (ok : s.benvStat.time.toNat ≤ t % 2^64)
+    (room : S.length ≤ 1000) (gas : 100 ≤ G) :
+    Reaches prog s (St b (Nat.toB256 t :: tag :: S) M G) t_16b2_c168 (Leaf0 M S G 100) := by
   have push := fork.rules_push0
-  rw [show G = G-20+20 by omega]
-  owalk 5
-  refine rx_callRet rfl rows ?_
-  rw [show g = g-74+74 by omega]
-  refine rights frame (by omega) alignment mgr.bit stack act ?_
-  rw [show h = h-34+34 by omega]
-  exact manager_return stack
+  unfold t_16b2_c168
+  fpay 41
+  gwalk 8
+  refine Reaches.branchTo_cases (g := t_16f6_c29) rfl (fun h => ?_) (fun _ => ?_)
+  · exfalso
+    have h' := eqCheck_eq_zero h
+    rw [← toB256_toNat s.benvStat.time] at h'
+    have lt := B256.toNat_lt s.benvStat.time
+    onorm at h'
+    simp only [Nat.reducePow] at lt
+    bits
+    omega
+  · try unfold t_16f6_c29
+    fpay 21
+    fwalk 2
+    exact Reaches.ret ⟨_, _, rfl, by omega⟩
+
+/-- `_manager(row)` passes for a managing row with an active profile. -/
+theorem manager_fwd {z f L : Nat} (fork : CoveredFork s.benvStat.fork) (hz : z < 2^128)
+    (gh : GenesisHashes s b) (mgr : Manager s b (Nat.toB256 z)) (hLb : L ≤ 2^32)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
+    (hM : M.size + 768 ≤ L) (hf : f + 4224 ≤ L) (lo : 128 ≤ f) (sz : 96 ≤ M.size) (room : S.length ≤ 880)
+    (gas : 70000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
+    Reaches prog s (St b (Nat.toB256 z :: tag :: S) M G) t_164d_c119 (Ret0 L 70000 M S G) := by
+  have push := fork.rules_push0
+  have hcm := calc_mono (show M.size ≤ L by omega)
+  have nat : (Nat.toB256 z).toNat = z := by rw [toNat_toB256']; exact Nat.mod_eq_of_lt (by omega)
+  unfold Manager at mgr
+  rw [nat] at mgr
+  obtain ⟨bit, act⟩ := mgr
+  have cL := calc_mono (show L - 768 ≤ L by omega)
+  unfold t_164d_c119
+  fpay 30
+  fwalk 5
+  refine Reaches.callRet (j := 100) (g := t_0aa9_c100) rfl
+    (rowAt_fwd (L := L - 768) fork (by omega) hz gh wf fp al (by omega) (by omega) (by omega) lo (by slen)
+      (by omega) (by omega)) Ret1.ret fun D q run => ?_
+  obtain ⟨b1, x1, m1, g1, e1, af1, hg1⟩ := q
+  cases e1
+  obtain ⟨a1, _, _, x, y, fe, sa1, eq1, at1, room1, flo, fhi, keep1⟩ :=
+    rowLookup (n := 0) fork ⟨wf, fp, lo, by omega⟩ hz run
+  have sb1 : b1.state = b.state := (St.state_inj eq1).trans sa1
+  have hx := (List.cons.inj (St.stack_inj eq1)).1
+  subst hx
+  have hm := St.memory_inj eq1
+  subst hm
+  clear eq1 run
+  have fp1 : mword m1 64 = Nat.toB256 fe := room1.free
+  have fin1 : fe ≤ m1.size := by
+    have := af1.fin
+    rw [fp1, toNat_toB256', Nat.mod_eq_of_lt (by have := af1.cap; omega)] at this
+    exact this
+  have cap1 := af1.cap
+  have cm1 := calc_mono cap1
+  have xl := at1.lo
+  have xh := at1.hi
+  have yl := at1.qlo
+  have yh := at1.qhi
+  have al1 := af1.al
+  try unfold t_1657_c119
+  fpay 59
+  fwalk 1
+  refine Reaches.mread (i' := x) (n := _) (by onorm) rfl al1 (by omega) (by wroom) ?_
+  rw [at1.ptr]
+  fwalk 3
+  refine Reaches.mread (i' := y + 160) (n := _) (by onorm) rfl al1 (by omega) (by wroom) ?_
+  rw [at1.rights]
+  fwalk 8
+  refine Reaches.branchTo_cases (g := t_1677_c27) rfl (fun _ => ?_) (fun h => ?_)
+  · try unfold t_166a_c119
+    fpay 35
+    fwalk 2
+    refine Reaches.mread (i' := y) (n := _) (by onorm) rfl al1 (by omega) (by wroom) ?_
+    rw [at1.id]
+    fwalk 3
+    refine Reaches.callRet (j := 83) (g := t_1010_c83) rfl
+      (active_fwd fork (rowView_id_lt s b z) hLb room1.wf fp1 al1 hL (by omega) (by omega) (by omega) fin1
+        (by slen) (by omega)) Ret1.ret fun D q run => ?_
+    obtain ⟨_, x2, m2, g2, e2, af2, hg2⟩ := q
+    cases e2
+    obtain ⟨a2, _, _, _, sa2, eq2, _, _, _, _⟩ :=
+      activeRun (n := 0) fork (rowView_id_lt s b z) ⟨room1.wf, fp1, by omega, by omega⟩ run
+    have hx2 := (List.cons.inj (St.stack_inj eq2)).1
+    subst hx2
+    have act1 : Active s b1 (rowView s b z).id := (Active.state sb1 _).2 act
+    rw [ite_eq_left act1]
+    have cm2 := calc_mono af2.cap
+    try unfold t_1675_c119
+    fpay 31
+    fwalk 2
+    try unfold t_1677_c27
+    fwalk 3
+    refine Reaches.branchTo_cases (g := t_16ae_c28) rfl (fun h => ?_) (fun _ => ?_)
+    · exfalso
+      revert h
+      decide
+    · try unfold t_16ae_c28
+      fpay 23
+      fwalk 3
+      exact Reaches.ret ⟨_, _, _, rfl, af2.trans (by have := af1.grow; omega) (Nat.le_refl _), by omega⟩
+  · exfalso
+    apply h
+    have one : (rowView s b z).rights % 2 = 1 := bit
+    rw [lit_eq _ (by decide), show Bytes.toNat [1] = 1 from rfl, and_one, one]
+    decide
 
 end Blanc.Lift.FlatSafeOwner.Live
