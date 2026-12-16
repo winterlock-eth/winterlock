@@ -20,7 +20,7 @@ theorem end_word (f : Nat) (len : B256) (cap : len.toNat ≤ 32768) :
     rw [show 2^256-32 = (2^251-1)*2^5 by decide, Nat.and_comm, and_mask]
     unfold pad l
     omega
-  unfold endOfArgs
+  rw [endOfArgs_eq]
   rw [← toB256_toNat len,add_eq,and_eq,Nat.mod_eq_of_lt (by decide : 2^256-32 < 2^256),
     Nat.mod_eq_of_lt (by omega : len.toNat+31 < 2^256),x,add_eq,add_eq,toB256_toNat]
   unfold l
@@ -31,7 +31,7 @@ theorem args_room (room : Room M f (abiSpace+n)) (cap : len.toNat ≤ 32768) :
     Room (encodeArgs s M (Nat.toB256 (f+36)) dep params key digest idx height ptr len) f (abiSpace+n) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   unfold abiSpace at hi
-  unfold encodeArgs
+  rw [encodeArgs_eq]
   rw [show len + Nat.toB256 (f+36) = Nat.toB256 (len.toNat+(f+36)) by rw [← add_eq len.toNat (f+36),toB256_toNat]]
   onorm
   refine ⟨by mem_disch,?_,lo,hi⟩
@@ -42,7 +42,7 @@ theorem args_keep (room : Room M f (abiSpace+n)) (cap : len.toNat ≤ 32768) :
     Keeps M (encodeArgs s M (Nat.toB256 (f+36)) dep params key digest idx height ptr len) f := by
   obtain ⟨wf,_,lo,hi⟩ := room
   unfold abiSpace at hi
-  unfold encodeArgs
+  rw [encodeArgs_eq]
   rw [show len + Nat.toB256 (f+36) = Nat.toB256 (len.toNat+(f+36)) by rw [← add_eq len.toNat (f+36),toB256_toNat]]
   intro i l h
   unfold mword
