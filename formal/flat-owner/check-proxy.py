@@ -147,8 +147,9 @@ if __name__ == "__main__":
     # modules are kept, but no option runs them.
     parser.add_argument("--work", metavar="DIR",
                         help="developer mode: keep the implementation proof in DIR and compile only changed modules")
-    parser.add_argument("--only", nargs="+", metavar="FOLDER",
-                        help="developer mode: check the base and these proof folders of implementation/ (e.g. retire edit)")
+    parser.add_argument("--only", nargs="*", metavar="FOLDER",
+                        help="developer mode: check the base and these proof folders of implementation/ (e.g. retire edit);"
+                             " with no folder, the base alone")
     parser.add_argument("--jobs", type=int, default=2, help="certificate parts compiled side by side (default 2)")
     args = parser.parse_args()
     if args.only is not None and args.work is None:
