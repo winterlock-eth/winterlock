@@ -10,7 +10,7 @@ open Jaune Blanc Blanc.Lift
 open OwnerEvm (accessDelegation_plain memExtsSize_two)
 open OwnerEvm.Proxy (Runs advance push dup wordSize readWrite writtenAligned finish)
 
-def implementation : B256 := 0xC6393a0DE4E17f77093C0C8f45762589235a6F64
+def implementation : B256 := 0x2b7c32Af06a1cE9946CaA08B5917F554C5f06435
 
 def runtime : ByteArray :=
   ⟨([0x36, 0x3d, 0x3d, 0x37, 0x3d, 0x3d, 0x3d, 0x36, 0x3d, 0x73] ++
@@ -19,7 +19,7 @@ def runtime : ByteArray :=
 
 /-- Pin the length so resolution cannot follow a delegation designator.
 The deployment check additionally pins the compiled bytes by hash. -/
-def implementationSize : Nat := 14772
+def implementationSize : Nat := 19629
 
 abbrev Body := { code : ByteArray // code.size = implementationSize }
 

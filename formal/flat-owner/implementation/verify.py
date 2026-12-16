@@ -1,13 +1,22 @@
 """Generate Blanc certificates for the deployed owner and its leanSphincs-f and D6 adapters.
 
-The untrusted producer is pinned by owner-evm. Rebuild all of its output
-in a fresh directory, with no imported FlatV artifacts from previous runs.
+The untrusted producer is pinned by owner-evm. The default run rebuilds all of
+its output in a fresh directory, with no imported FlatV artifacts from previous
+runs, and checks every proof folder.
+
+Developer mode (`work`, `only`): a persistent work directory keeps the compiled
+modules. A module is compiled again only when its .lean bytes, the Lean
+arguments or one of its imports changed (an import in the work directory by
+its own key, any other import by its .olean bytes and Lake trace). `only`
+compiles the base (certificate, lift and dispatch) and the named proof folders
+with what they import, and runs the result checks of those folders alone.
 """
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -20,10 +29,11 @@ FLAT = HERE.parent
 OWNER = FLAT.parent / "owner-evm"
 BLANC = OWNER / ".lake/packages/blanc"
 NAMESPACE = "Blanc.Lift.FlatSafeOwner"
-SHA256 = "9ed1f48705802474a6e2d91a2303afbc41c5b0b040d72d9a9c86350f745e5ed8"
+SHA256 = "ce2b2139d947b4fdb425f19c38cd567059b6bf7c577dcc0984b9b493d25617ae"
 RESULTS = ["code_size", "cert_execs_staticcall", "cert_check", "jumps_ok", "lifted", "member_run"]
 ADAPTER_NAMESPACE = "Blanc.Lift.LeanSphincsProfile"
 ADAPTER_SHA256 = "1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f"
+RANGES = 600
 PARTS = 3
 RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireHash", "RowMemory", "RowLoad",
           "RowLookup", "ProfileMemory", "BoolReturn", "RetireGate", "RetireManager", "RetireAnswer", "RetireEncode",
@@ -215,9 +225,9 @@ VIEW_RESULTS = [
 ]
 VIEW_METHODS = (
     "rowAt(uint128)", "planHash()", "era()", "retired(bytes32)", "head(uint64)", "active(bytes32)", "profileOf(bytes32)",
-    "editDigest(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bool)",
-    "resetDigest(uint128,(uint64,uint128,bytes32,bytes32),bool)",
-    "configureDigest(uint128,bytes32,bool)", "retireDigest(uint128,uint64)",
+    "editDigest(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bool,uint64)",
+    "resetDigest(uint128,(uint64,uint128,bytes32,bytes32),bool,uint64)",
+    "configureDigest(uint128,bytes32,bool,uint64)", "retireDigest(uint128,uint64,uint64)",
     "approvalDigest((uint128,address,bytes32,bool,uint256,uint8))", "historyRoot(uint128)",
     "MANAGE()", "ROTATE()", "ISSUE()", "TX()", "MESSAGE()", "RECOVER()",
 )
@@ -394,37 +404,11 @@ TAG_RESULTS = [
     "Registry.voter", "Reach.member",
 ]
 MUTATORS = (
-    "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
-    "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",
-    "reset(uint128,(uint64,uint128,bytes32,bytes32),bytes,bytes)",
-    "retireGroup(uint128,uint64,bytes,uint128)",
+    "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,(uint64,bytes),uint128)",
+    "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),(uint64,bytes),bytes,uint128)",
+    "reset(uint128,(uint64,uint128,bytes32,bytes32),(uint64,bytes),(uint64,bytes))",
+    "retireGroup(uint128,uint64,(uint64,bytes),uint128)",
 )
-
-
-GUARD = (
-    "GuardBytes", "GuardPreview", "GuardRecords", "GuardBinding", "GuardReference",
-    "GuardReplay", "GuardTests", "GuardReport",
-)
-GUARD_RESULTS = [
-    "replay_chain", "approved_cutoffs", "Tests.late_authority", "Tests.late_acceptance",
-    "word_length", "encode_length", "decode_iff", "scan_iff", "current_iff", "history_iff",
-    "bounded", "journal_shape", "shapes", "digest_eq", "count", "binding", "oldest",
-    "agrees_all", "exact_count", "authenticated", "current_reference", "history_reference",
-    "complete", "Tests.tx_revert", "Tests.tx_denied", "Tests.current_extra", "Tests.malformed",
-    "Tests.partial_link", "Tests.maximum", "Tests.over", "Tests.authority_denied",
-    "Tests.acceptance_denied", "Tests.absent", "Tests.bind_revert", "Tests.mismatch",
-    "Tests.reordered",
-]
-
-
-BUNDLE = (
-    "BundleRead", "BundleFields", "BundleRow", "BundleEnvelope", "BundleFacts", "BundleOwner", "BundleVotes",
-    "BundlePolicy", "BundleFinish", "BundleReport",
-)
-BUNDLE_RESULTS = [
-    "same_parts", "wrong_offset", "unsupported", "noncanonical", "trailing", "split_agrees",
-    "dispatch", "counted", "votes", "Counted.reference", "all_reference", "Parsed.finish", "Parsed.verified",
-]
 
 
 D6_SHA256 = "25e72eba69ce4215e9fd37779a6bb7626ab29d2ee2df7452ec86fbe3c61303a2"
@@ -443,6 +427,19 @@ D6_RESULTS = [
     "FlatSafeOwner.adapter_d6_verify", "FlatSafeOwner.Sign.signed_d6", "FlatSafeOwner.Sign.signed_d6_pinned",
     "FlatSafeOwner.D6Valid.verify", "FlatSafeOwner.Sign.sound_d6", "FlatSafeOwner.Sign.counted_d6",
 ]
+
+# Proof folders a developer run can name with `only`, each with its modules in the order of the full run.
+# The guard (implementation/guard and its bundle) is not covered for this runtime and is not in the pipeline.
+FOLDERS = {
+    "retire": (*RETIRE, *PACKED, "AdapterLsf"),
+    "operations": OPERATIONS, "edit": ("EditLogFrame", *EDIT), "signature": SIGNATURE,
+    "configure": CONFIGURE, "reset": RESET, "refinement": REFINEMENT, "creation": CREATION, "d6": D6,
+    "history": TRACE, "liveness": LIVE, "construction": BUILD, "views": VIEWS, "progress": PROGRESS,
+    "votes": VOTES, "catalog": CATALOG, "generations": TAGS, "actions": ACTIONS,
+    "reference": REFERENCE, "migration": MIGRATION, "adapters": ADAPTER_LIVE,
+}
+LEAN_ARGS = ["-j2", "-s32768", "-DmaxRecDepth=4096", "-DmaxHeartbeats=3000000"]
+IMPORT = re.compile(r"^import\s+(\S+)", re.M)
 
 
 def generate_adapter(adapter, work, name="Adapter", namespace=ADAPTER_NAMESPACE, sha256=ADAPTER_SHA256):
@@ -473,7 +470,7 @@ def generate(runtime, adapter, work, d6):
         sys.executable, "-I", "-B", BLANC / "scripts/lift/lift.py", "--blanc-root", BLANC,
         "--hex", image, "--sha256", SHA256, "--namespace", NAMESPACE,
         "--cert-out", src / "Cert.lean", "--check-out", src / "Check.lean",
-        "--report-dir", work, "--check-ranges", "600", "--check-fuse-jumps",
+        "--report-dir", work, "--check-ranges", str(RANGES), "--check-fuse-jumps",
         "--check-parts", str(PARTS),
     ], cwd=work, check=True)
     # Keep generated modules out of the dependency checkout. The regular
@@ -486,139 +483,265 @@ def generate(runtime, adapter, work, d6):
     shutil.copyfile(FLAT / "proxy/Forward.lean", src / "Forward.lean")
     shutil.copyfile(BLANC / "Blanc/Lift/FrameSkip.lean", src / "FrameSkip.lean")
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
-    for folder, modules in (("operations", OPERATIONS), ("edit", ("EditLogFrame", *EDIT)),
-                            ("signature", SIGNATURE), ("configure", CONFIGURE),
-                            ("reset", RESET), ("refinement", REFINEMENT), ("guard", (*GUARD, *BUNDLE)),
-                            ("creation", CREATION), ("d6", D6), ("history", TRACE),
-                            ("liveness", LIVE), ("construction", BUILD),
-                            ("views", VIEWS), ("progress", PROGRESS), ("votes", VOTES),
-                            ("catalog", CATALOG), ("generations", TAGS),
-                            ("actions", ACTIONS), ("reference", REFERENCE),
-                            ("migration", MIGRATION), ("adapters", ADAPTER_LIVE)):
-        for name in modules:
-            shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
+    # All four mutations use the same checked set of non-emitting calls.
+    shutil.copyfile(BLANC / "Blanc/Lift/LogSilent.lean", src / "LogSilent.lean")
+    for folder, modules in FOLDERS.items():
+        if folder != "retire":
+            for name in modules:
+                shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
     generate_adapter(d6, work, "D6", "Blanc.Lift.D6Profile", D6_SHA256)
-    for name in (*RETIRE, *PACKED, "AdapterLsf"):
+    for name in FOLDERS["retire"]:
         shutil.copyfile(HERE / "retire" / f"{name}.lean", src / f"{name}.lean")
     for name in ("Calls", "Execution", "Lift", "Dispatch"):
         shutil.copyfile(HERE / f"{name}.lean", src / f"{name}.lean")
 
 
-def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6):
-    lean = shutil.which("lean") or Path.home() / ".elan/bin/lean"
+class Compiler:
+    """Compile work-directory modules once per run, each after its work-directory imports.
 
-    def compile_module(name, package="FlatV"):
-        print(f"Checking {package}.{name}", flush=True)
-        args = [lean, "-j2", "-s32768", "-DmaxRecDepth=4096", "-DmaxHeartbeats=3000000",
-                "-o", f"{package}/{name}.olean", f"{package}/{name}.lean"]
-        result = subprocess.run(args, cwd=work, env=env, text=True, stdout=subprocess.PIPE)
+    With `cache`, a module whose key (its bytes, the Lean arguments and the keys of its
+    imports) matches the last successful compile keeps its .olean and recorded output."""
+
+    def __init__(self, work, env, cache):
+        self.work, self.env, self.cache = work, env, cache
+        self.lean = shutil.which("lean") or Path.home() / ".elan/bin/lean"
+        self.paths = [Path(p) for p in env["LEAN_PATH"].split(os.pathsep) if p and Path(p) != work]
+        self.outputs, self.keys, self.external = {}, {}, {}
+        self.compiled = self.reused = 0
+
+    def source(self, module):
+        package, name = module.split(".", 1)
+        return self.work / package / f"{name}.lean"
+
+    def local(self, module):
+        return module.split(".", 1)[0] in ("FlatV", "Local") and self.source(module).exists()
+
+    def imports(self, module):
+        return IMPORT.findall(self.source(module).read_text())
+
+    def external_key(self, module):
+        if module not in self.external:
+            rel = Path(*module.split("."))
+            digest = hashlib.sha256(module.encode())
+            for root in self.paths:
+                olean = root / rel.with_suffix(".olean")
+                if olean.exists():
+                    digest.update(olean.read_bytes())
+                    trace = root / rel.with_suffix(".trace")
+                    if trace.exists():
+                        digest.update(json.loads(trace.read_text()).get("depHash", "").encode())
+                    break
+            else:
+                digest.update(b"missing")
+            self.external[module] = digest.hexdigest()
+        return self.external[module]
+
+    def key(self, module):
+        if module not in self.keys:
+            digest = hashlib.sha256(json.dumps([str(self.lean), LEAN_ARGS, self.env.get("ELAN_TOOLCHAIN")]).encode())
+            digest.update(self.source(module).read_bytes())
+            for name in self.imports(module):
+                digest.update(name.encode())
+                digest.update((self.key(name) if self.local(name) else self.external_key(name)).encode())
+            self.keys[module] = digest.hexdigest()
+        return self.keys[module]
+
+    def compile(self, module):
+        """Compile one module whose work-directory imports are compiled. Return Lean's output."""
+        if module in self.outputs:
+            return self.outputs[module]
+        package, name = module.split(".", 1)
+        stamp = self.work / ".cache" / f"{module}.key"
+        saved = self.work / ".cache" / f"{module}.out"
+        olean = self.work / package / f"{name}.olean"
+        if self.cache and stamp.exists() and saved.exists() and olean.exists() and \
+                stamp.read_text() == self.key(module):
+            print(f"Unchanged {module}", flush=True)
+            self.reused += 1
+            self.outputs[module] = saved.read_text()
+            return self.outputs[module]
+        print(f"Checking {module}", flush=True)
+        if self.cache:
+            stamp.unlink(missing_ok=True)
+        args = [self.lean, *LEAN_ARGS, "-o", f"{package}/{name}.olean", f"{package}/{name}.lean"]
+        result = subprocess.run(args, cwd=self.work, env=self.env, text=True, stdout=subprocess.PIPE)
         if result.returncode:
             raise SystemExit(result.stdout or f"Lean failed for {name} ({result.returncode})")
+        if self.cache:
+            stamp.parent.mkdir(exist_ok=True)
+            saved.write_text(result.stdout)
+            stamp.write_text(self.key(module))
+        self.compiled += 1
+        self.outputs[module] = result.stdout
         return result.stdout
 
-    for name in ("Cert", "Forward", "Calls", "Execution", "Range", "CheckTries"):
-        compile_module(name)
-    # A range covers at most 600 tree nodes. Bound peak RAM on CI runners.
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        list(pool.map(compile_module, [f"CheckPart{i}" for i in range(PARTS)]))
-    compile_module("Check")
-    output = compile_module("Lift")
-    extra = check_axioms(output, NAMESPACE, RESULTS)
+    def ensure(self, module, done=()):
+        """Compile a module after its work-directory imports, depth first."""
+        if module in self.outputs:
+            return self.outputs[module]
+        if module in done:
+            raise SystemExit(f"Import cycle through {module}")
+        for name in self.imports(module):
+            if self.local(name):
+                self.ensure(name, (*done, module))
+        return self.compile(module)
+
+    def ensure_all(self, modules, jobs):
+        """Compile modules in order. Consecutive certificate parts share their imports and run
+        side by side, at most `jobs` at once: a range covers at most RANGES tree nodes, which
+        bounds peak RAM on CI runners."""
+        outputs, i = {}, 0
+        while i < len(modules):
+            j = i
+            while j < len(modules) and re.fullmatch(r"FlatV\.CheckPart\d+", modules[j]):
+                j += 1
+            if j - i > 1:
+                for part in modules[i:j]:
+                    for name in self.imports(part):
+                        if self.local(name):
+                            self.ensure(name)
+                with ThreadPoolExecutor(max_workers=jobs) as pool:
+                    outputs.update(zip(modules[i:j], pool.map(self.compile, modules[i:j])))
+                i = j
+            else:
+                outputs[modules[i]] = self.ensure(modules[i])
+                i += 1
+        return outputs
+
+
+def flat(names):
+    return [name if name.startswith("Local.") else "FlatV." + name for name in names]
+
+
+def steps(member_modules):
+    """The full run in order: (folder, prerequisites, modules, check). A check receives the
+    concatenated output of its modules and the run context."""
+    parts = [f"CheckPart{i}" for i in range(PARTS)]
+    return [
+        ("base", ("Cert", "Forward", "Calls", "Execution", "Range", "CheckTries", *parts, "Check"), ("Lift",),
+         check_lift),
+        ("base", (), ("Dispatch",), lambda out, ctx: verify_dispatch(out, ctx.selectors, ctx.check_axioms)),
+        ("retire", ("FrameSkip", "Layout", "LogSilent", "EditLogFrame"), RETIRE,
+         lambda out, ctx: verify_retire(out, ctx.methods, ctx.check_axioms)),
+        ("retire", ("AdapterCert", "AdapterCheck"), PACKED, check_packed),
+        ("retire", (), ("AdapterLsf",), check_lsf),
+        ("operations", (), OPERATIONS, lambda out, ctx: verify_operations(out, ctx.methods, ctx.check_axioms)),
+        ("edit", (), EDIT, lambda out, ctx: verify_edit(out, ctx.methods, ctx.check_axioms)),
+        ("signature", (), SIGNATURE, lambda out, ctx: verify_signature(out, ctx.methods, ctx.check_axioms)),
+        ("configure", (), CONFIGURE, lambda out, ctx: verify_configure(out, ctx.methods, ctx.check_axioms)),
+        ("reset", (), RESET, lambda out, ctx: verify_reset(out, ctx.methods, ctx.check_axioms)),
+        ("refinement", (), REFINEMENT, lambda out, ctx: verify_refinement(out, ctx.check_axioms)),
+        ("d6", (), ("D6Cert", "D6Check", *D6), check_d6),
+        ("creation", tuple("Local." + name for name in member_modules), CREATION,
+         lambda out, ctx: verify_creation(out, ctx.check_axioms)),
+        ("history", (), TRACE, report(verify_history, len(HISTORY_RESULTS) + len(TRACE_RESULTS),
+                                      "signed history results")),
+        ("liveness", (), LIVE, report(verify_live, len(LIVE_RESULTS), "forward execution results")),
+        ("construction", (), BUILD, report(verify_build, len(BUILD_RESULTS), "constructor execution results")),
+        ("progress", (), PROGRESS, report(verify_progress, len(PROGRESS_RESULTS), "retirement execution results")),
+        ("votes", (), VOTES, report(verify_votes, len(VOTE_RESULTS), "signature execution results")),
+        ("catalog", (), CATALOG, report(verify_catalog, len(CATALOG_RESULTS), "configuration execution results")),
+        ("generations", (), TAGS, report(verify_tags, len(TAG_RESULTS), "generation and storage results")),
+        ("actions", (), ACTIONS, report(verify_actions, len(ACTIONS_RESULTS), "edit and reset execution results")),
+        ("views", (), VIEWS, check_views),
+        ("reference", (), REFERENCE, report(verify_reference, len(REFERENCE_RESULTS),
+                                            "reference verifier results")),
+        ("migration", ("MigrationKeep",), MIGRATION, report(verify_migration, len(MIGRATION_RESULTS),
+                                                            "single-manager migration results")),
+        ("adapters", (), ADAPTER_LIVE, check_adapters),
+        ("creation", (), ("Fixture",), check_fixture),
+    ]
+
+
+def report(check, count, what):
+    def run(out, ctx):
+        check(out, ctx.check_axioms)
+        print(f"Checked {count} {what}.")
+    return run
+
+
+def check_lift(output, ctx):
+    extra = ctx.check_axioms(output, NAMESPACE, RESULTS)
     if extra:
         raise SystemExit(f"Unexpected Lean output: {extra[:3]}")
-    if (work / "implementation.bin").read_bytes() != runtime:
+    if (ctx.work / "implementation.bin").read_bytes() != ctx.runtime:
         raise SystemExit("The Lean implementation image differs from the deployed implementation.")
-    selectors = sorted(int(s, 16) for s in methods.values())
-    verify_dispatch(compile_module("Dispatch"), selectors, check_axioms)
-    # All four mutations use the same checked set of non-emitting calls.
-    shutil.copyfile(BLANC / "Blanc/Lift/LogSilent.lean", work / "FlatV/LogSilent.lean")
-    check_retirement(compile_module, methods, check_axioms)
-    check_adapter(compile_module, work, adapter, check_axioms)
-    verify_operations("".join(compile_module(name) for name in OPERATIONS), methods, check_axioms)
-    verify_edit("".join(compile_module(name) for name in EDIT), methods, check_axioms)
-    guard_results = "".join(compile_module(name) for name in GUARD)
-    extra = check_axioms(guard_results, NAMESPACE + ".Guard", GUARD_RESULTS)
-    if extra:
-        raise SystemExit(f"Unexpected guard evidence output: {extra[:3]}")
-    print(f"Checked {len(GUARD_RESULTS)} guard evidence and policy results.")
-    verify_signature("".join(compile_module(name) for name in SIGNATURE), methods, check_axioms)
-    bundle_results = "".join(compile_module(name) for name in BUNDLE)
-    extra = check_axioms(bundle_results, NAMESPACE + ".Bundle", BUNDLE_RESULTS)
-    if extra:
-        raise SystemExit(f"Unexpected counted vote output: {extra[:3]}")
-    print(f"Checked {len(BUNDLE_RESULTS)} threshold bundle and policy results.")
-    verify_configure("".join(compile_module(name) for name in CONFIGURE), methods, check_axioms)
-    verify_reset("".join(compile_module(name) for name in RESET), methods, check_axioms)
-    verify_refinement("".join(compile_module(name) for name in REFINEMENT), check_axioms)
-    d6_output = "".join(compile_module(name) for name in ("D6Cert", "D6Check", *D6))
-    verify_d6(d6_output, check_axioms, (work / "d6.bin").read_bytes(), d6)
-    print(f"Checked {len(D6_RESULTS)} D6 proofs. All {len(d6)} adapter bytes match.")
-    for name in member.MODULES:
-        compile_module(name, "Local")
-    verify_creation("".join(compile_module(name) for name in CREATION), check_axioms)
-    verify_history("".join(compile_module(name) for name in TRACE), check_axioms)
-    print(f"Checked {len(HISTORY_RESULTS) + len(TRACE_RESULTS)} signed history results.")
-    verify_live("".join(compile_module(name) for name in LIVE), check_axioms)
-    print(f"Checked {len(LIVE_RESULTS)} forward execution results.")
-    verify_build("".join(compile_module(name) for name in BUILD), check_axioms)
-    print(f"Checked {len(BUILD_RESULTS)} constructor execution results.")
-    verify_progress("".join(compile_module(name) for name in PROGRESS), check_axioms)
-    print(f"Checked {len(PROGRESS_RESULTS)} retirement execution results.")
-    verify_votes("".join(compile_module(name) for name in VOTES), check_axioms)
-    print(f"Checked {len(VOTE_RESULTS)} signature execution results.")
-    verify_catalog("".join(compile_module(name) for name in CATALOG), check_axioms)
-    print(f"Checked {len(CATALOG_RESULTS)} configuration execution results.")
-    verify_tags("".join(compile_module(name) for name in TAGS), check_axioms)
-    print(f"Checked {len(TAG_RESULTS)} generation and storage results.")
-    verify_actions("".join(compile_module(name) for name in ACTIONS), check_axioms)
-    print(f"Checked {len(ACTIONS_RESULTS)} edit and reset execution results.")
-    verify_views("".join(compile_module(name) for name in VIEWS), methods, check_axioms)
+    print(f"Checked {len(RESULTS)} FlatSafeOwner lift results. All {len(ctx.runtime)} bytes match.")
+
+
+def check_packed(output, ctx):
+    if ctx.check_axioms(output, ADAPTER_NAMESPACE, PACKED_RESULTS):
+        raise SystemExit("Unexpected output in the adapter proof.")
+    if (ctx.work / "adapter.bin").read_bytes() != ctx.adapter:
+        raise SystemExit("The proved adapter differs from the deployed adapter.")
+
+
+def check_lsf(output, ctx):
+    if ctx.check_axioms(output, NAMESPACE, LSF_RESULTS):
+        raise SystemExit("Unexpected output in the leanSphincs-f proof.")
+    print(f"Checked {len(RETIRE_RESULTS)} retirement and helper results. "
+          f"Checked {len(PACKED_RESULTS) + len(LSF_RESULTS)} adapter and verifier results. "
+          f"All {len(ctx.adapter)} adapter bytes match.")
+
+
+def check_d6(output, ctx):
+    verify_d6(output, ctx.check_axioms, (ctx.work / "d6.bin").read_bytes(), ctx.d6)
+    print(f"Checked {len(D6_RESULTS)} D6 proofs. All {len(ctx.d6)} adapter bytes match.")
+
+
+def check_views(output, ctx):
+    verify_views(output, ctx.methods, ctx.check_axioms)
     print(f"Checked {len(VIEW_RESULTS)} getter results.")
-    verify_reference("".join(compile_module(name) for name in REFERENCE), check_axioms)
-    print(f"Checked {len(REFERENCE_RESULTS)} reference verifier results.")
-    compile_module("MigrationKeep")
-    verify_migration("".join(compile_module(name) for name in MIGRATION), check_axioms)
-    print(f"Checked {len(MIGRATION_RESULTS)} single-manager migration results.")
-    adapter_results = "".join(compile_module(name) for name in ADAPTER_LIVE)
-    extra = check_axioms(adapter_results, "Blanc.Lift", ADAPTER_LIVE_RESULTS)
+
+
+def check_adapters(output, ctx):
+    extra = ctx.check_axioms(output, "Blanc.Lift", ADAPTER_LIVE_RESULTS)
     if extra:
         raise SystemExit(f"Unexpected adapter execution output: {extra[:3]}")
     print(f"Checked {len(ADAPTER_LIVE_RESULTS)} verifier and adapter execution results.")
-    compile_module("Fixture")
-    if (work / "creation.bin").read_bytes() != fixture:
+
+
+def check_fixture(output, ctx):
+    if (ctx.work / "creation.bin").read_bytes() != ctx.fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")
-    print(f"Checked {len(CREATION_RESULTS)} creation and journal results and {len(fixture)} fixture bytes.")
-    print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature, "
-          f"{len(CONFIGURE_RESULTS)} configuration and {len(RESET_RESULTS)} reset results. "
-          f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
-          f"Checked {len(RETIRE_RESULTS)} retirement and helper results and {len(OPERATION_RESULTS)} path results. "
-          f"Checked {len(PACKED_RESULTS) + len(LSF_RESULTS)} adapter and verifier results. "
-          f"All {len(adapter)} adapter bytes match. Checked {len(REFINEMENT_RESULTS)} conditional refinement results.")
+    print(f"Checked {len(CREATION_RESULTS)} creation and journal results and {len(ctx.fixture)} fixture bytes.")
 
 
-def check_retirement(compile_module, methods, check_axioms):
-    for name in ("FrameSkip", "Layout", "LogSilent", "EditLogFrame"):
-        compile_module(name)
-    results = "".join(compile_module(name) for name in RETIRE)
-    verify_retire(results, methods, check_axioms)
+def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6, *, only=None, cache=False,
+                jobs=2, member_modules=()):
+    """Compile and check every step of the full run, or with `only` the base and the named folders."""
+    compiler = Compiler(work, env, cache)
 
-
-def check_adapter(compile_module, work, adapter, check_axioms):
-    for name in ("AdapterCert", "AdapterCheck"):
-        compile_module(name)
-    results = "".join(compile_module(name) for name in PACKED)
-    if check_axioms(results, ADAPTER_NAMESPACE, PACKED_RESULTS):
-        raise SystemExit("Unexpected output in the adapter proof.")
-    if (work / "adapter.bin").read_bytes() != adapter:
-        raise SystemExit("The proved adapter differs from the deployed adapter.")
-    if check_axioms(compile_module("AdapterLsf"), NAMESPACE, LSF_RESULTS):
-        raise SystemExit("Unexpected output in the leanSphincs-f proof.")
+    class Context:
+        pass
+    ctx = Context()
+    ctx.work, ctx.runtime, ctx.adapter, ctx.methods, ctx.check_axioms = work, runtime, adapter, methods, check_axioms
+    ctx.fixture, ctx.d6 = fixture, d6
+    ctx.selectors = sorted(int(s, 16) for s in methods.values())
+    selected = [step for step in steps(member_modules) if only is None or step[0] in ("base", *only)]
+    for folder, prerequisites, modules, check in selected:
+        compiler.ensure_all(flat(prerequisites), jobs)
+        outputs = compiler.ensure_all(flat(modules), jobs)
+        check("".join(outputs[name] for name in flat(modules)), ctx)
+    if only is None:
+        print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature, "
+              f"{len(CONFIGURE_RESULTS)} configuration and {len(RESET_RESULTS)} reset results. "
+              f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(ctx.selectors)} selectors. "
+              f"All {len(runtime)} bytes match. "
+              f"Checked {len(RETIRE_RESULTS)} retirement and helper results and {len(OPERATION_RESULTS)} path results. "
+              f"Checked {len(PACKED_RESULTS) + len(LSF_RESULTS)} adapter and verifier results. "
+              f"All {len(adapter)} adapter bytes match. "
+              f"Checked {len(REFINEMENT_RESULTS)} conditional refinement results.")
+    else:
+        print(f"Checked the base and {', '.join(only) or 'no folders'}: "
+              f"{compiler.compiled} modules compiled, {compiler.reused} unchanged.")
+    return compiler
 
 
 def verify_retire(output, methods, check_axioms):
     lines = check_axioms(output, NAMESPACE, RETIRE_RESULTS)
-    signature = "retireGroup(uint128,uint64,bytes,uint128)"
+    signature = MUTATORS[3]
     if signature not in methods or lines != [str(int(methods[signature], 16))]:
         raise SystemExit("The proved retirement selector differs from the compiled method.")
 
@@ -752,23 +875,80 @@ def verify_dispatch(output, selectors, check_axioms):
     lines = check_axioms(output, NAMESPACE, ["selector_cases"])
     if json.loads(" ".join(lines)) != selectors:
         raise SystemExit("The proved selector list differs from the compiled interface.")
+    print(f"Checked {len(selectors)} selectors.")
 
 
-def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material, d6, *, after_check=None):
+def needs_member(work, only):
+    """Whether the named folders reach the generated creation modules."""
+    if only is None or "creation" in only:
+        return True
+    names = [name for folder in only for name in flat(FOLDERS[folder])]
+    seen = set()
+    while names:
+        name = names.pop()
+        if name.startswith("Local.") or name == "FlatV.Fixture":
+            return True
+        path = work / "FlatV" / f"{name.split('.', 1)[1]}.lean"
+        if name in seen or not name.startswith("FlatV.") or not path.exists():
+            continue
+        seen.add(name)
+        names.extend(IMPORT.findall(path.read_text()))
+    return False
+
+
+def sync(stage, work, member_generated):
+    """Copy the fresh generation into the work directory. Files with the same bytes keep their
+    compiled modules; modules the generation no longer produces are removed with their output.
+    A run that does not generate the creation modules leaves them as they are."""
+    fresh = {path.relative_to(stage) for path in stage.rglob("*") if path.is_file()}
+    for rel in sorted(fresh):
+        target = work / rel
+        if not target.exists() or target.read_bytes() != (stage / rel).read_bytes():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(stage / rel, target)
+    for package in ("FlatV", "Local"):
+        for path in (work / package).glob("*.lean") if (work / package).exists() else ():
+            module = f"{package}.{path.stem}"
+            kept = not member_generated and (package == "Local" or module == "FlatV.Fixture")
+            if path.relative_to(work) not in fresh and not kept:
+                for stale in (path, path.with_suffix(".olean"), work / ".cache" / f"{module}.key",
+                              work / ".cache" / f"{module}.out"):
+                    stale.unlink(missing_ok=True)
+
+
+def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material, d6, *, work=None, only=None,
+           jobs=2):
+    """The default run uses a fresh temporary directory and checks every folder. `work` keeps a
+    persistent directory and reuses unchanged modules; `only` names the folders to check."""
+    if only is not None:
+        unknown = sorted(set(only) - set(FOLDERS))
+        if unknown:
+            raise SystemExit(f"Unknown proof folders {unknown}. Choose from {sorted(FOLDERS)}.")
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
     subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime", "Flat.Safe.Model",
                     "Flat.Reconcile.Bounded"],
                    cwd=FLAT, check=True)
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:
-        work = Path(tmp)
-        generate(runtime, adapter, work, d6)
-        member.generate(work, BLANC, creation, runtime, init_pin)
-        member.fixture(work, init_pin, material)
+        if work is None:
+            root = Path(tmp)
+            stage = root
+        else:
+            root = Path(work).resolve()
+            root.mkdir(parents=True, exist_ok=True)
+            stage = Path(tmp) / "stage"
+            stage.mkdir()
+        generate(runtime, adapter, stage, d6)
+        member_modules = ()
+        if needs_member(stage, only):
+            member.generate(stage, BLANC, creation, runtime, init_pin)
+            member.fixture(stage, init_pin, material)
+            member_modules = member.MODULES
+        if work is not None:
+            sync(stage, root, bool(member_modules))
         # The EVM helper library supplies call semantics. Each verifier supplies its own proof.
         projects = [FLAT, FLAT.parent / "lsf-evm", FLAT.parent / "wots-evm"]
-        paths = os.pathsep.join([tmp, deps, *(str(p / ".lake/build/lib/lean") for p in projects)])
+        paths = os.pathsep.join([str(root), deps, *(str(p / ".lake/build/lib/lean") for p in projects)])
         env = dict(os.environ, LEAN_PATH=paths, ELAN_TOOLCHAIN=(OWNER / "lean-toolchain").read_text().strip())
-        check_files(work, runtime, adapter, methods, env, check_axioms, init_pin + material, d6)
-        if after_check is not None:
-            after_check(work)
+        check_files(root, runtime, adapter, methods, env, check_axioms, init_pin + material, d6,
+                    only=only, cache=work is not None, jobs=jobs, member_modules=member_modules)

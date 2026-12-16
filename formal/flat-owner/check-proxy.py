@@ -11,7 +11,6 @@ import json
 import os
 from pathlib import Path
 import re
-import runpy
 import shutil
 import subprocess
 import tempfile
@@ -101,7 +100,7 @@ def compare(manifest, size, image, actual):
             "FlatMember runtime hash or example address differs")
 
 
-def check(implementation=False, guard=False):
+def check(implementation=False, work=None, only=None, jobs=2):
     manifest = json.loads((CONTRACTS / "flat-owner.json").read_text())
     size, image = proof()
     actual = deployment()
@@ -131,21 +130,27 @@ def check(implementation=False, guard=False):
     print(f"Checked {len(THEOREMS)} FlatProxy results. All 45 bytes match. "
           f"Target {actual['implementation']} ({size} bytes). Child behavior is conditional.")
 
-    if implementation or guard:
+    if implementation:
         from implementation.verify import verify
-        combined = runpy.run_path(str(HERE / "check-guard.py"))["check_combined"] if guard else None
         verify(bytes.fromhex(actual["implementationRuntime"][2:]), bytes.fromhex(actual["adapterRuntime"][2:]),
                actual["methods"], check_axioms, bytes.fromhex(actual["memberCreation"][2:]),
                bytes.fromhex(manifest["member"]["initCodePrefix"][2:]),
                bytes.fromhex(manifest["member"]["example"]["material"][2:]),
-               bytes.fromhex(actual["d6Runtime"][2:]), after_check=combined)
+               bytes.fromhex(actual["d6Runtime"][2:]), work=work, only=only, jobs=jobs)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--implementation", action="store_true",
                         help="also generate and kernel-check the FlatSafeOwner implementation lift")
-    parser.add_argument("--guard", action="store_true",
-                        help="also prove both guard hooks together with the implementation")
+    # The transaction guard is not covered for this runtime: check-guard.py and the guard
+    # modules are kept, but no option runs them.
+    parser.add_argument("--work", metavar="DIR",
+                        help="developer mode: keep the implementation proof in DIR and compile only changed modules")
+    parser.add_argument("--only", nargs="+", metavar="FOLDER",
+                        help="developer mode: check the base and these proof folders of implementation/ (e.g. retire edit)")
+    parser.add_argument("--jobs", type=int, default=2, help="certificate parts compiled side by side (default 2)")
     args = parser.parse_args()
-    check(args.implementation, args.guard)
+    if args.only is not None and args.work is None:
+        parser.error("--only needs --work")
+    check(args.implementation or args.work is not None, args.work, args.only, args.jobs)

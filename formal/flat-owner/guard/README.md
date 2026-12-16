@@ -1,5 +1,7 @@
 # Compiled guard fixtures
 
+Not covered for the current FlatSafeOwner runtime: the guard is not deployed at first launch, and these checks and the `--guard` option of check-proxy.py are out of the pipeline. The text below describes the earlier runtime.
+
 [check-guard.py](../check-guard.py) builds the actual [FlatTransactionGuard](../../../contracts/src/flat/FlatTransactionGuard.sol) in a temporary project using the repository's [Forge settings](../../../contracts/foundry.toml). The build uses the six Safe source files imported transitively from the pinned 1.5.0 submodule commit. It needs no Safe deployment or Safe release artifacts.
 
 Run from the repository root with Forge and Solidity 0.8.28 installed. The last command also requires the owner-evm dependencies built by the [proof workflow](../../../.github/workflows/check-proofs.yml).

@@ -132,7 +132,7 @@ jobs:
           ./check-proofs.py
           python3 formal/flat-owner/check-storage.py
           git submodule update --init --depth 1 contracts/lib/safe-smart-account-v1.5.0
-          python3 formal/flat-owner/check-proxy.py --implementation --guard
+          python3 formal/flat-owner/check-proxy.py --implementation
 
       # the packages once all checks passed (they are kept under their pins, never saved again); the projects' builds
       # also when a check failed, so that the next run builds only what changed since

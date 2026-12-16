@@ -10,14 +10,23 @@ From the repository root, use the toolchains in the proof workflow. The first co
 SHARE_LAKE_PACKAGES=1 ./check-proofs.py proofs bytes
 python3 formal/flat-owner/check-storage.py
 git submodule update --init --depth 1 contracts/lib/safe-smart-account-v1.5.0
-python3 formal/flat-owner/check-proxy.py --implementation --guard
+python3 formal/flat-owner/check-proxy.py --implementation
 ```
 
-The guard option checks both [pinned deployments](../guard/README.md) with the freshly built owner proofs. Omit it for the owner and verifier checks alone.
+The transaction guard (the [guard proofs](guard/README.md), their bundle and [check-guard.py](../check-guard.py)) is not covered for this runtime. Its modules are kept but no longer run.
 
-[CheckFlatProxy](../../../contracts/script/CheckFlatProxy.s.sol) deploys the local fixture. [check-proxy.py](../check-proxy.py) compares the implementation's deployed code with the Forge artifact and checks the candidate manifest. [verify.py](verify.py) pins SHA-256 of all 14,772 runtime bytes to `9ed1f48705802474a6e2d91a2303afbc41c5b0b040d72d9a9c86350f745e5ed8`. The same script pins the 480-byte leanSphincs-f adapter to SHA-256 `1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f`. The deployment check also compares the dependency with the [proved verifier bytes](../../lsf/LeanSphincsFVerifier.runtime.hex). The 1,251-byte D6 adapter is pinned to SHA-256 `25e72eba69ce4215e9fd37779a6bb7626ab29d2ee2df7452ec86fbe3c61303a2` and its deployment is checked together with the [WOTS verifier](../../wots/test/WotsVerifierD6.runtime.hex). A changed runtime requires review of the target and a new proof run.
+[CheckFlatProxy](../../../contracts/script/CheckFlatProxy.s.sol) deploys the local fixture. [check-proxy.py](../check-proxy.py) compares the implementation's deployed code with the Forge artifact and checks the candidate manifest. [verify.py](verify.py) pins SHA-256 of all 19,629 runtime bytes to `ce2b2139d947b4fdb425f19c38cd567059b6bf7c577dcc0984b9b493d25617ae`. The same script pins the 480-byte leanSphincs-f adapter to SHA-256 `1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f`. The deployment check also compares the dependency with the [proved verifier bytes](../../lsf/LeanSphincsFVerifier.runtime.hex). The 1,251-byte D6 adapter is pinned to SHA-256 `25e72eba69ce4215e9fd37779a6bb7626ab29d2ee2df7452ec86fbe3c61303a2` and its deployment is checked together with the [WOTS verifier](../../wots/test/WotsVerifierD6.runtime.hex). A changed runtime requires review of the target and a new proof run.
 
 The pinned Blanc generator produces separate owner and adapter certificates in a temporary directory. Lean checks the owner certificate in three parts, with at most two parts in parallel. The script compares the images exported from Lean byte for byte with the deployment and the selector list with the compiler's method identifiers. It rejects any reported theorem dependency outside `propext`, `Classical.choice` and `Quot.sound`.
+
+### Developer mode
+
+`--work DIR` keeps the implementation proof in a persistent directory. A module is compiled again only when its `.lean` bytes or one of its imports changed. `--only FOLDER...` checks the base (certificate, lift and dispatch) and the named folders of this directory, with whatever they import, and runs only those folders' result checks. `--jobs N` sets how many certificate parts compile side by side. The default run without `--work` stays fresh and checks everything.
+
+```sh
+cp -a /path/to/built/work /tmp/flat-work   # optional: start from a built directory
+python3 formal/flat-owner/check-proxy.py --work /tmp/flat-work --only retire edit
+```
 
 ## What the proof establishes
 
