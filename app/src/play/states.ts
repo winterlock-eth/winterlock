@@ -899,6 +899,20 @@ export const STATES: State[] = [
     },
   },
   { id: 'token-eth', label: 'A token’s page, priced as on mainnet: your 0.42 ETH, its price over the range on the token’s band in the alpenglow’s duotone, the network’s own coin, no contract', route: `/safe/${CHAIN}/${WALLET}/token/native`, seed: pricedWeek },
+  {
+    id: 'token-hover',
+    label: 'A token’s line read at a point (Max, 16 Dec, Q142): your 0.42 ETH over 1W, the pointer parked mid-line: a hairline and a dot on the line, the day at the band’s top, and the price line that day’s price with its change from the week’s start. Move the pointer along the line, or focus it and use the arrow keys; off it, the page returns to now',
+    route: `/safe/${CHAIN}/${WALLET}/token/native`,
+    seed: async (db, w) => {
+      await pricedWeek(db, w)
+      await putRange(db, '1w')
+    },
+    then: async () => {
+      const band = await shown('[data-testid="horizon"][role="slider"]')
+      const line = band.querySelector('.horizon__line')!.getBoundingClientRect()
+      band.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: line.left + line.width / 2, clientY: line.top + line.height / 2 }))
+    },
+  },
   { id: 'token-unpriced', label: 'A token’s page: 1,500 FROST, a token without a price: “No price, so not in your dollar balance.” (Q116), no chart; the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${FROST}`, seed: pricedWeek },
   { id: 'token-dust', label: 'A token’s page: the team Safe’s 0.000000000001 ETH, on a test network, the poster “< 0.00001 ETH”, the exact amount in its title', route: `/safe/${CHAIN}/${SAFE}/token/native`, seed: safeDust },
   {
