@@ -35,8 +35,6 @@ import { putRange } from '../lib/prices'
 import { WAIT_PLACE_KEY, type WaitPlace } from '../lib/activity'
 // Home's count in one chip or a chip for each (Q135): imported apart, as the lines above
 import { PENDING_LOOK_KEY, type PendingLook } from '../lib/wallet-view'
-// the screen bar's menu control, three drawings compared (Max's note of 16 Dec): imported apart, as the site bar's
-import { MENU_ICON_KEY, type MenuIconLook } from '../ui'
 // A team Safe's Activity across networks (Q130): imported apart, as the lines above
 import { keccak256, parseUnits, toBytes } from 'viem'
 
@@ -173,13 +171,6 @@ const waitingHome =
     await home(db, w)
     await moreTokens(db, w, SAFE, many)
   }
-
-/** The team Safe's Home as `home` has it, the screen bar's menu control drawn as `look` (ui.tsx,
- * menuIconLook). */
-const menuIconOn = (look: MenuIconLook) => async (db: IDBDatabase, w: World) => {
-  await home(db, w)
-  await putSetting(db, MENU_ICON_KEY, look)
-}
 
 /** Home scrolled down once eight of its tokens show, so they stand under the screen bar. */
 async function scrolledDown() {
@@ -585,10 +576,8 @@ export const STATES: State[] = [
   { id: 'waiting-badge-menu', label: 'The count badge in the account menu, from your wallet: 3 on the switcher (in your other accounts), 2 after the team Safe’s name, 1 after “Show all” and its chevron (Treasury’s, under it)', route: '/', seed: badged(true), then: () => click('[data-testid="safe-switch"]') },
   { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
-  { id: 'bar-menu-three', label: 'The screen bar’s menu control, three bars, as before (Max’s note of 16 Dec, “change the burger menu to two bigger vertical line instead of three small ones”, read two ways, so three drawings compared; setting bar:menuIcon, three, the look until one is chosen): the team Safe’s Home', route: '/', seed: menuIconOn('three') },
-  { id: 'bar-menu-stacked', label: 'The menu control, two bigger bars one over the other, longer and a stroke heavier than the three (setting bar:menuIcon, stacked); the same 44 px target, named “Menu”', route: '/', seed: menuIconOn('stacked') },
-  { id: 'bar-menu-upright', label: 'The menu control, two bigger bars side by side, upright (setting bar:menuIcon, upright); the same 44 px target, named “Menu”', route: '/', seed: menuIconOn('upright') },
-  { id: 'bar-sticky', label: 'The bar stuck (Max’s note of 16 Dec, “make the top bar with the address frozen”): the team Safe of eleven tokens scrolled down, the switcher and the menu control on top, the tokens going under the bar’s own ground, no rule under it; the name and the short address a step smaller (16 and 14 px), the address’s quiet copy right after it, a tap copies it and shows the check', route: '/', seed: waitingHome(true), then: scrolledDown },
+  { id: 'bar-copy', label: 'The top bar on the team Safe’s Home (the note of 16 Dec on Q149): the menu control two stacked bars, named “Menu”, its 44 px target; the address line one copy target, the networks’ logos, the short address and the copy icon in one button, “Copy address”: hover or focus it for one tint over the three, a tap anywhere on it copies the whole address, the check in amber and “Copied”; the picture, the name and the chevron open the account menu', route: '/', seed: home },
+  { id: 'bar-sticky', label: 'The bar stuck (Max’s note of 16 Dec, “make the top bar with the address frozen”): the team Safe of eleven tokens scrolled down, the switcher and the menu control on top, the tokens going under the bar’s own ground, no rule under it; the name and the short address a step smaller (16 and 14 px), the address line one copy target, a tap on it copies the address and shows the check', route: '/', seed: waitingHome(true), then: scrolledDown },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here) tinted in our duotone, its host and the dusk mark, then Details and Disconnect, the exit (Q110, Q111); the bar 44 px tall, as with Connect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },

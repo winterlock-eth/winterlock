@@ -13,7 +13,6 @@ import { netMarkOf } from './lib/chains'
 import { networkLogo } from './lib/site-chains'
 import { addressGroups } from './lib/recipient-book'
 import { lock, vaultView } from './lib/vault'
-import { setting } from './lib/db'
 import icons from '../../design/icons.svg'
 import { CUE, picture } from '../../design/visuals/addr-pic.js'
 
@@ -258,40 +257,16 @@ export function barActions(p: { unlocked: boolean; request: boolean }): ('settin
   return p.unlocked ? ['settings', 'lock', 'feedback'] : ['settings', 'feedback']
 }
 
-/** The screen bar's menu control, three drawings compared on the play page (design/components.css,
- * 44): three bars, as before; two bigger bars, one over the other; or two upright. */
-export const MENU_ICONS = { three: 'nav-menu', stacked: 'nav-menu-2', upright: 'nav-menu-2v' } as const
-export type MenuIconLook = keyof typeof MENU_ICONS
-/** This browser's setting of the menu control's drawing (MENU_ICONS). */
-export const MENU_ICON_KEY = 'bar:menuIcon'
-
-/** The menu control's drawing this browser's setting chooses, three bars where none is set. */
-export async function menuIconLook(db: IDBDatabase): Promise<MenuIconLook> {
-  const v = await setting<string>(db, MENU_ICON_KEY).catch(() => undefined)
-  return (Object.keys(MENU_ICONS) as string[]).includes(v ?? '') ? (v as MenuIconLook) : 'three'
-}
-
-/** The drawing read last, so a new screen's bar starts with it rather than three bars. */
-let menuLook: MenuIconLook = 'three'
-
 /** The screen bar's menu, at the bar's right on every screen (design/components.css, "Menus"):
  * on an account's home its `section` first, then Settings, Lock now and Feedback, which keeps its
  * dialog, and at its foot the extension's version, which copies the build's line and keeps the menu
  * open; "Copied" is said beside the menu, so it is still said once the menu closes. Its control is
- * drawn as this browser's setting chooses (menuIconLook). */
+ * two bars, one over the other (nav-menu-2). */
 function BarMenu(props: { section?: MenuSection }) {
   const db = useContext(ScreenDb)
   const [open, setOpen] = useState(false)
-  const [look, setLook] = useState(menuLook)
   const dialog = useRef<HTMLDialogElement>(null)
   const version = useVersion()
-  useEffect(() => {
-    if (db)
-      menuIconLook(db).then(
-        (l) => setLook((menuLook = l)),
-        () => {},
-      )
-  }, [db])
   const actions: Record<ReturnType<typeof barActions>[number], MenuAction> = {
     settings: { label: BAR_TEXTS.settings, href: '#/settings', current: location.hash.startsWith('#/settings'), testid: 'menu-settings' },
     lock: { label: BAR_TEXTS.lock, run: () => db && lock(db), testid: 'menu-lock' },
@@ -300,7 +275,7 @@ function BarMenu(props: { section?: MenuSection }) {
   const shown = barActions({ unlocked: !!db && vaultView(db).status === 'unlocked', request: location.hash === '#/dapp' })
   return (
     <span class="menu-anchor">
-      <Menu label={BAR_TEXTS.menu} icon={MENU_ICONS[look]} open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} foot={<VersionButton menu {...version} />} testid="bar-menu" buttonTestid="bar-menu-button" />
+      <Menu label={BAR_TEXTS.menu} icon="nav-menu-2" open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} foot={<VersionButton menu {...version} />} testid="bar-menu" buttonTestid="bar-menu-button" />
       <span class="sr-only" aria-live="polite">
         {version.done ? 'Copied' : ''}
       </span>
@@ -381,7 +356,7 @@ export interface MenuSection {
  * before the others, the menu then as wide as its longest action; `foot`: a menu item of its own
  * after them, under a rule, that doesn't close the menu (the bar's version); `inline`: it opens in
  * place under its row rather than hanging from its button. */
-export function Menu(props: { label: string; icon: (typeof MENU_ICONS)[MenuIconLook] | 'nav-more'; open: boolean; onOpen: (open: boolean) => void; actions: MenuAction[]; section?: MenuSection; foot?: ComponentChildren; head?: ComponentChildren; inline?: boolean; testid?: string; buttonTestid?: string; data?: Record<string, string> }) {
+export function Menu(props: { label: string; icon: 'nav-menu-2' | 'nav-more'; open: boolean; onOpen: (open: boolean) => void; actions: MenuAction[]; section?: MenuSection; foot?: ComponentChildren; head?: ComponentChildren; inline?: boolean; testid?: string; buttonTestid?: string; data?: Record<string, string> }) {
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)

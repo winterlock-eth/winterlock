@@ -1,21 +1,18 @@
 // The top bar, from Max's notes of 16 Dec (design/components.css, 9, 27 and 44): it sticks on every
 // screen, a note inside a dialog (the bar menu's Feedback) no longer unsticking it, over the
 // screen's flow, the page's scroll padding at the top its height (ui.tsx, stuckPadding); the
-// switcher's two lines a step smaller; the short address's quiet copy, a button of its own beside
-// the toggle (screens/switcher.tsx, CopyAddress); the menu control's three drawings, this
-// browser's setting bar:menuIcon (ui.tsx, menuIconLook), each on a play state of its own.
+// switcher's two lines a step smaller; the address line one copy target, a button of its own laid
+// over the toggle's second line (screens/switcher.tsx, CopyAddress); the menu control two stacked
+// bars (ui.tsx, BarMenu).
 
-import { IDBFactory } from 'fake-indexeddb'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { FeedbackDialog } from '../src/feedback'
 import { TEXTS, accountLines } from '../src/lib/account-menu'
-import { openDb, putSetting } from '../src/lib/db'
 import { STATES } from '../src/play/states'
-import { network, standIns } from '../src/play/world'
 import { CopyAddress, Who } from '../src/screens/switcher'
-import { MENU_ICONS, MENU_ICON_KEY, menuIconLook, stuckPadding } from '../src/ui'
-import { freshDb, randAddress } from './helpers'
+import { BAR_TEXTS, stuckPadding } from '../src/ui'
+import { randAddress } from './helpers'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const css = read('../../design/components.css')
@@ -94,98 +91,100 @@ describe('the switcher’s two lines a step smaller (Max: “reduce the font siz
   })
 })
 
-describe('the short address’s copy (Max: “a small low priority look copy icon right next to it”)', () => {
+describe('the address line one copy target (“make the clickable part of the copy address to the entire address … one block”)', () => {
   const owner = randAddress()
   const safe = randAddress()
   const lines = accountLines({ chain: 11155111, safe }, owner)
+  const short = `${safe.slice(0, 8)}…${safe.slice(-6)}`
 
-  it('its room right after the address on the toggle only, empty and hidden from a screen reader; the line reads as before', () => {
-    const meta = (copy?: boolean) => find(expand(Who({ lines, address: safe, title: 'switcher__name', chevron: true, copy })), 'switcher__meta')[0]
-    const parts = kids(meta(true)).filter(isNode)
-    const room = parts.findIndex((p) => p.props.class === 'switcher__copy-room')
-    expect(room).toBeGreaterThan(-1)
-    expect(text(parts[room - 1])).toBe(`${safe.slice(0, 8)}…${safe.slice(-6)}`)
-    expect(parts[room].props['aria-hidden']).toBe('true')
-    expect(text(parts[room])).toBe('')
-    expect(text(meta(true))).toBe(text(meta()))
-    // a row of the menu has none
-    expect(find(meta(), 'switcher__copy-room')).toHaveLength(0)
+  it('the toggle holds no second line of its own, only its words for a screen reader, so it reads as before; a row of the menu keeps its line', () => {
+    const who = (copy?: boolean) => expand(Who({ lines, address: safe, title: 'switcher__name', chevron: true, copy }))
+    expect(find(who(true), 'switcher__meta')).toHaveLength(0)
+    expect(text(find(who(true), 'sr-only')[0])).toBe(`Sepolia · ${short}`)
+    expect(text(who(true))).toBe(text(who()))
+    expect(text(find(who(), 'switcher__meta')[0])).toBe(`Sepolia · ${short}`)
+    expect(css).not.toContain('switcher__copy-room')
   })
 
-  it('a quiet icon button of its own, named “Copy address”, the copy icon; copied, the check and “Copied” said', () => {
+  it('one button named “Copy address” over the networks’ logos, the short address and the copy icon; copied, the check in the icon’s place and “Copied” said', () => {
     const copy = () => {}
     const at = (done: boolean) => {
-      const tree = expand(CopyAddress({ address: safe, done, copy }))
+      const tree = expand(CopyAddress({ address: safe, chains: [11155111], done, copy }))
       const [button] = byType(tree, 'button')
-      return { button, use: byType(button, 'use')[0], said: text(find(tree, 'sr-only')[0]) }
+      return { button, parts: kids(button) as Node[], use: byType(button, 'use')[0], said: text(find(tree, 'sr-only')[0]) }
     }
     const rest = at(false)
-    expect(rest.button.props).toMatchObject({ type: 'button', class: 'switcher__copy', 'aria-label': 'Copy address', title: 'Copy address', 'data-testid': 'switcher-copy', 'data-value': safe, onClick: copy })
+    expect(rest.button.props).toMatchObject({ type: 'button', class: 'switcher__meta switcher__copy', 'aria-label': 'Copy address', title: 'Copy address', 'data-testid': 'switcher-copy', 'data-value': safe, onClick: copy })
     expect(TEXTS.copy).toBe('Copy address')
+    expect(rest.parts.map((p) => p.props.class ?? p.props['data-testid'])).toEqual(['net-mark net-mark--sepolia', 'switcher-address', 'switcher__copy-icon'])
+    expect(text(rest.parts[1])).toBe(short)
     expect(String(rest.use.props.href)).toMatch(/#addr-copy$/)
     expect(rest.said).toBe('')
     const done = at(true)
-    expect(done.button.props.class).toBe('switcher__copy is-done')
+    expect(done.button.props.class).toBe('switcher__meta switcher__copy is-done')
     expect(String(done.use.props.href)).toMatch(/#state-yes$/)
+    expect(text(done.parts[1])).toBe(short)
     expect(done.said).toBe('Copied')
   })
 
-  it('beside the toggle, never in it, after the menu so Tab reaches the open menu first', () => {
+  it('beside the toggle, never in it, after the menu so Tab reaches the open menu first; the toggle keeps its room where it names an account', () => {
     const src = read('../src/screens/switcher.tsx')
-    const toggleEnd = src.indexOf('</button>', src.indexOf('class="switcher__toggle"'))
+    const toggleEnd = src.indexOf('</button>', src.indexOf('switcher__toggle--copy'))
     const menu = src.indexOf('data-testid="safe-menu"')
     const copy = src.indexOf('<AddressCopy key={shown.safe}')
+    expect(src).toContain("class={`switcher__toggle${shown ? ' switcher__toggle--copy' : ''}`}")
     expect(toggleEnd).toBeGreaterThan(-1)
     expect(menu).toBeGreaterThan(toggleEnd)
     expect(copy).toBeGreaterThan(menu)
+    expect(src).toContain('chains={lines(shown, shownOn).chains}')
   })
 
-  it('in the design copy: 8 px after the address, a 24 px target anchored over its room, muted, the check in amber; none without anchor positioning', () => {
+  it('in the design copy: one grid cell, the copy over the toggle’s last 24 px where its line stood, one tint on hover and focus, the check in amber; no anchor positioning', () => {
     expect(sprite).toContain('<symbol id="addr-copy" viewBox="0 0 24 24">')
-    const room = rule('.switcher__copy-room')
-    for (const d of ['anchor-name: --switcher-copy;', 'width: 1em;', 'margin-inline-start: var(--space-1);', 'font-size: var(--text-mono);']) expect(room).toContain(d)
-    // with the line's 4 px gap, 8 px: an item, not the address's own glyph
-    expect(rule('.switcher__meta')).toContain('gap: var(--space-1);')
+    expect(rule('.switcher')).toMatch(/display: grid;\s+grid-template-columns: minmax\(0, 1fr\);/)
+    expect(rule('.switcher__toggle')).toContain('grid-area: 1 / 1;')
+    // the toggle keeps the copy's 24 px under the name, so the picture stays centred on the two lines
+    expect(rule('.switcher__toggle--copy')).toContain('padding-block-end: 0;')
+    expect(rule('.switcher__toggle--copy .switcher__who')).toContain('padding-block-end: var(--space-6);')
     const button = rule('.switcher__copy')
-    for (const d of ['position: absolute;', 'position-anchor: --switcher-copy;', 'top: anchor(center);', 'left: anchor(center);', 'width: var(--space-6);', 'height: var(--space-6);', 'color: var(--text-muted);', 'background: transparent;']) expect(button).toContain(d)
-    expect(rule('.switcher__copy.is-done')).toContain('color: var(--text-amber);')
-    expect(rule('.switcher__copy-icon')).toMatch(/width: 1em;\s+height: 1em;/)
-    expect(css).toMatch(/@supports not \(anchor-name: --switcher-copy\) \{\s+\.switcher__copy,\s+\.switcher__copy-room \{\s+display: none;/)
+    for (const d of ['grid-area: 1 / 1;', 'align-self: end;', 'justify-self: start;', 'height: var(--space-6);', 'margin-inline-start: calc(var(--space-2) + var(--picture) + var(--space-1));', 'padding: 0 var(--space-1);', 'background: transparent;']) expect(button).toContain(d)
+    // its words where the toggle's line stood: the toggle's side space, the picture, 8 px, less its own 4 px
+    expect(rule('.switcher__toggle')).toContain('padding: var(--space-1) var(--space-2);')
+    expect(rule('.switcher__toggle')).toContain('gap: var(--space-2);')
+    expect(rule('.screen-bar > .switcher .switcher__copy')).toContain('margin-inline-start: calc(var(--screen-side) + var(--picture) + var(--space-1));')
+    expect(css).toMatch(/\n {2}\.screen-bar > \.switcher \.switcher__copy \{\s+margin-inline-start: calc\(var\(--screen-side-wide\) \+ var\(--picture\) \+ var\(--space-1\)\);/)
+    const lit = rule('.switcher__copy:is(:hover, :focus-visible, :active, .is-hover, .is-focus, .is-pressed)')
+    expect(lit).toContain('background: var(--tint-hover);')
+    expect(lit).toContain('color: var(--text-main);')
+    // the address takes the button's ink, so the block brightens as one; at rest the line's muted ink
+    expect(rule('.switcher__copy .addr-short')).toContain('color: inherit;')
+    expect(rule('.switcher__meta')).toContain('color: var(--text-muted);')
+    const icon = rule('.switcher__copy-icon')
+    for (const d of ['width: 1em;', 'height: 1em;', 'margin-inline-start: var(--space-1);', 'font-size: var(--text-mono);']) expect(icon).toContain(d)
+    // with the line's 4 px gap, 8 px after the address
+    expect(rule('.switcher__meta')).toContain('gap: var(--space-1);')
+    expect(rule('.switcher__copy.is-done .switcher__copy-icon')).toContain('color: var(--text-amber);')
+    expect(css).not.toMatch(/anchor-name|position-anchor|anchor\(/)
   })
 })
 
-describe('the menu control three ways (Max: “two bigger vertical line instead of three small ones”)', () => {
-  it('three bars, two stacked or two upright, from the sprite, the two a stroke heavier', () => {
-    expect(MENU_ICONS).toEqual({ three: 'nav-menu', stacked: 'nav-menu-2', upright: 'nav-menu-2v' })
-    const symbol = (id: string) => sprite.match(new RegExp(`<symbol id="${id}" viewBox="0 0 24 24">([\\s\\S]*?)</symbol>`))![1]
-    expect(symbol('nav-menu')).toContain('d="M4 6h16M4 12h16M4 18h16"')
+describe('the menu control two stacked bars (“two stacked”)', () => {
+  it('nav-menu-2 on every screen’s bar, named “Menu”, its 44 px target; the setting and the upright bars gone', () => {
+    const ui = read('../src/ui.tsx')
+    expect(ui).toContain('<Menu label={BAR_TEXTS.menu} icon="nav-menu-2" ')
+    expect(BAR_TEXTS.menu).toBe('Menu')
+    expect(ui).not.toContain('bar:menuIcon')
+    const symbol = (id: string) => sprite.match(new RegExp(`<symbol id="${id}" viewBox="0 0 24 24">([\\s\\S]*?)</symbol>`))?.[1]
     expect(symbol('nav-menu-2')).toMatch(/d="M3 8h18M3 16h18"[^>]*stroke-width="3"/)
-    expect(symbol('nav-menu-2v')).toMatch(/d="M8 3v18M16 3v18"[^>]*stroke-width="3"/)
+    expect(symbol('nav-menu-2v')).toBeUndefined()
+    const target = rule('.menu-button')
+    expect(target).toContain('min-width: var(--target);')
+    expect(target).toContain('min-height: var(--target);')
   })
 
-  it('as this browser’s setting chooses, three bars where none is set or it is unknown', async () => {
-    const { db } = await freshDb()
-    expect(await menuIconLook(db)).toBe('three')
-    for (const look of ['stacked', 'upright', 'three'] as const) {
-      await putSetting(db, MENU_ICON_KEY, look)
-      expect(await menuIconLook(db)).toBe(look)
-    }
-    for (const odd of ['four', 'toString', '']) {
-      await putSetting(db, MENU_ICON_KEY, odd)
-      expect(await menuIconLook(db)).toBe('three')
-    }
-  })
-
-  it('a play state for each, on the team Safe’s Home; and the bar stuck over a long Home', async () => {
-    for (const look of ['three', 'stacked', 'upright'] as const) {
-      const s = STATES.find((x) => x.id === `bar-menu-${look}`)!
-      expect(s.route).toBe('/')
-      const w = standIns()
-      network(w)
-      const db = await openDb(new IDBFactory())
-      await s.seed!(db, w)
-      expect(await menuIconLook(db)).toBe(look)
-    }
+  it('a play state of the bar on the team Safe’s Home, and the bar stuck over a long Home; the three drawings’ states gone', () => {
+    expect(STATES.find((x) => x.id === 'bar-copy')).toMatchObject({ route: '/' })
+    for (const gone of ['bar-menu-three', 'bar-menu-stacked', 'bar-menu-upright']) expect(STATES.find((x) => x.id === gone)).toBeUndefined()
     const sticky = STATES.find((x) => x.id === 'bar-sticky')!
     expect(sticky).toMatchObject({ route: '/' })
     expect(sticky.then).toBeTypeOf('function')
