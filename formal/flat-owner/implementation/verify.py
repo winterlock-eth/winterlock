@@ -906,6 +906,18 @@ def sync(stage, work, member_generated):
                     stale.unlink(missing_ok=True)
 
 
+def model_modules():
+    """Every model module (`Flat.*`) that a checked proof module imports. lake builds each one in
+    place before any proof module reads it, so a changed or new model file is never read stale."""
+    sources = [FLAT / "proxy/Forward.lean", FLAT / "storage/Layout.lean",
+               *(HERE / f"{name}.lean" for name in ("Calls", "Execution", "Lift", "Dispatch")),
+               *(HERE / folder / f"{name}.lean" for folder, names in FOLDERS.items() for name in names)]
+    found = {name for path in sources for name in IMPORT.findall(path.read_text()) if name.startswith("Flat.")}
+    if not found:
+        raise SystemExit("No model imports found. Check the proof module list.")
+    return sorted(found)
+
+
 def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material, d6, *, work=None, only=None,
            jobs=2):
     """The default run uses a fresh temporary directory and checks every folder. `work` keeps a
@@ -916,9 +928,7 @@ def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material
             raise SystemExit(f"Unknown proof folders {unknown}. Choose from {sorted(FOLDERS)}.")
     prepare_blanc()
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
-    subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime", "Flat.Safe.Model",
-                    "Flat.Reconcile.Bounded", "Flat.Agile.Deadline"],
-                   cwd=FLAT, check=True)
+    subprocess.run([lake, "build", *model_modules()], cwd=FLAT, check=True)
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:
         if work is None:
