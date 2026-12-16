@@ -62,7 +62,7 @@ theorem edit_rep (image : s.code = code) (fresh : Exec.FreshEntry s b)
   obtain ⟨_, ht, _⟩ := edit_bounds image fresh fork sel run
   obtain ⟨_, dst⟩ := ctx.dest
   have src := ctx.pre _ _ (ctx.issuer k g row)
-  have bytes := key_bytes image fresh fork sel ctx.sep ctx.unique run
+  have bytes := key_bytes image fresh fork sel ctx.sep.apart ctx.unique run
   have written := edit_target (l := (updated s d m g).ledger) image fresh fork sel ctx.sep run ctx.hash ctx.chain
     ctx.genesis ctx.head src (ctx.pre _ _ dst) row
   have effect := edit_head image fresh fork sel ctx.sep run
@@ -94,8 +94,8 @@ theorem edit_step (image : s.code = code) (fresh : Exec.FreshEntry s b)
     survivor_manager (C := nextCodec s c m k g (replacement s d)) image fresh fork sel ctx.sep run ctx.hash
       ⟨ctx.genesis.key, ctx.genesis.stamp, ctx.genesis.plan, ctx.genesis.nonzero⟩ rep
       (fun _ _ h => ctx.covers h) ctx.hint ctx.history (fun i => ctx.environment i)
-  refine ⟨k, g, found, reusable, key_bytes image fresh fork sel ctx.sep ctx.unique run, ?_, rep, mgr⟩
-  have now := (edit_grant image fresh fork sel run).1
+  refine ⟨k, g, found, reusable, key_bytes image fresh fork sel ctx.sep.apart ctx.unique run, ?_, rep, mgr⟩
+  have now := (edit_grant image fresh fork sel run).2.1
   apply deadline_step _ (by simp [action, Deadline.Action.deadlines, now])
   rw [Agile.step, candidate]
   simp [Option.filter, manager_signing, mgr]

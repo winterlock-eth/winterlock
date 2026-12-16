@@ -291,7 +291,7 @@ structure LiveEdit (s : Sevm) (b d : Devm) : Prop where
       dateHash (historyOf s o (cdw s 4)) (liveRow s b c o).stamp s.benvStat.time.toNat ∧
     sto d s.currentTarget (mapSlot (cdw s 36) 6) ≠ 0 ∧
     sto c s.currentTarget 0 = sto b s.currentTarget 0 ∧ sto c s.currentTarget 1 = sto b s.currentTarget 1 ∧
-    (∀ x, (b.getCode x).toList ≠ [] → c.getCode x = b.getCode x)
+    (∀ x, (b.getCode x).toList ≠ [] → c.getCode x = b.getCode x) ∧ (∀ x, c.getCode x = o.getCode x)
 
 theorem Applied.live {o : Devm} (h : Applied s b o d) (sep : Separated s b) (ht : cdw s 36 < 2^128) :
     LiveEdit s b d := by
@@ -377,7 +377,7 @@ theorem Applied.live {o : Devm} (h : Applied s b o d) (sep : Separated s b) (ht 
     obtain ⟨_, k1⟩ := sep.low (headWord s b) (by simp)
     obtain ⟨_, l1⟩ := sep.low (headWord s b + 1) (by simp)
     exact hu.other 1 (by rw [hk]; exact fun e => k1 e.symm) (by rw [hk]; exact fun e => l1 e.symm)
-  refine ⟨eff, o, c, h.alike, ?_, look, ?_, ?_, ?_, c0eq, c1eq, fun x hx => (ccode x).trans (h.alike.code x hx)⟩
+  refine ⟨eff, o, c, h.alike, ?_, look, ?_, ?_, ?_, c0eq, c1eq, fun x hx => (ccode x).trans (h.alike.code x hx), ccode⟩
   · rw [logs, h.logs]
   · rw [stamp]
     exact snz

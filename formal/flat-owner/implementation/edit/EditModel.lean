@@ -25,8 +25,12 @@ theorem rowId_survivor (s : Sevm) : rowId (survivor s) = cdw s 324 := by
 def submitted (s : Sevm) : RowData :=
   ⟨keyWord s 68 0, keyWord s 68 32, keyWord s 68 64, keyWord s 68 96, keyWord s 68 128, keyWord s 68 160, 0, 0, 0⟩
 
-/-- The credential the target row holds after the call: `rowAt(target)` read through `_load`. -/
-def installed (s : Sevm) (d : Devm) : Credential := rowCredential (chainOf s) (lookup s d 36)
+/-- The target's stored row after the call: the five words at `rows[target]` as `_load` decodes them. -/
+def storedRow (s : Sevm) (d : Devm) : RowData := loadData (sto d s.currentTarget) (mapSlot (cdw s 36) 3)
+
+/-- The credential the target row holds after the call, decoded from its stored words. Under
+`Separated` it is also `rowAt(target)`'s (`installed_live`). -/
+def installed (s : Sevm) (d : Devm) : Credential := rowCredential (chainOf s) (storedRow s d)
 
 /-- The target's new value in the model: none for a deletion (zero profile). -/
 def replacement (s : Sevm) (d : Devm) : Option Credential :=

@@ -95,7 +95,7 @@ theorem updated_canonical (image : s.code = code) (fresh : Exec.FreshEntry s b)
     · simp [replacement, zero] at found
     simp only [replacement, ite_eq_right zero, Option.map_some, Option.some.injEq, Prod.mk.injEq] at found
     rw [← found.1]
-    exact (edit_credential image fresh fork sel zero sep run).2.2.2.1
+    exact (edit_credential image fresh fork sel zero sep.apart run).2.2.2.1
   rw [updated_other same] at found
   exact old r a h found
 
@@ -134,7 +134,7 @@ theorem new_installable (image : s.code = code) (fresh : Exec.FreshEntry s b)
     Agile.installable (e.signing a) m (changeRequest s d m g).op = true := by
   by_cases zero : keyWord s 68 0 = 0
   · simp only [changeRequest, replacement, ite_eq_left zero, Agile.installable]
-  obtain ⟨eq, _, _, manager, _⟩ := edit_credential image fresh fork sel zero sep run
+  obtain ⟨eq, _, _, manager, _⟩ := edit_credential image fresh fork sel zero sep.apart run
   have named : Agile.ident (scheme (installed s d).key) = keyWord s 68 0 := by
     rw [eq, rowCredential_ident]
     rfl
@@ -166,8 +166,8 @@ theorem well_formed (image : s.code = code) (fresh : Exec.FreshEntry s b)
   · simp only [Local.wellFormed, packet, changeRequest, replacement, ite_eq_left zero]
     exact edit_delete_present image fresh fork sel zero run hash genesis dst
   obtain ⟨hs, ht, _, _, _, _, pspan, _⟩ := edit_bounds image fresh fork sel run
-  obtain ⟨eq, valid, kind, _, _, bytes⟩ := edit_credential image fresh fork sel zero sep run
-  have dl := (edit_grant image fresh fork sel run).2.1
+  obtain ⟨eq, valid, kind, _, _, bytes⟩ := edit_credential image fresh fork sel zero sep.apart run
+  have dl := (edit_grant image fresh fork sel run).2.2.1
   have next : replacement s d = some (installed s d) := ite_eq_right zero
   unfold Local.wellFormed
   simp only [packet, changeRequest, next, Bool.and_eq_true]
@@ -215,10 +215,10 @@ theorem candidate_eq (image : s.code = code) (fresh : Exec.FreshEntry s b)
     Agile.candidate (e.signing (action s d m g)) (domain s) m (Deadline.plain (action s d m g)) =
       some (updated s d m g) := by
   obtain ⟨hs, ht, _, _, _, gspan, _, _⟩ := edit_bounds image fresh fork sel run
-  obtain ⟨_, dl, answer⟩ := edit_grant image fresh fork sel run
+  obtain ⟨_, _, dl, answer⟩ := edit_grant image fresh fork sel run
   have allowed := edit_permission_model image fresh fork sel sep run hash chain genesis src dst row stamps unique
   have kind := issuer_reusable valid allowed
-  have bytes := key_bytes image fresh fork sel sep unique run
+  have bytes := key_bytes image fresh fork sel sep.apart unique run
   have digest := digest_law hash genesis head hs ht src dst row bytes 0 dl
   have checkedGrant := granted fork answer hash genesis hs src row kind (gspan data) digest grantEnv (grant kind)
   have wf := well_formed image fresh fork sel sep run hash genesis head checked src dst row proposed env sound

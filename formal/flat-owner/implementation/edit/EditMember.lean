@@ -41,10 +41,9 @@ theorem member_bridge
       show (post.state.get a).stor = (raw.state.get a).stor
       rw [state]
     exact funext (sto_of_stor (congrFun storage) s.currentTarget)
-  have look : lookup s post 36 = lookup s raw 36 := lookup_state state 36
   have ins : installed s post = installed s raw := by
-    unfold installed
-    rw [look]
+    unfold installed storedRow
+    rw [show sto post s.currentTarget = sto raw s.currentTarget from same]
   refine ⟨post,exec,output,err,o,alike,fun c m e reads ctx => ?_⟩
   obtain ⟨k,h,found,reuse,bytes,step,rep,mgr⟩ := bridge c m e reads ctx
   refine ⟨k,h,found,reuse,?_⟩
