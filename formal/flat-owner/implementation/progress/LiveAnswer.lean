@@ -22,7 +22,7 @@ structure Preserves (b u : Devm) : Prop where
   code : ∀ a, (b.getCode a).toList ≠ [] → u.getCode a = b.getCode a
 
 theorem answer {i : Nat} (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
-    (aligned : M.size%32=0) (lo : 32 ≤ i) (high : i ≤ 65536) (inside : i + n.toNat ≤ M.size)
+    (aligned : M.size%32=0) (lo : 32 ≤ i) (high : i ≤ 2^32) (inside : i + n.toNat ≤ M.size)
     (wire : (M.read i n.toNat).1 = input)
     (ok : Accepts s b adapter.toAdr input)
     (stack : S.length ≤ 40) (gas : 3100000 ≤ G) :
@@ -31,7 +31,7 @@ theorem answer {i : Nat} (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
       SFunc.RunExact prog s (St b
         (Nat.toB256 3000000 :: adapter :: Nat.toB256 i :: n :: Nat.toB256 0 :: Nat.toB256 32 ::
           x :: y :: z :: a :: b₁ :: c :: d :: e :: f :: h :: tag :: S) M G)
-        (tailAt 37 t_23cd_c41) (.returned (St u (Nat.toB256 1 :: S) m g)) := by
+        (tailAt 37 t_2fc8_c61) (.returned (St u (Nat.toB256 1 :: S) m g)) := by
   have offset : (Nat.toB256 i).toNat = i := by onorm
   obtain ⟨u,step,post,cost,code⟩ := call_capped (G:=G) (g:=Nat.toB256 3000000)
     (t:=adapter) (ii:=Nat.toB256 i) (is:=n) (oi:=Nat.toB256 0) (os:=Nat.toB256 32)
