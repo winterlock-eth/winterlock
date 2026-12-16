@@ -1,7 +1,7 @@
 // Where waiting transactions live, two options to compare (Q126; design/components.css, 39 and
 // 51): the setting activity:waitPlace and what each place shows where (lib/activity.ts, waitPlace,
-// waitShown, pendingShown, pendingWords): today's groups; A, Activity history only; B, Activity
-// history plus Waiting; in A and B Home's count said apart, in amber where something waits for your
+// waitShown, pendingShown, pendingWords): today's groups; A, Activity To sign over history (Q135); B,
+// Activity history plus Waiting; in A and B Home's count said apart, in amber where something waits for your
 // signature, and no badge on Home's Activity. The counts on the team Safe's play states, read as
 // Home and Activity read them. Nothing here renders preact: the count is called as a function and
 // its tree walked.
@@ -61,9 +61,9 @@ describe('the setting', () => {
     expect(await waitPlace(db)).toBe('groups')
   })
 
-  it('what each shows where: today both groups on Activity and the badge; A neither group; B Waiting alone; A and B the count apart on Home, no badge', () => {
+  it('what each shows where: today both groups on Activity and the badge; A To sign alone; B Waiting alone; A and B the count apart on Home, no badge', () => {
     expect(waitShown('groups')).toEqual({ toSign: true, waiting: true, split: false, badge: true })
-    expect(waitShown('history')).toEqual({ toSign: false, waiting: false, split: true, badge: false })
+    expect(waitShown('history')).toEqual({ toSign: true, waiting: false, split: true, badge: false })
     expect(waitShown('waiting')).toEqual({ toSign: false, waiting: true, split: true, badge: false })
   })
 })
@@ -136,7 +136,7 @@ describe('the play states', () => {
   })
 
   for (const [o, place] of OPTIONS)
-    it(`${o.toUpperCase()}: 2 to sign and 1 waiting; Activity shows ${place === 'history' ? 'neither group' : 'Waiting alone, the site’s call'}`, async () => {
+    it(`${o.toUpperCase()}: 2 to sign and 1 waiting; Activity shows ${place === 'history' ? 'To sign alone, the two transfers, the site’s call off it' : 'Waiting alone, the site’s call'}`, async () => {
       for (const s of ['home', 'review', 'activity']) {
         const st = await seeded(`pending-${o}-${s}`)
         expect(await waitPlace(st.db), s).toBe(place)
@@ -149,7 +149,14 @@ describe('the play states', () => {
         const read = await readPendingOn(st.env, st.dev, CHAIN, SAFE)
         if ('failed' in read) throw new Error('the queue didn’t answer')
         const shown = pendingShown([read], place)
-        expect(shown.toSign).toEqual([])
+        expect(shown.toSign.map((r) => [r.kind, r.signed, r.of, r.chain])).toEqual(
+          place === 'history'
+            ? [
+                ['sent', 1, 2, CHAIN],
+                ['sent', 1, 2, CHAIN],
+              ]
+            : [],
+        )
         expect(shown.waiting.map((r) => [r.kind, r.signed, r.of, r.chain])).toEqual(place === 'waiting' ? [['call', 1, 2, CHAIN]] : [])
         expect(pendingShown([read], 'groups').toSign.map((r) => [r.kind, r.signed])).toEqual([
           ['sent', 1],

@@ -3,7 +3,7 @@
 // <svg> in a row has its size from a rule, every mark in the art is one size; the row's grid: every
 // kind of row fills the same six slots in the same order (the kind's icon, the title, the amount;
 // the party's picture, the party, the time), each holding what the section's table says, never a
-// third line; the second look, the dollar value at the second line's end; a swap's two tokens from
+// third line; the rows 4 px apart; the second look, the dollar value at the second line's end; a swap's two tokens from
 // bottom left to top right, clear of the network's logo. To sign's tint and its count badge, and the
 // filter at the end of the first heading's line with its dot, in a day's heading's colour; the
 // network's logo clear of the # badge on a party's picture; all against the same rules.
@@ -126,6 +126,15 @@ describe('Activity’s rows against the design copy', () => {
       expect(screen.includes(gone), gone).toBe(false)
     }
     expect(SECTION_NAMED.has('activity-swap')).toBe(false)
+  })
+
+  it('the rows 4 px apart in every list of them, To sign’s, Waiting’s and each day’s (Q130): a gap from the space tokens, the row’s own box as it was', () => {
+    const rows = rule('.activity__rows')
+    expect([rows.display, rows['flex-direction'], rows.gap]).toEqual(['flex', 'column', 'var(--space-1)'])
+    const row = rule('.activity-row')
+    expect([row.padding, row['min-height'], row.margin]).toEqual(['var(--space-2)', 'var(--target)', undefined])
+    // the section says the new pitch: 62.4 px a row, 4 between, a row every 66.4 px
+    expect(SECTION).toContain('66.4 px')
   })
 
   it('every <svg> in a row takes its width and height from a rule: its own class, or an ancestor’s with “svg”', () => {
