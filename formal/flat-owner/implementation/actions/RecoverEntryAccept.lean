@@ -3,7 +3,7 @@ import FlatV.ResetAccept
 
 /-! The acceptance check of `reset`, forward (entry 124 from t_086d_c124 to t_0881_c124):
 `acceptance.deadline`, `resetDigest(signer, next, true, acceptance.deadline)`, the proof slice and
-`_verify(_root(next), digest, 0, acceptance.proof)` for a successor in the built-in leanSPHINCS-f. -/
+`_verify(_root(next), digest, 0, acceptance.proof)`, given as a `VerifyWalk` premise (any method). -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Recover
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -17,13 +17,10 @@ is the one the release check left. -/
 theorem accept {K E x f L : Nat} {P : Outcome → Prop}
     (fork : CoveredFork s.benvStat.fork) (shape : ResetShape s) (gh : GenesisHashes s b)
     (root : Reset.RootAt M K s) (lo0 : 128 ≤ K) (hK : K + 192 ≤ f)
-    (gate : Gate s b (cdw s 100)) (code1 : builtinCode (cdw s 100) = 1)
-    (len : Reset.lenAt s (Reset.acceptPos s) = Nat.toB256 4660)
-    (hash : extHash b lsfVerifier = Nat.toB256 (builtinProfile 1).dependencyRuntime)
-    (ok : Accepts s b lsfVerifier (lsfInput s (cdw s 132)
-      (Reset.resetHash s b 1 (Reset.acceptDeadline s)) (Reset.ptrAt s (Reset.acceptPos s))))
+    (walk : VerifyWalk s b (cdw s 100) (cdw s 132) 0 (Reset.resetHash s b 1 (Reset.acceptDeadline s)) 0
+      (Reset.ptrAt s (Reset.acceptPos s)) (Reset.lenAt s (Reset.acceptPos s)))
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
-    (hL : L % 32 = 0) (hM : M.size + 30000 ≤ L) (hf : f + 40000 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
+    (hL : L % 32 = 0) (hM : M.size + 30000 ≤ L) (hf : f + 47000 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
     (room : S.length ≤ 2)
     (gas : 3300000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size)
     (k : ∀ a m g, a.getStor = b.getStor → (∀ z, (b.getCode z).toList ≠ [] → a.getCode z = b.getCode z) →
@@ -119,16 +116,13 @@ theorem accept {K E x f L : Nat} {P : Outcome → Prop}
   clear hX4
   change Reaches prog s (St b4 (Reset.lenAt s (Reset.acceptPos s) :: Reset.ptrAt s (Reset.acceptPos s) :: _)
     _ _) _ _
-  rw [len]
   try unfold t_0522_c124
   fpay 22
   swalk 2
   have sb43 : b4.state = b.state := sb4.trans sb3
   refine Reaches.callRet (j := 122) (g := t_172d_c122) rfl
-    (verify_fwd (id := cdw s 100) (kN := cdw s 132) (L := L) fork
-      lo0 (by omega) kid kmat khgt (gate_of_state gate sb43) code1
-      ((extHash_state sb43 _).trans hash) (ok.same sb43) (cdw_lt s 100) hLb wf fp al hL hM
-      (by omega) fin3 (by slen) (by omega)) Ret0.ret fun D r run => ?_
+    (walk b4 m3 _ _ K fe3 L _ (Preserves.of_state sb43) lo0 (by omega) kid kmat khgt hLb wf fp al hL hM
+      (by unfold verifyRoom abiSpace; omega) fin3 (by slen) (by omega)) Ret0.ret fun D r run => ?_
   obtain ⟨b5, m5, g5, e5, af5, hg5⟩ := r
   cases e5
   obtain ⟨_, a5, mm, gg, fe5, st5, code5, eq5, room5, flo5, keep5⟩ :=

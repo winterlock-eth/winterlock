@@ -230,7 +230,7 @@ theorem facts {a : Devm} {E x f0 f1 y f L : Nat} (fork : CoveredFork s.benvStat.
   have code : ∀ z, (b.getCode z).toList ≠ [] → u.getCode z = b.getCode z := fun z hz =>
     ((Installed.code inst z).trans (cc z)).trans (obs2.2 z hz)
   have mgr : Manager s u (Nat.toB256 (cdw s 68)) :=
-    installedManager p sa sc inst ((extHash_code (code _ p.verifier) p.verifier).trans p.pinned)
+    installedManager p sa sc inst ((extHash_code (code _ p.verifier) p.verifier).trans p.nextPinned)
   -- `_manager(next.row)` and the return
   refine Reaches.mono (finish fork hr ((genesisHashes_code p.genesis p.self code).state sb5)
     ((Manager.state sb5 _).mpr mgr) (by omega) af5.wf fp5 af5.al (by omega) (by omega) (by omega) room5.low
