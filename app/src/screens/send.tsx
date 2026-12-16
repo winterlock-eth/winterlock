@@ -48,7 +48,7 @@ import { type Quotes, coinOf, oneOf, quotesFor, usdOf, usdText } from '../lib/pr
 import { tokenLogo } from '../lib/token-logos'
 import { AMOUNT_FIELD, MAX, STOPS, balanceUnits, balanceUsd, shareFill, shareOf, snapShare, tokensFor, usdFor, widestUnits } from '../lib/send-amount'
 import { type FeeCoin, quoteAll } from '../lib/send-max'
-import { FIRST_LOOKS, type SendLooks, type SliderLook, isLine, sendLooks } from '../lib/send-looks'
+import { FIRST_LOOKS, type SendLooks, type SliderLook, isLine, isTight, lineOf, sendLooks } from '../lib/send-looks'
 import { sendList, sendPick, txPage } from '../lib/send-routes'
 import { knownLabel, readToken, routeNetwork, routeToken } from './token'
 
@@ -110,10 +110,13 @@ const LOOK_NAMES: Record<SliderLook, string> = {
   'half-line': 'G3 · One line',
   'half-max': 'G4 · Max on the line',
   'track-line': 'B · Switch first, balance at the end',
+  'half-max-tight': 'G5 · G4 close to the amount',
+  'track-line-tight': 'B · Close to the amount',
 }
 
-/** The slider a look draws: G's on G's lines, A's track on B's (lib/send-looks.ts, LINE_LOOKS). */
-const drawnLook = (l: SliderLook): SliderLook => (l === 'track-line' ? 'track' : isLine(l) ? 'half' : l)
+/** The slider a look draws: G's on G's lines, A's track on B's (lib/send-looks.ts, LINE_LOOKS,
+ * lineOf). */
+const drawnLook = (l: SliderLook): SliderLook => (lineOf(l) === 'track-line' ? 'track' : isLine(l) ? 'half' : l)
 
 // Use the very same decimals to interpret the input and to show what will be signed (#137).
 // The review and the receipt never consult the form's changing token label.
@@ -464,12 +467,15 @@ export function BalanceMax(props: { label: string; id: string; onMax: () => void
  * slider taking the room left, the amount in the other unit after it, then, 16 px on, the balance
  * as "Max: 0.42" and the switch at the line's very end. B ('track-line'): a line of the
  * switch first, the amount in the other unit after it and the balance at its end, over A's track,
- * a bit shorter (`slider`). Where the token has a price, the amount in the other unit and the
- * switch always stand, so nothing moves as an amount comes and goes. */
+ * a bit shorter (`slider`). G5 ('half-max-tight') is G4 and B close ('track-line-tight') is B,
+ * each drawn close under the amount's rule (.send-line--tight; Q133). Where the token has a price,
+ * the amount in the other unit and the switch always stand, so nothing moves as an amount comes
+ * and goes. */
 export function ShareLine(props: { look: SliderLook; slider: ComponentChildren; other: ComponentChildren; unitSwitch: ComponentChildren; balance: ComponentChildren }) {
-  const { look, slider, other, unitSwitch, balance } = props
+  const { slider, other, unitSwitch, balance } = props
+  const look = lineOf(props.look)
   return (
-    <div class={`send-line send-line--${look}`} data-testid="send-line" data-look={look}>
+    <div class={`send-line send-line--${look}${isTight(props.look) ? ' send-line--tight' : ''}`} data-testid="send-line" data-look={props.look}>
       {look === 'half-over' && balance}
       {look === 'track-line' ? (
         <div class="send-line__row">
@@ -493,11 +499,11 @@ export function ShareLine(props: { look: SliderLook; slider: ComponentChildren; 
 }
 
 /** The amount in the other unit on slider G's line `look` (ShareLine), `text`: on G4's
- * ('half-max') in a box as wide as `room` too (.send-line__steady), the room's words unseen and
- * unread (.send-line__room), so the slider, which takes the room left, keeps its length as the
- * amount changes under a drag. */
+ * ('half-max', and G5's) in a box as wide as `room` too (.send-line__steady), the room's words
+ * unseen and unread (.send-line__room), so the slider, which takes the room left, keeps its length
+ * as the amount changes under a drag. */
 export function LineOther(props: { look: SliderLook; text: string; room: string | null }) {
-  if (props.look !== 'half-max')
+  if (lineOf(props.look) !== 'half-max')
     return (
       <span class="send-share__other-amount" data-testid="amount-other">
         {props.text}
@@ -525,11 +531,12 @@ export function lineRoom(balance: bigint, decimals: number, unit: string, price:
 
 /** The balance's words on slider G's line `look` (ShareLine), in short (lib/send-amount.ts,
  * balanceUnits, balanceUsd): on G3's its figure and unit alone, "0.42 ETH", so the line keeps to
- * 288 px; on G4's "Max: " and its figure alone, "Max: 0.42", the unit standing in the field over
- * it; on the others "Balance: 0.42 ETH". While the field shows dollars, `usd`, the balance's value:
- * "$1.35K" for the figure. `exact`: "Balance: " and every digit, for its title and a screen
- * reader. */
-export function lineBalanceWords(look: SliderLook, balance: bigint, decimals: number, unit: string, usd: number | null): { label: string; exact: string } {
+ * 288 px; on G4's (and G5's) "Max: " and its figure alone, "Max: 0.42", the unit standing in the
+ * field over it; on the others "Balance: 0.42 ETH". While the field shows dollars, `usd`, the
+ * balance's value: "$1.35K" for the figure. `exact`: "Balance: " and every digit, for its title
+ * and a screen reader. */
+export function lineBalanceWords(line: SliderLook, balance: bigint, decimals: number, unit: string, usd: number | null): { label: string; exact: string } {
+  const look = lineOf(line)
   const digits = usd !== null ? `$${balanceUsd(usd)}` : balanceUnits(balance, decimals)
   const short = usd !== null ? digits : `${digits} ${unit}`
   const exact = `${TEXTS.balance}${usd !== null ? `$${usdText(usd)}` : `${exactUnits(balance, decimals)} ${unit}`}`
