@@ -1,6 +1,4 @@
 import FlatV.BuiltinAsk
-import FlatV.BuiltinProfile
-import FlatV.PresenceInstructions
 
 /-! Built-in leanSPHINCS-f (code 1) in `Profiles.checkBuiltin`: the adapter's tests
 (index 0, height 0, exactly 4,660 proof bytes), then one call straight to the pinned

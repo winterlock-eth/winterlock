@@ -12,6 +12,11 @@ set_option maxHeartbeats 6000000
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
+/-- Names the memory of a walk so that later steps see a variable. -/
+theorem freshMem {fs : List SFunc} {sevm : Sevm} {C : List Nat} {b : Devm} {S : List B256} {m : Mem} {G : Nat}
+    {f : SFunc} {r : Seg} (p : SFunc.RunCut fs sevm C (St b S m G) f r) :
+    ∃ m', m = m' ∧ SFunc.RunCut fs sevm C (St b S m' G) f r := ⟨m, rfl, p⟩
+
 /-- What `_ask` sends: the `mload(data)` bytes after the length word of `data`. -/
 def askInput (m : Mem) (data : B256) :=
   ((m.read data.toNat 32).2.read (data + Nat.toB256 32).toNat (m.read data.toNat 32).1.toB256.toNat).1
