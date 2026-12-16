@@ -327,6 +327,14 @@ async function networksDiffer(db: IDBDatabase, w: World) {
   holdsOn(w, 'arb', SAFE, { usdc: 500_000000n })
 }
 
+/** The team Safe's Home across a build of mainnets (#200): the sample's on Ethereum and no Safe at
+ * its address on OP Mainnet or Arbitrum One, where 250 USDC were sent to it on Arbitrum One. */
+async function networksHeldApart(db: IDBDatabase, w: World) {
+  await home(db, w)
+  asMainnets(w)
+  holdsOn(w, 'arb', SAFE, { usdc: 250_000000n })
+}
+
 /** networksDiffer, where Home read the team Safe last (lib/account-networks.ts, keepSafeNetworks):
  * standing on Ethereum and Arbitrum One, not on OP Mainnet; so Receive names the two. */
 async function networksDifferKept(db: IDBDatabase, w: World) {
@@ -804,6 +812,7 @@ export const STATES: State[] = [
   { id: 'networks-acting', label: 'A screen that acts on one network: Send’s form on your wallet’s ETH on Ethereum, one logo in the bar where Home stacks three, and “On Ethereum” between the amount and “To”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: networksWallet },
   { id: 'networks-menu', label: 'The account menu across a build of mainnets (Q63): a row an address, your wallet one row with three logos, Treasury on Ethereum and Arbitrum One with two, the other Safes on Ethereum', route: '/', seed: networksMenu, then: () => click('[data-testid="safe-switch"]') },
   { id: 'networks-signers-differ', label: 'A team Safe whose signers differ between networks (Q63): 2 of 3 on Ethereum, 1 of 2 on Arbitrum One; “Signers differ between networks” under its tokens, each network’s logo, name and signers', route: '/', seed: networksDiffer },
+  { id: 'networks-held-apart', label: 'Funds where a team Safe doesn’t stand (#200): the sample’s Safe on Ethereum alone, 250 USDC sent to its address on Arbitrum One; after its tokens under “Not in the balance”, out of the total, the row opening nothing, and one note: “No Safe is set up at this address on Arbitrum One, so these funds can’t be moved yet.”', route: '/', seed: networksHeldApart },
   { id: 'networks-token', label: 'A token’s page naming its network (Q112): your 0.05 WETH on Ethereum, the network’s logo and name in its facts', route: `/safe/${CHAIN}/${WALLET}/token/${WETH}`, seed: networksWallet },
   { id: 'networks-token-other', label: 'A token on another network than the one Home acts on (#195): your 1,000 USDC on Arbitrum One, from its row on Home; the page and its back step on your wallet’s Home on Ethereum, Send on and acting on Arbitrum One; the stablecoin’s price up from the band’s foot under the glow, where the blue hour’s band read as a flag (Q124), its 0.01 % steps shown and its range in the band’s tip', route: `/safe/${CHAIN}/${WALLET}/token/${L2_TOKENS[42161].usdc}/42161`, seed: networksWallet },
   { id: 'token-alpenglow', label: 'A token’s page, its band in the alpenglow’s duotone (Max’s Q124): your 0.25 ETH on Arbitrum One, its price over the range as the ridge, the lowest point on the band’s foot; no “Price as of”, each fact one line, the page whole at 320 × 600', route: `/safe/${CHAIN}/${WALLET}/token/native/42161`, seed: networksWallet },
