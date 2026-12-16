@@ -33,10 +33,10 @@ macro "wrfpn " v:term:max : tactic => `(tactic| (
 /-- `_genesis(material)` (entry 143): era 1's plan hash, group 0's head,
 its context and row 0's stamp. The two `require(result != 0)` checks pass
 by `nzf` and `nzs`. -/
-theorem genesis_fwd {pk f L : Nat} (fork : CoveredFork s.benvStat.fork) (hpk : pk < 2^256)
+theorem genesisAny_fwd {pk f L : Nat} (fork : CoveredFork s.benvStat.fork) (hpk : pk < 2^256)
     (nzf : Edit.factHash 0 Flat.Storage.lsfId ≠ 0) (nzs : genesisStampOf s pk ≠ 0) (hLb : L ≤ 2^32)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size ≤ L) (hf : f + 2144 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 900)
+    (hM : M.size ≤ L) (hf : f + 2144 ≤ L) (lo : 128 ≤ f) (big : 96 ≤ M.size) (room : S.length ≤ 900)
     (gas : 8000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (Nat.toB256 pk :: tag :: S) M G) t_1fe5_c143 (Ret4 L 8000 M S G (f + 2144)) := by
   have push := fork.rules_push0
@@ -387,5 +387,14 @@ theorem genesis_fwd {pk f L : Nat} (fork : CoveredFork s.benvStat.fork) (hpk : p
   fwalk 9
   exact Reaches.ret ⟨_, _, _, _, _, _, _, rfl, fp.trans (congrArg Nat.toB256 (by omega)),
     After.of wf al (by omega) fp (by omega) (by omega) hM hLb, by omega⟩
+
+/-- `genesisAny_fwd` for memory already holding the free pointer's word. -/
+theorem genesis_fwd {pk f L : Nat} (fork : CoveredFork s.benvStat.fork) (hpk : pk < 2^256)
+    (nzf : Edit.factHash 0 Flat.Storage.lsfId ≠ 0) (nzs : genesisStampOf s pk ≠ 0) (hLb : L ≤ 2^32)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
+    (hM : M.size ≤ L) (hf : f + 2144 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size) (room : S.length ≤ 900)
+    (gas : 8000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
+    Reaches prog s (St b (Nat.toB256 pk :: tag :: S) M G) t_1fe5_c143 (Ret4 L 8000 M S G (f + 2144)) :=
+  genesisAny_fwd (big := by omega) fork hpk nzf nzs hLb wf fp al hL hM hf lo room gas
 
 end Blanc.Lift.FlatSafeOwner.Live
