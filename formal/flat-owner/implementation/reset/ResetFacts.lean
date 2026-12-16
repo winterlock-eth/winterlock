@@ -1,5 +1,5 @@
 import FlatV.ResetAccept
-import FlatV.ResetHistory
+import FlatV.EditHistoryRoot
 import FlatV.EditFact
 
 /-! After both verifies: the plan copied again for `_begin`, `historyRoot(signer)`,

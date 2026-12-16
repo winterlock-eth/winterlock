@@ -141,19 +141,21 @@ CONFIGURE_RESULTS = [
 ]
 RESET = (
     "ResetFront", "ResetIssuer", "ResetGuard", "ResetDigestEncoding", "ResetDigest", "ResetVerify",
-    "ResetCopy", "ResetAccept", "ResetHistory", "ResetPath", "ResetFacts", "ResetBegin", "ResetFinal",
+    "ResetCopy", "ResetAccept", "ResetPath", "ResetFacts", "ResetBegin", "ResetFinal",
     "ResetProof", "ResetEffect", "ResetModel", "ResetSigner", "ResetRepresentation", "ResetStep",
-    "ResetGrant", "ResetBridge", "ResetMember", "ResetLsf", "ResetReport",
+    "ResetGrant", "ResetBridge", "ResetMember", "ResetLsf", "ResetOpening", "ResetReport",
 )
 RESET_RESULTS = [
     "Reset.bounded_step",
     "Reset.dispatch", "Reset.issuer", "Reset.guard", "Reset.digestEncoding", "Reset.digest",
-    "Reset.release", "Reset.accept", "Reset.planCopy", "Reset.root", "Reset.historyRun", "Reset.path",
+    "Reset.release", "Reset.accept", "Reset.planCopy", "Reset.root", "Reset.path",
     "Reset.facts", "Reset.beginRun", "Reset.rowArg", "Reset.finish", "Reset.reset", "Reset.final_manager",
     "Reset.reset_lsf", "Reset.effect", "Reset.nextCodec_plan", "Reset.next_row", "Reset.heir_live",
-    "Reset.preserve_reset", "Reset.digest_law", "Reset.can_release", "Reset.signer",
+    "Reset.preserve_reset", "Reset.first_head", "Reset.genesisHead_of_history", "Reset.heads_of_history",
+    "Reset.digest_law", "Reset.can_release", "Reset.signer",
     "Reset.release_payload", "Reset.accept_payload", "Reset.released", "Reset.accepted",
     "Reset.manager_of_acceptance", "Reset.step", "Reset.grant", "Reset.reset_bridge",
+    "Reset.reset_step", "Reset.reset_emitted", "Reset.reset_replay_logs", "Reset.reset_journal",
     "Reset.member_logs", "Reset.member_bridge",
 ]
 REFINEMENT = (
@@ -169,7 +171,8 @@ REFINEMENT_RESULTS = [
 CREATION = (
     "InitArgs", "InitCalls", "InitFront", "InitDecode", "InitCheck", "InitReturn", "InitHash", "InitGenesis",
     "InitProfile", "InitAnnounce", "InitPath", "InitStorage", "InitDeposit", "InitSettlement", "InitMember",
-    "InitResult", "InstallClean", "InstallSettlement", "InitInvariant", "InitReport",
+    "InitResult", "InstallClean", "InstallSettlement", "InitInvariant", "InitOpening", "InitJournal",
+    "InitJournalStep", "InitJournalMember", "InitReport",
 )
 CREATION_RESULTS = [
     "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init", "Init.Member.args_len",
@@ -187,6 +190,9 @@ CREATION_RESULTS = [
     "Init.Member.refuses_message", "FlatSafeOwner.Init.empty_storage", "FlatSafeOwner.Init.runtime_head",
     "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement", "Init.Member.raw_clean",
     "Init.Member.installs", "Init.Member.creation_iff", "Init.Member.codec_head", "Init.Member.Installed.initial",
+    "Init.Member.genesis_replay", "Init.Member.Installed.replay_logs", "Init.Member.Installed.journal",
+    "FlatSafeOwner.Journal.initial", "FlatSafeOwner.Journal.Invariant.frame", "FlatSafeOwner.Journal.retire_linked",
+    "FlatSafeOwner.Journal.advance", "FlatSafeOwner.Journal.member_advance",
 ]
 TRACE = (
     "TraceOrigin", "TraceKeys", "TraceVote", "TraceAll", "TraceReceipt", "TraceManage", "TraceAdvance",
@@ -195,7 +201,8 @@ TRACE = (
 HISTORY_RESULTS = ["History.run", "keys_valid", "Grant.reusable", "wots_enrolled", "tx_valid"]
 TRACE_RESULTS = [
     "All.SignedInvariant.invariant", "All.SignedInvariant.initial", "All.signed_invariant",
-    "All.advance_signed", "All.approval_origin", "Signed.verify", "Signed.reset", "Signed.edit",
+    "All.advance_signed", "All.approval_origin", "Edit.grant_accepts", "Edit.possession_accepts",
+    "Signed.verify", "Signed.reset", "Signed.edit",
     "Signed.initial", "Signed.advance", "Signed.member", "Sign.valid_lsf", "Sign.tx_valid_d6",
 ]
 LIVE = ("LiveSwitch", "LiveDispatch", "LiveCode", "LiveWalk", "LivePlan", "InstallJumps", "InstallExact",
