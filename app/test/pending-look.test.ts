@@ -78,6 +78,9 @@ describe('the count (Q135)', () => {
     expect(rule('.pending-block__line .state-mark--pending.state-mark--chip')).toContain('border-color: var(--bar-violet);')
     expect(rule('.pending-block__line .state-mark--pending.state-mark--chip')).not.toContain('color: var(--text')
     expect(rule('.pending-block__line .pending-block__sign')).toContain('border-color: var(--state-amber);')
+    // no rule under "Pending transactions" on any stratum (Q157); the gap over the row stays 4 px
+    expect(rule('.pending-block > .list')).toContain('border-top: 0;')
+    expect(rule('.pending-block')).toContain('gap: var(--space-1);')
     // --bar-violet: --state-violet on night, 3.3:1
     const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
     const night = tokens.slice(tokens.indexOf('\n.stratum--night {'))

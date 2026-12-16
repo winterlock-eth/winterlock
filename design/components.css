@@ -10915,21 +10915,29 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
        unsigned transaction with a notification hint - give me an option"): the row's own area in
        the amber tint, --tint-amber, its corners --radius, 4 px of ground (--space-1) between it
        and the rows next to it, and no rule under its row, the tint parting it; what waits on the
-       other signers or to be sent stays a plain row. The hint, three marks to compare (the
-       extension's setting waiting:signLook, the dot where none is set), at the end of the box's
-       first line, after the nonce (.queue-sign__head), "Your signature" for a screen reader in
-       each:
-         dot (.queue-sign--dot): the count badge's amber as a dot, 8 px (.queue-sign__dot), as the
-           filter's dot says "on" (39); its words for a screen reader only;
-         chip (.queue-sign--chip): "Your signature" in the amber chip, as Home's "2 to sign"
-           (.queue-sign__chip: its words --text-amber, its rule --state-amber, the state-part
-           glyph); the first line 8 px taller for it;
-         bar (.queue-sign--bar): the box's leading edge an amber bar, --rule-w-strong in
-           --bar-amber, as an error row's red bar (11), and the dot.
-       No new colour: the tint, the badge's amber and the text amber. Contrast in the tint over
-       night (#21212A): the dot and the bar --state-amber 7.6:1 (6.1:1 on the hovered row in it,
-       #32313A); the chip's words --state-amber-text-dark 11.1:1 (8.9:1); the row's words as in To
-       sign's box (39), 14.0:1, the muted 5.7:1.
+       other signers or to be sent stays a plain row. Contrast in the tint over night (#21212A):
+       the row's words as in To sign's box (39), 14.0:1, the muted 5.7:1.
+   From Max's note of 16 Dec on Q157 ("dot only is fine. give a chip on the others that are
+   waiting with "waiting". also on home: pending transaction. remove the horizontal line under the
+   caption"):
+     The dot only: at the end of the box's first line, after the nonce (.queue-head), the count
+       badge's amber as a dot, 8 px (.queue-sign__dot), as the filter's dot says "on" (39), "Your
+       signature" for a screen reader. The chip and the bar to compare, and the setting
+       waiting:signLook, are gone. Contrast in the tint over night: the dot --state-amber 7.6:1
+       (6.1:1 on the hovered row in it, #32313A).
+     "waiting" on the others: each transaction that waits only on the other signers (its fields
+       sound, short of the threshold) has "waiting" in the pending chip where the dot sits on yours
+       (.queue-wait__chip), the same chip as Home's "1 waiting": the state-part glyph, its words
+       --state-violet-text-dark on night, 12.0:1, its rule --bar-violet, 3.3:1; the first line
+       8 px taller for it. One fully signed keeps its "ready" tag, one broken or forged its own
+       words. No new colour.
+     No rule under the heading on any stratum (.pending-block > .list): on night none stood there
+       (11), and on a stratum that rules a list's top the heading and its one row are now one
+       piece; the 4 px gap over the row stays.
+     The count on every network the account is on (#195): "2 to sign" adds what waits for the
+       person's signature on the account's other networks, as the count badge counts it; "1
+       waiting" is the network on screen's, as the badge counts nothing else. Review opens the
+       waiting screen of the network with the most for the person to sign.
    <section class="pending-block" aria-labelledby="pending-head">
      <h2 class="pending-block__head" id="pending-head">Pending transactions</h2>
      <ul class="list"><li><a class="list-row list-row--link" href="…">
@@ -10940,12 +10948,14 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    </section>
    The count apart, a chip for each (Q135), a space between them for a screen reader:
      <span class="pending-block__counts"><span class="state-mark state-mark--chip pending-block__sign">…2 to sign</span> <span class="state-mark state-mark--pending state-mark--chip">…1 waiting</span></span>
-   The waiting screen (Q148): an entry that waits for the person's signature, the dot; the chip in
-   the dot's place; the bar, the dot with .queue-sign--bar:
-     <ul class="list"><li class="queue-sign queue-sign--dot"><a class="list-row list-row--link" href="…"><span class="list-row__main">
-       <span class="list-row__eyebrow queue-sign__head"><span>Nonce <span class="mono">3</span></span> <span class="queue-sign__dot" aria-hidden="true"></span><span class="sr-only">Your signature</span></span>
+   The waiting screen (Q148, Q157): an entry that waits for the person's signature, the dot; one
+   that waits on the other signers, "waiting" in the dot's place, its row plain:
+     <ul class="list"><li class="queue-sign"><a class="list-row list-row--link" href="…"><span class="list-row__main">
+       <span class="list-row__eyebrow queue-head"><span>Nonce <span class="mono">3</span></span> <span class="queue-sign__dot" aria-hidden="true"></span><span class="sr-only">Your signature</span></span>
+       …</span></a></li>
+       <li><a class="list-row list-row--link" href="…"><span class="list-row__main">
+       <span class="list-row__eyebrow queue-head"><span>Nonce <span class="mono">5</span></span> <span class="state-mark state-mark--pending state-mark--chip queue-wait__chip"><svg class="state-mark__glyph" …><use href="icons.svg#state-part"/></svg>waiting</span></span>
        …</span></a></li></ul>
-     <span class="state-mark state-mark--chip queue-sign__chip"><svg class="state-mark__glyph" …><use href="icons.svg#state-part"/></svg>Your signature</span>
    ============================================================================================= */
 
 .pending-block {
@@ -10963,6 +10973,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   line-height: var(--leading-label);
   letter-spacing: normal;
   color: var(--text-muted);
+}
+
+/* No rule under the heading on any stratum (Q157): the heading and its row one piece. */
+.pending-block > .list {
+  border-top: 0;
 }
 
 /* The row's ground over the count 8 px, under it 12 (Q135): the chip 12 px under the heading's
@@ -11038,15 +11053,15 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   border-radius: inherit;
 }
 
-/* The box's first line: the nonce, the hint at its end. */
-.queue-sign__head {
+/* An entry's first line where it has a mark: the nonce, the mark at its end. */
+.queue-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-/* The dot (and the bar's): the count badge's amber, 8 px, as the filter's dot. */
+/* The dot on yours: the count badge's amber, 8 px, as the filter's dot. */
 .queue-sign__dot {
   flex: none;
   width: var(--space-2);
@@ -11056,15 +11071,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   forced-color-adjust: none;
 }
 
-/* The chip: "Your signature" in the amber chip, as Home's "2 to sign". */
-.queue-sign__chip {
-  color: var(--text-amber);
-  border-color: var(--state-amber);
-}
-
-/* The bar: the box's leading edge an amber bar, as an error row's red bar (11). */
-.list > .queue-sign--bar {
-  border-inline-start: var(--rule-w-strong) solid var(--bar-amber);
+/* "waiting" on what waits on the other signers (Q157): the pending chip as Home's "1 waiting", its
+   rule the stronger violet; its words keep the pending mark's ink. */
+.queue-wait__chip {
+  border-color: var(--bar-violet);
 }
 
 .count-badge {
