@@ -1,5 +1,6 @@
 import FlatV.LsfOwner
 import FlatV.WotsApproval
+import FlatV.LsfManagement
 
 #print axioms Blanc.Lift.Init.Member.error_eq
 #print axioms Blanc.Lift.FlatSafeOwner.Live.verifier_child
@@ -39,3 +40,8 @@ import FlatV.WotsApproval
 #print axioms Blanc.Lift.D6Profile.Live.shape
 #print axioms Blanc.Lift.D6Profile.Live.succeeds
 #print axioms Blanc.Lift.FlatSafeOwner.Live.d6_accepts
+#print axioms Blanc.Lift.FlatSafeOwner.Live.LsfSignature.walk
+#print axioms Blanc.Lift.FlatSafeOwner.Live.LsfSignature.possession
+#print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_configure_succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_edit_succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.lsf_reset_succeeds

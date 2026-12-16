@@ -339,7 +339,7 @@ ADAPTER_LIVE = (
     "AdapterChild", "LsfRuns", "LsfDecode", "LsfJumps", "LsfReply", "LsfCall", "LsfSuccess",
     "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
     "WotsKey", "WotsCommit", "LiveEncodeBound", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
-    "WotsSuccess", "WotsApproval", "AdapterReport",
+    "WotsSuccess", "WotsApproval", "LsfManagement", "AdapterReport",
 )
 ADAPTER_LIVE_RESULTS = [
     "Init.Member.error_eq", "FlatSafeOwner.Live.verifier_child", "FlatSafeOwner.Live.lsf_length",
@@ -354,7 +354,9 @@ ADAPTER_LIVE_RESULTS = [
     "D6Profile.Live.body_size", "D6Profile.Live.allocation", "D6Profile.Live.encode",
     "D6Profile.Live.reply", "D6Profile.Live.finish", "D6Profile.Live.answer",
     "D6Profile.Live.forward", "D6Profile.Live.shape", "D6Profile.Live.succeeds",
-    "FlatSafeOwner.Live.d6_accepts",
+    "FlatSafeOwner.Live.d6_accepts", "FlatSafeOwner.Live.LsfSignature.walk",
+    "FlatSafeOwner.Live.LsfSignature.possession", "FlatSafeOwner.Live.lsf_configure_succeeds",
+    "FlatSafeOwner.Live.lsf_edit_succeeds", "FlatSafeOwner.Live.lsf_reset_succeeds",
 ]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",
