@@ -358,11 +358,11 @@ MIGRATION = (
     "MigrationReturned", "MigrationVoid", "MigrationMember", "MigrationContinue", "MigrationReport",
 )
 MIGRATION_RESULTS = [
-    "Admitted.resume", "Admitted.enabled", "Admitted.keep", "Holds.resume", "Holds.current",
+    "Admitted.resume", "Admitted.active", "Admitted.keep", "Holds.resume", "Holds.current",
     "Holds.usable", "Holds.keep", "Change.execute", "enable", "retire", "Admitted.reusable",
-    "Rotation.prepare", "rotate", "blocked", "again", "migrate", "permanent",
+    "Rotation.prepare", "rotate", "blocked", "again", "migrate", "migrate_original", "permanent",
     "MemberCall.reserve", "MemberCall.deliver", "MemberCall.enter", "sameStep", "helper_exit",
-    "member_migrate", "MemberCall.funded", "member_again",
+    "member_migrate", "member_migrate_original", "MemberCall.funded", "member_again",
 ]
 TAGS = (
     "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",
