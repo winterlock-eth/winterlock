@@ -78,45 +78,74 @@ structure Lookup (s : Sevm) (b : Devm) (c : Codec) (m : Agile.State)
   planSlot : Apart (slotOf s b) 1
   row : ∀ i, i < 5 → Apart (slotOf s b) (mapSlot (rowId r) 3 + i)
   rest : r.group ≠ cdw s 36 → ∀ i, i < 2 →
-    Apart (slotOf s b) (headSlot (era.read (words s b)) r.group + i)
-  admission : Apart (slotOf s b) (c.slot (Agile.ident v) 5)
-  tombstone : Apart (slotOf s b) (c.slot (Agile.ident v) 6)
+    Apart (slotOf s b) (headSlot (eraOf (words s b)) r.group + i)
+  status : Apart (slotOf s b) (c.slot (Agile.ident v) 5)
   profileFlag : Apart (slotOf s b) (c.slot (Agile.ident v) 4 + 5)
-  hist : r.group = cdw s 36 → rowEra.read (rowWords c (words s b) r) = era.read (words s b) →
-    rowEpoch.read (rowWords c (words s b) r) ≤ headEpoch.read (groupWords c (words s b) r.group)
+  hist : r.group = cdw s 36 → (rowTag c (words s b) r).1 = eraOf (words s b) →
+    (rowTag c (words s b) r).2 ≤ headEpoch.read (groupWords c (words s b) r.group)
   empty : r.group = cdw s 36 →
     c.head r.group ⟨(m.ledger.current.base.book r.group).epoch + 1, []⟩ = 0
   stable : r.group ≠ cdw s 36 → ∀ key stamp, Agile.row m r = some (key,stamp) →
     c.stamp (retiredState s m registration).ledger r stamp = c.stamp m.ledger r stamp
 
+/-- `_head` shows the stored head once the epoch is past 0. -/
+theorem headAt_stored (t : Nat → Nat) (g : Nat) (h : headEpoch.read (groupWords c t g) ≠ 0) :
+    headAt c t g = ⟨headDigest.read (groupWords c t g), headEpoch.read (groupWords c t g),
+      headWrites.read (groupWords c t g)⟩ := by
+  unfold headAt
+  dsimp only
+  rw [ite_eq_right (fun hc => h hc.2.2.2.1)]
+
 theorem preserve_lookup (call : Retired s b d) (pre : RepAt c (words s b) m r v)
     (a : Lookup s b c m registration r v) :
     RepAt c (words s d) (retiredState s m registration) r v := by
   have gen := call.era_eq a.eraSlot
+  have z := call.slot0 a.eraSlot
   have keep : ∀ i, Apart (slotOf s b) i → words s d i = words s b i :=
     fun i h => call.writes.other i h.1 h.2
-  have plan : planHash.read (words s d) = c.plan m.ledger.current.base.era := by
+  have plan : planOf c (words s d) = c.plan m.ledger.current.base.era := by
     rw [←pre.plan]
-    simp only [planHash,Field.read,keep 1 a.planSlot]
+    unfold planOf
+    rw [show era.read (words s d) = era.read (words s b) by simp only [Field.read, era, z],
+      show planHash.read (words s d) = planHash.read (words s b) by
+        simp only [Field.read, planHash, keep 1 a.planSlot]]
+  have word : ∀ f : Field, f.slot = 0 →
+      f.read (statusWords c (words s d) (Agile.ident v)) = f.read (statusWords c (words s b) (Agile.ident v)) := by
+    intro f h
+    simp only [Field.read, statusWords, h, atOffset, a.hash, status, Nat.add_zero]
+    rw [keep _ (by simpa only [a.hash] using a.status)]
   have catalog : phase c (words s d) (Agile.ident v) = m.catalog v := by
     rw [←pre.catalog]
-    simp only [phase,gen,retired,admitted,keep _ a.admission,keep _ a.tombstone]
-    rfl
+    unfold phase
+    dsimp only
+    rw [word statusRetired rfl, word statusAdmitted rfl, gen]
   have kind : m.catalog v = .enabled → (profileOf c (words s d) (Agile.ident v)).oneTime = Agile.kind v := by
     intro enabled
     rw [←pre.kindOf enabled]
-    simp only [profileOf,oneTime,Field.read,profiles,atOffset,keep _ a.profileFlag]
+    unfold profileOf
+    by_cases bi : builtinCode (Agile.ident v) ≠ 0
+    · rw [ite_eq_left bi, ite_eq_left bi]
+    rw [ite_eq_right bi, ite_eq_right bi]
+    unfold tableProfile
+    dsimp only
+    rw [show oneTime.read (atSlot (words s d) (c.slot (Agile.ident v) profiles.slot)) =
+        oneTime.read (atSlot (words s b) (c.slot (Agile.ident v) profiles.slot)) by
+      simp only [Field.read, oneTime, profiles, atOffset]
+      rw [keep _ a.profileFlag]]
   by_cases target : r.group = cdw s 36
-  · have result := retire_group call a.hash target a.eraSlot (a.row 4 (by decide)) (a.hist target)
+  · have result := retire_group call a.hash target a.eraSlot (a.row 3 (by decide)) (a.hist target)
     have eq : (retiredState s m registration).ledger.current.base.book r.group =
         Local.result (.retire (m.ledger.current.base.book r.group).epoch) := by
       simp only [retiredState, Local.commit, request, target, ↓reduceIte]
+    have past : headEpoch.read (groupWords c (words s d) r.group) ≠ 0 := by
+      rw [result.1]
+      simp [Local.result]
     refine ⟨gen.trans pre.generation,plan,?_,?_,?_,?_,catalog,kind⟩
     · rw [eq]
       exact result.1.trans (congrArg Nat.succ pre.groupEpoch)
-    · rw [eq]
+    · rw [eq, headAt_stored _ _ past]
       exact result.2.1
-    · rw [eq]
+    · rw [eq, headAt_stored _ _ past]
       exact result.2.2.1.trans (a.empty target).symm
     · rw [Agile.row,eq]
       exact result.2.2.2.1
@@ -127,16 +156,28 @@ theorem preserve_lookup (call : Retired s b d) (pre : RepAt c (words s b) m r v)
     intro i hi
     simp only [groupWords,gen,a.hash,groups,atOffset]
     exact keep _ (a.rest target i hi)
+  have hd : headDigest.read (groupWords c (words s d) r.group) =
+      headDigest.read (groupWords c (words s b) r.group) := by
+    simp only [headDigest,Field.read,same 0 (by decide)]
+  have he : headEpoch.read (groupWords c (words s d) r.group) =
+      headEpoch.read (groupWords c (words s b) r.group) := by
+    simp only [headEpoch,Field.read,same 1 (by decide)]
+  have hw : headWrites.read (groupWords c (words s d) r.group) =
+      headWrites.read (groupWords c (words s b) r.group) := by
+    simp only [headWrites,Field.read,same 1 (by decide)]
+  have hc : created.read (words s d) = created.read (words s b) := by
+    simp only [created,Field.read,z]
+  have hat : headAt c (words s d) r.group = headAt c (words s b) r.group := by
+    unfold headAt
+    dsimp only
+    rw [hd, he, hw, hc, gen]
   refine ⟨gen.trans pre.generation,plan,?head,?writes,?digest,?credential,catalog,kind⟩
   case head =>
-    rw [eq,←pre.groupEpoch]
-    simp only [headEpoch,Field.read,same 1 (by decide)]
+    rw [eq,←pre.groupEpoch,he]
   case writes =>
-    rw [eq,←pre.writes]
-    simp only [headWrites,Field.read,same 1 (by decide)]
+    rw [eq,←pre.writes,hat]
   case digest =>
-    rw [eq,←pre.digest]
-    simp only [headDigest,Field.read,same 0 (by decide)]
+    rw [eq,←pre.digest,hat]
   case credential =>
     have row : Agile.row (retiredState s m registration) r = Agile.row m r := by
       simp only [Agile.row,eq]
