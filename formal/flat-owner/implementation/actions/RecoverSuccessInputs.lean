@@ -2,9 +2,11 @@ import FlatV.RecoverEntry
 import FlatV.ResetEffect
 import FlatV.LiveRetire
 import FlatV.PinnedCode
+import FlatV.LiveVerifyWalk
 
-/-! The inputs of a successful reset on the default path (both keys in the built-in
-leanSPHINCS-f), and what they give on the states the walk meets: the states the two verifier
+/-! The inputs of a successful reset (the release and the acceptance as `VerifyWalk` premises;
+`PreparedLsf` for both keys in the built-in leanSPHINCS-f), and what they give on the states the
+walk meets: the states the two verifier
 calls leave (`Reset.Observed`: the entry's storage, every nonempty code kept), the state after
 `_begin`'s writes and the state after `_install`. -/
 
@@ -16,12 +18,10 @@ set_option maxHeartbeats 4000000
 
 variable {s : Sevm} {b a c u : Devm}
 
-/-- The inputs of a successful reset. Both signed deadlines are input conditions (the block
-time is not after them). The issuer's key and the successor's key are in the built-in
-leanSPHINCS-f (index 0, height 0, 4,660-byte proofs), whose pinned verifier has code of its
-pinned hash (so the code is nonempty: `Prepared.verifier`) and accepts both signed messages. The successor group's head in the new era is
-empty, and the hash words the writes produce are nonzero. -/
-structure Prepared (s : Sevm) (b : Devm) : Prop where
+/-- The inputs of a successful reset that do not depend on the signing methods. Both signed
+deadlines are input conditions (the block time is not after them). The successor group's head in
+the new era is empty, and the hash words the writes produce are nonzero. -/
+structure Common (s : Sevm) (b : Devm) : Prop where
   write : s.isStatic = false
   shape : ResetShape s
   releaseOpen : s.benvStat.time.toNat ≤ Reset.releaseDeadline s
@@ -31,23 +31,7 @@ structure Prepared (s : Sevm) (b : Devm) : Prop where
   genesis : GenesisHashes s b
   history : Edit.dateHash 0 (genesisStampOf s (genesisMaterial s b)) (createdWord (sto b s.currentTarget)) ≠ 0
   self : (selfCode s b).toList ≠ []
-  issuerGate : Gate s b (rowView s b (cdw s 4)).id
-  issuerBuiltin : builtinCode (rowView s b (cdw s 4)).id = 1
-  issuerHeight : (rowView s b (cdw s 4)).height = 0
-  releaseLength : Reset.lenAt s (Reset.releasePos s) = Nat.toB256 4660
   nextGate : Gate s b (cdw s 100)
-  nextBuiltin : builtinCode (cdw s 100) = 1
-  acceptLength : Reset.lenAt s (Reset.acceptPos s) = Nat.toB256 4660
-  pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-    Nat.toB256 (builtinProfile 1).dependencyRuntime
-  release : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
-    ((Nat.toB256 (rowView s b (cdw s 4)).material).toBytes ++
-      ((Nat.toB256 (Reset.resetHash s b 0 (Reset.releaseDeadline s))).toBytes ++
-        s.data.sliceD (Reset.ptrAt s (Reset.releasePos s)).toNat 4660 0))
-  acceptance : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
-    ((Nat.toB256 (cdw s 132)).toBytes ++
-      ((Nat.toB256 (Reset.resetHash s b 1 (Reset.acceptDeadline s))).toBytes ++
-        s.data.sliceD (Reset.ptrAt s (Reset.acceptPos s)).toNat 4660 0))
   releaseFact : Edit.factHash 3 (rowView s b (cdw s 4)).id ≠ 0
   acceptFact : Edit.factHash 4 (cdw s 100) ≠ 0
   separated : Reset.Separated s
@@ -55,11 +39,80 @@ structure Prepared (s : Sevm) (b : Devm) : Prop where
   stamp : Reset.newStamp s b ≠ 0
   date : Edit.dateHash (Edit.historyOf s b (cdw s 4)) (Reset.newStamp s b) s.benvStat.time.toNat ≠ 0
 
-/-- The pinned verifier has nonempty code: its code hash is the pinned runtime hash, which is
-neither 0 nor the hash of empty code. -/
+/-- The inputs of a successful reset. The release is checked by `_verify` with the issuer's
+stored key and the acceptance with the successor's root key (height 0); each is a `VerifyWalk`
+premise, so any method that supplies the walk (built-in leanSPHINCS-f or original leanSPHINCS,
+D6, a configured adapter) can sign. The successor's profile is built in, with its pinned
+verifier's code hash, so the final manager check passes. -/
+structure Prepared (s : Sevm) (b : Devm) : Prop extends Common s b where
+  release : VerifyWalk s b (rowView s b (cdw s 4)).id (rowView s b (cdw s 4)).material
+    (rowView s b (cdw s 4)).height (Reset.resetHash s b 0 (Reset.releaseDeadline s)) 0
+    (Reset.ptrAt s (Reset.releasePos s)) (Reset.lenAt s (Reset.releasePos s))
+  acceptance : VerifyWalk s b (cdw s 100) (cdw s 132) 0 (Reset.resetHash s b 1 (Reset.acceptDeadline s)) 0
+    (Reset.ptrAt s (Reset.acceptPos s)) (Reset.lenAt s (Reset.acceptPos s))
+  nextBuiltin : builtinCode (cdw s 100) ≠ 0
+  nextPinned : extHash b (Nat.toB256 (builtinProfile (builtinCode (cdw s 100))).dependency).toAdr =
+    Nat.toB256 (builtinProfile (builtinCode (cdw s 100))).dependencyRuntime
+
+/-- The successor profile's pinned verifier has nonempty code: its code hash is the pinned
+runtime hash, which is neither 0 nor the hash of empty code. -/
 theorem Prepared.verifier (p : Prepared s b) :
-    (b.getCode (Nat.toB256 (builtinProfile 1).dependency).toAdr).toList ≠ [] :=
-  pinned_code p.pinned
+    (b.getCode (Nat.toB256 (builtinProfile (builtinCode (cdw s 100))).dependency).toAdr).toList ≠ [] :=
+  pinned_code p.nextPinned
+
+/-! ### The built-in leanSPHINCS-f (code 1) supplies both walks -/
+
+/-- A release by an issuer whose key is the built-in leanSPHINCS-f at height 0: a 4,660-byte
+proof the pinned verifier accepts on `material ‖ resetHash(0, deadline) ‖ proof`. -/
+structure ReleaseLsf (s : Sevm) (b : Devm) : Prop where
+  gate : Gate s b (rowView s b (cdw s 4)).id
+  builtin : builtinCode (rowView s b (cdw s 4)).id = 1
+  height : (rowView s b (cdw s 4)).height = 0
+  length : Reset.lenAt s (Reset.releasePos s) = Nat.toB256 4660
+  pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
+    Nat.toB256 (builtinProfile 1).dependencyRuntime
+  proof : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
+    ((Nat.toB256 (rowView s b (cdw s 4)).material).toBytes ++
+      ((Nat.toB256 (Reset.resetHash s b 0 (Reset.releaseDeadline s))).toBytes ++
+        s.data.sliceD (Reset.ptrAt s (Reset.releasePos s)).toNat 4660 0))
+
+theorem ReleaseLsf.walk (fork : CoveredFork s.benvStat.fork) (r : ReleaseLsf s b) :
+    VerifyWalk s b (rowView s b (cdw s 4)).id (rowView s b (cdw s 4)).material
+      (rowView s b (cdw s 4)).height (Reset.resetHash s b 0 (Reset.releaseDeadline s)) 0
+      (Reset.ptrAt s (Reset.releasePos s)) (Reset.lenAt s (Reset.releasePos s)) := by
+  rw [r.length, r.height]
+  exact VerifyWalk.lsf fork r.gate r.builtin (rowView_id_lt s b _) r.pinned (pinned_code r.pinned) r.proof
+
+/-- An acceptance by a successor whose profile is the built-in leanSPHINCS-f: a 4,660-byte
+proof the pinned verifier accepts on `next.material ‖ resetHash(1, deadline) ‖ proof`. -/
+structure AcceptLsf (s : Sevm) (b : Devm) : Prop where
+  builtin : builtinCode (cdw s 100) = 1
+  length : Reset.lenAt s (Reset.acceptPos s) = Nat.toB256 4660
+  pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
+    Nat.toB256 (builtinProfile 1).dependencyRuntime
+  proof : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
+    ((Nat.toB256 (cdw s 132)).toBytes ++
+      ((Nat.toB256 (Reset.resetHash s b 1 (Reset.acceptDeadline s))).toBytes ++
+        s.data.sliceD (Reset.ptrAt s (Reset.acceptPos s)).toNat 4660 0))
+
+theorem AcceptLsf.walk (fork : CoveredFork s.benvStat.fork) (gate : Gate s b (cdw s 100)) (r : AcceptLsf s b) :
+    VerifyWalk s b (cdw s 100) (cdw s 132) 0 (Reset.resetHash s b 1 (Reset.acceptDeadline s)) 0
+      (Reset.ptrAt s (Reset.acceptPos s)) (Reset.lenAt s (Reset.acceptPos s)) := by
+  rw [r.length]
+  exact VerifyWalk.lsf fork gate r.builtin (cdw_lt s 100) r.pinned (pinned_code r.pinned) r.proof
+
+/-- The inputs of a successful reset on the default path: the issuer's key and the successor's
+key in the built-in leanSPHINCS-f (index 0, height 0, 4,660-byte proofs). -/
+structure PreparedLsf (s : Sevm) (b : Devm) : Prop extends Common s b where
+  release : ReleaseLsf s b
+  acceptance : AcceptLsf s b
+
+theorem PreparedLsf.prepared (fork : CoveredFork s.benvStat.fork) (p : PreparedLsf s b) : Prepared s b where
+  toCommon := p.toCommon
+  release := p.release.walk fork
+  acceptance := p.acceptance.walk fork p.nextGate
+  nextBuiltin := by rw [p.acceptance.builtin]; decide
+  nextPinned := by rw [p.acceptance.builtin]; exact p.acceptance.pinned
 
 /-! ### States with the entry's storage and nonempty code -/
 
@@ -234,8 +287,8 @@ theorem installedManager {old prior auth acc : Nat} (p : Prepared s b)
     (sa : sto a s.currentTarget = sto b s.currentTarget)
     (sc : sto c s.currentTarget = Reset.beginWords s (sto a s.currentTarget))
     (inst : Edit.Installed s c u (cdw s 68) (Reset.rootFields s) old prior auth acc)
-    (pinned : extHash u (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-      Nat.toB256 (builtinProfile 1).dependencyRuntime) :
+    (pinned : extHash u (Nat.toB256 (builtinProfile (builtinCode (cdw s 100))).dependency).toAdr =
+      Nat.toB256 (builtinProfile (builtinCode (cdw s 100))).dependencyRuntime) :
     Manager s u (Nat.toB256 (cdw s 68)) := by
   have sep := p.separated
   have he := p.shape.era
@@ -329,9 +382,9 @@ theorem installedManager {old prior auth acc : Nat} (p : Prepared s b)
     exact p.nextGate.unretired
   · show PresentFor u (cdw s 100) (profileWord (sto u s.currentTarget) (cdw s 100))
     left
-    refine ⟨by rw [p.nextBuiltin]; decide, ?_⟩
+    refine ⟨p.nextBuiltin, ?_⟩
     unfold profileWord
-    rw [ite_eq_left (by rw [p.nextBuiltin]; decide), p.nextBuiltin]
+    rw [ite_eq_left p.nextBuiltin]
     exact pinned
 
 end Blanc.Lift.FlatSafeOwner.Live.Recover

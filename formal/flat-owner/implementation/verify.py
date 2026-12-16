@@ -321,7 +321,8 @@ ACTIONS_RESULTS = [
     "Live.Recover.guard", "Live.Recover.release", "Live.Recover.accept", "Live.Recover.finish",
     "Live.Recover.finishBegin", "Live.Recover.finishInstall", "Live.Recover.installedManager",
     "Live.Recover.facts", "Live.Recover.body", "Live.Recover.entry", "Live.Recover.Prepared.verifier",
-    "Live.Recover.succeeds",
+    "Live.Recover.ReleaseLsf.walk", "Live.Recover.AcceptLsf.walk", "Live.Recover.PreparedLsf.prepared",
+    "Live.Recover.succeeds", "Live.Recover.succeeds_lsf",
 ]
 REFERENCE = (
     "ReferenceKey", "ReferenceManager", "ReferenceCall", "ReferenceMember", "ReferenceReport",
