@@ -15,13 +15,22 @@ private def callTail : SFunc :=
   (.next (.reg .and) (.next (.reg (.swap 3)) (.next (.reg .pop) (.next (.reg .pop)
   (.next (.reg .pop) (.next (.reg .pop) t_3060_c62)))))))))))))))
 
+theorem getStor_of_state {a b : Devm} (h : a.state = b.state) : a.getStor = b.getStor := by
+  unfold Devm.getStor Devm.getAcct
+  rw [h]
+
+theorem getCode_of_state {a b : Devm} (h : a.state = b.state) (x : Adr) : a.getCode x = b.getCode x := by
+  unfold Devm.getCode Devm.getAcct
+  rw [h]
+
 private theorem call_answer {adapter ptr len x y z a₁ a₂ a₃ a₄ a₅ a₆ a₇ : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (Nat.toB256 3000000 :: adapter :: ptr :: len :: Nat.toB256 0 :: Nat.toB256 32 ::
       x :: y :: z :: a₁ :: a₂ :: a₃ :: a₄ :: a₅ :: a₆ :: a₇ :: tag :: S) M G)
       callTail (.done (.returned d))) (ok : Good d) :
     StaticAnswered s b adapter.toAdr (M.read ptr.toNat len.toNat).1 (toU8 (be 32 1)) ∧
-      (∀ f n, Room M f n → Room d.memory f n ∧ Keeps M d.memory f) := by
+      (∀ f n, Room M f n → Room d.memory f n ∧ Keeps M d.memory f) ∧ d.getStor = b.getStor ∧
+      (∀ x, (b.getCode x).toList ≠ [] → d.getCode x = b.getCode x) := by
   have p := run
   ocall p with u flag out post size answered code
   ow at p
@@ -49,7 +58,7 @@ private theorem call_answer {adapter ptr len x y z a₁ a₂ a₃ a₄ a₅ a₆
   rw [show 32 = out.length from full.symm, Blanc.Mem.read_write_zero _ (by aesop)] at word
   have result := answered (post.flag.resolve_left yes)
   rw [word_out full word] at result
-  refine ⟨result,?_⟩
+  refine ⟨result,?_,by funext a; exact post.stor a,code⟩
   rintro f n ⟨wf,fp,lo,hi⟩
   rw [St.memory]
   onorm
@@ -83,7 +92,8 @@ theorem verifier_answer {endPtr adapter data unused a₁ a₂ a₃ a₄ a₅ a�
     (run : SFunc.RunCut prog s [] (St b (endPtr :: data :: adapter :: unused :: a₁ :: a₂ :: a₃ :: a₄ :: a₅ :: a₆ :: a₇ :: tag :: S) M G)
       t_2fc8_c61 (.done (.returned d))) (ok : Good d) :
     StaticAnswered s b adapter.toAdr (wire M endPtr) (toU8 (be 32 1)) ∧
-      (∀ f n, Room (callImage M endPtr) f n → Room d.memory f n ∧ Keeps (callImage M endPtr) d.memory f) := by
+      (∀ f n, Room (callImage M endPtr) f n → Room d.memory f n ∧ Keeps (callImage M endPtr) d.memory f) ∧
+      d.getStor = b.getStor ∧ (∀ x, (b.getCode x).toList ≠ [] → d.getCode x = b.getCode x) := by
   have p := run
   ow at p
   have ans := call_answer fork p ok

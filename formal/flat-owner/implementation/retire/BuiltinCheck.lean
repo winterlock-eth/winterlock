@@ -13,14 +13,6 @@ set_option maxHeartbeats 6000000
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-theorem getStor_of_state {a : Devm} (h : a.state = b.state) : a.getStor = b.getStor := by
-  unfold Devm.getStor Devm.getAcct
-  rw [h]
-
-theorem getCode_of_state {a : Devm} (h : a.state = b.state) (x : Adr) : a.getCode x = b.getCode x := by
-  unfold Devm.getCode Devm.getAcct
-  rw [h]
-
 /-- `checkBuiltin` returned true for code `c`: the pinned verifier has its pinned
 code hash, and the code's own tests and verifier call passed. -/
 structure BuiltinAsked (s : Sevm) (b : Devm) (c : Nat) (key digest idx height ptr len : B256) : Prop where
