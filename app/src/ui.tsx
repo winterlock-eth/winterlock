@@ -161,7 +161,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
   const siteIn = siteBarIn(site, feet > 0 || !!steps)
   const data = Object.fromEntries(Object.entries(props.data ?? {}).map(([k, v]) => [`data-${k}`, v]))
   const bar = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
+  useEffect(() => {
     const el = bar.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const keep = () => {
