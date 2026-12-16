@@ -1,4 +1,6 @@
-import FlatV.RetireGate
+import FlatV.RetireDecode
+import FlatV.RowMemory
+import FlatV.BoolReturn
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
@@ -11,7 +13,7 @@ private def callTail : SFunc :=
   (.next (.reg .mload) (.next (.reg .eq) (.next (.push [0x20] (by decide))
   (.next (.reg .returndatasize) (.next (.reg .eq) (.next (.reg .and) (.next (.reg (.dup 1))
   (.next (.reg .and) (.next (.reg (.swap 3)) (.next (.reg .pop) (.next (.reg .pop)
-  (.next (.reg .pop) (.next (.reg .pop) t_2465_c42)))))))))))))))
+  (.next (.reg .pop) (.next (.reg .pop) t_3060_c62)))))))))))))))
 
 private theorem call_answer {adapter ptr len x y z a₁ a₂ a₃ a₄ a₅ a₆ a₇ : B256}
     (fork : CoveredFork s.benvStat.fork)
@@ -79,7 +81,7 @@ def callImage (m : Mem) (endPtr : B256) := (prepareCall m endPtr).2
 theorem verifier_answer {endPtr adapter data unused a₁ a₂ a₃ a₄ a₅ a₆ a₇ : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (endPtr :: data :: adapter :: unused :: a₁ :: a₂ :: a₃ :: a₄ :: a₅ :: a₆ :: a₇ :: tag :: S) M G)
-      t_23cd_c41 (.done (.returned d))) (ok : Good d) :
+      t_2fc8_c61 (.done (.returned d))) (ok : Good d) :
     StaticAnswered s b adapter.toAdr (wire M endPtr) (toU8 (be 32 1)) ∧
       (∀ f n, Room (callImage M endPtr) f n → Room d.memory f n ∧ Keeps (callImage M endPtr) d.memory f) := by
   have p := run
