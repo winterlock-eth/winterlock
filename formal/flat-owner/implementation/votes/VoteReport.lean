@@ -1,4 +1,4 @@
-import FlatV.VoteSuccess
+import FlatV.VoteD6
 
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.bytesArg
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.unpack32
@@ -47,3 +47,4 @@ import FlatV.VoteSuccess
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.succeeds
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.succeedsVoting
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.succeedsD6
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.d6_succeeds

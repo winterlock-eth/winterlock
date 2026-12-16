@@ -260,7 +260,7 @@ PROGRESS = (
     "LiveReply", "LiveAnswer", "LiveDecode", "LiveBuiltin", "LiveVerify", "LiveBuiltinOriginal",
     "LiveCall", "LiveVerifyTable", "LiveManager", "LiveHead", "LiveDigest",
     "LiveHeadAll", "LiveRetireCheck", "LiveRetireStore",
-    "LiveSurvival", "LiveD6", "LiveVerifyWalk", "LiveEntry", "LiveRetire", "LiveRetireReport",
+    "LiveSurvival", "LiveD6", "LiveD6Answer", "LiveVerifyWalk", "LiveEntry", "LiveRetire", "LiveRetireReport",
 )
 PROGRESS_RESULTS = [
     "startRoom", "startSize", "era_fwd", "load_fwd", "genesis_fwd",
@@ -274,11 +274,13 @@ PROGRESS_RESULTS = [
     "retireHead_fwd", "retireEmit_fwd", "Manager.of_frame", "retireBody_fwd", "retireFront_fwd",
     "retire_succeeds", "mul151_fwd", "enc158_fwd", "ask155Root_fwd", "d6Ask_fwd", "d6Key_fwd", "d6_fwd",
     "builtin141D6_fwd", "pinned3_code", "D6Verifies.preserved", "verifyD6_fwd",
+    "d6_not_precompile", "d6_ordinary", "d6_image_keccak", "d6_pinned", "d6_extHash", "d6_root_answer",
+    "d6_verifies",
 ]
 VOTES = (
     "VoteArgs", "VoteSlice", "VoteNonceRuns", "VoteVersion", "VoteSplit", "VoteDigest",
     "VoteKey", "VoteVote", "VoteReady", "VoteNonce", "VoteValidate", "VoteEntry", "VoteSuccess",
-    "VoteReport",
+    "VoteD6", "VoteReport",
 )
 VOTE_RESULTS = [
     "bytesArg", "unpack32", "unpack66", "slice147", "load148", "add149",
@@ -288,7 +290,7 @@ VOTE_RESULTS = [
     "encode152_fwd", "voteTail_fwd", "voteTree_fwd", "voteChecks_fwd", "voteFlag_fwd", "vote_fwd", "pinned_code",
     "Ready.keep", "Voting.keep", "Voting.path", "decode190", "nonce_word", "nonceCall", "nonceGuard", "allocateCall",
     "allocate", "validate", "copy125_fwd", "body115_fwd", "body111_fwd", "magic_fwd",
-    "entry237_fwd", "entry234_fwd", "succeeds", "succeedsVoting", "succeedsD6",
+    "entry237_fwd", "entry234_fwd", "succeeds", "succeedsVoting", "succeedsD6", "d6_succeeds",
 ]
 CATALOG = (
     "CatalogArgs", "CatalogHash", "CatalogDigest", "CatalogWrite", "CatalogBegin",
