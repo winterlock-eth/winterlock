@@ -13,7 +13,7 @@ variable {s : Sevm} {b d : Devm} {pk : Nat}
 
 /-- Everything a successful constructor run fixes: both code hashes it
 checks, the one storage word, the four events and the returned code. -/
-structure Outcome (s : Sevm) (b d : Devm) (pk : Nat) : Prop where
+structure Constructed (s : Sevm) (b d : Devm) (pk : Nat) : Prop where
   implementation : extHash b FlatProxy.implementation.toAdr = Nat.toB256 runtimeHash
   verifier : extHash b (Nat.toB256 verifier).toAdr = Nat.toB256 verifierHash
   material : Nat.toB256 pk ≠ 0
@@ -25,7 +25,7 @@ structure Outcome (s : Sevm) (b d : Devm) (pk : Nat) : Prop where
 
 theorem path (image : s.code = creation (args pk)) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (zero : sto b s.currentTarget 0 = 0)
-    (run : Exec 0 s b (.ok d)) : Outcome s b d pk := by
+    (run : Exec 0 s b (.ok d)) : Constructed s b d pk := by
   obtain ⟨_,_,dec,q⟩ := dispatch image fresh fork run
   obtain ⟨m,_,rfl,wf,data,low⟩ := decode (abi pk) dec
   have free : mword m 64 = Nat.toB256 192 := by
