@@ -1,4 +1,4 @@
-import FlatV.ViewHeadWalk
+import FlatV.LiveHeadAll
 import FlatV.ViewHeadEncode
 
 /-! `head(uint64)`: the decoder (entry 88), `head(group)` (89) and the `Head`
@@ -63,7 +63,7 @@ theorem head (image : s.code = code) (fresh : Exec.FreshEntry s b)
   fpay 20
   fwalk 2
   refine Reaches.callRet (j := 89) (g := t_0f90_c89) rfl
-    (viewHeadPub_fwd (L := L) fork (gh.state sb1) hLb wf fp al hL hM (by omega) (by decide)
+    (headPubEvery_fwd (L := L) fork (gh.state sb1) hLb wf fp al hL hM (by omega) (by decide)
       (by rw [startSize]) (by simp) (by omega)) Ret1.ret fun D q run => ?_
   obtain ⟨b2, x2, m2, g2, e2, af2, hg2⟩ := q
   cases e2

@@ -154,7 +154,8 @@ RESET_RESULTS = [
     "Reset.preserve_reset", "Reset.first_head", "Reset.genesisHead_of_history", "Reset.heads_of_history",
     "Reset.digest_law", "Reset.can_release", "Reset.signer",
     "Reset.release_payload", "Reset.accept_payload", "Reset.released", "Reset.accepted",
-    "Reset.manager_of_acceptance", "Reset.step", "Reset.grant", "Reset.reset_bridge",
+    "Reset.manager_of_acceptance", "Reset.step", "Reset.grant", "Reset.HistoryContext.context",
+    "Reset.reset_bridge",
     "Reset.reset_step", "Reset.reset_emitted", "Reset.reset_replay_logs", "Reset.reset_journal",
     "Reset.member_logs", "Reset.member_bridge",
 ]
@@ -230,7 +231,7 @@ BUILD_RESULTS = [
 VIEWS = (
     "ViewRead", "ViewWalks", "ViewFlags", "ViewPlan", "ViewActivity", "ViewRetired", "ViewEntry",
     "ViewRow", "ViewHistory", "ViewQuery",
-    "ViewHeadEncode", "ViewHeadWalk", "ViewHead", "ViewProfileEncode", "ViewProfile",
+    "ViewHeadEncode", "ViewHead", "ViewProfileEncode", "ViewProfile",
     "ViewDigestArgs", "ViewDigest", "ViewGrant",
     "ViewConfigureDigest", "ViewRetireDigest", "ViewApprovalArgs", "ViewApprovalDigest",
     "ViewProxy", "ViewReport",
@@ -240,7 +241,7 @@ VIEW_RESULTS = [
     "finishWord", "flag", "planW_fwd", "planHash", "era", "activeW_fwd", "active", "retired",
     "entered", "id_decode", "widths", "encode", "rowAt", "encodeExact", "rowAt_succeeds",
     "history_fwd", "historyRoot", "historyRoot_succeeds",
-    "encodeHead", "viewHead_fwd", "viewHeadPub_fwd", "head", "encodeProfile", "profileBlank_fwd", "profileOf",
+    "encodeHead", "head", "encodeProfile", "profileBlank_fwd", "profileOf",
     "digestBody", "retireArgs", "configureArgs", "resetArgs", "editArgs",
     "approvalArgs", "editDigest", "resetDigest", "configureDigest", "retireDigest", "approvalDigest",
 ]
@@ -257,7 +258,7 @@ PROGRESS = (
     "LivePlanHash", "LiveLoad", "LiveGenesis", "LiveGenesisWalk", "LiveRowAt",
     "LiveStatement", "LiveCopy", "LiveStaticFrame", "LiveCap", "LivePrepare",
     "LiveReply", "LiveAnswer", "LiveDecode", "LiveBuiltin", "LiveVerify",
-    "LiveManager", "LiveHead", "LiveDigest", "LiveRetireCheck", "LiveRetireStore",
+    "LiveManager", "LiveHead", "LiveDigest", "LiveHeadAll", "LiveRetireCheck", "LiveRetireStore",
     "LiveSurvival", "LiveEntry", "LiveRetire", "LiveRetireReport",
 )
 PROGRESS_RESULTS = [
@@ -266,7 +267,8 @@ PROGRESS_RESULTS = [
     "args_fwd", "call_capped", "prepare", "reply", "answer",
     "arg128_fwd", "arg64_fwd", "decode_fwd", "deadline_fwd", "slice_fwd",
     "add_fwd", "builtin141_fwd", "verify_fwd", "current_fwd", "manager_fwd",
-    "head_fwd", "statement_fwd", "retireDigest_fwd", "retireCheck_fwd", "retireVerify_fwd",
+    "head_fwd", "headEvery_fwd", "headPubEvery_fwd", "statement_fwd", "retireDigest_fwd",
+    "retireDigestEvery_fwd", "retireCheck_fwd", "retireVerify_fwd",
     "retireHead_fwd", "retireEmit_fwd", "Manager.of_frame", "retireBody_fwd", "retireFront_fwd",
     "retire_succeeds",
 ]

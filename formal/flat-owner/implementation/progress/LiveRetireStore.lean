@@ -1,5 +1,6 @@
 import FlatV.LiveRetireCheck
 import FlatV.LiveHead
+import FlatV.LiveHeadAll
 import FlatV.RetireStores
 import FlatV.RetireRows
 
@@ -32,17 +33,17 @@ macro "m64" : tactic => `(tactic| (onorm <;> (try simp only [and64l, mask64, and
 Storage changes only in the head's two words; code does not change. -/
 theorem retireHead_fwd {survivor sp group signer f L : Nat} {P : Outcome → Prop}
     (fork : CoveredFork s.benvStat.fork) (hstatic : s.isStatic = false) (hg : group < 2^64)
-    (ngh : ¬ (eraWord (sto b s.currentTarget) = 1 ∧ group = 0))
+    (gh : GenesisHashes s b)
     (nowrap : sto b s.currentTarget (headSlot (eraWord (sto b s.currentTarget)) group + 1) % 2^64 + 1 < 2^64)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hM : M.size ≤ L) (hf : f + 4608 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
     (room : S.length ≤ 2)
-    (gas : 64000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size)
+    (gas : 80000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size)
     (k : ∀ (u : Devm) (m : Mem) (g : Nat) (d tg n e : B256),
       (∀ i, Apart (headSlot (eraWord (sto b s.currentTarget)) group) i →
         sto u s.currentTarget i = sto b s.currentTarget i) →
       (∀ x, u.getCode x = b.getCode x) → After L M m →
-      G + calculateMemoryGasCost M.size ≤ g + calculateMemoryGasCost m.size + 64000 →
+      G + calculateMemoryGasCost M.size ≤ g + calculateMemoryGasCost m.size + 80000 →
       Reaches prog s (St u (d :: Nat.toB256 survivor :: tg :: n :: e :: Nat.toB256 survivor :: Nat.toB256 sp ::
         Nat.toB256 group :: Nat.toB256 signer :: tag :: S) m (g + 8)) (.callNext 119 t_0eb6_c93) P) :
     Reaches prog s (St b (Nat.toB256 survivor :: Nat.toB256 sp :: Nat.toB256 group ::
@@ -67,7 +68,8 @@ theorem retireHead_fwd {survivor sp group signer f L : Nat} {P : Outcome → Pro
   fpay 38
   swalk 8
   refine Reaches.callRet (j := 172) (g := t_21b3_c172) rfl
-    (head_fwd (L := L) fork ew.2 hg ngh hLb wf fp al hL hM (by omega) lo fin (by slen) (by omega)) Ret1.ret
+    (headEvery_fwd (L := L) fork (gh.state sb1) hLb wf fp al hL hM (by omega) lo (by omega) (by slen) (by omega))
+    Ret1.ret
     fun D r run => ?_
   obtain ⟨b2, x2, m2, g2, e2, af2, hg2⟩ := r
   cases e2

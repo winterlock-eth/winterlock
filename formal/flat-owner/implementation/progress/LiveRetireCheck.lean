@@ -1,6 +1,7 @@
 import FlatV.LiveVerify
 import FlatV.LiveManager
 import FlatV.LiveDigest
+import FlatV.LiveHeadAll
 import FlatV.RetireBody
 
 /-! `retireGroup`'s body up to the verifier's answer, forward: the issuer is a
@@ -109,8 +110,7 @@ theorem retireCheck_fwd {survivor group signer f L : Nat} {P : Outcome → Prop}
 deadline, `retireDigest`, the proof slice and `_verify` for the built-in key. -/
 theorem retireVerify_fwd {survivor group signer f L : Nat} {P : Outcome → Prop}
     (fork : CoveredFork s.benvStat.fork) (shape : RetireShape s) (hs : signer < 2^128) (hg : group < 2^64)
-    (gh : GenesisHashes s b) (ngh : ¬ (eraWord (sto b s.currentTarget) = 1 ∧ group = 0))
-    (len : cdw s (slicePos s) = 4660)
+    (gh : GenesisHashes s b) (len : cdw s (slicePos s) = 4660)
     (gate : Gate s b (rowView s b signer).id) (code1 : builtinCode (rowView s b signer).id = 1)
     (height : (rowView s b signer).height = 0)
     (hash : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
@@ -201,9 +201,8 @@ theorem retireVerify_fwd {survivor group signer f L : Nat} {P : Outcome → Prop
   fpay 22
   swalk 2
   refine Reaches.callRet (j := 105) (g := t_0a28_c105) rfl
-    (retireDigest_fwd (L := L - 2048) fork hg hs (gh.state (sb2.trans sb1))
-      (by rw [sto_state (sb2.trans sb1)]; exact ngh) (by omega) wf fp al (by omega) (by omega) (by omega)
-      (by omega) fin1 (by slen) (by omega)) Ret1.ret fun D r run => ?_
+    (retireDigestEvery_fwd (L := L - 2048) fork hg hs (gh.state (sb2.trans sb1)) (by omega) wf fp al
+      (by omega) (by omega) (by omega) (by omega) (by omega) (by slen) (by omega)) Ret1.ret fun D r run => ?_
   obtain ⟨b3, x3, m3, g3, e3, af3, hg3⟩ := r
   cases e3
   obtain ⟨a3, mm3, gg3, fe3, sa3, eq3, room3, flo3, fhi3, keep3⟩ :=

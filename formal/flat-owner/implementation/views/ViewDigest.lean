@@ -5,7 +5,7 @@ import FlatV.LiveBuiltin
 import FlatV.EditDigest
 import FlatV.EditDigestEncoding
 import FlatV.EditDigestHead
-import FlatV.ViewHeadWalk
+import FlatV.LiveHeadAll
 
 /-! `editDigest(signer, target, next, possession, deadline)` (route 213): the
 decoder (entry 79), entry 80 and its join 17: the head of the target's group
@@ -13,7 +13,7 @@ decoder (entry 79), entry 80 and its join 17: the head of the target's group
 checks (181, 163, 182), the body hash and `_statement` (128). The walks of the
 encoders and of join 17 follow the update helper's (proof/update,
 UpdateEncoding and UpdateEntryDigest), with the views head walk
-`viewHeadPub_fwd` (every group, era 1's group 0 included). The value comes from
+`headPubEvery_fwd` (every group, era 1's group 0 included). The value comes from
 `Edit.edit_digest_bytes` on the constructed run. -/
 namespace Blanc.Lift.FlatSafeOwner.Views
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Live
@@ -350,7 +350,7 @@ theorem editJoin {op role dl f L : Nat} (fork : CoveredFork s.benvStat.fork) (ho
   try onorm
   try rw [m36]
   refine Reaches.callRet (j := 89) (g := t_0f90_c89) rfl
-    (viewHeadPub_fwd (L := L - 6016) fork gh (by omega) wf fp al (by omega) (by omega) (by omega) lo big
+    (headPubEvery_fwd (L := L - 6016) fork gh (by omega) wf fp al (by omega) (by omega) (by omega) lo big
       (by slen) (by omega)) Ret1.ret fun D q run => ?_
   obtain ⟨b1, _, m1, g1, e1, af1, hg1⟩ := q
   cases e1

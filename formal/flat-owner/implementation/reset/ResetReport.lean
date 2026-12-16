@@ -38,6 +38,7 @@ import FlatV.ResetOpening
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.manager_of_acceptance
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.step
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.grant
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.HistoryContext.context
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_bridge
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_step
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_emitted

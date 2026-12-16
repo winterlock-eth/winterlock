@@ -26,8 +26,11 @@ import FlatV.LiveRetire
 #print axioms Blanc.Lift.FlatSafeOwner.Live.current_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.manager_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.head_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.headEvery_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.headPubEvery_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.statement_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.retireDigest_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.retireDigestEvery_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.retireCheck_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.retireVerify_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.retireHead_fwd
