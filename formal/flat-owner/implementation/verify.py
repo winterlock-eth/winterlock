@@ -308,7 +308,7 @@ ACTIONS = (
     "UpdateAction", "RecoverSuccess", "UpdateSuccess", "ActionReport",
 )
 ACTIONS_RESULTS = [
-    "Live.role", "Live.Update.decode", "Live.Update.front", "Live.Update.entry", "Live.Update.headAll_fwd",
+    "Live.role", "Live.Update.decode", "Live.Update.front", "Live.Update.entry",
     "Live.Update.headPubAll_fwd", "Live.Update.opening", "Live.Update.allowed_fwd", "Live.Update.encodeKey_fwd",
     "Live.Update.encodeBody_fwd", "Live.Update.join17_fwd", "Live.Update.digest", "Live.Update.grant",
     "Live.Update.deleteGuard", "Live.Update.copy", "Live.Update.deleteEvent_fwd", "Live.Update.advance_fwd",

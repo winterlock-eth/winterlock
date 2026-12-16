@@ -5,7 +5,6 @@ import FlatV.UpdateSuccess
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.decode
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.front
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.entry
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.headAll_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.headPubAll_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.opening
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.allowed_fwd

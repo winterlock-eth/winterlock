@@ -32,7 +32,7 @@ Path through the bytecode (body entry 87):
 | [UpdateAction](UpdateAction.lean) | `action` | 10f1: branch on `next.profile`, either arm, join 23 |
 | [UpdateSuccess](UpdateSuccess.lean) | `body`, `succeeds` | 108a to the return; the call from PC 0 |
 
-Walks used by the steps above: [UpdateHead](UpdateHead.lean) (head 89), [UpdateAdvance](UpdateAdvance.lean)
+Walks used by the steps above: [UpdateHead](UpdateHead.lean) (head 89; `headPubAll_fwd` is progress/LiveHeadAll's `headPubEvery_fwd` with the free pointer inside memory, and `headAll_fwd` was removed in favour of `headEvery_fwd`), [UpdateAdvance](UpdateAdvance.lean)
 (`_advance` 133), [UpdateWriteContext](UpdateWriteContext.lean), [UpdateWriteKey](UpdateWriteKey.lean),
 [UpdateWriteEvents](UpdateWriteEvents.lean), [UpdateWriteInstall](UpdateWriteInstall.lean) (`_install` 136),
 [UpdateWriteDate](UpdateWriteDate.lean) (dated hash 175), [UpdateHistory](UpdateHistory.lean) (`historyRoot` 95),

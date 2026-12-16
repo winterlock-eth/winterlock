@@ -9,8 +9,8 @@ and `retireDigest`'s body (entry 105) for every era and group, including era
 `_genesisMaterial()` (142) and `_genesis(material)` (143) compute the genesis
 head, and `GenesisHashes` passes `_genesis`'s two `require(result != 0)`
 checks. They start from any memory of at least 96 bytes (`big`), so a getter
-call (free pointer 128 above the memory size 96) can use them too. The head
-walks follow the update proof's `headAll_fwd`/`headPubAll_fwd`. -/
+call (free pointer 128 above the memory size 96) can use them too. They are
+the only head walks: actions/UpdateHead's `headPubAll_fwd` and `*_known` forms use them. -/
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm Forward
 set_option autoImplicit false
