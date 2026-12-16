@@ -47,4 +47,69 @@ theorem hash_warm (b : Devm) (a addr : Adr) :
   unfold extHash Devm.getCode Devm.getAcct
   rw [temporalAccountAccessBase_state]
 
+theorem getCode_warm (b : Devm) (a x : Adr) :
+    (temporalAccountAccessBase b a).getCode x = b.getCode x := by
+  unfold Devm.getCode Devm.getAcct
+  rw [temporalAccountAccessBase_state]
+
+theorem extHash_state {a : Devm} (h : a.state = b.state) (addr : Adr) :
+    extHash a addr = extHash b addr := by
+  unfold extHash Devm.getCode Devm.getAcct
+  rw [h]
+
+/-- The byte `extcodecopy(account, 0, 0, 1)` copies: the first byte of the
+code, or zero for empty code. -/
+def codeHead (code : ByteArray) : UInt8 := (code.sliceD 0 1 (Linst.toUInt8 .stop)).headD 0
+
+theorem codeHead_slice (code : ByteArray) :
+    code.sliceD 0 1 (Linst.toUInt8 .stop) = [codeHead code] := by
+  have len := ByteArray.length_sliceD code 0 1 (Linst.toUInt8 .stop)
+  unfold codeHead
+  generalize code.sliceD 0 1 (Linst.toUInt8 .stop) = l at len ⊢
+  match l, len with
+  | [x], _ => rfl
+
+/-- `Profiles._plain(account)`: the account has code (EXTCODESIZE, modulo 2²⁵⁶
+as the word it pushes) and that code does not begin with 0xef, so it is not an
+EIP-7702 delegation designator (0xef0100 ‖ target). -/
+def Plain (b : Devm) (addr : Adr) : Prop :=
+  (b.getCode addr).size % 2^256 ≠ 0 ∧ codeHead (b.getCode addr) ≠ 0xef
+
+instance (b : Devm) (addr : Adr) : Decidable (Plain b addr) := by
+  unfold Plain; infer_instance
+
+theorem plain_state {a : Devm} (h : a.state = b.state) (addr : Adr) :
+    Plain a addr ↔ Plain b addr := by
+  unfold Plain Devm.getCode Devm.getAcct
+  rw [h]
+
+/-- Code that `_plain` accepts is not a delegation designator, so a call to the
+account runs this very code. -/
+theorem plain_direct {addr : Adr} (h : Plain b addr) :
+    getDelegatedCodeAddress (b.getCode addr) = none := by
+  unfold getDelegatedCodeAddress
+  refine ite_eq_right ?_
+  rintro ⟨_,marker⟩
+  apply h.2
+  have size : 0 < (b.getCode addr).size := by
+    have := h.1
+    omega
+  unfold codeHead
+  unfold ByteArray.sliceD at marker ⊢
+  simp only [size, dite_true] at marker ⊢
+  unfold eoaDelegationMarker at marker
+  have := (List.cons.inj marker).1
+  simp only [List.headD_cons]
+  exact this
+
+/-- `_plain` and the hash test together give the code of the expected hash. -/
+theorem plain_matches {addr : Adr} {hash : B256}
+    (plain : Plain b addr) (h : extHash b addr = hash) : CodeMatches b addr hash := by
+  have ne : (b.getCode addr).size ≠ 0 := by
+    have := plain.1
+    omega
+  unfold extHash at h
+  rw [ite_eq_right (fun empty => ne empty.1)] at h
+  exact ⟨ne,h⟩
+
 end Blanc.Lift.FlatSafeOwner
