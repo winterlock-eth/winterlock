@@ -79,7 +79,7 @@ theorem member_migrate (ok : x.Ready)
 
 /-- `member_migrate` for the switch from the built-in leanSPHINCS-f to the built-in
 original leanSPHINCS (the Safe regression test's switch). -/
-theorem member_migrate_original (ok : x.Ready)
+theorem member_original (ok : x.Ready)
     (first : Change x.inner x.start z r) (manager : Holds x.s x.b z r p)
     (can : CanRotate r) (present : PresentFor x.start r.id p) (on : cdw x.inner 228 = 1)
     (target : Config.targetId x.inner = originalId)

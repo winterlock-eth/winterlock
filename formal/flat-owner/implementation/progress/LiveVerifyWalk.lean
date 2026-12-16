@@ -1,5 +1,6 @@
 import FlatV.LiveBuiltinOriginal
 import FlatV.LiveSurvival
+import FlatV.PinnedCode
 
 /-! One shape for every signature method: `VerifyWalk` says that `_verify` (entry 122)
 returns for a given key, digest, index and proof slice, from any state with the same
@@ -65,35 +66,35 @@ theorem Gate.preserved {a : Devm} {id : Nat} (g : Gate s b id) (pr : Preserves b
   (Gate.storage (funext pr.stor) id).mpr g
 
 /-- Built-in code 1 (leanSPHINCS-f): the key's height and the index are 0, the proof has
-4,660 bytes, the pinned verifier has its pinned code hash and answers one true word on
+4,660 bytes, the pinned verifier has its pinned code hash (so it has code, `pinned_code`) and answers one true word on
 `key || digest || proof`. -/
 theorem VerifyWalk.lsf {id kN dgN : Nat} {ptr : B256} (fork : CoveredFork s.benvStat.fork)
     (gate : Gate s b id) (code1 : builtinCode id = 1) (hid : id < 2^256)
     (hash : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
       Nat.toB256 (builtinProfile 1).dependencyRuntime)
-    (pinned : (b.getCode (Nat.toB256 (builtinProfile 1).dependency).toAdr).toList ≠ [])
     (ok : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
       ((Nat.toB256 kN).toBytes ++ ((Nat.toB256 dgN).toBytes ++ s.data.sliceD ptr.toNat 4660 0))) :
     VerifyWalk s b id kN 0 dgN 0 ptr (Nat.toB256 4660) := by
   intro a M S G y f L tag pr hy hyf hk hm hh hLb wf fp al hL hM hf fin room gas
   unfold verifyRoom abiSpace at hf
+  have pinned := pinned_code hash
   exact verify_fwd fork hy hyf hk hm hh (Gate.preserved gate pr) code1
     ((extHash_kept pinned (pr.code _ pinned)).trans hash) (ok.preserved pinned pr) hid hLb wf fp al hL hM
     (by omega) fin (by omega) gas
 
 /-- Built-in code 2 (original leanSPHINCS): the key's height and the index are 0, the proof
-has 5,684 bytes, the pinned verifier has its pinned code hash and answers one true word on
+has 5,684 bytes, the pinned verifier has its pinned code hash (so it has code, `pinned_code`) and answers one true word on
 `verify(key << 128, key & ~(2^128-1), digest, proof)`. -/
 theorem VerifyWalk.original {id kN dgN : Nat} {ptr : B256} (fork : CoveredFork s.benvStat.fork)
     (gate : Gate s b id) (code2 : builtinCode id = 2) (hid : id < 2^256)
     (hash : extHash b (Nat.toB256 (builtinProfile 2).dependency).toAdr =
       Nat.toB256 (builtinProfile 2).dependencyRuntime)
-    (pinned : (b.getCode (Nat.toB256 (builtinProfile 2).dependency).toAdr).toList ≠ [])
     (ok : Accepts s b (Nat.toB256 (builtinProfile 2).dependency).toAdr
       (originalInput s (Nat.toB256 kN) (Nat.toB256 dgN) ptr)) :
     VerifyWalk s b id kN 0 dgN 0 ptr (Nat.toB256 5684) := by
   intro a M S G y f L tag pr hy hyf hk hm hh hLb wf fp al hL hM hf fin room gas
   unfold verifyRoom abiSpace at hf
+  have pinned := pinned_code hash
   exact verifyOriginal_fwd fork hy hyf hk hm hh (Gate.preserved gate pr) code2
     ((extHash_kept pinned (pr.code _ pinned)).trans hash) (ok.preserved pinned pr) hid hLb wf fp al hL hM
     (by omega) fin (by omega) gas

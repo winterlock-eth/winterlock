@@ -365,7 +365,7 @@ MIGRATION_RESULTS = [
     "Holds.usable", "Holds.keep", "Change.execute", "enable", "retire", "Admitted.reusable",
     "Rotation.prepare", "rotate", "blocked", "again", "migrate", "migrate_original", "permanent",
     "MemberCall.reserve", "MemberCall.deliver", "MemberCall.enter", "sameStep", "helper_exit",
-    "member_migrate", "member_migrate_original", "MemberCall.funded", "member_again",
+    "member_migrate", "member_original", "MemberCall.funded", "member_again",
 ]
 TAGS = (
     "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",

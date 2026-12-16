@@ -80,7 +80,6 @@ structure GrantLsf (s : Sevm) (b : Devm) : Prop where
   length : cdw s (Edit.grantAt s) = 4660
   pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
     Nat.toB256 (builtinProfile 1).dependencyRuntime
-  pinnedCode : (b.getCode (Nat.toB256 (builtinProfile 1).dependency).toAdr).toList ≠ []
   grant : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
     ((Nat.toB256 (Edit.lookup s b 4).material).toBytes ++
       ((Nat.toB256 (Edit.editHash s b 0 (Edit.grantDeadline s))).toBytes ++
@@ -98,7 +97,7 @@ theorem GrantLsf.walk (fork : CoveredFork s.benvStat.fork) (shape : EditShape s)
     unfold Edit.grantLen
     rw [Nat.mod_eq_of_lt (by unfold Edit.grantAt; rw [gp32]; omega), g.length]
   rw [hlen, g.height]
-  exact VerifyWalk.lsf fork g.gate g.builtin (rowView_id_lt s b _) g.pinned g.pinnedCode g.grant
+  exact VerifyWalk.lsf fork g.gate g.builtin (rowView_id_lt s b _) g.pinned g.grant
 
 theorem emptyFlag_ne (h : (Edit.lookup s b 36).stamp = 0) : emptyFlag s b ≠ 0 := by
   unfold emptyFlag
