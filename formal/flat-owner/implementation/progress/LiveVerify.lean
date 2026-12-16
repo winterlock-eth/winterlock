@@ -44,7 +44,7 @@ theorem verify_fwd {y id kN dgN f L : Nat} {ptr : B256}
     (hidl : id < 2^256)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hM : M.size ≤ L) (hf : f + 5400 ≤ L) (fin : f ≤ M.size)
-    (room : S.length ≤ 20)
+    (room : S.length ≤ 60)
     (gas : 3160000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (Nat.toB256 4660 :: ptr :: Nat.toB256 0 :: Nat.toB256 dgN :: Nat.toB256 y ::
       tag :: S) M G) t_172d_c122 (Ret0 L 3060000 M S G) := by

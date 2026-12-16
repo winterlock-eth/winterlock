@@ -271,33 +271,28 @@ PROGRESS_RESULTS = [
     "retire_succeeds",
 ]
 VOTES = (
-    "VoteAllocateMemory", "VoteReady", "VoteStatement", "VotePack", "VoteSplitWords",
-    "VoteEntryAbi", "VoteIndexArithmetic", "VoteNonceRuns", "VoteRightsMask",
-    "VoteAllocateCall", "VoteReturn", "VoteConfirm", "VoteDigestRun", "VoteSplitTail",
-    "VoteEntryBody", "VoteEntryMagic", "VoteIndex", "VoteNonceReply", "VoteRights",
-    "VoteAllocate", "VoteDigestFinal", "VoteSplit", "VoteEntry", "VoteNonceCall", "VoteVerify",
-    "VoteDigestDomain", "VoteDigestMessage", "VoteDigestTx", "VoteNonce", "VoteCheck",
-    "VoteDigest", "VoteValidateFront", "VoteValidate", "VoteSuccess", "VoteReport",
+    "VoteArgs", "VoteSlice", "VoteNonceRuns", "VoteVersion", "VoteSplit", "VoteDigest",
+    "VoteVote", "VoteReady", "VoteNonce", "VoteValidate", "VoteEntry", "VoteSuccess",
+    "VoteReport",
 )
 VOTE_RESULTS = [
-    "unpack32", "unpack66", "body32", "body66", "emit", "entry32", "entry66", "splitTail",
-    "split", "digestDomain", "digestTx", "digestMessage", "digest", "staticcallAt",
-    "nonceReply", "nonceCall", "nonceGuard", "voteMemFrame", "allocateCall", "allocate",
-    "rights", "index", "Ready.preserved", "statement", "pack", "confirm", "finish", "verify",
-    "check", "validateFront", "validate", "succeeds",
+    "bytesArg", "unpack32", "unpack66", "slice147", "load148", "add149",
+    "sub146", "staticcallAt", "staticcallGrow", "Reaches.staticcallAll", "Reaches.staticcallGrow", "gate",
+    "header_fwd", "splitTail_fwd", "split_fwd", "copy209_fwd", "join53_fwd", "digest_fwd",
+    "encode152_fwd", "voteTail_fwd", "voteChecks_fwd", "voteFlag_fwd", "vote_fwd", "pinned_code",
+    "Ready.keep", "decode190", "nonce_word", "nonceCall", "nonceGuard", "allocateCall",
+    "allocate", "validate", "copy125_fwd", "body115_fwd", "body111_fwd", "magic_fwd",
+    "entry237_fwd", "entry234_fwd", "succeeds",
 ]
 CATALOG = (
-    "CatalogEntry", "CatalogBeginArg", "CatalogBeginEncode", "CatalogPolicy",
-    "CatalogAuthorizeDigest", "CatalogFinish", "CatalogWriteProfile", "CatalogBeginRest",
-    "CatalogBeginHash", "CatalogGate", "CatalogAuthorize", "CatalogFinishRetire",
-    "CatalogWrite", "CatalogBeginCopy", "CatalogBegin", "CatalogGuard", "CatalogApply",
-    "CatalogSuccess", "CatalogReport",
+    "CatalogArgs", "CatalogHash", "CatalogDigest", "CatalogWrite", "CatalogBegin",
+    "CatalogAuthorize", "CatalogFinish", "CatalogRetire", "CatalogEnable", "CatalogSuccess",
+    "CatalogReport",
 )
 CATALOG_RESULTS = [
-    "tuple192", "boolean", "decode", "entry", "arg160", "boolArg", "allocate", "endArg",
-    "rest", "copy", "encode", "hash", "begin", "digest", "authorize", "Available.preserved",
-    "Change.preserved", "fresh", "guard", "storeProfile", "enableWrite", "retire", "finish",
-    "unchanged", "applyChange", "body", "succeeds",
+    "tuple192", "decode", "arg160", "boolArg", "allocate", "copy", "encode", "hash", "begin",
+    "digest", "authorize", "storeProfile", "finish", "mark", "markWord", "retire", "PresentFor.kept",
+    "guard", "enableWrite", "wrRetire_kept", "wrEnable_kept", "body", "entry", "succeeds",
 ]
 ACTIONS = (
     "RecoverCopyMemory", "RecoverEntry", "UpdateFactFinish", "UpdateOpeningBlank",

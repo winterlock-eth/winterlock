@@ -12,7 +12,7 @@ variable {s : Sevm} {b : Devm} {G : Nat} {S : List B256} {M : Mem} {tag : B256} 
 code, and when it is 77 bytes a copy of its last 32 bytes into word 0.
 Any word from byte 32 on is unchanged. -/
 theorem materialRun {n : Nat} (fork : CoveredFork s.benvStat.fork) (size : M.size = n)
-    (h32 : n % 32 = 0) (big : 32 ≤ n) (len : S.length ≤ 40) (gas : 2800 ≤ G)
+    (h32 : n % 32 = 0) (big : 32 ≤ n) (len : S.length ≤ 80) (gas : 2800 ≤ G)
     (tail : ∀ (u : Devm) (v : B256) (m : Mem) (g : Nat), u.state = b.state → m.size = n →
       (Mem.Wf M → Mem.Wf m) → (Mem.Wf M → ∀ i, 32 ≤ i → mword m i = mword M i) → G ≤ g + 2800 →
       P (.returned (St u (v :: S) m g))) :
