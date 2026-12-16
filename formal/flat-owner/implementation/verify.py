@@ -205,22 +205,16 @@ LIVE_RESULTS = [
     "Init.Member.exact_frame", "Init.Member.installs_exact",
 ]
 BUILD = (
-    "BuildWalk", "BuildState", "BuildFront", "BuildDecode", "BuildPresence", "BuildCheck",
-    "BuildReturn", "BuildPlan", "BuildWrite", "BuildFact", "BuildPrepare",
-    "BuildEra", "BuildAdmit", "BuildKey", "BuildBegin", "BuildHead",
-    "BuildAdvanceErase", "BuildAdvanceTail", "BuildAdvanceRead", "BuildAdvance",
-    "BuildRegisterDomain", "BuildRegisterHash", "BuildRegisterLink", "BuildRegisterContext",
-    "BuildRegister", "BuildLocate", "BuildFields", "BuildMeta", "BuildEvents", "BuildRelay",
-    "BuildManager", "BuildBook", "BuildHash", "BuildInstall", "BuildReport",
+    "BuildWalk", "BuildState", "BuildFront", "BuildDecode", "BuildSteps", "BuildLeaf", "BuildHash",
+    "BuildGenesis", "BuildTail", "BuildStore", "BuildAnnounce", "BuildReturn", "BuildCheck",
+    "BuildAdvanceErase", "BuildInstall", "BuildReport",
 )
 BUILD_RESULTS = [
-    "buf_size", "build_front", "build_decode", "build_presence", "build_check", "build_hash",
-    "hash_store", "hash_load", "Pinned.state", "build_plan", "build_write", "build_finish",
-    "build_fact", "build_prepare", "build_era", "hash_log", "build_admit", "build_key",
-    "build_begin", "build_head", "erase_exact", "advance_tail", "advance_reaches", "build_advance",
-    "build_register_domain", "build_register_link", "build_register_context", "build_register",
-    "build_locate", "build_fields", "build_meta", "build_relay", "build_events", "build_manager",
-    "build_return", "build_book", "build_raw", "build_install",
+    "buf_size", "build_front", "build_decode", "hash_store", "hash_load", "hash_log", "Pinned.state",
+    "erase_exact", "build_builtin", "build_keep", "build_presence", "build_hash", "build_fact",
+    "build_fact_configured", "build_plan", "build_write", "build_key", "build_register_domain",
+    "build_register_link", "build_register", "build_configured", "build_written", "build_store",
+    "build_announce", "build_return", "build_check", "build_raw", "build_install",
 ]
 VIEWS = (
     "ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan",
