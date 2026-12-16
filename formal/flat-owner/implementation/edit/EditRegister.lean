@@ -49,7 +49,7 @@ def Installed (s : Sevm) (b u : Devm) (target : Nat) (fields : Nat → Nat)
       (eraWord (sto c s.currentTarget)) h.epoch ∧
     RootMark s v w target ∧ DateWrite s w u target (installStamp s c target fields h prior authority acceptance) oldRoot ∧
     u.logs = b.logs ++ installLogs s c target fields h prior authority acceptance ∧
-    (∀ x, u.getCode x = b.getCode x)
+    (∀ x, u.getCode x = b.getCode x) ∧ (∀ x, c.getCode x = b.getCode x)
 
 theorem roomLess {m : Mem} {a k k' : Nat} (r : Room m a k) (le : k' ≤ k) : Room m a k' :=
   ⟨r.wf, r.free, r.low, by have := r.high; omega⟩
@@ -232,7 +232,7 @@ theorem installRun {target ptr oldRoot prior authority acceptance : Nat} {fields
     show 480 + (f2 + 480) + 96 = 480 + (f2 + 576) by omega] at open4
   refine ⟨_, _, _, 480 + (f2 + 480), rfl, ?_, ⟨by mem_disch, ?_, by omega, by omega⟩, by omega,
     by unfold installSpace; omega, ?_⟩
-  · refine ⟨c, v6, u6, upd, inc, ?_, ?_, root, ?_, ?_, ?_⟩
+  · refine ⟨c, v6, u6, upd, inc, ?_, ?_, root, ?_, ?_, ?_, ?_⟩
     · rw [hSTeq]
       exact nz
     · rw [hSTeq, ← st2]
@@ -256,6 +256,7 @@ theorem installRun {target ptr oldRoot prior authority acceptance : Nat} {fields
       unfold Devm.getCode Devm.getAcct
       rw [sc5, sc2]
       exact code1 x
+    · exact code1
   · mem_simp
     exact f8
   · intro i a h

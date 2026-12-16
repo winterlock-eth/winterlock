@@ -52,21 +52,22 @@ theorem untilBranch {f : Nat} (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (Nat.toB256 (cdw s 324) :: sliceLen s 292 :: slicePtr s 292 ::
       Nat.toB256 (grantPos s) :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
       t_108a_c87 (.returned d)) :
-    s.benvStat.time.toNat ≤ grantDeadline s ∧ grantDeadline s < 2^64 ∧ Allowed s b ∧ Answer s b ∧
+    s.benvStat.time.toNat ≤ grantDeadline s ∧ grantDeadline s < 2^64 ∧
+    (s.data.length < 2^256 → (grantPtr s).toNat + (grantLen s).toNat < 2^256) ∧ Allowed s b ∧ Answer s b ∧
     ∃ a m g x y f1 fe, Alike a b ∧ a.logs = b.logs ∧ RowAt m f f1 x y (lookup s b 4) ∧ f1 ≤ fe ∧ Room m fe n ∧
       SFunc.RunCut prog s [] (St a (Nat.toB256 (if (lookup s b 36).stamp = 0 then 1 else 0) :: Nat.toB256 x ::
         Nat.toB256 (cdw s 324) :: sliceLen s 292 :: slicePtr s 292 ::
         Nat.toB256 (grantPos s) :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) m g)
         t_10f1_c87 (.done (.returned d)) := by
   have lo := room.low
-  obtain ⟨now,dl,allowed,a,m,g,x,y,f1,f2,sa,la,at1,l12,r2,p⟩ := untilGrant (n := verifySpace+n) fork room hs ht run
+  obtain ⟨now,dl,span,allowed,a,m,g,x,y,f1,f2,sa,la,at1,l12,r2,p⟩ := untilGrant (n := verifySpace+n) fork room hs ht run
   obtain ⟨_,_,e,p⟩ := call (k := 122) (by decide) rfl p
   have log := silentCall (k := 122) (by decide) rfl e
   have qlo := at1.qlo
   have qhi := at1.qhi
   obtain ⟨ver,a2,m2,g2,fe,st2,code2,rfl,r3,l3,k3⟩ := verifyAtRun fork (by omega) (by omega) r2 e
   clear e
-  refine ⟨now, dl, allowed, ⟨a, m, x, y, f1, sa, at1.widen lo le_rfl, ver⟩, a2, m2, g2, x, y, f1, fe,
+  refine ⟨now, dl, span, allowed, ⟨a, m, x, y, f1, sa, at1.widen lo le_rfl, ver⟩, a2, m2, g2, x, y, f1, fe,
     (Alike.of_state sa).trans ⟨st2, code2⟩, ?_, at1.keep lo (fun i a h => k3 i a (by omega)), by omega, r3, p⟩
   have e2 : a2.logs = a.logs := log
   rw [e2, la]
