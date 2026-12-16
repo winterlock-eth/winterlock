@@ -1,4 +1,5 @@
 import FlatV.AbiMemory
+import FlatV.PresenceCheck
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
@@ -17,13 +18,6 @@ def payload (s : Sevm) (m : Mem) (profile key digest idx height ptr len : B256) 
   let start := Nat.toB256 36 + free.1.toB256
   wire (encodeArgs s free.2 start (depAt m profile).1.toB256 (paramsAt m profile).1.toB256
     key digest idx height ptr len) (endOfArgs start len)
-
-/-- What set P proves about `Profiles.present` (entry 194, which calls `_plain`'s
-EXTCODECOPY into scratch memory): it writes at most the two scratch words.
-Taken as a premise here until P's `presentRun` lands. -/
-def PresentScratch (s : Sevm) : Prop :=
-  ∀ (u a : Devm) (p : B256) (S : List B256) (m : Mem) (g : Nat),
-    Mem.Wf m → SFunc.Run prog s (St u (p :: S) m g) t_3464_c194 (.returned a) → Scratch m a.memory
 
 def Checked (s : Sevm) (b : Devm) (m : Mem) (profile key digest idx height ptr len : B256) : Prop :=
   len.toNat ≤ 32768 ∧ ∃ g t tail after,
@@ -45,7 +39,7 @@ private theorem verifier_memory {m : Mem} {f n : Nat} {dep params key digest idx
   exact ⟨g,last,le,keep.thenKeep ((args_keep room cap).thenKeep (k.thenKeep k' le) le_rfl) le_rfl⟩
 
 theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key digest idx height ptr len : B256}
-    (fork : CoveredFork s.benvStat.fork) (presence : PresentScratch s)
+    (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (len :: ptr :: height :: idx :: digest :: key :: profile :: tag :: S) M G)
       t_2f7b_c139 (.returned d)) (ok : Good d) : Checked s b M profile key digest idx height ptr len ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
@@ -76,7 +70,7 @@ theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key 
       omega
     onorm at answer
     refine ⟨⟨bound,_,_,_,_,pr,⟨flag,_,st,eqCheck_eq_zero (eqCheck_ne_zero present)⟩,hs,answer.1⟩,?_⟩
-    have kept := presence _ _ _ _ _ _ space.wf pr
+    have kept := presentScratch fork _ _ _ _ _ _ space.wf pr
     obtain ⟨wf,fp,lo,hi⟩ := kept.room space
     simp only [read_snd,read_extend,fp,add_eq,Nat.add_comm 36 f] at answer
     refine verifier_memory (f := f) (n := n) bound ?_ ?_ answer.2

@@ -10,41 +10,56 @@ def materialAt (m : Mem) (key : B256) := m.read (key + Nat.toB256 32).toNat 32
 def heightAt (m : Mem) (key : B256) :=
   (materialAt m key).2.read (key + Nat.toB256 128).toNat 32
 
-/-- Each lookup reloads the id and overwrites both scratch words. -/
-def probe (m : Mem) (key : B256) (base : Nat) :=
-  let id := m.read key.toNat 32
-  ((id.2.write 0 id.1.toB256.toBytes).write 32 (Nat.toB256 base).toBytes).read 0 64
+/-- A mapping lookup with the ID already on the stack: both scratch words, then the hash input. -/
+def probeId (m : Mem) (id : B256) (base : Nat) :=
+  ((m.write 0 id.toBytes).write 32 (Nat.toB256 base).toBytes).read 0 64
 
-theorem probe_slot (m : Mem) (key : B256) (base : Nat) :
-    kec (probe m key base).1 = mapSlot (m.read key.toNat 32).1.toB256.toNat base := by
-  rw [← scratch (m.read key.toNat 32).2, toB256_toNat]
+theorem probeId_slot (m : Mem) (id : B256) (base : Nat) :
+    kec (probeId m id base).1 = mapSlot id.toNat base := by
+  rw [← scratch m, toB256_toNat]
   rfl
 
-def Loaded (s : Sevm) (b : Devm) (m : Mem) (key digest idx ptr len : B256) :=
-  let words := probe (heightAt m key).2 key 4
+/-- The configured profile `profiles[id]`, loaded into a fresh six-word allocation at `p`
+(the compiled sequence of `_verify`, as in the old runtime). -/
+def loadImage (s : Sevm) (b : Devm) (m : Mem) (p : B256) (k : Nat) :=
+  let w := sto b s.currentTarget
+  let mask := 2^160-1
+  let m := m.write 64 (p + Nat.toB256 192).toBytes
+  let m := m.write p.toNat (Nat.toB256 (mask &&& w k)).toBytes
+  let m := m.write (p + Nat.toB256 32).toNat (Nat.toB256 (w (k+1))).toBytes
+  let m := m.write (p + Nat.toB256 64).toNat (Nat.toB256 (mask &&& w (k+2))).toBytes
+  let m := m.write (p + Nat.toB256 96).toNat (Nat.toB256 (w (k+3))).toBytes
+  let m := m.write (p + Nat.toB256 128).toNat (Nat.toB256 (w (k+4))).toBytes
+  m.write (p + Nat.toB256 160).toNat (Nat.toB256 (if ¬(255 &&& w (k+5)) % 2^256 = 0 then 1 else 0)).toBytes
+
+/-- The configured branch of `_verify`: key material and height read from the key,
+the stored profile loaded, then `Profiles.check` succeeded. -/
+def Loaded (s : Sevm) (b : Devm) (m : Mem) (id key digest idx ptr len : B256) :=
+  let words := probeId (heightAt m key).2 id 4
   let free := words.2.read 64 32
   let p := free.1.toB256
-  ∃ u, u.getStor = b.getStor ∧ Checked s u (profileImage s b free.2 p (kec words.1)) p
+  ∃ u, u.getStor = b.getStor ∧ Checked s u (loadImage s b free.2 p (kec words.1)) p
     (materialAt m key).1.toB256 digest idx (heightAt m key).1.toB256 ptr len
 
-theorem verifier_load {f n : Nat} (space : Room M f (192+(abiSpace+n))) {key digest idx ptr len : B256}
+theorem verifier_load {f n : Nat} (space : Room M f (192+(abiSpace+n))) {v code id key digest idx ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.RunCut prog s [] (St b (len :: ptr :: idx :: digest :: key :: tag :: S) M G)
-      t_14cc_c21 (.done (.returned d))) : Loaded s b M key digest idx ptr len ∧
+    (run : SFunc.RunCut prog s [] (St b (v :: code :: id :: len :: ptr :: idx :: digest :: key :: tag :: S) M G)
+      t_17ac_c30 (.done (.returned d))) : Loaded s b M id key digest idx ptr len ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have hS := fork.shanghaiOnwards
   have p := run
   ow at p
   okec at p
   ow at p
-  obtain ⟨after,Y,_,hs,lenY,⟨gas,pr⟩,st,p⟩ := capture (k := 104) fork (by decide) rfl rfl
+  obtain ⟨after,Y,_,hs,lenY,⟨gas,pr⟩,st,p⟩ := capture (k := 139) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons trivial
       (.cons trivial (.cons trivial (.cons rfl .nil)))))))) p
   change Y.length = 1 at lenY
   obtain ⟨flag,rfl⟩ := List.length_eq_one_iff.mp lenY
   ow at p
-  obrto p with good
-  · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
+  obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
+  ow at p
+  obr p with good
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
