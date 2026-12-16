@@ -59,10 +59,10 @@ theorem succeeds (image : s.code = code) (fresh : Exec.FreshEntry s b)
 /-- Each selector of the deployed ABI reaches a checked entry with at
 most 228 gas spent, before executing the first instruction of the body. -/
 def costs : List (Nat × Nat) := [
-  (181,91), (182,113), (183,135), (178,90), (179,112), (180,134),
-  (175,90), (176,112), (177,134), (172,89), (173,111), (174,133),
-  (169,90), (170,112), (171,134), (166,89), (167,111), (168,133),
-  (163,89), (164,111), (165,133), (159,88), (160,110), (161,132), (162,154)]
+  (235,91), (236,113), (237,135), (232,90), (233,112), (234,134),
+  (229,90), (230,112), (231,134), (226,89), (227,111), (228,133),
+  (223,90), (224,112), (225,134), (220,89), (221,111), (222,133),
+  (217,89), (218,111), (219,133), (213,88), (214,110), (215,132), (216,154)]
 
 theorem routes_checked : selectors.length = costs.length ∧
     (selectors.zip costs).all (fun (v,k,c) => route (Nat.toB256 v) k 10 tree c &&
