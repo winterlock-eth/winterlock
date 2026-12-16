@@ -3,28 +3,22 @@
 // network the account is on has something it lists; the transaction screen a team Safe's transfer
 // on another network leads to goes back to the account's Home; the bar stacks the account's
 // networks on Send's list, which holds every network's rows. The links on from a transaction on
-// another network, and Activity's waiting rows, keep the Home's network too; Home's Activity badge
-// counts what waits for your signature on every network the account is on. Nothing here renders
+// another network keep the Home's network too. Nothing here renders
 // preact: the components are called as functions and their trees walked, the screen's frame left out.
 
-import { readFileSync } from 'node:fs'
 import type { VNode } from 'preact'
 import { type Address, getAddress, parseEther } from 'viem'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
-import { actsOn, waitsOnOthers } from '../src/lib/account-menu'
-import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
+import { actsOn } from '../src/lib/account-menu'
 import { NO_FILTER, activityPage, activityShown } from '../src/lib/activity'
 import type { SafeAccount } from '../src/lib/db'
 import { PRICED } from '../src/lib/prices'
 import { sendList, sendPick, sendToken, txPage } from '../src/lib/send-routes'
-import { waitingKey } from '../src/lib/waiting-badge'
-import { ActivityScreen, Filter, activityRoute, filterWords, menuTokens, waitingRow } from '../src/screens/activity'
-import { SafeScreen } from '../src/screens/safe-home'
-import { WaitMark } from '../src/screens/switcher'
+import { ActivityScreen, Filter, activityRoute, filterWords, menuTokens } from '../src/screens/activity'
 import { TokenView, knownLabel } from '../src/screens/token'
 import { TxScreen } from '../src/screens/transaction'
-import { RoundAction, Screen } from '../src/ui'
+import { Screen } from '../src/ui'
 
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
@@ -35,12 +29,6 @@ vi.mock('preact/hooks', async (orig) => ({
   useId: () => 'id',
   useContext: () => ({ safeAccount: { owner: '0x00000000000000000000000000000000000000a1' }, env: {} }),
 }))
-// what the background last counted waiting for the signer, by account (lib/waiting-badge.ts)
-const waits = vi.hoisted(() => ({ counts: new Map<string, number>() }))
-vi.mock('../src/screens/switcher', async (orig) => ({ ...(await orig<typeof import('../src/screens/switcher')>()), useWaitsForYou: () => waits.counts }))
-// the badge on Home's Activity shows in the groups' look alone (lib/activity.ts, waitShown; A, where
-// none is set, has none, Q148): the screens start there, as the stub hooks keep the first place
-vi.mock('../src/lib/activity', async (orig) => ({ ...(await orig<typeof import('../src/lib/activity')>()), WAIT_PLACES: ['groups', 'history', 'waiting'] }))
 
 const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
 const HASH = `0x${'ab'.repeat(32)}`
@@ -166,64 +154,5 @@ describe('the bar on Send’s list', () => {
     expect(actsOn(`#${txPage(ARB, SAFE, HASH, ETH)}`)).toBe(ARB)
     // Activity filtered from a token's page lists every network still, as unfiltered
     expect(actsOn(`#${activityPage(ETH, SAFE, { chain: ARB, token: USDC(ARB) })}`)).toBeNull()
-  })
-})
-
-describe('Activity’s waiting rows keep the account’s Home', () => {
-  const entry = { id: HASH, kind: 'sent' as const, amount: null, party: null, signed: 1, of: 2, broken: false }
-
-  it('a row on another network opens its transaction there, the Home’s network after it; its back step that Home', () => {
-    const r = waitingRow({ ...entry, chain: ARB }, SAFE, ETH)
-    expect(r.href).toBe(`#/safe/42161/${SAFE}/tx/${HASH}/home/1`)
-    const at = open(r.href!)
-    expect(at.props).toMatchObject({ chain: ARB, safe: SAFE, hash: HASH, home: ETH })
-    expect((TxScreen as (p: unknown) => VNode<Record<string, unknown>>)(at.props).props.back).toBe(`/safe/1/${SAFE}`)
-  })
-
-  it('a row on the Home’s network as before; the screen gives each row its own Home’s network', () => {
-    expect(waitingRow({ ...entry, chain: ETH }, SAFE, ETH).href).toBe(`#/safe/1/${SAFE}/tx/${HASH}`)
-    const src = readFileSync(new URL('../src/screens/activity.tsx', import.meta.url), 'utf8')
-    expect(src).toContain('row(waitingRow(p, props.safe, props.chain), p.chain)')
-  })
-})
-
-describe('Home’s Activity badge counts what waits for your signature on every network the account is on', () => {
-  // a build of three networks, as the play page stands them in for Ethereum, Arbitrum One and Base
-  const [here, there, third] = [SEPOLIA, ARB, BASE]
-  const ANOTHER = getAddress('0x5afe00000000000000000000000000000000beef')
-  beforeEach(() => {
-    NETWORKS_STAND_IN.push({ chain: SEPOLIA, as: ETH }, { chain: ARB, as: ARB }, { chain: BASE, as: BASE })
-  })
-  afterEach(() => {
-    NETWORKS_STAND_IN.length = 0
-    waits.counts = new Map()
-  })
-
-  it('the other networks as the background counted them; not the Home’s, which Home’s own read counts; not another account’s', () => {
-    const counts = new Map([
-      [waitingKey(here, SAFE), 5],
-      [waitingKey(there, SAFE), 2],
-      [waitingKey(third, SAFE), 1],
-      [waitingKey(there, ANOTHER), 7],
-    ])
-    expect(waitsOnOthers(counts, here, SAFE)).toBe(3)
-    expect(waitsOnOthers(counts, there, SAFE.toLowerCase())).toBe(6)
-    expect(waitsOnOthers(new Map(), here, SAFE)).toBe(0)
-  })
-
-  it('on Home: the badge on Activity before Home’s own read is back, from the other networks; none where nothing waits', () => {
-    const badge = () => {
-      const [act] = find((SafeScreen as (p: unknown) => VNode)({ chain: here, safe: SAFE }), (n) => n.type === RoundAction && n.props.testid === 'activity-action')
-      const mark = act.props.mark as VNode<{ n: number }> | false
-      return mark && mark.type === WaitMark ? mark.props.n : 0
-    }
-    waits.counts = new Map([
-      [waitingKey(here, SAFE), 4],
-      [waitingKey(there, SAFE), 2],
-      [waitingKey(third, SAFE), 1],
-    ])
-    expect(badge()).toBe(3)
-    waits.counts = new Map([[waitingKey(here, SAFE), 4]])
-    expect(badge()).toBe(0)
   })
 })

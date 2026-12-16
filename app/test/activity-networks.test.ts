@@ -1,7 +1,7 @@
 // Activity across the account's networks (#195, its second half; Max's notes of 15 Dec, Q80): the
 // networks it lists, History merged newest first from one request a network and at most one a
 // network for each "Show more", a network that doesn't answer said on its own line and never left
-// out silently, what waits on each network, the filter (every network or one, every token or one,
+// out silently, the filter (every network or one, every token or one,
 // a token on its network), its clear first in its menu and its mark, and each row's network on its
 // art, on every row but a signer or threshold change (Q130). The trees are walked as the other
 // Activity tests walk them: nothing here lays anything out.
@@ -18,9 +18,7 @@ import {
   activityNetworks,
   filtering,
   mergeHistory,
-  pendingShown,
   readHistories,
-  readPendingOn,
   shows,
   tokenChoices,
   withNetwork,
@@ -31,7 +29,7 @@ import { chainById } from '../src/lib/chains'
 import { soloSafe } from '../src/lib/solo'
 import { STATES } from '../src/play/states'
 import { CHAIN, L2_TOKENS, SAFE as TEAM, WALLET, network, standIns } from '../src/play/world'
-import { Away, FilterView as Filter, Row, filterChoices, filterWords, pastRow, waitingRow } from '../src/screens/activity'
+import { Away, FilterView as Filter, Row, filterChoices, filterWords, pastRow } from '../src/screens/activity'
 import { ChainStandIn, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
 import { QueueStandIn } from './queue-stand-in'
@@ -181,17 +179,6 @@ describe('History across networks: one request a network', () => {
   })
 })
 
-describe('what waits on each network', () => {
-  it('nothing where no Safe stands; “failed” where the network doesn’t answer, never an empty list in its place', async () => {
-    const { db } = await freshDb()
-    const empty = new ChainStandIn({ chainId: 8453 })
-    NETWORKS_STAND_IN.push({ chain: SEPOLIA, as: 1 }, { chain: 42161, as: 42161, ctx: async () => Promise.reject(new Error('no answer')) }, { chain: 8453, as: 8453, ctx: async () => empty.ctx() })
-    const env = { db, core: {} as never }
-    expect(await readPendingOn(env, null, 8453, SAFE)).toEqual({ chain: 8453, toSign: [], waiting: [] })
-    expect(await readPendingOn(env, null, 42161, SAFE)).toEqual({ chain: 42161, failed: true })
-  })
-})
-
 describe('the filter: every network or one, every token or one', () => {
   beforeEach(() => {
     NETWORKS_STAND_IN.push({ chain: SEPOLIA, as: 1 }, { chain: 42161, as: 42161 }, { chain: 8453, as: 8453 })
@@ -312,12 +299,10 @@ describe('each row’s network', () => {
     expect([sepolia.tag, sepolia.props['data-mark']]).toEqual(['span', 'sepolia'])
   })
 
-  it('on every row but a signer or threshold change (Q130): every kind of art its logo and its name; “Signer added” and its kin neither, past or waiting', () => {
+  it('on every row but a signer or threshold change (Q130): every kind of art its logo and its name; “Signer added” and its kin neither', () => {
     NETWORKS_STAND_IN.push({ chain: SEPOLIA, as: 1 }, { chain: 42161, as: 42161 }, { chain: 8453, as: 8453 })
     const ME = addr('your signer')
     const swap = { out: { value: 1n, decimals: 18, symbol: 'ETH', token: null }, in: { value: 2n, decimals: 6, symbol: 'USDC', token: ARB_USDC } }
-    const waits = (kind: 'sent' | 'signers', more: Partial<ActivityEntry> = {}) =>
-      waitingRow({ id: `w ${kind}`, kind, amount: null, party: ME, signed: 1, of: 2, broken: false, chain: 42161, ...more }, TEAM, CHAIN)
     // [the row, its art, whether it carries its network]
     const rows: [string, ReturnType<typeof pastRow>, string, boolean][] = [
       ['received', pastRow(entry('t', 1)), 'token', true],
@@ -327,12 +312,10 @@ describe('each row’s network', () => {
       ['a batch', pastRow(entry('b', 5, { kind: 'batch', calls: 2, amount: null, party: null })), 'none', true],
       ['settings changed', pastRow(entry('n', 6, { kind: 'other', change: 'settings', amount: null, party: null })), 'none', true],
       ['a rejection', pastRow(entry('r', 7, { kind: 'other', change: 'rejection', amount: null, party: null })), 'none', true],
-      ['waiting to send', waits('sent', { amount: { value: 1n, decimals: 18, symbol: 'ETH', token: null } }), 'token', true],
       ['signer added', pastRow(entry('g', 8, { kind: 'signers', change: 'add', amount: null, party: ME })), 'party', false],
       ['signer removed', pastRow(entry('m', 9, { kind: 'signers', change: 'remove', amount: null, party: CAROL })), 'party', false],
       ['signer replaced', pastRow(entry('p', 10, { kind: 'signers', change: 'swap', amount: null, party: ME })), 'party', false],
       ['threshold changed', pastRow(entry('h', 11, { kind: 'signers', change: 'threshold', amount: null, party: null })), 'none', false],
-      ['add signer, waiting', waits('signers', { change: 'add' }), 'party', false],
     ]
     for (const [name, r, art, marked] of rows) {
       const row = walk(Row({ r, chain: 42161, you: ME }))
@@ -405,21 +388,13 @@ describe('the play states across networks', () => {
     expect(marks(mergeHistory(nets, withToken(NO_FILTER, { chain: 42161, token: ARB_USDC })).entries)).toEqual([['received', true]])
     NETWORKS_STAND_IN.length = 0
     // A's Activity on the team Safe, on one network: its History alone (Q148), each row with its logo
-    // but the signer added; To sign's two transfers, where the groups show them, with theirs
+    // but the signer added
     const team = await seeded('pending-a-activity')
     const on = await activityNetworks(team.db, CHAIN, TEAM, getAddress(team.dev.owner))
     expect(on).toEqual([CHAIN])
     const history = mergeHistory(await readHistories(team.db, TEAM, on), NO_FILTER).entries
     expect(marks(history).filter(([kind]) => kind === 'signers')).toEqual([['signers', false]])
     expect(everyButSigners(history)).toBe(true)
-    const read = await readPendingOn({ db: team.db, core: team.w.core }, team.dev, CHAIN, TEAM)
-    if ('failed' in read) throw new Error('the queue didn’t answer')
-    expect(pendingShown([read], 'history')).toEqual({ toSign: [], waiting: [] })
-    const shown = pendingShown([read], 'groups')
-    expect(shown.toSign.map((p) => [p.kind, walk(Row({ r: waitingRow(p, TEAM, CHAIN), chain: p.chain })).some((x) => x.cls.includes('activity-art__net'))])).toEqual([
-      ['sent', true],
-      ['sent', true],
-    ])
     NETWORKS_STAND_IN.length = 0
     // the team Safe on Ethereum and Arbitrum One: its History on each, every row its logo but the
     // signer added, filtered to one network too

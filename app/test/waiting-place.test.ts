@@ -1,17 +1,16 @@
-// Where waiting transactions live, two options to compare (Q126; design/components.css, 39 and
-// 51): the setting activity:waitPlace and what each place shows where (lib/activity.ts, waitPlace,
-// waitShown, pendingShown, pendingWords): A, picked, Activity history alone (Q148), the default; the
-// groups before it; B, Activity history plus Waiting; in A and B Home's count said apart, in amber
-// where something waits for your signature, and no badge on Home's Activity. The counts on the team Safe's play states, read as
-// Home and Activity read them. Nothing here renders preact: the count is called as a function and
-// its tree walked.
+// Where waiting transactions live, A, picked (Q126, Q148; design/components.css, 39 and 51):
+// Activity is History alone; what waits is on Home's block, its count said apart (lib/activity.ts,
+// pendingGroups, pendingWords), in amber where something waits for your signature, and on the
+// waiting screen; no badge on Home's Activity. B, the groups before A and their setting are gone.
+// The counts on the team Safe's play states, read as Home and Activity read them. Nothing here
+// renders preact: the count is called as a function and its tree walked.
 
 import { readFileSync } from 'node:fs'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { WAIT_PLACES, WAIT_PLACE_KEY, type WaitPlace, pendingGroups, pendingShown, pendingWords, readActivity, readPendingOn, waitPlace, waitShown } from '../src/lib/activity'
+import { pendingGroups, pendingWords, readActivity } from '../src/lib/activity'
 import { safeView } from '../src/lib/safe-view'
-import { getSafeAccount, openDb, putSetting } from '../src/lib/db'
+import { getSafeAccount, openDb } from '../src/lib/db'
 import { queue } from '../src/lib/flows'
 import { showWaiting } from '../src/lib/wallet-view'
 import { STATES } from '../src/play/states'
@@ -48,26 +47,6 @@ async function homeCounts(s: Awaited<ReturnType<typeof seeded>>) {
   return { toSign: g.toSign.length, waiting: g.waiting.length, pending: q.items.length }
 }
 
-describe('the setting', () => {
-  it('A where none is set, or one it doesn’t know; the groups and B where set', async () => {
-    expect([WAIT_PLACE_KEY, WAIT_PLACES]).toEqual(['activity:waitPlace', ['history', 'groups', 'waiting']])
-    const db = await openDb(new IDBFactory())
-    expect(await waitPlace(db)).toBe('history')
-    for (const p of ['history', 'waiting', 'groups'] as const) {
-      await putSetting(db, WAIT_PLACE_KEY, p)
-      expect(await waitPlace(db)).toBe(p)
-    }
-    await putSetting(db, WAIT_PLACE_KEY, 'home')
-    expect(await waitPlace(db)).toBe('history')
-  })
-
-  it('what each shows where: the groups both on Activity and the badge; A neither (Q148); B Waiting alone; A and B the count apart on Home, no badge', () => {
-    expect(waitShown('groups')).toEqual({ toSign: true, waiting: true, split: false, badge: true })
-    expect(waitShown('history')).toEqual({ toSign: false, waiting: false, split: true, badge: false })
-    expect(waitShown('waiting')).toEqual({ toSign: false, waiting: true, split: true, badge: false })
-  })
-})
-
 describe('the counts', () => {
   const item = (confirmations: number, mine = false, hashOk = true) => ({ confirmations, mine, hashOk })
 
@@ -90,26 +69,7 @@ describe('the counts', () => {
 })
 
 describe('Home’s count', () => {
-  it('today: every entry together in the pending chip', () => {
-    const c = count({ split: false, toSign: 2, waiting: 1 })
-    expect(c.props.class).toBe('state-mark state-mark--pending state-mark--chip')
-    expect(text(c)).toBe('3 waiting')
-    expect([c.props['data-to-sign'], c.props['data-waiting']]).toEqual([2, 1])
-  })
-
-  it('A and B: said apart, in amber where something waits for you; the pending chip where only the others’ wait', () => {
-    const both = count({ split: true, toSign: 2, waiting: 1 })
-    expect(both.props.class).toBe('state-mark state-mark--chip pending-block__sign')
-    expect(text(both)).toBe('2 to sign · 1 waiting')
-    expect(text(count({ split: true, toSign: 2, waiting: 0 }))).toBe('2 to sign')
-    const others = count({ split: true, toSign: 0, waiting: 1 })
-    expect(others.props.class).toBe('state-mark state-mark--pending state-mark--chip')
-    expect(text(others)).toBe('1 waiting')
-    // the glyph before the words, as the pending chip's
-    expect((kids(both)[0] as Node).props.class).toBe('state-mark__glyph')
-  })
-
-  it('the design copy: the amber chip’s words in the text amber, its rule in the badge’s amber; Home’s badge only where the place shows it', () => {
+  it('the design copy: the amber chip’s words in the text amber, its rule in the badge’s amber; no badge on Home’s Activity', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
     const at = css.indexOf('\n.pending-block__line .pending-block__sign {')
     expect(at).toBeGreaterThan(-1)
@@ -117,59 +77,34 @@ describe('Home’s count', () => {
     expect(rule).toContain('color: var(--text-amber);')
     expect(rule).toContain('border-color: var(--state-amber);')
     const home = readFileSync(new URL('../src/screens/safe-home.tsx', import.meta.url), 'utf8')
-    expect(home).toContain('mark={show.badge && toSign > 0 && <WaitMark n={toSign} />}')
-    expect(home).toContain("{pending > 0 && <PendingCount split={show.split} chips={look === 'chips'} {...counts} />}")
+    expect(home).not.toContain('WaitMark')
+    expect(home).toContain('{pending > 0 && <PendingCount {...counts} />}')
   })
 })
 
 describe('the play states', () => {
-  const OPTIONS: [string, WaitPlace][] = [
-    ['a', 'history'],
-    ['b', 'waiting'],
-  ]
+  it('A: Home, the list Review opens and Activity on the team Safe, and Home with nothing waiting; B’s states are gone', () => {
+    const route = (s: string) => STATES.find((x) => x.id === `pending-a-${s}`)?.route
+    expect([route('home'), route('review'), route('activity'), route('none')]).toEqual(['/', `/safe/${CHAIN}/${SAFE}/waiting`, `/safe/${CHAIN}/${SAFE}/activity`, '/'])
+    for (const s of ['home', 'review', 'activity', 'none']) expect(STATES.find((x) => x.id === `pending-b-${s}`), s).toBeUndefined()
+  })
 
-  it('for A and B: Home, the list Review opens and Activity on the team Safe, and Home with nothing waiting', () => {
-    for (const [o] of OPTIONS) {
-      const route = (s: string) => STATES.find((x) => x.id === `pending-${o}-${s}`)?.route
-      expect([route('home'), route('review'), route('activity'), route('none')]).toEqual(['/', `/safe/${CHAIN}/${SAFE}/waiting`, `/safe/${CHAIN}/${SAFE}/activity`, '/'])
+  it('A: 2 to sign and 1 waiting on Home’s block; History on Activity', async () => {
+    for (const s of ['home', 'review', 'activity']) {
+      const st = await seeded(`pending-a-${s}`)
+      expect(await homeCounts(st), s).toEqual({ toSign: 2, waiting: 1, pending: 3 })
+      expect(showWaiting(3, false)).toBe(true)
+      expect(text(count({ toSign: 2, waiting: 1 }))).toBe('2 to sign 1 waiting')
+      const h = await readActivity(st.db, CHAIN, SAFE)
+      expect(h.status === 'ok' && h.entries.length).toBe(6)
     }
   })
 
-  for (const [o, place] of OPTIONS)
-    it(`${o.toUpperCase()}: 2 to sign and 1 waiting; Activity shows ${place === 'history' ? 'neither group, History alone' : 'Waiting alone, the site’s call'}`, async () => {
-      for (const s of ['home', 'review', 'activity']) {
-        const st = await seeded(`pending-${o}-${s}`)
-        expect(await waitPlace(st.db), s).toBe(place)
-        expect(await homeCounts(st), s).toEqual({ toSign: 2, waiting: 1, pending: 3 })
-        // Home's block and its words, and no badge on its Activity
-        expect(showWaiting(3, false)).toBe(true)
-        expect(text(count({ split: waitShown(place).split, toSign: 2, waiting: 1 }))).toBe('2 to sign · 1 waiting')
-        expect(waitShown(place).badge).toBe(false)
-        // Activity's groups, as it reads the queue (today's groups, for comparison)
-        const read = await readPendingOn(st.env, st.dev, CHAIN, SAFE)
-        if ('failed' in read) throw new Error('the queue didn’t answer')
-        const shown = pendingShown([read], place)
-        expect(shown.toSign).toEqual([])
-        expect(shown.waiting.map((r) => [r.kind, r.signed, r.of, r.chain])).toEqual(place === 'waiting' ? [['call', 1, 2, CHAIN]] : [])
-        expect(pendingShown([read], 'groups').toSign.map((r) => [r.kind, r.signed])).toEqual([
-          ['sent', 1],
-          ['sent', 1],
-        ])
-        // History, the same in either
-        const h = await readActivity(st.db, CHAIN, SAFE)
-        expect(h.status === 'ok' && h.entries.length).toBe(6)
-      }
-    })
-
-  for (const [o, place] of OPTIONS)
-    it(`${o.toUpperCase()}, nothing waiting: no block on Home, History alone on Activity`, async () => {
-      const st = await seeded(`pending-${o}-none`)
-      expect(await waitPlace(st.db)).toBe(place)
-      expect(await homeCounts(st)).toEqual({ toSign: 0, waiting: 0, pending: 0 })
-      expect(showWaiting(0, false)).toBe(false)
-      const read = await readPendingOn(st.env, st.dev, CHAIN, SAFE)
-      expect(read).toEqual({ chain: CHAIN, toSign: [], waiting: [] })
-      const h = await readActivity(st.db, CHAIN, SAFE)
-      expect(h.status === 'ok' && h.entries.length).toBe(6)
-    })
+  it('A, nothing waiting: no block on Home, History on Activity', async () => {
+    const st = await seeded('pending-a-none')
+    expect(await homeCounts(st)).toEqual({ toSign: 0, waiting: 0, pending: 0 })
+    expect(showWaiting(0, false)).toBe(false)
+    const h = await readActivity(st.db, CHAIN, SAFE)
+    expect(h.status === 'ok' && h.entries.length).toBe(6)
+  })
 })

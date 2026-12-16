@@ -11,6 +11,7 @@ import type { VNode } from 'preact'
 import { type Address, type Hex, decodeFunctionData, encodeFunctionResult, getAddress, multicall3Abi } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
+import { CatalogSend } from '../src/play/catalog-send'
 import type { Ctx } from '../src/lib/chain'
 import { MULTICALL3 } from '../src/lib/chains'
 import { networkLogo } from '../src/lib/site-chains'
@@ -58,13 +59,11 @@ const seen = (n: unknown): string => (isNode(n) && classed('sr-only')(n) ? '' : 
 const shown = (n: unknown) => seen(n).replace(' ', '')
 
 const ramp = (from: number, step: number, n: number) => Array.from({ length: n }, (_, i) => from + i * step)
-const AT = 1797179775
 const QUOTES: Quotes = {
   usd: { 'coingecko:ethereum': 3214.37, 'coingecko:usd-coin': 0.9999 },
   pct: { 'coingecko:ethereum': 1.24, 'coingecko:usd-coin': -0.01 },
   days: { 'coingecko:ethereum': ramp(2900, 10, DAYS), 'coingecko:usd-coin': ramp(1, 0, DAYS) },
   hours: { 'coingecko:ethereum': ramp(3180, 1, HOURS), 'coingecko:usd-coin': ramp(0.9999, 0, HOURS) },
-  at: { 'coingecko:ethereum': AT, 'coingecko:usd-coin': AT },
 }
 
 function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; place?: Place | null; toggle?: () => void }) {
@@ -89,10 +88,11 @@ describe('the route', () => {
     expect(screen.props).toMatchObject({ title: 'USDC', back: `/safe/1/${SAFE}`, testid: 'token' })
   })
 
-  it('keeps token send routes in preview mode', () => {
-    for (const route of ['send', 'send/5', 'send/token/native', 'send/token/' + USDC_1]) {
-      const preview = page(`/safe/1/${SAFE}/${route}`, dev) as VNode<{ title: string }>
-      expect(preview.props.title).toBe('Transfer preview')
+  it('opens Send through the catalog’s port on its routes: the list, and the form a token’s page opens', () => {
+    for (const route of ['send', 'send/token/native', 'send/token/' + USDC_1]) {
+      const at = page(`/safe/1/${SAFE}/${route}`, dev) as VNode<Record<string, unknown>>
+      expect(at.type).toBe(CatalogSend)
+      expect(at.props).toMatchObject({ chain: 1, safe: SAFE, rest: route.split('/').slice(1) })
     }
   })
 })

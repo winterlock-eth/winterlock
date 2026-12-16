@@ -1,5 +1,5 @@
 // The waiting screen's mark of what waits for your signature (Max's note of 16 Dec on Q148;
-// design/components.css, 51): each entry that waits for your signer in a box of its own in To sign's
+// design/components.css, 51): each entry that waits for your signer in a box of its own in the amber
 // tint, its hint at the end of its first line in three looks to compare (the setting
 // waiting:signLook, lib/wallet-view.ts), what waits on the others a plain row; the design copy's
 // rules and the play states that show each look. Nothing here renders preact: the head is called as
@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
-import { pendingGroups, waitPlace } from '../src/lib/activity'
+import { pendingGroups } from '../src/lib/activity'
 import { safeView } from '../src/lib/safe-view'
 import { getSafeAccount, openDb, putSetting } from '../src/lib/db'
 import { queue } from '../src/lib/flows'
@@ -101,10 +101,9 @@ describe('the design copy', () => {
     return css.slice(at, css.indexOf('}', at))
   }
 
-  it('the box: the row’s area in To sign’s tint, 4 px of ground round it, no rule under its row', () => {
+  it('the box: the row’s area in the amber tint, 4 px of ground round it, no rule under its row', () => {
     expect(rule('.list > .queue-sign')).toContain('background: var(--tint-amber);')
     expect(rule('.list > .queue-sign')).toContain('border-radius: var(--radius);')
-    expect(rule('.activity__group--to-sign')).toContain('background: var(--tint-amber);')
     expect(css).toContain('\n.list > li + .queue-sign,\n.list > .queue-sign + li {\n  margin-block-start: var(--space-1);')
     expect(rule('.list > .queue-sign > .list-row')).toContain('border-bottom: 0;')
   })
@@ -136,7 +135,6 @@ describe('the play states', () => {
       const id = `pending-sign-${l}`
       expect(STATES.find((s) => s.id === id)?.route, id).toBe(`/safe/${CHAIN}/${SAFE}/waiting`)
       const st = await seeded(id)
-      expect(await waitPlace(st.db), id).toBe('history')
       expect(await signLook(st.db), id).toBe(l)
       const v = await safeView(st.env, st.dev, CHAIN, SAFE)
       const q = await queue(st.env, st.dev, CHAIN, SAFE, v.state.nonce)
@@ -153,7 +151,7 @@ describe('the play states', () => {
   })
 
   it('the waiting screen’s other states show the dot, the look where none is set', async () => {
-    for (const id of ['waiting', 'pending-a-review', 'pending-b-review']) {
+    for (const id of ['waiting', 'pending-a-review']) {
       expect(STATES.find((s) => s.id === id)?.route, id).toBe(`/safe/${CHAIN}/${SAFE}/waiting`)
       expect(await signLook((await seeded(id)).db), id).toBe('dot')
     }

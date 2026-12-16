@@ -3,15 +3,14 @@
 // the service failing or asking to wait, and what is left out; what else moved in the Safe's own
 // transactions; a token's details from the chain where the service gives none, read once a
 // session; and the name over the other party; a swap read from the transfers alone; what waits in
-// the queues, To sign and Waiting. On the screen (screens/activity.tsx), the sign before an amount
-// and what a screen reader hears, and the amounts kept to one line: at the row's size, a step
-// smaller, then in compact notation, in the rooms the row's grid leaves; the second line's end, the
-// time or the dollar value, by this browser's setting.
+// the queues, To sign and Waiting, as Home counts it. On the screen (screens/activity.tsx), the sign
+// before an amount and what a screen reader hears, and the amounts kept to one line: at the row's
+// size, a step smaller, then in compact notation, in the rooms the row's grid leaves.
 
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, multicall3Abi, parseAbi, parseEther, parseUnits, toBytes, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type ActivityEntry, ROW_ENDS, ROW_END_KEY, byDay, compactUnits, dayOf, forgetTokenDetails, partyEnsNames, partyName, pendingEntries, pendingGroups, readActivity, rowEnd, swapOf } from '../src/lib/activity'
+import { type ActivityEntry, byDay, compactUnits, dayOf, forgetTokenDetails, partyEnsNames, partyName, pendingGroups, readActivity, swapOf } from '../src/lib/activity'
 import type { Ctx } from '../src/lib/chain'
 import { MULTICALL3, chainById } from '../src/lib/chains'
 import { putSetting } from '../src/lib/db'
@@ -20,7 +19,7 @@ import { ownerChangeData } from '../src/lib/owner-calls'
 import { batchTx, cancelTx, safeTx } from '../src/lib/safe'
 import { PRICED } from '../src/lib/prices'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
-import { Amount, type Fit, ROOM, Row, type Shown, SwapIn, amountText, fitAmounts, pastRow, titleOf, valueOf, waitingRow } from '../src/screens/activity'
+import { Amount, type Fit, ROOM, Row, type Shown, SwapIn, amountText, fitAmounts, pastRow, titleOf } from '../src/screens/activity'
 import { type CallHandler, ChainStandIn, json, revert, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
 import { QueueStandIn, listing } from './queue-stand-in'
@@ -625,7 +624,7 @@ describe('an amount on a row: one line, the same look at any size', () => {
   })
 })
 
-describe('the list’s groups: To sign, Waiting, History', () => {
+describe('what waits, To sign and Waiting; a History row', () => {
   const item = (n: number, mine: boolean, confirmations: number, hashOk = true) => ({ n, mine, confirmations, hashOk })
 
   it('To sign: what this browser’s signer hasn’t signed and still needs a signature; Waiting, the rest, in the queue’s order', () => {
@@ -640,55 +639,11 @@ describe('the list’s groups: To sign, Waiting, History', () => {
     expect(pendingGroups([], 2, true)).toEqual({ toSign: [], waiting: [] })
   })
 
-  it('a waiting entry’s row: what it will do, its amount muted after a minus, its signatures, its screen here', async () => {
-    const { db } = await freshDb()
-    const net = stubNetwork(new ChainStandIn())
-    void net
-    const tx = safeTx({ to: BOB, value: parseEther('0.25'), nonce: 3n })
-    const broken = { hash: label('broken') as Hex, hashOk: false, service: { safeTxHash: label('listed') }, tx, decoding: { decoded: { kind: 'eth', to: BOB, value: 1n } as any }, confirmations: 0, mine: false }
-    const rows = await pendingEntries(db, CHAIN, [{ hash: label('a') as Hex, hashOk: true, service: { safeTxHash: label('a') }, tx, decoding: { decoded: { kind: 'eth', to: BOB, value: parseEther('0.25') } as any }, confirmations: 1, mine: false }, broken], 2)
-    expect(rows.map((r) => [r.id, r.kind, r.party, r.amount && `${r.amount.value} ${r.amount.symbol}`, r.signed, r.of, r.broken])).toEqual([
-      [label('a'), 'sent', BOB, `${parseEther('0.25')} ETH`, 1, 2, false],
-      [label('listed'), 'other', null, null, 0, 2, true],
-    ])
-    const r = waitingRow({ ...rows[0], chain: CHAIN }, SAFE, CHAIN)
-    expect([r.title, r.href, r.external, r.amounts.map((s) => amountText(s)), r.when]).toEqual(['Send', `#/safe/${CHAIN}/${SAFE}/tx/${label('a')}`, false, ['−0.25 ETH'], { signed: 1, of: 2 }])
-    expect(waitingRow({ ...rows[1], chain: CHAIN }, SAFE, CHAIN).title).toBe('Broken or forged')
-    expect(titleOf({ kind: 'signers', change: 'add' }, true)).toBe('Add signer')
-    expect(titleOf({ kind: 'signers', change: 'swap' }, true)).toBe('Replace signer')
-    expect(titleOf({ kind: 'signers', change: 'swap' })).toBe('Signer replaced')
-  })
-
   it('a past entry’s row opens the explorer in a new tab; a failed one shows what it would have moved nowhere', () => {
     const e: ActivityEntry = { id: 'x', kind: 'call', amount: eth('0.02'), moved: [{ ...usdc('5'), way: 'in' }], party: DAPP, at: 0, hash: label('h'), explorer: 'https://sepolia.etherscan.io/tx/0x', ok: true }
     const r = pastRow(e)
     expect([r.title, r.external, r.short, r.amounts.map((s) => amountText(s))]).toEqual(['Contract call', true, false, ['−0.02 ETH', '+5 USDC']])
     expect(pastRow({ ...e, kind: 'received' }).short).toBe(true)
-  })
-
-  it('the second line’s end: the setting activity:rowEnd, the time where none is set; the value, today’s price of the first line’s amount', async () => {
-    const { db } = await freshDb()
-    expect(await rowEnd(db)).toBe('time')
-    expect(ROW_ENDS).toEqual(['time', 'value'])
-    for (const end of ROW_ENDS) {
-      await putSetting(db, ROW_END_KEY, end)
-      expect(await rowEnd(db)).toBe(end)
-    }
-    await putSetting(db, ROW_END_KEY, 'another')
-    expect(await rowEnd(db)).toBe('time')
-    // the value of what the first line shows: its amount, a swap's what left; none on a failed call
-    // or where nothing moved, nor for a token without a price
-    const q = { usd: { 'coingecko:ethereum': 3000, 'coingecko:usd-coin': 0.9999 }, pct: null, days: null, hours: null }
-    const at = { id: 'x', party: DAPP, at: 0, hash: label('v'), explorer: null, ok: true }
-    // on Ethereum, which prices ETH and its USDC
-    const USDC1 = getAddress('0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48')
-    const usdc1 = (v: string) => ({ value: parseUnits(v, 6), decimals: 6, symbol: 'USDC', token: USDC1 })
-    expect(valueOf(pastRow({ ...at, kind: 'received', amount: eth('0.5') }), 1, q)).toBe(1500)
-    expect(valueOf(pastRow({ ...at, kind: 'call', amount: null, swap: { out: usdc1('41.86'), in: eth('0.0139') } }), 1, q)).toBeCloseTo(41.86 * 0.9999)
-    expect(valueOf(pastRow({ ...at, kind: 'call', amount: eth('0.5'), ok: false }), 1, q)).toBeNull()
-    expect(valueOf(pastRow({ ...at, kind: 'call', amount: null }), 1, q)).toBeNull()
-    expect(valueOf(pastRow({ ...at, kind: 'received', amount: { value: 1n, decimals: 18, symbol: 'FROST', token: addr('frost') } }), 1, q)).toBeNull()
-    // a network without prices
-    expect(valueOf(pastRow({ ...at, kind: 'received', amount: eth('0.5') }), CHAIN, q)).toBeNull()
+    expect(titleOf({ kind: 'signers', change: 'swap' })).toBe('Signer replaced')
   })
 })

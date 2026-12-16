@@ -1,17 +1,16 @@
-// Home's count of what waits once A is picked (Max's notes of 16 Dec on Q135 and Q147;
-// design/components.css, 51): a chip for each, the look, or the line, kept for now (the setting
-// home:pendingLook, lib/wallet-view.ts), the pending chip's rule the stronger violet, and the pending
-// chip where nothing waits for your signature; the play states that show them, read as Home reads
-// them. Nothing here renders preact: the count is called as a function and its tree walked.
+// Home's count of what waits (Max's notes of 16 Dec on Q135 and Q147; design/components.css, 51): a
+// chip for each, the pending chip's rule the stronger violet, and the pending chip where nothing
+// waits for your signature; the play states that show them, read as Home reads them. The line, one
+// chip for both counts, and its setting are gone. Nothing here renders preact: the count is called as a function and its tree walked.
 
 import { readFileSync } from 'node:fs'
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
-import { pendingGroups, readPendingOn, waitPlace, waitShown } from '../src/lib/activity'
+import { pendingGroups } from '../src/lib/activity'
 import { safeView } from '../src/lib/safe-view'
-import { getSafeAccount, openDb, putSetting } from '../src/lib/db'
+import { getSafeAccount, openDb } from '../src/lib/db'
 import { queue } from '../src/lib/flows'
-import { PENDING_LOOKS, PENDING_LOOK_KEY, pendingLook, showWaiting } from '../src/lib/wallet-view'
+import { showWaiting } from '../src/lib/wallet-view'
 import { STATES } from '../src/play/states'
 import { CHAIN, SAFE, network, standIns } from '../src/play/world'
 import { PendingCount } from '../src/screens/safe-home'
@@ -36,27 +35,18 @@ async function seeded(id: string) {
   return { db, env: { db, core: w.core }, dev: (await getSafeAccount(db))! }
 }
 
-/** What waits on the team Safe, as Home reads its queue: To sign's and Waiting's counts. */
+/** What waits on the team Safe, as Home reads its queue: To sign's and Waiting's counts, and each
+ * waiting entry's signatures and whether yours is among them. */
 async function homeCounts(s: Awaited<ReturnType<typeof seeded>>) {
   const v = await safeView(s.env, s.dev, CHAIN, SAFE)
   const q = await queue(s.env, s.dev, CHAIN, SAFE, v.state.nonce)
   const g = pendingGroups(q.items, v.state.threshold, v.isOwner)
-  return { toSign: g.toSign.length, waiting: g.waiting.length, pending: q.items.length }
+  return { toSign: g.toSign.length, waiting: g.waiting.length, pending: q.items.length, waits: g.waiting.map((i) => [i.confirmations, i.mine]) }
 }
 
-describe('the count’s look (Q135)', () => {
-  it('the setting: the chips where none is set, or one it doesn’t know (Q147); the line where set', async () => {
-    expect([PENDING_LOOK_KEY, PENDING_LOOKS]).toEqual(['home:pendingLook', ['chips', 'line']])
-    const db = await openDb(new IDBFactory())
-    expect(await pendingLook(db)).toBe('chips')
-    await putSetting(db, PENDING_LOOK_KEY, 'line')
-    expect(await pendingLook(db)).toBe('line')
-    await putSetting(db, PENDING_LOOK_KEY, 'squares')
-    expect(await pendingLook(db)).toBe('chips')
-  })
-
+describe('the count (Q135)', () => {
   it('a chip for each, where there is some: “2 to sign” in amber, then “1 waiting” in the pending chip, a space between them', () => {
-    const both = count({ split: true, chips: true, toSign: 2, waiting: 1 })
+    const both = count({ toSign: 2, waiting: 1 })
     expect(both.props.class).toBe('pending-block__counts')
     expect([both.props['data-testid'], both.props['data-to-sign'], both.props['data-waiting']]).toEqual(['pending-count', 2, 1])
     const [sign, space, wait] = kids(both) as [Node, string, Node]
@@ -66,12 +56,10 @@ describe('the count’s look (Q135)', () => {
     for (const c of [sign, wait]) expect((kids(c)[0] as Node).props.class).toBe('state-mark__glyph')
     expect(text(both)).toBe('2 to sign 1 waiting')
     // one count, one chip
-    const mine = kids(count({ split: true, chips: true, toSign: 2, waiting: 0 })) as Node[]
+    const mine = kids(count({ toSign: 2, waiting: 0 })) as Node[]
     expect(mine.map((c) => [c.props.class, text(c)])).toEqual([['state-mark state-mark--chip pending-block__sign', '2 to sign']])
-    const others = kids(count({ split: true, chips: true, toSign: 0, waiting: 1 })) as Node[]
+    const others = kids(count({ toSign: 0, waiting: 1 })) as Node[]
     expect(others.map((c) => [c.props.class, text(c)])).toEqual([['state-mark state-mark--pending state-mark--chip', '1 waiting']])
-    // today's groups say every entry together, whatever the look
-    expect(text(count({ split: false, chips: true, toSign: 2, waiting: 1 }))).toBe('3 waiting')
   })
 
   it('the design copy: the chips 8 px apart, two items of one group, the amber rule reaching the first; Review 12 px after them', () => {
@@ -98,29 +86,23 @@ describe('the count’s look (Q135)', () => {
 })
 
 describe('the play states', () => {
-  it('A picked (Q135): nothing to sign, the pending chip; a chip for each, with both counts and with waiting only; the line with both, kept for now', async () => {
+  it('A picked (Q135): a chip for each, with both counts and with waiting only; the line’s states are gone', async () => {
     const want = [
-      ['pending-a-line', 'line', { toSign: 2, waiting: 1, pending: 3 }, [['state-mark state-mark--chip pending-block__sign', '2 to sign · 1 waiting']]],
-      ['pending-a-waiting', 'line', { toSign: 0, waiting: 1, pending: 1 }, [['state-mark state-mark--pending state-mark--chip', '1 waiting']]],
-      ['pending-a-chips', 'chips', { toSign: 2, waiting: 1, pending: 3 }, [['state-mark state-mark--chip pending-block__sign', '2 to sign'], ['state-mark state-mark--pending state-mark--chip', '1 waiting']]],
-      ['pending-a-chips-waiting', 'chips', { toSign: 0, waiting: 1, pending: 1 }, [['state-mark state-mark--pending state-mark--chip', '1 waiting']]],
+      ['pending-a-chips', { toSign: 2, waiting: 1, pending: 3 }, [['state-mark state-mark--chip pending-block__sign', '2 to sign'], ['state-mark state-mark--pending state-mark--chip', '1 waiting']]],
+      ['pending-a-chips-waiting', { toSign: 0, waiting: 1, pending: 1 }, [['state-mark state-mark--pending state-mark--chip', '1 waiting']]],
     ] as const
-    for (const [id, look, counts, chips] of want) {
+    for (const [id, counts, chips] of want) {
       const s = STATES.find((x) => x.id === id)
       expect(s?.route, id).toBe('/')
       const st = await seeded(id)
-      expect(await waitPlace(st.db), id).toBe('history')
-      expect(await pendingLook(st.db), id).toBe(look)
-      expect(await homeCounts(st), id).toEqual(counts)
+      const { waits, ...got } = await homeCounts(st)
+      expect(got, id).toEqual(counts)
       expect(showWaiting(counts.pending, false)).toBe(true)
-      const c = count({ split: waitShown('history').split, chips: look === 'chips', toSign: counts.toSign, waiting: counts.waiting })
-      const shown = look === 'chips' ? (kids(c) as Node[]).filter(isNode) : [c]
-      expect(shown.map((x) => [x.props.class, text(x)]), id).toEqual(chips)
+      const c = count({ toSign: counts.toSign, waiting: counts.waiting })
+      expect((kids(c) as Node[]).filter(isNode).map((x) => [x.props.class, text(x)]), id).toEqual(chips)
       // the waiting one is the site's call you signed, 1 of 2, as Review's list shows it
-      const read = await readPendingOn(st.env, st.dev, CHAIN, SAFE)
-      if ('failed' in read) throw new Error('the queue didn’t answer')
-      expect(read.waiting.map((r) => [r.kind, r.signed, r.of]), id).toEqual([['call', 1, 2]])
-      expect(read.toSign.length, id).toBe(counts.toSign)
+      expect(waits, id).toEqual([[1, true]])
     }
+    for (const id of ['pending-a-line', 'pending-a-waiting']) expect(STATES.find((x) => x.id === id), id).toBeUndefined()
   })
 })
