@@ -10,17 +10,19 @@ set_option maxHeartbeats 600000
 
 variable {s : Sevm} {b d : Devm} {r : Agile.Row} {c : Codec} {e : Agile.Env}
 
-/-- The codec names the genesis key the member's code carries and row 0's genesis stamp.
+/-- The codec names the genesis key the member's code carries, row 0's genesis stamp and
+the genesis plan's hash (creation's codec gives the last two by unfolding).
 The key is nonzero: the constructor (`_announce`) reverts on material 0. -/
 structure GenesisOf (s : Sevm) (b : Devm) (c : Codec) : Prop where
   key : genesisMaterial s b = c.genesis
   stamp : genesisStampOf s c.genesis = c.genesisStamp
+  plan : c.plan (firstPlan genesisId c.genesis) = genesisPlanOf c.genesis
   nonzero : c.genesis ≠ 0
 
 /-- A step that keeps every nonempty code keeps the member's genesis key. -/
 theorem GenesisOf.keep {a : Devm} (g : GenesisOf s b c)
     (code : ∀ x, (b.getCode x).toList ≠ [] → a.getCode x = b.getCode x) : GenesisOf s a c := by
-  refine ⟨?_, g.stamp, g.nonzero⟩
+  refine ⟨?_, g.stamp, g.plan, g.nonzero⟩
   have ne : genesisMaterial s b ≠ 0 := by
     rw [g.key]
     exact g.nonzero
