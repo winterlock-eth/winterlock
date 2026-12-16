@@ -101,13 +101,13 @@ theorem untilJoin {f : Nat} {empty x : B256} (fork : CoveredFork s.benvStat.fork
     simp only [List.set] at p
     have acc : acceptance s = factHash 2 (cdw s 68) := by
       unfold acceptance
-      rw [if_pos h0]
+      rw [ite_eq_left h0]
       rfl
     have al4 : Alike a4 b := al.trans (Alike.of_state (sa4.trans sa1))
     refine ⟨valid, hh, ?_, a5, m6, _, f5+128, al4.trans ⟨st5, code5⟩, ?_, r6, by omega,
       ((k1.thenKeep k2 l1).thenKeep ((k4.thenKeep k5 (by omega)).thenKeep k6 (by omega)) (by omega)), by
         rw [acc]; exact p⟩
-    · rw [if_pos h0]
+    · rw [ite_eq_left h0]
       refine ⟨⟨a4, m4, f1, al4, by omega, kat.transport k4 (by omega) le_rfl, ?_⟩, fnz⟩
       rw [editHash_state sa4]
       exact ver
@@ -125,10 +125,10 @@ theorem untilJoin {f : Nat} {empty x : B256} (fork : CoveredFork s.benvStat.fork
     · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
     have acc : acceptance s = 0 := by
       unfold acceptance
-      rw [if_neg h0]
+      rw [ite_eq_right h0]
     refine ⟨valid, hh, ?_, w1, w1.memory, _, f1, al.trans (Alike.of_state sa1), log1, ⟨r1.wf, r1.free, r1.low, by have := r1.high; omega⟩,
       l1, k1, by rw [acc]; exact p⟩
-    rw [if_neg h0]
+    rw [ite_eq_right h0]
     exact eqCheck_ne_zero plen
 
 end Blanc.Lift.FlatSafeOwner.Edit

@@ -18,7 +18,8 @@ theorem untilGrant {f : Nat} (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (Nat.toB256 (cdw s 324) :: sliceLen s 292 :: slicePtr s 292 ::
       Nat.toB256 (grantPos s) :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
       t_108a_c87 (.returned d)) :
-    s.benvStat.time.toNat ≤ grantDeadline s ∧ grantDeadline s < 2^64 ∧ Allowed s b ∧
+    s.benvStat.time.toNat ≤ grantDeadline s ∧ grantDeadline s < 2^64 ∧
+    (s.data.length < 2^256 → (grantPtr s).toNat + (grantLen s).toNat < 2^256) ∧ Allowed s b ∧
     ∃ a m g x y f1 f2, a.state = b.state ∧ a.logs = b.logs ∧
       RowAt m f f1 x y (lookup s b 4) ∧ f1 ≤ f2 ∧ Room m f2 n ∧
       SFunc.RunCut prog s [] (St a (Nat.toB256 5933 :: grantLen s :: grantPtr s :: Nat.toB256 0 ::
@@ -83,7 +84,7 @@ theorem untilGrant {f : Nat} (fork : CoveredFork s.benvStat.fork)
     intro h
     by_contra c
     apply h
-    rw [if_neg (by rw [Nat.mod_eq_of_lt hl]; exact c)]
+    rw [ite_eq_right (by rw [Nat.mod_eq_of_lt hl]; exact c)]
     rfl) e
   obtain ⟨r3,k3⟩ := allowed_memory (f := f2) (n := editDigestSpace+n)
     ⟨by mem_disch, by mem_simp; exact r2.free, r2.low, r2.high⟩ e
@@ -113,11 +114,12 @@ theorem untilGrant {f : Nat} (fork : CoveredFork s.benvStat.fork)
   ow at p
   obtain ⟨_,_,e,p⟩ := call (k := 121) (by decide) rfl p
   onorm at e
+  have span := fun (data : s.data.length < 2^256) => readSlice_span data e
   obtain ⟨_,rfl⟩ := readSlice e
   clear e
   ow at p
   have dmod : grantDeadline s % 2^64 = grantDeadline s := Nat.mod_eq_of_lt dl
-  refine ⟨by rw [← dmod]; exact now, dl, allowed, a4, m4, _, x, y, f1, f4, sa4.trans sD, ?_,
+  refine ⟨by rw [← dmod]; exact now, dl, span, allowed, a4, m4, _, x, y, f1, f4, sa4.trans sD, ?_,
     at3.keep lo (fun i a h => by rw [k4 i a (by omega)]; unfold mword; mem_simp), by omega, r4, p⟩
   have e4 : a4.logs = D.logs := log4
   have e3 : D.logs = a2.logs := log3

@@ -52,13 +52,39 @@ theorem readBytes {field : Nat}
   cases eq
   exact ⟨_,rfl⟩
 
+/-- Entry 167's checks: the length is below `2^64`, so a slice whose offset word is below `2^64`
+does not wrap around the word size. -/
+theorem readBytes_span {field : Nat} (small : cdw s field < 2^64)
+    (run : SFunc.Run prog s (St b (Nat.toB256 (sliceWord s field) :: Nat.toB256 s.data.length :: tag :: S)
+        M G) t_3c6f_c167 (.returned d)) :
+    (slicePtr s field).toNat + (sliceLen s field).toNat < 2^256 := by
+  have p := run.cut
+  ow at p
+  obtain ⟨_,step,p⟩ := ric_next p
+  obtain ⟨_,_,rfl⟩ := ri_slt step
+  ow at p
+  obr p with enough
+  ow at p
+  obr p with bound
+  ow at p
+  obrto p with fits
+  · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
+  onorm at bound
+  clear p enough fits run
+  unfold slicePtr sliceLen
+  rw [toNat_toB256', toNat_toB256']
+  unfold sliceWord at bound ⊢
+  have := cdw_lt s ((4 + cdw s field) % 2^256)
+  simp only [Nat.reducePow] at bound this ⊢
+  omega
+
 theorem arguments
     (run : SFunc.Run prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M G)
       t_42fa_c86 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (cdw s 324) :: sliceLen s 292 :: slicePtr s 292 ::
       Nat.toB256 (grantPos s) :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) ::
       Nat.toB256 (cdw s 4) :: S) M g ∧ cdw s 4 < 2^128 ∧ cdw s 36 < 2^128 ∧ cdw s 324 < 2^128 ∧
-      cdw s 260 < 2^64 ∧ cdw s 292 < 2^64 := by
+      cdw s 260 < 2^64 ∧ cdw s 292 < 2^64 ∧ (slicePtr s 292).toNat + (sliceLen s 292).toNat < 2^256 := by
   have p := run.cut
   ow at p
   oslt at p
@@ -87,6 +113,7 @@ theorem arguments
   have b292 := cdw_lt s 292
   onorm at a off2
   simp only [Nat.reducePow] at b292 off2
+  have pspan := readBytes_span (field := 292) (by omega) a
   obtain ⟨_,rfl⟩ := readBytes (field := 292) a
   ow at p
   obtain ⟨_,_,a,p⟩ := enter (k := 160) (by decide) rfl p
@@ -108,7 +135,7 @@ theorem dispatchFull {s : Sevm} {b d : Devm} (image : s.code = code)
       b'.state = b.state ∧ d.state = raw.state ∧ b'.logs = b.logs ∧ d.logs = raw.logs ∧
       b'.error = b.error ∧ b'.output = b.output ∧ d.error = raw.error ∧ d.output = raw.output ∧
       cdw s 4 < 2^128 ∧ cdw s 36 < 2^128 ∧ cdw s 324 < 2^128 ∧ cdw s 260 < 2^64 ∧ cdw s 292 < 2^64 ∧
-      (∀ n, 128+n < 2^256 → Room M 128 n) ∧ SFunc.Run prog s (St b' (Nat.toB256 (cdw s 324) ::
+      (slicePtr s 292).toNat + (sliceLen s 292).toNat < 2^256 ∧ (∀ n, 128+n < 2^256 → Room M 128 n) ∧ SFunc.Run prog s (St b' (Nat.toB256 (cdw s 324) ::
         sliceLen s 292 :: slicePtr s 292 :: Nat.toB256 (grantPos s) :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: rest) M g) t_108a_c87 (.returned raw) := by
   obtain ⟨f,hf,h⟩ := lifted image run
@@ -141,13 +168,13 @@ theorem dispatchFull {s : Sevm} {b d : Devm} (image : s.code = code)
   ow at p
   obtain ⟨_,_,dec,p⟩ := call (k := 86) (by decide) rfl p
   onorm at dec
-  obtain ⟨_,rfl,h1,h2,h3,h4,h5⟩ := arguments dec
+  obtain ⟨_,rfl,h1,h2,h3,h4,h5,h6⟩ := arguments dec
   ow at p
   obtain ⟨g,raw,main,p⟩ := call (k := 87) (by decide) rfl p
   obtain ⟨_,p⟩ := ric_dest p
   have r := ric_stop p
   cases r
-  refine ⟨_,g,_,_,_,raw,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,h1,h2,h3,h4,h5,?_,main⟩
+  refine ⟨_,g,_,_,_,raw,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,h1,h2,h3,h4,h5,h6,?_,main⟩
   intro n bound
   refine ⟨by mem_disch,?_,by decide,bound⟩
   mem_simp
@@ -161,7 +188,7 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
       (∀ n, 128+n < 2^256 → Room M 128 n) ∧ SFunc.Run prog s (St b' (Nat.toB256 (cdw s 324) ::
         sliceLen s 292 :: slicePtr s 292 :: Nat.toB256 (grantPos s) :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: rest) M g) t_108a_c87 (.returned raw) := by
-  obtain ⟨_,_,_,_,_,_,init,final,_,_,_,_,_,_,hs,ht,hsur,h4,h5,start,body⟩ := dispatchFull image fresh sel run
+  obtain ⟨_,_,_,_,_,_,init,final,_,_,_,_,_,_,hs,ht,hsur,h4,h5,_,start,body⟩ := dispatchFull image fresh sel run
   exact ⟨_,_,_,_,_,_,init,final,hs,ht,hsur,h4,h5,start,body⟩
 
 end Blanc.Lift.FlatSafeOwner.Edit

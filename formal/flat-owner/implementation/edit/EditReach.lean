@@ -38,8 +38,8 @@ structure Applied (s : Sevm) (b o d : Devm) : Prop where
 theorem Installed.transport {o u e : Devm} {target oldRoot prior authority acc : Nat} {fields : Nat → Nat}
     (h : Installed s o u target fields oldRoot prior authority acc) (st : e.state = u.state)
     (lg : e.logs = u.logs) : Installed s o e target fields oldRoot prior authority acc := by
-  obtain ⟨c,v,w,hu,wr,nz,rows,root,date,logs,code⟩ := h
-  refine ⟨c,v,w,hu,wr,nz,rows,root,?_,?_,?_⟩
+  obtain ⟨c,v,w,hu,wr,nz,rows,root,date,logs,code,ccode⟩ := h
+  refine ⟨c,v,w,hu,wr,nz,rows,root,?_,?_,?_,ccode⟩
   · obtain ⟨r1,r2,r3⟩ := date
     exact ⟨by rw [sto_state st]; exact r1, r2, fun j hj => by rw [sto_state st]; exact r3 j hj⟩
   · rw [lg]
@@ -63,9 +63,11 @@ theorem reach (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128) (ht : 
       Nat.toB256 (grantPos s) :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
       t_108a_c87 (.returned d)) :
     s.benvStat.time.toNat ≤ grantDeadline s ∧ grantDeadline s < 2^64 ∧ Allowed s b ∧ Answer s b ∧
-    Survivor s d ∧ (cdw s 68 = 0 → ∃ o, Removed s b o d) ∧ (cdw s 68 ≠ 0 → ∃ o, Applied s b o d) := by
+    Survivor s d ∧ (cdw s 68 = 0 → ∃ o, Removed s b o d) ∧ (cdw s 68 ≠ 0 → ∃ o, Applied s b o d) ∧
+    (∀ z, (b.getCode z).toList ≠ [] → d.getCode z = b.getCode z) ∧
+    (s.data.length < 2^256 → (grantPtr s).toNat + (grantLen s).toNat < 2^256) := by
   unfold editSpace at room
-  obtain ⟨now,dl,allowed,answer,a,m,g,x,y,f1,fe,al,la,at1,l1,r1,p⟩ := untilBranch fork room hs ht run
+  obtain ⟨now,dl,gspan,allowed,answer,a,m,g,x,y,f1,fe,al,la,at1,l1,r1,p⟩ := untilBranch fork room hs ht run
   have low := room.low
   by_cases zero : cdw s 68 = 0
   · obtain ⟨he,noProof,hash,fits,c,v,w,e,m2,g2,fe2,adv,cnt,rows,date,root,logs,code,r2,_,q⟩ :=
@@ -73,22 +75,29 @@ theorem reach (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128) (ht : 
     obtain ⟨surv,a3,m3,g3,sa3,la3,rfl⟩ := finishManager fork hsur r2 q
     have occ : (lookup s b 36).stamp ≠ 0 := by
       intro z
-      rw [if_pos z] at he
+      rw [ite_eq_left z] at he
       exact absurd he (by decide)
-    refine ⟨now, dl, allowed, answer, (Survivor.state (a := St a3 S m3 g3) sa3).mpr surv, fun _ => ⟨a, ?_⟩, fun nz => (nz zero).elim⟩
-    refine ⟨occ, noProof, fits, hash, al, ⟨c, v, w, adv, cnt, rows, date, root.transport sa3⟩, ?_⟩
-    show a3.logs = _
-    rw [la3, logs, la]
+    refine ⟨now, dl, allowed, answer, (Survivor.state (a := St a3 S m3 g3) sa3).mpr surv, fun _ => ⟨a, ?_⟩,
+      fun nz => (nz zero).elim, fun z hz => ?_, gspan⟩
+    · refine ⟨occ, noProof, fits, hash, al, ⟨c, v, w, adv, cnt, rows, date, root.transport sa3⟩, ?_⟩
+      show a3.logs = _
+      rw [la3, logs, la]
+    · rw [← al.code z hz, ← code z, ← getCode_of_state sa3 z]
+      rfl
   · obtain ⟨valid,height,possession,c,m2,g2,fe2,alc,lc,r2,l2,k2,q⟩ :=
       untilJoin (n := joinSpace + (deleteSpace + managerSpace)) fork r1 hs ht zero al p
     have row := (at1.keep low (fun i a h => k2 i a (by omega))).widen le_rfl (by omega : f1 ≤ fe2)
     obtain ⟨fits,auth,o,u,m3,g3,fe3,so,lo,inst,r3,_,q⟩ := installPath fork r2 ht row low q
     obtain ⟨surv,a4,m4,g4,sa4,la4,rfl⟩ := finishManager (n := 0) fork hsur (roomLess r3 (by omega)) q
     have alo : Alike o b := alc.trans (Alike.of_state so)
-    refine ⟨now, dl, allowed, answer, (Survivor.state (a := St a4 S m4 g4) sa4).mpr surv, fun z => (zero z).elim, fun _ => ⟨o, ?_⟩⟩
-    refine ⟨⟨a, al, valid⟩, height, possession, fits, auth, alo, by rw [lo, lc, la], ?_⟩
-    rw [historyOf_state so]
-    exact inst.transport sa4 la4
+    refine ⟨now, dl, allowed, answer, (Survivor.state (a := St a4 S m4 g4) sa4).mpr surv, fun z => (zero z).elim,
+      fun _ => ⟨o, ?_⟩, fun z hz => ?_, gspan⟩
+    · refine ⟨⟨a, al, valid⟩, height, possession, fits, auth, alo, by rw [lo, lc, la], ?_⟩
+      rw [historyOf_state so]
+      exact inst.transport sa4 la4
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, ucode, _⟩ := inst
+      rw [← alo.code z hz, ← ucode z, ← getCode_of_state sa4 z]
+      rfl
 
 end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.reach

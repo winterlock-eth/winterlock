@@ -85,14 +85,27 @@ EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditEvent
         "EditKey", "EditAllowed", "EditRotation", "EditIssue", "EditPermission", "EditDigestHead",
         "EditDigestEncoding", "EditDigest", "EditRows", "EditValid", "EditChecks", "EditUpdate", "EditHeadEncoding",
         "EditAdvance", "EditFact", "EditEnc", "EditRegister", "EditPossession", "EditHistoryRoot", "EditJoin",
-        "EditDeleteGuard", "EditSurvivor", "EditReach", "EditProof", "EditHistory", "EditJournal", "EditEffect")
+        "EditDeleteGuard", "EditSurvivor", "EditReach", "EditProof", "EditHistory", "EditJournal", "EditEffect",
+        "EditView", "EditModel", "EditCredential", "EditSigner", "EditPermissionModel", "EditStamp", "EditFrame",
+        "EditCandidate", "EditBridge", "EditPrior", "EditOpening", "EditLsf", "EditMember",
+        "EditSelector")
 EDIT_RESULTS = ["Edit.copy", "Edit.eventKey", "Edit.datedHash", "Edit.storeRun", "Edit.allowedRun",
                 "Edit.edit_digest_bytes", "Edit.untilGrant", "Edit.untilBranch", "Edit.advanceFields",
                 "Edit.installRun", "Edit.untilJoin", "Edit.historyRun", "Edit.installPath", "Edit.deletePath",
                 "Edit.finishManager", "Edit.reach",
-                "Edit.edit_reach", "Edit.edit_permission", "Edit.edit_grant", "Edit.edit_survivor", "Edit.edit_path",
+                "Edit.edit_reach", "Edit.edit_bounds", "Edit.edit_permission", "Edit.edit_grant", "Edit.edit_survivor", "Edit.edit_path",
                 "Edit.edit_delete", "Edit.edit_delete_logs", "Edit.edit_install_logs", "Edit.edit_install_facts",
-                "Edit.historyDigest_install", "Edit.historyHead_genesis", "Edit.edit_head", "Edit.edit_delete_blank"]
+                "Edit.historyDigest_install", "Edit.historyHead_genesis", "Edit.edit_head", "Edit.edit_delete_blank",
+                "Edit.edit_live", "Edit.delete_authority", "Edit.live_view", "Edit.submitted_facts",
+                "Edit.installed_eq", "Edit.edit_credential", "Edit.key_bytes", "Edit.replacement_height",
+                "Edit.digest_law", "Edit.granted", "Edit.possessed", "Edit.edit_delete_present",
+                "Edit.edit_permission_model", "Edit.issuer_reusable", "Edit.stamp_bind", "Edit.edit_target", "Edit.edit_install_model_logs",
+                "Edit.preserve_edit", "Edit.edit_checked", "Edit.issuer_found", "Edit.survivor_manager",
+                "Edit.candidate_eq", "Edit.edit_rep", "Edit.edit_step", "Edit.edit_bridge",
+                "Edit.prior", "Edit.Prior.digest_eq", "Edit.Prior.head_eq", "Edit.edit_emitted",
+                "Edit.replay_eq", "Edit.edit_replay_logs", "Edit.edit_opening", "Edit.edit_journal",
+                "Edit.accepts_lsf_at", "Edit.installed_material", "Edit.grant_lsf", "Edit.possession_lsf",
+                "Edit.grant_sound_lsf", "Edit.possession_sound_lsf", "Edit.member_bridge"]
 SIGNATURE = (
     "SignDefs", "SignAbi", "SignVersion", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
     "SignSplit", "SignDomain", "SignDigest", "SignCheck", "SignReturn", "SignNonceRead",
