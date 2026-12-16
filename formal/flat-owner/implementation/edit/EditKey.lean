@@ -23,7 +23,7 @@ structure RootMark (s : Sevm) (v u : Devm) (target : Nat) : Prop where
     else sto v s.currentTarget 0
   other : ∀ j, j % 2^256 ≠ 0 → sto u s.currentTarget j = sto v s.currentTarget j
 
-private theorem rowWordsFive {target K W2 W3 pv code stamp e epoch : Nat} {fields : Nat → Nat}
+theorem rowWordsFive {target K W2 W3 pv code stamp e epoch : Nat} {fields : Nat → Nat}
     (hK : mapSlot target 3 = K) (_hKl : K < 2^256) (bounds : ∀ j, fields j < 2^256) (fits : Widths fields)
     (hs : stamp < 2^256) (he : e < 2^64) (hep : epoch < 2^64)
     (hcode : code = Flat.Storage.builtinCode (fields 0)) (hpv : pv = if code = 0 then fields 0 else 0)

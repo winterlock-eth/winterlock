@@ -60,14 +60,14 @@ private theorem preserve {s : Sevm} {b : Devm} {f : SFunc} {o : Outcome} {ks : L
       ((ih (entry checked ok.2.1 lookup)).trans (tail ⟨ok.1, ok.2.2⟩))
   | pcAt => exact (Bool.false_ne_true ok.1).elim
 
-private def helpers := [5, 9, 22, 27, 28, 29, 30, 31, 32, 39, 106, 107, 123, 133, 134]
+private def helpers := [3, 38, 39, 40, 41, 42, 43, 44, 76, 144, 145, 169, 181, 182]
 private theorem helpers_checked : closed helpers = true := by decide +kernel
 
 theorem allowed_memory {s : Sevm} {b d : Devm} {M : Mem} {G f n : Nat} {S : List B256}
     {x y z u v tag : B256} (space : Room M f n)
     (run : SFunc.Run prog s (St b (x :: y :: z :: u :: v :: tag :: S) M G)
-      t_1ae8_c123 (.returned d)) : Room d.memory f n ∧ Keeps M d.memory f := by
-  obtain ⟨eq,le⟩ := preserve helpers_checked (entry (k := 123) helpers_checked (by decide) rfl) run
+      t_230c_c169 (.returned d)) : Room d.memory f n ∧ Keeps M d.memory f := by
+  obtain ⟨eq,le⟩ := preserve helpers_checked (entry (k := 169) helpers_checked (by decide) rfl) run
   change d.memory.data = M.data at eq
   change M.size ≤ d.memory.size at le
   obtain ⟨wf,fp,lo,hi⟩ := space
@@ -81,5 +81,15 @@ theorem allowed_memory {s : Sevm} {b d : Devm} {M : Mem} {G f n : Nat} {S : List
   · intro i _ _
     unfold mword Mem.read
     rw [eq]
+
+private theorem helpers_silent : SilentSet prog helpers = true := by decide +kernel
+
+/-- Entry 169 writes no world state: no SSTORE, no external call. -/
+theorem allowed_state {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {S : List B256}
+    (run : SFunc.Run prog s (St b S M G) t_230c_c169 (.returned d)) : d.state = b.state := by
+  have ok := List.all_eq_true.mp helpers_silent 169 (by decide)
+  rw [show prog[169]? = some t_230c_c169 from rfl] at ok
+  have h := Bool.and_eq_true_iff.mp ok
+  exact SFunc.Run.state_of_silent helpers_silent h.1 h.2 run
 
 end Blanc.Lift.FlatSafeOwner.Edit
