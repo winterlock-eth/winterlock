@@ -105,7 +105,7 @@ EDIT_RESULTS = ["Edit.eventLogs", "Edit.datedHash", "Edit.datedLogs", "Edit.inst
                 "Edit.replay_eq", "Edit.edit_replay_logs", "Edit.edit_opening", "Edit.edit_journal", "Edit.member_bridge",
                 "Edit.grant_lsf", "Edit.possession_lsf", "Edit.sound_lsf"]
 SIGNATURE = (
-    "SignDefs", "SignAbi", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
+    "SignDefs", "SignAbi", "SignVersion", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
     "SignSplit", "SignDomain", "SignDigest", "SignCheck", "SignReturn", "SignNonceRead",
     "SignNonceCall", "SignNonce", "SignVoteMemory", "SignEnvelope", "SignQuery", "SignPrior",
     "SignRights", "SignIndexArithmetic", "SignIndex", "SignStatement", "SignEncode",
@@ -113,26 +113,27 @@ SIGNATURE = (
     "SignModel", "SignBridge", "SignMember", "SignReport",
 )
 SIGNATURE_RESULTS = [
-    "Sign.selector_bind", "Sign.dispatch", "Sign.split", "Sign.digest", "Sign.nonceGuard",
+    "Sign.selector_bind", "Sign.dispatch", "Sign.versionRun", "Sign.split", "Sign.digest", "Sign.nonceGuard",
     "Sign.envelope", "Sign.rights", "Sign.index", "Sign.index64", "Sign.approval", "Sign.verify",
     "Sign.signed_path", "Sign.signed", "Sign.tree_transaction", "Sign.signed_leaf", "Sign.leaf_unique",
-    "Sign.prior", "Sign.digest_eq", "Sign.model_check", "Sign.counted", "Sign.signed_bridge",
+    "Sign.row_decoded", "Sign.prior", "Sign.digest_eq", "Sign.model_check", "Sign.counted", "Sign.signed_bridge",
     "Sign.member_bridge", "Sign.signed_lsf", "Sign.sound_lsf",
 ]
 SIGNATURE_METHODS = ("isValidSignature(bytes32,bytes)", "isValidSignature(bytes,bytes)")
 CONFIGURE = (
-    "ConfigFront", "ConfigAnswer", "ConfigArgs", "ConfigGate", "ConfigDigest", "ConfigAuthorize",
-    "ConfigProfile", "ConfigCopy", "ConfigHash", "ConfigBegin", "ConfigFinish", "ConfigRetire",
-    "ConfigWrite", "ConfigEnableWrite", "ConfigEnableGuard", "ConfigStored", "ConfigPath",
-    "ConfigProof", "ConfigModel", "ConfigManager", "ConfigFrame", "ConfigGrant", "ConfigSwitch",
-    "ConfigStep", "ConfigBridge", "ConfigMember", "ConfigLsf", "ConfigReport",
+    "ConfigCalls", "ConfigArgs", "ConfigFront", "ConfigCopy", "ConfigHash", "ConfigDigest", "ConfigGate",
+    "ConfigAuthorize", "ConfigFinish", "ConfigPack", "ConfigRetire", "ConfigWrite", "ConfigEnableGuard",
+    "ConfigEnableWrite", "ConfigPath", "ConfigStored", "ConfigProof", "ConfigModel", "ConfigGrant",
+    "ConfigSwitch", "ConfigFrame", "ConfigStep", "ConfigBridge", "ConfigMember", "ConfigLsf", "ConfigReport",
 )
 CONFIGURE_RESULTS = [
-    "Config.dispatch", "Config.copy", "Config.hash", "Config.gate", "Config.digest",
-    "Config.approved", "Config.authorize", "Config.path", "Config.enableGuard", "Config.writeProfile",
-    "Config.enableWrite", "Config.retire", "Config.configure_logged", "Config.configure", "Config.managers", "Config.admission",
-    "Config.retirement", "Config.configure_lsf", "Config.preserve", "Config.grant",
-    "Config.permittedSwitch", "Config.step", "Config.configure_bridge", "Config.member_logs", "Config.member_bridge",
+    "Config.dispatch", "Config.copy", "Config.hash", "Config.gate", "Config.digest", "Config.authorize",
+    "Config.path", "Config.enableGuard", "Config.writeProfile", "Config.enableWrite", "Config.retire",
+    "Config.finish", "Config.stored", "Config.configure_logged", "Config.configure", "Config.managers",
+    "Config.admission", "Config.retirement", "Config.digest_law", "Config.invocation_key",
+    "Config.verifier_payload", "Config.configure_lsf", "Config.preserve", "Config.grant",
+    "Config.permittedSwitch", "Config.builtin_collision", "Config.step", "Config.configure_bridge",
+    "Config.member_logs", "Config.member_bridge",
 ]
 RESET = (
     "ResetFront", "ResetGuard", "ResetIssuer", "ResetDigestEncoding", "ResetDigestDomain",
@@ -408,7 +409,7 @@ TAGS = (
 )
 TAG_RESULTS = [
     "Init.tags_of_reads", "Init.tags", "Config.tags", "Edit.tags", "Reset.tags_of_effect", "Reset.tags",
-    "All.retire_tags", "Tags.transport", "Watched.initial", "admission_collision", "separated_or_collision",
+    "All.retire_tags", "Tags.transport", "Watched.initial",
     "Watched.post", "Watched.advance", "Future.initial", "Future.keep", "Future.post",
     "Reset.context_of_history", "Reach.initial", "Reach.advance",
     "profile_eq", "Registered.keep", "Config.registered", "All.retire_registered", "Edit.registered",
@@ -428,7 +429,7 @@ D6_SHA256 = "25e72eba69ce4215e9fd37779a6bb7626ab29d2ee2df7452ec86fbe3c61303a2"
 D6 = (
     "D6Lift", "D6Input", "D6Verifier", "D6Decode", "D6Call", "D6Commit", "D6Encode",
     "D6Bounds", "D6Slice", "D6Reference", "D6Gate", "D6Read", "D6Dispatch",
-    "D6Forward", "D6Root", "D6Bind", "D6Adapter", "SignD6", "D6Model", "D6Counted", "D6Report",
+    "D6Forward", "D6Root", "D6Bind", "D6Adapter", "D6Builtin", "SignD6", "D6Model", "D6Counted", "D6Report",
 )
 D6_RESULTS = [
     "D6Profile." + name for name in (
@@ -437,7 +438,8 @@ D6_RESULTS = [
         "called", "forward", "verifier_of_answer", "verify_root", "accepted",
     )
 ] + [
-    "FlatSafeOwner.adapter_d6_verify", "FlatSafeOwner.Sign.signed_d6", "FlatSafeOwner.Sign.signed_d6_pinned",
+    "FlatSafeOwner.adapter_d6_verify", "FlatSafeOwner.d6_leaf", "FlatSafeOwner.Sign.d6_accepts",
+    "FlatSafeOwner.Sign.signed_d6", "FlatSafeOwner.Sign.signed_d6_pinned",
     "FlatSafeOwner.D6Valid.verify", "FlatSafeOwner.Sign.sound_d6", "FlatSafeOwner.Sign.counted_d6",
 ]
 

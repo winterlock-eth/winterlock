@@ -1,58 +1,67 @@
 import FlatV.RegistryState
+import FlatV.ConfigFrame
 
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
 set_option autoImplicit false
 set_option maxHeartbeats 600000
-variable {s : Sevm} {b d : Devm} {c : Codec} {m : Agile.State} {e : Agile.Env}
-  {reads : Agile.Row → Scheme → Prop} {r : Agile.Row} {v : Scheme}
+variable {s : Sevm} {b d : Devm} {c : Codec} {m : Agile.State} {g : Local.Group}
+  {r : Agile.Row} {v : Scheme}
 
 namespace Config
 
-/-- Enabling installs the complete profile whose hash selects the admission slot.
-Retirement keeps the profile and admission intact, including for the target. -/
+/-- Enabling installs the complete profile whose hash selects the status word
+(none for a built-in ID, whose profile comes from code). Retirement keeps the
+profile and the admission era intact, including for the target. -/
 theorem registered (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
-    (run : Exec 0 s b (.ok d)) (ctx : Context s b d c m e reads)
-    (read : reads r v) (pre : Registered s b (Agile.ident v))
+    (run : Exec 0 s b (.ok d)) (hash : c.slot = mapSlot) (frame : Frame s b c r v)
+    (sep : cdw s 228 ≠ 0 → Separated (targetId s)) (pre : Registered s b (Agile.ident v))
     (away : cdw s 228 = 0 ∨ Agile.ident v ≠ targetId s →
-      ProfileApart (Agile.ident v) (Untouched s))
-    (sep : cdw s 228 = 0 → Agile.ident v = targetId s →
-      mapSlot (targetId s) 5 % 2^256 ≠ mapSlot (targetId s) 6 % 2^256) :
+      ProfileApart (Agile.ident v) (Untouched s)) :
     Registered s d (Agile.ident v) := by
   obtain ⟨auth,effect,_⟩ := configure image fresh fork sel run
   by_cases hit : Agile.ident v = targetId s
   · by_cases off : cdw s 228 = 0
-    · refine pre.keep (away (.inl off)) ?_ effect.other
-      rw [Untouched,ite_eq_left off,hit]
-      exact sep off hit
+    · have profile := profile_eq (away (.inl off)) effect.other
+      have w := effect
+      rw [Effect,ite_eq_left off] at w
+      have adm : words s d (mapSlot (Agile.ident v) 5) % 2^64 =
+          words s b (mapSlot (Agile.ident v) 5) % 2^64 := by
+        unfold words
+        rw [w,wrRetire,hit,ite_eq_left rfl]
+        exact (put_retired _).2
+      unfold Registered
+      rw [adm,profile]
+      exact pre
     rw [Effect,ite_eq_right off] at effect
-    have enabled := stored auth.adapter auth.dependency auth.oneTime effect.write (ctx.sep off)
+    have enabled := stored auth.adapter auth.dependency effect.write (sep off)
     rw [hit]
     intro _
+    unfold words
     rw [enabled.profile]
-    rfl
+    split
+    · rfl
+    · exact builtin_hash _ (by assumption)
   refine pre.keep (away (.inr hit)) ?_ effect.other
-  rw [← ctx.hash]
-  exact (ctx.frames r v read).admission hit
+  rw [← hash]
+  exact frame.status hit
 
 end Config
 
 namespace All
 
+/-- Group retirement writes one head word; profiles and status words it misses
+keep their registration. The layout premises are the retirement's per-lookup ones. -/
 theorem retire_registered (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = retireSelector)
-    (run : Exec 0 s b (.ok d)) (ctx : RetireContext s b d c m e reads)
-    (read : reads r v) (pre : Registered s b (Agile.ident v))
+    (run : Exec 0 s b (.ok d)) (a : Lookup s b c m g r v) (pre : Registered s b (Agile.ident v))
     (away : ProfileApart (Agile.ident v) (Apart (slotOf s b))) :
     Registered s d (Agile.ident v) := by
-  obtain ⟨g,_,step,_⟩ := retire_step image fresh fork sel run ctx
-  obtain ⟨k,actorLive,_⟩ := Agile.issuer_active step
-  have a := ctx.layout k g actorLive r v read
   have call := (retire_checked image fresh fork sel run).1
   refine pre.keep away ?_ fun i h => call.writes.other i h.1 h.2
   rw [← a.hash]
-  exact a.admission
+  exact a.status
 
 end All
 end Blanc.Lift.FlatSafeOwner

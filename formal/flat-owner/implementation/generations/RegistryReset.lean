@@ -6,20 +6,6 @@ set_option autoImplicit false
 set_option maxHeartbeats 450000
 variable {s : Sevm} {b d : Devm} {r : Agile.Row} {c : Codec} {v : Scheme}
 
-/-- The constructor established the descriptor of its sole admitted profile.
-Every other observed admission word was left empty. -/
-theorem Init.registered_at {p : Profile} {pk : Nat}
-    (raw : Init.Writes s d p pk) (dis : Init.Distinct s p pk) (reusable : p.oneTime = false)
-    (frame : Init.Frame s p pk r v) (stored : evmProfile s d (profileHash p) = p) :
-    Registered s d (Agile.ident v) := by
-  intro admitted
-  have eq := (Init.bootstrap_reads raw dis reusable frame).admittedAt
-  change words s d (mapSlot (Agile.ident v) 5) = _ at eq
-  by_cases same : Agile.ident v = profileHash p
-  · rw [same,stored]
-  rw [eq,ite_eq_right same,Nat.zero_mod] at admitted
-  contradiction
-
 namespace Reset
 
 /-- The only admission rewritten during reset belongs to the heir. Its

@@ -7,30 +7,6 @@ set_option maxHeartbeats 850000
 variable {s : Sevm} {b d : Devm} {c : Codec} {m : Agile.State} {e : Agile.Env}
   {reads : Agile.Row → Scheme → Prop} {heads : Nat → Nat → Prop} {w w' : Flat.Storage.Words}
 
-/-- Choose just the (era, group) pairs to be inspected in later resets.
-Each unstarted group needs two words. -/
-def Future (heads : Nat → Nat → Prop) (w : Flat.Storage.Words) : Prop :=
-  ∀ n g, heads n g → era.read w < n → ∀ i, i < 2 → w (headSlot n g + i) = 0
-
-def Away (heads : Nat → Nat → Prop) (n : Nat) (apart : Nat → Prop) : Prop :=
-  ∀ t g, heads t g → n < t → ∀ i, i < 2 → apart (headSlot t g + i)
-
-theorem Future.initial {p : Profile} {pk : Nat} (raw : Init.Writes s d p pk)
-    (dis : Init.Distinct s p pk) (sep : Away heads 1 (Init.Outside s p pk)) :
-    Future heads (words s d) := by
-  have generation : era.read (words s d) = 1 := by
-    have one : words s d 0 = 1 := raw.read dis 10 rfl
-    simp [era,Field.read,one]
-  intro t g pair later i hi
-  rw [generation] at later
-  exact raw.empty (sep t g pair later i hi)
-
-theorem Future.keep (pre : Future heads w) (grows : era.read w ≤ era.read w')
-    {apart : Nat → Prop} (sep : Away heads (era.read w') apart)
-    (same : ∀ i, apart i → w' i = w i) : Future heads w' := by
-  intro t g pair later i hi
-  exact (same _ (sep t g pair later i hi)).trans (pre _ _ pair (lt_of_le_of_lt grows later) i hi)
-
 /-- Layout assumptions are needed only for later eras. A reset is free to
 write the group it is initializing. -/
 structure FutureLayout (s : Sevm) (b : Devm) (heads : Nat → Nat → Prop) : Prop where

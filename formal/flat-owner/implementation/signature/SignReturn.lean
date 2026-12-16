@@ -1,7 +1,7 @@
 import FlatV.SignSlice
 
 namespace Blanc.Lift.FlatSafeOwner.Sign
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 1300000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
@@ -17,7 +17,7 @@ private theorem signedLT {x y : B256}
 upper bound as well, so rounding up for the free pointer cannot wrap. -/
 theorem decode {n f : Nat} (bound : n < 2^256) (small : f < 2^256)
     (run : SFunc.Run prog s (St b (Nat.toB256 f :: Nat.toB256 (n+f) :: tag :: S) M G)
-      t_36be_c147 (.returned d)) :
+      t_4861_c190 (.returned d)) :
     ∃ gas, d = St b (mword M f :: S) (M.read f 32).2 gas ∧ 32 ≤ n ∧ n < 2^255 := by
   have p := run.cut
   ow at p

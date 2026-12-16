@@ -1,7 +1,7 @@
 import FlatV.SignDefs
 
 namespace Blanc.Lift.FlatSafeOwner.Sign
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 2400000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
@@ -17,7 +17,7 @@ structure InBounds (s : Sevm) (field : Nat) : Prop where
 
 private theorem read {field : Nat} (offset : cdw s field < 2^64)
     (run : SFunc.Run prog s (St b (Nat.toB256 (sliceWord s field) :: Nat.toB256 s.data.length :: tag :: S)
-        M G) t_2a1e_c118 (.returned d)) :
+        M G) t_3c6f_c167 (.returned d)) :
     ∃ g, d = St b (sliceLen s field :: slicePtr s field :: S) M g ∧ InBounds s field := by
   have p := run.cut
   ow at p
@@ -28,7 +28,8 @@ private theorem read {field : Nat} (offset : cdw s field < 2^64)
   ow at p
   obr p with bound
   ow at p
-  obr p with fits
+  obrto p with fits
+  · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
   onorm at eq bound fits
@@ -39,7 +40,7 @@ private theorem read {field : Nat} (offset : cdw s field < 2^64)
 
 theorem digest_args
     (run : SFunc.Run prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M G)
-      t_2ae9_c78 (.returned d)) :
+      t_3cb4_c114 (.returned d)) :
     ∃ g, d = St b (sliceLen s 36 :: slicePtr s 36 :: Nat.toB256 (cdw s 4) :: S) M g ∧ InBounds s 36 := by
   have p := run.cut
   ow at p
@@ -50,7 +51,7 @@ theorem digest_args
   ow at p
   obr p with size
   ow at p
-  obtain ⟨_,_,slice,p⟩ := call (k := 118) (by decide) rfl p
+  obtain ⟨_,_,slice,p⟩ := call (k := 167) (by decide) rfl p
   onorm at slice size
   obtain ⟨_,rfl,bound⟩ := read (field := 36) (by omega) slice
   ow at p
@@ -60,7 +61,7 @@ theorem digest_args
 
 theorem legacy_args
     (run : SFunc.Run prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M G)
-      t_2b31_c80 (.returned d)) :
+      t_3e5f_c110 (.returned d)) :
     ∃ g, d = St b (sliceLen s 36 :: slicePtr s 36 :: sliceLen s 4 :: slicePtr s 4 :: S) M g ∧
       InBounds s 36 ∧ InBounds s 4 := by
   have p := run.cut
@@ -72,13 +73,13 @@ theorem legacy_args
   ow at p
   obr p with size
   ow at p
-  obtain ⟨_,_,slice,p⟩ := call (k := 118) (by decide) rfl p
+  obtain ⟨_,_,slice,p⟩ := call (k := 167) (by decide) rfl p
   onorm at slice size
   obtain ⟨_,rfl,first⟩ := read (field := 4) (by omega) slice
   ow at p
   obr p with size2
   ow at p
-  obtain ⟨_,_,slice,p⟩ := call (k := 118) (by decide) rfl p
+  obtain ⟨_,_,slice,p⟩ := call (k := 167) (by decide) rfl p
   onorm at slice size2
   obtain ⟨_,rfl,second⟩ := read (field := 36) (by omega) slice
   ow at p

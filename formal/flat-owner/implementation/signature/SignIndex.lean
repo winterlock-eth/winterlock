@@ -1,39 +1,42 @@
 import FlatV.SignIndexArithmetic
 import FlatV.SignNonce
+import FlatV.SignRights
 
 namespace Blanc.Lift.FlatSafeOwner.Sign
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 2600000
-variable {s : Sevm} {b d : Devm} {M : Mem} {G f i asked : Nat} {tag : B256}
+variable {s : Sevm} {b d : Devm} {M : Mem} {G f x y fe asked : Nat} {tag : B256}
     {r : RowData} {S : List B256}
 
-private theorem preserve {m : Mem} (frame : RowFrame M i 98000 r)
+private theorem preserve {m : Mem} (frame : Held M f x y fe r)
     (vote : VoteAt s M f asked (voteNonce s))
     (wf : Mem.Wf m) (same : ∀ j, mword m j = mword M j) :
-    RowFrame m i 98000 r ∧ VoteAt s m f asked (voteNonce s) := by
+    Held m f x y fe r ∧ VoteAt s m f asked (voteNonce s) := by
   obtain ⟨lo,a,b,c,d,e,g⟩ := vote
   exact ⟨frame.scratch wf (fun i _ => same i),
     lo,(same _).trans a,(same _).trans b,(same _).trans c,(same _).trans d,
     (same _).trans e,(same _).trans g⟩
 
-theorem index (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
+theorem index (frame : Held M f x y fe r)
     (vote : VoteAt s M f asked (voteNonce s)) (hk : kind s ≤ 2)
     (height : r.height < 256) (startBound : r.start < 2^64)
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (i+128) :: Nat.toB256 i ::
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 y :: Nat.toB256 x ::
       Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-      Nat.toB256 f :: tag :: S) M G) t_27cd_c48 (.done (.returned d))) :
-    ∃ idx gas m, RowFrame m i 98000 r ∧ VoteAt s m f asked (voteNonce s) ∧
+      Nat.toB256 f :: tag :: S) M G) t_2cf9_c57 (.done (.returned d))) :
+    ∃ idx gas m, Held m f x y fe r ∧ VoteAt s m f asked (voteNonce s) ∧
       (r.height = 0 ∧ kind s ≠ 1 ∧ idx = 0 ∨
        r.height ≠ 0 ∧ kind s ≠ 2 ∧ r.start ≤ nonce s ∧ nonce s - r.start < 2^(r.height-1) ∧
        idx = 2*(nonce s - r.start) + kind s) ∧
-      SFunc.RunCut prog s [] (St b (Nat.toB256 idx :: Nat.toB256 (i+128) :: Nat.toB256 i ::
+      SFunc.RunCut prog s [] (St b (Nat.toB256 idx :: Nat.toB256 y :: Nat.toB256 x ::
         Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-        Nat.toB256 f :: tag :: S) m gas) t_28f4_c51 (.done (.returned d)) := by
+        Nat.toB256 f :: tag :: S) m gas) t_2e20_c60 (.done (.returned d)) := by
   have high := frame.room.high
   have wf := frame.room.wf
-  have dep := frame.height
-  have first := frame.start
+  have qhi := frame.key.qhi
+  have qlo := frame.key.qlo
+  have dep := frame.key.height
+  have first := frame.key.start
   have msg := vote.message
   have lane := vote.which
   have n := vote.nonce
@@ -46,7 +49,7 @@ theorem index (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
     · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
     onorm at ordinary kindOk p
     mem_simp at kindOk p
-    rw [show i+128+128=i+256 by omega,dep] at ordinary
+    rw [dep] at ordinary
     rw [lane] at kindOk
     onorm at ordinary kindOk
     rw [mask8,Nat.mod_eq_of_lt height] at ordinary
@@ -64,10 +67,10 @@ theorem index (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
   swap
   · exact (enough (short49 p).1).elim
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 113) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 150) (by decide) rfl p
   onorm at tree tx a
   mem_simp at tx a
-  rw [show i+128+128=i+256 by omega,dep] at tree
+  rw [dep] at tree
   onorm at tree
   rw [mask8,Nat.mod_eq_of_lt height] at tree
   have nonzero : r.height ≠ 0 := by omega
@@ -76,13 +79,13 @@ theorem index (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
     intro eq
     rw [flag,ite_eq_left eq] at tx
     exact (by decide : Nat.toB256 1 ≠ Nat.toB256 0) tx
-  simp only [List.set,show 128+(i+128) = i+256 by omega,dep] at a
+  simp only [List.set,Nat.add_comm 128 y,dep] at a
   obtain ⟨_,rfl⟩ := decrement nonzero height a
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 109) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 146) (by decide) rfl p
   onorm at a
   mem_simp at a
-  simp only [List.set,show 96+(i+128) = i+224 by omega,Nat.add_comm 128 f,first,n,voteNonce,
+  simp only [List.set,Nat.add_comm 96 y,Nat.add_comm 128 f,first,n,voteNonce,
     ite_eq_right notMsg] at a
   onorm at a
   rw [mask64,Nat.mod_eq_of_lt startBound,mask8,Nat.mod_eq_of_lt (by omega : r.height-1 < 256)] at a
@@ -96,21 +99,21 @@ theorem index (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
   have limit : 2^(r.height-1) < 2^256 := Nat.pow_lt_pow_right (by decide) (by omega)
   onorm at good
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 109) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 146) (by decide) rfl p
   onorm at a
   mem_simp at a
-  simp only [List.set,show 96+(i+128) = i+224 by omega,Nat.add_comm 128 f,Nat.add_comm 160 f,
+  simp only [List.set,Nat.add_comm 96 y,Nat.add_comm 128 f,Nat.add_comm 160 f,
     first,n,voteNonce,lane,ite_eq_right notMsg] at a
   onorm at a
   rw [mask64,Nat.mod_eq_of_lt startBound,mask8,Nat.mod_eq_of_lt (by omega : kind s < 256)] at a
   obtain ⟨_,rfl,_⟩ := subWord a
   rw [Nat.toB256_sub_toB256 lower bound] at p
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 114) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 151) (by decide) rfl p
   onorm at a
   obtain ⟨_,rfl⟩ := twice a
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 112) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 149) (by decide) rfl p
   obtain ⟨_,rfl,_⟩ := addWord a
   ow at p
   obtain ⟨_,p⟩ := ric_jump (by decide) rfl p

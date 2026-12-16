@@ -3,41 +3,53 @@ import FlatV.ConfigModel
 namespace Blanc.Lift.FlatSafeOwner.Config
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
 set_option autoImplicit false
-set_option maxHeartbeats 600000
-variable {s : Sevm} {b d : Devm} {c : Codec} {e : Agile.Env} {m : Agile.State}
+set_option maxHeartbeats 1000000
+variable {s : Sevm} {b d u : Devm} {c : Codec} {m : Agile.State} {e : Agile.Env} {r : Agile.Row}
 
-/-- Only enabling consults the proposed profile's code. Its ID is computed
-from the descriptor supplied to this call, so no prior registration is needed. -/
-def TargetEnvironment (s : Sevm) (b : Devm) (e : Agile.Env) : Prop :=
-  switch s = .enable →
-    e.digest (profileDescriptor (proposed s)) = descriptorHash (profileDescriptor (proposed s)) ∧
-    ∀ u : Devm, u.getStor = b.getStor → ProfileMatches u (proposed s) →
-      e.observe (target s) = observeProfile u (proposed s)
+/-- The status word of `id` in the layout: retirement byte and admitted era. -/
+theorem status_reads (hash : c.slot = mapSlot) (x : Devm) (id : Nat) :
+    statusRetired.read (statusWords c (words s x) id) = sto x s.currentTarget (mapSlot id 5) / 2^64 % 256 ∧
+    statusAdmitted.read (statusWords c (words s x) id) = sto x s.currentTarget (mapSlot id 5) % 2^64 := by
+  simp only [statusRetired, statusAdmitted, statusWords, Field.read, hash, status]
+  rw [atOffset, Nat.add_zero]
+  simp only [words, Nat.reduceMul, Nat.pow_zero, Nat.div_one, Nat.reducePow, and_self]
+
+/-- `phase` read from the status word and `_admitted`. -/
+theorem phase_words (hash : c.slot = mapSlot) (x : Devm) (id : Nat) :
+    phase c (words s x) id =
+      if sto x s.currentTarget (mapSlot id 5) / 2^64 % 256 ≠ 0 then .retired
+      else if admittedFlag (sto x s.currentTarget) id then .enabled else .fresh := by
+  have hera := eraOf_words s x
+  obtain ⟨r0,a0⟩ := status_reads (s := s) hash x id
+  unfold phase admittedFlag
+  dsimp only
+  rw [r0, a0, hera]
+  rfl
+
+/-- Enabling consults the submitted profile's code at the state the presence
+check ran in (`u`); its ID is computed from the descriptor supplied to this call. -/
+def TargetEnvironment (s : Sevm) (u : Devm) (e : Agile.Env) : Prop :=
+  switch s = .enable → ProfileEnvironmentAt e u (targetId s) (proposed s)
 
 theorem permittedSwitch (hash : c.slot = mapSlot) (auth : Authorized s b)
-    (effect : Effect s b d) (pre : RepAt c (words s b) m (actor s) (target s))
-    (env : TargetEnvironment s b e) :
+    (effect : Effect s b d) (observed : cdw s 228 ≠ 0 → PresentFor u (targetId s) (proposed s))
+    (pre : RepAt c (words s b) m r (target s)) (env : TargetEnvironment s u e) :
     Agile.canSwitch (switch s) (m.catalog (target s)) = true ∧
       (switch s == Agile.Switch.retire || Agile.present e (target s)) = true := by
   have before : m.catalog (target s) =
-      if words s b (mapSlot (targetId s) 5) % 2^64 = words s b 0 % 2^64 then
-        Agile.Phase.enabled else Agile.Phase.fresh := by
-    rw [← pre.catalog,phase,ident_target,hash]
-    simp only [retired,admitted,era,Field.read,Nat.reduceMul,Nat.reducePow,Nat.div_one,
-      auth.live,ne_eq,not_true_eq_false,↓reduceIte]
+      if admittedFlag (sto b s.currentTarget) (targetId s) then Agile.Phase.enabled else .fresh := by
+    rw [← pre.catalog, ident_target, phase_words hash, ite_eq_right (fun h => h auth.unretired)]
   rw [before]
   by_cases off : cdw s 228 = 0
   · rw [switch,ite_eq_left off]
     split <;> exact ⟨rfl,rfl⟩
   rw [Effect,ite_eq_right off] at effect
   have on : switch s = .enable := ite_eq_right off
-  obtain ⟨digest,observe⟩ := env on
-  obtain ⟨u,same,matched⟩ := effect.present
   rw [on,ite_eq_right effect.fresh]
   refine ⟨rfl,?_⟩
   change Agile.present e (target s) = true
-  rw [Agile.present,observe u same matched,observeProfile]
-  simp only [matched,↓reduceIte,Option.any_some,decide_eq_true_eq,ident_target,kind_target]
-  exact ⟨rfl,digest.trans (descriptor_hash (p := proposed s) (cdw_lt ..))⟩
+  exact profile_law_at (env on) (cdw_lt ..)
+    (presentFor_observed auth.adapter auth.dependency (observed off)) _ (ident_target s).symm
+    (kind_target s).symm
 
 end Blanc.Lift.FlatSafeOwner.Config

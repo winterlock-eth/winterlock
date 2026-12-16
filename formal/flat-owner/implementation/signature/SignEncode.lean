@@ -1,74 +1,83 @@
-import FlatV.SignVoteMemory
 import FlatV.SignStatement
 
+/-! The vote's statement in `_vote` (join 60 from t_2e20): `abi.encode(v)` written inline at the free
+pointer, then entry 152 stores its length, moves the free pointer, hashes it and jumps to
+`_statementOf` (192) with the row's stamp read from the header. -/
 namespace Blanc.Lift.FlatSafeOwner.Sign
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 4200000
-variable {s : Sevm} {b d : Devm} {M : Mem} {f free G u asked : Nat} {tag n : B256} {S : List B256}
+variable {s : Sevm} {b d : Devm} {M : Mem} {f x y fe G asked idx : Nat} {tag n : B256} {S : List B256}
+  {r : RowData}
 
-/-- The vote encoder accepts all canonical fields. Neither the message flag
-nor the kind has to be derived from a Safe signature envelope here. -/
-theorem encodeWords {z acct bit which : Nat}
-    (fork : CoveredFork s.benvStat.fork) (room : Room M free (1536+u)) (outside : f+192 ≤ free)
-    (_lower : 128 ≤ f) (r : mword M f = Nat.toB256 z)
-    (a : mword M (f+32) = Nat.toB256 acct) (dig : mword M (f+64) = Nat.toB256 asked)
-    (msg : mword M (f+96) = Nat.toB256 bit) (num : mword M (f+128) = n)
-    (choice : mword M (f+160) = Nat.toB256 which)
-    (hr : z < 2^128) (ha : acct < 2^160) (flag : bit ≤ 1) (choiceSmall : which < 256)
-    (run : SFunc.Run prog s (St b (Nat.toB256 f :: tag :: S) M G) t_07b4_c83 (.returned d)) :
-    ∃ m gas child, Room m free (1536+u) ∧ Keeps M m free ∧
-      kec (m.read (free+32) 192).1 = Hk (be 32 z ++ be 32 acct ++ be 32 asked ++
-        be 32 bit ++ be 32 n.toNat ++ be 32 which) ∧
-      SFunc.Run prog s (St b (Nat.toB256 (free+224) :: Nat.toB256 z :: Nat.toB256 6 ::
-        Nat.toB256 2133 :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S) m gas) t_083a_c126 (.returned child) ∧
-      d.memory = child.memory ∧
-      (∀ a, child.stack = a :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S → d.stack = a :: S) := by
-  obtain ⟨wf,fp,lo,hi⟩ := room
-  unfold mword at r a dig msg num choice
-  have p := run.cut
-  ow at p
-  onorm at p
-  simp only [read_snd,read_extend,fp] at p
-  onorm at p
-  simp (disch := mem_disch) only [read_extend,read_write_disj,r,a,dig,msg,num,choice,
-    Nat.add_comm 32 free,Nat.add_assoc,Nat.reduceAdd] at p
-  onorm at p
-  obtain ⟨child,Y,_,same,len,⟨gas,guard⟩,stack,p⟩ := capture (k := 126) fork (by decide) rfl rfl
-    (by exact .cons trivial (.cons trivial (.cons trivial (.cons rfl .nil)))) p
-  change Y.length = 1 at len
-  obtain ⟨ans,rfl⟩ := List.length_eq_one_iff.mp len
-  ow at p
-  obtain ⟨_,eq⟩ := ric_ret p
-  cases eq
-  refine ⟨_,gas,child,⟨by mem_disch,?_,lo,hi⟩,?_,?_,guard,rfl,?_⟩
-  · mem_simp
-    exact fp
-  · intro i l h
-    unfold mword
-    mem_simp
-  · have boolean : (if ¬bit = 0 then 1 else 0) = bit := by split <;> omega
-    rw [boolean,← toB256_toNat n,and128,Nat.mod_eq_of_lt hr]
-    rw [show (192:Nat) = 32 + 160 from rfl, read_split, read160]
-    simp (disch := mem_disch) only [read_extend,read_write_word,read_write_disj,Nat.add_assoc,
-      Nat.reduceAdd,← toU8_append,← List.append_assoc,kec_toU8]
-    rw [toB256_toNat]
-  intro x hx
-  rw [stack] at hx
-  rw [← (List.cons.inj hx).1]
-  rfl
-
-theorem encode (fork : CoveredFork s.benvStat.fork) (room : Room M free (1536+u)) (outside : f+192 ≤ free)
+theorem encode (fork : CoveredFork s.benvStat.fork) (frame : Held M f x y fe r)
     (vote : VoteAt s M f asked n) (hr : row s < 2^128) (hk : kind s ≤ 2)
-    (run : SFunc.Run prog s (St b (Nat.toB256 f :: tag :: S) M G) t_07b4_c83 (.returned d)) :
-    ∃ m gas child, Room m free (1536+u) ∧ Keeps M m free ∧
-      kec (m.read (free+32) 192).1 = Hk (voteBytes s asked n) ∧
-      SFunc.Run prog s (St b (Nat.toB256 (free+224) :: Nat.toB256 (row s) :: Nat.toB256 6 ::
-        Nat.toB256 2133 :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S) m gas) t_083a_c126 (.returned child) ∧
-      d.memory = child.memory ∧
-      (∀ a, child.stack = a :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S → d.stack = a :: S) := by
-  exact encodeWords (bit:=if kind s = 2 then 1 else 0) fork room outside vote.lo vote.row
-    vote.account vote.digest vote.message vote.nonce vote.which hr (account_lt s)
-    (by split <;> decide) (by split <;> omega) run
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 idx :: Nat.toB256 y :: Nat.toB256 x ::
+      Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
+      Nat.toB256 f :: tag :: S) M G) t_2e20_c60 (.done (.returned d))) :
+    ∃ a m g fe', a.state = b.state ∧ Room m fe' 90752 ∧ fe ≤ fe' ∧ Keeps M m fe ∧
+      SFunc.RunCut prog s [] (St a (Nat.toB256 (approvalWord s b r.stamp asked n) :: Nat.toB256 y ::
+        Nat.toB256 11985 :: Nat.toB256 idx :: Nat.toB256 y :: Nat.toB256 x ::
+        Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
+        Nat.toB256 f :: tag :: S) m g) t_2ec9_c60 (.done (.returned d)) := by
+  obtain ⟨wf,fp,lo,hi⟩ := frame.room
+  have st := frame.key.stamp
+  have plo := frame.key.lo
+  have phi := frame.key.hi
+  have rw0 := vote.row
+  have ac := vote.account
+  have dg := vote.digest
+  have ms := vote.message
+  have nn := vote.nonce
+  have wh := vote.which
+  unfold mword at st rw0 ac dg ms nn wh
+  have msg : ((flag s =? Nat.toB256 0) =? Nat.toB256 0) = flag s := by
+    unfold flag
+    split <;> rfl
+  have acct : Nat.toB256 (account s) &&& Nat.toB256 1461501637330902918203684832716283019655932542975 =
+      Nat.toB256 (account s) := by
+    have low := account_lt s
+    have m : account s % 2^256 &&& 1461501637330902918203684832716283019655932542975 % 2^256 = account s := by
+      rw [Nat.mod_eq_of_lt (by omega : account s < 2^256),
+        show (1461501637330902918203684832716283019655932542975 : Nat) % 2^256 =
+          1461501637330902918203684832716283019655932542975 by decide, and_160, Nat.mod_eq_of_lt low]
+    rw [and_eq, m]
+  have lane : (if kind s = 2 then 0 else kind s) < 256 := by split <;> omega
+  have r128 : row s &&& 340282366920938463463374607431768211455 = row s := by
+    rw [and128]; exact Nat.mod_eq_of_lt hr
+  ow at p
+  mnorm [st, rw0, ac, dg, ms, nn, wh, fp, Nat.add_comm 32 x, List.set, msg, acct, r128] at p
+  obtain ⟨_,_,e,p⟩ := call (k := 152) (by decide) rfl p
+  have q := e.cut
+  clear e
+  ow at q
+  mnorm [fp, List.set] at q
+  have len : Nat.toB256 (2^256 + (2^256 + (32 + (fe + 192)) - fe) % 2^256 - 32) = Nat.toB256 192 := by
+    rw [← toB256_mod]
+    congr 1
+    omega
+  simp only [Nat.reducePow] at len
+  simp only [len] at q
+  okec at q
+  ow at q
+  obtain ⟨_,q⟩ := ric_jump (by decide) rfl q
+  have e1 : (Nat.toB256 (32 + fe)).toNat = 32 + fe := by rw [toNat_toB256']; omega
+  have e2 : (Nat.toB256 192).toNat = 192 := rfl
+  simp only [keccak_eq, e1, e2] at q
+  rw [← toB256_toNat n] at q
+  unfold flag at q
+  simp (disch := mem_disch) only [read_192, read_extend, read_write_word, read_write_disj, Nat.add_assoc,
+    ← toU8_append, kec_toU8, ← List.append_assoc] at q
+  obtain ⟨a,m,g,fe',same,rfl,room',lo',up',keep'⟩ := statementOfRun (n := 90752) (f := 32 + (fe + 192))
+    (body := Hk (voteBytes s asked n)) (stamp := r.stamp) (signer := row s) fork
+    ⟨by mem_disch,by mem_simp,by omega,by omega⟩ (by decide) q.uncut
+  have e3 : row s % 2^256 = row s := Nat.mod_eq_of_lt (cdw_lt ..)
+  have e4 : Hk (voteBytes s asked n) % 2^256 = Hk (voteBytes s asked n) := Nat.mod_eq_of_lt (Hk_lt _)
+  rw [e3, e4] at p
+  refine ⟨a,m,g,fe',same,room',by omega,?_,p⟩
+  refine Keeps.thenKeep ?_ keep' (by omega)
+  intro i l h
+  unfold mword
+  mem_simp
 
 end Blanc.Lift.FlatSafeOwner.Sign

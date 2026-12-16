@@ -1,49 +1,45 @@
-import FlatV.ConfigArgs
-import FlatV.EditLogFrame
+import FlatV.ConfigAuthorize
 
+/-! The common tail of `configure` (joins 5 and 6): `_manager(survivor)` on the written
+state and `emit Configured(id, enable)`. -/
 namespace Blanc.Lift.FlatSafeOwner.Config
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
-set_option maxHeartbeats 1500000
-variable {s : Sevm} {b d : Devm} {M : Mem} {G id : Nat} {tag : B256} {S : List B256}
+set_option maxHeartbeats 4000000
+variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-def configuredLog (s : Sevm) (id : Nat) : Log :=
+/-- `Configured(bytes32 indexed id, bool enabled)`. -/
+def configuredLog (s : Sevm) (id enable : Nat) : Log :=
   ⟨s.currentTarget,[Nat.toB256 0xb7721e1c0852071bdcdd95e30196992e6e6e52625ec32e4b8c43ef956f5135a7,
-    Nat.toB256 id],(Nat.toB256 (if ¬cdw s 228 = 0 then 1 else 0)).toBytes⟩
+    Nat.toB256 id],(Nat.toB256 enable).toBytes⟩
 
-/-- The final manager lookup occurs after the profile update. The
-subsequent event and return leave the observed storage unchanged. -/
-theorem finish (fork : CoveredFork s.benvStat.fork) (sur : cdw s 292 < 2^128)
-    (space : Space M 10000)
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: (args s ++ tag :: S)) M G)
-      t_06a2_c4 (.done (.returned d))) :
-    d.getStor = b.getStor ∧ Manager s d (Nat.toB256 (cdw s 292)) ∧
-      d.logs = b.logs ++ [configuredLog s id] := by
-  unfold args at p
+theorem finish {id survivor enable f n : Nat} {sg signer : B256} (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f (managerSpace + (32+n))) (hv : survivor < 2^128) (he : enable < 2)
+    (p0 : SFunc.RunCut prog s [] (St b (Nat.toB256 5709 :: Nat.toB256 survivor :: Nat.toB256 1598 ::
+      Nat.toB256 id :: Nat.toB256 survivor :: sg :: Nat.toB256 enable :: Nat.toB256 36 :: signer :: tag :: S) M G)
+      (SFunc.callNext 119 t_063e_c5) (.done (.returned d))) :
+    Manager s b (Nat.toB256 survivor) ∧ d.state = b.state ∧
+      d.logs = b.logs ++ [configuredLog s id enable] := by
+  have p := p0
+  obtain ⟨_,_,e,p⟩ := cfgEnter (k := 119) (by decide) rfl p
+  have log1 := cfgSilent (k := 119) (by decide) rfl e
+  obtain ⟨mgr,a,m1,g1,f1,sa,rfl,r1,_,_,_⟩ := manager_check (n := 32+n) fork hv
+    ⟨room.wf,room.free,room.low,by have := room.high; unfold managerSpace at this; omega⟩ e
+  clear e
+  obtain ⟨wf,fp,lo,hi⟩ := r1
   ow at p
-  obtain ⟨after,Y,_,same,len,⟨_,check⟩,p⟩ := Edit.skip (k := 90) fork (by decide) (by decide) rfl rfl
-    (by exact .cons trivial (.cons rfl .nil)) p
-  change Y.length = 0 at len
-  obtain rfl := List.length_eq_zero_iff.mp len
-  obtain ⟨manager,f,wf,fp,lo,hi⟩ := manager_check (n := 32) sur (space.weaken (by decide)) fork check
-  ow at p
+  mnorm [fp] at p
   obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
-  have last := unchanged (k := 91) fork (by decide) rfl p.uncut
-  refine ⟨last.trans same,manager.transport (last.trans same),?_⟩
   ow at p
-  obtain ⟨_,eq⟩ := ric_ret p
+  mnorm [fp, sub_eq, Nat.add_sub_cancel] at p
+  obtain ⟨g,eq⟩ := ric_ret p
   cases eq
-  have stable := silentCall (k := 90) (by decide) rfl check
-  have word {m : Mem} {x : B256} (wf : Mem.Wf m) :
-      ((m.write f x.toBytes).read f 32).1 = x.toBytes :=
-    read_write_self wf (B256.length_toBytes _).symm
-  onorm
-  simp only [fp]
-  onorm
-  simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp]
-  have len : (Nat.toB256 (32+f)-Nat.toB256 f).toNat = 32 := by rw [sub_eq,toNat_toB256']; omega
-  have ptr : (Nat.toB256 f).toNat = f := by rw [toNat_toB256']; omega
-  rw [ptr,len,word (wf.extend 64 32),← stable]
-  rfl
+  refine ⟨mgr,sa,?_⟩
+  show (a.addLog _).logs = _
+  rw [Devm.addLog_logs]
+  change a.logs = b.logs at log1
+  have e2 : (if ¬enable = 0 then 1 else 0) = enable := by split <;> omega
+  rw [log1]
+  simp only [configuredLog, e2]
 
 end Blanc.Lift.FlatSafeOwner.Config

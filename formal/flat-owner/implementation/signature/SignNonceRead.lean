@@ -1,7 +1,7 @@
 import FlatV.SignReturn
 
 namespace Blanc.Lift.FlatSafeOwner.Sign
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 2600000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
@@ -10,16 +10,16 @@ theorem nonceRead {a b1 c e : B256} {out : Bytes}
     (room : Room M 738 1000000) (bound : out.length < 2^256) (data : b.returnData = out)
     (p : SFunc.RunCut prog s [] (St b
       (a :: b1 :: c :: e :: Nat.toB256 (nonce s + 1) :: Nat.toB256 (nonce s) :: S)
-      (M.write 738 (out.take 32)) G) t_1735_c130 (.done (.returned d))) :
+      (M.write 738 (out.take 32)) G) t_1576_c126 (.done (.returned d))) :
     32 ≤ out.length ∧ Bytes.toB256 (out.take 32) = Nat.toB256 (nonce s+1) ∧
     ∃ m gas, Space m 100000 ∧
-      SFunc.RunCut prog s [] (St b (Nat.toB256 (nonce s) :: S) m gas) t_1790_c25 (.done (.returned d)) := by
+      SFunc.RunCut prog s [] (St b (Nat.toB256 (nonce s) :: S) m gas) t_15d1_c25 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   ow at p
   onorm at p
   simp (disch := mem_disch) only [read_snd,read_write_disj,fp,data] at p
   onorm at p
-  obtain ⟨_,_,a1,p⟩ := call (k := 147) (by decide) rfl p
+  obtain ⟨_,_,a1,p⟩ := call (k := 190) (by decide) rfl p
   rw [Nat.add_comm 738 out.length] at a1
   obtain ⟨_,rfl,minLen,maxLen⟩ := decode bound (by decide : (738:Nat) < 2^256) a1
   ow at p

@@ -1,7 +1,7 @@
 import FlatV.SignDefs
 
 namespace Blanc.Lift.FlatSafeOwner.Sign
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 800000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
@@ -14,7 +14,7 @@ private theorem le {a b : B256} (h : (a >? b) =? 0 ≠ 0) : a.toNat ≤ b.toNat 
   contradiction
 
 theorem cutSlice {ptr len a z : B256}
-    (run : SFunc.Run prog s (St b (ptr :: len :: a :: z :: tag :: S) M G) t_3648_c110 (.returned d)) :
+    (run : SFunc.Run prog s (St b (ptr :: len :: a :: z :: tag :: S) M G) t_47eb_c147 (.returned d)) :
     ∃ gas, d = St b ((z - a) :: (ptr + a) :: S) M gas ∧ a.toNat ≤ z.toNat ∧ z.toNat ≤ len.toNat := by
   have p := run.cut
   ow at p
@@ -28,7 +28,7 @@ theorem cutSlice {ptr len a z : B256}
   exact ⟨_,rfl,le lo,le hi⟩
 
 theorem loadWord {ptr : B256}
-    (run : SFunc.Run prog s (St b (ptr :: Nat.toB256 32 :: tag :: S) M G) t_366f_c111 (.returned d)) :
+    (run : SFunc.Run prog s (St b (ptr :: Nat.toB256 32 :: tag :: S) M G) t_4812_c148 (.returned d)) :
     ∃ gas, d = St b (Sevm.dataWord s ptr :: S) M gas := by
   have p := run.cut
   ow at p
@@ -40,7 +40,7 @@ theorem loadWord {ptr : B256}
   exact ⟨_,rfl⟩
 
 theorem addWord {x y : B256}
-    (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_36ab_c112 (.returned d)) :
+    (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_484e_c149 (.returned d)) :
     ∃ gas, d = St b ((x + y) :: S) M gas ∧ x.toNat+y.toNat < 2^256 := by
   have p := run.cut
   ow at p
@@ -60,7 +60,7 @@ theorem addWord {x y : B256}
   omega
 
 theorem subWord {x y : B256}
-    (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_394b_c109 (.returned d)) :
+    (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_4ab9_c146 (.returned d)) :
     ∃ gas, d = St b ((x - y) :: S) M gas ∧ y.toNat ≤ x.toNat := by
   have p := run.cut
   ow at p

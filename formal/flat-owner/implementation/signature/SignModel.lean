@@ -1,11 +1,12 @@
 import FlatV.SignProof
 import FlatV.SignPrior
+import FlatV.DigestProof
 
 namespace Blanc.Lift.FlatSafeOwner.Sign
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
-variable {s : Sevm} {b : Devm} {c : Codec} {m : Agile.State} {e : Agile.Env}
+variable {s : Sevm} {b a : Devm} {c : Codec} {m : Agile.State} {e : Agile.Env}
   {k : Credential} {g : Local.Group} {idx : Nat}
 
 /-- The last three ABI words distinguish a message from a transaction
@@ -17,7 +18,7 @@ def purposeBytes : Purpose → List Nat
 def modelDigest (s : Sevm) (c : Codec) (m : Agile.State) (g : Local.Group) :=
   let q := query s g
   let body := Hk (be 32 (rowId (signer s)) ++ be 32 q.account.safe ++ be 32 q.hash ++ purposeBytes q.purpose)
-  statementWord (domainWord s (c.plan m.ledger.current.base.era)) 6 (rowId (signer s))
+  statementWord s (c.plan m.ledger.current.base.era) 6 (rowId (signer s))
     (c.stamp m.ledger (signer s) g) body
 
 theorem digest_eq (env : Envelope s b) (old : Prior s b c m k g) :
@@ -26,8 +27,11 @@ theorem digest_eq (env : Envelope s b) (old : Prior s b c m k g) :
   have hk := env.kind
   have stamp := old.stamp
   unfold voter at stamp
-  simp only [modelDigest,signedDigest,approvalDigest,query,wallet,rowId_signer,old.plan,stamp,
-    voteBytes,voteNonce,purpose]
+  have stamp' : (rowView s b (row s)).stamp % 2^256 = c.stamp m.ledger (signer s) g := by
+    rw [Nat.mod_eq_of_lt (rowView_stamp_lt s b (row s))]
+    exact stamp
+  simp only [modelDigest,signedDigest,approvalDigest,approvalWord,query,wallet,rowId_signer,old.plan,
+    stamp',voteBytes,voteNonce,purpose]
   by_cases msg : kind s = 2
   · simp [msg,purposeBytes,toNat_toB256',List.append_assoc]
   have lt : kind s < 2 := by omega
@@ -41,28 +45,74 @@ def statementFor (s : Sevm) (m : Agile.State) (g : Local.Group) (key : Key) (idx
   | .reusable .. => Agile.Statement.reusable (FlatSafeOwner.domain s) era (signer s).group g q.id q.gen q.account q.purpose q.hash
   | .wots .. => Agile.Statement.leaf (FlatSafeOwner.domain s) era (signer s).group g q.id q.gen q.account idx q.hash
 
-/-- Only the interpretation of a positive response to this exact
-approval and the observed profile is required from the verifier. -/
+/-- With the member's genesis key known (`GenesisOf`), the state a vote read its row on (same
+storage, code kept) gives the entry state's row and digest. -/
+theorem voter_keep (genesis : GenesisOf s b c) (same : a.getStor = b.getStor) (kept : CodeKept b a) :
+    voter s a = voter s b ∧ signedDigest s a = signedDigest s b := by
+  have key : genesisMaterial s a = genesisMaterial s b := by
+    rw [(genesis.keep kept).key, genesis.key]
+  have row : ∀ z, rowView s a z = rowView s b z := fun _ => rowView_keep same key
+  refine ⟨row _,?_⟩
+  unfold signedDigest approvalDigest approvalWord
+  rw [planWord_keep same key, row]
+
+/-- Interpretation of the key's profile, restricted to one scheme and to states with the
+entry's storage where the owner observed the profile (`_present`, or a built-in's code hash). -/
+structure Interprets (s : Sevm) (b : Devm) (c : Codec) (e : Agile.Env) (v : Scheme) : Prop where
+  registered : profileHash (profileOf c (words s b) (Agile.ident v)) = Agile.ident v
+  digest : let p := profileDescriptor (profileOf c (words s b) (Agile.ident v))
+           e.digest p = descriptorHash p
+  observe : ∀ (u : Devm), u.getStor = b.getStor →
+    ObservedMatches u (Agile.ident v) (profileOf c (words s b) (Agile.ident v)) →
+    e.observe v = observeProfile u (Agile.ident v) (profileOf c (words s b) (Agile.ident v))
+
+/-- Only the interpretation of a positive answer for this exact approval, key and proof is
+required from the verifier: the pinned verifier of a built-in profile, or the configured
+profile's adapter (`Accepts`), on any state with the entry's storage that keeps its code. -/
 def SoundFor (s : Sevm) (b : Devm) (c : Codec) (m : Agile.State) (e : Agile.Env)
     (k : Credential) (g : Local.Group) (idx : Nat) :=
-  let p := evmProfile s b (Agile.ident (scheme k.key))
-  ∀ (after : Devm) (sig : Bytes), after.getStor = b.getStor → ProfileMatches after p →
-    sig.length ≤ 32768 →
-    StaticAnswered s after (Nat.toB256 p.adapter).toAdr
-      (adapterInputAt p (keyMaterial k.key) (modelDigest s c m g) idx (Edit.keyHeight k.key) sig)
-      (toU8 (be 32 1)) →
-    e.verify k.key (statementFor s m g k.key idx) (sig.map UInt8.toNat) = true
+  let id := Agile.ident (scheme k.key)
+  ∀ (a : Devm), a.getStor = b.getStor → CodeKept b a →
+    Accepts s a id (profileWord (words s b) id) (Nat.toB256 (keyMaterial k.key))
+      (Nat.toB256 (modelDigest s c m g)) (Nat.toB256 idx) (Nat.toB256 (keyHeight k.key)) (signature s) →
+    e.verify k.key (statementFor s m g k.key idx) (query s g).sig = true
 
-theorem model_check (hash : c.slot = mapSlot) (rep : RepAt c (words s b) m (signer s) (scheme k.key))
+/-- A profile the owner gated (admitted, not retired) and observed is active in the model. -/
+theorem active_of_check {v : Scheme} (hash : c.slot = mapSlot)
+    (rep : RepAt c (words s b) m (signer s) v) (profile : Interprets s b c e v)
+    (same : a.getStor = b.getStor) (gate : Gate s a (Agile.ident v))
+    (obs : ObservedMatches a (Agile.ident v) (profileWord (sto a s.currentTarget) (Agile.ident v))) :
+    Agile.active e m.catalog v = true := by
+  have stor : sto a s.currentTarget = sto b s.currentTarget :=
+    funext (sto_of_stor (congrFun same) s.currentTarget)
+  rw [profileWord_eq hash, stor] at obs
+  have obs' : ObservedMatches a (Agile.ident v) (profileOf c (words s b) (Agile.ident v)) := obs
+  have enabled : m.catalog v = .enabled := by
+    rw [← rep.catalog]
+    have := gate_phase (c := c) hash gate
+    unfold words at this ⊢
+    rw [stor] at this
+    exact this
+  have kind := rep.kindOf enabled
+  have lt := profileOf_lt c b s.currentTarget (Agile.ident v)
+  have present : Agile.present e v = true := by
+    rw [Agile.present, profile.observe a same obs', observeProfile]
+    simp only [obs', ↓reduceIte, Option.any_some, decide_eq_true_eq]
+    exact ⟨kind, profile.digest.trans ((descriptor_hash lt).trans profile.registered)⟩
+  simp [Agile.active, enabled, present]
+
+theorem model_check (hash : c.slot = mapSlot)
+    (genesis : GenesisOf s b c) (rep : RepAt c (words s b) m (signer s) (scheme k.key))
     (env : Envelope s b) (old : Prior s b c m k g) (answer : Accepted s b idx)
-    (profile : Edit.Interprets s b e (scheme k.key)) (sound : SoundFor s b c m e k g idx) :
+    (profile : Interprets s b c e (scheme k.key)) (sound : SoundFor s b c m e k g idx) :
     Agile.checkKey e m.catalog k.key (statementFor s m g k.key idx) (query s g).sig = true := by
-  dsimp only [Accepted] at answer
-  rw [old.profile,old.material,old.height,← digest_eq env old] at answer
-  obtain ⟨gate,after,same,matched,yes⟩ := answer
-  refine Bool.and_eq_true_iff.mpr ⟨Edit.active_of_check hash rep profile gate same matched,
-    sound after (signature s) same matched ?_ yes⟩
-  rw [signature,sliceD_length]
-  exact env.limit
+  obtain ⟨a,same,kept,gate,obs,acc⟩ := answer
+  obtain ⟨hrow,dig⟩ := voter_keep genesis same kept
+  have stor : sto a s.currentTarget = sto b s.currentTarget :=
+    funext (sto_of_stor (congrFun same) s.currentTarget)
+  rw [hrow, old.profile] at gate obs acc
+  rw [old.material, old.height, dig, ← digest_eq env old, stor] at acc
+  exact Bool.and_eq_true_iff.mpr ⟨active_of_check hash rep profile same gate obs,
+    sound a same kept acc⟩
 
 end Blanc.Lift.FlatSafeOwner.Sign
