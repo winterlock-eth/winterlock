@@ -105,7 +105,7 @@ The canonical adapter input for a table profile:
 | 228–259 | Proof length in bytes |
 | 260 onward | Exactly the decoded proof slice, then zero bytes to the next multiple of 32 relative to the start of the slice |
 
-[Receipt](RetireReceipt.lean) packages the call in `Invocation`: the state and memory at `_verify`, the issuer's key in that memory (`RowAt`) and the `Verified` record for the digest at index zero. This is a proof witness. It introduces no on-chain receipt, event or extra call. `invocation_key` identifies the key words with the issuer's credential (verifier ID, material, height zero for a reusable key), `invocation_profile` the profile with the credential's stored profile, and `verifier_payload` states `Accepts` for the issuer's profile, key material, model digest with the signed deadline and the decoded proof. It needs the proof slice to end below 2^256 (`span`), which the D6 branch uses to read words of the proof.
+[Receipt](RetireReceipt.lean) packages the call in `Invocation`: the state and memory at `_verify`, the issuer's key in that memory (`RowAt`) and the `Verified` record for the digest at index zero. This is a proof witness. It introduces no on-chain receipt, event or extra call. `invocation_key` identifies the key words with the issuer's credential (verifier ID, material, height zero for a reusable key), `invocation_profile` the profile with the credential's stored profile, and `verifier_payload` states `Accepts` for the issuer's profile, key material, model digest with the signed deadline and the decoded proof. It needs the proof slice to end below 2²⁵⁶ (`span`, from `Checks.span`), which the D6 branch uses to read words of the proof.
 
 [Selector](AbiSelector.lean) and [Wire](AbiWire.lean) show that the selector write preserves all 28 overlapping argument bytes. [Arguments](AbiArgs.lean) and [Payload](AbiPayload.lean) derive the complete input, including zero-length and word-aligned proofs. The input excludes the internal memory length word and any extra bytes after the padded proof.
 
@@ -159,7 +159,7 @@ A successful nested call suffices for the [verifier runtime proof](../../../lsf-
 | `ProfileEnvironment` | Establish the registered descriptor hash at the observed ID and interpret the model digest and observations using the stored profile and code. |
 | Model history | Connect construction, installation and the other compiled transitions to a reachable model state. This supplies canonical manager rows. |
 | `VerifierSound` | Interpret the model's signature check: a proof that the issuer's profile accepts (`Accepts`, built-in or table) for the key material and the model digest with the deadline signs the model's retirement statement with that deadline. For leanSphincs-f this follows from the reference verifier; other profiles need their own argument. |
-| `span` | The decoded proof slice ends below 2²⁵⁶. Entry 121's bound checks give it on every successful run; the lemma is being added. |
+| Calldata length | `retire_bridge` assumes calldata shorter than 2²⁵⁶ bytes, which every transaction and call frame satisfies (Blanc's `FreshEntry.lengthBound`). With it, entry 121's bound checks give `Checks.span`: the decoded proof slice ends below 2²⁵⁶. Without it CALLDATASIZE wraps and the signed check can pass a wrapping slice. |
 | `Rep` and `Lookup` | Supply pre-state representation, lookup coverage, local slot separation, historical bounds, zero digest for a cleared group and stable commitments for untouched rows. |
 
 ## Exercising the proof boundary

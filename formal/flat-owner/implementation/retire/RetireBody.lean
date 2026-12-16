@@ -20,6 +20,7 @@ theorem beforeVerify {survivor group signer f n : Nat} (fork : CoveredFork s.ben
     (p0 : SFunc.RunCut prog s [] (St b (Nat.toB256 survivor :: Nat.toB256 (signedPos s) :: Nat.toB256 group ::
       Nat.toB256 signer :: tag :: S) M G) t_0d50_c93 (.done (.returned d))) :
     s.benvStat.time.toNat ≤ deadlineOf s ∧ deadlineOf s < 2^64 ∧ signer / 2^64 ≠ group ∧
+    (s.data.length < 2^256 → (proofPtr s).toNat + (proofLen s).toNat < 2^256) ∧
     ∃ a m g x y f1 f2, a.state = b.state ∧ a.logs = b.logs ∧
       RowAt m f f1 x y (rowView s b signer) ∧ f1 ≤ f2 ∧ Room m f2 n ∧
       SFunc.RunCut prog s [] (St a (Nat.toB256 5933 :: proofLen s :: proofPtr s :: Nat.toB256 0 ::
@@ -83,6 +84,7 @@ theorem beforeVerify {survivor group signer f n : Nat} (fork : CoveredFork s.ben
   ow at p
   onorm at p
   obtain ⟨_,_,e,p⟩ := enter (k := 121) (by decide) rfl p
+  have span : (s.data.length < 2^256 → (proofPtr s).toNat + (proofLen s).toNat < 2^256) := fun data => proofSlice_span data e
   obtain ⟨_,rfl⟩ := proofSlice e
   clear e
   ow at p
@@ -92,7 +94,7 @@ theorem beforeVerify {survivor group signer f n : Nat} (fork : CoveredFork s.ben
     unfold mword
     mem_simp
   rw [Nat.mod_eq_of_lt dl] at now
-  refine ⟨now,dl,differ,a2,m2,_,x,y,f1,f2,sa2.trans sa1,?_,
+  refine ⟨now,dl,differ,span,a2,m2,_,x,y,f1,f2,sa2.trans sa1,?_,
     at1.keep lo (k0.thenKeep k2 (le_refl _)),l2,r2,p⟩
   exact log2.trans log1
 
