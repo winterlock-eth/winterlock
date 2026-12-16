@@ -7292,9 +7292,9 @@ html:has(.screen-bar--sticky) {
    (its setting activity:waitPlace: 'history' for A, where none is set; 'groups'; 'waiting' for
    B).
    A row (.activity-row): the whole row one link: in To sign and Waiting to the transaction's own
-   screen in the extension, as Home's waiting rows open it; in History to the transaction on the
-   chain's explorer, in a new tab (target="_blank" rel="noreferrer noopener"), a <div> where the
-   chain names no explorer. So a row holds no term (a term's label is a button).
+   screen in the extension, as Home's waiting rows open it; in History to the transaction's details
+   (52, 16 Dec), where its hash and "View on Etherscan" are; a <div> where a row has nowhere to go.
+   So a row holds no term (a term's label is a button).
    The row's anatomy: one grid, every piece in the same slot on every row (15 Dec, Max, on History
    at 320 px: "the goal is to have it look alligned with information always at the same position,
    like time, amount, header, account address, name etc. currently it looks very noisy and the eye
@@ -11392,4 +11392,354 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   top: calc(var(--space-9) * 0.1464);
   left: calc(50% + var(--space-9) * 0.3536);
   transform: translate(-50%, -50%);
+}
+
+/* =============================================================================================
+   52. A transaction's details (extension, 16 Dec; Max: "there is also a screen missing of seeing
+   the details of a transaction in activity - after clicking on one. make a suggestion with all the
+   content there with an transaction hash to goes straight to etherscan"; what other wallets show:
+   explorations/activity-details/notes.md): a row of Activity's History (39) opens the
+   transaction's details, a screen of their own, back to Activity. On night, the screen bar's title
+   "Transaction".
+   The facts, in Max's screenshot's order, in groups (.tx-facts, each group a <dl>,
+   .tx-facts__group), a rule between two groups and none between rows, each row's label muted on
+   the left (dt) and its value at the right edge (dd), the labels a column as wide as the widest:
+     Status, Confirmed (the amber state mark, 5: amber means done) or Failed (danger) with why on a
+       line under it, "The Safe's call failed, so nothing moved. The network fee was still paid.";
+     Date, in full, "Wed, 16 Dec 2026, 14:34"; Account, its picture (16 px), name and short
+       address (.tx-who); Network, its logo and name;
+     then what it did, by kind: the other party, "From", "To", "Contract", "Signer added", "Signer
+       removed" or "New signer" (and "Replaced"), on a row of its own (.tx-facts__row--wide): its
+       24 px picture and name on the label's line, its whole address in blocks under it (31: the
+       person may act on it), the row's width; a swap's "Paid" and "Got"; "Also moved", each
+       token's net; "Calls", a batch's count; "Threshold", the signatures a change sets;
+     then "Network fee": what the account paid the relayer back (its refund, the relayer's fee in
+       it), or what the sender paid, in its coin and today's dollars, and who paid it on a muted line
+       under it (.tx-facts__note: "Paid by this account to the relayer", "Paid by the sender"); a
+       transfer in paid nothing: "Paid by the sender" alone; and the transaction hash, short
+       (.addr-short), with "View on Etherscan" under it, named after the network's explorer, the new
+       tab's mark after it (.tx-explorer).
+   A team Safe's multisig transaction ends with a fold (18, the quiet fold), "Details": the Safe
+   nonce, the SafeTx hash, "2 of 2 signed" (the threshold the service lists) and each signer, and
+   who sent it.
+   A copy is one button over the value and the copy icon (.tx-copy; the switcher's rule, 27, Max
+   on Q149): a tap anywhere on it copies the whole address or hash, one tint covers it on hover and
+   focus, and copied, the check in amber in the icon's place and "Copied" said.
+   Two looks to compare (the extension's setting activity:detailLook):
+     A, a plain list, as Max's screenshot: the head (.tx-head) the row's art
+       (39, 32 px) beside the kind's icon and title, muted, and under them the amount large, the
+       display face at --text-h2, its sign as on the row, and its value today (.tx-head__usd); a
+       swap's what left, and what came in after "for" on the row's way; "Failed" in their place as
+       on the row. Then the facts.
+     B, a summary first: the hero on the poster (30, .tx-hero): the party's
+       picture at 48 px (.tx-hero__mark; else the row's art), "Sent to Bob" ("Received from Carol",
+       "Called 0x…", else the title), the amount as the poster's figure and its value today; a
+       swap's what came in after "for". Then the facts without the hash, which stands in the
+       screen's foot (28, .tx-foot): "Transaction hash" and the hash, then "View on Etherscan" as a
+       secondary button the foot's width.
+   Contrast on night (#141929): the values and the amount --ink-on-dark, 15.3:1; the labels, the
+   notes, the dollar values and the head's title --ink-muted-night, 6.2:1; the state marks as 5.
+   <section class="tx-head"><span class="activity-art">…</span><div class="tx-head__words">
+     <p class="tx-head__title"><svg class="tx-head__icon">…</svg>Sent</p>
+     <p class="tx-head__amount">−0.25 ETH</p><p class="tx-head__usd">$800.00 today</p></div></section>
+   <div class="tx-facts">
+     <dl class="tx-facts__group">
+       <div class="tx-facts__row"><dt>Status</dt><dd><span class="state-mark state-mark--protected">…Confirmed</span></dd></div> …</dl>
+     <dl class="tx-facts__group"><div class="tx-facts__row tx-facts__row--wide"><dt>To</dt><dd><span class="tx-party">
+       <span class="tx-party__who"><span class="addr-pic">…</span><span class="tx-who__name">Bob</span></span>
+       <button class="tx-copy" type="button" aria-label="Copy address: 0x…"><span class="addr-blocks">…</span><svg class="tx-copy__icon">…</svg></button></span></dd></div></dl>
+     <dl class="tx-facts__group"><div class="tx-facts__row"><dt>Network fee</dt><dd><span>0.00042 ETH<span class="tx-facts__usd"> · $1.34</span></span><span class="tx-facts__note">Paid by this account to the relayer</span></dd></div>
+       <div class="tx-facts__row"><dt>Transaction hash</dt><dd><button class="tx-copy" …><code class="addr-short">…</code><svg class="tx-copy__icon">…</svg></button>
+       <a class="tx-explorer" href="https://etherscan.io/tx/0x…" target="_blank" rel="noreferrer noopener">View on Etherscan<svg class="tx-explorer__icon">…</svg></a></dd></div></dl>
+     <details class="disclosure tx-facts__fold"><summary class="disclosure__summary">Details</summary><div class="disclosure__body"><dl class="tx-facts__group">…</dl></div></details>
+   </div>
+   ============================================================================================= */
+
+.tx-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* A's head: the row's art beside the words, the amount large. */
+.tx-head {
+  display: grid;
+  grid-template-columns: var(--picture-lg) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: start;
+}
+
+.tx-head__words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.tx-head__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.tx-head__icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.tx-head__amount {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h2);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.tx-head__usd {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+/* B's hero, on the poster (30): the party's picture at 48 px. */
+.tx-hero__mark {
+  display: grid;
+  place-items: center;
+  width: var(--space-9);
+  height: var(--space-9);
+}
+
+.tx-hero__mark > .addr-pic {
+  --addr-pic: var(--space-9);
+}
+
+.tx-hero__line {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+}
+
+.tx-hero__name {
+  font-weight: var(--weight-semibold);
+}
+
+/* The facts: groups, a rule between two, none between rows; the labels a column, the values at
+   the right edge. */
+.tx-facts {
+  display: flex;
+  flex-direction: column;
+}
+
+.tx-facts__group {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding-block: var(--space-4);
+}
+
+.tx-facts > * + * {
+  border-top: var(--rule-w) solid var(--rule);
+}
+
+.tx-facts__row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+
+.tx-facts dt {
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.tx-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-label);
+  text-align: end;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+/* A whole address: the party's picture and name on the label's line, the address under them, the
+   row's width. */
+.tx-facts__row--wide > :is(dt, dd) {
+  grid-row: 1;
+}
+
+.tx-facts__row--wide > dt {
+  grid-column: 1;
+}
+
+.tx-facts__row--wide > dd {
+  grid-column: 1 / -1;
+}
+
+/* A line under a value: who paid the fee, why it failed. */
+.tx-facts__note {
+  flex-basis: 100%;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.tx-facts__lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+.tx-facts__usd {
+  color: var(--text-muted);
+}
+
+.tx-facts__amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The team's fold: its rows as the facts', under its summary, the groups' rule over it (the quiet
+   fold, 18, draws none of its own). */
+.tx-facts > .tx-facts__fold.disclosure {
+  padding-block-start: var(--space-3);
+  border-top: var(--rule-w) solid var(--rule);
+}
+
+.tx-facts__fold .tx-facts__group {
+  padding-block: var(--space-2) 0;
+}
+
+/* An account or a signer on one line: picture, name, short address. */
+.tx-who {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0 var(--space-1);
+  min-width: 0;
+}
+
+.tx-who > .addr-pic--sm {
+  margin-inline-end: 0;
+}
+
+.tx-who__name {
+  font-weight: var(--weight-semibold);
+}
+
+/* The other party: its picture and name, its whole address under them. */
+.tx-party {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tx-party__who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A value and its copy icon, one button: one tint over both on hover and focus. */
+.tx-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.tx-copy:is(:hover, :focus-visible, :active, .is-hover, .is-focus, .is-pressed) {
+  background: var(--tint-hover);
+}
+
+.tx-copy__icon {
+  flex: none;
+  width: var(--text-mono);
+  height: var(--text-mono);
+}
+
+.tx-copy.is-done .tx-copy__icon {
+  color: var(--text-amber);
+}
+
+/* "View on Etherscan": a line of its own under the hash (A), or the foot's button (B). */
+.tx-explorer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.tx-facts dd > .tx-explorer {
+  flex-basis: 100%;
+  justify-content: flex-end;
+  font-size: var(--text-label);
+}
+
+.tx-explorer__icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.tx-explorer--button {
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+/* B's foot: the hash on its line, the button under it. */
+.tx-foot {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tx-foot__hash {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.tx-foot__label {
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
 }
