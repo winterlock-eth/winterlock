@@ -260,7 +260,7 @@ PROGRESS = (
     "LiveReply", "LiveAnswer", "LiveDecode", "LiveBuiltin", "LiveVerify", "LiveBuiltinOriginal",
     "LiveCall", "LiveVerifyTable", "LiveManager", "LiveHead", "LiveDigest",
     "LiveHeadAll", "LiveRetireCheck", "LiveRetireStore",
-    "LiveSurvival", "LiveVerifyWalk", "LiveEntry", "LiveRetire", "LiveRetireReport",
+    "LiveSurvival", "LiveD6", "LiveVerifyWalk", "LiveEntry", "LiveRetire", "LiveRetireReport",
 )
 PROGRESS_RESULTS = [
     "startRoom", "startSize", "era_fwd", "load_fwd", "genesis_fwd",
@@ -272,21 +272,23 @@ PROGRESS_RESULTS = [
     "head_fwd", "headEvery_fwd", "headPubEvery_fwd", "statement_fwd", "retireDigest_fwd",
     "retireDigestEvery_fwd", "retireCheck_fwd", "retireVerify_fwd",
     "retireHead_fwd", "retireEmit_fwd", "Manager.of_frame", "retireBody_fwd", "retireFront_fwd",
-    "retire_succeeds",
+    "retire_succeeds", "mul151_fwd", "enc158_fwd", "ask155Root_fwd", "d6Ask_fwd", "d6Key_fwd", "d6_fwd",
+    "builtin141D6_fwd", "pinned3_code", "D6Verifies.preserved", "verifyD6_fwd",
 ]
 VOTES = (
     "VoteArgs", "VoteSlice", "VoteNonceRuns", "VoteVersion", "VoteSplit", "VoteDigest",
-    "VoteVote", "VoteReady", "VoteNonce", "VoteValidate", "VoteEntry", "VoteSuccess",
+    "VoteKey", "VoteVote", "VoteReady", "VoteNonce", "VoteValidate", "VoteEntry", "VoteSuccess",
     "VoteReport",
 )
 VOTE_RESULTS = [
     "bytesArg", "unpack32", "unpack66", "slice147", "load148", "add149",
     "sub146", "staticcallAt", "staticcallGrow", "Reaches.staticcallAll", "Reaches.staticcallGrow", "gate",
     "header_fwd", "splitTail_fwd", "split_fwd", "copy209_fwd", "join53_fwd", "digest_fwd",
-    "encode152_fwd", "voteTail_fwd", "voteChecks_fwd", "voteFlag_fwd", "vote_fwd", "pinned_code",
-    "Ready.keep", "decode190", "nonce_word", "nonceCall", "nonceGuard", "allocateCall",
+    "KeyPath.state", "verifyKey_fwd", "dec150_fwd",
+    "encode152_fwd", "voteTail_fwd", "voteTree_fwd", "voteChecks_fwd", "voteFlag_fwd", "vote_fwd", "pinned_code",
+    "Ready.keep", "Voting.keep", "Voting.path", "decode190", "nonce_word", "nonceCall", "nonceGuard", "allocateCall",
     "allocate", "validate", "copy125_fwd", "body115_fwd", "body111_fwd", "magic_fwd",
-    "entry237_fwd", "entry234_fwd", "succeeds",
+    "entry237_fwd", "entry234_fwd", "succeeds", "succeedsVoting", "succeedsD6",
 ]
 CATALOG = (
     "CatalogArgs", "CatalogHash", "CatalogDigest", "CatalogWrite", "CatalogBegin",
@@ -308,7 +310,7 @@ ACTIONS = (
     "UpdateAction", "RecoverSuccess", "UpdateSuccess", "ActionReport",
 )
 ACTIONS_RESULTS = [
-    "Live.role", "Live.Update.decode", "Live.Update.front", "Live.Update.entry",
+    "Live.Update.decode", "Live.Update.front", "Live.Update.entry",
     "Live.Update.headPubAll_fwd", "Live.Update.opening", "Live.Update.allowed_fwd", "Live.Update.encodeKey_fwd",
     "Live.Update.encodeBody_fwd", "Live.Update.join17_fwd", "Live.Update.digest", "Live.Update.grant",
     "Live.Update.deleteGuard", "Live.Update.copy", "Live.Update.deleteEvent_fwd", "Live.Update.advance_fwd",

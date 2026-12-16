@@ -1,7 +1,6 @@
 import FlatV.RecoverSuccess
 import FlatV.UpdateSuccess
 
-#print axioms Blanc.Lift.FlatSafeOwner.Live.role
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.decode
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.front
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.entry

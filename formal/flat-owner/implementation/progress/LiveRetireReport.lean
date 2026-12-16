@@ -1,5 +1,6 @@
 import FlatV.LiveRetire
 import FlatV.LiveVerifyTable
+import FlatV.LiveD6
 
 #print axioms Blanc.Lift.FlatSafeOwner.Live.startRoom
 #print axioms Blanc.Lift.FlatSafeOwner.Live.startSize
@@ -45,3 +46,13 @@ import FlatV.LiveVerifyTable
 #print axioms Blanc.Lift.FlatSafeOwner.Live.retireBody_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.retireFront_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.retire_succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.mul151_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.enc158_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.ask155Root_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.d6Ask_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.d6Key_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.d6_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.builtin141D6_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.pinned3_code
+#print axioms Blanc.Lift.FlatSafeOwner.Live.D6Verifies.preserved
+#print axioms Blanc.Lift.FlatSafeOwner.Live.verifyD6_fwd
