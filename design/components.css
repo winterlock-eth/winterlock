@@ -3038,9 +3038,9 @@ html:has(.screen-bar--sticky) {
 
 /* =============================================================================================
    12. Recovery-word grid (extension): numbered BIP-39 words in DM Mono, 2 columns in the side
-   panel and 3 columns when wider; 24 by default, with a switch to 12 and the hint on 12
-   (.word-length, 16 Dec). Supports visible, masked (.word-grid--hidden), verification
-   inputs (.word-grid--input), disabled, loading, error and empty states. The backup check of a
+   panel and 3 columns when wider, on night 3 columns at every width (16 Dec); 24 by default, with
+   a switch to 12 and the hint on 12 (.word-length, 16 Dec). Supports visible, masked
+   (.word-grid--hidden), verification inputs (.word-grid--input), disabled, loading, error and empty states. The backup check of a
    written copy, a word at a time, is the word check (.word-check, at the end of this section).
    ============================================================================================= */
 
@@ -3169,35 +3169,43 @@ html:has(.screen-bar--sticky) {
   }
 }
 
-/* On night (13 Dec, the extension): the words straight on the ground, no rule above the list or
-   between the rows. Each word in DM Mono at --text-body, its number muted at --text-small on the
-   same baseline; --space-2 between rows and --space-6 between columns, so twelve words in two
-   columns are about 190 px tall (six rows of 25 px and five gaps). The input mode keeps its own
-   rows. Contrast on night: the word --ink-on-dark, 15.3:1; its number --ink-muted-night, 6.2:1. */
+/* On night (13 Dec, the extension; 16 Dec, so setup's 24 words fit one screen): the words straight
+   on the ground, no rule above the list or between the rows, three columns of eight, numbered row
+   by row (01 02 03, 04 05 06 …). Each word in DM Mono at --text-mono, its number muted at
+   --text-small on the same baseline, --space-1 after it; --space-2 between rows and between
+   columns. At 320 px each column is 90.7 px (288 px less two gaps) and the longest BIP-39 word,
+   eight letters (67.2 px), after its number (15.6 px) and the space, 86.8 px, so nothing scrolls
+   sideways; a word never breaks. 24 words are eight rows of 20 px and seven gaps, about 215 px;
+   twelve, four rows, about 103 px. The input mode keeps its own rows. Contrast on night: the word
+   --ink-on-dark, 15.3:1; its number --ink-muted-night, 6.2:1. */
 .stratum--night .word-grid:not(.word-grid--input) .word-grid__list {
-  gap: var(--space-2) var(--space-6);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
   border-top: 0;
 }
 
 .stratum--night .word-grid:not(.word-grid--input) .word-grid__item {
+  gap: var(--space-1);
   padding-block: 0;
   border-bottom: 0;
 }
 
 .stratum--night .word-grid__word {
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
+  font-size: var(--text-mono);
+  line-height: var(--leading-label);
+  white-space: nowrap;
 }
 
 /* 24 words or 12 (16 Dec; issue #279 of the public repository: 24 words by default, 12 to choose;
    Max: "the user sees 24 words and we give a little button switcher on top or down to switch to 12
    words - on 12 words we give the hint of the entropy - less secure"). Setup shows 24 words in the
-   grid above, numbered 01 to 24, row by row (01 02, 03 04 …), the screen's title naming the count
-   ("Your 24 words"). On night at 320 px the two columns are 132 px each and the longest BIP-39
-   word, eight letters in DM Mono at the body's size, 77 px after its number, so nothing scrolls
-   sideways; twelve rows of 25 px and eleven gaps of 8 px, about 388 px (twelve words, 190). So
-   24 words scroll at 360 × 600 px (A's screen about 735 px; twelve fit), where C's foot keeps the
-   next step in view.
+   grid above, numbered 01 to 24, row by row (01 02 03, 04 05 06 …), the screen's title naming the
+   count ("Your 24 words"). Above the words one short lead, two lines at 320 px: "Write them down
+   in order: your only way back in. Never type them into a site." So each look, on 24 and on 12,
+   fits 320 × 600 and 360 × 600 px without scrolling, the words, the switch, the hint and the next
+   step (Max, 16 Dec: "play a bit with the size and the copy on top so it fits all without the need
+   to scroll"): A's and B's screens on 24 about 538 px, C's 482, measured on the play page; A's
+   was 735 with two columns of twelve at the body's size and a three-line lead.
    The switch, .word-length, in one of three looks while Max compares them; one is to stay:
    A, above the words: "24 words" and "12 words" side by side, quiet, drawn as the table switch (1)
      draws its two units: each a whole 44 px target, what shows of it --space-7 high in the label
@@ -3220,8 +3228,9 @@ html:has(.screen-bar--sticky) {
      words"><button type="button" class="btn btn--quiet" aria-pressed="true">24<span
      class="sr-only"> words</span></button>…</div>
    The hint, .word-length__hint, only while 12 words show: "12 words: 128 bits, less secure than 24
-   words (256 bits).", a no-break space between each number and "bits", in the small size and the
-   muted ink (--ink-muted-night, 6.2:1 on night). It stands between the words and the switch: in A
+   (256 bits).", one line at 320 px (280 of 288 px), a no-break space between each number and
+   "bits", in the small size and the muted ink (--ink-muted-night, 6.2:1 on night). It stands
+   between the words and the switch: in A
    under the switch, over the words; in B under the words, over the quiet button; in C the foot's
    first line, over the toggle and the button, as a notice that belongs to the action (28). No
    colour of its own: it says what each count holds, it isn't a warning. Never a date or a
