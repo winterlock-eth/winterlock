@@ -77,7 +77,7 @@ model state, codec and oracle that represent the pre-state the step succeeds, ke
 the representation and leaves the survivor a manager. -/
 theorem retire_bridge (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = retireSelector)
-    (run : Exec 0 s b (.ok d)) (span : (proofPtr s).toNat + (proofLen s).toNat < 2^256) :
+    (run : Exec 0 s b (.ok d)) (data : s.data.length < 2^256) :
     Retired s b d ∧ s.benvStat.time.toNat ≤ deadlineOf s ∧
     ∃ (i : Inspection s b (actor s)) (j : Inspection s d (witness s)),
     ∀ (c : Codec) (m : Agile.State) (e : Deadline.Env) (reads : Agile.Row → Scheme → Prop),
@@ -103,7 +103,7 @@ theorem retire_bridge (image : s.code = code) (fresh : Exec.FreshEntry s b)
   intro c m e reads hash genB target pre src dst coverSrc coverDst envI envJ history layout sound
   exact retire_model fork call i j e reads hash genB (genB.keep call.code) pre src dst coverSrc coverDst
     envI envJ history layout _ checks.current (fun k g row kind =>
-      verifier_of_answer fork call hash genB x (pre _ _ (coverSrc k g row)) target row kind span
+      verifier_of_answer fork call hash genB x (pre _ _ (coverSrc k g row)) target row kind (checks.span data)
         (sound k g row))
 
 end Blanc.Lift.FlatSafeOwner
