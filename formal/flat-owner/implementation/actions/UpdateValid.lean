@@ -102,7 +102,7 @@ theorem oneTime_fwd {id f L : Nat} (fork : CoveredFork s.benvStat.fork) (hid : i
     try unfold t_1a57_c120
     fpay 40
     fwalk 3
-    refine Reaches.mread (i' := f + 384 + 160) (n := _) (by onorm <;> omega) rfl af2.al (by omega) (by wroom) ?_
+    refine Reaches.mread (i' := f + 384 + 160) (n := _) (by onorm; omega) rfl af2.al (by omega) (by wroom) ?_
     fwalk 5
     exact Reaches.ret ⟨_, _, _, _, rfl, af2, by omega⟩
 
@@ -417,6 +417,3 @@ theorem valid_fwd {f L : Nat} (fork : CoveredFork s.benvStat.fork) (v : ValidEnr
       exact Reaches.ret ⟨_, _, _, rfl, sb4, af, by omega⟩
 
 end Blanc.Lift.FlatSafeOwner.Live.Update
-
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.oneTime_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.valid_fwd

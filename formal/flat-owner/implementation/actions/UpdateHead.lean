@@ -504,9 +504,3 @@ theorem headOf_known {dest f L : Nat} (fork : CoveredFork s.benvStat.fork) (gh :
   headPubAll_known fork gh (Nat.mod_lt _ (by decide)) hLb wf fp al hL hM hf lo fin room gas
 
 end Blanc.Lift.FlatSafeOwner.Live.Update
-
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.headAll_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.headAll_known
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.headPubAll_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.headPubAll_known
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.headOf_known

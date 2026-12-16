@@ -89,6 +89,3 @@ theorem keyEnc_fwd {pp : B256} {ptr p f L : Nat} (fork : CoveredFork s.benvStat.
     kp, trivial, by omega⟩
 
 end Blanc.Lift.FlatSafeOwner.Live.Update
-
-#print axioms Blanc.Lift.Forward.Reaches.log3P
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.keyEnc_fwd

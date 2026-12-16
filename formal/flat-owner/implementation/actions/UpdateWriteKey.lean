@@ -175,5 +175,3 @@ theorem store_fwd {ep e st tg : B256} {ptr f L : Nat} (fork : CoveredFork s.benv
     stail
 
 end Blanc.Lift.FlatSafeOwner.Live.Update
-
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.store_fwd

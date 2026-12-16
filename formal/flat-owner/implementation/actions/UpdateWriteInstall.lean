@@ -338,6 +338,3 @@ theorem install_fwd {acceptance authority prior oldRoot ptr target f L : Nat} {f
   ret0
 
 end Blanc.Lift.FlatSafeOwner.Live.Update
-
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.planWord_advance
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.install_fwd

@@ -140,10 +140,10 @@ theorem opening {f L : Nat} {P : Outcome → Prop}
   try unfold t_10b0_c87
   fpay 72
   swalk 3
-  refine Reaches.mread (i' := x2 + 32) (n := _) (by onorm <;> omega) rfl al4 (by omega) (by wroom) ?_
+  refine Reaches.mread (i' := x2 + 32) (n := _) (by onorm; omega) rfl al4 (by omega) (by wroom) ?_
   rw [at2.stamp]
   swalk 1
-  refine Reaches.mread (i' := x) (n := _) (by onorm <;> omega) rfl al4 (by omega) (by wroom) ?_
+  refine Reaches.mread (i' := x) (n := _) (by onorm) rfl al4 (by omega) (by wroom) ?_
   rw [at1'.ptr]
   swalk 13
   exact k _ _ _ x y fe fe2 sb4 at1' (by omega) fp4 fin4 (by omega)

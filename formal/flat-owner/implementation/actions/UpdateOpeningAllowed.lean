@@ -192,7 +192,7 @@ theorem allowed_fwd {a : Devm} {empty : B256} {base fe x y : Nat}
     try unfold t_2338_c169
     fpay 47
     fwalk 3
-    refine Reaches.mread (i' := y + 160) (n := _) (by onorm <;> omega) rfl al (by omega) (by wroom) ?_
+    refine Reaches.mread (i' := y + 160) (n := _) (by onorm) rfl al (by omega) (by wroom) ?_
     rw [hr]
     fwalk 5
     refine Reaches.branchTo_cases (g := t_2364_c38) rfl (fun _ => ?_) (fun h => ?_)
@@ -214,7 +214,7 @@ theorem allowed_fwd {a : Devm} {empty : B256} {base fe x y : Nat}
     try unfold t_2356_c169
     fpay 58
     fwalk 6
-    refine Reaches.mread (i' := y + 160) (n := _) (by onorm <;> omega) rfl al (by omega) (by wroom) ?_
+    refine Reaches.mread (i' := y + 160) (n := _) (by onorm; omega) rfl al (by omega) (by wroom) ?_
     rw [hr]
     fwalk 4
     try unfold t_2364_c38
@@ -238,7 +238,7 @@ theorem allowed_fwd {a : Devm} {empty : B256} {base fe x y : Nat}
     try unfold t_237a_c38
     fpay 58
     fwalk 6
-    refine Reaches.mread (i' := y + 64) (n := _) (by onorm <;> omega) rfl al (by omega) (by wroom) ?_
+    refine Reaches.mread (i' := y + 64) (n := _) (by onorm; omega) rfl al (by omega) (by wroom) ?_
     rw [hsc]
     fwalk 4
     try unfold t_23ae_c39
@@ -264,7 +264,7 @@ theorem allowed_fwd {a : Devm} {empty : B256} {base fe x y : Nat}
     try unfold t_23ea_c169
     fpay 47
     fwalk 4
-    refine Reaches.mread (i' := y + 160) (n := _) (by onorm <;> omega) rfl al (by omega) (by wroom) ?_
+    refine Reaches.mread (i' := y + 160) (n := _) (by onorm) rfl al (by omega) (by wroom) ?_
     rw [hr]
     fwalk 5
     refine Reaches.branchTo_cases (g := t_24ec_c44) rfl (fun h => ?_) (fun _ => ?_)
@@ -318,7 +318,7 @@ theorem allowed_fwd {a : Devm} {empty : B256} {base fe x y : Nat}
     try unfold t_243a_c41
     fpay 59
     fwalk 4
-    refine Reaches.mread (i' := y + 160) (n := _) (by onorm <;> omega) rfl al (by omega) (by wroom) ?_
+    refine Reaches.mread (i' := y + 160) (n := _) (by onorm) rfl al (by omega) (by wroom) ?_
     rw [hr]
     fwalk 6
     try unfold t_2447_c42
@@ -329,7 +329,7 @@ theorem allowed_fwd {a : Devm} {empty : B256} {base fe x y : Nat}
     try unfold t_244d_c42
     fpay 55
     fwalk 4
-    refine Reaches.mread (i' := y + 64) (n := _) (by onorm <;> omega) rfl al (by omega) (by wroom) ?_
+    refine Reaches.mread (i' := y + 64) (n := _) (by onorm) rfl al (by omega) (by wroom) ?_
     rw [hsc]
     fwalk 7
     refine Reaches.branchTo_cases (g := t_24b5_c43) rfl (fun h => ?_) (fun h => ?_)
@@ -355,7 +355,7 @@ theorem allowed_fwd {a : Devm} {empty : B256} {base fe x y : Nat}
       try unfold t_2481_c42
       fpay 58
       fwalk 6
-      refine Reaches.mread (i' := y + 64) (n := _) (by onorm <;> omega) rfl al (by omega) (by wroom) ?_
+      refine Reaches.mread (i' := y + 64) (n := _) (by onorm; omega) rfl al (by omega) (by wroom) ?_
       rw [hsc]
       fwalk 4
       try unfold t_24b5_c43
@@ -380,8 +380,3 @@ theorem allowed_fwd {a : Devm} {empty : B256} {base fe x y : Nat}
       exact Reaches.ret ⟨_, rfl, by omega⟩
 
 end Blanc.Lift.FlatSafeOwner.Live.Update
-
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.field8_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.field160_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.field64_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.allowed_fwd

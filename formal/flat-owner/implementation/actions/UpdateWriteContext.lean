@@ -175,7 +175,3 @@ theorem ctxEncAll_fwd {pp ph tg d : B256} {p h dom target hd ep wc f L : Nat}
     kp, W, by omega⟩
 
 end Blanc.Lift.FlatSafeOwner.Live.Update
-
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.planWide_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.domainWide_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.ctxEncAll_fwd
