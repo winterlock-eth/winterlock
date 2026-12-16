@@ -2,14 +2,14 @@ import FlatV.ViewDigestArgs
 import FlatV.LiveDigest
 import FlatV.ResetDigest
 import FlatV.ResetFront
-import FlatV.ViewHeadWalk
+import FlatV.LiveHeadAll
 
 /-! `resetDigest(signer, next, accepting, deadline)` (route 223): the decoder
 (entry 96), entry 97 and its join 16: `head(uint64(signer >> 64))` (entry 89),
 the encoder of `abi.encode(head, next, deadline)` (entry 127 with its join 191
 and the argument checks 163 and 160), the body hash and `_statement` (128).
 The walks of entry 97 follow the recover helper's (proof/recover,
-RecoverEntryDigest), with the views head walk `viewHeadPub_fwd` (every
+RecoverEntryDigest), with the head walk `Live.headPubEvery_fwd` (every
 group, era 1's group 0 included). -/
 namespace Blanc.Lift.FlatSafeOwner.Views
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Live
@@ -234,7 +234,7 @@ theorem resetJoin {op a z : B256} {dl role f L : Nat} (fork : CoveredFork s.benv
     (by onorm; congr 1; simp only [and128l, Nat.reducePow]; omega) ?_
   -- `head(uint64(signer >> 64))`
   refine Reaches.callRet (j := 89) (g := t_0f90_c89) rfl
-    (viewHeadPub_fwd (L := K) fork gh (by omega) wf fp al (by omega) (by omega) (by omega) lo big
+    (headPubEvery_fwd (L := K) fork gh (by omega) wf fp al (by omega) (by omega) (by omega) lo big
       (by slen) (by omega)) Ret1.ret fun D q run => ?_
   obtain ⟨b1, _, m1, g1, e1, af1, hg1⟩ := q
   cases e1

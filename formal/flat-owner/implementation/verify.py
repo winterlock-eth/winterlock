@@ -154,7 +154,8 @@ RESET_RESULTS = [
     "Reset.preserve_reset", "Reset.first_head", "Reset.genesisHead_of_history", "Reset.heads_of_history",
     "Reset.digest_law", "Reset.can_release", "Reset.signer",
     "Reset.release_payload", "Reset.accept_payload", "Reset.released", "Reset.accepted",
-    "Reset.manager_of_acceptance", "Reset.step", "Reset.grant", "Reset.reset_bridge",
+    "Reset.manager_of_acceptance", "Reset.step", "Reset.grant", "Reset.HistoryContext.context",
+    "Reset.reset_bridge",
     "Reset.reset_step", "Reset.reset_emitted", "Reset.reset_replay_logs", "Reset.reset_journal",
     "Reset.member_logs", "Reset.member_bridge",
 ]
@@ -230,7 +231,7 @@ BUILD_RESULTS = [
 VIEWS = (
     "ViewRead", "ViewWalks", "ViewFlags", "ViewPlan", "ViewActivity", "ViewRetired", "ViewEntry",
     "ViewRow", "ViewHistory", "ViewQuery",
-    "ViewHeadEncode", "ViewHeadWalk", "ViewHead", "ViewProfileEncode", "ViewProfile",
+    "ViewHeadEncode", "ViewHead", "ViewProfileEncode", "ViewProfile",
     "ViewDigestArgs", "ViewDigest", "ViewGrant",
     "ViewConfigureDigest", "ViewRetireDigest", "ViewApprovalArgs", "ViewApprovalDigest",
     "ViewProxy", "ViewReport",
@@ -240,7 +241,7 @@ VIEW_RESULTS = [
     "finishWord", "flag", "planW_fwd", "planHash", "era", "activeW_fwd", "active", "retired",
     "entered", "id_decode", "widths", "encode", "rowAt", "encodeExact", "rowAt_succeeds",
     "history_fwd", "historyRoot", "historyRoot_succeeds",
-    "encodeHead", "viewHead_fwd", "viewHeadPub_fwd", "head", "encodeProfile", "profileBlank_fwd", "profileOf",
+    "encodeHead", "head", "encodeProfile", "profileBlank_fwd", "profileOf",
     "digestBody", "retireArgs", "configureArgs", "resetArgs", "editArgs",
     "approvalArgs", "editDigest", "resetDigest", "configureDigest", "retireDigest", "approvalDigest",
 ]
@@ -257,7 +258,7 @@ PROGRESS = (
     "LivePlanHash", "LiveLoad", "LiveGenesis", "LiveGenesisWalk", "LiveRowAt",
     "LiveStatement", "LiveCopy", "LiveStaticFrame", "LiveCap", "LivePrepare",
     "LiveReply", "LiveAnswer", "LiveDecode", "LiveBuiltin", "LiveVerify",
-    "LiveManager", "LiveHead", "LiveDigest", "LiveRetireCheck", "LiveRetireStore",
+    "LiveManager", "LiveHead", "LiveDigest", "LiveHeadAll", "LiveRetireCheck", "LiveRetireStore",
     "LiveSurvival", "LiveEntry", "LiveRetire", "LiveRetireReport",
 )
 PROGRESS_RESULTS = [
@@ -266,38 +267,34 @@ PROGRESS_RESULTS = [
     "args_fwd", "call_capped", "prepare", "reply", "answer",
     "arg128_fwd", "arg64_fwd", "decode_fwd", "deadline_fwd", "slice_fwd",
     "add_fwd", "builtin141_fwd", "verify_fwd", "current_fwd", "manager_fwd",
-    "head_fwd", "statement_fwd", "retireDigest_fwd", "retireCheck_fwd", "retireVerify_fwd",
+    "head_fwd", "headEvery_fwd", "headPubEvery_fwd", "statement_fwd", "retireDigest_fwd",
+    "retireDigestEvery_fwd", "retireCheck_fwd", "retireVerify_fwd",
     "retireHead_fwd", "retireEmit_fwd", "Manager.of_frame", "retireBody_fwd", "retireFront_fwd",
     "retire_succeeds",
 ]
 VOTES = (
-    "VoteAllocateMemory", "VoteReady", "VoteStatement", "VotePack", "VoteSplitWords",
-    "VoteEntryAbi", "VoteIndexArithmetic", "VoteNonceRuns", "VoteRightsMask",
-    "VoteAllocateCall", "VoteReturn", "VoteConfirm", "VoteDigestRun", "VoteSplitTail",
-    "VoteEntryBody", "VoteEntryMagic", "VoteIndex", "VoteNonceReply", "VoteRights",
-    "VoteAllocate", "VoteDigestFinal", "VoteSplit", "VoteEntry", "VoteNonceCall", "VoteVerify",
-    "VoteDigestDomain", "VoteDigestMessage", "VoteDigestTx", "VoteNonce", "VoteCheck",
-    "VoteDigest", "VoteValidateFront", "VoteValidate", "VoteSuccess", "VoteReport",
+    "VoteArgs", "VoteSlice", "VoteNonceRuns", "VoteVersion", "VoteSplit", "VoteDigest",
+    "VoteVote", "VoteReady", "VoteNonce", "VoteValidate", "VoteEntry", "VoteSuccess",
+    "VoteReport",
 )
 VOTE_RESULTS = [
-    "unpack32", "unpack66", "body32", "body66", "emit", "entry32", "entry66", "splitTail",
-    "split", "digestDomain", "digestTx", "digestMessage", "digest", "staticcallAt",
-    "nonceReply", "nonceCall", "nonceGuard", "voteMemFrame", "allocateCall", "allocate",
-    "rights", "index", "Ready.preserved", "statement", "pack", "confirm", "finish", "verify",
-    "check", "validateFront", "validate", "succeeds",
+    "bytesArg", "unpack32", "unpack66", "slice147", "load148", "add149",
+    "sub146", "staticcallAt", "staticcallGrow", "Reaches.staticcallAll", "Reaches.staticcallGrow", "gate",
+    "header_fwd", "splitTail_fwd", "split_fwd", "copy209_fwd", "join53_fwd", "digest_fwd",
+    "encode152_fwd", "voteTail_fwd", "voteChecks_fwd", "voteFlag_fwd", "vote_fwd", "pinned_code",
+    "Ready.keep", "decode190", "nonce_word", "nonceCall", "nonceGuard", "allocateCall",
+    "allocate", "validate", "copy125_fwd", "body115_fwd", "body111_fwd", "magic_fwd",
+    "entry237_fwd", "entry234_fwd", "succeeds",
 ]
 CATALOG = (
-    "CatalogEntry", "CatalogBeginArg", "CatalogBeginEncode", "CatalogPolicy",
-    "CatalogAuthorizeDigest", "CatalogFinish", "CatalogWriteProfile", "CatalogBeginRest",
-    "CatalogBeginHash", "CatalogGate", "CatalogAuthorize", "CatalogFinishRetire",
-    "CatalogWrite", "CatalogBeginCopy", "CatalogBegin", "CatalogGuard", "CatalogApply",
-    "CatalogSuccess", "CatalogReport",
+    "CatalogArgs", "CatalogHash", "CatalogDigest", "CatalogWrite", "CatalogBegin",
+    "CatalogAuthorize", "CatalogFinish", "CatalogRetire", "CatalogEnable", "CatalogSuccess",
+    "CatalogReport",
 )
 CATALOG_RESULTS = [
-    "tuple192", "boolean", "decode", "entry", "arg160", "boolArg", "allocate", "endArg",
-    "rest", "copy", "encode", "hash", "begin", "digest", "authorize", "Available.preserved",
-    "Change.preserved", "fresh", "guard", "storeProfile", "enableWrite", "retire", "finish",
-    "unchanged", "applyChange", "body", "succeeds",
+    "tuple192", "decode", "arg160", "boolArg", "allocate", "copy", "encode", "hash", "begin",
+    "digest", "authorize", "storeProfile", "finish", "mark", "markWord", "retire", "PresentFor.kept",
+    "guard", "enableWrite", "wrRetire_kept", "wrEnable_kept", "body", "entry", "succeeds",
 ]
 ACTIONS = (
     "RecoverEntry", "RecoverCopy", "UpdateEntry", "UpdateHead", "UpdateWriteDate", "UpdateHistory",

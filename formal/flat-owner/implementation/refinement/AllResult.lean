@@ -15,7 +15,9 @@ and layout premises. No bound on a raw signature row is assumed.
 Configuration and reset check a profile on a state `u` after a verifier
 call, which keeps the entry's storage and every nonempty code; their
 conditions are required for every such state. Approvals use the oracle
-`e.votes`, which never accepts a management statement. -/
+`e.votes`, which never accepts a management statement. Edit and reset use
+edit's history heads (`c.head = Edit.historyHead`); reset's genesis head and
+post-reset heads follow from them. -/
 structure Conditions (s : Sevm) (b d : Devm) (c : Codec) (m : Agile.State)
     (e : Deadline.Env) (reads : Agile.Row → Scheme → Prop) : Prop where
   configure : cdw s 0 / 2^224 = Config.selector →
@@ -23,7 +25,8 @@ structure Conditions (s : Sevm) (b d : Devm) (c : Codec) (m : Agile.State)
       u.getStor = b.getStor → (∀ x, (b.getCode x).toList ≠ [] → u.getCode x = b.getCode x) →
       Config.Context s b d i j u c m e reads
   edit : cdw s 0 / 2^224 = Edit.selector → ∀ o : Devm, Edit.Alike o b → Edit.Context s b d o c m e reads
-  reset : cdw s 0 / 2^224 = Reset.selector → ∀ u : Devm, Reset.Observed b u → Reset.Context s b u c m e reads
+  reset : cdw s 0 / 2^224 = Reset.selector → ∀ u : Devm, Reset.Observed b u →
+    Reset.HistoryContext s b u c m e reads
   retire : cdw s 0 / 2^224 = retireSelector → RetireContext s b d c m e reads
   approval : Sign.Selector s →
     c.slot = mapSlot ∧ c.chain = chainOf s ∧ GenesisOf s b c ∧

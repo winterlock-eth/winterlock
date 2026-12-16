@@ -1,18 +1,18 @@
-import FlatV.ViewRead
 import FlatV.LiveRowAt
 import FlatV.LiveLeaf
 import FlatV.DigestMemory
+import FlatV.LiveDigest
 
-/-! Forward walks of `_head(e, group)` (entry 172) and `head(group)` (entry 89)
-for every era and group, including era 1's group 0 while its stored head is
-untouched on a created member: there `_genesisMaterial()` (142) and
-`_genesis(material)` (143) compute the genesis head. Copied from the update
-helper's `Live.Update.headAll_fwd`/`headPubAll_fwd` (actions/UpdateHead.lean)
-with `big : 96 ≤ M.size` in place of `fin : f ≤ M.size`, so that a getter call
-(free pointer 128 above the memory size 96) can start them. -/
-
-namespace Blanc.Lift.FlatSafeOwner.Views
-open Jaune Blanc Blanc.Lift OwnerEvm Forward Live
+/-! Forward walks of `_head(e, group)` (entry 172), `head(group)` (entry 89)
+and `retireDigest`'s body (entry 105) for every era and group, including era
+1's group 0 while its stored head is untouched on a created member: there
+`_genesisMaterial()` (142) and `_genesis(material)` (143) compute the genesis
+head, and `GenesisHashes` passes `_genesis`'s two `require(result != 0)`
+checks. They start from any memory of at least 96 bytes (`big`), so a getter
+call (free pointer 128 above the memory size 96) can use them too. The head
+walks follow the update proof's `headAll_fwd`/`headPubAll_fwd`. -/
+namespace Blanc.Lift.FlatSafeOwner.Live
+open Jaune Blanc Blanc.Lift OwnerEvm Forward
 set_option autoImplicit false
 set_option maxHeartbeats 8000000
 
@@ -58,7 +58,7 @@ macro "vgtail" : tactic => `(tactic| (
 /-- `_head(e, group)` (entry 172) for every era and group, from any memory of at least 96 bytes. Era 1's group 0 with an
 untouched stored head on a created member computes the genesis head; `gh` (what
 creation proves) passes `_genesis`'s two `require(result != 0)` checks. -/
-theorem viewHead_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (gh : GenesisHashes s b)
+theorem headEvery_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (gh : GenesisHashes s b)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hM : M.size ≤ L) (hf : f + 2336 ≤ L) (lo : 128 ≤ f) (big : 96 ≤ M.size)
     (room : S.length ≤ 890)
@@ -391,7 +391,7 @@ theorem viewHead_fwd {eN gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (gh 
 
 /-- `head(group)` (entry 89) for every group: a zeroed head at `f`, `era()`, then
 `_head(era, group)`. -/
-theorem viewHeadPub_fwd {gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (gh : GenesisHashes s b)
+theorem headPubEvery_fwd {gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (gh : GenesisHashes s b)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hM : M.size ≤ L) (hf : f + 2432 ≤ L) (lo : 128 ≤ f) (big : 96 ≤ M.size)
     (room : S.length ≤ 880)
@@ -429,7 +429,7 @@ theorem viewHeadPub_fwd {gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (gh 
   fpay 25
   fwalk 3
   refine Reaches.callRet (j := 172) (g := t_21b3_c172) rfl
-    (viewHead_fwd fork (gh.state sb1) hLb wf fp al hL hM (by omega) (by omega) (by omega) (by slen)
+    (headEvery_fwd fork (gh.state sb1) hLb wf fp al hL hM (by omega) (by omega) (by omega) (by slen)
       (by omega)) Ret1.ret fun D q _ => ?_
   obtain ⟨_, _, m2, g2, e2, af2, hg2⟩ := q
   cases e2
@@ -439,4 +439,82 @@ theorem viewHeadPub_fwd {gN f L : Nat} (fork : CoveredFork s.benvStat.fork) (gh 
   fwalk 5
   exact Reaches.ret ⟨_, _, _, _, rfl, af2.trans (by omega) (Nat.le_refl _), by omega⟩
 
-end Blanc.Lift.FlatSafeOwner.Views
+/-- `retireDigest(signer, group, deadline)` (entry 105): `head(group)` for every
+group, the body `abi.encode(group, head.epoch, deadline)`, its hash and
+`_statement(RetireGroup, signer, body)`. -/
+theorem retireDigestEvery_fwd {dl gN zN f L : Nat} (fork : CoveredFork s.benvStat.fork) (hg : gN < 2^64)
+    (hz : zN < 2^128) (gh : GenesisHashes s b) (hLb : L ≤ 2^32)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
+    (hM : M.size + 4576 ≤ L) (hf : f + 7008 ≤ L) (lo : 128 ≤ f) (big : 96 ≤ M.size) (room : S.length ≤ 12)
+    (gas : 64000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
+    Reaches prog s (St b (Nat.toB256 dl :: Nat.toB256 gN :: Nat.toB256 zN :: tag :: S) M G) t_0a28_c105
+      (Ret1 L 64000 M S G) := by
+  have push := fork.rules_push0
+  have hM' : M.size ≤ L := by omega
+  have hcm := calc_mono hM'
+  obtain ⟨K, hK⟩ : ∃ K, L = K + 4576 := ⟨L - 4576, by omega⟩
+  have cK := calc_mono (show K ≤ L by omega)
+  unfold t_0a28_c105
+  fpay 42
+  fwalk 9
+  refine Reaches.callRet (j := 89) (g := t_0f90_c89) rfl
+    (headPubEvery_fwd (L := K) fork gh (by omega) wf fp al (by omega) (by omega) (by omega) lo big (by slen)
+      (by omega)) Ret1.ret fun D q run => ?_
+  obtain ⟨b1, _, m1, g1, e1, af1, hg1⟩ := q
+  cases e1
+  obtain ⟨a1, _, _, hp, fe, sa1, eq1, hin, room1, flo, fhi, keep1⟩ :=
+    headPubRun (n := 0) fork ⟨wf, fp, lo, by omega⟩ hg run
+  have hx := (List.cons.inj (St.stack_inj eq1)).1
+  subst hx
+  have hm := St.memory_inj eq1
+  subst hm
+  have sb1 : b1.state = b.state := (St.state_inj eq1).trans sa1
+  clear eq1 run
+  have fp : mword m1 64 = Nat.toB256 fe := room1.free
+  have fin1 : fe ≤ m1.size := by
+    have := af1.fin
+    rw [fp, toNat_toB256', Nat.mod_eq_of_lt (by have := af1.cap; omega)] at this
+    exact this
+  have wf := room1.wf
+  have al := af1.al
+  have grow1 := af1.grow
+  have cap1 := af1.cap
+  have hM : m1.size ≤ L := by omega
+  have hcm := calc_mono hM
+  have hl := hin.lo
+  have hh := hin.hi
+  have gh := gh.state sb1
+  try unfold t_0a39_c105
+  fpay 65
+  fwalk 3
+  refine Reaches.mread (i' := hp + 32) (n := _) (by onorm; omega) rfl al (by omega) (by wroom) ?_
+  fwalk 2
+  rdfp
+  fwalk 12
+  wrt (fe + 32)
+  have s1 : Mw.size ≤ K + 128 := by omega
+  clear top
+  fpay 28
+  fwalk 6
+  wrt (fe + 64)
+  have s2 : Mw.size ≤ K + 160 := by omega
+  clear top
+  fpay 28
+  fwalk 6
+  wrt (fe + 96)
+  have s3 : Mw.size ≤ K + 192 := by omega
+  clear top
+  fpay 27
+  fwalk 3
+  refine Reaches.callRet (j := 165) (g := t_0a07_c165) rfl
+    (body_fwd fork (by wv) (by decide) hz gh
+      hLb wf fp al hL (by omega) (by omega) (by omega) (by omega) (by slen) (by omega)) Ret1.ret fun D q _ => ?_
+  obtain ⟨_, _, m2, g2, e2, af2, hg2⟩ := q
+  cases e2
+  have cm2 := calc_mono af2.cap
+  try unfold t_0979_c10
+  fpay 33
+  fwalk 7
+  exact Reaches.ret ⟨_, _, _, _, rfl, af2.trans (by omega) (Nat.le_refl _), by omega⟩
+
+end Blanc.Lift.FlatSafeOwner.Live

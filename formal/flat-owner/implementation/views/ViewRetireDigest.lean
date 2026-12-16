@@ -1,12 +1,11 @@
 import FlatV.ViewDigestArgs
 import FlatV.LiveDigest
-import FlatV.ViewHeadWalk
+import FlatV.LiveHeadAll
 import FlatV.RetireBody
 
 /-! `retireDigest(signer, group, deadline)` (route 231): the decoder (entry
 104), then entry 105 (`head(group)`, the body hash and `_statement`). Entry
-105 is `Live.retireDigestAny_fwd` with the views head walk `viewHeadPub_fwd`
-(every group, era 1's group 0 included). -/
+105 is `Live.retireDigestEvery_fwd` (every group, era 1's group 0 included). -/
 namespace Blanc.Lift.FlatSafeOwner.Views
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Live
 set_option autoImplicit false
@@ -14,84 +13,6 @@ set_option maxHeartbeats 4000000
 variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
 def retireDigestSelector : Nat := 0x264cbc18
-
-/-- `retireDigest(signer, group, deadline)` (entry 105): `head(group)` for every
-group, the body `abi.encode(group, head.epoch, deadline)`, its hash and
-`_statement(RetireGroup, signer, body)`. -/
-theorem retireDigestW_fwd {dl gN zN f L : Nat} (fork : CoveredFork s.benvStat.fork) (hg : gN < 2^64)
-    (hz : zN < 2^128) (gh : GenesisHashes s b) (hLb : L ≤ 2^32)
-    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0) (hL : L % 32 = 0)
-    (hM : M.size + 4576 ≤ L) (hf : f + 7008 ≤ L) (lo : 128 ≤ f) (big : 96 ≤ M.size) (room : S.length ≤ 12)
-    (gas : 64000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
-    Reaches prog s (St b (Nat.toB256 dl :: Nat.toB256 gN :: Nat.toB256 zN :: tag :: S) M G) t_0a28_c105
-      (Ret1 L 64000 M S G) := by
-  have push := fork.rules_push0
-  have hM' : M.size ≤ L := by omega
-  have hcm := calc_mono hM'
-  obtain ⟨K, hK⟩ : ∃ K, L = K + 4576 := ⟨L - 4576, by omega⟩
-  have cK := calc_mono (show K ≤ L by omega)
-  unfold t_0a28_c105
-  fpay 42
-  fwalk 9
-  refine Reaches.callRet (j := 89) (g := t_0f90_c89) rfl
-    (viewHeadPub_fwd (L := K) fork gh (by omega) wf fp al (by omega) (by omega) (by omega) lo big (by slen)
-      (by omega)) Ret1.ret fun D q run => ?_
-  obtain ⟨b1, _, m1, g1, e1, af1, hg1⟩ := q
-  cases e1
-  obtain ⟨a1, _, _, hp, fe, sa1, eq1, hin, room1, flo, fhi, keep1⟩ :=
-    headPubRun (n := 0) fork ⟨wf, fp, lo, by omega⟩ hg run
-  have hx := (List.cons.inj (St.stack_inj eq1)).1
-  subst hx
-  have hm := St.memory_inj eq1
-  subst hm
-  have sb1 : b1.state = b.state := (St.state_inj eq1).trans sa1
-  clear eq1 run
-  have fp : mword m1 64 = Nat.toB256 fe := room1.free
-  have fin1 : fe ≤ m1.size := by
-    have := af1.fin
-    rw [fp, toNat_toB256', Nat.mod_eq_of_lt (by have := af1.cap; omega)] at this
-    exact this
-  have wf := room1.wf
-  have al := af1.al
-  have grow1 := af1.grow
-  have cap1 := af1.cap
-  have hM : m1.size ≤ L := by omega
-  have hcm := calc_mono hM
-  have hl := hin.lo
-  have hh := hin.hi
-  have gh := gh.state sb1
-  try unfold t_0a39_c105
-  fpay 65
-  fwalk 3
-  refine Reaches.mread (i' := hp + 32) (n := _) (by onorm; omega) rfl al (by omega) (by wroom) ?_
-  fwalk 2
-  rdfp
-  fwalk 12
-  wrt (fe + 32)
-  have s1 : Mw.size ≤ K + 128 := by omega
-  clear top
-  fpay 28
-  fwalk 6
-  wrt (fe + 64)
-  have s2 : Mw.size ≤ K + 160 := by omega
-  clear top
-  fpay 28
-  fwalk 6
-  wrt (fe + 96)
-  have s3 : Mw.size ≤ K + 192 := by omega
-  clear top
-  fpay 27
-  fwalk 3
-  refine Reaches.callRet (j := 165) (g := t_0a07_c165) rfl
-    (body_fwd fork (by wv) (by decide) hz gh
-      hLb wf fp al hL (by omega) (by omega) (by omega) (by omega) (by slen) (by omega)) Ret1.ret fun D q _ => ?_
-  obtain ⟨_, _, m2, g2, e2, af2, hg2⟩ := q
-  cases e2
-  have cm2 := calc_mono af2.cap
-  try unfold t_0979_c10
-  fpay 33
-  fwalk 7
-  exact Reaches.ret ⟨_, _, _, _, rfl, af2.trans (by omega) (Nat.le_refl _), by omega⟩
 
 /-- `retireDigest` returns `_statement(RetireGroup, signer, keccak(abi.encode(group,
 head(group).epoch, deadline)))` for every group, era 1's group 0 included (its
@@ -129,7 +50,7 @@ theorem retireDigest (image : s.code = code) (fresh : Exec.FreshEntry s b)
   fpay 20
   fwalk 2
   refine Reaches.callRet (j := 105) (g := t_0a28_c105) rfl
-    (retireDigestW_fwd (L := L) fork group signer (gh.state sb1) hLb
+    (retireDigestEvery_fwd (L := L) fork group signer (gh.state sb1) hLb
       wf fp al hL (by rw [startSize]; omega) (by omega) (by decide) (by rw [startSize]) (by simp)
       (by omega)) Ret1.ret fun D q run => ?_
   obtain ⟨b2, x2, m2, g2, e2, af2, hg2⟩ := q

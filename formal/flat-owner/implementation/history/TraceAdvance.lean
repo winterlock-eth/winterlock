@@ -70,7 +70,7 @@ theorem advance (image : s.code = code) (fresh : Exec.FreshEntry s b)
       | issue op _ | possess op => simp [request] at op
     | reset sel =>
       obtain ⟨_,u,obs,bridge⟩ := Reset.reset_bridge image fresh fork sel run data
-      have ctx := checks.reset sel u obs
+      have ctx := (checks.reset sel u obs).context
       obtain ⟨k,g,found,old,_⟩ := bridge c m e reads ctx
       have pair := pins.reset sel
       exact ⟨_,_,post,.next before.run step,.next before.history (Deadline.lands step).2

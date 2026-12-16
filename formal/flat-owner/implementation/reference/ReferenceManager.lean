@@ -53,8 +53,7 @@ structure ReferenceContext (s : Sevm) (b u : Devm) (c : Codec) (m : Agile.State)
     (reads : Agile.Row → Scheme → Prop) : Prop where
   hash : c.slot = mapSlot
   genesis : GenesisOf s b c
-  genesisHead : GenesisHead c
-  heads : HeadCodec s c
+  head : c.head = Edit.historyHead
   pre : Rep c reads (words s b) m
   sep : Separated s
   blank : ∀ i, i < 2 → sto b s.currentTarget (rootHead s+i) = 0
@@ -75,8 +74,8 @@ structure ReferenceContext (s : Sevm) (b u : Devm) (c : Codec) (m : Agile.State)
 /-- The acceptance check runs on `u`, which has the entry's storage and keeps the
 pinned (nonempty) runtimes. -/
 theorem ReferenceContext.context (ctx : ReferenceContext s b u c m e reads)
-    (fork : CoveredFork s.benvStat.fork) (obs : Observed b u) : Context s b u c m e reads := by
-  refine ⟨ctx.hash,ctx.genesis,ctx.genesisHead,ctx.heads,ctx.pre,ctx.sep,ctx.blank,ctx.frames,
+    (fork : CoveredFork s.benvStat.fork) (obs : Observed b u) : HistoryContext s b u c m e reads := by
+  refine ⟨ctx.hash,ctx.genesis,ctx.head,ctx.pre,ctx.sep,ctx.blank,ctx.frames,
     ctx.source,ctx.target,ctx.envRelease,ctx.envAccept,ctx.history,?_⟩
   intro k g found kind
   obtain ⟨release,accept⟩ := ctx.sound k g found kind

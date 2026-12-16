@@ -32,6 +32,31 @@ structure Context (s : Sevm) (b u : Devm) (c : Codec) (m : Agile.State) (e : Dea
   sound : ∀ k g, Agile.row m (actor s) = some (k,g) → Agile.kind (scheme k.key) = false →
     ReleaseSound s b c m e k g ∧ AcceptSound s u c m e g
 
+/-- `Context` for a codec with edit's history heads (`c.head = Edit.historyHead`, as
+`Edit.Context.head`): the genesis head and the heads after a reset come from the history
+codec (`genesisHead_of_history`, `heads_of_history`) instead of being assumed. -/
+structure HistoryContext (s : Sevm) (b u : Devm) (c : Codec) (m : Agile.State) (e : Deadline.Env)
+    (reads : Agile.Row → Scheme → Prop) : Prop where
+  hash : c.slot = mapSlot
+  genesis : GenesisOf s b c
+  head : c.head = Edit.historyHead
+  pre : Rep c reads (words s b) m
+  sep : Separated s
+  blank : ∀ i, i < 2 → sto b s.currentTarget (rootHead s+i) = 0
+  frames : ∀ r v, reads r v → Frame s b c r v
+  source : ∀ k g, Agile.row m (actor s) = some (k,g) → reads (actor s) (scheme k.key)
+  target : reads (actor s) (scheme (plan s).key)
+  envRelease : ReleaseEnvironment s b c e.votes
+  envAccept : AcceptEnvironment s u c e.votes
+  history : ∃ p, Agile.Run (domain s) (Agile.initial p) m
+  sound : ∀ k g, Agile.row m (actor s) = some (k,g) → Agile.kind (scheme k.key) = false →
+    ReleaseSound s b c m e k g ∧ AcceptSound s u c m e g
+
+theorem HistoryContext.context {u : Devm} (ctx : HistoryContext s b u c m e reads) :
+    Context s b u c m e reads :=
+  ⟨ctx.hash,ctx.genesis,genesisHead_of_history ctx.head,heads_of_history s ctx.head,ctx.pre,ctx.sep,
+    ctx.blank,ctx.frames,ctx.source,ctx.target,ctx.envRelease,ctx.envAccept,ctx.history,ctx.sound⟩
+
 /-- A successful reset at PC 0 of the pinned runtime is the deadline model's reset step at
 the block's time: two signatures on the same consent under distinct roles, each with its own
 deadline, move to the fresh book, which the post-state represents under the codec with the

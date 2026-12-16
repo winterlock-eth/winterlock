@@ -59,7 +59,7 @@ theorem Registry.post (image : s.code = code) (fresh : Exec.FreshEntry s b)
         (before.registered r v h) (protect.edit sel r v h)⟩
     | reset sel =>
       obtain ⟨_,u,obs,_⟩ := Reset.reset_bridge image fresh fork sel run data
-      have ctx := checks.reset sel u obs
+      have ctx := (checks.reset sel u obs).context
       exact ⟨fun r v h => Reset.registered image fresh fork sel run ctx h
         (before.registered r v h) (protect.reset sel r v h)⟩
     | retire sel =>

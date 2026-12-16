@@ -156,7 +156,7 @@ one true word on the `bytes` at `q`. -/
 theorem ask155_fwd {q n : Nat} {ver : B256} {input : Bytes} (fork : CoveredFork s.benvStat.fork)
     (ok : Accepts s b ver.toAdr input) (wf : Mem.Wf M) (al : M.size % 32 = 0) (hMb : M.size ≤ 2^32)
     (lo : 96 ≤ q) (hq : mword M q = Nat.toB256 n) (hin : q + 32 + n ≤ M.size)
-    (inp : (M.read (q + 32) n).1 = input) (room : S.length ≤ 100) (gas : 3110000 ≤ G) :
+    (inp : (M.read (q + 32) n).1 = input) (room : S.length ≤ 140) (gas : 3110000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 1 :: Nat.toB256 1 :: Nat.toB256 q :: ver :: tag :: S) M G) t_3c21_c155
       (ScrW M S G 3010000 1) := by
   have push := fork.rules_push0
@@ -255,7 +255,7 @@ theorem tail141_fwd {f L : Nat} {ver : B256} {input : Bytes} {p0 z1 n0 pt z2 z3 
     (fork : CoveredFork s.benvStat.fork) (ok : Accepts s b ver.toAdr input)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 (f + 576)) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hM : M.size ≤ L) (hf : f + 5400 ≤ L) (fin : f + 5332 ≤ M.size) (lo : 128 ≤ f)
-    (inp : (M.read (f + 576 + 32) 4724).1 = input) (room : S.length ≤ 30)
+    (inp : (M.read (f + 576 + 32) 4724).1 = input) (room : S.length ≤ 70)
     (gas : 3120000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (Nat.toB256 (f + 5332) :: ver :: Bytes.toB256 [49, 60] :: p0 :: z1 :: n0 :: pt ::
       z2 :: z3 :: dg :: key :: one :: tag :: S) M G) t_3106_c64 (RetW L 3020000 M S G 1) := by
@@ -305,7 +305,7 @@ theorem builtin141_fwd {f L : Nat} {ptr dg key : B256}
       (key.toBytes ++ (dg.toBytes ++ s.data.sliceD ptr.toNat 4660 0)))
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hM : M.size ≤ L) (hf : f + 5400 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
-    (room : S.length ≤ 30)
+    (room : S.length ≤ 70)
     (gas : 3130000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St b (Nat.toB256 4660 :: ptr :: Nat.toB256 0 :: Nat.toB256 0 :: dg :: key ::
       Nat.toB256 1 :: tag :: S) M G) t_306b_c141 (RetW L 3030000 M S G 1) := by
