@@ -117,7 +117,6 @@ structure PossessionLsf (s : Sevm) (b : Devm) : Prop where
   length : cdw s (Edit.sliceWord s 292) = 4660
   pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
     Nat.toB256 (builtinProfile 1).dependencyRuntime
-  pinnedCode : (b.getCode (Nat.toB256 (builtinProfile 1).dependency).toAdr).toList ≠ []
   approval : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
     ((Nat.toB256 (keyWord s 68 32)).toBytes ++
       ((Nat.toB256 (Edit.editHash s b 1 (Edit.grantDeadline s))).toBytes ++
@@ -134,7 +133,7 @@ theorem PossessionLsf.possession (fork : CoveredFork s.benvStat.fork) (shape : E
     rw [Nat.mod_eq_of_lt (by unfold Edit.sliceWord at pe ⊢; omega), p.length]
   refine ⟨?_, p.fact⟩
   rw [hlen]
-  exact VerifyWalk.lsf fork p.gate p.code1 (cdw_lt _ _) p.pinned p.pinnedCode p.approval
+  exact VerifyWalk.lsf fork p.gate p.code1 (cdw_lt _ _) p.pinned p.approval
 
 set_option maxRecDepth 8192 in
 /-- The installing branch from block 1300 for the issuer row `r` in memory at

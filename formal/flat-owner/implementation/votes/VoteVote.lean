@@ -1,19 +1,23 @@
-import FlatV.VoteSlice
+import FlatV.VoteKey
 import FlatV.LiveRetireCheck
 import FlatV.LiveGenesis
 import FlatV.SignStatement
 import FlatV.SignQuery
 
-/-! `_vote` (entry 137), forward, for a signing row whose key is the built-in
-leanSPHINCS-f (height 0, so the one-time index 0): `rowAt(row)` (100), the
-account, scope, rights and operation checks, the vote encoding (t_2e20) and
-its approval statement (152 into 192), `_verify` (122), and the return of the
-row's profile and stamp. The approval word is pinned on the way with the
-retire folder's `statementOfRun`, the verifier's effect with `verifyAtRun`.
+/-! `_vote` (entry 137), forward, for a signing row whose key is on one of the
+two built-in paths ([KeyPath](VoteKey.lean)): `rowAt(row)` (100), the account,
+scope, rights and operation checks, the height branch, the vote encoding
+(t_2e20) and its approval statement (152 into 192), `_verify` (122), and the
+return of the row's profile and stamp. The approval word is pinned on the way
+with the retire folder's `statementOfRun`, the verifier's effect with
+`verifyAtRun`.
 
-A key of height 0 takes votes with `which = 0` only (the contract reverts with
-`Forbidden()` otherwise): for a transaction that is operation 0 (CALL), so the
-walk below names `kind ≠ 1`. -/
+The index is the signature folder's rule `Sign.Index`. A key of height 0
+(leanSPHINCS-f) takes votes with `which = 0` only (the contract reverts with
+`Forbidden()` otherwise): for a transaction that is operation 0 (CALL), so
+`kind ≠ 1`, and the index is 0. A key of height 1 to 64 (one-time D6) takes
+transactions only (`kind ≠ 2`), with `start ≤ nonce < start + 2^(height-1)`,
+and the index `2·(nonce - start) + which` (t_2d09, `voteTree_fwd`). -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Vote
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -171,26 +175,21 @@ theorem encode152_fwd {F L stamp asked : Nat} {n p op : B256} (fork : CoveredFor
     fun i h1 h2 => (keep i h1 (by omega)).trans (k1 i h1 h2), by omega⟩
 
 /-- `_vote` from the vote encoding on (t_2e20): `abi.encode(v)` at the free
-pointer, entry 152 (hash and `_statementOf`), `_verify` (122) for the built-in
-key at index 0, and the return of the row's profile and stamp. `b0` is the
-state the row was read in. -/
-theorem voteTail_fwd {b0 : Devm} {v x y base fe L asked : Nat} {n ptr i0 z1 z2 : B256}
-    (fork : CoveredFork s.benvStat.fork) (sb : b.state = b0.state) (hi0 : i0 = Nat.toB256 0)
+pointer, entry 152 (hash and `_statementOf`), `_verify` (122) for the key on
+its path with the index `I` and the `len` proof bytes at `ptr`, and the return
+of the row's profile and stamp. `b0` is the state the row was read in. -/
+theorem voteTail_fwd {b0 : Devm} {v x y base fe L asked I len : Nat} {n ptr i0 z1 z2 : B256}
+    (fork : CoveredFork s.benvStat.fork) (sb : b.state = b0.state) (hi0 : i0 = Nat.toB256 I)
     (vote : Sign.VoteAt s M v asked n) (hvf : v + 192 ≤ fe) (hr : Sign.row s < 2^128)
-    (hw0 : (if Sign.kind s = 2 then 0 else Sign.kind s) = 0)
+    (hk : Sign.kind s ≤ 2)
     (at1 : RowAt M base fe x y (Sign.voter s b0)) (hb : 128 ≤ base)
-    (height : (Sign.voter s b0).height = 0)
-    (gate : Gate s b0 (Sign.voter s b0).id) (code1 : builtinCode (Sign.voter s b0).id = 1)
-    (hash : extHash b0 (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-      Nat.toB256 (builtinProfile 1).dependencyRuntime)
-    (ok : Accepts s b0 (Nat.toB256 (builtinProfile 1).dependency).toAdr
-      ((Nat.toB256 (Sign.voter s b0).material).toBytes ++
-        ((Nat.toB256 (Sign.approvalDigest s b0 asked n)).toBytes ++ s.data.sliceD ptr.toNat 4660 0)))
+    (gate : Gate s b0 (Sign.voter s b0).id)
+    (key : KeyPath s b0 (Sign.voter s b0) (Sign.approvalDigest s b0 asked n) I len ptr)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 fe) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hMs : M.size + 1000 ≤ L) (hf : fe + 8000 ≤ L) (lo : 128 ≤ fe) (fin : fe ≤ M.size)
     (room : S.length ≤ 48)
     (gas : 3240000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
-    Reaches prog s (St b (i0 :: Nat.toB256 y :: Nat.toB256 x :: z1 :: z2 :: Nat.toB256 4660 :: ptr ::
+    Reaches prog s (St b (i0 :: Nat.toB256 y :: Nat.toB256 x :: z1 :: z2 :: Nat.toB256 len :: ptr ::
       Nat.toB256 v :: tag :: S) M G) t_2e20_c60 (VoteRet L 3240000 b0 M S G) := by
   subst hi0
   have push := fork.rules_push0
@@ -206,7 +205,6 @@ theorem voteTail_fwd {b0 : Devm} {v x y base fe L asked : Nat} {n ptr i0 z1 z2 :
   have yh := at1.qhi
   have vl := vote.lo
   have vmsg : mword M (v + 96) = Nat.toB256 (if Sign.kind s = 2 then 1 else 0) := vote.message
-  have vwh : mword M (v + 160) = Nat.toB256 0 := by rw [vote.which, hw0]
   unfold t_2e20_c60
   fpay 101
   fwalk 8
@@ -272,7 +270,7 @@ theorem voteTail_fwd {b0 : Devm} {v x y base fe L asked : Nat} {n ptr i0 z1 z2 :
   fpay 37
   fwalk 4
   rd (v + 160)
-  rw [K (v + 160) (by omega), vwh]
+  rw [K (v + 160) (by omega), vote.which]
   fwalk 4
   wrt (fe + 192)
   have s6 : Mw.size ≤ M.size + 256 := by omega
@@ -280,8 +278,7 @@ theorem voteTail_fwd {b0 : Devm} {v x y base fe L asked : Nat} {n ptr i0 z1 z2 :
   replace words := (words.keep fun j _ h2 => kk j (by first | omega | (simp at h2; omega))).snoc
     (w := if Sign.kind s = 2 then 0 else Sign.kind s) (by
       simp only [List.length_append, List.length_cons, List.length_nil, Nat.reduceAdd, Nat.reduceMul]
-      rw [hw0]
-      exact vk.trans (by vw))
+      exact vk.trans (by onorm; congr 1; split <;> omega))
   pkeep K fe
   fpay 28
   fwalk 4
@@ -303,8 +300,8 @@ theorem voteTail_fwd {b0 : Devm} {v x y base fe L asked : Nat} {n ptr i0 z1 z2 :
     rw [keep1 y (by omega) (by omega), K y (by omega), at1.id]
   have kmat : mword m1 (y + 32) = Nat.toB256 (Sign.voter s b0).material := by
     rw [keep1 (y + 32) (by omega) (by omega), K (y + 32) (by omega), at1.material]
-  have khgt : mword m1 (y + 128) = Nat.toB256 0 := by
-    rw [keep1 (y + 128) (by omega) (by omega), K (y + 128) (by omega), at1.height, height]
+  have khgt : mword m1 (y + 128) = Nat.toB256 (Sign.voter s b0).height := by
+    rw [keep1 (y + 128) (by omega) (by omega), K (y + 128) (by omega), at1.height]
   have g1m := af1.grow
   have wf := af1.wf
   have fp := fp1
@@ -316,11 +313,11 @@ theorem voteTail_fwd {b0 : Devm} {v x y base fe L asked : Nat} {n ptr i0 z1 z2 :
   try unfold t_2ec9_c60
   fpay 31
   fwalk 5
-  -- `_verify(key, digest, 0, proof)` for the built-in key
+  -- `_verify(key, digest, index, proof)` for the key on its path
   refine Reaches.callRet (j := 122) (g := t_172d_c122) rfl
-    (verify_fwd (y := y) (id := (Sign.voter s b0).id) (kN := (Sign.voter s b0).material)
+    (verifyKey_fwd (y := y) (r := Sign.voter s b0)
       (dgN := Sign.approvalDigest s b0 asked n) (L := L) fork (by omega) (by omega) kid kmat khgt
-      (gate_of_state gate sb10) code1 ((extHash_state sb10 _).trans hash) (ok.same sb10)
+      (gate_of_state gate sb10) (key.state sb10)
       (rowView_id_lt s b0 (Sign.row s)) hLb wf fp al hL hM (by omega) fin1 (by slen) (by omega)) Ret0.ret
     fun D r run => ?_
   obtain ⟨b2, m2, g2, e2, af2, hg2⟩ := r
@@ -346,27 +343,223 @@ theorem voteTail_fwd {b0 : Devm} {v x y base fe L asked : Nat} {n ptr i0 z1 z2 :
   · intro a ha
     rw [code_eq_of_state sb2, code2 a (by rw [code_eq_of_state sb10]; exact ha), code_eq_of_state sb10]
 
+/-- `_vote`'s one-time branch (t_2d09, the row's height is not 0): the vote is
+not a message, `start ≤ nonce` and `nonce - start < 2^(height - 1)` (entries
+150 and 146), then the index `2·(nonce - start) + which` (146, 151, 149) and
+the tail. For a transaction `which` is the operation (`kind`). The slot `z`
+(the index local, 0) is replaced by the index. -/
+theorem voteTree_fwd {b0 : Devm} {v x y base fe L asked I len : Nat} {n ptr z z1 z2 : B256}
+    (fork : CoveredFork s.benvStat.fork) (sb : b.state = b0.state)
+    (vote : Sign.VoteAt s M v asked n) (hvf : v + 192 ≤ fe) (hr : Sign.row s < 2^128)
+    (hk : Sign.kind s ≤ 2) (k2 : Sign.kind s ≠ 2) (hn : n = Nat.toB256 (Sign.nonce s))
+    (at1 : RowAt M base fe x y (Sign.voter s b0)) (hb : 128 ≤ base)
+    (h0 : (Sign.voter s b0).height ≠ 0)
+    (hst : (Sign.voter s b0).start ≤ Sign.nonce s)
+    (hwin : Sign.nonce s - (Sign.voter s b0).start < 2^((Sign.voter s b0).height - 1))
+    (hI : I = 2 * (Sign.nonce s - (Sign.voter s b0).start) + Sign.kind s)
+    (gate : Gate s b0 (Sign.voter s b0).id)
+    (key : KeyPath s b0 (Sign.voter s b0) (Sign.approvalDigest s b0 asked n) I len ptr)
+    (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 fe) (al : M.size % 32 = 0)
+    (hL : L % 32 = 0) (hMs : M.size + 1000 ≤ L) (hf : fe + 8000 ≤ L) (lo : 128 ≤ fe) (fin : fe ≤ M.size)
+    (room : S.length ≤ 48)
+    (gas : 3245000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
+    Reaches prog s (St b (z :: Nat.toB256 y :: Nat.toB256 x :: z1 :: z2 :: Nat.toB256 len :: ptr ::
+      Nat.toB256 v :: tag :: S) M G) t_2d09_c57 (VoteRet L 3245000 b0 M S G) := by
+  have push := fork.rules_push0
+  have shifts := fork.rules_shifts
+  have hM : M.size ≤ L := by omega
+  have hcm := calc_mono hM
+  have xl := at1.lo
+  have xh := at1.hi
+  have yl := at1.qlo
+  have yh := at1.qhi
+  have vl := vote.lo
+  have wd := Sign.rowView_widths s b0 (Sign.row s)
+  change (Sign.voter s b0).rights < 256 ∧ (Sign.voter s b0).scope < 2^160 ∧ (Sign.voter s b0).height < 256 ∧
+    (Sign.voter s b0).start < 2^64 at wd
+  obtain ⟨-, -, hh256, hs64⟩ := wd
+  have h64 := key.height_le
+  have hnl : Sign.nonce s < 2^256 := cdw_lt ..
+  have hw63 : 2 ^ ((Sign.voter s b0).height - 1) ≤ 2 ^ 63 := Nat.pow_le_pow_right (by decide) (by omega)
+  have hw256 : 2 ^ ((Sign.voter s b0).height - 1) < 2 ^ 256 := lt_of_le_of_lt hw63 (by decide)
+  have vmsg : mword M (v + 96) = Nat.toB256 0 := by rw [vote.message]; simp only [Sign.flag, k2, ↓reduceIte]
+  have vnon : mword M (v + 128) = Nat.toB256 (Sign.nonce s) := by rw [vote.nonce, hn]
+  have vwh : mword M (v + 160) = Nat.toB256 (Sign.kind s) := by rw [vote.which, ite_eq_right k2]
+  have hsw : mword M (y + 96) = Nat.toB256 (Sign.voter s b0).start := at1.start
+  unfold t_2d09_c57
+  -- the message flag (0 for a transaction)
+  fpay 30
+  fwalk 3
+  rd (v + 96)
+  rw [vmsg]
+  fwalk 2
+  refine Reaches.branchTo_cases (g := t_2d29_c58) rfl (fun _ => ?_) (fun h => ?_)
+  swap
+  · vlitbad
+  -- `nonce < start`
+  try unfold t_2d13_c57
+  fpay 60
+  fwalk 4
+  rd (y + 96)
+  rw [hsw]
+  fwalk 2
+  rw [low64l hs64]
+  fwalk 3
+  rd (v + 128)
+  rw [vnon]
+  fwalk 1
+  try unfold t_2d29_c58
+  fwalk 3
+  refine Reaches.branchTo_cases (g := t_2d68_c59) rfl (fun _ => ?_) (fun h => ?_)
+  swap
+  · exact absurd (ltCheck_zero (by vnum)) h
+  -- `height - 1` (150)
+  try unfold t_2d2f_c58
+  fpay 60
+  fwalk 5
+  rd (y + 128)
+  rw [at1.height]
+  fwalk 4
+  lsetd
+  rw [show Bytes.toB256 [1] = Nat.toB256 1 by vlit]
+  refine Reaches.callRet (j := 150) (g := t_4ae5_c150) rfl
+    (dec150_fwd fork (by omega) hh256 (by slen) (by omega)) Leaf1B.ret fun D r run => ?_
+  obtain ⟨b1, x1, g1, e1, hg1, hg1'⟩ := r
+  cases e1
+  obtain ⟨g1', eq1⟩ := Sign.decrement h0 hh256 run
+  clear run
+  have hx1 := pin1 eq1
+  have sb1 : b1.state = b.state := St.state_inj eq1
+  subst hx1
+  clear eq1
+  -- `1 << (height - 1)`, then `nonce - start` (146)
+  try unfold t_2d40_c58
+  fpay 120
+  fwalk 3
+  rw [low8l (a := (Sign.voter s b0).height - 1) (by omega)]
+  fwalk 3
+  rw [shl1 (k := (Sign.voter s b0).height - 1) (by omega)]
+  fwalk 3
+  rd (y + 96)
+  rw [hsw]
+  fwalk 2
+  rw [low64l hs64]
+  fwalk 3
+  rd (v + 128)
+  rw [vnon]
+  fwalk 4
+  lsetd
+  refine Reaches.callRet (j := 146) (g := t_4ab9_c146) rfl
+    (sub146 fork (by vnum) (by slen) (by omega)) Leaf1B.ret fun D r run => ?_
+  obtain ⟨b2, x2, g2, e2, hg2, hg2'⟩ := r
+  cases e2
+  obtain ⟨g2', eq2, -⟩ := Sign.subWord run
+  clear run
+  have hx2 := pin1 eq2
+  have sb2 : b2.state = b1.state := St.state_inj eq2
+  rw [sub_lit hst hnl] at hx2
+  subst hx2
+  clear eq2
+  -- `nonce - start < 1 << (height - 1)`
+  try unfold t_2d65_c58
+  fpay 40
+  fwalk 3
+  try unfold t_2d68_c59
+  fwalk 3
+  refine Reaches.branch_cases (fun h => ?_) (fun _ => ?_)
+  · exfalso
+    rw [ltCheck_one (a := Nat.toB256 (Sign.nonce s - (Sign.voter s b0).start))
+      (z := Nat.toB256 (2 ^ ((Sign.voter s b0).height - 1)))
+      (by rw [toNat_toB256', toNat_toB256', Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt hw256]; exact hwin)] at h
+    revert h
+    decide
+  -- the index: `which`, `nonce - start` (146), `* 2` (151), `+` (149)
+  try unfold t_2d9f_c59
+  fpay 80
+  fwalk 4
+  rd (v + 160)
+  rw [vwh]
+  fwalk 2
+  rw [low8l (a := Sign.kind s) (by omega)]
+  fwalk 3
+  rd (y + 96)
+  rw [hsw]
+  fwalk 2
+  rw [low64l hs64]
+  fwalk 3
+  rd (v + 128)
+  rw [vnon]
+  fwalk 4
+  lsetd
+  refine Reaches.callRet (j := 146) (g := t_4ab9_c146) rfl
+    (sub146 fork (by vnum) (by slen) (by omega)) Leaf1B.ret fun D r run => ?_
+  obtain ⟨b3, x3, g3, e3, hg3, hg3'⟩ := r
+  cases e3
+  obtain ⟨g3', eq3, -⟩ := Sign.subWord run
+  clear run
+  have hx3 := pin1 eq3
+  have sb3 : b3.state = b2.state := St.state_inj eq3
+  rw [sub_lit hst hnl] at hx3
+  subst hx3
+  clear eq3
+  try unfold t_2dc5_c59
+  fpay 40
+  fwalk 5
+  refine Reaches.second_eq' (y := Nat.toB256 2) (by vlit) ?_
+  refine Reaches.callRet (j := 151) (g := t_4afe_c151) rfl
+    (mul151_fwd fork (by decide) (by decide) (by omega) (by slen) (by omega)) Leaf1B.ret fun D r run => ?_
+  obtain ⟨b4, x4, g4, e4, hg4, hg4'⟩ := r
+  cases e4
+  obtain ⟨g4', eq4⟩ := Sign.twice run
+  clear run
+  have hx4 := pin1 eq4
+  have sb4 : b4.state = b3.state := St.state_inj eq4
+  subst hx4
+  clear eq4
+  try unfold t_2dd0_c59
+  fpay 40
+  fwalk 5
+  lsetd
+  refine Reaches.callRet (j := 149) (g := t_484e_c149) rfl
+    (add149 fork (by vnum) (by slen) (by omega)) Leaf1B.ret fun D r run => ?_
+  obtain ⟨b5, x5, g5, e5, hg5, hg5'⟩ := r
+  cases e5
+  obtain ⟨g5', eq5⟩ := plusRun run
+  clear run
+  have hx5 := pin1 eq5
+  have sb5 : b5.state = b4.state := St.state_inj eq5
+  rw [add_lit (a := Sign.kind s) (c := 2 * (Sign.nonce s - (Sign.voter s b0).start)) (by omega),
+    show Sign.kind s + 2 * (Sign.nonce s - (Sign.voter s b0).start) = I by omega] at hx5
+  subst hx5
+  clear eq5
+  try unfold t_2dda_c59
+  fpay 30
+  fwalk 4
+  lsetd
+  refine Reaches.jump (g := t_2e20_c60) rfl ?_
+  refine Reaches.mono (voteTail_fwd fork (sb5.trans (sb4.trans (sb3.trans (sb2.trans (sb1.trans sb))))) rfl
+    vote hvf hr hk at1 hb gate key hLb wf fp al hL hMs hf lo fin room (by omega)) fun o h => ?_
+  obtain ⟨b', x', y', m', g', e', st', cd', af', hg'⟩ := h
+  exact ⟨b', x', y', m', g', e', st', cd', af', by omega⟩
+
 /-- `_vote` from the rights test on (t_2ca4, the right's bit on the stack):
-the rights bit, `which ≤ 1`, the height-0 branch, `which = 0`, then the tail. -/
-theorem voteChecks_fwd {b0 : Devm} {v x y base fe L asked bitN : Nat} {n ptr bit z1 z2 : B256}
+the rights bit, `which ≤ 1`, then the height branch: at height 0 `which = 0`
+and the tail with index 0, otherwise the one-time branch (`voteTree_fwd`). -/
+theorem voteChecks_fwd {b0 : Devm} {v x y base fe L asked bitN I len : Nat} {n ptr bit z1 z2 : B256}
     (fork : CoveredFork s.benvStat.fork) (sb : b.state = b0.state)
     (hbit : bit = Nat.toB256 bitN) (hbn : bitN = 8 ∨ bitN = 16)
     (right : (Sign.voter s b0).rights &&& bitN ≠ 0)
     (vote : Sign.VoteAt s M v asked n) (hvf : v + 192 ≤ fe) (hr : Sign.row s < 2^128)
-    (hw0 : (if Sign.kind s = 2 then 0 else Sign.kind s) = 0)
+    (hk : Sign.kind s ≤ 2) (hn : n = Sign.voteNonce s)
     (at1 : RowAt M base fe x y (Sign.voter s b0)) (hb : 128 ≤ base)
-    (height : (Sign.voter s b0).height = 0)
-    (gate : Gate s b0 (Sign.voter s b0).id) (code1 : builtinCode (Sign.voter s b0).id = 1)
-    (hash : extHash b0 (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-      Nat.toB256 (builtinProfile 1).dependencyRuntime)
-    (ok : Accepts s b0 (Nat.toB256 (builtinProfile 1).dependency).toAdr
-      ((Nat.toB256 (Sign.voter s b0).material).toBytes ++
-        ((Nat.toB256 (Sign.approvalDigest s b0 asked n)).toBytes ++ s.data.sliceD ptr.toNat 4660 0)))
+    (index : Sign.Index s (Sign.voter s b0) I)
+    (gate : Gate s b0 (Sign.voter s b0).id)
+    (key : KeyPath s b0 (Sign.voter s b0) (Sign.approvalDigest s b0 asked n) I len ptr)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 fe) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hMs : M.size + 1000 ≤ L) (hf : fe + 8000 ≤ L) (lo : 128 ≤ fe) (fin : fe ≤ M.size)
     (room : S.length ≤ 48)
     (gas : 3250000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
-    Reaches prog s (St b (bit :: Nat.toB256 y :: Nat.toB256 x :: z1 :: z2 :: Nat.toB256 4660 :: ptr ::
+    Reaches prog s (St b (bit :: Nat.toB256 y :: Nat.toB256 x :: z1 :: z2 :: Nat.toB256 len :: ptr ::
       Nat.toB256 v :: tag :: S) M G) t_2ca4_c55 (VoteRet L 3250000 b0 M S G) := by
   subst hbit
   have push := fork.rules_push0
@@ -379,8 +572,12 @@ theorem voteChecks_fwd {b0 : Devm} {v x y base fe L asked bitN : Nat} {n ptr bit
   have vl := vote.lo
   have rt := (Sign.rowView_widths s b0 (Sign.row s)).1
   change (Sign.voter s b0).rights < 256 at rt
+  have hh256 := (Sign.rowView_widths s b0 (Sign.row s)).2.2.1
+  change (Sign.voter s b0).height < 256 at hh256
   have ale : (Sign.voter s b0).rights &&& bitN ≤ (Sign.voter s b0).rights := Nat.and_le_left
-  have vwh : mword M (v + 160) = Nat.toB256 0 := by rw [vote.which, hw0]
+  obtain ⟨w, hwv, hw1⟩ : ∃ w, (if Sign.kind s = 2 then 0 else Sign.kind s) = w ∧ (w = 0 ∨ w = 1) :=
+    ⟨_, rfl, by split <;> omega⟩
+  have vwh : mword M (v + 160) = Nat.toB256 w := by rw [vote.which, hwv]
   unfold t_2ca4_c55
   fpay 54
   fwalk 4
@@ -404,54 +601,76 @@ theorem voteChecks_fwd {b0 : Devm} {v x y base fe L asked bitN : Nat} {n ptr bit
   try unfold t_2cc2_c57
   fwalk 3
   refine Reaches.branch_cases (fun h => ?_) (fun _ => ?_)
-  · vlitbad
+  · rcases hw1 with rfl | rfl <;> vlitbad
   try unfold t_2cf9_c57
   fpay 50
   fwalk 4
   rd (y + 128)
-  rw [at1.height, height]
+  rw [at1.height]
   fwalk 6
-  refine Reaches.branch_cases (fun h => ?_) (fun _ => ?_)
-  · vlitbad
-  try unfold t_2de1_c57
-  fpay 45
-  fwalk 4
-  rd (v + 160)
-  rw [vwh]
-  fwalk 4
-  refine Reaches.branchTo_cases (g := t_2e20_c60) rfl (fun h => ?_) (fun _ => ?_)
-  · vlitbad
-  refine Reaches.mono (voteTail_fwd fork sb (by vlit) vote hvf hr hw0 at1 hb height gate code1 hash ok
-    hLb wf fp al hL hMs hf lo fin room (by omega)) fun o h => ?_
-  obtain ⟨b', x', y', m', g', e', st', cd', af', hg'⟩ := h
-  exact ⟨b', x', y', m', g', e', st', cd', af', by omega⟩
+  by_cases h0 : (Sign.voter s b0).height = 0
+  · -- height 0: `which = 0`, index 0
+    rw [h0]
+    refine Reaches.branch_cases (fun h => ?_) (fun _ => ?_)
+    · vlitbad
+    obtain ⟨k1, hI⟩ : Sign.kind s ≠ 1 ∧ I = 0 := by
+      rcases index with ⟨-, k1, hI⟩ | ⟨hne, -⟩
+      · exact ⟨k1, hI⟩
+      · exact absurd h0 hne
+    have hw0 : w = 0 := by rw [← hwv]; split <;> omega
+    subst hw0 hI
+    try unfold t_2de1_c57
+    fpay 45
+    fwalk 4
+    rd (v + 160)
+    rw [vwh]
+    fwalk 4
+    refine Reaches.branchTo_cases (g := t_2e20_c60) rfl (fun h => ?_) (fun _ => ?_)
+    · vlitbad
+    refine Reaches.mono (voteTail_fwd fork sb (by vlit) vote hvf hr hk at1 hb gate key
+      hLb wf fp al hL hMs hf lo fin room (by omega)) fun o h => ?_
+    obtain ⟨b', x', y', m', g', e', st', cd', af', hg'⟩ := h
+    exact ⟨b', x', y', m', g', e', st', cd', af', by omega⟩
+  · -- height 1 to 64: the one-time branch
+    obtain ⟨k2, hst, hwin, hI⟩ : Sign.kind s ≠ 2 ∧ (Sign.voter s b0).start ≤ Sign.nonce s ∧
+        Sign.nonce s - (Sign.voter s b0).start < 2^((Sign.voter s b0).height - 1) ∧
+        I = 2 * (Sign.nonce s - (Sign.voter s b0).start) + Sign.kind s := by
+      rcases index with ⟨hz, -⟩ | ⟨-, k2, hst, hwin, hI⟩
+      · exact absurd hz h0
+      · exact ⟨k2, hst, hwin, hI⟩
+    refine Reaches.branch_cases (fun _ => ?_) (fun h => ?_)
+    swap
+    · exfalso
+      rw [low8l hh256] at h
+      exact h0 (toB256_eq_of_lt (by omega) (by omega) ((eqCheck_ne_zero h).trans zero_b256))
+    refine Reaches.mono (voteTree_fwd fork sb vote hvf hr hk k2
+      (by rw [hn, Sign.voteNonce, ite_eq_right k2]) at1 hb h0 hst hwin hI gate key
+      hLb wf fp al hL hMs hf lo fin room (by omega)) fun o h => ?_
+    obtain ⟨b', x', y', m', g', e', st', cd', af', hg'⟩ := h
+    exact ⟨b', x', y', m', g', e', st', cd', af', by omega⟩
 
 /-- `_vote` from the joined test word (t_2c8b, zero for an allowed scope): the
 message flag picks the rights bit (8 for a transaction, 16 for a message). -/
-theorem voteFlag_fwd {b0 : Devm} {v x y base fe L asked : Nat} {n ptr c z1 z2 : B256}
+theorem voteFlag_fwd {b0 : Devm} {v x y base fe L asked I len : Nat} {n ptr c z1 z2 : B256}
     (fork : CoveredFork s.benvStat.fork) (sb : b.state = b0.state) (hc : c = 0)
-    (allowed : Sign.Allowed s b0) (hk : Sign.kind s ≤ 2) (lane : Sign.kind s ≠ 1)
+    (allowed : Sign.Allowed s b0) (hk : Sign.kind s ≤ 2)
     (vote : Sign.VoteAt s M v asked n) (hvf : v + 192 ≤ fe) (hr : Sign.row s < 2^128)
+    (hn : n = Sign.voteNonce s)
     (at1 : RowAt M base fe x y (Sign.voter s b0)) (hb : 128 ≤ base)
-    (height : (Sign.voter s b0).height = 0)
-    (gate : Gate s b0 (Sign.voter s b0).id) (code1 : builtinCode (Sign.voter s b0).id = 1)
-    (hash : extHash b0 (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-      Nat.toB256 (builtinProfile 1).dependencyRuntime)
-    (ok : Accepts s b0 (Nat.toB256 (builtinProfile 1).dependency).toAdr
-      ((Nat.toB256 (Sign.voter s b0).material).toBytes ++
-        ((Nat.toB256 (Sign.approvalDigest s b0 asked n)).toBytes ++ s.data.sliceD ptr.toNat 4660 0)))
+    (index : Sign.Index s (Sign.voter s b0) I)
+    (gate : Gate s b0 (Sign.voter s b0).id)
+    (key : KeyPath s b0 (Sign.voter s b0) (Sign.approvalDigest s b0 asked n) I len ptr)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 fe) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hMs : M.size + 1000 ≤ L) (hf : fe + 8000 ≤ L) (lo : 128 ≤ fe) (fin : fe ≤ M.size)
     (room : S.length ≤ 48)
     (gas : 3260000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
-    Reaches prog s (St b (c :: Nat.toB256 y :: Nat.toB256 x :: z1 :: z2 :: Nat.toB256 4660 :: ptr ::
+    Reaches prog s (St b (c :: Nat.toB256 y :: Nat.toB256 x :: z1 :: z2 :: Nat.toB256 len :: ptr ::
       Nat.toB256 v :: tag :: S) M G) t_2c8b_c54 (VoteRet L 3260000 b0 M S G) := by
   subst hc
   have push := fork.rules_push0
   have hM : M.size ≤ L := by omega
   have hcm := calc_mono hM
   have vl := vote.lo
-  have hw0 : (if Sign.kind s = 2 then 0 else Sign.kind s) = 0 := by split <;> omega
   have vmsg : mword M (v + 96) = Nat.toB256 (if Sign.kind s = 2 then 1 else 0) := vote.message
   unfold t_2c8b_c54
   fpay 27
@@ -474,8 +693,8 @@ theorem voteFlag_fwd {b0 : Devm} {v x y base fe L asked : Nat} {n ptr c z1 z2 : 
     fpay 10
     fwalk 2
     refine Reaches.mono (voteChecks_fwd (bitN := 16) fork sb (by vlit) (Or.inr rfl)
-      (by have r := allowed.right; simp only [k2, ↓reduceIte] at r; exact r) vote hvf hr hw0 at1 hb height
-      gate code1 hash ok hLb wf fp al hL hMs hf lo fin room (by omega)) fun o h => ?_
+      (by have r := allowed.right; simp only [k2, ↓reduceIte] at r; exact r) vote hvf hr hk hn at1 hb index
+      gate key hLb wf fp al hL hMs hf lo fin room (by omega)) fun o h => ?_
     obtain ⟨b', x', y', m', g', e', st', cd', af', hg'⟩ := h
     exact ⟨b', x', y', m', g', e', st', cd', af', by omega⟩
   · -- a transaction: the bit 8
@@ -488,30 +707,27 @@ theorem voteFlag_fwd {b0 : Devm} {v x y base fe L asked : Nat} {n ptr c z1 z2 : 
     fwalk 2
     refine Reaches.jump (g := t_2ca4_c55) rfl ?_
     refine Reaches.mono (voteChecks_fwd (bitN := 8) fork sb (by vlit) (Or.inl rfl)
-      (by have r := allowed.right; simp only [k2, ↓reduceIte] at r; exact r) vote hvf hr hw0 at1 hb height
-      gate code1 hash ok hLb wf fp al hL hMs hf lo fin room (by omega)) fun o h => ?_
+      (by have r := allowed.right; simp only [k2, ↓reduceIte] at r; exact r) vote hvf hr hk hn at1 hb index
+      gate key hLb wf fp al hL hMs hf lo fin room (by omega)) fun o h => ?_
     obtain ⟨b', x', y', m', g', e', st', cd', af', hg'⟩ := h
     exact ⟨b', x', y', m', g', e', st', cd', af', by omega⟩
 
-/-- `_vote(v, proof)` (entry 137) for a 4,660-byte proof at `ptr` and the vote
-at `v` below the free pointer: an allowed caller and row whose key is the
-built-in leanSPHINCS-f with height 0, a CALL transaction or a message, and the
-pinned verifier accepting `key || approvalDigest || proof`. -/
-theorem vote_fwd {v f L asked : Nat} {n ptr : B256} (fork : CoveredFork s.benvStat.fork)
+/-- `_vote(v, proof)` (entry 137) for the `len` proof bytes at `ptr` and the
+vote at `v` below the free pointer: an allowed caller and row, the index rule
+`Sign.Index` for the index `I`, and the row's key on its path (`KeyPath`):
+the built-in leanSPHINCS-f at height 0 (a CALL transaction or a message), or
+the built-in D6 at height 1 to 64 (a transaction in the key's window). -/
+theorem vote_fwd {v f L asked I len : Nat} {n ptr : B256} (fork : CoveredFork s.benvStat.fork)
     (vote : Sign.VoteAt s M v asked n) (hvf : v + 192 ≤ f) (hr : Sign.row s < 2^128)
-    (hk : Sign.kind s ≤ 2) (lane : Sign.kind s ≠ 1) (allowed : Sign.Allowed s b)
+    (hk : Sign.kind s ≤ 2) (allowed : Sign.Allowed s b)
     (gh : GenesisHashes s b) (gate : Gate s b (Sign.voter s b).id)
-    (code1 : builtinCode (Sign.voter s b).id = 1) (height : (Sign.voter s b).height = 0)
-    (hash : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-      Nat.toB256 (builtinProfile 1).dependencyRuntime)
-    (ok : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
-      ((Nat.toB256 (Sign.voter s b).material).toBytes ++
-        ((Nat.toB256 (Sign.approvalDigest s b asked n)).toBytes ++ s.data.sliceD ptr.toNat 4660 0)))
+    (index : Sign.Index s (Sign.voter s b) I) (hn : n = Sign.voteNonce s)
+    (key : KeyPath s b (Sign.voter s b) (Sign.approvalDigest s b asked n) I len ptr)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
     (hL : L % 32 = 0) (hM : M.size + 30000 ≤ L) (hf : f + 40000 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
     (room : S.length ≤ 48)
     (gas : 3300000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
-    Reaches prog s (St b (Nat.toB256 4660 :: ptr :: Nat.toB256 v :: tag :: S) M G) t_2bf7_c137
+    Reaches prog s (St b (Nat.toB256 len :: ptr :: Nat.toB256 v :: tag :: S) M G) t_2bf7_c137
       (VoteRet L 3300000 b M S G) := by
   have push := fork.rules_push0
   have hcm := calc_mono (show M.size ≤ L by omega)
@@ -588,8 +804,8 @@ theorem vote_fwd {v f L asked : Nat} {n ptr : B256} (fork : CoveredFork s.benvSt
     fwalk 7
     refine Reaches.branchTo_cases (g := t_2c8b_c54) rfl (fun h => ?_) (fun _ => ?_)
     · vlitbad
-    refine Reaches.mono (voteFlag_fwd fork sb1 (by vzero) allowed hk lane vote1 (by omega) hr at1 (by omega)
-      height gate code1 hash ok hLb wf fp al hL (by omega) (by omega) (by omega) fin1 (by slen) (by omega))
+    refine Reaches.mono (voteFlag_fwd fork sb1 (by vzero) allowed hk vote1 (by omega) hr hn at1 (by omega)
+      index gate key hLb wf fp al hL (by omega) (by omega) (by omega) fin1 (by slen) (by omega))
       fun o h => ?_
     obtain ⟨b', x', y', m', g', e', st', cd', af', hg'⟩ := h
     exact ⟨b', x', y', m', g', e', st', cd', af'.trans (by omega) le_rfl, by omega⟩
@@ -607,8 +823,8 @@ theorem vote_fwd {v f L asked : Nat} {n ptr : B256} (fork : CoveredFork s.benvSt
     rd (y + 64)
     rw [at1.scope, hsa]
     fwalk 4
-    refine Reaches.mono (voteFlag_fwd fork sb1 (by vzero) allowed hk lane vote1 (by omega) hr at1 (by omega)
-      height gate code1 hash ok hLb wf fp al hL (by omega) (by omega) (by omega) fin1 (by slen) (by omega))
+    refine Reaches.mono (voteFlag_fwd fork sb1 (by vzero) allowed hk vote1 (by omega) hr hn at1 (by omega)
+      index gate key hLb wf fp al hL (by omega) (by omega) (by omega) fin1 (by slen) (by omega))
       fun o h => ?_
     obtain ⟨b', x', y', m', g', e', st', cd', af', hg'⟩ := h
     exact ⟨b', x', y', m', g', e', st', cd', af'.trans (by omega) le_rfl, by omega⟩

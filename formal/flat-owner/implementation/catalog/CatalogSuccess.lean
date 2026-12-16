@@ -74,7 +74,6 @@ structure ApprovalLsf (s : Sevm) (b : Devm) : Prop where
   length : cdw s (Config.configSigned s + cdw s (Config.configSigned s + 32)) = 4660
   pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
     Nat.toB256 (builtinProfile 1).dependencyRuntime
-  pinnedCode : (b.getCode (Nat.toB256 (builtinProfile 1).dependency).toAdr).toList ≠ []
   approval : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
     ((Nat.toB256 (rowView s b (cdw s 4)).material).toBytes ++
       ((Nat.toB256 (signedDigest s b)).toBytes ++ s.data.sliceD (Config.configPtr s).toNat 4660 0))
@@ -91,7 +90,7 @@ theorem ApprovalLsf.walk (fork : CoveredFork s.benvStat.fork) (shape : ConfigSha
     unfold Config.configLen
     rw [sp32, Nat.mod_eq_of_lt (by omega), a.length]
   rw [hlen, a.height]
-  exact VerifyWalk.lsf fork a.gate a.builtin (rowView_id_lt s b _) a.pinned a.pinnedCode a.approval
+  exact VerifyWalk.lsf fork a.gate a.builtin (rowView_id_lt s b _) a.pinned a.approval
 
 /-- `configure`'s body (entry 107) from the entry memory. -/
 theorem body {b0 : Devm} (ready : Ready s b) (sb : b0.state = b.state)

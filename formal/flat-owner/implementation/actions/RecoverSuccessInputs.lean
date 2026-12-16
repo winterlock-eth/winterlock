@@ -81,7 +81,7 @@ theorem ReleaseLsf.walk (fork : CoveredFork s.benvStat.fork) (r : ReleaseLsf s b
       (rowView s b (cdw s 4)).height (Reset.resetHash s b 0 (Reset.releaseDeadline s)) 0
       (Reset.ptrAt s (Reset.releasePos s)) (Reset.lenAt s (Reset.releasePos s)) := by
   rw [r.length, r.height]
-  exact VerifyWalk.lsf fork r.gate r.builtin (rowView_id_lt s b _) r.pinned (pinned_code r.pinned) r.proof
+  exact VerifyWalk.lsf fork r.gate r.builtin (rowView_id_lt s b _) r.pinned r.proof
 
 /-- An acceptance by a successor whose profile is the built-in leanSPHINCS-f: a 4,660-byte
 proof the pinned verifier accepts on `next.material ‖ resetHash(1, deadline) ‖ proof`. -/
@@ -99,7 +99,7 @@ theorem AcceptLsf.walk (fork : CoveredFork s.benvStat.fork) (gate : Gate s b (cd
     VerifyWalk s b (cdw s 100) (cdw s 132) 0 (Reset.resetHash s b 1 (Reset.acceptDeadline s)) 0
       (Reset.ptrAt s (Reset.acceptPos s)) (Reset.lenAt s (Reset.acceptPos s)) := by
   rw [r.length]
-  exact VerifyWalk.lsf fork gate r.builtin (cdw_lt s 100) r.pinned (pinned_code r.pinned) r.proof
+  exact VerifyWalk.lsf fork gate r.builtin (cdw_lt s 100) r.pinned r.proof
 
 /-- The inputs of a successful reset on the default path: the issuer's key and the successor's
 key in the built-in leanSPHINCS-f (index 0, height 0, 4,660-byte proofs). -/
