@@ -1,10 +1,12 @@
 import FlatV.PackedProof
-import FlatV.VerifierPayload
+import FlatV.RetireReceipt
 import LsfEvm.Main
+import Jaune.KeccakSpec
 
 /-!
-Reusable management with leanSphincs-f. The dependency is the exact
-verified runtime. The forwarding theorem covers the direct adapter call.
+Reusable management with leanSphincs-f, through the built-in profile 1 (the owner
+calls the pinned verifier directly) or through a configured profile whose adapter
+forwards to the verifier. The verifier is the exact verified runtime.
 -/
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
@@ -91,42 +93,147 @@ theorem adapter_lsf_verify {p : Profile} {key digest : Nat} {sig : Bytes}
   exact (lsf_of_answer (by rw [code]; exact pins.verifier)
     (by rw [rules]; exact pins.dependency) bound yes).2
 
-/-- Interpret the model's verifier for this key and edit as the reference
-algorithm. This is a specification of Env.verify on *all* signatures for
-the statement, independent of which calls return successfully. -/
-theorem adapter_lsf_sound {c : Codec} {m : Agile.State} {e : Agile.Env}
-    {x : Invocation s b} {k : Credential} {g : Local.Group}
-    (fork : CoveredFork s.benvStat.fork) (pins : LsfPins s x.after (keyProfile s b c k))
-    (model : e.verify k.key (.edit (domain s) m.ledger.current.base.era (request s m g)) =
-      LeanSphincsF.verify LsfEvm.Hk (be 32 (keyMaterial k.key)) (be 32 (modelHash s c m g))) :
-    AdapterSound c m e x k g := by
-  intro sig bound yes
-  rw [model]
-  exact (adapter_lsf_verify fork pins bound yes).2
+/-- Two different byte strings with the same Keccak-256 hash. -/
+def KeccakCollision (x y : ByteArray) : Prop :=
+  x ≠ y ∧ ByteArray.keccak 0 x.size x = ByteArray.keccak 0 y.size y
 
-/-- Starting at PC zero of the owner, the actual retirement proof verifies
-against the represented reusable key and the canonical digest. No model
-verification or adapter behavior premise is needed for this implication. -/
+theorem lsf_image_keccak : Bytes.keccak LeanSphincsFVerifier.code.data.toList =
+    0x60a94c675161265d45f3343d1dc0f9eae885633695bbbb2d7c27efc2a26a8579 := by
+  decide +kernel
+
+/-- Built-in profile 1 pins the Keccak-256 hash of the verified leanSphincs-f
+runtime. The kernel computes the hash of the 1,284 bytes. -/
+theorem lsf_pinned : ByteArray.keccak 0 LeanSphincsFVerifier.code.size LeanSphincsFVerifier.code =
+    Nat.toB256 (builtinProfile 1).dependencyRuntime := by
+  rw [ByteArray.keccak_eq_fips_of_le 0 _ _ (by omega), List.drop_zero,
+    List.take_of_length_le (l := LeanSphincsFVerifier.code.data.toList) (i := LeanSphincsFVerifier.code.size)
+      (Nat.le_of_eq (Array.length_toList (xs := LeanSphincsFVerifier.code.data))),
+    ← Bytes.keccak_eq_fips, lsf_image_keccak]
+  rfl
+
+/-- The verifier address of built-in profile 1. -/
+def lsfDependency : Adr := (Nat.toB256 (builtinProfile 1).dependency).toAdr
+
+theorem lsf_not_precompile {fork : Fork} (covered : CoveredFork fork) :
+    ¬ (Fork.ruleSet fork).isPrecomp lsfDependency :=
+  covered.cases (motive := fun f => ¬ (Fork.ruleSet f).isPrecomp lsfDependency)
+    (by decide) (by decide) (by decide) (by decide)
+
+theorem lsf_ordinary (fork : CoveredFork s.benvStat.fork) :
+    s.benvStat.rules.isPrecomp lsfDependency = false :=
+  propext (iff_of_false (lsf_not_precompile fork) (by decide))
+
+/-- When `_verify` took built-in profile 1, the code at the pinned address is the
+verified runtime, or it is a different byte string with the same Keccak-256 hash. -/
+theorem VerifyAt.lsf_code {m : Mem} {y digest idx : Nat} {ptr len : B256}
+    (x : VerifyAt s b m y digest idx ptr len) (one : builtinCode (keyId m y) = 1) :
+    x.after.getCode lsfDependency = LeanSphincsFVerifier.code ∨
+      KeccakCollision (x.after.getCode lsfDependency) LeanSphincsFVerifier.code := by
+  rcases x.call with ⟨_,asked⟩ | ⟨zero,_⟩
+  · have h := hash_of_extHash asked.hash (pinned_ne_zero _)
+    rw [one] at h
+    by_cases e : x.after.getCode lsfDependency = LeanSphincsFVerifier.code
+    · exact Or.inl e
+    · exact Or.inr ⟨e, h.trans lsf_pinned.symm⟩
+  · rw [one] at zero
+    exact absurd zero (by decide)
+
+/-- Built-in profile 1: an accepted signature verifies, provided the pinned
+address holds the verified runtime. -/
+theorem builtin_lsf_verify {a : Devm} {key digest : Nat} {idx height : B256} {sig : Bytes}
+    (fork : CoveredFork s.benvStat.fork) (code : a.getCode lsfDependency = LeanSphincsFVerifier.code)
+    (acc : BuiltinAccepts s a 1 (Nat.toB256 key) (Nat.toB256 digest) idx height sig) :
+    sig.length = 4660 ∧
+    LeanSphincsF.verify LsfEvm.Hk (be 32 key) (be 32 digest) (sig.map UInt8.toNat) = true := by
+  unfold BuiltinAccepts at acc
+  simp only [↓reduceIte] at acc
+  obtain ⟨_,_,len,out,answer,_⟩ := acc
+  unfold lsfBytes at answer
+  rw [toBytes_toB256,toBytes_toB256,← List.append_assoc] at answer
+  exact (lsf_of_answer code (lsf_ordinary fork) (by omega) answer).2
+
+/-- A configured profile with leanSphincs-f pins: an accepted signature verifies. -/
+theorem configured_lsf_verify {a : Devm} {p : Profile} {key digest : Nat} {sig : Bytes}
+    (fork : CoveredFork s.benvStat.fork) (pins : LsfPins s a p) (bound : sig.length ≤ 32768)
+    (answer : StaticAnswered s a (Nat.toB256 p.adapter).toAdr
+      (adapterInputAt p (Nat.toB256 key).toNat (Nat.toB256 digest).toNat (Nat.toB256 0).toNat
+        (Nat.toB256 0).toNat sig) (toU8 (be 32 1))) :
+    sig.length = 4660 ∧
+    LeanSphincsF.verify LsfEvm.Hk (be 32 key) (be 32 digest) (sig.map UInt8.toNat) = true := by
+  simp only [toNat_toB256',Nat.zero_mod] at answer
+  have h := adapter_lsf_verify fork pins bound answer
+  have w : (2:Nat)^256 = 256^32 := by norm_num
+  rw [w,be_mod,be_mod] at h
+  exact h
+
+/-- The issuer's verifier is leanSphincs-f: built-in profile 1 with the verified
+runtime at its pinned address, or a configured profile with `LsfPins`. -/
+def LsfRoute (s : Sevm) (b : Devm) (c : Codec) (k : Credential) : Prop :=
+  (builtinCode (Agile.ident (scheme k.key)) = 1 ∧ b.getCode lsfDependency = LeanSphincsFVerifier.code) ∨
+    (builtinCode (Agile.ident (scheme k.key)) = 0 ∧ LsfPins s b (keyProfile s b c k))
+
+theorem accepts_lsf {c : Codec} {k : Credential} {key digest : Nat} {sig : Bytes}
+    (fork : CoveredFork s.benvStat.fork) (route : LsfRoute s b c k)
+    (acc : Accepts s b (Agile.ident (scheme k.key)) (keyProfile s b c k) (Nat.toB256 key)
+      (Nat.toB256 digest) (Nat.toB256 0) (Nat.toB256 0) sig) :
+    sig.length = 4660 ∧
+    LeanSphincsF.verify LsfEvm.Hk (be 32 key) (be 32 digest) (sig.map UInt8.toNat) = true := by
+  rcases acc with ⟨nz,acc⟩ | ⟨zero,bound,answer⟩ <;> rcases route with ⟨one,code⟩ | ⟨zero',pins⟩
+  · rw [one] at acc
+    exact builtin_lsf_verify fork code acc
+  · exact absurd zero' nz
+  · rw [one] at zero
+    exact absurd zero (by decide)
+  · exact configured_lsf_verify fork pins bound answer
+
+/-- Interpret the model's signing oracle for this key and statement as the
+reference algorithm. This specifies `Env.signed` on *all* signatures for the
+statement, independent of which calls return successfully. -/
+theorem adapter_lsf_sound {c : Codec} {m : Agile.State} {e : Deadline.Env}
+    {k : Credential} {g : Local.Group}
+    (fork : CoveredFork s.benvStat.fork) (route : LsfRoute s b c k)
+    (model : ∀ sig, e.signed k.key (.edit (domain s) m.ledger.current.base.era (request s m g))
+      (deadlineOf s) sig =
+      LeanSphincsF.verify LsfEvm.Hk (be 32 (keyMaterial k.key)) (be 32 (modelHash s c m g (deadlineOf s))) sig) :
+    VerifierSound s b c m e k g := by
+  intro sig yes
+  rw [model]
+  exact (accepts_lsf fork route yes).2
+
+/-- Starting at PC zero of the owner, the actual retirement proof verifies against
+the represented reusable key and the model's retirement digest with the signed
+deadline, when the issuer's verifier is leanSphincs-f. With built-in profile 1 no
+code premise is needed: the code at the pinned address is the verified runtime or
+collides with it under Keccak-256. No model verification or adapter behavior
+premise is needed for this implication. Calldata shorter than `2^256` bytes keeps
+the proof slice from wrapping (`proofSlice_span`). -/
 theorem retirement_lsf {d : Devm} (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = retireSelector)
-    (run : Exec 0 s b (.ok d)) :
-    ∃ x : Invocation s b, ∀ (c : Codec) (m : Agile.State) (k : Credential) (g : Local.Group),
-      c.slot = mapSlot → RepAt c (words s b) m (actor s) (scheme k.key) →
-      TargetEpoch c s b m → Agile.row m (actor s) = some (k,g) →
-      Agile.kind (scheme k.key) = false → LsfPins s x.after (keyProfile s b c k) →
-      (proofBytes s).length = 4660 ∧ LeanSphincsF.verify LsfEvm.Hk
-        (be 32 (keyMaterial k.key)) (be 32 (modelHash s c m g))
-        ((proofBytes s).map UInt8.toNat) = true := by
+    (run : Exec 0 s b (.ok d)) (data : s.data.length < 2^256)
+    {c : Codec} {m : Agile.State} {k : Credential} {g : Local.Group}
+    (hash : c.slot = mapSlot) (genesis : GenesisOf s b c)
+    (rep : RepAt c (words s b) m (actor s) (scheme k.key)) (target : TargetEpoch c s b m)
+    (row : Agile.row m (actor s) = some (k,g)) (kind : Agile.kind (scheme k.key) = false)
+    (lsf : builtinCode (Agile.ident (scheme k.key)) = 1 ∨
+      (builtinCode (Agile.ident (scheme k.key)) = 0 ∧ LsfPins s b (keyProfile s b c k))) :
+    ((proofBytes s).length = 4660 ∧ LeanSphincsF.verify LsfEvm.Hk (be 32 (keyMaterial k.key))
+        (be 32 (modelHash s c m g (deadlineOf s))) ((proofBytes s).map UInt8.toNat) = true) ∨
+      KeccakCollision (b.getCode lsfDependency) LeanSphincsFVerifier.code := by
   obtain ⟨call,checks⟩ := retire_checked image fresh fork sel run
   obtain ⟨x⟩ := invocation checks
-  refine ⟨x,?_⟩
-  intro c m k g hash rep target row kind pins
-  apply adapter_lsf_verify fork pins _ (verifier_payload fork call hash x rep target row kind)
-  rw [proofBytes,sliceD_length]
-  exact x.bound
+  have acc := verifier_payload fork call hash genesis x rep target row kind (checks.span data)
+  rcases lsf with one | ⟨zero,pins⟩
+  · obtain ⟨v⟩ := x.verified
+    obtain ⟨hid,_,_⟩ := invocation_key call hash genesis x rep row kind
+    have same := getCode_of_state (v.state.trans x.same) lsfDependency
+    rcases v.lsf_code (by rw [hid]; exact one) with code | clash
+    · exact Or.inl (accepts_lsf fork (Or.inl ⟨one,same ▸ code⟩) acc)
+    · exact Or.inr (same ▸ clash)
+  · exact Or.inl (accepts_lsf fork (Or.inr ⟨zero,pins⟩) acc)
 
 end Blanc.Lift.FlatSafeOwner
 #print axioms Blanc.Lift.FlatSafeOwner.lsf_of_answer
 #print axioms Blanc.Lift.FlatSafeOwner.adapter_lsf_verify
+#print axioms Blanc.Lift.FlatSafeOwner.lsf_pinned
 #print axioms Blanc.Lift.FlatSafeOwner.adapter_lsf_sound
 #print axioms Blanc.Lift.FlatSafeOwner.retirement_lsf
