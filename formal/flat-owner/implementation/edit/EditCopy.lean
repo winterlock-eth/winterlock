@@ -71,3 +71,4 @@ theorem copy {n : Nat} {last : B256} (fp : (M.read 64 32).1.toB256 = Nat.toB256 
     mem_simp
 
 end Blanc.Lift.FlatSafeOwner.Edit
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.copy

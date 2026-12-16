@@ -1,241 +1,349 @@
-import FlatV.BuildCheck
+import FlatV.BuildSteps
+import FlatV.InitHash
+import FlatV.InitGenesis
 
+/-! Forward runs of the constructor's hashing helpers on the success path,
+with their exact charges: `Registration.fact(Bootstrap, LEAN_SPHINCS_F)`
+at its two call sites and `Registration.bind`. Each run reaches the
+zero check of the registration library with a nonzero hash. -/
 namespace Blanc.Lift.Init.Member
-open Jaune Blanc Blanc.Lift OwnerEvm Flat.Storage FlatSafeOwner Forward
+open Jaune Blanc Blanc.Lift OwnerEvm Forward
+open _root_.Blanc.Lift.FlatSafeOwner (mword Room Keeps)
+open _root_.Blanc.Lift.FlatSafeOwner.Edit (factHash bindHash)
 set_option autoImplicit false
-set_option maxHeartbeats 600000
-variable {s : Sevm} {b : Devm} {M : Mem} {G pk : Nat} {p : Profile} {P : Outcome → Prop}
+set_option maxHeartbeats 1500000
+variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {d : B256} {S : List B256}
 
-private theorem profileTag : Bytes.toB256
-    [0x7f,0x7a,0x00,0xe7,0xae,0x5a,0x6c,0x99,0x29,0x6d,0xb1,0x07,0xe6,0x9a,0xa9,0xe5,
-      0x4d,0x4d,0x53,0x1f,0x2b,0x58,0x19,0x03,0x37,0xce,0xb9,0x9b,0x52,0x78,0xbf,0x3f]
-      = Nat.toB256 profileFormat := by
-  have format : profileFormat =
-      0x7f7a00e7ae5a6c99296db107e69aa9e54d4d531f2b58190337ceb99b5278bf3f := by decide +kernel
-  rw [format]
-  rfl
+theorem fact_ne : Nat.toB256 (factHash 0 Flat.Storage.lsfId) ≠ 0 := by decide +kernel
 
-private theorem addressMask {x : Nat} (bound : x < 2^160) :
-    (((Bytes.toB256 [1] <<< (Bytes.toB256 [160]).toNat) - Bytes.toB256 [1]) &&&
-      Nat.toB256 x) = Nat.toB256 x := by
-  change Nat.toB256 (2^160-1) &&& Nat.toB256 x = Nat.toB256 x
-  rw [and_eq,Nat.mod_eq_of_lt (by decide : 2^160-1 < 2^256),
-    Nat.mod_eq_of_lt (by omega : x < 2^256),Nat.and_comm,and_low_mask,Nat.mod_eq_of_lt bound]
+/-- The registration library's fact tag. -/
+def factTag : Nat := 0x070115ea28abce3295eac257ee9490281ece0325f7a6a2961bd190a56573763e
 
-private theorem dependencyMask {x : Nat} (bound : x < 2^160) :
-    (Nat.toB256 x &&& ((Bytes.toB256 [1] <<< (Bytes.toB256 [160]).toNat) -
-      Bytes.toB256 [1])) = Nat.toB256 x := by
-  change Nat.toB256 x &&& Nat.toB256 (2^160-1) = Nat.toB256 x
-  rw [and_eq,Nat.mod_eq_of_lt (by decide : 2^160-1 < 2^256),
-    Nat.mod_eq_of_lt (by omega : x < 2^256),and_low_mask,Nat.mod_eq_of_lt bound]
+/-- The fact encoding at 0xb00 (`_genesis`): memory 2720 → 2912 bytes, 108 gas. -/
+theorem fact_body (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 1000) (sz : M.size = 2720)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 2784) {p i r t : B256}
+    (hp : p = Nat.toB256 2816) (hi : i = Nat.toB256 Flat.Storage.lsfId) (hr : r = Nat.toB256 0)
+    (ht : t = Nat.toB256 factTag) :
+    Reaches prog s (St b (p :: i :: r :: t :: d :: S) M (G + 108)) t_0aec_c23
+      (fun o => ∃ D, o = .returned D ∧ ∃ v m, D = St b (v :: S) m G ∧ v = Nat.toB256 2912 ∧ m.size = 2912 ∧
+        Mem.Wf m ∧ mword m 64 = Nat.toB256 2784 ∧
+        Bytes.keccak (m.read 2816 96).1 = Nat.toB256 (factHash 0 Flat.Storage.lsfId)) := by
+  have zero := fork.rules_push0
+  have shifts := fork.rules_shifts
+  subst hp hi hr ht
+  rwalk 3
+  fws 2816 2720 2848 16
+  rwalk 7
+  fby rx_bs (by decide)
+  rwalk 7
+  fws 2848 2848 2880 6
+  rwalk 2
+  fws 2880 2880 2912 7
+  rwalk 3
+  refine ⟨_,?_,rx_ret⟩
+  exact ⟨_,rfl,_,_,rfl,by decide,sz,by mem_disch,by unfold mword; mvalh fp,by mem_simp; decide +kernel⟩
 
-private theorem stepRead {i k w : Nat} (wf : Mem.Wf M)
-    (ok : i = k ∨ i + 32 ≤ k ∨ k + 32 ≤ i) :
-    ((M.write k (Nat.toB256 w).toBytes).read i 32).1 =
-      if i = k then toU8 (be 32 w) else (M.read i 32).1 := by
-  split
-  · subst i; exact read_write_word wf _ _
-  · apply read_write_disj wf
-    rw [B256.length_toBytes]
-    exact ok.resolve_left (by assumption)
+/-- `fact(Bootstrap, LEAN_SPHINCS_F)` from `_genesis`: free pointer 2784,
+memory 2720 bytes; 308 gas. -/
+theorem build_fact (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 980) (sz : M.size = 2720)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 2784) :
+    Reaches prog s (St b (Nat.toB256 Flat.Storage.lsfId :: Nat.toB256 0 :: d :: S) M (G + 308)) t_0732_c16
+      (Back G 2912) := by
+  have zero := fork.rules_push0
+  have shifts := fork.rules_shifts
+  rwalk 6
+  frs 64 2720 (Nat.toB256 2784) (by mvalh fp)
+  rwalk 8
+  refine Reaches.callRun rfl (fact_body fork (by simp only [List.length_cons]; omega) sz wf fp
+    (by decide) rfl rfl (by decide)) fun D ⟨v,m,eq,hv,sz,wf,fp,hash⟩ _ => ?_
+  subst eq hv
+  rwalk 2
+  frs 64 2912 (Nat.toB256 2784) (by mvalh fp)
+  rwalk 6
+  fws 2784 2912 2912 3
+  rwalk 2
+  fws 64 2912 2912 3
+  rwalk 1
+  frs 2784 2912 (Nat.toB256 96) (by mval)
+  rwalk 3
+  fks 2816 96 2912 48 (Nat.toB256 (factHash 0 Flat.Storage.lsfId)) (by mem_simp; exact hash)
+  rwalk 8
+  fby rx_branchTo_succ (j := 6) (neg_ne fact_ne) rfl
+  rwalk 5
+  exact ⟨_,back_ret sz,rx_ret⟩
 
-local macro "word_region" : tactic => `(tactic|
-  first
-  | decide
-  | (repeat' first | with_reducible assumption | with_reducible apply Mem.Wf.write) <;> done)
+/-- The fact encoding at 0xc40 (the `Configured` event): memory 3136 → 3232 bytes, 98 gas. -/
+theorem fact_body_configured (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 1000) (sz : M.size = 3136)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 3104) {p i r t : B256}
+    (hp : p = Nat.toB256 3136) (hi : i = Nat.toB256 Flat.Storage.lsfId) (hr : r = Nat.toB256 0)
+    (ht : t = Nat.toB256 factTag) :
+    Reaches prog s (St b (p :: i :: r :: t :: d :: S) M (G + 98)) t_0aec_c23
+      (fun o => ∃ D, o = .returned D ∧ ∃ v m, D = St b (v :: S) m G ∧ v = Nat.toB256 3232 ∧ m.size = 3232 ∧
+        Mem.Wf m ∧ mword m 64 = Nat.toB256 3104 ∧
+        Bytes.keccak (m.read 3136 96).1 = Nat.toB256 (factHash 0 Flat.Storage.lsfId)) := by
+  have zero := fork.rules_push0
+  have shifts := fork.rules_shifts
+  subst hp hi hr ht
+  rwalk 3
+  fws 3136 3136 3168 7
+  rwalk 7
+  fby rx_bs (by decide)
+  rwalk 7
+  fws 3168 3168 3200 6
+  rwalk 2
+  fws 3200 3200 3232 6
+  rwalk 3
+  refine ⟨_,?_,rx_ret⟩
+  exact ⟨_,rfl,_,_,rfl,by decide,sz,by mem_disch,by unfold mword; mvalh fp,by mem_simp; decide +kernel⟩
 
-local macro "read_region" : tactic => `(tactic|
-  simp (disch := word_region) only [stepRead,Nat.reduceEqDiff,↓reduceIte,
-    Nat.reduceAdd,toB256_toU8_be])
+/-- `fact(Bootstrap, LEAN_SPHINCS_F)` for the `Configured` event: free
+pointer 3104, memory 3136 bytes; 298 gas. -/
+theorem build_fact_configured (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 980) (sz : M.size = 3136)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 3104) :
+    Reaches prog s (St b (Nat.toB256 Flat.Storage.lsfId :: Nat.toB256 0 :: d :: S) M (G + 298)) t_0732_c16
+      (Back G 3232) := by
+  have zero := fork.rules_push0
+  have shifts := fork.rules_shifts
+  rwalk 6
+  frs 64 3136 (Nat.toB256 3104) (by mvalh fp)
+  rwalk 8
+  refine Reaches.callRun rfl (fact_body_configured fork (by simp only [List.length_cons]; omega) sz wf fp
+    (by decide) rfl rfl (by decide)) fun D ⟨v,m,eq,hv,sz,wf,fp,hash⟩ _ => ?_
+  subst eq hv
+  rwalk 2
+  frs 64 3232 (Nat.toB256 3104) (by mvalh fp)
+  rwalk 6
+  fws 3104 3232 3232 3
+  rwalk 2
+  fws 64 3232 3232 3
+  rwalk 1
+  frs 3104 3232 (Nat.toB256 96) (by mval)
+  rwalk 3
+  fks 3136 96 3232 48 (Nat.toB256 (factHash 0 Flat.Storage.lsfId)) (by mem_simp; exact hash)
+  rwalk 8
+  fby rx_branchTo_succ (j := 6) (neg_ne fact_ne) rfl
+  rwalk 5
+  exact ⟨_,back_ret sz,rx_ret⟩
 
-private theorem runProfile {o : Outcome} {m1 m2 m3 m4 m5 m6 m7 m8 m9 : Mem}
-    (fork : CoveredFork s.benvStat.fork)
-    (size : M.size = 576) (fp : mword M 64 = Nat.toB256 576)
-    (ha : p.adapter < 2^160) (hd : p.dependency < 2^160)
-    (write1 : M.write 608 (Nat.toB256 profileFormat).toBytes = m1)
-    (size1 : m1.size = 640)
-    (read1 : mword m1 384 = Nat.toB256 p.adapter)
-    (write2 : m1.write 640 (Nat.toB256 p.adapter).toBytes = m2)
-    (size2 : m2.size = 672)
-    (read2 : mword m2 416 = Nat.toB256 p.runtime)
-    (write3 : m2.write 672 (Nat.toB256 p.runtime).toBytes = m3)
-    (size3 : m3.size = 704)
-    (read3 : mword m3 448 = Nat.toB256 p.dependency)
-    (write4 : m3.write 704 (Nat.toB256 p.dependency).toBytes = m4)
-    (size4 : m4.size = 736)
-    (read4 : mword m4 480 = Nat.toB256 p.dependencyRuntime)
-    (write5 : m4.write 736 (Nat.toB256 p.dependencyRuntime).toBytes = m5)
-    (size5 : m5.size = 768)
-    (read5 : mword m5 512 = Nat.toB256 p.parameters)
-    (write6 : m5.write 768 (Nat.toB256 p.parameters).toBytes = m6)
-    (size6 : m6.size = 800)
-    (read6 : mword m6 544 = Nat.toB256 0)
-    (write7 : m6.write 800 (Nat.toB256 0).toBytes = m7)
-    (size7 : m7.size = 832)
-    (read7 : mword m7 64 = Nat.toB256 576)
-    (write8 : m7.write 576 (Nat.toB256 224).toBytes = m8)
-    (size8 : m8.size = 832)
-    (write9 : m8.write 64 (Nat.toB256 832).toBytes = m9)
-    (size9 : m9.size = 832)
-    (len : mword m9 576 = Nat.toB256 224)
-    (digest : Bytes.keccak (m9.read 608 224).1 = Nat.toB256 (profileHash p))
-    (done : SFunc.RunExact prog s (St b [Nat.toB256 (profileHash p),Nat.toB256 0,Nat.toB256 pk,
-        Nat.toB256 384,Nat.toB256 pk,Nat.toB256 384,FlatProxy.implementation] m9 G) t_0110_c9 o) :
-    SFunc.RunExact prog s (St b (primary pk) M (G+432)) t_006d_c2 o := by
-  have shift := fork.rules_shifts
-  have push := fork.rules_push0
-  unfold primary
-  owalk 6
-  refine rx_mloadN (v := Nat.toB256 576) (M := M) (i' := 64) rfl size (by decide) (by decide) fp (by wroom) ?_
-  refine rx_push profileTag (by wroom) ?_
-  owalk 7
-  try simp only [List.set]
-  refine rx_mstoreN (i' := 608) (M' := m1) (c := 9) rfl size rfl write1 ?_
-  ostep
-  refine rx_mloadN (v := Nat.toB256 p.adapter) (M := m1) (i' := 384) rfl size1 (by decide) (by decide) read1 (by wroom) ?_
-  owalk 7
-  refine rx_and (addressMask ha) (by wroom) ?_
-  owalk 3
-  try simp only [List.set]
-  refine rx_mstoreN (i' := 640) (M' := m2) (c := 6) rfl size1 rfl write2 ?_
-  owalk 3
-  refine rx_mloadN (v := Nat.toB256 p.runtime) (M := m2) (i' := 416) rfl size2 (by decide) (by decide) read2 (by wroom) ?_
-  owalk 7
-  try simp only [List.set]
-  refine rx_mstoreN (i' := 672) (M' := m3) (c := 6) rfl size2 rfl write3 ?_
-  owalk 3
-  refine rx_mloadN (v := Nat.toB256 p.dependency) (M := m3) (i' := 448) rfl size3 (by decide) (by decide) read3 (by wroom) ?_
-  refine rx_and (dependencyMask hd) (by wroom) ?_
-  owalk 7
-  try simp only [List.set]
-  refine rx_mstoreN (i' := 704) (M' := m4) (c := 7) rfl size3 rfl write4 ?_
-  owalk 3
-  refine rx_mloadN (v := Nat.toB256 p.dependencyRuntime) (M := m4) (i' := 480) rfl size4 (by decide) (by decide) read4 (by wroom) ?_
-  owalk 7
-  try simp only [List.set]
-  refine rx_mstoreN (i' := 736) (M' := m5) (c := 6) rfl size4 rfl write5 ?_
-  owalk 3
-  refine rx_mloadN (v := Nat.toB256 p.parameters) (M := m5) (i' := 512) rfl size5 (by decide) (by decide) read5 (by wroom) ?_
-  owalk 3
-  try simp only [List.set]
-  refine rx_mstoreN (i' := 768) (M' := m6) (c := 6) rfl size5 rfl write6 ?_
-  owalk 3
-  refine rx_mloadN (v := Nat.toB256 0) (M := m6) (i' := 544) rfl size6 (by decide) (by decide) read6 (by wroom) ?_
-  owalk 5
-  try simp only [List.set]
-  refine rx_mstoreN (i' := 800) (M' := m7) (c := 6) rfl size6 rfl write7 ?_
-  owalk 5
-  refine rx_mloadN (v := Nat.toB256 576) (M := m7) (i' := 64) rfl size7 (by decide) (by decide) read7 (by wroom) ?_
-  owalk 6
-  try simp only [List.set]
-  refine rx_mstoreN (i' := 576) (M' := m8) (c := 3) rfl size7 rfl write8 ?_
-  owalk 2
-  try simp only [List.set]
-  refine rx_mstoreN (i' := 64) (M' := m9) (c := 3) rfl size8 rfl write9 ?_
-  ostep
-  refine rx_mloadN (v := Nat.toB256 224) (M := m9) (i' := 576) rfl size9 (by decide) (by decide) len (by wroom) ?_
-  owalk 3
-  refine rx_keccakN (v := Nat.toB256 (profileHash p)) (M := m9) (i' := 608) (sz' := 224) (c := 72) rfl rfl size9
-    (by decide) (by decide) rfl digest (by wroom) ?_
-  owalk 5
-  exact rx_jump rfl done
+/-- `_genesisPlan(material)`: free pointer 1184 and memory 1184 → 1472
+bytes; 424 gas. It copies `LEAN_SPHINCS_F` through scratch word 0. -/
+theorem build_plan (fork : CoveredFork s.benvStat.fork) (code : Constant s) (len : S.length ≤ 1000)
+    (sz : M.size = 1184) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 1184) {pk : Nat} :
+    Reaches prog s (St b (Nat.toB256 pk :: d :: S) M (G + 424)) t_089c_c26 (Back G 1472) := by
+  have zero := fork.rules_push0
+  have shifts := fork.rules_shifts
+  rwalk 3
+  frs 64 1184 (Nat.toB256 1184) (by mvalh fp)
+  rwalk 5
+  fws 64 1184 1184 3
+  rwalk 3
+  fws 1184 1184 1216 6
+  rwalk 7
+  fws 1216 1216 1248 6
+  rwalk 1
+  frr 0 1248
+  rwalk 3
+  fcc 0 2849 32 1248 1248 6
+  rw [show s.code.sliceD 2849 32 (Linst.toUInt8 .stop) = _ from code] at sz ⊢
+  rwalk 1
+  frs 0 1248 (Nat.toB256 Flat.Storage.lsfId) (by mval)
+  rwalk 2
+  fws 0 1248 1248 3
+  rwalk 5
+  fws 1248 1248 1280 7
+  rwalk 6
+  fws 1280 1280 1312 6
+  rwalk 1
+  frs 64 1312 (Nat.toB256 1312) (by mval)
+  rwalk 6
+  fws 1344 1312 1376 9
+  rwalk 1
+  frr 1216 1376
+  rwalk 12
+  fws 1376 1376 1408 6
+  rwalk 1
+  frr 1248 1408
+  rwalk 6
+  fws 1408 1408 1440 6
+  frr 1280 1440
+  rwalk 3
+  fws 1440 1440 1472 7
+  rwalk 4
+  fby rx_jump rfl
+  rwalk 2
+  frs 64 1472 (Nat.toB256 1312) (by mval)
+  rwalk 6
+  fws 1312 1472 1472 3
+  rwalk 2
+  fws 64 1472 1472 3
+  rwalk 1
+  frs 1312 1472 (Nat.toB256 128) (by mval)
+  rwalk 3
+  fkr 1344 128 1472 54
+  rwalk 5
+  exact ⟨_,back_ret sz,rx_ret⟩
 
-/-- The constructor commits to the six fields read by its presence checks. -/
-theorem build_hash (fork : CoveredFork s.benvStat.fork)
-    (size : M.size = 576) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 576)
-    (fields : Config.ProfileAt M 384 p) (reuse : p.oneTime = false)
-    (tail : ∀ m : Mem, m.size = 832 → Mem.Wf m → mword m 64 = Nat.toB256 832 →
-      Config.ProfileAt m 384 p →
-      Reaches prog s (St b [Nat.toB256 (profileHash p),Nat.toB256 0,Nat.toB256 pk,
-        Nat.toB256 384,Nat.toB256 pk,Nat.toB256 384,FlatProxy.implementation] m G) t_0110_c9 P) :
-    Reaches prog s (St b (primary pk) M (G+432)) t_006d_c2 P := by
-  obtain ⟨lo,a,rt,de,dr,params,one,ha,hd⟩ := fields
-  simp only [mword,Nat.reduceAdd] at fp a rt de dr params one
-  let m1 := M.write 608 (Nat.toB256 profileFormat).toBytes
-  have size1 : m1.size = 640 := by
-    unfold m1
-    rw [Mem.size_write_word_at,size]; rfl
-  have read1 : mword m1 384 = Nat.toB256 p.adapter := by
-    unfold mword m1
-    read_region
-    exact a
-  let m2 := m1.write 640 (Nat.toB256 p.adapter).toBytes
-  have size2 : m2.size = 672 := by
-    unfold m2
-    rw [Mem.size_write_word_at,size1]; rfl
-  have read2 : mword m2 416 = Nat.toB256 p.runtime := by
-    unfold mword m2 m1
-    read_region
-    exact rt
-  let m3 := m2.write 672 (Nat.toB256 p.runtime).toBytes
-  have size3 : m3.size = 704 := by
-    unfold m3
-    rw [Mem.size_write_word_at,size2]; rfl
-  have read3 : mword m3 448 = Nat.toB256 p.dependency := by
-    unfold mword m3 m2 m1
-    read_region
-    exact de
-  let m4 := m3.write 704 (Nat.toB256 p.dependency).toBytes
-  have size4 : m4.size = 736 := by
-    unfold m4
-    rw [Mem.size_write_word_at,size3]; rfl
-  have read4 : mword m4 480 = Nat.toB256 p.dependencyRuntime := by
-    unfold mword m4 m3 m2 m1
-    read_region
-    exact dr
-  let m5 := m4.write 736 (Nat.toB256 p.dependencyRuntime).toBytes
-  have size5 : m5.size = 768 := by
-    unfold m5
-    rw [Mem.size_write_word_at,size4]; rfl
-  have read5 : mword m5 512 = Nat.toB256 p.parameters := by
-    unfold mword m5 m4 m3 m2 m1
-    read_region
-    exact params
-  let m6 := m5.write 768 (Nat.toB256 p.parameters).toBytes
-  have size6 : m6.size = 800 := by
-    unfold m6
-    rw [Mem.size_write_word_at,size5]; rfl
-  have read6 : mword m6 544 = Nat.toB256 0 := by
-    unfold mword m6 m5 m4 m3 m2 m1
-    read_region
-    simpa only [reuse,Bool.false_eq_true,↓reduceIte] using one
-  let m7 := m6.write 800 (Nat.toB256 0).toBytes
-  have size7 : m7.size = 832 := by
-    unfold m7
-    rw [Mem.size_write_word_at,size6]; rfl
-  have read7 : mword m7 64 = Nat.toB256 576 := by
-    unfold mword m7 m6 m5 m4 m3 m2 m1
-    read_region
-    exact fp
-  let m8 := m7.write 576 (Nat.toB256 224).toBytes
-  have size8 : m8.size = 832 := by
-    unfold m8
-    rw [Mem.size_write_word_at,size7]; rfl
-  let m9 := m8.write 64 (Nat.toB256 832).toBytes
-  have size9 : m9.size = 832 := by
-    unfold m9
-    rw [Mem.size_write_word_at,size8]; rfl
-  have len : mword m9 576 = Nat.toB256 224 := by
-    unfold mword m9 m8 m7 m6 m5 m4 m3 m2 m1
-    read_region
-  have preimage : (m9.read 608 224).1 = toU8 (be 32 profileFormat ++
-      be 32 p.adapter ++ be 32 p.runtime ++ be 32 p.dependency ++ be 32 p.dependencyRuntime ++
-      be 32 p.parameters ++ be 32 0) := by
-    unfold m9 m8 m7 m6 m5 m4 m3 m2 m1
-    simp (disch := word_region) only [read_224,stepRead,Nat.reduceEqDiff,↓reduceIte,
-      Nat.reduceAdd,← toU8_append,← List.append_assoc]
-  have digest : Bytes.keccak (m9.read 608 224).1 = Nat.toB256 (profileHash p) := by
-    simp only [keccak_eq,preimage,kec_toU8,profileHash,reuse,Bool.false_eq_true,↓reduceIte]
-  have fp9 : mword m9 64 = Nat.toB256 832 := by
-    unfold mword m9 m8 m7 m6 m5 m4 m3 m2 m1
-    read_region
-  have fields9 : Config.ProfileAt m9 384 p := by
-    refine ⟨lo,?_,?_,?_,?_,?_,?_,ha,hd⟩
-    all_goals unfold mword m9 m8 m7 m6 m5 m4 m3 m2 m1; read_region; with_reducible assumption
-  obtain ⟨o,q,done⟩ := tail m9 size9
-    (by unfold m9 m8 m7 m6 m5 m4 m3 m2 m1; word_region) fp9 fields9
-  refine ⟨o,q,?_⟩
-  exact runProfile (p := p) fork size fp ha hd rfl size1 read1 rfl size2 read2 rfl size3 read3
-    rfl size4 read4 rfl size5 read5 rfl size6 read6 rfl size7 read7 rfl size8 rfl size9 len digest done
+/-- `_writeEncode(pos, key, ...)` of the bootstrap write at 0x7c0 from
+the key at 0x6e0: memory 1952 → 2336 bytes; 419 gas. -/
+theorem build_write (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 1000) (sz : M.size = 1952) :
+    Reaches prog s (St b (Nat.toB256 1984 :: Nat.toB256 1760 :: Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 0 ::
+      Nat.toB256 0 :: Nat.toB256 writeTag :: d :: S) M (G + 419)) t_0a52_c27 (Back G 2336) := by
+  have zero := fork.rules_push0
+  have shifts := fork.rules_shifts
+  rwalk 3
+  fws 1984 1952 2016 9
+  rwalk 5
+  fws 2016 2016 2048 7
+  rwalk 11
+  fws 2048 2048 2080 6
+  rwalk 5
+  fws 2080 2080 2112 6
+  rwalk 10
+  fws 2112 2112 2144 6
+  rwalk 9
+  frr 1760 2144
+  rwalk 1
+  fws 2144 2144 2176 7
+  rwalk 4
+  frr 1792 2176
+  rwalk 3
+  fws 2176 2176 2208 6
+  rwalk 4
+  frr 1824 2208
+  rwalk 9
+  fws 2208 2208 2240 6
+  rwalk 4
+  frr 1856 2240
+  rwalk 9
+  fws 2240 2240 2272 6
+  rwalk 4
+  frr 1888 2272
+  rwalk 10
+  fws 2272 2272 2304 7
+  rwalk 4
+  frr 1920 2304
+  rwalk 3
+  fws 2304 2304 2336 6
+  fby rx_jump rfl
+  rwalk 10
+  exact ⟨_,back_ret sz,rx_ret⟩
+
+/-- `_keyEncode(pos, key)` of the root key at 0xe20 from the key at
+0xd60: memory 3616 → 3808 bytes; 271 gas. -/
+theorem build_key (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 1000) (sz : M.size = 3616) :
+    Reaches prog s (St b (Nat.toB256 3616 :: Nat.toB256 3424 :: d :: S) M (G + 271)) t_09f7_c24
+      (Back G 3808) := by
+  have zero := fork.rules_push0
+  have shifts := fork.rules_shifts
+  rwalk 8
+  frr 3424 3616
+  rwalk 1
+  fws 3616 3616 3648 7
+  rwalk 4
+  frr 3456 3648
+  rwalk 3
+  fws 3648 3648 3680 6
+  rwalk 4
+  frr 3488 3680
+  rwalk 9
+  fws 3680 3680 3712 7
+  rwalk 4
+  frr 3520 3712
+  rwalk 9
+  fws 3712 3712 3744 6
+  rwalk 4
+  frr 3552 3744
+  rwalk 10
+  fws 3744 3744 3776 7
+  rwalk 4
+  frr 3584 3776
+  rwalk 3
+  fws 3776 3776 3808 6
+  fby rx_jump rfl
+  rwalk 5
+  exact ⟨_,back_ret sz,rx_ret⟩
+
+/-- `_domain(plan)`: free pointer 2336, memory 2336 → 2496 bytes; 245 gas. -/
+theorem build_register_domain (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 1000) (sz : M.size = 2336)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 2336) {plan : Nat} :
+    Reaches prog s (St b (Nat.toB256 plan :: d :: S) M (G + 245)) t_0903_c28 (Back G 2496) := by
+  have zero := fork.rules_push0
+  have shifts := fork.rules_shifts
+  have chain := fork.rules_chainId
+  rwalk 3
+  frs 64 2336 (Nat.toB256 2336) (by mvalh fp)
+  rwalk 4
+  fws 2368 2336 2400 9
+  rwalk 7
+  fws 2400 2400 2432 7
+  rwalk 4
+  fws 2432 2432 2464 6
+  rwalk 5
+  fws 2464 2464 2496 6
+  rwalk 5
+  fby rx_jump rfl
+  rwalk 2
+  frs 64 2496 (Nat.toB256 2336) (by mvalh fp)
+  rwalk 6
+  fws 2336 2496 2496 3
+  rwalk 2
+  fws 64 2496 2496 3
+  rwalk 1
+  frs 2336 2496 (Nat.toB256 128) (by mval)
+  rwalk 3
+  fkr 2368 128 2496 54
+  rwalk 5
+  exact ⟨_,back_ret sz,rx_ret⟩
+
+/-- `Registration.bind(0, link)` with the link at 0xa80: free pointer 2912,
+memory 2912 → 3104 bytes; 322 gas. The stamp is nonzero by `nz`. -/
+theorem build_register_link (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 1000) (sz : M.size = 2912)
+    (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 2912) {context authority : Nat}
+    (ctx : mword M 2688 = Nat.toB256 context) (auth : mword M 2720 = Nat.toB256 authority)
+    (acc : mword M 2752 = Nat.toB256 0) (nz : Nat.toB256 (bindHash 0 context authority 0) ≠ 0) :
+    Reaches prog s (St b (Nat.toB256 2688 :: Nat.toB256 0 :: d :: S) M (G + 322)) t_094c_c29
+      (Back G 3104) := by
+  have zero := fork.rules_push0
+  have shifts := fork.rules_shifts
+  rwalk 3
+  frs 64 2912 (Nat.toB256 2912) (by mvalh fp)
+  rwalk 8
+  fws 2944 2912 2976 9
+  rwalk 5
+  fws 2976 2976 3008 7
+  rwalk 1
+  frs 2688 3008 (Nat.toB256 context) (by mvalh ctx)
+  rwalk 3
+  fws 3008 3008 3040 6
+  rwalk 2
+  frs 2720 3040 (Nat.toB256 authority) (by mvalh auth)
+  rwalk 3
+  fws 3040 3040 3072 7
+  rwalk 3
+  frs 2752 3072 (Nat.toB256 0) (by mvalh acc)
+  rwalk 3
+  fws 3072 3072 3104 6
+  rwalk 5
+  fby rx_jump rfl
+  rwalk 2
+  frs 64 3104 (Nat.toB256 2912) (by mvalh fp)
+  rwalk 6
+  fws 2912 3104 3104 3
+  rwalk 2
+  fws 64 3104 3104 3
+  rwalk 1
+  frs 2912 3104 (Nat.toB256 160) (by mval)
+  rwalk 3
+  fks 2944 160 3104 60 (Nat.toB256 (bindHash 0 context authority 0)) (by
+    simp (disch := mem_disch) only [FlatSafeOwner.read160, read_write_word, read_write_disj, Nat.reduceAdd]
+    rw [read_write_self (by mem_disch) (B256.length_toBytes _).symm, lit_eq _ (by decide), toBytes_toB256,
+      keccak_eq]
+    simp only [← toU8_append, kec_toU8, Bytes.toNat, Bytes.toNat.aux, UInt8.reduceToNat, Nat.reduceMul,
+      Nat.reduceAdd]
+    rfl)
+  rwalk 8
+  fby rx_branchTo_succ (j := 6) (neg_ne nz) rfl
+  rwalk 5
+  exact ⟨_,back_ret sz,rx_ret⟩
 
 end Blanc.Lift.Init.Member
