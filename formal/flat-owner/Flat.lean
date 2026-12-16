@@ -28,3 +28,6 @@ import Flat.External.Examples
 import Flat.External.Stamp
 import Flat.External.Update
 import Flat.Recovery.Social
+import Flat.Agile.Deadline
+import Flat.Agile.DeadlineExamples
+import Flat.External.Dated
