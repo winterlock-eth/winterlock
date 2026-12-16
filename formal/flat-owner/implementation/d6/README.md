@@ -6,6 +6,10 @@ The verifier uses leaf `2 * (nonce - start) + kind`. The two transaction kinds s
 
 The [forward proof](../adapters/README.md#wots-d6) constructs a successful transaction vote from reference acceptance on the selected leaf.
 
+## The owner's in-place check (05870c16)
+
+D6 is a built-in profile (code 3): the owner makes the adapter's tests itself and calls the pinned `WotsVerifierD6` directly (`Profiles.checkBuiltin`), so a vote on a D6 row never calls the D6 adapter. [D6Builtin](D6Builtin.lean) proves `d6_leaf`: when that check passed (invoke's `D6Asked`) and the dependency holds the exact `WotsVerifierD6` runtime at an ordinary address, the proof slice satisfies `D6Leaf`: height 1 to 64, index below `2^height`, `1240 + 24 * height` bytes, root and seed in the first 64 bytes (root nonzero with zero low 64 bits, seed below `2^128`), the stored key equal to `d6Key root seed` (the adapter's `keyOf`), and the reference computation `Wots.sharedComputeRoot` returning the root for the remaining proof at that leaf. The height bound comes from the check itself, so the in-place path needs no stored-height invariant. The adapter proofs below still describe the D6 adapter contract, which a configured profile may name.
+
 ## How the bytes are checked
 
 1. [Dispatch](D6Dispatch.lean) and [input decoding](D6Input.lean) start with a fresh adapter execution that returned the true word. [Bounds](D6Bounds.lean) derives a zero parameter word, a height from 1 to 64, an index below `2^height` and a proof length of `1240 + 24 * height` bytes.

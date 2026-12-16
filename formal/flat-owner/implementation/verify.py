@@ -97,7 +97,7 @@ EDIT_RESULTS = ["Edit.eventLogs", "Edit.datedHash", "Edit.datedLogs", "Edit.inst
                 "Edit.replay_eq", "Edit.edit_replay_logs", "Edit.edit_opening", "Edit.edit_journal", "Edit.member_bridge",
                 "Edit.grant_lsf", "Edit.possession_lsf", "Edit.sound_lsf"]
 SIGNATURE = (
-    "SignDefs", "SignAbi", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
+    "SignDefs", "SignAbi", "SignVersion", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
     "SignSplit", "SignDomain", "SignDigest", "SignCheck", "SignReturn", "SignNonceRead",
     "SignNonceCall", "SignNonce", "SignVoteMemory", "SignEnvelope", "SignQuery", "SignPrior",
     "SignRights", "SignIndexArithmetic", "SignIndex", "SignStatement", "SignEncode",
@@ -109,7 +109,7 @@ SIGNATURE_RESULTS = [
     "Sign.envelope", "Sign.rights", "Sign.index", "Sign.index64", "Sign.approval", "Sign.verify",
     "Sign.signed_path", "Sign.signed", "Sign.tree_transaction", "Sign.signed_leaf", "Sign.leaf_unique",
     "Sign.prior", "Sign.digest_eq", "Sign.model_check", "Sign.counted", "Sign.signed_bridge",
-    "Sign.member_bridge", "Sign.signed_lsf", "Sign.sound_lsf",
+    "Sign.member_bridge", "Sign.signed_lsf", "Sign.sound_lsf", "Sign.versionRun", "Sign.row_decoded",
 ]
 SIGNATURE_METHODS = ("isValidSignature(bytes32,bytes)", "isValidSignature(bytes,bytes)")
 CONFIGURE = (
