@@ -128,6 +128,109 @@ theorem versions :
     from14 (answer (version 1 1 1)) = false ∧ from14 (answer (version 1 0 0)) = false ∧
     from14 (answer (version 0 1 0)) = false := by decide
 
+theorem word_cons (x : Nat) (xs : List Nat) : word (x :: xs) = x * 256 ^ xs.length + word xs := by
+  have := word_append [x] xs
+  simpa [word] using this
+
+theorem word_inj {xs ys : List Nat} (len : xs.length = ys.length) (sx : ∀ b ∈ xs, b < 256)
+    (sy : ∀ b ∈ ys, b < 256) (eq : word xs = word ys) : xs = ys := by
+  induction xs generalizing ys with
+  | nil => cases ys with
+    | nil => rfl
+    | cons => simp at len
+  | cons x xr ih =>
+    cases ys with
+    | nil => simp at len
+    | cons y yr =>
+      simp only [List.length_cons, Nat.succ.injEq] at len
+      rw [word_cons, word_cons, len] at eq
+      have hx := word_lt (fun b hb => sx b (List.mem_cons_of_mem _ hb))
+      have hy := word_lt (fun b hb => sy b (List.mem_cons_of_mem _ hb))
+      rw [len] at hx
+      have pos : 0 < 256 ^ yr.length := Nat.pow_pos (by decide)
+      have e1 : x = y := by
+        have h : (x * 256 ^ yr.length + word xr) / 256 ^ yr.length =
+            (y * 256 ^ yr.length + word yr) / 256 ^ yr.length := by rw [eq]
+        rwa [Nat.add_comm (x * _), Nat.add_mul_div_right _ _ pos, Nat.div_eq_of_lt hx, Nat.zero_add,
+          Nat.add_comm (y * _), Nat.add_mul_div_right _ _ pos, Nat.div_eq_of_lt hy,
+          Nat.zero_add] at h
+      subst e1
+      rw [ih len (fun b hb => sx b (List.mem_cons_of_mem _ hb))
+        (fun b hb => sy b (List.mem_cons_of_mem _ hb)) (Nat.add_left_cancel eq)]
+
+/-- Padding cannot fake a prefix without zero bytes. -/
+theorem starts_of_padded : ∀ (q s : List Nat) (k : Nat), q.length ≤ s.length + k →
+    (s ++ List.replicate k 0).take q.length = q → (∀ b ∈ q, b ≠ 0) → q <+: s
+  | [], _, _, _, _, _ => List.nil_prefix
+  | b :: qr, [], k, room, h, nz => by
+    obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by simp at room; omega⟩
+    simp [List.replicate_succ] at h
+    exact absurd h.1.symm (nz b (by simp))
+  | b :: qr, x :: sr, k, room, h, nz => by
+    simp only [List.cons_append, List.length_cons, List.take_succ_cons, List.cons.injEq] at h room
+    obtain ⟨rfl, rest⟩ := h
+    exact List.cons_prefix_cons.mpr ⟨rfl, starts_of_padded qr sr k (by omega) rest
+      (fun c hc => nz c (List.mem_cons_of_mem _ hc))⟩
+
+theorem prefix_of_word {s q : List Nat} (small : ∀ b ∈ s, b < 256) (short : s.length ≤ 32)
+    (hq : q.length ≤ 4) (qs : ∀ b ∈ q, b < 256) (nz : ∀ b ∈ q, b ≠ 0)
+    (eq : word ((s ++ List.replicate (32 - s.length) 0).take q.length) = word q) : q <+: s := by
+  apply starts_of_padded q s (32 - s.length) (by omega) _ nz
+  apply word_inj _ _ qs eq
+  · simp only [List.length_take, List.length_append, List.length_replicate]
+    omega
+  · intro b hb
+    rcases List.mem_append.mp (List.mem_of_mem_take hb) with h | h
+    · exact small b h
+    · rw [List.eq_of_mem_replicate h]; decide
+
+/-- The converse of `refuses_old`: a short string that starts with none of
+the old prefixes passes. With it, the gate on a well-formed answer is
+exactly "does not start with 0., 1.0., 1.1., 1.2. or 1.3.". -/
+theorem accepts_new {s : List Nat} (small : ∀ b ∈ s, b < 256) (short : s.length ≤ 32)
+    (fresh : ∀ pfx ∈ oldPrefixes, ¬ pfx <+: s) : from14 (answer s) = true := by
+  let T := s ++ List.replicate (32 - s.length) 0
+  have hT : T.length = 32 := by simp [T]; omega
+  have smallT : ∀ b ∈ T, b < 256 := by
+    intro b hb
+    rcases List.mem_append.mp hb with h | h
+    · exact small b h
+    · rw [List.eq_of_mem_replicate h]; decide
+  have lead4 : word T / 2 ^ 224 = word (T.take 4) := by
+    have h := lead_of (pfx := T.take 4) (rest := T.drop 4)
+      (fun b hb => smallT b (List.mem_of_mem_drop hb))
+    rw [List.take_append_drop, List.length_drop, hT] at h
+    exact h
+  have lead2 : word (T.take 4) / 2 ^ 16 = word (T.take 2) := by
+    have h := lead_of (pfx := (T.take 4).take 2) (rest := (T.take 4).drop 2)
+      (fun b hb => smallT b (List.mem_of_mem_take (List.mem_of_mem_drop hb)))
+    rw [List.take_append_drop, List.length_drop, List.length_take, hT, List.take_take] at h
+    exact h
+  have notOld : old (word T / 2 ^ 224) = false := by
+    rw [lead4]
+    cases h : old (word (T.take 4)) with
+    | false => rfl
+    | true =>
+      exfalso
+      unfold old at h
+      rw [lead2] at h
+      simp only [Bool.or_eq_true, beq_iff_eq, or_assoc] at h
+      have mem : ∀ q ∈ oldPrefixes, word (T.take q.length) = word q → False := fun q hq eq =>
+        fresh q hq (prefix_of_word small short
+          (by simp [oldPrefixes] at hq; rcases hq with rfl | rfl | rfl | rfl | rfl <;> decide)
+          (by simp [oldPrefixes] at hq; rcases hq with rfl | rfl | rfl | rfl | rfl <;> decide)
+          (by simp [oldPrefixes] at hq; rcases hq with rfl | rfl | rfl | rfl | rfl <;> decide) eq)
+      rcases h with h | h | h | h | h
+      · exact mem [0x30, 0x2e] (by simp [oldPrefixes]) h
+      · exact mem [0x31, 0x2e, 0x30, 0x2e] (by simp [oldPrefixes]) h
+      · exact mem [0x31, 0x2e, 0x31, 0x2e] (by simp [oldPrefixes]) h
+      · exact mem [0x31, 0x2e, 0x32, 0x2e] (by simp [oldPrefixes]) h
+      · exact mem [0x31, 0x2e, 0x33, 0x2e] (by simp [oldPrefixes]) h
+  show (true && 96 == 96 && 32 == 32 && decide (s.length < 33) && !old (word T / 2 ^ 224)) = true
+  rw [notOld]
+  have fits : s.length < 33 := by omega
+  simp [fits]
+
 /-- No answer, a failed call or a malformed encoding is refused. -/
 theorem malformed (a : Answer) (bad : a.ok = false ∨ a.size ≠ 96 ∨ a.offset ≠ 32 ∨ 33 ≤ a.length) :
     from14 a = false := by
