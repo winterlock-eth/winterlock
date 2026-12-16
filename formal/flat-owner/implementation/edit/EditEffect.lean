@@ -42,7 +42,7 @@ structure HeadEffect (s : Sevm) (b d : Devm) : Prop where
     sto d s.currentTarget (headWord s b + 1) / 2^64 % 2^64 = newCount s o
   frame : ∀ j, Untouched s b j → sto d s.currentTarget j = sto b s.currentTarget j
 
-theorem eraWord_marked (s : Sevm) (w : Nat → Nat) (hw : w 0 < 2^256) :
+theorem eraWord_marked (s : Sevm) (w : Nat → Nat) :
     eraWord (fun j => if j = 0 then markedSlot0 s w else w j) = eraWord w := by
   unfold eraWord markedSlot0
   simp only [↓reduceIte]
@@ -79,7 +79,7 @@ theorem RootMark.frame {v u : Devm} {t j : Nat} (h : RootMark s v u t) (hj : t =
     sto u s.currentTarget j = sto v s.currentTarget j := by
   by_cases z : j % 2^256 = 0
   · have t0 : t ≠ 0 := fun e => hj e z
-    rw [sto_key u, sto_key v, z, h.slot0, if_neg t0]
+    rw [sto_key u, sto_key v, z, h.slot0, ite_eq_right t0]
   · exact h.other j z
 
 /-- The common shape of both branches after `_advance`. -/
@@ -205,7 +205,7 @@ theorem Removed.blank {o : Devm} (h : Removed s b o d) (ht : cdw s 36 < 2^128) :
     rintro ⟨z, _, bit⟩
     have t0 : cdw s 36 = 0 := by rw [tm] at z; exact z
     have s0 := root.slot0
-    rw [if_pos t0] at s0
+    rw [ite_eq_left t0] at s0
     rw [s0] at bit
     have := sto_lt w s.currentTarget 0
     omega
@@ -222,7 +222,7 @@ theorem Removed.blank {o : Devm} (h : Removed s b o d) (ht : cdw s 36 < 2^128) :
   have era : sto d s.currentTarget (mapSlot (cdw s 36) 3 + 3) % 2^64 = 0 := by
     by_cases h0 : cdw s 36 = 0 ∧ (mapSlot (cdw s 36) 3 + 3) % 2^256 = 0
     · have s0 := root.slot0
-      rw [if_pos h0.1] at s0
+      rw [ite_eq_left h0.1] at s0
       have k0 : sto w s.currentTarget 0 = sto w s.currentTarget (mapSlot (cdw s 36) 3 + 3) := by
         rw [sto_key w _ (mapSlot (cdw s 36) 3 + 3), h0.2]
       rw [sto_key d, h0.2, s0, k0]
@@ -231,7 +231,7 @@ theorem Removed.blank {o : Devm} (h : Removed s b o d) (ht : cdw s 36 < 2^128) :
       exact ew
   unfold lookup rowView rawRow
   dsimp only
-  rw [if_neg hg, tm, if_neg]
+  rw [ite_eq_right hg, tm, ite_eq_right]
   rintro ⟨e, _⟩
   simp only [loadData] at e
   have := eraWord_ne_zero (sto d s.currentTarget)
@@ -261,12 +261,170 @@ theorem edit_delete_blank (image : s.code = code) (fresh : Exec.FreshEntry s b)
   · have al := edit_permission image fresh fork sel run
     unfold Allowed at al
     dsimp only at al
-    rw [if_neg other] at al
+    rw [ite_eq_right other] at al
     rcases al with m | ⟨_, z, _⟩
     · exact m
     · exact (r.occupied z).elim
 
+theorem eraWord_lt (w : Nat → Nat) : eraWord w < 2^64 := by
+  unfold eraWord
+  split <;> omega
+
+/-- The row an installation leaves at the target: the submitted words, the stamp `_install`
+computed over the advanced head `c` and the head `o` it read, the current era and the epoch. -/
+def liveRow (s : Sevm) (b c o : Devm) : RowData :=
+  ⟨keyWord s 68 0, keyWord s 68 32, keyWord s 68 64, keyWord s 68 96, keyWord s 68 128, keyWord s 68 160,
+    installStamp s c (cdw s 36) (keyWord s 68) (headOf s o (cdw s 36)) (lookup s b 4).stamp
+      (factHash 1 (lookup s b 4).id) (acceptance s),
+    eraWord (sto b s.currentTarget), (headOf s o (cdw s 36)).epoch⟩
+
+/-- What an installation leaves: the head effect, and for the head `o` that `_install` read
+and the advanced state `c`, the logs, the live target row with its nonzero stamp, and the
+dated history slot. -/
+structure LiveEdit (s : Sevm) (b d : Devm) : Prop where
+  head : HeadEffect s b d
+  live : ∃ o c, Alike o b ∧
+    d.logs = b.logs ++ installLogs s c (cdw s 36) (keyWord s 68) (headOf s o (cdw s 36)) (lookup s b 4).stamp
+      (factHash 1 (lookup s b 4).id) (acceptance s) ∧
+    lookup s d 36 = liveRow s b c o ∧ (liveRow s b c o).stamp ≠ 0 ∧
+    sto d s.currentTarget (mapSlot (cdw s 36) 6) =
+      dateHash (historyOf s o (cdw s 4)) (liveRow s b c o).stamp s.benvStat.time.toNat ∧
+    sto d s.currentTarget (mapSlot (cdw s 36) 6) ≠ 0
+
+theorem Applied.live {o : Devm} (h : Applied s b o d) (sep : Separated s b) (ht : cdw s 36 < 2^128) :
+    LiveEdit s b d := by
+  have eff := h.head sep
+  obtain ⟨c, v, w, hu, _, snz, rows, root, date, logs, _⟩ := h.install
+  have so : sto o s.currentTarget = sto b s.currentTarget := h.alike.sto
+  have hk : installHead (cdw s 36) (sto o s.currentTarget) = headWord s b := by
+    unfold headWord
+    rw [so]
+  have low := sep.low
+  have head := sep.head
+  simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
+    forall_eq, rowWrites] at low head
+  obtain ⟨⟨k0,_⟩,⟨l0,_⟩,⟨a0,_⟩,⟨b0,_⟩,⟨c0,_⟩,⟨d0,_⟩,⟨e0,_⟩,⟨f0,_⟩⟩ := low
+  have tm : cdw s 36 % 2^128 = cdw s 36 := Nat.mod_eq_of_lt ht
+  -- slot 0 at `c` is `b`'s
+  have c0eq : sto c s.currentTarget 0 = sto b s.currentTarget 0 := by
+    rw [← so]
+    exact hu.other 0 (by rw [hk]; exact fun e => k0 e.symm) (by rw [hk]; exact fun e => l0 e.symm)
+  have era_c : eraWord (sto c s.currentTarget) = eraWord (sto b s.currentTarget) := by
+    unfold eraWord
+    rw [c0eq]
+  -- the row words at `d` are those `_store` wrote
+  have dv : ∀ i, i < 5 → sto d s.currentTarget (mapSlot (cdw s 36) 3 + i) =
+      sto v s.currentTarget (mapSlot (cdw s 36) 3 + i) := by
+    intro i hi
+    rw [date.other _ (sep.row i hi)]
+    apply root.frame
+    intro _
+    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) with rfl | rfl | rfl | rfl | rfl
+    · simpa using a0
+    · exact b0
+    · exact c0
+    · exact d0
+    · exact e0
+  have w0 := dv 0 (by decide)
+  simp only [Nat.add_zero] at w0
+  have rowEq : loadData (sto d s.currentTarget) (mapSlot (cdw s 36) 3) =
+      loadData (sto v s.currentTarget) (mapSlot (cdw s 36) 3) := by
+    simp only [loadData, w0, dv 1 (by decide), dv 2 (by decide), dv 3 (by decide), dv 4 (by decide)]
+  -- `_rootWritten` is set for row 0, so the computed genesis row is off
+  have d0eq : sto d s.currentTarget 0 = sto w s.currentTarget 0 := date.other 0 (fun e => f0 e.symm)
+  have hg : ¬ genesisFlag (sto d s.currentTarget) (cdw s 36) (eraWord (sto d s.currentTarget)) := by
+    rintro ⟨z, _, bit⟩
+    have t0 : cdw s 36 = 0 := by rw [tm] at z; exact z
+    have s0 := root.slot0
+    rw [ite_eq_left t0] at s0
+    rw [d0eq, s0] at bit
+    have := sto_lt v s.currentTarget 0
+    omega
+  -- the epoch word of the group head at `d`
+  have hw1 : sto d s.currentTarget (headWord s b + 1) = sto c s.currentTarget (headWord s b + 1) := by
+    obtain ⟨g0,g1,g2,g3,g4,g5⟩ := head 1 (by decide)
+    rw [date.other _ g5, root.frame (fun _ => l0)]
+    apply rows.other
+    intro i hi
+    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) with rfl | rfl | rfl | rfl | rfl
+    · simpa using g0
+    · exact g1
+    · exact g2
+    · exact g3
+    · exact g4
+  have ep := hu.epoch
+  rw [hk, ← hw1] at ep
+  have eb := (headOf_bounds s o (cdw s 36)).2.1
+  have ed : eraWord (sto d s.currentTarget) = eraWord (sto b s.currentTarget) := eff.era_eq
+  have hwdef : headWord s b = headSlot (eraWord (sto b s.currentTarget)) (cdw s 36 / 2^64 % 2^64) := rfl
+  have look : lookup s d 36 = liveRow s b c o := by
+    unfold lookup rowView rawRow
+    dsimp only
+    rw [ite_eq_right hg, tm, rowEq, rows.row, ite_eq_left]
+    · unfold liveRow
+      rw [era_c]
+    · dsimp only
+      refine ⟨?_, ?_⟩
+      · rw [ed, era_c, Nat.mod_eq_of_lt (eraWord_lt _)]
+      · unfold storedEpoch
+        rw [ed, ← hwdef, ep, Nat.mod_eq_of_lt eb]
+  have stamp : (liveRow s b c o).stamp = installStamp s c (cdw s 36) (keyWord s 68) (headOf s o (cdw s 36))
+      (lookup s b 4).stamp (factHash 1 (lookup s b 4).id) (acceptance s) := rfl
+  refine ⟨eff, o, c, h.alike, ?_, look, ?_, ?_, ?_⟩
+  · rw [logs, h.logs]
+  · rw [stamp]
+    exact snz
+  · rw [stamp]
+    exact date.root
+  · rw [date.root]
+    exact date.nonzero
+
+/-- An installation leaves the target live with the submitted key, its nonzero stamp, the
+current era and the epoch; the group head advances and every untouched word is kept. -/
+theorem edit_live (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (sep : Separated s b) (run : Exec 0 s b (.ok d)) :
+    LiveEdit s b d ∧ (lookup s d 36).stamp ≠ 0 := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, _, _, _, _, _⟩ := dispatchFull image fresh sel run
+  obtain ⟨o, r⟩ := edit_path image fresh fork sel nz run
+  have l := r.live sep ht
+  obtain ⟨_, _, _, _, look, nz', _⟩ := l.live
+  exact ⟨l, by rw [look]; exact nz'⟩
+
+/-- The mask fits in the final byte of a canonical edit key. -/
+theorem blank_rights (size : Fits s 68) (eq : editKeyBytes s = List.replicate 192 0) :
+    keyWord s 68 160 = 0 := by
+  have last : (editKeyBytes s).getD 191 0 = 0 := by
+    rw [eq, List.getD_replicate _ (by decide)]
+  unfold editKeyBytes at last
+  rw [List.getD_append_right _ (by simp only [List.length_append,be_length]; decide)] at last
+  simp only [List.length_append,be_length,Nat.reduceAdd,Nat.reduceSub] at last
+  rw [be_getD _ _ _ (by decide)] at last
+  have small : keyWord s 68 160 < 256 := size.mask
+  simpa only [Nat.reduceSub,pow_zero,Nat.div_one,Nat.mod_eq_of_lt small] using last
+
+/-- Self-deletion is impossible when the submitted encoding is not a distinct second preimage
+of the blank tuple: zero proposed rights cannot both keep the issuer's rights and need ROTATE.
+So another row, holding MANAGE, authorized the removal. -/
+theorem delete_authority (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (zero : keyWord s 68 0 = 0)
+    (unique : Hk (editKeyBytes s) = Hk (List.replicate 192 0) → editKeyBytes s = List.replicate 192 0)
+    (run : Exec 0 s b (.ok d)) :
+    cdw s 4 ≠ cdw s 36 ∧ (lookup s b 4).rights &&& 1 ≠ 0 := by
+  obtain ⟨o, removed⟩ := edit_delete image fresh fork sel zero run
+  have manage := (edit_delete_blank image fresh fork sel zero run).2.2
+  suffices other : cdw s 4 ≠ cdw s 36 from ⟨other, manage other⟩
+  intro self
+  have allowed := edit_permission image fresh fork sel run
+  simp only [Allowed, ite_eq_left self] at allowed
+  have rights := blank_rights removed.fits (unique removed.hash)
+  rw [allowed.2.1] at rights
+  exact allowed.1 (by rw [rights]; rfl)
+
 end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_head
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete_blank
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_live
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.delete_authority
 #eval Blanc.Lift.FlatSafeOwner.Edit.selector

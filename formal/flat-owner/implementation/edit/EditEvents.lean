@@ -30,7 +30,7 @@ def writtenLog (s : Sevm) (target stamp : B256) (payload : Bytes) : Log :=
       target,stamp],payload⟩
 
 /-- The ABI encoding of a `Key` in memory (entry 170, returning through entry 11). -/
-theorem eventKey {ptr : Nat} {fields : Nat → Nat} (wf : Mem.Wf M) (lower : 128 ≤ ptr) (outside : ptr + 192 ≤ f)
+theorem eventKey {ptr : Nat} {fields : Nat → Nat} (wf : Mem.Wf M) (_lower : 128 ≤ ptr) (outside : ptr + 192 ≤ f)
     (high : f + 192 < 2^256) (key : MemoryKey M ptr fields) (fits : Widths fields)
     (run : SFunc.Run prog s (St b (Nat.toB256 f :: Nat.toB256 ptr :: tag :: S) M G)
       t_46f4_c170 (.returned d)) :

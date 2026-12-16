@@ -4,6 +4,16 @@
 
 Both proofs start with a fresh writable frame, zero value, a covered fork and the correct selector. They require a complete ABI head, bounded numeric fields, calldata shorter than 2^64 bytes and two [in-bounds proof slices](RecoverEntry.lean) of at most 32,768 bytes each. A verifier used by a branch must give the [specified positive reply](../progress/LiveAnswer.lean) to the exact input within its stipend. The two calls use the original storage. The proof carries the issuer's key, pointer and stamp through both calls.
 
+## Port to runtime 05870c16
+
+Not ported yet. Every `Update*` module imports, directly or through other modules, folders that are being ported by
+other helpers (progress `Live*`, construction `BuildAdvanceErase`, catalog `Catalog*`, actions `RecoverEntry*`,
+votes `VoteSplitWords`, generations `RegistryState`), so none can be checked before those land. The edit side they
+build on is ported in [edit](../edit/README.md#port-to-runtime-05870c16-state-of-this-folder): the old per-block
+edit lemmas they used (`Edit.install`, `EditClear`, `EditRelay`, `EditLive`) are replaced by `installRun`,
+`deletePath`, `installPath` and `HeadEffect`, so the `Update*` walks of `edit` need rewriting against those, with
+the new store order (row words, dated slot in mapping 6, `_rootWritten`) and the signed deadline.
+
 ## Editing a row
 
 [Prepared](UpdateAction.lean) requires a current issuer with an enabled profile, the [permission check](../edit/EditPermission.lean) and a grant approval. [Opening](UpdateOpening.lean) reads both rows. A target from an old era or group epoch is empty, even if its underlying storage contains a credential.

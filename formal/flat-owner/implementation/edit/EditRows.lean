@@ -83,7 +83,7 @@ theorem untilGrant {f : Nat} (fork : CoveredFork s.benvStat.fork)
     intro h
     by_contra c
     apply h
-    rw [if_neg (by rw [Nat.mod_eq_of_lt hl]; exact c)]
+    rw [ite_eq_right (by rw [Nat.mod_eq_of_lt hl]; exact c)]
     rfl) e
   obtain ⟨r3,k3⟩ := allowed_memory (f := f2) (n := editDigestSpace+n)
     ⟨by mem_disch, by mem_simp; exact r2.free, r2.low, r2.high⟩ e

@@ -92,7 +92,8 @@ EDIT_RESULTS = ["Edit.copy", "Edit.eventKey", "Edit.datedHash", "Edit.storeRun",
                 "Edit.finishManager", "Edit.reach",
                 "Edit.edit_reach", "Edit.edit_permission", "Edit.edit_grant", "Edit.edit_survivor", "Edit.edit_path",
                 "Edit.edit_delete", "Edit.edit_delete_logs", "Edit.edit_install_logs", "Edit.edit_install_facts",
-                "Edit.historyDigest_install", "Edit.historyHead_genesis", "Edit.edit_head", "Edit.edit_delete_blank"]
+                "Edit.historyDigest_install", "Edit.historyHead_genesis", "Edit.edit_head", "Edit.edit_delete_blank",
+                "Edit.edit_live", "Edit.delete_authority"]
 SIGNATURE = (
     "SignDefs", "SignAbi", "SignVersion", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
     "SignSplit", "SignDomain", "SignDigest", "SignCheck", "SignReturn", "SignNonceRead",

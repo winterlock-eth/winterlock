@@ -15,6 +15,58 @@ The following results concern a **nonzero proposed profile**.
 | `edit_credential` | The [storage codec](../../storage/Layout.lean) reads all six submitted words from the final row. The credential is valid, its kind agrees with the profile at entry and a manager is reusable and unscoped. |
 | `edit_live` | Under local slot separation, the updated target resolves to the submitted key with its exact nonzero registration stamp, era and epoch. The group digest and write count advance. The epoch stays fixed. |
 
+## Port to runtime 05870c16 (state of this folder)
+
+The proofs below the entry theorems were rewritten for the runtime at 05870c16: `edit(signer, target, next,
+Signed grant, possession, survivor)` with `Signed{uint64 deadline; bytes proof}`, statements ending with the
+deadline, packed rows (five words, profile ID in word 4 only when the built-in code is zero), the status word,
+history dated by `block.timestamp` (`Winterlock.history.v3`), `_rootWritten` for the first write of row 0, and
+built-in profiles checked in place. Checked with `--only edit`; the axiom check allows Classical.choice,
+Quot.sound and propext only.
+
+Path through the bytecode (body entry 87): `untilGrant` (deadline, `_current`, both `rowAt`s, `_allowed`,
+grant digest) → `untilBranch` (grant `_verify`) → removing branch `deletePath` or installing branch
+`untilJoin` (`_valid`, height, possession check) and `installPath` (copy, `historyRoot(signer)`,
+`fact(1, issuer.profile)`, `_install` = `installRun`) → `finishManager` (`_manager(survivor)`). `reach`
+composes them; `edit_reach` starts from PC 0.
+
+Changed statements and why:
+
+| Result | Change | Why |
+|---|---|---|
+| `edit_permission` | `Allowed s b` now over `rowView` (`lookup s b off := rowView s b (cdw s off)`); same fields. | Rows are read through `rowAt`, which includes the computed genesis row 0. |
+| `edit_grant` | Was the answer for `issuerKey`/slice 260. Now `time ≤ grantDeadline s ∧ grantDeadline s < 2^64 ∧ Answer s b`; `Answer` is a `VerifiedAt` over `editHash s b 0 (grantDeadline s)` with the grant's proof slice. | Signed grant with deadline; the statement ends with the deadline (`Expired` check). |
+| `edit_path` | Was `∃ checked, … ∧ Answer … ∧ Possession s b ∧ Applied s b d`. Now `∃ o, Applied s b o d`; `Applied` bundles `ValidEnrollment` (at an `Alike` state), height < 256, the possession/empty-slice split, `Fits`, the issuer fact, and `Installed s o d …` (head update, five row words, `_rootWritten`, dated root, both events, code kept). | `_install` reads head and plan after the verifier calls; Blanc's static-call frame keeps storage and nonempty code only, so `o` is stated with `Alike o b` (as reset's `Consented`). |
+| `edit_delete` | `∃ o, Removed s b o d`: occupied target, empty possession slice, `Fits`, blank-key hash, `Advanced s o`, `RowWords … (fun _ => 0) 0 0 0`, `DateClear`, `RootMark`, logs. The blank lookup, survivor ≠ target and the MANAGE clause moved to `edit_delete_blank` (no slot separation, as before). | New store order (row, dated slot, `_rootWritten`): the era word is zero whatever slots coincide, and `_rootWritten` turns the computed genesis row off. |
+| `edit_delete_logs` | unchanged: `d.logs = b.logs ++ [deletedLog s]`. | — |
+| `edit_install_logs` | `∃ o c, Alike o b ∧ d.logs = b.logs ++ installLogs s c … (headOf s o …) issuer.stamp (factHash 1 issuer.id) (acceptance s)`. | Stamp now binds the context of the advanced head and the plan read by `_install`. |
+| `edit_install_facts` | Over `lookup s b 4` and `Possession s b`; `acceptance s` is `factHash 2 profile` for height 0, else 0. | Built-in profiles; `oneTimeByte` gone. |
+| `edit_survivor` | `Survivor s d := Manager s d (toB256 (cdw s 324))` (retire's `Manager`: rights bit 0 of `rowAt` and `Active`). | `_manager` is shared with retire; same content as reset's `final_manager`. |
+| `edit_head` | `HeadEffect s b d`: slot 0 changes only by `_rootWritten` for row 0 (`markedSlot0`), slot 1 kept, head digest/epoch/count over the head `_advance` read at an `Alike` state, `frame` over `Untouched` (now also excludes slot 0 for row 0). Premise `Separated` (no collision among head words, row words, dated slot, slots 0 and 1). | Era and `_rootWritten` share slot 0; dated slot is mapping 6. |
+
+| `edit_live` | `LiveEdit s b d ∧ (lookup s d 36).stamp ≠ 0` under `Separated`; `LiveEdit` = `HeadEffect` plus, for the head `o` `_install` read and the advanced state `c`: logs, `lookup s d 36 = liveRow s b c o` (submitted words, the stamp, `eraWord` at entry, the head's epoch), stamp ≠ 0, the dated slot (mapping 6) = `dateHash (historyOf s o signer) stamp block.timestamp` ≠ 0. Dropped from the old `LiveEdit`: `authority` and `possession` (in `edit_install_facts`). | History dated by timestamp in mapping 6; stamp binds the advanced head and plan. |
+| `edit_delete_blank` | New name for the deletion clauses of the old `edit_delete`: `lookup s d 36 = blank ∧ cdw s 324 ≠ cdw s 36 ∧ (signer ≠ target → MANAGE)`; no separation premise. | — |
+| `delete_authority` | Same statement and premise (`unique` on the blank encoding). | — |
+
+Building blocks renamed: `Edit.install`/`installLogged`/`registrationLogs`/`eventLogs`/`datedLogs` → `installRun`
+(all of `_install`), `storeRun` (`_store`), `advanceFields`, `datedHash`, `eventKey`; new `historyRun` (a copy of
+reset's, see notes), `deletePath`, `installPath`, `untilJoin`, `finishManager`.
+
+Not ported yet (old modules kept where the model side needs them, removed where superseded):
+`edit_other`, `edit_install_trace`, `edit_proofs`, `edit_rotation_logs`, `edit_credential`,
+`edit_rotation`, `edit_delegation`, `member_edit`, the model and bridge results (`edit_rep`, `edit_bridge`,
+`Context`, journal, opening, LSF). EditClear, EditDelete, EditDomain, EditFields, EditLocate, EditMetadata,
+EditRelay, EditResult and EditLive were removed (replaced by EditDeleteGuard, EditJoin, EditReach, EditEffect).
+The history codec and journal definitions are ported for reset and creation: [EditHistory](EditHistory.lean)
+(`historyDigest` chains `installHash`; `historyHead_empty`, `historyDigest_install`, `historyHead_single`,
+`historyHead_genesis`, so a codec with `c.head = historyHead` meets reset's `GenesisHead` and `HeadCodec`)
+and [EditJournal](EditJournal.lean) (`mix`, `refAt`, `Linked`). The model-side `Prior` moved to EditPrior and
+`edit_journal` to EditOpening; both wait for the edit model bridge.
+
+`edit_other` (another row's lookup unchanged) is not restated: callers use `HeadEffect.frame` on the row's
+words and group head. A lookup of row 0 also reads the owner's code (the computed genesis row), and the
+post-verifier state `o` keeps nonempty code only (`Alike`), so the lookup form needs a code premise.
+
 ## Survivor and deletion
 
 The caller supplies an unsigned survivor ID at calldata byte 324. [The final check](EditSurvivor.lean) runs after the group update, row writes and events. For **every** successful edit, `edit_survivor` proves that this ID resolves in final storage to a row with MANAGE. A stale row would read back with zero rights. The profile is admitted in the current era and unretired. The adapter and dependency pass the stored code checks at the actual observation point. These checks cannot establish that someone still controls the corresponding private key.

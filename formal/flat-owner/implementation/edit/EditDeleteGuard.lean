@@ -163,7 +163,7 @@ private theorem clearTail {V : Devm} {mem : Mem} {g fe : Nat}
     obtain ⟨e,m,g',st,code,logs,r,k,q⟩ := logTail ht room q
     have same := sto_of_stor (fun a => congrFun st a)
     refine ⟨w, e, m, g', date, ⟨?_, fun j hj => ?_⟩, ?_, ?_, r, k, q⟩
-    · rw [if_pos z, same]
+    · rw [ite_eq_left z, same]
       simp only [sto_afterSstore, ↓reduceIte, Nat.reducePow]
       have := sto_lt w s.currentTarget 0
       simp only [Nat.reducePow] at this
@@ -181,7 +181,7 @@ private theorem clearTail {V : Devm} {mem : Mem} {g fe : Nat}
       exact h rfl
     obtain ⟨e,m,g',st,code,logs,r,k,q⟩ := logTail ht room q
     refine ⟨_, e, m, g', date, ⟨?_, fun j _ => ?_⟩, ?_, ?_, r, k, q⟩
-    · rw [if_neg z]
+    · rw [ite_eq_right z]
       exact sto_of_stor (fun a => congrFun st a) _ _
     · exact sto_of_stor (fun a => congrFun st a) _ _
     · rw [logs, afterSstore_logs]
