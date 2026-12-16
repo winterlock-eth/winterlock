@@ -11,7 +11,8 @@
 // before the relayer creates it with its first transaction (#99): choosing it puts it in the list and
 // opens its screen, as the home's "Make my Winterlock Wallet" does. Not while a site's request is
 // open (#/dapp): it decides for one Safe. Nor on the join screens (#/join...): the member adds a Safe
-// there rather than chooses one. Nor on a token's page: a detail of the account its home has chosen
+// there rather than chooses one. Right after the short address on the toggle, its quiet copy, a
+// button of its own (AddressCopy), so a tap copies and never opens the menu. Nor on a token's page: a detail of the account its home has chosen
 // (lib/account-menu.ts, switcherShown). Where something waits for the signer's signature in an
 // account, as the background counted it for the toolbar icon (lib/waiting-badge.ts), the count badge
 // says so (design/components.css, 51): on the toggle for the other accounts, in the menu on each
@@ -30,7 +31,7 @@ import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { NAME_MAX } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { waitingForYou } from '../lib/waiting-badge'
-import { AddrBlocks, AddrPic, Chevron, Glyph, HASH_WORDS, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, go } from '../ui'
+import { AddrBlocks, AddrPic, Chevron, Glyph, HASH_WORDS, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, go, icon, useCopy } from '../ui'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
  * aren't read again. */
@@ -94,8 +95,9 @@ export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
  * chevron right after it and `after` after the chevron; then its networks' logos and its short
  * address, the networks said for a screen reader. `title`: the name's class; `addressId`: the
  * address's test id. `hash`: the member's own wallet, whose picture has the badge: the badge's words
- * after the address, for a screen reader. */
-export function Who(props: { lines: Lines; address: Address; title: string; addressId?: string; chevron?: boolean; tags?: ComponentChildren; after?: ComponentChildren; hash?: boolean }) {
+ * after the address, for a screen reader. `copy` (the toggle): the room of the address's copy right
+ * after it, where AddressCopy stands (design/components.css, 27). */
+export function Who(props: { lines: Lines; address: Address; title: string; addressId?: string; chevron?: boolean; tags?: ComponentChildren; after?: ComponentChildren; hash?: boolean; copy?: boolean }) {
   return (
     <>
       <span class="switcher__line">
@@ -110,10 +112,35 @@ export function Who(props: { lines: Lines; address: Address; title: string; addr
         <span data-testid={props.addressId}>
           <ShortAddr value={props.address} />
         </span>
+        {props.copy && <span class="switcher__copy-room" aria-hidden="true" />}
         {props.hash && <span class="sr-only">, {HASH_WORDS}</span>}
       </span>
     </>
   )
+}
+
+/** The short address's copy on the switcher's toggle (design/components.css, 27): a quiet icon
+ * button named "Copy address", anchored over its room after the address (Who's `copy`); `done`,
+ * the check in its place and "Copied" said in a polite live region. */
+export function CopyAddress(props: { address: Address; done: boolean; copy: () => void }) {
+  return (
+    <>
+      <button type="button" class={`switcher__copy${props.done ? ' is-done' : ''}`} aria-label={TEXTS.copy} title={TEXTS.copy} data-testid="switcher-copy" data-value={props.address} onClick={props.copy}>
+        <svg class="switcher__copy-icon" aria-hidden="true" focusable="false">
+          <use href={icon(props.done ? 'state-yes' : 'addr-copy')} />
+        </svg>
+      </button>
+      <span class="sr-only" aria-live="polite">
+        {props.done ? TEXTS.copied : ''}
+      </span>
+    </>
+  )
+}
+
+/** CopyAddress copying `address` whole, its done state for 1.6 s (ui.tsx, useCopy). */
+function AddressCopy(props: { address: Address }) {
+  const [done, copy] = useCopy(props.address)
+  return <CopyAddress address={props.address} done={done} copy={copy} />
 }
 
 /** The member's list of Safes, kept current: a rename shows at once on the screens already open
@@ -457,6 +484,7 @@ export function SafeSwitch() {
                 chevron
                 after={elsewhere > 0 && <WaitMark n={elsewhere} more={TEXTS.elsewhere} />}
                 hash={own(shown)}
+                copy
               />
             </span>
           </>
@@ -530,6 +558,8 @@ export function SafeSwitch() {
           </span>
         </div>
       )}
+      {/* after the menu, so Tab reaches the open menu first */}
+      {shown && <AddressCopy key={shown.safe} address={getAddress(shown.safe)} />}
     </div>
   )
 }
