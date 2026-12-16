@@ -12,7 +12,7 @@ import { namesOf, shownAs, shownName } from './lib/account-networks'
 import { netMarkOf } from './lib/chains'
 import { networkLogo } from './lib/site-chains'
 import { addressGroups } from './lib/recipient-book'
-import { HOLD_LENGTHS, type HoldLook } from './lib/send-hold'
+import type { HoldLook } from './lib/send-hold'
 import { lock, vaultView } from './lib/vault'
 import icons from '../../design/icons.svg'
 import { CUE, picture } from '../../design/visuals/addr-pic.js'
@@ -898,9 +898,8 @@ export const HOLD_TEXTS = { keep: 'Keep holding', about: 'Hold for about one sec
  * fills it (design/components.css, "Hold to confirm"). Its label says what it does ("Hold to send
  * anyway"); `data-testid` is on the button.
  * With `look` (lib/send-hold.ts; components.css, "Hold to send"), it is held for the look's
- * length, its words stay while it is held, and it fills as the look does: amber behind the words,
- * a line under the button, or a ring round an icon at its start; let go early, the fill drains
- * back and the words say "Keep holding" until the next press.
+ * length, its words stay while it is held, and amber fills it from its start behind the words;
+ * let go early, the fill drains back and the words say "Keep holding" until the next press.
  */
 export function HoldButton(props: { label: string; onDone: () => void; disabled?: boolean; testid?: string; tone?: 'danger' | 'secondary'; look?: HoldLook }) {
   const [holding, setHolding] = useState(false)
@@ -909,7 +908,7 @@ export function HoldButton(props: { label: string; onDone: () => void; disabled?
   const t = useRef<ReturnType<typeof setTimeout> | null>(null)
   const about = useId()
   const look = props.look
-  const ms = look ? HOLD_LENGTHS[look.length] : HOLD_MS
+  const ms = look ? look.ms : HOLD_MS
   const stop = () => {
     if (t.current) {
       clearTimeout(t.current)
@@ -946,10 +945,10 @@ export function HoldButton(props: { label: string; onDone: () => void; disabled?
   }
   if (look) {
     const words = hint ? HOLD_TEXTS.keep : props.label
-    const button = (
+    return (
       <button
         type="button"
-        class={`btn ${tone} hold hold--${look.fill} hold--${look.length}${holding ? ' is-holding' : ''}`}
+        class={`btn ${tone} hold hold--fill hold--mid${holding ? ' is-holding' : ''}`}
         data-testid={props.testid}
         data-hint={hint ? 'yes' : undefined}
         data-hold-ms={ms}
@@ -958,35 +957,18 @@ export function HoldButton(props: { label: string; onDone: () => void; disabled?
         aria-describedby={about}
         {...hands}
       >
-        {look.fill === 'ring' && (
-          <svg class="hold__ring" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
-            <circle class="hold__circle" cx="14" cy="14" r="8.25" />
-            <use href={icon('action-send')} x="8" y="8" width="12" height="12" />
-            <circle class="hold__arc" cx="14" cy="14" r="12.5" pathLength={1} />
-          </svg>
-        )}
         {/* both in one cell, so the button keeps its width */}
         <span class="btn__labels" aria-live="polite">
           <span data-s="rest">{props.label}</span>
           <span data-s="hint">{HOLD_TEXTS.keep}</span>
         </span>
-        {look.fill === 'fill' && (
-          <span class="hold__fill" aria-hidden="true">
-            {words}
-          </span>
-        )}
+        <span class="hold__fill" aria-hidden="true">
+          {words}
+        </span>
         <span id={about} class="sr-only">
           {HOLD_TEXTS.about}
         </span>
       </button>
-    )
-    return look.fill === 'line' ? (
-      <>
-        {button}
-        <span class={`hold__line hold--${look.length}${holding ? ' is-holding' : ''}`} aria-hidden="true" />
-      </>
-    ) : (
-      button
     )
   }
   return (

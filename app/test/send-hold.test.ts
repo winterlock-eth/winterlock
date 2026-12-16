@@ -27,7 +27,7 @@ vi.mock('preact/hooks', async (orig) => ({
   useEffect: () => {},
 }))
 
-import { HOLD_LENGTHS, type HoldLook, SEND_HOLD } from '../src/lib/send-hold'
+import { type HoldLook, SEND_HOLD } from '../src/lib/send-hold'
 import { STATES } from '../src/play/states'
 import { HOLD_MS, HOLD_TEXTS, HoldButton } from '../src/ui'
 
@@ -65,8 +65,7 @@ function mount(props: { label: string; look?: HoldLook; tone?: 'danger'; disable
 
 describe('the hold', () => {
   it('A: the fill, held 0.9 s, the design copy’s token, which the fill takes; the drain its own', () => {
-    expect(SEND_HOLD).toEqual({ fill: 'fill', length: 'mid' })
-    expect(HOLD_LENGTHS).toEqual({ mid: 900 })
+    expect(SEND_HOLD).toEqual({ ms: 900 })
     expect(tokens).toContain('--duration-hold-mid: 900ms;')
     expect(rule(css, '.hold,\n.hold--mid')).toBe('--hold-for: var(--duration-hold-mid);')
     expect(tokens).toContain('--duration-drain: var(--duration-light);')
