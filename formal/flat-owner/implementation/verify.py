@@ -88,7 +88,7 @@ EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditEvent
         "EditDeleteGuard", "EditSurvivor", "EditReach", "EditProof", "EditHistory", "EditJournal", "EditEffect",
         "EditView", "EditModel", "EditCredential", "EditSigner", "EditPermissionModel", "EditStamp", "EditFrame",
         "EditCandidate", "EditBridge", "EditPrior", "EditOpening", "EditLsf", "EditMember",
-        "EditSelector")
+        "EditRoles", "EditSelector")
 EDIT_RESULTS = ["Edit.copy", "Edit.eventKey", "Edit.datedHash", "Edit.storeRun", "Edit.allowedRun",
                 "Edit.edit_digest_bytes", "Edit.untilGrant", "Edit.untilBranch", "Edit.advanceFields",
                 "Edit.installRun", "Edit.untilJoin", "Edit.historyRun", "Edit.installPath", "Edit.deletePath",
@@ -105,7 +105,9 @@ EDIT_RESULTS = ["Edit.copy", "Edit.eventKey", "Edit.datedHash", "Edit.storeRun",
                 "Edit.prior", "Edit.Prior.digest_eq", "Edit.Prior.head_eq", "Edit.edit_emitted",
                 "Edit.replay_eq", "Edit.edit_replay_logs", "Edit.edit_opening", "Edit.edit_journal",
                 "Edit.accepts_lsf_at", "Edit.installed_material", "Edit.grant_lsf", "Edit.possession_lsf",
-                "Edit.grant_sound_lsf", "Edit.possession_sound_lsf", "Edit.member_bridge"]
+                "Edit.grant_sound_lsf", "Edit.possession_sound_lsf", "Edit.member_bridge",
+                "Edit.edit_install_trace", "Edit.edit_proofs", "Edit.edit_rotation_logs", "Edit.edit_rotation",
+                "Edit.edit_delegation", "Edit.member_edit"]
 SIGNATURE = (
     "SignDefs", "SignAbi", "SignVersion", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
     "SignSplit", "SignDomain", "SignDigest", "SignCheck", "SignReturn", "SignNonceRead",
