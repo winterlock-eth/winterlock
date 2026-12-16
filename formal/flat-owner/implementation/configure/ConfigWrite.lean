@@ -1,38 +1,22 @@
-import FlatV.ConfigProfile
-import FlatV.EditPack
+import FlatV.ConfigRetire
 
+/-! `_keep(id, p)` (entry 118): a profile that is not built in is stored as six words at
+`mapSlot id 4`; the two addresses keep the high 96 bits of their words and the one-time flag
+the high 248 bits of its word. Storage keys wrap modulo the EVM word size. -/
 namespace Blanc.Lift.FlatSafeOwner.Config
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm Flat.Storage
 set_option autoImplicit false
-set_option maxHeartbeats 2600000
-variable {s : Sevm} {b d : Devm} {M : Mem} {G slot n : Nat} {tag : B256} {S : List B256}
+set_option maxHeartbeats 4000000
+variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-/-- The two addresses retain their high 96 bits. The one-time flag occupies
-one byte. Storage keys wrap modulo the EVM word size. -/
-def wrProfile (s : Sevm) (slot : Nat) (w : Nat → Nat) (j : Nat) : Nat :=
-  if j % 2^256 = (slot+5) % 2^256 then put 0 8 (w (slot+5)) (cdw s 196)
-  else if j % 2^256 = (slot+4) % 2^256 then cdw s 164
-  else if j % 2^256 = (slot+3) % 2^256 then cdw s 132
-  else if j % 2^256 = (slot+2) % 2^256 then put 0 160 (w (slot+2)) (cdw s 100)
-  else if j % 2^256 = (slot+1) % 2^256 then cdw s 68
-  else if j % 2^256 = slot % 2^256 then put 0 160 (w slot) (cdw s 36)
+def wrProfile (q : Profile) (slot : Nat) (w : Nat → Nat) (j : Nat) : Nat :=
+  if j % 2^256 = (slot+5) % 2^256 then put 0 8 (w (slot+5)) (if q.oneTime then 1 else 0)
+  else if j % 2^256 = (slot+4) % 2^256 then q.parameters % 2^256
+  else if j % 2^256 = (slot+3) % 2^256 then q.dependencyRuntime % 2^256
+  else if j % 2^256 = (slot+2) % 2^256 then put 0 160 (w (slot+2)) q.dependency
+  else if j % 2^256 = (slot+1) % 2^256 then q.runtime % 2^256
+  else if j % 2^256 = slot % 2^256 then put 0 160 (w slot) q.adapter
   else w j
-
-theorem packLow {x v bits mask : Nat}
-    (hx : x < 2^256) (hv : v < 2^bits) (h : bits ≤ 256)
-    (clr : mask = (2^(256-bits)-1)*2^bits) :
-    (Nat.toB256 v ||| Nat.toB256 (mask &&& x)) = Nat.toB256 (put 0 bits x v) := by
-  have above : x / 2^bits < 2^(256-bits) := by
-    rw [Nat.div_lt_iff_lt_mul (by positivity),Nat.pow_sub_mul_pow _ h]
-    exact hx
-  have word := hv.trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) h)
-  have old : mask &&& x < 2^256 := Nat.lt_of_le_of_lt Nat.and_le_right hx
-  apply B256.toNat_inj
-  rw [B256.toNat_or,toNat_toB256',toNat_toB256',toNat_toB256',Nat.mod_eq_of_lt word,
-    Nat.mod_eq_of_lt old,Nat.mod_eq_of_lt (put_lt hx hv (by omega : 0+bits ≤ 256)),
-    clr,Nat.and_comm,and_mask,Nat.mod_eq_of_lt above,Nat.or_comm,Nat.mul_comm,
-    ← Nat.two_pow_add_eq_or_of_lt hv]
-  simp only [put,Nat.zero_add,Nat.pow_zero,Nat.one_mul,Nat.mod_one,Nat.add_zero]
 
 private theorem sameSlot (k i j : Nat) (a : i < 6) (b : j < 6) :
     (k+i) % 2^256 = (k+j) % 2^256 ↔ i = j := by omega
@@ -40,45 +24,70 @@ private theorem sameSlot (k i j : Nat) (a : i < 6) (b : j < 6) :
 private theorem slotZero (k i : Nat) (a : i < 6) :
     (k+i) % 2^256 = k % 2^256 ↔ i = 0 := sameSlot k i 0 a (by decide)
 
-theorem writeProfile (fork : CoveredFork s.benvStat.fork) (space : Space M n)
-    (run : SFunc.Run prog s (St b (Nat.toB256 slot :: Nat.toB256 36 :: tag :: S) M G)
-      t_316f_c89 (.returned d)) :
-    d.stack = S ∧ Space d.memory n ∧ sto d s.currentTarget = wrProfile s slot (sto b s.currentTarget) ∧
-      cdw s 36 < 2^160 ∧ cdw s 100 < 2^160 ∧ cdw s 196 ≤ 1 := by
+/-- `_keep(id, p)`: built-in profiles are never stored. -/
+def keep (q : Profile) (id : Nat) (w : Nat → Nat) : Nat → Nat :=
+  if builtinCode id = 0 then wrProfile q (mapSlot id 4) w else w
+
+theorem writeProfile {ptr id : Nat} {q : Profile} (fork : CoveredFork s.benvStat.fork) (hid : id < 2^256)
+    (wf : Mem.Wf M) (at_ : ProfileAt M ptr q)
+    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: Nat.toB256 id :: tag :: S) M G) t_194f_c118
+      (.returned d)) :
+    ∃ u m g, d = St u S m g ∧ Scratch M m ∧ u.logs = b.logs ∧ (∀ x, u.getCode x = b.getCode x) ∧
+      sto u s.currentTarget = keep q id (sto b s.currentTarget) := by
   have hS := fork.shanghaiOnwards
+  obtain ⟨lower,_,a,r,dep,dr,params,one,ha,hd⟩ := at_
+  unfold mword at a r dep dr params one
   have p := run.cut
   ow at p
-  onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 133) (by decide) rfl p
-  obtain ⟨_,rfl,adapter⟩ := arg160 a (cdw_lt ..)
+  obtain ⟨_,_,e,p⟩ := cfgEnter (k := 138) (by decide) rfl p
+  obtain ⟨_,rfl⟩ := builtinRun e
+  clear e
+  rw [Nat.mod_eq_of_lt hid] at p
   ow at p
-  onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 133) (by decide) rfl p
-  obtain ⟨_,rfl,dep⟩ := arg160 a (cdw_lt ..)
-  ow at p
-  onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 121) (by decide) rfl p
-  obtain ⟨_,rfl,bit⟩ := boolArg a (cdw_lt ..)
-  ow at p
-  obtain ⟨_,last⟩ := ric_ret p
-  onorm at last
-  have mask160 : 115792089237316195423570985007226406215939081747436879206741300988257197096960 =
-      (2^(256-160)-1)*2^160 := by decide
-  simp only [packLow (sto_lt ..) adapter (by decide) mask160,
-    packLow (sto_lt ..) dep (by decide) mask160] at last
-  have maskByte : 115792089237316195423570985008687907853269984665640564039457584007913129639680 =
-      (2^(256-8)-1)*2^8 := by decide
-  have bool : (if ¬cdw s 196 = 0 then 1 else 0) = cdw s 196 := by split <;> omega
-  have small : cdw s 196 < 2^8 := by omega
-  rw [bool,mask8,Nat.mod_eq_of_lt (by omega : cdw s 196 < 256),B256.or_comm] at last
-  simp only [packLow (sto_lt ..) small (by decide) maskByte] at last
-  cases last
-  refine ⟨rfl,space,?_,adapter,dep,bit⟩
-  funext j
-  simp (disch := decide) only [wrProfile,sto_St,sto_afterSstore,sto_afterSload,
-    sameSlot,slotZero,Nat.reduceEqDiff,↓reduceIte,Nat.mod_eq_of_lt (cdw_lt ..),
-    Nat.mod_eq_of_lt (put_lt (sto_lt ..) adapter (by decide : 0+160 ≤ 256)),
-    Nat.mod_eq_of_lt (put_lt (sto_lt ..) dep (by decide : 0+160 ≤ 256)),
-    Nat.mod_eq_of_lt (put_lt (sto_lt ..) small (by decide : 0+8 ≤ 256))]
+  obrto p with h
+  · ow at p
+    onorm at p
+    okec at p
+    ow at p
+    onorm at p
+    have one' : (M.read (160 + ptr) 32).1.toB256 = Nat.toB256 (if q.oneTime = true then 1 else 0) := by
+      rw [Nat.add_comm]
+      exact one
+    have key : kec (toU8 (be 32 id) ++ toU8 (be 32 4)) = mapSlot id 4 := by
+      simp only [← toU8_append, kec_toU8, mapSlot]
+    mnorm [a, r, dep, dr, params, one', key, mask160, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hd, List.set] at p
+    obtain ⟨g,eq⟩ := ric_ret p
+    cases eq
+    have bc : builtinCode id = 0 := by
+      have lt := builtinCode_lt id
+      generalize builtinCode id = c at h lt ⊢
+      rcases c with _ | _ | _ | _ | c
+      · rfl
+      all_goals first | exact absurd h (by decide) | omega
+    have mask160 : 115792089237316195423570985007226406215939081747436879206741300988257197096960 =
+        (2^(256-160)-1)*2^160 := by decide
+    have maskByte : 115792089237316195423570985008687907853269984665640564039457584007913129639680 =
+        (2^(256-8)-1)*2^8 := by decide
+    have small : (if q.oneTime = true then 1 else 0) < 2^8 := by split <;> decide
+    simp only [packLow (sto_lt ..) ha (by decide) mask160, packLow (sto_lt ..) hd (by decide) mask160,
+      packLow (sto_lt ..) small (by decide) maskByte]
+    refine ⟨_,_,_,rfl,⟨by mem_disch,fun i lo => by unfold mword; mem_simp⟩,?_,?_,?_⟩
+    · simp only [afterSstore_logs, afterSload_logs]
+    · intro x
+      simp only [afterSstore_getCode, afterSload_getCode]
+    · funext j
+      simp (disch := decide) only [keep, bc, ↓reduceIte, wrProfile, sto_afterSstore, sto_afterSload,
+        sameSlot, slotZero, Nat.reduceEqDiff, Nat.mod_eq_of_lt (put_lt (sto_lt ..) ha (by decide : 0+160 ≤ 256)),
+        Nat.mod_eq_of_lt (put_lt (sto_lt ..) hd (by decide : 0+160 ≤ 256)),
+        Nat.mod_eq_of_lt (put_lt (sto_lt ..) small (by decide : 0+8 ≤ 256))]
+  · ow at p
+    obtain ⟨g,eq⟩ := ric_ret p
+    cases eq
+    have bc : builtinCode id ≠ 0 := by
+      intro z
+      rw [z] at h
+      exact h (by decide)
+    refine ⟨b,_,g,rfl,Scratch.refl wf,rfl,fun _ => rfl,?_⟩
+    simp only [keep, bc, ↓reduceIte]
 
 end Blanc.Lift.FlatSafeOwner.Config
