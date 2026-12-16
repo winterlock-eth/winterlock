@@ -24,7 +24,7 @@ import { WAITING_MESSAGE, watchList } from '../lib/waiting-badge'
 import { moreTokens, treasuryWaiting } from './world'
 // all networks to see, one network to act (#195): imported apart, as Activity's
 import { NETWORKS_STAND_IN, keepSafeNetworks } from '../lib/account-networks'
-import { PROPOSER, holdsOn } from './world'
+import { PROPOSER, holdsOn, standsOn } from './world'
 // Activity across networks (#195): imported apart, as the lines above
 import { getAddress } from 'viem'
 import { L2_TOKENS, networksHistory } from './world'
@@ -301,10 +301,12 @@ function asMainnets(w: World) {
 
 /** The week's wallet (pricedWeek) across a build of mainnets' three networks: 0.42 ETH, 320 USDC,
  * 0.05 WETH and 1,500 FROST on Ethereum, 0.25 ETH and 1,000 USDC on Arbitrum One, 0.12 ETH and 0.8
- * WETH on Base. */
+ * WETH on Base; created on each, as on Ethereum, so Send's review acts there (world.ts, standsOn). */
 async function networksWallet(db: IDBDatabase, w: World) {
   await pricedWeek(db, w)
   asMainnets(w)
+  standsOn(w, 'base', WALLET)
+  standsOn(w, 'arb', WALLET)
   holdsOn(w, 'base', WALLET, { eth: parseEther('0.12'), weth: parseEther('0.8') })
   holdsOn(w, 'arb', WALLET, { eth: parseEther('0.25'), usdc: 1_000_000000n })
 }
@@ -815,6 +817,7 @@ export const STATES: State[] = [
   { id: 'send-name-expired', label: 'Send on Ethereum with old.eth in “To”, a name whose registration expired in 2023, its old records still answering: refused, “Expired name. Ask for their address.” (#260)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('old.eth') },
   { id: 'send-contract-elsewhere', label: 'Send on Arbitrum One with the team Safe’s address in “To”, a Safe on Ethereum never created on Arbitrum One: “A contract on Ethereum, but not on Arbitrum One. Funds sent may be lost.” under the address (#201)', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: toTeamSafe },
   { id: 'send-review', label: 'Send’s review from your wallet: 0.01 ETH to Bob (your address book); “Fee: at most 0.00022 ETH” and its dollars, “Total at most 0.01022 ETH” under it; Details open: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, amber filling the button behind its words, held 0.9 s (let go early, it drains back and says “Keep holding”), a stand-in here: after the hold, what follows the signature, “Sending”, “In block 21,345,678”, then “Paid” (the send-paid states)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
+  { id: 'send-review-arbitrum', label: 'Send’s review on Arbitrum One from your wallet, quoted by the relayer there: 0.01 ETH to Bob (your address book); “Fee: at most 0.00022 ETH” and its dollars, “Total at most 0.01022 ETH” under it; “Hold to sign and send”, a stand-in here: after the hold, “Sending”, “In block 21,345,678”, then “Paid”; its back step to your wallet’s Home on Ethereum', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: reviewTo(BOB) },
   { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold in the danger tone, “Hold to sign and send anyway”, the danger colour filling it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
   { id: 'send-review-team', label: 'Send’s review from the team Safe: 0.01 ETH to Bob, the fee and “Total at most”; the hold a stand-in here', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
   // Send's fee options (Q153; design/components.css, 50, "Fee options"), a design option: the catalog's stand-in figures (play/catalog-fees.ts), and what is signed stays the review; the play page's chain standing in for Ethereum, or for Arbitrum One (nameSeed)

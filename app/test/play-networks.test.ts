@@ -224,13 +224,12 @@ describe('#195 on the play page', () => {
     }
   })
 
-  it('a token’s page on Arbitrum One reads the Safe there through its stand-in: your wallet not created there yet; the team Safe 1 of 2 with you', async () => {
+  it('a token’s page on Arbitrum One reads the Safe there through its stand-in: your wallet created there as on Ethereum, 1 of 1; the team Safe 1 of 2 with you', async () => {
     for (const id of ['networks-token-other', 'networks-token-safe'] as const) {
       NETWORKS_STAND_IN.length = 0
       const { w, env, dev } = await seeded(id)
       const v = await safeView(env, dev, 42161, id === 'networks-token-other' ? WALLET : SAFE)
-      if (id === 'networks-token-other') expect(v.toCreate, id).toBe(true)
-      else expect([v.toCreate ?? false, v.isOwner, v.state.threshold], id).toEqual([false, true, 1])
+      expect([v.toCreate ?? false, v.isOwner, v.state.threshold, v.state.owners.length], id).toEqual([false, true, 1, id === 'networks-token-other' ? 1 : 2])
       // read on Arbitrum One's stand-in, never on the play page's chain
       expect(w.arb.chain.methods(), id).toContain('eth_getCode')
       expect(shownName(42161)).toBe('Arbitrum One')

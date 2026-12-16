@@ -128,4 +128,16 @@ describe('the play state across networks', () => {
     expect((await watchList(db)).safes.map((s) => [s.chain, s.safe === SAFE])).toContainEqual([ARB, true])
     expect(pendingAcross({ chain: CHAIN, toSign: 2, waiting: 1 }, [{ chain: ARB, toSign: 3 }])).toEqual({ toSign: 5, waiting: 1, review: ARB })
   })
+
+  it('pending-a-networks-review: the relayer stand-in keeps a queue on Arbitrum One as on the play page’s chain, so the waiting screen’s read there names no queue away', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    await STATES.find((s) => s.id === 'pending-a-networks-review')!.seed!(db, w)
+    const env = { db, core: w.core }
+    const dev = (await getSafeAccount(db))!
+    expect(w.relayer.terms().chains.map((c) => [c.chainId, c.queue])).toEqual([CHAIN, ARB, BASE].map((c) => [c, `/queue/${c}/api`]))
+    const q = await queue(env, dev, ARB, SAFE, 0)
+    expect([q.items.length, q.away]).toEqual([3, []])
+  })
 })
