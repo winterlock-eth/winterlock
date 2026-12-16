@@ -49,28 +49,36 @@ ADAPTER_NAMESPACE = "Blanc.Lift.LeanSphincsProfile"
 ADAPTER_SHA256 = "1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f"
 RANGES = 600
 PARTS = 3
-RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireHash", "RowMemory", "RowLoad",
-          "RowLookup", "ProfileMemory", "BoolReturn", "RetireGate", "RetireManager", "RetireAnswer", "RetireEncode",
-          "AbiMemory", "DigestHash", "DigestMemory", "RetireFront", "RetireCheck", "RetireLoad",
-          "RetireVerify", "RetireBody", "RetirePacking", "RetireStores", "RetireWrite", "Retire",
-          "RetireRows", "RetireModel", "RetireAuthority", "RetireReceipt", "RowLaw", "DigestProof",
-          "AbiSelector", "AbiWire", "AbiArgs", "AbiPayload", "VerifierKey", "VerifierProfile",
-          "VerifierPayload", "Enrollment", "EnrollmentDecode", "EnrollmentKinds", "EnrollmentValid",
-          "EnrollmentCredential", "PresenceInstructions", "PresenceCheck", "PresenceProfile",
-          "PresenceEnvironment", "PresenceVerifier", "AdapterForward", "AdapterRun", "RetireBridge")
-RETIRE_RESULTS = ["rowLookup", "presence_memory", "manager_check", "verifier_answer", "digest_bytes",
-                  "verifier_binding", "retire_logged", "retire_checked", "retire_effect", "member_retire", "retire_live",
-                  "retire_group", "other_group", "model_step", "preserve_lookup", "Retired.step",
-                  "manager_pair", "invocation", "verifier_of_answer", "row_corresponds", "read_law",
-                  "digest_law", "wire_bytes", "args_bytes", "payload_bytes", "invocation_key",
-                  "invocation_profile", "invocation_encoding", "verifier_payload",
-                  "enrollment_manager", "canonical_step", "canonical_reachable", "enrollment_valid_frame",
-                  "ValidEnrollment.manager", "ValidEnrollment.credential_facts", "presence_check",
-                  "observed_profile", "profile_law", "verifier_code", "verifier_direct",
-                  "adapter_dependency", "adapter_packed", "forwards_of_run", "retire_bridge"]
+RETIRE = ("BoolReturn", "ExtCopy", "PresenceInstructions", "RetireCalls", "RetireHash", "RowEra",
+          "PresenceCheck", "RowMemory", "ProfileMemory", "RetireGate", "PresenceProfile",
+          "PresenceEnvironment", "GenesisMaterial", "DigestHash", "GenesisHash", "GenesisRun", "HeadRead",
+          "RowLoad", "RowLookup", "RetireManager", "DigestMemory", "RetireSlice", "RetireDecode",
+          "RetirePacking", "RetireStores", "RetireBody", "RetireFront", "RetireRows", "RetireModel",
+          "RetireAuthority", "RowLaw", "DigestProof", "Enrollment", "RetireAnswer", "RetireEncode",
+          "AbiMemory", "AbiSelector", "RetireCheck", "RetireLoad", "BuiltinAsk", "BuiltinLsf",
+          "BuiltinOriginal", "BuiltinD6", "BuiltinCheck", "PresenceVerifier", "RetireVerify", "RetireWrite",
+          "Retire", "AbiWire", "AbiArgs", "AbiPayload", "VerifierPayload", "RetireReceipt", "VerifierCode",
+          "AdapterForward",
+          "AdapterRun", "EnrollmentDecode", "EnrollmentKinds", "EnrollmentValid", "EnrollmentCredential",
+          "RetireBridge")
+RETIRE_RESULTS = ["presence_memory", "profileRun", "builtinProfileRun", "presentIdRun", "presentRun",
+                  "plainRun", "presentScratch", "activeRun", "Active.state", "observed_profile",
+                  "presence_check", "observed_law", "rowLookup", "manager_check", "digest_bytes",
+                  "retire_live", "retire_group", "other_group", "model_step", "preserve_lookup",
+                  "Retired.step", "manager_pair", "row_corresponds", "read_law", "profile_law", "digest_law",
+                  "enrollment_manager", "canonical_step", "canonical_reachable", "verifier_answer", "askRun",
+                  "lsfCheck", "originalCheck", "d6Check", "builtinCheck", "check_presence_after",
+                  "builtin_observed", "verifyAtRun", "verifyRun", "VerifyAt.observed",
+                  "VerifyAt.builtin_direct", "afterVerify", "retire_logged", "retire_checked",
+                  "retire_effect", "member_retire", "wire_bytes", "args_bytes", "payload_bytes",
+                  "Accepts.state", "VerifyAt.accepts", "invocation", "invocation_key", "invocation_profile",
+                  "verifier_payload", "verifier_of_answer", "verifier_code", "verifier_direct",
+                  "adapter_dependency", "adapter_packed",
+                  "forwards_of_run", "enrollment_valid_frame", "ValidEnrollment.manager",
+                  "ValidEnrollment.credential_facts", "retire_bridge"]
 PACKED = ("PackedDecode", "PackedInput", "PackedCall", "PackedProof")
 PACKED_RESULTS = ["decoded", "packed_input", "called", "cert_check", "forwards"]
-LSF_RESULTS = ["lsf_of_answer", "adapter_lsf_verify", "adapter_lsf_sound", "retirement_lsf"]
+LSF_RESULTS = ["lsf_of_answer", "adapter_lsf_verify", "lsf_pinned", "adapter_lsf_sound", "retirement_lsf"]
 OPERATIONS = ("Routes", "Trail", "Select", "Guards")
 OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
 EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields",
@@ -631,7 +639,7 @@ def steps(member_modules):
         ("base", ("Cert", "Forward", "Calls", "Execution", "Range", "CheckTries", *parts, "Check"), ("Lift",),
          check_lift),
         ("base", (), ("Dispatch",), lambda out, ctx: verify_dispatch(out, ctx.selectors, ctx.check_axioms)),
-        ("retire", ("FrameSkip", "Layout", "LogSilent", "EditLogFrame"), RETIRE,
+        ("retire", ("FrameSkip", "Layout", "LogSilent"), RETIRE,
          lambda out, ctx: verify_retire(out, ctx.methods, ctx.check_axioms)),
         ("retire", ("AdapterCert", "AdapterCheck"), PACKED, check_packed),
         ("retire", (), ("AdapterLsf",), check_lsf),
@@ -936,7 +944,7 @@ def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material
     prepare_blanc()
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
     subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime", "Flat.Safe.Model",
-                    "Flat.Reconcile.Bounded"],
+                    "Flat.Reconcile.Bounded", "Flat.Agile.Deadline"],
                    cwd=FLAT, check=True)
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:

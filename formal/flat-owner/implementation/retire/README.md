@@ -6,7 +6,7 @@ The storage proof does **not** establish that only an authorized manager can tri
 
 ## From the actual runtime to two storage words
 
-[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,(uint64,bytes),uint128)` to selector `0x5fb551ea`, checks the exact deployed code, compiles the modules here and audits 44 retirement and helper conclusions plus nine adapter and verifier results.
+[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,(uint64,bytes),uint128)` to selector `0x5fb551ea`, checks the exact deployed code, compiles the modules here and audits 65 retirement and helper conclusions plus ten adapter and verifier results.
 
 [Retire.lean](Retire.lean) proves `retire_effect` for a successful execution starting at PC 0 of the pinned runtime with a fresh stack and memory on a covered fork. The signer and survivor fit in 128 bits, the target group fits in 64 bits, and the issuer belongs to a different group. For the executing account, let `era` be the low 64 bits of slot 0, or 1 when they are zero (`era()`). Compute `slot` as follows, with each argument encoded as a 32-byte big-endian word.
 
@@ -125,12 +125,12 @@ The EVM call evidence includes a successful child execution and the answer words
 
 ## What the reusable verifier proves
 
-[`retirement_lsf`](AdapterLsf.lean) starts at PC 0 of the owner. Given a successful retirement, a represented reusable issuer, the matching target epoch and the exact leanSphincs-f code identities at the call site, the proof derives two facts.
+[`retirement_lsf`](AdapterLsf.lean) starts at PC 0 of the owner. It takes a successful retirement, calldata shorter than 2²⁵⁶ bytes, `GenesisOf`, a represented reusable issuer and the matching target epoch. The issuer's profile must be built-in profile 1 (leanSphincs-f, the genesis profile) or a table profile with the exact leanSphincs-f code identities at the call site (`LsfPins`). The proof then derives one of two outcomes.
 
-* The submitted signature has length 4,660.
-* The leanSphincs-f reference algorithm accepts that signature for the represented issuer's key and canonical retirement digest.
+* The submitted signature has length 4,660, and the leanSphincs-f reference algorithm accepts it for the represented issuer's key and the model's retirement digest with the signed deadline.
+* Otherwise there is a real Keccak collision: the code at the pinned verifier address differs from the verified 1,284-byte runtime but has the same hash (`KeccakCollision`).
 
-Both calls must go to ordinary addresses outside the precompile set on a covered fork. The byte lengths exclude delegated code at both addresses. The execution theorem assumes neither forwarding behavior nor a model verification result. It gives no unforgeability or device custody guarantee.
+The built-in route needs no code premise. `lsf_pinned` checks in the kernel that the Keccak hash of the verified runtime equals built-in profile 1's pinned hash, and `VerifyAt.lsf_code` turns the runtime's hash test into "the verified code, or a collision". For the table route, both calls must go to ordinary addresses outside the precompile set on a covered fork, and the byte lengths exclude delegated code at both addresses. The execution theorem assumes neither forwarding behavior nor a model verification result. It gives no unforgeability or device custody guarantee. `adapter_lsf_sound` gives `VerifierSound` from the route and an oracle that is the reference algorithm on the model digest with the deadline.
 
 ### From the adapter ABI to the verifier
 
@@ -144,7 +144,7 @@ Both calls must go to ordinary addresses outside the precompile set on a covered
 
 [Decoder](PackedDecode.lean) follows the compiled ABI decoder and its stack permutation. [Input](PackedInput.lean) checks the dynamic offset, bounds and memory contents. [Call](PackedCall.lean) rules out a true result on the early rejection paths or a failed nested call. [Forwarding](PackedProof.lean) applies these results to a kernel-checked lift of the exact adapter. This discharges `ForwardsPacked` in [Adapter execution](AdapterRun.lean).
 
-A successful nested call suffices for the [verifier runtime proof](../../../lsf-evm/LsfEvm/Main.lean) to derive the return word one and reference acceptance. Interpreting the model verifier as that algorithm for the key and statement gives `AdapterSound`. The [adapter tests](../../../../contracts/test/flat/FlatAdapter.t.sol) separately exercise noncanonical dynamic offsets, invalid arguments, failed calls, empty, short and oversized replies, and incorrect return words.
+A successful nested call suffices for the [verifier runtime proof](../../../lsf-evm/LsfEvm/Main.lean) to derive the return word one and reference acceptance. Interpreting the model's deadline oracle as that algorithm for the key and statement gives `VerifierSound` (`adapter_lsf_sound`). The [adapter tests](../../../../contracts/test/flat/FlatAdapter.t.sol) separately exercise noncanonical dynamic offsets, invalid arguments, failed calls, empty, short and oversized replies, and incorrect return words.
 
 ## Connecting the checks to the model
 
@@ -162,9 +162,34 @@ A successful nested call suffices for the [verifier runtime proof](../../../lsf-
 | Calldata length | `retire_bridge` assumes calldata shorter than 2²⁵⁶ bytes, which every transaction and call frame satisfies (Blanc's `FreshEntry.lengthBound`). With it, entry 121's bound checks give `Checks.span`: the decoded proof slice ends below 2²⁵⁶. Without it CALLDATASIZE wraps and the signed check can pass a wrapping slice. |
 | `Rep` and `Lookup` | Supply pre-state representation, lookup coverage, local slot separation, historical bounds, zero digest for a cleared group and stable commitments for untouched rows. |
 
+## Changes from the previous retirement proof
+
+The new runtime (`FlatSafeOwner` at 05870c16) signs a deadline with the proof (`Signed{deadline, proof}`), computes row 0's genesis row from the member's code, packs admission and retirement into one status word, adds built-in verifiers checked in place, and routes `_manager` through `rowAt` and `active`. Results changed as follows.
+
+Restated, same name and role:
+
+* `rowLookup`: `rowAt` with the computed genesis row and four or five stored words (`rowView`), Room and Keeps instead of `Space`.
+* `manager_check`, `Manager`: `Manager s b row` is a statement about `rowAt`'s row and the profile's `Active` status (Gate and Observed), not an execution witness about memory.
+* `digest_bytes`, `digest_law`: the digest hashes `(group, epoch, deadline)`; `retirementHash` and `modelHash` take the deadline; `digest_law` speaks about the bytecode value `retireDigestWord` and needs `GenesisOf`.
+* `row_corresponds`, `read_law`: new premise `GenesisOf` (genesis key, stamp and plan the codec names, nonzero key); `read_law` is stated about `rowView`.
+* `retire_live`, `retire_group`, `other_group`: the era/epoch tag is row word 3 (was 4); history premises use `rowTag`, which covers the computed genesis row.
+* `model_step`, `preserve_lookup`, `Retired.step`: `Lookup` has one `status` field instead of `admission` and `tombstone`.
+* `manager_pair`: `Inspection` fields are `state`, `same`, `bit`, `gate`, `observed` (no memory pointer).
+* `retire_logged`, `retire_checked`, `retire_effect`, `member_retire`: `Checks` adds `current` (block time at most the deadline), `deadline` (below 2⁶⁴) and `span`; `proof` holds `Verified` for the key in memory. `Retired` adds `code` (accounts with code keep it). `member_retire` accepts the proxy runtime for any key.
+* `invocation`, `invocation_key`, `invocation_profile`, `verifier_payload`, `verifier_of_answer`: `Invocation` records the state, memory and key at `_verify` and `Verified`; `verifier_payload` states the memory-free `Accepts` (built-in or table); `verifier_of_answer` takes `VerifierSound` (replaces `AdapterSound`) and concludes the deadline oracle `e.signed`.
+* `retire_bridge`: the deadline model (`Deadline.step` at the block time with `action s m g`), the conclusion adds `time ≤ deadline`, the `Invocation` witness is no longer exposed, new premises `GenesisOf s b c` and calldata below 2²⁵⁶, `VerifierSound` instead of `AdapterSound`, `ProfileEnvironment` with `e.votes`.
+* `profile_law`, `presence_check`, `observed_profile`, `presence_memory`, `verifier_answer`, `wire_bytes`, `args_bytes`, `payload_bytes`, `enrollment_*`, `canonical_*`, `ValidEnrollment.*`, `adapter_dependency`, `adapter_packed`, `forwards_of_run`: see the sections above; `enrollment_valid_frame` needs `Room M f (1344+n)`.
+
+* `verifier_code`, `verifier_direct` ([VerifierCode](VerifierCode.lean)): restated on the `Invocation` record. `verifier_code` gives `ObservedMatches` at the pre-state for the credential's profile on both routes and has the new premise `GenesisOf`. `verifier_direct` drops the old delegation premise. For a table profile it gives the child message with the adapter's stored bytes and the canonical input with the deadline digest, because the presence check rules out delegation. For a built-in profile the pinned verifier is not a delegation, unless a designator hashes to the pinned hash (`DesignatorHash`).
+* `lsf_of_answer`, `adapter_lsf_verify`: same roles. `adapter_lsf_sound` now concludes `VerifierSound` from an `LsfRoute` (built-in 1 with the verified code, or `LsfPins`) and the deadline oracle read as the reference algorithm. `retirement_lsf` gains the premises calldata below 2²⁵⁶, `GenesisOf` and the route (built-in 1 or a pinned table profile). It concludes a 4,660-byte proof that verifies against the model digest with the signed deadline, or a `KeccakCollision` with the verified runtime. It no longer has an `∃ Invocation`, and the pins are stated at the pre-state.
+
+Dropped: `verifier_binding` (the old `_verify` frame; `verifyRun` replaces it), `invocation_encoding` (folded into `verifier_payload`).
+
+Added: `profileRun`, `builtinProfileRun`, `presentIdRun`, `presentRun`, `plainRun`, `presentScratch`, `activeRun`, `Active.state`, `observed_law`, `askRun`, `lsfCheck`, `originalCheck`, `d6Check`, `builtinCheck`, `check_presence_after`, `builtin_observed`, `verifyAtRun`, `verifyRun`, `VerifyAt.observed`, `VerifyAt.builtin_direct`, `afterVerify`, `Accepts.state`, `VerifyAt.accepts`, `lsf_pinned` (the Keccak hash of the built-in leanSphincs-f image, checked in the kernel). Not printed: `proofSlice_span`, `readSlice_span`, `VerifyAt.lsf_code`, `accepts_lsf`, `KeccakCollision`.
+
 ## Exercising the proof boundary
 
-Run `forge test --match-contract FlatRetireTest` in `contracts` after repository setup. The [Forge tests](../../../../contracts/test/flat/FlatRetire.t.sol) use the pinned proxy and implementation with symbolic adapters. They check the three writes, counter limit, rollback, profile status and chain, group and epoch replay. They include a survivor who really was a manager before retirement and loses that status in the same call.
+Run `forge test --match-contract FlatRetireTest` in `contracts` after repository setup. The [Forge tests](../../../../contracts/test/flat/FlatRetire.t.sol) use the pinned proxy and implementation with symbolic adapters. They check the head writes, counter limit, rollback, profile status and chain, group and epoch replay. They include a survivor who really was a manager before retirement and loses that status in the same call.
 
 Randomized storage tests populate all five words with nonzero padding, compare every returned field and independently build the digest. They change the era and epoch tags separately and check the blank row and zero stamp. A second test registers the same key twice and confirms that only a signature over the new stamp succeeds.
 
