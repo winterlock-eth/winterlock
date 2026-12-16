@@ -6,14 +6,14 @@ The [refinement theorem](../refinement/README.md) starts with a successful execu
 
 [Live.routes_checked](LiveDispatch.lean) checks a route for each of the 25 selectors in the pinned dispatcher. A fresh call on a covered fork with zero value, a matching selector and calldata length from 4 through `2^256 - 1` spends at most 228 gas reaching the selected entry. The entry pays for its own JUMPDEST. [The route checker](LiveSwitch.lean) accounts for each taken branch. To conclude success, `Live.succeeds` still requires a proof that the selected body halts in the remaining gas.
 
-[Live.plan_succeeds](LivePlan.lean) supplies the body proof for `planHash()`. With the above conditions and at least 2,385 gas at implementation entry, an execution exists and every execution gives the same successful result. The budget allows a cold storage read. Proxy overhead and transaction costs are separate. [Views.planHash](../views/ViewPlan.lean) also identifies the returned word.
+[Live.plan_succeeds](LivePlan.lean) supplies the body proof for `planHash()`. With the above conditions and at least 5,800 gas at implementation entry, an execution exists and every execution gives the same successful result. In a later era the getter reads two cold storage words. In era 1 it reads the era word, takes the genesis material from the member's own code (a cold EXTCODESIZE, then EXTCODECOPY of 32 bytes) and hashes the encoded genesis plan. Both cases fit the budget. Proxy overhead and transaction costs are separate. [Views.planHash](../views/ViewPlan.lean) also identifies the returned word.
 
-[LiveCode](LiveCode.lean) handles EXTCODEHASH on warm and cold accounts, including the warm access after a code size check. The following sufficient bounds cover the implementation frame, including its child calls. The proxy and transaction need their own gas.
+[LiveCode](LiveCode.lean) handles EXTCODEHASH on warm and cold accounts, including the warm access after a code size check, and EXTCODECOPY into memory that is already large enough. [LiveWalk](LiveWalk.lean) adds walk steps for branches on unknown conditions, internal calls with a callee postcondition, memory words that are tracked only by address, and RETURN. The following sufficient bounds cover the implementation frame, including its child calls. The proxy and transaction need their own gas.
 
 | Call | Gas | Forward result |
 | --- | ---: | --- |
 | Six permission constants | 305 | [Exact ABI mask](../views/ViewFlags.lean) |
-| `planHash()` | 2,385 | [Stored plan hash](../views/ViewPlan.lean) |
+| `planHash()` | 5,800 | [Stored plan hash](../views/ViewPlan.lean) |
 | `era()` | 2,400 | [Current era](../views/ViewPlan.lean) |
 | `retired(bytes32)` | 3,100 | [Retirement flag](../views/ViewRetired.lean) |
 | `head(uint64)` | 7,300 | [Current group digest, epoch and write count](../views/ViewHead.lean) |
@@ -34,6 +34,6 @@ These proofs construct success and prove determinism under method-specific input
 
 ## Creation
 
-[InstallJumps](InstallJumps.lean) proves that each certified jump into the constructor prefix still targets an instruction boundary after appending the implementation and arguments. [InstallExact](InstallExact.lean) checks all 27 entries and transfers structured exact-gas execution to the raw EVM. The generator shares the pinned execution semantics and checks jump validity with the constructor's extended abstract stack rules.
+[InstallJumps](InstallJumps.lean) proves that each certified jump into the constructor prefix still targets an instruction boundary after appending the constructor arguments. [InstallExact](InstallExact.lean) checks all 32 entries and transfers structured exact-gas execution to the raw EVM. The generator shares the pinned execution semantics and checks jump validity with the constructor's extended abstract stack rules.
 
-`installs_exact` combines this transfer with [creation and settlement](../creation/README.md). Given a successful structured walk within a budget and 9,000 additional gas for code deposit, it proves installation of the expected proxy and initial storage with a lower bound on remaining gas. [Member.build_install](../construction/README.md) proves the walk exists under the stated input conditions. The 595,000-gas allowance includes deposit.
+`installs_exact` combines this transfer with [creation and settlement](../creation/README.md). Given a successful structured walk within a budget and 15,400 additional gas for depositing the 77-byte member, it proves installation of the expected proxy and initial storage with a lower bound on remaining gas. [Member.build_install](../construction/README.md) proves the walk exists under the stated input conditions. The 595,000-gas allowance includes deposit.

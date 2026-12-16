@@ -194,11 +194,13 @@ TRACE_RESULTS = [
     "All.advance_signed", "All.approval_origin", "Signed.verify", "Signed.reset", "Signed.edit",
     "Signed.initial", "Signed.advance", "Signed.member", "Sign.valid_lsf", "Sign.tx_valid_d6",
 ]
-LIVE = ("LiveSwitch", "LiveDispatch", "LiveCode", "LivePlan", "InstallJumps", "InstallExact", "LiveReport")
+LIVE = ("LiveSwitch", "LiveDispatch", "LiveCode", "LiveWalk", "LivePlan", "InstallJumps", "InstallExact",
+        "LiveReport")
 LIVE_RESULTS = [
     "FlatSafeOwner.Live.routed", "FlatSafeOwner.Live.dispatched", "FlatSafeOwner.Live.succeeds",
     "FlatSafeOwner.Live.routes_checked", "FlatSafeOwner.Live.rx_extcodehash",
-    "FlatSafeOwner.Live.rx_hash_after_size", "FlatSafeOwner.Live.plan_succeeds",
+    "FlatSafeOwner.Live.rx_hash_after_size", "FlatSafeOwner.Live.rx_extcodecopy",
+    "FlatSafeOwner.Live.plan_succeeds",
     "Init.Cert.jumpsOk_suffix", "Init.Member.jumps_ok", "Init.Member.jumps_creation",
     "Init.Member.exact_frame", "Init.Member.installs_exact",
 ]
