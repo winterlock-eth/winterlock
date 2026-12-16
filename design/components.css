@@ -65,6 +65,8 @@
     50. Send: the list first, the amount's share slider, dollars and the address book (extension)
     51. What waits: Home's block of pending transactions, the count badge, the mark of what waits
         for the person's own signature, and the waiting screen's box round each (extension)
+    53. After signing: a payment's amount, recipient and state, its hash and explorer, and the
+        three pictures of it paid, to compare (V-44, extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -11225,4 +11227,216 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   font-weight: var(--weight-semibold);
   line-height: var(--leading-small);
   color: var(--text-muted);
+}
+
+/* =============================================================================================
+   53. After signing (extension, 16 Dec; Max: "give it our look now. Also we should play with
+   on-brand success animations here. Give me options please"): the screen a payment shows once it is
+   signed, until it is paid or failed, then the way back to Home. On night, the screen bar's title
+   "Payment".
+   From the top (.send-result, a column as the details' (52)):
+     the stage (.send-result__stage), a box of the paid picture's height, the screen's width: while
+       it waits the signer bands, the light crossing them every 6 s (6, V-36); a failure lays them
+       flat (V-38); once paid, the picture (below);
+     the amount as the poster's figure (30), and under it "to", the recipient's 16 px picture (40)
+       and its name, or its short address (.send-result__to);
+     the state in words, a state mark (5), said as it changes (role="status",
+       .send-result__state): "Sending" and "In block 21,345,678" in violet with the half ring
+       (pending), "Paid" in amber with the check, "Failed" in red with the cross; a muted line under
+       it (.send-result__note): "Waiting for a block, usually under a minute.", "Waiting for the
+       network to confirm it, usually within 15 minutes.", a failure's why, none under Paid;
+     the facts (52's .tx-facts): Network, its logo and name; "Transaction hash", short, one copy
+       button over it and its icon (.tx-copy), and "View on Etherscan" under it, named after the
+       network's explorer, the new tab's mark after it (.tx-explorer); before a transaction hash is
+       known, the Safe transaction hash, without the explorer;
+     the screen's foot (28): Back to Home, primary; after a failure "Try again" primary and Back to
+       Home secondary; where the host can send the same signed payment again, its hold primary.
+   The paid pictures, three to compare (the extension's setting send:successLook), each
+   aria-hidden, the words "Paid" beside them; slow, one soft ease, at most 3 changes a second; with
+   reduced motion, or .is-still on the picture (the play page's state of it), the end frame at once:
+     mark   (.paid-art--mark, V-44, visuals/paid.js) the # mark draws itself from its characters,
+            DM Mono at --text-glyph-fine on a grid of 28 × 14, square at 117.6 px: each character
+            shows in --duration, the two bars from the left over two beats (--beat, 0.34 s), the
+            strokes from the top a half beat apart, the cell of light in amber at four beats; at five
+            beats one amber ring runs out from the cell of light past the farthest character in
+            1.45 s (the hero mark's wave, V-15), a beat for each character, and the mark rests,
+            its bars and strokes in the heading ink, the cell of light amber. 3.4 s in all.
+     ridge  (.paid-glow) the alpenglow rises behind the amount, as on Home (30): --horizon, edge to
+            edge over the stage, clipped flat at its ridge, 24 % above the stage's foot (never a
+            made-up curve), the night's grain over it, comes up from behind the ridge in four beats,
+            a little past its place, and settles in three more. 2.4 s in all.
+     check  (.paid-art--check) a field of hex in the muted ink resolves into the check, the state
+            glyph's own stroke (icons.svg, state-yes) in amber characters on the ramp " .:-=+*%#":
+            after a beat a front at the slant crosses the field from left to right in three beats;
+            behind it each character becomes the check's or goes. 1.5 s in all.
+   Contrast on night (#141929): the figure and the name --ink-on-dark, 15.3:1; "to", the note and
+   the labels --ink-muted-night, 6.2:1; the state marks as 5; the pictures are decoration: the
+   mark's ink 15.3:1, its amber 8.3:1, the hex --ink-muted-night 6.2:1.
+   <main class="screen" data-phase="paid" data-look="mark">… <div class="send-result">
+     <div class="send-result__stage"><p class="paid-art paid-art--mark" aria-hidden="true">
+       <span class="paid-art__row">  <span class="paid-art__cell" style="--at: 0; --ring: 2950">-</span>…</span>…</p></div>
+     <section class="poster send-result__poster" aria-label="Payment"><p class="poster__figure">0.01 <span class="poster__unit">ETH</span></p>
+       <p class="send-result__to">to <span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><span class="send-result__name">Bob</span></p></section>
+     <div class="send-result__state" role="status"><p class="state-mark state-mark--protected"><svg class="state-mark__glyph">…</svg>Paid</p></div>
+     <div class="tx-facts"><dl class="tx-facts__group"><div class="tx-facts__row"><dt>Network</dt><dd>…Sepolia</dd></div>
+       <div class="tx-facts__row"><dt>Transaction hash</dt><dd><button class="tx-copy" …>…</button><a class="tx-explorer" …>View on Etherscan…</a></dd></div></dl></div></div>
+   <div class="screen-foot stratum--night stratum--grain"><a class="btn btn--primary" href="#/">Back to Home</a></div></main>
+   ============================================================================================= */
+
+.send-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* The picture's place: 14 rows of the grid's characters tall, so the bands, the pictures and their
+   end frames take the same room and nothing moves under them. */
+.send-result__stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(14 * var(--leading-tight) * var(--text-glyph-fine));
+}
+
+.send-result__stage > .bands {
+  width: calc(28 * 0.6 * var(--text-glyph-fine));
+}
+
+.send-result__to {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.send-result__name {
+  font-weight: var(--weight-semibold);
+  color: var(--text-main);
+}
+
+.send-result__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  text-align: center;
+}
+
+.send-result__state > .state-mark {
+  margin: 0;
+}
+
+.send-result__note {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+/* The mark and the check: DM Mono's advance across, the grid's row down, 28 × 14 at 117.6 px. */
+.paid-art {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-glyph-fine);
+  line-height: var(--leading-tight);
+  white-space: pre;
+  color: var(--heading-color);
+  user-select: none;
+}
+
+.paid-art__row {
+  display: block;
+}
+
+.paid-art__cell {
+  position: relative;
+}
+
+.paid-art__cell.is-amber {
+  color: var(--state-amber);
+}
+
+/* The check's hex, over its cell until the front passes. */
+.paid-art__cell[data-h]::before {
+  content: attr(data-h);
+  position: absolute;
+  inset: 0;
+  color: var(--text-muted);
+  opacity: 0;
+}
+
+/* The ridge: --horizon edge to edge, clipped flat at its ridge, the night's grain over it. */
+.paid-glow {
+  position: absolute;
+  inset: 0 calc(-1 * var(--screen-side));
+  overflow: hidden;
+  clip-path: inset(0 0 24% 0);
+}
+
+.paid-glow::before,
+.paid-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.paid-glow::before {
+  background: var(--horizon);
+}
+
+.paid-glow::after {
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  opacity: var(--grain-opacity-dark);
+  pointer-events: none;
+}
+
+@container (min-width: 28rem) {
+  .paid-glow {
+    inset-inline: calc(-1 * var(--screen-side-wide));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .paid-art:not(.is-still) .paid-art__cell {
+    animation: paid-in var(--duration) var(--ease) calc(var(--at) * 1ms) backwards;
+  }
+
+  .paid-art--mark:not(.is-still) .paid-art__cell {
+    animation:
+      paid-in var(--duration) var(--ease) calc(var(--at) * 1ms) backwards,
+      paid-ring var(--beat) var(--ease-light) calc(var(--ring) * 1ms);
+  }
+
+  .paid-art:not(.is-still) .paid-art__cell[data-h]::before {
+    animation: paid-out var(--duration) var(--ease) calc(var(--at) * 1ms) backwards;
+  }
+
+  .paid-glow:not(.is-still)::before {
+    animation: paid-rise calc(var(--beat) * 7) var(--ease) both;
+  }
+}
+
+/* A character shows: from nothing to its own colour. */
+@keyframes paid-in {
+  from { color: transparent; }
+}
+
+/* The check's hex goes as its character shows. */
+@keyframes paid-out {
+  from { opacity: 1; }
+}
+
+/* The mark's ring: amber as it passes, then the character's own colour. */
+@keyframes paid-ring {
+  40% { color: var(--state-amber); }
+}
+
+/* The alpenglow comes up from behind the ridge, a little past its place, and settles. */
+@keyframes paid-rise {
+  0% { transform: translateY(76%); }
+  57% { transform: translateY(-8%); }
+  100% { transform: none; }
 }
