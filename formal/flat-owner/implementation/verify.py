@@ -268,7 +268,7 @@ PROGRESS_RESULTS = [
     "args_fwd", "call_capped", "prepare", "reply", "answer",
     "arg128_fwd", "arg64_fwd", "decode_fwd", "deadline_fwd", "slice_fwd",
     "add_fwd", "builtin141_fwd", "verify_fwd", "argWire32", "check_fwd", "verifyTable_fwd",
-    "ProfilePresent.preserved", "VerifyWalk.table", "current_fwd", "manager_fwd",
+    "ProfilePresent.preserved", "VerifyWalk.table", "VerifyWalk.d6", "current_fwd", "manager_fwd",
     "head_fwd", "headEvery_fwd", "headPubEvery_fwd", "statement_fwd", "retireDigest_fwd",
     "retireDigestEvery_fwd", "retireCheck_fwd", "retireVerify_fwd",
     "retireHead_fwd", "retireEmit_fwd", "Manager.of_frame", "retireBody_fwd", "retireFront_fwd",

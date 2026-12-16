@@ -1,11 +1,14 @@
 import FlatV.LiveCall
 import FlatV.LiveVerifyWalk
+import FlatV.LiveD6
 
 /-! `_verify` (entry 122) for a configured table profile: the key's profile is
 admitted and not retired, its built-in code is 0, the table profile is loaded
 into a fresh six-word allocation, and `Profiles.check` (entry 139) returns
 true. Walk drafted by the live helper (tmp/live/LiveVerify.table.lean.txt).
-`VerifyWalk.table` is the configured-profile instance of `VerifyWalk`. -/
+`VerifyWalk.table` is the configured-profile instance of `VerifyWalk`, and
+`VerifyWalk.d6` the instance for the built-in WOTS D6 (code 3, the build helper's
+`verifyD6_fwd`). -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -320,5 +323,16 @@ theorem VerifyWalk.table {id kN hN dgN iN n : Nat} {ptr : B256} (fork : CoveredF
   unfold verifyRoom at hf
   exact verifyTable_fwd fork hy hyf hk hm hhN (Gate.preserved gate pr) code0 pres' ok' hid hn hi hh hLb wf fp al
     hL hM (by omega) fin room gas
+
+/-- Built-in code 3 (WOTS D6): the facts of `D6Verifies` (height 1 to 64, the
+index below `2^height`, a `1240 + 24·height`-byte proof, the pinned verifier's
+hash and its answer, the committed root). -/
+theorem VerifyWalk.d6 {id kN hN dgN iN n : Nat} {ptr : B256} (fork : CoveredFork s.benvStat.fork)
+    (gate : Gate s b id) (hid : id < 2^256) (v : D6Verifies s b id kN hN dgN iN n ptr) :
+    VerifyWalk s b id kN hN dgN iN ptr (Nat.toB256 n) := by
+  intro a M S G y f L tag pr hy hyf hk hm hhN hLb wf fp al hL hM hf fin room gas
+  unfold verifyRoom abiSpace at hf
+  exact verifyD6_fwd fork hy hyf hk hm hhN (Gate.preserved gate pr) (v.preserved pr) hid hLb wf fp al hL hM
+    (by omega) fin (by omega) gas
 
 end Blanc.Lift.FlatSafeOwner.Live

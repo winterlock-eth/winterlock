@@ -30,6 +30,7 @@ import FlatV.LiveD6
 #print axioms Blanc.Lift.FlatSafeOwner.Live.verifyTable_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.ProfilePresent.preserved
 #print axioms Blanc.Lift.FlatSafeOwner.Live.VerifyWalk.table
+#print axioms Blanc.Lift.FlatSafeOwner.Live.VerifyWalk.d6
 #print axioms Blanc.Lift.FlatSafeOwner.Live.current_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.manager_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.head_fwd
