@@ -1,5 +1,6 @@
 import FlatV.FrameSkip
 import FlatV.Dispatch
+import FlatV.LogSilent
 
 /-! The manager, row, digest and verifier paths may read arbitrary memory.
 Their complete call graph can neither write storage nor exit successfully
@@ -119,5 +120,18 @@ theorem capture {s : Sevm} {b : Devm} {S : List B256} {M : Mem} {G k : Nat}
   rw [St.stack] at hY
   refine ⟨d,Y,d.gasLeft,preserve fork (helper mem hg) h,len,⟨_,h⟩,hY,?_⟩
   rwa [← St.self hY rfl]
+
+/-- The helpers above and the retireGroup decoders cannot emit logs. -/
+def silentEntries := 88 :: 121 :: 173 :: 163 :: 77 :: helpers
+
+private theorem silentClosed : LogSilentSet prog silentEntries = true := by decide +kernel
+
+theorem silentCall {s : Sevm} {b d : Devm} {M : Mem} {G k : Nat} {S : List B256} {f : SFunc}
+    (mem : k ∈ silentEntries) (lookup : prog[k]? = some f)
+    (run : SFunc.Run prog s (St b S M G) f (.returned d)) : d.logs = b.logs := by
+  have ok := List.all_eq_true.mp silentClosed k mem
+  rw [lookup] at ok
+  have h := Bool.and_eq_true_iff.mp ok
+  exact SFunc.Run.logs_of_logSilent_any silentClosed h.1 h.2 run
 
 end Blanc.Lift.FlatSafeOwner

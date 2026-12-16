@@ -66,7 +66,7 @@ theorem planRun {f n : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M 
     simp only [flag_eq_zero] at h
     refine ⟨_,M,gas,f,by simp only [loadState],St.congrStack ?_,⟨wf,fp,lo,by omega⟩,le_refl _,by omega,
       fun _ _ _ => rfl⟩
-    simp only [List.set, planWord, sto_state (loadState s b _), Nat.reducePow, h, ite_false]
+    simp only [List.set, planWord, Nat.reducePow, h, ite_false]
   · simp only [ne_eq, flag_eq_zero, not_not] at h
     ow at p
     obtain ⟨_,_,e,p⟩ := enter (k := 142) (by decide) rfl p
@@ -84,7 +84,7 @@ theorem planRun {f n : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M 
       Keeps.thenKeep sc1.keeps k2 (le_refl f)⟩
     have gl := Nat.mod_eq_of_lt (genesisMaterial_lt s b)
     simp only [Nat.reducePow] at gl
-    simp only [List.set, planWord, Nat.reducePow, h, ite_true, genesisMaterial_state sa1, genesisMaterial_load, gl]
+    simp only [List.set, planWord, Nat.reducePow, h, ite_true, genesisMaterial_load, gl]
 
 /-- `_domain()`. -/
 theorem domainRun {f n : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M f (448+n))
