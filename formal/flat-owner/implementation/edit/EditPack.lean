@@ -54,4 +54,112 @@ theorem insert {x v i n : Nat} {m shift : Nat}
     ← Nat.two_pow_add_eq_or_of_lt low,← Nat.two_pow_add_eq_or_of_lt (combine hv low)]
   rfl
 
+/-! The packed stores of `_store` (entry 75), where solc folds each clear mask into a
+constant `C` with a hole at bits `[i, i+n)`. -/
+
+/-- Writing `v` below an aligned high part and above a low part `l`. -/
+theorem or_insert {v h l i n : Nat} (hv : v < 2^n) (hl : l < 2^i) :
+    v * 2^i ||| (2^(i+n) * h + l) = 2^(i+n) * h + (2^i * v + l) := by
+  have e1 : 2^(i+n) * h + l = 2^i * (2^n * h) + l := by rw [Nat.pow_add, Nat.mul_assoc]
+  have e2 : v * 2^i ||| 2^i * (2^n * h) = 2^i * (2^n * h + v) := by
+    have e3 : 2^n * h + v = 2^n * h ||| v := Nat.two_pow_add_eq_or_of_lt hv _
+    rw [e3, Nat.or_comm (2^n * h) v, Nat.mul_comm (2^i) (v ||| 2^n * h), Nat.mul_comm (2^i) (2^n * h),
+      ← Nat.shiftLeft_eq, ← Nat.shiftLeft_eq, ← Nat.shiftLeft_eq, Nat.shiftLeft_or_distrib]
+  rw [e1, Nat.two_pow_add_eq_or_of_lt hl, ← Nat.or_assoc, e2, ← Nat.two_pow_add_eq_or_of_lt hl,
+    Nat.pow_add]
+  ring
+
+/-- A constant with a hole at bits `[i, i+n)` clears exactly those bits. -/
+theorem hole {x i n C : Nat} (hx : x < 2^256) (h : i + n ≤ 256)
+    (hC : C = (2^(256-(i+n))-1)*2^(i+n) ||| (2^i-1)) :
+    C &&& x = 2^(i+n) * (x / 2^(i+n)) + x % 2^i := by
+  subst hC
+  have up := upper hx h
+  have low : x % 2^i < 2^(i+n) :=
+    (Nat.mod_lt _ (by positivity)).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
+  rw [Nat.and_comm, Nat.and_or_distrib_left, and_low_mask, and_mask, Nat.mod_eq_of_lt up,
+    Nat.mul_comm (x / _), ← Nat.two_pow_add_eq_or_of_lt low]
+
+theorem toB256_or {a c : Nat} (ha : a < 2^256) (hc : c < 2^256) :
+    Nat.toB256 a ||| Nat.toB256 c = Nat.toB256 (a ||| c) := by
+  apply B256.toNat_inj
+  rw [B256.toNat_or, toNat_toB256', toNat_toB256', toNat_toB256', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hc,
+    Nat.mod_eq_of_lt (Nat.or_lt_two_pow ha hc)]
+
+theorem toB256_and {a c : Nat} (ha : a < 2^256) (hc : c < 2^256) :
+    Nat.toB256 a &&& Nat.toB256 c = Nat.toB256 (a &&& c) := by
+  rw [and_eq, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hc]
+
+/-- `Stored` word 2: scope, start, height, rights and the built-in code over the kept top byte. -/
+theorem packRow {o a c h r k : Nat} (ho : o < 2^256) (ha : a < 2^160) (hc : c < 2^64) (hh : h < 2^8)
+    (hr : r < 2^8) (hk : k < 2^8) :
+    (Nat.toB256 (k * 2^240) |||
+      Nat.toB256 0xff00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff &&&
+        (Nat.toB256 (r * 2^232) |||
+          (Nat.toB256 (0xffff00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffff &&& h * 2^224) |||
+            Nat.toB256 0xffff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff &&&
+              (Nat.toB256 (c * 2^160) ||| (Nat.toB256 (o / 2^224 % 2^32 * 2^224) ||| Nat.toB256 a))))) =
+      Nat.toB256 (2^248 * (o / 2^248) + (2^240 * k + (2^232 * r + (2^224 * h + (2^160 * c + a))))) := by
+  have y0 : o / 2^224 % 2^32 * 2^224 ||| a = 2^224 * (o / 2^224) + a := by
+    rw [Nat.mod_eq_of_lt (by omega : o / 2^224 < 2^32), Nat.mul_comm,
+      Nat.two_pow_add_eq_or_of_lt (by omega : a < 2^224)]
+  rw [toB256_or (by omega) (by omega), y0]
+  have y1 : c * 2^160 ||| (2^224 * (o / 2^224) + a) = 2^224 * (o / 2^224) + (2^160 * c + a) :=
+    or_insert (i := 160) (n := 64) hc ha
+  rw [toB256_or (by omega) (by omega), y1]
+  have y2 := hole (i := 224) (n := 16) (C := 0xffff0000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
+    (x := 2^224 * (o / 2^224) + (2^160 * c + a)) (by omega) (by decide) (by decide)
+  rw [toB256_and (by decide) (by omega), y2]
+  have e2 : (2^224 * (o / 2^224) + (2^160 * c + a)) / 2^(224+16) = o / 2^240 := by omega
+  have e3 : (2^224 * (o / 2^224) + (2^160 * c + a)) % 2^224 = 2^160 * c + a := by omega
+  rw [e2, e3]
+  have y3 := hole (i := 232) (n := 8) (C := 0xffff00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
+    (x := h * 2^224) (by omega) (by decide) (by decide)
+  have e4 : 2^(232+8) * (h * 2^224 / 2^(232+8)) + h * 2^224 % 2^232 = 2^224 * h := by omega
+  rw [y3, e4]
+  have y4 := or_insert (v := h) (h := o / 2^240) (l := 2^160 * c + a) (i := 224) (n := 16) (by omega) (by omega)
+  rw [Nat.mul_comm h] at y4
+  rw [toB256_or (by omega) (by omega), y4]
+  have y5 : r * 2^232 ||| (2^(224+16) * (o / 2^240) + (2^224 * h + (2^160 * c + a))) =
+      2^(232+8) * (o / 2^240) + (2^232 * r + (2^224 * h + (2^160 * c + a))) :=
+    or_insert (i := 232) (n := 8) hr (by omega)
+  rw [toB256_or (by omega) (by omega), y5]
+  have y6 := hole (i := 240) (n := 8) (C := 0xff00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff)
+    (x := 2^(232+8) * (o / 2^240) + (2^232 * r + (2^224 * h + (2^160 * c + a)))) (by omega) (by decide) (by decide)
+  rw [toB256_and (by decide) (by omega), y6]
+  have e5 : (2^(232+8) * (o / 2^240) + (2^232 * r + (2^224 * h + (2^160 * c + a)))) / 2^(240+8) = o / 2^248 := by
+    omega
+  have e6 : (2^(232+8) * (o / 2^240) + (2^232 * r + (2^224 * h + (2^160 * c + a)))) % 2^240 =
+      2^232 * r + (2^224 * h + (2^160 * c + a)) := by omega
+  rw [e5, e6]
+  have y7 : k * 2^240 ||| (2^(240+8) * (o / 2^248) + (2^232 * r + (2^224 * h + (2^160 * c + a)))) =
+      2^(240+8) * (o / 2^248) + (2^240 * k + (2^232 * r + (2^224 * h + (2^160 * c + a)))) :=
+    or_insert (i := 240) (n := 8) hk (by omega)
+  rw [toB256_or (by omega) (by omega), y7]
+
+/-- `Stored` word 3: era and epoch over the kept upper half. -/
+theorem packCounters {o e p : Nat} (ho : o < 2^256) (he : e < 2^64) (hp : p < 2^64) :
+    (Nat.toB256 (p * 2^64) |||
+      (Nat.toB256 (o &&& 0xffffffffffffffffffffffffffffffff00000000000000000000000000000000) |||
+        Nat.toB256 e)) = Nat.toB256 (2^128 * (o / 2^128) + (2^64 * p + e)) := by
+  have hi : o &&& 0xffffffffffffffffffffffffffffffff00000000000000000000000000000000 = 2^128 * (o / 2^128) := by
+    rw [show (0xffffffffffffffffffffffffffffffff00000000000000000000000000000000 : Nat) =
+      (2^128-1)*2^128 by decide, and_mask, Nat.mod_eq_of_lt (by omega : o / 2^128 < 2^128), Nat.mul_comm]
+  rw [hi, toB256_or (by omega) (by omega), ← Nat.two_pow_add_eq_or_of_lt (by omega : e < 2^128)]
+  have y := or_insert (v := p) (h := o / 2^128) (l := e) (i := 64) (n := 64) hp he
+  simp only [Nat.reduceAdd] at y
+  rw [toB256_or (by omega) (by omega), y]
+
+/-- Slot 0 after `_rootWritten = true`. -/
+theorem packRoot {o : Nat} (ho : o < 2^256) :
+    (Nat.toB256 0x100000000000000000000000000000000 |||
+      Nat.toB256 (0xffffffffffffffffffffffffffffff00ffffffffffffffffffffffffffffffff &&& o)) =
+      Nat.toB256 (2^136 * (o / 2^136) + (2^128 * 1 + o % 2^128)) := by
+  have y := hole (i := 128) (n := 8) (C := 0xffffffffffffffffffffffffffffff00ffffffffffffffffffffffffffffffff)
+    (x := o) ho (by decide) (by decide)
+  have z : 1 * 2^128 ||| (2^(128+8) * (o / 2^(128+8)) + o % 2^128) =
+      2^(128+8) * (o / 2^(128+8)) + (2^128 * 1 + o % 2^128) :=
+    or_insert (i := 128) (n := 8) (by decide) (Nat.mod_lt _ (by decide))
+  rw [y, toB256_or (by decide) (by omega), show (0x100000000000000000000000000000000 : Nat) = 1 * 2^128 by decide, z]
+
 end Blanc.Lift.FlatSafeOwner.Edit
