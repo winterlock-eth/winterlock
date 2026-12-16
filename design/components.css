@@ -2252,7 +2252,20 @@ select.input:focus {
    A note in the bar (a request Winterlock refused, 14 Dec, winterlock#117), its danger bar
    --state-danger-night on night (1), unsticks the bar while it is there: the note, read once and
    several lines tall, scrolls away with the screen rather than staying over it. The amber strip
-   of a waiting request is no note: with it alone the bar stays put.
+   of a waiting request is no note: with it alone the bar stays put. A note inside a dialog is
+   no note of the bar's (16 Dec): the bar's menu holds the Feedback dialog (44), whose pending
+   note matched every bar from 14 Dec, so no bar stuck; the dialog opens over the page, not in
+   the bar.
+   Stuck (16 Dec, Max: "make the top bar with the address "frozen" - so when you scroll it
+   sticks"), the bar, the switcher and the menu control stay on top on every screen that has them,
+   the screen scrolling under the bar's own ground. No rule or shadow comes under it once
+   something has scrolled under it: the system has no such pattern, and on night the bar and the
+   screen stay one ground. It stands over everything in the screen's flow (z-index 3, over the
+   network logo on an Activity row and the sticky foot, both 2); a layer that opens from the
+   screen (a menu, a tip, the address book) stays over it. The page's scroll padding at the top
+   is the stuck bar's height, which the app measures and sets as --screen-bar-stuck on the root
+   (0 while the bar scrolls away), so a control that takes focus scrolls into view under the bar,
+   never behind it. The site bar (48) stays under the bar and scrolls away under it.
    Its row, the amber strip and a notice stand the screen's side space from the panel's edges, as
    the body does (14 Dec, Max: "16px everywhere where there is text or a button"): --screen-side,
    16 px (12 before), and --screen-side-wide, 20 px, from 28rem.
@@ -2270,11 +2283,15 @@ select.input:focus {
 .screen-bar--sticky {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 3;
 }
 
-.screen-bar--sticky:has(.note) {
+.screen-bar--sticky:has(.note:not(dialog .note)) {
   position: relative;
+}
+
+html:has(.screen-bar--sticky) {
+  scroll-padding-top: var(--screen-bar-stuck, 0);
 }
 
 .screen-bar--error {
@@ -4383,8 +4400,8 @@ select.input:focus {
    the wallet display on top, or what is the reason it is here?"): a detail of Home for the
    account already chosen, its back control Home's, so a switcher there would only name that
    account again, and switching from it would leave the token for the other account's Home.
-   There the screen's own parts stand first under the bar, 53.3 px higher (the row: its 1.5 px
-   rule, 4 px, the name's line 22.8, the address's line 21, 4); once joined, the switcher names
+   There the screen's own parts stand first under the bar, 49 px higher (the row: its 1.5 px
+   rule, 4 px, the name's line 19.2, the address's line 20.3, 4); once joined, the switcher names
    the Safe on the next screen; back on Home, the bar names the account. The
    toggle names the account on two lines (13 Dec; there were three where the network, a note and
    the address shared the second): its name with the row chevron right after it
@@ -4393,10 +4410,25 @@ select.input:focus {
    one a screen acts on, elsewhere) and the short address (31), on one line that never wraps
    (.switcher__meta). The networks' names are said for a screen reader (.sr-only) and in the
    logos' tip, not shown; no note joins them (13 Dec): the person's wallet reads the same before
-   its first transfer out creates it, as it can receive already. The toggle's two lines stand a step up the type scale
-   (13 Dec; they were --text-body and --text-mono): the name at --text-lead in the display face,
-   the short address at --text-ui, line 2's words at --text-label, so the bar grows from about 56
-   to 60 px; the menu's rows keep their sizes. On the toggle a team Safe reads "Safe: " and the
+   its first transfer out creates it, as it can receive already. The toggle's two lines stood a
+   step up the type scale from 13 Dec (the name at --text-lead, the short address at --text-ui,
+   line 2's words at --text-label, the bar about 60 px); they are a step down again (16 Dec, Max:
+   "reduce the font size of the wallet name and address on top"): the name at --text-body in the
+   display face, the short address at --text-mono in DM Mono (31), line 2's words at --text-small,
+   the menu's rows' sizes, so the bar on Home is about 56 px (the toggle 47.5: 4, the name's line
+   19.2, the address's line 20.3, 4). Right after the short address on the toggle, its copy
+   (16 Dec, Max: "make the wallet address copyable with a small low priority look copy icon right
+   next to it"): a quiet icon button (.switcher__copy, addr-copy at 1em of the address, 14 px, in
+   the muted ink) that copies the whole address and is named "Copy address" for a screen reader
+   and in its tip, a 24 px target (--space-6, WCAG 2.2's minimum) centred on the icon. It is a
+   button of its own after the toggle, never inside it, so a tap copies and doesn't open the menu,
+   and Tab reaches it after the toggle and the open menu. Its place on line 2 is held in the
+   toggle by an empty room (.switcher__copy-room, aria-hidden, 8 px after the address: an item,
+   not the address's own glyph), and the button is anchored to the room (CSS anchor positioning);
+   a browser without it shows no icon, and the address is copied from the Safe's own menu, or the
+   wallet's Receive. Copied, the check (state-yes) in the amber text for 1.6 s, the button's done
+   state, "Copied" said in a polite live region. The menu's rows have no copy of their own: a
+   Safe's own menu holds Copy address. On the toggle a team Safe reads "Safe: " and the
    name the person gave it ("Safe: Treasury"), or "Safe" alone while it has none, its short
    address the line under it; the person's own wallet keeps its name, "Winterlock Wallet", with
    nothing before it (13 Dec). A long name is cut with "…" (the line's first child), so the
@@ -4432,7 +4464,8 @@ select.input:focus {
    Contrast on night (#141929): the rows' words and the account's name --ink-on-dark, 15.3:1; the
    label, the tag and the meta lines --ink-muted-night, 6.2:1; the menu's edge --rule-field, 4.7:1;
    the rules --rule-night, 1.5:1 (decoration); the focus ring --state-violet-text-dark, 12.0:1;
-   the network logos and marks, 43.
+   the network logos and marks, 43; the address's copy icon --ink-muted-night, 6.2:1 (a control's
+   icon needs 3:1), --ink-on-dark hovered, its check --state-amber-text-dark, 12.1:1.
    <div class="switcher">
      <button class="switcher__toggle" type="button" aria-expanded="false">
        <span class="addr-pic switcher__picture" aria-hidden="true"><svg class="addr-pic__svg" …>…</svg><span class="addr-pic__cue">…</span></span>
@@ -4440,7 +4473,8 @@ select.input:focus {
          <span class="switcher__line"><span class="switcher__name">Winterlock Wallet</span>
            <svg class="switcher__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span>
          <span class="switcher__meta"><span class="net-mark net-mark--sepolia" aria-hidden="true" title="Sepolia"></span>
-           <span class="sr-only">Sepolia · </span><code class="addr-short" …>…</code></span></span>
+           <span class="sr-only">Sepolia · </span><code class="addr-short" …>…</code>
+           <span class="switcher__copy-room" aria-hidden="true"></span></span></span>
      </button>
      <div class="switcher__menu"><div class="switcher__rows">
        <ul class="list"><li><a class="list-row list-row--link" href="…">… the wallet …</a></li></ul>
@@ -4453,7 +4487,12 @@ select.input:focus {
        <button class="switcher__all" type="button" aria-expanded="false">Show all <svg class="switcher__all-chevron" …/></button>
        …
      </div></div>
+     <button class="switcher__copy" type="button" aria-label="Copy address" title="Copy address">
+       <svg class="switcher__copy-icon" aria-hidden="true" focusable="false"><use href="icons.svg#addr-copy"/></svg></button>
+     <span class="sr-only" aria-live="polite"></span>
    </div>
+   Copied: <button class="switcher__copy is-done" …><svg …><use href="icons.svg#state-yes"/></svg></button>,
+   and "Copied" in the live region.
    ============================================================================================= */
 
 .switcher {
@@ -4532,7 +4571,7 @@ select.input:focus {
 
 .switcher__name {
   font-family: var(--font-display);
-  font-size: var(--text-lead);
+  font-size: var(--text-body);
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
   color: var(--heading-color);
@@ -4550,17 +4589,6 @@ select.input:focus {
   white-space: nowrap;
 }
 
-/* On the toggle, line 2 a step up as line 1 is: its words at the label size, the short address
-   at the ui size (31 sets it at --text-mono). */
-.switcher__toggle .switcher__meta {
-  font-size: var(--text-label);
-  line-height: var(--leading-label);
-}
-
-.switcher__toggle .addr-short {
-  font-size: var(--text-ui);
-}
-
 .switcher__chevron {
   display: block;
   flex: none;
@@ -4571,6 +4599,62 @@ select.input:focus {
 
 .switcher__toggle[aria-expanded="true"] .switcher__chevron {
   transform: rotate(90deg);
+}
+
+/* The short address's copy (16 Dec): its room on the toggle's line 2, 8 px after the address
+   with the line's gap, as wide as the icon; the button, a sibling after the toggle, anchored over
+   it, a 24 px target centred on the icon. */
+.switcher__copy-room {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin-inline-start: var(--space-1);
+  font-size: var(--text-mono);
+  anchor-name: --switcher-copy;
+}
+
+.switcher__copy {
+  position: absolute;
+  position-anchor: --switcher-copy;
+  top: anchor(center);
+  left: anchor(center);
+  translate: -50% -50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-mono);
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.switcher__copy:is(:hover, :active, .is-hover, .is-pressed) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.switcher__copy.is-done {
+  color: var(--text-amber);
+}
+
+.switcher__copy-icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+
+/* No anchor positioning: no icon, nor its room. */
+@supports not (anchor-name: --switcher-copy) {
+  .switcher__copy,
+  .switcher__copy-room {
+    display: none;
+  }
 }
 
 .switcher__menu {
@@ -8576,6 +8660,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
    control at the bar's right (nav-menu), and a row's own menu, from the button at the row's end
    (nav-more): a Safe's in the switcher (27), its whole address at the head, then Rename, Copy
    address, View on the explorer and Hide from this list.
+   The bar's menu control in three drawings while they are compared (16 Dec, Max: "change the
+   burger menu to two bigger vertical line instead of three small ones"; the extension's setting
+   bar:menuIcon, three where none is set): three bars (nav-menu, as before), or two bigger bars,
+   longer and a stroke heavier, one over the other (nav-menu-2, stacked) or side by side, upright
+   (nav-menu-2v). Each is the same 20 px icon in the same 44 px target, named "Menu"; nothing
+   else changes. The row's own menu keeps nav-more, which none of the three resembles.
    On an account's home, where the bar names the account, the bar's menu opens with a section for
    it (13 Dec, option A of explorations/home-menu/; Home ends with its tokens): "This Safe",
    Signers and threshold, Details, Connected sites (each a screen of its own) and Open in Safe's
