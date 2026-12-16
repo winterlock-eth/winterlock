@@ -13,8 +13,10 @@ def bindHash (prior contextHashValue authority extra : Nat) :=
   Hk (be 32 0x202384909ba21247dcd5fdd05e078e71c86b7fc160060c939377e2356dd9ed02 ++
     be 32 prior ++ be 32 contextHashValue ++ be 32 authority ++ be 32 extra)
 
+/-- `Registration.date`: tag `keccak256("Winterlock.history.v3")`; `installedAt` is the
+installing block's timestamp. -/
 def dateHash (priorRoot stamp installedAt : Nat) :=
-  Hk (be 32 0x1a4fa41226f4b60c1600a2f9251868b6eaae415c979afe959889aa0b0e926cdc ++
+  Hk (be 32 0xec60bb6eccff9fe0720613e7b20a3c2f689f70b14f4dc69075e26e230ce1a2bd ++
     be 32 priorRoot ++ be 32 stamp ++ be 32 installedAt)
 
 end Blanc.Lift.FlatSafeOwner.Edit
