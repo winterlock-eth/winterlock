@@ -1,89 +1,103 @@
-import FlatV.CatalogWriteProfile
-import FlatV.CatalogFinish
+import FlatV.CatalogDigest
+import FlatV.ConfigWrite
+import FlatV.LiveActive
+
+/-! `_keep(id, p)` forward (entry 118): nothing for a built-in ID, otherwise
+the six profile words. The storage it leaves is `Config.writeProfile`'s on the
+constructed run. -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Catalog
-open Jaune Blanc Blanc.Lift OwnerEvm Forward
+open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
 set_option autoImplicit false
-set_option maxHeartbeats 1300000
-variable {s : Sevm} {b : Devm} {M : Mem} {f id G : Nat} {tag : B256}
-    {S : List B256} {P : Outcome → Prop}
+set_option maxHeartbeats 4000000
 
-private theorem other {k j : Nat} (v : B256) (sep : j % 2^256 ≠ k % 2^256) :
-    words s (afterSstore s (afterSload s (afterSload s b (Nat.toB256 0))
-      (Nat.toB256 k)) (Nat.toB256 k) v) j = words s b j := by
-  rw [← toB256_toNat v]
-  simp only [words,sto_afterSstore,sto_afterSload,ite_eq_right sep]
+variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-private theorem admitProfile (fork : CoveredFork s.benvStat.fork) (write : s.isStatic = false)
-    (room : Room M f 1152) (lo : f ≤ M.size) (aligned : M.size%32=0)
-    (stack : S.length ≤ 4) (gas : 35000 ≤ G)
-    (tail : ∀ (u : Devm) (m : Mem) g,
-      (∀ j, j % 2^256 ≠ mapSlot id 5 % 2^256 → words s u j = words s b j) →
-      (∀ a, u.getCode a = b.getCode a) → Room m f 1152 → m.size = M.size → G ≤ g+35000 →
-      Reaches prog s (St u (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_06a2_c4 P) :
-    Reaches prog s (St b (Nat.toB256 (mapSlot id 4) :: Nat.toB256 36 ::
-      Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_061e_c3 P := by
+/-- A return with the arguments popped that changed only the scratch words:
+same size, words from 64 on unchanged, at most `c` spent. -/
+abbrev Scr0 (M : Mem) (S : List B256) (G c : Nat) (o : Outcome) : Prop :=
+  ∃ b' m g, o = .returned (St b' S m g) ∧ m.size = M.size ∧ Scratch M m ∧ G ≤ g + c
+
+theorem Scr0.ret {M : Mem} {S : List B256} {G c : Nat} (o : Outcome) (h : Scr0 M S G c o) :
+    ∃ D, o = .returned D := let ⟨_, _, _, e, _⟩ := h; ⟨_, e⟩
+
+/-- `_keep(id, p)` for the memory profile at `p`. -/
+theorem storeProfile {id fv : B256} {p L : Nat} (fork : CoveredFork s.benvStat.fork)
+    (hstatic : s.isStatic = false) (hML : M.size = L) (hLb : L ≤ 2^32)
+    (wf : Mem.Wf M) (fp : mword M 64 = fv) (al : M.size % 32 = 0) (big : 96 ≤ M.size)
+    (hp : p + 192 ≤ M.size) (room : S.length ≤ 990) (gas : 160000 ≤ G) :
+    Reaches prog s (St b (Nat.toB256 p :: id :: tag :: S) M G) t_194f_c118 (Scr0 M S G 160000) := by
   have push := fork.rules_push0
-  have low := room.low
-  have enough : 96 ≤ M.size := by omega
-  obtain ⟨sz,mem,_⟩ := scratchFrame (u := Nat.toB256 id) (v := Nat.toB256 5) room enough
-  simp only [Config.args,List.cons_append,List.nil_append]
-  fpay 30
-  fwalk 5
-  refine Reaches.sload fork (by omega) (by wroom) fun _ _ _ => ?_
-  fpay 120
-  fwalk 2
-  scratch0 aligned, enough
-  fwalk 2
-  scratch32 aligned, enough
-  fwalk 3
-  scratchK aligned, enough, id, 5
-  fwalk 1
-  refine Reaches.sload fork (by omega) (by wroom) fun _ _ _ => ?_
-  fpay 50
-  fwalk 11
-  refine Reaches.sstore fork write (by omega) fun _ _ _ => ?_
-  fpay 11
-  fwalk 1
-  fby rx_jump (fs := prog) (j := 4) (g := t_06a2_c4) rfl
-  refine tail _ _ _ (fun _ sep => other _ sep) ?_ mem sz (by omega)
-  intro a
-  simp only [code_store,code_load]
-
-/-- Enabling a profile writes the six descriptor slots and its admission.
-The caller supplies the manager check for the resulting storage. -/
-theorem enableWrite (fork : CoveredFork s.benvStat.fork) (write : s.isStatic = false)
-    (room : Room M f 1152) (lo : f ≤ M.size) (aligned : M.size%32=0)
-    (adapter : cdw s 36 < 2^160) (dep : cdw s 100 < 2^160) (bit : cdw s 196 ≤ 1)
-    (stack : S.length ≤ 4) (gas : 220000 ≤ G)
-    (tail : ∀ (u : Devm) (m : Mem) g,
-      (∀ j, j % 2^256 ≠ mapSlot id 5 % 2^256 →
-        (∀ i, i < 6 → j % 2^256 ≠ (mapSlot id 4+i) % 2^256) → words s u j = words s b j) →
-      (∀ a, u.getCode a = b.getCode a) → Room m f 1152 → m.size = M.size → G ≤ g+220000 →
-      Reaches prog s (St u (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_06a2_c4 P) :
-    Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_0605_c3 P := by
-  have push := fork.rules_push0
-  have low := room.low
-  have enough : 96 ≤ M.size := by omega
-  obtain ⟨sz,mem,_⟩ := scratchFrame (u := Nat.toB256 id) (v := Nat.toB256 4) room enough
-  obtain ⟨c,h,paid,same,code,run⟩ := storeProfile (G := G-95) (b := b) (k := mapSlot id 4)
-    (tag := Nat.toB256 1566) (S := Nat.toB256 (mapSlot id 4) :: Nat.toB256 36 ::
-      Nat.toB256 id :: (Config.args s ++ tag :: S)) fork write mem adapter dep bit
-    (by simp only [Config.args,List.length_append,List.length_cons,List.length_nil]; omega)
-    (by omega)
-  rw [show G = G-95+95 by omega]
-  simp only [Config.args,List.cons_append,List.nil_append]
+  have shifts := fork.rules_shifts
+  have hM : M.size ≤ L := hML.le
+  have hL : L % 32 = 0 := hML ▸ al
+  have hcm := calc_mono hM
+  have hcl : calculateMemoryGasCost M.size = calculateMemoryGasCost L := by rw [hML]
+  have same : ∀ j, 64 ≤ j → mword M j = mword M j := fun _ _ => rfl
+  unfold t_194f_c118
+  fpay 28
   fwalk 4
-  scratch0 aligned, enough
-  fwalk 2
-  scratch32 aligned, enough
-  fwalk 2
-  scratchK aligned, enough, id, 4
+  refine Reaches.callRet (j := 138) (g := t_2ee6_c138) rfl (builtin_fwd fork (by slen) (by omega)) Leaf1.ret
+    fun D q _ => ?_
+  obtain ⟨_, _, _, e1, _⟩ := q
+  cases e1
+  try unfold t_1958_c118
+  fpay 35
   fwalk 6
-  fby rx_callRet rfl run
-  refine admitProfile fork write mem (by omega) (by omega) stack (by omega) ?_
-  intro u m g other code' sp size cost
-  exact tail u m g (fun j a d => (other j a).trans (same j d))
-    (fun a => (code' a).trans (code a)) sp (size.trans sz) (by omega)
+  refine Reaches.branchTo_cases (g := t_16ae_c28) rfl (fun _ => ?_) (fun _ => ?_)
+  · try unfold t_1962_c118
+    fpay 18
+    fwalk 3
+    wrs (0)
+    fpay 22
+    fwalk 4
+    wrs (32)
+    fpay 73
+    fwalk 4
+    kc (0) 64 42
+    fwalk 1
+    rd (p)
+    fwalk 1
+    sl
+    fpay 40
+    fwalk 10
+    refine Reaches.sstore fork hstatic (by omega) fun _ _ _ => ?_
+    fpay 31
+    fwalk 3
+    rd (p + 32)
+    fwalk 3
+    refine Reaches.sstore fork hstatic (by omega) fun _ _ _ => ?_
+    fpay 34
+    fwalk 3
+    rd (p + 64)
+    fwalk 4
+    sl
+    fpay 40
+    fwalk 10
+    refine Reaches.sstore fork hstatic (by omega) fun _ _ _ => ?_
+    fpay 31
+    fwalk 3
+    rd (p + 96)
+    fwalk 3
+    refine Reaches.sstore fork hstatic (by omega) fun _ _ _ => ?_
+    fpay 31
+    fwalk 3
+    rd (p + 128)
+    fwalk 3
+    refine Reaches.sstore fork hstatic (by omega) fun _ _ _ => ?_
+    fpay 34
+    fwalk 2
+    rd (p + 160)
+    fwalk 5
+    sl
+    fpay 40
+    fwalk 10
+    refine Reaches.sstore fork hstatic (by omega) fun _ _ _ => ?_
+    fpay 18
+    exact Reaches.ret ⟨_, _, _, rfl, by omega, ⟨wf, same⟩, by omega⟩
+  · try unfold t_16ae_c28
+    fpay 23
+    fwalk 3
+    exact Reaches.ret ⟨_, _, _, rfl, rfl, ⟨wf, same⟩, by omega⟩
 
 end Blanc.Lift.FlatSafeOwner.Live.Catalog
