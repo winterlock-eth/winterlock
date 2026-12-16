@@ -10,7 +10,7 @@ import { getAddress } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pendingGroups } from '../src/lib/activity'
 import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
-import { getSafeAccount, openDb } from '../src/lib/db'
+import { type SafeAccount, getSafeAccount, openDb } from '../src/lib/db'
 import { queue } from '../src/lib/flows'
 import { safeView } from '../src/lib/safe-view'
 import { waitingKey, watchList } from '../src/lib/waiting-badge'
@@ -18,6 +18,8 @@ import { pendingAcross } from '../src/lib/wallet-view'
 import { STATES } from '../src/play/states'
 import { CHAIN, SAFE, network, standIns } from '../src/play/world'
 import { PendingCount, SafeScreen } from '../src/screens/safe-home'
+import { page } from '../src/play/catalog'
+import { txPage } from '../src/lib/send-routes'
 
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
@@ -76,7 +78,19 @@ describe('Home’s block', () => {
       [waitingKey(BASE, SAFE), 3],
       [waitingKey(BASE, ANOTHER), 7],
     ])
-    expect(block()).toEqual({ href: `#/safe/${BASE}/${SAFE}/waiting`, n: 4, count: { toSign: 4, waiting: 0 } })
+    expect(block()).toEqual({ href: `#/safe/${BASE}/${SAFE}/waiting/home/${CHAIN}`, n: 4, count: { toSign: 4, waiting: 0 } })
+  })
+
+  it('Review’s way back: another network’s waiting screen leads back to the Home it was opened from, and so do its transactions', () => {
+    const at = page(`/safe/${BASE}/${SAFE}/waiting/home/${CHAIN}`, {} as SafeAccount) as VNode<Record<string, unknown>>
+    expect([at.type, at.props.chain, at.props.view, at.props.home]).toEqual([SafeScreen, BASE, 'waiting', CHAIN])
+    const back = (p: Record<string, unknown>) => ((SafeScreen as (p: unknown) => VNode<Record<string, unknown>>)(p).props.back)
+    expect(back(at.props)).toBe(`/safe/${CHAIN}/${SAFE}`)
+    expect(txPage(BASE, SAFE, '0xab', at.props.home as number)).toBe(`/safe/${BASE}/${SAFE}/tx/0xab/home/${CHAIN}`)
+    // opened on its own network, as before: no network after it, its back step that network's Home
+    const own = page(`/safe/${CHAIN}/${SAFE}/waiting`, {} as SafeAccount) as VNode<Record<string, unknown>>
+    expect(own.props.home).toBeUndefined()
+    expect(back(own.props)).toBe(`/safe/${CHAIN}/${SAFE}`)
   })
 
   it('leaves the Home’s own network to Home’s read, and shows nothing where nothing waits', () => {
@@ -95,7 +109,7 @@ describe('the play state across networks', () => {
 
   it('pending-a-networks: Home on Ethereum, 2 to sign and 1 waiting there; on Arbitrum One 3 to sign, watched by the badge; Review’s screen there', async () => {
     expect(STATES.find((s) => s.id === 'pending-a-networks')?.route).toBe('/')
-    expect(STATES.find((s) => s.id === 'pending-a-networks-review')?.route).toBe(`/safe/${ARB}/${SAFE}/waiting`)
+    expect(STATES.find((s) => s.id === 'pending-a-networks-review')?.route).toBe(`/safe/${ARB}/${SAFE}/waiting/home/${CHAIN}`)
     const w = standIns()
     network(w)
     const db = await openDb(new IDBFactory())

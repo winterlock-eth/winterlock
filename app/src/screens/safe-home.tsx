@@ -34,6 +34,7 @@ import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, NoSafeApp } from './l2'
 import { useSafeNames, useWaitsForYou } from './switcher'
 import { waitsIn } from '../lib/account-menu'
+import { txPage } from '../lib/send-routes'
 import { activityShown, pendingGroups, pendingWords } from '../lib/activity'
 
 /** Each range's words, on the range's button and after the change (#178). */
@@ -101,8 +102,9 @@ const TEXTS = {
 
 /** A Safe's screen, at the top of the app: the home shows the chosen Safe here, and opening a Safe
  * chooses it (lib/current.ts). `view`: what waits for signatures, or its Details, on a screen of
- * its own. */
-export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' | 'waiting' | 'details' }) {
+ * its own. `home`: on the waiting screen, the network of the Home whose Review opened it, where that
+ * is another; its way back, and its transactions' (screens/transaction.tsx), lead to that Home. */
+export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' | 'waiting' | 'details'; home?: number }) {
   const app = useApp()
   const account = app.safeAccount!
   useEffect(() => {
@@ -344,7 +346,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // Home's block on every network the account is on (#195): this one's counts from Home's own read
   // of its queue; on the others, what waits for the signer as the count badge counts it, with no
   // read of their queues here (lib/wallet-view.ts, pendingAcross); Review opens the network with the
-  // most to sign
+  // most to sign, naming this Home's network where it is another, so its way back leads here
   const across = pendingAcross(
     { chain: props.chain, ...counts },
     buildNetworks()
@@ -387,7 +389,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // entryClass, entryMark; Q148, Q157)
   if (props.view === 'waiting')
     return (
-      <Screen title="Waiting for signatures" back={here} testid="waiting">
+      <Screen title="Waiting for signatures" back={`/safe/${props.home ?? props.chain}/${props.safe}`} testid="waiting">
         {loadError && <p class="error">{loadError}</p>}
         <section class="panel" data-testid="queue">
           {items === null && !loadError && <p class="t-muted">Reading the queues…</p>}
@@ -400,7 +402,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                 {/* the entries at one nonce compete: said once, before the first of them (#75) */}
                 {state && items && (i === 0 || listed[i - 1].tx.nonce !== it.tx.nonce) && <Competing split={splitCancelApprovals(props.safe, items, it.tx.nonce)} n={countingAt(state.nonce, items, Number(it.tx.nonce)).length} nonce={Number(it.tx.nonce)} />}
                 <li class={entryClass(entryMark(it, !!grouped?.toSign.includes(it), state?.threshold))}>
-                  <a class="list-row list-row--link" href={`#${here}/tx/${it.hashOk ? it.hash : it.service.safeTxHash}`} data-testid="queue-item" data-hash={it.hash}>
+                  <a class="list-row list-row--link" href={`#${txPage(props.chain, props.safe, it.hashOk ? it.hash : it.service.safeTxHash, props.home)}`} data-testid="queue-item" data-hash={it.hash}>
                     <span class="list-row__main">
                       <EntryHead nonce={it.tx.nonce} mark={entryMark(it, !!grouped?.toSign.includes(it), state?.threshold)} />
                       {it.hashOk ? (
@@ -480,7 +482,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </h2>
       <ul class="list">
         <li>
-          <a class="list-row list-row--link" href={`#/safe/${across.review}/${props.safe}/waiting`} data-testid="go-waiting" data-count={pendingAll}>
+          <a class="list-row list-row--link" href={`#/safe/${across.review}/${props.safe}/waiting${across.review !== props.chain ? `/home/${props.chain}` : ''}`} data-testid="go-waiting" data-count={pendingAll}>
             <span class="list-row__main">
               <span class="pending-block__line">
                 {pendingAll > 0 && <PendingCount toSign={across.toSign} waiting={across.waiting} />}

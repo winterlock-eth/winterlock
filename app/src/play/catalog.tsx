@@ -143,7 +143,8 @@ function safePage(p: string[]) {
   if (p[3] === 'activity' && p[4] === 'tx' && p[5]) return <ActivityDetail key={p.join('/')} chain={chain} safe={safe} on={routeNetwork(p[6]) ?? chain} id={decodeURIComponent(p[5])} />
   if (p[3] === 'activity') return <ActivityScreen key={`${chain}/${safe}/activity/${p.slice(4).join('/')}`} chain={chain} safe={safe} filter={activityRoute(p.slice(4), chain)} />
   if (p[3] === 'receive') return <Receive key={`${chain}/${safe}/receive/${p[4] ?? ''}`} chain={chain} safe={safe} move={p[4] === 'move'} />
-  if (p[3] === 'waiting') return <SafeScreen key={`${chain}/${safe}/waiting`} chain={chain} safe={safe} view="waiting" />
+  // the waiting screen; after it, home/{chain ID}: the network of the Home whose Review opened it
+  if (p[3] === 'waiting') return <SafeScreen key={`${chain}/${safe}/waiting`} chain={chain} safe={safe} view="waiting" home={p[4] === 'home' ? routeNetwork(p[5]) : undefined} />
   if (p[3] === 'details') return <SafeScreen key={`${chain}/${safe}/details`} chain={chain} safe={safe} view="details" />
   if (p[3] === 'sites') return <SitesScreen key={`${chain}/${safe}/sites`} chain={chain} safe={safe} />
   return <SafeHome key={`${chain}/${safe}`} chain={chain} safe={safe} />

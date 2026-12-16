@@ -831,7 +831,7 @@ export const STATES: State[] = [
   ...(Object.keys(SEND_HOLDS) as SendHold[]).flatMap((look) => [
     {
       id: `hold-${look}`,
-      label: `Send’s review, the hold ${HOLD_LOOKS[look]} (setting send:holdLook ${look}). Let go early, it drains back and says “Keep holding”; held to the end, the stand-in: “Sent (play page only)”`,
+      label: `Send’s review, the hold ${HOLD_LOOKS[look]} (setting send:holdLook ${look}). Let go early, it drains back and says “Keep holding”; held to the end, the Payment screen’s stand-in run: “Sending”, “In block 21,345,678”, then “Paid”`,
       route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
       seed: holdIn(look),
       then: reviewTo(BOB, true),
@@ -995,8 +995,8 @@ export const STATES: State[] = [
   },
   {
     id: 'pending-a-networks-review',
-    label: 'What Review opens from pending-a-networks: the team Safe’s waiting screen on Arbitrum One, its three payments to Carol each in its own amber-tinted box with the dot, 1 of 2 signatures each',
-    route: `/safe/42161/${SAFE}/waiting`,
+    label: 'What Review opens from pending-a-networks: the team Safe’s waiting screen on Arbitrum One, its three payments to Carol each in its own amber-tinted box with the dot, 1 of 2 signatures each; its back step to the Home on Ethereum that Review was on',
+    route: `/safe/42161/${SAFE}/waiting/home/${CHAIN}`,
     seed: waitsOnTwo,
   },
   {
