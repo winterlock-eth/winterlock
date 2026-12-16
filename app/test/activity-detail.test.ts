@@ -1,15 +1,14 @@
 // A transaction's details (screens/activity-detail.tsx; design/components.css, 52): what an entry
 // keeps of a multisig transaction for them, the one read they make (the receipt, for the fee), the
-// route from a History row and back, the explorer's name, and the view in both looks, its function
-// components called and the tree walked, as activity-markup.test.ts does.
+// route from a History row and back, the explorer's name, and the view, A, the plain list (Q162), its
+// function components called and the tree walked, as activity-markup.test.ts does.
 
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, getAddress, keccak256, padHex, parseEther, parseUnits, toBytes, toEventSelector, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type ActivityEntry, DETAIL_LOOK_KEY, type FeePaid, type PartyName, detailLook, detailPage, entryOf, explorerName, feeOf, readActivity } from '../src/lib/activity'
+import { type ActivityEntry, type FeePaid, type PartyName, detailPage, entryOf, explorerName, feeOf, readActivity } from '../src/lib/activity'
 import { chainById } from '../src/lib/chains'
 import { safeTxData } from '../src/lib/confirmations'
-import { putSetting } from '../src/lib/db'
 import { ownerChangeData } from '../src/lib/owner-calls'
 import { safeTx } from '../src/lib/safe'
 import { page } from '../src/play/catalog'
@@ -120,7 +119,7 @@ describe('the fee, from the receipt', () => {
   })
 })
 
-describe('the route and the look', () => {
+describe('the route', () => {
   it('a History row opens the entry’s details under Activity, its network after it where it is another; the catalog opens them', () => {
     const e: ActivityEntry & { chain: number } = { id: '0xabc', kind: 'received', amount: null, party: BOB, at: 0, hash: label('h'), explorer: null, ok: true, chain: 42161 }
     const r = historyRow(e, SAFE, 1)
@@ -145,18 +144,9 @@ describe('the route and the look', () => {
     ])
   })
 
-  it('the list where no look is set; the setting chooses the summary', async () => {
-    const { db } = await freshDb()
-    expect(await detailLook(db)).toBe('list')
-    await putSetting(db, DETAIL_LOOK_KEY, 'summary')
-    expect(await detailLook(db)).toBe('summary')
-    await putSetting(db, DETAIL_LOOK_KEY, 'other')
-    expect(await detailLook(db)).toBe('list')
-  })
-
-  it('the play page opens each kind’s details in both looks from its row in Activity', () => {
+  it('the play page opens each kind’s details from its row in Activity', () => {
     const ids = STATES.filter((s) => s.id.startsWith('activity-detail-')).map((s) => s.id)
-    expect(ids).toEqual(['received', 'sent', 'swap', 'failed', 'signer'].flatMap((k) => [`activity-detail-${k}`, `activity-detail-${k}-summary`]))
+    expect(ids).toEqual(['received', 'sent', 'swap', 'failed', 'signer'].map((k) => `activity-detail-${k}`))
     for (const s of STATES.filter((x) => x.id.startsWith('activity-detail-'))) expect([s.route.endsWith('/activity'), !!s.seed, !!s.then]).toEqual([true, true, true])
   })
 })
@@ -205,7 +195,6 @@ const view = (o: Partial<Parameters<typeof DetailView>[0]> = {}) =>
   expand(
     DetailView({
       entry: SENT,
-      look: 'list',
       fee: PAID_BACK,
       safe: SAFE,
       on: 1,
@@ -284,18 +273,6 @@ describe('the view', () => {
     expect([text(one(batch, 'activity-detail-calls')), byId(batch, 'activity-detail-party').length]).toEqual(['Calls3', 0])
   })
 
-  it('B: the summary first, "Sent to Bob" over the figure, the hash and the explorer’s button at the foot', () => {
-    const t = view({ look: 'summary' })
-    expect(text(one(t, 'activity-detail-line'))).toBe('Sent to Bob')
-    expect(one(t, 'activity-detail-figure').props['data-value']).toBe(parseEther('0.25').toString())
-    expect(byId(t, 'activity-detail-hash')).toEqual([])
-    const foot = els(t).find((e) => e.tag === 'foot')!
-    expect(one([foot], 'activity-detail-copy-hash').props['data-value']).toBe(SENT.hash)
-    const button = one([foot], 'activity-detail-explorer')
-    expect([text(button), button.props.class]).toEqual(['View on Etherscan', 'btn btn--secondary tx-explorer tx-explorer--button'])
-    expect(text(one(view({ look: 'summary', entry: { ...SENT, kind: 'received', safeTx: undefined } }), 'activity-detail-line'))).toBe('Received from Bob')
-  })
-
   it('no explorer link where the network names none', () => {
     expect(byId(view({ entry: { ...SENT, explorer: null } }), 'activity-detail-explorer')).toEqual([])
   })
@@ -303,7 +280,7 @@ describe('the view', () => {
   it('every class the view uses is one the design copy’s CSS names', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
     const classes = new Set(
-      [view(), view({ look: 'summary' }), view({ entry: { ...SENT, ok: false } })].flatMap((t) => els(t).flatMap((e) => String(e.props.class ?? '').split(/\s+/).filter(Boolean))),
+      [view(), view({ entry: { ...SENT, ok: false } })].flatMap((t) => els(t).flatMap((e) => String(e.props.class ?? '').split(/\s+/).filter(Boolean))),
     )
     expect([...classes].filter((c) => !css.includes(`.${c}`))).toEqual([])
   })

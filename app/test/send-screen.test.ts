@@ -69,6 +69,7 @@ vi.mock('../src/lib/recipients', async (orig) => ({ ...(await orig<typeof import
 import { putBookEntry } from '../src/lib/recipient-book'
 import type { RecipientCheck } from '../src/lib/recipients'
 import type { SendFees } from '../src/lib/send-fees'
+import { SEND_HOLD } from '../src/lib/send-hold'
 import type { ListRow, SendAsk, SendPort, SendReview } from '../src/lib/send-port'
 import { OwnAccountsContext } from '../src/screens/recipients'
 import { Send } from '../src/screens/send'
@@ -146,7 +147,7 @@ const type = (tree: unknown, id: string, value: string) => (one(tree, id).props.
 const click = (tree: unknown, id: string) => (one(tree, id).props.onClick as () => void)()
 const submit = (tree: unknown) => (find(tree, (n) => n.type === 'form')[0].props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} })
 /** The hold button drawn with `testid`, as its component was given it. */
-const hold = (testid: string) => drawn.find((c) => c.type === HoldButton && c.props.testid === testid)?.props as { label: string; disabled?: boolean; tone?: string; onDone: () => void } | undefined
+const hold = (testid: string) => drawn.find((c) => c.type === HoldButton && c.props.testid === testid)?.props as { label: string; disabled?: boolean; tone?: string; look?: unknown; onDone: () => void } | undefined
 
 const CHAIN = 84532
 const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
@@ -345,10 +346,10 @@ describe('Send’s review', () => {
     expect(text(details)).toContain('Signed with')
   })
 
-  it('signs by a hold (hold-send), handing the review to the host', async () => {
+  it('signs by a hold (hold-send), A, amber filling it, handing the review to the host', async () => {
     const { s, signed } = await reviewed()
     const h = hold('hold-send')!
-    expect(h).toMatchObject({ label: 'Hold to sign and send', disabled: false })
+    expect(h).toMatchObject({ label: 'Hold to sign and send', disabled: false, look: SEND_HOLD })
     expect(h.tone).toBeUndefined()
     expect(one(one(s.tree, 'send-foot'), 'hold-send')).toBeDefined()
     await s.act(() => h.onDone())
@@ -381,7 +382,7 @@ describe('Send’s review', () => {
     const alike = { address: getAddress('0x2222222222222222222222222222222222222223'), kind: 'sent' as const, label: 'an earlier recipient', lead: 39, trail: 0, differ: 1 }
     const { s } = await reviewed({ review: { check: check({ to: TO, lookAlikes: [alike] }) } })
     expect(one(s.tree, 'look-alike').props['data-address']).toBe(alike.address)
-    expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign and send anyway', tone: 'danger' })
+    expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign and send anyway', tone: 'danger', look: SEND_HOLD })
   })
 
   it('a host that can’t sign: the hold off, saying where to sign', async () => {

@@ -1,10 +1,8 @@
 // A transaction's details, opened from a row of Activity's History (screens/activity.tsx; design/
 // components.css, 52): what it did, whether it went through, when, on which account and network,
 // with whom, what it cost, and its hash with its page on the network's explorer, "View on
-// Etherscan" (Arbiscan, Basescan), in a new tab. In two looks to compare, this browser's setting
-// activity:detailLook (lib/activity.ts, detailLook): A, a plain list, the head (the kind's icon and
-// title, the amount, its value today) over the facts; B, a summary first, the party and the amount
-// as the hero, the hash and the explorer at the screen's foot.
+// Etherscan" (Arbiscan, Basescan), in a new tab. A plain list (A, picked in Q162): the head (the
+// kind's icon and title, the amount, its value today) over the facts.
 //
 // What it reads: the entry as Activity's list read it this session (lib/activity.ts, entryOf; read
 // afresh only where the screen opens on its own, a reload); the prices Home and Activity keep
@@ -23,15 +21,14 @@ import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { shownName } from '../lib/account-networks'
-import { type ActivityAmount, type ActivityEntry, type DetailLook, DETAIL_LOOKS, type FeePaid, type PartyName, detailLook, entryOf, explorerName, readFee } from '../lib/activity'
+import { type ActivityAmount, type ActivityEntry, type FeePaid, type PartyName, entryOf, explorerName, readFee } from '../lib/activity'
 import { exactUnits, feeUnits } from '../lib/amounts'
 import { ctxFor } from '../lib/chain'
 import { type Quotes, quotesFor, usdOf, usdText } from '../lib/prices'
 import { addressGroups } from '../lib/recipient-book'
 import { soloSafe } from '../lib/solo'
-import { AddrPic, Glyph, NetworkMark, Screen, ScreenFoot, ShortAddr, icon, useCopy } from '../ui'
+import { AddrPic, Glyph, NetworkMark, Screen, ShortAddr, icon, useCopy } from '../ui'
 import { Art, TEXTS as ACTIVITY_TEXTS, amountText, iconOf, titleOf, usePartyNames } from './activity'
-import { PosterFigure } from './safe-home'
 import { knownLabel } from './token'
 
 /** The sentences of this screen, in one place for the wording read. */
@@ -84,10 +81,6 @@ export const DETAIL_TEXTS = {
   safeTxHash: 'SafeTx hash',
   signedBy: 'Signed by',
   sentBy: 'Sent by',
-  /** B's hero line, the party's name or short address after it */
-  sentTo: 'Sent to',
-  receivedFrom: 'Received from',
-  calledAt: 'Called',
   swappedFor: 'for',
 }
 
@@ -98,7 +91,6 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
   const { on, safe } = props
   // undefined while it is read; null where it can't be found
   const [entry, setEntry] = useState<ActivityEntry | null | undefined>(undefined)
-  const [look, setLook] = useState<DetailLook>(DETAIL_LOOKS[0])
   const [quotes, setQuotes] = useState<Quotes | null>(null)
   // a multisig transaction's fee: undefined while its receipt is read, null where it couldn't be
   const [fee, setFee] = useState<FeePaid | null | undefined>(undefined)
@@ -106,7 +98,6 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
 
   useEffect(() => {
     let live = true
-    detailLook(app.env.db).then((l) => live && setLook(l), () => {})
     quotesFor(app.env.db, on).then((q) => live && setQuotes(q), () => {})
     entryOf(app.env.db, on, safe, props.id).then(
       (e) => {
@@ -145,15 +136,14 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
   const wallet = owner ? soloSafe(getAddress(owner)) : null
   const team = !!entry.safeTx && !(wallet && isAddressEqual(wallet, safe))
   const usd = (a: ActivityAmount) => (quotes ? usdOf(on, { token: a.token, symbol: a.symbol, decimals: a.decimals, balance: a.value }, quotes) : null)
-  return <DetailView entry={entry} look={look} fee={fee} safe={safe} on={on} back={back} team={team} nameOf={(a) => nameOf(a, on)} usd={usd} />
+  return <DetailView entry={entry} fee={fee} safe={safe} on={on} back={back} team={team} nameOf={(a) => nameOf(a, on)} usd={usd} />
 }
 
-/** The details of `entry` on network `on` in `look`, as ActivityDetail reads them: `fee`, a multisig
+/** The details of `entry` on network `on`, as ActivityDetail reads them: `fee`, a multisig
  * transaction's (undefined while it is read); `team`, a team Safe's multisig transaction, with its
  * Details fold; `nameOf`, a party's name; `usd`, an amount's value today, null without a price. */
 export function DetailView(props: {
   entry: ActivityEntry
-  look: DetailLook
   fee: FeePaid | null | undefined
   safe: Address
   on: number
@@ -162,8 +152,7 @@ export function DetailView(props: {
   nameOf: (a: Address) => PartyName | null
   usd: (a: ActivityAmount) => number | null
 }) {
-  const { entry, look, fee, safe, on, back, team, nameOf, usd } = props
-  const summary = look === 'summary'
+  const { entry, fee, safe, on, back, team, nameOf, usd } = props
   const facts = (
     <div class="tx-facts" data-testid="activity-detail-facts">
       <dl class="tx-facts__group">
@@ -184,37 +173,22 @@ export function DetailView(props: {
         <Fact label={DETAIL_TEXTS.fee} testid="activity-detail-fee">
           <Fee entry={entry} fee={fee} chain={on} usd={usd} />
         </Fact>
-        {!summary && (
-          <Fact label={DETAIL_TEXTS.hash} testid="activity-detail-hash">
-            <CopyValue text={entry.hash} label={DETAIL_TEXTS.copyHash} testid="activity-detail-copy-hash">
-              <ShortAddr value={entry.hash} />
-            </CopyValue>
-            <ExplorerLink entry={entry} />
-          </Fact>
-        )}
+        <Fact label={DETAIL_TEXTS.hash} testid="activity-detail-hash">
+          <CopyValue text={entry.hash} label={DETAIL_TEXTS.copyHash} testid="activity-detail-copy-hash">
+            <ShortAddr value={entry.hash} />
+          </CopyValue>
+          <ExplorerLink entry={entry} />
+        </Fact>
       </dl>
       {team && entry.safeTx && <TeamDetails entry={entry} fee={fee} nameOf={nameOf} />}
     </div>
   )
   return (
-    <Screen title={DETAIL_TEXTS.title} back={back} testid="activity-detail" data={{ look, kind: entry.kind, ok: String(entry.ok) }}>
+    <Screen title={DETAIL_TEXTS.title} back={back} testid="activity-detail" data={{ kind: entry.kind, ok: String(entry.ok) }}>
       <div class="tx-detail">
-        {summary ? <Hero entry={entry} chain={on} name={entry.party ? nameOf(entry.party) : null} usd={usd} /> : <Head entry={entry} chain={on} usd={usd} />}
+        <Head entry={entry} chain={on} usd={usd} />
         {facts}
       </div>
-      {summary && (
-        <ScreenFoot testid="activity-detail-foot">
-          <div class="tx-foot">
-            <p class="tx-foot__hash">
-              <span class="tx-foot__label">{DETAIL_TEXTS.hash}</span>
-              <CopyValue text={entry.hash} label={DETAIL_TEXTS.copyHash} testid="activity-detail-copy-hash">
-                <ShortAddr value={entry.hash} />
-              </CopyValue>
-            </p>
-            <ExplorerLink entry={entry} button />
-          </div>
-        </ScreenFoot>
-      )}
     </Screen>
   )
 }
@@ -222,7 +196,7 @@ export function DetailView(props: {
 /** When it was executed, in full: "Wed, 16 Dec 2026, 14:34", in this browser's way. */
 export const fullDate = (at: number) => new Date(at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-/** A's head: what moved, as the row's art shows it; the kind's icon and title, as the row's first
+/** The head: what moved, as the row's art shows it; the kind's icon and title, as the row's first
  * line; then the amount large with its sign (a swap's what left), its value in dollars today where
  * its token has a price, and a swap's what came in after "for", as on the row; "Failed" in their
  * place where the call failed. */
@@ -267,54 +241,6 @@ function Head(props: { entry: ActivityEntry; chain: number; usd: (a: ActivityAmo
           )
         )}
       </div>
-    </section>
-  )
-}
-
-/** B's hero: the party's picture large (else what moved, as the row's art), the line "Sent to Bob",
- * the amount as the poster's figure and its value today; a swap's what came in after "for"; "Failed"
- * in the figure's place where the call failed. */
-function Hero(props: { entry: ActivityEntry; chain: number; name: PartyName | null; usd: (a: ActivityAmount) => number | null }) {
-  const e = props.entry
-  const first = e.swap ? e.swap.out : e.amount
-  const v = e.ok && first ? props.usd(first) : null
-  const who = e.party && (props.name ? <span class="tx-hero__name">{props.name.name}</span> : <ShortAddr value={e.party} />)
-  const lead = e.kind === 'sent' ? DETAIL_TEXTS.sentTo : e.kind === 'received' ? DETAIL_TEXTS.receivedFrom : e.kind === 'call' && !e.swap ? DETAIL_TEXTS.calledAt : null
-  return (
-    <section class="poster tx-hero" aria-label={titleOf(e)} data-testid="activity-detail-hero">
-      <span class="tx-hero__mark">
-        {e.party && !e.swap ? (
-          <AddrPic address={e.party} size={32} />
-        ) : (
-          <Art chain={props.chain} netMark={false} swap={e.swap ?? null} token={e.swap ? null : (e.amount ?? null)} party={null} icon={iconOf(e.kind, !!e.swap)} />
-        )}
-      </span>
-      <p class="tx-hero__line" data-testid="activity-detail-line">
-        {lead && who ? (
-          <>
-            {lead} {who}
-          </>
-        ) : (
-          titleOf(e)
-        )}
-      </p>
-      {!e.ok ? (
-        <p class="tx-hero__failed">
-          <FailedMark />
-        </p>
-      ) : (
-        first && <PosterFigure value={first.value} decimals={first.decimals} unit={first.symbol} testid="activity-detail-figure" />
-      )}
-      {v !== null && (
-        <p class="poster__sub" data-testid="activity-detail-usd">
-          {DETAIL_TEXTS.today(usdText(v))}
-        </p>
-      )}
-      {e.ok && e.swap && (
-        <p class="poster__sub" data-testid="activity-detail-for">
-          {DETAIL_TEXTS.swappedFor} {amountText({ a: e.swap.in, out: false, signed: false })}
-        </p>
-      )}
     </section>
   )
 }
@@ -522,15 +448,14 @@ export function CopyValue(props: { text: string; label: string; testid: string; 
 }
 
 /** "View on Etherscan", named after the network's explorer, opening the transaction there in a new
- * tab: a link under the hash, or (`button`) the screen's foot's button; none where the network names
- * no explorer. */
-function ExplorerLink(props: { entry: ActivityEntry; button?: boolean }) {
+ * tab: a link under the hash; none where the network names no explorer. */
+function ExplorerLink(props: { entry: ActivityEntry }) {
   const url = props.entry.explorer
   if (!url) return null
   const name = explorerName(url)
   const words = name ? DETAIL_TEXTS.view(name) : DETAIL_TEXTS.viewAny
   return (
-    <a class={props.button ? 'btn btn--secondary tx-explorer tx-explorer--button' : 'tx-explorer'} href={url} target="_blank" rel="noreferrer noopener" aria-label={`${words}${DETAIL_TEXTS.newTab}`} data-testid="activity-detail-explorer">
+    <a class="tx-explorer" href={url} target="_blank" rel="noreferrer noopener" aria-label={`${words}${DETAIL_TEXTS.newTab}`} data-testid="activity-detail-explorer">
       {words}
       <svg class="tx-explorer__icon" aria-hidden="true" focusable="false">
         <use href={icon('nav-external')} />

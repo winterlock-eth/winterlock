@@ -39,7 +39,7 @@ import { joinedSafes } from './safe-list'
 import type { Ctx } from './chain'
 import { type ChainConfig, chainById } from './chains'
 import { safeTxData } from './confirmations'
-import { type Hex, setting } from './db'
+import type { Hex } from './db'
 import { ensName } from './ens'
 import type { OwnerChange } from './owner-calls'
 import { symbolOf } from './prices'
@@ -744,19 +744,6 @@ export function explorerName(url: string | null): string | null {
   } catch {
     return null
   }
-}
-
-/** How a transaction's details are laid out, compared on the play page (design/components.css, 52):
- * a plain list of facts under the amount, or a summary first, the party and the amount as the hero,
- * the transaction's hash and its explorer at the screen's foot. */
-export const DETAIL_LOOKS = ['list', 'summary'] as const
-export type DetailLook = (typeof DETAIL_LOOKS)[number]
-export const DETAIL_LOOK_KEY = 'activity:detailLook'
-
-/** The look this browser's setting chooses, the list where none is set. */
-export async function detailLook(db: IDBDatabase): Promise<DetailLook> {
-  const m = await setting<string>(db, DETAIL_LOOK_KEY).catch(() => undefined)
-  return (DETAIL_LOOKS as readonly string[]).includes(m ?? '') ? (m as DetailLook) : DETAIL_LOOKS[0]
 }
 
 /** What a multisig transaction cost and who paid it, from its receipt (feeOf). */

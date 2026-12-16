@@ -5,7 +5,8 @@
 // else, and name the network as the host does. The amount's line is G5: the share slider, the
 // amount in the other unit, "Max" and the switch to dollars on one line, close under the amount.
 // The address book opens upward over "To" from its button beside the field, which turns to a
-// cross while the book is open. Signing is a hold.
+// cross while the book is open. Signing is a hold: amber fills the button behind its words over
+// 0.9 s (lib/send-hold.ts).
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useRef, useState } from 'preact/hooks'
@@ -17,7 +18,7 @@ import { ensAddress, nameChainOf, namesOn } from '../lib/ens'
 import { type Transfer, parseAddress } from '../lib/flows'
 import { type Quotes, coinOf, feeUsdText, oneOf, usdOf, usdText } from '../lib/prices'
 import { isOwnWallet, needsHold } from '../lib/recipients'
-import { SEND_HOLDS, type SendHold, holdWords, sendHold } from '../lib/send-hold'
+import { SEND_HOLD } from '../lib/send-hold'
 import { FEE_TEXTS, type FeeChoice, NORMAL, SPEEDS, type SendFees, choiceWords, etaWords, feeFor, lowGasOn, tipGwei, waitWords, windowWords } from '../lib/send-fees'
 import { type TokenAt, TokenRefused } from '../lib/recipient-wallets'
 import type { RelayedView } from '../lib/relayer'
@@ -545,20 +546,10 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   const fromWallet = isOwnWallet(port.own, port.safe)
   // sent to it: its picture takes the badge, as its signer signs with hash-based keys
   const toWallet = !!review && isOwnWallet(port.own, review.to)
-  // the hold's look where this browser's setting picks one of those compared (lib/send-hold.ts)
-  const [holdLook, setHoldLook] = useState<SendHold | null>(null)
   // the host's fee options for the review, where it gives them, and what they are set to: shown
   // in the review's fee and total; what is signed stays the review (lib/send-fees.ts)
   const [fees, setFees] = useState<SendFees | null>(null)
   const [feeChoice, setFeeChoice] = useState<FeeChoice>(NORMAL)
-
-  useEffect(() => {
-    let live = true
-    sendHold(env.db).then((l) => live && setHoldLook(l))
-    return () => {
-      live = false
-    }
-  }, [])
 
   // a new review asks the host for its fee options afresh, Normal and no tip; back on the form, none
   useEffect(() => {
@@ -920,7 +911,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
               ) : (
                 <>
                   {/* after a failed signature, Change leads back to a fresh review */}
-                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : holdLook ? holdWords(holdLook, warned) : warned ? TEXTS.holdAnyway : TEXTS.hold} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={holdLook ? SEND_HOLDS[holdLook] : undefined} onDone={sign} />}
+                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : warned ? TEXTS.holdAnyway : TEXTS.hold} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
                   <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
                     {TEXTS.change}
                   </button>

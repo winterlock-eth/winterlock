@@ -40,7 +40,6 @@ import { listing } from '../../test/queue-stand-in'
 import { keccak256, parseUnits, toBytes } from 'viem'
 // A transaction's details (design/components.css, 52): imported apart, as the lines above
 import { padHex, toEventSelector, zeroAddress } from 'viem'
-import { DETAIL_LOOKS, DETAIL_LOOK_KEY, type DetailLook } from '../lib/activity'
 import { safeTxData } from '../lib/confirmations'
 import { fromService } from '../lib/safe'
 import { THIRD_OWNER } from './world'
@@ -51,7 +50,6 @@ import { DAVE } from './world'
 import { SUCCESS_LOOK_KEY, type SuccessLook } from '../screens/send-result'
 import { STAND_IN_KEY, type StandIn } from './catalog-send'
 // Send's hold in the looks compared (Q151): apart, as the lines above
-import { HOLD_LENGTHS, SEND_HOLDS, SEND_HOLD_KEY, type SendHold, holdWords } from '../lib/send-hold'
 
 export interface State {
   id: string
@@ -618,12 +616,6 @@ function receiptOf(w: World, safe: Address, nonce: number, label: string, o: { r
   w.chain.intercept((method, params) => (method === 'eth_getTransactionReceipt' && String(params[0]).toLowerCase() === hash.toLowerCase() ? receipt : undefined))
 }
 
-/** A transaction's details in `look` (lib/activity.ts, detailLook), on Activity as `seed` leaves it. */
-const detailIn = (look: DetailLook, seed: (db: IDBDatabase, w: World) => Promise<void>) => async (db: IDBDatabase, w: World) => {
-  await seed(db, w)
-  await putSetting(db, DETAIL_LOOK_KEY, look)
-}
-
 /** The details opened as a person opens them, from the row in Activity of the transaction `label`
  * names (world.ts); with `fold`, a team Safe's Details opened too. */
 const openRow =
@@ -743,20 +735,6 @@ const toTeamSafe = async () => {
   await shown('[data-testid="to-elsewhere"]')
 }
 
-/** Send's hold in each look compared (lib/send-hold.ts; Q151): what the state's label says of it. */
-const HOLD_LOOKS: Record<SendHold, string> = {
-  a: 'A: amber fills the button from its start behind “Hold to sign and send”, held 0.9 s, the middle length; at rest an amber outline, full it is the primary',
-  b: 'B: the same fill behind “Press and hold to send”, held 1.2 s, the longer length',
-  c: 'C: a thin amber line under the amber button runs along as it is held, “Hold to sign and send”, held 0.6 s, the short length',
-  d: 'D: a ring runs round Send’s arrow at the button’s start, “Hold to send”, held 0.9 s, the middle length',
-}
-
-/** Send's review as send-review seeds it, with the hold in `look` (setting send:holdLook). */
-const holdIn = (look: SendHold) => async (db: IDBDatabase, w: World) => {
-  await pricedWeek(db, w)
-  await putSetting(db, SEND_HOLD_KEY, look)
-}
-
 /** Send's form once it has read the balance: 0.01 ETH to `to`, then Review, and the review shown,
  * its Details fold open where `details`. */
 const reviewTo = (to: Address, details = false) => async () => {
@@ -836,32 +814,14 @@ export const STATES: State[] = [
   { id: 'send-name-offchain', label: 'Send on Ethereum with carol.cb.id in “To” while ENS gateways for offchain names are switched off in Settings: “carol.cb.id is kept offchain, and ENS gateways are switched off in Settings.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1, false), then: toName('carol.cb.id') },
   { id: 'send-name-expired', label: 'Send on Ethereum with old.eth in “To”, a name whose registration expired in 2023, its old records still answering: refused, “Expired name. Ask for their address.” (#260)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('old.eth') },
   { id: 'send-contract-elsewhere', label: 'Send on Arbitrum One with the team Safe’s address in “To”, a Safe on Ethereum never created on Arbitrum One: “A contract on Ethereum, but not on Arbitrum One. Funds sent may be lost.” under the address (#201)', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: toTeamSafe },
-  { id: 'send-review', label: 'Send’s review from your wallet: 0.01 ETH to Bob (your address book); “Fee: at most 0.00022 ETH” and its dollars, “Total at most 0.01022 ETH” under it; Details open: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, a stand-in here: after the hold, what follows the signature, “Sending”, “In block 21,345,678”, then “Paid” (the send-paid states)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
-  { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold in the danger tone, “Hold to sign and send anyway”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
+  { id: 'send-review', label: 'Send’s review from your wallet: 0.01 ETH to Bob (your address book); “Fee: at most 0.00022 ETH” and its dollars, “Total at most 0.01022 ETH” under it; Details open: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, amber filling the button behind its words, held 0.9 s (let go early, it drains back and says “Keep holding”), a stand-in here: after the hold, what follows the signature, “Sending”, “In block 21,345,678”, then “Paid” (the send-paid states)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
+  { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold in the danger tone, “Hold to sign and send anyway”, the danger colour filling it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
   { id: 'send-review-team', label: 'Send’s review from the team Safe: 0.01 ETH to Bob, the fee and “Total at most”; the hold a stand-in here', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
   // Send's fee options (Q153; design/components.css, 50, "Fee options"), a design option: the catalog's stand-in figures (play/catalog-fees.ts), and what is signed stays the review; the play page's chain standing in for Ethereum, or for Arbitrum One (nameSeed)
   { id: 'send-fees', label: 'Send’s fee options open, Normal (design option: the relayer doesn’t quote speeds yet, so the figures are stand-ins and nothing sends differently): your wallet on Ethereum, 0.01 ETH to Bob; after the fee and “Total at most”, the fold “Fee options: Normal” opened: Speed, Low about 5 min, Normal about 1 min, High about 15 s, each its fee in ETH and dollars; Tip, “−” and “+ tip”; “Send when gas is low”, its fee, “Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.” and “Likely goes out in about 6 hours.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen() },
   { id: 'send-fees-high-tip', label: 'Send’s fee options, High and two steps of tip (design option: the relayer doesn’t quote speeds yet): “+1 gwei to the priority fee” and the fee with the tip; the fee line, its dollars and “Total at most” follow; the fold’s summary “Fee options: High, +1 gwei tip”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen(['fee-speed-high', '[data-testid="fee-options"][data-choice="high"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="1"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="2"]']) },
   { id: 'send-fees-low-gas', label: 'Send’s fee options on Ethereum, “Send when gas is low” chosen (design option: the relayer doesn’t quote speeds yet, and a scheduled send is #290): under its window and estimate the note “It waits, signed, until then. You can cancel it before it goes out.”, the tip off; the fee line and “Total at most” the window’s fee', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen(['fee-low-gas', '[data-testid="fee-low-gas-note"]']) },
   { id: 'send-fees-l2', label: 'Send’s fee options on Arbitrum One (design option: the relayer doesn’t quote speeds yet): 0.01 ETH to Bob, the speeds with shorter waits and the tip; no “Send when gas is low”, and no room left where it would stand', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: feesOpen() },
-  // Send's hold in four looks to compare (Q151; design/components.css, 3, "Hold to send"), on the
-  // review of send-review and past send-review-warning's look-alike
-  ...(Object.keys(SEND_HOLDS) as SendHold[]).flatMap((look) => [
-    {
-      id: `hold-${look}`,
-      label: `Send’s review, the hold ${HOLD_LOOKS[look]} (setting send:holdLook ${look}). Let go early, it drains back and says “Keep holding”; held to the end, the Payment screen’s stand-in run: “Sending”, “In block 21,345,678”, then “Paid”`,
-      route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
-      seed: holdIn(look),
-      then: reviewTo(BOB, true),
-    },
-    {
-      id: `hold-${look}-warning`,
-      label: `Send’s review past the look-alike warning, the hold ${look.toUpperCase()} in the danger tone: “${holdWords(look, true)}”, held ${HOLD_LENGTHS[SEND_HOLDS[look].length] / 1000} s (setting send:holdLook ${look})`,
-      route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
-      seed: holdIn(look),
-      then: reviewTo(LOOKS_LIKE_BOB),
-    },
-  ]),
   // After signing (design/components.css, 53; Max, 16 Dec: “give it our look now … on-brand success animations … Give me options please”): the stand-in run after the hold, the picture once paid in three looks to compare
   { id: 'send-paid-mark', label: 'After signing, the mark (setting send:successLook mark): the review of 0.01 ETH to Bob held to the end; “Sending”, the bands’ light crossing them, then “In block 21,345,678”, then “Paid”: the # mark draws itself from its characters, the bars from the left, the strokes from the top, the cell of light amber, then one amber ring runs out; “to Bob”, the network, the hash with its copy and “View on Etherscan”, Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('mark'), then: heldUntil('[data-testid="done"][data-status="paid"]') },
   { id: 'send-paid-ridge', label: 'After signing, the ridge (setting send:successLook ridge): the same run, then “Paid”: the alpenglow, Home’s horizon, rises behind the amount, a little past its place, and settles', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('ridge'), then: heldUntil('[data-testid="done"][data-status="paid"]') },
@@ -957,17 +917,15 @@ export const STATES: State[] = [
       history(w)
     },
   },
-  // A transaction's details (design/components.css, 52; Max, 16 Dec), each opened from its row in
-  // Activity: A, the plain list, and B, the summary first
-  ...DETAILS.flatMap((d) =>
-    DETAIL_LOOKS.map((look) => ({
-      id: `activity-detail-${d.kind}${look === 'list' ? '' : '-summary'}`,
-      label: `A transaction’s details, ${look === 'list' ? 'A, a plain list: the head, then the facts in groups' : 'B, the summary first: the party and the amount as the hero, the hash and “View on Etherscan” at the foot'} (activity:detailLook ${look}), opened from its row in Activity: ${d.what}`,
-      route: d.kind === 'swap' || d.kind === 'failed' ? `/safe/${CHAIN}/${WALLET}/activity` : `/safe/${CHAIN}/${SAFE}/activity`,
-      seed: detailIn(look, d.seed),
-      then: openRow(d.label, d.fold),
-    })),
-  ),
+  // A transaction's details (design/components.css, 52; Max, 16 Dec; A, the plain list, Q162), each
+  // opened from its row in Activity
+  ...DETAILS.map((d) => ({
+    id: `activity-detail-${d.kind}`,
+    label: `A transaction’s details opened from its row in Activity, the head over the facts in groups: ${d.what}`,
+    route: d.kind === 'swap' || d.kind === 'failed' ? `/safe/${CHAIN}/${WALLET}/activity` : `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: d.seed,
+    then: openRow(d.label, d.fold),
+  })),
   {
     id: 'activity-swap',
     label: 'Activity: your Winterlock Wallet’s week, a swap through a site two hours ago, 0.05 ETH paid and 160.12 USDC back',
