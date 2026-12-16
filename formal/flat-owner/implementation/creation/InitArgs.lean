@@ -1,29 +1,25 @@
-import FlatV.InitCalls
-import FlatV.InitDecode
+import FlatV.Forward
+import FlatV.RetireHash
+import Local.Interop
 
 namespace Blanc.Lift.Init.Member
-open Jaune Blanc Blanc.Lift OwnerEvm Flat.Storage
+open Jaune Blanc Blanc.Lift OwnerEvm
 open _root_.Blanc.Lift.FlatSafeOwner (mword)
 set_option autoImplicit false
 set_option maxHeartbeats 650000
 
-def args (p : Profile) (pk : Nat) : Bytes :=
-  FlatProxy.implementation.toBytes ++ (Nat.toB256 p.adapter).toBytes ++
-  (Nat.toB256 p.runtime).toBytes ++ (Nat.toB256 p.dependency).toBytes ++
-  (Nat.toB256 p.dependencyRuntime).toBytes ++ (Nat.toB256 p.parameters).toBytes ++
-  (Nat.toB256 (if p.oneTime then 1 else 0)).toBytes ++ (Nat.toB256 pk).toBytes
+/-- The constructor arguments: the pinned implementation and the genesis key. -/
+def args (pk : Nat) : Bytes :=
+  FlatProxy.implementation.toBytes ++ (Nat.toB256 pk).toBytes
 
-theorem args_len (p : Profile) (pk : Nat) : (args p pk).length = 256 := by
+theorem args_len (pk : Nat) : (args pk).length = 64 := by
   simp only [args,List.length_append,B256.length_toBytes]
 
-theorem creation_size (p : Profile) (pk : Nat) : (creation (args p pk)).size = 18217 := by
-  have baseLen : code.data.toList.length = 3189 := by decide +kernel
-  have runtime : FlatSafeOwner.code.data.toList.length = 14772 := by
-    rw [Array.length_toList]
-    exact FlatSafeOwner.code_size
+theorem code_len : code.data.toList.length = 2881 := by decide +kernel
+
+theorem creation_size (pk : Nat) : (creation (args pk)).size = 2945 := by
   rw [ByteArray.size_eq_length_toList]
-  simp only [creation,ByteArray.toList_eq_toList_data,List.length_append,
-    baseLen,runtime,args_len]
+  simp only [creation,ByteArray.toList_eq_toList_data,List.length_append,code_len,args_len]
 
 theorem middle (a b c : Bytes) :
     (a ++ b ++ c).sliceD a.length b.length 0 = b := by
@@ -32,21 +28,19 @@ theorem middle (a b c : Bytes) :
     List.takeD_eq_take _ (by simp only [List.length_append,le_add_iff_nonneg_right,zero_le]),
     List.take_length_append' rfl]
 
-theorem window (p : Profile) (pk : Nat) :
-    (creation (args p pk)).sliceD 17961 256 Linst.stop.toUInt8 = args p pk := by
-  have baseLen : code.data.toList.length = 3189 := by decide +kernel
-  have runtime : FlatSafeOwner.code.data.toList.length = 14772 := by
-    rw [Array.length_toList]
-    exact FlatSafeOwner.code_size
-  have eq := middle (code.data.toList ++ FlatSafeOwner.code.data.toList) (args p pk) []
-  simp only [List.append_nil,List.length_append,baseLen,runtime,args_len,List.append_assoc] at eq
+/-- CODECOPY of the arguments reads exactly the 64 bytes after the code. -/
+theorem window (pk : Nat) :
+    (creation (args pk)).sliceD 2881 64 Linst.stop.toUInt8 = args pk := by
+  have eq := middle code.data.toList (args pk) []
+  simp only [List.append_nil,code_len,args_len] at eq
   rw [ByteArray.sliceD_eq]
   simp only [creation,ByteArray.toList_eq_toList_data]
   exact eq
 
+/-- Memory after the arguments are copied to 0x80 and the free pointer moved past them. -/
 def buf (a : Bytes) :=
-  ((((Mem.empty.write 64 (Nat.toB256 128).toBytes).extend 64 32).write 128 a).write
-    64 (Nat.toB256 384).toBytes)
+  (((Mem.empty.write 64 (Nat.toB256 128).toBytes).extend 64 32).write 128 a).write
+    64 (Nat.toB256 192).toBytes
 
 private theorem at_word (a c : Bytes) (w : B256) :
     mword (buf (a ++ w.toBytes ++ c)) (128+a.length) = w := by
@@ -60,36 +54,21 @@ private theorem at_word (a c : Bytes) (w : B256) :
   rw [eq]
   exact B256.toB256_toBytes w
 
-theorem abi (p : Profile) (pk : Nat)
-    (a : p.adapter < 2^256) (d : p.dependency < 2^256) :
-    Abi (buf (args p pk)) FlatProxy.implementation p pk := by
+/-- The two ABI words at 0x80 and 0xa0 and the free pointer 0xc0. -/
+structure Abi (M : Mem) (impl : B256) (pk : Nat) : Prop where
+  wf : Mem.Wf M
+  free : mword M 64 = Nat.toB256 192
+  implementation : mword M 128 = impl
+  key : mword M 160 = Nat.toB256 pk
+
+theorem abi (pk : Nat) : Abi (buf (args pk)) FlatProxy.implementation pk := by
   have wf := (Mem.wf_empty.write 64 (Nat.toB256 128).toBytes).extend 64 32
-  refine ⟨(wf.write _ _).write _ _,?_,?_,?_,?_,?_,?_,?_,?_,?_,a,d⟩
+  refine ⟨(wf.write _ _).write _ _,?_,?_,?_⟩
   · unfold mword buf
     rw [read_write_word (wf.write _ _),toB256_toU8_be]
-  · simpa only [args,List.append_assoc,List.length_append,B256.length_toBytes,List.length_nil,
-      List.nil_append,List.append_nil,Nat.reduceAdd] using
-      at_word ([]) ((Nat.toB256 p.adapter).toBytes ++ (Nat.toB256 p.runtime).toBytes ++ (Nat.toB256 p.dependency).toBytes ++ (Nat.toB256 p.dependencyRuntime).toBytes ++ (Nat.toB256 p.parameters).toBytes ++ (Nat.toB256 (if p.oneTime then 1 else 0)).toBytes ++ (Nat.toB256 pk).toBytes) FlatProxy.implementation
-  · simpa only [args,List.append_assoc,List.length_append,B256.length_toBytes,List.length_nil,
-      List.nil_append,List.append_nil,Nat.reduceAdd] using
-      at_word (FlatProxy.implementation.toBytes) ((Nat.toB256 p.runtime).toBytes ++ (Nat.toB256 p.dependency).toBytes ++ (Nat.toB256 p.dependencyRuntime).toBytes ++ (Nat.toB256 p.parameters).toBytes ++ (Nat.toB256 (if p.oneTime then 1 else 0)).toBytes ++ (Nat.toB256 pk).toBytes) (Nat.toB256 p.adapter)
-  · simpa only [args,List.append_assoc,List.length_append,B256.length_toBytes,List.length_nil,
-      List.nil_append,List.append_nil,Nat.reduceAdd] using
-      at_word (FlatProxy.implementation.toBytes ++ (Nat.toB256 p.adapter).toBytes) ((Nat.toB256 p.dependency).toBytes ++ (Nat.toB256 p.dependencyRuntime).toBytes ++ (Nat.toB256 p.parameters).toBytes ++ (Nat.toB256 (if p.oneTime then 1 else 0)).toBytes ++ (Nat.toB256 pk).toBytes) (Nat.toB256 p.runtime)
-  · simpa only [args,List.append_assoc,List.length_append,B256.length_toBytes,List.length_nil,
-      List.nil_append,List.append_nil,Nat.reduceAdd] using
-      at_word (FlatProxy.implementation.toBytes ++ (Nat.toB256 p.adapter).toBytes ++ (Nat.toB256 p.runtime).toBytes) ((Nat.toB256 p.dependencyRuntime).toBytes ++ (Nat.toB256 p.parameters).toBytes ++ (Nat.toB256 (if p.oneTime then 1 else 0)).toBytes ++ (Nat.toB256 pk).toBytes) (Nat.toB256 p.dependency)
-  · simpa only [args,List.append_assoc,List.length_append,B256.length_toBytes,List.length_nil,
-      List.nil_append,List.append_nil,Nat.reduceAdd] using
-      at_word (FlatProxy.implementation.toBytes ++ (Nat.toB256 p.adapter).toBytes ++ (Nat.toB256 p.runtime).toBytes ++ (Nat.toB256 p.dependency).toBytes) ((Nat.toB256 p.parameters).toBytes ++ (Nat.toB256 (if p.oneTime then 1 else 0)).toBytes ++ (Nat.toB256 pk).toBytes) (Nat.toB256 p.dependencyRuntime)
-  · simpa only [args,List.append_assoc,List.length_append,B256.length_toBytes,List.length_nil,
-      List.nil_append,List.append_nil,Nat.reduceAdd] using
-      at_word (FlatProxy.implementation.toBytes ++ (Nat.toB256 p.adapter).toBytes ++ (Nat.toB256 p.runtime).toBytes ++ (Nat.toB256 p.dependency).toBytes ++ (Nat.toB256 p.dependencyRuntime).toBytes) ((Nat.toB256 (if p.oneTime then 1 else 0)).toBytes ++ (Nat.toB256 pk).toBytes) (Nat.toB256 p.parameters)
-  · simpa only [args,List.append_assoc,List.length_append,B256.length_toBytes,List.length_nil,
-      List.nil_append,List.append_nil,Nat.reduceAdd] using
-      at_word (FlatProxy.implementation.toBytes ++ (Nat.toB256 p.adapter).toBytes ++ (Nat.toB256 p.runtime).toBytes ++ (Nat.toB256 p.dependency).toBytes ++ (Nat.toB256 p.dependencyRuntime).toBytes ++ (Nat.toB256 p.parameters).toBytes) ((Nat.toB256 pk).toBytes) (Nat.toB256 (if p.oneTime then 1 else 0))
-  · simpa only [args,List.append_assoc,List.length_append,B256.length_toBytes,List.length_nil,
-      List.nil_append,List.append_nil,Nat.reduceAdd] using
-      at_word (FlatProxy.implementation.toBytes ++ (Nat.toB256 p.adapter).toBytes ++ (Nat.toB256 p.runtime).toBytes ++ (Nat.toB256 p.dependency).toBytes ++ (Nat.toB256 p.dependencyRuntime).toBytes ++ (Nat.toB256 p.parameters).toBytes ++ (Nat.toB256 (if p.oneTime then 1 else 0)).toBytes) ([]) (Nat.toB256 pk)
+  · simpa only [args,List.length_nil,List.nil_append,Nat.add_zero] using
+      at_word [] ((Nat.toB256 pk).toBytes) FlatProxy.implementation
+  · simpa only [args,List.append_nil,B256.length_toBytes,Nat.reduceAdd] using
+      at_word FlatProxy.implementation.toBytes [] (Nat.toB256 pk)
 
 end Blanc.Lift.Init.Member

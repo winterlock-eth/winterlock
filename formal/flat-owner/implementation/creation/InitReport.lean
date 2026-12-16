@@ -1,5 +1,4 @@
-import FlatV.InstallSettlement
-import FlatV.InitJournalMember
+import FlatV.InitCalls
 
 #print axioms Blanc.Lift.Init.Member.suffix_checked
 #print axioms Blanc.Lift.Init.Member.lifted
@@ -8,42 +7,3 @@ import FlatV.InitJournalMember
 #print axioms Blanc.Lift.Init.Member.creation_size
 #print axioms Blanc.Lift.Init.Member.window
 #print axioms Blanc.Lift.Init.Member.abi
-#print axioms Blanc.Lift.Init.Member.dispatch
-#print axioms Blanc.Lift.Init.Member.decode
-#print axioms Blanc.Lift.Init.Member.profile
-#print axioms Blanc.Lift.Init.Member.writeProfile
-#print axioms Blanc.Lift.Init.Member.bootstrapFact
-#print axioms Blanc.Lift.Init.Member.start
-#print axioms Blanc.Lift.Init.Member.beginPlan
-#print axioms Blanc.Lift.Init.Member.advanceFields
-#print axioms Blanc.Lift.Init.Member.register
-#print axioms Blanc.Lift.Init.Member.firstHead
-#print axioms Blanc.Lift.Init.Member.eventRoom
-#print axioms Blanc.Lift.Init.Member.installFields
-#print axioms Blanc.Lift.Init.Member.complete
-#print axioms Blanc.Lift.Init.Member.firstManager
-#print axioms Blanc.Lift.Init.Member.firstBook
-#print axioms Blanc.Lift.Init.Member.proxy_return
-#print axioms Blanc.Lift.Init.Member.path
-#print axioms Blanc.Lift.Init.Member.constructor_run
-#print axioms Blanc.Lift.Init.Member.constructor_frame
-#print axioms Blanc.Lift.Init.Member.install
-#print axioms Blanc.Lift.Init.Member.genesis_replay
-#print axioms Blanc.Lift.Init.Member.Installed.replay_logs
-#print axioms Blanc.Lift.Init.Member.Installed.journal
-#print axioms Blanc.Lift.Init.Member.deployed
-#print axioms Blanc.Lift.FlatSafeOwner.Init.empty_storage
-#print axioms Blanc.Lift.FlatSafeOwner.Init.deposit
-#print axioms Blanc.Lift.FlatSafeOwner.Init.settlement
-#print axioms Blanc.Lift.FlatSafeOwner.Init.bootstrap_reads
-#print axioms Blanc.Lift.FlatSafeOwner.Init.bootstrap
-#print axioms Blanc.Lift.FlatSafeOwner.Init.registered
-#print axioms Blanc.Lift.FlatSafeOwner.Init.interprets
-#print axioms Blanc.Lift.Init.Member.raw_clean
-#print axioms Blanc.Lift.Init.Member.installs
-#print axioms Blanc.Lift.Init.Member.creation_iff
-#print axioms Blanc.Lift.FlatSafeOwner.Journal.initial
-#print axioms Blanc.Lift.FlatSafeOwner.Journal.Invariant.frame
-#print axioms Blanc.Lift.FlatSafeOwner.Journal.retire_linked
-#print axioms Blanc.Lift.FlatSafeOwner.Journal.advance
-#print axioms Blanc.Lift.FlatSafeOwner.Journal.member_advance

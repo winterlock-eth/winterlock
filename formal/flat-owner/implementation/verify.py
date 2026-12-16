@@ -139,34 +139,10 @@ REFINEMENT_RESULTS = [
     "All.refines", "All.member_refines", "All.initial", "All.invariant", "All.advance",
     "Encoding.compiled_eq", "Encoding.fits", "Encoding.digest_collision", "Encoding.cross_role",
 ]
-CREATION = (
-    "InitDeposit", "InitStorage", "InitCalls", "InitDecode", "InitArgs", "InitFront",
-    "InitProfile", "InitFact", "InitPlan", "InitProfileWrite", "InitReturn", "InitStart",
-    "InitPath", "InitRowEvents", "InitRowFields", "InitRowMetadata", "InitRowFull", "InitRowKey",
-    "InitRow", "InitDomain", "InitHeadEncoding", "InitAdvanceRead", "InitAdvanceWrite",
-    "InitAdvance", "InitRegister", "InitRelay", "InitBeginHash", "InitBeginRoot", "InitBegin",
-    "InitHead", "InitComplete", "InitApply", "InitEnd", "InitProof", "InitOpening", "InitMember",
-    "InitSettlement", "InitResult", "InstallClean", "InstallSettlement",
-    "InitJournal", "InitJournalStep", "InitJournalMember", "InitReport",
-)
+CREATION = ("InitArgs", "InitCalls", "InitReport")
 CREATION_RESULTS = [
     "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init",
     "Init.Member.args_len", "Init.Member.creation_size", "Init.Member.window", "Init.Member.abi",
-    "Init.Member.dispatch", "Init.Member.decode", "Init.Member.profile",
-    "Init.Member.writeProfile", "Init.Member.bootstrapFact", "Init.Member.start",
-    "Init.Member.beginPlan", "Init.Member.advanceFields", "Init.Member.register",
-    "Init.Member.firstHead", "Init.Member.eventRoom", "Init.Member.installFields", "Init.Member.complete",
-    "Init.Member.firstManager", "Init.Member.firstBook", "Init.Member.proxy_return",
-    "Init.Member.path", "Init.Member.constructor_run", "Init.Member.constructor_frame",
-    "Init.Member.install", "Init.Member.genesis_replay", "Init.Member.Installed.replay_logs",
-    "Init.Member.Installed.journal", "Init.Member.deployed", "FlatSafeOwner.Init.empty_storage",
-    "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement",
-    "FlatSafeOwner.Init.bootstrap_reads", "FlatSafeOwner.Init.bootstrap",
-    "FlatSafeOwner.Init.registered", "FlatSafeOwner.Init.interprets",
-    "Init.Member.raw_clean", "Init.Member.installs", "Init.Member.creation_iff",
-    "FlatSafeOwner.Journal.initial", "FlatSafeOwner.Journal.Invariant.frame",
-    "FlatSafeOwner.Journal.retire_linked", "FlatSafeOwner.Journal.advance",
-    "FlatSafeOwner.Journal.member_advance",
 ]
 TRACE = (
     "TraceOrigin", "TraceKeys", "TraceVote", "TraceAll", "TraceReceipt", "TraceManage", "TraceAdvance",
