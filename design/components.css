@@ -9371,8 +9371,32 @@ a.activity-row:is(:focus-visible, .is-focus) {
    and dot stay decoration (aria-hidden). Flat where its history wasn't read: the glow down to the
    foot, no line, no dot and no words. The blue hour it replaces (14 Dec, sky
    alone, its ridge from 33 to 76 %) drew a stablecoin's flat price as one blue stripe across the
-   screen, cut at its middle over the night: a flag. No time under it: "Price as of 14:05, from
-   DefiLlama" is gone (Max, Q121 and Q124: "remove the "price as of ..."").
+   screen, cut at its middle over the night: a flag. No time under it at rest: "Price as of 14:05,
+   from DefiLlama" is gone (Max, Q121 and Q124: "remove the "price as of ..."").
+   Read at a point (16 Dec, Max's Q142: hover the line and see the price then; on a token's page
+   the line is the token's price, so a point read means what it says, where Home's line is today's
+   tokens at past prices and isn't read so): a pointer moving over the band, the mouse's hover or a
+   finger's press and drag, reads the point nearest it (touch-action: pan-y, so a drag up or down
+   still scrolls the screen); once the band has the focus, the arrow keys step through the points,
+   Left and Down back, Right and Up on, Home the first, End now. The point read shows a hairline
+   from the band's top to its foot (.horizon__hair, --rule-w in --ink-muted-night), a dot on the
+   line ringed in the surface as the line's end is (.horizon__point), and its time at the band's
+   top (.horizon__time, --text-small at --leading-tight in --ink-on-dark, 15.6 px, so it stays over
+   the sky above the line's highest point, 33 % of 48 px), --space-2 after the hairline, or before
+   it past the line's middle (.horizon__time--before), so the hairline never crosses it. The time in
+   the browser's locale: over 24 hours the day and the hour, "3 Dec, 14:00", in its time zone; over
+   a week or a month the day, "3 Dec", the day of the 00:00 UTC price; "Now" at the last point. The
+   price line above says that point's price, with as many decimals as the band's range takes
+   ("$0.9997 per USDC"), and its change from the range's start, a stablecoin's +0.00% as over the
+   range; at the last point now's change. The value held in dollars stays today's: today's amount
+   at a past price isn't what was held. The pointer gone, the finger lifted or the focus moved
+   away, everything returns to now. The band is a slider (role="slider", tabindex="0") named by its
+   range in words, its value the point read, "3 Dec, 14:00: $3,412.50", "Now: $3,214.37" at rest, so
+   a screen reader says each step; its focus ring inside its edges, as it stands edge to edge. The
+   hairline, the dot and the time move from point to point over --duration with --ease, at once
+   with reduced motion. Their box (.horizon__read) is the line's, the point's x and y in % of it
+   (--read-x, --read-y) as the line's points are; decoration (aria-hidden): the slider's value says
+   it. Contrast: the time --ink-on-dark, 15.6:1 on the night at the band's top to 6.7:1 on sky.
    The round actions (30, .wallet-actions--poster): Send, amber, with the token chosen, and
    Receive.
    The facts (.kv, 11, .token-facts): first, where the poster's figure isn't the amount held
@@ -9421,7 +9445,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
      <p class="poster__figure">320 <span class="poster__unit">USDC</span></p>
      <p class="poster__sub">$319.97</p>
      <div class="poster__sub">$0.9999 per USDC<span aria-hidden="true"> · </span><span>+0.00%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">24h<span class="sr-only">, change over 24 hours; show 7 days</span></button><span class="sr-only" aria-live="polite"></span></div>
-     <div class="horizon horizon--token stratum--bleed" role="img" aria-label="Range $0.9997 to $1.0001" title="Range $0.9997 to $1.0001">… as Home's (30), the ridge up from the foot, in steps of 0.01 % …</div>
+     <div class="horizon horizon--token stratum--bleed" role="slider" tabindex="0" aria-label="Range $0.9997 to $1.0001" title="Range $0.9997 to $1.0001" aria-valuemin="0" aria-valuemax="24" aria-valuenow="24" aria-valuetext="Now: $0.9999">… as Home's (30), the ridge up from the foot, in steps of 0.01 % …; read at a point, last in it: <div class="horizon__read" aria-hidden="true" style="--read-x: 37.5%; --read-y: 74.77%"><span class="horizon__time">15 Dec, 22:00</span><span class="horizon__hair"></span><svg class="horizon__point" viewBox="0 0 12 12" focusable="false">… the end's ring and dot …</svg></div></div>
    </section>
    <div class="wallet-actions wallet-actions--poster">… Send, Receive …</div>
    <dl class="kv token-facts">
@@ -9463,6 +9487,85 @@ a.activity-row:is(:focus-visible, .is-focus) {
 .horizon--token .horizon__sky {
   background: var(--horizon-token);
   clip-path: none;
+}
+
+/* The band read at a point (16 Dec, Q142), a slider over the line's points: a finger's drag along
+   it reads the line, a drag up or down scrolls the screen; its focus ring inside its edges, as it
+   stands edge to edge, and over its glow (::after, last in the band), which would hide the band's
+   own outline above the line. */
+.horizon--token[role="slider"] {
+  touch-action: pan-y;
+}
+
+.horizon--token[role="slider"]:focus-visible {
+  outline: none;
+}
+
+.horizon--token[role="slider"]:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  outline: var(--focus-w) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-w));
+  pointer-events: none;
+}
+
+/* The point read, in the line's box: its x and y (--read-x, --read-y) in % of that box, as the
+   line's points are. */
+.horizon__read {
+  position: absolute;
+  inset: 0 var(--space-6) 0 0;
+  pointer-events: none;
+}
+
+/* A hairline from the band's top to its foot. */
+.horizon__hair {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--read-x);
+  width: var(--rule-w);
+  background: var(--ink-muted-night);
+  transform: translateX(-50%);
+}
+
+/* A dot on the line, ringed in the surface as the line's end is. */
+.horizon__point {
+  position: absolute;
+  left: var(--read-x);
+  top: var(--read-y);
+  width: var(--space-3);
+  height: var(--space-3);
+  overflow: visible;
+  transform: translate(-50%, -50%);
+}
+
+/* Its time at the band's top, over the sky above the line's highest point, --space-2 after the
+   hairline; past the line's middle, before it. */
+.horizon__time {
+  position: absolute;
+  top: 0;
+  left: var(--read-x);
+  margin-left: var(--space-2);
+  font-size: var(--text-small);
+  line-height: var(--leading-tight);
+  color: var(--ink-on-dark);
+  white-space: nowrap;
+}
+
+.horizon__time--before {
+  left: auto;
+  right: calc(100% - var(--read-x));
+  margin-left: 0;
+  margin-right: var(--space-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .horizon__hair,
+  .horizon__point,
+  .horizon__time {
+    transition: left var(--duration) var(--ease), right var(--duration) var(--ease), top var(--duration) var(--ease);
+  }
 }
 
 /* A fact a line: the labels a column as wide as the widest, the values the other. */
