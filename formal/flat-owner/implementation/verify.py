@@ -582,6 +582,8 @@ class Compiler:
             return self.outputs[module]
         if module in done:
             raise SystemExit(f"Import cycle through {module}")
+        if not self.source(module).exists():
+            raise SystemExit(f"{module} is not in the work directory (needed by {done[-1] if done else 'the pipeline'}).")
         for name in self.imports(module):
             if self.local(name):
                 self.ensure(name, (*done, module))

@@ -1,6 +1,6 @@
 # FlatSafeOwner bytecode
 
-[All.refines](refinement/README.md) covers every successful execution of the pinned implementation from a fresh entry on a covered fork. Under the selected method’s premises, the result is a represented Agile step, a counted Safe approval or one of the other 19 storage-preserving views. The proof follows the result through the member proxy. Both external call sites use STATICCALL.
+[All.refines](refinement/README.md) covers every successful execution of the pinned implementation from a fresh entry on a covered fork. Under the selected method’s premises, the result is a represented Agile step, a counted Safe approval or one of the other 19 storage-preserving views. The proof follows the result through the member proxy. All four external call sites use STATICCALL: the Safe's `nonce()`, the caller's `VERSION()`, and two calls bounded to 3,000,000 gas, one to a configured adapter and one straight to a built-in profile's verifier. The two `EXTCODECOPY` reads (the first byte of a profile's code, a member's trailing key) are ordinary lifted instructions. They need a Blanc lifter and checker that accept `EXTCODECOPY` (a stack transfer that pops four words); the pinned Blanc revision does not.
 
 ## Run locally
 
