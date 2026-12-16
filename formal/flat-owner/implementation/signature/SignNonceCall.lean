@@ -2,7 +2,7 @@ import FlatV.SignNonceRead
 import FlatV.SignDomain
 
 namespace Blanc.Lift.FlatSafeOwner.Sign
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 2300000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
@@ -15,9 +15,9 @@ def NonceReply (s : Sevm) (b : Devm) :=
 
 theorem nonceCall (fork : CoveredFork s.benvStat.fork) (room : Room M 738 1000000)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (nonce s+1) :: Nat.toB256 (nonce s) :: S) M G)
-      t_16ec_c130 (.done (.returned d))) :
-    NonceReply s b ∧ ∃ u m gas, u.getStor = b.getStor ∧ Space m 100000 ∧
-      SFunc.RunCut prog s [] (St u (Nat.toB256 (nonce s) :: S) m gas) t_1790_c25 (.done (.returned d)) := by
+      t_152d_c126 (.done (.returned d))) :
+    NonceReply s b ∧ ∃ u m gas, u.getStor = b.getStor ∧ CodeKept b u ∧ Space m 100000 ∧
+      SFunc.RunCut prog s [] (St u (Nat.toB256 (nonce s) :: S) m gas) t_15d1_c25 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have hc : s.caller.toB256 = Nat.toB256 (account s) := (toB256_toNat _).symm
   ow at p
@@ -41,7 +41,7 @@ theorem nonceCall (fork : CoveredFork s.benvStat.fork) (room : Room M 738 100000
     refine ⟨by mem_disch,?_,lo,hi⟩
     mem_simp
     exact fp) bound post.returnData p
-  refine ⟨⟨out,?_,minLen,word⟩,u,m,gas,st,left,p⟩
+  refine ⟨⟨out,?_,minLen,word⟩,u,m,gas,st,code,left,p⟩
   onorm at yes
   mem_simp at yes
   rw [← hc,toAdr_toB256,

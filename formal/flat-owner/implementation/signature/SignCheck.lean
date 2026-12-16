@@ -3,7 +3,7 @@ import FlatV.SignSplit
 import FlatV.SignFront
 
 namespace Blanc.Lift.FlatSafeOwner.Sign
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 2600000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
@@ -18,23 +18,23 @@ theorem asked_lt (s : Sevm) : asked s < 2^256 := by
 
 theorem check (room : Room M 128 610) (hp : pos s < 2^65) (hs : size s < 2^64)
     (run : SFunc.Run prog s (St b (sliceLen s 36 :: slicePtr s 36 :: Nat.toB256 (asked s) ::
-        tag :: S) M G) t_165b_c130 (.returned d)) :
+        tag :: S) M G) t_149c_c126 (.returned d)) :
     row s < 2^128 ∧ kind s ≤ 2 ∧ proofLen s ≤ 32768 ∧ start s + proofLen s ≤ size s ∧
     asked s = envelopeHash s (message s) ∧
     ∃ m gas, Room m (if kind s = 2 then 450 else 738) 1000000 ∧
       SFunc.RunCut prog s [] (St b (flag s :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
         Nat.toB256 (kind s) :: Nat.toB256 (row s) :: Nat.toB256 (size s) :: Nat.toB256 (pos s) ::
-        Nat.toB256 (asked s) :: tag :: S) m gas) t_16c0_c130 (.done (.returned d)) := by
+        Nat.toB256 (asked s) :: tag :: S) m gas) t_1501_c126 (.done (.returned d)) := by
   rw [show sliceLen s 36 = Nat.toB256 (size s) from (toB256_toNat _).symm,
       show slicePtr s 36 = Nat.toB256 (pos s) from (toB256_toNat _).symm] at run
   have p := run.cut
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 145) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 188) (by decide) rfl p
   obtain ⟨_,_,_,rfl,hr,hk,hl,span⟩ := Sign.split hp hs a
   ow at p
   rw [show s.caller.toB256 = Nat.toB256 (account s) from (toB256_toNat _).symm] at p
   onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 146) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 189) (by decide) rfl p
   rw [show (if kind s = 2 then 1 else 0 : Nat) = (if message s then 1 else 0) by simp [message]] at a
   obtain ⟨_,_,rfl,left⟩ := digest (message := message s) room hp hs a
   ow at p
