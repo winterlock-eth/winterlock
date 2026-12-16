@@ -18,6 +18,7 @@ import { type Transfer, parseAddress } from '../lib/flows'
 import { type Quotes, coinOf, feeUsdText, oneOf, usdOf, usdText } from '../lib/prices'
 import { isOwnWallet, needsHold } from '../lib/recipients'
 import { SEND_HOLDS, type SendHold, holdWords, sendHold } from '../lib/send-hold'
+import { FEE_TEXTS, type FeeChoice, NORMAL, SPEEDS, type SendFees, choiceWords, etaWords, feeFor, lowGasOn, tipGwei, waitWords, windowWords } from '../lib/send-fees'
 import { type TokenAt, TokenRefused } from '../lib/recipient-wallets'
 import type { RelayedView } from '../lib/relayer'
 import { exactUnits, parseUnits } from '../lib/safe'
@@ -368,21 +369,26 @@ export function ReviewNetwork(props: { chain: number; name: string }) {
   )
 }
 
+/** The fee coin's price in dollars, where the host gives prices and the fee is in ETH. */
+const feePrice = (coin: FeeCoin, chain: number, quotes: Quotes | null): number | null => (coin === 'ETH' && quotes ? usdOf(chain, oneOf(null), quotes) : null)
+
 /** The review's fee (data-testid="relayer-cost", the fee its first data-value), its value in
  * dollars where the host gives prices and the fee is in ETH, and under it, where the fee and the
  * amount are both ETH, the total that leaves at most: the amount and the fee as shown
  * (lib/amounts.ts, feeCeiling), so the figures add up. `wallet`: sent from the person's own
- * Winterlock Wallet. */
-export function ReviewFee(props: { review: SendReview; chain: number; quotes: Quotes | null; wallet: boolean }) {
+ * Winterlock Wallet. `most`: the fee the options are set to (FeeOptions), in place of the
+ * review's. */
+export function ReviewFee(props: { review: SendReview; chain: number; quotes: Quotes | null; wallet: boolean; most?: bigint }) {
   const { fee } = props.review
   if (!fee) return <p data-testid="relayer-cost">{TEXTS.noFee}</p>
-  const price = fee.coin === 'ETH' && props.quotes ? usdOf(props.chain, oneOf(null), props.quotes) : null
-  const usd = price !== null ? feeUsdText(fee.total, price) : null
-  const total = fee.coin === 'ETH' && !props.review.token ? props.review.amount + feeCeiling(fee.total, 18) : null
+  const most = props.most ?? fee.total
+  const price = feePrice(fee.coin, props.chain, props.quotes)
+  const usd = price !== null ? feeUsdText(most, price) : null
+  const total = fee.coin === 'ETH' && !props.review.token ? props.review.amount + feeCeiling(most, 18) : null
   return (
     <>
       <p data-testid="relayer-cost">
-        <Term tip={TEXTS.feeTip(props.wallet)}>{TEXTS.fee}</Term>: {TEXTS.atMost} <Amount value={fee.total} decimals={FEE_DECIMALS[fee.coin]} unit={fee.coin} round="fee" />
+        <Term tip={TEXTS.feeTip(props.wallet)}>{TEXTS.fee}</Term>: {TEXTS.atMost} <Amount value={most} decimals={FEE_DECIMALS[fee.coin]} unit={fee.coin} round="fee" />
         {usd !== null && (
           <>
             {' '}
@@ -398,6 +404,95 @@ export function ReviewFee(props: { review: SendReview; chain: number; quotes: Qu
         </p>
       )}
     </>
+  )
+}
+
+/** The review's fee options (lib/send-fees.ts; design/components.css, 50, "Fee options"), a quiet
+ * fold under the fee, closed at first, its summary the choice. Open, three parts: the speeds, each
+ * a radio with its rough wait, its most paid in the fee's `coin` and that in dollars where `price`
+ * gives it; the tip, "+ tip" a step up to the host's most and "Less tip" a step down, with the fee
+ * it makes; and on Ethereum, where the host gives a window, sending when gas is low: the window of
+ * the last days, when it likely goes out and, once chosen, that it waits signed. Nothing for it on
+ * any other network, and the tip is off while it is chosen. The choice goes to `onChoice`. */
+export function FeeOptions(props: { fees: SendFees; coin: FeeCoin; chain: number; price: number | null; choice: FeeChoice; onChoice: (c: FeeChoice) => void }) {
+  const { fees, coin, choice, price } = props
+  const name = useId()
+  const speedId = useId()
+  const low = fees.lowGas && lowGasOn(props.chain) ? fees.lowGas : null
+  const lowChosen = !!low && choice.speed === 'lowGas'
+  const most = (total: bigint) => <Amount value={total} decimals={FEE_DECIMALS[coin]} unit={coin} round="fee" />
+  const fee = (total: bigint) => (
+    <span class="fee-choice__fee">
+      {most(total)}
+      {price !== null && <small>${feeUsdText(total, price)}</small>}
+    </span>
+  )
+  const set = (c: Partial<FeeChoice>) => props.onChoice({ ...choice, ...c })
+  return (
+    <details class="disclosure fee-options" data-testid="fee-options" data-choice={choice.speed} data-tips={choice.tips}>
+      <summary class="disclosure__summary">
+        {FEE_TEXTS.title}: {choiceWords(fees, choice)}
+      </summary>
+      <div class="disclosure__body">
+        <fieldset class="choice-group fee-options__part" aria-labelledby={speedId}>
+          <legend class="field__label" id={speedId}>
+            {FEE_TEXTS.speed}
+          </legend>
+          {SPEEDS.map((sp) => (
+            <label key={sp} class="choice fee-choice">
+              <input type="radio" name={name} value={sp} data-testid={`fee-speed-${sp}`} checked={choice.speed === sp} onChange={() => set({ speed: sp })} />
+              <span class="fee-choice__body">
+                <span class="fee-choice__words">
+                  {FEE_TEXTS.speeds[sp]}
+                  <small>{waitWords(fees.speeds[sp].wait)}</small>
+                </span>
+                {fee(fees.speeds[sp].total)}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <div class="fee-tip fee-options__part" data-testid="fee-tip" data-tips={choice.tips}>
+          <p class="fee-tip__words">
+            <span class="field__label">{FEE_TEXTS.tip}</span>
+            {choice.tips && !lowChosen ? (
+              <small data-testid="fee-tip-total">
+                {FEE_TEXTS.tipOf(tipGwei(fees, choice.tips))}, {FEE_TEXTS.tipFee} {most(feeFor(fees, choice))}
+              </small>
+            ) : (
+              <small>{FEE_TEXTS.tipNone}</small>
+            )}
+          </p>
+          <button type="button" class="btn btn--quiet fee-tip__step" data-testid="fee-tip-less" aria-label={FEE_TEXTS.tipLess} title={FEE_TEXTS.tipLess} disabled={lowChosen || choice.tips <= 0} onClick={() => set({ tips: choice.tips - 1 })}>
+            −
+          </button>
+          <button type="button" class="btn btn--quiet fee-tip__step" data-testid="fee-tip-more" disabled={lowChosen || choice.tips >= fees.tip.most} onClick={() => set({ tips: choice.tips + 1 })}>
+            {FEE_TEXTS.tipMore}
+          </button>
+        </div>
+        {low && (
+          <div class="fee-options__part" data-testid="fee-low-gas-part">
+            <label class="choice fee-choice">
+              <input type="radio" name={name} value="lowGas" data-testid="fee-low-gas" checked={lowChosen} onChange={() => set({ speed: 'lowGas' })} />
+              <span class="fee-choice__body">
+                <span class="fee-choice__words">{FEE_TEXTS.lowGas}</span>
+                {fee(low.total)}
+                <small class="fee-choice__line" data-testid="fee-low-gas-window">
+                  {windowWords(low)}
+                </small>
+                <small class="fee-choice__line" data-testid="fee-low-gas-eta">
+                  {etaWords(low)}
+                </small>
+              </span>
+            </label>
+            {lowChosen && (
+              <p class="fee-low-gas__note" data-testid="fee-low-gas-note">
+                {FEE_TEXTS.lowGasNote}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </details>
   )
 }
 
@@ -449,6 +544,10 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   const toWallet = !!review && isOwnWallet(port.own, review.to)
   // the hold's look where this browser's setting picks one of those compared (lib/send-hold.ts)
   const [holdLook, setHoldLook] = useState<SendHold | null>(null)
+  // the host's fee options for the review, where it gives them, and what they are set to: shown
+  // in the review's fee and total; what is signed stays the review (lib/send-fees.ts)
+  const [fees, setFees] = useState<SendFees | null>(null)
+  const [feeChoice, setFeeChoice] = useState<FeeChoice>(NORMAL)
 
   useEffect(() => {
     let live = true
@@ -457,6 +556,21 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
       live = false
     }
   }, [])
+
+  // a new review asks the host for its fee options afresh, Normal and no tip; back on the form, none
+  useEffect(() => {
+    setFees(null)
+    setFeeChoice(NORMAL)
+    if (!review?.fee || !port.fees) return
+    let live = true
+    port.fees(review).then(
+      (f) => live && setFees(f),
+      () => live && setFees(null),
+    )
+    return () => {
+      live = false
+    }
+  }, [review?.to, review?.token, review?.amount, review?.nonce, review?.fee?.total])
 
   useEffect(() => {
     let live = true
@@ -777,7 +891,8 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
             {/* a listing's warning first, then the recipient checks */}
             {review.listed.length > 0 && <ListWarning hits={review.listed} onAllowed={(h) => setReview({ ...review, listed: review.listed.filter((x) => x !== h) })} />}
             <RecipientNotes check={review.check} away={review.checkAway ?? null} what={review.token ? 'tokens' : 'ETH'} wallet={fromWallet} listed={review.listed.length > 0} name={reviewName?.ens} />
-            <ReviewFee review={review} chain={chain} quotes={quotes} wallet={fromWallet} />
+            <ReviewFee review={review} chain={chain} quotes={quotes} wallet={fromWallet} most={fees ? feeFor(fees, feeChoice) : undefined} />
+            {fees && review.fee && <FeeOptions fees={fees} coin={review.fee.coin} chain={chain} price={feePrice(review.fee.coin, chain, quotes)} choice={feeChoice} onChoice={setFeeChoice} />}
             {/* the nonce, the exact amount, who the fee pays and which key signs, under Details */}
             <TxDetails nonce={BigInt(review.nonce)} amount={{ value: review.amount, decimals: review.decimals, unit: review.unit }}>
               {review.fee && review.fee.receiver !== zeroAddress && (

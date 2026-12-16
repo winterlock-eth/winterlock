@@ -68,6 +68,7 @@ vi.mock('../src/lib/recipients', async (orig) => ({ ...(await orig<typeof import
 
 import { putBookEntry } from '../src/lib/recipient-book'
 import type { RecipientCheck } from '../src/lib/recipients'
+import type { SendFees } from '../src/lib/send-fees'
 import type { ListRow, SendAsk, SendPort, SendReview } from '../src/lib/send-port'
 import { OwnAccountsContext } from '../src/screens/recipients'
 import { Send } from '../src/screens/send'
@@ -162,7 +163,7 @@ const check = (over: Partial<RecipientCheck> = {}): RecipientCheck => ({ to: TO,
 
 /** A host on Base Sepolia, sending from SAFE, which holds `rows`; its review gives `review` for
  * what the form asks, or throws `refuse`. */
-function port(p: { rows?: ListRow[]; review?: Partial<SendReview>; refuse?: string; sign?: SendPort['sign'] | null; own?: SendPort['own']; canOther?: boolean; quotes?: SendPort['quotes']; chain?: number } = {}) {
+function port(p: { rows?: ListRow[]; review?: Partial<SendReview>; refuse?: string; sign?: SendPort['sign'] | null; own?: SendPort['own']; canOther?: boolean; quotes?: SendPort['quotes']; chain?: number; fees?: SendPort['fees'] } = {}) {
   const chain = p.chain ?? CHAIN
   const asked: SendAsk[] = []
   const signed: SendReview[] = []
@@ -183,6 +184,7 @@ function port(p: { rows?: ListRow[]; review?: Partial<SendReview>; refuse?: stri
       return { to: ask.to, amount: parseEther(ask.amount), decimals: 18, unit: 'ETH', nonce: 3, fee: { total: FEE, coin: 'ETH', receiver: RECEIVER }, less: false, check: check({ to: ask.to }), listed: [], key: 'A one-time key for nonce 3', ...p.review }
     },
     ...(p.sign === null ? {} : { sign: p.sign ?? (async (r) => void signed.push(r)) }),
+    ...(p.fees ? { fees: p.fees } : {}),
   }
   return { host, asked, signed }
 }
@@ -401,5 +403,120 @@ describe('Send’s review', () => {
   it('Max, less the fee, where the host took the fee out of the amount', async () => {
     const { s } = await reviewed({ review: { less: true } })
     expect(text(one(s.tree, 'send-max-less'))).toBe('Max, less the fee.')
+  })
+})
+
+describe('Send’s fee options (a design option)', () => {
+  // each speed's fee, a tip step and the low-gas window's, as a host would give them
+  const FEES: SendFees = {
+    speeds: { low: { total: 200000000000000n, wait: 300 }, normal: { total: FEE, wait: 60 }, high: { total: 500000000000000n, wait: 15 } },
+    tip: { gwei: 0.5, total: 50000000000000n, most: 2 },
+    lowGas: { days: 7, gwei: 4, from: 3, to: 6, inHours: 6, total: 100000000000000n },
+  }
+  async function reviewed(p: Parameters<typeof port>[0] = {}) {
+    const made = port(p)
+    const s = await open(made.host, null)
+    await s.act((t) => type(t, 'to-input', TO))
+    await s.act((t) => type(t, 'amount-input', '0.1'))
+    await s.act((t) => submit(t))
+    return { s, ...made }
+  }
+  const feeShown = (tree: unknown) => find(one(tree, 'relayer-cost'), (n) => n.props['data-value'] !== undefined)[0].props['data-value']
+  const pick = (tree: unknown, id: string) => (one(tree, id).props.onChange as () => void)()
+
+  it('hidden where the host gives none: no fold, the review’s fee as it was', async () => {
+    const { s } = await reviewed()
+    expect(one(s.tree, 'fee-options')).toBeUndefined()
+    expect(feeShown(s.tree)).toBe(String(FEE))
+    const none = await reviewed({ fees: async () => null })
+    expect(one(none.s.tree, 'fee-options')).toBeUndefined()
+    const failed = await reviewed({ fees: async () => Promise.reject(new Error('no quote')) })
+    expect(one(failed.s.tree, 'fee-options')).toBeUndefined()
+    expect(text(one(failed.s.tree, 'send-total'))).toBe('Total at most 0.100363 ETH')
+  })
+
+  it('a quiet fold under the fee, closed, Normal chosen; each speed its fee and rough wait, the dollars where there are prices', async () => {
+    const { s } = await reviewed({ chain: 1, fees: async () => FEES, quotes: async () => ({ usd: { 'coingecko:ethereum': 3000 }, pct: null, days: null, hours: null }) })
+    const fold = one(s.tree, 'fee-options')
+    expect(fold.type).toBe('details')
+    expect(fold.props.open).toBeUndefined()
+    expect(fold.props.class).toBe('disclosure fee-options')
+    expect(text(find(fold, (n) => n.type === 'summary')[0])).toBe('Fee options: Normal')
+    expect(one(s.tree, 'fee-speed-normal').props.checked).toBe(true)
+    const rows = find(fold, (n) => n.props.class === 'choice fee-choice')
+    expect(rows.map((r) => text(r))).toEqual(['Lowabout 5 min0.0002 ETH$0.60', 'Normalabout 1 min0.000363 ETH$1.09', 'Highabout 15 s0.0005 ETH$1.50', expect.stringMatching(/^Send when gas is low0\.0001 ETH\$0\.30Over the last 7 days/)])
+    // after the fee and its total, before Details
+    const panel = one(s.tree, 'send-review')
+    const order = find(panel, (n) => ['relayer-cost', 'send-total', 'fee-options', 'tx-details'].includes(n.props['data-testid'] as string)).map((n) => n.props['data-testid'])
+    expect(order).toEqual(['relayer-cost', 'send-total', 'fee-options', 'tx-details'])
+  })
+
+  it('the fee line and “Total at most” follow the speed and the tip', async () => {
+    const { s } = await reviewed({ fees: async () => FEES })
+    await s.act((t) => pick(t, 'fee-speed-high'))
+    expect(feeShown(s.tree)).toBe('500000000000000')
+    expect(text(one(s.tree, 'send-total'))).toBe('Total at most 0.1005 ETH')
+    expect(one(s.tree, 'fee-tip-less').props.disabled).toBe(true)
+    await s.act((t) => click(t, 'fee-tip-more'))
+    await s.act((t) => click(t, 'fee-tip-more'))
+    expect(feeShown(s.tree)).toBe('600000000000000')
+    expect(text(one(s.tree, 'send-total'))).toBe('Total at most 0.1006 ETH')
+    expect(text(one(s.tree, 'fee-tip-total'))).toBe('+1 gwei to the priority fee, Fee with the tip: at most 0.0006 ETH')
+    expect(text(find(one(s.tree, 'fee-options'), (n) => n.type === 'summary')[0])).toBe('Fee options: High, +1 gwei tip')
+    // the host's most steps
+    expect(one(s.tree, 'fee-tip-more').props.disabled).toBe(true)
+    await s.act((t) => click(t, 'fee-tip-less'))
+    await s.act((t) => pick(t, 'fee-speed-low'))
+    expect(feeShown(s.tree)).toBe('250000000000000')
+    expect(text(one(s.tree, 'send-total'))).toBe('Total at most 0.10025 ETH')
+  })
+
+  it('what is signed stays the review: its own fee, whatever is chosen', async () => {
+    const { s, signed } = await reviewed({ fees: async () => FEES })
+    await s.act((t) => pick(t, 'fee-speed-high'))
+    await s.act(() => hold('hold-send')!.onDone())
+    expect(signed[0].fee!.total).toBe(FEE)
+  })
+
+  it('Change, then Review again: Normal and no tip once more', async () => {
+    const { s } = await reviewed({ fees: async () => FEES })
+    await s.act((t) => pick(t, 'fee-speed-high'))
+    await s.act((t) => click(t, 'fee-tip-more'))
+    await s.act((t) => click(t, 'edit-payment'))
+    await s.act((t) => submit(t))
+    expect(one(s.tree, 'fee-speed-normal').props.checked).toBe(true)
+    expect(one(s.tree, 'fee-tip').props['data-tips']).toBe(0)
+    expect(feeShown(s.tree)).toBe(String(FEE))
+  })
+
+  it('sending when gas is low on Ethereum only: its window, its estimate, the note once chosen, the fee and total its own', async () => {
+    const { s } = await reviewed({ chain: 1, fees: async () => FEES })
+    expect(text(one(s.tree, 'fee-low-gas-window'))).toBe('Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.')
+    expect(text(one(s.tree, 'fee-low-gas-eta'))).toBe('Likely goes out in about 6 hours.')
+    expect(one(s.tree, 'fee-low-gas-note')).toBeUndefined()
+    await s.act((t) => click(t, 'fee-tip-more'))
+    await s.act((t) => pick(t, 'fee-low-gas'))
+    expect(one(s.tree, 'fee-low-gas').props.checked).toBe(true)
+    expect(text(one(s.tree, 'fee-low-gas-note'))).toBe('It waits, signed, until then. You can cancel it before it goes out.')
+    // the window's fee, no tip, and the tip off while it is chosen
+    expect(feeShown(s.tree)).toBe('100000000000000')
+    expect(text(one(s.tree, 'send-total'))).toBe('Total at most 0.1001 ETH')
+    expect(one(s.tree, 'fee-tip-more').props.disabled).toBe(true)
+    expect(one(s.tree, 'fee-tip-less').props.disabled).toBe(true)
+    expect(text(find(one(s.tree, 'fee-options'), (n) => n.type === 'summary')[0])).toBe('Fee options: When gas is low')
+    for (const chain of [42161, 8453, CHAIN]) {
+      const l2 = await reviewed({ chain, fees: async () => FEES })
+      expect(one(l2.s.tree, 'fee-options')).toBeDefined()
+      expect(one(l2.s.tree, 'fee-low-gas-part')).toBeUndefined()
+      expect(one(l2.s.tree, 'fee-low-gas')).toBeUndefined()
+    }
+  })
+
+  it('a fee in USDC: the speeds in USDC, no dollars; no fee: no options', async () => {
+    const usdc = await reviewed({ fees: async () => ({ ...FEES, speeds: { low: { total: 600000n, wait: 300 }, normal: { total: 1_000000n, wait: 60 }, high: { total: 1_500000n, wait: 15 } } }), quotes: async () => ({ usd: { 'coingecko:ethereum': 3000 }, pct: null, days: null, hours: null }), review: { token: USDC, decimals: 6, unit: 'USDC', amount: 1_000000n, fee: { total: 1_000000n, coin: 'USDC', receiver: RECEIVER } } })
+    const rows = find(one(usdc.s.tree, 'fee-options'), (n) => n.props.class === 'choice fee-choice')
+    expect(text(rows[2])).toBe('Highabout 15 s1.5 USDC')
+    const free = await reviewed({ fees: async () => FEES, review: { fee: null } })
+    expect(one(free.s.tree, 'fee-options')).toBeUndefined()
   })
 })
