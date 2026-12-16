@@ -99,6 +99,6 @@ The `Recover*` modules are not ported to 05870c16 yet. They import the forward-e
 
 * `ResetRoot` and `ResetInstall` are gone. The successor's root key in memory is [`root`/`RootAt`](../reset/ResetCopy.lean); `_begin` through `_install` is [`beginRun`](../reset/ResetBegin.lean), which uses edit's `installRun`.
 * [`Authorized`](../reset/ResetPath.lean) carries both signed deadlines (`releaseOpen`, `acceptOpen`), `Power` over `rowView` and `Guarded` (era step over the effective era). `Released`/`Consented` are `VerifiedAt`-based; the acceptance check is stated on a state with the entry's storage and nonempty code.
-* `resetHash s b role deadline` includes the role's deadline; the plan copy is [`planCopy`](../reset/ResetCopy.lean) and the history root read is [`historyRun`](../reset/ResetHistory.lean).
+* `resetHash s b role deadline` includes the role's deadline; the plan copy is [`planCopy`](../reset/ResetCopy.lean) and the history root read is edit's [`historyRun`](../edit/EditHistoryRoot.lean).
 
 A forward proof must also supply both deadlines at or after the block's time, as the inverse proofs now require.

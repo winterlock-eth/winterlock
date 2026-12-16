@@ -65,7 +65,7 @@ theorem verify_fwd {y id kN dgN f L : Nat} {ptr : B256}
   clear run
   have hx1 := (List.cons.inj (St.stack_inj eq1)).1
   have sa1 : a1.state = b.state := (St.state_inj eq1).trans st1
-  rw [if_pos gate.admitted] at hx1
+  rw [ite_eq_left gate.admitted] at hx1
   subst hx1
   have k1 : mword m1 (y + 32) = Nat.toB256 kN := (sc1.same _ (by omega)).trans hkN
   have h1 : mword m1 (y + 128) = Nat.toB256 0 := (sc1.same _ (by omega)).trans hhN
@@ -87,7 +87,7 @@ theorem verify_fwd {y id kN dgN f L : Nat} {ptr : B256}
   swap
   · exfalso
     revert h
-    first | decide | (onorm; simp)
+    decide
   try unfold t_173f_c122
   fpay 20
   fwalk 4
@@ -137,7 +137,7 @@ theorem verify_fwd {y id kN dgN f L : Nat} {ptr : B256}
   refine Reaches.branch_cases (fun h => ?_) (fun _ => ?_)
   · exfalso
     revert h
-    first | decide | (onorm; simp)
+    decide
   try unfold t_183f_c30
   fpay 64
   fwalk 6
@@ -167,7 +167,7 @@ theorem verify_fwd {y id kN dgN f L : Nat} {ptr : B256}
   refine Reaches.branch_cases (fun h => ?_) (fun _ => ?_)
   · exfalso
     revert h
-    first | decide | (onorm; simp)
+    decide
   try unfold t_188f_c30
   fpay 35
   fwalk 9

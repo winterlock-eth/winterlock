@@ -233,8 +233,8 @@ theorem retireEmit_fwd {survivor sp group signer f L : Nat} {d tg n e : B256} {u
   swalk 2
   rdfp
   swalk 4
-  refine Reaches.log2P (i' := fe1) (sz' := 32) hstatic (by first | omega | (onorm <;> omega))
-    (by first | (onorm <;> omega) | onorm) al (by omega)
+  refine Reaches.log2P (i' := fe1) (sz' := 32) hstatic (by onorm)
+    (by onorm; omega) al (by omega)
     (by omega) fun g7 eq7 => ?_
   fpay 30
   swalk 6

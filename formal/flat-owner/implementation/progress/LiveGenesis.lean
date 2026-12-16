@@ -111,9 +111,8 @@ theorem op_fwd {op : B256} (fork : CoveredFork s.benvStat.fork) (hop : op.toNat 
   refine Reaches.branchTo_cases (g := t_16f6_c29) rfl (fun h => ?_) (fun _ => ?_)
   · exfalso
     rw [← toB256_toNat op] at h
-    first
-      | (onorm at h; simp only [flag_eq_zero] at h; omega)
-      | (onorm at h; omega)
+    onorm at h
+    omega
   · try unfold t_16f6_c29
     fpay 21
     fwalk 2

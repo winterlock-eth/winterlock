@@ -167,9 +167,9 @@ theorem ask155_fwd {q n : Nat} {ver : B256} {input : Bytes} (fork : CoveredFork 
   rw [hq]
   fwalk 5
   refine Reaches.staticcallN (i := q + 32) (n := n) fork ok.depth (by wroom)
-    (by first | rfl | decide | onorm) (by first | rfl | (onorm <;> omega) | omega)
-    (by first | rfl | (onorm <;> omega) | omega) (by first | rfl | decide | onorm)
-    (by first | rfl | decide | onorm) al hin (by omega) ok.plain ok.regular
+    (by rfl) (by onorm)
+    (by onorm) (by rfl)
+    (by rfl) al hin (by omega) ok.plain ok.regular
     (by rw [inp]; exact ok.answer) (by omega) fun d hrd cost => ?_
   have hl : ((toU8 (be 32 1)).take 32).length = 32 := by decide
   have size : ((M.extends [(q + 32, n), (0, 32)]).write 0 ((toU8 (be 32 1)).take 32)).size = M.size := by
@@ -195,7 +195,7 @@ theorem ask155_fwd {q n : Nat} {ver : B256} {input : Bytes} (fork : CoveredFork 
   rw [m0]
   fwalk 14
   rw [hrd]
-  refine Reaches.second_eq' (y := 1) (by first | decide | rfl) ?_
+  refine Reaches.second_eq' (y := 1) (by decide) ?_
   exact Reaches.ret ⟨_, _, _, rfl, size, sc, by omega⟩
 
 /-- `abi.encodePacked(key, digest, proof)` (entry 154) at `q`: the proof's `n`
@@ -220,8 +220,8 @@ theorem packed_fwd {q n f L : Nat} {ptr dg key : B256} (fork : CoveredFork s.ben
   fpay 25
   fwalk 5
   have hr : ceilDiv n 32 ≤ 1024 := by unfold ceilDiv; split <;> omega
-  refine Reaches.cdcopyP (d' := q + 64) (n' := n) (L := L) (by first | omega | (onorm <;> omega))
-    (by first | omega | (onorm <;> omega)) al hL hM (by omega) (by omega) ?_
+  refine Reaches.cdcopyP (d' := q + 64) (n' := n) (L := L) (by onorm)
+    (by onorm) al hL hM (by omega) (by omega) ?_
   clear al hcm hM
   intro Mc gc al grow hM top pot hcm wfk kk _
   have fp := (kk wf 64 (by omega)).trans fp
@@ -243,7 +243,7 @@ theorem packed_read {m : Mem} {q : Nat} {ptr dg key : B256} (wf : Mem.Wf m) (hq 
   have a0 : (Nat.toB256 q).toNat = q := by onorm
   have a1 : (Nat.toB256 q + Nat.toB256 32).toNat = q + 32 := by onorm
   have a2 : (Nat.toB256 q + Nat.toB256 64).toNat = q + 64 := by onorm
-  have a3 : (Nat.toB256 64 + (Nat.toB256 4660 + Nat.toB256 q)).toNat = q + 4724 := by onorm <;> omega
+  have a3 : (Nat.toB256 64 + (Nat.toB256 4660 + Nat.toB256 q)).toNat = q + 4724 := by onorm; omega
   have a4 : (Nat.toB256 4660).toNat = 4660 := by onorm
   rw [a0, a1, a2, a3, a4, show 4724 = 4660 + 64 from rfl, read_kds]
   mem_simp
@@ -269,7 +269,7 @@ theorem tail141_fwd {f L : Nat} {ver : B256} {input : Bytes} {p0 z1 n0 pt z2 z3 
   wrb (f + 576)
   have len4 : mword Mw (f + 576) = Nat.toB256 4724 := by
     rw [vk]
-    onorm <;> first | (apply B256.toNat_inj; rw [toNat_toB256', toNat_toB256']; omega) | (congr 1; omega)
+    onorm; apply B256.toNat_inj; rw [toNat_toB256', toNat_toB256']; omega
   have inp3 := (kb (f + 576 + 32) 4724 (by omega)).trans inp
   fpay 16
   refine Reaches.back (fun _ h => rx_swap2 h) ?_
@@ -348,25 +348,25 @@ theorem builtin141_fwd {f L : Nat} {ptr dg key : B256}
   rw [at1.dependency]
   fwalk 2
   refine Reaches.top_eq (y := Nat.toB256 (builtinProfile 1).dependency)
-    (by first | decide | rfl | exact mask_dep 1) ?_
+    (by decide) ?_
   xhash
   rw [extHash_state sb1, hash]
   fpay 26
   fwalk 2
   refine Reaches.branch_cases (fun h => ?_) (fun _ => ?_)
-  · exfalso; revert h; first | decide | (onorm; simp)
+  · exfalso; revert h; decide
   try unfold t_30a7_c141
   fpay 39
   fwalk 7
   refine Reaches.branch_cases (fun _ => ?_) (fun h => ?_)
   swap
-  · exfalso; revert h; first | decide | (onorm; simp)
+  · exfalso; revert h; decide
   try unfold t_30b3_c141
   fpay 41
   fwalk 7
   refine Reaches.branchTo_cases (g := t_30cc_c63) rfl (fun _ => ?_) (fun h => ?_)
   swap
-  · first | bad | (exfalso; revert h; first | decide | (onorm; simp))
+  · bad
   try unfold t_30c5_c141
   fpay 44
   fwalk 6
@@ -374,14 +374,14 @@ theorem builtin141_fwd {f L : Nat} {ptr dg key : B256}
   fwalk 3
   refine Reaches.branchTo_cases (g := t_30d9_c64) rfl (fun _ => ?_) (fun h => ?_)
   swap
-  · first | bad | (exfalso; revert h; first | decide | (onorm; simp))
+  · bad
   try unfold t_30d2_c63
   fpay 41
   fwalk 5
   try unfold t_30d9_c64
   fwalk 3
   refine Reaches.branch_cases (fun h => ?_) (fun _ => ?_)
-  · exfalso; revert h; first | decide | (onorm; simp)
+  · exfalso; revert h; decide
   try unfold t_30e7_c64
   fpay 79
   fwalk 5

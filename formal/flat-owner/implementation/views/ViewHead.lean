@@ -1,169 +1,109 @@
+import FlatV.ViewHeadWalk
 import FlatV.ViewHeadEncode
-import FlatV.BuildState
 
+/-! `head(uint64)`: the decoder (entry 88), `head(group)` (89) and the `Head`
+encoder (90). -/
 namespace Blanc.Lift.FlatSafeOwner.Views
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Live
 set_option autoImplicit false
-set_option maxHeartbeats 1200000
-variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
+set_option maxHeartbeats 4000000
+variable {s : Sevm} {b : Devm}
 
 def headSelector : Nat := 0x6b2817f5
 
-def headBytes (w : Nat → Nat) (group : Nat) :=
-  let slot := headSlot (w 0 % 2^64) group
-  abiHead (w slot) (w (slot+1) % 2^64) (w (slot+1) / 2^64 % 2^64)
+/-- `head(group)` in the current era: `_head(era(), group)`. -/
+def headView (s : Sevm) (b : Devm) (group : Nat) : HeadWords :=
+  headWords (sto b s.currentTarget) (genesisMaterial s b) (eraWord (sto b s.currentTarget)) group
 
-theorem decodeGroup (fork : CoveredFork s.benvStat.fork)
-    (lo : 36 ≤ s.data.length) (hi : s.data.length < 2^255) (width : cdw s 4 < 2^64)
-    (len : S.length ≤ 10) :
-    SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M (G+125))
-      t_2e23_c68 (.returned (St b (Nat.toB256 (cdw s 4) :: S) M G)) := by
-  have push := fork.rules_push0
-  owalk 6
-  refine rx_slt (v := 0) ?_ (by wroom) ?_
-  · unfold B256.sltCheck
-    apply ite_eq_right
-    rw [B256.slt_iff (by decide),sub_eq,toNat_toB256']
-    change ¬ (2^255 ≤ _ ∨ _ < 32)
-    omega
-  owalk 2
-  refine rx_bs (by decide) ?_
-  owalk 4
-  refine rx_callRet rfl (Live.arg64 (by wroom) (by decide) width) ?_
-  owalk 6
-  exact rx_ret
+/-- `abi.encode(Head)`: digest, epoch, write count. -/
+def abiHead (h : HeadWords) : Bytes := toU8 ([h.digest, h.epoch, h.writes].flatMap (be 32))
 
-private theorem finishHead {digest epoch count : Nat} (wf : Mem.Wf M) (size : M.size = 320)
-    (fp : mword M 64 = Nat.toB256 320) (a : mword M 224 = Nat.toB256 digest)
-    (e : mword M 256 = Nat.toB256 epoch) (c : mword M 288 = Nat.toB256 count)
-    (he : epoch < 2^64) (hc : count < 2^64) (gas : 200 ≤ G) :
-    Reaches prog s (St b [Nat.toB256 224,tag] M G) t_0431_c69 (Returns (abiHead digest epoch count)) := by
-  obtain ⟨m,enc,sz,free,bytes⟩ := encodeHead (s := s) (b := b) (G := G-158) (tag := tag)
-    wf size fp a e c he hc
-  rw [show G = G-158+158 by omega]
-  fwalk 2
-  fby rx_mloadN (i' := 64) rfl size rfl (by decide) fp (by wroom)
-  fwalk 4
-  fby rx_callRet rfl enc
-  fpay 20
-  fwalk 2
-  fby rx_mloadN (i' := 64) rfl sz rfl (by decide) free (by wroom)
-  fwalk 4
-  exact returnBytes rfl rfl sz rfl le_rfl bytes
-
-private theorem readHeadSlots {slot : Nat} (fork : CoveredFork s.benvStat.fork)
-    (wf : Mem.Wf M) (size : M.size = 224) (fp : mword M 64 = Nat.toB256 224)
-    (gas : 4550 ≤ G) :
-    let w := sto b s.currentTarget
-    Reaches prog s (St b [Nat.toB256 slot, Nat.toB256 96, Nat.toB256 32, Nat.toB256 64,
-      Nat.toB256 (2^64-1), Nat.toB256 1073,tag] M G) (tailAt 52 t_03c2_c166)
-        (Returns (abiHead (w slot) (w (slot+1) % 2^64) (w (slot+1) / 2^64 % 2^64))) := by
+theorem headWords_small (w : Nat → Nat) (pk e g : Nat) :
+    (headWords w pk e g).epoch < 2^64 ∧ (headWords w pk e g).writes < 2^64 := by
+  unfold headWords
   dsimp only
-  fpay 25
-  fwalk 1
-  fby rx_mloadN (i' := 64) (v := Nat.toB256 224) (n := 224) rfl
-    size rfl (by decide) fp (by wroom)
-  fwalk 4
-  fwrite 64 memsz 224 fee 3
-  fwalk 1
-  refine Reaches.sload fork (by omega) (by wroom) fun _ _ _ => ?_
-  fpay 20
-  fwalk 1
-  fwrite 224 memsz 224 fee 6
-  fwalk 2
-  refine Reaches.sload fork (by omega) (by wroom) fun _ _ _ => ?_
-  fpay 85
-  fwalk 9
-  fwrite 256 memsz 256 fee 6
-  fwalk 10
-  fwrite 288 memsz 288 fee 6
-  fwalk 1
-  fby rx_jump (j := 69) (g := t_0431_c69) rfl
-  onorm
-  refine finishHead (by mem_disch) (by simp only [Mem.size_write_word_at,size]; decide)
-    ?_ ?_ ?_ ?_ (Nat.mod_lt _ (by decide)) (Nat.mod_lt _ (by decide)) (by omega)
-  all_goals unfold mword; mem_simp
-  all_goals simp only [Nat.add_comm 1, mask64, Nat.reducePow]
-  have bound := sto_lt b s.currentTarget (slot+1)
-  have limit : sto b s.currentTarget (slot+1) / 2^64 < 2^256 := by omega
-  simp only [Nat.reducePow] at limit
-  rw [Nat.mod_eq_of_lt limit]
+  split
+  · exact ⟨by norm_num, by norm_num⟩
+  · exact ⟨Nat.mod_lt _ (by norm_num), Nat.mod_lt _ (by norm_num)⟩
 
-private theorem lookupHead (fork : CoveredFork s.benvStat.fork)
-    (wf : Mem.Wf M) (size : M.size = 224) (fp : mword M 64 = Nat.toB256 224)
-    (width : cdw s 4 < 2^64) (gas : 6820 ≤ G) :
-    Reaches prog s (St b [Nat.toB256 0,Nat.toB256 0,Nat.toB256 96,Nat.toB256 32,Nat.toB256 64,
-      Nat.toB256 (cdw s 4), Nat.toB256 1073,tag] M G) (tailAt 28 t_03c2_c166)
-        (Returns (headBytes (sto b s.currentTarget) (cdw s 4))) := by
-  refine Reaches.sload fork (by omega) (by wroom) fun _ _ _ => ?_
-  fpay 180
-  fwalk 5
-  fwrite 0 memsz 224 fee 3
-  fwalk 2
-  fwrite 32 memsz 224 fee 3
-  fwalk 2
-  onorm
-  rw [mask64]
-  fby rx_keccakN (i' := 0) (sz' := 64) (n := 224) (c := 42) rfl rfl
-    (by simp only [Mem.size_write_word_at,size]; decide) rfl (by decide) rfl
-    (scratchHash _ (sto b s.currentTarget 0 % 2^64) 2) (by wroom)
-  fwalk 4
-  fwrite 0 memsz 224 fee 3
-  fwalk 2
-  fwrite 32 memsz 224 fee 3
-  fwalk 2
-  onorm
-  rw [mask64, Nat.mod_eq_of_lt width]
-  simp only [List.set]
-  generalize key : mapSlot (sto b s.currentTarget 0 % 18446744073709551616) 2 = base
-  fby rx_keccakN (i' := 0) (sz' := 64) (n := 224) (c := 42) rfl rfl
-    (by simp only [Mem.size_write_word_at,size]; decide) rfl (by decide) rfl
-    (scratchHash _ (cdw s 4) base) (by wroom)
-  unfold headBytes headSlot
-  have eq : sto (afterSload s b (Nat.toB256 0)) s.currentTarget = sto b s.currentTarget :=
-    funext fun _ => sto_afterSload ..
-  simp only [Nat.reducePow,key]
-  generalize slotEq : mapSlot (cdw s 4) base = slot
-  rw [← eq]
-  refine readHeadSlots fork (by mem_disch) (by simp only [Mem.size_write_word_at,size]; decide) ?_ (by omega)
-  unfold mword
-  mem_simp
-  exact fp
-
-/-- Two nested mapping hashes select the current era and the supplied
-group. The packed second slot holds the epoch below the write count. -/
+/-- `head(group)` returns the group's head in the current era (`era()`, which
+is 1 while no reset has happened): the stored digest, epoch and write count,
+or for era 1's group 0 while its stored head is untouched on a created member
+the computed genesis head (digest `genesisHeadOf`, epoch 0, one write). The
+decoder reverts a group of 2^64 or more; `GenesisHashes` passes the two
+`require(result != 0)` checks of `_genesis` on the genesis path. -/
 theorem head (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (value : s.value = 0)
     (lo : 36 ≤ s.data.length) (hi : s.data.length < 2^255)
-    (sel : cdw s 0 / 2^224 = headSelector) (width : cdw s 4 < 2^64) (gas : 7300 ≤ b.gasLeft) :
-    ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧
-      post.output = headBytes (sto b s.currentTarget) (cdw s 4) ∧
+    (sel : cdw s 0 / 2^224 = headSelector) (width : cdw s 4 < 2^64) (gh : GenesisHashes s b)
+    (gas : 25000 ≤ b.gasLeft) :
+    ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧ post.output = abiHead (headView s b (cdw s 4)) ∧
       post.getStor = b.getStor ∧ ∀ o, Exec 0 s b o → o = .ok post := by
-  refine readView (k := 166) (cost := 89) (f := t_03b4_c166) image fresh fork value
-    lo hi sel (by decide +kernel) rfl (by decide) (by omega) ?_
-  have size := startSize
-  have wf := startRoom.wf
+  refine readView (k := 217) (cost := 89) (f := t_0332_c217) image fresh fork value (by omega) (by omega)
+    sel (by decide +kernel) rfl (by decide) (by omega) ?_
   have push := fork.rules_push0
-  fpay 250
-  fwalk 3
-  fby rx_calldatasize (by wroom)
+  unfold t_0332_c217
+  fpay 30
+  cwalk 6
+  try onorm
+  refine Reaches.callRet (j := 88) (g := t_4210_c88) rfl (decodeGroup fork lo hi width (by simp) (by omega))
+    Arg.ret fun D q _ => ?_
+  obtain ⟨b1, g1, e1, sb1, hg1⟩ := q
+  cases e1
+  obtain ⟨L, hL2560⟩ : ∃ L, L = 2560 := ⟨_, rfl⟩
+  have wf : Mem.Wf startMem := startRoom.wf
+  have fp : mword startMem 64 = Nat.toB256 128 := startRoom.free
+  have al : startMem.size % 32 = 0 := by rw [startSize]
+  have hLb : L ≤ 2^32 := by omega
+  have hL : L % 32 = 0 := by omega
+  have hM : startMem.size ≤ L := by rw [startSize]; omega
+  have k1 : calculateMemoryGasCost L = 252 := by subst hL2560; decide
+  have k96 : calculateMemoryGasCost startMem.size = 9 := by rw [startSize]; decide
+  try unfold t_0340_c217
+  fpay 20
   fwalk 2
-  fby rx_callRet rfl (decodeGroup fork lo hi width (by decide))
-  fwalk 3
-  fby rx_mloadN (i' := 64) rfl size rfl (by decide) startRoom.free (by wroom)
-  fwalk 5
-  fwrite 64 memsz 96 fee 3
-  fwalk 3
-  fwrite 128 memsz 96 fee 9
-  fwalk 6
-  fwrite 160 memsz 160 fee 6
-  fwalk 5
-  fwrite 192 memsz 192 fee 6
-  fwalk 1
-  refine lookupHead fork (by mem_disch) (by simp only [Mem.size_write_word_at,size]; decide)
-    ?_ width (by omega)
-  unfold mword
-  onorm
-  mem_simp
+  refine Reaches.callRet (j := 89) (g := t_0f90_c89) rfl
+    (viewHeadPub_fwd (L := L) fork (gh.state sb1) hLb wf fp al hL hM (by omega) (by decide)
+      (by rw [startSize]) (by simp) (by omega)) Ret1.ret fun D q run => ?_
+  obtain ⟨b2, x2, m2, g2, e2, af2, hg2⟩ := q
+  cases e2
+  obtain ⟨a2, m2', _, hp, fe, sa2, eq2, hin, room2, flo, fhi, _⟩ :=
+    headPubRun (n := 0) fork ⟨wf, fp, by decide, by norm_num⟩ width run
+  have hx := (List.cons.inj (St.stack_inj eq2)).1
+  have hm := St.memory_inj eq2
+  subst hx hm
+  rw [sto_state sb1, genesisMaterial_state sb1] at hin
+  have cm2 := calc_mono af2.cap
+  have fr : mword m2 64 = Nat.toB256 fe := room2.free
+  have fin : fe ≤ m2.size := by
+    have := af2.fin
+    rw [fr, toNat_toB256', Nat.mod_eq_of_lt (by omega)] at this
+    exact this
+  obtain ⟨K, hK⟩ : ∃ K, K = L + 96 := ⟨_, rfl⟩
+  have cK : calculateMemoryGasCost K = 262 := by subst hK hL2560; decide
+  have wf := af2.wf
+  have al := af2.al
+  have cap2 := af2.cap
+  have gr2 := af2.grow
+  rw [startSize] at gr2
+  have fp := fr
+  try unfold t_0345_c217
+  fpay 37
+  fwalk 2
+  rdfp
+  fwalk 4
+  refine Reaches.callRet (j := 90) (g := t_4229_c90) rfl
+    (encodeHead (L := K) fork hin (by omega) wf fr al (by omega) (by omega) (by omega) fin (by simp)
+      (by omega)) WOut.ret fun D q _ => ?_
+  obtain ⟨b3, x3, m3, g3, e3, hx3, wf3, al3, top3, cap3, fp3, W, hg3⟩ := q
+  cases e3
+  have cm3 := calc_mono cap3
+  obtain ⟨we, ww⟩ := headWords_small (sto b s.currentTarget) (genesisMaterial s b)
+    (eraWord (sto b s.currentTarget)) (cdw s 4)
+  rw [Nat.mod_eq_of_lt we, Nat.mod_eq_of_lt ww] at W
+  refine returnFrom (g := t_01bb_c217) (f := fe) (e := fe + 96) rfl hx3 fp3 al3 (by omega) (by omega)
+    top3 (by omega) (by simp) (by omega) ?_
+  rw [show fe + 96 - fe = 32 * 3 by omega]
+  exact read_wordsAt _ W
 
 end Blanc.Lift.FlatSafeOwner.Views

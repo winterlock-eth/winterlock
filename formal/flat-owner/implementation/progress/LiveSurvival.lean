@@ -49,7 +49,7 @@ theorem extHash_kept {x : Adr} (ne : (b.getCode x).toList ≠ []) (e : u.getCode
     rw [e] at z
     exact z)
   unfold extHash
-  rw [if_neg nu, if_neg nb, e]
+  rw [ite_eq_right nu, ite_eq_right nb, e]
 
 theorem plain_kept {x : Adr} (p : Plain b x) (code : ∀ x, (b.getCode x).toList ≠ [] → u.getCode x = b.getCode x) :
     Plain u x ∧ extHash u x = extHash b x := by
@@ -115,7 +115,7 @@ theorem Manager.of_frame {z : Nat} {keep : Nat → Prop} (hz : z < 2^256) (mgr :
       have q : profileWord (sto b s.currentTarget) (rowView s b z).id =
           builtinProfile (builtinCode (rowView s b z).id) := by
         unfold profileWord
-        rw [if_pos bc]
+        rw [ite_eq_left bc]
       rw [q] at h ⊢
       have ne := reads.pinned bc
       rw [extHash_kept ne (code _ ne)]

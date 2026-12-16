@@ -10,7 +10,7 @@ variable {s : Sevm} {b d : Devm} {c : Codec} {m : Agile.State} {e : Agile.Env}
   {first : Reconcile.Plan} {reads : Agile.Row → Scheme → Prop}
   {k : Credential} {g : Local.Group}
 
-private theorem tree_key (old : Prior s b c m k g) (positive : 0 < Edit.keyHeight k.key) :
+private theorem tree_key (old : Prior s b c m k g) (positive : 0 < keyHeight k.key) :
     let r := voter s b
     k.key = .wots r.id r.material r.start r.height := by
   dsimp only
@@ -22,7 +22,7 @@ private theorem tree_key (old : Prior s b c m k g) (positive : 0 < Edit.keyHeigh
     rfl
 
 private theorem enrollment {E : Agile.Provenance.Evidence} (history : History E (FlatSafeOwner.domain s) first m)
-    (old : Prior s b c m k g) (positive : 0 < Edit.keyHeight k.key)
+    (old : Prior s b c m k g) (positive : 0 < keyHeight k.key)
     (found : Agile.row m (signer s) = some (k,g))
     (yes : Agile.base e (FlatSafeOwner.domain s) m (demand s) (request s m g) = true) :
     let r := voter s b
@@ -46,7 +46,7 @@ and a reference computation of its committed root. The nonce response
 is evidence about the caller. Single use of secrets remains off-chain. -/
 theorem tx_valid_d6 (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : Selector s) (run : Exec 0 s b (.ok d))
-    (hash : c.slot = mapSlot) (chain : c.chain = chainOf s)
+    (hash : c.slot = mapSlot) (chain : c.chain = chainOf s) (genesis : GenesisOf s b c)
     (before : Signed.Tracked s b first reads c m)
     (src : ∃ v, reads (signer s) v)
     (profiles : ∀ k g, Agile.row m (signer s) = some (k,g) → TreeProfile s b c m e k g) :
@@ -62,7 +62,7 @@ theorem tx_valid_d6 (image : s.code = code) (fresh : Exec.FreshEntry s b)
       Enrolled (Signed.Receipt (FlatSafeOwner.domain s)) (FlatSafeOwner.domain s) first m.ledger.current.base.era (signer s) tree g ∧
       modelDigest s c m g = signedDigest s b ∧
       Agile.base e (FlatSafeOwner.domain s) m (demand s) (request s m g) = true ∧
-      (evmProfile s b r.id).parameters = 0 ∧ 0 < r.height ∧ r.height ≤ 64 ∧ idx < 2^r.height ∧
+      (profileWord (words s b) r.id).parameters = 0 ∧ 0 < r.height ∧ r.height ≤ 64 ∧ idx < 2^r.height ∧
       (signature s).length = 1240 + 24*r.height ∧
       ∃ root seed, root < 2^256 ∧ root ≠ 0 ∧ root % 2^64 = 0 ∧ seed < 2^128 ∧
         r.material = D6Profile.keyOf root seed ∧
@@ -72,9 +72,10 @@ theorem tx_valid_d6 (image : s.code = code) (fresh : Exec.FreshEntry s b)
   obtain ⟨v,read⟩ := src
   have rep := before.rep _ v read
   obtain ⟨st,out,leaf,limit,reply,k,g,found,digest,yes,valid⟩ :=
-    counted_d6 image fresh fork sel run hash chain ⟨v,rep⟩ before.bounded profiles
+    counted_d6 image fresh fork sel run hash chain genesis ⟨v,rep⟩
+      (fun k g found => (All.keyHeight_sign k.key).trans_le (before.bounded _ k g found)) profiles
   obtain ⟨env,_,allowed,_⟩ := signed_path image fresh fork sel run
-  obtain ⟨_,_,other,old,_⟩ := prior hash chain rep allowed
+  obtain ⟨_,_,other,old,_⟩ := prior hash chain genesis env.row rep allowed
   rw [found] at other
   cases Option.some.inj other
   obtain ⟨live,issued⟩ := enrollment before.history old valid.2.1 found yes

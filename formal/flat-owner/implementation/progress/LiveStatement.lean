@@ -69,7 +69,7 @@ theorem encode_fwd {body st z op d pv : B256} {p f L : Nat} (fork : CoveredFork 
   wr (p + 128)
   fpay 36
   fwalk 8
-  exact Reaches.ret ⟨_, _, _, _, rfl, by first | rfl | (onorm <;> first | rfl | (congr 1; omega)), by omega, fp,
+  exact Reaches.ret ⟨_, _, _, _, rfl, by onorm, by omega, fp,
     After.of wf al (by omega) fp (by omega) (by omega) hM hLb, by omega⟩
 
 /-- `_statementOf(op, signer, stamp, body)`: the domain, then the encoded
@@ -101,7 +101,7 @@ theorem statementOf_fwd {body st z op : B256} {f L : Nat} (fork : CoveredFork s.
   rdfp
   fwalk 10
   refine Reaches.callRet (j := 210) (g := t_4c5c_c210) rfl
-    (encode_fwd (p := f1 + 32) fork (by first | rfl | (onorm <;> first | rfl | (congr 1; omega))) hop hLb wf fp al hL hM (by omega) (by omega) lo1 fin1 (by slen)
+    (encode_fwd (p := f1 + 32) fork (by onorm; congr 1; omega) hop hLb wf fp al hL hM (by omega) (by omega) lo1 fin1 (by slen)
       (by omega)) RetP.ret fun D q _ => ?_
   obtain ⟨_, _, m2, g2, e2, hx, top2, fp, af2, hg2⟩ := q
   cases e2

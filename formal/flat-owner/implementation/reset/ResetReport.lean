@@ -1,5 +1,6 @@
 import FlatV.ResetMember
 import FlatV.ResetLsf
+import FlatV.ResetOpening
 
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.bounded_step
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.dispatch
@@ -11,7 +12,6 @@ import FlatV.ResetLsf
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.accept
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.planCopy
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.root
-#print axioms Blanc.Lift.FlatSafeOwner.Reset.historyRun
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.path
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.facts
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.beginRun
@@ -25,6 +25,9 @@ import FlatV.ResetLsf
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.next_row
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.heir_live
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.preserve_reset
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.first_head
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.genesisHead_of_history
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.heads_of_history
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.digest_law
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.can_release
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.signer
@@ -36,6 +39,10 @@ import FlatV.ResetLsf
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.step
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.grant
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_bridge
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_step
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_emitted
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_replay_logs
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_journal
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.member_logs
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.member_bridge
 #eval Blanc.Lift.FlatSafeOwner.Reset.selector

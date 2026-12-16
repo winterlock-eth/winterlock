@@ -59,13 +59,18 @@ Dropped:
 
 * `profile`, `writeProfile`, `FlatSafeOwner.Init.registered`, `FlatSafeOwner.Init.interprets`: no profile argument and no stored descriptor; the built-in profile is read from code.
 * `start`, `beginPlan`, `advanceFields`, `register`, `firstHead`, `eventRoom`, `installFields`, `complete`, `firstManager`, `firstBook`, `bootstrapFact`: the storage writes of `_begin`/`_install` are gone. Their hashing is now in `genesisPlan`, `writeEncode`, `genesis`, `fact` and `bind`; the events in `announce`.
-* `genesis_replay`, `Installed.replay_logs`, `Installed.journal`, `Journal.initial`, `Journal.Invariant.frame`, `Journal.retire_linked`, `Journal.advance`, `Journal.member_advance`: journal replay waits for its inputs (edit/EditOpening and EditJournal, reset/ResetOpening, refinement/AllInvariant and the mutation proofs); see below.
 
 Added: `constant`, `check`, `profileId`, `builtinLsf`, `present`, `keep`, `nonzero`, `plain`, `domain`, `fact`, `bind`, `genesisPlan`, `writeEncode`, `keyEncode`, `genesis`, `announce`, `written`, `first_fields`, `member_plan`, `member_head`, `member_stamp`, `code_material`, `genesis_state`, `Installed.genesis`, `Installed.bootstrap`, `codec_head`, `checked`, `refuses`, `refuses_message`, `runtime_head`.
 
 ## Replay across member calls
 
-Not ported yet. The previous `Journal` modules (InitOpening, InitJournal, InitJournalStep, InitJournalMember) need edit/EditOpening (`Edit.mix`, `Edit.Linked`), reset/ResetOpening, refinement/AllInvariant and the edit, reset, configure and retire mutation results. From creation they need `Installed`, `member_plan`/`headWord` for the genesis link's plan and head (the old `plan` and `head` premises become `plans 1 = planWord 1 0 lsfId key` and the head digest `headWord key`), `member_stamp` for the replayed stamp, and `Installed.bootstrap` for `All.Invariant.rep`. The codec's stamp function is constant, so `stable` holds by `rfl`.
+[InitOpening](InitOpening.lean), [InitJournal](InitJournal.lean), [InitJournalStep](InitJournalStep.lean) and [InitJournalMember](InitJournalMember.lean) are ported (history helper). Results keep their names: `Init.Member.genesis_replay`, `Init.Member.Installed.replay_logs`, `Init.Member.Installed.journal`, `Journal.initial`, `Journal.Invariant.frame`, `Journal.retire_linked`, `Journal.advance`, `Journal.member_advance`. Changed statements, and why:
+
+- The genesis link is `External.genesis (domain s) (firstPlan genesisId (keyOf pk))` (no profile argument). The `plan` and `head` premises are `plans 1 = planWord 1 0 lsfId pk` and the head digest `headWord pk`; the replayed stamp is `stampWord s pk` (`member_plan`, `member_head`, `member_stamp`). `Installed.journal` takes the group-head commitment as a parameter of the codec.
+- `Journal.initial` starts from `Installed msg post pk` with the premises of `Installed.initial` (`started`, `Away`, the genesis name) at the codec `codec (frame msg) pk Edit.historyHead`.
+- The model steps are deadline steps (`Deadline.step`); the journal's history records the model step each lands on (`Deadline.lands`), and the links are `External.emitted … (Deadline.plain a)`. `retire_linked` takes a deadline step.
+- `Journal.advance` takes `data : s.data.length < 2^256` (the bridges need it) and the new `All.Conditions`; the configure batch's event carries the switch word (`Config.configuredLog s (targetId s) (cdw s 228)`). Edit and reset use edit's and reset's opening results (`Edit.edit_replay_logs`, `Edit.edit_journal`, `Reset.reset_replay_logs`, `Reset.reset_journal`) with the bridges' contexts (edit at a checked state `o`, reset at the acceptance's state).
+- `Journal.member_advance`: the member's code is `FlatProxy.runtime key` (the proxy followed by its first key).
 
 ## Reproducing the check
 
