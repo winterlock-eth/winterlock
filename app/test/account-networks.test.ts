@@ -7,13 +7,13 @@
 import { readFileSync } from 'node:fs'
 import { type Address, decodeFunctionData, encodeFunctionResult, getAddress, multicall3Abi, parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
-import { NETWORKS_STAND_IN, type SafeOn, accountNetworks, buildNetworks, keepSafeNetworks, keptSafeNetworks, namesOf, readCtx, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
+import { NETWORKS_STAND_IN, type SafeOn, accountNetworks, buildNetworks, byStanding, keepSafeNetworks, keptSafeNetworks, namesOf, readCtx, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
 import { ctxFor } from '../src/lib/chain'
 import { MULTICALL3 } from '../src/lib/chains'
 import { sortedHoldings } from '../src/lib/held-tokens'
 import { PRICED, type Quotes, rangeChangeOf, totalOf } from '../src/lib/prices'
 import { soloSafe } from '../src/lib/solo'
-import { TokenList } from '../src/screens/safe-shared'
+import { HeldApart, type Holdings, TokenList, holdsApart } from '../src/screens/safe-shared'
 import { ERC20_ABI } from '../src/lib/safe'
 import { type CallHandler, ChainStandIn, revert } from './chain-stand-in'
 import { freshDb, randAddress } from './helpers'
@@ -51,6 +51,8 @@ describe('the networks an account is on', () => {
 
   it('names in one phrase', () => {
     expect([namesOf([1]), namesOf([1, 42161]), namesOf([1, 42161, 8453]), namesOf([])]).toEqual(['Ethereum', 'Ethereum and Arbitrum One', 'Ethereum, Arbitrum One and Base', ''])
+    // where none of them has something (#200)
+    expect([namesOf([42161], 'or'), namesOf([42161, 8453], 'or')]).toEqual(['Arbitrum One', 'Arbitrum One or Base'])
     expect(shownName(SEPOLIA)).toBe('Sepolia')
   })
 })
@@ -274,5 +276,85 @@ describe('Home’s rows, a token on a network', () => {
     // the letter-disc marks of the mainnets are gone; a test network keeps its own
     expect(css).not.toContain('.net-mark--ethereum')
     expect(rule('.net-mark--sepolia::before')).toContain('content: "S";')
+  })
+})
+
+describe('funds where a team Safe doesn’t stand (#200)', () => {
+  const SAFE = randAddress()
+  const quotes: Quotes = { usd: { 'coingecko:ethereum': 3000, 'coingecko:usd-coin': 1 }, pct: { 'coingecko:ethereum': 1.24, 'coingecko:usd-coin': 0 }, days: null, hours: null }
+  const net = (chain: number, h: Partial<Holdings> = {}): Holdings => ({ chain, eth: 0n, usdc: null, usdcToken: null, held: [], ...h })
+  const usdc = (chain: number, n: string) => ({ token: usdcOn(chain), symbol: 'USDC', decimals: 6, balance: parseUnits(n, 6) })
+  const stands: SafeOn = { chain: 1, threshold: 1, owners: [randAddress()] }
+
+  it('by standing: a team Safe’s networks where it stands with its tokens; where it doesn’t and its address holds something, apart; the wallet’s every one, none apart', () => {
+    const read = [
+      { chain: 1, on: stands, n: net(1, { eth: 1n }) },
+      { chain: 42161, on: null, n: net(42161, { held: [usdc(42161, '250')] }) },
+      null,
+      { chain: 8453, on: null, n: net(8453) },
+    ]
+    const team = byStanding(read, false, (r) => holdsApart(r.n))
+    expect([team.on.map((r) => r.chain), team.apart.map((r) => r.chain)]).toEqual([[1], [42161]])
+    // the Winterlock Wallet can be created at its address on any network: every one it answered on is its own
+    const wallet = byStanding(read, true, (r) => holdsApart(r.n))
+    expect([wallet.on.map((r) => r.chain), wallet.apart]).toEqual([[1, 42161, 8453], []])
+  })
+
+  it('holds something to list apart: ETH, the relayer’s USDC unless hidden, a token in the list; never a token hidden or one that looks like spam alone', () => {
+    const relayerUsdc = randAddress()
+    expect(holdsApart(net(42161))).toBe(false)
+    expect(holdsApart(net(42161, { eth: 1n }))).toBe(true)
+    expect(holdsApart(net(42161, { usdc: 5n, usdcToken: relayerUsdc }))).toBe(true)
+    expect(holdsApart(net(42161, { usdc: 5n, usdcToken: relayerUsdc, hide: [relayerUsdc] }))).toBe(false)
+    expect(holdsApart(net(42161, { held: [usdc(42161, '1')] }))).toBe(true)
+    expect(holdsApart(net(42161, { other: [{ token: randAddress(), symbol: 'VISIT', decimals: 18, balance: 1n }], hidden: [usdc(42161, '1')] }))).toBe(false)
+  })
+
+  it('the group: its heading, a row a token on its network, each opening nothing, valued where it has a price; one note naming the networks', () => {
+    const tree = expand(HeldApart({ apart: [net(42161, { held: [usdc(42161, '250')] }), net(8453, { eth: parseEther('0.1') })], quotes }))
+    const [group] = find(tree, byId('held-apart'))
+    expect([group.type, group.props.class, group.props['aria-labelledby']]).toEqual(['section', 'held-apart', 'held-apart-head'])
+    const [head] = find(group, classed('held-apart__head'))
+    expect([head.type, head.props.id, text(head)]).toEqual(['h2', 'held-apart-head', 'Not in the balance'])
+    const rows = find(group, byId('held-apart-token'))
+    expect(rows.map((r) => [r.props['data-chain'], text(find(r, classed('list-row__title'))[0]), text(find(r, byId('row-network'))[0])])).toEqual([
+      [42161, 'USDC', 'Arbitrum One'],
+      [8453, 'ETH', 'Base'],
+    ])
+    // no link, no button, no href anywhere: nothing acts where no Safe stands
+    expect(find(group, (n) => n.type === 'a' || n.type === 'button' || 'href' in n.props || 'onClick' in n.props)).toEqual([])
+    expect(rows.map((r) => (kids(r)[0] as Node).props.class)).toEqual(['list-row token-row', 'list-row token-row'])
+    // the network's logo on the token's, and the value where it has a price
+    expect(find(rows[1], classed('token-row__net'))).toHaveLength(1)
+    expect(rows.flatMap((r) => find(r, byId('token-value'))).map((v) => v.props['data-usd'])).toEqual(['250.00', '300.00'])
+    const [note] = find(group, classed('held-apart__note'))
+    expect(text(note)).toBe('No Safe is set up at this address on Arbitrum One or Base, so these funds can’t be moved yet.')
+    expect(text(expand(HeldApart({ apart: [net(42161, { held: [usdc(42161, '250')] })] })))).toMatch(/on Arbitrum One, so these funds can’t be moved yet\.$/)
+    // without prices: the amounts alone
+    expect(find(expand(HeldApart({ apart: [net(42161, { held: [usdc(42161, '250')] })], quotes: null })), byId('token-value'))).toEqual([])
+  })
+
+  it('nothing where nothing is held apart', () => {
+    expect(HeldApart({ apart: [] })).toBeNull()
+    expect(HeldApart({ apart: [net(42161), net(8453, { other: [{ token: randAddress(), symbol: 'VISIT', decimals: 18, balance: 1n }] })] })).toBeNull()
+  })
+
+  it('Home’s token rows still open their pages: a row without a link only where no href is given', () => {
+    const tree = expand(TokenList({ chain: 1, safe: SAFE, eth: 1n, usdc: null, usdcToken: null, held: [], read: true }))
+    expect(find(tree, classed('token-row')).map((r) => [r.type, r.props.class])).toEqual([['a', 'list-row list-row--link token-row']])
+  })
+
+  it('the design copy: the group’s heading at the label size, muted; its note at the small size, muted', () => {
+    const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+    const rule = (selector: string) => {
+      const at = css.indexOf(`\n${selector} {`)
+      expect(at, selector).toBeGreaterThan(-1)
+      return css.slice(at, css.indexOf('}', at))
+    }
+    expect(rule('.held-apart')).toContain('gap: var(--space-1);')
+    expect(rule('.held-apart__head')).toContain('font-size: var(--text-label);')
+    expect(rule('.held-apart__head')).toContain('color: var(--text-muted);')
+    expect(rule('.held-apart__note')).toContain('font-size: var(--text-small);')
+    expect(rule('.held-apart__note')).toContain('color: var(--text-muted);')
   })
 })

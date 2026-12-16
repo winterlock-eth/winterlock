@@ -13,10 +13,10 @@ import { useApp } from '../app'
 import { paysRelayer } from '../lib/safe-quote'
 import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
-import { type SafeOn, buildNetworks, keepSafeNetworks, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
+import { type SafeOn, buildNetworks, byStanding, keepSafeNetworks, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
 import { chainOffer } from '../lib/relayer'
 import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
-import { Change, type Holdings, TokenList } from './safe-shared'
+import { Change, HeldApart, type Holdings, TokenList, holdsApart } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
@@ -167,6 +167,9 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // what it holds on the other networks it is on (lib/account-networks.ts, #195), read with this
   // network's: the wallet on each the build uses, a team Safe on each where it stands
   const [others, setOthers] = useState<Holdings[]>([])
+  // what a team Safe's address holds on the others, where no Safe stands (#200), from the same read:
+  // listed apart, never counted
+  const [apart, setApart] = useState<Holdings[]>([])
   // a team Safe on the other networks read (`read`): where it stands, with its signers (`on`); null
   // until read, and for the wallet
   const [stands, setStands] = useState<{ read: number[]; on: SafeOn[] } | null>(null)
@@ -187,7 +190,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       // one read on each network (#195): the known tokens include those the chain prices
       // (lib/held-tokens.ts, knownTokensIn); the relayer's USDC there is read in the same call, and
       // shown on its own; on another network, a team Safe's threshold and signers in the same read
-      // (lib/account-networks.ts, safeReads). A network that doesn't answer isn't shown.
+      // (lib/account-networks.ts, safeReads), and its balances there wherever it stands or not: where
+      // none stands they are listed apart (byStanding, #200). A network that doesn't answer isn't shown.
       const nets = [props.chain, ...buildNetworks().filter((c) => c !== props.chain)]
       const read = await Promise.all(
         nets.map(async (chain) => {
@@ -208,8 +212,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         setHeld(here.h)
         if (here.h.usdc !== undefined) setUsdc(here.h.usdc)
       }
-      const there = read.slice(1).flatMap((r) => (r && (wallet || r.on) ? [r] : []))
-      setOthers(there.map((r) => ({ chain: r.chain, eth: r.h.eth ?? 0n, usdc: r.h.usdc ?? null, usdcToken: r.usdcToken, held: r.h.main, other: r.h.other, hidden: r.h.hidden, hide: r.h.choice.hidden })))
+      const holdings = (r: NonNullable<(typeof read)[number]>): Holdings => ({ chain: r.chain, eth: r.h.eth ?? 0n, usdc: r.h.usdc ?? null, usdcToken: r.usdcToken, held: r.h.main, other: r.h.other, hidden: r.h.hidden, hide: r.h.choice.hidden })
+      const there = byStanding(read.slice(1), wallet, (r) => holdsApart(holdings(r)))
+      setOthers(there.on.map(holdings))
+      setApart(there.apart.map(holdings))
       if (!wallet) setStands({ read: read.slice(1).flatMap((r) => (r ? [r.chain] : [])), on: read.flatMap((r) => (r?.on ? [r.on] : [])) })
       setHeldRead(true)
     })()
@@ -520,6 +526,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
       {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} />}
+      {aview && <HeldApart apart={apart} quotes={quotes} />}
       {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={false} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
