@@ -1,0 +1,91 @@
+diff --git a/Blanc/Lift/Transfer.lean b/Blanc/Lift/Transfer.lean
+index adbc0c6..7ac540f 100644
+--- a/Blanc/Lift/Transfer.lean
++++ b/Blanc/Lift/Transfer.lean
+@@ -51,6 +51,7 @@ def liftRegularTransfer : Rinst → Pattern → Option Pattern
+   | .shl, words => binaryTransfer words
+   | .calldatacopy, words => dropTransfer 3 words
+   | .codecopy, words => dropTransfer 3 words
++  | .extcodecopy, words => dropTransfer 4 words
+   | .returndatasize, words => some (none :: words)
+   | .returndatacopy, words => dropTransfer 3 words
+   | .mstore8, words => dropTwoTransfer words
+@@ -344,6 +345,10 @@ private theorem liftRegularTransfer_map {r : Rinst} {words output : Pattern}
+       rw [← dropTransfer_map φ hφ 3 words]
+       simpa only [Option.map_eq_some_iff, Option.map_some] using
+         congrArg (Option.map (List.map φ)) checked
++  case extcodecopy =>
++      rw [← dropTransfer_map φ hφ 4 words]
++      simpa only [Option.map_eq_some_iff, Option.map_some] using
++        congrArg (Option.map (List.map φ)) checked
+   case returndatasize => cases checked; simp only [List.map_cons, hφ]
+   case mstore8 | tstore => exact dropTwoTransfer_map φ hφ checked
+   all_goals exact regularTransfer_map φ hφ checked
+@@ -359,6 +364,7 @@ private theorem liftRegularTransfer_append {r : Rinst}
+   case log n => exact dropTransfer_append (n.val + 2) checked
+   case mod | or | xor | byte | shl => exact binaryTransfer_append checked
+   case calldatacopy | codecopy | returndatacopy => exact dropTransfer_append 3 checked
++  case extcodecopy => exact dropTransfer_append 4 checked
+   case returndatasize => cases checked; rfl
+   case mstore8 | tstore => exact dropTwoTransfer_append checked
+   all_goals exact regularTransfer_append checked
+@@ -1004,6 +1010,35 @@ theorem run_balance_stack {sevm : Sevm} {s r : Devm} {x : B256} {xs : Stack}
+         rfl
+       · simp only [hg, hl, ↓reduceIte, reduceCtorEq] at h
+ 
++/-- `EXTCODECOPY` pops the address, the memory offset, the code offset and the size, and
++pushes nothing, under either access schedule. -/
++private theorem of_run_extcodecopy {sevm : Sevm} {s s' : Devm}
++    (run : Ninst.Run sevm s (.reg .extcodecopy) s') :
++    ∃ a x y z, Stack.Pop [a, x, y, z] s.stack s'.stack := by
++  rcases of_run_reg run with ⟨pc, h⟩
++  simp only [Rinst.run, Rinst.runCore] at h
++  obtain ⟨⟨adr, d0⟩, h0, e0⟩ := Except.bind_eq_ok h
++  obtain ⟨⟨i, d1⟩, h1, e1⟩ := Except.bind_eq_ok e0
++  obtain ⟨⟨j, d2⟩, h2, e2⟩ := Except.bind_eq_ok e1
++  obtain ⟨⟨k, d3⟩, h3, e3⟩ := Except.bind_eq_ok e2
++  have key : ∃ d4, d4.stack = d3.stack ∧ s' = (Devm.balReadAccount sevm.benvStat.rules adr d4).memWrite i
++      (ByteArray.sliceD ((Devm.balReadAccount sevm.benvStat.rules adr d4).getCode adr) j k
++        Linst.stop.toUInt8) := by
++    repeat' split at e3
++    all_goals
++      obtain ⟨d4, h4, h5⟩ := Except.bind_eq_ok e3
++      cases h5
++      exact ⟨d4, (Devm.burn_of_chargeGas h4).stack.symm, rfl⟩
++  obtain ⟨d4, hs4, rfl⟩ := key
++  rcases Devm.pop_of_popToAdr h0 with ⟨a, -, hp0⟩
++  rcases Devm.pop_of_popToNat_val h1 with ⟨x, p1, -⟩
++  rcases Devm.pop_of_popToNat_val h2 with ⟨y, p2, -⟩
++  rcases Devm.pop_of_popToNat_val h3 with ⟨z, p3, -⟩
++  refine ⟨a, x, y, z, ?_⟩
++  have hp := (Devm.pop_append (Devm.pop_of_pop hp0) (Devm.pop_append p1 (Devm.pop_append p2 p3))).stack
++  rw [Devm.memWrite_stack, Devm.balReadAccount_stack, hs4]
++  exact hp
++
+ /-- Success-only soundness: a successful run of an accepted instruction leaves
+ a stack matching the transferred pattern. The fork premise serves only the call family, so it is
+ either the no-state-gas lane or this node's not being a call-family instruction. -/
+@@ -1124,6 +1159,10 @@ theorem ninstTransfer_run_lane {sevm : Sevm} {devm devm' : Devm} {n : Ninst}
+           rcases of_run_returndatacopy run with ⟨x, y, z, hp⟩
+           rw [← dropTransfer_eq_drop checked]
+           exact matches_pop matched hp
++      | extcodecopy =>
++          rcases of_run_extcodecopy run with ⟨a, x, y, z, hp⟩
++          rw [← dropTransfer_eq_drop checked]
++          exact matches_pop matched hp
+       | returndatasize =>
+           cases checked
+           rcases of_run_returndatasize run with ⟨x, hp⟩
+diff --git a/scripts/lift/lift.py b/scripts/lift/lift.py
+index 7442d25..73680c4 100644
+--- a/scripts/lift/lift.py
++++ b/scripts/lift/lift.py
+@@ -202,7 +202,7 @@ LEAN_REG: Dict[int, str] = {
+     0x1c: ".reg .shr", 0x20: ".reg .keccak256", 0x30: ".reg .address",
+     0x31: ".reg .balance", 0x32: ".reg .origin", 0x33: ".reg .caller",
+     0x34: ".reg .callvalue", 0x35: ".reg .calldataload", 0x36: ".reg .calldatasize",
+-    0x37: ".reg .calldatacopy", 0x38: ".reg .codesize", 0x39: ".reg .codecopy", 0x3b: ".reg .extcodesize", 0x3f: ".reg .extcodehash",
++    0x37: ".reg .calldatacopy", 0x38: ".reg .codesize", 0x39: ".reg .codecopy", 0x3b: ".reg .extcodesize", 0x3c: ".reg .extcodecopy", 0x3f: ".reg .extcodehash",
+     0x3d: ".reg .returndatasize", 0x3e: ".reg .returndatacopy", 0x42: ".reg .timestamp",
+     0x43: ".reg .number",
+     0x46: ".reg .chainid", 0x47: ".reg .selfbalance", 0x50: ".reg .pop",

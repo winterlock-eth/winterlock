@@ -14,6 +14,7 @@ To check this library alone, run the following in this directory with the reposi
 
 ```sh
 lake exe cache get
+python3 ../patches/blanc.py .   # the repository's Blanc patch (../patches/README.md)
 lake build
 lake env lean test/axioms.lean
 ```

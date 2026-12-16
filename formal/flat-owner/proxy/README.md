@@ -7,7 +7,7 @@ Run from the repository root with the toolchains used by the proof workflow.
 python3 formal/flat-owner/check-proxy.py
 ```
 
-The first command builds the existing Jaune and Blanc dependencies in `formal/owner-evm` and makes the pinned Solidity compiler available. Once these are built, rerun only the second command. It builds `Flat.Agile.Safety`, checks [Forward.lean](Forward.lean) against both projects and rejects any reported axiom beyond `propext`, `Classical.choice` and `Quot.sound`.
+The first command builds the existing Jaune and Blanc dependencies in `formal/owner-evm`, with the repository's [Blanc patch](../../patches/README.md), and makes the pinned Solidity compiler available. Once these are built, rerun only the second command. It builds `Flat.Agile.Safety`, checks [Forward.lean](Forward.lean) against both projects and rejects any reported axiom beyond `propext`, `Classical.choice` and `Quot.sound`.
 
 ## What Lean proves
 

@@ -8,6 +8,9 @@ set -eu
 HEX=../wots/test/WotsVerifierD6.runtime.hex
 SHA=98a8acfc1e71d80a20ffbbc9560c8f60ae357317f8cce05b7461f764e1d6ae14
 REPORT=${1:-$(mktemp -d)}
+# Lift with the patched Blanc the proofs build against (../patches/README.md). These bytes have no EXTCODECOPY, so
+# the patch does not change the certificate.
+python3 ../patches/blanc.py .
 mkdir -p WotsD6
 python3 -I -B .lake/packages/blanc/scripts/lift/lift.py --blanc-root .lake/packages/blanc \
   --hex "$HEX" --sha256 "$SHA" --namespace Blanc.Lift.WotsVerifierD6 \
