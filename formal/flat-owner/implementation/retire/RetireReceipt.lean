@@ -1,59 +1,30 @@
-import FlatV.RetireAuthority
+import FlatV.Retire
+import FlatV.DigestProof
 
-/-! Concrete call, canonical ABI, and the remaining interpretation laws.
-Only the external adapter law relates a successful answer to Env.verify. -/
+/-! The verifier call of a successful retirement as a proof witness: the state
+and memory at `_verify`, the issuer's key in that memory and what `_verify`
+established for the digest at index zero. This introduces no on-chain receipt,
+event or extra call. -/
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
 set_option autoImplicit false
-set_option maxHeartbeats 600000
 
-variable {s : Sevm} {b d : Devm} {r : Agile.Row} {c : Codec} {v : Scheme}
-  {m : Agile.State} {e : Agile.Env} {registration : Local.Group}
+variable {s : Sevm} {b d : Devm}
 
-
-def keyMemory (m : Mem) (p : B256) := (probe (probe m p 5).2 p 6).2
-
-def profileFree (m : Mem) (p : B256) :=
-  (probe (heightAt (keyMemory m p) p).2 p 4).2.read 64 32
-
-def profileSlot (m : Mem) (p : B256) :=
-  kec (probe (heightAt (keyMemory m p) p).2 p 4).1
-
-def invocationBytes (s : Sevm) (m : Mem) (p digest : B256) (after : Devm) :=
-  let keys := keyMemory m p
-  payload s after.memory (profileFree m p).1.toB256 (materialAt keys p).1.toB256 digest
-    (Nat.toB256 0) (heightAt keys p).1.toB256 (proofPtr s) (proofLen s)
-
+/-- `row` is the state `_verify` starts from (equal to the pre-state), `memory`
+its memory, `ptr` the issuer's key: the six words at `ptr` are the profile ID,
+material, scope, start, height and rights of `rowAt(signer)`. -/
 structure Invocation (s : Sevm) (b : Devm) where
   row : Devm
-  ptr : B256
-  result : Devm
-  digest : B256
-  after : Devm
-  same : row.getStor = b.getStor
-  read : RowRead s row (Nat.toB256 (cdw s 4)) ptr keySpace
-  hash : ∃ gas t tail, SFunc.Run prog s (St row (Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: tail)
-    (keyPtr row ptr).2 gas) t_0a5c_c73 (.returned result) ∧ result.stack = digest :: tail
-  storage : result.getStor = row.getStor
-  bound : (proofLen s).toNat ≤ 32768
-  profile : let key := (keyPtr row ptr).1.toB256
-            let free := profileFree result.memory key
-            ∃ u v gas t tail, u.getStor = result.getStor ∧ v.getStor = u.getStor ∧
-              SFunc.Run prog s (St v (free.1.toB256 :: t :: tail)
-                (profileImage s u free.2 free.1.toB256 (profileSlot result.memory key)) gas)
-                t_159a_c102 (.returned after) ∧ Good after ∧ after.getStor = v.getStor
-  answer : let key := (keyPtr row ptr).1.toB256
-           StaticAnswered s after (adapterAt after.memory (profileFree result.memory key).1.toB256).1.toB256.toAdr
-             (invocationBytes s result.memory key digest after) (toU8 (be 32 1))
+  memory : Mem
+  ptr : Nat
+  same : row.state = b.state
+  key : ∃ x f, RowAt memory 128 f x ptr (rowView s b (cdw s 4))
+  verified : Verified s row memory ptr (retireDigestWord s b (cdw s 4) (cdw s 36) (deadlineOf s)) 0
 
 theorem invocation (h : Checks s b d) : Nonempty (Invocation s b) := by
-  obtain ⟨r,p,res,g,t,tail,v,eq,read,hash,st,stack,verified⟩ := h.proof
-  obtain ⟨_,_,u,us,w,ws,bound,gas,tag,rest,a,pr,ok,keep,ans⟩ := verified
-  exact ⟨r,p,res,v,a,eq,read,⟨g,t,tail,hash,stack⟩,st,bound,
-    ⟨u,w,gas,tag,rest,us,ws,pr,ok,keep⟩,ans⟩
-
-def keyMaterial : Key → Nat
-  | .reusable _ k | .wots _ k .. => k
+  obtain ⟨row,memory,ptr,same,key,verified⟩ := h.proof
+  exact ⟨⟨row,memory,ptr,same,key,verified⟩⟩
 
 /-- Canonical verify(address,bytes32,bytes32,bytes32,uint64,uint8,bytes).
 Management uses a reusable key, index zero and height zero. -/
@@ -62,46 +33,9 @@ def adapterInput (p : Profile) (material digest : Nat) (sig : Bytes) :=
     be 32 digest ++ be 32 0 ++ be 32 0 ++ be 32 224 ++ be 32 sig.length) ++ sig ++
     List.replicate ((32 - sig.length % 32) % 32) (0 : UInt8)
 
-def modelHash (s : Sevm) (c : Codec) (m : Agile.State) (g : Local.Group) :=
-  retirementHash s (c.plan m.ledger.current.base.era) (c.stamp m.ledger (actor s) g)
-    (m.ledger.current.base.book (cdw s 36)).epoch
-
+/-- The stored profile of a credential's verifier ID. -/
 def keyProfile (s : Sevm) (b : Devm) (c : Codec) (k : Credential) :=
   profileOf c (words s b) (Agile.ident (scheme k.key))
 
-def Invocation.target (x : Invocation s b) :=
-  let key := (keyPtr x.row x.ptr).1.toB256
-  (adapterAt x.after.memory (profileFree x.result.memory key).1.toB256).1.toB256.toAdr
-
-def Invocation.input (x : Invocation s b) :=
-  invocationBytes s x.result.memory (keyPtr x.row x.ptr).1.toB256 x.digest x.after
-
-/-- These equalities concern memory, hashing and encoding only. No verdict. -/
-structure Encoding (c : Codec) (m : Agile.State) (x : Invocation s b) (k : Credential) (g : Local.Group) : Prop where
-  digest : x.digest.toNat = modelHash s c m g
-  adapter : x.target = (Nat.toB256 (keyProfile s b c k).adapter).toAdr
-  bytes : x.input = adapterInput (keyProfile s b c k) (keyMaterial k.key) x.digest.toNat (proofBytes s)
-
-/-- External verifier soundness for the pinned profile on this call. -/
-def AdapterSound (c : Codec) (m : Agile.State) (e : Agile.Env) (x : Invocation s b)
-    (k : Credential) (g : Local.Group) : Prop :=
-  let p := keyProfile s b c k
-  ∀ sig : Bytes, sig.length ≤ 32768 →
-  StaticAnswered s x.after (Nat.toB256 p.adapter).toAdr
-    (adapterInput p (keyMaterial k.key) (modelHash s c m g) sig) (toU8 (be 32 1)) →
-    e.verify k.key (.edit (domain s) m.ledger.current.base.era (request s m g))
-      (sig.map UInt8.toNat) = true
-
-theorem verifier_of_answer {x : Invocation s b} {k : Credential} {g : Local.Group}
-    (yes : StaticAnswered s x.after (Nat.toB256 (keyProfile s b c k).adapter).toAdr
-      (adapterInput (keyProfile s b c k) (keyMaterial k.key) (modelHash s c m g) (proofBytes s))
-      (toU8 (be 32 1))) (sound : AdapterSound c m e x k g) :
-    e.verify k.key (.edit (domain s) m.ledger.current.base.era (request s m g))
-      ((proofBytes s).map UInt8.toNat) = true := by
-  apply sound (proofBytes s) _ yes
-  rw [proofBytes,sliceD_length]
-  exact x.bound
-
 end Blanc.Lift.FlatSafeOwner
 #print axioms Blanc.Lift.FlatSafeOwner.invocation
-#print axioms Blanc.Lift.FlatSafeOwner.verifier_of_answer

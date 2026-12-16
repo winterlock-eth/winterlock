@@ -48,7 +48,7 @@ theorem builtin_observed {id : Nat} (hb : builtinCode id ≠ 0)
       Nat.toB256 (builtinProfile (builtinCode id)).dependencyRuntime) (w : Nat → Nat) :
     ObservedMatches b id (profileWord w id) := by
   unfold profileWord
-  rw [if_pos hb]
+  rw [ite_eq_left hb]
   exact Or.inl ⟨hb,hash⟩
 
 /-- A configured profile's adapter runs its own code: no delegation premise
