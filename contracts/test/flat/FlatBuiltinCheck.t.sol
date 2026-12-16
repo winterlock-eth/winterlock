@@ -54,7 +54,7 @@ contract FlatBuiltinCheckTest is MemberFixture {
         out[at] = bytes1(uint8(out[at]) ^ 1);
     }
 
-    function test_d6_key_matches_the_adapter(bytes32 root, uint128 seed) public {
+    function test_d6_key_matches_the_adapter(bytes32 root, uint128 seed) public pure {
         assertEq(Profiles.d6Key(root, seed), D6Profile(Profiles.d6().adapter).keyOf(root, seed));
     }
 
@@ -80,7 +80,7 @@ contract FlatBuiltinCheckTest is MemberFixture {
         logGas(1, key, digest, 0, 0, proof);
     }
 
-    function test_lean_sphincs_original_known_answer() public {
+    function test_lean_sphincs_original_known_answer() public view {
         string memory json = vm.readFile("test/fixtures/leansphincs-keccak-kat.json");
         bytes32 root = vm.parseJsonBytes32(json, ".vectors[0].pkRoot");
         bytes32 seed = vm.parseJsonBytes32(json, ".vectors[0].pkSeed");
@@ -102,7 +102,7 @@ contract FlatBuiltinCheckTest is MemberFixture {
         return bytes.concat(abi.encode(tree.root, tree.seed), sig, WotsTree.path(tree, index));
     }
 
-    function test_d6_every_leaf_and_each_refusal() public {
+    function test_d6_every_leaf_and_each_refusal() public view {
         WotsKey memory tree = WotsTree.create(D6_PARAMS, 77, keccak256("builtin check: D6"), 2, 2);
         bytes32 key = Profiles.d6Key(tree.root, tree.seed);
         bytes32 digest = keccak256("builtin check: D6 digest");

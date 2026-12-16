@@ -142,10 +142,23 @@ library Profiles {
     }
 
     function present(Profile memory p) internal view returns (bool) {
-        return p.adapter.code.length != 0 && p.adapter.codehash == p.runtime
+        return _plain(p.adapter) && p.adapter.codehash == p.runtime
             && (p.dependency == address(0)
                     ? p.dependencyRuntime == 0
-                    : p.dependency.code.length != 0 && p.dependency.codehash == p.dependencyRuntime);
+                    : _plain(p.dependency) && p.dependency.codehash == p.dependencyRuntime);
+    }
+
+    /// Code that exists and is not an EIP-7702 delegation (0xef0100 || target).
+    /// A delegated account runs its target's code with its own storage, and
+    /// either can change while the pinned hash of the delegation stays the same.
+    /// No contract's code can begin with 0xef (EIP-3541).
+    function _plain(address account) private view returns (bool plain) {
+        assembly ("memory-safe") {
+            if extcodesize(account) {
+                extcodecopy(account, 0, 0, 1)
+                plain := iszero(eq(byte(0, mload(0)), 0xef))
+            }
+        }
     }
 
     /// The caller checks admission. Bound both verifier gas and return-data copying.
