@@ -259,7 +259,7 @@ PROGRESS = (
     "LiveStatement", "LiveCopy", "LiveStaticFrame", "LiveCap", "LivePrepare",
     "LiveReply", "LiveAnswer", "LiveDecode", "LiveBuiltin", "LiveVerify",
     "LiveManager", "LiveHead", "LiveDigest", "LiveHeadAll", "LiveRetireCheck", "LiveRetireStore",
-    "LiveSurvival", "LiveEntry", "LiveRetire", "LiveRetireReport",
+    "LiveSurvival", "LiveD6", "LiveEntry", "LiveRetire", "LiveRetireReport",
 )
 PROGRESS_RESULTS = [
     "startRoom", "startSize", "era_fwd", "load_fwd", "genesis_fwd",
@@ -270,7 +270,8 @@ PROGRESS_RESULTS = [
     "head_fwd", "headEvery_fwd", "headPubEvery_fwd", "statement_fwd", "retireDigest_fwd",
     "retireDigestEvery_fwd", "retireCheck_fwd", "retireVerify_fwd",
     "retireHead_fwd", "retireEmit_fwd", "Manager.of_frame", "retireBody_fwd", "retireFront_fwd",
-    "retire_succeeds",
+    "retire_succeeds", "mul151_fwd", "enc158_fwd", "ask155Root_fwd", "d6Ask_fwd", "d6Key_fwd", "d6_fwd",
+    "builtin141D6_fwd", "pinned3_code", "D6Verifies.preserved", "verifyD6_fwd",
 ]
 VOTES = (
     "VoteArgs", "VoteSlice", "VoteNonceRuns", "VoteVersion", "VoteSplit", "VoteDigest",
