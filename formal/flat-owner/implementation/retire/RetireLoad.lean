@@ -42,7 +42,7 @@ def Loaded (s : Sevm) (b : Devm) (m : Mem) (id key digest idx ptr len : B256) :=
     (materialAt m key).1.toB256 digest idx (heightAt m key).1.toB256 ptr len
 
 theorem verifier_load {f n : Nat} (space : Room M f (192+(abiSpace+n))) {v code id key digest idx ptr len : B256}
-    (fork : CoveredFork s.benvStat.fork) (presence : PresentScratch s)
+    (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (v :: code :: id :: len :: ptr :: idx :: digest :: key :: tag :: S) M G)
       t_17ac_c30 (.done (.returned d))) : Loaded s b M id key digest idx ptr len ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
@@ -69,7 +69,7 @@ theorem verifier_load {f n : Nat} (space : Room M f (192+(abiSpace+n))) {v code 
     simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp]
     onorm
     refine ⟨by mem_disch,?_,by omega,by omega⟩
-    mem_simp) fork presence pr ⟨flag,_,st,good⟩
+    mem_simp) fork pr ⟨flag,_,st,good⟩
   refine ⟨⟨_,?_,checked⟩,g,left,by omega,?_⟩
   swap
   · intro i l u
