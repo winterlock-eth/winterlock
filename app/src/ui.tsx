@@ -948,16 +948,16 @@ export function HoldButton(props: { label: string; onDone: () => void; disabled?
         {...hands}
       >
         {look.fill === 'ring' && (
-          <svg class="hold__ring" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <circle class="hold__track" cx="12" cy="12" r="10.5" />
-            <circle class="hold__arc" cx="12" cy="12" r="10.5" pathLength={1} />
-            <use href={icon('action-send')} x="6" y="6" width="12" height="12" />
+          <svg class="hold__ring" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+            <circle class="hold__circle" cx="14" cy="14" r="8.25" />
+            <use href={icon('action-send')} x="8" y="8" width="12" height="12" />
+            <circle class="hold__arc" cx="14" cy="14" r="12.5" pathLength={1} />
           </svg>
         )}
-        <span class="btn__labels">
-          <span data-s="rest" aria-live="polite">
-            {words}
-          </span>
+        {/* both in one cell, so the button keeps its width */}
+        <span class="btn__labels" aria-live="polite">
+          <span data-s="rest">{props.label}</span>
+          <span data-s="hint">{HOLD_TEXTS.keep}</span>
         </span>
         {look.fill === 'fill' && (
           <span class="hold__fill" aria-hidden="true">
