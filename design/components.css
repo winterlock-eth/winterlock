@@ -2242,7 +2242,7 @@ select.input:focus {
    when a site request is waiting. On an account's home (13 Dec) the switcher (27) takes the
    title's place and stands first in the row, the account's picture where the # mark was; the
    mark stays where the bar names no account. At the row's end, on every screen, the menu control
-   (.menu-button with nav-menu, in a .menu-anchor) opens the bar's menu: Settings, Lock now and
+   (.menu-button with nav-menu-2, in a .menu-anchor) opens the bar's menu: Settings, Lock now and
    Feedback (44). The bar may stand on sky (12 Dec): add the context class alone,
    <div class="screen-bar screen-bar--sticky stratum--sky">, and what stands in it takes sky's
    inks; the screen under it stays on snow. In the extension it stands on night (13 Dec), as every
@@ -4416,18 +4416,25 @@ html:has(.screen-bar--sticky) {
    "reduce the font size of the wallet name and address on top"): the name at --text-body in the
    display face, the short address at --text-mono in DM Mono (31), line 2's words at --text-small,
    the menu's rows' sizes, so the bar on Home is about 56 px (the toggle 47.5: 4, the name's line
-   19.2, the address's line 20.3, 4). Right after the short address on the toggle, its copy
-   (16 Dec, Max: "make the wallet address copyable with a small low priority look copy icon right
-   next to it"): a quiet icon button (.switcher__copy, addr-copy at 1em of the address, 14 px, in
-   the muted ink) that copies the whole address and is named "Copy address" for a screen reader
-   and in its tip, a 24 px target (--space-6, WCAG 2.2's minimum) centred on the icon. It is a
-   button of its own after the toggle, never inside it, so a tap copies and doesn't open the menu,
-   and Tab reaches it after the toggle and the open menu. Its place on line 2 is held in the
-   toggle by an empty room (.switcher__copy-room, aria-hidden, 8 px after the address: an item,
-   not the address's own glyph), and the button is anchored to the room (CSS anchor positioning);
-   a browser without it shows no icon, and the address is copied from the Safe's own menu, or the
-   wallet's Receive. Copied, the check (state-yes) in the amber text for 1.6 s, the button's done
-   state, "Copied" said in a polite live region. The menu's rows have no copy of their own: a
+   19.2, the address's line 20.3, 4). The toggle's second line is the address's copy (16 Dec:
+   "make the wallet address copyable with a small low priority look copy icon right next to it";
+   later the same day, "make the clickable part of the copy address to the entire address - also
+   highlight when hovering over it, like the copy icon - but one block"): one button
+   (.switcher__meta.switcher__copy) over the networks' logos, the short address and the copy icon
+   (addr-copy at 1em of the address, 14 px, 8 px after it), named "Copy address" for a screen reader
+   and in its tip. A tap anywhere on it copies the whole address; hovered or focused, one tint
+   covers the three as one block, the address and the icon in the main ink. It is a button of its
+   own after the toggle, never inside it, so a tap on it doesn't open the menu, and Tab reaches it
+   after the toggle and the open menu. The switcher is one grid cell: the copy lies over the
+   toggle's last 24 px (--space-6, WCAG 2.2's minimum target), its words where line 2's stood (the
+   toggle's side space, the picture and the gap after it, less the copy's own 4 px each side); the
+   toggle keeps that room under the name (.switcher__toggle--copy), so the picture stays centred on
+   the two lines, the bar keeps its height, and the toggle opens the menu from the picture, the name
+   and the chevron. The toggle still says the networks and the short address for a screen reader
+   (.sr-only), so it reads as before. No anchor positioning: every browser the extension supports
+   shows it (Chrome 116, Firefox 140). Copied, the check (state-yes) in the amber text for 1.6 s in
+   the icon's place, the button's done state, "Copied" said in a polite live region. The menu's
+   rows have no copy of their own: a
    Safe's own menu holds Copy address. On the toggle a team Safe reads "Safe: " and the
    name the person gave it ("Safe: Treasury"), or "Safe" alone while it has none, its short
    address the line under it; the person's own wallet keeps its name, "Winterlock Wallet", with
@@ -4464,17 +4471,16 @@ html:has(.screen-bar--sticky) {
    Contrast on night (#141929): the rows' words and the account's name --ink-on-dark, 15.3:1; the
    label, the tag and the meta lines --ink-muted-night, 6.2:1; the menu's edge --rule-field, 4.7:1;
    the rules --rule-night, 1.5:1 (decoration); the focus ring --state-violet-text-dark, 12.0:1;
-   the network logos and marks, 43; the address's copy icon --ink-muted-night, 6.2:1 (a control's
-   icon needs 3:1), --ink-on-dark hovered, its check --state-amber-text-dark, 12.1:1.
+   the network logos and marks, 43; the address's copy, its address and icon --ink-muted-night,
+   6.2:1 (a control's icon needs 3:1), --ink-on-dark hovered or focused, 12.5:1 on the tint, its
+   check --state-amber-text-dark, 12.1:1.
    <div class="switcher">
-     <button class="switcher__toggle" type="button" aria-expanded="false">
+     <button class="switcher__toggle switcher__toggle--copy" type="button" aria-expanded="false">
        <span class="addr-pic switcher__picture" aria-hidden="true"><svg class="addr-pic__svg" …>…</svg><span class="addr-pic__cue">…</span></span>
        <span class="switcher__who">
          <span class="switcher__line"><span class="switcher__name">Winterlock Wallet</span>
            <svg class="switcher__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span>
-         <span class="switcher__meta"><span class="net-mark net-mark--sepolia" aria-hidden="true" title="Sepolia"></span>
-           <span class="sr-only">Sepolia · </span><code class="addr-short" …>…</code>
-           <span class="switcher__copy-room" aria-hidden="true"></span></span></span>
+         <span class="sr-only">Sepolia · <code class="addr-short" …>…</code></span></span>
      </button>
      <div class="switcher__menu"><div class="switcher__rows">
        <ul class="list"><li><a class="list-row list-row--link" href="…">… the wallet …</a></li></ul>
@@ -4487,15 +4493,19 @@ html:has(.screen-bar--sticky) {
        <button class="switcher__all" type="button" aria-expanded="false">Show all <svg class="switcher__all-chevron" …/></button>
        …
      </div></div>
-     <button class="switcher__copy" type="button" aria-label="Copy address" title="Copy address">
+     <button class="switcher__meta switcher__copy" type="button" aria-label="Copy address" title="Copy address">
+       <span class="net-mark net-mark--sepolia" aria-hidden="true" title="Sepolia"></span><code class="addr-short" …>…</code>
        <svg class="switcher__copy-icon" aria-hidden="true" focusable="false"><use href="icons.svg#addr-copy"/></svg></button>
      <span class="sr-only" aria-live="polite"></span>
    </div>
-   Copied: <button class="switcher__copy is-done" …><svg …><use href="icons.svg#state-yes"/></svg></button>,
+   Copied: <button class="switcher__meta switcher__copy is-done" …>…<svg …><use href="icons.svg#state-yes"/></svg></button>,
    and "Copied" in the live region.
    ============================================================================================= */
 
+/* One grid cell, so the address's copy lies over the toggle (16 Dec). */
 .switcher {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -4511,6 +4521,7 @@ html:has(.screen-bar--sticky) {
 }
 
 .switcher__toggle {
+  grid-area: 1 / 1;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -4601,60 +4612,59 @@ html:has(.screen-bar--sticky) {
   transform: rotate(90deg);
 }
 
-/* The short address's copy (16 Dec): its room on the toggle's line 2, 8 px after the address
-   with the line's gap, as wide as the icon; the button, a sibling after the toggle, anchored over
-   it, a 24 px target centred on the icon. */
-.switcher__copy-room {
+/* The toggle whose second line is the address's copy (16 Dec): the copy's 24 px kept under the
+   name, so the picture stays centred on the two lines. */
+.switcher__toggle--copy {
+  padding-block-end: 0;
+}
+
+.switcher__toggle--copy .switcher__who {
+  padding-block-end: var(--space-6);
+}
+
+/* The address's copy (16 Dec): the toggle's second line as one button, in the same grid cell, over
+   the toggle's last 24 px; its words where the line's stood: the toggle's side space, the picture
+   and the 8 px after it, less the copy's own 4 px. */
+.switcher__copy {
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: start;
+  height: var(--space-6);
+  margin-inline-start: calc(var(--space-2) + var(--picture) + var(--space-1));
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.screen-bar > .switcher .switcher__copy {
+  margin-inline-start: calc(var(--screen-side) + var(--picture) + var(--space-1));
+}
+
+/* Hovered or focused, one tint over the logos, the address and the icon. */
+.switcher__copy:is(:hover, :focus-visible, :active, .is-hover, .is-focus, .is-pressed) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+/* The address in the line's ink, so the block brightens as one. */
+.switcher__copy .addr-short {
+  color: inherit;
+}
+
+.switcher__copy-icon {
+  display: block;
   flex: none;
   width: 1em;
   height: 1em;
   margin-inline-start: var(--space-1);
   font-size: var(--text-mono);
-  anchor-name: --switcher-copy;
 }
 
-.switcher__copy {
-  position: absolute;
-  position-anchor: --switcher-copy;
-  top: anchor(center);
-  left: anchor(center);
-  translate: -50% -50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-6);
-  height: var(--space-6);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--text-mono);
-  cursor: pointer;
-  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
-}
-
-.switcher__copy:is(:hover, :active, .is-hover, .is-pressed) {
-  background: var(--tint-hover);
-  color: var(--text-main);
-}
-
-.switcher__copy.is-done {
+.switcher__copy.is-done .switcher__copy-icon {
   color: var(--text-amber);
-}
-
-.switcher__copy-icon {
-  display: block;
-  width: 1em;
-  height: 1em;
-}
-
-/* No anchor positioning: no icon, nor its room. */
-@supports not (anchor-name: --switcher-copy) {
-  .switcher__copy,
-  .switcher__copy-room {
-    display: none;
-  }
 }
 
 .switcher__menu {
@@ -4822,6 +4832,10 @@ html:has(.screen-bar--sticky) {
   .switcher__all,
   .switcher__rename {
     padding-inline: var(--screen-side-wide);
+  }
+
+  .screen-bar > .switcher .switcher__copy {
+    margin-inline-start: calc(var(--screen-side-wide) + var(--picture) + var(--space-1));
   }
 
   .switcher__menu .switcher__entry > .list-row--link {
@@ -8649,15 +8663,13 @@ a.activity-row:is(:focus-visible, .is-focus) {
 /* =============================================================================================
    44. Menus (extension, 13 Dec): a short list of actions that opens from a button, as a layer
    over the screen. Two: the screen bar's menu (Settings, Lock now and Feedback, then the version), from the menu
-   control at the bar's right (nav-menu), and a row's own menu, from the button at the row's end
+   control at the bar's right (nav-menu-2), and a row's own menu, from the button at the row's end
    (nav-more): a Safe's in the switcher (27), its whole address at the head, then Rename, Copy
    address, View on the explorer and Hide from this list.
-   The bar's menu control in three drawings while they are compared (16 Dec, Max: "change the
-   burger menu to two bigger vertical line instead of three small ones"; the extension's setting
-   bar:menuIcon, three where none is set): three bars (nav-menu, as before), or two bigger bars,
-   longer and a stroke heavier, one over the other (nav-menu-2, stacked) or side by side, upright
-   (nav-menu-2v). Each is the same 20 px icon in the same 44 px target, named "Menu"; nothing
-   else changes. The row's own menu keeps nav-more, which none of the three resembles.
+   The bar's menu control is two bars, one over the other (nav-menu-2, 16 Dec: "change the burger
+   menu to two bigger vertical line instead of three small ones", then "two stacked"), longer and a
+   stroke heavier than the three bars it replaces (nav-menu), the same 20 px icon in the same 44 px
+   target, named "Menu". The row's own menu keeps nav-more, which it doesn't resemble.
    On an account's home, where the bar names the account, the bar's menu opens with a section for
    it (13 Dec, option A of explorations/home-menu/; Home ends with its tokens): "This Safe",
    Signers and threshold, Details, Connected sites (each a screen of its own) and Open in Safe's
@@ -8708,7 +8720,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    --state-violet-text-dark, 12.0:1.
    <span class="menu-anchor">
      <button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="true" aria-controls="bar-menu" aria-label="Menu" title="Menu">
-       <svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="icons.svg#nav-menu"/></svg></button>
+       <svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="icons.svg#nav-menu-2"/></svg></button>
      <div class="menu"><ul class="menu__list" role="menu" id="bar-menu" aria-label="Menu">
        <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="#/settings">Settings</a></li>
        <li role="none"><button class="menu__item" role="menuitem" tabindex="-1" type="button">Lock now</button></li>
