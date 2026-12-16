@@ -54,9 +54,9 @@ Changed statements and why:
 | `GrantDomain` | Removed with `UpdateCopyRest`, `UpdateOpeningBlank` and `UpdateOpeningLookup` (views/ no longer imports them). | The digest domain is live's `_statement` (`statement_fwd`, entry 128); `digest` uses it. |
 | Other old `Update*` results | Removed with their modules (37 modules: the old encoders, `UpdateWrite*` stores, `UpdateFact*`, `UpdateValidDispatch`/`OneTime`/`Reusable`, `UpdateZero`, ...). | Their steps are now inside the walks above or in edit's backward lemmas. |
 
-Open items: an edit issuer or a reusable proposed key whose method is the built-in D6 or a configured profile
-needs a [VerifyWalk](../progress/LiveVerifyWalk.lean) instance for that method (the edit statements take any walk);
-a reset takes the same walks for its release and acceptance (see [Resetting the book](#resetting-the-book)).
+The edit statements take any [VerifyWalk](../progress/LiveVerifyWalk.lean). [VerifyWalk.d6 and VerifyWalk.table](../progress/LiveVerifyTable.lean)
+supply it for the built-in D6 and a configured profile; a reset takes the same walks for its release and acceptance
+(see [Resetting the book](#resetting-the-book)).
 
 ## Editing a row
 
@@ -137,7 +137,8 @@ Changed statements and why:
 The digest's group head is update's `headPubAll_fwd`, so the issuer may be in any era and group, including era
 1's group 0 while its head is untouched.
 
-Open items: walk instances for D6 one-time issuers and configured adapter profiles (the reset statements take any
-walk); a successor with a configured (non-built-in) profile also needs its table slots and adapter code carried
-through `_begin` and `_install` to the final `_manager` check (`installedManager` covers built-in profiles only).
+Open item: a reset to a successor with a configured (non-built-in) profile is not proved to succeed. It needs the
+successor's table slots and adapter code carried through `_begin` and `_install` to the final `_manager` check
+(`installedManager` covers built-in profiles only). The issuer's and successor's walks can come from any instance,
+including [VerifyWalk.table](../progress/LiveVerifyTable.lean).
 A D6 successor is excluded by reset's `Guarded` (`reusable`).
