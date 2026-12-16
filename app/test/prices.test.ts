@@ -2,7 +2,8 @@
 // asked while the service is off or on a test network; the total and what it leaves out, the
 // 24-hour changes in words, and the ridge's series from the history, 24h's from the hourly prices;
 // the range Home shows them over (#178: 24h, 1W, 1M) and its setting; a token's band's scale, in
-// steps of 0.01 % (Max, 15 Dec), and its range in words; a review's fee in dollars.
+// steps of 0.01 % (Max, 15 Dec), and its range in words; a point on a token's line, read by hover,
+// drag or the arrow keys (Q142); a review's fee in dollars.
 
 import { type Address, getAddress, parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -46,8 +47,13 @@ import {
   hoursStart,
   hoursUrl,
   nativeUsdFor,
+  nearestPoint,
   nextRange,
   oneOf,
+  pointChange,
+  pointTime,
+  pointTimeText,
+  pointUsdText,
   putRange,
   quotesFor,
   rangeChangeOf,
@@ -531,6 +537,58 @@ describe('a token’s own price (its page, #170)', () => {
     expect(rangeRidgeOf(1, [oneOf(null)], quotes({ hours: null }), '24h')).toBeNull()
   })
 
+})
+
+describe('a point on a token’s line, read by hover, drag or the arrow keys (its page, 47; Q142)', () => {
+  it('the point nearest a pointer, the points evenly across the line; past either end, that end’s', () => {
+    // 1W: 7 days and now, 8 points a seventh of the line apart
+    expect(nearestPoint(0, 8)).toBe(0)
+    expect(nearestPoint(3 / 7 + 0.07, 8)).toBe(3)
+    expect(nearestPoint(3 / 7 + 0.075, 8)).toBe(4)
+    expect(nearestPoint(0.5, 8)).toBe(4)
+    expect(nearestPoint(1, 8)).toBe(7)
+    expect(nearestPoint(-0.2, 8)).toBe(0)
+    expect(nearestPoint(1.3, 8)).toBe(7)
+    // 24h: 24 hours and now
+    expect(nearestPoint(0.5, HOURS + 1)).toBe(12)
+    expect(nearestPoint(0.98, HOURS + 1)).toBe(HOURS)
+  })
+
+  it('each point’s time, as the prices are asked: 24h’s hours, the week’s and the month’s days at 00:00 UTC; the last point now', () => {
+    // NOW is 13 Dec, 11:56 UTC
+    expect(pointTime('24h', 0, NOW)).toBe(hoursStart(NOW) * 1000)
+    expect(pointTime('24h', 0, NOW)).toBe(Date.UTC(2026, 11, 12, 11))
+    expect(pointTime('24h', HOURS - 1, NOW)).toBe(Date.UTC(2026, 11, 13, 10))
+    expect(pointTime('1w', 0, NOW)).toBe(Date.UTC(2026, 11, 6))
+    expect(pointTime('1w', 6, NOW)).toBe(Date.UTC(2026, 11, 12))
+    expect(pointTime('1m', 0, NOW)).toBe(historyStart(NOW) * 1000)
+    expect(pointTime('1m', DAYS - 1, NOW)).toBe(Date.UTC(2026, 11, 12))
+    // the same points the line draws: 1W's first is the 24th of the month's 30 days
+    expect(rangeRidgeOf(1, [oneOf(null)], quotes(), '1w')![0]).toBe(DATA.days['coingecko:ethereum'][(pointTime('1w', 0, NOW) / 1000 - historyStart(NOW)) / 86_400])
+  })
+
+  it('a point’s time in words, in the browser’s locale: “3 Dec, 14:00” over 24 hours, “3 Dec” over a week or a month', () => {
+    const at = Date.UTC(2026, 11, 3, 14)
+    expect(pointTimeText(at, '24h', 'en-GB', 'UTC')).toBe('3 Dec, 14:00')
+    expect(pointTimeText(at, '24h', 'en-US', 'UTC')).toBe('Dec 3, 2:00 PM')
+    // the hour in the browser's time zone
+    expect(pointTimeText(at, '24h', 'en-GB', 'Europe/Berlin')).toBe('3 Dec, 15:00')
+    // a day's price is of its 00:00 UTC: that day, wherever the browser is
+    expect(pointTimeText(Date.UTC(2026, 11, 3), '1w', 'en-GB')).toBe('3 Dec')
+    expect(pointTimeText(Date.UTC(2026, 11, 3), '1m', 'en-US')).toBe('Dec 3')
+  })
+
+  it('a point’s price with its band’s decimals, and its change from the range’s start; a stablecoin’s none, as over the range', () => {
+    const line = rangeRidgeOf(1, [oneOf(null)], quotes(), '1w')!
+    expect(line).toEqual([1930, 1940, 1950, 1960, 1970, 1980, 1990, 2000])
+    expect(pointUsdText(line[3], line)).toBe('1,960.00')
+    expect(pointChange(line, 3, 'coingecko:ethereum')).toBeCloseTo((30 / 1930) * 100, 9)
+    expect(pointChange(line, 0, 'coingecko:ethereum')).toBe(0)
+    const week = [1.0001, 0.9999, 0.9997, 0.9999, 1.0001, 0.9998, 0.9997, 0.9999]
+    expect(pointUsdText(week[2], week)).toBe('0.9997')
+    expect(pointUsdText(week[0], week)).toBe('1.0001')
+    expect(pointChange(week, 2, 'coingecko:usd-coin')).toBe(0)
+  })
 })
 
 describe('a fee in dollars', () => {

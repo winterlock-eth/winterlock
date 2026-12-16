@@ -17,6 +17,7 @@
 // account's, and Activity is the account's on that Home, filtered to the token on its network
 // (lib/activity.ts, activityPage), where Safe's Transaction Service runs there.
 
+import { type VNode, cloneElement, toChildArray } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
 import { useApp } from '../app'
@@ -27,7 +28,7 @@ import { chainById } from '../lib/chains'
 import { balanceRead } from '../lib/balance-changes'
 import { knownOn, labelsWith, shownLabel } from '../lib/held-tokens'
 import { type Original, type Place, type TokenChoice, hideToken, placeOf, showToken, tokenChoice } from '../lib/hidden-tokens'
-import { type Quotes, type Range, RANGES, TOKEN_BAND, coinOf, oneOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, rangeUsdText, ridgeShape, usdOf, usdText } from '../lib/prices'
+import { type Quotes, type Range, RANGES, TOKEN_BAND, coinOf, nearestPoint, oneOf, pointChange, pointTime, pointTimeText, pointUsdText, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, rangeUsdText, ridgeShape, usdOf, usdText } from '../lib/prices'
 import { chainOffer } from '../lib/relayer'
 import { sendToken } from '../lib/send-routes'
 import { amountFigure } from '../lib/poster-figure'
@@ -47,6 +48,10 @@ export const TEXTS = {
   /** the band's scale, for a screen reader and in its tip: the price's lowest and highest over the
    * range (lib/prices.ts, rangeUsdText) */
   band: (lo: string, hi: string) => (lo === hi ? `Steady at $${lo}` : `Range $${lo} to $${hi}`),
+  /** a point on the line, read by hover, drag or the arrow keys (47): its time, the last one now */
+  now: 'Now',
+  /** the band's value for a screen reader at each point: "3 Dec, 14:00: $3,412.50" */
+  point: (time: string, usd: string) => `${time}: $${usd}`,
   /** under the amount of a token the chain doesn't price, and on a test network */
   noPrice: 'No price, so not in your dollar balance.',
   testnet: 'Test tokens have no price.',
@@ -115,6 +120,8 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
   // the prices: undefined while they are read, null where the token has none here
   const [quotes, setQuotes] = useState<Quotes | null | undefined>(token !== undefined && coinOf(on, token) ? undefined : null)
   const [range, setRange] = useState<Range | undefined>(undefined)
+  // the point of the line read (TokenBand): null for now
+  const [at, setAt] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(token === undefined ? TEXTS.notToken : null)
   // The token route is a read-only preview. Payments use the local flat wallet.
   const noSend = 'Signing unavailable here'
@@ -168,6 +175,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
   /** Shows the price over `r`, and keeps it for this browser, as Home does. */
   function choose(r: Range) {
     setRange(r)
+    setAt(null)
     putRange(app.env.db, r).catch(() => {})
   }
 
@@ -179,7 +187,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
     ;(place === 'main' ? hideToken : showToken)(app.env.db, on, props.safe, token).then(setChoice, () => {})
   }
 
-  return <TokenView chain={props.chain} on={on} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} noSend={noSend} error={error} place={place} toggle={toggle} />
+  return <TokenView chain={props.chain} on={on} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} at={at} point={setAt} noSend={noSend} error={error} place={place} toggle={toggle} />
 }
 
 /** A foot button's icon (design/icons.svg), before its words. */
@@ -189,6 +197,76 @@ const footIcon = (id: string) => (
   </svg>
 )
 
+/** The point the keys move to from the `i`th of `n` points: Left or Down one back, Right or Up one
+ * on, Home the first and End the last (now), none past either end; undefined for any other key. */
+export function stepPoint(i: number, key: string, n: number): number | undefined {
+  const to = key === 'ArrowLeft' || key === 'ArrowDown' ? i - 1 : key === 'ArrowRight' || key === 'ArrowUp' ? i + 1 : key === 'Home' ? 0 : key === 'End' ? n - 1 : undefined
+  return to === undefined ? undefined : Math.min(n - 1, Math.max(0, to))
+}
+
+/** The token's band (Horizon, the token's) read at a point (design/components.css, 47; Q142):
+ * where it draws a line, a slider over the line's points, named by its range in words (`label`),
+ * its value the point read, its time and price, "3 Dec, 14:00: $3,412.50" (`time`, `usd`), now's
+ * at rest. A pointer moving over it, the mouse's hover or a finger's press and drag, reads the point
+ * nearest it, and the arrow keys step through them once it has the focus (stepPoint); the pointer
+ * gone, the finger lifted or the focus moved away, it returns to now (`point(null)`). The point read
+ * (`at`) shows a hairline to the band's foot, a dot on the line and its time at the band's top, over
+ * the sky above the line's highest point, after the hairline, or before it past the line's middle.
+ * The page's price line says its price and change. */
+function TokenBand(props: { points: { x: number; y: number }[] | null; range: Range | undefined; label?: string; at: number | null; point?: (i: number | null) => void; time: (i: number) => string; usd: (i: number) => string }) {
+  const { points, at, point } = props
+  const band = Horizon({ points, range: props.range, token: true, label: props.label }) as VNode<Record<string, unknown>>
+  if (!points || !point) return band
+  const n = points.length
+  const shown = at ?? n - 1
+  /** Reads the point nearest the pointer, along the line's box. */
+  const read = (e: PointerEvent) => {
+    const r = (e.currentTarget as HTMLElement).querySelector('.horizon__line')!.getBoundingClientRect()
+    point(nearestPoint((e.clientX - r.left) / r.width, n))
+  }
+  const p = at === null ? null : points[at]
+  return cloneElement(
+    band,
+    {
+      role: 'slider',
+      tabIndex: 0,
+      'aria-valuemin': 0,
+      'aria-valuemax': n - 1,
+      'aria-valuenow': shown,
+      'aria-valuetext': TEXTS.point(props.time(shown), props.usd(shown)),
+      onPointerMove: read,
+      onPointerDown: (e: PointerEvent) => {
+        // a finger's drag keeps reading past the band's edges until it lifts
+        if (e.pointerType !== 'mouse') (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+        read(e)
+      },
+      onPointerUp: (e: PointerEvent) => e.pointerType !== 'mouse' && point(null),
+      onPointerCancel: () => point(null),
+      onPointerLeave: () => point(null),
+      onKeyDown: (e: KeyboardEvent) => {
+        const i = stepPoint(shown, e.key, n)
+        if (i === undefined) return
+        e.preventDefault()
+        point(i)
+      },
+      onBlur: () => point(null),
+    },
+    ...toChildArray(band.props.children as never),
+    p && (
+      <div class="horizon__read" aria-hidden="true" style={{ '--read-x': `${p.x}%`, '--read-y': `${p.y}%` }} data-testid="horizon-read" data-at={at}>
+        <span class={p.x > 50 ? 'horizon__time horizon__time--before' : 'horizon__time'} data-testid="point-time">
+          {props.time(at!)}
+        </span>
+        <span class="horizon__hair" />
+        <svg class="horizon__point" viewBox="0 0 12 12" focusable="false">
+          <circle class="horizon__ring" cx="6" cy="6" r="6" />
+          <circle class="horizon__dot" cx="6" cy="6" r="4" />
+        </svg>
+      </div>
+    ),
+  )
+}
+
 /** The page (design/components.css, 47), top to bottom: the bar, back to the account's home on the
  * network it acts on (`chain`), whatever the token's network (`on`, `chain` where none is given); the
  * head, the token's mark, the amount held as the poster and its value, then the price of one with
@@ -196,7 +274,9 @@ const footIcon = (id: string) => (
  * price over the range as the horizon on the token's band (lib/prices.ts, TOKEN_BAND), in the
  * alpenglow's duotone, where the chain prices the token (Max's Q124: no time under it, no flag),
  * scaled to the price's own range in steps of 0.01 %, so a stablecoin's tiny moves show, and that
- * range in words for a screen reader and in its tip ("Range $0.9997 to $1.0001");
+ * range in words for a screen reader and in its tip ("Range $0.9997 to $1.0001"); the line read at
+ * a point (TokenBand; `at`, read by `point`, at `now`): the price line says that point's price and
+ * its change from the range's start, the last point now's change;
  * Send, the token chosen, and Receive; the facts, the amount held to every digit where the
  * figure isn't it (ExactAmount), the network and the contract; at the foot Activity, filtered to the
  * token on its network, where Safe's Transaction Service runs there, and Hide this token (or Show
@@ -222,6 +302,11 @@ export function TokenView(props: {
   place?: Place | null
   /** hides it, or shows it again */
   toggle?: () => void
+  /** the point of the line read (TokenBand), null or none for now; `point` reads another */
+  at?: number | null
+  point?: (i: number | null) => void
+  /** the time the points' times are counted back from: now where none is given */
+  now?: number
 }) {
   const { token, range } = props
   // everything of the token is of its own network; the way back, Receive and Activity the Home's,
@@ -241,6 +326,12 @@ export function TokenView(props: {
   const points = ridgeShape(series, TOKEN_BAND)
   const ends = points && series ? rangeUsdText(series) : null
   const chart = !!coin && props.quotes !== null
+  // the point read: its price and its change from the range's start on the price line, the last
+  // point (now) with the change shown at rest
+  const last = series ? series.length - 1 : -1
+  const at = points && props.at != null && props.at >= 0 && props.at <= last ? props.at : null
+  const shownChange = at === null || at === last ? change : pointChange(series!, at, coin!)
+  const timeText = (i: number) => (i === last ? TEXTS.now : pointTimeText(pointTime(range!, i, props.now ?? Date.now()), range!))
   // a test network: its tokens have no price (Home says the same)
   const testnet = !c.mainnet && !pricedTokens(chain).length
   // the poster's figure isn't the amount held (rounded, dust, compact or cut): the facts list it whole
@@ -268,19 +359,19 @@ export function TokenView(props: {
             </p>
           )}
           {price !== null && range && symbol && (
-            <div class="poster__sub" data-range={range} data-testid="token-price" data-usd={String(price)}>
-              {TEXTS.price(usdText(price), symbol)}
-              {change !== null && (
+            <div class="poster__sub" data-range={range} data-testid="token-price" data-usd={String(at === null ? price : series![at])} data-at={at ?? undefined}>
+              {TEXTS.price(at === null ? usdText(price) : pointUsdText(series![at], series!), symbol)}
+              {shownChange !== null && (
                 <>
                   <span aria-hidden="true"> · </span>
-                  <Change pct={change} testid="price-change" />
+                  <Change pct={shownChange} testid="price-change" />
                 </>
               )}
               <span aria-hidden="true"> · </span>
               <RangeCycle value={range} change={change} choose={props.choose} />
             </div>
           )}
-          {chart && <Horizon points={points} range={range} token label={ends ? TEXTS.band(ends.lo, ends.hi) : undefined} />}
+          {chart && <TokenBand points={points} range={range} label={ends ? TEXTS.band(ends.lo, ends.hi) : undefined} at={at} point={props.point} time={timeText} usd={(i) => pointUsdText(series![i], series!)} />}
         </section>
       )}
       <div class="wallet-actions wallet-actions--poster">

@@ -447,6 +447,33 @@ export function ridgeShape(series: number[] | null, band: Band = HOME_BAND): { x
   return series.map((v, i) => ({ x: r((i / (series.length - 1)) * 100), y: r(band.low - ((v - base) / span) * (band.low - band.high)) }))
 }
 
+// --- a point on a token's line, read by hover, drag or the arrow keys (47) ---
+
+/** The time, in ms, of the `i`th point of `range`'s series (rangeRidgeOf) at `now`, oldest first:
+ * over 24 hours, the hour of each hourly price (hoursStart, a point an hour); over a week or a
+ * month, 00:00 UTC of each daily price's day, the last of them yesterday's. The series' last point,
+ * after these, is now. */
+export function pointTime(range: Range, i: number, now: number): number {
+  if (range === '24h') return (hoursStart(now) + i * HOUR_S) * 1000
+  return (historyStart(now) + (DAYS - RANGE_DAYS[range] + i) * DAY_S) * 1000
+}
+
+/** The one of `n` points nearest a pointer at `x`, a share of the line's width from its left (0)
+ * to its right (1), as ridgeShape spaces them evenly across it; past either end, that end's. */
+export const nearestPoint = (x: number, n: number): number => Math.min(n - 1, Math.max(0, Math.round(x * (n - 1))))
+
+/** A point's time in words, in `locale` (the browser's where none is given): over 24 hours its day
+ * and hour, "3 Dec, 14:00", in `zone` (the browser's); over a week or a month its day, "3 Dec", the
+ * day the price is of, at 00:00 UTC. */
+export function pointTimeText(ms: number, range: Range, locale?: string, zone?: string): string {
+  const hours = range === '24h'
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(hours ? { hour: 'numeric', minute: '2-digit', timeZone: zone } : { timeZone: 'UTC' }) }).format(ms)
+}
+
+/** The change in % from `series`' first point to its `i`th, as a token's line reads a point; a
+ * stablecoin's 0, as its change over the range counts it unchanged (changeOverDays). */
+export const pointChange = (series: number[], i: number, coin: Coin): number => (STABLE.includes(coin) ? 0 : ((series[i] - series[0]) / series[0]) * 100)
+
 // --- in words ---
 
 const USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -454,18 +481,28 @@ const USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFr
 /** A value in dollars as Home writes it, after its sign: "5,392.23". */
 export const usdText = (v: number) => USD.format(v)
 
-/** A series' lowest and highest values in dollars, after their signs, as a token's band says its
- * scale (47): with as many decimals as tell the two apart, 2 to 6, so a stablecoin's week reads
- * "0.9997" to "1.0001" where usdText says "1.00" twice, and ETH's "2,918.30" to "3,214.37". */
-export function rangeUsdText(series: number[]): { lo: string; hi: string } {
+/** Dollars with as many decimals as tell a series' lowest and highest values apart, 2 to 6. */
+function rangeFormat(series: number[]): Intl.NumberFormat {
   const hi = Math.max(...series)
   const lo = Math.min(...series)
   // a billionth let go, so 0.0001 apart takes 4 decimals, not 5
   const apart = hi > lo ? Math.ceil(-Math.log10(hi - lo) - 1e-9) : 2
   const d = Math.min(6, Math.max(2, apart))
-  const f = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
-  return { lo: f.format(lo), hi: f.format(hi) }
+  return new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
 }
+
+/** A series' lowest and highest values in dollars, after their signs, as a token's band says its
+ * scale (47): with as many decimals as tell the two apart, 2 to 6, so a stablecoin's week reads
+ * "0.9997" to "1.0001" where usdText says "1.00" twice, and ETH's "2,918.30" to "3,214.37". */
+export function rangeUsdText(series: number[]): { lo: string; hi: string } {
+  const f = rangeFormat(series)
+  return { lo: f.format(Math.min(...series)), hi: f.format(Math.max(...series)) }
+}
+
+/** A point of `series` in dollars, after its sign, as a token's line reads it (47): with the
+ * decimals its band's range takes (rangeUsdText), so a stablecoin's points read "0.9997", not
+ * "1.00" each. */
+export const pointUsdText = (v: number, series: number[]) => rangeFormat(series).format(v)
 
 /** A value in dollars as Home's poster writes it, after its sign: as usdText, without the cents
  * from $1,000,000 up, cut off, so rounded down ("1,234,567"), as "$1,234,567.89" is 290 px at the
