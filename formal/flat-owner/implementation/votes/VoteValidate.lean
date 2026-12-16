@@ -92,8 +92,8 @@ theorem allocateCall {b0 u : Devm} {f L w : Nat} {p t : B256} (ok : Voting s b0)
     have := sp.ptr
     unfold Sign.proofPtr Sign.start
     split <;> omega
-  obtain ⟨v, dg, gh, gate, allowed⟩ := ok.keep su cu
-  obtain ⟨index, key⟩ := ok.path su cu
+  obtain ⟨v, dg, gh, allowed⟩ := ok.keep su cu
+  obtain ⟨index, walk⟩ := ok.path su cu
   unfold t_1634_c26
   fpay 20
   fwalk 3
@@ -113,10 +113,10 @@ theorem allocateCall {b0 u : Devm} {f L w : Nat} {p t : B256} (ok : Voting s b0)
   refine Reaches.callRet (j := 137) (g := t_2bf7_c137) rfl
     (vote_fwd (asked := Sign.asked s) (n := Sign.voteNonce s) (I := voteIndex s (Sign.voter s b0))
       (len := Sign.proofLen s) fork ⟨lo, v0, v1, v2, v3, v4, v5⟩ le_rfl hr hk
-      allowed gh (by rw [v]; exact gate) (by rw [v]; exact index) rfl
+      allowed gh (by rw [v]; exact index) rfl
       (by
         rw [v, show Sign.approvalDigest s u (Sign.asked s) (Sign.voteNonce s) = Sign.signedDigest s u from rfl, dg]
-        exact key)
+        exact walk)
       hLb wf fp al hL (by omega) (by omega) (by omega) (by omega) (by slen) (by omega))
     VoteRet.ret fun D r _ => ?_
   obtain ⟨b2, x2, y2, m2, g2, e2, st2, cd2, af2, hg2⟩ := r
