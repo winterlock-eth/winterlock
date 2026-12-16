@@ -16,11 +16,12 @@ export const WORD_LOOKS: WordLook[] = ['a', 'b', 'c']
 
 export const WORD_TEXTS = {
   title: (n: WordCount) => `Your ${n} words`,
-  lead: 'Write them down in order, with their numbers. Anyone who has them can take your wallet.',
+  // two lines at most at 320 px, so the words, the switch and the next step fit 600 px
+  lead: 'Write them down in order: your only way back in. Never type them into a site.',
   group: 'How many words',
   count: (n: WordCount) => `${n} words`,
-  // a no-break space between each number and "bits", so neither wraps alone
-  hint: '12 words: 128\u00a0bits, less secure than 24 words (256\u00a0bits).',
+  // one line at 320 px; a no-break space between each number and "bits", so neither wraps alone
+  hint: '12 words: 128\u00a0bits, less secure than 24 (256\u00a0bits).',
   swap: (n: WordCount) => `Use ${n} words instead`,
   shown: (n: WordCount) => `Showing ${n} words.`,
   written: 'I wrote them down',
@@ -57,7 +58,7 @@ export function WordsPage(props: { p: string[] }) {
   return r.check ? <WordCheckScreen look={r.look} count={r.count} /> : <WordsScreen look={r.look} start={r.count} />
 }
 
-/** The words, numbered 01 to 24 (or 12), two columns in the side panel (.word-grid). */
+/** The words, numbered 01 to 24 (or 12), three columns of eight on night, row by row (.word-grid). */
 export function WordGrid(props: { words: string[] }) {
   return (
     <div class="word-grid" data-testid="words">

@@ -115,8 +115,13 @@ describe('the recovery words', () => {
     }
   })
 
+  it('says what must be said in a short lead over the words: in order, the only way back in, never into a site', () => {
+    expect(WORD_TEXTS.lead).toBe('Write them down in order: your only way back in. Never type them into a site.')
+    for (const look of WORD_LOOKS) for (const n of [24, 12] as const) expect(text(kids(words(look, n))[0])).toBe(WORD_TEXTS.lead)
+  })
+
   it('says the hint only on 12, in plain words: what each count holds', () => {
-    expect(WORD_TEXTS.hint).toBe('12 words: 128\u00a0bits, less secure than 24 words (256\u00a0bits).')
+    expect(WORD_TEXTS.hint).toBe('12 words: 128\u00a0bits, less secure than 24 (256\u00a0bits).')
     for (const look of WORD_LOOKS) {
       expect(find(words(look, 24), testid('word-hint'))).toEqual([])
       const hint = find(words(look, 12), testid('word-hint'))

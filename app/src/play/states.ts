@@ -802,8 +802,8 @@ export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
   // setup's recovery words, 24 by default and 12 to choose (#279), the switch in three looks to compare, and their check (#274)
-  { id: 'words-a-24', label: 'Recovery words, A: the switch above the words, “24 words” pressed; 24 sample words, numbered, two columns at 320 px', route: '/words/a/24' },
-  { id: 'words-a-12', label: 'Recovery words, A: “12 words” pressed, the hint under the switch, over the 12 words: “12 words: 128 bits, less secure than 24 words (256 bits).”', route: '/words/a/12' },
+  { id: 'words-a-24', label: 'Recovery words, A: the switch above the words, “24 words” pressed; 24 sample words, numbered, three columns of eight, under a two-line lead; the screen fits 320 × 600 px, nothing scrolls', route: '/words/a/24' },
+  { id: 'words-a-12', label: 'Recovery words, A: “12 words” pressed, the hint under the switch, over the 12 words, one line: “12 words: 128 bits, less secure than 24 (256 bits).”', route: '/words/a/12' },
   { id: 'words-b-24', label: 'Recovery words, B: 24 words, “Use 12 words instead” a quiet button under them, then “I wrote them down”', route: '/words/b/24' },
   { id: 'words-b-12', label: 'Recovery words, B: 12 words, the hint under them, then “Use 24 words instead”', route: '/words/b/12' },
   { id: 'words-c-24', label: 'Recovery words, C: 24 words, the toggle “24 | 12” in the foot beside “I wrote them down”, the step bar under them', route: '/words/c/24' },
