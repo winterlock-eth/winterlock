@@ -1,5 +1,6 @@
 import FlatV.LsfApproval
 import FlatV.LiveRetire
+import FlatV.LiveVerifyTable
 import FlatV.VoteSuccess
 import FlatV.SignResult
 
@@ -20,6 +21,17 @@ theorem lsf_extHash {x : Adr} (code : b.getCode x = LeanSphincsFVerifier.code) :
   unfold extHash
   rw [ite_eq_right nb, code]
   exact lsf_pinned
+
+/-- The verified leanSphincs-f runtime is not empty code. -/
+theorem lsf_nonempty {x : Adr} (code : b.getCode x = LeanSphincsFVerifier.code) :
+    (b.getCode x).toList ≠ [] := by
+  have size : (b.getCode x).size ≠ 0 := by
+    rw [code]
+    decide +kernel
+  intro h
+  apply size
+  rw [ByteArray.size_eq_length_toList, h]
+  rfl
 
 /-- Built-in profile 1: the owner calls the pinned verifier directly with the
 3,000,000-gas stipend. When the verified runtime is at the pinned address, a
@@ -65,8 +77,10 @@ theorem lsf_retire_succeeds (image : s.code = code) (fresh : Exec.FreshEntry s b
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧ Retired s b post ∧ Checks s b post ∧
       ∀ out, Exec 0 s b out → out = .ok post :=
   retire_succeeds image fresh fork value sel
-    ⟨write, shape, deadline, other, issuer, survivor, sep, nonwrap, genesis,
-      Or.inl ⟨builtin, height, rfl, length, lsf_extHash pinned, lsf_direct fork depth pinned ok⟩⟩ gas
+    ⟨write, shape, deadline, other, issuer, survivor, sep, nonwrap, genesis, by
+      rw [height, length]
+      exact VerifyWalk.lsf fork (issuer_gate shape issuer) builtin (rowView_id_lt s b _) (lsf_extHash pinned)
+        (lsf_nonempty pinned) (lsf_direct fork depth pinned ok)⟩ gas
 
 /-- Retirement signed with a key of a configured table profile whose adapter is
 `LeanSphincsProfile` and whose dependency is the verified leanSphincs-f runtime,
@@ -100,7 +114,8 @@ theorem lsf_table_retire_succeeds (image : s.code = code) (fresh : Exec.FreshEnt
   rw [sliceD_length] at len
   refine retire_succeeds image fresh fork value sel
     ⟨write, shape, deadline, other, issuer, survivor, sep, nonwrap, genesis,
-      Or.inr ⟨table, by omega, by decide, by rw [height]; decide, present, ?_⟩⟩ gas
+      VerifyWalk.table fork (issuer_gate shape issuer) table (rowView_id_lt s b _) (by omega) (by decide)
+        (by rw [height]; decide) present ?_⟩ gas
   rw [height]
   exact lsf_accepts fork depth pins (by unfold tableAt; exact Nat.mod_lt _ (by decide)) params
     (Sign.rowView_material_lt s b _) (by unfold retireDigestWord statementWord; exact Hk_lt _) ok

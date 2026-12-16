@@ -1,4 +1,5 @@
 import FlatV.LiveRetire
+import FlatV.LiveVerifyTable
 
 #print axioms Blanc.Lift.FlatSafeOwner.Live.startRoom
 #print axioms Blanc.Lift.FlatSafeOwner.Live.startSize
@@ -26,8 +27,8 @@ import FlatV.LiveRetire
 #print axioms Blanc.Lift.FlatSafeOwner.Live.argWire32
 #print axioms Blanc.Lift.FlatSafeOwner.Live.check_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.verifyTable_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Verifies.state
-#print axioms Blanc.Lift.FlatSafeOwner.Live.verifyAny_fwd
+#print axioms Blanc.Lift.FlatSafeOwner.Live.ProfilePresent.preserved
+#print axioms Blanc.Lift.FlatSafeOwner.Live.VerifyWalk.table
 #print axioms Blanc.Lift.FlatSafeOwner.Live.current_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.manager_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Live.head_fwd

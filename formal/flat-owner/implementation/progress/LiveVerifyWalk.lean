@@ -3,7 +3,8 @@ import FlatV.LiveSurvival
 
 /-! One shape for every signature method: `VerifyWalk` says that `_verify` (entry 122)
 returns for a given key, digest, index and proof slice, from any state with the same
-storage and the same nonempty code, within a fixed memory room and gas budget. The callers
+storage and the same nonempty code, within a fixed memory room (enough for a configured
+profile's adapter call), stack room and gas budget. The callers
 (`edit`, `configure`) take it as a premise. Each method supplies it from its own premises:
 `VerifyWalk.lsf` (built-in code 1, leanSPHINCS-f) and `VerifyWalk.original` (built-in code 2,
 original leanSPHINCS) now; D6 (code 3) and the configured adapter table can supply it later
@@ -16,9 +17,11 @@ set_option maxHeartbeats 1000000
 
 variable {s : Sevm} {b o : Devm}
 
-/-- The memory above the free pointer a `_verify` walk may use. The built-in methods
-need at most 6,656 bytes (code 2: profile, ABI head and a 5,684-byte proof). -/
-def verifyRoom : Nat := 8192
+/-- The memory above the free pointer a `_verify` walk may use: a profile and the ABI
+encoding of a proof of up to 32,768 bytes (`abiSpace`), what a configured profile's adapter
+call needs. The built-in methods need at most 6,656 bytes (code 2: profile, ABI head and a
+5,684-byte proof). -/
+def verifyRoom : Nat := 192 + abiSpace
 
 /-- `_verify(key, digest, idx, proof)` (entry 122) returns for the key at `y` whose
 profile, material and height words are `id`, `kN` and `hN`, with the proof slice `ptr`/`len`,
@@ -28,7 +31,7 @@ def VerifyWalk (s : Sevm) (b : Devm) (id kN hN dgN idx : Nat) (ptr len : B256) :
   ∀ (a : Devm) (M : Mem) (S : List B256) (G y f L : Nat) (tag : B256), Preserves b a →
     128 ≤ y → y + 192 ≤ f → mword M y = Nat.toB256 id → mword M (y + 32) = Nat.toB256 kN →
     mword M (y + 128) = Nat.toB256 hN → L ≤ 2^32 → Mem.Wf M → mword M 64 = Nat.toB256 f →
-    M.size % 32 = 0 → L % 32 = 0 → M.size ≤ L → f + verifyRoom ≤ L → f ≤ M.size → S.length ≤ 60 →
+    M.size % 32 = 0 → L % 32 = 0 → M.size ≤ L → f + verifyRoom ≤ L → f ≤ M.size → S.length ≤ 20 →
     3160000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size →
     Reaches prog s (St a (len :: ptr :: Nat.toB256 idx :: Nat.toB256 dgN :: Nat.toB256 y :: tag :: S) M G)
       t_172d_c122 (Ret0 L 3060000 M S G)
@@ -73,10 +76,10 @@ theorem VerifyWalk.lsf {id kN dgN : Nat} {ptr : B256} (fork : CoveredFork s.benv
       ((Nat.toB256 kN).toBytes ++ ((Nat.toB256 dgN).toBytes ++ s.data.sliceD ptr.toNat 4660 0))) :
     VerifyWalk s b id kN 0 dgN 0 ptr (Nat.toB256 4660) := by
   intro a M S G y f L tag pr hy hyf hk hm hh hLb wf fp al hL hM hf fin room gas
-  unfold verifyRoom at hf
+  unfold verifyRoom abiSpace at hf
   exact verify_fwd fork hy hyf hk hm hh (Gate.preserved gate pr) code1
     ((extHash_kept pinned (pr.code _ pinned)).trans hash) (ok.preserved pinned pr) hid hLb wf fp al hL hM
-    (by omega) fin room gas
+    (by omega) fin (by omega) gas
 
 /-- Built-in code 2 (original leanSPHINCS): the key's height and the index are 0, the proof
 has 5,684 bytes, the pinned verifier has its pinned code hash and answers one true word on
@@ -90,9 +93,9 @@ theorem VerifyWalk.original {id kN dgN : Nat} {ptr : B256} (fork : CoveredFork s
       (originalInput s (Nat.toB256 kN) (Nat.toB256 dgN) ptr)) :
     VerifyWalk s b id kN 0 dgN 0 ptr (Nat.toB256 5684) := by
   intro a M S G y f L tag pr hy hyf hk hm hh hLb wf fp al hL hM hf fin room gas
-  unfold verifyRoom at hf
+  unfold verifyRoom abiSpace at hf
   exact verifyOriginal_fwd fork hy hyf hk hm hh (Gate.preserved gate pr) code2
     ((extHash_kept pinned (pr.code _ pinned)).trans hash) (ok.preserved pinned pr) hid hLb wf fp al hL hM
-    (by omega) fin room gas
+    (by omega) fin (by omega) gas
 
 end Blanc.Lift.FlatSafeOwner.Live

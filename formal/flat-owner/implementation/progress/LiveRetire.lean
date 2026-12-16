@@ -3,12 +3,12 @@ import FlatV.LiveSurvival
 import FlatV.LiveEntry
 import FlatV.Retire
 
-/-! A `retireGroup` call with valid inputs and enough gas succeeds: the
-issuer's key `Verifies`, either through the built-in leanSPHINCS-f
-(`builtinCode = 1`, index 0, height 0, a 4,660-byte proof) or through a
-configured table profile (`builtinCode = 0`, the adapter and dependency
-present, the adapter's answer on `adapterInputAt` with index 0); its row may be
-era 1's genesis row 0, and the retired group may be era 1's group 0. -/
+/-! A `retireGroup` call with valid inputs and enough gas succeeds: `_verify`
+returns for the issuer's key (`VerifyWalk`, the premise shape every signature
+method supplies: `VerifyWalk.lsf` for the built-in leanSPHINCS-f,
+`VerifyWalk.original` for the original leanSPHINCS, `VerifyWalk.table` for a
+configured table profile); its row may be era 1's genesis row 0, and the
+retired group may be era 1's group 0. -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -17,7 +17,16 @@ set_option maxHeartbeats 8000000
 
 variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-/-- The inputs of a successful retirement on the default path. The signed
+/-- The issuer, a manager, has an admitted profile that is not retired. -/
+theorem issuer_gate (shape : RetireShape s) (m : Manager s b (Nat.toB256 (cdw s 4))) :
+    Gate s b (rowView s b (cdw s 4)).id := by
+  have hs := shape.signer
+  have nat : (Nat.toB256 (cdw s 4)).toNat = cdw s 4 := by rw [toNat_toB256', Nat.mod_eq_of_lt (by omega)]
+  unfold Manager at m
+  rw [nat] at m
+  exact m.2.1
+
+/-- The inputs of a successful retirement. The signed
 deadline is an input condition (`deadline`): the block time is not after it. -/
 structure ReadyRetirement (s : Sevm) (b : Devm) : Prop where
   write : s.isStatic = false
@@ -29,9 +38,9 @@ structure ReadyRetirement (s : Sevm) (b : Devm) : Prop where
   sep : Untouched s b (cdw s 100) (slotOf s b)
   nonwrap : epochOf s b (slotOf s b) + 1 < 2^64
   genesis : GenesisHashes s b
-  verifier : Verifies s b (rowView s b (cdw s 4)).id (rowView s b (cdw s 4)).material
+  verifier : VerifyWalk s b (rowView s b (cdw s 4)).id (rowView s b (cdw s 4)).material
     (rowView s b (cdw s 4)).height (retireDigestWord s b (cdw s 4) (cdw s 36) (deadlineOf s)) 0
-    (cdw s (slicePos s)) (proofPtr s)
+    (proofPtr s) (Nat.toB256 (cdw s (slicePos s)))
 
 theorem genesisHashes_code {u : Devm} (gh : GenesisHashes s b) (self : (selfCode s b).toList ≠ [])
     (code : ∀ x, (b.getCode x).toList ≠ [] → u.getCode x = b.getCode x) : GenesisHashes s u := by
@@ -59,12 +68,6 @@ theorem retireBody_fwd {b0 : Devm} (ready : ReadyRetirement s b) (sb : b0.state 
     unfold deadlineOf
     rw [Nat.mod_eq_of_lt (by omega)]
     exact sh.deadline
-  have nat : (Nat.toB256 (cdw s 4)).toNat = cdw s 4 := by rw [toNat_toB256', Nat.mod_eq_of_lt (by omega)]
-  have gate : Gate s b (rowView s b (cdw s 4)).id := by
-    have m := ready.issuer
-    unfold Manager at m
-    rw [nat] at m
-    exact m.2.1
   have hcm := calc_mono hMs
   have k1 : calculateMemoryGasCost 8192 ≤ 1000 := by decide
   have k2 : calculateMemoryGasCost 66560 ≤ 15000 := by decide
@@ -83,8 +86,7 @@ theorem retireBody_fwd {b0 : Devm} (ready : ReadyRetirement s b) (sb : b0.state 
   have gr1 := af1.grow
   have cm1 := calc_mono cap1
   refine retireVerify_fwd (L := 66560) fork sh hs hg (ready.genesis.state s1)
-    (by rw [rowView_state s1]; exact gate_of_state gate s1)
-    (by rw [rowView_state s1, retireDigestWord_state s1]; exact ready.verifier.state s1)
+    (by rw [rowView_state s1, retireDigestWord_state s1]; exact ready.verifier.mono (Preserves.of_state s1))
     (by decide) af1.wf fp1 af1.al (by decide) (by omega) (by omega) lo1 fin1 (by slen) (by omega) ?_
   intro a3 m3 g3 st3 code3 af3 hg3
   have so3 : sto a3 = sto b := by

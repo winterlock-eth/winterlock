@@ -1,10 +1,11 @@
 import FlatV.LiveCall
-import FlatV.LiveVerify
+import FlatV.LiveVerifyWalk
 
 /-! `_verify` (entry 122) for a configured table profile: the key's profile is
 admitted and not retired, its built-in code is 0, the table profile is loaded
 into a fresh six-word allocation, and `Profiles.check` (entry 139) returns
-true. Walk drafted by the live helper (tmp/live/LiveVerify.table.lean.txt). -/
+true. Walk drafted by the live helper (tmp/live/LiveVerify.table.lean.txt).
+`VerifyWalk.table` is the configured-profile instance of `VerifyWalk`. -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -278,5 +279,46 @@ theorem verifyTable_fwd {y id kN hN n iN dgN f L : Nat} {ptr : B256}
   fpay 35
   fwalk 9
   exact Reaches.ret ⟨_, _, _, rfl, ⟨af3.wf, af3.al, by omega, af3.lo, af3.fin, af3.cap⟩, by omega⟩
+
+theorem Plain.nonempty {x : Adr} (p : Plain b x) : (b.getCode x).toList ≠ [] := by
+  intro h
+  apply p.1
+  rw [ByteArray.size_eq_length_toList, h]
+  rfl
+
+theorem Plain.preserved {a : Devm} {x : Adr} (p : Plain b x) (pr : Preserves b a) : Plain a x := by
+  unfold Plain
+  rw [pr.code x (Plain.nonempty p)]
+  exact p
+
+/-- A present profile stays present in every state with the same nonempty code. -/
+theorem ProfilePresent.preserved {a : Devm} {q : Flat.Storage.Profile} (h : ProfilePresent b q) (pr : Preserves b a) :
+    ProfilePresent a q := by
+  obtain ⟨p, e, d⟩ := h
+  refine ⟨Plain.preserved p pr, (extHash_kept (Plain.nonempty p) (pr.code _ (Plain.nonempty p))).trans e, ?_⟩
+  rcases d with d | ⟨n, dp, de⟩
+  · exact Or.inl d
+  · exact Or.inr ⟨n, Plain.preserved dp pr,
+      (extHash_kept (Plain.nonempty dp) (pr.code _ (Plain.nonempty dp))).trans de⟩
+
+/-- A configured table profile (built-in code 0): the profile is present, the index
+is below `2^64`, the height below `2^8`, the proof at most 32,768 bytes, and the
+adapter answers one true word on `adapterInputAt`. -/
+theorem VerifyWalk.table {id kN hN dgN iN n : Nat} {ptr : B256} (fork : CoveredFork s.benvStat.fork)
+    (gate : Gate s b id) (code0 : builtinCode id = 0) (hid : id < 2^256)
+    (hn : n ≤ 32768) (hi : iN < 2^64) (hh : hN < 2^8)
+    (pres : ProfilePresent b (tableAt (sto b s.currentTarget) (mapSlot id 4)))
+    (ok : Accepts s b (Nat.toB256 (tableAt (sto b s.currentTarget) (mapSlot id 4)).adapter).toAdr
+      (adapterInputAt (tableAt (sto b s.currentTarget) (mapSlot id 4)) kN dgN iN hN
+        (s.data.sliceD ptr.toNat n 0))) :
+    VerifyWalk s b id kN hN dgN iN ptr (Nat.toB256 n) := by
+  intro a M S G y f L tag pr hy hyf hk hm hhN hLb wf fp al hL hM hf fin room gas
+  have e : sto a = sto b := funext fun x => funext (sto_of_stor pr.stor x)
+  have pres' := ProfilePresent.preserved pres pr
+  have ok' := ok.preserved (Plain.nonempty pres.1) pr
+  rw [← e] at pres' ok'
+  unfold verifyRoom at hf
+  exact verifyTable_fwd fork hy hyf hk hm hhN (Gate.preserved gate pr) code0 pres' ok' hid hn hi hh hLb wf fp al
+    hL hM (by omega) fin room gas
 
 end Blanc.Lift.FlatSafeOwner.Live
