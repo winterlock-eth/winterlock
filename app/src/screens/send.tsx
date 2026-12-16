@@ -17,6 +17,7 @@ import { ensAddress, nameChainOf, namesOn } from '../lib/ens'
 import { type Transfer, parseAddress } from '../lib/flows'
 import { type Quotes, coinOf, feeUsdText, oneOf, usdOf, usdText } from '../lib/prices'
 import { isOwnWallet, needsHold } from '../lib/recipients'
+import { SEND_HOLDS, type SendHold, holdWords, sendHold } from '../lib/send-hold'
 import { type TokenAt, TokenRefused } from '../lib/recipient-wallets'
 import type { RelayedView } from '../lib/relayer'
 import { exactUnits, parseUnits } from '../lib/safe'
@@ -446,6 +447,16 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   const fromWallet = isOwnWallet(port.own, port.safe)
   // sent to it: its picture takes the badge, as its signer signs with hash-based keys
   const toWallet = !!review && isOwnWallet(port.own, review.to)
+  // the hold's look where this browser's setting picks one of those compared (lib/send-hold.ts)
+  const [holdLook, setHoldLook] = useState<SendHold | null>(null)
+
+  useEffect(() => {
+    let live = true
+    sendHold(env.db).then((l) => live && setHoldLook(l))
+    return () => {
+      live = false
+    }
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -791,7 +802,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
               ) : (
                 <>
                   {/* after a failed signature, Change leads back to a fresh review */}
-                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : warned ? TEXTS.holdAnyway : TEXTS.hold} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" onDone={sign} />}
+                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : holdLook ? holdWords(holdLook, warned) : warned ? TEXTS.holdAnyway : TEXTS.hold} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={holdLook ? SEND_HOLDS[holdLook] : undefined} onDone={sign} />}
                   <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
                     {TEXTS.change}
                   </button>

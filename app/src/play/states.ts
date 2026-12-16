@@ -43,6 +43,8 @@ import { THIRD_OWNER } from './world'
 // Send through the catalog's port (play/catalog-send.tsx): imported apart, as the lines above
 import { ENS_GATEWAYS_ID } from '../lib/services'
 import { DAVE } from './world'
+// Send's hold in the looks compared (Q151): apart, as the lines above
+import { HOLD_LENGTHS, SEND_HOLDS, SEND_HOLD_KEY, type SendHold, holdWords } from '../lib/send-hold'
 
 export interface State {
   id: string
@@ -716,6 +718,20 @@ const toTeamSafe = async () => {
   await shown('[data-testid="to-elsewhere"]')
 }
 
+/** Send's hold in each look compared (lib/send-hold.ts; Q151): what the state's label says of it. */
+const HOLD_LOOKS: Record<SendHold, string> = {
+  a: 'A: amber fills the button from its start behind “Hold to sign and send”, held 0.9 s, the middle length; at rest an amber outline, full it is the primary',
+  b: 'B: the same fill behind “Press and hold to send”, held 1.2 s, the longer length',
+  c: 'C: a thin amber line under the amber button runs along as it is held, “Hold to sign and send”, held 0.6 s, the short length',
+  d: 'D: a ring runs round Send’s arrow at the button’s start, “Hold to send”, held 0.9 s, the middle length',
+}
+
+/** Send's review as send-review seeds it, with the hold in `look` (setting send:holdLook). */
+const holdIn = (look: SendHold) => async (db: IDBDatabase, w: World) => {
+  await pricedWeek(db, w)
+  await putSetting(db, SEND_HOLD_KEY, look)
+}
+
 /** Send's form once it has read the balance: 0.01 ETH to `to`, then Review, and the review shown,
  * its Details fold open where `details`. */
 const reviewTo = (to: Address, details = false) => async () => {
@@ -769,6 +785,24 @@ export const STATES: State[] = [
   { id: 'send-review', label: 'Send’s review from your wallet: 0.01 ETH to Bob (your address book); “Fee: at most 0.00022 ETH” and its dollars, “Total at most 0.01022 ETH” under it; Details open: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, a stand-in here: after the hold, “Sent (play page only)” and Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
   { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold in the danger tone, “Hold to sign and send anyway”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
   { id: 'send-review-team', label: 'Send’s review from the team Safe: 0.01 ETH to Bob, the fee and “Total at most”; the hold a stand-in here', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
+  // Send's hold in four looks to compare (Q151; design/components.css, 3, "Hold to send"), on the
+  // review of send-review and past send-review-warning's look-alike
+  ...(Object.keys(SEND_HOLDS) as SendHold[]).flatMap((look) => [
+    {
+      id: `hold-${look}`,
+      label: `Send’s review, the hold ${HOLD_LOOKS[look]} (setting send:holdLook ${look}). Let go early, it drains back and says “Keep holding”; held to the end, the stand-in: “Sent (play page only)”`,
+      route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
+      seed: holdIn(look),
+      then: reviewTo(BOB, true),
+    },
+    {
+      id: `hold-${look}-warning`,
+      label: `Send’s review past the look-alike warning, the hold ${look.toUpperCase()} in the danger tone: “${holdWords(look, true)}”, held ${HOLD_LENGTHS[SEND_HOLDS[look].length] / 1000} s (setting send:holdLook ${look})`,
+      route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
+      seed: holdIn(look),
+      then: reviewTo(LOOKS_LIKE_BOB),
+    },
+  ]),
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here) tinted in our duotone, its host and the dusk mark, then Details and Disconnect, the exit (Q110, Q111); the bar 44 px tall, as with Connect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
