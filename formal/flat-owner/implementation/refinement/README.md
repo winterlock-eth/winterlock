@@ -12,6 +12,17 @@
 
 [All.member_refines](AllMember.lean) gives the same result for the returned storage and output of the member: the 45-byte proxy followed by its 32-byte first key, for any key. The verifier and nonce observations are in the delegated frame. The theorem requires the exact target code, a clean child execution and the [forwarding premises](../../proxy/README.md). It derives the authority step for each mutation.
 
+## Premises
+
+`All.refines` (and `Reference.refines`) assume:
+
+* `image`: the frame runs the pinned implementation code, from PC zero.
+* `fresh`: an empty stack and memory at entry (owner-evm's `Exec.FreshEntry`).
+* `fork`: a covered fork.
+* `data`: calldata is shorter than 2^256 bytes. Every real frame satisfies this (Blanc's `FreshEntry.lengthBound`); owner-evm's `FreshEntry` does not carry it, and the mutation proofs need it to bound the proof slices they read through calldata offsets.
+* `sound`: the selected method's conditions (`Conditions`, below) and the live-key height bound (`Bounded`).
+* `run`: a successful execution.
+
 ## Carrying the height bound
 
 [All.Bounded](AllHeight.lean) concerns live rows. It holds in the initial book. Configuration keeps the book, group retirement removes rows, reset starts a new book with one reusable manager, and a compiled edit checks the new key's height. For signatures, the permission check identifies a live credential before the proof needs the height bound for the verifier's index. The model invariant then supplies that bound. Stale bytes in an inactive row do not require a separate bound.
@@ -40,7 +51,7 @@ Same results, same claims; the statements follow the new code:
 * New premise `data : s.data.length < 2^256` on `All.refines`, `All.retire_step` and `All.advance`: calldata fits a word, as in every EVM frame (Blanc's `FreshEntry.lengthBound`; owner-evm's `Exec.FreshEntry` does not carry it). The mutation proofs need it to bound the proof slices. `member_refines` already had it.
 * Computed genesis. `Conditions.approval` and `RetireContext` gain `GenesisOf s b c` (the codec names the key in the member's code, its genesis stamp and plan hash), which the configure, edit and reset contexts already carry. `All.Bounded.voter` takes it too. `All.initial` builds the invariant from Layout's new `BootstrapReads` (one creation word, the genesis plan `firstPlan genesisId c.genesis`).
 * Observation states. Configuration checks the target profile and reset the successor's profile on a state after a verifier call; `Conditions.configure` and `Conditions.reset` (and `Conditions.edit` for edit's post-verifier state) hold for every state with the entry's storage that keeps every nonempty code, as signature's `SoundFor` already does.
-* Verifier interpretation. `RetireContext.sound` is retirement's `VerifierSound` (any proof the issuer's profile `Accepts` for the model digest with the deadline is signed in the model), replacing `AdapterSound` over an adapter call: built-in profiles are checked in place by the owner. `All.InspectionContext` keeps the old `Config.InspectionContext` (configure no longer has it).
+* Verifier interpretation. The configuration and reset conditions ask for the verifier interpretation only when the actor's key is reusable (`Agile.kind (scheme k.key) = false →`), as before the port. `RetireContext.sound` is retirement's `VerifierSound` (any proof the issuer's profile `Accepts` for the model digest with the deadline is signed in the model), replacing `AdapterSound` over an adapter call: built-in profiles are checked in place by the owner. `All.InspectionContext` keeps the old `Config.InspectionContext` (configure no longer has it).
 * `All.Bounded` is over `Edit.keyHeight`; `All.keyHeight_sign` relates the signature proof's local copy (new result).
 * `Encoding`: every digest is `statementWord`; the messages record `planHash()`, the signer's low 128 bits, `rowAt`'s stamp and the body words including the deadline. Same four results.
 * The member is 77 bytes (`FlatProxy.runtime key`).

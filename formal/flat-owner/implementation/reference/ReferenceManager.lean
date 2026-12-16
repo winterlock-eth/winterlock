@@ -25,7 +25,7 @@ structure ReferenceContext (s : Sevm) (b d : Devm) (i : Inspection s b (actor s)
   envJ : ProfileEnvironment c e.votes j
   env : TargetEnvironment s u e.votes
   history : ∃ plan, Agile.Run (domain s) (Agile.initial plan) m
-  sound : ∀ k g, Agile.row m (actor s) = some (k,g) →
+  sound : ∀ k g, Agile.row m (actor s) = some (k,g) → Agile.kind (scheme k.key) = false →
     Reference.Reusable s b (Agile.ident (scheme k.key)) (keyProfile s b c k) (keyMaterial k.key)
       (modelDigest s c m g) (e.signed k.key (.configure (domain s) (order s m g)) (configDeadline s))
 
@@ -34,8 +34,8 @@ theorem ReferenceContext.context {i : Inspection s b (actor s)} {j : Inspection 
     Context s b d i j u c m e reads := by
   refine ⟨ctx.hash,ctx.genesis,ctx.pre,ctx.sep,ctx.named,ctx.frames,ctx.source,ctx.hint,ctx.cover,
     ctx.envI,ctx.envJ,ctx.env,ctx.history,?_⟩
-  intro k g found sig yes
-  exact (ctx.sound k g found).sound fork (Sign.CodeKept.refl b) yes
+  intro k g found kind sig yes
+  exact (ctx.sound k g found kind).sound fork (Sign.CodeKept.refl b) yes
 
 end Blanc.Lift.FlatSafeOwner.Config
 
@@ -64,7 +64,7 @@ structure ReferenceContext (s : Sevm) (b u : Devm) (c : Codec) (m : Agile.State)
   envRelease : ReleaseEnvironment s b c e.votes
   envAccept : AcceptEnvironment s u c e.votes
   history : ∃ p, Agile.Run (domain s) (Agile.initial p) m
-  sound : ∀ k g, Agile.row m (actor s) = some (k,g) →
+  sound : ∀ k g, Agile.row m (actor s) = some (k,g) → Agile.kind (scheme k.key) = false →
     Reference.Reusable s b (Agile.ident (scheme k.key)) (keyProfile s b c k) (keyMaterial k.key)
       (modelDigest s c m g 0 (releaseDeadline s))
       (e.signed k.key (.reset .release (consent s m)) (releaseDeadline s)) ∧
@@ -78,8 +78,8 @@ theorem ReferenceContext.context (ctx : ReferenceContext s b u c m e reads)
     (fork : CoveredFork s.benvStat.fork) (obs : Observed b u) : Context s b u c m e reads := by
   refine ⟨ctx.hash,ctx.genesis,ctx.genesisHead,ctx.heads,ctx.pre,ctx.sep,ctx.blank,ctx.frames,
     ctx.source,ctx.target,ctx.envRelease,ctx.envAccept,ctx.history,?_⟩
-  intro k g found
-  obtain ⟨release,accept⟩ := ctx.sound k g found
+  intro k g found kind
+  obtain ⟨release,accept⟩ := ctx.sound k g found kind
   have same : words s u = words s b := funext (sto_of_stor (congrFun obs.1) s.currentTarget)
   refine ⟨fun sig yes => release.sound fork (Sign.CodeKept.refl b) yes,fun sig yes => ?_⟩
   rw [same] at yes

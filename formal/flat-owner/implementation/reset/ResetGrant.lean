@@ -177,13 +177,13 @@ theorem grant (fork : CoveredFork s.benvStat.fork) (auth : Authorized s b) (x : 
     (target : reads (actor s) (scheme (plan s).key))
     (history : ∃ p, Agile.Run (domain s) (Agile.initial p) m) (data : s.data.length < 2^256)
     (envRelease : ReleaseEnvironment s b c e.votes) (envAccept : AcceptEnvironment s x.row c e.votes)
-    (sound : ∀ k g, Agile.row m (actor s) = some (k,g) →
+    (sound : ∀ k g, Agile.row m (actor s) = some (k,g) → Agile.kind (scheme k.key) = false →
       ReleaseSound s b c m e k g ∧ AcceptSound s x.row c m e g) :
     ∃ k g, Agile.row m (actor s) = some (k,g) ∧ Signer s b c m k g ∧
       Deadline.step e (domain s) s.benvStat.time.toNat m (action s m) (heir s) = some (next s m) ∧
       Agile.manager (oracle e s m) (next s m) (heir s) = true := by
   obtain ⟨k,g,found,sign⟩ := signer hash genesis gh (pre _ _ target) history auth
-  obtain ⟨rel,acc⟩ := sound k g found
+  obtain ⟨rel,acc⟩ := sound k g found sign.reusable
   have r := released fork auth hash (pre _ _ (source k g found)) sign data envRelease rel
   have a := accepted fork auth x hash genesis (pre _ _ target) sign data envAccept acc
   exact ⟨k,g,found,sign,step found sign.release sign.advance sign.distinct r a auth.releaseOpen
