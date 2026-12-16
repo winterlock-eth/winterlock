@@ -7127,8 +7127,9 @@ html:has(.screen-bar--sticky) {
    subtle amber box, his notes of 15 Dec on the looks; the box the tint, a swap's tokens from
    bottom left to top right and the filter at the end of the first heading's line, his later notes
    of 15 Dec; every row on one grid, his note of 15 Dec on History at 320 px; the filter's dot, in
-   the days' colour, his last notes of 15 Dec; the rows 4 px apart, a row's network only where the
-   list mixes networks and A keeping To sign's box, his notes of 16 Dec on Q130 and Q135): an
+   the days' colour, his last notes of 15 Dec; the rows 4 px apart, a row's network on every row
+   but a signer or threshold change and A keeping To sign's box, his notes of 16 Dec on Q130 and
+   Q135): an
    account's transactions in one list on a
    screen of their own that Home's Activity round action opens. The rows stand straight on the ground, as the token rows do on Home (30): no rules
    between them, and no line under a heading.
@@ -7321,24 +7322,22 @@ html:has(.screen-bar--sticky) {
    newest first, the same moment in the build's order, one request a network to Safe's Transaction
    Service for the first page and at most one for each "Show more", which reads only the networks
    the list waits on: a network's entry shows only once every other network with more to read has
-   reached its moment, so nothing older stands above something newer still unread. Where the rows
-   shown (To sign's, Waiting's and History's, after the filter) come from two or more networks, the
-   network a row happened on is its logo, or a test network's mark (43), 16 px on the art's
+   reached its moment, so nothing older stands above something newer still unread. On every row of
+   the Winterlock Wallet's and of a Safe's, the network a row happened on is its logo, or a test
+   network's mark (43), 16 px on the art's
    bottom-right corner (.activity-art__net), its centre on the 32 px coin's rim at 45° as a token
    row's badge (49), ringed in the ground, clear of a swap's two tokens (above); the art stays
    decoration, and the network's name follows the title for a screen reader ("Received on Arbitrum
-   One", .sr-only). Where every row shown is on one network (an account on one network, a list
-   filtered to one), no row carries it, nor its name (16 Dec, Max on Q130: "on "Signer added"
-   remove the network icon entirely, as this is not needed for a safe that is only on one
-   network").
-   Where the art is a party's picture that carries the # badge (40), the person's own Winterlock
-   signer or Winterlock Wallet, the badge keeps the bottom-right corner, its one place, and the
+   One", .sr-only), whether or not the rows shown mix networks or are filtered to one. Only a
+   signer or threshold change ("Signer added", "Signer removed", "Signer replaced", "Threshold
+   changed", and "Add signer" … while it waits) carries neither (16 Dec, Max on Q130: "keep the
+   network on the normal wallet and on the safe (but not for adding a signer)"); the morning's
+   rule, a logo only where the rows shown come from two or more networks, is gone.
+   Where the art is a party's picture that carries the # badge (40), a call that moved nothing to
+   an address that takes it, the badge keeps the bottom-right corner, its one place, and the
    network's logo stands on the top-right corner, its centre on the same rim at 45° (15 Dec: on
-   the bottom-right it covered the badge). In a list that mixes networks the logo stays in view
-   there too: a team Safe's signers and threshold are per network, so its "Signer added" for the
-   person's signer stands once on each network, and the logo alone tells those rows apart. It
-   covers the top band's end and the upper ridge's last columns there, as it covers the lower
-   ridge's on the bottom-right of any other picture.
+   the bottom-right it covered the badge). It covers the top band's end and the upper ridge's last
+   columns there, as it covers the lower ridge's on the bottom-right of any other picture.
    The filter (.activity__filter), where there is a choice (more than one network, or more than one
    token), stands at the end of the list's first heading's line (15 Dec, Max: "put the filter on
    the same line as "today" and on the very right. make it more subtle"): To sign's or Waiting's
@@ -9803,7 +9802,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    its network's badge and its value where it has a price, but plain rows (.list-row.token-row,
    no .list-row--link, no hover): they open nothing, as no screen can act where no Safe stands; then
    one note at the small size, muted (.held-apart__note): "No Safe is set up at this address on
-   Arbitrum One, so these funds can't be moved yet.", the networks by name ("OP Mainnet or Arbitrum
+   Arbitrum One, so these funds can't be moved yet.", the networks by name ("Base or Arbitrum
    One"). Only what Home's list would show: ETH where held, the relayer's USDC, the tokens in the
    list; none that looks like spam, none hidden. The Winterlock Wallet has none of it: it can be
    created at its address on any network, so what it holds on each is in its rows and its balance.
