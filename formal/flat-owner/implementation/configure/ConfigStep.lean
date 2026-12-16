@@ -8,11 +8,12 @@ set_option maxHeartbeats 1000000
 variable {s : Sevm} {b d u : Devm} {c : Codec} {m : Agile.State} {e : Deadline.Env}
   {k : Credential} {g : Local.Group}
 
-/-- The deadline model's configure step at the block's time: the issuer is a
-manager of the pre-state with a reusable key, the order is permitted (stamp, era,
+/-- The model half of `step`: given that the issuer is a manager of the pre-state
+and the survivor one of the resulting state, the order is permitted (stamp, era,
 phase change, presence for enabling, the signature with the call's deadline) and the
-survivor is a manager of the resulting state. -/
-theorem step (fork : CoveredFork s.benvStat.fork) (auth : Authorized s b) (effect : Effect s b d)
+deadline model's configure step at the block's time succeeds. `step` derives both
+manager facts from storage. -/
+theorem model_step (fork : CoveredFork s.benvStat.fork) (auth : Authorized s b) (effect : Effect s b d)
     (hash : c.slot = mapSlot) (genesis : GenesisOf s b c) (data : s.data.length < 2^256)
     (src : RepAt c (words s b) m (actor s) (scheme k.key)) (cover : RepAt c (words s b) m (actor s) (target s))
     (row : Agile.row m (actor s) = some (k,g)) (mgr : Agile.manager e.votes m (actor s) = true)

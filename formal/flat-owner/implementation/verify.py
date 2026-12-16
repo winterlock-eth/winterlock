@@ -135,7 +135,7 @@ CONFIGURE_RESULTS = [
     "Config.path", "Config.enableGuard", "Config.writeProfile", "Config.enableWrite", "Config.retire",
     "Config.finish", "Config.stored", "Config.configure_logged", "Config.configure", "Config.managers",
     "Config.admission", "Config.retirement", "Config.digest_law", "Config.invocation_key",
-    "Config.verifier_payload", "Config.configure_lsf", "Config.preserve", "Config.grant",
+    "Config.verifier_payload", "Config.configure_lsf", "Config.configure_lsf_model", "Config.preserve", "Config.grant",
     "Config.permittedSwitch", "Config.builtin_collision", "Config.step", "Config.configure_bridge",
     "Config.member_logs", "Config.member_bridge",
 ]
