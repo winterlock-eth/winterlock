@@ -1,14 +1,16 @@
 import FlatV.PresenceProfile
 
-/-! Interpretation of one inspected profile in the abstract environment.
-The owner checks the stored code at use. The registration invariant
-links the profile to its ID at admission. -/
+/-! Interpretation of one observed profile in the abstract environment.
+The owner checks the code at use (`_present`). The registration invariant
+links the profile to its ID at admission. For a built-in profile the
+observation is the pinned verifier's code hash, as in the model's
+`Flat.Builtin.presentAt`. -/
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
 set_option autoImplicit false
 set_option maxHeartbeats 600000
 
-variable {s : Sevm} {b : Devm} {r : Agile.Row} {c : Codec} {e : Agile.Env}
+variable {s : Sevm} {b u : Devm} {c : Codec} {e : Agile.Env}
 
 def profileFormat := Hk ("Winterlock.profile.v1".toUTF8.data.toList.map UInt8.toNat)
 
@@ -31,41 +33,48 @@ theorem descriptor_hash {p : Profile} (lt : p.dependencyRuntime < 2^256) :
     Nat.add_mul_mod_self_left,Nat.div_eq_of_lt lt,Nat.mod_eq_of_lt lt,Nat.zero_add]
   rfl
 
-def observeProfile (b : Devm) (p : Profile) : Option Agile.Descriptor :=
-  letI : Decidable (ProfileMatches b p) := by
-    unfold ProfileMatches DepMatches CodeMatches
-    infer_instance
-  if ProfileMatches b p then some (profileDescriptor p) else none
+/-- What the owner observes about profile `id` read as `p` in state `b`:
+the descriptor when `_present` accepts it (`ObservedMatches`), else nothing. -/
+def observeProfile (b : Devm) (id : Nat) (p : Profile) : Option Agile.Descriptor :=
+  if ObservedMatches b id p then some (profileDescriptor p) else none
 
-def inspectedProfile (c : Codec) (i : Inspection s b r) :=
-  profileOf c (words s b) (idAt i.state i.ptr).toNat
-
-/-- Only the inspected ID needs to be registered and interpreted. The
+/-- Only the observed ID needs to be registered and interpreted. The
 observation equation requires failure when a required runtime is missing
 or changed. None of these assumptions mentions the helper's verdict. -/
-structure ProfileEnvironment (c : Codec) (e : Agile.Env) (i : Inspection s b r) : Prop where
-  registered : profileHash (inspectedProfile c i) = (idAt i.state i.ptr).toNat
-  digest : e.digest (profileDescriptor (inspectedProfile c i)) =
-    descriptorHash (profileDescriptor (inspectedProfile c i))
-  observe : ∀ v, (idAt i.state i.ptr).toNat = Agile.ident v →
-    e.observe v = observeProfile i.state (inspectedProfile c i)
+structure ProfileEnvironmentAt (e : Agile.Env) (u : Devm) (id : Nat) (p : Profile) : Prop where
+  registered : profileHash p = id
+  digest : e.digest (profileDescriptor p) = descriptorHash (profileDescriptor p)
+  observe : ∀ v, id = Agile.ident v → e.observe v = observeProfile u id p
 
-theorem inspection_profile (i : Inspection s b r) (fork : CoveredFork s.benvStat.fork)
-    (hash : c.slot = mapSlot) : ProfileMatches i.state (inspectedProfile c i) := by
-  have same : words s i.state = words s b := funext (sto_of_stor (congrFun i.same) s.currentTarget)
-  have matched := observed_profile fork hash i.observed
-  rw [same] at matched
-  exact matched
+/-- A profile that `_present` accepted is present in the abstract
+environment for every scheme with its ID and form. -/
+theorem profile_law_at {id : Nat} {p : Profile} (env : ProfileEnvironmentAt e u id p)
+    (lt : p.dependencyRuntime < 2^256) (obs : ObservedMatches u id p) :
+    ∀ v, id = Agile.ident v → p.oneTime = Agile.kind v → Agile.present e v = true := by
+  intro v hid kind
+  rw [Agile.present,env.observe v hid,observeProfile]
+  simp only [obs,↓reduceIte,Option.any_some,decide_eq_true_eq]
+  exact ⟨kind,env.digest.trans ((descriptor_hash lt).trans (env.registered.trans hid))⟩
 
-theorem profile_law {i : Inspection s b r} (fork : CoveredFork s.benvStat.fork)
-    (hash : c.slot = mapSlot) (env : ProfileEnvironment c e i) : ProfileLaw c e i := by
-  intro v id _ kind
-  rw [← id] at kind
-  have lt : (inspectedProfile c i).dependencyRuntime < 2^256 :=
-    Nat.mod_lt _ (by decide : 0 < 2^256)
-  rw [Agile.present,env.observe v id,observeProfile]
-  simp only [inspection_profile i fork hash,↓reduceIte,Option.any_some,decide_eq_true_eq]
-  exact ⟨kind,env.digest.trans ((descriptor_hash lt).trans (env.registered.trans id))⟩
+/-- Every profile the owner reads has a 256-bit dependency hash. -/
+theorem profileOf_lt (c : Codec) (b : Devm) (a : Adr) (id : Nat) :
+    (profileOf c (sto b a) id).dependencyRuntime < 2^256 := by
+  unfold profileOf
+  split
+  · unfold builtinProfile
+    split
+    · decide
+    · split <;> decide
+  · exact Nat.mod_lt _ (by decide)
+
+/-- `active(id)` read in the abstract layout and environment: an observed
+profile is present for every scheme with its ID and form. -/
+theorem observed_law {id : Nat} (fork : CoveredFork s.benvStat.fork) (hash : c.slot = mapSlot)
+    (env : ProfileEnvironmentAt e b id (profileOf c (sto b s.currentTarget) id))
+    (obs : Observed s b id) :
+    ∀ v, id = Agile.ident v → (profileOf c (sto b s.currentTarget) id).oneTime = Agile.kind v →
+      Agile.present e v = true :=
+  profile_law_at env (profileOf_lt c b _ id) (observed_profile fork hash obs)
 
 end Blanc.Lift.FlatSafeOwner
-#print axioms Blanc.Lift.FlatSafeOwner.profile_law
+#print axioms Blanc.Lift.FlatSafeOwner.observed_law
