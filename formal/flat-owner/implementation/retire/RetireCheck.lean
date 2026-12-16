@@ -39,9 +39,11 @@ private theorem verifier_memory {m : Mem} {f n : Nat} {dep params key digest idx
   exact ⟨g,last,le,keep.thenKeep ((args_keep room cap).thenKeep (k.thenKeep k' le) le_rfl) le_rfl⟩
 
 theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key digest idx height ptr len : B256}
-    (fork : CoveredFork s.benvStat.fork)
+    {pp : Nat} {q : Flat.Storage.Profile} (fork : CoveredFork s.benvStat.fork)
+    (hp : profile = Nat.toB256 pp) (at_ : ProfileAt M pp q)
     (run : SFunc.Run prog s (St b (len :: ptr :: height :: idx :: digest :: key :: profile :: tag :: S) M G)
       t_2f7b_c139 (.returned d)) (ok : Good d) : Checked s b M profile key digest idx height ptr len ∧
+      d.getStor = b.getStor ∧ (∀ x, (b.getCode x).toList ≠ [] → d.getCode x = b.getCode x) ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have p := run.cut
   ow at p
@@ -59,6 +61,12 @@ theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key 
       obtain ⟨_,eq⟩ := ric_ret p
       cases eq
       exact (ok.ne (St.stack ..) rfl).elim
+    have state : after.state = b.state := by
+      have pr' := pr
+      rw [hp] at pr'
+      obtain ⟨a0,m0,g0,sa0,_,eq0⟩ := presentRun fork space.wf at_ pr'
+      rw [eq0]
+      exact sa0
     ow at p
     obtain ⟨g,u,enc,p⟩ := enter (k := 153) (by decide) rfl p
     obtain ⟨_,rfl⟩ := encoded enc
@@ -69,11 +77,16 @@ theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key 
       onorm at cap
       omega
     onorm at answer
-    refine ⟨⟨bound,_,_,_,_,pr,⟨flag,_,st,eqCheck_eq_zero (eqCheck_ne_zero present)⟩,hs,answer.1⟩,?_⟩
+    obtain ⟨answered,room,stor,codes⟩ := answer
+    refine ⟨⟨bound,_,_,_,_,pr,⟨flag,_,st,eqCheck_eq_zero (eqCheck_ne_zero present)⟩,hs,answered⟩,
+      stor.trans hs,fun x hx => ?_,?_⟩
+    · have hx' : (after.getCode x).toList ≠ [] := by rwa [getCode_of_state state x]
+      rw [codes x hx']
+      exact getCode_of_state state x
     have kept := presentScratch fork _ _ _ _ _ _ space.wf pr
     obtain ⟨wf,fp,lo,hi⟩ := kept.room space
-    simp only [read_snd,read_extend,fp,add_eq,Nat.add_comm 36 f] at answer
-    refine verifier_memory (f := f) (n := n) bound ?_ ?_ answer.2
+    simp only [read_snd,read_extend,fp,add_eq,Nat.add_comm 36 f] at room
+    refine verifier_memory (f := f) (n := n) bound ?_ ?_ room
     · refine ⟨by mem_disch,?_,lo,hi⟩
       simp only [read_extend,fp]
     · intro i lo' _

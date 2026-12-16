@@ -75,7 +75,7 @@ theorem read_original (m : Mem) (g : Nat) : (m.read g 5856).1 = (m.read g 32).1 
     read_split, read_split, read_split]
 
 theorem originalMemory {m3 : Mem} {q f n : Nat} {key digest ptr : B256} (wf : Mem.Wf M)
-    (fp : (M.read 64 32).1.toB256 = Nat.toB256 f) (lo : 128 ≤ f) (hi : f + (askSpace + n) < 2^256)
+    (_fp : (M.read 64 32).1.toB256 = Nat.toB256 f) (lo : 128 ≤ f) (hi : f + (askSpace + n) < 2^256)
     (hm3 : (((originalArgs s M f key digest ptr).extend (f + 32) 32).write (f + 32)
       (selWord 0x2bf6eda8 ((originalArgs s M f key digest ptr).read (f + 32) 32).1).toBytes).extend (q + 64) 32 = m3) :
     Mem.Wf m3 ∧ Room m3 (36 + f + 128 + 5696 + 32) n ∧ Keeps M m3 f ∧
@@ -91,13 +91,13 @@ theorem originalMemory {m3 : Mem} {q f n : Nat} {key digest ptr : B256} (wf : Me
     omega
   refine ⟨w3,⟨w3,?_,by omega,by omega⟩,?_,?_⟩
   · rw [← hm3]
-    simp (disch := mem_disch) only [read_snd, read_extend, read_write_disj]
+    simp (disch := mem_disch) only [read_extend, read_write_disj]
     unfold originalArgs
     mem_simp
   · intro i l u
     rw [← hm3]
     unfold mword
-    simp (disch := mem_disch) only [read_snd, read_extend, read_write_disj]
+    simp (disch := mem_disch) only [read_extend, read_write_disj]
     unfold originalArgs
     mem_simp
   have e := selInput (q := q) (sel := 0x2bf6eda8) (by decide) (by decide) w2 len (by omega) lo (by omega)

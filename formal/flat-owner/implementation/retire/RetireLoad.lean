@@ -1,4 +1,5 @@
 import FlatV.RetireCheck
+import FlatV.ProfileMemory
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
@@ -38,13 +39,42 @@ def Loaded (s : Sevm) (b : Devm) (m : Mem) (id key digest idx ptr len : B256) :=
   let words := probeId (heightAt m key).2 id 4
   let free := words.2.read 64 32
   let p := free.1.toB256
+  ProfileAt (loadImage s b free.2 p (kec words.1)) p.toNat (tableAt (sto b s.currentTarget) (kec words.1)) ∧
   ∃ u, u.getStor = b.getStor ∧ Checked s u (loadImage s b free.2 p (kec words.1)) p
     (materialAt m key).1.toB256 digest idx (heightAt m key).1.toB256 ptr len
+
+/-- The six words `_verify` copies from `profiles[id]` form the table profile at `p`. -/
+theorem loadImage_at {m : Mem} {p : B256} {k : Nat} (wf : Mem.Wf m) (lo : 128 ≤ p.toNat)
+    (hi : p.toNat + 192 < 2^256) :
+    ProfileAt (loadImage s b m p k) p.toNat (tableAt (sto b s.currentTarget) k) := by
+  have add (j : Nat) (h : j ≤ 192) : (p + Nat.toB256 j).toNat = p.toNat + j := by
+    conv_lhs => rw [← toB256_toNat p]
+    rw [add_eq, toNat_toB256', Nat.mod_eq_of_lt (by omega)]
+  have m160 (x : Nat) : Nat.toB256 ((2^160-1) &&& x) = Nat.toB256 (x % 2^160) := by
+    rw [Nat.land_comm, and_low_mask]
+  have m8 (x : Nat) : (255 &&& x) % 2^256 = x % 256 := by
+    rw [mask8, Nat.mod_eq_of_lt (by omega)]
+  refine ⟨lo,hi,?_,?_,?_,?_,?_,?_,Nat.mod_lt _ (by decide),Nat.mod_lt _ (by decide)⟩
+  all_goals
+    unfold loadImage mword tableAt
+    dsimp only
+    simp only [add 32 (by decide), add 64 (by decide), add 96 (by decide), add 128 (by decide),
+      add 160 (by decide)]
+    mem_simp
+  all_goals try simp only [m160]
+  congr 1
+  rw [m8]
+  by_cases h : sto b s.currentTarget (k + 5) % 256 = 0 <;> simp [h]
+
+theorem getCode_afterSload (s : Sevm) (b : Devm) (k : B256) (x : Adr) :
+    (afterSload s b k).getCode x = b.getCode x :=
+  getCode_of_state (loadState s b k) x
 
 theorem verifier_load {f n : Nat} (space : Room M f (192+(abiSpace+n))) {v code id key digest idx ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (v :: code :: id :: len :: ptr :: idx :: digest :: key :: tag :: S) M G)
       t_17ac_c30 (.done (.returned d))) : Loaded s b M id key digest idx ptr len ∧
+      d.getStor = b.getStor ∧ (∀ x, (b.getCode x).toList ≠ [] → d.getCode x = b.getCode x) ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have hS := fork.shanghaiOnwards
   have p := run
@@ -65,16 +95,28 @@ theorem verifier_load {f n : Nat} (space : Room M f (192+(abiSpace+n))) {v code 
   cases eq
   onorm at pr
   obtain ⟨wf,fp,lo,hi⟩ := space
-  obtain ⟨checked,g,left,le,keep⟩ := verifier_check (f := f+192) (n := n) (by
+  have pf : ((probeId (heightAt M key).2 id 4).2.read 64 32).1.toB256 = Nat.toB256 f := by
+    unfold probeId heightAt materialAt
+    simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp]
+  have pn : (((probeId (heightAt M key).2 id 4).2.read 64 32).1.toB256).toNat = f := by
+    rw [pf, toNat_toB256', Nat.mod_eq_of_lt (by omega)]
+  have at_ := loadImage_at (s := s) (b := b) (k := kec (probeId (heightAt M key).2 id 4).1)
+    (m := ((probeId (heightAt M key).2 id 4).2.read 64 32).2)
+    (by unfold probeId heightAt materialAt; mem_disch) (by rw [pn]; omega)
+    (by rw [pn]; unfold abiSpace at hi; omega)
+  obtain ⟨checked,stor,codes,g,left,le,keep⟩ := verifier_check (f := f+192) (n := n) (by
+    unfold loadImage probeId heightAt materialAt
     simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp]
     onorm
     refine ⟨by mem_disch,?_,by omega,by omega⟩
-    mem_simp) fork pr ⟨flag,_,st,good⟩
-  refine ⟨⟨_,?_,checked⟩,g,left,by omega,?_⟩
-  swap
+    mem_simp) fork (toB256_toNat _).symm at_ pr ⟨flag,_,st,good⟩
+  refine ⟨⟨at_,_,?_,checked⟩,stor.trans (by funext a; simp only [afterSload_getStor]),fun x hx => ?_,
+    g,left,by omega,?_⟩
+  rotate_left
+  · exact (codes x (by simp only [getCode_afterSload]; exact hx)).trans (by simp only [getCode_afterSload])
   · intro i l u
     rw [St.memory,keep i l (by omega)]
-    unfold mword
+    unfold mword loadImage probeId heightAt materialAt
     simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp]
     onorm
     mem_simp

@@ -90,7 +90,7 @@ structure LsfAsked (s : Sevm) (b : Devm) (dep key digest idx height ptr len : B2
     (Nat.toB256 1)
 
 private theorem lsfMemory {m2 : Mem} {q f n : Nat} {key digest ptr : B256} (wf : Mem.Wf M)
-    (fp : (M.read 64 32).1.toB256 = Nat.toB256 f) (lo : 128 ≤ f) (hi : f + (askSpace + n) < 2^256)
+    (_fp : (M.read 64 32).1.toB256 = Nat.toB256 f) (lo : 128 ≤ f) (hi : f + (askSpace + n) < 2^256)
     (hm2 : ((((((((M.extend (64 + q) 32).extend 64 32).write (32 + f) key.toBytes).write (32 + f + 32)
       digest.toBytes).write (32 + f + 64) (List.sliceD s.data ptr.toNat 4660 0)).write (64 + (4660 + (32 + f)))
       (Nat.toB256 0).toBytes).extend 64 32).write f (Nat.toB256 (2^256 + (64 + (4660 + (32 + f))) - f +
