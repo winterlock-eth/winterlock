@@ -275,17 +275,18 @@ PROGRESS_RESULTS = [
 ]
 VOTES = (
     "VoteArgs", "VoteSlice", "VoteNonceRuns", "VoteVersion", "VoteSplit", "VoteDigest",
-    "VoteVote", "VoteReady", "VoteNonce", "VoteValidate", "VoteEntry", "VoteSuccess",
+    "VoteKey", "VoteVote", "VoteReady", "VoteNonce", "VoteValidate", "VoteEntry", "VoteSuccess",
     "VoteReport",
 )
 VOTE_RESULTS = [
     "bytesArg", "unpack32", "unpack66", "slice147", "load148", "add149",
     "sub146", "staticcallAt", "staticcallGrow", "Reaches.staticcallAll", "Reaches.staticcallGrow", "gate",
     "header_fwd", "splitTail_fwd", "split_fwd", "copy209_fwd", "join53_fwd", "digest_fwd",
-    "encode152_fwd", "voteTail_fwd", "voteChecks_fwd", "voteFlag_fwd", "vote_fwd", "pinned_code",
-    "Ready.keep", "decode190", "nonce_word", "nonceCall", "nonceGuard", "allocateCall",
+    "KeyPath.state", "verifyKey_fwd", "dec150_fwd",
+    "encode152_fwd", "voteTail_fwd", "voteTree_fwd", "voteChecks_fwd", "voteFlag_fwd", "vote_fwd", "pinned_code",
+    "Ready.keep", "Voting.keep", "Voting.path", "decode190", "nonce_word", "nonceCall", "nonceGuard", "allocateCall",
     "allocate", "validate", "copy125_fwd", "body115_fwd", "body111_fwd", "magic_fwd",
-    "entry237_fwd", "entry234_fwd", "succeeds",
+    "entry237_fwd", "entry234_fwd", "succeeds", "succeedsVoting", "succeedsD6",
 ]
 CATALOG = (
     "CatalogArgs", "CatalogHash", "CatalogDigest", "CatalogWrite", "CatalogBegin",

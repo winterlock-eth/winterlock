@@ -66,7 +66,7 @@ theorem size_le {a c d X : Nat} (h : a ≤ max c d) (hc : c ≤ X) (hd : d ≤ X
 
 /-- The vote's last word (`which` = `w`) and the call of `_vote` (join 26 to
 the return of entry 126). -/
-theorem allocateCall {b0 u : Devm} {f L w : Nat} {p t : B256} (ok : Ready s b0) (su : u.getStor = b0.getStor)
+theorem allocateCall {b0 u : Devm} {f L w : Nat} {p t : B256} (ok : Voting s b0) (su : u.getStor = b0.getStor)
     (cu : Sign.CodeKept b0 u) (fork : CoveredFork s.benvStat.fork) (hp : p.toNat = f + 160)
     (hw : w < 256) (hwv : w = if Sign.kind s = 2 then 0 else Sign.kind s)
     (v0 : mword M f = Nat.toB256 (Sign.row s)) (v1 : mword M (f + 32) = Nat.toB256 (Sign.account s))
@@ -92,7 +92,8 @@ theorem allocateCall {b0 u : Devm} {f L w : Nat} {p t : B256} (ok : Ready s b0) 
     have := sp.ptr
     unfold Sign.proofPtr Sign.start
     split <;> omega
-  obtain ⟨v, dg, gh, gate, hash, allowed⟩ := ok.keep su cu
+  obtain ⟨v, dg, gh, gate, allowed⟩ := ok.keep su cu
+  obtain ⟨index, key⟩ := ok.path su cu
   unfold t_1634_c26
   fpay 20
   fwalk 3
@@ -109,14 +110,13 @@ theorem allocateCall {b0 u : Devm} {f L w : Nat} {p t : B256} (ok : Ready s b0) 
   have v5 : mword Mw (f + 160) = Nat.toB256 (if Sign.kind s = 2 then 0 else Sign.kind s) := by rw [vk, hwv]
   fpay 27
   fwalk 3
-  rw [ok.length]
   refine Reaches.callRet (j := 137) (g := t_2bf7_c137) rfl
-    (vote_fwd (asked := Sign.asked s) (n := Sign.voteNonce s) fork ⟨lo, v0, v1, v2, v3, v4, v5⟩ le_rfl hr hk ok.lane
-      allowed gh (by rw [v]; exact gate) (by rw [v]; exact ok.builtin) (by rw [v]; exact ok.height) hash
+    (vote_fwd (asked := Sign.asked s) (n := Sign.voteNonce s) (I := voteIndex s (Sign.voter s b0))
+      (len := Sign.proofLen s) fork ⟨lo, v0, v1, v2, v3, v4, v5⟩ le_rfl hr hk
+      allowed gh (by rw [v]; exact gate) (by rw [v]; exact index) rfl
       (by
-        rw [v, show Sign.approvalDigest s u (Sign.asked s) (Sign.voteNonce s) = Sign.signedDigest s u from rfl, dg,
-          toNat_toB256', Nat.mod_eq_of_lt (by omega)]
-        exact ok.approval u su cu)
+        rw [v, show Sign.approvalDigest s u (Sign.asked s) (Sign.voteNonce s) = Sign.signedDigest s u from rfl, dg]
+        exact key)
       hLb wf fp al hL (by omega) (by omega) (by omega) (by omega) (by slen) (by omega))
     VoteRet.ret fun D r _ => ?_
   obtain ⟨b2, x2, y2, m2, g2, e2, st2, cd2, af2, hg2⟩ := r
@@ -130,7 +130,7 @@ theorem allocateCall {b0 u : Devm} {f L w : Nat} {p t : B256} (ok : Ready s b0) 
 
 /-- Join 25: the vote's six words at the free pointer, then the call of
 `_vote`; `u` is the state after the nonce check. -/
-theorem allocate {b0 u : Devm} {f L : Nat} (ok : Ready s b0) (su : u.getStor = b0.getStor)
+theorem allocate {b0 u : Devm} {f L : Nat} (ok : Voting s b0) (su : u.getStor = b0.getStor)
     (cu : Sign.CodeKept b0 u) (fork : CoveredFork s.benvStat.fork)
     (eL : L = 49152) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
     (small : M.size ≤ 1024) (fsmall : f ≤ 1024) (lo : 128 ≤ f) (fin : f ≤ M.size)
@@ -233,7 +233,7 @@ theorem allocate {b0 u : Devm} {f L : Nat} (ok : Ready s b0) (su : u.getStor = b
 /-- `_validate(digest, envelope)` (entry 126) on the default path, from the
 free pointer 128: the split, the digest check, the nonce check and the vote.
 Storage and nonempty code are kept. -/
-theorem validate {b0 : Devm} (ok : Ready s b0)
+theorem validate {b0 : Devm} (ok : Voting s b0)
     (tx : Sign.kind s ≠ 2 → Sign.nonce s + 1 < 2^256 ∧ NonceAnswer s b0)
     (fork : CoveredFork s.benvStat.fork) (st : b.getStor = b0.getStor) (kept : Sign.CodeKept b0 b)
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 128) (al : M.size % 32 = 0) (big : 96 ≤ M.size)
