@@ -39,8 +39,6 @@ import FlatV.ViewApprovalDigest
 #print axioms Blanc.Lift.FlatSafeOwner.Views.historyRoot
 #print axioms Blanc.Lift.FlatSafeOwner.Views.historyRoot_succeeds
 #print axioms Blanc.Lift.FlatSafeOwner.Views.encodeHead
-#print axioms Blanc.Lift.FlatSafeOwner.Views.viewHead_fwd
-#print axioms Blanc.Lift.FlatSafeOwner.Views.viewHeadPub_fwd
 #print axioms Blanc.Lift.FlatSafeOwner.Views.head
 #print axioms Blanc.Lift.FlatSafeOwner.Views.encodeProfile
 #print axioms Blanc.Lift.FlatSafeOwner.Views.profileBlank_fwd

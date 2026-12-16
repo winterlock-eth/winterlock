@@ -6,7 +6,7 @@ import FlatV.Retire
 /-! A `retireGroup` call with valid inputs and enough gas succeeds: the
 default path, where the issuer's key is the built-in leanSPHINCS-f
 (`builtinCode = 1`, index 0, height 0, a 4,660-byte proof), its row may be
-era 1's genesis row 0, and the retired group is not era 1's group 0. -/
+era 1's genesis row 0, and the retired group may be era 1's group 0. -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -27,7 +27,6 @@ structure ReadyRetirement (s : Sevm) (b : Devm) : Prop where
   sep : Untouched s b (cdw s 100) (slotOf s b)
   nonwrap : epochOf s b (slotOf s b) + 1 < 2^64
   genesis : GenesisHashes s b
-  head : ¬ (eraWord (sto b s.currentTarget) = 1 ∧ cdw s 36 = 0)
   builtin : builtinCode (rowView s b (cdw s 4)).id = 1
   height : (rowView s b (cdw s 4)).height = 0
   length : cdw s (slicePos s) = 4660
@@ -87,8 +86,7 @@ theorem retireBody_fwd {b0 : Devm} (ready : ReadyRetirement s b) (sb : b0.state 
   have cap1 := af1.cap
   have gr1 := af1.grow
   have cm1 := calc_mono cap1
-  refine retireVerify_fwd (L := 49152) fork sh hs hg (ready.genesis.state s1)
-    (by rw [sto_state s1]; exact ready.head) ready.length
+  refine retireVerify_fwd (L := 49152) fork sh hs hg (ready.genesis.state s1) ready.length
     (by rw [rowView_state s1]; exact gate_of_state gate s1)
     (by rw [rowView_state s1]; exact ready.builtin) (by rw [rowView_state s1]; exact ready.height)
     ((extHash_state s1 _).trans ready.pinned)
@@ -105,7 +103,9 @@ theorem retireBody_fwd {b0 : Devm} (ready : ReadyRetirement s b) (sb : b0.state 
   have cap3 := af3.cap
   have gr3 := af3.grow
   have cm3 := calc_mono cap3
-  refine retireHead_fwd (L := 53760) fork ready.write hg (by rw [so3]; exact ready.head)
+  have gh3 : GenesisHashes s a3 := genesisHashes_code ready.genesis ready.sep.self
+    (fun x hx => (code3 x (by rw [code_eq_of_state s1]; exact hx)).trans (code_eq_of_state s1 x))
+  refine retireHead_fwd (L := 53760) fork ready.write hg gh3
     (by rw [so3]; exact ready.nonwrap) (by decide) af3.wf fp3 af3.al (by decide) (by omega) (by omega)
     lo3 fin3 (by slen) (by omega) ?_
   intro u m4 g4 d tg n e frame4 code4 af4 hg4

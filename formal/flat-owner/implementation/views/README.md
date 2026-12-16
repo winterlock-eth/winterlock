@@ -33,7 +33,7 @@ These proofs use the same zero-value, selector and length requirements as `rowAt
 | [profileOf(bytes32)](ViewProfile.lean) | The built-in profile for identifiers 1, 2 and 3 (leanSPHINCS-f, leanSPHINCS original, D6), otherwise the six stored fields, including those of inactive profiles | 18,000 |
 | [active(bytes32)](ViewActivity.lean) | One exactly when `Active` holds: admitted in the current era (or the built-in leanSPHINCS-f in era 1), not retired, and `_present` passes (a built-in profile's pinned verifier has its pinned code hash; any other profile's adapter and dependency code have their registered hashes) | 44,000 |
 
-`head` needs a group below `2^64` and `GenesisHashes`. [The encoder](ViewHeadEncode.lean) returns three full ABI words. The current era is `eraWord`, which is 1 while the stored era is 0. The [walks](ViewHeadWalk.lean) `viewHead_fwd` and `viewHeadPub_fwd` are the head reads of entries 172 and 89 from the getter's start.
+`head` needs a group below `2^64` and `GenesisHashes`. [The encoder](ViewHeadEncode.lean) returns three full ABI words. The current era is `eraWord`, which is 1 while the stored era is 0. The head reads of entries 172 and 89 are progress/'s all-groups walks `Live.headEvery_fwd` and `Live.headPubEvery_fwd` ([LiveHeadAll](../progress/LiveHeadAll.lean)), which start from the getter's memory.
 
 [The profile encoder](ViewProfileEncode.lean) returns the adapter address, its runtime hash, the dependency address and runtime hash, the parameters and the one-time flag. It masks both addresses to 160 bits and normalizes the low byte of the last slot to a Boolean. `profileOf` reads storage without probing code; `profileBlank_fwd` is its walk of `_profile` (entry 98).
 
@@ -61,7 +61,7 @@ Each proof constructs a unique successful execution with unchanged storage and e
 | [resetDigest](ViewGrant.lean) | 4 or 5 | Signer group head, four plan fields and deadline | 228 | 74,000 |
 | [approvalDigest](ViewApprovalDigest.lean) | 6 | The six vote words: row, voter, digest, message flag, nonce and kind | 196 | 50,000 |
 
-The statement (`statementWord`, [DigestMemory](../retire/DigestMemory.lean)) binds the domain, operation, signer row ID, the signer's current lookup stamp (`rowView`) and the body hash. The domain covers the version, chain, member and plan hash (`planWord`, computed while the era is 0). For edit and reset the Boolean selects the role. The group heads are those of `head`, so era 1's genesis group 0 is included. The [vote decoder](ViewApprovalArgs.lean) accepts the entire uint8 range for kind, independently of the message flag. The head steps use `viewHeadPub_fwd`; `retireDigestW_fwd` is the retirement digest walk (entry 105) with that head step, and the edit and reset walks follow the update and recovery proofs.
+The statement (`statementWord`, [DigestMemory](../retire/DigestMemory.lean)) binds the domain, operation, signer row ID, the signer's current lookup stamp (`rowView`) and the body hash. The domain covers the version, chain, member and plan hash (`planWord`, computed while the era is 0). For edit and reset the Boolean selects the role. The group heads are those of `head`, so era 1's genesis group 0 is included. The [vote decoder](ViewApprovalArgs.lean) accepts the entire uint8 range for kind, independently of the message flag. The head steps use `Live.headPubEvery_fwd`; `Live.retireDigestEvery_fwd` is the retirement digest walk (entry 105) with that head step, and the edit and reset walks follow the update and recovery proofs.
 
 Storage is arbitrary. A stale signer contributes a zero stamp. Computing a digest does not establish that the signer may perform the corresponding action.
 
@@ -85,4 +85,4 @@ Storage is arbitrary. A stale signer contributes a zero stamp. Computing a diges
 | `digestBody` | Now the walk of entry 85 (the configure body) | The statement is reached through the body walk |
 | `returnDigest` | Dropped | The word return is `returnWord` |
 
-New results: `entered`, `returnWord`, `planW_fwd`, `activeW_fwd`, `history_fwd`, `viewHead_fwd`, `viewHeadPub_fwd`, `profileBlank_fwd`.
+New results: `entered`, `returnWord`, `planW_fwd`, `activeW_fwd`, `history_fwd`, `profileBlank_fwd`. The all-groups head and retirement digest walks are progress/ results (`headEvery_fwd`, `headPubEvery_fwd`, `retireDigestEvery_fwd`).
