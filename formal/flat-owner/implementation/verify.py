@@ -171,7 +171,8 @@ REFINEMENT_RESULTS = [
 CREATION = (
     "InitArgs", "InitCalls", "InitFront", "InitDecode", "InitCheck", "InitReturn", "InitHash", "InitGenesis",
     "InitProfile", "InitAnnounce", "InitPath", "InitStorage", "InitDeposit", "InitSettlement", "InitMember",
-    "InitResult", "InstallClean", "InstallSettlement", "InitInvariant", "InitReport",
+    "InitResult", "InstallClean", "InstallSettlement", "InitInvariant", "InitOpening", "InitJournal",
+    "InitJournalStep", "InitJournalMember", "InitReport",
 )
 CREATION_RESULTS = [
     "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init", "Init.Member.args_len",
@@ -189,6 +190,9 @@ CREATION_RESULTS = [
     "Init.Member.refuses_message", "FlatSafeOwner.Init.empty_storage", "FlatSafeOwner.Init.runtime_head",
     "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement", "Init.Member.raw_clean",
     "Init.Member.installs", "Init.Member.creation_iff", "Init.Member.codec_head", "Init.Member.Installed.initial",
+    "Init.Member.genesis_replay", "Init.Member.Installed.replay_logs", "Init.Member.Installed.journal",
+    "FlatSafeOwner.Journal.initial", "FlatSafeOwner.Journal.Invariant.frame", "FlatSafeOwner.Journal.retire_linked",
+    "FlatSafeOwner.Journal.advance", "FlatSafeOwner.Journal.member_advance",
 ]
 TRACE = (
     "TraceOrigin", "TraceKeys", "TraceVote", "TraceAll", "TraceReceipt", "TraceManage", "TraceAdvance",
