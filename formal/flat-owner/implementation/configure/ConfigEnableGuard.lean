@@ -1,80 +1,53 @@
-import FlatV.ConfigArgs
-import FlatV.ConfigCopy
+import FlatV.ConfigWrite
 
+/-! The checks of the enable branch: `if (_admitted(id) || !_present(id, p)) revert Inactive();`
+on the state after the verifier call. -/
 namespace Blanc.Lift.FlatSafeOwner.Config
-open Jaune Blanc Blanc.Lift OwnerEvm Flat.Storage Edit
+open Jaune Blanc Blanc.Lift OwnerEvm Flat.Storage
 set_option autoImplicit false
-set_option maxHeartbeats 2100000
-variable {s : Sevm} {b d : Devm} {M : Mem} {f G id : Nat} {tag : B256} {S : List B256}
+set_option maxHeartbeats 4000000
+variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-private theorem matchesProfile {profile : Profile}
-    (fork : CoveredFork s.benvStat.fork) (bound : f+192 < 2^256) (fields : ProfileAt M f profile)
-    (run : SFunc.Run prog s (St b (Nat.toB256 f :: tag :: S) M G) t_159a_c102 (.returned d))
-    (ok : Good d) : ProfileMatches b profile := by
-  obtain ⟨_,code,dep⟩ := presence_run fork run ok
-  have addr {x : Nat} {p : B256} (hx : x < 2^160) (h : mword M p.toNat = Nat.toB256 x) :
-      addrWord M p = Nat.toB256 x := by
-    rw [addrWord,h,and_eq,Nat.mod_eq_of_lt (by decide : 2^160-1 < 2^256),
-      Nat.mod_eq_of_lt (by omega : x < 2^256),Nat.and_comm,and_low_mask,Nat.mod_eq_of_lt hx]
-  have atOff (i : Nat) (hi : i ≤ 192) : (Nat.toB256 f + Nat.toB256 i).toNat = f+i := by
-    onorm
-  have read : mword M (Nat.toB256 f).toNat = Nat.toB256 profile.adapter := by
-    rw [toNat_toB256',Nat.mod_eq_of_lt (by omega : f < 2^256)]
-    exact fields.adapter
-  rw [addr (p := Nat.toB256 f) fields.adapterBound read,
-    atOff 32 (by decide),fields.runtime] at code
-  rw [addr (p := Nat.toB256 f + Nat.toB256 64) fields.dependencyBound (by rw [atOff 64 (by decide)]; exact fields.dependency),
-    atOff 96 (by decide),fields.dependencyRuntime] at dep
-  exact ⟨code,dep⟩
-
-private theorem passed {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_05ce_c3 (.done (.returned d))) : flag = 0 := by
+theorem enableGuard {id survivor enable f n : Nat} {sg signer : B256} (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f (192+n)) (hid : id < 2^256)
+    (p0 : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: Nat.toB256 survivor :: sg :: Nat.toB256 enable ::
+      Nat.toB256 36 :: signer :: tag :: S) M G) t_052e_c107 (.done (.returned d))) :
+    ¬ admittedFlag (sto b s.currentTarget) id ∧ PresentFor b id (proposed s) ∧
+    ∃ a m g, a.state = b.state ∧ a.logs = b.logs ∧ Room m (f+192) n ∧ Keeps M m f ∧
+      SFunc.RunCut prog s [] (St a (Nat.toB256 id :: Nat.toB256 survivor :: sg :: Nat.toB256 enable ::
+        Nat.toB256 36 :: signer :: tag :: S) m g) t_058d_c4 (.done (.returned d)) := by
+  have p := p0
   ow at p
-  obr p with ok
-  exact eqCheck_ne_zero ok
-
-/-- An enable must be fresh in the current era and the supplied profile
-must pass the code-presence check before the mapping is written. -/
-theorem enableGuard (fork : CoveredFork s.benvStat.fork) (space : Space M 50000)
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: (args s ++ tag :: S)) M G)
-      t_0590_c85 (.done (.returned d))) :
-    sto b s.currentTarget (mapSlot id 5) % 2^64 ≠ sto b s.currentTarget 0 % 2^64 ∧
-      ∃ observed u m gas, observed.getStor = b.getStor ∧ ProfileMatches observed (proposed s) ∧
-        u.getStor = b.getStor ∧ u.logs = b.logs ∧ Space m 40000 ∧
-        SFunc.RunCut prog s [] (St u (Nat.toB256 id :: (args s ++ tag :: S)) m gas)
-          t_0605_c3 (.done (.returned d)) := by
-  have hS := fork.shanghaiOnwards
-  obtain ⟨free,wf,fp,lo,hi⟩ := space
+  obtain ⟨_,_,e,p⟩ := cfgEnter (k := 164) (by decide) rfl p
+  have l1 := cfgSilent (k := 164) (by decide) rfl e
+  obtain ⟨a1,m1,g1,sa1,sc1,rfl⟩ := admittedRun fork hid room.wf e
+  clear e
   ow at p
-  okec at p
-  ow at p
-  obrto p with fresh
-  swap
-  · exact (fresh (passed p)).elim
-  constructor
-  · onorm at fresh
-    simp only [scratch,mask64] at fresh
-    omega
-  unfold args at p
-  ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 135) (by decide) rfl p
-  onorm at a
-  obtain ⟨ptr,m,_,rfl,room,fields,_⟩ := Config.copy (u := 40000) (run := a)
-    ⟨free,by mem_disch,by mem_simp; exact fp,lo,by omega⟩
-  ow at p
-  obtain ⟨after,Y,gas,same,len,⟨_,check⟩,stack,p⟩ := capture (k := 102) fork (by decide) rfl rfl
-    (by exact .cons trivial (.cons rfl .nil)) p
-  change Y.length = 1 at len
-  obtain ⟨flag,rfl⟩ := List.length_eq_one_iff.mp len
-  ow at p
-  obr p with ok
-  have good : Good after := ⟨flag,_,stack,eqCheck_eq_zero (eqCheck_ne_zero ok)⟩
-  have high := room.high
-  have matchCode := matchesProfile fork (by omega) fields check good
-  refine ⟨_,after,_,_,?_,matchCode,same.trans ?_,?_,⟨_,keptRoom (presence_memory check) room⟩,p⟩
-  case refine_3 =>
-    have stable := silentCall (k := 102) (by decide) rfl check
-    simpa only [afterSload_logs] using stable
-  all_goals funext a; simp only [afterSload_getStor]
+  obrto p with h1
+  · ow at p
+    obtain ⟨_,_,e,p⟩ := cfgEnter (k := 117) (by decide) rfl p
+    obtain ⟨m2,_,rfl,r2,k2,at2,_⟩ := copy (sc1.room room) e
+    clear e
+    ow at p
+    obtain ⟨_,_,e,p⟩ := cfgEnter (k := 131) (by decide) rfl p
+    have l3 := cfgSilent (k := 131) (by decide) rfl e
+    obtain ⟨a3,m3,g3,sa3,sc3,rfl⟩ := presentIdRun fork hid r2.wf at2 e
+    clear e
+    ow at p
+    obr p with h2
+    onorm at h1 h2
+    have st : a3.state = b.state := sa3.trans sa1
+    refine ⟨?_,?_,a3,m3,_,st,?_,sc3.room r2,(sc1.keeps.thenKeep k2 (le_refl _)).thenKeep sc3.keeps (le_refl _),p⟩
+    · intro adm
+      simp only [adm] at h1
+      exact absurd h1 (by decide)
+    · rw [← PresentFor.state sa1]
+      by_contra np
+      simp only [np] at h2
+    · exact l3.trans l1
+  · ow at p
+    obr p with h2
+    onorm at h1 h2
+    simp [h1] at h2
 
 end Blanc.Lift.FlatSafeOwner.Config

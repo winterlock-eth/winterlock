@@ -9,8 +9,6 @@ import FlatV.TagMember
 #print axioms Blanc.Lift.FlatSafeOwner.All.retire_tags
 #print axioms Blanc.Lift.FlatSafeOwner.Tags.transport
 #print axioms Blanc.Lift.FlatSafeOwner.Watched.initial
-#print axioms Blanc.Lift.FlatSafeOwner.admission_collision
-#print axioms Blanc.Lift.FlatSafeOwner.separated_or_collision
 #print axioms Blanc.Lift.FlatSafeOwner.Watched.post
 #print axioms Blanc.Lift.FlatSafeOwner.Watched.advance
 #print axioms Blanc.Lift.FlatSafeOwner.Future.initial
