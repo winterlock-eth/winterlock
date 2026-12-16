@@ -31,3 +31,6 @@ import Flat.Recovery.Social
 import Flat.Agile.Deadline
 import Flat.Agile.DeadlineExamples
 import Flat.External.Dated
+import Flat.Store.Genesis
+import Flat.Agile.Builtin
+import Flat.Safe.Version
