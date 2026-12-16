@@ -1,4 +1,8 @@
 import FlatV.RetireStores
+import FlatV.RetireManager
+
+/-! The tail of `retireGroup` after the verifier call: the head stores, `_manager(survivor)` on the
+written state, and the `GroupRetired` log. -/
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
@@ -15,72 +19,23 @@ theorem Effect.transport {u v : Devm} {slot : Nat}
   simp only [epochOf, left, right] at hb hd hn hc hp ho
   exact ⟨hb,hd,hn,hc,hp,ho⟩
 
-theorem increment {x : Nat}
-    (run : SFunc.Run prog s (St b (Nat.toB256 x :: tag :: S) M G) t_3546_c119 (.returned d)) :
-    ∃ g, d = St b (Nat.toB256 (x % 2^64 + 1) :: S) M g ∧ x % 2^64 + 1 < 2^64 := by
-  have p := run.cut
-  ow at p
-  rcases ric_branch p with ⟨_,_,p⟩ | ⟨h,_,p⟩
-  · ow at p
-    obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
-    exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
-  ow at p
-  obtain ⟨g,eq⟩ := ric_ret p
-  onorm at h eq
-  cases eq
-  refine ⟨g,?_,?_⟩
-  · have eq' : 1 + x % 2^256 % 2^64 = x % 2^64 + 1 := by omega
-    rw [← eq']
-    rfl
-  · simp only [Nat.reducePow]
-    omega
+theorem afterVerify {survivor sp group signer f n : Nat} (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f (16384+n)) (hg : group < 2^64) (hv : survivor < 2^128)
+    (p0 : SFunc.RunCut prog s [] (St b (Nat.toB256 survivor :: Nat.toB256 sp :: Nat.toB256 group ::
+      Nat.toB256 signer :: tag :: S) M G) t_0df8_c93 (.done (.returned d))) :
+    ∃ u, Effect s b u (headKey s b group) ∧ Manager s u survivor ∧ d.state = u.state ∧
+      d.logs = b.logs ++ [groupRetiredLog s group (1 + epochOf s b (headKey s b group))] := by
+  obtain ⟨u,m,g,fe,eff,log0,r,p⟩ := storeHead fork room hg p0
+  obtain ⟨_,_,e,p⟩ := enter (k := 119) (by decide) rfl p
+  have log1 := silentCall (k := 119) (by decide) rfl e
+  obtain ⟨mgr,a,m1,g1,f1,sa,rfl,r1,_,_,_⟩ := manager_check (n := 32+n) fork hv
+    ⟨r.wf,r.free,r.low,by have := r.high; omega⟩ e
+  clear e
+  obtain ⟨st,logs⟩ := emitTail r1 (by have := eff.bounded; omega) hg p
+  refine ⟨u,eff,mgr,st.trans sa,?_⟩
+  rw [logs]
+  change a.logs = u.logs at log1
+  rw [log1, log0]
 
-private theorem lo64 (x : Nat) : 18446744073709551615 &&& x = x % 2^64 := by
-  rw [Nat.and_comm, and_64]
-
-private theorem lowWord (x : Nat) :
-    x % 115792089237316195423570985008687907853269984665640564039457584007913129639936 % 2^64 = x % 2^64 := by omega
-
-theorem commitHead {a : Nat} (ha : a < 2^128) (free : Space M managerSpace) {l ptr z t : B256} {group : Nat}
-    (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.RunCut prog s [] (St b (Nat.toB256 a :: l :: ptr :: Nat.toB256 group :: z :: t :: S) M G)
-      t_1202_c59 (.done (.returned d))) :
-    Effect s b d (headSlot (sto b s.currentTarget 0 % 2^64) (group % 2^64)) ∧ Manager s d (Nat.toB256 a) ∧
-      d.logs = b.logs ++ [groupRetiredLog s (group % 2^64)
-        (epochOf s d (headSlot (sto b s.currentTarget 0 % 2^64) (group % 2^64)))] := by
-  have hS := fork.shanghaiOnwards
-  have p := run
-  clear run
-  ow at p
-  okec at p
-  ow at p
-  okec at p
-  ow at p
-  onorm at p
-  simp only [scratch, lo64, lowWord, List.set, Fin.val_zero, Fin.val_one] at p
-  obtain ⟨_,_,inc,p⟩ := enter (k := 119) (by decide) rfl p
-  obtain ⟨_,rfl,h⟩ := increment inc
-  clear inc
-  simp only [Nat.mod_mod] at h p
-  let k := headSlot (sto b s.currentTarget 0 % 2^64) (group % 2^64)
-  let u := afterSload s (afterSload s b (Nat.toB256 0)) (Nat.toB256 (k+1))
-  have same : u.getStor = b.getStor := by
-    funext addr
-    simp only [u, afterSload_getStor]
-  have e : epochOf s u k = epochOf s b k := by
-    unfold epochOf
-    rw [sto_of_stor (congrFun same)]
-  suffices q : Effect s u d k ∧ Manager s d (Nat.toB256 a) ∧
-      d.logs = u.logs ++ [groupRetiredLog s (group % 2^64) (epochOf s d k)] by
-    refine ⟨q.1.transport same rfl,q.2.1,?_⟩
-    simpa only [u,afterSload_logs] using q.2.2
-  refine' finish ha ?_ (l := l) (ptr := ptr) (z := z) (t := t) (S := S)
-    (group := group) (k := k) fork (by rw [e]; exact h) ?_
-  rotate_left 3
-  · rw [e]
-    exact p
-  · obtain ⟨f,wf,fp,lo,hi⟩ := free
-    refine ⟨f,by mem_disch,?_,lo,hi⟩
-    mem_simp
-    exact fp
 end Blanc.Lift.FlatSafeOwner
+#print axioms Blanc.Lift.FlatSafeOwner.afterVerify
