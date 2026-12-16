@@ -1,8 +1,8 @@
 // Send's amount (lib/send-amount.ts, screens/send.tsx): the share slider's stops and the amount
-// each sets, Max on the balance's line, dollars and back, the amount field's one size as the design
-// copy's rules size it, the amount's line G5 (Max's pick of 16 Dec) with the balance in short as
-// "Max: 0.42" and the room it keeps for the other unit, close under the amount's rule, and Send's
-// routes.
+// each sets, Max on the balance's line, dollars and back, the amount field's one size and one
+// height as the design copy's rules size them, the amount's line G5 (Max's pick of 16 Dec) with the
+// balance in short as "Max: 0.42" and the room it keeps for the other unit, close under the
+// amount's rule, and Send's routes.
 import { readFileSync } from 'node:fs'
 import { getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
@@ -161,6 +161,22 @@ describe('the amount field', () => {
     expect(ruleOf('.amount-field__input')).toMatch(/max-width:\s*100%/)
     expect(ruleOf('.amount-field > .poster__unit')).toMatch(/flex:\s*none/)
     expect(ruleOf('.amount-field > .poster__unit')).toMatch(/white-space:\s*nowrap/)
+  })
+
+  // Max, 16 Dec (Q166): "when it is zero to any amount it jumps up a bit". Empty, the input shows its
+  // placeholder, whose line Chrome sets at the font's normal height (41 px at 34, measured at 320 px),
+  // which no rule of the page changes; sized by what it holds, the field stood 5.6 px taller while
+  // empty than with a figure (35.4), so the first digit lifted the figure 3 px and the line under it
+  // 5.6. Its height is one line of its own line height, whatever it shows.
+  it('keeps one height from empty to an amount: the input one line of the figure’s line height', () => {
+    const input = ruleOf('.amount-field__input')
+    expect(input).toMatch(/field-sizing:\s*content/)
+    expect(input).toMatch(/(?:^|[;\s])height:\s*1lh\s*(?:;|$)/)
+    // its line height the figure's, which the input takes with its font
+    expect(input).toMatch(/(?:^|[;\s])font:\s*inherit/)
+    expect(ruleOf('.poster__figure')).toMatch(/line-height:\s*var\(--leading-display\)/)
+    // nothing else sizes the field's height, the placeholder's included
+    expect(RULES.filter((r) => /amount-field/.test(r.selector) && /(?:^|[;\s])(?:min-|max-)?height:|line-height:/.test(r.body)).map((r) => r.selector)).toEqual(['.amount-field__input'])
   })
 })
 

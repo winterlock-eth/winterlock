@@ -198,6 +198,14 @@ describe('the design copy', () => {
     expect(rule(css, '.hold--fill.btn--primary,\n.hold--fill.btn--primary:is(:hover, :active, .is-hover, .is-pressed)')).toContain('background: transparent;')
     expect(rule(css, '.btn--danger .hold__fill')).toBe('background: var(--state-danger);\n  color: var(--state-danger-ink);')
   })
+
+  it('no other look is left: no line, no ring, no other length', () => {
+    for (const gone of ['.hold__line', '.hold__ring', '.hold__arc', '.hold__circle', '.hold--short', '.hold--long', '.hold--line', '.hold--ring']) expect(css, gone).not.toContain(gone)
+    for (const gone of ['--duration-hold-short', '--duration-hold-long']) {
+      expect(tokens, gone).not.toContain(gone)
+      expect(css, gone).not.toContain(gone)
+    }
+  })
 })
 
 describe('the play states', () => {
