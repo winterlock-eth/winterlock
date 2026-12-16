@@ -19,9 +19,9 @@ set_option maxRecDepth 8192 in
 verifier (`grant`), either branch and the survivor's check (`action`). -/
 theorem body (fork : CoveredFork s.benvStat.fork) (ok : Prepared s b) (g : Nat) (gas : 7300000 + 55000 ≤ g) :
     Reaches prog s (St b (args s ++ [Nat.toB256 0x0231, Nat.toB256 Edit.selector]) startMem g) t_108a_c87
-      (Ret0 131072 7300000 startMem [Nat.toB256 Edit.selector] g) := by
+      (Ret0 163840 7300000 startMem [Nat.toB256 Edit.selector] g) := by
   have sh := ok.shape
-  have k1 : calculateMemoryGasCost 131072 ≤ 46000 := by decide
+  have k1 : calculateMemoryGasCost 163840 ≤ 66560 := by decide
   have k2 : calculateMemoryGasCost 66848 ≤ 46000 := by decide
   have k3 : calculateMemoryGasCost 86848 ≤ 46000 := by decide
   have hsz := startSize
@@ -55,9 +55,7 @@ theorem body (fork : CoveredFork s.benvStat.fork) (ok : Prepared s b) (g : Nat) 
   cases e2
   have at1a : RowAt m1 128 fe x y (Edit.lookup s a 4) := by rw [Edit.lookup_state sa]; exact at1
   refine grant (b := a) (L := 86848) fork sh (ok.genesis.state sa) ok.fields
-    (by rw [Edit.lookup_state sa]; exact gate_of_state ok.gate sa) (by rw [Edit.lookup_state sa]; exact ok.builtin)
-    (by rw [Edit.lookup_state sa]; exact ok.height) ok.length ((extHash_state sa _).trans ok.pinned)
-    (by rw [Edit.lookup_state sa, Edit.editHash_state sa]; exact ok.grant.same sa)
+    (by rw [Edit.lookup_state sa, Edit.editHash_state sa]; exact ok.grant.mono (Preserves.of_state sa))
     at1a (by decide) hfe (by decide) af1.wf fp1 af1.al (by decide) (by have := af1.cap; omega) (by omega) fin1
     (by simp) (by omega) ?_
   intro a2 m2 g3 f3 st2 code2 at2 hfe2 fp2 fin2 af2 hg3
@@ -66,7 +64,7 @@ theorem body (fork : CoveredFork s.benvStat.fork) (ok : Prepared s b) (g : Nat) 
   have cm2 := calc_mono af2.cap
   have cap2 := af2.cap
   have gr2 := af2.grow
-  refine Reaches.mono (action (L := 131072) fork ok al2 at2b (by decide) hfe2 (by decide) af2.wf fp2 af2.al
+  refine Reaches.mono (action (L := 163840) fork ok al2 at2b (by decide) hfe2 (by decide) af2.wf fp2 af2.al
     (by decide) (by have := af2.cap; omega) (by have := af2.cap; omega) fin2
     (by have := af2.grow; omega) (by simp) (by omega)) ?_
   rintro o ⟨b', m', g', rfl, af', hg'⟩

@@ -1,8 +1,10 @@
 import FlatV.CatalogBegin
+import FlatV.LiveVerifyWalk
 
 /-! `configure`'s body from the signer's row to the verifier's answer,
 forward: `rowAt(signer)` (100), the deadline (88), `configureDigest` (85), the
-proof slice (121) and `_verify` (122) for the built-in leanSPHINCS-f key. -/
+proof slice (121) and `_verify` (122) for an issuer whose signature method
+supplies the walk (`VerifyWalk`). -/
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Catalog
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Flat.Storage
@@ -17,16 +19,10 @@ abbrev signedDigest (s : Sevm) (b : Devm) : Nat :=
 
 theorem authorize {f L : Nat} {P : Outcome → Prop}
     (fork : CoveredFork s.benvStat.fork) (shape : ConfigShape s) (gh : GenesisHashes s b)
-    (len : cdw s (Config.configSigned s + cdw s (Config.configSigned s + 32)) = 4660)
-    (gate : Gate s b (rowView s b (cdw s 4)).id) (code1 : builtinCode (rowView s b (cdw s 4)).id = 1)
-    (height : (rowView s b (cdw s 4)).height = 0)
-    (hash : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-      Nat.toB256 (builtinProfile 1).dependencyRuntime)
-    (ok : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
-      ((Nat.toB256 (rowView s b (cdw s 4)).material).toBytes ++
-        ((Nat.toB256 (signedDigest s b)).toBytes ++ s.data.sliceD (Config.configPtr s).toNat 4660 0)))
+    (walk : VerifyWalk s b (rowView s b (cdw s 4)).id (rowView s b (cdw s 4)).material
+      (rowView s b (cdw s 4)).height (signedDigest s b) 0 (Config.configPtr s) (Config.configLen s))
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (al : M.size % 32 = 0)
-    (hL : L % 32 = 0) (hM : M.size + 30000 ≤ L) (hf : f + 40000 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
+    (hL : L % 32 = 0) (hM : M.size + 30000 ≤ L) (hf : f + 58000 ≤ L) (lo : 128 ≤ f) (fin : f ≤ M.size)
     (room : S.length ≤ 2)
     (gas : 3300000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size)
     (k : ∀ a m g, a.getStor = b.getStor → (∀ x, (b.getCode x).toList ≠ [] → a.getCode x = b.getCode x) →
@@ -44,9 +40,6 @@ theorem authorize {f L : Nat} {P : Outcome → Prop}
   have hsp : Config.configSigned s < 2^64 := by omega
   have dl' : cdw s (Config.configSigned s) < 2^64 := shape.deadline
   have sp32 : (Config.configSigned s + 32) % 2^256 = Config.configSigned s + 32 := Nat.mod_eq_of_lt (by omega)
-  have hlen : Config.configLen s = Nat.toB256 4660 := by
-    unfold Config.configLen
-    rw [sp32, Nat.mod_eq_of_lt (by omega), len]
   have hid : Config.targetId s < 2^256 := Config.targetId_lt s
   have cL1 := calc_mono (show L - 8192 ≤ L by omega)
   have cL2 := calc_mono (show L - 2048 ≤ L by omega)
@@ -129,8 +122,8 @@ theorem authorize {f L : Nat} {P : Outcome → Prop}
     rw [keep3 y (by omega) (by omega), at1.id]
   have kmat : mword m3 (y + 32) = Nat.toB256 (rowView s b (cdw s 4)).material := by
     rw [keep3 (y + 32) (by omega) (by omega), at1.material]
-  have khgt : mword m3 (y + 128) = Nat.toB256 0 := by
-    rw [keep3 (y + 128) (by omega) (by omega), at1.height, height]
+  have khgt : mword m3 (y + 128) = Nat.toB256 (rowView s b (cdw s 4)).height := by
+    rw [keep3 (y + 128) (by omega) (by omega), at1.height]
   have wf := af3.wf
   have fp := fp3
   have al := af3.al
@@ -154,7 +147,7 @@ theorem authorize {f L : Nat} {P : Outcome → Prop}
   clear eq4
   rw [hX4]
   have hl4 : Nat.toB256 (cdw s ((Config.configSigned s + cdw s ((Config.configSigned s + 32) % 2^256)) % 2^256)) =
-      Nat.toB256 4660 := hlen
+      Config.configLen s := rfl
   rw [hl4]
   clear hX4
   try unfold t_0522_c107
@@ -167,11 +160,8 @@ theorem authorize {f L : Nat} {P : Outcome → Prop}
     rw [Nat.mod_eq_of_lt (by omega)]
   rw [hdl]
   refine Reaches.callRet (j := 122) (g := t_172d_c122) rfl
-    (verify_fwd (id := (rowView s b (cdw s 4)).id) (kN := (rowView s b (cdw s 4)).material)
-      (dgN := signedDigest s b) (L := L) fork
-      (by omega) (by omega) kid kmat khgt (gate_of_state gate sb43) code1
-      ((extHash_state sb43 _).trans hash) (ok.same sb43) (rowView_id_lt s b (cdw s 4)) hLb wf fp al hL hM
-      (by omega) fin3 (by slen) (by omega)) Ret0.ret fun D r run => ?_
+    (walk _ _ _ _ _ _ L _ (Preserves.of_state sb43) (by omega) (by omega) kid kmat khgt hLb wf fp al hL hM
+      (by unfold verifyRoom abiSpace; omega) fin3 (by slen) (by omega)) Ret0.ret fun D r run => ?_
   obtain ⟨b5, m5, g5, e5, af5, hg5⟩ := r
   cases e5
   obtain ⟨_, a5, mm, gg, fe5, st5, code5, eq5, -, -, -⟩ :=

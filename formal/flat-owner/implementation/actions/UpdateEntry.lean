@@ -172,9 +172,9 @@ theorem decode (shape : EditShape s) (fork : CoveredFork s.benvStat.fork)
 /-- Entry 216 (`edit`): the decoder (86), the body (87) from the decoded
 words and the entry memory, `STOP`. -/
 theorem front (fork : CoveredFork s.benvStat.fork) (shape : EditShape s) {c : Nat}
-    (gas : c + 63000 ≤ G)
+    (gas : c + 84000 ≤ G)
     (body : ∀ g, c + 55000 ≤ g → Reaches prog s (St b (args s ++ [Nat.toB256 0x0231, Nat.toB256 Edit.selector])
-      startMem g) t_108a_c87 (Ret0 131072 c startMem [Nat.toB256 Edit.selector] g)) :
+      startMem g) t_108a_c87 (Ret0 163840 c startMem [Nat.toB256 Edit.selector] g)) :
     Reaches prog s (St b [Nat.toB256 Edit.selector] startMem G) t_03d1_c216 (fun o => ∃ D, o = .halted D) := by
   have push := fork.rules_push0
   have dsz := shape.size
@@ -200,7 +200,7 @@ theorem front (fork : CoveredFork s.benvStat.fork) (shape : EditShape s) {c : Na
   obtain ⟨b2, m2, g2, e2, af2, hg2⟩ := r
   cases e2
   have cm2 := calc_mono af2.cap
-  have k5 : calculateMemoryGasCost 131072 ≤ 46000 := by decide
+  have k5 : calculateMemoryGasCost 163840 ≤ 66560 := by decide
   try unfold t_0231_c216
   fpay 11
   swalk 1
@@ -210,9 +210,9 @@ theorem front (fork : CoveredFork s.benvStat.fork) (shape : EditShape s) {c : Na
 theorem entry (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (value : s.value = 0)
     (sel : cdw s 0 / 2^224 = Edit.selector) (shape : EditShape s) {c : Nat}
-    (gas : c + 63300 ≤ b.gasLeft)
+    (gas : c + 84300 ≤ b.gasLeft)
     (body : ∀ g, c + 55000 ≤ g → Reaches prog s (St b (args s ++ [Nat.toB256 0x0231, Nat.toB256 Edit.selector])
-      startMem g) t_108a_c87 (Ret0 131072 c startMem [Nat.toB256 Edit.selector] g)) :
+      startMem g) t_108a_c87 (Ret0 163840 c startMem [Nat.toB256 Edit.selector] g)) :
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧ ∀ out, Exec 0 s b out → out = .ok post := by
   have hd := shape.head
   have dsz := shape.size

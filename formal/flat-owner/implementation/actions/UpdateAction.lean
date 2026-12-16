@@ -30,7 +30,7 @@ structure Enrollment (s : Sevm) (b : Devm) : Prop where
   valid : ValidEnrollment s b 68
   pinnedNext : builtinCode (cdw s 68) ≠ 0 →
     (b.getCode (Nat.toB256 (profileWord (sto b s.currentTarget) (cdw s 68)).dependency).toAdr).toList ≠ []
-  proof : if keyWord s 68 128 = 0 then PossessionLsf s b else Edit.sliceLen s 292 = 0
+  proof : if keyWord s 68 128 = 0 then Possession s b else Edit.sliceLen s 292 = 0
   history : Edit.dateHash 0 (genesisStampOf s (genesisMaterial s b)) (createdWord (sto b s.currentTarget)) ≠ 0
   grantFact : Edit.factHash 1 (Edit.lookup s b 4).id ≠ 0
   inc : (Edit.headOf s b (cdw s 36)).writes + 1 < 2^64
@@ -54,8 +54,9 @@ def SurvivorAfter (s : Sevm) (b : Devm) : Prop :=
       (Edit.lookup s b 4).stamp (Edit.factHash 1 (Edit.lookup s b 4).id) (Edit.acceptance s)) →
     Edit.Survivor s d
 
-/-- The inputs of a successful edit whose signer's key is the built-in
-leanSPHINCS-f at height 0 (a 4,660-byte grant proof). The signed deadline is an
+/-- The inputs of a successful edit. The signer's signature method supplies the walk of
+`_verify` on the grant (`grant`, for example `GrantLsf.walk` for the built-in leanSPHINCS-f
+or `VerifyWalk.original` for the built-in original leanSPHINCS). The signed deadline is an
 input condition: the block time is not after it. -/
 structure Prepared (s : Sevm) (b : Devm) : Prop where
   write : s.isStatic = false
@@ -65,6 +66,14 @@ structure Prepared (s : Sevm) (b : Devm) : Prop where
   self : (selfCode s b).toList ≠ []
   allow : Edit.Allowed s b
   fields : Edit.Fits s 68
+  grant : VerifyWalk s b (Edit.lookup s b 4).id (Edit.lookup s b 4).material (Edit.lookup s b 4).height
+    (Edit.editHash s b 0 (Edit.grantDeadline s)) 0 (Edit.grantPtr s) (Edit.grantLen s)
+  change : if cdw s 68 = 0 then Removal s b else Enrollment s b
+  survivor : SurvivorAfter s b
+
+/-- A grant by a signer whose key is the built-in leanSPHINCS-f at height 0: a
+4,660-byte proof the pinned verifier accepts on the role-0 digest. -/
+structure GrantLsf (s : Sevm) (b : Devm) : Prop where
   gate : Gate s b (Edit.lookup s b 4).id
   builtin : builtinCode (Edit.lookup s b 4).id = 1
   height : (Edit.lookup s b 4).height = 0
@@ -76,8 +85,20 @@ structure Prepared (s : Sevm) (b : Devm) : Prop where
     ((Nat.toB256 (Edit.lookup s b 4).material).toBytes ++
       ((Nat.toB256 (Edit.editHash s b 0 (Edit.grantDeadline s))).toBytes ++
         s.data.sliceD (Edit.grantPtr s).toNat 4660 0))
-  change : if cdw s 68 = 0 then Removal s b else Enrollment s b
-  survivor : SurvivorAfter s b
+
+/-- Built-in code 1 supplies the grant's walk. -/
+theorem GrantLsf.walk (fork : CoveredFork s.benvStat.fork) (shape : EditShape s) (g : GrantLsf s b) :
+    VerifyWalk s b (Edit.lookup s b 4).id (Edit.lookup s b 4).material (Edit.lookup s b 4).height
+      (Edit.editHash s b 0 (Edit.grantDeadline s)) 0 (Edit.grantPtr s) (Edit.grantLen s) := by
+  have dsz := shape.size
+  have hgr := shape.grant
+  have dpo := shape.proofOffset
+  have gp32 : (Edit.grantPos s + 32) % 2^256 = Edit.grantPos s + 32 := Nat.mod_eq_of_lt (by omega)
+  have hlen : Edit.grantLen s = Nat.toB256 4660 := by
+    unfold Edit.grantLen
+    rw [Nat.mod_eq_of_lt (by unfold Edit.grantAt; rw [gp32]; omega), g.length]
+  rw [hlen, g.height]
+  exact VerifyWalk.lsf fork g.gate g.builtin (rowView_id_lt s b _) g.pinned g.pinnedCode g.grant
 
 theorem emptyFlag_ne (h : (Edit.lookup s b 36).stamp = 0) : emptyFlag s b ≠ 0 := by
   unfold emptyFlag
@@ -105,7 +126,7 @@ theorem action {a : Devm} {f fe f2 L x y : Nat} (fork : CoveredFork s.benvStat.f
     (al : Edit.Alike a b)
     (at1 : RowAt M f fe x y (Edit.lookup s b 4)) (lo : 128 ≤ f) (hfe : fe ≤ f2)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f2) (al' : M.size % 32 = 0)
-    (hL : L % 32 = 0) (hM : M.size + 44224 ≤ L) (hf : f2 + 44224 ≤ L) (fin : f2 ≤ M.size)
+    (hL : L % 32 = 0) (hM : M.size + 44224 ≤ L) (hf : f2 + 71840 ≤ L) (fin : f2 ≤ M.size)
     (sz : 96 ≤ M.size) (room : S.length ≤ 1)
     (gas : 3830000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size) :
     Reaches prog s (St a (emptyFlag s b :: Nat.toB256 x :: (args s ++ tag :: S)) M G) t_10f1_c87
@@ -165,13 +186,12 @@ theorem action {a : Devm} {f fe f2 L x y : Nat} (fork : CoveredFork s.benvStat.f
     rw [ite_eq_right nz] at branch
     unfold SurvivorAfter at surv
     have va : ValidEnrollment s a 68 := validEnrollment_alike branch.valid al branch.pinnedNext
-    have proofa : if keyWord s 68 128 = 0 then PossessionLsf s a else Edit.sliceLen s 292 = 0 := by
+    have proofa : if keyWord s 68 128 = 0 then Possession s a else Edit.sliceLen s 292 = 0 := by
       have p := branch.proof
       split
       · next z =>
         rw [ite_eq_left z] at p
-        exact ⟨gate_alike p.gate al, p.code1, p.length,
-          by rw [al.editHash_eq own]; exact Accepts.keep p.approval ok.pinnedCode al.code, p.fact⟩
+        exact ⟨by rw [al.editHash_eq own]; exact p.walk.mono ⟨fun x => congrFun al.stor x, al.code⟩, p.fact⟩
       · next z =>
         rw [ite_eq_right z] at p
         exact p
@@ -179,7 +199,6 @@ theorem action {a : Devm} {f fe f2 L x y : Nat} (fork : CoveredFork s.benvStat.f
       rw [show selfCode s a = selfCode s b from al.code _ own]
       exact own
     refine enroll (L := L - 4224) (r := Edit.lookup s b 4) fork ok.write sh gha owna ok.fields va proofa
-      (by rw [extHash_kept ok.pinnedCode (al.code _ ok.pinnedCode)]; exact ok.pinned)
       (by rw [al.material own, al.sto]; exact branch.history) branch.grantFact (rowView_id_lt s b _) flds.2.2.2
       (by rw [al.headOf_eq own]; exact branch.inc) (by rw [al.sto]; exact branch.apart)
       (by rw [al.headOf_eq own, installStamp_alike al own]; exact branch.stamp)

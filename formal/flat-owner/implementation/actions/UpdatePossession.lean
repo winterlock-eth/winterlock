@@ -42,18 +42,12 @@ acceptance 0) to join 22 with the acceptance `fact(Possession, next.profile)`. -
 theorem possession {f fe f2 L x y : Nat} {r : RowData} {E : B256} {P : Outcome → Prop}
     (fork : CoveredFork s.benvStat.fork) (shape : EditShape s) (gh : GenesisHashes s b)
     (fits : Edit.Fits s 68) (zero : keyWord s 68 128 = 0)
-    (pgate : Gate s b (cdw s 68)) (pcode : builtinCode (cdw s 68) = 1)
-    (plen : cdw s (Edit.sliceWord s 292) = 4660)
-    (pinned : extHash b (Nat.toB256 (builtinProfile 1).dependency).toAdr =
-      Nat.toB256 (builtinProfile 1).dependencyRuntime)
-    (approval : Accepts s b (Nat.toB256 (builtinProfile 1).dependency).toAdr
-      ((Nat.toB256 (keyWord s 68 32)).toBytes ++
-        ((Nat.toB256 (Edit.editHash s b 1 (Edit.grantDeadline s))).toBytes ++
-          s.data.sliceD (Edit.slicePtr s 292).toNat 4660 0)))
+    (walk : VerifyWalk s b (cdw s 68) (keyWord s 68 32) 0 (Edit.editHash s b 1 (Edit.grantDeadline s)) 0
+      (Edit.slicePtr s 292) (Edit.sliceLen s 292))
     (nzf : Edit.factHash 2 (cdw s 68) ≠ 0)
     (at1 : RowAt M f fe x y r) (lo : 128 ≤ f) (hfe : fe ≤ f2)
     (hLb : L ≤ 2^32) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f2) (al : M.size % 32 = 0)
-    (hL : L % 32 = 0) (hM : M.size + 20000 ≤ L) (hf : f2 + 20000 ≤ L) (fin : f2 ≤ M.size)
+    (hL : L % 32 = 0) (hM : M.size + 20000 ≤ L) (hf : f2 + 47616 ≤ L) (fin : f2 ≤ M.size)
     (room : S.length ≤ 1)
     (gas : 3300000 + calculateMemoryGasCost L ≤ G + calculateMemoryGasCost M.size)
     (k : ∀ a m g f3, a.getStor = b.getStor → (∀ z, (b.getCode z).toList ≠ [] → a.getCode z = b.getCode z) →
@@ -163,18 +157,13 @@ theorem possession {f fe f2 L x y : Nat} {r : RowData} {E : B256} {P : Outcome �
   have hM3 := af3.cap
   have gr3 := af3.grow
   have hcm3 := calc_mono (show m3.size ≤ L by omega)
-  have hlen : Edit.sliceLen s 292 = Nat.toB256 4660 := by
-    unfold Edit.sliceLen
-    rw [Nat.mod_eq_of_lt (by unfold Edit.sliceWord at pe ⊢; omega), plen]
   try unfold t_134a_c87
   fpay 30
   fwalk 5
-  rw [hlen]
   refine Reaches.callRet (j := 122) (g := t_172d_c122) rfl
-    (verify_fwd (id := cdw s 68) (kN := keyWord s 68 32) (L := L - 512) fork
-      (by omega) (by omega) kid kmat khgt (gate_of_state pgate sb3) pcode
-      ((extHash_state sb3 _).trans pinned) (approval.same sb3) (cdw_lt _ _) (by omega) wf3 fp3 al3 (by omega)
-      (by omega) (by omega) fin3 (by slen) (by omega)) Ret0.ret fun D r run => ?_
+    (walk _ _ _ _ _ _ (L - 512) _ (Preserves.of_state sb3) (by omega) (by omega) kid kmat khgt (by omega) wf3 fp3
+      al3 (by omega) (by omega) (by unfold verifyRoom abiSpace; omega) fin3 (by slen) (by omega)) Ret0.ret
+    fun D r run => ?_
   obtain ⟨b5, m5, g5, e5, af5, hg5⟩ := r
   cases e5
   obtain ⟨_, a5, mm, gg, fe5, st5, code5, eq5, room5, flo5, keep5⟩ :=
@@ -225,7 +214,6 @@ theorem possession {f fe f2 L x y : Nat} {r : RowData} {E : B256} {P : Outcome �
   fpay 68
   fwalk 4
   refine Reaches.jump (g := t_139d_c22) rfl ?_
-  rw [← hlen]
   have st6 : b6.getStor = b.getStor := by
     rw [stor_eq_of_state (sb6.trans sb5), st5, stor_eq_of_state sb3]
   refine k _ _ _ (fe5 + 128) st6 ?_ at6 (by omega) fp6 fin6
