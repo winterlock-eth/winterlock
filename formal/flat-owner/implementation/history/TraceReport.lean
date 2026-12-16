@@ -12,6 +12,8 @@ import FlatV.TraceD6
 #print axioms Blanc.Lift.FlatSafeOwner.All.signed_invariant
 #print axioms Blanc.Lift.FlatSafeOwner.All.advance_signed
 #print axioms Blanc.Lift.FlatSafeOwner.All.approval_origin
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.grant_accepts
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.possession_accepts
 #print axioms Blanc.Lift.FlatSafeOwner.Signed.verify
 #print axioms Blanc.Lift.FlatSafeOwner.Signed.reset
 #print axioms Blanc.Lift.FlatSafeOwner.Signed.edit

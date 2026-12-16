@@ -201,7 +201,8 @@ TRACE = (
 HISTORY_RESULTS = ["History.run", "keys_valid", "Grant.reusable", "wots_enrolled", "tx_valid"]
 TRACE_RESULTS = [
     "All.SignedInvariant.invariant", "All.SignedInvariant.initial", "All.signed_invariant",
-    "All.advance_signed", "All.approval_origin", "Signed.verify", "Signed.reset", "Signed.edit",
+    "All.advance_signed", "All.approval_origin", "Edit.grant_accepts", "Edit.possession_accepts",
+    "Signed.verify", "Signed.reset", "Signed.edit",
     "Signed.initial", "Signed.advance", "Signed.member", "Sign.valid_lsf", "Sign.tx_valid_d6",
 ]
 LIVE = ("LiveSwitch", "LiveDispatch", "LiveCode", "LiveWalk", "LivePlan", "InstallJumps", "InstallExact",
