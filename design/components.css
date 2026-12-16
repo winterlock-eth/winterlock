@@ -7043,7 +7043,9 @@ select.input:focus {
    subtle amber box, his notes of 15 Dec on the looks; the box the tint, a swap's tokens from
    bottom left to top right and the filter at the end of the first heading's line, his later notes
    of 15 Dec; every row on one grid, his note of 15 Dec on History at 320 px; the filter's dot, in
-   the days' colour, his last notes of 15 Dec): an account's transactions in one list on a
+   the days' colour, his last notes of 15 Dec; the rows 4 px apart, a row's network only where the
+   list mixes networks and A keeping To sign's box, his notes of 16 Dec on Q130 and Q135): an
+   account's transactions in one list on a
    screen of their own that Home's Activity round action opens. The rows stand straight on the ground, as the token rows do on Home (30): no rules
    between them, and no line under a heading.
    Three groups, each under a heading (.activity__group, .activity__heading, an <h2>), the list's
@@ -7067,12 +7069,16 @@ select.input:focus {
    box and the tint"): --tint-amber, the toolbar badge's amber, --state-amber, at 6 % on the
    ground, moving none of the rows. The line on its left and the hairline round it, compared with
    it, are gone, with the setting activity:signLook.
-   Where what waits lives, two options to compare (Q126, 15 Dec; 51): A, Activity is history only,
-   neither To sign nor Waiting, its queues not read, History's heading for a screen reader only and
-   the filter on the first day's line; B, Activity is history plus Waiting, no To sign (so no box
-   and no badge here), the filter on Waiting's line. In both, what waits for the person's signature
-   is on Home's block, "2 to sign · 1 waiting" in amber, and in the list its Review opens. The
-   extension shows the three groups until one is chosen (its setting activity:waitPlace).
+   Where what waits lives, two options to compare (Q126, 15 Dec; 51): A, Activity is To sign over
+   History (16 Dec, Max on Q135: "keep the tinted yellow box for the transactions that need
+   signing"): what waits for the person's signature on top, in its tint box with its count badge,
+   as above, then History under its heading; what waits on the other signers or to be sent stays
+   off Activity, on Home's block and in the list its Review opens; the filter on To sign's line, or
+   on the first day's where nothing waits for the person, History's heading then for a screen
+   reader only; B, Activity is history plus Waiting, no To sign (so no box and no badge here), the
+   filter on Waiting's line. In both, what waits for the person's signature is on Home's block, "2
+   to sign · 1 waiting" in amber, and in the list its Review opens. The extension shows the three
+   groups until one is chosen (its setting activity:waitPlace).
    A row (.activity-row): the whole row one link: in To sign and Waiting to the transaction's own
    screen in the extension, as Home's waiting rows open it; in History to the transaction on the
    chain's explorer, in a new tab (target="_blank" rel="noreferrer noopener"), a <div> where the
@@ -7107,10 +7113,13 @@ select.input:focus {
      the words (.activity-row__main), a grid of two columns and two lines: the first column the
        party's picture's width, 24 px (--picture), 8 px (--space-2) before the second; the second
        line at least as tall as the picture, so every row is one height, 62.4 px (its 8 px padding,
-       the title's 22.4 px line, the picture's 24), with a picture or without. Each line of the
-       second column (.activity-row__line) has its words at its start and its figure at its end, 12
-       px at least between them (--space-3). Six slots, each an element on every row, empty where
-       the row has nothing for it (data-slot names each):
+       the title's 22.4 px line, the picture's 24), with a picture or without; the rows 4 px apart
+       (.activity__rows, --space-1; 16 Dec, Max on Q130: "make 4px more room between each
+       entry"), so a row stands every 66.4 px down a list, where they touched every 62.4, a hovered
+       row's tint in its own box. Each line of the second column (.activity-row__line) has its
+       words at its start and its figure at its end, 12 px at least between them (--space-3). Six
+       slots, each an element on every row, empty where the row has nothing for it (data-slot
+       names each):
          kind    (.activity-row__kind; line 1, column 1): the kind's icon from icons.svg
                  (.activity-row__icon), 1em at the title's size, in the text colour, never a colour
                  of its own, centred in the column, so it stands over the party's picture:
@@ -7228,18 +7237,24 @@ select.input:focus {
    newest first, the same moment in the build's order, one request a network to Safe's Transaction
    Service for the first page and at most one for each "Show more", which reads only the networks
    the list waits on: a network's entry shows only once every other network with more to read has
-   reached its moment, so nothing older stands above something newer still unread. The network a
-   row happened on is its logo, or a test network's mark (43), 16 px on the art's bottom-right
-   corner (.activity-art__net), its centre on the 32 px coin's rim at 45° as a token row's badge
-   (49), ringed in the ground, clear of a swap's two tokens (above); the art stays decoration, and
-   the network's name follows the title for a screen reader ("Received on Arbitrum One", .sr-only).
+   reached its moment, so nothing older stands above something newer still unread. Where the rows
+   shown (To sign's, Waiting's and History's, after the filter) come from two or more networks, the
+   network a row happened on is its logo, or a test network's mark (43), 16 px on the art's
+   bottom-right corner (.activity-art__net), its centre on the 32 px coin's rim at 45° as a token
+   row's badge (49), ringed in the ground, clear of a swap's two tokens (above); the art stays
+   decoration, and the network's name follows the title for a screen reader ("Received on Arbitrum
+   One", .sr-only). Where every row shown is on one network (an account on one network, a list
+   filtered to one), no row carries it, nor its name (16 Dec, Max on Q130: "on "Signer added"
+   remove the network icon entirely, as this is not needed for a safe that is only on one
+   network").
    Where the art is a party's picture that carries the # badge (40), the person's own Winterlock
    signer or Winterlock Wallet, the badge keeps the bottom-right corner, its one place, and the
    network's logo stands on the top-right corner, its centre on the same rim at 45° (15 Dec: on
-   the bottom-right it covered the badge). The logo stays in view rather than go: a team Safe's
-   "Signer added" for the person's signer stands once on each network, and the logo alone tells
-   those rows apart. It covers the top band's end and the upper ridge's last columns there, as it
-   covers the lower ridge's on the bottom-right of any other picture.
+   the bottom-right it covered the badge). In a list that mixes networks the logo stays in view
+   there too: a team Safe's signers and threshold are per network, so its "Signer added" for the
+   person's signer stands once on each network, and the logo alone tells those rows apart. It
+   covers the top band's end and the upper ridge's last columns there, as it covers the lower
+   ridge's on the bottom-right of any other picture.
    The filter (.activity__filter), where there is a choice (more than one network, or more than one
    token), stands at the end of the list's first heading's line (15 Dec, Max: "put the filter on
    the same line as "today" and on the very right. make it more subtle"): To sign's or Waiting's
@@ -7440,9 +7455,12 @@ select.input:focus {
   color: var(--text-main);
 }
 
+/* A list's rows 4 px apart (16 Dec, Max on Q130: "make 4px more room between each entry"): a
+   row every 66.4 px down the list, each hovered row's tint in its own box. */
 .activity__rows {
   display: flex;
   flex-direction: column;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
