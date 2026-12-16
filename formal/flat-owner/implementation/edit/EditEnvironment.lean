@@ -1,4 +1,4 @@
-import FlatV.EditHistory
+import FlatV.EditPrior
 
 namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy

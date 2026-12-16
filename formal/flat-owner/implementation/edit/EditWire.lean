@@ -1,4 +1,5 @@
 import FlatV.EditModel
+import FlatV.EditHistory
 
 /-! Recover the six ABI words from the model credential. This also accounts
 for fields that disappear in the model, including a reusable key's start. -/
@@ -7,10 +8,6 @@ open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
 variable {s : Sevm} {b d : Devm}
-
-def encodeMask (r : Rights) :=
-  r.manage.toNat + 2*r.rotateSelf.toNat + 4*r.issueTree.toNat +
-    8*r.tx.toNat + 16*r.msg.toNat + 32*r.recover.toNat
 
 private theorem bit (x i : Nat) : (x.testBit i).toNat = x / 2^i % 2 := by
   rw [Nat.testBit_eq_decide_div_mod_eq]
@@ -23,25 +20,6 @@ private theorem mask (x : Nat) (bound : x ≤ 32) :
       8*(x.testBit 3).toNat + 16*(x.testBit 4).toNat + 32*(x.testBit 5).toNat = x := by
   simp only [bit,Nat.reducePow]
   omega
-
-def scopeWord : Scope → Nat
-  | .all => 0
-  | .one a => a.safe
-
-def keyStart : Key → Nat
-  | .reusable .. => 0
-  | .wots _ _ n _ => n
-
-def keyHeight : Key → Nat
-  | .reusable .. => 0
-  | .wots _ _ _ n => n
-
-def keyBytes : Option Credential → List Nat
-  | none => List.replicate 192 0
-  | some k =>
-    be 32 (Agile.ident (scheme k.key)) ++ be 32 (keyMaterial k.key) ++
-    be 32 (scopeWord k.rights.scope) ++ be 32 (keyStart k.key) ++
-    be 32 (keyHeight k.key) ++ be 32 (encodeMask k.rights)
 
 def signing (k : Credential) : SigningKey :=
   ⟨Agile.ident (scheme k.key),keyMaterial k.key,keyHeight k.key⟩

@@ -85,14 +85,14 @@ EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditEvent
         "EditKey", "EditAllowed", "EditRotation", "EditIssue", "EditPermission", "EditDigestHead",
         "EditDigestEncoding", "EditDigest", "EditRows", "EditValid", "EditChecks", "EditUpdate", "EditHeadEncoding",
         "EditAdvance", "EditFact", "EditEnc", "EditRegister", "EditPossession", "EditHistoryRoot", "EditJoin",
-        "EditDeleteGuard", "EditSurvivor", "EditReach", "EditProof", "EditEffect")
+        "EditDeleteGuard", "EditSurvivor", "EditReach", "EditProof", "EditHistory", "EditJournal", "EditEffect")
 EDIT_RESULTS = ["Edit.copy", "Edit.eventKey", "Edit.datedHash", "Edit.storeRun", "Edit.allowedRun",
                 "Edit.edit_digest_bytes", "Edit.untilGrant", "Edit.untilBranch", "Edit.advanceFields",
                 "Edit.installRun", "Edit.untilJoin", "Edit.historyRun", "Edit.installPath", "Edit.deletePath",
                 "Edit.finishManager", "Edit.reach",
                 "Edit.edit_reach", "Edit.edit_permission", "Edit.edit_grant", "Edit.edit_survivor", "Edit.edit_path",
                 "Edit.edit_delete", "Edit.edit_delete_logs", "Edit.edit_install_logs", "Edit.edit_install_facts",
-                "Edit.edit_head", "Edit.edit_delete_blank"]
+                "Edit.historyDigest_install", "Edit.historyHead_genesis", "Edit.edit_head", "Edit.edit_delete_blank"]
 SIGNATURE = (
     "SignDefs", "SignAbi", "SignVersion", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
     "SignSplit", "SignDomain", "SignDigest", "SignCheck", "SignReturn", "SignNonceRead",
