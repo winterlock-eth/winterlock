@@ -1,13 +1,17 @@
 import OwnerEvm.WordEncoding
-import FlatV.ConfigBegin
-import FlatV.ConfigDigest
+import FlatV.ConfigGate
 import FlatV.EditDigest
 import FlatV.ResetDigest
+import FlatV.ResetFront
+import FlatV.EditFront
 import FlatV.SignResult
 
-/-! Binding of the seven statements hashed by the compiled owner. The signed
-fields stop at the profile ID, plan, stamp, head and Safe digest commitments.
-Different openings of one such commitment are a separate question. -/
+/-! Binding of the seven statements hashed by the compiled owner. Every one is
+`_statementOf(op, signer, stamp, body)`: the domain (plan hash, chain, owner),
+the operation code, the signer row, its registration stamp and the hash of an
+ABI-encoded body that ends with the signed deadline (approvals carry none).
+The signed fields stop at the profile ID, plan, stamp, head and Safe digest
+commitments. Different openings of one such commitment are a separate question. -/
 namespace Blanc.Lift.FlatSafeOwner.Encoding
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
@@ -65,51 +69,73 @@ theorem Message.collision {m n : Message} (hm : m.Fits) (hn : n.Fits) (ne : m �
     exact .inr (.inl ⟨domain,dom⟩)
   exact .inl ⟨outer,eq⟩
 
+/-- The signer row each statement names (the vote's row, else the calldata signer). -/
 def signer (s : Sevm) : Role → Nat
   | .approval => Sign.row s
   | .configure | .grant | .possession | .retire | .release | .accept => cdw s 4
 
-def payload (s : Sevm) (w : Nat → Nat) : Role → List Nat
-  | .configure => [Config.targetId s, cdw s 228]
+/-- The ABI-encoded body of each statement: the requested change, the head of the
+group it concerns, and the signed deadline. -/
+def payload (s : Sevm) (b : Devm) : Role → List Nat
+  | .configure => [Config.targetId s, cdw s 228, Config.configDeadline s % 2^64]
   | .grant | .possession =>
-    let k := Edit.editHeadSlot s w
-    [cdw s 36,w k,w (k+1) % 2^64,w (k+1) / 2^64 % 2^64,
-      keyWord s 68 0,keyWord s 68 32,keyWord s 68 64,keyWord s 68 96,keyWord s 68 128,keyWord s 68 160]
-  | .retire => [cdw s 36,oldEpoch w (cdw s 36)]
-  | .release | .accept =>
-    let k := Reset.resetHeadSlot s w
-    [w k,w (k+1) % 2^64,w (k+1) / 2^64 % 2^64,cdw s 36,cdw s 68,cdw s 100,cdw s 132]
+    let h := Edit.headOf s b (cdw s 36)
+    [cdw s 36,h.digest,h.epoch,h.writes,
+      keyWord s 68 0,keyWord s 68 32,keyWord s 68 64,keyWord s 68 96,keyWord s 68 128,keyWord s 68 160,
+      Edit.grantDeadline s % 2^64]
+  | .retire =>
+    let w := sto b s.currentTarget
+    [cdw s 36 % 2^64,(headWords w (genesisMaterial s b) (eraWord w) (cdw s 36)).epoch % 2^64,
+      deadlineOf s % 2^64]
+  | .release =>
+    let h := Edit.headOf s b (cdw s 4)
+    [h.digest,h.epoch,h.writes,cdw s 36,cdw s 68,cdw s 100,cdw s 132,Reset.releaseDeadline s]
+  | .accept =>
+    let h := Edit.headOf s b (cdw s 4)
+    [h.digest,h.epoch,h.writes,cdw s 36,cdw s 68,cdw s 100,cdw s 132,Reset.acceptDeadline s]
   | .approval =>
     [Sign.row s,Sign.account s,Sign.asked s,if Sign.kind s = 2 then 1 else 0,
       (Sign.voteNonce s).toNat,if Sign.kind s = 2 then 0 else Sign.kind s]
 
+/-- The statement as hashed: the domain with the plan hash `planHash()` returns
+(computed from the genesis key in era 1), the operation, the signer row's low 128
+bits, the stamp `rowAt` returns for it (computed for the genesis row) and the body. -/
 def message (s : Sevm) (b : Devm) (r : Role) : Message :=
-  let w := sto b s.currentTarget
-  ⟨[0xd2694cd36849ef46896d4701de31dd9b8832ce82e063e9fb0b76e5e65ecd4fac,chainOf s,ownerOf s,w 1],
-    r, signer s r, (lookupData w (signer s r)).stamp,payload s w r⟩
+  ⟨[0xd2694cd36849ef46896d4701de31dd9b8832ce82e063e9fb0b76e5e65ecd4fac,chainOf s,ownerOf s,
+      planWord s b % 2^256],
+    r, signer s r % 2^128, (rowView s b (signer s r)).stamp % 2^256,payload s b r⟩
 
-/-- Use the very digest functions occurring in the successful execution theorems. -/
+/-- Use the very digest functions occurring in the successful execution theorems,
+each with the deadline the call signs. -/
 def compiled (s : Sevm) (b : Devm) (r : Role) : Nat :=
-  let w := sto b s.currentTarget
   match r with
-  | .configure => Config.configHash s w (Config.targetId s)
-  | .grant => Edit.editHash s w 0
-  | .possession => Edit.editHash s w 1
-  | .retire => retirementHash s (w 1) (lookupData w (cdw s 4)).stamp (oldEpoch w (cdw s 36))
-  | .release => Reset.resetHash s w 0
-  | .accept => Reset.resetHash s w 1
+  | .configure => Config.configDigestWord s b (cdw s 4) (Config.targetId s) (cdw s 228) (Config.configDeadline s)
+  | .grant => Edit.editHash s b 0 (Edit.grantDeadline s)
+  | .possession => Edit.editHash s b 1 (Edit.grantDeadline s)
+  | .retire => retireDigestWord s b (cdw s 4) (cdw s 36) (deadlineOf s)
+  | .release => Reset.resetHash s b 0 (Reset.releaseDeadline s)
+  | .accept => Reset.resetHash s b 1 (Reset.acceptDeadline s)
   | .approval => Sign.signedDigest s b
 
 theorem compiled_eq (s : Sevm) (b : Devm) (r : Role) :
     compiled s b r = Hk (OwnerEvm.words (message s b r).fields) := by
   cases r <;>
-    simp only [compiled,Config.configHash,Edit.editHash,Edit.signedHash,Edit.editBody,Edit.editKeyBytes,
-      retirementHash,Reset.resetHash,Reset.resetBody,Sign.signedDigest,Sign.approvalDigest,Sign.voteBytes,
-      FlatSafeOwner.words,statementWord,domainWord,Message.fields,message,signer,Role.tag,payload,
-      OwnerEvm.words,List.append_assoc,List.append_nil,Nat.reduceAdd]
+    simp only [compiled,Config.configDigestWord,Config.configBody,Edit.editHash,Edit.editBody,
+      Edit.editKeyBytes,retireDigestWord,retireBody,Reset.resetHash,Reset.resetBody,Sign.signedDigest,
+      Sign.approvalDigest,Sign.approvalWord,Sign.voteBytes,statementWord,domainWord,Message.fields,
+      message,signer,Role.tag,payload,OwnerEvm.words,List.append_assoc,List.append_nil,Nat.reduceAdd]
+
+private theorem head_fits (s : Sevm) (b : Devm) (dest : Nat) :
+    (Edit.headOf s b dest).digest < 2^256 ∧ (Edit.headOf s b dest).epoch < 2^256 ∧
+      (Edit.headOf s b dest).writes < 2^256 := by
+  simp only [Edit.headOf,headWords]
+  split
+  · exact ⟨Hk_lt _,by norm_num,by norm_num⟩
+  · exact ⟨sto_lt ..,lt_trans (Nat.mod_lt _ (by decide)) (by decide),
+      lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩
 
 private theorem payload_fits (s : Sevm) (b : Devm) (r : Role) :
-    ∀ x ∈ payload s (sto b s.currentTarget) r, x < 2^256 := by
+    ∀ x ∈ payload s b r, x < 2^256 := by
   have narrow (x : Nat) : x % 2^64 < 2^256 :=
     lt_trans (Nat.mod_lt _ (by decide)) (by decide)
   have flag : (if Sign.kind s = 2 then 1 else 0) < 2^256 := by split <;> decide
@@ -117,26 +143,26 @@ private theorem payload_fits (s : Sevm) (b : Devm) (r : Role) :
     split
     · decide
     · exact cdw_lt s _
-  have target : Config.targetId s < 2^256 := by unfold Config.targetId profileHash; exact Hk_lt _
+  have target : Config.targetId s < 2^256 := Config.targetId_lt s
   have addr : Sign.account s < 2^256 := B256.toNat_lt _
   have vote : (Sign.voteNonce s).toNat < 2^256 := B256.toNat_lt _
+  have h36 := head_fits s b (cdw s 36)
+  have h4 := head_fits s b (cdw s 4)
   cases r <;>
-    simp only [payload,List.forall_mem_cons,true_and,narrow,flag,which,target,addr,vote,
-      Sign.asked_lt,Sign.row,oldEpoch,keyWord,sto_lt,cdw_lt] <;> exact List.forall_mem_nil _
+    simp only [payload,List.forall_mem_cons,true_and,narrow,flag,which,target,addr,vote,h36,h4,
+      Sign.asked_lt,Sign.row,keyWord,Reset.releaseDeadline,Reset.acceptDeadline,Reset.deadlineAt,
+      cdw_lt] <;> exact List.forall_mem_nil _
 
 theorem fits (s : Sevm) (b : Devm) (r : Role) : (message s b r).Fits := by
   have tag : r.tag < 2^256 := by cases r <;> decide
-  have src : signer s r < 2^256 := by cases r <;> simp only [signer,Sign.row,cdw_lt]
-  have stamp : (lookupData (sto b s.currentTarget) (signer s r)).stamp < 2^256 := by
-    simp only [lookupData]
-    split_ifs
-    · exact sto_lt b s.currentTarget _
-    all_goals decide
+  have src : signer s r % 2^128 < 2^256 := lt_trans (Nat.mod_lt _ (by decide)) (by decide)
+  have stamp : (rowView s b (signer s r)).stamp % 2^256 < 2^256 := Nat.mod_lt _ (by decide)
+  have plan : planWord s b % 2^256 < 2^256 := Nat.mod_lt _ (by decide)
   refine ⟨?_,?_,payload_fits s b r⟩
   · simp only [Message.fields,message,List.forall_mem_cons]
     exact ⟨Hk_lt _,tag,src,stamp,Hk_lt _,List.forall_mem_nil _⟩
   · simp only [message,List.forall_mem_cons]
-    exact ⟨by decide,B256.toNat_lt _,B256.toNat_lt _,sto_lt ..,List.forall_mem_nil _⟩
+    exact ⟨by decide,B256.toNat_lt _,B256.toNat_lt _,plan,List.forall_mem_nil _⟩
 
 variable {s t : Sevm} {b d : Devm} {r q : Role}
 

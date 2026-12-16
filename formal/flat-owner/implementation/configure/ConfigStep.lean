@@ -17,7 +17,8 @@ theorem step (fork : CoveredFork s.benvStat.fork) (auth : Authorized s b) (effec
     (src : RepAt c (words s b) m (actor s) (scheme k.key)) (cover : RepAt c (words s b) m (actor s) (target s))
     (row : Agile.row m (actor s) = some (k,g)) (mgr : Agile.manager e.votes m (actor s) = true)
     (observed : cdw s 228 ≠ 0 → PresentFor u (targetId s) (proposed s))
-    (env : TargetEnvironment s u e.votes) (sound : VerifierSound s b c m e k g)
+    (env : TargetEnvironment s u e.votes)
+    (sound : Agile.kind (scheme k.key) = false → VerifierSound s b c m e k g)
     (sur : Agile.manager e.votes (next s m g) (survivor s) = true) :
     Agile.kind (scheme k.key) = false ∧
       modelDigest s c m g = configDigestWord s b (cdw s 4) (targetId s) (cdw s 228) (configDeadline s) ∧
@@ -25,7 +26,7 @@ theorem step (fork : CoveredFork s.benvStat.fork) (auth : Authorized s b) (effec
   have kind : Agile.kind (scheme k.key) = false := by
     simp [Agile.manager,row] at mgr
     exact mgr.1.2
-  obtain ⟨digest,signed⟩ := grant fork auth hash genesis data src row kind sound
+  obtain ⟨digest,signed⟩ := grant fork auth hash genesis data src row kind (sound kind)
   obtain ⟨can,present⟩ := permittedSwitch hash auth effect observed cover env
   have permitted : Agile.permitted (e.signing (action s m g)) (domain s) m (order s m g)
       ((configProof s).map UInt8.toNat) = true := by

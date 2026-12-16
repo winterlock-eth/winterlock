@@ -29,7 +29,7 @@ structure Context (s : Sevm) (b u : Devm) (c : Codec) (m : Agile.State) (e : Dea
   envRelease : ReleaseEnvironment s b c e.votes
   envAccept : AcceptEnvironment s u c e.votes
   history : ∃ p, Agile.Run (domain s) (Agile.initial p) m
-  sound : ∀ k g, Agile.row m (actor s) = some (k,g) →
+  sound : ∀ k g, Agile.row m (actor s) = some (k,g) → Agile.kind (scheme k.key) = false →
     ReleaseSound s b c m e k g ∧ AcceptSound s u c m e g
 
 /-- A successful reset at PC 0 of the pinned runtime is the deadline model's reset step at

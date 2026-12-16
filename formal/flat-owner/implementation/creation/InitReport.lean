@@ -1,4 +1,5 @@
 import FlatV.InstallSettlement
+import FlatV.InitInvariant
 
 #print axioms Blanc.Lift.Init.Member.suffix_checked
 #print axioms Blanc.Lift.Init.Member.lifted
@@ -52,3 +53,5 @@ import FlatV.InstallSettlement
 #print axioms Blanc.Lift.Init.Member.raw_clean
 #print axioms Blanc.Lift.Init.Member.installs
 #print axioms Blanc.Lift.Init.Member.creation_iff
+#print axioms Blanc.Lift.Init.Member.codec_head
+#print axioms Blanc.Lift.Init.Member.Installed.initial
