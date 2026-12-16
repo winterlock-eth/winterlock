@@ -257,9 +257,9 @@ PROGRESS = (
     "LiveMemory", "LiveSpent", "LiveExt", "LiveLeaf", "LiveActive",
     "LivePlanHash", "LiveLoad", "LiveGenesis", "LiveGenesisWalk", "LiveRowAt",
     "LiveStatement", "LiveCopy", "LiveStaticFrame", "LiveCap", "LivePrepare",
-    "LiveReply", "LiveAnswer", "LiveDecode", "LiveBuiltin", "LiveVerify",
+    "LiveReply", "LiveAnswer", "LiveDecode", "LiveBuiltin", "LiveVerify", "LiveBuiltinOriginal",
     "LiveManager", "LiveHead", "LiveDigest", "LiveHeadAll", "LiveRetireCheck", "LiveRetireStore",
-    "LiveSurvival", "LiveEntry", "LiveRetire", "LiveRetireReport",
+    "LiveSurvival", "LiveVerifyWalk", "LiveEntry", "LiveRetire", "LiveRetireReport",
 )
 PROGRESS_RESULTS = [
     "startRoom", "startSize", "era_fwd", "load_fwd", "genesis_fwd",
