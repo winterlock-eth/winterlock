@@ -5,6 +5,7 @@ import FlatV.UpdateHistory
 import FlatV.UpdateWriteInstall
 import FlatV.ResetFacts
 import FlatV.ResetBegin
+import FlatV.DigestProof
 
 /-! The end of `reset`'s body after both verifier calls, forward (entry 124 from t_0881_c124):
 the plan copied again, `historyRoot(signer)`, `fact(Release, issuer.key.profile)` and
