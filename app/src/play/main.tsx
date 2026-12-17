@@ -66,6 +66,8 @@ async function frame(id: string, ns: string | null) {
   report(id, 'seeded', { blocked, session: kept, standIn: g.browser === g.chrome })
   history.replaceState(null, '', `#${state.route}`)
   await import('../styles.css')
+  // the extension's ground (index.html's body): the grained night
+  document.body.classList.add('stratum--night', 'stratum--grain')
   const { Catalog } = await import('./catalog')
   render(<Catalog db={db} />, root)
   state.then?.(w).catch((e) => console.error('play:', e))

@@ -10,7 +10,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { getAddress, parseEther } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { menuParts } from '../src/lib/account-menu'
-import { NETWORKS_STAND_IN, accountNetworks, buildNetworks, keptSafeNetworks, namesOf, networksOf, readCtx, rowNamed, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
+import { NETWORKS_STAND_IN, accountNetworks, buildNetworks, byStanding, keptSafeNetworks, namesOf, networksOf, readCtx, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
 import { joinedSafes } from '../src/lib/safe-list'
 import { safeView } from '../src/lib/safe-view'
 import { MULTICALL3 } from '../src/lib/chains'
@@ -18,12 +18,13 @@ import { currentSafe } from '../src/lib/current'
 import { getSafeAccount, openDb } from '../src/lib/db'
 import { sortedHoldings } from '../src/lib/held-tokens'
 import { countedAssets } from '../src/lib/hidden-tokens'
-import { coinOf, quotesFor, totalOf } from '../src/lib/prices'
+import { TOKEN_BAND, coinOf, oneOf, quotesFor, rangeRidgeOf, rangeSetting, rangeUsdText, ridgeShape, totalOf } from '../src/lib/prices'
 import { chainOffer } from '../src/lib/relayer'
 import { page } from '../src/play/catalog'
 import { TokenScreen, readToken } from '../src/screens/token'
+import { HeldApart, type Holdings, holdsApart } from '../src/screens/safe-shared'
 import { STATES } from '../src/play/states'
-import { ALL_SIGN_SAFE, CHAIN, L2_TOKENS, OWNER, PROPOSER, SAFE, WALLET, WETH, network, standIns } from '../src/play/world'
+import { ALL_SIGN_SAFE, CHAIN, L2_TOKENS, OWNER, PROPOSER, SAFE, USDC, WALLET, WETH, network, standIns } from '../src/play/world'
 import type { ChainStandIn } from './chain-stand-in'
 
 afterEach(() => {
@@ -60,10 +61,10 @@ describe('#195 on the play page', () => {
   it('the states, each saying what it shows', () => {
     expect(STATES.filter((s) => s.id.startsWith('networks-')).map((s) => [s.id, s.route])).toEqual([
       ['networks-home', '/'],
-      ['networks-home-badge', '/'],
       ['networks-same-token', '/'],
       ['networks-menu', '/'],
       ['networks-signers-differ', '/'],
+      ['networks-held-apart', '/'],
       ['networks-token', `/safe/${CHAIN}/${WALLET}/token/${WETH}`],
       ['networks-token-other', `/safe/${CHAIN}/${WALLET}/token/${L2_TOKENS[42161].usdc}/42161`],
       ['networks-token-safe', `/safe/${CHAIN}/${SAFE}/token/${L2_TOKENS[42161].usdc}/42161`],
@@ -124,6 +125,35 @@ describe('#195 on the play page', () => {
     expect(signersDiffer(on)).toBe(true)
   })
 
+  it('networks-held-apart (#200): no Safe on Arbitrum One or Base, its 250 USDC on Arbitrum One read in the same two calls as before, listed apart, out of the total, opening nothing', async () => {
+    const { w, db } = await seeded('networks-held-apart')
+    expect((await currentSafe(db, await joinedSafes(db)))?.safe).toBe(SAFE)
+    w.arb.chain.asked.length = 0
+    w.base.chain.asked.length = 0
+    const read = await homeReads(db, SAFE, true)
+    expect(read.map((r) => r.on)).toEqual([null, null, null])
+    expect(read[1].h.main.map((t) => `${t.symbol} ${t.token} ${t.balance}`)).toEqual([`USDC ${L2_TOKENS[42161].usdc} 250000000`])
+    // the reads a refresh makes on each other network, as before #200: the tokens the app knows in
+    // one call, the Safe's threshold and signers in one of their own; the balances were in the first
+    expect([calls(w.arb.chain), calls(w.base.chain)]).toEqual([
+      [MULTICALL3, MULTICALL3],
+      [MULTICALL3, MULTICALL3],
+    ])
+    // by standing, as Home splits them: none to count, Arbitrum One apart; Base holds nothing
+    const holdings = (r: (typeof read)[number]): Holdings => ({ chain: r.chain, eth: r.h.eth ?? 0n, usdc: r.h.usdc ?? null, usdcToken: r.usdc, held: r.h.main, hide: r.h.choice.hidden })
+    const there = byStanding(read.slice(1), false, (r) => holdsApart(holdings(r)))
+    expect([there.on, there.apart.map((r) => r.chain)]).toEqual([[], [42161]])
+    // the total is Ethereum's alone, as Home counts it: the 250 USDC on Arbitrum One left out
+    const quotes = (await quotesFor(db, CHAIN))!
+    const counted = [read[0], ...there.on].flatMap((r) => countedAssets(r.h.eth ?? 0n, r.h.usdc ?? null, r.usdc, r.h.main, r.h.choice).map((a) => ({ ...a, chain: r.chain })))
+    const ethereum = countedAssets(read[0].h.eth ?? 0n, read[0].h.usdc ?? null, read[0].usdc, read[0].h.main, read[0].h.choice)
+    expect(totalOf(CHAIN, counted, quotes)).toEqual(totalOf(CHAIN, ethereum, quotes))
+    expect(counted.some((a) => a.chain === 42161)).toBe(false)
+    // the group shows (its rows and note: account-networks.test.ts)
+    expect(HeldApart({ apart: there.apart.map(holdings), quotes })?.props['data-testid']).toBe('held-apart')
+    expect(STATES.find((s) => s.id === 'networks-held-apart')!.label).toContain('No Safe is set up at this address on Arbitrum One, so these funds can’t be moved yet.')
+  })
+
   it('networks-menu: a row an address; the wallet on all three networks, Treasury on Ethereum and Arbitrum One, the sample’s Safe on Ethereum', async () => {
     const { db } = await seeded('networks-menu')
     const list = await joinedSafes(db)
@@ -153,17 +183,6 @@ describe('#195 on the play page', () => {
     expect(await networksOf(team.db, SAFE, OWNER, [CHAIN])).toEqual([CHAIN, 42161])
   })
 
-  it('networks-home-badge: networks-home’s wallet, its rows B, the badge alone (Q121); networks-home A', async () => {
-    for (const [id, named] of [
-      ['networks-home', true],
-      ['networks-home-badge', false],
-    ] as const) {
-      NETWORKS_STAND_IN.length = 0
-      const { db } = await seeded(id)
-      expect(await rowNamed(db), id).toBe(named)
-    }
-  })
-
   it('token-alpenglow (Q124): your 0.25 ETH on Arbitrum One, priced there, its page on the Home on Ethereum', async () => {
     NETWORKS_STAND_IN.length = 0
     const { db, dev } = await seeded('token-alpenglow')
@@ -173,6 +192,22 @@ describe('#195 on the play page', () => {
     expect((await readToken(db, await readCtx(db, 42161), WALLET, null, { symbol: 'ETH', decimals: 18 })).balance).toBe(parseEther('0.25'))
     expect(coinOf(42161, null)).toBe('coingecko:ethereum')
     expect((await quotesFor(db, 42161))?.usd['coingecko:ethereum']).toBeGreaterThan(0)
+  })
+
+  it('token-stable-week (Max, 15 Dec): the team Safe’s USDC over 1W, a stablecoin’s tiny moves, each 0.01 % step 3.2 px of the band, its range in words', async () => {
+    const { db, dev } = await seeded('token-stable-week')
+    const route = state('token-stable-week').route
+    // its own route, so the play page's list follows the frame to it
+    expect(STATES.filter((s) => s.route === route)).toHaveLength(1)
+    const at = page(route, dev) as unknown as { type: unknown; props: Record<string, unknown> }
+    expect(at.type).toBe(TokenScreen)
+    expect(at.props).toMatchObject({ chain: CHAIN, safe: SAFE, token: USDC })
+    expect(await rangeSetting(db)).toBe('1w')
+    const series = rangeRidgeOf(CHAIN, [oneOf(USDC)], (await quotesFor(db, CHAIN))!, '1w')!
+    expect(series).toEqual([1.0001, 0.9999, 0.9997, 0.9999, 1.0001, 0.9998, 0.9997, 0.9999])
+    expect(rangeUsdText(series)).toEqual({ lo: '0.9997', hi: '1.0001' })
+    // the lowest on the foot, each step 6.7 % of the 48 px band up: 3.2 px
+    expect(ridgeShape(series, TOKEN_BAND)!.map((p) => p.y)).toEqual([73.2, 86.6, 100, 86.6, 73.2, 93.3, 100, 86.6])
   })
 
   it('networks-token-other and networks-token-safe: the page on the Home on Ethereum, the token read on Arbitrum One, Send on there', async () => {
@@ -189,13 +224,12 @@ describe('#195 on the play page', () => {
     }
   })
 
-  it('a token’s page on Arbitrum One reads the Safe there through its stand-in: your wallet not created there yet; the team Safe 1 of 2 with you', async () => {
+  it('a token’s page on Arbitrum One reads the Safe there through its stand-in: your wallet created there as on Ethereum, 1 of 1; the team Safe 1 of 2 with you', async () => {
     for (const id of ['networks-token-other', 'networks-token-safe'] as const) {
       NETWORKS_STAND_IN.length = 0
       const { w, env, dev } = await seeded(id)
       const v = await safeView(env, dev, 42161, id === 'networks-token-other' ? WALLET : SAFE)
-      if (id === 'networks-token-other') expect(v.toCreate, id).toBe(true)
-      else expect([v.toCreate ?? false, v.isOwner, v.state.threshold], id).toEqual([false, true, 1])
+      expect([v.toCreate ?? false, v.isOwner, v.state.threshold, v.state.owners.length], id).toEqual([false, true, 1, id === 'networks-token-other' ? 1 : 2])
       // read on Arbitrum One's stand-in, never on the play page's chain
       expect(w.arb.chain.methods(), id).toContain('eth_getCode')
       expect(shownName(42161)).toBe('Arbitrum One')

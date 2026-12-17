@@ -26,13 +26,14 @@ describe('play bar: following the frame', () => {
     expect(withRoute(`${safe}/owners`)).toEqual(['owners'])
     expect(SCREENS.some(([, r]) => r === `${safe}/owners`)).toBe(true)
     expect(follow({ state: 'home', screen: null }, `${safe}/owners`)).toEqual({ state: 'owners', screen: null })
-    expect(follow({ state: 'home', screen: '/settings' }, `${safe}/waiting`)).toEqual({ state: 'waiting', screen: null })
+    expect(withRoute(`${safe}/details`)).toEqual(['details'])
+    expect(follow({ state: 'home', screen: '/settings' }, `${safe}/details`)).toEqual({ state: 'details', screen: null })
     // an address in other letters is the same route
-    expect(follow({ state: 'home', screen: null }, `${safe}/waiting`.toLowerCase())).toEqual({ state: 'waiting', screen: null })
+    expect(follow({ state: 'home', screen: null }, `${safe}/details`.toLowerCase())).toEqual({ state: 'details', screen: null })
   })
 
   it('(c) the SCREENS entry with the route, the state kept, where more states than one have it or none', () => {
-    expect(withRoute('/settings')).toEqual(['settings-first', 'settings', 'settings-notify', 'settings-notify-off'])
+    expect(withRoute('/settings').sort()).toEqual(['security-settings', 'settings', 'settings-first', 'settings-notify', 'settings-notify-off'])
     const settings = follow({ state: 'home', screen: null }, '/settings')
     expect(settings).toEqual({ state: 'home', screen: '/settings' })
     expect([noteKey(settings), noteLabel(settings)]).toEqual(['screen:/settings', 'Settings'])

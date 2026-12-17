@@ -103,6 +103,22 @@ body {
   }
 }
 
+/* Under a screen bar that holds the screen's head, the back control and the title (components.css,
+   9; 17 Dec), the body 8 px under it. */
+.screen:has(> .screen-bar > .screen-head) > .body {
+  padding-top: var(--space-2);
+}
+
+/* Activity's list 4 px under the head and 12 px over the panel's foot, 4 less than every other
+   screen's (components.css, 39; 17 Dec, Q194). */
+.screen:has(> .screen-bar > .screen-head) > .body:has(> .activity) {
+  padding-top: var(--space-1);
+}
+
+.screen > .body:has(> .activity) {
+  padding-bottom: var(--space-3);
+}
+
 /* A part of a screen: a ruled section with its heading at h3's size. A caution, a failure or a
    success is a note (components.css, "Notes"), with no rule above. */
 .panel {
@@ -508,7 +524,9 @@ textarea.input {
   color: var(--text-amber);
 }
 
-/* Let the board take its actual height, leaving the sticky actions in the scrollable page. */
+/* Let the board take its actual height, leaving the sticky actions in the scrollable page. The
+   pages scroll there, so their scroll padding at the top is the stuck screen bar's, as the
+   page's is (components.css, 9). */
 @media (width < 84rem) {
   .with-dock {
     display: grid;
@@ -519,6 +537,7 @@ textarea.input {
   .with-dock .dock-pages {
     min-width: 0;
     overflow-y: auto;
+    scroll-padding-top: var(--screen-bar-stuck, 0);
   }
 
   .with-dock .screen {

@@ -1,19 +1,19 @@
-// Activity's play states (src/play/states.ts): the team Safe with what waits, To sign and Waiting,
-// over its History, To sign in its tint (activity-ledger, activity-sign-tint; the other two boxes
-// and their setting are gone); the Winterlock Wallet's History alone, with
+// Activity's play states (src/play/states.ts): the team Safe's History, what waits in its queue
+// kept off Activity (activity-ledger; To sign's tint, the groups and their setting are gone); the
+// Winterlock Wallet's History alone, with
 // two swaps read from the service's transfers, a call that moved nothing, one that failed and long
 // amounts (activity-ledger-history).
 
 import { IDBFactory } from 'fake-indexeddb'
 import { parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FILTER_MARKS, filterMark, pendingGroups, readActivity } from '../src/lib/activity'
+import { pendingGroups, readActivity } from '../src/lib/activity'
 import { safeView } from '../src/lib/safe-view'
 import { getSafeAccount, openDb } from '../src/lib/db'
 import { queue } from '../src/lib/flows'
 import { STATES } from '../src/play/states'
 import { BOB, CAROL, CHAIN, SAFE, SITE_CONTRACT, WALLET, network, standIns } from '../src/play/world'
-import { pastRow, waitingRow } from '../src/screens/activity'
+import { pastRow } from '../src/screens/activity'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -26,22 +26,22 @@ async function seeded(id: string) {
 }
 
 describe('Activity’s play states', () => {
-  it('the ledger’s, the team Safe’s and the wallet’s; To sign in its tint; no other look, no other box', async () => {
+  it('the ledger’s, the team Safe’s and the wallet’s; no other look, no other box, no dollar value', async () => {
     expect(STATES.find((s) => s.id === 'activity-ledger')!.route).toBe(`/safe/${CHAIN}/${SAFE}/activity`)
     expect(STATES.find((s) => s.id === 'activity-ledger-history')!.route).toBe(`/safe/${CHAIN}/${WALLET}/activity`)
-    expect(STATES.find((s) => s.id === 'activity-sign-tint')!.route).toBe(`/safe/${CHAIN}/${SAFE}/activity`)
-    // the tint is decided: the line on its left and the hairline round it are gone
-    for (const id of ['activity-sign-bar', 'activity-sign-outline']) expect(STATES.find((s) => s.id === id), id).toBeUndefined()
-    // the filter's mark where none is set: the dot
-    expect(await filterMark((await seeded('activity-ledger')).db)).toBe('dot')
-    expect(FILTER_MARKS.map((m) => STATES.find((s) => s.id === `activity-filter-${m}`)?.route)).toEqual(FILTER_MARKS.map(() => `/safe/${CHAIN}/${WALLET}/activity`))
+    // A is picked (Q148): To sign's tint, its line on the left and its hairline are gone; and the
+    // dollar value at a row's end (Q130)
+    for (const id of ['activity-sign-tint', 'activity-sign-bar', 'activity-sign-outline', 'activity-value', 'activity-value-team']) expect(STATES.find((s) => s.id === id), id).toBeUndefined()
+    // the filter's dot is decided: the inverted and count states are gone
+    expect(STATES.find((s) => s.id === 'activity-filter-dot')!.route).toBe(`/safe/${CHAIN}/${WALLET}/activity`)
+    for (const id of ['activity-filter-invert', 'activity-filter-count']) expect(STATES.find((s) => s.id === id), id).toBeUndefined()
     // A is decided: the other looks' states are gone
     for (const look of ['pair', 'headline', 'strip', 'people'])
       for (const id of [`activity-${look}`, `activity-${look}-history`]) expect(STATES.find((s) => s.id === id), id).toBeUndefined()
   })
 
-  it('the team Safe: To sign, the two transfers that wait for your signature; Waiting, the site’s call you signed, 1 of 2', async () => {
-    const { db, env, dev } = await seeded('activity-sign-tint')
+  it('the team Safe: its History; in its queue the two transfers that wait for your signature and the site’s call you signed, 1 of 2', async () => {
+    const { db, env, dev } = await seeded('activity-ledger')
     const v = await safeView(env, dev, CHAIN, SAFE)
     const q = await queue(env, dev, CHAIN, SAFE, v.state.nonce)
     const g = pendingGroups(q.items, v.state.threshold, v.isOwner)
@@ -50,8 +50,6 @@ describe('Activity’s play states', () => {
       [4, 1, false],
     ])
     expect(g.waiting.map((i) => [Number(i.tx.nonce), i.confirmations, i.mine])).toEqual([[5, 1, true]])
-    const call = waitingRow({ id: g.waiting[0].hash, kind: 'call', amount: { value: parseEther('0.03'), decimals: 18, symbol: 'ETH', token: null }, party: SITE_CONTRACT, signed: 1, of: 2, broken: false, chain: CHAIN }, SAFE, CHAIN)
-    expect([call.title, call.when]).toEqual(['Contract call', { signed: 1, of: 2 }])
     // History: received, sent, the signer added, the failed call
     const p = await readActivity(db, CHAIN, SAFE)
     if (p.status !== 'ok') throw new Error(p.status)

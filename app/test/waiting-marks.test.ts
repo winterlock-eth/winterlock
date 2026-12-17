@@ -7,8 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
-import { TEXTS, menuParts, waitsAmong, waitsIn, waitsOnOthers } from '../src/lib/account-menu'
-import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
+import { TEXTS, menuParts, waitsAmong, waitsIn } from '../src/lib/account-menu'
 import type { JoinedSafe } from '../src/lib/safe-list'
 import { soloSafe } from '../src/lib/solo'
 import { waitingKey } from '../src/lib/waiting-badge'
@@ -91,7 +90,7 @@ describe('where it counts', () => {
     expect(waitsAmong(counts, parts.more)).toBe(2)
   })
 
-  it('the toggle: the chosen Safe on another of its networks isn’t another account; what waits there counts on its Home’s Activity badge alone (#278)', () => {
+  it('the toggle: the chosen Safe on another of its networks isn’t another account (#278)', () => {
     const BASE = 8453
     const [a, b] = team(2)
     const list = [a, { ...a, chain: BASE }, b]
@@ -104,15 +103,6 @@ describe('where it counts', () => {
     expect(waitsAmong(counts, list, { chain: SEPOLIA, safe: a.safe })).toBe(1)
     expect(waitsAmong(counts, list, { chain: BASE, safe: getAddress(a.safe) })).toBe(1)
     expect(waitsAmong(counts, list, { chain: SEPOLIA, safe: b.safe })).toBe(5)
-    // each transaction on one badge: A's Home on Sepolia reads its own queue (2), its Activity badge
-    // adds Base’s (3), the toggle B's (1)
-    NETWORKS_STAND_IN.push({ chain: SEPOLIA, as: 1 }, { chain: BASE, as: BASE })
-    try {
-      expect(waitsOnOthers(counts, SEPOLIA, a.safe)).toBe(3)
-      expect(2 + waitsOnOthers(counts, SEPOLIA, a.safe) + waitsAmong(counts, list, { chain: SEPOLIA, safe: a.safe })).toBe(6)
-    } finally {
-      NETWORKS_STAND_IN.length = 0
-    }
   })
 
   it('its words', () => {
@@ -128,11 +118,11 @@ describe('the design copy', () => {
     return css.slice(at, css.indexOf('}', at))
   }
 
-  it('the count badge in the toolbar count’s amber, ringed in the ground, at the disc’s rim on a round action; the dot and the chip gone', () => {
+  it('the count badge in the toolbar count’s amber, ringed in the ground; none on a round action; the dot and the chip gone', () => {
     expect(rule('.count-badge')).toContain('background: var(--state-amber)')
     expect(rule('.count-badge')).toContain('color: var(--state-amber-ink)')
     expect(rule('.count-badge')).toContain('border: var(--rule-w) solid var(--surface)')
-    expect(rule('.wallet-action > .count-badge')).toContain('position: absolute')
+    expect(css).not.toContain('.wallet-action > .count-badge')
     expect(css).not.toContain('.wait-mark')
   })
 
@@ -160,6 +150,18 @@ describe('the design copy', () => {
     expect(rule('.token-list .token-row')).toContain('padding-block: var(--space-2);')
     expect(space(3) + space(gap) + space(2)).toBe(40)
     expect(space(3) + (space(gap) - space(3)) + space(2)).toBe(28)
+  })
+
+  it('less space under the heading (Q135): the row’s ground over the count 8 px, so the chip 12 px under the heading’s line, where 16 stood; the 12 under it kept', () => {
+    const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+    const space = (n: number) => Number(new RegExp(`--space-${n}: (\\d+)px;`).exec(tokens)![1])
+    const row = rule('.pending-block .list-row')
+    expect(row).toContain('padding-block-start: var(--space-2);')
+    expect(row).not.toMatch(/padding(-block)?(-end)?:/)
+    expect(rule('.pending-block')).toContain('gap: var(--space-1);')
+    expect(rule('.list-row')).toContain('padding: var(--space-3) var(--space-2);')
+    expect(space(1) + space(2)).toBe(12)
+    expect(space(1) + space(3)).toBe(16)
   })
 
   it('the spacing rules: a row’s side and chevron beside its words; on night rules only between rows; 8 px before a mark in the switcher', () => {

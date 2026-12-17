@@ -6,7 +6,7 @@
 // number.
 
 import { type Address, isAddressEqual } from 'viem'
-import { buildNetworks, namesOf } from './account-networks'
+import { namesOf } from './account-networks'
 import { type JoinedSafe, updateSafe } from './safe-list'
 import { chainById } from './chains'
 import type { Chosen } from './current'
@@ -25,6 +25,8 @@ export const TEXTS = {
   /** the label over the Safes, and the control that shows the rest of them */
   safes: 'Safes',
   all: 'Show all',
+  /** the menu's last row, after the Safes: adding a Safe (screens/join.tsx) */
+  add: 'Add a Safe',
   /** beside a hidden Safe's name, under "Show all" */
   hidden: 'Hidden',
   /** the name of a Safe's own menu and of its button */
@@ -51,8 +53,9 @@ export const TEXTS = {
 /** How many Safes the switcher lists before "Show all". */
 export const RECENT = 3
 
-/** Keep a site's request, read-only Safe checks and token details on one account. */
-export const switcherShown = (hash: string) => hash !== '#/dapp' && !/^#\/safe\/[^/]+\/[^/]+\/(check$|token\/)/.test(hash)
+/** Keep a site's request, read-only Safe checks and token details on one account; none while a Safe
+ * is added (screens/join.tsx), as the member adds one rather than switches to one. */
+export const switcherShown = (hash: string) => hash !== '#/dapp' && !/^#\/safe\/[^/]+\/[^/]+\/(check$|token\/)/.test(hash) && !/^#\/join(\/|$)/.test(hash)
 
 /** A row of the switcher's menu: one address (#195, Max's Q63), as the entry of the list it opens,
  * the one chosen or else the one used last, with every entry of that address in the list
@@ -153,16 +156,7 @@ export const waitsIn = (counts: ReadonlyMap<string, number>, s: { chain: number;
 
 /** What waits for the signer's signature in `accounts` but the one `chosen`, on any of its networks,
  * and those hidden from the list (which the background doesn't watch): the toggle's badge counts the
- * other accounts, and "Show all"'s those under it. The chosen account's other networks count on its
- * Home's Activity badge alone (waitsOnOthers, #195). */
+ * other accounts, and "Show all"'s those under it. */
 export function waitsAmong(counts: ReadonlyMap<string, number>, accounts: readonly JoinedSafe[], chosen: Chosen | null = null): number {
   return accounts.filter((s) => !s.hidden && !(chosen && isAddressEqual(s.safe, chosen.safe))).reduce((n, s) => n + waitsIn(counts, s), 0)
 }
-
-/** What waits for the signer's signature in the account `safe` on the build's networks but `chain`,
- * as the background counted it from their queues: Home's Activity badge adds it to what Home's own
- * read of `chain`'s queue found (screens/safe-home.tsx, #195). */
-export const waitsOnOthers = (counts: ReadonlyMap<string, number>, chain: number, safe: string) =>
-  buildNetworks()
-    .filter((c) => c !== chain)
-    .reduce((n, c) => n + waitsIn(counts, { chain: c, safe }), 0)

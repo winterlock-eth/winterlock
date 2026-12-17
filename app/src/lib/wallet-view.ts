@@ -29,6 +29,17 @@ export function showWaiting(pending: number, queueAway: boolean): boolean {
   return pending > 0 || queueAway
 }
 
+/** Home's count of what waits on every network the account is on (#195), and the network whose
+ * waiting screen its Review opens: `here`, what Home's own read of its network's queue found; `on`,
+ * what waits for this browser's signer on each other network, as the background last counted it for
+ * the count badge (lib/waiting-badge.ts, waitingForYou), which counts nothing else, so what waits on
+ * the other signers is counted on Home's network alone. Review opens the network with the most to
+ * sign, Home's where none has more. */
+export function pendingAcross(here: { chain: number; toSign: number; waiting: number }, on: readonly { chain: number; toSign: number }[]): { toSign: number; waiting: number; review: number } {
+  const most = on.reduce((m, n) => (n.toSign > m.toSign ? n : m), { chain: here.chain, toSign: here.toSign })
+  return { toSign: on.reduce((n, o) => n + o.toSign, here.toSign), waiting: here.waiting, review: most.chain }
+}
+
 /** Whether this browser's one-time keys for a Safe run low, so the home shows its key tree: a
  * tenth of the tree's nonces left, or 16, whichever is more. */
 export function keysLow(left: number, capacity: number): boolean {

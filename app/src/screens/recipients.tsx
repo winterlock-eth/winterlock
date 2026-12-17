@@ -1,22 +1,21 @@
 // The recipient checks in the Send screen (lib/recipients.ts), the address book's place in it and
-// in Settings, an ENS name typed into "To" (lib/ens.ts), and HoldGate: a hold button in place of an
-// action while a warning stands.
+// in Settings, an ENS name typed into "To" (lib/ens.ts), the warning for a contract on another
+// network with no code on the one sent on (#201), and HoldGate: a hold button in place of an action
+// while a warning stands.
 
-import { type ComponentChildren, Fragment, type Ref } from 'preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { type ComponentChildren, Fragment, type Ref, createContext } from 'preact'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
-import { useApp } from '../app'
+import { namesOf, shownName } from '../lib/account-networks'
 import { short } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import type { NameSource, TypedName } from '../lib/ens'
 import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
-import { type BookEntry, NAME_MAX, type OwnAccount, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, bookName, howAlike, putBookEntry, recipientName, removeBookEntry, saveToBook } from '../lib/recipients'
-import type { BookClose, BookLook } from '../lib/send-looks'
-import { isSoloSafe, soloSafe } from '../lib/solo'
-import { accountName, shortAddress } from '../lib/wallet-view'
+import { type BookEntry, NAME_MAX, type OwnAccounts, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, bookName, contractElsewhere, howAlike, ownRows, putBookEntry, recipientName, removeBookEntry, saveToBook } from '../lib/recipients'
+import { shortAddress } from '../lib/wallet-view'
 import { AddrBlocks, AddrPic, ErrorLine, HoldButton, Panel, ShortAddr, icon } from '../ui'
-import { useJoinedSafes } from './switcher'
+import { useWallet } from '../wallet-context'
 
 export const TEXTS = {
   /** a first transfer, when no red warning is shown */
@@ -43,6 +42,40 @@ export const TEXTS = {
     const owner = wallet ? 'your Winterlock signer' : 'a signer'
     return nonces.length === 1 ? `The transaction pending at ${where}, signed by ${owner}, also pays this address.` : `${nonces.length} transactions pending at ${where}, each signed by ${owner}, also pay this address.`
   },
+  /** under the address, on the form and the review: a contract on the networks `on`, with no code
+   * on `here`, the network sent on (#201). In the 242.5 px beside the picture at 320 px, two lines
+   * where it is a contract on one network ("A contract on Ethereum, but not on Arbitrum One." 209.7
+   * and 230.3 px), three on two, never a word alone on the last */
+  elsewhere: (on: string, here: string) => `A contract on ${on}, but not on ${here}. Funds sent may be lost.`,
+}
+
+/** The networks where `address` is a contract while it has no code on `chain`, the network sent on
+ * (lib/recipients.ts, contractElsewhere), read once the address is whole: none while they are read,
+ * none for no address. */
+export function useContractElsewhere(chain: number, address: Address | null): number[] {
+  const { env } = useWallet()
+  const [got, setGot] = useState<{ chain: number; address: Address; on: number[] } | null>(null)
+  useEffect(() => {
+    if (!address) return
+    let live = true
+    contractElsewhere(env.db, chain, address).then((on) => live && setGot({ chain, address, on }))
+    return () => {
+      live = false
+    }
+  }, [chain, address])
+  return got && got.chain === chain && got.address === address ? got.on : []
+}
+
+/** The warning under the address "To" holds and under the same address on the review, in the same
+ * words: a contract on the networks `on`, with no code on `chain` (useContractElsewhere); nothing
+ * where `on` is empty. */
+export function ContractElsewhere(props: { chain: number; on: number[]; testid: string }) {
+  if (!props.on.length) return null
+  return (
+    <p class="error t-small" data-testid={props.testid} data-on={props.on.join(' ')}>
+      {TEXTS.elsewhere(namesOf(props.on), shownName(props.chain))}
+    </p>
+  )
 }
 
 /** `children` (an action's button), or while `need`, a hold button that does the same. */
@@ -101,7 +134,7 @@ export function Compare(props: { a: string; aLabel: string; b: string; bLabel: s
  * `pending`: the nonces of pending transactions with an owner's valid signature that pay it too;
  * `name`: the ENS name typed into "To", offered as its name in the address book. */
 export function RecipientNotes(props: { check: RecipientCheck | null; away?: string | null; what: 'ETH' | 'tokens'; ethTaken?: boolean; wallet?: boolean; listed?: boolean; pending?: number[]; name?: string }) {
-  const app = useApp()
+  const { env } = useWallet()
   const c = props.check
   const [name, setName] = useState(bookName(props.name ?? ''))
   const [added, setAdded] = useState<BookEntry | null>(null)
@@ -115,7 +148,7 @@ export function RecipientNotes(props: { check: RecipientCheck | null; away?: str
 
   async function add() {
     try {
-      setAdded(await putBookEntry(app.env.db, c!.to, name))
+      setAdded(await putBookEntry(env.db, c!.to, name, c!.unrecognised))
       setError(null)
     } catch (e) {
       setError(short(e))
@@ -252,8 +285,6 @@ export const NAME_TEXTS = {
   everyNetwork: 'every network',
   /** the same for a gateway's line: "carol.cb.id · ENS via api.coinbase.com" */
   withName: (name: string, line: string) => `${name} · ${line}`,
-  /** the default address, a contract on Ethereum with no code on the network sent on (#201) */
-  noCode: (chain: string) => `That address is a contract on Ethereum but has no code on ${chain}. Check that they can receive here.`,
   /** the failures, one line each */
   invalid: 'That isn’t an address or an ENS name.',
   noName: (name: string) => `There’s no ENS name ${name}.`,
@@ -278,15 +309,13 @@ export interface NamedTo {
 }
 
 /** What the screens show of a name that gave an address: the name over the address (`name`, of
- * `kind`), the ENS name (`ens`), where the address came from (`line`), and the warning of #201
- * where it applies. */
+ * `kind`), the ENS name (`ens`) and where the address came from (`line`). */
 export interface NameShown {
   name: string
   kind: 'ens' | 'own' | 'book'
   ens: string
   from: NameSource
   line: string
-  warn?: string
 }
 
 /** A name that gave an address, as the screens show it. Names follow Activity's rule (lib/activity.ts,
@@ -300,7 +329,7 @@ export function nameShown(got: Extract<TypedName, { ok: true }>, chain: number, 
   const named = got.via ? NAME_TEXTS.withName(got.name, source) : got.from === 'ethereum' ? source : NAME_TEXTS.addressFor(got.name, got.from === 'network' ? on : NAME_TEXTS.everyNetwork)
   const line = known?.name ? named : source
   const over = known?.name ? { name: known.name, kind: known.kind } : { name: got.name, kind: 'ens' as const }
-  return { ...over, ens: got.name, from: got.from, line, ...(got.noCode ? { warn: NAME_TEXTS.noCode(on) } : {}) }
+  return { ...over, ens: got.name, from: got.from, line }
 }
 
 /** A failed lookup's line. */
@@ -363,15 +392,11 @@ export function NameState(props: { named: NamedTo }) {
 export const BOOK_TEXTS = {
   /** the button's name and tip */
   button: 'Address book',
-  /** the open book's close button: its name and tip, and its words where it is a row at the book's
-   * foot */
+  /** the open book's close button, its own button turned to a cross: its tip */
   close: 'Close the address book',
-  closeWords: 'Close',
   own: 'Your accounts',
   book: 'Address book',
   none: 'No addresses yet. Add one after a transfer, or in Settings.',
-  /** the pictures' row (look 'pictures'), for a screen reader */
-  picks: 'Your accounts and address book',
   /** the hint under "To" for an address neither the book nor the person's accounts know, and its
    * naming step (ToRecipient) */
   hint: 'Add to address book',
@@ -382,44 +407,48 @@ export const BOOK_TEXTS = {
   cancel: 'Don’t add to address book',
   saveAnyway: 'Hold to save it anyway',
   added: (name: string) => `Added to your address book as “${name}”.`,
+  /** the quiet tag on an entry saved as a contract (lib/recipient-book.ts, BookEntry) */
+  contract: 'Contract',
 }
+
+/** The quiet "Contract" tag after the name of an entry saved as a contract (design/components.css,
+ * 50, .book-tag). */
+export const BookTag = () => (
+  <span class="book-tag" data-testid="book-tag">
+    {BOOK_TEXTS.contract}
+  </span>
+)
+
+/** The person's own accounts for Send's address book and the name over "To", as the host Send runs
+ * in gives them; null while it reads them. None where no host gives them. */
+export const OwnAccountsContext = createContext<OwnAccounts | null>({ wallet: null, accounts: [] })
 
 /** What the person's own records know on Send's form, for `chain`, sending from `from`: the book's
  * rows (`here`, their accounts on the chain but `from` and those hidden from the switcher's list,
  * their Winterlock Wallet named before it is in the list, as the switcher names it; `entries`, the
  * address book's other entries, by name), and `own`, every account of theirs, for the name over an
- * address (lib/recipients.ts, recipientName). Null while it is read; `put` adds a book entry read. */
+ * address (lib/recipients.ts, ownRows, recipientName). Null while it is read; `put` adds a book
+ * entry read. */
 function useKnown(chain: number, from: Address) {
-  const app = useApp()
-  const joined = useJoinedSafes()
+  const { env } = useWallet()
+  const accounts = useContext(OwnAccountsContext)
   const [book, setBook] = useState<BookEntry[] | null>(null)
   useEffect(() => {
-    addressBook(app.env.db).then(setBook, () => setBook([]))
+    addressBook(env.db).then(setBook, () => setBook([]))
   }, [])
-  if (joined === null || book === null) return null
-  const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
+  if (accounts === null || book === null) return null
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-  const name = (s: { safe: string; name?: string }) => accountName(!!owner && isSoloSafe(getAddress(s.safe), owner), s.name)
-  const listed = joined.filter((s) => s.chain === chain && !s.hidden && !same(s.safe, from))
-  const wallet = owner && !joined.some((s) => s.chain === chain && isSoloSafe(s.safe, owner)) && !isSoloSafe(from, owner) ? soloSafe(owner) : null
-  const here: OwnAccount[] = [...(wallet ? [{ address: wallet, name: accountName(true) }] : []), ...listed.map((s) => ({ address: getAddress(s.safe), name: name(s) }))]
+  const { here, every: own } = ownRows(accounts, chain, from)
   const entries = book.filter((e) => !here.some((o) => same(o.address, e.address)) && !same(e.address, from))
-  // every account of theirs, this chain's names first
-  const own: OwnAccount[] = [
-    ...joined.filter((s) => s.chain === chain).map((s) => ({ address: getAddress(s.safe), name: name(s) })),
-    ...(owner ? [{ address: soloSafe(owner), name: accountName(true) }] : []),
-    ...joined.filter((s) => s.chain !== chain).map((s) => ({ address: getAddress(s.safe), name: name(s) })),
-  ]
   const put = (e: BookEntry) => setBook([...book.filter((x) => !same(x.address, e.address)), e])
-  return { here, entries, own, book, owner, put }
+  return { here, entries, own, book, put }
 }
 
 /** The button beside Send's "To" that opens the address book on the screen (RecipientBook,
- * `controls` its id): the book's icon, named for a screen reader and in its tip. With `cross`
- * (send-looks.ts, 'toggle'), while the book is open it shows the cross in the book's place and its
- * tip says it closes it. */
-export function BookButton(props: { open: boolean; controls: string; onToggle: () => void; disabled?: boolean; cross?: boolean; buttonRef?: Ref<HTMLButtonElement> }) {
-  const x = !!props.cross && props.open
+ * `controls` its id): the book's icon, named for a screen reader and in its tip; while the book is
+ * open it shows the cross in the book's place, and its tip says it closes it. */
+export function BookButton(props: { open: boolean; controls: string; onToggle: () => void; disabled?: boolean; buttonRef?: Ref<HTMLButtonElement> }) {
+  const x = props.open
   return (
     <button ref={props.buttonRef} type="button" class="menu-button" aria-expanded={props.open} aria-controls={props.controls} aria-label={BOOK_TEXTS.button} title={x ? BOOK_TEXTS.close : BOOK_TEXTS.button} data-testid="book-button" data-cross={x ? '' : undefined} disabled={props.disabled} onClick={props.onToggle}>
       <svg class="menu-button__icon" aria-hidden="true" focusable="false">
@@ -429,35 +458,19 @@ export function BookButton(props: { open: boolean; controls: string; onToggle: (
   )
 }
 
-/** The address book's look C, the fold (send-looks.ts, 'fold'): "Address book" under "To", the
- * disclosure's link on a button (design/components.css, 18), opening the book in place under it. */
-export function BookFold(props: { open: boolean; controls: string; onToggle: () => void; disabled?: boolean }) {
-  return (
-    <button type="button" class="disclosure__button recipient-fold" aria-expanded={props.open} aria-controls={props.controls} data-testid="book-button" disabled={props.disabled} onClick={props.onToggle}>
-      <span class="disclosure__link">{BOOK_TEXTS.button}</span>
-    </button>
-  )
-}
-
 /** The address book beside Send's "To" (design/components.css, 50): the person's own accounts on
- * `chain` first, their Winterlock Wallet and the Safes they joined there, but `from`, the one
+ * `chain` first, their Winterlock Wallet and the Safes they have there, but `from`, the one
  * sending, and those hidden from the switcher's list; then the address book's entries, by name.
- * Each a row with its picture, its name and its short address; a tap fills "To" (`onPick`). `look`
- * (send-looks.ts): 'box', inside the field's edge, and 'layer', grained as the account menu, open
- * upward over what stands above the field's row (Max, 15 Dec: "open the address book to the top not
- * to the bottom, where I have to scroll"), as tall as the room between the row and the screen's bar
- * allows, and close (`onClose`) by Escape, a tap outside the field (the element with
- * data-book-root) or their close button, `close`: 'corner', a cross at the top right, on the first
- * group's label's line; 'foot', a row at the book's foot, by the field; 'toggle', none in the book,
- * as the book's own button turns to a cross (BookButton). 'fold', in place under its fold, no edge. */
-export function RecipientBook(props: { id: string; chain: number; from: Address; onPick: (a: Address) => void; look?: BookLook; close?: BookClose; onClose?: () => void }) {
+ * Each a row with its picture, its name and its short address; a tap fills "To" (`onPick`). A box
+ * inside the field's edge, open upward over what stands above the field's row (Max, 15 Dec: "open
+ * the address book to the top not to the bottom, where I have to scroll"), as tall as the room
+ * between the row and the screen's bar allows, so nobody scrolls the page to scroll inside it. It
+ * closes (`onClose`) by Escape, a tap outside the field (the element with data-book-root) or its
+ * own button beside "To", turned to a cross (BookButton): no close button in the book. */
+export function RecipientBook(props: { id: string; chain: number; from: Address; onPick: (a: Address) => void; onClose?: () => void }) {
   const known = useKnown(props.chain, props.from)
-  const look = props.look ?? 'box'
-  const up = look === 'box' || look === 'layer'
-  const close = props.close ?? 'corner'
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!up) return
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') props.onClose?.()
     }
@@ -470,12 +483,12 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
       removeEventListener('keydown', key)
       removeEventListener('pointerdown', outside)
     }
-  }, [up])
-  // open upward: no taller than the room over the field's row, under the screen's sticky bar, and
-  // in view, the page scrolled where it stood further down (its scroll margin clears the bar)
+  }, [])
+  // no taller than the room over the field's row, under the screen's sticky bar, and in view, the
+  // page scrolled where it stood further down (its scroll margin clears the bar)
   useLayoutEffect(() => {
     const el = ref.current
-    if (!up || !known || !el) return
+    if (!known || !el) return
     const screen = el.closest('.screen')
     const bar = screen?.querySelector('.screen-bar--sticky')
     if (screen && bar) {
@@ -483,15 +496,18 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
       if (room > 0) el.style.maxHeight = `${room}px`
     }
     el.scrollIntoView?.({ block: 'nearest' })
-  }, [up, !!known])
+  }, [!!known])
   if (!known) return null
   const { here, entries } = known
-  const row = (a: Address, name: string, kind: 'own' | 'book') => (
+  const row = (a: Address, name: string, kind: 'own' | 'book', contract?: boolean) => (
     <li key={a}>
       <button type="button" class="list-row list-row--link" data-testid="book-pick" data-address={a} data-kind={kind} onClick={() => props.onPick(a)}>
         <AddrPic address={a} />
         <span class="list-row__main">
-          <span class="list-row__title">{name}</span>
+          <span class="list-row__title">
+            {name}
+            {contract && <BookTag />}
+          </span>
           <span class="list-row__meta">
             <ShortAddr value={a} />
           </span>
@@ -501,57 +517,15 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
   )
   const groups = [
     ...(here.length ? [{ label: BOOK_TEXTS.own, body: <ul class="list">{here.map((o) => row(o.address, o.name, 'own'))}</ul> }] : []),
-    { label: BOOK_TEXTS.book, body: entries.length ? <ul class="list">{entries.map((e) => row(e.address, e.name || shortAddress(e.address), 'book'))}</ul> : <p class="recipient-book__none">{BOOK_TEXTS.none}</p> },
+    { label: BOOK_TEXTS.book, body: entries.length ? <ul class="list">{entries.map((e) => row(e.address, e.name || shortAddress(e.address), 'book', e.contract))}</ul> : <p class="recipient-book__none">{BOOK_TEXTS.none}</p> },
   ]
   return (
-    <div ref={ref} class={`recipient-book${look === 'box' ? '' : ` recipient-book--${look}`}`} id={props.id} data-testid="recipient-book" data-look={look} data-close={up ? close : undefined}>
-      {groups.map((g, i) => (
+    <div ref={ref} class="recipient-book" id={props.id} data-testid="recipient-book">
+      {groups.map((g) => (
         <Fragment key={g.label}>
-          {i === 0 && up && close === 'corner' ? (
-            <div class="recipient-book__head">
-              <p class="recipient-book__label">{g.label}</p>
-              <button type="button" class="menu-button recipient-book__close" aria-label={BOOK_TEXTS.close} title={BOOK_TEXTS.close} data-testid="book-close" onClick={props.onClose}>
-                <svg class="menu-button__icon" aria-hidden="true" focusable="false">
-                  <use href={icon('nav-close')} />
-                </svg>
-              </button>
-            </div>
-          ) : (
-            <p class="recipient-book__label">{g.label}</p>
-          )}
+          <p class="recipient-book__label">{g.label}</p>
           {g.body}
         </Fragment>
-      ))}
-      {up && close === 'foot' && (
-        <button type="button" class="recipient-book__foot" data-testid="book-close" onClick={props.onClose}>
-          <svg class="recipient-book__foot-icon" aria-hidden="true" focusable="false">
-            <use href={icon('nav-close')} />
-          </svg>
-          <span>{BOOK_TEXTS.closeWords}</span>
-        </button>
-      )}
-    </div>
-  )
-}
-
-/** The address book's look B, the pictures (send-looks.ts, 'pictures'): no button; under "To",
- * while it holds no address, a row of the same accounts and names as RecipientBook's, each its
- * picture over its name, cut with "…", the row scrolling sideways past the panel's width; a tap
- * fills "To" (`onPick`). Nothing where there are none. */
-export function BookPicks(props: { chain: number; from: Address; onPick: (a: Address) => void; disabled?: boolean }) {
-  const known = useKnown(props.chain, props.from)
-  if (!known) return null
-  const { here, entries } = known
-  const rows = [...here.map((o) => ({ ...o, kind: 'own' as const })), ...entries.map((e) => ({ address: e.address, name: e.name || shortAddress(e.address), kind: 'book' as const }))]
-  if (!rows.length) return null
-  return (
-    <div class="recipient-picks" role="group" aria-label={BOOK_TEXTS.picks} data-testid="recipient-book" data-look="pictures">
-      {rows.map((r) => (
-        <button key={r.address} type="button" class="recipient-pick" data-testid="book-pick" data-address={r.address} data-kind={r.kind} title={r.address} disabled={props.disabled} onClick={() => props.onPick(r.address)}>
-          <AddrPic address={r.address} />
-          <span class="recipient-pick__name">{r.name}</span>
-          <span class="sr-only">, {shortAddress(r.address)}</span>
-        </button>
       ))}
     </div>
   )
@@ -612,9 +586,10 @@ export function BookNaming(props: { name: string; onName: (name: string) => void
  * own Winterlock Wallet, whose picture takes the badge. `ens`: the ENS name typed into "To" that gave
  * the address (nameShown): its name stands over the address, where it came from under it, and the
  * ENS name is offered when the hint is tapped. `onKnown`: told the name the person's records give
- * the address, for nameShown. */
-export function ToRecipient(props: { address: Address; chain: number; from: Address; testid?: string; disabled?: boolean; ens?: NameShown; onKnown?: (k: { address: Address; kind: 'own' | 'book'; name: string } | null) => void }) {
-  const app = useApp()
+ * the address, for nameShown. `elsewhere`: the networks where it is a contract while it has no code
+ * on `chain` (useContractElsewhere), warned of under it. */
+export function ToRecipient(props: { address: Address; chain: number; from: Address; testid?: string; disabled?: boolean; ens?: NameShown; elsewhere?: number[]; onKnown?: (k: { address: Address; kind: 'own' | 'book'; name: string } | null) => void }) {
+  const { env } = useWallet()
   const known = useKnown(props.chain, props.from)
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
@@ -646,7 +621,7 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
   async function save(anyway: boolean) {
     if (!bookName(name)) return
     try {
-      const got = await saveToBook(app.env.db, a, name, anyway)
+      const got = await saveToBook(env.db, a, name, anyway)
       if ('alike' in got) return setAlike(got.alike)
       known?.put(got.entry)
       setNaming(false)
@@ -702,11 +677,7 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
               {props.ens.line}
             </p>
           )}
-          {props.ens?.warn && (
-            <p class="error t-small" data-testid="to-name-nocode">
-              {props.ens.warn}
-            </p>
-          )}
+          <ContractElsewhere chain={props.chain} on={props.elsewhere ?? []} testid="to-elsewhere" />
           {shown === null && !naming && (
             <button
               ref={hint}
@@ -747,7 +718,7 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
 
 /** The address book in Settings: its entries, one to add, one to remove. */
 export function AddressBookSetting() {
-  const app = useApp()
+  const { env } = useWallet()
   const [book, setBook] = useState<BookEntry[] | null>(null)
   const [k, setK] = useState(0)
   const [address, setAddress] = useState('')
@@ -756,17 +727,17 @@ export function AddressBookSetting() {
   // look-alikes of the address being added, shown until the member holds to add it anyway
   const [alike, setAlike] = useState<{ to: string; found: Awaited<ReturnType<typeof bookLookAlikes>> } | null>(null)
   useEffect(() => {
-    addressBook(app.env.db).then(setBook)
+    addressBook(env.db).then(setBook)
   }, [k])
 
   async function put(anyway: boolean) {
     try {
       const a = parseAddress(address)
       if (!anyway) {
-        const found = await bookLookAlikes(app.env.db, a)
+        const found = await bookLookAlikes(env.db, a)
         if (found.length) return setAlike({ to: a, found })
       }
-      await putBookEntry(app.env.db, a, name)
+      await putBookEntry(env.db, a, name)
       setAddress('')
       setName('')
       setAlike(null)
@@ -789,9 +760,10 @@ export function AddressBookSetting() {
         <div key={e.address} class="t-small book-entry" data-testid="book-entry" data-address={e.address}>
           <AddrPic address={e.address} />
           <p>
-            {e.name && (
+            {(e.name || e.contract) && (
               <>
-                <strong>{e.name}</strong>
+                {e.name && <strong>{e.name}</strong>}
+                {e.contract && <BookTag />}
                 <br />
               </>
             )}
@@ -802,7 +774,7 @@ export function AddressBookSetting() {
             class="btn btn--secondary"
             data-testid="book-remove"
             onClick={async () => {
-              await removeBookEntry(app.env.db, e.address)
+              await removeBookEntry(env.db, e.address)
               setK(k + 1)
             }}
           >

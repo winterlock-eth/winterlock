@@ -1,8 +1,9 @@
 // Send's address book beside "To" and the address it holds (screens/recipients.tsx; design/components.css,
-// 50), from Max's third notes of 15 Dec: the book's close button in three places, the box and the
-// layer opening upward over the field's row, the picture of the address "To" holds inset by its
-// ring so its outline lines up with the fields, and the three dots while a name is looked up; from
-// the fourth, a close button on the naming step of a new address book entry.
+// 50), from Max's third notes of 15 Dec: the book closed by its own button, turned to a cross (Max's
+// pick of 16 Dec, A with the toggle), the box opening upward over the field's row, the picture of
+// the address "To" holds inset by its ring so its outline lines up with the fields, and the three
+// dots while a name is looked up; from the fourth, a close button on the naming step of a new
+// address book entry.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { BOOK_TEXTS, BookButton, BookNaming } from '../src/screens/recipients'
@@ -22,13 +23,13 @@ const button = (p: Partial<Parameters<typeof BookButton>[0]>) => BookButton({ op
 const iconOf = (b: Node) => ((b.props.children as Node).props.children as Node).props.href as string
 
 describe('the address book’s close button', () => {
-  it('toggle: the book’s own button shows the cross while the book is open, its tip saying it closes it', () => {
-    expect([iconOf(button({})), iconOf(button({ cross: true }))].map((h) => h.split('#')[1])).toEqual(['addr-book', 'addr-book'])
-    const open = button({ open: true, cross: true })
+  it('the book’s own button shows the cross while the book is open, its tip saying it closes it', () => {
+    const shut = button({})
+    expect(iconOf(shut).split('#')[1]).toBe('addr-book')
+    expect(shut.props).toMatchObject({ title: BOOK_TEXTS.button, 'aria-label': BOOK_TEXTS.button, 'aria-expanded': false, 'data-cross': undefined })
+    const open = button({ open: true })
     expect(iconOf(open).split('#')[1]).toBe('nav-close')
     expect(open.props).toMatchObject({ title: BOOK_TEXTS.close, 'aria-label': BOOK_TEXTS.button, 'aria-expanded': true, 'data-cross': '' })
-    // without the toggle's option, open, it stays the book
-    expect(button({ open: true }).props).toMatchObject({ title: BOOK_TEXTS.button, 'data-cross': undefined })
     expect(BOOK_TEXTS.close).toBe('Close the address book')
   })
 
@@ -38,25 +39,17 @@ describe('the address book’s close button', () => {
     const no = /<symbol id="state-no" viewBox="0 0 24 24">([\s\S]*?)<\/symbol>/.exec(SPRITE)?.[1]
     expect(cross).not.toBe(no)
   })
-
-  it('corner and foot: a 44 px button on the first label’s line, or a row at the book’s foot under a rule', () => {
-    expect(ruleOf('.recipient-book__head')).toMatch(/justify-content:\s*space-between/)
-    expect(ruleOf('.recipient-book__foot')).toMatch(/min-height:\s*var\(--target\)/)
-    expect(ruleOf('.recipient-book__foot')).toMatch(/border-top:\s*var\(--rule-w\) solid var\(--rule\)/)
-  })
 })
 
-describe('the box and the layer open upward', () => {
+describe('the box opens upward', () => {
   // Max, 15 Dec: "open the address book to the top not to the bottom, where I have to scroll"
-  it('stand over the field’s row, their foot 4 px over it, clear of the screen’s bar when scrolled into view', () => {
+  it('stands over the field’s row, its foot 4 px over it, clear of the screen’s bar when scrolled into view', () => {
     expect(ruleOf('.to-field')).toMatch(/position:\s*relative/)
     const book = ruleOf('.to-field > .recipient-book')
     expect(book).toMatch(/position:\s*absolute/)
     expect(book).toMatch(/bottom:\s*calc\(100% \+ var\(--space-1\)\)/)
     expect(book).toMatch(/overflow-y:\s*auto/)
     expect(book).toMatch(/scroll-margin-top:\s*calc\(var\(--screen-bar-h\) \+ var\(--space-2\)\)/)
-    // the layer opens upward as the box does: no top of its own
-    expect(ruleOf('.recipient-book--layer')).not.toMatch(/top:/)
   })
 })
 

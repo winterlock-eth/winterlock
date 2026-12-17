@@ -1,24 +1,28 @@
 // A token's page (#170; screens/token.tsx; design/components.css, 47): its route from Home's rows,
 // and what it shows for a priced token, for ETH, and for a token without a price: the amount held,
 // its value, the price with its change over the range and C's control, the price over the range on
-// the token's band, last in the head, Send and Receive, the network and the contract; Send off
-// where Home's is, with Home's reason (#192); what it reads, in one call (#195). Nothing here
-// renders preact: the components are called as functions and their trees walked, the screen's
-// frame left out and its children kept.
+// the token's band, last in the head, scaled in steps of 0.01 % and its range in words, Send and
+// Receive, the network and the contract; Send off where Home's is, with Home's reason (#192); what
+// it reads, in one call (#195). Nothing here renders preact: the components are called as
+// functions and their trees walked, the screen's frame left out and its children kept.
 
 import { readFileSync } from 'node:fs'
+import { IDBFactory } from 'fake-indexeddb'
 import type { VNode } from 'preact'
 import { type Address, type Hex, decodeFunctionData, encodeFunctionResult, getAddress, multicall3Abi } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
+import { CatalogSend } from '../src/play/catalog-send'
 import type { Ctx } from '../src/lib/chain'
 import { MULTICALL3 } from '../src/lib/chains'
 import { networkLogo } from '../src/lib/site-chains'
 import { ERC20_ABI } from '../src/lib/safe'
-import type { SafeAccount } from '../src/lib/db'
+import { type SafeAccount, openDb } from '../src/lib/db'
 import type { Place } from '../src/lib/hidden-tokens'
-import { DAYS, HOURS, PRICED, type Quotes, type Range, TOKEN_BAND, oneOf, rangeRidgeOf, ridgeShape } from '../src/lib/prices'
-import { TokenScreen, TokenView, knownLabel, readToken, routeToken } from '../src/screens/token'
+import { DAYS, HOURS, PRICED, type Quotes, type Range, TOKEN_BAND, nearestPoint, oneOf, pointTimeText, quotesFor, rangeRidgeOf, rangeSetting, ridgeShape } from '../src/lib/prices'
+import { STATES } from '../src/play/states'
+import { CHAIN, WALLET, network, standIns } from '../src/play/world'
+import { TokenScreen, TokenView, knownLabel, readToken, routeToken, stepPoint } from '../src/screens/token'
 import { Screen } from '../src/ui'
 import { type CallHandler, ChainStandIn, revert } from './chain-stand-in'
 import { freshDb } from './helpers'
@@ -58,20 +62,18 @@ const seen = (n: unknown): string => (isNode(n) && classed('sr-only')(n) ? '' : 
 const shown = (n: unknown) => seen(n).replace(' ', '')
 
 const ramp = (from: number, step: number, n: number) => Array.from({ length: n }, (_, i) => from + i * step)
-const AT = 1797179775
 const QUOTES: Quotes = {
   usd: { 'coingecko:ethereum': 3214.37, 'coingecko:usd-coin': 0.9999 },
   pct: { 'coingecko:ethereum': 1.24, 'coingecko:usd-coin': -0.01 },
   days: { 'coingecko:ethereum': ramp(2900, 10, DAYS), 'coingecko:usd-coin': ramp(1, 0, DAYS) },
   hours: { 'coingecko:ethereum': ramp(3180, 1, HOURS), 'coingecko:usd-coin': ramp(0.9999, 0, HOURS) },
-  at: { 'coingecko:ethereum': AT, 'coingecko:usd-coin': AT },
 }
 
-function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; place?: Place | null; toggle?: () => void }) {
+function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; place?: Place | null; toggle?: () => void; at?: number | null; point?: (i: number | null) => void; now?: number }) {
   const chain = p.chain ?? 1
   const label = p.label === undefined ? knownLabel(chain, p.token) : p.label
   return expand(
-    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, place: p.place, toggle: p.toggle }),
+    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, place: p.place, toggle: p.toggle, at: p.at, point: p.point ?? (() => {}), now: p.now }),
   ) as Node
 }
 
@@ -89,10 +91,11 @@ describe('the route', () => {
     expect(screen.props).toMatchObject({ title: 'USDC', back: `/safe/1/${SAFE}`, testid: 'token' })
   })
 
-  it('keeps token send routes in preview mode', () => {
-    for (const route of ['send', 'send/5', 'send/token/native', 'send/token/' + USDC_1]) {
-      const preview = page(`/safe/1/${SAFE}/${route}`, dev) as VNode<{ title: string }>
-      expect(preview.props.title).toBe('Transfer preview')
+  it('opens Send through the catalog’s port on its routes: the list, and the form a token’s page opens', () => {
+    for (const route of ['send', 'send/token/native', 'send/token/' + USDC_1]) {
+      const at = page(`/safe/1/${SAFE}/${route}`, dev) as VNode<Record<string, unknown>>
+      expect(at.type).toBe(CatalogSend)
+      expect(at.props).toMatchObject({ chain: 1, safe: SAFE, rest: route.split('/').slice(1) })
     }
   })
 })
@@ -147,6 +150,26 @@ describe('a priced token: USDC on Ethereum', () => {
       .map((p) => Number(p.split(',')[1]))
     expect(ys).toHaveLength(HOURS + 1)
     for (const y of ys) expect(y).toBe(100)
+  })
+
+  // Max, 15 Dec: "on the stable coin -> maybe show a more sensetive line to cover like 0.01% drops"
+  it('a stablecoin’s week of tiny moves: each 0.01 % a step on the band, its range said for a screen reader and in its tip (Max, 15 Dec)', () => {
+    const week = [1.0001, 0.9999, 0.9997, 0.9999, 1.0001, 0.9998, 0.9997]
+    const quotes: Quotes = { ...QUOTES, days: { ...QUOTES.days, 'coingecko:usd-coin': [...ramp(1, 0, DAYS - week.length), ...week] } }
+    const band = one(view({ token: USDC_1, range: '1w', quotes }), 'horizon')
+    const ys = String(find(band, classed('horizon__ridge'))[0].props.points)
+      .split(' ')
+      .map((p) => Number(p.split(',')[1]))
+    expect(ys).toEqual([73.2, 86.6, 100, 86.6, 73.2, 93.3, 100, 86.6])
+    // a slider over its points since 16 Dec (Q142), named by its range
+    expect([band.props.role, band.props['aria-label'], band.props.title]).toEqual(['slider', 'Range $0.9997 to $1.0001', 'Range $0.9997 to $1.0001'])
+    // its parts stay decoration
+    for (const k of kids(band) as Node[]) expect(k.props['aria-hidden']).toBe('true')
+    // a flat price says so; ETH's range in cents; no words while the band is flat
+    expect(one(tree, 'horizon').props['aria-label']).toBe('Steady at $1.00')
+    expect(one(view({ token: null, range: '1m' }), 'horizon').props.title).toBe('Range $2,900.00 to $3,214.37')
+    const flat = one(view({ token: USDC_1, balance: null, quotes: undefined }), 'horizon')
+    expect([flat.props.role, flat.props['aria-label'], flat.props.title]).toEqual([undefined, undefined, undefined])
   })
 
   it('Send with the token chosen, Receive; the network and the contract whole as the explorer link; Activity at the foot', () => {
@@ -323,6 +346,147 @@ describe('ETH', () => {
   })
 })
 
+// Max, 16 Dec (Q142): hover the line and see the price then; on a token's page the line is the
+// token's price, so a point read is that price at that time
+describe('the line read at a point: hover, drag or the arrow keys (Q142)', () => {
+  const NOW = Date.UTC(2026, 11, 16, 9, 30)
+  // ETH over 1W: the last 7 of the 30 days, 3130 to 3190, then now
+  const week = [3130, 3140, 3150, 3160, 3170, 3180, 3190, 3214.37]
+  const read = (at: number | null, range: Range = '1w', token: Address | null = null, quotes: Quotes = QUOTES) => view({ token, balance: 420_000000000000000n, range, quotes, at, now: NOW })
+  /** A pointer event at `x` px over a line box 296 px wide from 12 px. */
+  const pointer = (x: number, pointerType = 'mouse') => {
+    const capture = vi.fn()
+    const line = { getBoundingClientRect: () => ({ left: 12, width: 296 }) }
+    return { e: { clientX: 12 + x, pointerType, pointerId: 7, currentTarget: { querySelector: (s: string) => (s === '.horizon__line' ? line : null), setPointerCapture: capture } }, capture }
+  }
+
+  it('at rest: now, the band a slider over its points named by its range, its value now’s price; no hairline', () => {
+    const tree = read(null)
+    expect(rangeRidgeOf(1, [oneOf(null)], QUOTES, '1w')).toEqual(week)
+    const band = one(tree, 'horizon')
+    expect(band.props).toMatchObject({ role: 'slider', tabIndex: 0, 'aria-valuemin': 0, 'aria-valuemax': 7, 'aria-valuenow': 7, 'aria-valuetext': 'Now: $3,214.37', 'aria-label': 'Range $3,130.00 to $3,214.37' })
+    expect(find(tree, byTestid('horizon-read'))).toEqual([])
+    // 3214.37 against the first of the 7 days, 3130
+    expect(shown(one(tree, 'token-price'))).toBe('$3,214.37 per ETH · +2.70% · 1W')
+    expect(one(tree, 'token-price').props['data-at']).toBeUndefined()
+  })
+
+  it('a point read: its price and its change from the range’s start on the price line, its day under it on the band, a hairline and a dot on the line', () => {
+    const tree = read(3)
+    const price = one(tree, 'token-price')
+    expect(shown(price)).toBe('$3,160.00 per ETH · +0.96% · 1W')
+    expect([price.props['data-usd'], price.props['data-at']]).toEqual(['3160', 3])
+    // the dollar value held stays today's: today's amount at a past price isn't what was held
+    expect(shown(one(tree, 'token-usd'))).toBe('$1,350.04')
+    // 1W's fourth point: 12 Dec, the day of its 00:00 UTC price, in the browser's locale
+    const day = pointTimeText(Date.UTC(2026, 11, 12), '1w')
+    expect(day).toMatch(/12/)
+    const band = one(tree, 'horizon')
+    expect(band.props['aria-valuenow']).toBe(3)
+    expect(band.props['aria-valuetext']).toBe(`${day}: $3,160.00`)
+    const at = one(band, 'horizon-read')
+    expect(kids(band).at(-1)).toBe(at)
+    const pts = ridgeShape(week, TOKEN_BAND)!
+    expect(at.props.style).toEqual({ '--read-x': `${pts[3].x}%`, '--read-y': `${pts[3].y}%` })
+    expect(pts[3].x).toBe(42.86)
+    expect(at.props['aria-hidden']).toBe('true')
+    expect(text(one(at, 'point-time'))).toBe(day)
+    expect(one(at, 'point-time').props.class).toBe('horizon__time')
+    expect(find(at, classed('horizon__hair'))).toHaveLength(1)
+    expect(find(find(at, classed('horizon__point'))[0], (n) => n.type === 'circle').map((c) => c.props.class)).toEqual(['horizon__ring', 'horizon__dot'])
+    // the line and its scale don't move
+    expect(find(band, classed('horizon__ridge'))[0].props.points).toBe(pts.map((p) => `${p.x},${p.y}`).join(' '))
+    // past the line's middle, the time stands before the hairline
+    expect(one(read(5), 'point-time').props.class).toBe('horizon__time horizon__time--before')
+  })
+
+  it('24h: the hour as well as the day, “3 Dec, 14:00”, in the browser’s time zone', () => {
+    const tree = read(12, '24h')
+    // the 13th of the 24 hourly points: 15 Dec, 21:00 UTC, 3192
+    const hour = pointTimeText(Date.UTC(2026, 11, 15, 21), '24h')
+    expect(hour).toMatch(/\d:00/)
+    expect(text(one(tree, 'point-time'))).toBe(hour)
+    expect(shown(one(tree, 'token-price'))).toBe('$3,192.00 per ETH · +0.38% · 24h')
+    expect(one(tree, 'horizon').props['aria-valuetext']).toBe(`${hour}: $3,192.00`)
+  })
+
+  it('the last point is now: now’s price and the change shown at rest, its time “Now”', () => {
+    const tree = read(7)
+    expect(shown(one(tree, 'token-price'))).toBe('$3,214.37 per ETH · +2.70% · 1W')
+    expect(text(one(tree, 'point-time'))).toBe('Now')
+    expect(one(tree, 'horizon').props['aria-valuetext']).toBe('Now: $3,214.37')
+    // 24h's last point keeps the 24-hour change, as at rest
+    expect(shown(one(read(HOURS, '24h'), 'token-price'))).toBe('$3,214.37 per ETH · +1.24% · 24h')
+  })
+
+  it('a pointer reads the point nearest it along the line’s box; leaving returns to now', () => {
+    const calls: (number | null)[] = []
+    const on = one(view({ token: null, range: '1w', point: (i) => calls.push(i), now: NOW }), 'horizon').props as Record<string, (e: unknown) => void>
+    // 296 px over 7 gaps: 42.3 px a gap; 3 gaps and a bit, then 4 past the half
+    on.onPointerMove(pointer(3 * 42.3 + 20).e)
+    on.onPointerMove(pointer(3 * 42.3 + 22).e)
+    // past either end, that end's
+    on.onPointerMove(pointer(-30).e)
+    on.onPointerMove(pointer(400).e)
+    on.onPointerLeave({})
+    expect(calls).toEqual([3, 4, 0, 7, null])
+  })
+
+  it('touch: a press reads at once and keeps the finger’s drag; lifting it returns to now; a mouse’s button up doesn’t', () => {
+    const calls: (number | null)[] = []
+    const on = one(view({ token: null, range: '1w', point: (i) => calls.push(i), now: NOW }), 'horizon').props as Record<string, (e: unknown) => void>
+    const touch = pointer(148, 'touch')
+    on.onPointerDown(touch.e)
+    expect(touch.capture).toHaveBeenCalledWith(7)
+    on.onPointerMove(pointer(296, 'touch').e)
+    on.onPointerUp(pointer(296, 'touch').e)
+    const mouse = pointer(0)
+    on.onPointerDown(mouse.e)
+    expect(mouse.capture).not.toHaveBeenCalled()
+    on.onPointerUp(pointer(0).e)
+    on.onPointerCancel({})
+    expect(calls).toEqual([4, 7, null, 0, null])
+  })
+
+  it('the keys: Left and Down one back, Right and Up one on, Home the first, End now; leaving the focus returns to now', () => {
+    expect([stepPoint(7, 'ArrowLeft', 8), stepPoint(3, 'ArrowDown', 8), stepPoint(3, 'ArrowRight', 8), stepPoint(3, 'ArrowUp', 8), stepPoint(3, 'Home', 8), stepPoint(3, 'End', 8)]).toEqual([6, 2, 4, 4, 0, 7])
+    expect([stepPoint(0, 'ArrowLeft', 8), stepPoint(7, 'ArrowRight', 8), stepPoint(3, 'Enter', 8), stepPoint(3, 'a', 8)]).toEqual([0, 7, undefined, undefined])
+    const calls: (number | null)[] = []
+    const key = (at: number | null, k: string) => {
+      const e = { key: k, preventDefault: vi.fn() }
+      ;(one(view({ token: null, range: '1w', at, point: (i) => calls.push(i), now: NOW }), 'horizon').props.onKeyDown as (e: unknown) => void)(e)
+      return e.preventDefault.mock.calls.length
+    }
+    // from now, Left reads the last day; from a point, the next and the ends; Tab leaves
+    expect([key(null, 'ArrowLeft'), key(3, 'ArrowRight'), key(3, 'Home'), key(3, 'End'), key(3, 'Tab')]).toEqual([1, 1, 1, 1, 0])
+    ;(one(view({ token: null, range: '1w', at: 3, point: (i) => calls.push(i), now: NOW }), 'horizon').props.onBlur as () => void)()
+    expect(calls).toEqual([6, 4, 0, 7, null])
+  })
+
+  it('a stablecoin’s scaled band, read: the line in steps of 0.01 % as before, the point’s price with the band’s decimals, its change none', () => {
+    const days = [1.0001, 0.9999, 0.9997, 0.9999, 1.0001, 0.9998, 0.9997]
+    const quotes: Quotes = { ...QUOTES, days: { ...QUOTES.days, 'coingecko:usd-coin': [...ramp(1, 0, DAYS - days.length), ...days] } }
+    const tree = read(2, '1w', USDC_1, quotes)
+    const band = one(tree, 'horizon')
+    const ys = String(find(band, classed('horizon__ridge'))[0].props.points)
+      .split(' ')
+      .map((p) => Number(p.split(',')[1]))
+    expect(ys).toEqual([73.2, 86.6, 100, 86.6, 73.2, 93.3, 100, 86.6])
+    expect(band.props['aria-label']).toBe('Range $0.9997 to $1.0001')
+    // the 0.01 % low on the band's foot, where the dot stands
+    expect(one(band, 'horizon-read').props.style).toMatchObject({ '--read-y': '100%' })
+    expect(shown(one(tree, 'token-price'))).toBe('$0.9997 per USDC · +0.00% · 1W')
+    expect(String(band.props['aria-valuetext'])).toMatch(/: \$0\.9997$/)
+    expect(one(read(null, '1w', USDC_1, quotes), 'horizon').props['aria-valuetext']).toBe('Now: $0.9999')
+  })
+
+  it('a flat band, while the prices are read: no slider, nothing to read', () => {
+    const flat = one(view({ token: null, quotes: undefined, at: 3 }), 'horizon')
+    expect([flat.props.role, flat.props.tabIndex, flat.props.onPointerMove]).toEqual([undefined, undefined, undefined])
+    expect(find(flat, byTestid('horizon-read'))).toEqual([])
+  })
+})
+
 describe('a token without a price', () => {
   it('on a main network: its amount and a line that says it has no price; no price line, no chart, no time', () => {
     const tree = view({ token: OTHER, balance: 1500n * 10n ** 18n, label: { symbol: 'FROST', decimals: 18 } })
@@ -381,6 +545,32 @@ describe('in the design system (design/components.css, 47; tokens.css)', () => {
     expect(rule('.token-head > .horizon--token')).toContain('align-self: stretch')
     expect(rule('.token-head > .horizon--token')).toContain('height: var(--space-9)')
     expect(css).not.toContain('.token-chart')
+  })
+
+  it('a point read (Q142): the hairline, the dot and the time from tokens, in the line’s box; moving only where motion is welcome; the band a slider a vertical drag still scrolls, its ring over the glow', () => {
+    // every class the page draws a point read with
+    for (const c of ['horizon__read', 'horizon__hair', 'horizon__point', 'horizon__time', 'horizon__time--before']) expect(css, c).toContain(`\n.${c} {`)
+    expect(rule('.horizon__read')).toContain('inset: 0 var(--space-6) 0 0')
+    expect(rule('.horizon__read')).toContain('pointer-events: none')
+    expect(rule('.horizon__hair')).toContain('left: var(--read-x)')
+    expect(rule('.horizon__hair')).toContain('width: var(--rule-w)')
+    expect(rule('.horizon__hair')).toContain('background: var(--ink-muted-night)')
+    expect(rule('.horizon__point')).toContain('left: var(--read-x)')
+    expect(rule('.horizon__point')).toContain('top: var(--read-y)')
+    expect(rule('.horizon__time')).toContain('left: var(--read-x)')
+    expect(rule('.horizon__time')).toContain('font-size: var(--text-small)')
+    expect(rule('.horizon__time')).toContain('line-height: var(--leading-tight)')
+    expect(rule('.horizon__time')).toContain('color: var(--ink-on-dark)')
+    expect(rule('.horizon__time--before')).toContain('right: calc(100% - var(--read-x))')
+    // no colour, size or time of their own
+    for (const s of ['.horizon__read', '.horizon__hair', '.horizon__point', '.horizon__time', '.horizon__time--before']) expect(rule(s), s).not.toMatch(/#[0-9a-f]{3,8}\b|\d(px|ms|s)\b|rgb/i)
+    // the transition only where motion is welcome
+    for (const s of ['.horizon__hair', '.horizon__point', '.horizon__time']) expect(rule(s), s).not.toContain('transition')
+    expect(css).toContain('@media (prefers-reduced-motion: no-preference) {\n  .horizon__hair,\n  .horizon__point,\n  .horizon__time {\n    transition: left var(--duration) var(--ease), right var(--duration) var(--ease), top var(--duration) var(--ease);')
+    expect(rule('.horizon--token[role="slider"]')).toContain('touch-action: pan-y')
+    expect(rule('.horizon--token[role="slider"]:focus-visible')).toContain('outline: none')
+    expect(rule('.horizon--token[role="slider"]:focus-visible::after')).toContain('outline: var(--focus-w) solid var(--focus-ring)')
+    expect(rule('.horizon--token[role="slider"]:focus-visible::after')).toContain('outline-offset: calc(-1 * var(--focus-w))')
   })
 
   it('less dead space (Q124): the logo the poster’s gap over the figure; each fact one line, its label beside its value', () => {
@@ -466,5 +656,26 @@ describe('what the page reads: the amount, with the label where it isn’t known
     const nft = new ChainStandIn()
     nft.setContract(OTHER, tokenAt(2n, 'NFT', undefined))
     expect((await readToken(null, nft.ctx(), SAFE, OTHER, null)).label.decimals).toBeUndefined()
+  })
+})
+
+// last: the play state prices the play page's test network as mainnet, until standIns undoes it
+describe('the play state token-hover (Q142)', () => {
+  it('ETH over 1W on the week’s wallet, on a route of its own; once the band is a slider, the pointer parked mid-line, on the 5th of its 8 points', async () => {
+    const s = STATES.find((x) => x.id === 'token-hover')!
+    // token-eth's page, naming its network, Home's own: its own route, so the play page's list
+    // follows the frame to token-eth from Home's row
+    expect(s.route).toBe(`/safe/${CHAIN}/${WALLET}/token/native/${CHAIN}`)
+    expect(STATES.filter((x) => x.route === s.route)).toHaveLength(1)
+    expect(page(s.route, {} as SafeAccount)).toMatchObject({ type: TokenScreen, props: { chain: CHAIN, safe: WALLET, token: 'native', on: CHAIN } })
+    expect(typeof s.then).toBe('function')
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    await s.seed!(db, w)
+    expect(await rangeSetting(db)).toBe('1w')
+    expect(rangeRidgeOf(CHAIN, [oneOf(null)], (await quotesFor(db, CHAIN))!, '1w')).toHaveLength(8)
+    expect(nearestPoint(0.5, 8)).toBe(4)
+    standIns()
   })
 })

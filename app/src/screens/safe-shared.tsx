@@ -22,7 +22,7 @@ import { isIn, namedTokens } from '../lib/hidden-tokens'
 import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
 import { tokenLogo } from '../lib/token-logos'
 import { AddrBlocks, AddrPic, Amount, NetworkMark, Panel, PicAddr, ShortAddr, Term, summaryClass } from '../ui'
-import { shownName } from '../lib/account-networks'
+import { namesOf, shownName } from '../lib/account-networks'
 import { amountAttrs, rowUnits } from '../lib/amounts'
 import { amountFigure } from '../lib/poster-figure'
 import { callKey, undescribed } from '../lib/readable'
@@ -81,6 +81,10 @@ export const TEXTS = {
   otherTokens: 'Other tokens',
   hiddenTokens: 'Hidden tokens',
   fold: (name: string, n: number) => `${name} (${n})`,
+  /** what a team Safe's address holds on networks where no Safe stands (#200; data-testid=
+   * "held-apart"): the group's heading, and its note naming them */
+  apartHead: 'Not in the balance',
+  apart: (networks: string) => `No Safe is set up at this address on ${networks}, so these funds can’t be moved yet.`,
   /** the tip of a recipient's ENS name */
   ens: 'Its ENS name, chosen by whoever controls the address. The address is what counts.',
 }
@@ -590,12 +594,12 @@ export interface Holdings {
  * the relayer's USDC where it holds some, then the other tokens it is known to hold), then each of
  * the `others` the account is on (#195), its ETH only where it holds some; the same token on two
  * networks is two rows, never one (Max, Q62). Each row has the token's logo where its chain has a
- * file for it (lib/token-logos.ts), its network's logo on it and the network's name under the
- * symbol (Q61), and is one link to the token's page on its network (tokenPage; components.css,
+ * file for it (lib/token-logos.ts), its network's logo on it, the network's name in the logo's tip
+ * and for a screen reader (Q121), and is one link to the token's page on its network (tokenPage; components.css,
  * 47). A wallet that holds nothing anywhere lists the tokens lib/prices.ts's emptyRows names at 0 on
  * the network Home acts on, so its home isn't empty, once its tokens have been `read`. With `quotes`
  * (lib/prices.ts), a token with a price shows its value in dollars under its amount and its price's
- * change over 24 hours beside its symbol; one without shows its amount alone. The rows stand on the
+ * change over 24 hours under its symbol; one without shows its amount alone. The rows stand on the
  * night with no rules between them (.token-list). After the list, two quiet folds (#171;
  * lib/hidden-tokens.ts), each only where it has a token: "Other tokens (n)", those that look like
  * spam (`other`), then "Hidden tokens (n)", those the member hid (`hidden`, and the relayer's USDC
@@ -603,9 +607,8 @@ export interface Holdings {
  * holds none of that the app names without a read (lib/hidden-tokens.ts, namedTokens) follow at 0,
  * so a token hidden from a row at 0 keeps its row to "Show this token". `hide`: every token the
  * member hid on this account, held or not: out of the list and of the rows at 0. The list's
- * data-wei and data-usdc are the network Home acts on. `named` false: each row's network by its
- * badge alone, B (TokenRow; Max's Q121, an option on the play page). */
-export function TokenList(props: Holdings & { safe: Address; read: boolean; quotes?: Quotes | null; others?: Holdings[]; named?: boolean }) {
+ * data-wei and data-usdc are the network Home acts on. */
+export function TokenList(props: Holdings & { safe: Address; read: boolean; quotes?: Quotes | null; others?: Holdings[] }) {
   const q = props.quotes ?? null
   const nets: Holdings[] = [props, ...(props.others ?? [])]
   const usdcHidden = (n: Holdings) => !!n.usdc && !!n.usdcToken && isIn(n.hide ?? [], n.usdcToken)
@@ -625,7 +628,7 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
     q ? { usd: usdOf(chain, { token, symbol, decimals, balance }, q), change: dayChangeOf(chain, token, q) } : {}
   const page = (chain: number, token: Address | null) => `#${tokenPage(props.chain, props.safe, token, chain)}`
   const row = (chain: number, h: Held, testid: string) => (
-    <TokenRow key={`${chain}:${h.token}`} chain={chain} named={props.named} symbol={h.symbol} logo={tokenLogo(chain, h.token)} href={page(chain, h.token)} testid={testid} token={h.token} {...priced(chain, h.token, h.symbol, h.decimals, h.balance)}>
+    <TokenRow key={`${chain}:${h.token}`} chain={chain} symbol={h.symbol} logo={tokenLogo(chain, h.token)} href={page(chain, h.token)} testid={testid} token={h.token} {...priced(chain, h.token, h.symbol, h.decimals, h.balance)}>
       <RowAmount value={h.balance} decimals={h.decimals} unit={h.symbol} title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />
     </TokenRow>
   )
@@ -647,12 +650,12 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
         {nets.map((n) => (
           <Fragment key={n.chain}>
             {(n.chain === acting || n.eth > 0n) && (
-              <TokenRow chain={n.chain} named={props.named} symbol="ETH" logo={tokenLogo(n.chain, null)} href={page(n.chain, null)} {...priced(n.chain, null, 'ETH', 18, n.eth)}>
+              <TokenRow chain={n.chain} symbol="ETH" logo={tokenLogo(n.chain, null)} href={page(n.chain, null)} {...priced(n.chain, null, 'ETH', 18, n.eth)}>
                 <RowAmount value={n.eth} decimals={18} unit="ETH" testid={n.chain === acting ? 'held-eth' : undefined} />
               </TokenRow>
             )}
             {usdcShown(n) && (
-              <TokenRow chain={n.chain} named={props.named} symbol="USDC" logo={tokenLogo(n.chain, n.usdcToken)} href={page(n.chain, n.usdcToken)} {...priced(n.chain, n.usdcToken, 'USDC', 6, n.usdc!)}>
+              <TokenRow chain={n.chain} symbol="USDC" logo={tokenLogo(n.chain, n.usdcToken)} href={page(n.chain, n.usdcToken)} {...priced(n.chain, n.usdcToken, 'USDC', 6, n.usdc!)}>
                 <RowAmount value={n.usdc!} decimals={6} unit="USDC" testid={n.chain === acting ? 'held-usdc' : undefined} />
               </TokenRow>
             )}
@@ -663,7 +666,7 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
           emptyRows(acting, props.usdcToken)
             .filter((t) => !isIn(props.hide ?? [], t.token))
             .map((t) => (
-              <TokenRow key={t.token} chain={acting} named={props.named} symbol={t.symbol} logo={tokenLogo(acting, t.token)} href={page(acting, t.token)} testid="token-zero" token={t.token} {...priced(acting, t.token, t.symbol, t.decimals, 0n)}>
+              <TokenRow key={t.token} chain={acting} symbol={t.symbol} logo={tokenLogo(acting, t.token)} href={page(acting, t.token)} testid="token-zero" token={t.token} {...priced(acting, t.token, t.symbol, t.decimals, 0n)}>
                 <RowAmount value={0n} decimals={t.decimals} unit={t.symbol} />
               </TokenRow>
             ))}
@@ -681,6 +684,46 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
         'hidden-token',
       )}
     </>
+  )
+}
+
+/** The rows a network's holdings show apart (HeldApart), as Home's list shows them: its ETH where it
+ * holds some, the relayer's USDC unless hidden, then the tokens in its list; none hidden, none that
+ * looks like spam. */
+function apartRows(n: Holdings): { token: Address | null; symbol: string; decimals: number; balance: bigint }[] {
+  return [
+    ...(n.eth > 0n ? [{ token: null, symbol: 'ETH', decimals: 18, balance: n.eth }] : []),
+    ...(n.usdc && n.usdcToken && !isIn(n.hide ?? [], n.usdcToken) ? [{ token: n.usdcToken, symbol: 'USDC', decimals: 6, balance: n.usdc }] : []),
+    ...n.held,
+  ]
+}
+
+/** Whether `n` holds something HeldApart lists. */
+export const holdsApart = (n: Holdings): boolean => apartRows(n).length > 0
+
+/** What a team Safe's address holds on networks where no Safe stands (`apart`; #200,
+ * lib/account-networks.ts, byStanding; design/components.css, 49), after Home's tokens: a heading
+ * that says it isn't in the balance, the rows as Home's, each its network's logo on the token's and
+ * its value where it has a price, but opening nothing, as nothing can act there; then one note
+ * naming those networks. Nothing where it holds nothing there. */
+export function HeldApart(props: { apart: Holdings[]; quotes?: Quotes | null }) {
+  const q = props.quotes ?? null
+  const rows = props.apart.flatMap((n) => apartRows(n).map((h) => ({ chain: n.chain, h })))
+  if (!rows.length) return null
+  return (
+    <section class="held-apart" aria-labelledby="held-apart-head" data-testid="held-apart">
+      <h2 class="held-apart__head" id="held-apart-head">
+        {TEXTS.apartHead}
+      </h2>
+      <ul class="list token-list">
+        {rows.map(({ chain, h }) => (
+          <TokenRow key={`${chain}:${h.token}`} chain={chain} symbol={h.symbol} logo={tokenLogo(chain, h.token)} testid="held-apart-token" token={h.token ?? undefined} {...(q ? { usd: usdOf(chain, h, q), change: dayChangeOf(chain, h.token, q) } : {})}>
+            <RowAmount value={h.balance} decimals={h.decimals} unit={h.symbol} title={h.token ? TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token) : undefined} />
+          </TokenRow>
+        ))}
+      </ul>
+      <p class="held-apart__note">{TEXTS.apart(namesOf([...new Set(rows.map((r) => r.chain))], 'or'))}</p>
+    </section>
   )
 }
 
@@ -720,58 +763,55 @@ export function TokenMark(props: { symbol: string; logo: { src: string; disc: bo
 }
 
 /** A token's row: its mark (TokenMark), its symbol, its amount, the whole row one link to the token's
- * page (`href`), with no tip (Max, 14 Dec: the contract is on the page). `usd`: its value in
+ * page (`href`; none: the row opens nothing, as where no Safe stands to act, HeldApart), with no tip
+ * (Max, 14 Dec: the contract is on the page). `usd`: its value in
  * dollars, under its amount; `change`: its price's change over 24 hours, under its symbol; each
  * left out where it has none. `chain`: the network it is held on (design/components.css, 49; Max,
- * Q61): the network's logo on the token's (.token-row__art, .token-row__net) and its name under the
- * symbol, the change then beside the symbol (.token-row__head), so the row keeps it (Max: "we also
- * need that space for the 24hrs changes"). `named` false, B (49; Max's Q121, "a version where the
- * Network is not written out there"): the network's logo on the token's alone, its name said for a
- * screen reader after the symbol, the change under the symbol. */
-export function TokenRow(props: { symbol: string; logo: { src: string; disc: boolean } | null; href: string; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null; chain?: number; named?: boolean }) {
+ * Q121: "as the icon on the token is already giving enough info"): the network's logo on the
+ * token's (.token-row__art, .token-row__net), its name in the logo's tip and said for a screen
+ * reader after the symbol, never written under it. Home's rows and Send's list alike. */
+export function TokenRow(props: { symbol: string; logo: { src: string; disc: boolean } | null; href?: string; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null; chain?: number }) {
   const change = props.change != null && <Change pct={props.change} class="list-row__meta" testid="token-change" />
-  const named = props.chain !== undefined && props.named !== false
+  const inner = (
+    <>
+      {props.chain === undefined ? (
+        <TokenMark symbol={props.symbol} logo={props.logo} />
+      ) : (
+        <span class="token-row__art">
+          <TokenMark symbol={props.symbol} logo={props.logo} />
+          <NetworkMark chain={props.chain} class="token-row__net" />
+        </span>
+      )}
+      <span class="list-row__main">
+        <span class="list-row__title">{props.symbol}</span>
+        {props.chain !== undefined && (
+          <span class="sr-only" data-testid="row-network">
+            {shownName(props.chain)}
+          </span>
+        )}
+        {change}
+      </span>
+      <span class="token-row__side">
+        <span class="token-row__amount">{props.children}</span>
+        {props.usd != null && (
+          <span class="token-row__value" data-testid="token-value" data-usd={props.usd.toFixed(2)}>
+            ${usdText(props.usd)}
+          </span>
+        )}
+      </span>
+    </>
+  )
   return (
     <li data-testid={props.testid} data-token={props.token} data-chain={props.chain}>
-      <a class="list-row list-row--link token-row" href={props.href} data-testid="token-row">
-        {props.chain === undefined ? (
-          <TokenMark symbol={props.symbol} logo={props.logo} />
-        ) : (
-          <span class="token-row__art">
-            <TokenMark symbol={props.symbol} logo={props.logo} />
-            <NetworkMark chain={props.chain} class="token-row__net" />
-          </span>
-        )}
-        {named ? (
-          <span class="list-row__main">
-            <span class="token-row__head">
-              <span class="list-row__title">{props.symbol}</span>
-              {change}
-            </span>
-            <span class="list-row__meta" data-testid="row-network">
-              {shownName(props.chain!)}
-            </span>
-          </span>
-        ) : (
-          <span class="list-row__main">
-            <span class="list-row__title">{props.symbol}</span>
-            {props.chain !== undefined && (
-              <span class="sr-only" data-testid="row-network">
-                {shownName(props.chain)}
-              </span>
-            )}
-            {change}
-          </span>
-        )}
-        <span class="token-row__side">
-          <span class="token-row__amount">{props.children}</span>
-          {props.usd != null && (
-            <span class="token-row__value" data-testid="token-value" data-usd={props.usd.toFixed(2)}>
-              ${usdText(props.usd)}
-            </span>
-          )}
-        </span>
-      </a>
+      {props.href ? (
+        <a class="list-row list-row--link token-row" href={props.href} data-testid="token-row">
+          {inner}
+        </a>
+      ) : (
+        <div class="list-row token-row" data-testid="token-row">
+          {inner}
+        </div>
+      )}
     </li>
   )
 }

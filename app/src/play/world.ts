@@ -16,7 +16,8 @@
 // app asks it only in the states that price the chain as Ethereum is (pricedAsMainnet); every other
 // address on the network is refused. Two more chains stand in for a build of mainnets' Base and
 // Arbitrum One (#195), read straight through their own ctx, empty until a state puts something
-// there. Everything is fixed, so each visit to a state looks the same.
+// there; the relayer's stand-in quotes and keeps a queue on each of them as on the play page's
+// chain. Everything is fixed, so each visit to a state looks the same.
 
 import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, isAddressEqual, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector, toFunctionSelector, toHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
@@ -301,7 +302,12 @@ export function standIns() {
   const core = standInCore()
   const chain = new ChainStandIn()
   chain.setCode(OWNER, '0x60806040') // An unclassified contract in the sample.
-  const relayer = new RelayerStandIn({ chain, currencies: { ETH: null, USDC } })
+  // a build of mainnets' other two networks, for the states that stand one in (states.ts,
+  // asMainnets): nothing held on them until a state puts it there (holdsOn)
+  const base = l2(8453)
+  const arb = l2(42161)
+  // the relayer's stand-in serves them too, each with a queue of its own, in ETH alone there
+  const relayer = new RelayerStandIn({ chain, more: [arb.chain, base.chain], currencies: { ETH: null, USDC } })
   const service = new QueueStandIn({ kind: 'service', base: chainById(CHAIN).service!, chain })
   chain.addSafe({ address: SAFE, owners: [OWNER, PROPOSER.address, THIRD_OWNER], threshold: 2, nonce: 3, balance: parseEther('1.42') })
   // its singleton in slot 0, as a Safe proxy keeps it: Safe v1.4.1's (L2)
@@ -342,10 +348,6 @@ export function standIns() {
   chain.setContract(ETH_REGISTRAR, ENS_NAMES.registrar)
   chain.intercept(simulateV1)
   const prices = new PriceStandIn(MAINNET_PRICES)
-  // a build of mainnets' other two networks, for the states that stand one in (states.ts,
-  // asMainnets): nothing held on them until a state puts it there (holdsOn)
-  const base = l2(8453)
-  const arb = l2(42161)
   return { core, chain, relayer, service, prices, held, base, arb }
 }
 
@@ -374,6 +376,15 @@ export const L2_TOKENS: Record<8453 | 42161, { usdc: Address; weth: Address }> =
 export function holdsOn(w: World, net: 'base' | 'arb', who: Address, h: { eth?: bigint; usdc?: bigint; weth?: bigint }) {
   if (h.eth !== undefined) w[net].chain.setBalance(who, h.eth)
   for (const k of ['usdc', 'weth'] as const) if (h[k] !== undefined) w[net][k].set(who.toLowerCase(), h[k]!)
+}
+
+/** The Safe at `who` on the play page's chain, standing on Base's stand-in (`base`) or Arbitrum
+ * One's (`arb`) too, with the same signers, threshold and singleton, at nonce 0, so Send's review
+ * acts there. Before holdsOn: it holds no ETH there until then. */
+export function standsOn(w: World, net: 'base' | 'arb', who: Address) {
+  const s = w.chain.safe(who)
+  w[net].chain.addSafe({ address: who, owners: [...s.owners], threshold: s.threshold })
+  w[net].chain.setStorage(who, 0n, SAFE_141.singletonL2)
 }
 
 /** fetch from now on: this page's own files as they are, the stand-ins, and nothing else. */

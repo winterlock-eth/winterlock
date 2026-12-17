@@ -1,5 +1,6 @@
 // Settings: the RPC per chain, the relayer, the outside services this browser talks to, the
-// extension's count of what waits and its notifications, and this browser's storage. The extension's version and build are at the foot of the screen bar's menu
+// extension's count of what waits and its notifications, Password and lock (Security's This browser
+// rows, screens/security.tsx), and this browser's storage. The extension's version and build are at the foot of the screen bar's menu
 // and on the welcome (ui.tsx, VersionButton).
 
 import type { ComponentChildren } from 'preact'
@@ -17,7 +18,7 @@ import { DEFAULT_RELAYER, putRelayerUrl, relayerUrl } from '../lib/relayer'
 import { CONNECTED_SITES, type OutsideService, PRIVACY_PAGE, SAFE_SERVICE_ID, SERVICES, serviceOn, setServiceOn } from '../lib/services'
 import { WAITING_EVERY, askNotifications, notifyOn, setNotify, syncWatch } from '../lib/waiting-badge'
 import { ErrorLine, Panel, Progress, Screen, Switch, Term, useAction } from '../ui'
-import { LockSettings } from './lock'
+import { LockPanel } from './security'
 import { BrowserStorage } from './browser-storage'
 import { AddressBookSetting } from './recipients'
 import { WarningListsSetting } from './warning-lists'
@@ -269,7 +270,7 @@ export function Settings(props: { at?: string }) {
         }}
       />
       {inExtension() && <WaitingSetting safeOn={safeOn} />}
-      <LockSettings />
+      <LockPanel />
       <AddressBookSetting />
       <WarningListsSetting />
       <BrowserStorage stored={stored} />

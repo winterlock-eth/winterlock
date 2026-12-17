@@ -1,8 +1,9 @@
 // Home's prices (lib/prices.ts): the same fixed list asked by every member, kept for a while, nothing
 // asked while the service is off or on a test network; the total and what it leaves out, the
 // 24-hour changes in words, and the ridge's series from the history, 24h's from the hourly prices;
-// the range Home shows them over (#178: 24h, 1W, 1M) and its setting; a
-// review's fee in dollars.
+// the range Home shows them over (#178: 24h, 1W, 1M) and its setting; a token's band's scale, in
+// steps of 0.01 % (Max, 15 Dec), and its range in words; a point on a token's line, read by hover,
+// drag or the arrow keys (Q142); a review's fee in dollars.
 
 import { type Address, getAddress, parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,9 +14,13 @@ import {
   COINS,
   type Coin,
   DAYS,
+  FINE_FLOOR,
+  FINE_STEP,
   HISTORY_HOURS,
   HOURLY_MINUTES,
   HOURS,
+  HOME_BAND,
+  MIN_SPAN,
   PRICED,
   PRICE_API,
   PRICE_MINUTES,
@@ -42,15 +47,22 @@ import {
   hoursStart,
   hoursUrl,
   nativeUsdFor,
+  nearestPoint,
   nextRange,
   oneOf,
+  pointChange,
+  pointTime,
+  pointTimeText,
+  pointUsdText,
   putRange,
   quotesFor,
   rangeChangeOf,
   rangeRidgeOf,
   rangeSetting,
+  rangeUsdText,
   ridgeOf,
   ridgeShape,
+  spanOf,
   totalOf,
   usdOf,
   usdText,
@@ -311,16 +323,67 @@ describe('valuing a wallet', () => {
     expect(ridgeShape([0, 0, 0])).toBeNull()
   })
 
-  it('on a token’s band the lowest value stands on its foot, a stablecoin’s cents there too, never at the middle (Q124)', () => {
+  it('on a token’s band the lowest value stands on its foot, a stablecoin’s too, never at the middle (Q124)', () => {
     expect(ridgeShape([100, 50, 75, 100], TOKEN_BAND)).toEqual([
       { x: 0, y: 33 },
       { x: 33.33, y: 100 },
       { x: 66.67, y: 66.5 },
       { x: 100, y: 33 },
     ])
+    // 0.02 % apart: two steps of the finest scale's ten
     const stable = ridgeShape([1000, 999.9, 1000.1], TOKEN_BAND)!
-    expect(stable.map((p) => p.y)).toEqual([99.67, 100, 99.33])
+    expect(stable.map((p) => p.y)).toEqual([93.3, 100, 86.6])
     expect(ridgeShape([1, 1, 1], TOKEN_BAND)!.map((p) => p.y)).toEqual([100, 100, 100])
+  })
+
+  // Max, 15 Dec: "on the stable coin -> maybe show a more sensetive line to cover like 0.01% drops"
+  describe('a token’s band, its scale in steps of 0.01 %', () => {
+    // the band's 48 px; the ridge from 33 % to the foot, 32.16 px
+    const px = (dy: number) => (dy / 100) * 48
+
+    it('a 0.01 % drop shows: 3.2 px, more than the line’s 2 px, where it lay flat at under 1 px', () => {
+      const [a, b] = ridgeShape([1, 0.9999], TOKEN_BAND)!
+      expect(px(b.y - a.y)).toBeCloseTo(3.2, 1)
+      // Home's band keeps its 2 % floor: there the same drop is a fraction of a pixel
+      const [h1, h2] = ridgeShape([1, 0.9999])!
+      expect(px(h2.y - h1.y)).toBeLessThan(0.5)
+    })
+
+    it('noise stays flat: never finer than ten steps, so 0.001 % stays a third of a pixel', () => {
+      const [a, b] = ridgeShape([1, 0.99999], TOKEN_BAND)!
+      expect(px(b.y - a.y)).toBeLessThan(0.5)
+      expect(spanOf(1, 1, TOKEN_BAND)).toBe(FINE_FLOOR)
+      expect(spanOf(1, 0.9996, TOKEN_BAND)).toBe(FINE_FLOOR)
+      expect(FINE_FLOOR).toBe(10 * FINE_STEP)
+      expect(FINE_STEP).toBe(0.0001)
+    })
+
+    it('above the floor, the price’s own range rounded up to a whole step, so the scale moves in steps and its top reaches the band’s 33 % or near it', () => {
+      expect(spanOf(1, 0.9985, TOKEN_BAND)).toBeCloseTo(0.0015, 10)
+      expect(spanOf(1, 0.99849, TOKEN_BAND)).toBeCloseTo(0.0016, 10)
+      expect(spanOf(1, 0.995, TOKEN_BAND)).toBeCloseTo(0.005, 10)
+      const ys = ridgeShape([1, 0.9985, 0.999], TOKEN_BAND)!.map((p) => p.y)
+      expect([Math.min(...ys), Math.max(...ys)]).toEqual([33, 100])
+    })
+
+    it('a coin that moves widely keeps today’s scale: 2 % or more is its own range, top to foot, on either band', () => {
+      for (const lo of [98, 90, 50]) {
+        expect(spanOf(100, lo, TOKEN_BAND)).toBeCloseTo((100 - lo) / 100, 10)
+        expect(spanOf(100, lo, HOME_BAND)).toBeCloseTo((100 - lo) / 100, 10)
+      }
+      expect(spanOf(100, 99, HOME_BAND)).toBe(MIN_SPAN)
+    })
+
+    it('a stablecoin’s week: each 0.01 % a step of 3.2 px, the range in words with as many decimals as tell its ends apart', () => {
+      const week = [1.0001, 0.9999, 0.9997, 0.9999, 1.0001, 0.9998, 0.9997, 0.9999]
+      const ys = ridgeShape(week, TOKEN_BAND)!.map((p) => p.y)
+      expect(ys).toEqual([73.2, 86.6, 100, 86.6, 73.2, 93.3, 100, 86.6])
+      expect(rangeUsdText(week)).toEqual({ lo: '0.9997', hi: '1.0001' })
+      expect(rangeUsdText([0.9999, 1])).toEqual({ lo: '0.9999', hi: '1.0000' })
+      expect(rangeUsdText([0.99995, 0.99999])).toEqual({ lo: '0.99995', hi: '0.99999' })
+      expect(rangeUsdText([2918.3, 3214.37, 3100])).toEqual({ lo: '2,918.30', hi: '3,214.37' })
+      expect(rangeUsdText([0.9999, 0.9999])).toEqual({ lo: '1.00', hi: '1.00' })
+    })
   })
 
   it('reads the service’s answers as it gives them', async () => {
@@ -356,8 +419,6 @@ describe('valuing a wallet', () => {
     expect(Object.keys(q.hours!)).toEqual(['coingecko:ethereum', 'coingecko:dai'])
     expect(q.hours!['coingecko:ethereum']).toEqual(Array.from({ length: HOURS }, (_, i) => 1480 + i))
     expect(q.hours!['coingecko:dai']).toHaveLength(HOURS)
-    // the service's time for each price now, where it gives one
-    expect(q.at).toEqual({ 'coingecko:ethereum': 1797179775 })
   })
 })
 
@@ -476,6 +537,58 @@ describe('a token’s own price (its page, #170)', () => {
     expect(rangeRidgeOf(1, [oneOf(null)], quotes({ hours: null }), '24h')).toBeNull()
   })
 
+})
+
+describe('a point on a token’s line, read by hover, drag or the arrow keys (its page, 47; Q142)', () => {
+  it('the point nearest a pointer, the points evenly across the line; past either end, that end’s', () => {
+    // 1W: 7 days and now, 8 points a seventh of the line apart
+    expect(nearestPoint(0, 8)).toBe(0)
+    expect(nearestPoint(3 / 7 + 0.07, 8)).toBe(3)
+    expect(nearestPoint(3 / 7 + 0.075, 8)).toBe(4)
+    expect(nearestPoint(0.5, 8)).toBe(4)
+    expect(nearestPoint(1, 8)).toBe(7)
+    expect(nearestPoint(-0.2, 8)).toBe(0)
+    expect(nearestPoint(1.3, 8)).toBe(7)
+    // 24h: 24 hours and now
+    expect(nearestPoint(0.5, HOURS + 1)).toBe(12)
+    expect(nearestPoint(0.98, HOURS + 1)).toBe(HOURS)
+  })
+
+  it('each point’s time, as the prices are asked: 24h’s hours, the week’s and the month’s days at 00:00 UTC; the last point now', () => {
+    // NOW is 13 Dec, 11:56 UTC
+    expect(pointTime('24h', 0, NOW)).toBe(hoursStart(NOW) * 1000)
+    expect(pointTime('24h', 0, NOW)).toBe(Date.UTC(2026, 11, 12, 11))
+    expect(pointTime('24h', HOURS - 1, NOW)).toBe(Date.UTC(2026, 11, 13, 10))
+    expect(pointTime('1w', 0, NOW)).toBe(Date.UTC(2026, 11, 6))
+    expect(pointTime('1w', 6, NOW)).toBe(Date.UTC(2026, 11, 12))
+    expect(pointTime('1m', 0, NOW)).toBe(historyStart(NOW) * 1000)
+    expect(pointTime('1m', DAYS - 1, NOW)).toBe(Date.UTC(2026, 11, 12))
+    // the same points the line draws: 1W's first is the 24th of the month's 30 days
+    expect(rangeRidgeOf(1, [oneOf(null)], quotes(), '1w')![0]).toBe(DATA.days['coingecko:ethereum'][(pointTime('1w', 0, NOW) / 1000 - historyStart(NOW)) / 86_400])
+  })
+
+  it('a point’s time in words, in the browser’s locale: “3 Dec, 14:00” over 24 hours, “3 Dec” over a week or a month', () => {
+    const at = Date.UTC(2026, 11, 3, 14)
+    expect(pointTimeText(at, '24h', 'en-GB', 'UTC')).toBe('3 Dec, 14:00')
+    expect(pointTimeText(at, '24h', 'en-US', 'UTC')).toBe('Dec 3, 2:00 PM')
+    // the hour in the browser's time zone
+    expect(pointTimeText(at, '24h', 'en-GB', 'Europe/Berlin')).toBe('3 Dec, 15:00')
+    // a day's price is of its 00:00 UTC: that day, wherever the browser is
+    expect(pointTimeText(Date.UTC(2026, 11, 3), '1w', 'en-GB')).toBe('3 Dec')
+    expect(pointTimeText(Date.UTC(2026, 11, 3), '1m', 'en-US')).toBe('Dec 3')
+  })
+
+  it('a point’s price with its band’s decimals, and its change from the range’s start; a stablecoin’s none, as over the range', () => {
+    const line = rangeRidgeOf(1, [oneOf(null)], quotes(), '1w')!
+    expect(line).toEqual([1930, 1940, 1950, 1960, 1970, 1980, 1990, 2000])
+    expect(pointUsdText(line[3], line)).toBe('1,960.00')
+    expect(pointChange(line, 3, 'coingecko:ethereum')).toBeCloseTo((30 / 1930) * 100, 9)
+    expect(pointChange(line, 0, 'coingecko:ethereum')).toBe(0)
+    const week = [1.0001, 0.9999, 0.9997, 0.9999, 1.0001, 0.9998, 0.9997, 0.9999]
+    expect(pointUsdText(week[2], week)).toBe('0.9997')
+    expect(pointUsdText(week[0], week)).toBe('1.0001')
+    expect(pointChange(week, 2, 'coingecko:usd-coin')).toBe(0)
+  })
 })
 
 describe('a fee in dollars', () => {

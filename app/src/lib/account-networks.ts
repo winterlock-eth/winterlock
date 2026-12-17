@@ -6,13 +6,13 @@
 // getOwners in a call of their own as any contract the app doesn't know is read (readSafely), and
 // keeps it, so the switcher shows its networks without a read. Each network holds a Safe of its own,
 // with its own signers, threshold and queue, so a Safe is still acted on one network at a time; where
-// its signers differ between networks, its Home says so (signersDiffer).
+// its signers differ between networks, its Home says so (signersDiffer). What a team Safe's address
+// holds where no Safe stands, read in the same read, Home lists apart and never counts (byStanding,
+// #200).
 //
 // Kept in the settings store:
 //   safeNetworks:<safe in lower case>   the networks a team Safe stands on, each with its threshold
 //                                       and signers, as Home read them last
-//   home:rowNetwork                     'badge': Home's token rows show their network by its badge
-//                                       alone (B); A, its name under the symbol, where none is set
 
 import { type Address, decodeFunctionResult, encodeFunctionData, getAddress, isAddressEqual, parseAbi } from 'viem'
 import { type Ctx, NETWORKS_STAND_IN, ctxFor } from './chain'
@@ -33,20 +33,12 @@ export const shownAs = (chain: number): number => NETWORKS_STAND_IN.find((n) => 
 /** A network's name as the screens show it (shownAs). */
 export const shownName = (chain: number): string => CHAINS.find((c) => c.id === shownAs(chain))?.name ?? `Network ${chain}`
 
-/** Home's token rows, A or B, compared on the play page (design/components.css, 49; Max's Q121). */
-export const ROW_LOOK_KEY = 'home:rowNetwork'
-
-/** Whether Home's token rows name their network under the symbol (A), as this browser's setting
- * chooses; B, the badge alone, where it says 'badge'. */
-export async function rowNamed(db: IDBDatabase): Promise<boolean> {
-  return (await setting<string>(db, ROW_LOOK_KEY).catch(() => undefined)) !== 'badge'
-}
-
 /** Networks' names as one phrase, in their order: "Ethereum", "Ethereum and Arbitrum One",
- * "Ethereum, Arbitrum One and Base". */
-export function namesOf(chains: number[]): string {
+ * "Ethereum, Arbitrum One and Base"; `last`: the word before the last name, "or" in a
+ * sentence that says none of them has something. */
+export function namesOf(chains: number[], last: 'and' | 'or' = 'and'): string {
   const names = chains.map(shownName)
-  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`
 }
 
 /** The way to read `chain`: lib/chain.ts's ctxFor, which gives the play page's stand-in's too. */
@@ -104,6 +96,18 @@ export function safeOn(chain: number, results: unknown[]): SafeOn | null {
   const [threshold, owners] = results
   if (typeof threshold !== 'bigint' || threshold < 1n || !Array.isArray(owners) || !owners.length) return null
   return { chain, threshold: Number(threshold), owners: owners.map((o: Address) => getAddress(o)) }
+}
+
+/** Home's reads on its other networks (#195, #200), each with the Safe read standing there (`on`;
+ * null where a network didn't answer), by where Home shows them. `on`: the networks the account is
+ * on, listed with its tokens and counted in Home's total: every one for the Winterlock Wallet
+ * (`wallet`), which can be created at its address on any network, so what it holds there it can
+ * move; for a team Safe, those where a Safe stands at its address. `apart`: a team Safe's others
+ * where its address holds something (`holds`), which nothing can move until a Safe is set up
+ * there: listed apart, never counted, and no way to act there. */
+export function byStanding<T extends { on: SafeOn | null }>(read: (T | null)[], wallet: boolean, holds: (r: T) => boolean): { on: T[]; apart: T[] } {
+  const answered = read.flatMap((r) => (r ? [r] : []))
+  return { on: answered.filter((r) => wallet || r.on), apart: wallet ? [] : answered.filter((r) => !r.on && holds(r)) }
 }
 
 /** Whether a Safe's signers or threshold differ between the networks it is on (`on`): each

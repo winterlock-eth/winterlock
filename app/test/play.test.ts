@@ -47,6 +47,16 @@ import { askNotifications, notifyOn, setNotify } from '../src/lib/waiting-badge'
 import { ASKED_NETWORK } from '../src/play/states'
 import { barChoices } from '../src/screens/site-bar'
 import { backgroundKept } from './helpers'
+// Send through the catalog's port (play/catalog-send.tsx): imported apart, as the site bar's
+import type { Address } from 'viem'
+import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
+import { usdOf } from '../src/lib/prices'
+import { joinedOwn, needsHold } from '../src/lib/recipients'
+import { SENT_WAIT_MS, catalogPort } from '../src/play/catalog-send'
+import { LOOKS_LIKE_BOB } from '../src/play/states'
+import { sendRoute } from '../src/screens/send'
+// Send's fee options, a design option: imported apart, as the lines above
+import { catalogFees } from '../src/play/catalog-fees'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -584,5 +594,182 @@ describe('play states', () => {
   it('phishing: the bundled list names the site', () => {
     const hosts = sortedHosts(readFileSync(new URL('../src/data/phishdestroy.txt', import.meta.url), 'utf8'))
     expect(hosts.has('aave-claim.io')).toBe(true)
+  })
+})
+
+describe('play states: Send through the catalog’s port (play/catalog-send.tsx)', () => {
+  afterEach(() => {
+    NETWORKS_STAND_IN.length = 0
+  })
+
+  /** The state `id` seeded, and the catalog's port for Send from `safe` on the play page's chain, as
+   * the catalog gives it there: the member's own accounts as useJoinedOwn reads them. */
+  async function portOf(id: string, safe: Address, chain = CHAIN) {
+    const s = await seeded(id)
+    const own = joinedOwn(getAddress(s.dev.owner), await joinedSafes(s.db))
+    const sent = vi.fn()
+    return { ...s, own, sent, port: catalogPort(s.env, { chain, safe, homeChain: CHAIN, owner: getAddress(s.dev.owner), own }, sent) }
+  }
+  const step = () => {}
+  const pick = (safe: Address) => `/safe/${CHAIN}/${safe}/send/pick/native`
+  const ROUTES: Record<string, string> = {
+    'send-list': `/safe/${CHAIN}/${WALLET}/send`,
+    'send-list-team': `/safe/${CHAIN}/${SAFE}/send`,
+    'send-amount': pick(WALLET),
+    'send-book': pick(WALLET),
+    'send-book-naming': pick(WALLET),
+    'send-book-saved': pick(WALLET),
+    'send-book-contract': pick(WALLET),
+    'send-name-ens': pick(WALLET),
+    'send-name-offchain': pick(WALLET),
+    'send-name-expired': pick(WALLET),
+    'send-contract-elsewhere': `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`,
+    'send-review': pick(WALLET),
+    // the review on Ethereum as it opens, "Send when gas is low" unchecked (Q215)
+    'send-review-ethereum': pick(WALLET),
+    'send-review-arbitrum': `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`,
+    'send-review-warning': pick(WALLET),
+    'send-review-team': pick(SAFE),
+    // Send's fee options, a design option (play/catalog-fees.ts)
+    'send-fees': pick(WALLET),
+    'send-fees-high-tip': pick(WALLET),
+    'send-fees-low-gas': pick(WALLET),
+    'send-fees-l2': pick(WALLET),
+    // after signing (screens/send-result.tsx): the review held to the end, the stand-in run after it
+    'send-paid-blocks': pick(WALLET),
+    'send-sending-blocks': pick(WALLET),
+    'send-failed-blocks': pick(WALLET),
+    'send-paid-blocks-still': pick(WALLET),
+  }
+
+  it('each Send state on its route: the lists with nothing to do, every form with its steps', () => {
+    expect(STATES.filter((s) => s.id.startsWith('send')).map((s) => s.id)).toEqual(Object.keys(ROUTES))
+    for (const [id, route] of Object.entries(ROUTES)) {
+      const s = STATES.find((x) => x.id === id)!
+      expect(s.route, id).toBe(route)
+      expect(!!s.then, id).toBe(!route.endsWith('/send'))
+      // the catalog's route to Send (play/catalog.tsx): the list, or the form on ETH
+      expect(sendRoute(route.split('/').filter(Boolean).slice(4)).token, id).toBe(route.endsWith('/send') ? undefined : null)
+    }
+  })
+
+  it('send-list: your wallet’s rows on every network it is on, Ethereum’s first', async () => {
+    const { port } = await portOf('send-list', WALLET)
+    expect([port.network, port.canOther, port.paths.pick(42161, null)]).toEqual(['Ethereum', true, `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`])
+    expect((await port.rows()).map((r) => [r.chain, r.symbol, r.balance === null ? null : formatUnits(r.balance, r.decimals)])).toEqual([
+      [CHAIN, 'ETH', '0.42'],
+      [CHAIN, 'USDC', '320'],
+      [CHAIN, 'FROST', '1500'],
+      [CHAIN, 'WETH', '0.05'],
+      [42161, 'ETH', '0.25'],
+      [42161, 'USDC', '1000'],
+      [8453, 'ETH', '0.12'],
+      [8453, 'WETH', '0.8'],
+    ])
+  })
+
+  it('send-list-team: the team Safe’s rows on its one network', async () => {
+    const { port } = await portOf('send-list-team', SAFE)
+    expect(port.network).toBe('Sepolia')
+    expect((await port.rows()).map((r) => [r.chain, r.symbol, r.balance === null ? null : formatUnits(r.balance, r.decimals)])).toEqual([
+      [CHAIN, 'ETH', '1.42'],
+      [CHAIN, 'USDC', '2480'],
+      [CHAIN, 'WETH', '0.75'],
+    ])
+  })
+
+  it('send-amount: the form reads 0.42 ETH, priced, so 0.21 typed reads in dollars', async () => {
+    const { port } = await portOf('send-amount', WALLET)
+    expect(await port.token(null)).toEqual({ label: { symbol: 'ETH', decimals: 18 }, balance: parseEther('0.42') })
+    const quotes = (await port.quotes())!
+    expect(usdOf(CHAIN, oneOf(null), quotes)).toBeGreaterThan(0)
+  })
+
+  it('send-book and its naming: Treasury among your own accounts; Dave in neither them nor the book until saved', async () => {
+    const { own, db } = await portOf('send-book', WALLET)
+    expect(own.accounts.find((a) => a.address === SAFE)?.name).toBe('Treasury')
+    for (const id of ['send-book-naming', 'send-book-saved']) {
+      const s = await portOf(id, WALLET)
+      expect((await addressBook(s.db)).some((e) => e.address === DAVE), id).toBe(false)
+      expect(s.own.accounts.some((a) => a.address === DAVE), id).toBe(false)
+    }
+    expect((await addressBook(db)).map((e) => e.address)).toEqual(expect.arrayContaining([BOB, CAROL]))
+  })
+
+  it('send-book-contract: the site’s contract in the book, saved as a contract, beside Bob and Carol', async () => {
+    const { db } = await portOf('send-book-contract', WALLET)
+    const book = await addressBook(db)
+    expect(book.find((e) => e.address === SITE_CONTRACT)).toMatchObject({ name: 'Swap site', contract: true })
+    expect(book.filter((e) => e.contract).map((e) => e.address)).toEqual([SITE_CONTRACT])
+  })
+
+  it('send-review: 0.01 ETH to Bob through the relayer stand-in, its fee to the relayer, no warning; the stand-in signs nothing', async () => {
+    const { port, w, sent } = await portOf('send-review', WALLET)
+    const r = await port.review({ to: BOB, amount: '0.01', token: null, max: false, balance: parseEther('0.42') }, step)
+    expect({ to: r.to, amount: r.amount, unit: r.unit, less: r.less, fee: r.fee, listed: r.listed }).toEqual({ to: BOB, amount: parseEther('0.01'), unit: 'ETH', less: false, fee: { total: 220_000_000_000_000n, coin: 'ETH', receiver: w.relayer.feeAccount }, listed: [] })
+    expect(r.check?.known?.kind).toBe('book')
+    expect(needsHold(r.check, false)).toBe(false)
+    expect(w.relayer.quotes.at(-1)).toMatchObject({ chainId: CHAIN, safe: WALLET, to: BOB, value: parseEther('0.01').toString() })
+    // Max: all 0.42 ETH, less the fee
+    const all = await port.review({ to: BOB, amount: '0.42', token: null, max: true, balance: parseEther('0.42') }, step)
+    expect([all.amount, all.less]).toEqual([parseEther('0.42') - 220_000_000_000_000n, true])
+    // the hold's stand-in: nothing handed to the relayer
+    vi.useFakeTimers()
+    try {
+      const signing = port.sign!(r, step)
+      await vi.advanceTimersByTimeAsync(SENT_WAIT_MS)
+      await signing
+    } finally {
+      vi.useRealTimers()
+    }
+    expect([sent.mock.calls.length, w.relayer.handIns.length]).toEqual([1, 0])
+  })
+
+  it('send-review-warning: the address looks like Bob’s, so the hold says “anyway”', async () => {
+    const { port } = await portOf('send-review-warning', WALLET)
+    const r = await port.review({ to: LOOKS_LIKE_BOB, amount: '0.01', token: null, max: false, balance: parseEther('0.42') }, step)
+    expect(r.check?.lookAlikes.map((l) => l.address)).toEqual([BOB])
+    expect(needsHold(r.check, r.listed.length > 0)).toBe(true)
+  })
+
+  it('send-fees: the stand-in options on Ethereum, Normal the relayer’s one quote, the low-gas window there; send-fees-l2: on Arbitrum One, none', async () => {
+    for (const id of ['send-review-ethereum', 'send-fees', 'send-fees-high-tip', 'send-fees-low-gas']) {
+      const { port } = await portOf(id, WALLET)
+      const r = await port.review({ to: BOB, amount: '0.01', token: null, max: false, balance: parseEther('0.42') }, step)
+      const fees = (await catalogFees(CHAIN, r))!
+      expect(fees.speeds.normal.total, id).toBe(r.fee!.total)
+      expect(fees.lowGas, id).not.toBeNull()
+    }
+    // the play page's chain standing in for Arbitrum One
+    const { port } = await portOf('send-fees-l2', WALLET)
+    expect(port.network).toBe('Arbitrum One')
+    const r = await port.review({ to: BOB, amount: '0.01', token: null, max: false, balance: parseEther('0.42') }, step)
+    const fees = (await catalogFees(CHAIN, r))!
+    expect([fees.lowGas, fees.speeds.normal.wait]).toEqual([null, 10])
+  })
+
+  it('send-review-team: the team Safe’s transfer at the nonce after its two waiting', async () => {
+    const { port } = await portOf('send-review-team', SAFE)
+    const r = await port.review({ to: BOB, amount: '0.01', token: null, max: false, balance: parseEther('1.42') }, step)
+    expect([r.nonce, r.fee?.total, r.less]).toEqual([5, 220_000_000_000_000n, false])
+  })
+
+  it('send-review-arbitrum, the same on Base, and send-contract-elsewhere going on: the review through the relayer stand-in on that network, your wallet standing there at nonce 0; the hold’s stand-in hands nothing in', async () => {
+    for (const [id, chain, to] of [['send-review-arbitrum', 42161, BOB], ['send-review-arbitrum', 8453, BOB], ['send-contract-elsewhere', 42161, SAFE]] as const) {
+      NETWORKS_STAND_IN.length = 0
+      const { port, w, sent } = await portOf(id, WALLET, chain)
+      const r = await port.review({ to, amount: '0.01', token: null, max: false, balance: parseEther('0.12') }, step)
+      expect([r.to, r.amount, r.nonce, r.fee, r.less], `${id} on ${chain}`).toEqual([to, parseEther('0.01'), 0, { total: 220_000_000_000_000n, coin: 'ETH', receiver: w.relayer.feeAccount }, false])
+      expect(w.relayer.quotes.at(-1), `${id} on ${chain}`).toMatchObject({ chainId: chain, safe: WALLET, to, value: parseEther('0.01').toString(), nonce: '0' })
+      vi.useFakeTimers()
+      try {
+        const signing = port.sign!(r, step)
+        await vi.advanceTimersByTimeAsync(SENT_WAIT_MS)
+        await signing
+      } finally {
+        vi.useRealTimers()
+      }
+      expect([sent.mock.calls.length, w.relayer.handIns.length], `${id} on ${chain}`).toEqual([1, 0])
+    }
   })
 })

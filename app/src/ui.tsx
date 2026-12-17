@@ -5,13 +5,14 @@ import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 
 import qrcode from 'qrcode-generator'
 import { type Address, type Hex, keccak256 } from 'viem'
 import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from './feedback'
-import { explorerUrl } from './lib/account-menu'
+import { explorerUrl, switcherShown } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
 import { namesOf, shownAs, shownName } from './lib/account-networks'
 import { netMarkOf } from './lib/chains'
 import { networkLogo } from './lib/site-chains'
 import { addressGroups } from './lib/recipient-book'
+import type { HoldLook } from './lib/send-hold'
 import { lock, vaultView } from './lib/vault'
 import icons from '../../design/icons.svg'
 import { CUE, picture } from '../../design/visuals/addr-pic.js'
@@ -20,23 +21,23 @@ export function go(path: string) {
   location.hash = path
 }
 
-/** What the app puts under each screen's title: the Safe switcher once the browser has an owner. */
+/** What the app puts in each screen's bar, in its row: the Safe switcher once the browser has an
+ * owner (Screen). */
 export const HeaderExtra = createContext<ComponentChildren>(null)
 
-/** What the app puts in each screen's bar, under its row and over the switcher: a site's request
- * waiting, and the requests refused. Never in the row, also where the switcher takes the title's
- * place. */
+/** What the app puts in each screen's bar, under its row: a site's request waiting, and the
+ * requests refused. Never in the row, also where the switcher takes the title's place. */
 export const HeaderAlerts = createContext<ComponentChildren>(null)
 
-/** What the app puts under the screen bar of each screen with no foot of its own, once the browser
- * has an owner: the site bar (screens/site-bar.tsx). */
+/** What the app puts under the screen bar of an account's home, once the browser has an owner: the
+ * site bar (screens/site-bar.tsx). */
 export const SiteSlot = createContext<{ bar: ComponentChildren } | null>(null)
 
-/** Whether a screen shows the site bar (SiteSlot): wherever there is one, but not on a screen with
- * a foot of its own (a ScreenFoot in its body, or its step bar). */
-export const siteBarIn = (slot: object | null, ownFoot: boolean): boolean => !!slot && !ownFoot
+/** Whether a screen shows the site bar (SiteSlot): an account's home (`home`) alone, where there is
+ * one; every other screen shows none (design/components.css, 48). */
+export const siteBarIn = (slot: object | null, home: boolean): boolean => !!slot && home
 
-/** Whether the switcher stands in the bar's row, where the # mark stood (Screen's `switcher`). */
+/** Whether the switcher stands in the bar's row, where the # mark stood (Screen). */
 export const InBar = createContext(false)
 
 /** The app's database, for the screen bar's menu (app.tsx): its Lock now, while unlocked. None
@@ -137,54 +138,81 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
   )
 }
 
-/** A screen: the sticky screen bar (the mark or a back control, the title, the bar's menu) with the
- * switcher under it, then the body, all on the panel's night (app.tsx); the bar and a foot, which
- * stay in view while the body scrolls under them, carry the night and its grain themselves. A flow's step bar
- * is the last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot,
- * the step bar alone. On a screen with no foot of its own, the site bar (SiteSlot) under the
- * screen bar, before the body. `switcher`: the
- * switcher takes the title's place in the bar, as on the home; the title is still there for screen
- * readers. `menu`: the bar's menu's first section, the account's (an account's home only). `data`:
- * data-* attributes for the screen's element, as tests read them. */
+/** A screen: the sticky screen bar, then the body, all on the panel's night (app.tsx); the bar and a
+ * foot, which stay in view while the body scrolls under them, carry the night and its grain
+ * themselves. Where the switcher shows (HeaderExtra; lib/account-menu.ts, switcherShown), the bar
+ * is the switcher and the bar's menu on every screen, as on the home, and the back control and the
+ * title stand under its row, in the screen's head, the bar's last part, so they stay on top with it
+ * while the screen scrolls (design/components.css, 9); elsewhere (no switcher, a token's page, a
+ * Safe's check, a site's request) the bar is the mark or a back control, the title and the bar's
+ * menu. While the bar sticks, the page's scroll padding at the top is its height, its head's
+ * included (stuckPadding), so what takes focus scrolls into view under it. A flow's step bar is the
+ * last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot, the step
+ * bar alone. On the account's home alone, the site bar (SiteSlot) under the screen bar, before the
+ * body, scrolling away under the bar. `switcher`: the account's home, with no head: its title is
+ * there for screen readers only. `menu`: the bar's menu's first section, the account's (an
+ * account's home only). `data`: data-* attributes for the screen's element, as tests read them. */
 export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
   const extra = useContext(HeaderExtra)
   const alerts = useContext(HeaderAlerts)
   const site = useContext(SiteSlot)
-  const inBar = !!props.switcher && !!extra
+  const inBar = !!extra && (!!props.switcher || switcherShown(location.hash))
+  /** the back control and the title under the bar's row: wherever the switcher is in it, but the home */
+  const head = inBar && !props.switcher
   const [nested, setNested] = useState<StepSpec | null>(null)
   const steps = props.steps ?? nested
   /** the ScreenFoots in the body, which then hold the step bar */
   const [feet, setFeet] = useState(0)
-  const siteIn = siteBarIn(site, feet > 0 || !!steps)
+  const siteIn = siteBarIn(site, !!props.switcher)
   const data = Object.fromEntries(Object.entries(props.data ?? {}).map(([k, v]) => [`data-${k}`, v]))
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = bar.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const keep = () => {
+      const pad = stuckPadding(el, getComputedStyle(el).position)
+      if (pad !== null) document.documentElement.style.setProperty('--screen-bar-stuck', pad)
+    }
+    keep()
+    const watch = new ResizeObserver(keep)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+  const back = props.back !== undefined && (
+    <a class="screen-bar__back" href={`#${props.back}`} aria-label="Back">
+      <Chevron back class="screen-bar__icon" />
+    </a>
+  )
+  const title = (
+    <div class="screen-bar__heading">
+      <h1 class="screen-bar__title">{props.title}</h1>
+    </div>
+  )
   return (
     <StepSlot.Provider value={setNested}>
     <FootSteps.Provider value={{ steps, held: (by) => setFeet((n) => n + by) }}>
     <main class="screen" data-testid={props.testid} {...data}>
-      <div class="screen-bar screen-bar--sticky stratum--night stratum--grain">
+      <div ref={bar} class="screen-bar screen-bar--sticky stratum--night stratum--grain">
         <header class="screen-bar__row">
-          {props.back !== undefined ? (
-            <a class="screen-bar__back" href={`#${props.back}`} aria-label="Back">
-              <Chevron back class="screen-bar__icon" />
-            </a>
-          ) : (
-            // in the bar the switcher puts the account's picture in the mark's place
-            !inBar && <Mark />
-          )}
+          {/* in the bar the switcher puts the account's picture in the mark's place */}
+          {!head && (back || (!inBar && <Mark />))}
           {inBar ? (
             <>
-              <h1 class="sr-only">{props.title}</h1>
+              {!head && <h1 class="sr-only">{props.title}</h1>}
               <InBar.Provider value={true}>{extra}</InBar.Provider>
             </>
           ) : (
-            <div class="screen-bar__heading">
-              <h1 class="screen-bar__title">{props.title}</h1>
-            </div>
+            title
           )}
           <BarMenu section={props.menu} />
         </header>
         {alerts}
-        {!inBar && extra}
+        {head && (
+          <div class="screen-head" data-testid="screen-head">
+            {back}
+            {title}
+          </div>
+        )}
       </div>
       {siteIn && site!.bar}
       <div class="body">
@@ -201,11 +229,21 @@ export function Screen(props: { title: string; back?: string; children: Componen
   )
 }
 
+/** The page's scroll padding at the top for a screen's sticky `bar` (design/components.css, 9,
+ * --screen-bar-stuck), from its height and its computed `position`: the height while it sticks, 0
+ * while it scrolls away (a note in it); null while it is hidden (a screen kept under a site's
+ * request), so the screen shown keeps its own. */
+export function stuckPadding(bar: { offsetHeight: number }, position: string): string | null {
+  if (bar.offsetHeight === 0) return null
+  return position === 'sticky' ? `${bar.offsetHeight}px` : '0px'
+}
+
 /** The screen bar's menu's words, in one place for the wording read: the app's actions, then the
  * account's section on its home (homeSection). */
 export const BAR_TEXTS = {
   menu: 'Menu',
   settings: 'Settings',
+  security: 'Security',
   lock: 'Lock now',
   feedback: 'Feedback',
   thisSafe: 'This Safe',
@@ -225,18 +263,19 @@ export function homeSection(p: { wallet: boolean; member: boolean; safeApp: bool
   return { label: BAR_TEXTS.thisSafe, actions: [...(p.member ? (['owners'] as const) : []), 'details', 'sites', ...(p.safeApp ? (['safe-app'] as const) : [])] }
 }
 
-/** What the screen bar's menu holds, in order: Settings and, while there is a key to lock, Lock now
- * (what Settings' "Lock now" does), but not over a site's request, which decides for one Safe as the
- * switcher does; and Feedback, everywhere. */
-export function barActions(p: { unlocked: boolean; request: boolean }): ('settings' | 'lock' | 'feedback')[] {
+/** What the screen bar's menu holds, in order: Settings and, while there is a key to lock, Security
+ * (screens/security.tsx) and Lock now (what Security's "Lock now" does), but not over a site's
+ * request, which decides for one Safe as the switcher does; and Feedback, everywhere. */
+export function barActions(p: { unlocked: boolean; request: boolean }): ('settings' | 'security' | 'lock' | 'feedback')[] {
   if (p.request) return ['feedback']
-  return p.unlocked ? ['settings', 'lock', 'feedback'] : ['settings', 'feedback']
+  return p.unlocked ? ['settings', 'security', 'lock', 'feedback'] : ['settings', 'feedback']
 }
 
 /** The screen bar's menu, at the bar's right on every screen (design/components.css, "Menus"):
- * on an account's home its `section` first, then Settings, Lock now and Feedback, which keeps its
+ * on an account's home its `section` first, then Settings, Security, Lock now and Feedback, which keeps its
  * dialog, and at its foot the extension's version, which copies the build's line and keeps the menu
- * open; "Copied" is said beside the menu, so it is still said once the menu closes. */
+ * open; "Copied" is said beside the menu, so it is still said once the menu closes. Its control is
+ * two bars, one over the other (nav-menu-2). */
 function BarMenu(props: { section?: MenuSection }) {
   const db = useContext(ScreenDb)
   const [open, setOpen] = useState(false)
@@ -244,13 +283,14 @@ function BarMenu(props: { section?: MenuSection }) {
   const version = useVersion()
   const actions: Record<ReturnType<typeof barActions>[number], MenuAction> = {
     settings: { label: BAR_TEXTS.settings, href: '#/settings', current: location.hash.startsWith('#/settings'), testid: 'menu-settings' },
+    security: { label: BAR_TEXTS.security, href: '#/security', current: location.hash.startsWith('#/security'), testid: 'menu-security' },
     lock: { label: BAR_TEXTS.lock, run: () => db && lock(db), testid: 'menu-lock' },
     feedback: { label: BAR_TEXTS.feedback, run: () => dialog.current?.showModal(), testid: 'feedback' },
   }
   const shown = barActions({ unlocked: !!db && vaultView(db).status === 'unlocked', request: location.hash === '#/dapp' })
   return (
     <span class="menu-anchor">
-      <Menu label={BAR_TEXTS.menu} icon="nav-menu" open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} foot={<VersionButton menu {...version} />} testid="bar-menu" buttonTestid="bar-menu-button" />
+      <Menu label={BAR_TEXTS.menu} icon="nav-menu-2" open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} foot={<VersionButton menu {...version} />} testid="bar-menu" buttonTestid="bar-menu-button" />
       <span class="sr-only" aria-live="polite">
         {version.done ? 'Copied' : ''}
       </span>
@@ -331,7 +371,7 @@ export interface MenuSection {
  * before the others, the menu then as wide as its longest action; `foot`: a menu item of its own
  * after them, under a rule, that doesn't close the menu (the bar's version); `inline`: it opens in
  * place under its row rather than hanging from its button. */
-export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open: boolean; onOpen: (open: boolean) => void; actions: MenuAction[]; section?: MenuSection; foot?: ComponentChildren; head?: ComponentChildren; inline?: boolean; testid?: string; buttonTestid?: string; data?: Record<string, string> }) {
+export function Menu(props: { label: string; icon: 'nav-menu-2' | 'nav-more'; open: boolean; onOpen: (open: boolean) => void; actions: MenuAction[]; section?: MenuSection; foot?: ComponentChildren; head?: ComponentChildren; inline?: boolean; testid?: string; buttonTestid?: string; data?: Record<string, string> }) {
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -498,10 +538,10 @@ export function Mark() {
 
 /** A section of a screen: ruled above, a heading at the panel's size. A caution is a pending note,
  * a failure or a security warning a danger note, a success a protected one. */
-export function Panel(props: { title?: ComponentChildren; children: ComponentChildren; tone?: 'warn' | 'danger' | 'ok' | 'plain'; testid?: string }) {
+export function Panel(props: { title?: ComponentChildren; children: ComponentChildren; tone?: 'warn' | 'danger' | 'ok' | 'plain'; testid?: string; class?: string }) {
   const note = { warn: ' note note--pending', danger: ' note note--danger', ok: ' note note--protected', plain: '' }[props.tone ?? 'plain']
   return (
-    <section class={`panel${note}`} data-testid={props.testid}>
+    <section class={`panel${note}${props.class ? ` ${props.class}` : ''}`} data-testid={props.testid}>
       {props.title && <h2 class="panel__title">{props.title}</h2>}
       {props.children}
     </section>
@@ -641,9 +681,8 @@ export const ACTION_ICONS = { send: 'action-send', receive: 'action-receive', ac
 
 /** A round action of an account's home (design/components.css, "Wallet home"): its disc and icon
  * (ACTION_ICONS) over its word, on the night: the primary's disc amber, another's an outline. A link
- * with `href`, else a button. `mark`: after the word, the count badge of what waits there for the
- * signer (design/components.css, 51), which stands at the disc's upper right. */
-export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: string; href?: string; onClick?: () => void; primary?: boolean; disabled?: boolean; testid?: string; mark?: ComponentChildren }) {
+ * with `href`, else a button. */
+export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: string; href?: string; onClick?: () => void; primary?: boolean; disabled?: boolean; testid?: string }) {
   const cls = props.primary ? 'wallet-action wallet-action--primary' : 'wallet-action'
   const inner = (
     <>
@@ -653,7 +692,6 @@ export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: str
         </svg>
       </span>
       {props.label}
-      {props.mark}
     </>
   )
   return props.href && !props.disabled ? (
@@ -852,18 +890,28 @@ export const TEXTS = {
   holdHint: (seconds: string) => `Keep it pressed for ${seconds} seconds`,
 }
 
+/** Send's hold: let go early, a short hint in the button's words until the next press; for a
+ * screen reader, the hold's length after its words. */
+export const HOLD_TEXTS = { keep: 'Keep holding', about: 'Hold for about one second.' }
+
 /**
  * A button that acts only after it is held down for HOLD_MS: for going on past a warning, where a
  * single click is too easy. Pointer or keyboard (Space or Enter held); letting go early cancels,
  * and the label then says how long to hold (#81). While held it carries .is-holding, and the light
  * fills it (design/components.css, "Hold to confirm"). Its label says what it does ("Hold to send
  * anyway"); `data-testid` is on the button.
+ * With `look` (lib/send-hold.ts; components.css, "Hold to send"), it is held for the look's
+ * length, its words stay while it is held, and amber fills it from its start behind the words;
+ * let go early, the fill drains back and the words say "Keep holding" until the next press.
  */
-export function HoldButton(props: { label: string; onDone: () => void; disabled?: boolean; testid?: string; tone?: 'danger' | 'secondary' }) {
+export function HoldButton(props: { label: string; onDone: () => void; disabled?: boolean; testid?: string; tone?: 'danger' | 'secondary'; look?: HoldLook }) {
   const [holding, setHolding] = useState(false)
   // let go before the hold was done: the label says how long to hold, until the next press
   const [hint, setHint] = useState(false)
   const t = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const about = useId()
+  const look = props.look
+  const ms = look ? look.ms : HOLD_MS
   const stop = () => {
     if (t.current) {
       clearTimeout(t.current)
@@ -880,29 +928,58 @@ export function HoldButton(props: { label: string; onDone: () => void; disabled?
       t.current = null
       setHolding(false)
       props.onDone()
-    }, HOLD_MS)
+    }, ms)
   }
   useEffect(() => stop, [])
+  const tone = props.tone === 'danger' ? 'btn--danger' : props.tone === 'secondary' ? 'btn--secondary' : 'btn--primary'
+  const hands = {
+    onPointerDown: start,
+    onPointerUp: stop,
+    onPointerLeave: stop,
+    onPointerCancel: stop,
+    onKeyDown: (e: KeyboardEvent) => {
+      if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+        e.preventDefault()
+        start()
+      }
+    },
+    onKeyUp: (e: KeyboardEvent) => (e.key === ' ' || e.key === 'Enter') && stop(),
+    onClick: (e: MouseEvent) => e.preventDefault(),
+  }
+  if (look) {
+    return (
+      <button
+        type="button"
+        class={`btn ${tone} hold hold--sweep hold--mid${holding ? ' is-holding' : ''}`}
+        data-testid={props.testid}
+        data-hint={hint ? 'yes' : undefined}
+        data-hold-ms={ms}
+        disabled={props.disabled}
+        aria-label={props.label}
+        aria-describedby={about}
+        {...hands}
+      >
+        {/* every label in one cell, so the button keeps its width */}
+        <span class="btn__labels" aria-live="polite">
+          <span data-s="rest">{props.label}</span>
+          <span data-s="hint">{HOLD_TEXTS.keep}</span>
+        </span>
+        <span class="hold__fill" aria-hidden="true" />
+        <span id={about} class="sr-only">
+          {HOLD_TEXTS.about}
+        </span>
+      </button>
+    )
+  }
   return (
     <button
       type="button"
-      class={`btn ${props.tone === 'danger' ? 'btn--danger' : props.tone === 'secondary' ? 'btn--secondary' : 'btn--primary'} btn--hold${holding ? ' is-holding' : ''}`}
+      class={`btn ${tone} btn--hold${holding ? ' is-holding' : ''}`}
       data-testid={props.testid}
       data-hint={hint ? 'yes' : undefined}
       disabled={props.disabled}
       aria-label={`${props.label} (press and hold)`}
-      onPointerDown={start}
-      onPointerUp={stop}
-      onPointerLeave={stop}
-      onPointerCancel={stop}
-      onKeyDown={(e) => {
-        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-          e.preventDefault()
-          start()
-        }
-      }}
-      onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && stop()}
-      onClick={(e) => e.preventDefault()}
+      {...hands}
     >
       <span class="btn__labels">
         <span data-s="rest" aria-live="polite">
