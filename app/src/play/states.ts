@@ -848,8 +848,8 @@ export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
   // setup's recovery words, 24 by default and 12 to choose (#279), down each column, and their check of three words (#274)
-  { id: 'words-24', label: 'Recovery words: 24 sample words numbered down each column, 01–08, 09–16 and 17–24, under the lead and its warning, “Never tell anyone.” underlined; “Use 12 words instead” under them, then “I wrote them down”; fits 320 × 600 and 360 × 600 px, a step larger at 360, nothing scrolls', route: '/words/24' },
-  { id: 'words-12', label: 'Recovery words: 12 words down each column, 01–04, 05–08 and 09–12, the line over them, “12 words: shorter to write down, not ready for stronger keys later.”, then “Use 24 words instead”', route: '/words/12' },
+  { id: 'words-24', label: 'Recovery words: 24 sample words numbered down each column, 01–08, 09–16 and 17–24, under the lead and its warning, “Write them down in order. Never tell anyone, not even us.”, “Never tell anyone” underlined; “Use 12 words instead” under them, then “I wrote them down”; fits 320 × 600 and 360 × 600 px, a step larger at 360, nothing scrolls', route: '/words/24' },
+  { id: 'words-12', label: 'Recovery words: 12 words down each column, 01–04, 05–08 and 09–12, the line over them, “12 words: shorter, not ready for stronger keys.”, then “Use 24 words instead”', route: '/words/12' },
   { id: 'words-check-24', label: 'Check your words, from 24: word #6, then #11 and #22, each among four of your own words; a wrong pick shows the words again', route: '/words/24/confirm' },
   { id: 'words-check-12', label: 'Check your words, from 12: three words too, word #3, then #11 and #12', route: '/words/12/confirm' },
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 to sign', route: '/', seed: home },

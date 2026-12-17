@@ -5,8 +5,10 @@
 // opens them. Above the amount the blocks (design/visuals/paid.js, V-44) from the moment it is
 // sent: hex filling from the left and switching while it waits, then the check once paid, or the
 // cross on a failure. With reduced motion, and where `still` asks for it, the blocks stand still
-// while it waits and their end frame shows at once. The line under the state keeps its room in
-// every phase, so nothing under it moves.
+// while it waits and their end frame shows at once. The blocks are drawn at two sizes, the full
+// grid and half of it (paid-art-short), and the panel's height shows one: on a short panel the
+// smaller, so the screen fits without scrolling. The line under the state keeps its room in every
+// phase, so nothing under it moves.
 //
 // Props only: the host reads the payment, checks its receipt and sends it again; this screen reads
 // nothing and writes nothing. Its test ids are the flat wallet's pending screen's
@@ -16,7 +18,7 @@
 
 import type { ComponentChildren } from 'preact'
 import type { Address, Hex } from 'viem'
-import { COLS, blocksArt } from '../../../design/visuals/paid.js'
+import { COLS, ROWS, blocksArt } from '../../../design/visuals/paid.js'
 import { shownName } from '../lib/account-networks'
 import { explorerName } from '../lib/activity'
 import { CHAINS } from '../lib/chains'
@@ -183,16 +185,34 @@ function State(props: SendResultProps) {
   )
 }
 
-/** The blocks of a payment: waiting, paid or failed on the picture, each cell with its hex and the
- * hex it switches to (`data-h`, `data-alt`), when it shows and first switches (`--fill`, `--swap`),
- * and its character at the end and when it changes (`--at`), in ms. The cells keep their place from
- * one phase to the next, so the blocks run on from waiting to their end. */
+/** The blocks of a payment at both sizes, the full grid and, for a short panel, half of it; the
+ * design copy shows one by the panel's height (design/components.css, 53). */
 function Blocks(props: { phase: ResultPhase; still: boolean }) {
   const end = props.phase === 'paid' || props.phase === 'failed' ? props.phase : 'waiting'
-  const cells = blocksArt(end)
-  const rows = Array.from({ length: cells.length / COLS }, (_, r) => cells.slice(r * COLS, (r + 1) * COLS))
   return (
-    <p class={`paid-art is-${end}${props.still ? ' is-still' : ''}`} aria-hidden="true" data-testid="paid-art">
+    <>
+      <Art end={end} still={props.still} />
+      <Art end={end} still={props.still} short />
+    </>
+  )
+}
+
+/** The blocks on the full grid, or on half of it where `short`: waiting, paid or failed on the
+ * picture, each cell with its hex and the hex it switches to (`data-h`, `data-alt`), when it shows
+ * and first switches (`--fill`, `--swap`), and its character at the end and when it changes
+ * (`--at`), in ms. The cells keep their place from one phase to the next, so the blocks run on from
+ * waiting to their end. */
+function Art(props: { end: 'waiting' | 'paid' | 'failed'; still: boolean; short?: boolean }) {
+  const { end, short } = props
+  const cols = short ? COLS / 2 : COLS
+  const cells = blocksArt(end, cols, short ? ROWS / 2 : ROWS)
+  const rows = Array.from({ length: cells.length / cols }, (_, r) => cells.slice(r * cols, (r + 1) * cols))
+  return (
+    <p
+      class={`paid-art${short ? ' paid-art--short' : ''} is-${end}${props.still ? ' is-still' : ''}`}
+      aria-hidden="true"
+      data-testid={short ? 'paid-art-short' : 'paid-art'}
+    >
       {rows.map((row, r) => (
         <span key={r} class="paid-art__row">
           {row.map((x, c) => (

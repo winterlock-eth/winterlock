@@ -188,7 +188,7 @@ describe('the blocks', () => {
       expect(els(t)[0].props.data).toEqual({ phase })
     }
     // no other look: no setting, no other picture's rules or keyframes in the design copy
-    expect(css).not.toMatch(/paid-art--|paid-glow|paid-ring|paid-rise|paid-out|successLook/)
+    expect(css).not.toMatch(/paid-art--(?!short\b)|paid-glow|paid-ring|paid-rise|paid-out|successLook/)
   })
 
   it('every class the screen uses is one the design copy’s CSS names, and the blocks’ animations are there', () => {
@@ -270,6 +270,53 @@ describe('the blocks', () => {
     expect([one(t, 'done').props['data-status'], text(one(t, 'try-again'))]).toEqual(['failed', 'Try again'])
     one(t, 'try-again').props.onClick()
     expect(again).toHaveBeenCalledOnce()
+  })
+
+  it('on a short panel, under 700 px tall, the same picture on half the grid, 14 × 7 at the same characters, the gaps a step tighter, so nothing scrolls at 320 × 600 (Q191)', () => {
+    for (const [phase, end] of [['sending', 'waiting'], ['included', 'waiting'], ['paid', 'paid'], ['failed', 'failed']] as const) {
+      for (const still of [false, true]) {
+        const t = view({ phase, still })
+        const is = `is-${end}${still ? ' is-still' : ''}`
+        // both in the stage, aria-hidden, the full grid first; the design copy shows one
+        const arts = els([one(t, 'send-result-stage')]).filter((e) => e.tag === 'p')
+        expect(arts.map((e) => [e.props['data-testid'], e.props.class, e.props['aria-hidden']])).toEqual([
+          ['paid-art', `paid-art ${is}`, 'true'],
+          ['paid-art-short', `paid-art paid-art--short ${is}`, 'true'],
+        ])
+        const cells = els([arts[1]]).filter((e) => String(e.props.class).startsWith('paid-art__cell'))
+        const art = blocksArt(end, COLS / 2, ROWS / 2)
+        expect(cells.map((e) => [text(e), e.props.class, e.props['data-h'], e.props['data-alt'], e.props.style['--fill'], e.props.style['--swap'], e.props.style['--at']])).toEqual(
+          art.map((c) => [c.ch, c.amber ? 'paid-art__cell is-amber' : c.danger ? 'paid-art__cell is-danger' : 'paid-art__cell', c.hex, c.alt, String(c.fill), String(c.swap), String(c.at)]),
+        )
+        expect(els([arts[1]]).filter((e) => e.props.class === 'paid-art__row')).toHaveLength(7)
+      }
+    }
+    // drawn anew on 14 × 7: the check in amber, the cross mirrored left to right; the fronts the same beats
+    const [waiting, paid, failed] = (['waiting', 'paid', 'failed'] as const).map((end) => blocksArt(end, 14, 7))
+    expect([waiting.length, paid.filter((c) => c.amber).length > 10, failed.filter((c) => c.danger).length > 10]).toEqual([98, true, true])
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 14; c++) expect(failed[r * 14 + c].danger, `${c},${r}`).toBe(failed[r * 14 + 13 - c].danger)
+    expect(waiting.every((c) => c.hex !== c.alt && c.ch === ' ')).toBe(true)
+    expect([Math.max(...waiting.map((c) => c.fill)), Math.max(...paid.map((c) => c.at)), Math.max(...failed.map((c) => c.at))]).toEqual([1.5 * BEAT, 2.5 * BEAT, 3 * BEAT])
+    // the full grid as before
+    expect(blocksArt('paid', COLS, ROWS)).toEqual(blocksArt('paid'))
+    // the design copy: the short picture hidden on a tall panel, the stage 14 rows tall
+    expect(rule('.send-result__stage > .paid-art--short')).toContain('display: none;')
+    expect(rule('.send-result__stage')).toContain('height: calc(14 * var(--leading-tight) * var(--text-glyph-fine));')
+    // under 700 px tall: the short picture alone, the stage 7 rows tall, the column's gaps and the facts' padding 8 px
+    const open = section.indexOf('@media (height < 43.75rem) {')
+    expect(open).toBeGreaterThan(0)
+    const short = section.slice(open, section.indexOf('\n}', open))
+    const inShort = (sel: string) => {
+      const at = short.indexOf(`\n  ${sel} {`)
+      expect(at, sel).toBeGreaterThan(0)
+      return short.slice(at, short.indexOf('}', at))
+    }
+    expect(inShort('.send-result')).toContain('gap: var(--space-2);')
+    expect(inShort('.send-result__stage')).toContain('height: calc(7 * var(--leading-tight) * var(--text-glyph-fine));')
+    expect(inShort('.send-result__stage > .paid-art:not(.paid-art--short)')).toContain('display: none;')
+    expect(inShort('.send-result__stage > .paid-art--short')).toContain('display: block;')
+    expect(inShort('.send-result .tx-facts__group')).toContain('padding-block: var(--space-2);')
+    expect(short).not.toContain('animation')
   })
 
   it('with reduced motion, or still: a still block while it waits, the check or the cross at once', () => {

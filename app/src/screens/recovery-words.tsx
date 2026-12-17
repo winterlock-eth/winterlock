@@ -13,11 +13,11 @@ export type WordCount = 24 | 12
 
 export const WORD_TEXTS = {
   title: (n: WordCount) => `Your ${n} words`,
-  lead: 'Write them down in order: your only way back in.',
-  // after the lead, in its paragraph, two lines at most at 320 px; its first sentence stressed
-  warning: 'Never tell anyone. We never ask; whoever does is scamming you.',
+  lead: 'Write them down in order.',
+  // after the lead, in its paragraph: the stressed words, then the rest of the sentence
+  warning: { stressed: 'Never tell anyone', rest: ', not even us.' },
   // only on 12, over the words
-  hint: '12 words: shorter to write down, not ready for stronger keys later.',
+  hint: '12 words: shorter, not ready for stronger keys.',
   swap: (n: WordCount) => `Use ${n} words instead`,
   shown: (n: WordCount) => `Showing ${n} words.`,
   written: 'I wrote them down',
@@ -71,13 +71,12 @@ export function WordGrid(props: { words: string[] }) {
   )
 }
 
-/** The lead and the warning after it, the warning's first sentence stressed (.word-warning). */
+/** The lead and the warning after it, its stressed words in .word-warning. */
 function Lead() {
-  const cut = WORD_TEXTS.warning.indexOf('. ') + 1
   return (
     <p>
-      {WORD_TEXTS.lead} <strong class="word-warning">{WORD_TEXTS.warning.slice(0, cut)}</strong>
-      {WORD_TEXTS.warning.slice(cut)}
+      {WORD_TEXTS.lead} <strong class="word-warning">{WORD_TEXTS.warning.stressed}</strong>
+      {WORD_TEXTS.warning.rest}
     </p>
   )
 }

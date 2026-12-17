@@ -127,22 +127,24 @@ describe('the recovery words', () => {
     for (const n of [24, 12] as const) expect(find(words(n), (x) => x.props['data-testid'] === 'word-length' || x.props['data-testid'] === 'words-foot')).toEqual([])
   })
 
-  it('says in the lead what must be said: in order, the only way back in, and the warning, its first sentence stressed', () => {
-    expect(WORD_TEXTS.lead).toBe('Write them down in order: your only way back in.')
-    expect(WORD_TEXTS.warning).toBe('Never tell anyone. We never ask; whoever does is scamming you.')
+  it('says in the lead what must be said: in order, and the warning, “Never tell anyone” stressed, not even us', () => {
+    expect(WORD_TEXTS.lead).toBe('Write them down in order.')
+    expect(WORD_TEXTS.warning).toEqual({ stressed: 'Never tell anyone', rest: ', not even us.' })
     for (const n of [24, 12] as const) {
       const lead = kids(words(n))[0] as Node
       expect(lead.type).toBe('p')
-      expect(text(lead)).toBe(`${WORD_TEXTS.lead} ${WORD_TEXTS.warning}`)
+      expect(text(lead)).toBe('Write them down in order. Never tell anyone, not even us.')
       const stress = find(lead, classed('word-warning'))
       expect(stress.map((x) => x.type)).toEqual(['strong'])
-      expect(stress.map(text)).toEqual(['Never tell anyone.'])
-      expect(text(lead)).not.toContain('into a site')
+      expect(stress.map(text)).toEqual(['Never tell anyone'])
+      // the stressed words are the lead's own, not cut from a sentence
+      expect(kids(lead).at(-1)).toBe(', not even us.')
+      for (const gone of ['into a site', 'only way back', 'scamming']) expect(text(lead)).not.toContain(gone)
     }
   })
 
   it('says the line only on 12, over the words: shorter, not ready for stronger keys, no promise to switch later', () => {
-    expect(WORD_TEXTS.hint).toBe('12 words: shorter to write down, not ready for stronger keys later.')
+    expect(WORD_TEXTS.hint).toBe('12 words: shorter, not ready for stronger keys.')
     expect(find(words(24), testid('word-hint'))).toEqual([])
     const hint = find(words(12), testid('word-hint'))
     expect(hint.map(text)).toEqual([WORD_TEXTS.hint])
@@ -189,7 +191,7 @@ describe('the recovery words', () => {
     const wide = '@container (min-width: 20rem)'
     expect(rule('.stratum--night .word-grid__word', wide)).toContain('font-size: var(--text-body)')
     expect(rule('.stratum--night .word-grid:not(.word-grid--input) .word-grid__num', wide)).toContain('font-size: var(--text-label)')
-    // the warning's first sentence underlined, no colour of its own
+    // the warning's stressed words underlined, no colour of its own
     const warning = rule('.word-warning')
     expect(warning).toContain('text-decoration: underline')
     expect(warning).not.toContain('color')
