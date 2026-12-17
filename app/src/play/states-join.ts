@@ -67,6 +67,12 @@ async function shown(selector: string): Promise<HTMLElement> {
 
 const openMenu = async () => (await shown('[data-testid="safe-switch"]')).click()
 
+/** Taps "Use this Safe here" once the name's field shows, after the check, with no name typed. */
+async function useUnnamed() {
+  await shown('[data-testid="join-name"]')
+  ;(await shown('[data-testid="join-use"]')).click()
+}
+
 /** Types the Safe's name once its field shows, after the check, as a person does. */
 async function typeName() {
   const el = (await shown('[data-testid="join-name"]')) as HTMLInputElement
@@ -89,9 +95,16 @@ export const JOIN_STATES: State[] = [
   { id: 'join-scan', label: 'Adding a Safe, by its QR code: the camera’s stage while it looks, “Looking for a code”; the team Safe after 5 s', route: '/join/scan', seed },
   {
     id: 'join-name-empty',
-    label: 'Adding a Safe, 3: the team Safe, its address in blocks, “On Sepolia and Base Sepolia”, its check (2 of 3, you marked); once it has read, “Name” over the check, empty; “Use this Safe here” waits for a name, step 1 of 3',
+    label: 'Adding a Safe, 3: the team Safe, its address in blocks, “On Sepolia and Base Sepolia”, its check (2 of 3, you marked); once it has read, “Name” over the check, empty; “Use this Safe here” goes on only with a name, step 1 of 3',
     route: team(),
     seed,
+  },
+  {
+    id: 'join-name-missing',
+    label: 'Adding a Safe, 3: the same after a tap on “Use this Safe here” with no name (Q243): at the top, the field’s edge red, “Enter Name” in red, focus in it, after one shake (tap Use again to see it); typing a name takes the red away',
+    route: team(),
+    seed,
+    then: useUnnamed,
   },
   { id: 'join-name-filled', label: 'Adding a Safe, 3: the same, named “Treasury”, the title too; “Use this Safe here” goes on', route: team(), seed, then: typeName },
   {

@@ -14,11 +14,11 @@ import { useApp } from '../app'
 import { TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { namesOf, shownName } from '../lib/account-networks'
 import { chooseSafe } from '../lib/current'
-import { NAME_MAX } from '../lib/recipients'
 import { checkSafeSigners } from '../lib/safe-check'
 import { addSafe } from '../lib/safe-list'
 import { AddrBlocks, AddrPic, Chevron, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useCopy } from '../ui'
 import { keyTerms } from './key-terms'
+import { NameField, hasName, useMissing } from './name-field'
 import { type AskState, SafeField, askState, askWords } from './safe-ask'
 import { type CheckState, SafeCheck } from './safe-check'
 import { Who, useJoinedSafes } from './switcher'
@@ -60,8 +60,6 @@ export const JOIN_TEXTS = {
   name: 'Name',
   nameHint: 'Only you see it.',
   use: 'Use this Safe here',
-  /** why "Use this Safe here" and "Watch this Safe" wait, for screen readers */
-  nameFirst: 'Name this Safe first.',
   /** why the join check refuses a Safe: its line, then "Why?" and its tip */
   refused: {
     module: ['Can’t add: this Safe has a module.', 'It has a module, an add-on that can move funds without its signers. To add it, remove the module in Safe’s app.'],
@@ -112,6 +110,9 @@ export const STAND_IN_MS = 5000
 
 /** The names typed on the Safe's screen while the flow is open, by chain and Safe. */
 const names = new Map<string, string>()
+/** The Safes whose name the ask's "Watch this Safe" found empty: their screen marks the name's field
+ * missing as it shows. */
+const nameAsked = new Set<string>()
 const keyOf = (chain: number, safe: Address) => `${chain}:${safe.toLowerCase()}`
 
 /** The route of a step of the Safe `safe` read on `chain`; its own screen where no step is given. */
@@ -306,8 +307,9 @@ function Refused(props: { why: Refusal }) {
 }
 
 /** The Safe: its address, its networks and its check; once the check has read, a name for the
- * member, then for a signer "Use this Safe here" once it has one, else that they can watch it once
- * it has one (Q242) and may ask to be added; `refused`, why it can't be added, above the check. */
+ * member, then for a signer "Use this Safe here", else that they can watch it and may ask to be
+ * added; `refused`, why it can't be added, above the check. Use and Watch go on only with a name
+ * (Q242): a tap without one marks the name's field missing (Q243, name-field.tsx). */
 function SafeScreen(props: { chain: number; safe: Address; owner: Address; sample: JoinSample; refused?: Refusal }) {
   const { chain, safe, owner } = props
   const db = useApp().env.db
@@ -318,7 +320,13 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
   const read = check.kind === 'read'
   const signer = read && check.result.signers.some((s) => isAddressEqual(s.address, owner))
   const refused = read ? props.refused : undefined
-  const named = name.trim() !== ''
+  const named = hasName(name)
+  const need = useMissing()
+  const key = keyOf(chain, safe)
+  // back from the ask's "Watch this Safe" without a name: marked once the field shows
+  useEffect(() => {
+    if (read && !refused && nameAsked.delete(key)) need.flag(true)
+  }, [read])
   return (
     <Screen title={name.trim() || MENU.team} back="/join" steps={refused || (read && !signer) ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '' }}>
       <AddrBlocks value={safe} testid="join-address" />
@@ -333,23 +341,18 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
         </p>
       )}
       {read && !refused && (
-        <label class="field">
-          <span class="field__label">{T.name}</span>
-          <input
-            class="input"
-            data-testid="join-name"
-            maxLength={NAME_MAX}
-            placeholder={MENU.team}
-            autocomplete="off"
-            value={name}
-            onInput={(e) => {
-              const v = (e.target as HTMLInputElement).value
-              names.set(keyOf(chain, safe), v)
-              setName(v)
-            }}
-          />
-          <span class="field__hint">{T.nameHint}</span>
-        </label>
+        <NameField
+          label={T.name}
+          hint={T.nameHint}
+          placeholder={MENU.team}
+          value={name}
+          onValue={(v) => {
+            names.set(key, v)
+            setName(v)
+          }}
+          need={need}
+          testid="join-name"
+        />
       )}
       <SafeCheck chain={chain} safe={safe} you={owner} onState={setCheck} modulesSaid={refused === 'module'} />
       {!refused && check.kind !== 'failed' && (
@@ -359,30 +362,19 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
               <a class="btn btn--primary" href={`#${joinRoute(chain, safe, 'ask')}`} data-testid="join-ask">
                 {T.ask}
               </a>
-              <button type="button" class="btn btn--secondary" data-testid="join-watch" disabled={!named} aria-describedby={named ? undefined : 'join-name-first'} onClick={() => openSafe(db, chain, safe)}>
+              <button type="button" class="btn btn--secondary" data-testid="join-watch" onClick={() => (named ? openSafe(db, chain, safe) : need.flag(true))}>
                 {T.watch}
               </button>
-              {!named && (
-                <span id="join-name-first" class="sr-only">
-                  {T.nameFirst}
-                </span>
-              )}
             </>
           ) : signer && named ? (
             <a class="btn btn--primary" href={`#${joinRoute(chain, safe, 'key')}`} data-testid="join-use">
               {T.use}
             </a>
           ) : (
-            <>
-              <button type="button" class="btn btn--primary" data-testid="join-use" disabled aria-describedby={signer ? 'join-name-first' : undefined}>
-                {T.use}
-              </button>
-              {signer && (
-                <span id="join-name-first" class="sr-only">
-                  {T.nameFirst}
-                </span>
-              )}
-            </>
+            // waits for the check; once it has read, a tap without a name marks the field
+            <button type="button" class="btn btn--primary" data-testid="join-use" disabled={!signer} onClick={() => need.flag(true)}>
+              {T.use}
+            </button>
           )}
         </ScreenFoot>
       )}
@@ -525,7 +517,17 @@ function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
         <button type="button" class="btn btn--primary" data-testid="join-copy" onClick={copy}>
           {copied ? T.copied : T.copy}
         </button>
-        <button type="button" class="btn btn--secondary" data-testid="join-watch" onClick={() => openSafe(db, props.chain, props.safe)}>
+        <button
+          type="button"
+          class="btn btn--secondary"
+          data-testid="join-watch"
+          onClick={() => {
+            // without a name, back to the Safe's screen, its name's field marked there (Q243)
+            if (hasName(names.get(keyOf(props.chain, props.safe)) ?? '')) return openSafe(db, props.chain, props.safe)
+            nameAsked.add(keyOf(props.chain, props.safe))
+            go(joinRoute(props.chain, props.safe))
+          }}
+        >
           {T.watch}
         </button>
       </ScreenFoot>

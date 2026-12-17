@@ -1,5 +1,6 @@
 // Adding a Safe (screens/join.tsx; design/components.css, 55): the switcher's "Add a Safe", the Safes
-// you sign for and by address, the Safe and its step bar, this browser's key for it in plain words,
+// you sign for and by address, the Safe and its step bar, its name marked missing as you go on
+// without one (Q243), as a rename in the switcher marks it, this browser's key for it in plain words,
 // the review, sending and end, the ask, the words, the design copy's rules and the play states.
 // Nothing here renders preact: the hooks are a first render's, so the screens are called as
 // functions and their trees walked, the components with effects kept as nodes.
@@ -14,23 +15,30 @@ import { CHAIN, NOT_LISTED, OWNER, SAFE } from '../src/play/world'
 import { KEY_TIPS } from '../src/screens/key-terms'
 import { JOIN_TEXTS, JoinPage, joinRoute } from '../src/screens/join'
 import { SafeCheck } from '../src/screens/safe-check'
-import { Who } from '../src/screens/switcher'
+import { RenameForm, Who } from '../src/screens/switcher'
 import { AddrBlocks, AddrPic, Chevron, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, Term } from '../src/ui'
 
-// `now`: the Safe's check as read and the name as typed, in place of a first render's
-const now = vi.hoisted(() => ({ check: undefined as unknown, name: undefined as string | undefined }))
+// `now`: the Safe's check as read, the name as typed and its field marked missing, in place of a
+// first render's; `set`, what the screen set since; `effects`, whether effects run as rendered
+const now = vi.hoisted(() => ({ check: undefined as unknown, name: undefined as string | undefined, missing: undefined as boolean | undefined, set: [] as unknown[], effects: false }))
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
   useState: (v: unknown) => {
     const first = typeof v === 'function' ? (v as () => unknown)() : v
-    const shown = now.check && (first as { kind?: string } | null)?.kind === 'reading' ? now.check : now.name !== undefined && first === '' ? now.name : first
-    return [shown, () => {}]
+    const shown = now.check && (first as { kind?: string } | null)?.kind === 'reading' ? now.check : now.name !== undefined && first === '' ? now.name : now.missing !== undefined && first === false ? now.missing : first
+    return [shown, (x: unknown) => now.set.push(x)]
   },
-  useEffect: () => {},
+  useEffect: (f: () => void) => {
+    if (now.effects) f()
+  },
+  useRef: (v: unknown) => ({ current: v }),
 }))
 afterEach(() => {
   now.check = undefined
   now.name = undefined
+  now.missing = undefined
+  now.set = []
+  now.effects = false
 })
 vi.mock('../src/app', async (orig) => ({ ...(await orig<typeof import('../src/app')>()), useApp: () => ({ env: { db: {} } }) }))
 
@@ -110,7 +118,7 @@ describe('joining a Safe you sign for', () => {
     expect(use.props['aria-describedby']).toBeUndefined()
   })
 
-  it('once the check has read, asks for a name over it; Use this Safe here waits for one, saying why to screen readers', () => {
+  it('once the check has read, asks for a name over it; Use this Safe here, enabled, marks it missing when tapped without one (Q243)', () => {
     now.check = READ
     const s = screenOf(joinRoute(CHAIN, SAFE))
     expect(s.props.steps).toMatchObject({ at: 0 })
@@ -122,9 +130,32 @@ describe('joining a Safe you sign for', () => {
     const kids = (s.props.children as unknown[]).flat().filter(isNode)
     expect(kids.indexOf(label)).toBeLessThan(kids.findIndex((n) => n.type === SafeCheck))
     const use = find(s, testid('join-use'))[0]
-    expect([use.type, use.props.disabled, use.props['aria-describedby']]).toEqual(['button', true, 'join-name-first'])
-    const why = find(s, (n) => n.props.id === 'join-name-first')[0]
-    expect([why.props.class, text(why)]).toEqual(['sr-only', 'Name this Safe first.'])
+    expect([use.type, text(use), use.props.disabled]).toEqual(['button', 'Use this Safe here', false])
+    // the tap: the field marked missing, the screen to the top first
+    ;(use.props.onClick as () => void)()
+    expect(now.set[0]).toBe(true)
+    expect((now.set[1] as (t: { n: number; top: boolean }) => unknown)({ n: 0, top: false })).toEqual({ n: 1, top: true })
+  })
+
+  it('marks the name’s field missing: its edge and label in the danger colour, “Enter Name”; a name typed takes it away', () => {
+    now.check = READ
+    const field = (s: Node) => find(s, (n) => n.type === 'label')[0]
+    const rest = field(screenOf(joinRoute(CHAIN, SAFE)))
+    expect([rest.props.class, text(find(rest, (n) => n.props.class === 'field__label')[0]), find(rest, testid('join-name'))[0].props['aria-invalid']]).toEqual(['field', 'Name', undefined])
+    now.missing = true
+    const marked = field(screenOf(joinRoute(CHAIN, SAFE)))
+    const input = find(marked, testid('join-name'))[0]
+    expect([marked.props.class, text(find(marked, (n) => n.props.class === 'field__label')[0]), input.props['aria-invalid']]).toEqual(['field field--missing', 'Enter Name', true])
+    expect(find(marked, (n) => n.props.class === 'field__hint').map(text)).toEqual(['Only you see it.'])
+    const type = (value: string) => {
+      now.set = []
+      ;(input.props.onInput as (e: unknown) => void)({ target: { value } })
+      return now.set
+    }
+    // spaces name nothing: still missing; a name clears it, then is kept as typed
+    expect(type('  ')).toEqual(['  '])
+    expect(type('Treasury')).toEqual([false, 'Treasury'])
+    type('')
   })
 
   it('goes on once the Safe has a name, which titles the screen', () => {
@@ -134,9 +165,9 @@ describe('joining a Safe you sign for', () => {
     expect(s.props.title).toBe('Treasury')
     const use = find(s, testid('join-use'))[0]
     expect([use.type, use.props.href, use.props.disabled]).toEqual(['a', `#${joinRoute(CHAIN, SAFE, 'key')}`, undefined])
-    expect(find(s, (n) => n.props.id === 'join-name-first')).toHaveLength(0)
     now.name = '   '
-    expect(find(screenOf(joinRoute(CHAIN, SAFE)), testid('join-use'))[0].props.disabled).toBe(true)
+    const unnamed = find(screenOf(joinRoute(CHAIN, SAFE)), testid('join-use'))[0]
+    expect([unnamed.type, unnamed.props.href]).toEqual(['button', undefined])
   })
 
   it('“A key for this Safe”: the one sentence, then what it can and can’t do, a line each with its mark (Q228)', () => {
@@ -181,7 +212,7 @@ describe('joining a Safe you sign for', () => {
 })
 
 describe('a Safe you aren’t a signer of', () => {
-  it('once its check has read, says so and asks for a name; Watch this Safe waits for one, as Use does (Q242)', () => {
+  it('once its check has read, says so and asks for a name; Watch this Safe, enabled, marks it missing when tapped without one, as Use does (Q242, Q243)', () => {
     now.check = { kind: 'read', result: { signers: [{ address: SAFE }] } }
     const s = screenOf(joinRoute(CHAIN, NOT_LISTED.threeKeys))
     expect(s.props.steps).toBeNull()
@@ -189,14 +220,10 @@ describe('a Safe you aren’t a signer of', () => {
     expect(find(s, testid('join-name'))).toHaveLength(1)
     expect(find(s, testid('join-ask'))[0].props.href).toBe(`#${joinRoute(CHAIN, NOT_LISTED.threeKeys, 'ask')}`)
     const watch = find(s, testid('join-watch'))[0]
-    expect([text(watch), watch.props.disabled, watch.props['aria-describedby']]).toEqual(['Watch this Safe', true, 'join-name-first'])
-    const why = find(s, (n) => n.props.id === 'join-name-first')[0]
-    expect([why.props.class, text(why)]).toEqual(['sr-only', 'Name this Safe first.'])
-    now.name = 'Treasury'
-    const named = screenOf(joinRoute(CHAIN, NOT_LISTED.threeKeys))
-    const go = find(named, testid('join-watch'))[0]
-    expect([go.props.disabled, go.props['aria-describedby']]).toEqual([false, undefined])
-    expect(find(named, (n) => n.props.id === 'join-name-first')).toHaveLength(0)
+    expect([text(watch), watch.props.disabled]).toEqual(['Watch this Safe', undefined])
+    ;(watch.props.onClick as () => void)()
+    expect(now.set[0]).toBe(true)
+    expect((now.set[1] as (t: { n: number; top: boolean }) => unknown)({ n: 0, top: false })).toEqual({ n: 1, top: true })
   })
 
   it('asks to be added with your signer address, what to ask once its check is read', () => {
@@ -206,6 +233,44 @@ describe('a Safe you aren’t a signer of', () => {
     expect(find(s, testid('join-ask-signers'))[0].props['data-ask']).toBe('reading')
     expect(find(s, testid('join-copy'))).toHaveLength(1)
     expect(find(s, testid('join-watch'))).toHaveLength(1)
+  })
+
+  it('Watch this Safe on the ask, with no name typed, goes back to the Safe, its name’s field marked there (Q243)', () => {
+    vi.stubGlobal('location', { hash: '' })
+    const watch = find(screenOf(joinRoute(CHAIN, NOT_LISTED.threeKeys, 'ask')), testid('join-watch'))[0]
+    ;(watch.props.onClick as () => void)()
+    expect(location.hash).toBe(joinRoute(CHAIN, NOT_LISTED.threeKeys))
+    // the Safe's screen: nothing marked while its check reads; once read, marked once, at the top
+    now.effects = true
+    screenOf(joinRoute(CHAIN, NOT_LISTED.threeKeys))
+    expect(now.set).toEqual([])
+    now.check = { kind: 'read', result: { signers: [{ address: SAFE }] } }
+    screenOf(joinRoute(CHAIN, NOT_LISTED.threeKeys))
+    expect(now.set[0]).toBe(true)
+    expect((now.set[1] as (t: { n: number; top: boolean }) => unknown)({ n: 0, top: false })).toEqual({ n: 1, top: true })
+    now.set = []
+    screenOf(joinRoute(CHAIN, NOT_LISTED.threeKeys))
+    expect(now.set).toEqual([])
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('a rename in the account menu (Q243)', () => {
+  it('saves a name; left empty, marks its field missing, in view, and saves nothing', () => {
+    const done: (string | null)[] = []
+    const form = (name: string) => expand(RenameForm({ name, placeholder: 'Safe', done: (n) => done.push(n) })) as Node
+    const submit = (f: Node) => (f.props.onSubmit as (e: unknown) => void)({ preventDefault: () => {} })
+    submit(form('Ops'))
+    expect(done).toEqual(['Ops'])
+    submit(form('  '))
+    expect(done).toEqual(['Ops'])
+    expect(now.set[0]).toBe(true)
+    // no scroll: the field is above Save
+    expect((now.set[1] as (t: { n: number; top: boolean }) => unknown)({ n: 0, top: false })).toEqual({ n: 1, top: false })
+    now.missing = true
+    const marked = form('')
+    const field = find(marked, (n) => n.type === 'label')[0]
+    expect([field.props.class, text(find(field, (n) => n.props.class === 'field__label')[0]), find(field, testid('safe-rename-input'))[0].props['aria-invalid']]).toEqual(['field field--missing', 'Enter Name', true])
   })
 })
 
@@ -266,6 +331,10 @@ describe('the design copy', () => {
   it('has Adding a Safe (55): the groups, their heading, a row led by a test network’s mark', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
     for (const rule of ['.join {', '.join__group {', '.join__head {', '.join__group > .list {', '.list-row:has(> .net-mark) {', '.key-can {']) expect(css, rule).toContain(rule)
+    // a name missing (4; Q243): the label red, the shake, never with reduced motion
+    for (const rule of ['.field--missing > .field__label {', '.field.is-shaking {', '@keyframes field-shake {']) expect(css, rule).toContain(rule)
+    const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+    for (const token of ['--duration-shake:', '--shake:']) expect(tokens, token).toContain(token)
     // "A key for this Safe" B's picture, gone with A and B (Q228)
     expect(css).not.toContain('.key-pic')
   })
@@ -278,6 +347,7 @@ describe('the play states', () => {
       'join-find',
       'join-scan',
       'join-name-empty',
+      'join-name-missing',
       'join-name-filled',
       'join-key',
       'join-review',
