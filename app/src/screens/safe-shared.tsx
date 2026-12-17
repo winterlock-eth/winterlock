@@ -6,6 +6,7 @@ import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
+import { ownParties, partyName } from '../lib/activity'
 import { type ChainOffer, chainOffer } from '../lib/relayer'
 import { ctxFor } from '../lib/chain'
 import { chainById } from '../lib/chains'
@@ -26,10 +27,12 @@ import { namesOf, shownName } from '../lib/account-networks'
 import { amountAttrs, rowUnits } from '../lib/amounts'
 import { amountFigure } from '../lib/poster-figure'
 import { callKey, undescribed } from '../lib/readable'
+import { addressBook } from '../lib/recipients'
 import { isSoloSafe } from '../lib/solo'
 import { CallReading, type Reads } from './readable'
 import { OwnerAddress } from './owner-address'
 import { SelfCall } from './safe-undo'
+import { useJoinedSafes } from './switcher'
 
 /** How a batch's calls are made, after their count. */
 const IN_ORDER = 'made in this order: all of them or none.'
@@ -508,19 +511,19 @@ export function FieldsDiffer(props: { other?: Source[]; panel?: boolean }) {
 
 /** A transfer's line and its recipient: on a screen that signs (one that reads the calls, `reads`),
  * the recipient whole in blocks with its ENS name over it; in a list, cut short, its name before
- * it. `lead`: Describe's. `poster`: its amount is the poster figure (PosterAmount), so its line puts
- * each of its parts on a line of its own (.tx-summary__poster). */
+ * it (ListedTo). `lead`: Describe's. `poster`: its amount is the poster figure (PosterAmount), so
+ * its line puts each of its parts on a line of its own (.tx-summary__poster). */
 function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean }) {
-  const ens = props.reads?.ctx.names[props.to.toLowerCase()]
   const line = props.poster ? 'tx-summary__poster' : undefined
   if (!props.reads)
     return (
       <div class={summaryClass(props.lead)} data-testid="tx-summary">
         <p class={line}>
-          {props.children} {ens && <strong>{ens}</strong>} <PicAddr value={props.to} />
+          {props.children} <ListedTo to={props.to} />
         </p>
       </div>
     )
+  const ens = props.reads.ctx.names[props.to.toLowerCase()]
   return (
     <div class={summaryClass(props.lead)} data-testid="tx-summary">
       <p class={line}>{props.children}</p>
@@ -536,6 +539,35 @@ function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentC
         </div>
       </div>
     </div>
+  )
+}
+
+/** A recipient in a list (SendTo without reads, as on the waiting screen; #283): its name before its
+ * picture and short address, as Activity names a party (lib/activity.ts, partyName), one of the
+ * member's own accounts or their Winterlock signer on any network (ownParties), else their address
+ * book's name; the picture and address alone where neither names it. No ENS name: the list isn't
+ * told the network to read it on. */
+function ListedTo(props: { to: Address }) {
+  const app = useApp()
+  const safes = useJoinedSafes()
+  const [book, setBook] = useState<Map<string, string> | null>(null)
+  useEffect(() => {
+    addressBook(app.env.db).then(
+      (b) => setBook(new Map(b.map((x) => [x.address.toLowerCase(), x.name]))),
+      () => setBook(new Map()),
+    )
+  }, [])
+  const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
+  const name = partyName(props.to, ownParties(safes ?? [], owner, null), book ?? new Map(), new Map())
+  return (
+    <>
+      {name && (
+        <strong data-testid="tx-to-name" data-from={name.from}>
+          {name.name}
+        </strong>
+      )}{' '}
+      <PicAddr value={props.to} />
+    </>
   )
 }
 

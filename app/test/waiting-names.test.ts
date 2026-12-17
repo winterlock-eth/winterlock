@@ -1,0 +1,89 @@
+// The waiting screen's recipients by name (#283): a transfer's line in a list (screens/safe-shared.tsx,
+// Describe without reads, as Home's waiting screen shows each entry) names its recipient as Activity
+// names a party (lib/activity.ts, partyName): the member's own accounts and Winterlock signer on any
+// network first, then their address book; its picture and short address after the name, and alone
+// where nothing names it. The function components are called and the tree walked, as
+// activity-detail.test.ts does.
+
+import { type Address, encodeFunctionData, getAddress, keccak256, parseAbi, parseEther, toBytes } from 'viem'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { decode, safeTx } from '../src/lib/safe'
+import type { JoinedSafe } from '../src/lib/safe-list'
+import { soloSafe } from '../src/lib/solo'
+import { Describe } from '../src/screens/safe-shared'
+
+const addr = (s: string): Address => getAddress(`0x${keccak256(toBytes(`waiting names test: ${s}`)).slice(26)}`)
+const at = vi.hoisted(() => ({ owner: '0x00000000000000000000000000000000000000a1', book: null as Map<string, string> | null, safes: [] as unknown[] }))
+
+vi.mock('preact/hooks', async (orig) => ({
+  ...(await orig<typeof import('preact/hooks')>()),
+  // the one state a null starts, the address book as the list's effect reads it
+  useState: (v: unknown) => [typeof v === 'function' ? (v as () => unknown)() : v === null ? at.book : v, () => {}],
+  useEffect: () => {},
+  useId: () => 'id',
+  useContext: () => ({ safeAccount: { owner: at.owner }, env: {} }),
+}))
+vi.mock('../src/screens/switcher', async (orig) => ({ ...(await orig<typeof import('../src/screens/switcher')>()), useJoinedSafes: () => at.safes }))
+
+const OWNER = getAddress(at.owner)
+const SAFE = addr('the team safe')
+const BOB = addr('bob')
+const CAROL = addr('carol')
+const STRANGER = addr('someone nothing names')
+const TREASURY = addr('a safe on another network')
+const USDC = addr('usdc')
+
+type Node = { type: unknown; props: Record<string, any> }
+const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
+/** `n` with every function component called, down to the elements. */
+function expand(n: unknown): unknown {
+  if (Array.isArray(n)) return n.map(expand)
+  if (!isNode(n)) return n
+  if (typeof n.type === 'function') return expand((n.type as (p: unknown) => unknown)(n.props))
+  return { ...n, props: { ...n.props, children: expand(n.props.children) } }
+}
+const all = (n: unknown): Node[] => (Array.isArray(n) ? n.flatMap(all) : isNode(n) ? [n, ...all(n.props.children)] : [])
+const text = (n: unknown): string => (Array.isArray(n) ? n.map(text).join('') : isNode(n) ? text(n.props.children) : n === null || n === undefined || typeof n === 'boolean' ? '' : String(n))
+
+/** The listed line of a transfer of 0.25 ETH to `to`, or of 500 USDC where `token`. */
+function line(to: Address, token = false) {
+  const tx = token
+    ? safeTx({ to: USDC, data: encodeFunctionData({ abi: parseAbi(['function transfer(address to, uint256 amount) returns (bool)']), functionName: 'transfer', args: [to, 500_000_000n] }), nonce: 4n })
+    : safeTx({ to, value: parseEther('0.25'), nonce: 3n })
+  const tree = expand(Describe({ d: decode(tx, SAFE).decoded, tokens: { [USDC.toLowerCase()]: { symbol: 'USDC', decimals: 6 } }, safe: SAFE }))
+  const name = all(tree).find((e) => e.props['data-testid'] === 'tx-to-name')
+  return { text: text(tree), name: name && { name: text(name), from: name.props['data-from'] }, address: all(tree).find((e) => e.props.class === 'addr-short')?.props.title }
+}
+
+describe('the waiting screen’s recipients', () => {
+  beforeEach(() => {
+    at.book = new Map([
+      [BOB.toLowerCase(), 'Bob'],
+      [CAROL.toLowerCase(), 'Carol'],
+      [soloSafe(OWNER).toLowerCase(), 'My wallet in the book'],
+    ])
+    at.safes = [{ chain: 42161, safe: TREASURY, at: 0, name: 'Treasury' }] satisfies JoinedSafe[]
+  })
+
+  it('names a recipient from the address book, before its picture and short address (#283)', () => {
+    const bob = line(BOB)
+    expect(bob.name).toEqual({ name: 'Bob', from: 'book' })
+    expect(bob.text.startsWith('Send 0.25 ETH to Bob')).toBe(true)
+    expect(bob.address).toBe(BOB)
+    expect(line(CAROL, true).name).toEqual({ name: 'Carol', from: 'book' })
+  })
+
+  it('names the member’s own accounts first, on any network, and their Winterlock signer', () => {
+    expect(line(soloSafe(OWNER)).name).toEqual({ name: 'Winterlock Wallet', from: 'account' })
+    expect(line(TREASURY).name).toEqual({ name: 'Treasury', from: 'account' })
+    expect(line(OWNER).name).toEqual({ name: 'You', from: 'account' })
+  })
+
+  it('leaves an address nothing names as it was: its picture and short address alone', () => {
+    const stranger = line(STRANGER)
+    expect(stranger.name).toBeUndefined()
+    expect(stranger.address).toBe(STRANGER)
+    at.book = null
+    expect(line(BOB).name).toBeUndefined()
+  })
+})
