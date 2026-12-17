@@ -57,6 +57,8 @@ import { HOLD_LOOK_KEY, type HoldKind } from '../lib/send-hold'
 import { AMOUNT_LOOK_KEY, type AmountLook, FEE_LOOK_KEY, type FeeLook } from '../screens/send'
 // Security, from the bar's menu (screens/security.tsx): apart, as the lines above
 import { SECURITY_STATES } from './states-security'
+// Adding a Safe, from the switcher's menu (screens/join.tsx): apart, as the lines above
+import { JOIN_STATES } from './states-join'
 
 export interface State {
   id: string
@@ -1081,6 +1083,7 @@ export const STATES: State[] = [
   ...BOOK_STATES,
   // Security, from the bar's menu (design/components.css, 54): the list, This browser's lock, auto-lock and password, and every change to its end (play/states-security.ts)
   ...SECURITY_STATES,
+  ...JOIN_STATES,
   {
     id: 'activity-detail-book-contract',
     label: 'A transaction’s details, the site’s call that failed: its contract, which nothing names, offered for the address book (A); an entry saved from here is tagged “Contract”',

@@ -19,6 +19,7 @@ import { Welcome } from '../screens/onboarding'
 import { OwnersScreen } from '../screens/owners'
 import { Receive } from '../screens/receive'
 import { WordsPage } from '../screens/recovery-words'
+import { JoinPage } from '../screens/join'
 import { InspectSafe } from '../screens/safe-ask'
 import { SafeScreen } from '../screens/safe-home'
 import { TokenScreen, routeNetwork } from '../screens/token'
@@ -31,6 +32,7 @@ import { WalletConnectPanel } from '../screens/walletconnect'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
 import { CatalogSend } from './catalog-send'
+import { JOIN_SAMPLE } from './states-join'
 
 export function Catalog({ db }: { db: IDBDatabase }) {
   const [env] = useState(() => ({ db, core: standInCore() }))
@@ -90,6 +92,8 @@ export function page(path: string, device: SafeAccount | null) {
   // setup's recovery words and their check, before there is a wallet (screens/recovery-words.tsx)
   if (p[0] === 'words') return <WordsPage key={path} p={p} />
   if (device && p[0] === 'dapp') return <DappAskScreen />
+  // Add a Safe, from the switcher's menu: found or by address, then this browser's key for it (screens/join.tsx)
+  if (device && p[0] === 'join') return <JoinPage key={path} p={p} owner={device.owner} sample={JOIN_SAMPLE} />
   if (device && p[0] === 'safe' && p[1] && p[2] && p[3] === 'check') {
     return <InspectSafe key={path} safe={p[2]} chain={p[1]} owner={device.owner} />
   }

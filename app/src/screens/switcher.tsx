@@ -17,7 +17,7 @@
 // (lib/account-menu.ts, switcherShown). Where something waits for the signer's signature in an
 // account, as the background counted it for the toolbar icon (lib/waiting-badge.ts), the count badge
 // says so (design/components.css, 51): on the toggle for the other accounts, in the menu on each
-// one's row and after "Show all".
+// one's row and after "Show all". The menu ends with "Add a Safe" (screens/join.tsx).
 
 import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
@@ -551,6 +551,14 @@ export function SafeSwitch() {
                 )}
               </>
             )}
+            <ul class="list">
+              <li>
+                <a class="list-row list-row--link" href="#/join" data-testid="menu-add-safe" onClick={() => setOpen(false)}>
+                  <span class="list-row__title">{TEXTS.add}</span>
+                  <Chevron />
+                </a>
+              </li>
+            </ul>
           </div>
           <span class="sr-only" aria-live="polite">
             {copied ? TEXTS.copied : ''}
