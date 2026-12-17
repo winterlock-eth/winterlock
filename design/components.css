@@ -3213,8 +3213,10 @@ html:has(.screen-bar--sticky) {
    We never ask; whoever does is scamming you."). The warning takes the place of "Never type them
    into a site." (Max, 17 Dec, Q170: "write again there with underline … 'Never tell anyone!'"): its
    stressed words, "Never tell anyone", .word-warning, bold and underlined (--rule-w at
-   --underline-offset; the underline still open, Q197), in the lead's ink, no state's colour. The
-   markup names the stressed words, the rest of the sentence after them.
+   --underline-offset; the underline still open, Q197), in the lead's ink, no state's colour, and
+   on one line (Max, 17 Dec, Q203: at 320 px it broke after "tell"): the line breaks before them,
+   the lead still two lines at 320 and 360 px. The markup names the stressed words, the rest of the
+   sentence after them.
    <p>Write them down in order. <strong class="word-warning">Never tell anyone</strong>, not even
      us.</p>
    Under the words one quiet text button that names the other count, .word-length__swap, "Use 12
@@ -3233,6 +3235,7 @@ html:has(.screen-bar--sticky) {
    at 573: nothing scrolls. A, the two counts above the words (.word-length), and C, a toggle in the
    foot (.word-length--foot), are gone (17 Dec). */
 .word-warning {
+  white-space: nowrap;
   text-decoration: underline;
   text-decoration-thickness: var(--rule-w);
   text-underline-offset: var(--underline-offset);
@@ -12203,8 +12206,19 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    list rows (11) that open, the title over one muted line and the chevron (nav-next) at the end;
    Lock now is a button row with no chevron, as it acts at once. The groups, in order: This
    browser (Lock now, Lock automatically, Change your password); Recovery words (Check my words;
-   Switch to 24 words, on a 12-word wallet); Devices (This browser's payment key, Move payments to
-   another device, Add a device, Remove a device); Recovery (Guardian; Reset with your guardian).
+   Switch to 24 words, on a 12-word wallet); Devices (This browser's payment key, One-time keys,
+   Move payments to another device, Add a device, Remove a device); Recovery (Guardian; Reset with
+   your guardian). Settings shows This browser's three rows too (Max, 17 Dec, Q210: "keep it in
+   settings, so it is easy reachable"), as list rows (11) in its "Password and lock" panel, their
+   screens the same, going back to Settings.
+   One-time keys (Q211; the glossary's one-time key): optional, this browser's, each signing one
+   payment, set up as a tree that covers the next payments on each network (two today). The row's
+   line says its status: "Off. …", how many payments are left, or "Running low: 1 payment left on
+   Ethereum."; where there are none it opens a short explainer (what one is, what it adds, a pending
+   note to keep them in this browser only, never restored from a backup), then the words, the
+   review (the relayer pays the fee) and its end as any change below; where there are some it opens
+   what's left, a row a network led by its logo with "2 left" at its end, protected, or pending at
+   one left, and a pending note where they run low.
    A change on chain (a device added, moved or removed, new words, a guardian, a reset): its
    review is what changes as a transaction's facts (52, .tx-facts); then its networks in a list
    (11), a row a network, led by its 24 px logo (43; .list-row:has(> .net-logo)), its fee at the
