@@ -64,7 +64,7 @@ test('without JavaScript: Chrome leads, Firefox and every option under "Other br
 })
 
 test('"Other browsers" and the Security link share one line; the choices open under it', () => {
-  const line = wallet.match(/<div class="cluster">\s*(<button[^>]*class="disclosure__button"[^>]*>.*?<\/button>)\s*(<a class="more-link" href="\.\.\/security\/"><strong>What Lean checks<\/strong><span aria-hidden="true"> →<\/span><\/a>)\s*<\/div>/s)
+  const line = wallet.match(/<div class="cluster">\s*(<button[^>]*class="disclosure__button"[^>]*>.*?<\/button>)\s*(<a class="more-link" href="\.\.\/security\/"><strong>Verified in Lean<\/strong><span aria-hidden="true"> →<\/span><\/a>)\s*<\/div>/s)
   assert.ok(line, 'the button and the link, alone in one .cluster')
   const button = line[1]
   assert.match(button, /^<button type="button"/)
