@@ -221,7 +221,7 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     const ctx: Ctx = { chain: { id: local.chain } as ChainConfig, rpcUrl: chain.url, client: local.client as unknown as Ctx['client'] }
     const counted = async (t: SafeTx, listed: Listed[]) => {
       const hash = keccak256(safeTxData(local.chain, team, t))
-      const block = await client.getBlockNumber()
+      const block = await client.getBlockNumber({ cacheTime: 0 })
       return checkConfirmations(ctx, team, t, hash, hash, await safeState(ctx, team, block), listed, block)
     }
     const listed = (signature: Hex): Listed => ({ owner: parseSignature(signature).owner, signature })
