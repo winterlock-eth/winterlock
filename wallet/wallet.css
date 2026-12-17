@@ -291,3 +291,11 @@
 .side-shot .tx-summary--lead .addr-pic-row > .addr-blocks {
   font-size: var(--text-body);
 }
+
+/* The breaker before "Two ways in" is drawn by its script: with no script it stays empty, so it
+   doesn't show. */
+@media (scripting: none) {
+  .breaker {
+    display: none;
+  }
+}
