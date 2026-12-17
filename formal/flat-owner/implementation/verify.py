@@ -446,7 +446,7 @@ STATEMENTS = HERE / "statements.json"
 AXIOM_NAME = re.compile(r"^'([^']+)' (?:does not depend on any axioms|depends on axioms: \[.*\])$", re.M)
 # Generated certificates: a pin lists such a module as `@module` and hashes its source, which the
 # pinned bytes and the lifter determine, instead of following its thousand definitions.
-LEAVES = ("FlatV.Cert", "FlatV.AdapterCert", "FlatV.D6Cert", "Local.Cert")
+LEAVES = ("FlatV.Cert", "FlatV.AdapterCert", "FlatV.D6Cert", "Local.Cert", "LsfV.Cert", "WotsD6.Cert")
 PIN_KINDS = ("statement", "type", "uses", "definition")
 STATEMENT_COMMAND = r"""import Lean
 
@@ -464,9 +464,10 @@ STATEMENT_COMMAND = r"""import Lean
 
 Then `definition d <module> <canonical>` once for each listed constant.
 
-A project constant is one declared in a module of the packages `FlatV`, `Local`, `Flat`,
-`OwnerEvm`, `LsfEvm` or `WotsEvm`. Lean core, Mathlib, Jaune and the Blanc library are
-pinned by the toolchain and the lake manifests.
+A project constant is one declared in a module of the project's own libraries (`projectRoots`).
+Lean core, Mathlib, Jaune and the Blanc library (`externalRoots`) are pinned by the toolchain
+and the lake manifests. A module of any other library stops the command with an error, so a new
+library is classified before it is pinned.
 
 The canonical form numbers the distinct subterms of a declaration and writes each once,
 nothing elided: bound variables by index, sorts and constants with their universe levels,
@@ -477,7 +478,14 @@ open Lean Elab Command Meta
 
 namespace FlatPin
 
-def projectRoots : List Name := [`FlatV, `Local, `Flat, `OwnerEvm, `LsfEvm, `WotsEvm]
+def projectRoots : List Name :=
+  [`FlatV, `Local, `Flat, `Device, `OwnerEvm, `Owner, `OwnerV, `LsfEvm, `LsfV, `LeanSphincsF,
+   `WotsEvm, `WotsD6, `Wots]
+
+def externalRoots : List Name :=
+  [`Init, `Std, `Lean, `Lake, `LeanExport, `Batteries, `Qq, `Aesop, `ProofWidgets, `ImportGraph,
+   `LeanSearchClient, `Plausible, `Mathlib, `Cache, `Jaune, `JauneConsensus, `Examples,
+   `UnionAxiomsFixture, `Blanc, `Aeneas, `Cli]
 
 def moduleOf (env : Environment) (n : Name) : Option Name := do
   let idx ← env.getModuleIdxFor? n
@@ -561,6 +569,9 @@ open FlatPin in
 elab "#pin " "[" leaves:ident,* "]" ids:ident* : command => do
   let env ← getEnv
   let leaves := leaves.getElems.map (·.getId)
+  for m in env.header.moduleNames do
+    unless projectRoots.contains m.getRoot || externalRoots.contains m.getRoot do
+      throwError "#pin: module {m} is in neither the project's libraries nor the external ones"
   let mut all : NameSet := {}
   for id in ids do
     let name ← liftCoreM <| realizeGlobalConstNoOverload id
@@ -874,6 +885,15 @@ def sha256(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def leaf_hash(compiler, module):
+    """SHA-256 of a generated certificate's source: in the work directory or a verifier package."""
+    rel = Path(*module.split(".")).with_suffix(".lean")
+    for root in (compiler.work, FLAT.parent / "lsf-evm", FLAT.parent / "wots-evm"):
+        if (root / rel).exists():
+            return hashlib.sha256((root / rel).read_bytes()).hexdigest()
+    raise SystemExit(f"No source for the generated certificate {module}.")
+
+
 def print_statements(compiler, outputs, jobs):
     """For each module that printed axioms, compile FlatV.StatementsOf<module>, which imports only
     that module and pins each result it reported (`#pin`, in STATEMENT_COMMAND). One module per
@@ -922,8 +942,7 @@ def print_statements(compiler, outputs, jobs):
         for name, item in here.items():
             uses = tuple(sorted(item["uses"].split("\t"))) if item["uses"] else ()
             for leaf in (use for use in uses if use.startswith("@")):
-                definitions.setdefault(leaf, {"module": leaf[1:],
-                                              "hash": hashlib.sha256(compiler.source(leaf[1:]).read_bytes()).hexdigest()})
+                definitions.setdefault(leaf, {"module": leaf[1:], "hash": leaf_hash(compiler, leaf[1:])})
             results[name] = {"statement": " ".join(item["statement"].split()), "type": sha256(item["type"]),
                              "uses": uses}
     return results, definitions
