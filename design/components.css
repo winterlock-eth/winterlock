@@ -1343,22 +1343,26 @@
   }
 }
 
-/* ---- Hold to send: Send's hold as a filled primary (17 Dec, Q174) ------------------------------
-   On Send's review only; every other hold stays .btn--hold, above. Three filled-primary looks are
-   compared on the play page (setting hold:look), each held for --duration-hold-mid (0.9 s), with
-   solid --state-amber at rest (.btn--primary) or solid --state-danger past a warning
-   (.btn--danger, words ending in "anyway"). Held by pointer, Space or Enter, it carries
-   .is-holding and advances linearly over --hold-for; it acts when --hold-for ends. Let go early,
-   it drains back (--duration-drain) and says "Keep holding" until the next press. Accessible name
-   is the button's words; aria-describedby names "Hold for about one second.". With reduced motion
-   nothing transitions: it jumps straight to its held state and still acts only after 0.9 s.
-     A (.hold--sweep): .hold__fill (z-index: -1) sweeps across at the slant in
-       --light-pass-primary (#FFD084, ink 10.7:1) or --state-danger-text-dusk (#851D28, snow 8.4:1).
-     B (.hold--bar): solid primary (deepens to hover shade while held) with a 4 px bottom progress
-       bar (.hold__bar) growing left to right in the button's ink.
-     C (.hold--slide): .hold__fill sweep plus the label sliding up to "Sending…" ([data-s="hold"])
-       inside .btn__labels while held, keeping the button's width fixed.
-   .is-half previews a hold halfway through on the reference page. */
+/* ---- Hold to send: Send's hold, A (17 Dec, Q174; Max's pick, Q215) ----------------------------
+   Max, 17 Dec (Q215): "A for press and hold it", of the three filled looks built for Q174. On
+   Send's review only; every other hold stays .btn--hold, above. A filled primary, solid
+   --state-amber at rest (.btn--primary), or solid --state-danger past a warning (.btn--danger,
+   its words ending in "anyway"), held for --duration-hold-mid (0.9 s). Held by the pointer, or by
+   Space or Enter, it carries .is-holding, and a lighter sweep (.hold__fill, behind the words,
+   z-index: -1) crosses it from its start, its edge at the slant, at an even pace over --hold-for:
+   --light-pass-primary (#FFD084, ink 10.7:1), past a warning --state-danger-text-dusk (#851D28,
+   snow 8.4:1). It acts when --hold-for ends. Let go early, the sweep drains back
+   (--duration-drain) and the words say "Keep holding" until the next press. Its accessible name is
+   its words; aria-describedby names "Hold for about one second." With reduced motion nothing
+   transitions: held, it is swept at once, and it still acts only after 0.9 s. .is-half shows a
+   hold halfway through, for the reference page. B, a bar along its bottom edge, and C, the words
+   sliding to "Sending…", are gone. The play page's send-review and send-review-warning.
+   <button class="btn btn--primary hold hold--sweep hold--mid" type="button"
+     aria-label="Hold to sign and send" aria-describedby="hold-about">
+     <span class="btn__labels" aria-live="polite"><span data-s="rest">Hold to sign and send</span>
+     <span data-s="hint">Keep holding</span></span>
+     <span class="hold__fill" aria-hidden="true"></span>
+     <span class="sr-only" id="hold-about">Hold for about one second.</span></button> */
 .hold,
 .hold--mid {
   --hold-for: var(--duration-hold-mid);
@@ -1375,8 +1379,7 @@
 }
 
 /* Let go early: "Keep holding" in the words' cell until the next press, keeping the button's width. */
-.hold[data-hint] .btn__labels > [data-s="rest"],
-.hold[data-hint] .btn__labels > [data-s="hold"] {
+.hold[data-hint] .btn__labels > [data-s="rest"] {
   visibility: hidden;
 }
 
@@ -1384,16 +1387,11 @@
   visibility: visible;
 }
 
-/* Filled primary and danger at rest; keep the base fill steady under sweeping looks while held. */
+/* Filled primary and danger at rest; the ground stays while the sweep crosses it. */
 .hold.btn--primary:is(.is-holding, .is-half) {
   background: var(--state-amber);
   border-color: var(--state-amber);
   color: var(--state-amber-ink);
-}
-
-.hold--bar.btn--primary:is(:active, .is-holding, .is-half) {
-  background: var(--state-amber-hover);
-  border-color: var(--state-amber-hover);
 }
 
 .hold.btn--danger {
@@ -1408,17 +1406,12 @@
   color: var(--state-danger-ink);
 }
 
-:is(.hold--sweep, .hold--slide).btn--danger:is(.is-holding, .is-half) {
+.hold.btn--danger:is(.is-holding, .is-half) {
   background: var(--state-danger);
   border-color: var(--state-danger);
 }
 
-.hold--bar.btn--danger:is(.is-holding, .is-half) {
-  background: var(--state-danger-text-dusk);
-  border-color: var(--state-danger-text-dusk);
-}
-
-/* A and C: slanted sweep behind the label. */
+/* The sweep behind the words, its leading edge at the slant over the foot's button's height. */
 .hold__fill {
   --hold-edge: calc(var(--action-disc) * tan(-1 * var(--slant)));
   position: absolute;
@@ -1443,67 +1436,9 @@
   clip-path: polygon(calc(-1 * var(--hold-edge)) 0, calc(50% + var(--hold-edge) / 2) 0, calc(50% - var(--hold-edge) / 2) 100%, calc(-1 * var(--hold-edge)) 100%);
 }
 
-/* B: bottom-edge progress bar in the button's own ink. */
-.hold__bar {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  height: var(--space-1);
-  background: var(--state-amber-ink);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform var(--duration-drain) var(--ease);
-  pointer-events: none;
-}
-
-.btn--danger .hold__bar {
-  background: var(--state-danger-ink);
-}
-
-.hold.is-holding .hold__bar {
-  transform: scaleX(1);
-  transition: transform var(--hold-for) var(--ease-light);
-}
-
-.hold.is-half .hold__bar {
-  transform: scaleX(0.5);
-}
-
-/* C: label slides up to "Sending…" while held. */
-.hold--slide .btn__labels {
-  overflow: hidden;
-}
-
-.hold--slide .btn__labels > [data-s="rest"],
-.hold--slide .btn__labels > [data-s="hold"] {
-  transition: transform var(--duration) var(--ease), opacity var(--duration) var(--ease);
-}
-
-.hold--slide .btn__labels > [data-s="hold"] {
-  visibility: hidden;
-  opacity: 0;
-  transform: translateY(100%);
-}
-
-.hold--slide:is(.is-holding, .is-half):not([data-hint]) .btn__labels > [data-s="rest"] {
-  visibility: hidden;
-  opacity: 0;
-  transform: translateY(-100%);
-}
-
-.hold--slide:is(.is-holding, .is-half):not([data-hint]) .btn__labels > [data-s="hold"] {
-  visibility: visible;
-  opacity: 1;
-  transform: translateY(0);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .hold__fill,
-  .hold.is-holding .hold__fill,
-  .hold__bar,
-  .hold.is-holding .hold__bar,
-  .hold--slide .btn__labels > [data-s="rest"],
-  .hold--slide .btn__labels > [data-s="hold"] {
+  .hold.is-holding .hold__fill {
     transition: none;
   }
 }
@@ -10991,15 +10926,14 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    fold (18) after the fee and "Total at most", closed at first, its summary the choice ("Fee
    options: Normal", "Fee options: High, +1 gwei tip", "Fee options: When gas is low"); only where
    the host gives options, and no fold at all where it gives none. The fee line, its dollars and
-   "Total at most" follow the choice. Open, three parts, 12 px apart (--space-3), each after the
-   first under a rule:
-     .fee-options__part   one part: the speeds, the tip, or when gas is low.
-     .fee-choice          a radio choice (4, .choice), one group across the parts: the radio, then
-                          .fee-choice__body in two columns, the words (.fee-choice__words: the
-                          speed, its rough wait under it, "about 1 min") and the most paid at the
-                          row's end (.fee-choice__fee: the fee in its coin, under it its value in
-                          dollars where there are prices, tabular figures, never wrapping); a line
-                          under both (.fee-choice__line) for what more the choice says.
+   "Total at most" follow the choice. Open, two parts, 12 px apart (--space-3), the second under a
+   rule:
+     .fee-options__part   one part: the speeds or the tip.
+     .fee-choice          a radio choice (4, .choice): the radio, then .fee-choice__body in two
+                          columns, the words (.fee-choice__words: the speed, its rough wait under
+                          it, "about 1 min") and the most paid at the row's end (.fee-choice__fee:
+                          the fee in its coin, under it its value in dollars where there are
+                          prices, tabular figures, never wrapping).
      Speed                a .choice-group, "Speed" its legend: Low, Normal (where it starts) and
                           High, each its fee and wait.
      .fee-tip             "Tip" and its line (.fee-tip__words: "Raises the priority fee to go out
@@ -11007,13 +10941,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
                           most 0.000418 ETH"), then two quiet buttons (.fee-tip__step, each a 44 px
                           target): "−", named "Less tip", and "+ tip", a step each, up to the
                           host's most; both off while sending when gas is low.
-     When gas is low      on Ethereum alone, where the host gives the window: one more choice, "Send
-                          when gas is low", its fee at the end, and under both the window of the
-                          last days ("Over the last 7 days, usually under 4 gwei around 03:00–06:00
-                          UTC.") and when it likely goes out ("Likely goes out in about 6 hours.");
-                          chosen, the note under its words (.fee-low-gas__note) that it waits,
-                          signed, and can be cancelled. Nothing of it on Arbitrum One or Base, and
-                          no room left where it would stand.
+     When gas is low      no longer here: since 17 Dec a check box of its own under the fee (below,
+                          "When gas is low"; Q215). While it is checked no speed is chosen and the
+                          tip is off; choosing a speed unchecks it.
    A choice's waits, dollars and lines are regular, as the tip's line and the fee's dollars
    (.fee-usd), under the choice's semibold words and fee.
    Contrast on night (#141929): the words and fees --ink-on-dark, 15.3:1; the waits, the dollars and
@@ -11030,13 +10960,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
          <p class="fee-tip__words"><span class="field__label">Tip</span><small>Raises the priority fee to go out sooner.</small></p>
          <button type="button" class="btn btn--quiet fee-tip__step" aria-label="Less tip" disabled>−</button>
          <button type="button" class="btn btn--quiet fee-tip__step">+ tip</button>
-       </div>
-       <div class="fee-options__part">
-         <label class="choice fee-choice"><input type="radio" name="fee" value="lowGas">
-           <span class="fee-choice__body"><span class="fee-choice__words">Send when gas is low</span>
-             <span class="fee-choice__fee">0.000088 ETH<small>$0.29</small></span>
-             <small class="fee-choice__line">Over the last 7 days, …</small><small class="fee-choice__line">Likely goes out in about 6 hours.</small></span></label>
-         <p class="fee-low-gas__note">It waits, signed, until then. You can cancel it before it goes out.</p>
        </div>
      </div>
    </details> */
@@ -11067,10 +10990,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   font-weight: var(--weight-regular);
 }
 
-.fee-choice__line {
-  grid-column: 1 / -1;
-}
-
 .fee-tip {
   display: flex;
   align-items: center;
@@ -11096,29 +11015,101 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   padding-inline: var(--space-2);
 }
 
-/* The note under the low-gas choice's words, in line with them: the radio's width and the row's gap
-   in from the part's start. */
-.fee-low-gas__note {
+/* When gas is low (17 Dec; Max, Q215: "I would take the "Send when gas is low" out of the fee
+   drop down and make it a check mark that you can select with a dropdown - without the dropdown
+   indicator it should stay in one line"), a design option as the fee options are: the relayer
+   doesn't schedule a payment yet (the public repository's issue #290). On Send's review on
+   Ethereum alone, where the host gives the window, its own row under the fee and "Total at most",
+   before the folds: a check box (.choice, 4) with "Send when gas is low" on one line beside it,
+   no chevron, the row a 44 px target reaching into the room between the review's parts, the box
+   level with the words. Checked, the fee line and the total take the window's fee, and under the
+   words, in line with them (.fee-low-gas__body), the window of the last days ("Over the last 7
+   days, usually under 4 gwei around 03:00–06:00 UTC.") and when it likely goes out ("Likely goes
+   out in about 6 hours."), in the small size and the muted ink, then the note that it waits,
+   signed, and can be cancelled (.fee-low-gas__note, the main ink). The fee options' summary then
+   says "When gas is low", no speed is chosen and the tip is off; choosing a speed unchecks it.
+   Nothing of it on Arbitrum One or Base.
+   <div class="fee-low-gas">
+     <label class="choice fee-low-gas__choice"><input type="checkbox" checked><span>Send when gas is low</span></label>
+     <div class="fee-low-gas__body">
+       <p>Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.</p>
+       <p>Likely goes out in about 6 hours.</p>
+       <p class="fee-low-gas__note">It waits, signed, until then. You can cancel it before it goes out.</p>
+     </div>
+   </div>
+   Contrast on night (#141929): the words and the note --ink-on-dark, 15.3:1; the window and the
+   estimate --ink-muted-night, 6.2:1. */
+.fee-low-gas {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fee-low-gas__choice {
+  align-items: center;
+  white-space: nowrap;
+}
+
+/* On the review, its 44 px target reaches into the room above and below its row. */
+.send-review .fee-low-gas__choice {
+  margin-block: calc(-1 * var(--space-2));
+}
+
+.fee-low-gas__choice > input {
   margin: 0;
+}
+
+.fee-low-gas__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   padding-inline-start: calc(var(--space-5) + var(--space-3));
   font-size: var(--text-small);
   line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.fee-low-gas__body > p {
+  margin: 0;
+}
+
+.fee-low-gas__note {
   color: var(--text-main);
 }
 
-/* Send's review (17 Dec, Q168): fits 320 x 600 with both folds closed, the foot anchored at the
+/* Send's review (17 Dec, Q168; Max's picks, Q215: "I like C for amount but add Bob as we currently
+   have - so it repeats. having it in a text under it is not fitting actually. Fee also C."): fits
+   320 x 600 with both folds closed and "Send when gas is low" unchecked, the foot anchored at the
    bottom, and the folds opening upward over the review so the hold button stays in view.
-   Three quieter amount looks (setting review:amountLook):
-     A (.review-summary--a): plain night ground, 48 px figure, muted unit, bottom rule.
-     B (.review-summary--b): subtle --tint-surface band, 34 px figure, amber unit.
-     C (.review-summary--c): subtle --tint-dusk band, 48 px figure, muted unit.
-   Three structured fee looks (setting review:feeLook):
-     A (.review-fee--a): two-column ledger, total under a rule.
-     B (.review-fee--b): inline muted dollars on the fee line.
-     C (.review-fee--c): compact fee line over a bold total.
+     .review-summary   the amount's summary on a band of --tint-dusk (10 % dusk on night,
+                       #292938), edge to edge (.stratum--bleed), ruled above and below: "Send", the
+                       figure at --text-poster-long (48 px) with its unit muted, "to", the
+                       recipient's 32 px picture beside its address in blocks, and over the
+                       address the name the person's own records give it (.to-recipient__name), as
+                       "To" shows it on the form; then "on" and the network. With that name over
+                       the address, the recipient checks don't say again under the band that the
+                       address is known ("This address is “Bob” in your address book." is gone).
+     .review-fee       the fee on one small muted line, "Fee ≤ 0.00022 ETH · $0.71"
+                       (.review-fee__line; "≤" hidden from a screen reader, which hears "at
+                       most"), over the total at the body's size in bold, "Total at most 0.01022
+                       ETH" (.review-fee__total).
+   The review's parts are --space-2 apart (the app's panels are --space-3); a part with nothing in
+   it (the recipient checks with nothing to say) takes no room. "Send when gas is low" and the
+   folds' row keep their 44 px targets, reaching into the room between the parts. On a short panel,
+   under 700 px tall (@media (height < 43.75rem)), the panel's title, "Check before you sign", is
+   for a screen reader only, so the review on Ethereum fits 320 x 600 under the account's head.
    Contrast on --tint-dusk (#292938): --ink-on-dark 12.6:1, --ink-muted-night 5.1:1.
-   Contrast on --tint-surface (#1D2232): --ink-on-dark 13.9:1, --state-amber-text-dark 11.1:1. */
-.send-review {
+   <div class="tx-summary tx-summary--lead review-summary stratum--bleed">
+     <p class="tx-summary__poster">Send <strong class="poster__figure">0.01 <span class="poster__unit">ETH</span></strong> to</p>
+     <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span>
+       <div class="to-recipient__main"><p class="to-recipient__name">Bob</p><p class="addr-blocks">…</p></div></div>
+     <p class="tx-summary__network">on <img class="net-logo" …><strong>Ethereum</strong></p>
+   </div>
+   <div class="review-fee">
+     <p class="review-fee__line">Fee <span aria-hidden="true">≤</span><span class="sr-only">at most</span> 0.00022 ETH<span aria-hidden="true"> · </span><span class="fee-usd">$0.71</span></p>
+     <p class="review-fee__total">Total at most 0.01022 ETH</p>
+   </div> */
+.panel.send-review {
   flex: 1 0 auto;
   gap: var(--space-2);
 }
@@ -11131,37 +11122,35 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
+.send-review > div:empty {
+  display: none;
+}
+
 .send-review > .screen-foot {
   margin-top: auto;
   padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
 }
 
+@media (height < 43.75rem) {
+  .send-review > .panel__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .review-summary {
   gap: var(--space-1);
-  padding-block: var(--space-1) var(--space-2);
-}
-
-.review-summary--a {
-  border-bottom: var(--rule-w) solid var(--rule);
-}
-
-.review-summary--b,
-.review-summary--c {
   padding: var(--space-2) var(--screen-side);
+  background: var(--tint-dusk);
   border-block: var(--rule-w) solid var(--rule);
 }
 
-.review-summary--b {
-  background: var(--tint-surface);
-}
-
-.review-summary--c {
-  background: var(--tint-dusk);
-}
-
 @container (min-width: 28rem) {
-  .review-summary--b,
-  .review-summary--c {
+  .review-summary {
     padding-inline: var(--screen-side-wide);
   }
 }
@@ -11177,17 +11166,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   color: var(--text-main);
 }
 
-.review-summary--a .poster__figure:not(.poster__figure--longer),
-.review-summary--c .poster__figure:not(.poster__figure--longer) {
+.review-summary .poster__figure:not(.poster__figure--longer) {
   font-size: var(--text-poster-long);
-}
-
-.review-summary--b .poster__figure:not(.poster__figure--longer) {
-  font-size: var(--text-amount);
-}
-
-.review-summary--b .poster__unit {
-  color: var(--text-amber);
 }
 
 .review-summary .tx-summary__network {
@@ -11217,76 +11197,17 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   margin: 0;
 }
 
-.review-fee--a {
-  gap: var(--space-2);
-}
-
-.review-fee--a .review-fee__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  column-gap: var(--space-3);
-}
-
-.review-fee--a .review-fee__label {
-  font-size: var(--text-label);
-  line-height: var(--leading-label);
-  color: var(--text-muted);
-}
-
-.review-fee--a .review-fee__qual {
-  font-size: var(--text-small);
-}
-
-.review-fee--a .review-fee__value {
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-main);
-}
-
-.review-fee--a .review-fee__total {
-  padding-top: var(--space-2);
-  border-top: var(--rule-w) solid var(--rule);
-}
-
-.review-fee--a .review-fee__total .review-fee__label {
-  color: var(--text-main);
-  font-weight: var(--weight-semibold);
-}
-
-.review-fee--a .review-fee__total .review-fee__value {
-  font-weight: var(--weight-bold);
-}
-
-.review-fee--b .review-fee__line {
-  font-size: var(--text-label);
-  line-height: var(--leading-label);
-  color: var(--text-main);
-}
-
-.review-fee--b .fee-usd {
-  display: inline;
-  margin-inline-start: var(--space-1);
-}
-
-.review-fee--b .review-fee__total {
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-body);
-  color: var(--text-main);
-}
-
-.review-fee--c .review-fee__line {
+.review-fee__line {
   font-size: var(--text-small);
   line-height: var(--leading-small);
   color: var(--text-muted);
 }
 
-.review-fee--c .fee-usd {
+.review-fee__line .fee-usd {
   display: inline;
 }
 
-.review-fee--c .review-fee__total {
+.review-fee__total {
   font-size: var(--text-body);
   font-weight: var(--weight-bold);
   line-height: var(--leading-body);
@@ -11301,6 +11222,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-1) var(--space-4);
+}
+
+/* The folds' 44 px summaries reach into the room above and below their row. */
+.send-review > .review-folds {
+  margin-block: calc(-1 * var(--space-2));
 }
 
 .review-folds > .disclosure {

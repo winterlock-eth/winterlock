@@ -112,7 +112,7 @@
   --tint-hover: color-mix(in srgb, currentColor 8%, transparent);
   --tint-surface: color-mix(in srgb, currentColor 4%, transparent); /* payload bodies, masked cells and stage chrome */
   --tint-amber: color-mix(in srgb, var(--state-amber) 6%, transparent); /* #21212A on night (15 Dec): Activity's To sign, its box (components.css, 39), and the waiting screen's box round each transaction that waits for the person's signature (51, 16 Dec), the toolbar badge's amber thinned until the muted words keep 4.5:1 on a hovered row in it */
-  --tint-dusk: color-mix(in srgb, var(--stratum-dusk) 10%, var(--stratum-night)); /* #292938 on night (17 Dec): Send's review summary band, option C (components.css, 50); snow 12.6:1, muted ink 5.1:1 */
+  --tint-dusk: color-mix(in srgb, var(--stratum-dusk) 10%, var(--stratum-night)); /* #292938 on night (17 Dec): Send's review summary band (components.css, 50; Max's pick, Q215); snow 12.6:1, muted ink 5.1:1 */
   --scrim: color-mix(in srgb, var(--ink) 42%, transparent); /* backdrop behind the mobile navigation popover */
   --light-pass: color-mix(in srgb, currentColor 10%, transparent);
   --light-pass-field: color-mix(in srgb, currentColor 10%, var(--field)); /* the same light on a white board, opaque: the crossroads' open sign over its road */
@@ -440,7 +440,7 @@
        --state-danger-text-dark #FFC2C7 on night        11.5:1  an error, warnings, a field's error, a danger button
        --state-amber-ink #1D243B on amber                7.3:1  the primary button, the alert strip, a yes chip (6.0:1 hovered; 10.7:1 on --light-pass-primary #FFD084)
        --state-danger-ink on --state-danger              5.9:1  a danger button hovered or held (8.4:1 on --state-danger-text-dusk #851D28)
-       --ink-on-dark / --ink-muted-night on --tint-dusk  12.6 / 5.1:1  Send's review summary, option C (#292938)
+       --ink-on-dark / --ink-muted-night on --tint-dusk  12.6 / 5.1:1  Send's review summary (#292938)
      Large figures and marks
        --state-amber #F0A23A on night                    8.3:1  signed bands, the step bar's done, the primary disc, a switch on
        --state-violet #5A62C4 on night                   3.3:1  pending bands, a pending note's bar, a checked box
