@@ -3,13 +3,9 @@
 // and it takes the filled danger tone (screens/send.tsx). Every other screen keeps the hold
 // ui.tsx's HoldButton draws without a look.
 
-/** The kinds ui.tsx's HoldButton still draws; Send passes A alone, B and C are retired. */
-export type HoldKind = 'a' | 'b' | 'c'
-
-/** A hold as ui.tsx's HoldButton draws it with a look: a filled primary held `ms` milliseconds, in
- * `kind` (A by default). */
-export type HoldLook = { ms: number; kind?: HoldKind }
+/** A hold as ui.tsx's HoldButton draws it with a look: a filled primary held `ms` milliseconds. */
+export type HoldLook = { ms: number }
 
 /** Send's hold: A, held 0.9 s, as the design copy's --duration-hold-mid sets it
  * (design/tokens.css), so the button acts as its sweep ends. */
-export const SEND_HOLD: HoldLook = { ms: 900, kind: 'a' }
+export const SEND_HOLD: HoldLook = { ms: 900 }

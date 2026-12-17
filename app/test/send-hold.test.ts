@@ -61,7 +61,7 @@ function mount(props: { label: string; look?: HoldLook; tone?: 'danger'; disable
 
 describe('the hold and its tokens', () => {
   it('A, held 0.9 s, matching --duration-hold-mid and --duration-drain', () => {
-    expect(SEND_HOLD).toEqual({ ms: 900, kind: 'a' })
+    expect(SEND_HOLD).toEqual({ ms: 900 })
     expect(tokens).toContain('--duration-hold-mid: 900ms;')
     expect(rule(css, '.hold,\n.hold--mid')).toBe('--hold-for: var(--duration-hold-mid);')
     expect(tokens).toContain('--duration-drain: var(--duration-light);')
@@ -75,7 +75,6 @@ describe('Send’s hold: A', () => {
   it('A (.hold--sweep): filled primary, slanted fill behind the words, test id and description', () => {
     const b = mount({ label: WORDS, look: SEND_HOLD }).button()
     expect(b.props['data-testid']).toBe('hold-send')
-    expect(b.props['data-look']).toBe('a')
     expect(cls(b)).toEqual(['btn', 'btn--primary', 'hold', 'hold--sweep', 'hold--mid'])
     expect(b.props['aria-label']).toBe(WORDS)
     expect(b.props['data-hold-ms']).toBe(900)

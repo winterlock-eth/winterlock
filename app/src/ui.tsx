@@ -890,9 +890,9 @@ export const TEXTS = {
   holdHint: (seconds: string) => `Keep it pressed for ${seconds} seconds`,
 }
 
-/** A hold in one of Send's looks: let go early, a short hint in the button's words until the next
- * press; for a screen reader, the hold's length after its words. */
-export const HOLD_TEXTS = { keep: 'Keep holding', sending: 'Sending…', about: 'Hold for about one second.' }
+/** Send's hold: let go early, a short hint in the button's words until the next press; for a
+ * screen reader, the hold's length after its words. */
+export const HOLD_TEXTS = { keep: 'Keep holding', about: 'Hold for about one second.' }
 
 /**
  * A button that acts only after it is held down for HOLD_MS: for going on past a warning, where a
@@ -947,14 +947,11 @@ export function HoldButton(props: { label: string; onDone: () => void; disabled?
     onClick: (e: MouseEvent) => e.preventDefault(),
   }
   if (look) {
-    const kind = look.kind ?? 'a'
-    const mod = kind === 'b' ? 'hold--bar' : kind === 'c' ? 'hold--slide' : 'hold--sweep'
     return (
       <button
         type="button"
-        class={`btn ${tone} hold ${mod} hold--mid${holding ? ' is-holding' : ''}`}
+        class={`btn ${tone} hold hold--sweep hold--mid${holding ? ' is-holding' : ''}`}
         data-testid={props.testid}
-        data-look={kind}
         data-hint={hint ? 'yes' : undefined}
         data-hold-ms={ms}
         disabled={props.disabled}
@@ -965,14 +962,9 @@ export function HoldButton(props: { label: string; onDone: () => void; disabled?
         {/* every label in one cell, so the button keeps its width */}
         <span class="btn__labels" aria-live="polite">
           <span data-s="rest">{props.label}</span>
-          {kind === 'c' && (
-            <span data-s="hold" aria-hidden="true">
-              {HOLD_TEXTS.sending}
-            </span>
-          )}
           <span data-s="hint">{HOLD_TEXTS.keep}</span>
         </span>
-        {kind === 'b' ? <span class="hold__bar" aria-hidden="true" /> : <span class="hold__fill" aria-hidden="true" />}
+        <span class="hold__fill" aria-hidden="true" />
         <span id={about} class="sr-only">
           {HOLD_TEXTS.about}
         </span>
