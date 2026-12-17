@@ -99,7 +99,7 @@ describe('baseGas', () => {
   it('is intrinsic gas, the calldata, and the table’s execution with the margin', () => {
     const tx = refundTx()
     const { standard } = calldataGas(execCalldata(tx, standIns(tx, SAFE, one)))
-    const signer = 180_000n
+    const signer = 158_000n
     expect(baseGasFor(tx, SAFE, one, plain)).toBe(21_000n + standard + withMargin(GAS.safe + signer))
   })
 
@@ -125,7 +125,7 @@ describe('baseGas', () => {
   it('counts each signer', () => {
     const tx = refundTx()
     const two = baseGasFor(tx, SAFE, [...one, { owner: OTHER, kind: 'flat' }], plain)
-    expect(two - baseGasFor(tx, SAFE, one, plain)).toBeGreaterThan(withMargin(180_000n))
+    expect(two - baseGasFor(tx, SAFE, one, plain)).toBeGreaterThan(withMargin(158_000n))
     const eoa = baseGasFor(tx, SAFE, [...one, { owner: OTHER, kind: 'eoa' }], plain)
     expect(eoa - baseGasFor(tx, SAFE, one, plain)).toBeLessThan(15_000n)
   })

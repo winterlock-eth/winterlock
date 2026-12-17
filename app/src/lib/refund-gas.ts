@@ -150,7 +150,9 @@ export function l1Calldata(tx: SafeTx, safe: Address, signers: { owner: Address;
 export function signerGas(kind: SignerKind): bigint {
   // Local SafeL2 1.4.1 and 1.5.0 payments with the v1 proxy and leanSPHINCS-f.
   // Counts the signer before the margin, separately from calldata and Safe costs.
-  return kind === 'eoa' ? GAS.eoa : 180_000n
+  // 180,000 before the signed-deadline owner (main 14f248ec), whose payments cost 22,202 (1.4.1)
+  // and 23,429 (1.5.0) gas less: 394,040 and 398,940 in the relayer's flat-owner test (2026-12-17).
+  return kind === 'eoa' ? GAS.eoa : 158_000n
 }
 
 /**
