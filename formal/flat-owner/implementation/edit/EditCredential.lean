@@ -114,12 +114,13 @@ private theorem loadData_keep {w w' : Nat → Nat} {k : Nat} (h : ∀ i, i < 5 �
   rw [h0, h1, h2, h3, h4]
 
 /-- After an installation the target's stored row is the submitted key with the stamp `_install`
-computed, the era at the advanced state and the head's epoch. Only the target row's own slot
-exclusions are needed (`Apart`). -/
+computed, the era at the advanced state `c` and the head's epoch. `_install` starts at `o` (the
+entry's storage and nonempty code); `_advance` takes `o`'s target head to `c`, which keeps `o`'s code.
+Only the target row's own slot exclusions are needed (`Apart`). -/
 theorem stored_row (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (nz : keyWord s 68 0 ≠ 0) (apart : Apart s) (run : Exec 0 s b (.ok d)) :
-    ∃ o c, Alike o b ∧
+    ∃ o c, Alike o b ∧ Advanced s o (sto c s.currentTarget) ∧ (∀ x, c.getCode x = o.getCode x) ∧
       installStamp s c (cdw s 36) (keyWord s 68) (headOf s o (cdw s 36)) (lookup s b 4).stamp
         (factHash 1 (lookup s b 4).id) (acceptance s) ≠ 0 ∧
       storedRow s d = ⟨keyWord s 68 0, keyWord s 68 32, keyWord s 68 64, keyWord s 68 96, keyWord s 68 128,
@@ -127,8 +128,8 @@ theorem stored_row (image : s.code = code) (fresh : Exec.FreshEntry s b)
           (factHash 1 (lookup s b 4).id) (acceptance s), eraWord (sto c s.currentTarget),
         (headOf s o (cdw s 36)).epoch⟩ := by
   obtain ⟨o, r⟩ := edit_path image fresh fork sel nz run
-  obtain ⟨c, v, w, _, _, nzs, rows, root, date, _, _, _⟩ := r.install
-  refine ⟨o, c, r.alike, nzs, ?_⟩
+  obtain ⟨c, v, w, hu, _, nzs, rows, root, date, _, _, ccode⟩ := r.install
+  refine ⟨o, c, r.alike, hu, ccode, nzs, ?_⟩
   have keep : ∀ i, i < 5 → sto d s.currentTarget (mapSlot (cdw s 36) 3 + i) =
       sto v s.currentTarget (mapSlot (cdw s 36) 3 + i) := by
     intro i hi
@@ -142,7 +143,7 @@ theorem installed_submitted (image : s.code = code) (fresh : Exec.FreshEntry s b
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (nz : keyWord s 68 0 ≠ 0) (apart : Apart s) (run : Exec 0 s b (.ok d)) :
     installed s d = rowCredential (chainOf s) (submitted s) := by
-  obtain ⟨_, _, _, _, row⟩ := stored_row image fresh fork sel nz apart run
+  obtain ⟨_, _, _, _, _, _, row⟩ := stored_row image fresh fork sel nz apart run
   unfold installed
   rw [row]
   rfl
