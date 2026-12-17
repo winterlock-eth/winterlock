@@ -20,16 +20,14 @@ describe('outside services', () => {
     expect(SERVICES.map((s) => s.id)).toEqual(['rpc', 'relayer', 'safe-service', 'walletconnect', 'selector-names', 'prices'])
   })
 
-  it('the privacy page identifies the package, network scope and data shared with each service', () => {
+  it('the privacy page names each outside service with what it gets, and what never leaves', () => {
     const page = readFileSync(new URL('../../extension/privacy/index.html', import.meta.url), 'utf8')
     const leaves = page.slice(page.indexOf('id="h-leaves"'), page.indexOf('id="h-not"'))
     const names = [...leaves.matchAll(/<li><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/'/g, '’').replace(/\.$/, ''))
-    expect(names).toEqual(['Ethereum node', 'Optional relayer', 'ENS gateways', 'Connected pages'])
-    expect(page).toContain('It does not open wallet storage or connect sites to a wallet.')
-    expect(leaves).toContain('http://127.0.0.1')
-    expect(page).toContain('This build cannot sign on public networks.')
-    expect(leaves).toContain('node on your computer')
-    expect(leaves).toContain('relayer on your computer')
+    expect(names).toEqual(['Ethereum node', 'The relayer', 'Safe’s Transaction Service', 'DefiLlama’s price API', 'ENS gateways', '4byte.directory', 'WalletConnect’s relay', 'Sites you connect'])
+    expect(page).toContain('Your keys, your recovery words and your password stay on your devices.')
+    expect(leaves).toContain('Each sees your IP address when it is asked.')
+    expect(page).not.toMatch(/this build|on your computer|127\.0\.0\.1/i)
     expect(page).toContain('decodes audio locally without saving a recording')
   })
 
