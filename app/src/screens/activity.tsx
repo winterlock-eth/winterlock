@@ -47,6 +47,7 @@ import {
   detailPage,
   filtering,
   mergeHistory,
+  ownParties,
   partyEnsNames,
   partyName,
   readHistories,
@@ -59,7 +60,6 @@ import { ctxFor } from '../lib/chain'
 import { ENS_RESOLVER } from '../lib/ens'
 import { addressBook } from '../lib/recipients'
 import { SAFE_SERVICE_ID } from '../lib/services'
-import { soloSafe } from '../lib/solo'
 import { tokenLogo } from '../lib/token-logos'
 import { AddrPic, Glyph, NetworkMark, NetworkMarks, Screen, ShortAddr, icon } from '../ui'
 import { TokenMark } from './safe-shared'
@@ -691,9 +691,10 @@ export function FilterView(props: {
 }
 
 /** The names over the other parties of `entries` (lib/activity.ts, partyName): the member's own
- * accounts on each row's network (their list of Safes there, and their own Winterlock Wallet), their
- * address book, read once, and the ENS names of the parties neither names, each address read once
- * on `chain`, the network the screen opened on (partyEnsNames). */
+ * accounts on each row's network (their list of Safes there, and their own Winterlock Wallet) and
+ * their Winterlock signer (ownParties), their address book, read once, and the ENS names of the
+ * parties neither names, each address read once on `chain`, the network the screen opened on
+ * (partyEnsNames). */
 export function usePartyNames(chain: number, entries: { party: Address | null }[]): (party: Address, on: number) => PartyName | null {
   const app = useApp()
   const owner = app.safeAccount?.owner
@@ -706,13 +707,7 @@ export function usePartyNames(chain: number, entries: { party: Address | null }[
       () => setBook(new Map()),
     )
   }, [])
-  const accountsOn = useMemo(() => {
-    const wallet = owner ? soloSafe(getAddress(owner)) : null
-    return (on: number) => {
-      const own = (safes ?? []).filter((s) => s.chain === on)
-      return wallet && !own.some((s) => isAddressEqual(s.safe, wallet)) ? [...own, { safe: wallet, solo: true }] : own
-    }
-  }, [safes, owner])
+  const accountsOn = useMemo(() => (on: number) => ownParties(safes ?? [], owner ? getAddress(owner) : null, on), [safes, owner])
   const parties = [...new Set(entries.flatMap((e) => (e.party ? [e.party] : [])))]
   const key = parties.join()
   useEffect(() => {

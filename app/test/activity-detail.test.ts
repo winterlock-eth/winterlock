@@ -4,19 +4,20 @@
 // function components called and the tree walked, as activity-markup.test.ts does.
 
 import { readFileSync } from 'node:fs'
-import { type Address, type Hex, getAddress, keccak256, padHex, parseEther, parseUnits, toBytes, toEventSelector, toHex } from 'viem'
+import { type Address, type Hex, decodeFunctionData, encodeFunctionResult, getAddress, keccak256, padHex, parseAbi, parseEther, parseUnits, toBytes, toEventSelector, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type ActivityEntry, type FeePaid, type PartyName, detailPage, entryOf, explorerName, feeOf, readActivity } from '../src/lib/activity'
+import { type ActivityEntry, type FeePaid, type PartyName, detailPage, entryOf, explorerName, feeOf, forgetTokenDetails, readActivity } from '../src/lib/activity'
 import { chainById } from '../src/lib/chains'
 import { safeTxData } from '../src/lib/confirmations'
 import { ownerChangeData } from '../src/lib/owner-calls'
+import { putSetting } from '../src/lib/db'
 import { safeTx } from '../src/lib/safe'
 import { page } from '../src/play/catalog'
 import { STATES } from '../src/play/states'
 import { historyRow } from '../src/screens/activity'
 import { ActivityDetail, DETAIL_TEXTS, DetailView } from '../src/screens/activity-detail'
 import { Screen, ScreenFoot } from '../src/ui'
-import { stubNetwork } from './chain-stand-in'
+import { ChainStandIn, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
 import { QueueStandIn, listing } from './queue-stand-in'
 
@@ -43,6 +44,7 @@ const NEW_SIGNER = addr('new signer')
 const USDC = addr('usdc')
 const SUCCESS = toEventSelector('ExecutionSuccess(bytes32,uint256)')
 const FAILURE = toEventSelector('ExecutionFailure(bytes32,uint256)')
+const READS = parseAbi(['function symbol() view returns (string)', 'function decimals() view returns (uint8)'])
 
 function service() {
   const s = new QueueStandIn({ kind: 'service', base: chainById(CHAIN).service! })
@@ -51,10 +53,12 @@ function service() {
 }
 
 describe('what an entry keeps for its details', () => {
-  it('a multisig transaction keeps its nonce, its SafeTx hash hashed here, the signers listed once, the threshold and its refund’s token', async () => {
+  it('a multisig transaction keeps its nonce, its SafeTx hash hashed here, the signers listed once, the threshold and its refund’s token with its symbol and decimals as the service lists them', async () => {
     const { db } = await freshDb()
     const { s } = service()
     const tx = safeTx({ to: BOB, value: parseEther('0.25'), nonce: 4n, gasPrice: 1n, gasToken: USDC, refundReceiver: RELAY })
+    s.token(USDC, 'USDC', 6)
+    s.moves(label('listed hash'), { from: SAFE, to: RELAY, value: 420n, token: USDC })
     const confirmation = (owner: Address) => ({ owner, signature: null, signatureType: 'EOA', submissionDate: '2026-12-10T00:00:00Z' })
     s.put(
       listing(SAFE, tx, label('listed hash'), {
@@ -68,7 +72,29 @@ describe('what an entry keeps for its details', () => {
     )
     const p = await readActivity(db, CHAIN, SAFE)
     if (p.status !== 'ok') throw new Error(p.status)
-    expect(p.entries[0].safeTx).toEqual({ nonce: 4, hash: keccak256(safeTxData(CHAIN, SAFE, tx)), signed: [YOU, BOB], threshold: 2, refund: { token: USDC } })
+    expect(p.entries[0].safeTx).toEqual({ nonce: 4, hash: keccak256(safeTxData(CHAIN, SAFE, tx)), signed: [YOU, BOB], threshold: 2, refund: { token: USDC, label: { symbol: 'USDC', decimals: 6 } } })
+  })
+
+  it('a refund in a token neither the service nor the price list knows: its symbol and decimals from the chain, as a row’s token’s (#293)', async () => {
+    forgetTokenDetails()
+    const { db } = await freshDb()
+    const s = new QueueStandIn({ kind: 'service', base: chainById(CHAIN).service! })
+    const chain = new ChainStandIn()
+    stubNetwork(s, chain)
+    await putSetting(db, `rpc:${CHAIN}`, chain.rpcUrl)
+    const TIP = addr('a token outside the price list')
+    chain.setContract(TIP, (data) => {
+      const { functionName } = decodeFunctionData({ abi: READS, data })
+      return encodeFunctionResult({ abi: READS, functionName, result: functionName === 'symbol' ? 'TIP' : 9 } as never)
+    })
+    const tx = safeTx({ to: BOB, value: parseEther('0.25'), nonce: 4n, gasPrice: 1n, gasToken: TIP, refundReceiver: RELAY })
+    s.put(listing(SAFE, tx, label('tip hash'), { isExecuted: true, isSuccessful: true, transactionHash: label('tip tx'), executionDate: '2026-12-10T10:00:00Z' }))
+    const p = await readActivity(db, CHAIN, SAFE)
+    if (p.status !== 'ok') throw new Error(p.status)
+    const entry = p.entries[0]
+    expect(entry.safeTx?.refund).toEqual({ token: TIP, label: { symbol: 'TIP', decimals: 9 } })
+    const fee = text(one(view({ entry, fee: { ...PAID_BACK, refund: 1_500_000_000n } }), 'activity-detail-fee')).slice(DETAIL_TEXTS.fee.length)
+    expect(fee).toBe('1.5 TIPPaid by this account to the relayer')
   })
 
   it('a signer change keeps the threshold it sets; a transfer in keeps no SafeTx facts', async () => {
@@ -189,7 +215,7 @@ const SENT: ActivityEntry = {
   hash: label('the chain tx'),
   explorer: `https://etherscan.io/tx/${label('the chain tx')}`,
   ok: true,
-  safeTx: { nonce: 14, hash: SAFE_TX_HASH, signed: [YOU, BOB], threshold: 2, refund: { token: null } },
+  safeTx: { nonce: 14, hash: SAFE_TX_HASH, signed: [YOU, BOB], threshold: 2, refund: { token: null, label: { symbol: 'ETH', decimals: 18 } } },
 }
 const PAID_BACK: FeePaid = { network: parseEther('0.0003'), sender: RELAY, refund: parseEther('0.00042') }
 const names: Record<string, PartyName> = { [BOB]: { name: 'Bob', from: 'book' }, [SAFE]: { name: 'Team Safe', from: 'account' } }
