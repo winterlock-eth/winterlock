@@ -7,7 +7,7 @@ import { useApp } from '../app'
 import { ctxFor, safeState, short } from '../lib/chain'
 import { type OwnerChange, ownerChangeData } from '../lib/owner-calls'
 import { type OwnerChangeView, explainOwnerChange, kindText } from '../lib/owners'
-import { AddrPic, Glyph, HASH_WORDS, Screen, ShortAddr } from '../ui'
+import { AddrPic, HASH_WORDS, Screen, ShortAddr } from '../ui'
 import { type CheckActions } from './safe-check'
 
 /** A change's owners and threshold after it, what each owner is, and what to look out for. */
@@ -101,63 +101,33 @@ export function canReview(f: Form, parsed: Address | null, compared: boolean, th
   return f.kind !== 'threshold' || threshold !== current
 }
 
-/** A shared Safe's signers in a look for the play page (Q235): what each signer is, in words, a
- * label and never a check, so no ✓, amber or # on another person's signer. A: a muted line under
- * the name and short address; B: the Safe check's bands (design/components.css, 37). `signers`:
- * stand-ins by lower-case address until the wallet reads them (S4); `yours`, your own verified
- * Winterlock signer, whose picture keeps its #. */
-export interface OwnersLook {
-  look: 'a' | 'b'
-  signers: Record<string, { name?: string; kind: 'winterlock' | 'key' | 'contract'; yours?: boolean }>
-}
+/** What each of a shared Safe's signers is, by lower-case address: a name where the person has
+ * one, its kind in words, a label and never a check, so no ✓, amber or # on another person's
+ * signer (Max, 17 Dec, Q235); `yours`, your own verified Winterlock signer, whose picture keeps its
+ * #. Stand-ins on the play page until the wallet reads them (S4). */
+export type SignerKinds = Record<string, { name?: string; kind: 'winterlock' | 'key' | 'contract'; yours?: boolean }>
 
 const KIND_WORDS = { winterlock: 'Winterlock signer', key: 'Key', contract: 'Contract' }
-const KIND_GLYPH = { protected: 'state-yes', pending: 'state-part', unknown: 'state-unknown' } as const
 
-/** B's band: amber with ✓ for your own alone; else the check's colours for what it can't verify,
- * another Winterlock signer or a contract dashed, a key violet. */
-const kindState = (s: OwnersLook['signers'][string]) => (s.yours ? 'protected' : s.kind === 'key' ? 'pending' : 'unknown')
-
-function LookRows(props: { owners: Address[]; look: OwnersLook }) {
-  const at = (o: Address) => props.look.signers[o.toLowerCase()]!
-  const yours = (s: OwnersLook['signers'][string]) => s.yours && <span class="sr-only">, {HASH_WORDS}</span>
-  if (props.look.look === 'b')
-    return (
-      <ul class="safe-check__signers" data-testid="owners-look" data-look="b">
-        {props.owners.map((o) => {
-          const s = at(o)
-          const state = kindState(s)
-          return (
-            <li key={o} class="safe-check__signer" data-state={state}>
-              <AddrPic address={o} hash={s.yours} />
-              <span class="safe-check__who">
-                {s.name && <span>{s.name}</span>}
-                <ShortAddr value={o} />
-              </span>
-              <span class={`state-mark state-mark--${state}`}>
-                <Glyph id={KIND_GLYPH[state]} />
-                {KIND_WORDS[s.kind]}
-                {yours(s)}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-    )
+/** The signers as list rows (11): the picture, the name over the short address, and the kind on a
+ * muted line. */
+function SignerRows(props: { owners: Address[]; kinds?: SignerKinds }) {
   return (
-    <ul class="list" data-testid="owners-look" data-look="a">
+    <ul class="list" data-testid="owners-signers">
       {props.owners.map((o) => {
-        const s = at(o)
+        const s = props.kinds?.[o.toLowerCase()]
         return (
-          <li key={o} class="list-row">
-            <AddrPic address={o} hash={s.yours} />
+          <li key={o} class="list-row" data-testid="owners-signer" data-kind={s?.kind}>
+            <AddrPic address={o} hash={s?.yours} />
             <span class="list-row__main">
-              {s.name && <span class="list-row__title">{s.name}</span>}
-              {s.name ? <span class="list-row__meta"><ShortAddr value={o} /></span> : <ShortAddr value={o} />}
-              <span class="list-row__meta">
-                {KIND_WORDS[s.kind]}
-                {yours(s)}
-              </span>
+              {s?.name && <span class="list-row__title">{s.name}</span>}
+              {s?.name ? <span class="list-row__meta"><ShortAddr value={o} /></span> : <ShortAddr value={o} />}
+              {s && (
+                <span class="list-row__meta">
+                  {KIND_WORDS[s.kind]}
+                  {s.yours && <span class="sr-only">, {HASH_WORDS}</span>}
+                </span>
+              )}
             </span>
           </li>
         )
@@ -166,7 +136,7 @@ function LookRows(props: { owners: Address[]; look: OwnersLook }) {
   )
 }
 
-export function OwnersScreen(props: { chain: number; safe: Address; look?: OwnersLook }) {
+export function OwnersScreen(props: { chain: number; safe: Address; kinds?: SignerKinds }) {
   const { env, safeAccount } = useApp()
   const [view, setView] = useState<SafeView>()
   const [error, setError] = useState<string>()
@@ -177,7 +147,7 @@ export function OwnersScreen(props: { chain: number; safe: Address; look?: Owner
     <Screen title="Safe signers" back={`/safe/${props.chain}/${props.safe}`}>
       {error && <p class="error">{error}</p>}
       {view && <p>{view.state.threshold} of {view.state.owners.length} signatures required.</p>}
-      {view && props.look ? <LookRows owners={view.state.owners} look={props.look} /> : view?.state.owners.map(owner => <div key={owner} class="addr-pic-row"><AddrPic address={owner} /><code>{owner}</code></div>)}
+      {view && <SignerRows owners={view.state.owners} kinds={props.kinds} />}
     </Screen>
   )
 }

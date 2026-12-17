@@ -1,11 +1,11 @@
 // Adding a Safe (design/components.css, 55; Max, 17 Dec, Q206): from the switcher's "Add a Safe",
 // the Safes the relayer lists with the member's Winterlock signer, or one added by its address or
-// its QR code; then the Safe, its check (safe-check.tsx) and a name for the member alone; then this
-// browser's own payment key for it, one key a Safe, which signs for that Safe alone: its review,
-// the hold, one transaction a network, and the Safe opened on its Home. A member who isn't one of
-// its signers can watch it, or ask its signers to add them (safe-ask.tsx). The play page's catalog
-// (play/catalog.tsx, /join/…) shows it with sample data: nothing is signed or sent, and the
-// networks answer by themselves.
+// its QR code; then the Safe and its check (safe-check.tsx), then a name for the member alone, or
+// why it can't be added; then this browser's own payment key for it, one key a Safe, which signs
+// for that Safe alone: its review, the hold, one transaction a network, and the Safe opened on its
+// Home. A member who isn't one of its signers can watch it, or ask its signers to add them
+// (safe-ask.tsx). The play page's catalog (play/catalog.tsx, /join/…) shows it with sample data:
+// nothing is signed or sent, and the networks answer by themselves.
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
@@ -15,7 +15,6 @@ import { TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { namesOf, shownName } from '../lib/account-networks'
 import { chooseSafe } from '../lib/current'
 import { NAME_MAX } from '../lib/recipients'
-import { setting } from '../lib/db'
 import { checkSafeSigners } from '../lib/safe-check'
 import { addSafe } from '../lib/safe-list'
 import { AddrBlocks, AddrPic, Chevron, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useCopy } from '../ui'
@@ -43,36 +42,6 @@ export interface JoinSample {
   scanned: Address
 }
 
-/** "A key for this Safe" in three looks, compared on the play page (Q218): A, one sentence and
- * the button, what the key can do behind a fold; B, a picture of the key bound to the Safe and one
- * sentence; C, one sentence and what it can and can't do, a line each. */
-export const KEY_LOOKS = ['a', 'b', 'c'] as const
-export type KeyLook = (typeof KEY_LOOKS)[number]
-export const KEY_LOOK_KEY = 'join:keyLook'
-
-/** The look this browser's setting chooses, A where none is set. */
-export async function keyLook(db: IDBDatabase): Promise<KeyLook> {
-  const v = await setting<string>(db, KEY_LOOK_KEY).catch(() => undefined)
-  return KEY_LOOKS.includes(v as KeyLook) ? (v as KeyLook) : 'a'
-}
-
-/** B's picture (55, .key-pic): the Safe, a vault as the intro's (41), and under it this browser's
- * key on a ring in its floor, the key's bow the # in amber. Each row's characters over a string of
- * their classes: " " the heading ink, "a" the light, "m" muted. */
-export const KEY_ART: [string, string][] = [
-  ['.====================.', ''],
-  ['||  Safe       (+)  ||', ''],
-  ['||                  ||', ''],
-  ["'=========o=========='", ''],
-  ['          |', '          m'],
-  ['        .---.', ''],
-  ['        ( # )', '          a'],
-  ["        '---'", ''],
-  ['          |', ''],
-  ['          |=', ''],
-  ['          |=', ''],
-]
-
 /** Every sentence of these screens, in one place. */
 export const JOIN_TEXTS = {
   title: 'Add a Safe',
@@ -88,25 +57,27 @@ export const JOIN_TEXTS = {
   camera: 'Your camera',
   scanning: 'Looking for a code',
   on: (chains: number[]) => `On ${namesOf(chains)}`,
-  name: 'Name, for you',
+  name: 'Name',
   nameHint: 'Only you see it.',
   use: 'Use this Safe here',
+  /** why "Use this Safe here" waits, for screen readers */
+  nameFirst: 'Name this Safe first.',
+  /** why the join check refuses a Safe: its line, then "Why?" and its tip */
+  refused: {
+    module: ['Can’t add: this Safe has a module.', 'It has a module, an add-on that can move funds without its signers. To add it, remove the module in Safe’s app.'],
+    guard: ['Can’t add: this Safe has a guard.', 'It has a guard, a contract that can block any transaction, yours too. To add it, remove the guard in Safe’s app.'],
+    handler: ['Can’t add: this Safe has its own handler.', 'It checks signatures with its own handler, which could accept a signature you never made. To add it, ask its signers to switch back to Safe’s standard handler.'],
+    version: ['Can’t add: this Safe is older than Safe 1.4.', 'It’s older than Safe 1.4. There, your approval of a payment could be passed off as your signature on a message. To use Winterlock, move the funds to a newer Safe.'],
+  } as Record<Refusal, [string, string]>,
+  refusedWhy: 'Why?',
   notSigner: 'You’re not one of its signers.',
   notSignerLead: 'You can watch it here, its balance and activity, but not sign for it. To sign, ask its signers to add you.',
   watch: 'Watch this Safe',
   ask: 'Ask to be added',
   keyTitle: 'A key for this Safe',
   keyLead: 'This browser makes a new payment key that signs for this Safe alone.',
-  keyMore: 'What can this key do?',
-  keyFacts: (chains: number[]) =>
-    [
-      ['Can', 'Sign this Safe’s transactions'],
-      ['Can’t', 'Sign for your wallet or another Safe'],
-      ['Kept', 'In this browser, encrypted with your password'],
-      ['Added by', 'Your manager key', `On ${namesOf(chains)}, one transaction each`],
-    ] as [string, string, string?][],
-  keyCan: 'Signs this Safe’s transactions',
-  keyCannot: 'Never your wallet or another Safe',
+  keyCan: 'This key can sign this Safe’s transactions.',
+  keyCannot: 'This key can’t sign for your wallet or any other Safe.',
   next: 'Next',
   review: 'Review',
   changes: [
@@ -317,54 +288,26 @@ function ScanScreen(props: { sample: JoinSample }) {
   )
 }
 
-/** Why the join check refuses a Safe, in a look for the play page (Q233): A, one line; B, a title,
- * why and what to do; C, a short line with "Why?" as a tip. A and C say the module case alone.
- * Stand-ins until the wallet's join check reads them (S4). */
-export interface Refusal {
-  look: 'a' | 'b' | 'c'
-  why: 'module' | 'guard' | 'handler' | 'version'
-}
+/** Why the join check refuses a Safe: a module, a guard, a handler of its own, a Safe older than
+ * 1.4. A stand-in until the wallet's join check reads it (S4). */
+export type Refusal = 'module' | 'guard' | 'handler' | 'version'
 
-export const REFUSED_TEXTS = {
-  a: 'Can’t add this Safe: it has a module, an add-on that can move funds without its signers.',
-  title: 'This Safe can’t be added',
-  /** B's why and what to do, by case */
-  b: {
-    module: ['It has a module, an add-on that can move funds without its signers. Winterlock only signs for Safes that the signers alone control.', 'To add it, remove the module in Safe’s app.'],
-    guard: ['It has a guard, a contract that can block any transaction, yours too.', 'To add it, remove the guard in Safe’s app.'],
-    handler: ['It checks signatures with its own handler, which could accept a signature you never made.', 'To add it, ask its signers to switch back to Safe’s standard handler.'],
-    version: ['It’s older than Safe 1.4. There, your approval of a payment could be passed off as your signature on a message.', 'To use Winterlock, move the funds to a newer Safe.'],
-  },
-  c: 'Can’t add: this Safe has a module.',
-  cWhy: 'Why?',
-  cTip: 'A module can move funds without the signers, so your keys wouldn’t be what keeps them safe. Remove it in Safe’s app, then add the Safe again.',
-}
-
-/** The refusal, in place of the step that adds the Safe: a danger note (design/components.css, 1). */
-function Refused(props: Refusal) {
-  const T = REFUSED_TEXTS
+/** The refusal, on top of the Safe's check so it shows without scrolling (Max, 17 Dec, Q233): a
+ * danger note (design/components.css, 1), one line and "Why?", its tip. */
+function Refused(props: { why: Refusal }) {
+  const [line, tip] = JOIN_TEXTS.refused[props.why]
   return (
-    <div class="note note--danger" data-testid="join-refused" data-look={props.look} data-why={props.why}>
-      {props.look === 'a' ? (
-        <p>{T.a}</p>
-      ) : props.look === 'c' ? (
-        <p>
-          {T.c} <Term tip={T.cTip}>{T.cWhy}</Term>
-        </p>
-      ) : (
-        <>
-          <p class="note__title">{T.title}</p>
-          <p>{T.b[props.why][0]}</p>
-          <p>{T.b[props.why][1]}</p>
-        </>
-      )}
+    <div class="note note--danger" data-testid="join-refused" data-why={props.why}>
+      <p>
+        {line} <Term tip={tip}>{JOIN_TEXTS.refusedWhy}</Term>
+      </p>
     </div>
   )
 }
 
-/** The Safe: its address, its networks, a name for the member, its check; then, for a signer, "Use
- * this Safe here", else that they can watch it and may ask to be added; `refused`, why it can't be
- * added, once the check has read. */
+/** The Safe: its address, its networks and its check; once the check has read, for a signer a name
+ * for the member, then "Use this Safe here" once it has one, else that they can watch it and may
+ * ask to be added; `refused`, why it can't be added, above the check. */
 function SafeScreen(props: { chain: number; safe: Address; owner: Address; sample: JoinSample; refused?: Refusal }) {
   const { chain, safe, owner } = props
   const db = useApp().env.db
@@ -374,39 +317,42 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
   const chains = chainsOf(props.sample, chain, safe)
   const read = check.kind === 'read'
   const signer = read && check.result.signers.some((s) => isAddressEqual(s.address, owner))
+  const refused = read ? props.refused : undefined
+  const named = name.trim() !== ''
   return (
-    <Screen title={name.trim() || MENU.team} back="/join" steps={props.refused || (read && !signer) ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '' }}>
+    <Screen title={name.trim() || MENU.team} back="/join" steps={refused || (read && !signer) ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '' }}>
       <AddrBlocks value={safe} testid="join-address" />
       <p class="net-line t-small" data-testid="join-on">
         <NetworkMarks chains={chains} />
         {T.on(chains)}
       </p>
-      {read && !signer && (
+      {refused && <Refused why={refused} />}
+      {read && !signer && !refused && (
         <p class="note note--pending" data-testid="join-not-signer">
           <strong>{T.notSigner}</strong> {T.notSignerLead}
         </p>
       )}
-      <label class="field">
-        <span class="field__label">{T.name}</span>
-        <input
-          class="input"
-          data-testid="join-name"
-          maxLength={NAME_MAX}
-          placeholder={MENU.team}
-          autocomplete="off"
-          value={name}
-          onInput={(e) => {
-            const v = (e.target as HTMLInputElement).value
-            names.set(keyOf(chain, safe), v)
-            setName(v)
-          }}
-        />
-        <span class="field__hint">{T.nameHint}</span>
-      </label>
-      <SafeCheck chain={chain} safe={safe} you={owner} onState={setCheck} />
-      {props.refused ? (
-        read && <Refused {...props.refused} />
-      ) : check.kind !== 'failed' && (
+      {read && !refused && (
+        <label class="field">
+          <span class="field__label">{T.name}</span>
+          <input
+            class="input"
+            data-testid="join-name"
+            maxLength={NAME_MAX}
+            placeholder={MENU.team}
+            autocomplete="off"
+            value={name}
+            onInput={(e) => {
+              const v = (e.target as HTMLInputElement).value
+              names.set(keyOf(chain, safe), v)
+              setName(v)
+            }}
+          />
+          <span class="field__hint">{T.nameHint}</span>
+        </label>
+      )}
+      <SafeCheck chain={chain} safe={safe} you={owner} onState={setCheck} modulesSaid={refused === 'module'} />
+      {!refused && check.kind !== 'failed' && (
         <ScreenFoot testid="join-foot">
           {read && !signer ? (
             <>
@@ -417,14 +363,21 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
                 {T.watch}
               </button>
             </>
-          ) : signer ? (
+          ) : signer && named ? (
             <a class="btn btn--primary" href={`#${joinRoute(chain, safe, 'key')}`} data-testid="join-use">
               {T.use}
             </a>
           ) : (
-            <button type="button" class="btn btn--primary" data-testid="join-use" disabled>
-              {T.use}
-            </button>
+            <>
+              <button type="button" class="btn btn--primary" data-testid="join-use" disabled aria-describedby={signer ? 'join-name-first' : undefined}>
+                {T.use}
+              </button>
+              {signer && (
+                <span id="join-name-first" class="sr-only">
+                  {T.nameFirst}
+                </span>
+              )}
+            </>
           )}
         </ScreenFoot>
       )}
@@ -432,75 +385,24 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
   )
 }
 
-/** B's picture, its rows as spans of a class each (55, .key-pic); decoration, as the lead says it. */
-function KeyPic() {
-  return (
-    <div class="key-pic" aria-hidden="true" data-testid="join-key-pic">
-      {KEY_ART.map(([row, cls], r) => (
-        <span key={r} class="key-pic__row">
-          {[...row].map((ch, c) => {
-            const k = cls[c]?.trim()
-            return k ? (
-              <span key={c} class={`g-${k}`}>
-                {ch}
-              </span>
-            ) : (
-              ch
-            )
-          })}
-        </span>
-      ))}
-    </div>
-  )
-}
-
-/** This browser's key for this Safe, in the look `look` or the setting's (KEY_LOOKS): one sentence
- * and what the key can do, behind a fold (A), as a picture (B) or a line each (C). */
-export function KeyScreen(props: { chain: number; safe: Address; sample: JoinSample; look?: KeyLook }) {
+/** This browser's key for this Safe: one sentence, then what the key can and can't do, a line each
+ * (Max, 17 Dec, Q228). */
+export function KeyScreen(props: { chain: number; safe: Address }) {
   const T = JOIN_TEXTS
-  const db = useApp().env.db
-  const [chosen, setChosen] = useState<KeyLook>('a')
-  useEffect(() => {
-    if (!props.look) keyLook(db).then(setChosen)
-  }, [])
-  const look = props.look ?? chosen
-  const chains = chainsOf(props.sample, props.chain, props.safe)
   const tip = keyTerms()
-  const lead = (
-    <p data-testid="join-key-lead" class={look === 'b' ? 'key-pic__line' : undefined}>
-      {tip(T.keyLead)}
-    </p>
-  )
   return (
-    <Screen title={T.keyTitle} back={joinRoute(props.chain, props.safe)} steps={barAt(1)} testid="join-step" data={{ step: 'key', look }}>
-      {look === 'b' ? (
-        <>
-          <KeyPic />
-          {lead}
-        </>
-      ) : look === 'c' ? (
-        <>
-          {lead}
-          <ul class="key-can" data-testid="join-key-can">
-            <li class="state-mark state-mark--protected">
-              <Glyph id="state-yes" />
-              {T.keyCan}
-            </li>
-            <li class="state-mark state-mark--unknown">
-              <Glyph id="state-no" />
-              {T.keyCannot}
-            </li>
-          </ul>
-        </>
-      ) : (
-        <>
-          {lead}
-          <details class="disclosure" data-testid="join-key-more">
-            <summary class="disclosure__summary">{T.keyMore}</summary>
-            <div class="disclosure__body">{facts(T.keyFacts(chains), 'join-key-facts', tip)}</div>
-          </details>
-        </>
-      )}
+    <Screen title={T.keyTitle} back={joinRoute(props.chain, props.safe)} steps={barAt(1)} testid="join-step" data={{ step: 'key' }}>
+      <p data-testid="join-key-lead">{tip(T.keyLead)}</p>
+      <ul class="key-can" data-testid="join-key-can">
+        <li class="state-mark state-mark--protected">
+          <Glyph id="state-yes" />
+          {T.keyCan}
+        </li>
+        <li class="state-mark state-mark--unknown">
+          <Glyph id="state-no" />
+          {T.keyCannot}
+        </li>
+      </ul>
       <ScreenFoot testid="join-foot">
         <a class="btn btn--primary" href={`#${joinRoute(props.chain, props.safe, 'review')}`} data-testid="join-next">
           {T.next}
@@ -628,7 +530,7 @@ function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
 
 /** The screen a /join/… route opens: Add a Safe; the scan; a Safe's screen and its steps. */
 export function JoinPage(props: { p: string[]; owner: string; sample: JoinSample }) {
-  const [, at, address, step, look, why] = props.p
+  const [, at, address, step, why] = props.p
   const { sample } = props
   if (at === 'scan') return <ScanScreen sample={sample} />
   if (!at || !address || !isAddress(address)) return <FindScreen sample={sample} />
@@ -636,12 +538,12 @@ export function JoinPage(props: { p: string[]; owner: string; sample: JoinSample
   const safe = getAddress(address)
   const owner = getAddress(props.owner)
   const of = { chain, safe, sample }
-  if (step === 'key') return <KeyScreen {...of} />
+  if (step === 'key') return <KeyScreen chain={chain} safe={safe} />
   if (step === 'review') return <ReviewScreen {...of} />
   if (step === 'sending') return <SendingScreen {...of} />
   if (step === 'done') return <DoneScreen {...of} />
   if (step === 'ask') return <AskScreen chain={chain} safe={safe} owner={owner} />
-  // Q233's looks: refused/{a, b or c}[/{guard, handler or version}]
-  if (step === 'refused') return <SafeScreen {...of} owner={owner} refused={{ look: look as Refusal['look'], why: (why ?? 'module') as Refusal['why'] }} />
+  // the play page's refusals, stand-ins until the join check reads them (S4): refused[/{guard, handler or version}]
+  if (step === 'refused') return <SafeScreen {...of} owner={owner} refused={(why ?? 'module') as Refusal} />
   return <SafeScreen {...of} owner={owner} />
 }

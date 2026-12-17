@@ -292,8 +292,9 @@ export type CheckState = { kind: 'reading' } | { kind: 'read'; result: SafeSigne
  * other signers' to make and the screen's own call to action the way on, the verdict's tip saying
  * it (design/components.css, 37). `onRead`: called with each result the check has read, so the
  * screen it is on reads the chain and Safe's service once. `onState`: called as each read starts,
- * is read or fails, for a screen whose words wait on the check. */
-export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void; onState?: (s: CheckState) => void }) {
+ * is read or fails, for a screen whose words wait on the check. `modulesSaid`: the screen says the
+ * Safe has a module itself (joining's refusal), so the note under the verdict is left out. */
+export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void; onState?: (s: CheckState) => void; modulesSaid?: boolean }) {
   const { env } = useApp()
   const [result, setResult] = useState<SafeSigners | null>(null)
   const [failure, setFailure] = useState<{ e: unknown } | null>(null)
@@ -395,7 +396,7 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
           )}
         </div>
       )}
-      {w.warning && (
+      {w.warning && !props.modulesSaid && (
         <div class="note note--pending" data-testid="safe-check-modules">
           <p>{w.warning}</p>
         </div>
