@@ -2365,7 +2365,9 @@ select.input:focus {
    <div class="screen-bar screen-bar--sticky stratum--sky">, and what stands in it takes sky's
    inks; the screen under it stays on snow. In the extension it stands on night (13 Dec), as every
    screen does, with the night's grain and no rule under it, so at rest the bar and the screen are
-   one ground with no seam; the sticky bar keeps its ground, so what scrolls goes under it:
+   one ground with no seam (17 Dec: no rule in its box either, where a transparent one showed the
+   ground without its grain, a line 1 px darker at the bar's foot); the sticky bar keeps its
+   ground, so what scrolls goes under it:
    <div class="screen-bar screen-bar--sticky stratum--night stratum--grain">
    A note in the bar (a request Winterlock refused, 14 Dec, winterlock#117), its danger bar
    --state-danger-night on night (1), unsticks the bar while it is there: the note, read once and
@@ -2378,12 +2380,16 @@ select.input:focus {
    sticks"), the bar, the switcher and the menu control stay on top on every screen that has them,
    the screen scrolling under the bar's own ground. No rule or shadow comes under it once
    something has scrolled under it: the system has no such pattern, and on night the bar and the
-   screen stay one ground. It stands over everything in the screen's flow (z-index 3, over the
-   network logo on an Activity row and the sticky foot, both 2); a layer that opens from the
-   screen (a menu, a tip, the address book) stays over it. The page's scroll padding at the top
-   is the stuck bar's height, which the app measures and sets as --screen-bar-stuck on the root
-   (0 while the bar scrolls away), so a control that takes focus scrolls into view under the bar,
-   never behind it. The site bar (48) stays under the bar and scrolls away under it.
+   screen stay one ground. It stands over everything in the screen's flow (z-index 5, over the
+   network logo on an Activity row and the sticky foot, both 2), and over the layers that open
+   from the screen (4: a tip, Activity's filter menu, the address book), so one scrolled under it
+   goes under it with the screen (17 Dec, winterlock#286; until then the bar was 3, under them);
+   the address book is never taller than the room under the bar (50). The bar's own layers, the
+   switcher's menu (27), the bar's menu (44) and their tips, open from it over everything; a
+   dialog stands over all. The page's scroll padding at the top is the stuck bar's height, which
+   the app measures and sets as --screen-bar-stuck on the root (0 while the bar scrolls away), so
+   a control that takes focus scrolls into view under the bar, never behind it. The site bar (48)
+   comes after the bar and scrolls away under it.
    Its row, the amber strip and a notice stand the screen's side space from the panel's edges, as
    the body does (14 Dec, Max: "16px everywhere where there is text or a button"): --screen-side,
    16 px (12 before), and --screen-side-wide, 20 px, from 28rem.
@@ -2391,21 +2397,28 @@ select.input:focus {
    shall we not stick it to the top - where currently the back instruction sits and switch it
    with it. so the caption and back sits in the frame and the current wallet stays on top as it
    does on home"): wherever the switcher shows (27), the bar's row is the switcher and the menu
-   control on every screen, as on Home, and the back control and the title stand under the bar,
-   in the screen's head (.screen-head): after the site bar (48), first in the screen's frame, and
-   scrolling away under the bar with the screen, so only the account stays on top. The head holds
-   the bar's own back control and title (.screen-bar__back, .screen-bar__heading,
-   .screen-bar__title) as they stood in the row: 44 px tall, the screen's side space from the
-   panel's edges, 4 px over it, the body's 16 px under it; a screen without a way back shows the
-   title alone. On a screen that names no account (a site's request, the join screens, a token's
-   page, the setup before a wallet, Lock) the row is still the mark or the back control, the title
-   and the menu control, with no head.
+   control on every screen, as on Home, and the back control and the title stand under the row,
+   in the screen's head (.screen-head), the bar's last part. The head sticks with the bar (17 Dec,
+   Max, Q171: "make the back button section stick on top", "try to optimize space - reduce a
+   small gap on top to the wallet section and on to the bottom for the content that flows
+   behind"; Q168: "the back button should stick to the top when scrolling"): one block on one
+   ground, the account, the back control and the title on top while the screen scrolls under
+   them, the page's scroll padding their whole height. The head holds the bar's own back control
+   and title (.screen-bar__back, .screen-bar__heading, .screen-bar__title) as they stood in the
+   row: 44 px tall, the screen's side space from the panel's edges, right under the row, the
+   row's own 4 px between them (8 until 17 Dec, when the head stood outside the bar); the body,
+   where it follows the bar, 8 px under it (16 until 17 Dec; the extension's .body,
+   app/src/styles.css). At 320 px the bar with its head is 99 px tall, 55 without. A screen
+   without a way back shows the title alone. The site bar (48), where it shows, comes after the
+   bar and its head and scrolls away under them, as on Home. On a screen that names no account (a
+   site's request, the join screens, a token's page, the setup before a wallet, Lock) the row is
+   still the mark or the back control, the title and the menu control, with no head.
    <div class="screen-bar screen-bar--sticky stratum--night stratum--grain">
      <header class="screen-bar__row"><div class="switcher">…</div><span class="menu-anchor">…</span></header>
-   </div>
-   <div class="screen-head">
-     <a class="screen-bar__back" href="…" aria-label="Back"><svg class="screen-bar__icon" …><use href="icons.svg#nav-back"/></svg></a>
-     <div class="screen-bar__heading"><h1 class="screen-bar__title">Activity</h1></div>
+     <div class="screen-head">
+       <a class="screen-bar__back" href="…" aria-label="Back"><svg class="screen-bar__icon" …><use href="icons.svg#nav-back"/></svg></a>
+       <div class="screen-bar__heading"><h1 class="screen-bar__title">Activity</h1></div>
+     </div>
    </div>
    ============================================================================================= */
 
@@ -2421,7 +2434,7 @@ select.input:focus {
 .screen-bar--sticky {
   position: sticky;
   top: 0;
-  z-index: 3;
+  z-index: 5;
 }
 
 .screen-bar--sticky:has(.note:not(dialog .note)) {
@@ -2437,10 +2450,11 @@ html:has(.screen-bar--sticky) {
 }
 
 .screen-bar.stratum--night {
-  border-bottom-color: transparent;
+  border-bottom-width: 0;
 }
 
 .screen-bar--error.stratum--night {
+  border-bottom-width: var(--rule-w);
   border-bottom-color: var(--state-danger-night);
 }
 
@@ -2588,14 +2602,14 @@ html:has(.screen-bar--sticky) {
   min-width: 0;
 }
 
-/* The screen's head (16 Dec): under the account bar, the back control and the title, as they stood
-   in the bar's row; it scrolls with the screen. */
+/* The screen's head (16 Dec): in the account bar, under its row, the back control and the title,
+   as they stood in the row; it sticks with the bar (17 Dec), the row's own 4 px over it. */
 .screen-head {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--target);
-  padding: var(--space-1) var(--screen-side) 0;
+  padding-inline: var(--screen-side);
 }
 
 @container (min-width: 28rem) {
@@ -4663,8 +4677,9 @@ html:has(.screen-bar--sticky) {
    title stays for screen readers, .sr-only), first in the bar's row, so the account's picture
    stands where the # mark stood (13 Dec; the mark stays where the bar names no account, and on
    the welcome and Lock, which have no bar); on every other screen that names the account, first
-   in the bar's row too, as on the home, the back control and the title under the bar in the
-   screen's head (9; 16 Dec: until then the switcher was a row under the bar there), except
+   in the bar's row too, as on the home, the back control and the title under the row in the
+   screen's head, which sticks with the bar (9; 16 Dec: until then the switcher was a row under
+   the bar there; the head sticks since 17 Dec), except
    where the person chooses no account: a site's request, which decides for one, and the join
    screens (14 Dec), where the person adds a Safe rather than switches to one: joining a team's
    Safe (its check, its ask and its setup, and joined), the setup's last step that joins it, and
