@@ -24,7 +24,7 @@ theorem grant_accepts (image : s.code = code) (fresh : Exec.FreshEntry s b)
     Accepts s b (Agile.ident (scheme k.key)) (keyProfile s b c k) (Nat.toB256 (keyMaterial k.key))
       (Nat.toB256 (editHash s b 0 (grantDeadline s))) (Nat.toB256 0) (Nat.toB256 0) (grantBytes s) := by
   obtain ⟨hs, _, _, _, _, gspan, _⟩ := edit_bounds image fresh fork sel run
-  obtain ⟨_, _, answer⟩ := edit_grant image fresh fork sel run
+  obtain ⟨_, _, _, answer⟩ := edit_grant image fresh fork sel run
   obtain ⟨row', mem, _, y, _, same, at_, ⟨v⟩⟩ := answer
   obtain ⟨_, view, _⟩ := signer_view hash genesis hs src row
   have idv : (lookup s b 4).id = Agile.ident (scheme k.key) := by
