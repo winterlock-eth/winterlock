@@ -52,7 +52,9 @@ import { STAND_IN_KEY, type StandIn } from './catalog-send'
 import { BOOK_LOOK_KEY, type BookLook } from '../screens/activity-detail'
 import { SITE_CONTRACT } from './world'
 import { putBookEntry } from '../lib/recipients'
-// Send's hold in the looks compared (Q151): apart, as the lines above
+// Send's hold and review options (Q168, Q174): apart, as the lines above
+import { HOLD_LOOK_KEY, type HoldKind } from '../lib/send-hold'
+import { AMOUNT_LOOK_KEY, type AmountLook, FEE_LOOK_KEY, type FeeLook } from '../screens/send'
 // Security, from the bar's menu (screens/security.tsx): apart, as the lines above
 import { SECURITY_STATES } from './states-security'
 
@@ -820,6 +822,72 @@ const feesOpen =
     }
   }
 
+/** Send's review of 0.01 ETH to `to` on Ethereum with `key` set to `val` (Q168, Q174). */
+const reviewLookSeed = (key: string, val: string) => async (db: IDBDatabase, w: World) => {
+  await nameSeed(1)(db, w)
+  await putSetting(db, key, val)
+}
+
+/** Send's review of 0.01 ETH to `to`, waiting until its fee-options fold has loaded (closed). */
+const reviewWithFees = (to: Address) => async () => {
+  await reviewTo(to)()
+  await shown('[data-testid="fee-options"]')
+}
+
+const REVIEW_LOOK_STATES: State[] = [
+  ...([
+    ['a', 'A, plain night ground, 48 px ink figure, muted unit, bottom rule'],
+    ['b', 'B, subtle lifted band (--tint-surface), 34 px figure, amber unit'],
+    ['c', 'C, subtle whisper-dusk band (--tint-dusk), 48 px figure, muted unit'],
+  ] as [AmountLook, string][]).map(([look, what]) => ({
+    id: `send-review-amount-${look}`,
+    label: `Send’s review amount option: ${what} (setting review:amountLook ${look}, 320 × 600 without scrolling)`,
+    route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
+    seed: reviewLookSeed(AMOUNT_LOOK_KEY, look),
+    then: reviewWithFees(BOB),
+  })),
+  ...([
+    ['a', 'A, two-column ledger, total under a rule'],
+    ['b', 'B, inline muted dollars on the fee line'],
+    ['c', 'C, compact Fee ≤ line over a bold total'],
+  ] as [FeeLook, string][]).flatMap(([look, what]) => [
+    {
+      id: `send-review-fee-${look}`,
+      label: `Send’s review fee option, closed: ${what} (setting review:feeLook ${look})`,
+      route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
+      seed: reviewLookSeed(FEE_LOOK_KEY, look),
+      then: reviewWithFees(BOB),
+    },
+    {
+      id: `send-review-fee-${look}-open`,
+      label: `Send’s review fee option, fee fold open upward over the review: ${what} (setting review:feeLook ${look})`,
+      route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
+      seed: reviewLookSeed(FEE_LOOK_KEY, look),
+      then: feesOpen(),
+    },
+  ]),
+  ...([
+    ['a', 'A, filled amber primary with a lighter slanted sweep while held'],
+    ['b', 'B, filled amber primary with a progress bar along its bottom edge'],
+    ['c', 'C, filled amber primary with a sweep and the label sliding to “Sending…”'],
+  ] as [HoldKind, string][]).flatMap(([look, what]) => [
+    {
+      id: `send-hold-${look}`,
+      label: `Send’s hold option: ${what}, held 0.9 s (setting hold:look ${look})`,
+      route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
+      seed: reviewLookSeed(HOLD_LOOK_KEY, look),
+      then: reviewWithFees(BOB),
+    },
+    {
+      id: `send-hold-${look}-warning`,
+      label: `Send’s hold option past a look-alike warning, “Hold to sign and send anyway” in filled danger: ${what} (setting hold:look ${look})`,
+      route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
+      seed: reviewLookSeed(HOLD_LOOK_KEY, look),
+      then: reviewWithFees(LOOKS_LIKE_BOB),
+    },
+  ]),
+]
+
 /** Send's review as send-review seeds it and the play page's stand-in run `standIn` (play/catalog-
  * send.tsx, send:standIn). */
 const paidSeed = (standIn?: StandIn) => async (db: IDBDatabase, w: World) => {
@@ -897,10 +965,12 @@ export const STATES: State[] = [
   { id: 'send-name-offchain', label: 'Send on Ethereum with carol.cb.id in “To” while ENS gateways for offchain names are switched off in Settings: “carol.cb.id is kept offchain, and ENS gateways are switched off in Settings.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1, false), then: toName('carol.cb.id') },
   { id: 'send-name-expired', label: 'Send on Ethereum with old.eth in “To”, a name whose registration expired in 2023, its old records still answering: refused, “Expired name. Ask for their address.” (#260)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('old.eth') },
   { id: 'send-contract-elsewhere', label: 'Send on Arbitrum One with the team Safe’s address in “To”, a Safe on Ethereum never created on Arbitrum One: “A contract on Ethereum, but not on Arbitrum One. Funds sent may be lost.” under the address (#201)', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: toTeamSafe },
-  { id: 'send-review', label: 'Send’s review from your wallet: 0.01 ETH to Bob (your address book); “Fee: at most 0.00022 ETH” and its dollars, “Total at most 0.01022 ETH” under it; Details open: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, amber filling the button behind its words, held 0.9 s (let go early, it drains back and says “Keep holding”), a stand-in here: after the hold, what follows the signature, “Sending”, “In block 21,345,678”, then “Paid” (the send-paid states)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
+  { id: 'send-review', label: 'Send’s review from your wallet: 0.01 ETH to Bob (your address book); two-column fee ledger with “Total at most 0.01022 ETH”; Details open upward: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, filled primary with a lighter slanted sweep, held 0.9 s (let go early, it drains back and says “Keep holding”), a stand-in here: after the hold, what follows the signature, “Sending”, “In block 21,345,678”, then “Paid” (the send-paid states)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
   { id: 'send-review-arbitrum', label: 'Send’s review on Arbitrum One from your wallet, quoted by the relayer there: 0.01 ETH to Bob (your address book); “Fee: at most 0.00022 ETH” and its dollars, “Total at most 0.01022 ETH” under it; “Hold to sign and send”, a stand-in here: after the hold, “Sending”, “In block 21,345,678”, then “Paid”; its back step to your wallet’s Home on Ethereum', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: reviewTo(BOB) },
   { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold in the danger tone, “Hold to sign and send anyway”, the danger colour filling it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
   { id: 'send-review-team', label: 'Send’s review from the team Safe: 0.01 ETH to Bob, the fee and “Total at most”; the hold a stand-in here', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
+  // Send's review amount, fee and filled hold options (Q168, Q174)
+  ...REVIEW_LOOK_STATES,
   // Send's fee options (Q153; design/components.css, 50, "Fee options"), a design option: the catalog's stand-in figures (play/catalog-fees.ts), and what is signed stays the review; the play page's chain standing in for Ethereum, or for Arbitrum One (nameSeed)
   { id: 'send-fees', label: 'Send’s fee options open, Normal (design option: the relayer doesn’t quote speeds yet, so the figures are stand-ins and nothing sends differently): your wallet on Ethereum, 0.01 ETH to Bob; after the fee and “Total at most”, the fold “Fee options: Normal” opened: Speed, Low about 5 min, Normal about 1 min, High about 15 s, each its fee in ETH and dollars; Tip, “−” and “+ tip”; “Send when gas is low”, its fee, “Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.” and “Likely goes out in about 6 hours.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen() },
   { id: 'send-fees-high-tip', label: 'Send’s fee options, High and two steps of tip (design option: the relayer doesn’t quote speeds yet): “+1 gwei to the priority fee” and the fee with the tip; the fee line, its dollars and “Total at most” follow; the fold’s summary “Fee options: High, +1 gwei tip”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen(['fee-speed-high', '[data-testid="fee-options"][data-choice="high"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="1"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="2"]']) },

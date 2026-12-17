@@ -14,11 +14,12 @@ import { type Address, getAddress, zeroAddress } from 'viem'
 import { feeCeiling } from '../lib/amounts'
 import type { TokenInfo } from '../lib/balance-changes'
 import { short } from '../lib/chain'
+import { setting } from '../lib/db'
 import { ensAddress, nameChainOf, namesOn } from '../lib/ens'
 import { type Transfer, parseAddress } from '../lib/flows'
 import { type Quotes, coinOf, feeUsdText, oneOf, usdOf, usdText } from '../lib/prices'
 import { isOwnWallet, needsHold } from '../lib/recipients'
-import { SEND_HOLD } from '../lib/send-hold'
+import { type HoldKind, holdLook, sendHold } from '../lib/send-hold'
 import { FEE_TEXTS, type FeeChoice, NORMAL, SPEEDS, type SendFees, choiceWords, etaWords, feeFor, lowGasOn, tipGwei, waitWords, windowWords } from '../lib/send-fees'
 import { type TokenAt, TokenRefused } from '../lib/recipient-wallets'
 import type { RelayedView } from '../lib/relayer'
@@ -27,7 +28,7 @@ import { AMOUNT_FIELD, MAX, balanceUnits, balanceUsd, shareFill, shareOf, snapSh
 import type { FeeCoin } from '../lib/send-max'
 import type { ListRow, SendPort, SendReview } from '../lib/send-port'
 import { tokenLogo } from '../lib/token-logos'
-import { AddrBlocks, AddrPic, Amount, ErrorLine, HASH_WORDS, HoldButton, NetworkMark, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, icon, summaryClass, useAction } from '../ui'
+import { AddrBlocks, AddrPic, Amount, ErrorLine, HASH_WORDS, HoldButton, NetworkMark, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, icon, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
 import { BookButton, ContractElsewhere, NAME_TEXTS, type NameShown, NameState, type NamedTo, OwnAccountsContext, RecipientBook, RecipientNotes, ToRecipient, TokenInstead, nameFailure, nameShown, useContractElsewhere } from './recipients'
 import { PosterAmount, RowAmount, TokenMark, TokenRow, TxDetails } from './safe-shared'
@@ -370,6 +371,27 @@ export function ReviewNetwork(props: { chain: number; name: string }) {
   )
 }
 
+/** Three quieter looks for the review's amount summary, compared on the play page (Q168). */
+export const AMOUNT_LOOKS = ['a', 'b', 'c'] as const
+export type AmountLook = (typeof AMOUNT_LOOKS)[number]
+export const AMOUNT_LOOK_KEY = 'review:amountLook'
+
+/** Three structured looks for the review's fee block, compared on the play page (Q168). */
+export const FEE_LOOKS = ['a', 'b', 'c'] as const
+export type FeeLook = (typeof FEE_LOOKS)[number]
+export const FEE_LOOK_KEY = 'review:feeLook'
+
+async function pickLook<T extends string>(db: IDBDatabase, key: string, list: readonly T[]): Promise<T> {
+  const v = await setting<string>(db, key).catch(() => undefined)
+  return list.includes(v as T) ? (v as T) : list[0]
+}
+
+/** The review amount look this browser's setting chooses, A where none is set. */
+export const amountLook = (db: IDBDatabase): Promise<AmountLook> => pickLook(db, AMOUNT_LOOK_KEY, AMOUNT_LOOKS)
+
+/** The review fee look this browser's setting chooses, A where none is set. */
+export const feeLook = (db: IDBDatabase): Promise<FeeLook> => pickLook(db, FEE_LOOK_KEY, FEE_LOOKS)
+
 /** The fee coin's price in dollars, where the host gives prices and the fee is in ETH. */
 const feePrice = (coin: FeeCoin, chain: number, quotes: Quotes | null): number | null => (coin === 'ETH' && quotes ? usdOf(chain, oneOf(null), quotes) : null)
 
@@ -379,32 +401,138 @@ const feePrice = (coin: FeeCoin, chain: number, quotes: Quotes | null): number |
  * (lib/amounts.ts, feeCeiling), so the figures add up. `wallet`: sent from the person's own
  * Winterlock Wallet. `most`: the fee the options are set to (FeeOptions), in place of the
  * review's. */
-export function ReviewFee(props: { review: SendReview; chain: number; quotes: Quotes | null; wallet: boolean; most?: bigint }) {
+export function ReviewFee(props: { review: SendReview; chain: number; quotes: Quotes | null; wallet: boolean; most?: bigint; look?: FeeLook }) {
   const { fee } = props.review
   if (!fee) return <p data-testid="relayer-cost">{TEXTS.noFee}</p>
+  const look = props.look ?? 'a'
   const most = props.most ?? fee.total
   const price = feePrice(fee.coin, props.chain, props.quotes)
   const usd = price !== null ? feeUsdText(most, price) : null
   const total = fee.coin === 'ETH' && !props.review.token ? props.review.amount + feeCeiling(most, 18) : null
-  return (
-    <>
-      <p data-testid="relayer-cost">
-        <Term tip={TEXTS.feeTip(props.wallet)}>{TEXTS.fee}</Term>: {TEXTS.atMost} <Amount value={most} decimals={FEE_DECIMALS[fee.coin]} unit={fee.coin} round="fee" />
-        {usd !== null && (
-          <>
-            {' '}
-            <span class="fee-usd" data-testid="fee-usd" data-usd={usd}>
-              ${usd}
-            </span>
-          </>
-        )}
+  const amountEl = <Amount value={most} decimals={FEE_DECIMALS[fee.coin]} unit={fee.coin} round="fee" />
+  const usdEl = usd !== null && (
+    <span class="fee-usd" data-testid="fee-usd" data-usd={usd}>
+      ${usd}
+    </span>
+  )
+  const totalEl = total !== null && (
+    look === 'a' ? (
+      <div class="review-fee__row review-fee__total" data-testid="send-total">
+        <span class="review-fee__label">{TEXTS.total}</span>{' '}
+        <span class="review-fee__value">
+          <Amount value={total} decimals={18} unit="ETH" round="exact" />
+        </span>
+      </div>
+    ) : (
+      <p class="review-fee__total" data-testid="send-total">
+        {TEXTS.total} <Amount value={total} decimals={18} unit="ETH" round="exact" />
       </p>
-      {total !== null && (
-        <p data-testid="send-total">
-          {TEXTS.total} <Amount value={total} decimals={18} unit="ETH" round="exact" />
+    )
+  )
+  if (look === 'a') {
+    return (
+      <div class="review-fee review-fee--a" data-testid="review-fee" data-look="a">
+        <div class="review-fee__row" data-testid="relayer-cost">
+          <span class="review-fee__label">
+            <Term tip={TEXTS.feeTip(props.wallet)}>{TEXTS.fee}</Term> <span class="review-fee__qual">{TEXTS.atMost}</span>
+          </span>{' '}
+          <span class="review-fee__value">
+            {amountEl}
+            {usdEl && <> {usdEl}</>}
+          </span>
+        </div>
+        {totalEl}
+      </div>
+    )
+  }
+  if (look === 'c') {
+    return (
+      <div class="review-fee review-fee--c" data-testid="review-fee" data-look="c">
+        <p class="review-fee__line" data-testid="relayer-cost">
+          <Term tip={TEXTS.feeTip(props.wallet)}>{TEXTS.fee}</Term>{' '}
+          <span aria-hidden="true">≤</span>
+          <span class="sr-only">{TEXTS.atMost}</span> {amountEl}
+          {usdEl && (
+            <>
+              <span aria-hidden="true"> · </span>
+              {usdEl}
+            </>
+          )}
         </p>
-      )}
-    </>
+        {totalEl}
+      </div>
+    )
+  }
+  return (
+    <div class="review-fee review-fee--b" data-testid="review-fee" data-look="b">
+      <p class="review-fee__line" data-testid="relayer-cost">
+        <Term tip={TEXTS.feeTip(props.wallet)}>{TEXTS.fee}</Term>: {TEXTS.atMost} {amountEl}
+        {usdEl && <> {usdEl}</>}
+      </p>
+      {totalEl}
+    </div>
+  )
+}
+
+/** Keeps the review's folds (Fee options, Details) on one row and opening upward over the review
+ * so the hold button stays in view. Opening one closes the other; Escape or a tap outside closes
+ * the open fold. */
+function ReviewFolds(props: { children: ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const wrap = ref.current
+    if (!wrap) return
+    const fit = (d: HTMLDetailsElement) => {
+      const body = d.querySelector<HTMLElement>(':scope > .disclosure__body')
+      if (!body) return
+      if (!d.open) {
+        body.style.maxHeight = ''
+        return
+      }
+      const screen = wrap.closest('.screen')
+      const bar = screen?.querySelector('.screen-bar--sticky')
+      const top = bar ? bar.getBoundingClientRect().bottom : (screen?.getBoundingClientRect().top ?? 0)
+      const room = Math.floor(wrap.getBoundingClientRect().top - top - 8)
+      if (room > 0) body.style.maxHeight = `${room}px`
+    }
+    const sync = (opened?: HTMLDetailsElement) => {
+      for (const d of wrap.querySelectorAll<HTMLDetailsElement>(':scope > details')) {
+        if (opened && opened.open && d !== opened && d.open) d.open = false
+        fit(d)
+      }
+    }
+    const onToggle = (e: Event) => {
+      const t = e.target
+      if (t instanceof HTMLDetailsElement && t.parentElement === wrap) sync(t)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const open = wrap.querySelector<HTMLDetailsElement>(':scope > details[open]')
+      if (!open) return
+      open.open = false
+      open.querySelector<HTMLElement>(':scope > summary')?.focus()
+    }
+    const onOutside = (e: PointerEvent) => {
+      if (!(e.target instanceof Node) || wrap.contains(e.target)) return
+      for (const d of wrap.querySelectorAll<HTMLDetailsElement>(':scope > details[open]')) d.open = false
+    }
+    const onResize = () => sync()
+    wrap.addEventListener('toggle', onToggle, true)
+    addEventListener('keydown', onKey)
+    addEventListener('pointerdown', onOutside)
+    addEventListener('resize', onResize)
+    sync()
+    return () => {
+      wrap.removeEventListener('toggle', onToggle, true)
+      removeEventListener('keydown', onKey)
+      removeEventListener('pointerdown', onOutside)
+      removeEventListener('resize', onResize)
+    }
+  }, [])
+  return (
+    <div class="review-folds" ref={ref}>
+      {props.children}
+    </div>
   )
 }
 
@@ -550,6 +678,22 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   // in the review's fee and total; what is signed stays the review (lib/send-fees.ts)
   const [fees, setFees] = useState<SendFees | null>(null)
   const [feeChoice, setFeeChoice] = useState<FeeChoice>(NORMAL)
+  const [amtLook, setAmtLook] = useState<AmountLook>('a')
+  const [fLook, setFLook] = useState<FeeLook>('a')
+  const [hLook, setHLook] = useState<HoldKind>('a')
+
+  useEffect(() => {
+    let live = true
+    Promise.all([amountLook(env.db), feeLook(env.db), holdLook(env.db)]).then(([a, f, h]) => {
+      if (!live) return
+      setAmtLook(a)
+      setFLook(f)
+      setHLook(h)
+    })
+    return () => {
+      live = false
+    }
+  }, [env.db])
 
   // a new review asks the host for its fee options afresh, Normal and no tip; back on the form, none
   useEffect(() => {
@@ -840,8 +984,8 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
             </ScreenFoot>
           </form>
         ) : (
-          <Panel title={TEXTS.check} testid="send-review">
-            <div class={summaryClass(true)} data-testid="review-summary">
+          <Panel title={TEXTS.check} testid="send-review" class="send-review">
+            <div class={`tx-summary tx-summary--lead review-summary review-summary--${amtLook}${amtLook === 'a' ? '' : ' stratum--bleed'}`} data-testid="review-summary" data-look={amtLook}>
               <p class="tx-summary__poster">
                 Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} /> to
               </p>
@@ -885,25 +1029,27 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
             {/* a listing's warning first, then the recipient checks */}
             {review.listed.length > 0 && <ListWarning hits={review.listed} onAllowed={(h) => setReview({ ...review, listed: review.listed.filter((x) => x !== h) })} />}
             <RecipientNotes check={review.check} away={review.checkAway ?? null} what={review.token ? 'tokens' : 'ETH'} wallet={fromWallet} listed={review.listed.length > 0} name={reviewName?.ens} />
-            <ReviewFee review={review} chain={chain} quotes={quotes} wallet={fromWallet} most={fees ? feeFor(fees, feeChoice) : undefined} />
-            {fees && review.fee && <FeeOptions fees={fees} coin={review.fee.coin} chain={chain} price={feePrice(review.fee.coin, chain, quotes)} choice={feeChoice} onChoice={setFeeChoice} />}
-            {/* the nonce, the exact amount, who the fee pays and which key signs, under Details */}
-            <TxDetails nonce={BigInt(review.nonce)} amount={{ value: review.amount, decimals: review.decimals, unit: review.unit }}>
-              {review.fee && review.fee.receiver !== zeroAddress && (
-                <>
-                  <dt>{TEXTS.feeTo}</dt>
-                  <dd>
-                    <AddrBlocks value={review.fee.receiver} testid="fee-receiver" />
-                  </dd>
-                </>
-              )}
-              {review.key && (
-                <>
-                  <dt>{TEXTS.key}</dt>
-                  <dd data-testid="signing-key">{review.key}</dd>
-                </>
-              )}
-            </TxDetails>
+            <ReviewFee review={review} chain={chain} quotes={quotes} wallet={fromWallet} most={fees ? feeFor(fees, feeChoice) : undefined} look={fLook} />
+            <ReviewFolds>
+              {fees && review.fee && <FeeOptions fees={fees} coin={review.fee.coin} chain={chain} price={feePrice(review.fee.coin, chain, quotes)} choice={feeChoice} onChoice={setFeeChoice} />}
+              {/* the nonce, the exact amount, who the fee pays and which key signs, under Details */}
+              <TxDetails nonce={BigInt(review.nonce)} amount={{ value: review.amount, decimals: review.decimals, unit: review.unit }}>
+                {review.fee && review.fee.receiver !== zeroAddress && (
+                  <>
+                    <dt>{TEXTS.feeTo}</dt>
+                    <dd>
+                      <AddrBlocks value={review.fee.receiver} testid="fee-receiver" />
+                    </dd>
+                  </>
+                )}
+                {review.key && (
+                  <>
+                    <dt>{TEXTS.key}</dt>
+                    <dd data-testid="signing-key">{review.key}</dd>
+                  </>
+                )}
+              </TxDetails>
+            </ReviewFolds>
             <ErrorLine error={act.error} />
             <ScreenFoot testid="send-foot">
               {busy ? (
@@ -911,7 +1057,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
               ) : (
                 <>
                   {/* after a failed signature, Change leads back to a fresh review */}
-                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : warned ? TEXTS.holdAnyway : TEXTS.hold} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
+                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : warned ? TEXTS.holdAnyway : TEXTS.hold} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={sendHold(hLook)} onDone={sign} />}
                   <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
                     {TEXTS.change}
                   </button>

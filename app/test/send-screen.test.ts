@@ -6,6 +6,7 @@
 // (hold-send). Nothing here renders preact in a browser: the components are called as functions,
 // their state and effects kept by a small stand-in for preact's hooks, their trees walked.
 
+import { readFileSync } from 'node:fs'
 import { type Address, formatEther, getAddress, parseEther } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -66,13 +67,14 @@ vi.mock('../src/wallet-context', () => ({ useWallet: () => ({ env: { db: H.db } 
 // no network reads: the warning of a contract on another network finds none
 vi.mock('../src/lib/recipients', async (orig) => ({ ...(await orig<typeof import('../src/lib/recipients')>()), contractElsewhere: async () => [] }))
 
+import { putSetting } from '../src/lib/db'
 import { putBookEntry } from '../src/lib/recipient-book'
 import type { RecipientCheck } from '../src/lib/recipients'
 import type { SendFees } from '../src/lib/send-fees'
-import { SEND_HOLD } from '../src/lib/send-hold'
+import { HOLD_LOOK_KEY, SEND_HOLD, sendHold } from '../src/lib/send-hold'
 import type { ListRow, SendAsk, SendPort, SendReview } from '../src/lib/send-port'
 import { OwnAccountsContext } from '../src/screens/recipients'
-import { Send } from '../src/screens/send'
+import { AMOUNT_LOOK_KEY, FEE_LOOK_KEY, Send } from '../src/screens/send'
 import { HoldButton, Screen } from '../src/ui'
 import { freshDb } from './helpers'
 
@@ -326,7 +328,7 @@ describe('Send’s review', () => {
     const first = find(cost, (n) => n.props['data-value'] !== undefined)[0]
     expect(first.props['data-value']).toBe(String(FEE))
     expect(first.props.title).toBe(`${formatEther(FEE)} ETH`)
-    expect(text(cost)).toMatch(/^Fee.*: at most 0\.000363 ETH$/)
+    expect(text(cost)).toMatch(/^Fee.* at most 0\.000363 ETH$/)
     const total = one(s.tree, 'send-total')
     expect(text(total)).toBe('Total at most 0.100363 ETH')
     // neither under Details
@@ -404,6 +406,35 @@ describe('Send’s review', () => {
   it('Max, less the fee, where the host took the fee out of the amount', async () => {
     const { s } = await reviewed({ review: { less: true } })
     expect(text(one(s.tree, 'send-max-less'))).toBe('Max, less the fee.')
+  })
+
+  it('switches review amount, fee and hold looks from IndexedDB settings and matches design copy classes', async () => {
+    const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+    const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+    expect(tokens).toContain('--tint-dusk:')
+    for (const sel of ['.send-review', '.review-summary--a', '.review-summary--b', '.review-summary--c', '.review-fee--a', '.review-fee--b', '.review-fee--c', '.review-folds']) {
+      expect(css, sel).toContain(sel)
+    }
+    const quotes = async () => ({ usd: { 'coingecko:ethereum': 3000 }, pct: null, days: null, hours: null })
+    for (const k of ['a', 'b', 'c'] as const) {
+      await putSetting(H.db!, AMOUNT_LOOK_KEY, k)
+      await putSetting(H.db!, FEE_LOOK_KEY, k)
+      await putSetting(H.db!, HOLD_LOOK_KEY, k)
+      const { s } = await reviewed({ chain: 1, quotes })
+      const summary = one(s.tree, 'review-summary')
+      expect(summary.props['data-look']).toBe(k)
+      expect(String(summary.props.class)).toContain(`review-summary--${k}`)
+      expect(String(summary.props.class)).not.toContain('stratum--dusk')
+      if (k !== 'a') expect(String(summary.props.class)).toContain('stratum--bleed')
+      const feeBox = one(s.tree, 'review-fee')
+      expect(feeBox.props['data-look']).toBe(k)
+      expect(String(feeBox.props.class)).toContain(`review-fee--${k}`)
+      const cost = one(s.tree, 'relayer-cost')
+      expect(find(cost, (n) => n.props['data-value'] !== undefined)[0].props['data-value']).toBe(String(FEE))
+      expect(one(cost, 'fee-usd').props['data-usd']).toBe('1.09')
+      expect(text(one(s.tree, 'send-total'))).toBe('Total at most 0.100363 ETH')
+      expect(hold('hold-send')).toMatchObject({ look: sendHold(k) })
+    }
   })
 })
 

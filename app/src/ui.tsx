@@ -538,10 +538,10 @@ export function Mark() {
 
 /** A section of a screen: ruled above, a heading at the panel's size. A caution is a pending note,
  * a failure or a security warning a danger note, a success a protected one. */
-export function Panel(props: { title?: ComponentChildren; children: ComponentChildren; tone?: 'warn' | 'danger' | 'ok' | 'plain'; testid?: string }) {
+export function Panel(props: { title?: ComponentChildren; children: ComponentChildren; tone?: 'warn' | 'danger' | 'ok' | 'plain'; testid?: string; class?: string }) {
   const note = { warn: ' note note--pending', danger: ' note note--danger', ok: ' note note--protected', plain: '' }[props.tone ?? 'plain']
   return (
-    <section class={`panel${note}`} data-testid={props.testid}>
+    <section class={`panel${note}${props.class ? ` ${props.class}` : ''}`} data-testid={props.testid}>
       {props.title && <h2 class="panel__title">{props.title}</h2>}
       {props.children}
     </section>
@@ -892,7 +892,7 @@ export const TEXTS = {
 
 /** A hold in one of Send's looks: let go early, a short hint in the button's words until the next
  * press; for a screen reader, the hold's length after its words. */
-export const HOLD_TEXTS = { keep: 'Keep holding', about: 'Hold for about one second.' }
+export const HOLD_TEXTS = { keep: 'Keep holding', sending: 'Sending…', about: 'Hold for about one second.' }
 
 /**
  * A button that acts only after it is held down for HOLD_MS: for going on past a warning, where a
@@ -947,12 +947,14 @@ export function HoldButton(props: { label: string; onDone: () => void; disabled?
     onClick: (e: MouseEvent) => e.preventDefault(),
   }
   if (look) {
-    const words = hint ? HOLD_TEXTS.keep : props.label
+    const kind = look.kind ?? 'a'
+    const mod = kind === 'b' ? 'hold--bar' : kind === 'c' ? 'hold--slide' : 'hold--sweep'
     return (
       <button
         type="button"
-        class={`btn ${tone} hold hold--fill hold--mid${holding ? ' is-holding' : ''}`}
+        class={`btn ${tone} hold ${mod} hold--mid${holding ? ' is-holding' : ''}`}
         data-testid={props.testid}
+        data-look={kind}
         data-hint={hint ? 'yes' : undefined}
         data-hold-ms={ms}
         disabled={props.disabled}
@@ -960,14 +962,17 @@ export function HoldButton(props: { label: string; onDone: () => void; disabled?
         aria-describedby={about}
         {...hands}
       >
-        {/* both in one cell, so the button keeps its width */}
+        {/* every label in one cell, so the button keeps its width */}
         <span class="btn__labels" aria-live="polite">
           <span data-s="rest">{props.label}</span>
+          {kind === 'c' && (
+            <span data-s="hold" aria-hidden="true">
+              {HOLD_TEXTS.sending}
+            </span>
+          )}
           <span data-s="hint">{HOLD_TEXTS.keep}</span>
         </span>
-        <span class="hold__fill" aria-hidden="true">
-          {words}
-        </span>
+        {kind === 'b' ? <span class="hold__bar" aria-hidden="true" /> : <span class="hold__fill" aria-hidden="true" />}
         <span id={about} class="sr-only">
           {HOLD_TEXTS.about}
         </span>
