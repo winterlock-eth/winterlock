@@ -108,7 +108,7 @@
             <li><a href="../proof/">The proof</a></li>
             <li><a href="../docs/glossary/">Glossary</a></li>
           </ul>
-          <p class="docs__group">Set up</p>
+          <p class="docs__group">Device status</p>
           <ul class="docs__list">
             <li><a href="../extension/">The extension</a></li>
             <li><a href="../hardware-wallet/">Hardware wallet</a></li>
@@ -223,7 +223,7 @@
                 <div class="chooser__col-head">
                   <span class="state-mark state-mark--protected">
                     <svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>
-                    <span>Verification tested</span>
+                    <span>Contract checks</span>
                   </span>
                   <h4 class="t-h3">The freeze</h4>
                 </div>
@@ -243,7 +243,7 @@
                 </div>
                 <ol class="step-list">
                   <li><span><b>Today.</b> Winterlock checks hash-based signatures in contract code.</span></li>
-                  <li><span><b>Your choice.</b> Each device key can use its own verifier at the same signer address.</span></li>
+                  <li><span><b>Your choice.</b> Your manager key can add a new verifier at the same signer address.</span></li>
                   <li><span><b>After a fork.</b> We aim to support Ethereum’s verifier for compatible keys.</span></li>
                 </ol>
               </div>
@@ -265,7 +265,7 @@
         </div>
 
         <div class="note note--pending">
-          <p><b>Approval and delivery are separate.</b> We tested Safe 1.4.1 and 1.5.0 without <code>ecRecover</code>. Both accepted Winterlock signatures. The test sender used ECDSA, which the proposed freeze would reject.</p>
+          <p><b>Approval and delivery are separate.</b> Safe checks a Winterlock signature without <code>ecRecover</code>. The sender is another matter: the proposed freeze would reject one that uses ECDSA, as our relayer does.</p>
         </div>
 
         <div class="cluster">
@@ -287,7 +287,7 @@
         </div>
 
         <div class="note note--pending">
-          <p>Winterlock already lets each admin and device key use <a href="../how-it-works/#agility">its own signature check</a>. If Ethereum adds a compatible verifier, you could adopt it as you replace keys and keep your signer address. We tested the idea with an earlier signer and a stand-in. <a href="https://github.com/winterlock-eth/winterlock/issues/66">Sending without a relayer</a> is a separate goal.</p>
+          <p>Winterlock already lets your manager key add <a href="../how-it-works/#agility">a new signature check</a> and move your keys to it. If Ethereum adds a compatible verifier, you could adopt it as you replace keys and keep your signer address. We tested the idea with an earlier signer and a stand-in. <a href="https://github.com/winterlock-eth/winterlock/issues/66">Sending without a relayer</a> is a separate goal.</p>
         </div>
 
         <div class="cluster">
@@ -351,7 +351,7 @@
               <li><a href="https://ethereum.org/roadmap/hegota/">Ethereum’s Hegotá roadmap</a> and <a href="https://blog.ethereum.org/2026/12/08/pqai-2">the Foundation’s PQAI update</a></li>
               <li><a href="https://ethereum.org/roadmap/security/quantum-resistance/">Ethereum’s guidance for users</a> and <a href="https://pq.ethereum.org/">the Foundation’s research roadmap</a>. A protocol upgrade alone does not migrate wallets.</li>
               <li>Drafts for <a href="https://eips.ethereum.org/EIPS/eip-8141">frame transactions</a> and <a href="https://eips.ethereum.org/EIPS/eip-8425">secp256k1 retirement and account recovery</a></li>
-              <li><a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/integration/SafeAdminOwner.t.sol">Safe integration test</a> and <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">limits of the test</a></li>
+              <li><a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/flat/FlatSafe.t.sol">Safe integration tests</a> and <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">limits of the tests</a></li>
             </ol>
           </div>
         </details>
@@ -378,7 +378,7 @@
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
-          <a href="../board/">Board firmware</a>
+          <a href="../board/">Board diagnostics</a>
           <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
