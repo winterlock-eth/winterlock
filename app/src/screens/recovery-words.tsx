@@ -1,27 +1,23 @@
 // The recovery words at setup and their check (issues #274 and #279; design/components.css, 12):
-// 24 words by default, numbered, in DM Mono, with a switch to 12, and on 12 a hint that says what
-// the shorter phrase holds. The switch in one of three looks while they are compared: A, the two
-// counts above the words; B, one quiet button under them; C, a two-way toggle in the screen's foot
-// beside the next step. The hint stands between the words and the switch. Then the check, a word
-// at a time (lib/word-check.ts). The design catalog routes here (play/catalog.tsx, /words/…): the
-// words are sample words and no key comes from them.
+// 24 words by default, numbered down each column, in DM Mono, under a lead that warns never to tell
+// anyone; one quiet button under the words switches to 12, and on 12 a line over the words says what
+// the shorter phrase means. Then the check, three words, a word at a time (lib/word-check.ts). The
+// design catalog routes here (play/catalog.tsx, /words/…): the words are sample words and no key
+// comes from them.
 
 import { useState } from 'preact/hooks'
 import { wordCheck } from '../lib/word-check'
-import { ErrorLine, Screen, ScreenFoot, type StepSpec } from '../ui'
+import { ErrorLine, Screen, type StepSpec } from '../ui'
 
 export type WordCount = 24 | 12
-export type WordLook = 'a' | 'b' | 'c'
-export const WORD_LOOKS: WordLook[] = ['a', 'b', 'c']
 
 export const WORD_TEXTS = {
   title: (n: WordCount) => `Your ${n} words`,
-  // two lines at most at 320 px, so the words, the switch and the next step fit 600 px
-  lead: 'Write them down in order: your only way back in. Never type them into a site.',
-  group: 'How many words',
-  count: (n: WordCount) => `${n} words`,
-  // one line at 320 px; a no-break space between each number and "bits", so neither wraps alone
-  hint: '12 words: 128\u00a0bits, less secure than 24 (256\u00a0bits).',
+  lead: 'Write them down in order: your only way back in.',
+  // after the lead, in its paragraph, two lines at most at 320 px; its first sentence stressed
+  warning: 'Never tell anyone. We never ask; whoever does is scamming you.',
+  // only on 12, over the words
+  hint: '12 words: shorter to write down, not ready for stronger keys later.',
   swap: (n: WordCount) => `Use ${n} words instead`,
   shown: (n: WordCount) => `Showing ${n} words.`,
   written: 'I wrote them down',
@@ -46,19 +42,20 @@ const setupSteps = (n: WordCount, at: number): StepSpec => ({
   at,
 })
 
-/** The catalog's route, /words/<look>/<count>, and /confirm after it for the check; A and 24 where
- * the route names neither. */
-export function wordsRoute(p: string[]): { look: WordLook; count: WordCount; check: boolean } {
-  return { look: WORD_LOOKS.includes(p[1] as WordLook) ? (p[1] as WordLook) : 'a', count: p[2] === '12' ? 12 : 24, check: p[3] === 'confirm' }
+/** The catalog's route, /words/<count>, and /confirm after it for the check; 24 where the route
+ * names no count. */
+export function wordsRoute(p: string[]): { count: WordCount; check: boolean } {
+  return { count: p[1] === '12' ? 12 : 24, check: p[2] === 'confirm' }
 }
 
 /** The screen a /words/… route opens. */
 export function WordsPage(props: { p: string[] }) {
   const r = wordsRoute(props.p)
-  return r.check ? <WordCheckScreen look={r.look} count={r.count} /> : <WordsScreen look={r.look} start={r.count} />
+  return r.check ? <WordCheckScreen count={r.count} /> : <WordsScreen start={r.count} />
 }
 
-/** The words, numbered 01 to 24 (or 12), three columns of eight on night, row by row (.word-grid). */
+/** The words, numbered 01 to 24 (or 12), in order; on night three columns, numbered down each
+ * column (.word-grid, by its data-count). */
 export function WordGrid(props: { words: string[] }) {
   return (
     <div class="word-grid" data-testid="words">
@@ -74,70 +71,46 @@ export function WordGrid(props: { words: string[] }) {
   )
 }
 
-/** The two counts, the one shown pressed (.word-length): A's above the words, C's in the foot, its
- * choices the numbers alone with " words" said. */
-export function WordLength(props: { count: WordCount; pick: (n: WordCount) => void; foot?: boolean }) {
+/** The lead and the warning after it, the warning's first sentence stressed (.word-warning). */
+function Lead() {
+  const cut = WORD_TEXTS.warning.indexOf('. ') + 1
   return (
-    <div class={props.foot ? 'word-length word-length--foot' : 'word-length'} role="group" aria-label={WORD_TEXTS.group} data-testid="word-length">
-      {([24, 12] as const).map((n) => (
-        <button key={n} type="button" class="btn btn--quiet" aria-pressed={props.count === n} data-count={n} onClick={() => props.pick(n)}>
-          {props.foot ? (
-            <>
-              {n}
-              <span class="sr-only"> words</span>
-            </>
-          ) : (
-            WORD_TEXTS.count(n)
-          )}
-        </button>
-      ))}
-    </div>
+    <p>
+      {WORD_TEXTS.lead} <strong class="word-warning">{WORD_TEXTS.warning.slice(0, cut)}</strong>
+      {WORD_TEXTS.warning.slice(cut)}
+    </p>
   )
 }
 
-/** Setup's words, `start` words first, the switch in `look`. A switch says the count shown, and
- * the hint on 12, in a polite live region. */
-export function WordsScreen(props: { look: WordLook; start: WordCount }) {
+/** Setup's words, `start` words first, the other count one quiet button under them, and on 12 the
+ * line over them. A switch says the count shown, and the line on 12, in a polite live region. */
+export function WordsScreen(props: { start: WordCount }) {
   const [count, setCount] = useState<WordCount>(props.start)
   const [said, setSaid] = useState('')
   const pick = (n: WordCount) => {
     setCount(n)
     setSaid(n === 12 ? `${WORD_TEXTS.shown(n)} ${WORD_TEXTS.hint}` : WORD_TEXTS.shown(n))
   }
-  const hint = count === 12 && (
-    <p class="word-length__hint" data-testid="word-hint">
-      {WORD_TEXTS.hint}
-    </p>
-  )
-  const written = (
-    <a class="btn btn--primary" href={`#/words/${props.look}/${count}/confirm`} data-testid="words-written">
-      {WORD_TEXTS.written}
-    </a>
-  )
   return (
-    <Screen title={WORD_TEXTS.title(count)} steps={setupSteps(count, 1)} testid="words-screen" data={{ look: props.look, count: String(count) }}>
-      <p>{WORD_TEXTS.lead}</p>
+    <Screen title={WORD_TEXTS.title(count)} steps={setupSteps(count, 1)} testid="words-screen" data={{ count: String(count) }}>
+      <Lead />
       <span class="sr-only" aria-live="polite">
         {said}
       </span>
-      {props.look === 'a' && <WordLength count={count} pick={pick} />}
-      {props.look === 'a' && hint}
+      {count === 12 && (
+        <p class="word-length__hint" data-testid="word-hint">
+          {WORD_TEXTS.hint}
+        </p>
+      )}
       <WordGrid words={SAMPLE_WORDS[count]} />
-      {props.look === 'b' && hint}
-      {props.look === 'b' && (
-        <button type="button" class="word-length__swap" data-testid="word-swap" onClick={() => pick(other(count))}>
-          {WORD_TEXTS.swap(other(count))}
-        </button>
-      )}
-      {props.look === 'c' ? (
-        <ScreenFoot testid="words-foot">
-          {hint}
-          <WordLength count={count} pick={pick} foot />
-          {written}
-        </ScreenFoot>
-      ) : (
-        <div class="actions">{written}</div>
-      )}
+      <button type="button" class="word-length__swap" data-testid="word-swap" onClick={() => pick(other(count))}>
+        {WORD_TEXTS.swap(other(count))}
+      </button>
+      <div class="actions">
+        <a class="btn btn--primary" href={`#/words/${count}/confirm`} data-testid="words-written">
+          {WORD_TEXTS.written}
+        </a>
+      </div>
     </Screen>
   )
 }
@@ -155,11 +128,11 @@ function fixedRandom(seed: number) {
 
 /** The check of the written words, a word at a time (.word-check): three of the `count` words, each
  * among four of the person's own; a wrong pick says so, and the way on is the words again. */
-export function WordCheckScreen(props: { look: WordLook; count: WordCount }) {
+export function WordCheckScreen(props: { count: WordCount }) {
   const questions = wordCheck(SAMPLE_WORDS[props.count], fixedRandom(CHECK_SEED[props.count]))
   const [at, setAt] = useState(0)
   const [wrong, setWrong] = useState<string | null>(null)
-  const words = `/words/${props.look}/${props.count}`
+  const words = `/words/${props.count}`
   const q = questions[at]
   return (
     <Screen title={WORD_TEXTS.checkTitle} back={words} steps={setupSteps(props.count, q ? 2 : 3)} testid="words-check" data={{ count: String(props.count) }}>
