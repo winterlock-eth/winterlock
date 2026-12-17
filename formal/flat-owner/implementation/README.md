@@ -21,7 +21,15 @@ The pinned, patched Blanc generator produces separate owner and adapter certific
 
 ### Pinned statements
 
-The axiom check pins each result's name and axioms. `statements.json` in this folder also pins its statement. For each module that reports results, the script compiles one extra module that imports only it and prints the type of every result it reported (`#statement`, defined in `verify.py`: full names, proofs shown, nothing elided). It hashes each printed statement with whitespace collapsed and compares the hash with the file. A changed statement fails the check and prints the result's name; the printed text of the run is in `statements.txt` in the work directory. A full run also fails when a pinned result is not printed, or when the file is missing. A run with `--only` compares the folders it checks.
+The axiom check pins each result's name and axioms. `statements.json` in this folder pins what each result says. For each module that reports results, the script compiles one extra module that imports only it and runs `#pin` (defined in `verify.py`) on every result it reported. The file holds:
+
+* for each result, the SHA-256 of its type in canonical form: the whole expression with every implicit and instance argument, universe level, numeral type and coercion, bound variables by index with their names and binder kinds. Only metadata, which the kernel ignores, is left out;
+* for each result, the SHA-256 of the list of project definitions it reaches, each with its own hash. The walk starts from the constants in the type (and the value, for a result that is a definition). It follows the types and values of definitions and abbreviations, the types and constructors of inductive types and structures (so every field type), and the types of constructors and recursors. It does not follow theorems: a proof term's type is fixed where it is used;
+* for each of those definitions, the SHA-256 of its canonical form (kind, universe parameters, type, and value where it has one).
+
+Project definitions are those declared in the packages `FlatV`, `Local` (the work directory), `Flat`, `OwnerEvm`, `LsfEvm` and `WotsEvm`. Lean core, Mathlib, Jaune and the Blanc library are fixed by the toolchain and the lake manifests. The generated certificates (`FlatV.Cert`, `FlatV.AdapterCert`, `FlatV.D6Cert`, `Local.Cert`) count as one entry each, `@module`, hashed over their source. The pinned bytes and the lifter determine that source.
+
+So a run fails when a result's type changes, and also when a definition it names changes, such as a premise structure gaining or losing a field or a predicate's body changing. It prints the changed definitions, the results that reach them and the new text of each changed statement. A full run also fails when a pinned result is not printed, or when the file is missing. A run with `--only` compares the folders it checks. `statements.txt` in the work directory lists every result's readable statement (full names, proofs shown), the definitions it reaches, and each definition's module and hash.
 
 After a deliberate change, compare the old and new `statements.txt`, then record the new statements:
 

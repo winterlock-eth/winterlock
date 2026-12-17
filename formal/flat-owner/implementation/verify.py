@@ -444,23 +444,159 @@ IMPORT = re.compile(r"^import\s+(\S+)", re.M)
 # Pinned statements: each checked result's type, printed by Lean and hashed, against a committed list.
 STATEMENTS = HERE / "statements.json"
 AXIOM_NAME = re.compile(r"^'([^']+)' (?:does not depend on any axioms|depends on axioms: \[.*\])$", re.M)
-STATEMENT_LINE = re.compile(r"^statement '([^']+)' (.*)$")
-STATEMENT_COMMAND = """import Lean
+# Generated certificates: a pin lists such a module as `@module` and hashes its source, which the
+# pinned bytes and the lifter determine, instead of following its thousand definitions.
+LEAVES = ("FlatV.Cert", "FlatV.AdapterCert", "FlatV.D6Cert", "Local.Cert")
+PIN_KINDS = ("statement", "type", "uses", "definition")
+STATEMENT_COMMAND = r"""import Lean
 
-/-! `#statement c` prints `statement 'c' <type>` on one line: full names, proofs shown, no
-elision. verify.py hashes the text and compares it with implementation/statements.json. -/
+/-! Statement pins, printed for the check script to hash.
+
+`#pin [M₁, M₂] c₁ c₂ …` prints, for each result `cᵢ`, tab-separated lines:
+* `statement cᵢ <text>`: its type as Lean prints it (full names, proofs shown), for review;
+* `type cᵢ <canonical>`: its type as a complete expression (below);
+* `uses cᵢ <d₁> <d₂> …`: every project constant the result reaches, transitively, through
+  the types and values of definitions, the types and constructors of inductive types and
+  structures, and the types of constructors and recursors. Theorems are not followed: a
+  proof's type is fixed where it is used. A constant of a leaf module `Mⱼ` (a generated
+  certificate, fixed by the bytes it was generated from) is listed as `@Mⱼ` and not
+  followed. A result that is not a theorem reaches its own value.
+
+Then `definition d <module> <canonical>` once for each listed constant.
+
+A project constant is one declared in a module of the packages `FlatV`, `Local`, `Flat`,
+`OwnerEvm`, `LsfEvm` or `WotsEvm`. Lean core, Mathlib, Jaune and the Blanc library are
+pinned by the toolchain and the lake manifests.
+
+The canonical form numbers the distinct subterms of a declaration and writes each once,
+nothing elided: bound variables by index, sorts and constants with their universe levels,
+applications, binders with their name, kind and type, let terms, literals and projections.
+Metadata, which the kernel ignores, is skipped. -/
 
 open Lean Elab Command Meta
 
-elab "#statement " id:ident : command => do
-  let name ← liftCoreM <| realizeGlobalConstNoOverload id
-  let info ← getConstInfo name
-  let text ← liftTermElabM <| withOptions (fun o => o
-      |>.setBool `pp.fullNames true |>.setBool `pp.proofs true |>.setBool `pp.deepTerms true
-      |>.set `pp.maxSteps (100000000 : Nat) |>.setBool `pp.oneline false) do
-    return (← ppExpr info.type).pretty 1000000000
-  let line := text.replace "\\n" " "
-  logInfo m!"statement '{name}' {line}"
+namespace FlatPin
+
+def projectRoots : List Name := [`FlatV, `Local, `Flat, `OwnerEvm, `LsfEvm, `WotsEvm]
+
+def moduleOf (env : Environment) (n : Name) : Option Name := do
+  let idx ← env.getModuleIdxFor? n
+  let m ← env.header.moduleNames[idx.toNat]?
+  if projectRoots.contains m.getRoot then some m else none
+
+partial def level : Level → String
+  | .zero => "0"
+  | .succ l => s!"(+ {level l})"
+  | .max a b => s!"(max {level a} {level b})"
+  | .imax a b => s!"(imax {level a} {level b})"
+  | .param n => s!"(p {n})"
+  | .mvar _ => "(?)"
+
+def binder : BinderInfo → String
+  | .default => "d" | .implicit => "i" | .strictImplicit => "s" | .instImplicit => "c"
+
+/-- Subterms are shared only when equal with binder names and kinds (`Expr.equal`). -/
+structure Key where
+  e : Expr
+
+instance : BEq Key := ⟨fun a b => a.e.equal b.e⟩
+instance : Hashable Key := ⟨fun a => a.e.hash⟩
+
+abbrev Ser := StateM (Std.HashMap Key Nat × Array String)
+
+partial def node (e : Expr) : Ser Nat := do
+  if let .mdata _ b := e then return ← node b
+  if let some i := (← get).1.get? ⟨e⟩ then return i
+  let text ← match e with
+    | .bvar i => pure s!"b {i}"
+    | .fvar _ => pure "?f"
+    | .mvar _ => pure "?m"
+    | .sort l => pure s!"S {level l}"
+    | .const n ls => pure s!"c {n.toString.quote} {ls.map level}"
+    | .app f a => do pure s!"a {← node f} {← node a}"
+    | .lam n t b bi => do pure s!"l {n.toString.quote} {binder bi} {← node t} {← node b}"
+    | .forallE n t b bi => do pure s!"f {n.toString.quote} {binder bi} {← node t} {← node b}"
+    | .letE n t v b nd => do pure s!"L {n.toString.quote} {nd} {← node t} {← node v} {← node b}"
+    | .lit (.natVal n) => pure s!"n {n}"
+    | .lit (.strVal s) => pure s!"s {s.quote}"
+    | .mdata _ b => do pure s!"{← node b}"
+    | .proj s i b => do pure s!"j {s.toString.quote} {i} {← node b}"
+  modify fun (m, out) => (m.insert ⟨e⟩ out.size, out.push text)
+  return (← get).2.size - 1
+
+/-- The canonical form of the given expressions, numbered together. -/
+def canonical (es : List Expr) : String :=
+  let (ids, (_, out)) := (es.mapM node).run ({}, #[])
+  String.intercalate "; " out.toList ++ s!" | {ids}"
+
+def names (ns : List Name) : String := s!"{ns.map (·.toString.quote)}"
+
+/-- The canonical form of a declaration. -/
+def decl : ConstantInfo → String
+  | .defnInfo d => s!"def {names d.levelParams} {repr d.safety} " ++ canonical [d.type, d.value]
+  | .opaqueInfo d => s!"opaque {names d.levelParams} {d.isUnsafe} " ++ canonical [d.type, d.value]
+  | .thmInfo d => s!"theorem {names d.levelParams} " ++ canonical [d.type]
+  | .axiomInfo d => s!"axiom {names d.levelParams} {d.isUnsafe} " ++ canonical [d.type]
+  | .inductInfo d => s!"inductive {names d.levelParams} {d.numParams} {d.numIndices} {names d.all} " ++
+      s!"{names d.ctors} {d.numNested} {d.isRec} {d.isUnsafe} {d.isReflexive} " ++ canonical [d.type]
+  | .ctorInfo d => s!"constructor {names d.levelParams} {d.induct.toString.quote} {d.cidx} {d.numParams} " ++
+      s!"{d.numFields} {d.isUnsafe} " ++ canonical [d.type]
+  | .recInfo d => s!"recursor {names d.levelParams} {names d.all} {d.numParams} {d.numIndices} " ++
+      s!"{d.numMotives} {d.numMinors} {d.k} {d.isUnsafe} " ++ canonical [d.type]
+  | .quotInfo d =>
+    let kind := match d.kind with | .type => "type" | .ctor => "ctor" | .lift => "lift" | .ind => "ind"
+    s!"quot {names d.levelParams} {kind} " ++ canonical [d.type]
+
+/-- The constants a declaration names directly. -/
+def deps : ConstantInfo → Array Name
+  | .defnInfo d => d.type.getUsedConstants ++ d.value.getUsedConstants
+  | .opaqueInfo d => d.type.getUsedConstants ++ d.value.getUsedConstants
+  | .inductInfo d => d.type.getUsedConstants ++ d.ctors.toArray
+  | .ctorInfo d => d.type.getUsedConstants.push d.induct
+  | info => info.type.getUsedConstants
+
+end FlatPin
+
+open FlatPin in
+elab "#pin " "[" leaves:ident,* "]" ids:ident* : command => do
+  let env ← getEnv
+  let leaves := leaves.getElems.map (·.getId)
+  let mut all : NameSet := {}
+  for id in ids do
+    let name ← liftCoreM <| realizeGlobalConstNoOverload id
+    let info ← getConstInfo name
+    let text ← liftTermElabM <| withOptions (fun o => o
+        |>.setBool `pp.fullNames true |>.setBool `pp.proofs true |>.setBool `pp.deepTerms true
+        |>.set `pp.maxSteps (100000000 : Nat) |>.setBool `pp.oneline false) do
+      return (← ppExpr info.type).pretty 1000000000
+    logInfo m!"statement\t{name}\t{text.replace "\n" " "}"
+    logInfo m!"type\t{name}\t{names info.levelParams} {canonical [info.type]}"
+    -- The project constants the result reaches; leaf modules stop the walk.
+    let mut seen : NameSet := {}
+    let mut used : NameSet := {}
+    let mut leafUsed : Array String := #[]
+    let mut todo := (info.type.getUsedConstants.push name).toList
+    repeat
+      match todo with
+      | [] => break
+      | n :: rest =>
+        todo := rest
+        if seen.contains n then continue
+        seen := seen.insert n
+        let some m := moduleOf env n | continue
+        let some c := env.find? n | continue
+        if c matches .thmInfo _ then continue
+        if leaves.contains m then
+          unless leafUsed.contains s!"@{m}" do leafUsed := leafUsed.push s!"@{m}"
+        else
+          used := used.insert n
+          todo := (deps c).toList ++ todo
+    all := used.toList.foldl (·.insert ·) all
+    let line := (used.toList.map toString).toArray ++ leafUsed |>.qsort (· < ·)
+    logInfo m!"uses\t{name}{String.join (line.toList.map ("\t" ++ ·))}"
+  for name in all.toList.toArray.qsort (·.toString < ·.toString) do
+    if let some c := env.find? name then
+      logInfo m!"definition\t{name}\t{(moduleOf env name).getD .anonymous}\t{decl c}"
 """
 
 
@@ -734,79 +870,131 @@ def check_fixture(output, ctx):
     print(f"Checked {len(CREATION_RESULTS)} creation results and {len(ctx.fixture)} fixture bytes.")
 
 
+def sha256(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
 def print_statements(compiler, outputs, jobs):
     """For each module that printed axioms, compile FlatV.StatementsOf<module>, which imports only
-    that module and prints the type of each result it reported. One module per report keeps the
-    imports exactly those that already compiled together. Return {name: normalized statement}."""
+    that module and pins each result it reported (`#pin`, in STATEMENT_COMMAND). One module per
+    report keeps the imports exactly those that already compiled together.
+
+    Return ({result: {"statement", "type", "uses"}}, {definition: {"module", "hash"}}): the readable
+    statement, the SHA-256 of the canonical type, the project definitions the result reaches, and
+    the SHA-256 of each definition's canonical form (of the source, for a generated certificate)."""
     pins = {}
     for module, text in outputs:
         names = AXIOM_NAME.findall(text)
         if not names:
             continue
         pin = "FlatV.StatementsOf" + re.sub(r"[^A-Za-z0-9]", "", module.removeprefix("FlatV."))
-        source = f"import FlatV.StatementCommand\nimport {module}\n\n" + "".join(f"#statement {n}\n" for n in names)
+        source = f"import FlatV.StatementCommand\nimport {module}\n\n#pin [{', '.join(LEAVES)}]\n" + \
+            "".join(f"  {name}\n" for name in names)
         path = compiler.source(pin)
         if not path.exists() or path.read_text() != source:
             path.write_text(source)
         pins[pin] = names
     if not pins:
-        return {}
+        return {}, {}
     compiler.ensure("FlatV.StatementCommand")
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         printed = dict(zip(pins, pool.map(compiler.compile, pins)))
-    found = {}
+    results, definitions = {}, {}
     for pin, names in pins.items():
         here = {}
         for line in printed[pin].splitlines():
-            item = STATEMENT_LINE.fullmatch(line)
-            if not item:
+            kind, _, rest = line.partition("\t")
+            name, _, rest = rest.partition("\t")
+            if kind not in PIN_KINDS or not name:
                 raise SystemExit(f"Unexpected output from {pin}: {line[:200]}")
-            here[item[1]] = " ".join(item[2].split())
+            if kind == "definition":
+                module, _, canonical = rest.partition("\t")
+                entry = {"module": module, "hash": sha256(canonical)}
+                if definitions.setdefault(name, entry) != entry:
+                    raise SystemExit(f"{pin} printed {name} differently from an earlier pin module.")
+            else:
+                here.setdefault(name, {})[kind] = rest
         if sorted(here) != sorted(set(names)):
-            raise SystemExit(f"{pin} printed {len(here)} statements for {len(set(names))} results.")
-        found.update(here)
-    return found
+            raise SystemExit(f"{pin} printed pins for {len(here)} of {len(set(names))} results.")
+        for name, item in here.items():
+            if sorted(item) != ["statement", "type", "uses"]:
+                raise SystemExit(f"{pin} printed an incomplete pin for {name}.")
+        for name, item in here.items():
+            uses = tuple(sorted(item["uses"].split("\t"))) if item["uses"] else ()
+            for leaf in (use for use in uses if use.startswith("@")):
+                definitions.setdefault(leaf, {"module": leaf[1:],
+                                              "hash": hashlib.sha256(compiler.source(leaf[1:]).read_bytes()).hexdigest()})
+            results[name] = {"statement": " ".join(item["statement"].split()), "type": sha256(item["type"]),
+                             "uses": uses}
+    return results, definitions
 
 
-def compare_statements(work, statements, full, write, toolchain):
-    """Compare the printed statements with statements.json: a changed statement names its result.
-    A full run also requires every pinned result to be printed. `write` records the printed ones."""
-    digests = {name: hashlib.sha256(text.encode()).hexdigest() for name, text in statements.items()}
-    (work / "statements.txt").write_text("".join(f"{name}\t{statements[name]}\n" for name in sorted(statements)))
+def compare_statements(work, results, definitions, full, write, toolchain):
+    """Compare the pins with statements.json. A result fails when its canonical type changed or when
+    a project definition it reaches changed, was added or was dropped. A full run also requires
+    every pinned result to be printed. `write` records the printed pins."""
+    def pin(item):
+        return {"type": item["type"],
+                "uses": sha256("".join(f"{use} {definitions[use]['hash']}\n" for use in item["uses"]))}
+    pins = {name: pin(item) for name, item in results.items()}
+    used = {use for item in results.values() for use in item["uses"]}
+    with (work / "statements.txt").open("w") as out:
+        out.write("# Results: the statement, then the project definitions it reaches.\n")
+        for name in sorted(results):
+            out.write(f"{name}\t{results[name]['statement']}\n  uses: {' '.join(results[name]['uses'])}\n")
+        out.write("\n# Definitions: name, module, SHA-256 of the canonical form.\n")
+        out.write("".join(f"{use}\t{definitions[use]['module']}\t{definitions[use]['hash']}\n"
+                          for use in sorted(used)))
     manifest = json.loads(STATEMENTS.read_text()) if STATEMENTS.exists() else None
     if write:
-        pinned = {} if full or manifest is None else dict(manifest["results"])
-        pinned.update(digests)
+        keep = not full and manifest is not None
+        pinned = dict(manifest["results"]) if keep else {}
+        known = dict(manifest["definitions"]) if keep else {}
+        pinned.update(pins)
+        known.update({use: definitions[use]["hash"] for use in used})
         STATEMENTS.write_text(json.dumps({
-            "about": "SHA-256 of each checked result's statement as Lean prints it (#statement in verify.py, "
-                     "whitespace collapsed). Regenerate with check-proxy.py --implementation --write-statements "
-                     "after reviewing every changed statement.",
-            "toolchain": toolchain, "results": dict(sorted(pinned.items()))}, indent=1) + "\n")
-        print(f"Wrote {len(pinned)} pinned statements to {STATEMENTS}.")
+            "about": "For each checked result: the SHA-256 of its type in canonical form (every argument, universe "
+                     "and coercion explicit) and of the hashes of the project definitions it reaches; for each "
+                     "definition, the SHA-256 of its canonical form, or of the source of a generated certificate "
+                     "(#pin in verify.py). Regenerate with check-proxy.py --implementation --write-statements after "
+                     "reviewing every change.",
+            "toolchain": toolchain, "results": dict(sorted(pinned.items())),
+            "definitions": dict(sorted(known.items()))}, indent=1) + "\n")
+        print(f"Wrote {len(pinned)} pinned results and {len(known)} definitions to {STATEMENTS}.")
         return
     if manifest is None:
         if full:
             raise SystemExit(f"{STATEMENTS.name} is missing. Review the statements in {work / 'statements.txt'} "
                              "and write it with --write-statements.")
-        print(f"{STATEMENTS.name} is missing: {len(digests)} statements printed, none compared.")
+        print(f"{STATEMENTS.name} is missing: {len(pins)} results pinned, none compared.")
         return
     if manifest.get("toolchain") != toolchain:
         raise SystemExit(f"Statements were pinned under {manifest.get('toolchain')}, this run uses {toolchain}. "
                          "Review the printed statements and regenerate with --write-statements.")
-    pinned = manifest["results"]
-    unpinned = sorted(name for name in digests if name not in pinned)
-    changed = sorted(name for name in digests if name in pinned and pinned[name] != digests[name])
-    absent = sorted(set(pinned) - set(digests)) if full else []
-    for label, names in (("Changed statement", changed), ("Result without a pinned statement", unpinned),
-                         ("Pinned result not checked", absent)):
-        for name in names:
+    pinned, known = manifest["results"], manifest["definitions"]
+    unpinned = sorted(name for name in pins if name not in pinned)
+    retyped = sorted(name for name in pins if name in pinned and pinned[name]["type"] != pins[name]["type"])
+    reached = sorted(name for name in pins if name in pinned and name not in retyped and
+                     pinned[name]["uses"] != pins[name]["uses"])
+    absent = sorted(set(pinned) - set(pins)) if full else []
+    changed = sorted(use for use in used if known.get(use) != definitions[use]["hash"])
+    for use in changed:
+        users = sum(use in results[name]["uses"] for name in reached)
+        print(f"{'Changed' if use in known else 'New'} definition: {use} ({definitions[use]['module']}), "
+              f"reached by {users} results below")
+    for label, names in (("Changed statement", retyped), ("Changed definitions reached by", reached),
+                         ("Result without a pin", unpinned), ("Pinned result not checked", absent)):
+        shown = names if label != "Changed definitions reached by" else names[:20]
+        for name in shown:
             print(f"{label}: {name}")
-            if name in statements:
-                print(f"  now: {statements[name]}")
-    if changed or unpinned or absent:
-        raise SystemExit(f"{len(changed) + len(unpinned) + len(absent)} statements differ from {STATEMENTS.name}. "
-                         "If every change is intended, regenerate with --write-statements.")
-    print(f"Checked {len(digests)} statements against {STATEMENTS.name}.")
+            if name in results and label != "Changed definitions reached by":
+                print(f"  now: {results[name]['statement']}")
+        if len(shown) < len(names):
+            print(f"{label}: {len(names) - len(shown)} more (statements.txt lists what each result reaches)")
+    if retyped or reached or unpinned or absent:
+        raise SystemExit(f"{len(retyped) + len(reached) + len(unpinned) + len(absent)} results differ from "
+                         f"{STATEMENTS.name}. If every change is intended, regenerate with --write-statements.")
+    print(f"Checked {len(pins)} results and the {len(used)} project definitions they reach against {STATEMENTS.name}.")
 
 
 def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6, *, only=None, cache=False,
@@ -821,7 +1009,7 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6,
     ctx.fixture, ctx.d6 = fixture, d6
     ctx.selectors = sorted(int(s, 16) for s in methods.values())
     selected = [step for step in steps(member_modules) if only is None or step[0] in ("base", *only)]
-    statements = {}
+    statements, definitions = {}, {}
     for folder, prerequisites, modules, check in selected:
         compiler.ensure_all(flat(prerequisites), jobs)
         outputs = compiler.ensure_all(flat(modules), jobs)
@@ -829,8 +1017,12 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6,
         check(output, ctx)
         # The proxy results print their axioms in Forward, a prerequisite of the lift step.
         printed = [(m, compiler.outputs[m]) for m in ("FlatV.Forward",) if "Lift" in modules]
-        statements.update(print_statements(compiler, [*printed, *outputs.items()], jobs))
-    compare_statements(work, statements, only is None, write_statements, env.get("ELAN_TOOLCHAIN"))
+        found, reached = print_statements(compiler, [*printed, *outputs.items()], jobs)
+        statements.update(found)
+        for name, entry in reached.items():
+            if definitions.setdefault(name, entry) != entry:
+                raise SystemExit(f"Two pin modules printed {name} differently.")
+    compare_statements(work, statements, definitions, only is None, write_statements, env.get("ELAN_TOOLCHAIN"))
     if only is None:
         print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature, "
               f"{len(CONFIGURE_RESULTS)} configuration and {len(RESET_RESULTS)} reset results. "

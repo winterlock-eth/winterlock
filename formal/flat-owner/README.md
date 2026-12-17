@@ -23,7 +23,7 @@ lake env lean test/axioms.lean
 
 ## What is proved for runtime 05870c16
 
-The [implementation check](implementation/README.md#run-locally) checks 791 named results and the dispatch of all 25 selectors. Every result depends only on `propext`, `Classical.choice` and `Quot.sound`. The [Blanc patch](../patches/README.md) adds `EXTCODECOPY` to Blanc's lifter and checker with one stack rule that Lean's kernel checks against Blanc's EVM semantics. It adds no `sorry` and no axiom. The counts below are from the full run of 16 December 2026.
+The [implementation check](implementation/README.md#run-locally) checks 835 named results and the dispatch of all 25 selectors. Every result depends only on `propext`, `Classical.choice` and `Quot.sound`. The [Blanc patch](../patches/README.md) adds `EXTCODECOPY` to Blanc's lifter and checker with one stack rule that Lean's kernel checks against Blanc's EVM semantics. It adds no `sorry` and no axiom. The counts below are from the full run of 16 December 2026.
 
 | Folder | What it shows | Results |
 |---|---|---:|
@@ -31,13 +31,13 @@ The [implementation check](implementation/README.md#run-locally) checks 791 name
 | [base](implementation/README.md) | The certificate matches all 19,629 bytes. A successful run follows the lifted program. Every external call is a STATICCALL. Dispatch reaches the 25 selectors and has no successful fallback. | 6, and 25 selectors |
 | [retire](implementation/retire/README.md) | A successful `retireGroup`: both manager checks, the exact writes, the event and the verifier input. The leanSphincs-f adapter certificate. | 65 and 10 |
 | [operations](implementation/operations/README.md) | The 21 other selectors keep storage. The order of checks and writes in the four mutations. | 4 |
-| [edit](implementation/edit/README.md) | A successful `edit`: permissions, both verifier checks, the stored row, the events and the model step. | 76 |
+| [edit](implementation/edit/README.md) | A successful `edit`: permissions, both verifier checks, the stored row, the events and the model step. | 83 |
 | [signature](implementation/signature/README.md) | A successful `isValidSignature`: the counted approval, Safe hash, nonce, index and magic value. | 26 |
-| [configure](implementation/configure/README.md) | A successful `configure`: authorization, the profile change, the manager check and the event. | 30 |
+| [configure](implementation/configure/README.md) | A successful `configure`: authorization, the profile change, the manager check and the event. | 31 |
 | [reset](implementation/reset/README.md) | A successful `reset`: both signatures, the fresh book, the new manager and the events. | 44 |
 | [refinement](implementation/refinement/README.md) | Every successful call is a model step, a counted approval or a read that keeps storage, also through the member. | 18 |
 | [d6](implementation/d6/README.md) | A counted D6 approval matches the WOTS reference root at the leaf the nonce selects. | 28 |
-| [creation](implementation/creation/README.md) | A successful creation installs the 77-byte member with its exact storage and events. Journal replay across member calls. | 62 |
+| [creation](implementation/creation/README.md) | A successful creation installs the 77-byte member with its exact storage and events. Journal replay across member calls. | 70 |
 | [history](implementation/history/README.md) | A live key traces back to the first manager through signed grants. | 20 |
 | [liveness](implementation/liveness/README.md) | Forward dispatch and routing for the 25 selectors, the forward rules for `EXTCODEHASH` and `EXTCODECOPY`, `planHash()` and the creation code's jumps. | 13 |
 | [construction](implementation/construction/README.md) | The constructor succeeds with 57,287 gas at creation frame entry. | 28 |
