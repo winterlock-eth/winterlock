@@ -734,27 +734,37 @@ def check_fixture(output, ctx):
     print(f"Checked {len(CREATION_RESULTS)} creation results and {len(ctx.fixture)} fixture bytes.")
 
 
-def print_statements(compiler, first, outputs):
-    """Compile FlatV.StatementsOf<first module of the step>, which imports the step's report modules
-    and prints the type of every result whose axioms they printed. Return {name: normalized statement}."""
-    modules = [module for module, text in outputs if AXIOM_NAME.search(text)]
-    names = [name for _, text in outputs for name in AXIOM_NAME.findall(text)]
-    if not names:
+def print_statements(compiler, outputs, jobs):
+    """For each module that printed axioms, compile FlatV.StatementsOf<module>, which imports only
+    that module and prints the type of each result it reported. One module per report keeps the
+    imports exactly those that already compiled together. Return {name: normalized statement}."""
+    pins = {}
+    for module, text in outputs:
+        names = AXIOM_NAME.findall(text)
+        if not names:
+            continue
+        pin = "FlatV.StatementsOf" + re.sub(r"[^A-Za-z0-9]", "", module.removeprefix("FlatV."))
+        source = f"import FlatV.StatementCommand\nimport {module}\n\n" + "".join(f"#statement {n}\n" for n in names)
+        path = compiler.source(pin)
+        if not path.exists() or path.read_text() != source:
+            path.write_text(source)
+        pins[pin] = names
+    if not pins:
         return {}
-    module = "StatementsOf" + re.sub(r"[^A-Za-z0-9]", "", first)
-    text = "import FlatV.StatementCommand\n" + "".join(f"import {m}\n" for m in modules) + "\n" + \
-        "".join(f"#statement {name}\n" for name in names)
-    path = compiler.work / "FlatV" / f"{module}.lean"
-    if not path.exists() or path.read_text() != text:
-        path.write_text(text)
+    compiler.ensure("FlatV.StatementCommand")
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        printed = dict(zip(pins, pool.map(compiler.compile, pins)))
     found = {}
-    for line in compiler.ensure(f"FlatV.{module}").splitlines():
-        item = STATEMENT_LINE.fullmatch(line)
-        if not item:
-            raise SystemExit(f"Unexpected output from FlatV.{module}: {line[:200]}")
-        found[item[1]] = " ".join(item[2].split())
-    if sorted(found) != sorted(set(names)):
-        raise SystemExit(f"FlatV.{module} printed {len(found)} statements for {len(set(names))} results.")
+    for pin, names in pins.items():
+        here = {}
+        for line in printed[pin].splitlines():
+            item = STATEMENT_LINE.fullmatch(line)
+            if not item:
+                raise SystemExit(f"Unexpected output from {pin}: {line[:200]}")
+            here[item[1]] = " ".join(item[2].split())
+        if sorted(here) != sorted(set(names)):
+            raise SystemExit(f"{pin} printed {len(here)} statements for {len(set(names))} results.")
+        found.update(here)
     return found
 
 
@@ -819,7 +829,7 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6,
         check(output, ctx)
         # The proxy results print their axioms in Forward, a prerequisite of the lift step.
         printed = [(m, compiler.outputs[m]) for m in ("FlatV.Forward",) if "Lift" in modules]
-        statements.update(print_statements(compiler, modules[0], [*printed, *outputs.items()]))
+        statements.update(print_statements(compiler, [*printed, *outputs.items()], jobs))
     compare_statements(work, statements, only is None, write_statements, env.get("ELAN_TOOLCHAIN"))
     if only is None:
         print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature, "
