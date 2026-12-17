@@ -627,6 +627,8 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-review': pick(WALLET),
     // the review on Ethereum as it opens, "Send when gas is low" unchecked (Q215)
     'send-review-ethereum': pick(WALLET),
+    // the same, the box checked: its sentence, the fee's figures marked (Q229)
+    'send-review-low-gas': pick(WALLET),
     'send-review-arbitrum': `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`,
     'send-review-warning': pick(WALLET),
     'send-review-team': pick(SAFE),
@@ -732,8 +734,8 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     expect(needsHold(r.check, r.listed.length > 0)).toBe(true)
   })
 
-  it('send-fees: the stand-in options on Ethereum, Normal the relayer’s one quote, the low-gas window there; send-fees-l2: on Arbitrum One, none', async () => {
-    for (const id of ['send-review-ethereum', 'send-fees', 'send-fees-high-tip', 'send-fees-low-gas']) {
+  it('send-fees: the stand-in options on Ethereum, Normal the relayer’s one quote, sending when gas is low there; send-fees-l2: on Arbitrum One, none', async () => {
+    for (const id of ['send-review-ethereum', 'send-review-low-gas', 'send-fees', 'send-fees-high-tip', 'send-fees-low-gas']) {
       const { port } = await portOf(id, WALLET)
       const r = await port.review({ to: BOB, amount: '0.01', token: null, max: false, balance: parseEther('0.42') }, step)
       const fees = (await catalogFees(CHAIN, r))!
