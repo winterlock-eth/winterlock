@@ -101,8 +101,8 @@ theorem stamp_bind (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (row : Agile.row m (actor s) = some (k,g)) :
     nextStamp s c m k g (replacement s d) l (target s) (newPrefix s d m) = (lookup s d 36).stamp := by
   obtain ⟨hs, ht, _⟩ := edit_bounds image fresh fork sel run
-  obtain ⟨o, c2, al, _, look, _, _, _, s0, s1, code2⟩ := (edit_live image fresh fork sel nz sep run).1.live
-  obtain ⟨eq, _, _, _, _, bytes⟩ := edit_credential image fresh fork sel nz sep run
+  obtain ⟨o, c2, al, _, look, _, _, _, s0, s1, code2, _⟩ := (edit_live image fresh fork sel nz sep run).1.live
+  obtain ⟨eq, _, _, _, _, bytes⟩ := edit_credential image fresh fork sel nz sep.apart run
   obtain ⟨_, view, st⟩ := signer_view hash genesis hs src row
   have idk : Agile.ident (scheme k.key) = (lookup s b 4).id := by
     rw [← view, rowCredential_ident]
@@ -136,8 +136,7 @@ theorem edit_target (image : s.code = code) (fresh : Exec.FreshEntry s b)
     rw [look]
     exact eraWord_ne_zero _
   rw [stamp_bind image fresh fork sel zero sep run hash genesis head src dst row, hsome, Option.map_some, viewLive,
-    ite_eq_right era, chain]
-  rfl
+    ite_eq_right era, chain, ← installed_live image fresh fork sel zero sep run]
 
 /-- The two events of an installation in model terms: the new stamp, the issuer's model stamp,
 the model context of the group after the write, both facts and the new value's encoding. -/
@@ -159,8 +158,8 @@ theorem edit_install_model_logs (image : s.code = code) (fresh : Exec.FreshEntry
         (Nat.toB256 (nextStamp s c m k g (replacement s d) l (target s) (newPrefix s d m)))
         (toU8 (keyBytes (replacement s d)))] := by
   obtain ⟨hs, ht, _⟩ := edit_bounds image fresh fork sel run
-  obtain ⟨o, c2, al, logs, look, _, _, _, s0, s1, code2⟩ := (edit_live image fresh fork sel nz sep run).1.live
-  obtain ⟨eq, _, _, _, _, bytes⟩ := edit_credential image fresh fork sel nz sep run
+  obtain ⟨o, c2, al, logs, look, _, _, _, s0, s1, code2, _⟩ := (edit_live image fresh fork sel nz sep run).1.live
+  obtain ⟨eq, _, _, _, _, bytes⟩ := edit_credential image fresh fork sel nz sep.apart run
   obtain ⟨_, view, st⟩ := signer_view hash genesis hs src row
   have idk : Agile.ident (scheme k.key) = (lookup s b 4).id := by
     rw [← view, rowCredential_ident]

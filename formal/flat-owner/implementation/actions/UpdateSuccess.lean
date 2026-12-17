@@ -86,7 +86,7 @@ theorem succeeds (image : s.code = code) (fresh : Exec.FreshEntry s b)
       ∀ out, Exec 0 s b out → out = .ok post := by
   obtain ⟨post, ⟨run⟩, unique⟩ := entry (c := 7300000) image fresh fork value sel ok.shape (by omega)
     fun g hg => body fork ok g (by omega)
-  refine ⟨post, ⟨run⟩, Edit.edit_survivor image fresh fork sel run, (Edit.edit_grant image fresh fork sel run).2.2,
+  refine ⟨post, ⟨run⟩, Edit.edit_survivor image fresh fork sel run, (Edit.edit_grant image fresh fork sel run).2.2.2,
     ?_, unique⟩
   have eq : keyWord s 68 0 = cdw s 68 := rfl
   split

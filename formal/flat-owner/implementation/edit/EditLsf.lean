@@ -57,7 +57,7 @@ theorem grant_lsf (image : s.code = code) (fresh : Exec.FreshEntry s b)
         ((grantBytes s).map UInt8.toNat) = true) ∨
       KeccakCollision (b.getCode lsfDependency) LeanSphincsFVerifier.code := by
   obtain ⟨hs, ht, _, _, _, gspan, _⟩ := edit_bounds image fresh fork sel run
-  obtain ⟨_, dl, answer⟩ := edit_grant image fresh fork sel run
+  obtain ⟨_, _, dl, answer⟩ := edit_grant image fresh fork sel run
   have digest := digest_law hash genesis head hs ht src dst row bytes 0 dl
   obtain ⟨row', mem, _, y, _, same, at_, ⟨v⟩⟩ := answer
   obtain ⟨_, view, _⟩ := signer_view hash genesis hs src row
@@ -108,7 +108,7 @@ theorem possession_lsf (image : s.code = code) (fresh : Exec.FreshEntry s b)
         ((possessionBytes s).map UInt8.toNat) = true) ∨
       KeccakCollision (o.getCode lsfDependency) LeanSphincsFVerifier.code := by
   obtain ⟨hs, ht, _, _, _, _, pspan, _⟩ := edit_bounds image fresh fork sel run
-  obtain ⟨_, dl, _⟩ := edit_grant image fresh fork sel run
+  obtain ⟨_, _, dl, _⟩ := edit_grant image fresh fork sel run
   have digest := digest_law hash genesis head hs ht src dst row bytes 1 dl
   obtain ⟨mem, K, key, ⟨x⟩⟩ := checked.possession nz reusable
   have hid : keyId mem K = keyWord s 68 0 := by

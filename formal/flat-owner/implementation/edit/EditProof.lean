@@ -88,13 +88,14 @@ theorem edit_permission (image : s.code = code) (fresh : Exec.FreshEntry s b)
     Allowed s b :=
   (edit_reach image fresh fork sel run).2.2.1
 
-/-- The grant: not expired, and the verifier accepted the edit statement (role 0, ending with the
-grant's deadline) for the signer's key. -/
+/-- Every successful edit, including removal, requires the current issuer's grant: the issuer's
+row is current (era and group epoch), the grant has not expired, and the verifier accepted the edit
+statement (role 0, ending with the grant's deadline) for the signer's key. -/
 theorem edit_grant (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (run : Exec 0 s b (.ok d)) :
-    s.benvStat.time.toNat ≤ grantDeadline s ∧ grantDeadline s < 2^64 ∧ Answer s b :=
+    CurrentIssuer s b ∧ s.benvStat.time.toNat ≤ grantDeadline s ∧ grantDeadline s < 2^64 ∧ Answer s b :=
   let r := edit_reach image fresh fork sel run
-  ⟨r.1, r.2.1, r.2.2.2.1⟩
+  ⟨r.2.2.1.current, r.1, r.2.1, r.2.2.2.1⟩
 
 theorem edit_survivor (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (run : Exec 0 s b (.ok d)) :
@@ -121,16 +122,6 @@ theorem edit_delete_logs (image : s.code = code) (fresh : Exec.FreshEntry s b)
     d.logs = b.logs ++ [deletedLog s] := by
   obtain ⟨_, r⟩ := edit_delete image fresh fork sel zero run
   exact r.logs
-
-/-- The two events of an install, over the head and plan as `_install` read them. -/
-theorem edit_install_logs (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
-    (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) :
-    ∃ o c, Alike o b ∧ d.logs = b.logs ++ installLogs s c (cdw s 36) (keyWord s 68) (headOf s o (cdw s 36))
-      (lookup s b 4).stamp (factHash 1 (lookup s b 4).id) (acceptance s) := by
-  obtain ⟨o, r⟩ := edit_path image fresh fork sel nz run
-  obtain ⟨c, _, _, _, _, _, _, _, _, logs, _, _⟩ := r.install
-  exact ⟨o, c, r.alike, by rw [logs, r.logs]⟩
 
 /-- What the install relied on: the issuer's fact, and for an `ots` key (height 0) the possession
 proof and its acceptance fact; otherwise an empty possession proof. -/
@@ -162,5 +153,4 @@ end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_path
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete_logs
-#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_install_logs
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_install_facts

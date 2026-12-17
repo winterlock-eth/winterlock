@@ -61,6 +61,31 @@ theorem Allowed.state {a : Devm} (h : a.state = b.state) : Allowed s a ↔ Allow
   unfold Allowed
   rw [lookup_state h, lookup_state h]
 
+/-- The issuer as `rowAt(signer)` read it at entry is current: the loaded row's era is the owner's
+era, its epoch is its group's stored epoch, and the lookup is that row (not the blank row). -/
+def CurrentIssuer (s : Sevm) (b : Devm) : Prop :=
+  let w := sto b s.currentTarget
+  let r := rawRow s b (cdw s 4)
+  r.era % 2^64 = eraWord w ∧ r.epoch % 2^64 = storedEpoch w (cdw s 4) ∧ lookup s b 4 = r
+
+/-- All permission paths test a nonzero bit. A stale issuer would read back as the blank row and
+could not have passed. -/
+theorem Allowed.current (allowed : Allowed s b) : CurrentIssuer s b := by
+  have live : lookup s b 4 ≠ blank := by
+    intro blanked
+    simp only [Allowed, blanked] at allowed
+    split_ifs at allowed
+    · exact allowed.1 rfl
+    rcases allowed with manage | issue
+    · exact manage rfl
+    exact (by decide : blank.rights &&& 12 ≠ 12) issue.2.2.2.1
+  unfold CurrentIssuer
+  unfold lookup rowView at live ⊢
+  dsimp only at live ⊢
+  split_ifs at live ⊢ with fresh
+  · exact ⟨fresh.1, fresh.2, rfl⟩
+  · exact (live rfl).elim
+
 /-- A returning entry 169 on the issuer key that `rowAt(signer)` placed at `y`, with a flag
 that is nonzero only for an empty target. -/
 theorem allowedRun {M : Mem} {G base fe x y : Nat} {a : Devm} {empty tag : B256} {S : List B256}
@@ -82,3 +107,4 @@ theorem allowedRun {M : Mem} {G base fe x y : Nat} {a : Devm} {empty tag : B256}
 end Blanc.Lift.FlatSafeOwner.Edit
 
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.allowedRun
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.Allowed.current
