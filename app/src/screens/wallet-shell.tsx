@@ -5,8 +5,10 @@
 // its own way stays johba's: a pending payment (wallet-send.tsx), Activity and a token's page
 // (flat-home.tsx), and his setup flow before there is a wallet (browser-wallet.tsx). Send is ours on
 // his payment path (flat-send.tsx). A payment that waits shows on Home as what waits in a Safe's
-// queue does, and opens his pending screen; while it waits, every Send route opens it, as one
-// payment blocks the next (#281).
+// queue does, and opens his pending screen; while it waits, every Send route of its Safe opens it,
+// as one payment blocks the next (#281). A team Safe's Send proposes through the relayer's queue
+// (team-send.tsx), and its queued transactions are signed and sent on their review; its own
+// payments don't wait for the wallet's.
 
 import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
@@ -15,12 +17,14 @@ import { AppContext, type AppState } from '../app'
 import { flatNetwork } from '../lib/account-networks'
 import { flatNetworkName, flatRpcUrl } from '../lib/flat-networks'
 import type { FlatAccount } from '../lib/flat-owner'
+import type { Env } from '../lib/flows'
 import { addSafe } from '../lib/safe-list'
 import { sendWaiting } from '../lib/send-routes'
 import { HeaderAlerts, HeaderExtra, Screen, SiteSlot } from '../ui'
 import { useWallet } from '../wallet-context'
 import { FlatActivity, FlatToken } from './flat-home'
 import { FlatSend } from './flat-send'
+import { TeamSend, teamActions } from './team-send'
 import { type Routes, route, txScreen } from './router'
 import { type OwnWaiting, OwnWaitingContext } from './safe-home'
 import { SafeSwitch, WaitsForYouContext } from './switcher'
@@ -52,20 +56,23 @@ export function ownWaiting(w: Pick<ShellWallet, 'chain' | 'account'>, pending: P
 }
 
 /** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,
- * and his pending screen while a payment waits; his Activity and token pages; none for another
- * Safe; Add a Safe and a Safe's signers on the wallet's port and reads (wallet-team.tsx); a team
- * Safe's queued transaction on the wallet's network, its approvals counted as the Safe counts them
- * (lib/confirmations.ts). */
-export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' | 'pending'>): Routes {
+ * and his pending screen while a payment waits; his Activity and token pages; Add a Safe and a
+ * Safe's signers on the wallet's port and reads (wallet-team.tsx). A team Safe's on the wallet's
+ * network: Send through the team port (team-send.tsx); a queued transaction, its approvals counted
+ * as the Safe counts them (lib/confirmations.ts), signed and sent there (teamActions); Activity,
+ * with what it paid through the wallet. */
+export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' | 'pending'>, env?: Env): Routes {
   const mine = (chain: number, safe: string) => chain === w.chain && isAddressEqual(safe as `0x${string}`, w.account.safe)
   return {
     full: false,
-    send: (chain, safe, rest) =>
-      !mine(chain, safe) ? null : w.pending ? w.send : rest[0] === 'waiting' ? null : <FlatSend key={['send', ...rest].join('/')} wallet={w.account} chain={chain} rest={rest} />,
-    activity: (chain, safe) => (mine(chain, safe) ? <FlatActivity wallet={w.account} chain={chain} /> : null),
+    send: (chain, safe, rest) => {
+      if (mine(chain, safe)) return w.pending ? w.send : rest[0] === 'waiting' ? null : <FlatSend key={['send', ...rest].join('/')} wallet={w.account} chain={chain} rest={rest} />
+      return chain === w.chain && rest[0] !== 'waiting' ? <TeamSend key={[safe, 'send', ...rest].join('/')} wallet={w.account} chain={chain} safe={safe} rest={rest} /> : null
+    },
+    activity: (chain, safe) => (chain === w.chain ? <FlatActivity key={safe} wallet={mine(chain, safe) ? w.account : { ...w.account, safe }} chain={chain} /> : null),
     token: (chain, safe, token) => (mine(chain, safe) ? <FlatToken wallet={w.account} chain={chain} token={token} network={flatNetworkName(chain)} /> : null),
     owners: (chain, safe) => <WalletOwners key={`${chain}/${safe}/owners`} chain={chain} safe={safe} wallet={w.account} />,
-    tx: (chain, safe, hash, home) => (chain === w.chain ? txScreen(chain, safe, hash, home) : null),
+    tx: (chain, safe, hash, home) => (chain !== w.chain ? null : txScreen(chain, safe, hash, home, env && !mine(chain, safe) ? teamActions(env, chain, safe, w.account.owner) : undefined)),
     join: walletJoin(w.account, w.chain),
   }
 }
@@ -120,7 +127,7 @@ export function ShellView(props: { app: AppState; path: string; wallet: ShellWal
           <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
             <OwnWaitingContext.Provider value={waiting}>
               <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : async () => new Map()}>
-                {route(props.path, props.app.safeAccount, w ? walletRoutes(w) : NO_WALLET)}
+                {route(props.path, props.app.safeAccount, w ? walletRoutes(w, props.app.env) : NO_WALLET)}
               </WaitsForYouContext.Provider>
             </OwnWaitingContext.Provider>
           </SiteSlot.Provider>

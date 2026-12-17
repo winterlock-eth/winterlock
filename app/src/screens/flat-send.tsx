@@ -53,11 +53,11 @@ export const TEXTS = {
 }
 
 /** A review's own key: the same transfer at the same nonce. */
-const keyOf = (r: Pick<SendReview, 'to' | 'token' | 'amount' | 'nonce'>) => `${getAddress(r.to)}:${r.token ? getAddress(r.token) : 'native'}:${r.amount}:${r.nonce}`
+export const keyOf = (r: Pick<SendReview, 'to' | 'token' | 'amount' | 'nonce'>) => `${getAddress(r.to)}:${r.token ? getAddress(r.token) : 'native'}:${r.amount}:${r.nonce}`
 
 /** What johba's review signs, as a review of ours: the transfer, its nonce, the relayer's fee in
  * ETH, `less` where the fee came out of Max. The checks are added after. */
-export function sendReviewOf(fr: TransferReview, less: boolean): Omit<SendReview, 'check' | 'listed'> {
+export function sendReviewOf(fr: Pick<TransferReview, 'intent' | 'quote' | 'tree'>, less: boolean): Omit<SendReview, 'check' | 'listed'> {
   const { intent, quote } = fr
   if (intent.kind !== 'eth' && intent.kind !== 'erc20') throw new Error(TEXTS.again)
   const fee = quote ? { total: quote.total, coin: 'ETH' as const, receiver: quote.receiver } : null
@@ -65,6 +65,39 @@ export function sendReviewOf(fr: TransferReview, less: boolean): Omit<SendReview
   return intent.kind === 'eth'
     ? { to: intent.to, amount: intent.value, decimals: 18, unit: 'ETH', ...at }
     : { to: intent.to, token: intent.token.address, amount: intent.amount, decimals: intent.token.decimals, unit: intent.token.symbol, ...at }
+}
+
+/** Send's list's rows for the Safe `safe` on `chain`: ETH, then the listed tokens it holds, the
+ * relayer's USDC among them (lib/flat-tokens.ts). */
+export async function safeRows(chain: number, safe: Address): Promise<ListRow[]> {
+  const local = await connectFlat()
+  const [eth, held] = await Promise.all([local.client.getBalance({ address: safe }), flatTokenBalances(local, safe)])
+  const tokens: ListRow[] = held.filter((t) => t.balance > 0n).map((t) => ({ chain, token: t.token.address, symbol: t.token.symbol, decimals: t.token.decimals, balance: t.balance }))
+  return [{ chain, token: null, symbol: 'ETH', decimals: 18, balance: eth }, ...tokens]
+}
+
+/** What the Safe `safe` holds of `t` (null: ETH), and its label: only the listed tokens can be paid. */
+export async function safeToken(chain: number, safe: Address, t: Address | null) {
+  const local = await connectFlat()
+  if (t === null) return { label: { symbol: 'ETH', decimals: 18 }, balance: await local.client.getBalance({ address: safe }) }
+  const listed = listedToken(chain, t)
+  if (!listed) return { label: knownLabel(chain, t) ?? {}, balance: null }
+  const balance = await local.client.readContract({ address: listed.address, abi: ERC20_ABI, functionName: 'balanceOf', args: [safe] })
+  return { label: { symbol: listed.symbol, decimals: listed.decimals }, balance }
+}
+
+/** A review with the recipient checks (lib/recipients.ts) and the warning lists' entries that
+ * name the recipient or the token. */
+export async function withChecks(env: Env, at: { chain: number; safe: Address; own: OwnAccounts }, base: Omit<SendReview, 'check' | 'listed'>): Promise<SendReview> {
+  const { chain, safe } = at
+  const token = base.token
+  const ctx = await readCtx(env.db, chain)
+  const checked = await checkRecipient(env, ctx, { chain, safe, own: at.own, to: base.to, token, tokens: token ? [token] : [] }).then(
+    (c) => ({ check: c, away: null }),
+    (e: unknown) => ({ check: null, away: short(e) }),
+  )
+  const listed = await listHits(env.db, { addresses: [base.to, ...(token ? [token] : [])] })
+  return { ...base, check: checked.check, ...(checked.away ? { checkAway: checked.away } : {}), listed }
 }
 
 /** A payment signed at the hold: its review, johba's, and the run of flatPayment that sends it. */
@@ -107,34 +140,14 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
     paths: { home: `/safe/${chain}/${safe}`, list: sendList(chain, safe), pick: (c, t) => sendPick(c, safe, t, undefined, chain) },
     own: at.own,
     /** ETH, then the listed tokens it holds: the relayer's USDC among them */
-    async rows() {
-      const local = await connectFlat()
-      const [eth, held] = await Promise.all([local.client.getBalance({ address: safe }), flatTokenBalances(local, safe)])
-      const tokens: ListRow[] = held.filter((t) => t.balance > 0n).map((t) => ({ chain, token: t.token.address, symbol: t.token.symbol, decimals: t.token.decimals, balance: t.balance }))
-      return [{ chain, token: null, symbol: 'ETH', decimals: 18, balance: eth }, ...tokens]
-    },
-    async token(t) {
-      const local = await connectFlat()
-      if (t === null) return { label: { symbol: 'ETH', decimals: 18 }, balance: await local.client.getBalance({ address: safe }) }
-      const listed = listedToken(chain, t)
-      if (!listed) return { label: knownLabel(chain, t) ?? {}, balance: null }
-      const balance = await local.client.readContract({ address: listed.address, abi: ERC20_ABI, functionName: 'balanceOf', args: [safe] })
-      return { label: { symbol: listed.symbol, decimals: listed.decimals }, balance }
-    },
+    rows: () => safeRows(chain, safe),
+    token: (t) => safeToken(chain, safe, t),
     quotes: () => quotesFor(env.db, chain),
     async review(ask, step) {
       step(TEXTS.checking)
       const { fr, less } = await flatReview(ask.to, ask.amount, ask.token, ask.max && ask.balance !== null)
       if (!fr.quote) throw new Error(TEXTS.noQuote)
-      const base = sendReviewOf(fr, less)
-      const token = base.token
-      const ctx = await readCtx(env.db, chain)
-      const checked = await checkRecipient(env, ctx, { chain, safe, own: at.own, to: base.to, token, tokens: token ? [token] : [] }).then(
-        (c) => ({ check: c, away: null }),
-        (e: unknown) => ({ check: null, away: short(e) }),
-      )
-      const listed = await listHits(env.db, { addresses: [base.to, ...(token ? [token] : [])] })
-      const r: SendReview = { ...base, check: checked.check, ...(checked.away ? { checkAway: checked.away } : {}), listed }
+      const r = await withChecks(env, { chain, safe, own: at.own }, sendReviewOf(fr, less))
       reviews.set(keyOf(r), fr)
       return r
     },

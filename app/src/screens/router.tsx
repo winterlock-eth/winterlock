@@ -23,7 +23,7 @@ import { SafeScreen } from './safe-home'
 import { SecurityPage } from './security'
 import { Settings } from './settings'
 import { routeNetwork } from './token'
-import { TxScreen } from './transaction'
+import { type TxActions, TxScreen } from './transaction'
 import { WalletConnectPanel } from './walletconnect'
 
 /** What the catalog and the wallet each put on a route where they differ. A handler that gives
@@ -112,8 +112,9 @@ function SitesScreen(props: { chain: number; safe: `0x${string}` }) {
   )
 }
 
-/** A queued transaction's review, started afresh for another transaction or Safe. */
-export const txScreen = (chain: number, safe: Address, hash: Hex, home?: number) => <TxScreen key={`${chain}/${safe}/${hash}`} chain={chain} safe={safe} hash={hash} home={home} />
+/** A queued transaction's review, started afresh for another transaction or Safe; `act`, the
+ * host's Sign and Send where it signs. */
+export const txScreen = (chain: number, safe: Address, hash: Hex, home?: number, act?: TxActions) => <TxScreen key={`${chain}/${safe}/${hash}`} chain={chain} safe={safe} hash={hash} home={home} act={act} />
 
 function safePage(p: string[], routes: Routes): VNode | null {
   const chain = Number(p[1])

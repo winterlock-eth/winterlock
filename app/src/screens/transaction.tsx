@@ -1,24 +1,55 @@
-// Read-only transaction review, gated on a locally recomputed SafeTx hash.
-import { useEffect, useState } from 'preact/hooks'
-import { type Address } from 'viem'
+// Transaction review, gated on a locally recomputed SafeTx hash. Read-only, but where the host
+// gives actions (TxActions: the wallet's on a team Safe, screens/team-send.tsx): Sign while it waits
+// for signatures and this browser's doesn't count yet, Send once fully signed and not handed in,
+// and where it stands once handed in or its nonce is used.
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { type Address, isAddressEqual } from 'viem'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
 import type { Hex } from '../lib/db'
-import { type Collected, collect, listingHash, safeTxHash } from '../lib/flows'
+import { type Collected, type Step, collect, listingHash, safeTxHash } from '../lib/flows'
 import { type Away, queuesFor, transaction } from '../lib/queues'
 import { signatureView } from '../lib/queue-view'
-import { allowedTokensOf, decode, fromService, tokensOf } from '../lib/safe'
+import { type SafeTx, allowedTokensOf, decode, fromService, mostPaid, tokensOf } from '../lib/safe'
+import type { TeamStanding } from '../lib/team-send'
 import { suppliesIn } from '../lib/approvals'
 import type { ServiceTx } from '../lib/service'
 import { ListWarning, useListHits } from './warning-lists'
 import { targetsOf } from '../lib/warning-lists'
-import { Screen } from '../ui'
+import { Amount, ErrorLine, HoldButton, Progress, Screen, ScreenFoot, useAction } from '../ui'
 import { ReadableBlock, useReadable } from './readable'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, TxDetails, useSafeService, useTokens } from './safe-shared'
+import { RESULT_TEXTS } from './send-result'
+import { RECHECK_MS } from './wallet-send'
+
+/** What the review can do where its host signs: this browser's signature, posted (and handed in
+ * where it completes the threshold); a hand-in; where it stands. */
+export interface TxActions {
+  sign(hash: Hex, step: Step): Promise<void>
+  send(hash: Hex, step: Step): Promise<void>
+  standing(tx: SafeTx, hash: Hex): Promise<TeamStanding>
+}
+
+export const TX_TEXTS = {
+  verified: (n: number, required: number) => `${n} verified signature${n === 1 ? '' : 's'}. ${required} required.`,
+  fee: 'Fee, at most',
+  sign: 'Hold to sign',
+  send: 'Hold to send',
+  sending: `${RESULT_TEXTS.sending}: the relayer has it.`,
+}
+
+/** Where it stands in words, once it is handed in or its nonce is used; nothing while it waits. */
+function standingWords(s: TeamStanding): string | null {
+  if (s.phase === 'sending') return TX_TEXTS.sending
+  if (s.phase === 'included') return RESULT_TEXTS.inBlock(s.block)
+  if (s.phase === 'paid') return RESULT_TEXTS.paid
+  if (s.phase === 'failed') return `${RESULT_TEXTS.failed}. ${s.why}`
+  return s.phase === 'ready' ? (s.why ?? null) : null
+}
 
 /** `home`: the network of the account's Home it was opened from, where that is another (an Activity
- * row on another network, #195): its back step goes there. */
-export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?: number }) {
+ * row on another network, #195): its back step goes there. `act`: the host's Sign and Send. */
+export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?: number; act?: TxActions }) {
   const app = useApp()
   const account = app.safeAccount!
   const [rec, setRec] = useState<ServiceTx | null>(null)
@@ -27,6 +58,10 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
   const [col, setCol] = useState<Collected | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const { tokens, want } = useTokens(props.chain)
+  const [standing, setStanding] = useState<TeamStanding | null>(null)
+  // read again after this browser signs or hands it in
+  const [k, setK] = useState(0)
+  const action = useAction()
 
   useEffect(() => {
     ;(async () => {
@@ -44,11 +79,12 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
         const d = decode(t, props.safe).decoded
         want([...tokensOf(d), ...(t.gasPrice > 0n && BigInt(t.gasToken) ? [t.gasToken] : [])], allowedTokensOf(d))
         setCol(await collect(app.env, props.chain, props.safe, props.hash, r))
+        if (props.act) setStanding(await props.act.standing(t, props.hash))
       } catch (e) {
         setLoadError(short(e))
       }
     })()
-  }, [props.chain, props.safe, props.hash])
+  }, [props.chain, props.safe, props.hash, k])
   // the tokens' supplies, where read: an allowance unlimited in practice is warned of (#89)
   const t = rec && !rec.dataDropped ? fromService(rec) : null
   const decoding = t ? decode(t, props.safe, false, suppliesIn(tokens)) : null
@@ -58,6 +94,25 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
   const service = useSafeService(props.chain)
   const listed = useListHits(null, hashOk && decoding ? targetsOf(decoding.decoded) : [])
   const views = col ? col.checked.map((x) => signatureView(x, col.owners, account.owner)) : null
+  // while it is on its way, where it stands, read again every RECHECK_MS
+  const recheck = useRef(() => {})
+  recheck.current = () => {
+    if (t && props.act) props.act.standing(t, props.hash).then(setStanding, () => {})
+  }
+  useEffect(() => {
+    if (standing?.phase !== 'sending' && standing?.phase !== 'included') return
+    const timer = setInterval(() => recheck.current(), RECHECK_MS)
+    return () => clearInterval(timer)
+  }, [standing?.phase])
+  const signed = !!col?.checked.some((x) => x.counts && x.signer && isAddressEqual(x.signer, account.owner))
+  const canSign = !!props.act && hashOk && standing?.phase === 'signatures' && !signed
+  const canSend = !!props.act && hashOk && standing?.phase === 'ready'
+  const run = (f: (hash: Hex, step: Step) => Promise<void>) =>
+    void action.run(async (step) => {
+      await f(props.hash, step)
+      setK((n) => n + 1)
+    })
+  const words = standing && standingWords(standing)
 
   return (
     <Screen title="Transaction" back={`/safe/${props.home ?? props.chain}/${props.safe}`}>
@@ -71,13 +126,39 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
           <Describe d={decoding.decoded} tokens={tokens} safe={props.safe} reads={reads} warnings lead />
           <ReadableBlock reads={reads} />
           <ListWarning hits={listed.hits ?? []} onAllowed={listed.refresh} />
-          <TxDetails nonce={t.nonce} />
+          <TxDetails nonce={t.nonce}>
+            {t.gasPrice > 0n && BigInt(t.gasToken) === 0n && (
+              <>
+                <dt>{TX_TEXTS.fee}</dt>
+                <dd data-testid="tx-fee">
+                  <Amount value={mostPaid(t)} decimals={18} unit="ETH" round="fee" />
+                </dd>
+              </>
+            )}
+          </TxDetails>
           <NotAtService held={rec.held ?? []} signatures={views ?? []} service={service} />
         </>
       )}
       <QueuesAway away={away} shared={(col?.threshold ?? 1) > 1} />
-      {hashOk && col && <p>{col.sigs.length} verified signatures. {col.threshold} required.</p>}
+      {hashOk && col && <p data-testid="tx-verified">{TX_TEXTS.verified(col.sigs.length, col.threshold)}</p>}
       {hashOk && views?.map((v, i) => <p key={i}><code>{v.shown}</code> · {v.verdict}{v.forged && ' · Invalid signature attributed to an owner'}</p>)}
+      {hashOk && words && (
+        <p role="status" data-testid="tx-standing" data-phase={standing?.phase}>
+          {words}
+        </p>
+      )}
+      <ErrorLine error={action.error} />
+      {(canSign || canSend || action.busy) && (
+        <ScreenFoot testid="tx-foot">
+          {action.busy ? (
+            <Progress step={action.step} started={action.started} />
+          ) : canSign ? (
+            <HoldButton label={TX_TEXTS.sign} testid="hold-sign" onDone={() => run(props.act!.sign)} />
+          ) : (
+            <HoldButton label={TX_TEXTS.send} testid="hold-hand-in" onDone={() => run(props.act!.send)} />
+          )}
+        </ScreenFoot>
+      )}
     </Screen>
   )
 }
