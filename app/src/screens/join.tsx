@@ -310,6 +310,11 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
         <NetworkMarks chains={chains} />
         {T.on(chains)}
       </p>
+      {read && !signer && (
+        <p class="note note--pending" data-testid="join-not-signer">
+          <strong>{T.notSigner}</strong> {T.notSignerLead}
+        </p>
+      )}
       <label class="field">
         <span class="field__label">{T.name}</span>
         <input
@@ -328,11 +333,6 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
         <span class="field__hint">{T.nameHint}</span>
       </label>
       <SafeCheck chain={chain} safe={safe} you={owner} onState={setCheck} />
-      {read && !signer && (
-        <p class="note note--pending" data-testid="join-not-signer">
-          <strong>{T.notSigner}</strong> {T.notSignerLead}
-        </p>
-      )}
       {check.kind !== 'failed' && (
         <ScreenFoot testid="join-foot">
           {read && !signer ? (
@@ -469,7 +469,7 @@ function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
                 <ShortAddr value={asked.key} />
               </>
             )}
-            {asked.after && ` ${asked.after}`}
+            {asked.after && ` ${asked.after}`}.
           </Term>
         ) : ask.kind === 'reading' ? (
           <span class="state-mark state-mark--pending">
@@ -479,7 +479,6 @@ function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
         ) : (
           T.askFailed
         )}
-        {asked && '.'}
       </p>
       <ScreenFoot testid="join-foot">
         <button type="button" class="btn btn--primary" data-testid="join-copy" onClick={copy}>
