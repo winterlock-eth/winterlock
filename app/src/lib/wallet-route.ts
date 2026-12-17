@@ -35,7 +35,8 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
     // payment that waits (screens/flat-send.tsx)
     return ['/', '/settings', '/install', '/setup/start/create', '/security', '/security/lock', '/security/password'].includes(path) ||
       /^\/settings\/[a-z-]+$/.test(path) ||
-      /^\/safe\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(send(\/waiting|\/(pick|token)\/(native|0x[\da-fA-F]{40}))?|receive|activity|details|waiting|token\/(native|0x[\da-fA-F]{40})))?$/.test(path) ? 'ordinary' : null
+      /^\/safe\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(send(\/waiting|\/(pick|token)\/(native|0x[\da-fA-F]{40}))?|receive|activity|details|waiting|owners|token\/(native|0x[\da-fA-F]{40})))?$/.test(path) ||
+      /^\/join(\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(key|review|sending|done|ask))?)?$/.test(path) ? 'ordinary' : null
   }
   if (env.VITE_FLAT_GUARDIAN_MODE === '1') return !ordinary && path === '/flat/guardian' ? 'guardian' : null
   if (!loopback(env.VITE_FLAT_RPC) || (env.VITE_FLAT_RELAYER && !loopback(env.VITE_FLAT_RELAYER))) return null

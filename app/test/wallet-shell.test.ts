@@ -31,6 +31,8 @@ import { SecurityPage } from '../src/screens/security'
 import { Settings } from '../src/screens/settings'
 import { SafeSwitch } from '../src/screens/switcher'
 import { type ShellWallet, ShellView, ownWaiting, walletRoutes } from '../src/screens/wallet-shell'
+import { WalletOwners } from '../src/screens/wallet-team'
+import { JoinPage } from '../src/screens/join'
 import { HeaderAlerts, HeaderExtra, SiteSlot } from '../src/ui'
 import { freshDb } from './flat-helpers'
 
@@ -142,14 +144,23 @@ describe('an existing wallet', () => {
     expect(ownWaiting({ chain: CHAIN, account }, cancel)).toMatchObject({ nonce: 3n, to: TO, amount: { value: 10n ** 15n, unit: 'ETH' } })
   })
 
+  it('Add a Safe on the wallet’s port, and a Safe’s signers with each one’s kind (screens/wallet-team.tsx)', () => {
+    for (const path of ['/join', `/join/${CHAIN}/${OTHER}`, `/join/${CHAIN}/${OTHER}/review`]) {
+      const at = shell(path).screen
+      expect([at.type, (at.props.port as { chain: number }).chain, at.props.owner], path).toEqual([JoinPage, CHAIN, OWNER])
+    }
+    const owners = shell(`/safe/${CHAIN}/${OTHER}/owners`).screen
+    expect([owners.type, owners.props.chain, owners.props.safe, owners.props.wallet]).toEqual([WalletOwners, CHAIN, OTHER, account])
+  })
+
   it('opens Home for another Safe’s pages and for what isn’t wired yet', () => {
-    for (const path of [`/safe/${CHAIN}/${OTHER}/activity`, `/safe/${CHAIN}/${OTHER}/send`, `/safe/${CHAIN}/${OTHER}/send/waiting`, `/safe/84532/${SAFE}/token/native`, `${HOME}/owners`, `${HOME}/sites`, `${HOME}/tx/0xab`, `${HOME}/batch`, '/join', '/words', '/dapp'])
+    for (const path of [`/safe/${CHAIN}/${OTHER}/activity`, `/safe/${CHAIN}/${OTHER}/send`, `/safe/${CHAIN}/${OTHER}/send/waiting`, `/safe/84532/${SAFE}/token/native`, `${HOME}/sites`, `${HOME}/tx/0xab`, `${HOME}/batch`, '/words', '/dapp'])
       expect(shell(path).screen.type, path).toBe(Home)
   })
 
   it('the routes of the catalog alone aren’t the wallet’s', () => {
     const routes = walletRoutes({ account, chain: CHAIN, send: h('main', null) })
-    expect([routes.full, routes.join, routes.owners]).toEqual([false, undefined, undefined])
+    expect(routes.full).toBe(false)
     expect(route(`${HOME}/check`, { owner: OWNER }, routes).type).toBe(Home)
   })
 })
@@ -184,9 +195,9 @@ describe('the routes the test networks’ wallet takes', () => {
   const local = { DEV: true, VITE_FLAT_RPC: 'http://127.0.0.1:8545' }
 
   it('our screens’ routes on the test networks; the local chain’s as before', () => {
-    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/token/native`])
+    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/token/native`, `${HOME}/owners`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`])
       expect(walletRoute(path, testnets, true), path).toBe('ordinary')
-    for (const path of ['/join', '/words', `${HOME}/owners`, `${HOME}/sites`, `${HOME}/tx/0xab`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24'])
+    for (const path of ['/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, '/words', `${HOME}/sites`, `${HOME}/tx/0xab`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24'])
       expect(walletRoute(path, testnets, true), path).toBeNull()
     for (const path of [`/safe/31337/${SAFE}`, `/safe/31337/${SAFE}/details`, '/settings/lock', '/security'])
       expect(walletRoute(path, local, true), path).toBeNull()
