@@ -427,6 +427,27 @@ FOLDERS = {
 }
 LEAN_ARGS = ["-j2", "-s32768", "-DmaxRecDepth=4096", "-DmaxHeartbeats=3000000"]
 IMPORT = re.compile(r"^import\s+(\S+)", re.M)
+# Pinned statements: each checked result's type, printed by Lean and hashed, against a committed list.
+STATEMENTS = HERE / "statements.json"
+AXIOM_NAME = re.compile(r"^'([^']+)' (?:does not depend on any axioms|depends on axioms: \[.*\])$", re.M)
+STATEMENT_LINE = re.compile(r"^statement '([^']+)' (.*)$")
+STATEMENT_COMMAND = """import Lean
+
+/-! `#statement c` prints `statement 'c' <type>` on one line: full names, proofs shown, no
+elision. verify.py hashes the text and compares it with implementation/statements.json. -/
+
+open Lean Elab Command Meta
+
+elab "#statement " id:ident : command => do
+  let name ← liftCoreM <| realizeGlobalConstNoOverload id
+  let info ← getConstInfo name
+  let text ← liftTermElabM <| withOptions (fun o => o
+      |>.setBool `pp.fullNames true |>.setBool `pp.proofs true |>.setBool `pp.deepTerms true
+      |>.set `pp.maxSteps (100000000 : Nat) |>.setBool `pp.oneline false) do
+    return (← ppExpr info.type).pretty 1000000000
+  let line := text.replace "\\n" " "
+  logInfo m!"statement '{name}' {line}"
+"""
 
 
 def generate_adapter(adapter, work, name="Adapter", namespace=ADAPTER_NAMESPACE, sha256=ADAPTER_SHA256):
@@ -482,6 +503,7 @@ def generate(runtime, adapter, work, d6):
         shutil.copyfile(HERE / "retire" / f"{name}.lean", src / f"{name}.lean")
     for name in ("Calls", "Execution", "Lift", "Dispatch"):
         shutil.copyfile(HERE / f"{name}.lean", src / f"{name}.lean")
+    (src / "StatementCommand.lean").write_text(STATEMENT_COMMAND)
 
 
 class Compiler:
@@ -697,8 +719,73 @@ def check_fixture(output, ctx):
     print(f"Checked {len(CREATION_RESULTS)} creation results and {len(ctx.fixture)} fixture bytes.")
 
 
+def print_statements(compiler, first, outputs):
+    """Compile FlatV.StatementsOf<first module of the step>, which imports the step's report modules
+    and prints the type of every result whose axioms they printed. Return {name: normalized statement}."""
+    modules = [module for module, text in outputs if AXIOM_NAME.search(text)]
+    names = [name for _, text in outputs for name in AXIOM_NAME.findall(text)]
+    if not names:
+        return {}
+    module = "StatementsOf" + re.sub(r"[^A-Za-z0-9]", "", first)
+    text = "import FlatV.StatementCommand\n" + "".join(f"import {m}\n" for m in modules) + "\n" + \
+        "".join(f"#statement {name}\n" for name in names)
+    path = compiler.work / "FlatV" / f"{module}.lean"
+    if not path.exists() or path.read_text() != text:
+        path.write_text(text)
+    found = {}
+    for line in compiler.ensure(f"FlatV.{module}").splitlines():
+        item = STATEMENT_LINE.fullmatch(line)
+        if not item:
+            raise SystemExit(f"Unexpected output from FlatV.{module}: {line[:200]}")
+        found[item[1]] = " ".join(item[2].split())
+    if sorted(found) != sorted(set(names)):
+        raise SystemExit(f"FlatV.{module} printed {len(found)} statements for {len(set(names))} results.")
+    return found
+
+
+def compare_statements(work, statements, full, write, toolchain):
+    """Compare the printed statements with statements.json: a changed statement names its result.
+    A full run also requires every pinned result to be printed. `write` records the printed ones."""
+    digests = {name: hashlib.sha256(text.encode()).hexdigest() for name, text in statements.items()}
+    (work / "statements.txt").write_text("".join(f"{name}\t{statements[name]}\n" for name in sorted(statements)))
+    manifest = json.loads(STATEMENTS.read_text()) if STATEMENTS.exists() else None
+    if write:
+        pinned = {} if full or manifest is None else dict(manifest["results"])
+        pinned.update(digests)
+        STATEMENTS.write_text(json.dumps({
+            "about": "SHA-256 of each checked result's statement as Lean prints it (#statement in verify.py, "
+                     "whitespace collapsed). Regenerate with check-proxy.py --implementation --write-statements "
+                     "after reviewing every changed statement.",
+            "toolchain": toolchain, "results": dict(sorted(pinned.items()))}, indent=1) + "\n")
+        print(f"Wrote {len(pinned)} pinned statements to {STATEMENTS}.")
+        return
+    if manifest is None:
+        if full:
+            raise SystemExit(f"{STATEMENTS.name} is missing. Review the statements in {work / 'statements.txt'} "
+                             "and write it with --write-statements.")
+        print(f"{STATEMENTS.name} is missing: {len(digests)} statements printed, none compared.")
+        return
+    if manifest.get("toolchain") != toolchain:
+        raise SystemExit(f"Statements were pinned under {manifest.get('toolchain')}, this run uses {toolchain}. "
+                         "Review the printed statements and regenerate with --write-statements.")
+    pinned = manifest["results"]
+    unpinned = sorted(name for name in digests if name not in pinned)
+    changed = sorted(name for name in digests if name in pinned and pinned[name] != digests[name])
+    absent = sorted(set(pinned) - set(digests)) if full else []
+    for label, names in (("Changed statement", changed), ("Result without a pinned statement", unpinned),
+                         ("Pinned result not checked", absent)):
+        for name in names:
+            print(f"{label}: {name}")
+            if name in statements:
+                print(f"  now: {statements[name]}")
+    if changed or unpinned or absent:
+        raise SystemExit(f"{len(changed) + len(unpinned) + len(absent)} statements differ from {STATEMENTS.name}. "
+                         "If every change is intended, regenerate with --write-statements.")
+    print(f"Checked {len(digests)} statements against {STATEMENTS.name}.")
+
+
 def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6, *, only=None, cache=False,
-                jobs=2, member_modules=()):
+                jobs=2, member_modules=(), write_statements=False):
     """Compile and check every step of the full run, or with `only` the base and the named folders."""
     compiler = Compiler(work, env, cache)
 
@@ -709,10 +796,16 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6,
     ctx.fixture, ctx.d6 = fixture, d6
     ctx.selectors = sorted(int(s, 16) for s in methods.values())
     selected = [step for step in steps(member_modules) if only is None or step[0] in ("base", *only)]
+    statements = {}
     for folder, prerequisites, modules, check in selected:
         compiler.ensure_all(flat(prerequisites), jobs)
         outputs = compiler.ensure_all(flat(modules), jobs)
-        check("".join(outputs[name] for name in flat(modules)), ctx)
+        output = "".join(outputs[name] for name in flat(modules))
+        check(output, ctx)
+        # The proxy results print their axioms in Forward, a prerequisite of the lift step.
+        printed = [(m, compiler.outputs[m]) for m in ("FlatV.Forward",) if "Lift" in modules]
+        statements.update(print_statements(compiler, modules[0], [*printed, *outputs.items()]))
+    compare_statements(work, statements, only is None, write_statements, env.get("ELAN_TOOLCHAIN"))
     if only is None:
         print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature, "
               f"{len(CONFIGURE_RESULTS)} configuration and {len(RESET_RESULTS)} reset results. "
@@ -899,7 +992,8 @@ def sync(stage, work, member_generated):
     for package in ("FlatV", "Local"):
         for path in (work / package).glob("*.lean") if (work / package).exists() else ():
             module = f"{package}.{path.stem}"
-            kept = not member_generated and (package == "Local" or module == "FlatV.Fixture")
+            kept = (not member_generated and (package == "Local" or module == "FlatV.Fixture")) or \
+                path.stem.startswith("StatementsOf")
             if path.relative_to(work) not in fresh and not kept:
                 for stale in (path, path.with_suffix(".olean"), work / ".cache" / f"{module}.key",
                               work / ".cache" / f"{module}.out"):
@@ -919,7 +1013,7 @@ def model_modules():
 
 
 def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material, d6, *, work=None, only=None,
-           jobs=2):
+           jobs=2, write_statements=False):
     """The default run uses a fresh temporary directory and checks every folder. `work` keeps a
     persistent directory and reuses unchanged modules; `only` names the folders to check."""
     if only is not None:
@@ -952,4 +1046,5 @@ def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material
         paths = os.pathsep.join([str(root), deps, *(str(p / ".lake/build/lib/lean") for p in projects)])
         env = dict(os.environ, LEAN_PATH=paths, ELAN_TOOLCHAIN=(OWNER / "lean-toolchain").read_text().strip())
         check_files(root, runtime, adapter, methods, env, check_axioms, init_pin + material, d6,
-                    only=only, cache=work is not None, jobs=jobs, member_modules=member_modules)
+                    only=only, cache=work is not None, jobs=jobs, member_modules=member_modules,
+                    write_statements=write_statements)
