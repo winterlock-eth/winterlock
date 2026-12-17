@@ -33,8 +33,9 @@ describe('the fee options', () => {
 
   it('in words: the waits, sending when gas is low and the choice', () => {
     expect([15, 60, 300, 7200].map(waitWords)).toEqual(['about 15 s', 'about 1 min', 'about 5 min', 'about 2 h'])
-    // one sentence in place of the window, the estimate and the note (Q229)
-    expect([FEE_TEXTS.lowGas, FEE_TEXTS.lowGasNote]).toEqual(['Send when gas is low', 'It waits until gas is low, for up to 7 days. Cancelling costs a fee.'])
+    // its note in place of the window, the estimate and the note (Q229): the relayer stops trying
+    // after 7 days, but the signed payment has no end date until a cancellation uses its nonce
+    expect([FEE_TEXTS.lowGas, FEE_TEXTS.lowGasNote]).toEqual(['Send when gas is low', 'It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.'])
     // 0.1 gwei three times, never 0.30000000000000004
     expect(tipGwei(FEES, 3)).toBe(0.3)
     expect(choiceWords(FEES, NORMAL)).toBe('Normal')
