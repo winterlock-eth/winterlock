@@ -89,7 +89,7 @@
           <a href="../docs/" aria-current="page">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../extension/">Browser extension</a>
+          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
         </div>
       </div>
     </div>
@@ -108,7 +108,7 @@
             <li><a href="../proof/">The proof</a></li>
             <li><a href="../docs/glossary/">Glossary</a></li>
           </ul>
-          <p class="docs__group">Device status</p>
+          <p class="docs__group">Set up</p>
           <ul class="docs__list">
             <li><a href="../extension/">The extension</a></li>
             <li><a href="../hardware-wallet/">Hardware wallet</a></li>
@@ -223,14 +223,14 @@
                 <div class="chooser__col-head">
                   <span class="state-mark state-mark--protected">
                     <svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>
-                    <span>Contract checks</span>
+                    <span>Verification tested</span>
                   </span>
                   <h4 class="t-h3">The freeze</h4>
                 </div>
                 <ol class="step-list">
                   <li><span><b>Before.</b> Breaking ECDSA cannot forge a hash-based signature.</span></li>
-                  <li><span><b>During.</b> Hash-based contract checks can work without <code>ecRecover</code>.</span></li>
-                  <li><span><b>Delivery.</b> A compatible sender must still submit the transaction and pay gas.</span></li>
+                  <li><span><b>During.</b> Safe can still verify approvals.</span></li>
+                  <li><span><b>Delivery.</b> Winterlock’s current relayer would be blocked. Another sender must pay gas.</span></li>
                 </ol>
               </div>
               <div class="chooser__col">
@@ -242,7 +242,7 @@
                   <h4 class="t-h3">The fork</h4>
                 </div>
                 <ol class="step-list">
-                  <li><span><b>Contract approval.</b> Winterlock checks hash-based signatures in contract code.</span></li>
+                  <li><span><b>Today.</b> Winterlock checks hash-based signatures in contract code.</span></li>
                   <li><span><b>Your choice.</b> Each device key can use its own verifier at the same signer address.</span></li>
                   <li><span><b>After a fork.</b> We aim to support Ethereum’s verifier for compatible keys.</span></li>
                 </ol>
@@ -265,7 +265,7 @@
         </div>
 
         <div class="note note--pending">
-          <p><b>Approval and delivery are separate.</b> A contract can verify a hash-based approval without <code>ecRecover</code>. A sender using an ECDSA transaction still could not deliver that approval under the proposed freeze.</p>
+          <p><b>Approval and delivery are separate.</b> We tested Safe 1.4.1 and 1.5.0 without <code>ecRecover</code>. Both accepted Winterlock signatures. The test sender used ECDSA, which the proposed freeze would reject.</p>
         </div>
 
         <div class="cluster">
@@ -287,7 +287,7 @@
         </div>
 
         <div class="note note--pending">
-          <p>Winterlock lets a manager <a href="../how-it-works/#agility">admit a new verifier profile</a> and rotate keys at the same signer address. A future Ethereum verifier would need compatible software and a separate review.</p>
+          <p>Winterlock already lets each admin and device key use <a href="../how-it-works/#agility">its own signature check</a>. If Ethereum adds a compatible verifier, you could adopt it as you replace keys and keep your signer address. We tested the idea with an earlier signer and a stand-in. <a href="https://github.com/winterlock-eth/winterlock/issues/66">Sending without a relayer</a> is a separate goal.</p>
         </div>
 
         <div class="cluster">
@@ -315,10 +315,10 @@
             </div>
           </li>
           <li>
-            <h3>Review your Safe’s threshold</h3>
-            <p>If the elliptic-curve keys became unusable, which owners could still approve a payment together?</p>
+            <h3>Create your wallet</h3>
+            <p>Open a personal Safe with a hash-based signer.</p>
             <div class="cluster">
-              <a class="btn btn--secondary" href="../wallet/#h-ways">Explore the wallet</a>
+              <a class="btn btn--secondary" href="../wallet/#h-ways">Get Winterlock</a>
             </div>
           </li>
           <li id="updates">
@@ -351,7 +351,7 @@
               <li><a href="https://ethereum.org/roadmap/hegota/">Ethereum’s Hegotá roadmap</a> and <a href="https://blog.ethereum.org/2026/12/08/pqai-2">the Foundation’s PQAI update</a></li>
               <li><a href="https://ethereum.org/roadmap/security/quantum-resistance/">Ethereum’s guidance for users</a> and <a href="https://pq.ethereum.org/">the Foundation’s research roadmap</a>. A protocol upgrade alone does not migrate wallets.</li>
               <li>Drafts for <a href="https://eips.ethereum.org/EIPS/eip-8141">frame transactions</a> and <a href="https://eips.ethereum.org/EIPS/eip-8425">secp256k1 retirement and account recovery</a></li>
-              <li><a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/flat/FlatSafe.t.sol">Safe integration tests</a> and <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">limits of the evidence</a>. These tests do not establish delivery during a freeze.</li>
+              <li><a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/integration/SafeAdminOwner.t.sol">Safe integration test</a> and <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">limits of the test</a></li>
             </ol>
           </div>
         </details>
@@ -378,7 +378,7 @@
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
-          <a href="../board/">Board diagnostics</a>
+          <a href="../board/">Board firmware</a>
           <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
