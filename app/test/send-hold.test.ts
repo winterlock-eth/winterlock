@@ -1,8 +1,7 @@
-// Send's hold as a filled primary (Q174; lib/send-hold.ts; design/components.css, 3, "Hold to
-// send"): three looks (A sweep, B bottom bar, C sweep + slide to "Sending…"), held 0.9 s, the
-// design copy's token; early release drains back and says "Keep holding"; Space or Enter held;
-// test id hold-send; filled danger tone past a warning; design copy rules for each look, drain
-// and reduced motion; play states.
+// Send's hold, A (Q215; lib/send-hold.ts; design/components.css, 3, "Hold to send"): a filled
+// primary held 0.9 s, the design copy's token, a lighter sweep crossing it; early release drains
+// back and says "Keep holding"; Space or Enter held; test id hold-send; filled danger tone past a
+// warning; the design copy's rules, drain and reduced motion, B and C gone; play states.
 
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,11 +24,9 @@ vi.mock('preact/hooks', async (orig) => ({
   useEffect: () => {},
 }))
 
-import { putSetting } from '../src/lib/db'
-import { HOLD_LOOKS, HOLD_LOOK_KEY, type HoldLook, SEND_HOLD, holdLook, sendHold } from '../src/lib/send-hold'
+import { type HoldLook, SEND_HOLD } from '../src/lib/send-hold'
 import { STATES } from '../src/play/states'
 import { HOLD_MS, HOLD_TEXTS, HoldButton } from '../src/ui'
-import { freshDb } from './helpers'
 
 type Node = { type: unknown; props: { children?: unknown; class?: string; [k: string]: unknown } }
 const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
@@ -62,31 +59,21 @@ function mount(props: { label: string; look?: HoldLook; tone?: 'danger'; disable
   return { draw, button, on, onDone }
 }
 
-describe('the hold setting and tokens', () => {
-  it('defaults to A (0.9 s), matches --duration-hold-mid and --duration-drain', async () => {
-    expect(HOLD_LOOKS).toEqual(['a', 'b', 'c'])
-    expect(HOLD_LOOK_KEY).toBe('hold:look')
+describe('the hold and its tokens', () => {
+  it('A, held 0.9 s, matching --duration-hold-mid and --duration-drain', () => {
     expect(SEND_HOLD).toEqual({ ms: 900, kind: 'a' })
     expect(tokens).toContain('--duration-hold-mid: 900ms;')
     expect(rule(css, '.hold,\n.hold--mid')).toBe('--hold-for: var(--duration-hold-mid);')
     expect(tokens).toContain('--duration-drain: var(--duration-light);')
-    const { db } = await freshDb()
-    expect(await holdLook(db)).toBe('a')
-    for (const k of HOLD_LOOKS) {
-      await putSetting(db, HOLD_LOOK_KEY, k)
-      expect(await holdLook(db)).toBe(k)
-    }
-    await putSetting(db, HOLD_LOOK_KEY, 'unknown')
-    expect(await holdLook(db)).toBe('a')
   })
 })
 
-describe('Send’s hold: A, B and C', () => {
+describe('Send’s hold: A', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
   it('A (.hold--sweep): filled primary, slanted fill behind the words, test id and description', () => {
-    const b = mount({ label: WORDS, look: sendHold('a') }).button()
+    const b = mount({ label: WORDS, look: SEND_HOLD }).button()
     expect(b.props['data-testid']).toBe('hold-send')
     expect(b.props['data-look']).toBe('a')
     expect(cls(b)).toEqual(['btn', 'btn--primary', 'hold', 'hold--sweep', 'hold--mid'])
@@ -103,48 +90,24 @@ describe('Send’s hold: A, B and C', () => {
     expect(find(b, (n) => cls(n).includes('hold__bar'))).toBeUndefined()
   })
 
-  it('B (.hold--bar): filled primary with bottom progress bar', () => {
-    const b = mount({ label: WORDS, look: sendHold('b') }).button()
-    expect(b.props['data-look']).toBe('b')
-    expect(cls(b)).toEqual(['btn', 'btn--primary', 'hold', 'hold--bar', 'hold--mid'])
-    expect(find(b, (n) => cls(n).includes('hold__bar'))?.props['aria-hidden']).toBe('true')
-    expect(find(b, (n) => cls(n).includes('hold__fill'))).toBeUndefined()
-  })
-
-  it('C (.hold--slide): filled primary with sweep and sliding "Sending…" label', () => {
-    const b = mount({ label: WORDS, look: sendHold('c') }).button()
-    expect(b.props['data-look']).toBe('c')
-    expect(cls(b)).toEqual(['btn', 'btn--primary', 'hold', 'hold--slide', 'hold--mid'])
-    const labels = find(b, (n) => cls(n).includes('btn__labels'))!
-    expect(kids(labels).map((k) => [(k as Node).props['data-s'], text(k)])).toEqual([
-      ['rest', WORDS],
-      ['hold', 'Sending…'],
-      ['hint', 'Keep holding'],
-    ])
+  it('past a warning: the danger tone and “anyway”, the same sweep', () => {
+    const b = mount({ label: ANYWAY, look: SEND_HOLD, tone: 'danger' }).button()
+    expect(cls(b)).toEqual(['btn', 'btn--danger', 'hold', 'hold--sweep', 'hold--mid'])
+    expect(b.props['aria-label']).toBe(ANYWAY)
     expect(find(b, (n) => cls(n).includes('hold__fill'))?.props['aria-hidden']).toBe('true')
   })
 
-  it('past a warning: danger tone and “anyway” across all three looks', () => {
-    for (const [k, mod] of [['a', 'hold--sweep'], ['b', 'hold--bar'], ['c', 'hold--slide']] as const) {
-      const b = mount({ label: ANYWAY, look: sendHold(k), tone: 'danger' }).button()
-      expect(cls(b).slice(0, 4)).toEqual(['btn', 'btn--danger', 'hold', mod])
-      expect(b.props['aria-label']).toBe(ANYWAY)
-    }
-  })
-
-  it('held through 0.9 s, acts once across all three looks', () => {
-    for (const k of HOLD_LOOKS) {
-      const h = mount({ label: WORDS, look: sendHold(k) })
-      h.on('onPointerDown')
-      expect(cls(h.button())).toContain('is-holding')
-      vi.advanceTimersByTime(899)
-      expect(h.onDone).not.toHaveBeenCalled()
-      vi.advanceTimersByTime(1)
-      expect(h.onDone).toHaveBeenCalledTimes(1)
-      expect(cls(h.button())).not.toContain('is-holding')
-      h.on('onPointerUp')
-      expect(h.button().props['data-hint']).toBeUndefined()
-    }
+  it('held through 0.9 s, acts once', () => {
+    const h = mount({ label: WORDS, look: SEND_HOLD })
+    h.on('onPointerDown')
+    expect(cls(h.button())).toContain('is-holding')
+    vi.advanceTimersByTime(899)
+    expect(h.onDone).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(h.onDone).toHaveBeenCalledTimes(1)
+    expect(cls(h.button())).not.toContain('is-holding')
+    h.on('onPointerUp')
+    expect(h.button().props['data-hint']).toBeUndefined()
   })
 
   it('let go early: drains back, shows “Keep holding” until next press, and never acts', () => {
@@ -204,16 +167,15 @@ describe('Send’s hold: A, B and C', () => {
 })
 
 describe('the design copy', () => {
-  it('defines filled sweep, bar, slide and danger rules with drain transitions', () => {
+  it('A: the filled ground, the sweep and its drain, the danger tone', () => {
+    expect(rule(css, '.hold__fill')).toContain('background: var(--light-pass-primary);')
     expect(rule(css, '.hold__fill')).toContain('transition: clip-path var(--duration-drain) var(--ease);')
     expect(rule(css, '.hold.is-holding .hold__fill')).toContain('transition: clip-path var(--hold-for) var(--ease-light);')
-    expect(rule(css, '.hold__bar')).toContain('transition: transform var(--duration-drain) var(--ease);')
-    expect(rule(css, '.hold.is-holding .hold__bar')).toContain('transition: transform var(--hold-for) var(--ease-light);')
+    expect(rule(css, '.hold.btn--primary:is(.is-holding, .is-half)')).toContain('background: var(--state-amber);')
     expect(rule(css, '.hold.btn--danger')).toContain('background: var(--state-danger);')
+    expect(rule(css, '.hold.btn--danger:is(.is-holding, .is-half)')).toContain('background: var(--state-danger);')
     expect(rule(css, '.btn--danger .hold__fill')).toContain('background: var(--state-danger-text-dusk);')
-    expect(rule(css, '.btn--danger .hold__bar')).toContain('background: var(--state-danger-ink);')
-    expect(css).toContain('.hold--sweep')
-    expect(css).toContain('.hold--slide:is(.is-holding, .is-half):not([data-hint]) .btn__labels > [data-s="hold"]')
+    expect(rule(css, '.hold[data-hint] .btn__labels > [data-s="rest"]')).toBe('visibility: hidden;')
     expect(rule(css, '.hold[data-hint] .btn__labels > [data-s="hint"]')).toBe('visibility: visible;')
   })
 
@@ -221,14 +183,11 @@ describe('the design copy', () => {
     const i = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .hold__fill,')
     expect(i).toBeGreaterThan(-1)
     const block = css.slice(i, css.indexOf('}\n}', i))
-    for (const sel of ['.hold__fill', '.hold.is-holding .hold__fill', '.hold__bar', '.hold.is-holding .hold__bar', '.hold--slide .btn__labels > [data-s="rest"]', '.hold--slide .btn__labels > [data-s="hold"]']) {
-      expect(block, sel).toContain(sel)
-    }
-    expect(block).toContain('transition: none;')
+    expect(block).toBe('@media (prefers-reduced-motion: reduce) {\n  .hold__fill,\n  .hold.is-holding .hold__fill {\n    transition: none;\n  ')
   })
 
-  it('leaves no retired hold classes or lengths behind', () => {
-    for (const gone of ['.hold--fill', '.hold__line', '.hold__ring', '.hold__arc', '.hold__circle', '.hold--short', '.hold--long', '.hold--line', '.hold--ring']) {
+  it('leaves no retired hold classes or lengths behind: B and C gone (Q215)', () => {
+    for (const gone of ['.hold--fill', '.hold__line', '.hold__ring', '.hold__arc', '.hold__circle', '.hold--short', '.hold--long', '.hold--line', '.hold--ring', '.hold--bar', '.hold__bar', '.hold--slide']) {
       expect(css, gone).not.toContain(gone)
     }
     for (const gone of ['--duration-hold-short', '--duration-hold-long']) {
@@ -239,12 +198,10 @@ describe('the design copy', () => {
 })
 
 describe('the play states', () => {
-  it('includes send-hold-a..c and their warning variants alongside send-review', () => {
-    const ids = new Set(STATES.map((s) => s.id))
-    for (const k of HOLD_LOOKS) {
-      expect(ids.has(`send-hold-${k}`)).toBe(true)
-      expect(ids.has(`send-hold-${k}-warning`)).toBe(true)
-    }
+  it('send-review and send-review-warning show the hold; the hold’s look states are gone', () => {
+    const ids = STATES.map((s) => s.id)
+    expect(ids.filter((id) => id.startsWith('send-hold'))).toEqual([])
+    expect(STATES.find((s) => s.id === 'send-review')!.label).toContain('“Hold to sign and send”')
     expect(STATES.find((s) => s.id === 'send-review-warning')!.label).toContain('“Hold to sign and send anyway”')
   })
 })

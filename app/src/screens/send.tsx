@@ -5,8 +5,8 @@
 // else, and name the network as the host does. The amount's line is G5: the share slider, the
 // amount in the other unit, "Max" and the switch to dollars on one line, close under the amount.
 // The address book opens upward over "To" from its button beside the field, which turns to a
-// cross while the book is open. Signing is a hold: amber fills the button behind its words over
-// 0.9 s (lib/send-hold.ts).
+// cross while the book is open. Signing is a hold, A: a filled primary held 0.9 s while a lighter
+// sweep crosses it (lib/send-hold.ts).
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useRef, useState } from 'preact/hooks'
@@ -14,13 +14,12 @@ import { type Address, getAddress, zeroAddress } from 'viem'
 import { feeCeiling } from '../lib/amounts'
 import type { TokenInfo } from '../lib/balance-changes'
 import { short } from '../lib/chain'
-import { setting } from '../lib/db'
 import { ensAddress, nameChainOf, namesOn } from '../lib/ens'
 import { type Transfer, parseAddress } from '../lib/flows'
 import { type Quotes, coinOf, feeUsdText, oneOf, usdOf, usdText } from '../lib/prices'
 import { isOwnWallet, needsHold } from '../lib/recipients'
-import { type HoldKind, holdLook, sendHold } from '../lib/send-hold'
-import { FEE_TEXTS, type FeeChoice, NORMAL, SPEEDS, type SendFees, choiceWords, etaWords, feeFor, lowGasOn, tipGwei, waitWords, windowWords } from '../lib/send-fees'
+import { SEND_HOLD } from '../lib/send-hold'
+import { FEE_TEXTS, type FeeChoice, type LowGas, NORMAL, SPEEDS, type SendFees, choiceWords, etaWords, feeFor, lowGasOn, tipGwei, waitWords, windowWords } from '../lib/send-fees'
 import { type TokenAt, TokenRefused } from '../lib/recipient-wallets'
 import type { RelayedView } from '../lib/relayer'
 import { exactUnits, parseUnits } from '../lib/safe'
@@ -371,105 +370,41 @@ export function ReviewNetwork(props: { chain: number; name: string }) {
   )
 }
 
-/** Three quieter looks for the review's amount summary, compared on the play page (Q168). */
-export const AMOUNT_LOOKS = ['a', 'b', 'c'] as const
-export type AmountLook = (typeof AMOUNT_LOOKS)[number]
-export const AMOUNT_LOOK_KEY = 'review:amountLook'
-
-/** Three structured looks for the review's fee block, compared on the play page (Q168). */
-export const FEE_LOOKS = ['a', 'b', 'c'] as const
-export type FeeLook = (typeof FEE_LOOKS)[number]
-export const FEE_LOOK_KEY = 'review:feeLook'
-
-async function pickLook<T extends string>(db: IDBDatabase, key: string, list: readonly T[]): Promise<T> {
-  const v = await setting<string>(db, key).catch(() => undefined)
-  return list.includes(v as T) ? (v as T) : list[0]
-}
-
-/** The review amount look this browser's setting chooses, A where none is set. */
-export const amountLook = (db: IDBDatabase): Promise<AmountLook> => pickLook(db, AMOUNT_LOOK_KEY, AMOUNT_LOOKS)
-
-/** The review fee look this browser's setting chooses, A where none is set. */
-export const feeLook = (db: IDBDatabase): Promise<FeeLook> => pickLook(db, FEE_LOOK_KEY, FEE_LOOKS)
-
 /** The fee coin's price in dollars, where the host gives prices and the fee is in ETH. */
 const feePrice = (coin: FeeCoin, chain: number, quotes: Quotes | null): number | null => (coin === 'ETH' && quotes ? usdOf(chain, oneOf(null), quotes) : null)
 
-/** The review's fee (data-testid="relayer-cost", the fee its first data-value), its value in
- * dollars where the host gives prices and the fee is in ETH, and under it, where the fee and the
- * amount are both ETH, the total that leaves at most: the amount and the fee as shown
- * (lib/amounts.ts, feeCeiling), so the figures add up. `wallet`: sent from the person's own
- * Winterlock Wallet. `most`: the fee the options are set to (FeeOptions), in place of the
- * review's. */
-export function ReviewFee(props: { review: SendReview; chain: number; quotes: Quotes | null; wallet: boolean; most?: bigint; look?: FeeLook }) {
+/** The review's fee (data-testid="relayer-cost", the fee its first data-value) on one line, "Fee ≤
+ * 0.00022 ETH · $0.71", its value in dollars where the host gives prices and the fee is in ETH
+ * (design/components.css, 50; C, Q215), and under it in bold, where the fee and the amount are both
+ * ETH, the total that leaves at most: the amount and the fee as shown (lib/amounts.ts, feeCeiling),
+ * so the figures add up. `wallet`: sent from the person's own Winterlock Wallet. `most`: the fee
+ * the options are set to (FeeOptions, LowGasChoice), in place of the review's. */
+export function ReviewFee(props: { review: SendReview; chain: number; quotes: Quotes | null; wallet: boolean; most?: bigint }) {
   const { fee } = props.review
   if (!fee) return <p data-testid="relayer-cost">{TEXTS.noFee}</p>
-  const look = props.look ?? 'a'
   const most = props.most ?? fee.total
   const price = feePrice(fee.coin, props.chain, props.quotes)
   const usd = price !== null ? feeUsdText(most, price) : null
   const total = fee.coin === 'ETH' && !props.review.token ? props.review.amount + feeCeiling(most, 18) : null
-  const amountEl = <Amount value={most} decimals={FEE_DECIMALS[fee.coin]} unit={fee.coin} round="fee" />
-  const usdEl = usd !== null && (
-    <span class="fee-usd" data-testid="fee-usd" data-usd={usd}>
-      ${usd}
-    </span>
-  )
-  const totalEl = total !== null && (
-    look === 'a' ? (
-      <div class="review-fee__row review-fee__total" data-testid="send-total">
-        <span class="review-fee__label">{TEXTS.total}</span>{' '}
-        <span class="review-fee__value">
-          <Amount value={total} decimals={18} unit="ETH" round="exact" />
-        </span>
-      </div>
-    ) : (
-      <p class="review-fee__total" data-testid="send-total">
-        {TEXTS.total} <Amount value={total} decimals={18} unit="ETH" round="exact" />
-      </p>
-    )
-  )
-  if (look === 'a') {
-    return (
-      <div class="review-fee review-fee--a" data-testid="review-fee" data-look="a">
-        <div class="review-fee__row" data-testid="relayer-cost">
-          <span class="review-fee__label">
-            <Term tip={TEXTS.feeTip(props.wallet)}>{TEXTS.fee}</Term> <span class="review-fee__qual">{TEXTS.atMost}</span>
-          </span>{' '}
-          <span class="review-fee__value">
-            {amountEl}
-            {usdEl && <> {usdEl}</>}
-          </span>
-        </div>
-        {totalEl}
-      </div>
-    )
-  }
-  if (look === 'c') {
-    return (
-      <div class="review-fee review-fee--c" data-testid="review-fee" data-look="c">
-        <p class="review-fee__line" data-testid="relayer-cost">
-          <Term tip={TEXTS.feeTip(props.wallet)}>{TEXTS.fee}</Term>{' '}
-          <span aria-hidden="true">≤</span>
-          <span class="sr-only">{TEXTS.atMost}</span> {amountEl}
-          {usdEl && (
-            <>
-              <span aria-hidden="true"> · </span>
-              {usdEl}
-            </>
-          )}
-        </p>
-        {totalEl}
-      </div>
-    )
-  }
   return (
-    <div class="review-fee review-fee--b" data-testid="review-fee" data-look="b">
+    <div class="review-fee" data-testid="review-fee">
       <p class="review-fee__line" data-testid="relayer-cost">
-        <Term tip={TEXTS.feeTip(props.wallet)}>{TEXTS.fee}</Term>: {TEXTS.atMost} {amountEl}
-        {usdEl && <> {usdEl}</>}
+        <Term tip={TEXTS.feeTip(props.wallet)}>{TEXTS.fee}</Term> <span aria-hidden="true">≤</span>
+        <span class="sr-only">{TEXTS.atMost}</span> <Amount value={most} decimals={FEE_DECIMALS[fee.coin]} unit={fee.coin} round="fee" />
+        {usd !== null && (
+          <>
+            <span aria-hidden="true"> · </span>
+            <span class="fee-usd" data-testid="fee-usd" data-usd={usd}>
+              ${usd}
+            </span>
+          </>
+        )}
       </p>
-      {totalEl}
+      {total !== null && (
+        <p class="review-fee__total" data-testid="send-total">
+          {TEXTS.total} <Amount value={total} decimals={18} unit="ETH" round="exact" />
+        </p>
+      )}
     </div>
   )
 }
@@ -537,18 +472,17 @@ function ReviewFolds(props: { children: ComponentChildren }) {
 }
 
 /** The review's fee options (lib/send-fees.ts; design/components.css, 50, "Fee options"), a quiet
- * fold under the fee, closed at first, its summary the choice. Open, three parts: the speeds, each
- * a radio with its rough wait, its most paid in the fee's `coin` and that in dollars where `price`
- * gives it; the tip, "+ tip" a step up to the host's most and "Less tip" a step down, the gwei it
- * adds and the fee it makes on lines of their own; and on Ethereum, where the host gives a window, sending when gas is low: the window of
- * the last days, when it likely goes out and, once chosen, that it waits signed. Nothing for it on
- * any other network, and the tip is off while it is chosen. The choice goes to `onChoice`. */
-export function FeeOptions(props: { fees: SendFees; coin: FeeCoin; chain: number; price: number | null; choice: FeeChoice; onChoice: (c: FeeChoice) => void }) {
+ * fold under the fee, closed at first, its summary the choice. Open, two parts: the speeds, each a
+ * radio with its rough wait, its most paid in the fee's `coin` and that in dollars where `price`
+ * gives it; and the tip, "+ tip" a step up to the host's most and "Less tip" a step down, the gwei
+ * it adds and the fee it makes on lines of their own. While sending when gas is low is checked
+ * (LowGasChoice), no speed is chosen and the tip is off; choosing a speed sends at once again. The
+ * choice goes to `onChoice`. */
+export function FeeOptions(props: { fees: SendFees; coin: FeeCoin; price: number | null; choice: FeeChoice; onChoice: (c: FeeChoice) => void }) {
   const { fees, coin, choice, price } = props
   const name = useId()
   const speedId = useId()
-  const low = fees.lowGas && lowGasOn(props.chain) ? fees.lowGas : null
-  const lowChosen = !!low && choice.speed === 'lowGas'
+  const lowChosen = choice.lowGas
   const most = (total: bigint) => <Amount value={total} decimals={FEE_DECIMALS[coin]} unit={coin} round="fee" />
   const fee = (total: bigint) => (
     <span class="fee-choice__fee">
@@ -558,7 +492,7 @@ export function FeeOptions(props: { fees: SendFees; coin: FeeCoin; chain: number
   )
   const set = (c: Partial<FeeChoice>) => props.onChoice({ ...choice, ...c })
   return (
-    <details class="disclosure fee-options" data-testid="fee-options" data-choice={choice.speed} data-tips={choice.tips}>
+    <details class="disclosure fee-options" data-testid="fee-options" data-choice={lowChosen ? 'lowGas' : choice.speed} data-tips={choice.tips}>
       <summary class="disclosure__summary">
         {FEE_TEXTS.title}: {choiceWords(fees, choice)}
       </summary>
@@ -569,7 +503,7 @@ export function FeeOptions(props: { fees: SendFees; coin: FeeCoin; chain: number
           </legend>
           {SPEEDS.map((sp) => (
             <label key={sp} class="choice fee-choice">
-              <input type="radio" name={name} value={sp} data-testid={`fee-speed-${sp}`} checked={choice.speed === sp} onChange={() => set({ speed: sp })} />
+              <input type="radio" name={name} value={sp} data-testid={`fee-speed-${sp}`} checked={!lowChosen && choice.speed === sp} onChange={() => set({ speed: sp, lowGas: false })} />
               <span class="fee-choice__body">
                 <span class="fee-choice__words">
                   {FEE_TEXTS.speeds[sp]}
@@ -601,30 +535,34 @@ export function FeeOptions(props: { fees: SendFees; coin: FeeCoin; chain: number
             {FEE_TEXTS.tipMore}
           </button>
         </div>
-        {low && (
-          <div class="fee-options__part" data-testid="fee-low-gas-part">
-            <label class="choice fee-choice">
-              <input type="radio" name={name} value="lowGas" data-testid="fee-low-gas" checked={lowChosen} onChange={() => set({ speed: 'lowGas' })} />
-              <span class="fee-choice__body">
-                <span class="fee-choice__words">{FEE_TEXTS.lowGas}</span>
-                {fee(low.total)}
-                <small class="fee-choice__line" data-testid="fee-low-gas-window">
-                  {windowWords(low)}
-                </small>
-                <small class="fee-choice__line" data-testid="fee-low-gas-eta">
-                  {etaWords(low)}
-                </small>
-              </span>
-            </label>
-            {lowChosen && (
-              <p class="fee-low-gas__note" data-testid="fee-low-gas-note">
-                {FEE_TEXTS.lowGasNote}
-              </p>
-            )}
-          </div>
-        )}
       </div>
     </details>
+  )
+}
+
+/** Sending when gas is low (lib/send-fees.ts; design/components.css, 50, "When gas is low"), a
+ * design option: a check box of its own under the review's fee, "Send when gas is low" on one
+ * line with no chevron. Checked, the fee line and the total take the window's fee, and under it
+ * open the window of the last days, when it likely goes out, and that it waits signed and can be
+ * cancelled. Only on Ethereum, where the host gives a window (SendForm). */
+export function LowGasChoice(props: { low: LowGas; on: boolean; onChange: (on: boolean) => void }) {
+  const { low, on } = props
+  return (
+    <div class="fee-low-gas" data-testid="fee-low-gas-part">
+      <label class="choice fee-low-gas__choice">
+        <input type="checkbox" data-testid="fee-low-gas" checked={on} onChange={() => props.onChange(!on)} />
+        <span>{FEE_TEXTS.lowGas}</span>
+      </label>
+      {on && (
+        <div class="fee-low-gas__body" data-testid="fee-low-gas-body">
+          <p data-testid="fee-low-gas-window">{windowWords(low)}</p>
+          <p data-testid="fee-low-gas-eta">{etaWords(low)}</p>
+          <p class="fee-low-gas__note" data-testid="fee-low-gas-note">
+            {FEE_TEXTS.lowGasNote}
+          </p>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -678,24 +616,9 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   // in the review's fee and total; what is signed stays the review (lib/send-fees.ts)
   const [fees, setFees] = useState<SendFees | null>(null)
   const [feeChoice, setFeeChoice] = useState<FeeChoice>(NORMAL)
-  const [amtLook, setAmtLook] = useState<AmountLook>('a')
-  const [fLook, setFLook] = useState<FeeLook>('a')
-  const [hLook, setHLook] = useState<HoldKind>('a')
 
-  useEffect(() => {
-    let live = true
-    Promise.all([amountLook(env.db), feeLook(env.db), holdLook(env.db)]).then(([a, f, h]) => {
-      if (!live) return
-      setAmtLook(a)
-      setFLook(f)
-      setHLook(h)
-    })
-    return () => {
-      live = false
-    }
-  }, [env.db])
-
-  // a new review asks the host for its fee options afresh, Normal and no tip; back on the form, none
+  // a new review asks the host for its fee options afresh, Normal, no tip and sent at once; back on
+  // the form, none
   useEffect(() => {
     setFees(null)
     setFeeChoice(NORMAL)
@@ -898,6 +821,13 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   // a warning stands (a look-alike, an unrecognised contract, a warning list's entry): the hold says
   // "anyway", in the danger tone
   const warned = !!review && needsHold(review.check, review.listed.length > 0)
+  // the name over the address in the review's summary: a typed name's (nameShown), else the one the
+  // person's own records give it, as "To" showed it on the form (ToRecipient)
+  const rowName = review ? (reviewName ?? (recordName && recordName.address.toLowerCase() === review.to.toLowerCase() ? recordName : null)) : null
+  // with that name over the address, the recipient checks don't say again that it is known
+  const notesCheck = review?.check && rowName ? { ...review.check, known: undefined } : (review?.check ?? null)
+  // sending when gas is low: Ethereum alone, where the host gives a window
+  const low = fees?.lowGas && lowGasOn(chain) && review?.fee ? fees.lowGas : null
   return (
     <Screen title={unit ? TEXTS.titleOf(unit) : TEXTS.title} back={props.back} testid="send" data={{ token: token ?? 'native' }}>
       <OwnAccountsContext.Provider value={port.own}>
@@ -985,20 +915,20 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
           </form>
         ) : (
           <Panel title={TEXTS.check} testid="send-review" class="send-review">
-            <div class={`tx-summary tx-summary--lead review-summary review-summary--${amtLook}${amtLook === 'a' ? '' : ' stratum--bleed'}`} data-testid="review-summary" data-look={amtLook}>
+            <div class="tx-summary tx-summary--lead review-summary stratum--bleed" data-testid="review-summary">
               <p class="tx-summary__poster">
                 Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} /> to
               </p>
-              {/* the name over the address a typed name gave (nameShown), never in its place, and
-                  where it came from under the address; the form's warning of a contract on another
-                  network under it (#201) */}
+              {/* the name over the address (rowName), never in its place, and where a typed name came
+                  from under the address; the form's warning of a contract on another network under
+                  it (#201) */}
               <div class="addr-pic-row">
                 <AddrPic address={review.to} size={32} hash={toWallet} />
-                {reviewName || reviewElsewhere.length ? (
+                {rowName || reviewElsewhere.length ? (
                   <div class="to-recipient__main">
-                    {reviewName && (
-                      <p class="to-recipient__name" data-testid="review-name" data-kind={reviewName.kind}>
-                        {reviewName.name}
+                    {rowName && (
+                      <p class="to-recipient__name" data-testid="review-name" data-kind={rowName.kind}>
+                        {rowName.name}
                       </p>
                     )}
                     <AddrBlocks value={review.to} />
@@ -1028,10 +958,11 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
             </div>
             {/* a listing's warning first, then the recipient checks */}
             {review.listed.length > 0 && <ListWarning hits={review.listed} onAllowed={(h) => setReview({ ...review, listed: review.listed.filter((x) => x !== h) })} />}
-            <RecipientNotes check={review.check} away={review.checkAway ?? null} what={review.token ? 'tokens' : 'ETH'} wallet={fromWallet} listed={review.listed.length > 0} name={reviewName?.ens} />
-            <ReviewFee review={review} chain={chain} quotes={quotes} wallet={fromWallet} most={fees ? feeFor(fees, feeChoice) : undefined} look={fLook} />
+            <RecipientNotes check={notesCheck} away={review.checkAway ?? null} what={review.token ? 'tokens' : 'ETH'} wallet={fromWallet} listed={review.listed.length > 0} name={reviewName?.ens} />
+            <ReviewFee review={review} chain={chain} quotes={quotes} wallet={fromWallet} most={fees ? feeFor(fees, feeChoice) : undefined} />
+            {low && <LowGasChoice low={low} on={feeChoice.lowGas} onChange={(on) => setFeeChoice({ ...feeChoice, lowGas: on })} />}
             <ReviewFolds>
-              {fees && review.fee && <FeeOptions fees={fees} coin={review.fee.coin} chain={chain} price={feePrice(review.fee.coin, chain, quotes)} choice={feeChoice} onChoice={setFeeChoice} />}
+              {fees && review.fee && <FeeOptions fees={fees} coin={review.fee.coin} price={feePrice(review.fee.coin, chain, quotes)} choice={feeChoice} onChoice={setFeeChoice} />}
               {/* the nonce, the exact amount, who the fee pays and which key signs, under Details */}
               <TxDetails nonce={BigInt(review.nonce)} amount={{ value: review.amount, decimals: review.decimals, unit: review.unit }}>
                 {review.fee && review.fee.receiver !== zeroAddress && (
@@ -1057,7 +988,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
               ) : (
                 <>
                   {/* after a failed signature, Change leads back to a fresh review */}
-                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : warned ? TEXTS.holdAnyway : TEXTS.hold} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={sendHold(hLook)} onDone={sign} />}
+                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : warned ? TEXTS.holdAnyway : TEXTS.hold} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
                   <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
                     {TEXTS.change}
                   </button>

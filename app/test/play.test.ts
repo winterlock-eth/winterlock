@@ -625,25 +625,11 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-name-expired': pick(WALLET),
     'send-contract-elsewhere': `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`,
     'send-review': pick(WALLET),
+    // the review on Ethereum as it opens, "Send when gas is low" unchecked (Q215)
+    'send-review-ethereum': pick(WALLET),
     'send-review-arbitrum': `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`,
     'send-review-warning': pick(WALLET),
     'send-review-team': pick(SAFE),
-    // Send's review amount, fee and filled hold options (Q168, Q174)
-    'send-review-amount-a': pick(WALLET),
-    'send-review-amount-b': pick(WALLET),
-    'send-review-amount-c': pick(WALLET),
-    'send-review-fee-a': pick(WALLET),
-    'send-review-fee-a-open': pick(WALLET),
-    'send-review-fee-b': pick(WALLET),
-    'send-review-fee-b-open': pick(WALLET),
-    'send-review-fee-c': pick(WALLET),
-    'send-review-fee-c-open': pick(WALLET),
-    'send-hold-a': pick(WALLET),
-    'send-hold-a-warning': pick(WALLET),
-    'send-hold-b': pick(WALLET),
-    'send-hold-b-warning': pick(WALLET),
-    'send-hold-c': pick(WALLET),
-    'send-hold-c-warning': pick(WALLET),
     // Send's fee options, a design option (play/catalog-fees.ts)
     'send-fees': pick(WALLET),
     'send-fees-high-tip': pick(WALLET),
@@ -747,7 +733,7 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
   })
 
   it('send-fees: the stand-in options on Ethereum, Normal the relayer’s one quote, the low-gas window there; send-fees-l2: on Arbitrum One, none', async () => {
-    for (const id of ['send-fees', 'send-fees-high-tip', 'send-fees-low-gas']) {
+    for (const id of ['send-review-ethereum', 'send-fees', 'send-fees-high-tip', 'send-fees-low-gas']) {
       const { port } = await portOf(id, WALLET)
       const r = await port.review({ to: BOB, amount: '0.01', token: null, max: false, balance: parseEther('0.42') }, step)
       const fees = (await catalogFees(CHAIN, r))!

@@ -3,7 +3,8 @@
 // opens upward over "To", the person's own accounts first, closed by its own button; the review
 // keeps the fee (the first data-value of relayer-cost) and "Total at most" in view, the fee's
 // recipient and the signing key under Details, Change keeps the fields, and signing is a hold
-// (hold-send). Nothing here renders preact in a browser: the components are called as functions,
+// (hold-send), A; the summary C with the recipient's name over the address, the fee C, and on
+// Ethereum "Send when gas is low" a check box of its own (Q215). Nothing here renders preact in a browser: the components are called as functions,
 // their state and effects kept by a small stand-in for preact's hooks, their trees walked.
 
 import { readFileSync } from 'node:fs'
@@ -67,14 +68,13 @@ vi.mock('../src/wallet-context', () => ({ useWallet: () => ({ env: { db: H.db } 
 // no network reads: the warning of a contract on another network finds none
 vi.mock('../src/lib/recipients', async (orig) => ({ ...(await orig<typeof import('../src/lib/recipients')>()), contractElsewhere: async () => [] }))
 
-import { putSetting } from '../src/lib/db'
 import { putBookEntry } from '../src/lib/recipient-book'
 import type { RecipientCheck } from '../src/lib/recipients'
 import type { SendFees } from '../src/lib/send-fees'
-import { HOLD_LOOK_KEY, SEND_HOLD, sendHold } from '../src/lib/send-hold'
+import { SEND_HOLD } from '../src/lib/send-hold'
 import type { ListRow, SendAsk, SendPort, SendReview } from '../src/lib/send-port'
 import { OwnAccountsContext } from '../src/screens/recipients'
-import { AMOUNT_LOOK_KEY, FEE_LOOK_KEY, Send } from '../src/screens/send'
+import { Send } from '../src/screens/send'
 import { HoldButton, Screen } from '../src/ui'
 import { freshDb } from './helpers'
 
@@ -328,7 +328,10 @@ describe('Send’s review', () => {
     const first = find(cost, (n) => n.props['data-value'] !== undefined)[0]
     expect(first.props['data-value']).toBe(String(FEE))
     expect(first.props.title).toBe(`${formatEther(FEE)} ETH`)
-    expect(text(cost)).toMatch(/^Fee.* at most 0\.000363 ETH$/)
+    // "Fee ≤ 0.000363 ETH", the "≤" hidden and "at most" said to a screen reader
+    expect(text(cost)).toMatch(/^Fee.*≤at most 0\.000363 ETH$/)
+    expect(find(cost, (n) => n.props['aria-hidden'] === 'true').map(text)).toEqual(['≤'])
+    expect(text(find(cost, (n) => n.props.class === 'sr-only')[0])).toBe('at most')
     const total = one(s.tree, 'send-total')
     expect(text(total)).toBe('Total at most 0.100363 ETH')
     // neither under Details
@@ -408,33 +411,56 @@ describe('Send’s review', () => {
     expect(text(one(s.tree, 'send-max-less'))).toBe('Max, less the fee.')
   })
 
-  it('switches review amount, fee and hold looks from IndexedDB settings and matches design copy classes', async () => {
+  it('the summary on its dusk band, the fee on one line over the total in bold, the hold A: the design copy’s rules (Q215)', async () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
     const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+    // a rule of its own, after another rule or its comment, never a selector in a list
+    const rule = (sel: string) => {
+      const m = new RegExp(`(?:\\}\\n\\n|\\*/\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)
+      expect(m, sel).not.toBeNull()
+      return m![1].trim()
+    }
     expect(tokens).toContain('--tint-dusk:')
-    for (const sel of ['.send-review', '.review-summary--a', '.review-summary--b', '.review-summary--c', '.review-fee--a', '.review-fee--b', '.review-fee--c', '.review-folds']) {
-      expect(css, sel).toContain(sel)
-    }
+    expect(rule('.review-summary')).toContain('background: var(--tint-dusk);')
+    expect(rule('.review-summary .poster__figure:not(.poster__figure--longer)')).toBe('font-size: var(--text-poster-long);')
+    expect(rule('.review-fee__line')).toContain('color: var(--text-muted);')
+    expect(rule('.review-fee__total')).toContain('font-weight: var(--weight-bold);')
+    // the review's parts 8 px apart over the app's panels' 12, an empty part taking no room
+    expect(rule('.panel.send-review')).toContain('gap: var(--space-2);')
+    expect(rule('.send-review > div:empty')).toBe('display: none;')
+    // the other looks are gone
+    for (const gone of ['.review-summary--', '.review-fee--', '.review-fee__row', '.fee-choice__line']) expect(css, gone).not.toContain(gone)
     const quotes = async () => ({ usd: { 'coingecko:ethereum': 3000 }, pct: null, days: null, hours: null })
-    for (const k of ['a', 'b', 'c'] as const) {
-      await putSetting(H.db!, AMOUNT_LOOK_KEY, k)
-      await putSetting(H.db!, FEE_LOOK_KEY, k)
-      await putSetting(H.db!, HOLD_LOOK_KEY, k)
-      const { s } = await reviewed({ chain: 1, quotes })
-      const summary = one(s.tree, 'review-summary')
-      expect(summary.props['data-look']).toBe(k)
-      expect(String(summary.props.class)).toContain(`review-summary--${k}`)
-      expect(String(summary.props.class)).not.toContain('stratum--dusk')
-      if (k !== 'a') expect(String(summary.props.class)).toContain('stratum--bleed')
-      const feeBox = one(s.tree, 'review-fee')
-      expect(feeBox.props['data-look']).toBe(k)
-      expect(String(feeBox.props.class)).toContain(`review-fee--${k}`)
-      const cost = one(s.tree, 'relayer-cost')
-      expect(find(cost, (n) => n.props['data-value'] !== undefined)[0].props['data-value']).toBe(String(FEE))
-      expect(one(cost, 'fee-usd').props['data-usd']).toBe('1.09')
-      expect(text(one(s.tree, 'send-total'))).toBe('Total at most 0.100363 ETH')
-      expect(hold('hold-send')).toMatchObject({ look: sendHold(k) })
-    }
+    const { s } = await reviewed({ chain: 1, quotes })
+    const summary = one(s.tree, 'review-summary')
+    expect(summary.props.class).toBe('tx-summary tx-summary--lead review-summary stratum--bleed')
+    expect(summary.props['data-look']).toBeUndefined()
+    const fee = one(s.tree, 'review-fee')
+    expect(fee.props.class).toBe('review-fee')
+    expect(one(fee, 'relayer-cost').props.class).toBe('review-fee__line')
+    expect(text(one(fee, 'fee-usd'))).toBe('$1.09')
+    expect(one(fee, 'send-total').props.class).toBe('review-fee__total')
+    expect(text(one(s.tree, 'send-total'))).toBe('Total at most 0.100363 ETH')
+    expect(hold('hold-send')).toMatchObject({ look: SEND_HOLD })
+  })
+
+  it('the recipient’s name over the address in the summary, as “To” showed it; no line under it saying so again', async () => {
+    await putBookEntry(H.db!, TO, 'Bob')
+    const known = { address: TO, kind: 'book' as const, label: '“Bob” in your address book' }
+    const { s } = await reviewed({ review: { check: check({ to: TO, known }) } })
+    const summary = one(s.tree, 'review-summary')
+    const name = one(summary, 'review-name')
+    expect([text(name), name.props['data-kind'], name.props.class]).toEqual(['Bob', 'book', 'to-recipient__name'])
+    // over the address, beside the picture
+    const main = find(summary, (n) => n.props.class === 'to-recipient__main')[0]
+    expect(kids(main).map((k) => (k as Node).props['data-testid'] ?? (k as Node).props.class)).toEqual(['review-name', 'addr-blocks'])
+    expect(one(s.tree, 'recipient-known')).toBeUndefined()
+    // a name the records don't give (no address book entry now): no name, and the checks' own line stays
+    H.db = (await freshDb()).db
+    const own = { address: TO, kind: 'own' as const, label: 'your Winterlock signer contract' }
+    const other = await reviewed({ review: { check: check({ to: TO, known: own }) } })
+    expect(one(other.s.tree, 'review-name')).toBeUndefined()
+    expect(text(one(other.s.tree, 'recipient-known'))).toBe('This address is your Winterlock signer contract.')
   })
 })
 
@@ -476,11 +502,13 @@ describe('Send’s fee options (a design option)', () => {
     expect(text(find(fold, (n) => n.type === 'summary')[0])).toBe('Fee options: Normal')
     expect(one(s.tree, 'fee-speed-normal').props.checked).toBe(true)
     const rows = find(fold, (n) => n.props.class === 'choice fee-choice')
-    expect(rows.map((r) => text(r))).toEqual(['Lowabout 5 min0.0002 ETH$0.60', 'Normalabout 1 min0.000363 ETH$1.09', 'Highabout 15 s0.0005 ETH$1.50', expect.stringMatching(/^Send when gas is low0\.0001 ETH\$0\.30Over the last 7 days/)])
-    // after the fee and its total, before Details
+    expect(rows.map((r) => text(r))).toEqual(['Lowabout 5 min0.0002 ETH$0.60', 'Normalabout 1 min0.000363 ETH$1.09', 'Highabout 15 s0.0005 ETH$1.50'])
+    // when gas is low is no longer in the fold
+    expect(one(fold, 'fee-low-gas')).toBeUndefined()
+    // after the fee, its total and "Send when gas is low", before Details
     const panel = one(s.tree, 'send-review')
-    const order = find(panel, (n) => ['relayer-cost', 'send-total', 'fee-options', 'tx-details'].includes(n.props['data-testid'] as string)).map((n) => n.props['data-testid'])
-    expect(order).toEqual(['relayer-cost', 'send-total', 'fee-options', 'tx-details'])
+    const order = find(panel, (n) => ['relayer-cost', 'send-total', 'fee-low-gas-part', 'fee-options', 'tx-details'].includes(n.props['data-testid'] as string)).map((n) => n.props['data-testid'])
+    expect(order).toEqual(['relayer-cost', 'send-total', 'fee-low-gas-part', 'fee-options', 'tx-details'])
   })
 
   it('the fee line and “Total at most” follow the speed and the tip', async () => {
@@ -522,27 +550,76 @@ describe('Send’s fee options (a design option)', () => {
     expect(feeShown(s.tree)).toBe(String(FEE))
   })
 
-  it('sending when gas is low on Ethereum only: its window, its estimate, the note once chosen, the fee and total its own', async () => {
+  it('Change, then Review again: “Send when gas is low” unchecked once more', async () => {
     const { s } = await reviewed({ chain: 1, fees: async () => FEES })
-    expect(text(one(s.tree, 'fee-low-gas-window'))).toBe('Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.')
-    expect(text(one(s.tree, 'fee-low-gas-eta'))).toBe('Likely goes out in about 6 hours.')
-    expect(one(s.tree, 'fee-low-gas-note')).toBeUndefined()
+    await s.act((t) => pick(t, 'fee-low-gas'))
+    expect(one(s.tree, 'fee-low-gas').props.checked).toBe(true)
+    await s.act((t) => click(t, 'edit-payment'))
+    await s.act((t) => submit(t))
+    expect(one(s.tree, 'fee-low-gas').props.checked).toBe(false)
+    expect(one(s.tree, 'fee-low-gas-body')).toBeUndefined()
+    expect(feeShown(s.tree)).toBe(String(FEE))
+  })
+
+  it('sending when gas is low on Ethereum only: a check box of its own on one line; checked, its window, estimate and note under it, the fee and total its own', async () => {
+    const { s } = await reviewed({ chain: 1, fees: async () => FEES })
+    const part = one(s.tree, 'fee-low-gas-part')
+    expect(part.props.class).toBe('fee-low-gas')
+    const box = one(part, 'fee-low-gas')
+    expect([box.type, box.props.type, box.props.checked]).toEqual(['input', 'checkbox', false])
+    const label = find(part, (n) => n.type === 'label')[0]
+    expect([label.props.class, text(label)]).toEqual(['choice fee-low-gas__choice', 'Send when gas is low'])
+    // no chevron: not a fold, and nothing under it until it is checked
+    expect(find(part, (n) => n.type === 'details' || n.type === 'summary')).toEqual([])
+    expect(one(s.tree, 'fee-low-gas-body')).toBeUndefined()
     await s.act((t) => click(t, 'fee-tip-more'))
     await s.act((t) => pick(t, 'fee-low-gas'))
     expect(one(s.tree, 'fee-low-gas').props.checked).toBe(true)
-    expect(text(one(s.tree, 'fee-low-gas-note'))).toBe('It waits, signed, until then. You can cancel it before it goes out.')
-    // the window's fee, no tip, and the tip off while it is chosen
+    const body = one(s.tree, 'fee-low-gas-body')
+    expect(body.props.class).toBe('fee-low-gas__body')
+    expect(kids(body).map((k) => (k as Node).props['data-testid'])).toEqual(['fee-low-gas-window', 'fee-low-gas-eta', 'fee-low-gas-note'])
+    expect(text(one(body, 'fee-low-gas-window'))).toBe('Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.')
+    expect(text(one(body, 'fee-low-gas-eta'))).toBe('Likely goes out in about 6 hours.')
+    expect(text(one(body, 'fee-low-gas-note'))).toBe('It waits, signed, until then. You can cancel it before it goes out.')
+    // the window's fee, no tip; the fold says so, no speed chosen and the tip off there
     expect(feeShown(s.tree)).toBe('100000000000000')
     expect(text(one(s.tree, 'send-total'))).toBe('Total at most 0.1001 ETH')
     expect(one(s.tree, 'fee-tip-more').props.disabled).toBe(true)
     expect(one(s.tree, 'fee-tip-less').props.disabled).toBe(true)
+    expect(one(s.tree, 'fee-options').props['data-choice']).toBe('lowGas')
     expect(text(find(one(s.tree, 'fee-options'), (n) => n.type === 'summary')[0])).toBe('Fee options: When gas is low')
+    expect(['low', 'normal', 'high'].map((sp) => one(s.tree, `fee-speed-${sp}`).props.checked)).toEqual([false, false, false])
+    // unchecked: back to the speed and tip as they stood
+    await s.act((t) => pick(t, 'fee-low-gas'))
+    expect(one(s.tree, 'fee-low-gas-body')).toBeUndefined()
+    expect(feeShown(s.tree)).toBe(String(FEE + 50000000000000n))
+    expect(one(s.tree, 'fee-speed-normal').props.checked).toBe(true)
+    // checked again, then a speed chosen: sent at once at that speed, the box unchecked
+    await s.act((t) => pick(t, 'fee-low-gas'))
+    await s.act((t) => pick(t, 'fee-speed-high'))
+    expect(one(s.tree, 'fee-low-gas').props.checked).toBe(false)
+    expect(feeShown(s.tree)).toBe('550000000000000')
     for (const chain of [42161, 8453, CHAIN]) {
       const l2 = await reviewed({ chain, fees: async () => FEES })
       expect(one(l2.s.tree, 'fee-options')).toBeDefined()
       expect(one(l2.s.tree, 'fee-low-gas-part')).toBeUndefined()
       expect(one(l2.s.tree, 'fee-low-gas')).toBeUndefined()
     }
+  })
+
+  it('the design copy: the check box on one line, level with its words, its body in line with them (Q215)', () => {
+    const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+    // a rule of its own, after another rule or its comment, never a selector in a list
+    const rule = (sel: string) => {
+      const m = new RegExp(`(?:\\}\\n\\n|\\*/\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)
+      expect(m, sel).not.toBeNull()
+      return m![1].trim()
+    }
+    expect(rule('.fee-low-gas__choice')).toBe('align-items: center;\n  white-space: nowrap;')
+    expect(rule('.fee-low-gas__body')).toContain('padding-inline-start: calc(var(--space-5) + var(--space-3));')
+    expect(rule('.fee-low-gas__note')).toBe('color: var(--text-main);')
+    expect(rule('.send-review .fee-low-gas__choice')).toBe('margin-block: calc(-1 * var(--space-2));')
+    expect(rule('.send-review > .review-folds')).toBe('margin-block: calc(-1 * var(--space-2));')
   })
 
   it('a fee in USDC: the speeds in USDC, no dollars; no fee: no options', async () => {

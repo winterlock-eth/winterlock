@@ -1,6 +1,7 @@
 // Send's fee options (lib/send-fees.ts): the most paid for each choice, the words the review shows,
-// sending when gas is low on Ethereum alone, as the build names the network; and the play page's
-// stand-in options (play/catalog-fees.ts), made from the review's one fee.
+// sending when gas is low, a check box of its own, on Ethereum alone, as the build names the
+// network; and the play page's stand-in options (play/catalog-fees.ts), made from the review's one
+// fee.
 
 import { getAddress } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -20,12 +21,14 @@ afterEach(() => {
 })
 
 describe('the fee options', () => {
-  it('the most paid: the speed’s, each tip step on it; when gas is low the window’s, no tip', () => {
+  it('the most paid: the speed’s, each tip step on it; when gas is low the window’s, whatever the speed and tip', () => {
+    expect(NORMAL).toEqual({ speed: 'normal', tips: 0, lowGas: false })
     expect(feeFor(FEES, NORMAL)).toBe(100n)
-    expect(feeFor(FEES, { speed: 'high', tips: 0 })).toBe(150n)
-    expect(feeFor(FEES, { speed: 'low', tips: 3 })).toBe(120n)
-    expect(feeFor(FEES, { speed: 'lowGas', tips: 3 })).toBe(40n)
-    expect(feeFor({ ...FEES, lowGas: null }, { speed: 'lowGas', tips: 0 })).toBe(100n)
+    expect(feeFor(FEES, { speed: 'high', tips: 0, lowGas: false })).toBe(150n)
+    expect(feeFor(FEES, { speed: 'low', tips: 3, lowGas: false })).toBe(120n)
+    expect(feeFor(FEES, { speed: 'high', tips: 3, lowGas: true })).toBe(40n)
+    // no window: the speed and tip again
+    expect(feeFor({ ...FEES, lowGas: null }, { speed: 'normal', tips: 0, lowGas: true })).toBe(100n)
   })
 
   it('in words: the waits, the window, the estimate and the choice', () => {
@@ -37,8 +40,8 @@ describe('the fee options', () => {
     // 0.1 gwei three times, never 0.30000000000000004
     expect(tipGwei(FEES, 3)).toBe(0.3)
     expect(choiceWords(FEES, NORMAL)).toBe('Normal')
-    expect(choiceWords(FEES, { speed: 'high', tips: 3 })).toBe('High, +0.3 gwei tip')
-    expect(choiceWords(FEES, { speed: 'lowGas', tips: 3 })).toBe('When gas is low')
+    expect(choiceWords(FEES, { speed: 'high', tips: 3, lowGas: false })).toBe('High, +0.3 gwei tip')
+    expect(choiceWords(FEES, { speed: 'high', tips: 3, lowGas: true })).toBe('When gas is low')
   })
 
   it('when gas is low: Ethereum only, as the build names the network', () => {
