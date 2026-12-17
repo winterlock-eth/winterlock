@@ -1,7 +1,8 @@
 // Adding a Safe (screens/join.tsx; design/components.css, 55): the switcher's "Add a Safe", the Safes
 // you sign for and by address, the Safe and its step bar, its name marked missing as you go on
 // without one (Q243), as a rename in the switcher marks it, this browser's key for it in plain words,
-// the review, sending and end, the ask, the words, the design copy's rules and the play states.
+// the review, sending and end, the ask, why a Safe can't be added (from its version and settings as
+// read, or as the play page's route names it), the words, the design copy's rules and the play states.
 // Nothing here renders preact: the hooks are a first render's, so the screens are called as
 // functions and their trees walked, the components with effects kept as nodes.
 
@@ -13,14 +14,27 @@ import { JOIN_SAMPLE, JOIN_STATES } from '../src/play/states-join'
 import { STATES } from '../src/play/states'
 import { CHAIN, NOT_LISTED, OWNER, SAFE } from '../src/play/world'
 import { KEY_TIPS } from '../src/screens/key-terms'
-import { JOIN_TEXTS, JoinPage, joinRoute } from '../src/screens/join'
+import { DEFAULT_HANDLER, type SafeSettings } from '../src/lib/safe-settings'
+import { SAFE_141, SAFE_141_CODE } from '../src/lib/solo'
+import { SafeSettingsView } from '../src/screens/guards'
+import { JOIN_TEXTS, JoinPage, joinRoute, routeRefusal } from '../src/screens/join'
 import { SafeCheck } from '../src/screens/safe-check'
 import { RenameForm, Who } from '../src/screens/switcher'
 import { AddrBlocks, AddrPic, Chevron, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, Term } from '../src/ui'
 
 // `now`: the Safe's check as read, the name as typed and its field marked missing, in place of a
-// first render's; `set`, what the screen set since; `effects`, whether effects run as rendered
-const now = vi.hoisted(() => ({ check: undefined as unknown, name: undefined as string | undefined, missing: undefined as boolean | undefined, set: [] as unknown[], effects: false }))
+// first render's; its version and settings as read (guards.tsx, useSafeSettings: undefined while
+// they read), and the reason their read failed; `set`, what the screen set since; `effects`,
+// whether effects run as rendered
+const now = vi.hoisted(() => ({
+  check: undefined as unknown,
+  name: undefined as string | undefined,
+  missing: undefined as boolean | undefined,
+  settings: undefined as unknown,
+  settingsError: null as string | null,
+  set: [] as unknown[],
+  effects: false,
+}))
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
   useState: (v: unknown) => {
@@ -33,17 +47,23 @@ vi.mock('preact/hooks', async (orig) => ({
   },
   useRef: (v: unknown) => ({ current: v }),
 }))
+/** Safe 1.4.1 L2 behind its 1.4.1 proxy, on its 1.4.1 handler, nothing else: the setup the wallet signs for. */
+const SETUP: SafeSettings = { codeHash: SAFE_141_CODE.SafeProxy, singleton: SAFE_141.singletonL2, modules: [], moreModules: false, guard: null, moduleGuard: null, fallbackHandler: SAFE_141.fallbackHandler }
+now.settings = SETUP
 afterEach(() => {
   now.check = undefined
   now.name = undefined
   now.missing = undefined
+  now.settings = SETUP
+  now.settingsError = null
   now.set = []
   now.effects = false
 })
 vi.mock('../src/app', async (orig) => ({ ...(await orig<typeof import('../src/app')>()), useApp: () => ({ env: { db: {} } }) }))
+vi.mock('../src/screens/guards', async (orig) => ({ ...(await orig<typeof import('../src/screens/guards')>()), useSafeSettings: () => ({ s: now.settings, error: now.settingsError, reread: () => {} }) }))
 
 type Node = { type: unknown; props: { children?: unknown; class?: string; [k: string]: unknown } }
-const KEPT = new Set<unknown>([Screen, ScreenFoot, HoldButton, NetworkMark, NetworkMarks, Progress, Term, SafeCheck, AddrBlocks, AddrPic, Who, ShortAddr, Glyph, Chevron])
+const KEPT = new Set<unknown>([Screen, ScreenFoot, HoldButton, NetworkMark, NetworkMarks, Progress, Term, SafeCheck, SafeSettingsView, AddrBlocks, AddrPic, Who, ShortAddr, Glyph, Chevron])
 const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
 function expand(n: unknown): unknown {
   if (Array.isArray(n)) return n.flatMap((c) => expand(c) as never)
@@ -279,14 +299,102 @@ describe('a Safe that can’t be added (Q233)', () => {
     module: ['Can’t add: this Safe has a module.', 'It has a module, an add-on that can move funds without its signers. To add it, remove the module in Safe’s app.'],
     guard: ['Can’t add: this Safe has a guard.', 'It has a guard, a contract that can block any transaction, yours too. To add it, remove the guard in Safe’s app.'],
     handler: ['Can’t add: this Safe has its own handler.', 'It checks signatures with its own handler, which could accept a signature you never made. To add it, ask its signers to switch back to Safe’s standard handler.'],
-    version: ['Can’t add: this Safe is older than Safe\u00a01.4.', 'It’s older than Safe 1.4. There, your approval of a payment could be passed off as your signature on a message. To use Winterlock, move the funds to a newer Safe.'],
+    version: ['Can’t add: the wallet doesn’t sign for this Safe’s version yet.', 'The wallet signs for Safe\u00a01.4.1 (L2) only.'],
+    'module-guard': ['Can’t add: this Safe has a module guard.', 'A module guard checks each transaction a module makes and can block it. The wallet doesn’t sign for a Safe with one.'],
+    'no-handler': ['Can’t add: this Safe has no fallback handler.', 'Sites can’t check the signatures of this Safe: it has no fallback handler. To add it, ask its signers to set Safe’s standard handler.'],
+    'handler-version': [
+      'Can’t add: the wallet doesn’t sign with this Safe’s handler yet.',
+      'Its fallback handler is Safe’s own, from another version. The wallet signs with Safe’s\u00a01.4.1 handler only. To add it, ask its signers to switch to that one.',
+    ],
+  }
+  /** The Safe's screen, its check read with `signers` (you among them where none are given) and
+   * its version and settings `s`. */
+  const screenWith = (s: Partial<SafeSettings>, safe = SAFE, signers = [{ address: OWNER }]) => {
+    now.check = { kind: 'read', result: { signers } }
+    now.settings = { ...SETUP, ...s }
+    return screenOf(joinRoute(CHAIN, safe))
+  }
+  /** Nothing to go on with: no name, no step bar, no foot. */
+  const noWayOn = (s: Node, why: string) => {
+    expect(find(s, testid('join-name')), why).toHaveLength(0)
+    expect(find(s, testid('join-foot')), why).toHaveLength(0)
+    expect(s.props.steps, why).toBeNull()
   }
 
-  it('keeps “Safe 1.4.” together, so “1.4.” never wraps alone at 320 px', () => {
-    expect(T.refused.version[0]).toBe('Can’t add: this Safe is older than Safe\u00a01.4.')
+  it('keeps “Safe 1.4.1” together, so “1.4.1” never wraps alone at 320 px', () => {
+    expect(T.refused.version[1]).toContain('Safe\u00a01.4.1')
+    expect(T.refused['handler-version'][1]).toContain('Safe’s\u00a01.4.1')
   })
 
-  it('says why once the check has read, above it, with no name, step bar or way on', () => {
+  it('says why from its version and settings as read, on the Safe’s own route, the first that applies', () => {
+    const SINGLETON_141 = '0x41675C099F32341bf84BFc5382aF534df5C7461a'
+    const OTHER = '0x5555555555555555555555555555555555555555'
+    const cases: [Partial<SafeSettings>, keyof typeof LINES][] = [
+      [{ singleton: SINGLETON_141 }, 'version'],
+      [{ modules: [OTHER] }, 'module'],
+      [{ guard: OTHER }, 'guard'],
+      [{ moduleGuard: OTHER }, 'module-guard'],
+      [{ fallbackHandler: null }, 'no-handler'],
+      [{ fallbackHandler: OTHER }, 'handler'],
+      [{ fallbackHandler: DEFAULT_HANDLER['1.3.0'].address }, 'handler-version'],
+      // the version first
+      [{ singleton: SINGLETON_141, modules: [OTHER] }, 'version'],
+    ]
+    for (const [settings, why] of cases) {
+      const s = screenWith(settings)
+      const note = find(s, testid('join-refused'))[0]
+      expect(note?.props['data-why'], why).toBe(why)
+      expect(text(note), why).toBe(`${LINES[why][0]} Why?`)
+      noWayOn(s, why)
+    }
+    // a module the check read, where the settings' read had none
+    now.check = { kind: 'read', result: { signers: [{ address: OWNER }], modules: 1 } }
+    now.settings = SETUP
+    expect(find(screenOf(joinRoute(CHAIN, SAFE)), testid('join-refused'))[0].props['data-why']).toBe('module')
+    // the setup the wallet signs for: no refusal, and the name and Use this Safe here
+    const s = screenWith({})
+    expect(find(s, testid('join-refused'))).toHaveLength(0)
+    expect(find(s, testid('join-name'))).toHaveLength(1)
+    expect(find(s, testid('join-use'))[0].props.disabled).toBe(false)
+  })
+
+  it('refuses a Safe you aren’t a signer of too: no watching or asking', () => {
+    const s = screenWith({ guard: '0x5555555555555555555555555555555555555555' }, NOT_LISTED.threeKeys, [{ address: SAFE }])
+    expect(find(s, testid('join-refused'))[0].props['data-why']).toBe('guard')
+    expect(find(s, testid('join-not-signer'))).toHaveLength(0)
+    expect(find(s, testid('join-watch'))).toHaveLength(0)
+    expect(find(s, testid('join-ask'))).toHaveLength(0)
+    noWayOn(s, 'not a signer')
+  })
+
+  it('goes on with nothing while its version and settings read; where they couldn’t be read, says so', () => {
+    now.check = READ
+    now.settings = undefined
+    const reading = screenOf(joinRoute(CHAIN, SAFE))
+    expect(find(reading, testid('join-name'))).toHaveLength(0)
+    expect(find(reading, testid('join-use'))[0].props.disabled).toBe(true)
+    expect(find(reading, (n) => n.type === SafeSettingsView)).toHaveLength(0)
+    now.settingsError = 'Your RPC endpoint didn’t answer.'
+    const failed = screenOf(joinRoute(CHAIN, SAFE))
+    expect(find(failed, (n) => n.type === SafeSettingsView)[0].props).toMatchObject({ chain: CHAIN, safe: SAFE, part: 'rest' })
+    expect(find(failed, testid('join-use'))[0].props.disabled).toBe(true)
+    expect(find(failed, testid('join-refused'))).toHaveLength(0)
+  })
+
+  it('the play page’s route names a refusal whatever the settings; a name that is none is the Safe’s own', () => {
+    expect(routeRefusal(undefined)).toBe('module')
+    expect(routeRefusal('module-guard')).toBe('module-guard')
+    for (const none of ['bogus', 'toString', '__proto__', '']) expect(routeRefusal(none), none).toBeUndefined()
+    now.check = READ
+    // no crash, and the Safe's own setup: here nothing to refuse
+    const s = screenOf(joinRoute(CHAIN, SAFE, 'refused/bogus'))
+    expect(find(s, testid('join-refused'))).toHaveLength(0)
+    expect(find(s, testid('join-use'))[0].props.disabled).toBe(false)
+    now.settings = { ...SETUP, guard: '0x5555555555555555555555555555555555555555' }
+    expect(find(screenOf(joinRoute(CHAIN, SAFE, 'refused/bogus')), testid('join-refused'))[0].props['data-why']).toBe('guard')
+  })
+
+  it('says why the route names once the check has read, above it, with no name, step bar or way on', () => {
     for (const [why, [line, tip]] of Object.entries(LINES)) {
       now.check = undefined
       const reading = screenOf(joinRoute(CHAIN, SAFE, why === 'module' ? 'refused' : `refused/${why}`))
@@ -361,6 +469,9 @@ describe('the play states', () => {
       'join-refused-guard',
       'join-refused-handler',
       'join-refused-version',
+      'join-refused-module-guard',
+      'join-refused-no-handler',
+      'join-refused-handler-version',
     ])
     for (const s of JOIN_STATES) expect(STATES.filter((t) => t.id === s.id), s.id).toHaveLength(1)
     expect(JOIN_STATES.find((s) => s.id === 'join-key')!.route).toBe(joinRoute(CHAIN, SAFE, 'key'))

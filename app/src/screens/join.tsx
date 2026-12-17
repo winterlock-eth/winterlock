@@ -1,7 +1,8 @@
 // Adding a Safe (design/components.css, 55; Max, 17 Dec, Q206): from the switcher's "Add a Safe",
 // the Safes the relayer lists with the member's Winterlock signer, or one added by its address or
 // its QR code; then the Safe and its check (safe-check.tsx), then a name for the member alone, or
-// why it can't be added; then this browser's own payment key for it, one key a Safe, which signs
+// why it can't be added, from its version and settings as read (lib/safe-settings.ts,
+// setupRefusal: the setup the wallet signs for); then this browser's own payment key for it, one key a Safe, which signs
 // for that Safe alone: its review, the hold, one transaction a network, and the Safe opened on its
 // Home. A member who isn't one of its signers can watch it, or ask its signers to add them
 // (safe-ask.tsx). The play page's catalog (play/catalog.tsx, /join/…) shows it with sample data:
@@ -16,10 +17,12 @@ import { namesOf, shownName } from '../lib/account-networks'
 import { chooseSafe } from '../lib/current'
 import { checkSafeSigners } from '../lib/safe-check'
 import { addSafe } from '../lib/safe-list'
+import { type SetupRefusal, setupRefusal } from '../lib/safe-settings'
 import { AddrBlocks, AddrPic, Chevron, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useCopy } from '../ui'
 import { keyTerms } from './key-terms'
 import { NameField, hasName, useMissing } from './name-field'
 import { type AskState, SafeField, askState, askWords } from './safe-ask'
+import { TEXTS as SETTINGS_TEXTS, SafeSettingsView, useSafeSettings } from './guards'
 import { type CheckState, SafeCheck } from './safe-check'
 import { Who, useJoinedSafes } from './switcher'
 
@@ -60,13 +63,20 @@ export const JOIN_TEXTS = {
   name: 'Name',
   nameHint: 'Only you see it.',
   use: 'Use this Safe here',
-  /** why the join check refuses a Safe: its line, then "Why?" and its tip */
+  /** why the join check refuses a Safe (lib/safe-settings.ts, SetupRefusal): its line, then "Why?"
+   * and its tip; a module guard's and no handler's as the Safe's screen says them (guards.tsx) */
   refused: {
+    version: ['Can’t add: the wallet doesn’t sign for this Safe’s version yet.', 'The wallet signs for Safe\u00a01.4.1 (L2) only.'],
     module: ['Can’t add: this Safe has a module.', 'It has a module, an add-on that can move funds without its signers. To add it, remove the module in Safe’s app.'],
     guard: ['Can’t add: this Safe has a guard.', 'It has a guard, a contract that can block any transaction, yours too. To add it, remove the guard in Safe’s app.'],
+    'module-guard': ['Can’t add: this Safe has a module guard.', `${SETTINGS_TEXTS.heading['module-guard']()} The wallet doesn’t sign for a Safe with one.`],
+    'no-handler': ['Can’t add: this Safe has no fallback handler.', `${SETTINGS_TEXTS.heading['no-handler'](false)} To add it, ask its signers to set Safe’s standard handler.`],
     handler: ['Can’t add: this Safe has its own handler.', 'It checks signatures with its own handler, which could accept a signature you never made. To add it, ask its signers to switch back to Safe’s standard handler.'],
-    version: ['Can’t add: this Safe is older than Safe\u00a01.4.', 'It’s older than Safe 1.4. There, your approval of a payment could be passed off as your signature on a message. To use Winterlock, move the funds to a newer Safe.'],
-  } as Record<Refusal, [string, string]>,
+    'handler-version': [
+      'Can’t add: the wallet doesn’t sign with this Safe’s handler yet.',
+      'Its fallback handler is Safe’s own, from another version. The wallet signs with Safe’s\u00a01.4.1 handler only. To add it, ask its signers to switch to that one.',
+    ],
+  } satisfies Record<SetupRefusal, [string, string]>,
   refusedWhy: 'Why?',
   notSigner: 'You’re not one of its signers.',
   notSignerLead: 'You can watch it here, its balance and activity, but not sign for it. To sign, ask its signers to add you.',
@@ -289,13 +299,16 @@ function ScanScreen(props: { sample: JoinSample }) {
   )
 }
 
-/** Why the join check refuses a Safe: a module, a guard, a handler of its own, a Safe older than
- * 1.4. A stand-in until the wallet's join check reads it (S4). */
-export type Refusal = 'module' | 'guard' | 'handler' | 'version'
+/** The refusal a play page's route names (/join/<chain>/<Safe>/refused[/<why>], a module where it
+ * names none), whatever the Safe's settings; undefined for a name that is none. */
+export function routeRefusal(why: string | undefined): SetupRefusal | undefined {
+  const named = why ?? 'module'
+  return Object.hasOwn(JOIN_TEXTS.refused, named) ? (named as SetupRefusal) : undefined
+}
 
 /** The refusal, on top of the Safe's check so it shows without scrolling (Max, 17 Dec, Q233): a
  * danger note (design/components.css, 1), one line and "Why?", its tip. */
-function Refused(props: { why: Refusal }) {
+function Refused(props: { why: SetupRefusal }) {
   const [line, tip] = JOIN_TEXTS.refused[props.why]
   return (
     <div class="note note--danger" data-testid="join-refused" data-why={props.why}>
@@ -306,20 +319,26 @@ function Refused(props: { why: Refusal }) {
   )
 }
 
-/** The Safe: its address, its networks and its check; once the check has read, a name for the
- * member, then for a signer "Use this Safe here", else that they can watch it and may ask to be
- * added; `refused`, why it can't be added, above the check. Use and Watch go on only with a name
- * (Q242): a tap without one marks the name's field missing (Q243, name-field.tsx). */
-function SafeScreen(props: { chain: number; safe: Address; owner: Address; sample: JoinSample; refused?: Refusal }) {
+/** The Safe: its address, its networks and its check; once the check and its version and settings
+ * have read, a name for the member, then for a signer "Use this Safe here", else that they can
+ * watch it and may ask to be added; where the wallet doesn't sign for its setup
+ * (lib/safe-settings.ts, setupRefusal), why it can't be added, above the check, and nothing to go on
+ * with. `refused`: the play page's refusal, whatever the Safe's settings. Use and Watch go on only
+ * with a name (Q242): a tap without one marks the name's field missing (Q243, name-field.tsx). */
+function SafeScreen(props: { chain: number; safe: Address; owner: Address; sample: JoinSample; refused?: SetupRefusal }) {
   const { chain, safe, owner } = props
   const db = useApp().env.db
   const T = JOIN_TEXTS
   const [check, setCheck] = useState<CheckState>({ kind: 'reading' })
+  // its version and settings, read again with each "Check again" of its check
+  const [reads, setReads] = useState(0)
+  const settings = useSafeSettings(chain, safe, reads)
   const [name, setName] = useState(names.get(keyOf(chain, safe)) ?? '')
   const chains = chainsOf(props.sample, chain, safe)
-  const read = check.kind === 'read'
+  const read = check.kind === 'read' && !!settings.s
   const signer = read && check.result.signers.some((s) => isAddressEqual(s.address, owner))
-  const refused = read ? props.refused : undefined
+  // a module the check read counts too, where its read and the settings' were of different blocks
+  const refused = read ? (props.refused ?? setupRefusal(settings.s!) ?? (check.result.modules > 0 ? 'module' : undefined)) : undefined
   const named = hasName(name)
   const need = useMissing()
   const key = keyOf(chain, safe)
@@ -335,6 +354,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
         {T.on(chains)}
       </p>
       {refused && <Refused why={refused} />}
+      {check.kind === 'read' && settings.error && <SafeSettingsView chain={chain} safe={safe} read={settings} part="rest" />}
       {read && !signer && !refused && (
         <p class="note note--pending" data-testid="join-not-signer">
           <strong>{T.notSigner}</strong> {T.notSignerLead}
@@ -354,7 +374,17 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
           testid="join-name"
         />
       )}
-      <SafeCheck chain={chain} safe={safe} you={owner} onState={setCheck} modulesSaid={refused === 'module'} />
+      <SafeCheck
+        chain={chain}
+        safe={safe}
+        you={owner}
+        onState={(s) => {
+          // "Check again": its settings too
+          if (s.kind === 'reading' && check.kind !== 'reading') setReads(reads + 1)
+          setCheck(s)
+        }}
+        modulesSaid={refused === 'module'}
+      />
       {!refused && check.kind !== 'failed' && (
         <ScreenFoot testid="join-foot">
           {read && !signer ? (
@@ -550,7 +580,8 @@ export function JoinPage(props: { p: string[]; owner: string; sample: JoinSample
   if (step === 'sending') return <SendingScreen {...of} />
   if (step === 'done') return <DoneScreen {...of} />
   if (step === 'ask') return <AskScreen chain={chain} safe={safe} owner={owner} />
-  // the play page's refusals, stand-ins until the join check reads them (S4): refused[/{guard, handler or version}]
-  if (step === 'refused') return <SafeScreen {...of} owner={owner} refused={(why ?? 'module') as Refusal} />
+  // the play page's refusals, whatever the Safe's settings: refused[/<why>], a module where none is
+  // named; a name that is none, the Safe's own
+  if (step === 'refused') return <SafeScreen {...of} owner={owner} refused={routeRefusal(why)} />
   return <SafeScreen {...of} owner={owner} />
 }

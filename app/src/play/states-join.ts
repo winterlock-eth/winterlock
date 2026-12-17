@@ -2,12 +2,14 @@
 // order a member meets them: the switcher's "Add a Safe"; the Safes you sign for and by address; a
 // scanned code; the Safe and its check; this browser's key for it; its review, sending and end; then
 // Home on the Safe and the switcher naming it. Then a Safe you aren't a signer of: watch it, or ask
-// to be added; then a Safe that can't be added, each reason. Each starts from the sample's password
+// to be added; then a Safe that can't be added, each reason: as the play page's route names it, or
+// as read from the chain (screens/join.tsx, setupRefusal). Each starts from the sample's password
 // and records with your wallet alone in the list, the team Safe's two transfers waiting at the
 // relayer.
 
-import { getAddress, keccak256, slice, toBytes } from 'viem'
+import { type Address, getAddress, keccak256, slice, toBytes } from 'viem'
 import { chooseSafe } from '../lib/current'
+import { DEFAULT_HANDLER } from '../lib/safe-settings'
 import { addSafe } from '../lib/safe-list'
 import { type JoinSample, joinRoute } from '../screens/join'
 import type { State } from './states'
@@ -48,6 +50,13 @@ async function withModule(db: IDBDatabase, w: World) {
   await seed(db, w)
 }
 
+/** The same, the team Safe with a module guard on the chain (Safe 1.5.0's slot), no fallback
+ * handler, or Safe's 1.3.0 handler, so its screen reads why it can't be added. */
+const withSetup = (set: { moduleGuard?: Address; fallbackHandler?: Address }) => async (db: IDBDatabase, w: World) => {
+  Object.assign(w.chain.safe(SAFE), set)
+  await seed(db, w)
+}
+
 /** The same once the team Safe is joined: in the list beside your wallet, chosen. */
 async function joined(db: IDBDatabase, w: World) {
   await seed(db, w)
@@ -81,7 +90,7 @@ async function typeName() {
 }
 const team = (step?: string) => joinRoute(CHAIN, SAFE, step)
 const outside = (step?: string) => joinRoute(CHAIN, NOT_LISTED.threeKeys, step)
-/** The team Safe refused for `why`, a module where none is given (screens/join.tsx, Refusal). */
+/** The team Safe refused for `why`, a module where none is given (screens/join.tsx, routeRefusal). */
 const refused = (why?: string) => team(`refused${why ? `/${why}` : ''}`)
 
 export const JOIN_STATES: State[] = [
@@ -143,5 +152,13 @@ export const JOIN_STATES: State[] = [
   },
   { id: 'join-refused-guard', label: 'A Safe that can’t be added: “…has a guard.” (the guard a stand-in, not on the chain)', route: refused('guard'), seed },
   { id: 'join-refused-handler', label: 'A Safe that can’t be added: “…has its own handler.” (a stand-in, not on the chain)', route: refused('handler'), seed },
-  { id: 'join-refused-version', label: 'A Safe that can’t be added: “…is older than Safe 1.4.” (a stand-in: the chain’s is 1.4.1)', route: refused('version'), seed },
+  { id: 'join-refused-version', label: 'A Safe that can’t be added: “Can’t add: the wallet doesn’t sign for this Safe’s version yet.” (a stand-in: the chain’s is 1.4.1)', route: refused('version'), seed },
+  { id: 'join-refused-module-guard', label: 'A Safe that can’t be added: “…has a module guard.”, read from the chain (the team Safe with one)', route: team(), seed: withSetup({ moduleGuard: MODULE }) },
+  { id: 'join-refused-no-handler', label: 'A Safe that can’t be added: “…has no fallback handler.”, read from the chain (the team Safe with none)', route: team(), seed: withSetup({ fallbackHandler: '0x0000000000000000000000000000000000000000' }) },
+  {
+    id: 'join-refused-handler-version',
+    label: 'A Safe that can’t be added: “Can’t add: the wallet doesn’t sign with this Safe’s handler yet.”, read from the chain (the team Safe on Safe’s 1.3.0 handler)',
+    route: team(),
+    seed: withSetup({ fallbackHandler: DEFAULT_HANDLER['1.3.0'].address }),
+  },
 ]
