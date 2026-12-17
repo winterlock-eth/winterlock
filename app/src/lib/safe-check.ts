@@ -37,7 +37,7 @@ import {
   exposingCount,
   verdictOf as verdictOfClasses,
 } from '../../../exposure/src/lib'
-import { monotonicClient, rpcUrlFor } from './chain'
+import { NETWORKS_STAND_IN, monotonicClient, rpcUrlFor } from './chain'
 import { CHAINS, chainOn } from './chains'
 import { type RpcReason, reverted, rpcReason } from './rpc-errors'
 import { SAFE_SERVICE_ID, needService, serviceOn } from './services'
@@ -166,10 +166,12 @@ export async function checkSafeSigners(chain: number, safe: Address, deps: { db:
   // the endpoint's first failure that isn't a revert: the library keeps only its words, and the
   // screens say a failure by its reason
   let failure: unknown
-  const own = monotonicClient(await rpcUrlFor(db, chain))
+  // the network as the app reads it: in the flat wallet its own RPC (flatNetwork), else the member's
+  const standIn = NETWORKS_STAND_IN.find((n) => n.chain === chain)?.ctx
+  const own = standIn ? undefined : monotonicClient(await rpcUrlFor(db, chain))
   const request = async (args: { method: string; params?: unknown }) => {
     try {
-      return await own.request(args as never)
+      return await (own ?? (await standIn!()).client).request(args as never)
     } catch (e) {
       if (failure === undefined && !reverted(e)) failure = e
       throw e

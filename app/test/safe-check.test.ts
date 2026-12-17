@@ -7,6 +7,7 @@ import { FakeChain } from '../../exposure/test/fake'
 import { IDBFactory } from 'fake-indexeddb'
 import { type Address, isAddressEqual, toHex } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NETWORKS_STAND_IN } from '../src/lib/chain'
 import { chainById } from '../src/lib/chains'
 import { openDb, putSetting } from '../src/lib/db'
 import { safeTx } from '../src/lib/safe'
@@ -264,6 +265,20 @@ describe('no answer', () => {
     await expect(check(randAddress())).rejects.toMatchObject({ code: 'no-contract' })
     // Arbitrum Sepolia: the app knows it, the check doesn't
     await expect(checkSafeSigners(421614, safe([key()], 1), { db })).rejects.toMatchObject({ code: 'unsupported-network' })
+  })
+})
+
+describe('the flat wallet’s network', () => {
+  afterEach(() => void NETWORKS_STAND_IN.splice(0))
+
+  it('reads the Safe through the wallet’s own RPC (flatNetwork’s stand-in), not the member’s setting', async () => {
+    const s = safe([key()], 1)
+    // the member's setting names an endpoint that is down; the wallet's own network answers
+    await putSetting(db, `rpc:${chain.id}`, 'http://127.0.0.1:9/')
+    NETWORKS_STAND_IN.push({ chain: chain.id, as: 1, ctx: async () => chain.ctx() })
+    const r = await check(s)
+    expect(r.safe).toBe(s)
+    expect(r.threshold).toBe(1)
   })
 })
 
