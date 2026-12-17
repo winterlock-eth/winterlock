@@ -18,8 +18,8 @@
       display: none !important;
     }
 
-    html {
-      scroll-padding-top: var(--space-6);
+    :root:has(.site-header) {
+      scroll-padding-top: calc(var(--site-header-h) + var(--space-6));
     }
 
     .proof-head {

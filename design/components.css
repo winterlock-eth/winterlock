@@ -630,9 +630,20 @@
    2. Site parts
    ============================================================================================= */
 
+/* The header stays on top while the page scrolls, on its own ground with its bottom rule, over
+   everything in the page (z-index 20, its open menu too). What sticks at the top of a page starts
+   under it (--site-header-h), and an anchor jump or a focused control lands below it. A tip opens
+   in the room under it (kit.js), so the header never cuts one where it opens. */
 .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   background: var(--surface);
   border-bottom: var(--rule-w) solid var(--rule);
+}
+
+:root:has(.site-header) {
+  scroll-padding-top: var(--site-header-h);
 }
 
 .site-header__inner {
@@ -774,7 +785,12 @@
 }
 
 @media (max-width: 60em) {
-  /* Narrow without JS: the brand and the actions share the first row, the navigation takes the second. */
+  /* Narrow without JS: the brand and the actions share the first row, the navigation takes the
+     second; two rows are too tall to stay on top, so this header scrolls away with the page. */
+  .site-header:not(.has-menu) {
+    position: static;
+  }
+
   .site-header:not(.has-menu) .site-nav {
     order: 1;
     flex-basis: 100%;
@@ -782,11 +798,6 @@
   }
 
   /* Narrow with JS (kit.js adds .has-menu): single bar with a two-line toggle and a 3/4-width popover. */
-  .site-header.has-menu {
-    position: relative;
-    z-index: 20;
-  }
-
   .site-header.has-menu .site-header__inner {
     position: relative;
     z-index: 2;
@@ -1035,9 +1046,9 @@
 
   .docs__drawer {
     position: sticky;
-    top: var(--space-5);
-    max-height: calc(100vh - var(--space-7));
-    max-height: calc(100dvh - var(--space-7));
+    top: calc(var(--site-header-h) + var(--space-5));
+    max-height: calc(100vh - var(--site-header-h) - var(--space-7));
+    max-height: calc(100dvh - var(--site-header-h) - var(--space-7));
     overflow-y: auto;
     overscroll-behavior: contain;
   }

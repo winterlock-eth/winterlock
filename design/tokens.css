@@ -247,6 +247,7 @@
   --menu-min: 11rem; /* 176 px: the narrowest a small menu over the screen gets, as the screen bar's (components.css, 44) */
   --wrap-max: 1200px;
   --header-min: 68px;
+  --site-header-h: calc(var(--header-min) + var(--rule-w)); /* the site header's height with its bottom rule: it stays on top while the page scrolls (components.css, 2), so what sticks at the top starts under it and an anchor jump lands below it */
   --nav-popover-max: 22rem; /* widest the mobile navigation popover grows */
   --docs-sidebar: 15.5rem; /* width of the desktop docs sidebar */
   --mark-size: 28px;
