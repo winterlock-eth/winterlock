@@ -100,6 +100,7 @@
           <ul class="ruled-list">
             <li><b>Ethereum node.</b> The configured node on your computer receives queries about addresses, balances, contract code and nonces. A simulation can disclose the full signed transaction before execution.</li>
             <li><b>Optional relayer.</b> If enabled, the relayer on your computer can see the account, signatures and requests it submits. Treat its logs as sensitive.</li>
+            <li><b>ENS gateways.</b> When you type an ENS name kept offchain into Send, such as one ending in cb.id or base.eth, the gateway its resolver names receives the name, the network you send on and your IP address. For those names, that is Coinbase’s, at api.coinbase.com. Names shown for addresses never contact a gateway. To avoid it, switch off <b>ENS gateways for offchain names</b> in Settings and type the address instead.</li>
             <li><b>Connected pages.</b> The browser-only build exposes its provider only on pages at <code>http://127.0.0.1</code>. A connected page can learn the Safe address and chain ID and receive signatures for messages you approve. Navigation ends the connection.</li>
           </ul>
           <p id="h-public">Anyone with access to the node or its logs may see transaction details. Keep secrets and personal data out of requests.</p>

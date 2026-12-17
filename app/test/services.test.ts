@@ -24,7 +24,7 @@ describe('outside services', () => {
     const page = readFileSync(new URL('../../extension/privacy/index.html', import.meta.url), 'utf8')
     const leaves = page.slice(page.indexOf('id="h-leaves"'), page.indexOf('id="h-not"'))
     const names = [...leaves.matchAll(/<li><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/'/g, '’').replace(/\.$/, ''))
-    expect(names).toEqual(['Ethereum node', 'Optional relayer', 'Connected pages'])
+    expect(names).toEqual(['Ethereum node', 'Optional relayer', 'ENS gateways', 'Connected pages'])
     expect(page).toContain('It does not open wallet storage or connect sites to a wallet.')
     expect(leaves).toContain('http://127.0.0.1')
     expect(page).toContain('This build cannot sign on public networks.')
