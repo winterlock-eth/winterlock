@@ -362,6 +362,12 @@ ADAPTER_LIVE_RESULTS = [
     "FlatSafeOwner.Live.LsfSignature.possession", "FlatSafeOwner.Live.lsf_configure_succeeds",
     "FlatSafeOwner.Live.lsf_edit_succeeds", "FlatSafeOwner.Live.lsf_reset_succeeds",
 ]
+MEMBER = ("MemberExit", "MemberRelay", "MemberVote", "MemberView", "MemberReport")
+MEMBER_RESULTS = [
+    "exit_error", "delegated", "memberGas_funds", "relay", "succeedsVoting", "view_relay", "flag",
+    "planHash", "era", "active", "retired", "rowAt_succeeds", "historyRoot_succeeds", "head",
+    "profileOf", "editDigest", "resetDigest", "configureDigest", "retireDigest", "approvalDigest",
+]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",
     "MigrationSequence", "MigrationRetired", "MigrationProxy", "MigrationExit",
@@ -423,7 +429,7 @@ FOLDERS = {
     "configure": CONFIGURE, "reset": RESET, "refinement": REFINEMENT, "creation": CREATION, "d6": D6,
     "history": TRACE, "liveness": LIVE, "construction": BUILD, "views": VIEWS, "progress": PROGRESS,
     "votes": VOTES, "catalog": CATALOG, "generations": TAGS, "actions": ACTIONS,
-    "reference": REFERENCE, "migration": MIGRATION, "adapters": ADAPTER_LIVE,
+    "reference": REFERENCE, "migration": MIGRATION, "adapters": ADAPTER_LIVE, "member": MEMBER,
 }
 LEAN_ARGS = ["-j2", "-s32768", "-DmaxRecDepth=4096", "-DmaxHeartbeats=3000000"]
 IMPORT = re.compile(r"^import\s+(\S+)", re.M)
@@ -639,6 +645,7 @@ def steps(member_modules):
         ("migration", ("MigrationKeep",), MIGRATION, report(verify_migration, len(MIGRATION_RESULTS),
                                                             "single-manager migration results")),
         ("adapters", (), ADAPTER_LIVE, check_adapters),
+        ("member", (), MEMBER, report(verify_member, len(MEMBER_RESULTS), "member-entry results")),
         ("creation", (), ("Fixture",), check_fixture),
     ]
 
@@ -827,6 +834,12 @@ def verify_migration(output, check_axioms):
     extra = check_axioms(output, NAMESPACE + ".Live.Migration", MIGRATION_RESULTS)
     if extra:
         raise SystemExit(f"Unexpected migration output: {extra[:3]}")
+
+
+def verify_member(output, check_axioms):
+    extra = check_axioms(output, NAMESPACE + ".Live.Member", MEMBER_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected member-entry output: {extra[:3]}")
 
 
 def verify_tags(output, check_axioms):
