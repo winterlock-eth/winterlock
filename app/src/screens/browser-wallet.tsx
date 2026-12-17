@@ -188,11 +188,11 @@ export default function BrowserWallet({ path }: { path: string }) {
     const receive = `${home}/receive`
     const send = `${home}/send`
     const asks = <FlatSiteAsk {...sites} wallet={wallet} />
-    const walletSend = <WalletSend {...view} reopen={reopen} sites={pending && asks} />
+    const walletSend = <WalletSend {...view} reopen={reopen} sites={pending && asks} back={testnets ? home : undefined} />
     // on the test networks, our screens over this wallet (screens/wallet-shell.tsx)
     if (testnets) return (
       <WalletShell path={path} reload={() => reload(true)} wallet={{
-        account: wallet, chain, pending: !!pending, send: walletSend, asks,
+        account: wallet, chain, pending, send: walletSend, asks,
         siteBar: <FlatSiteBar connection={sites.connection} />, outcome: outcome && <TransferResult result={outcome} />,
       }} />
     )
