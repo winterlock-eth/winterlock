@@ -1,7 +1,7 @@
 import FlatV.SignAbi
 
 namespace Blanc.Lift.FlatSafeOwner.Sign
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 2400000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {S : List B256}
@@ -10,7 +10,7 @@ def magic (s : Sevm) := toU8 (be 32 (cdw s 0 / 2^224 * 2^224))
 
 theorem emit_magic (space : Space M 32)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (cdw s 0 / 2^224 * 2^224) :: S) M G)
-      t_020e_c178 (.done (.halted d))) : d.output = magic s := by
+      t_01ed_c237 (.done (.halted d))) : d.output = magic s := by
   obtain ⟨f,wf,fp,lo,hi⟩ := space
   ow at p
   obtain ⟨_,p⟩ := ric_jump (by decide) rfl p

@@ -1,4 +1,5 @@
 import FlatV.RetireModel
+import FlatV.RetireManager
 
 /-! Interpretation of the manager reads. The query about the survivor is
 answered from the final storage image. No assumption about its group. -/
@@ -10,35 +11,35 @@ set_option maxHeartbeats 600000
 variable {s : Sevm} {b d : Devm} {r : Agile.Row} {c : Codec} {v : Scheme}
   {m : Agile.State} {e : Agile.Env} {registration : Local.Group}
 
+theorem rowId_lt (r : Agile.Row) (lo : r.id < 2^64) (hi : r.group < 2^64) : rowId r < 2^128 :=
+  (rowId_split r lo hi).2.2
 
-/-- Name the row and profile observations made by an individual call.
+/-- Name the row and profile observations made by an individual call: the state it read,
+the row `rowAt` returned there, its manage bit, its profile's gate and observation.
 Memory laws below are local to these witnesses. -/
 structure Inspection (s : Sevm) (b : Devm) (r : Agile.Row) where
   state : Devm
-  ptr : B256
-  same : state.getStor = b.getStor
-  read : RowRead s state (Nat.toB256 (rowId r)) ptr
-  bit : Nat.toB256 1 &&& (rightsAt state ptr).1.toB256 ≠ 0
-  gate : Gate s state (idAt state ptr).toNat
-  observed : Observed s state (idAt state ptr).toNat
+  same : state.state = b.state
+  bit : (rowView s state (rowId r)).rights % 2 = 1
+  gate : Gate s state (rowView s state (rowId r)).id
+  observed : Observed s state (rowView s state (rowId r)).id
 
-theorem inspect (h : Manager s b (Nat.toB256 (rowId r))) : Nonempty (Inspection s b r) := by
-  obtain ⟨u,p,eq,read,bit,gate,obs⟩ := h
-  exact ⟨u,p,eq,read,bit,gate,obs⟩
+theorem inspect (bound : rowId r < 2^256) (h : Manager s b (Nat.toB256 (rowId r))) :
+    Nonempty (Inspection s b r) := by
+  obtain ⟨bit,gate,obs⟩ := h
+  rw [toNat_toB256', Nat.mod_eq_of_lt bound] at bit gate obs
+  exact ⟨b,rfl,bit,gate,obs⟩
 
-/-- Remaining memory and profile obligations for a row lookup. A deleted
-row has zero rights. The observer relates a successful profile check on the
-six loaded words to the pinned descriptor, code and dependencies. -/
+/-- Remaining profile obligations for a row lookup. A deleted row has zero rights.
+The observer relates a successful profile check to the pinned descriptor, code
+and dependencies. -/
 structure ReadLaw (c : Codec) (e : Agile.Env) (i : Inspection s b r) : Prop where
   hash : c.slot = mapSlot
-  row : let u := i.state
-        let p := i.ptr
+  row : let x := rowView s i.state (rowId r)
         match live c (words s b) r with
-        | none => Nat.toB256 1 &&& (rightsAt u p).1.toB256 = 0
-        | some (k,_) =>
-          (Nat.toB256 1 &&& (rightsAt u p).1.toB256 ≠ 0 ↔ k.rights.manage = true) ∧
-            (idAt u p).toNat = Agile.ident (scheme k.key)
-  observe : ∀ v, (idAt i.state i.ptr).toNat = Agile.ident v → Observed s i.state (Agile.ident v) →
+        | none => x.rights % 2 = 0
+        | some (k,_) => (x.rights % 2 = 1 ↔ k.rights.manage = true) ∧ x.id = Agile.ident (scheme k.key)
+  observe : ∀ v, (rowView s i.state (rowId r)).id = Agile.ident v → Observed s i.state (Agile.ident v) →
     (profileOf c (words s b) (Agile.ident v)).oneTime = Agile.kind v →
     Agile.present e v = true
 
@@ -56,25 +57,47 @@ structure ManagerFacts (s : Sevm) (b : Devm) (c : Codec) (e : Agile.Env)
   present : (profileOf c (words s b) (Agile.ident (scheme k.key))).oneTime = Agile.kind (scheme k.key) →
     Agile.present e (scheme k.key) = true
 
+theorem gate_phase {id : Nat} (hash : c.slot = mapSlot) (gate : Gate s b id) :
+    phase c (words s b) id = .enabled := by
+  obtain ⟨admit,unretired⟩ := gate
+  have hera := eraOf_words s b
+  unfold phase
+  dsimp only
+  have r0 : statusRetired.read (statusWords c (words s b) id) = 0 := by
+    simp only [statusRetired, statusWords, Field.read, hash, status]
+    rw [atOffset, Nat.add_zero]
+    simp only [words, Nat.reduceMul, Nat.reducePow] at unretired ⊢
+    exact unretired
+  have a0 : statusAdmitted.read (statusWords c (words s b) id) = eraOf (words s b) ∨
+      (eraOf (words s b) = 1 ∧ id = genesisId) := by
+    simp only [statusAdmitted, statusWords, Field.read, hash, status, hera]
+    rw [atOffset, Nat.add_zero]
+    simp only [words, Nat.reduceMul, Nat.pow_zero, Nat.div_one]
+    exact admit
+  rw [ite_eq_right (fun h => h r0), ite_eq_left a0]
+
 theorem manager_facts (i : Inspection s b r) (law : ReadLaw c e i) :
     ∃ k stamp, ManagerFacts s b c e r k stamp := by
   have row := law.row
   have gate := i.gate
   have obs := i.observed
-  have eq := i.same
+  have bit := i.bit
+  dsimp only at row
   cases h : live c (words s b) r with
-  | none => rw [h] at row; exact (i.bit row).elim
+  | none =>
+    rw [h] at row
+    have one : (rowView s i.state (rowId r)).rights % 2 = 1 := bit
+    have zero : (rowView s i.state (rowId r)).rights % 2 = 0 := row
+    rw [one] at zero
+    exact absurd zero (by decide)
   | some pair =>
     obtain ⟨k,stamp⟩ := pair
     rw [h] at row
     obtain ⟨rights,id⟩ := row
     rw [id] at gate obs
-    refine ⟨k,stamp,h,rights.mp i.bit,?_,law.observe _ id obs⟩
-    obtain ⟨admitEq,retireEq⟩ := gate
-    simp only [sto_of_stor (congrFun eq)] at admitEq retireEq
-    simp only [phase, words, law.hash, retired, admitted, era, Field.read, Nat.div_one,
-      Nat.reduceMul, Nat.reducePow] at *
-    simp [retireEq,admitEq]
+    refine ⟨k,stamp,h,rights.mp bit,?_,law.observe _ id obs⟩
+    rw [Gate.state i.same] at gate
+    exact gate_phase law.hash gate
 
 theorem manager_of_row {k : Credential} {g : Local.Group}
     (canonical : Canonical m r) (row : Agile.row m r = some (k,g))
@@ -115,7 +138,7 @@ theorem manager_pair {reads : Agile.Row → Scheme → Prop}
   have post := preserve_lookup call old a
   have sep : (witness s).group ≠ cdw s 36 := by
     intro same
-    have empty := (retire_group call a.hash same a.eraSlot (a.row 4 (by decide)) (a.hist same)).2.2.2.1
+    have empty := (retire_group call a.hash same a.eraSlot (a.row 3 (by decide)) (a.hist same)).2.2.2.1
     rw [fact.found] at empty
     contradiction
   have found := fact.found

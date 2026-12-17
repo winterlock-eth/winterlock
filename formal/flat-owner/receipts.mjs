@@ -18,7 +18,12 @@ const configured = (id, enable = true) => event('Configured(bytes32,bool)', [id]
 const written = (row, stamp, key) =>
   event('Written(uint128,bytes32,(bytes32,bytes32,address,uint64,uint8,uint8))', [row, stamp], ...key)
 const binding = tag('Winterlock.registration.v1')
-const history = tag('Winterlock.history.v2')
+const history = tag('Winterlock.history.v3')
+
+// Installed dates each registration by its block's timestamp. Receipts do not carry it.
+export async function stamped(client, receipt) {
+  return { ...receipt, timestamp: (await client.getBlock({ blockNumber: receipt.blockNumber })).timestamp }
+}
 
 export function journal(chain, member) {
   let domain
@@ -40,9 +45,10 @@ export function journal(chain, member) {
   function install(receipt, row, key, prior, authority, acceptance, ...prefix) {
     const context = hash(domain, row, ...advance(row, key))
     const stamp = hash(binding, prior, context, authority, acceptance)
-    // Anvil uses the same clock for NUMBER and the receipt height.
+    // The caller attaches the including block's timestamp (see stamped below).
+    assert.equal(typeof receipt.timestamp, 'bigint', 'attach the block timestamp to the receipt')
     expect(receipt, ...prefix,
-      event('Installed(bytes32,bytes32,bytes32,bytes32,bytes32,uint256)', [stamp, prior], context, authority, acceptance, receipt.blockNumber),
+      event('Installed(bytes32,bytes32,bytes32,bytes32,bytes32,uint256)', [stamp, prior], context, authority, acceptance, receipt.timestamp),
       written(row, stamp, key))
     const opening = receipt.logs[prefix.length].data
     assert.equal(opening.length, 2 + 128 * 2)

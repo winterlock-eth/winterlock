@@ -9,3 +9,5 @@ site-dist/
 contracts/test/fixtures/lsf-cases.txt
 # Snapshots the Playwright MCP server writes into its working folder
 .playwright-mcp/
+# Persistent work directories of the flat owner proof's developer mode (check-proxy.py --work)
+.work/

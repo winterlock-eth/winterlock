@@ -1,16 +1,24 @@
-"""Generate isolated constructor modules from pinned Blanc sources and fresh Forge bytes.
+"""Generate isolated constructor modules from pinned, patched Blanc sources and fresh Forge bytes.
 
 Place the three project proofs in Local/{Suffix,Lift,Interop}.lean next to this
 file. Only generated files live in the destination. Compile MODULES in order
 with the same Lean settings as the implementation proof.
+
+The lifted image is FlatMember's entire creation code: the constructor and
+the 32-byte constant it copies with CODECOPY. The member compares the
+implementation's code hash with FLAT_SAFE_OWNER_RUNTIME and embeds no runtime.
+The two ABI words, the implementation address and the genesis key, follow it.
 """
 import hashlib
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 
-SHA256 = "1053e0138b9ff898063a4877d5274ae4f9df42c78ab0592eb235658b1baaba8f"
+SHA256 = "2e25b601c80e98ef20902ac0119b6c2b96f3eb6b2afad15b431a4109060acaf5"
+# FlatMember.bytecode: 2,849 bytes of code and the LEAN_SPHINCS_F ID as data.
+CREATION_SIZE = 2881
 CHECKER = ("Check", "CheckMem", "MemMap", "StaticcallCapability", "Sound", "CheckFast")
 MODULES = (*CHECKER, "Exact", "JumpsFast", "Cert", "Verified", "Suffix", "Lift", "Interop")
 NS = "Blanc.Lift.Init.Member"
@@ -54,14 +62,24 @@ def checker(blanc, module):
 
 
 def generate(work, blanc, creation, runtime, init_pin, package="Local"):
-    """creation is FlatMember.bytecode. init_pin includes seven ABI words."""
-    if not creation.endswith(runtime) or creation != init_pin[:-224]:
-        raise ValueError("FlatMember init code, runtime or pinned arguments drifted")
-    prefix = creation[:-len(runtime)]
+    """creation is FlatMember.bytecode, runtime FlatSafeOwner's. init_pin is the
+    manifest's member.initCodePrefix: creation and the ABI-encoded implementation."""
+    if creation != init_pin[:-32] or init_pin[-32:-20] != bytes(12):
+        raise ValueError("FlatMember init code or pinned implementation argument drifted")
+    if len(creation) != CREATION_SIZE or runtime in creation:
+        raise ValueError("FlatMember creation code must not embed the implementation runtime")
+    prefix = creation
     if hashlib.sha256(prefix).hexdigest() != SHA256:
         raise ValueError("FlatMember constructor changed")
     work = Path(work).resolve()
     blanc = Path(blanc).resolve()
+    # The creation code has EXTCODECOPY: Blanc's lifter and the checker sources copied below need the repository's
+    # Blanc patch (formal/patches). The caller applies it; this only confirms it is there.
+    patch = runpy.run_path(str(Path(__file__).resolve().parents[3] / "patches/blanc.py"))
+    try:
+        patch["ensure"](blanc, check=True)
+    except patch["PatchError"] as e:
+        raise ValueError(str(e))
     out = work.joinpath(*package.split("."))
     out.mkdir(parents=True, exist_ok=True)
     target = work / "member-lift"
@@ -103,17 +121,15 @@ def generate(work, blanc, creation, runtime, init_pin, package="Local"):
 
 
 def fixture(work, init_pin, material):
-    """Export the Lean creation image for an independent byte comparison."""
-    if len(material) != 32:
-        raise ValueError("The member example must use one 32-byte material word")
-    args = init_pin[-224:]
-    words = [int.from_bytes(args[i:i + 32], "big") for i in range(0, 224, 32)]
-    if words[6] != 0:
-        raise ValueError("The initial member profile must be reusable")
-    fields = ", ".join(str(x) for x in words[1:6])
+    """Export the Lean creation image for an independent byte comparison.
+
+    The caller compares creation.bin with init_pin + material, so the address
+    word in `args` must be FlatProxy.implementation and the key the example's.
+    """
+    if len(material) != 32 or int.from_bytes(material, "big") == 0:
+        raise ValueError("The member example must use one nonzero 32-byte material word")
     pk = int.from_bytes(material, "big")
     (work / "FlatV/Fixture.lean").write_text(f"""import FlatV.InitArgs
 open Blanc.Lift.Init.Member
-def fixtureProfile : Flat.Storage.Profile := ⟨{fields}, false⟩
-#eval IO.FS.writeBinFile "creation.bin" (creation (args fixtureProfile {pk}))
+#eval IO.FS.writeBinFile "creation.bin" (creation (args {pk}))
 """)

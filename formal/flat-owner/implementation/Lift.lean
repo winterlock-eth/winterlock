@@ -18,8 +18,8 @@ open FlatProxy
 /-- A clean execution of this exact implementation in the proxy's delegated
 frame both runs the checked program and yields a matching successful proxy
 execution. The next obligation is to interpret this program's state changes. -/
-theorem member_run {s : Sevm} {b raw : Devm} {g : Nat}
-    (image : s.code = runtime) (target : b.state.getCode implementation.toAdr = code)
+theorem member_run {s : Sevm} {b raw : Devm} {g : Nat} {key : B256}
+    (image : s.code = runtime key) (target : b.state.getCode implementation.toAdr = code)
     (fork : CoveredFork s.benvStat.fork) (depth : s.depth ≠ 0)
     (fresh : b.stack = [] ∧ b.memory = .empty ∧ b.returnData = [] ∧ b.error = none)
     (bound : s.data.length < 2 ^ 256) (gasWord : g < 2 ^ 256)

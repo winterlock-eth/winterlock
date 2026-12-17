@@ -144,7 +144,9 @@ contract FlatPreflightTest is Test {
         _reject(json, ".contracts.FlatSafeOwner.salt", ".contracts.FlatSafeOwner.salt");
         _reject(json, ".profiles.d6.id", ".profiles.d6 descriptor");
         _reject(json, ".member.initCodePrefix", "member prefix");
-        _reject(json, ".member.runtimeKeccak256", ".member.runtimeKeccak256");
+        _reject(json, ".member.runtimePrefix", "member proxy");
+        _reject(json, ".member.runtimePrefixKeccak256", ".member.runtimePrefixKeccak256");
+        _reject(json, ".member.example.runtimeKeccak256", ".member.example.runtimeKeccak256");
         string memory changed = vm.replace(
             json, vm.toString(vm.parseJsonAddress(json, ".member.example.address")), vm.toString(address(0))
         );

@@ -29,7 +29,7 @@ theorem counted (env : Envelope s b) (old : Prior s b c m k g)
     exact yes
   | wots v root start h =>
     obtain ⟨hs,nz⟩ := old.start v root start h key
-    rw [key,Edit.keyHeight] at height
+    rw [key,keyHeight] at height
     rcases rule with ⟨zero,_⟩ | ⟨_,tx,lo,hi,eq⟩
     · exact (nz (height.symm.trans zero)).elim
     rw [hs] at lo hi eq
@@ -46,10 +46,11 @@ theorem counted (env : Envelope s b) (old : Prior s b c m k g)
 structure Context (s : Sevm) (b : Devm) (c : Codec) (m : Agile.State) (e : Agile.Env) : Prop where
   hash : c.slot = mapSlot
   chain : c.chain = chainOf s
+  genesis : GenesisOf s b c
   row : ∃ v, RepAt c (words s b) m (signer s) v
   height : (voter s b).height ≤ 64
   profile : ∀ k g, Agile.row m (signer s) = some (k,g) →
-    RepAt c (words s b) m (signer s) (scheme k.key) ∧ Edit.Interprets s b e (scheme k.key)
+    RepAt c (words s b) m (signer s) (scheme k.key) ∧ Interprets s b c e (scheme k.key)
   sound : ∀ k g, Agile.row m (signer s) = some (k,g) →
     ∀ idx, Index s (voter s b) idx → SoundFor s b c m e k g idx
 
@@ -64,9 +65,9 @@ theorem signed_bridge (image : s.code = code) (fresh : Exec.FreshEntry s b)
         Agile.base e (FlatSafeOwner.domain s) m (demand s) (request s m g) = true := by
   obtain ⟨env,st,magic,auth,idx,_,rule,ans⟩ := signed image fresh fork sel run ctx.height
   obtain ⟨_,rep⟩ := ctx.row
-  obtain ⟨k,g,found,old,allowed⟩ := prior ctx.hash ctx.chain rep auth
+  obtain ⟨k,g,found,old,allowed⟩ := prior ctx.hash ctx.chain ctx.genesis env.row rep auth
   obtain ⟨src,profile⟩ := ctx.profile k g found
-  have yes := model_check ctx.hash src env old ans profile (ctx.sound k g found idx rule)
+  have yes := model_check ctx.hash ctx.genesis src env old ans profile (ctx.sound k g found idx rule)
   exact ⟨env,st,magic,k,g,found,digest_eq env old,counted env old found allowed rule yes⟩
 
 end Blanc.Lift.FlatSafeOwner.Sign

@@ -4,7 +4,7 @@ import { inExtension } from '../lib/extension'
 import { exactUnits } from '../lib/amounts'
 import { transferIntent } from '../lib/flat-transfer'
 import { connectFlat } from '../lib/flat-owner'
-import { phoneSetup } from '../lib/phone-pair'
+import { PAIR_REPLY, phoneSetup } from '../lib/phone-pair'
 import { phoneAction, type PhoneView } from '../lib/phone-wallet'
 import { useWallet } from '../wallet-context'
 import { Addr, ErrorLine, HoldButton, Panel, Progress, Qr, Screen, useAction } from '../ui'
@@ -132,7 +132,7 @@ export default function PhoneWallet() {
             <button type="button" class="btn btn--secondary" disabled={busy} onClick={() => setReply(undefined)}>Listen again</button>
           </> : <>
             <p>The pairing reply takes up to five minutes. If interrupted, reopen this profile and replay the same reply.</p>
-            <Listen size={9320} disabled={busy} receive={setReply} />
+            <Listen size={PAIR_REPLY} disabled={busy} receive={setReply} />
           </>}
         </> : <>
           <p data-testid="phone-balance">{eth(wallet.balance)} · Safe nonce {String(wallet.nonce)}</p>

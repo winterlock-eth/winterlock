@@ -8,6 +8,9 @@ set -eu
 HEX=../lsf/LeanSphincsFVerifier.runtime.hex
 SHA=aaca057ba0a17214f8faea340d36091346f2ab53c902ab5b66ddd767d47e3011
 REPORT=${1:-$(mktemp -d)}
+# Lift with the patched Blanc the proofs build against (../patches/README.md). These bytes have no EXTCODECOPY, so
+# the patch does not change the certificate.
+python3 ../patches/blanc.py .
 mkdir -p LsfV
 python3 -I -B .lake/packages/blanc/scripts/lift/lift.py --blanc-root .lake/packages/blanc \
   --hex "$HEX" --sha256 "$SHA" --namespace Blanc.Lift.LeanSphincsFVerifier \

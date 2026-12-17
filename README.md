@@ -66,12 +66,13 @@ python3 docs/check-claims.py
 For the independent verifier and owner proofs, first run the setup block above.
 It fetches the pinned Safe sources, builds the contracts and installs the Python signer dependencies.
 The shared package setting builds the pinned Lean dependencies once.
+Before building, the scripts apply the repository's [Blanc patch](formal/patches/README.md) to the Blanc that Lake fetches. The patch adds the `EXTCODECOPY` instruction to Blanc's lifter and checker.
 
 ```sh
 SHARE_LAKE_PACKAGES=1 ./check-proofs.py proofs bytes spec
 python3 formal/flat-owner/check.py
 python3 formal/flat-owner/check-storage.py
-python3 formal/flat-owner/check-proxy.py --implementation --guard
+python3 formal/flat-owner/check-proxy.py --implementation
 ```
 
 ## The site

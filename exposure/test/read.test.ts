@@ -57,8 +57,10 @@ describe('owners and verdicts', () => {
     const proxy = (target: Address): Hex => `0x363d3d373d3d3d363d73${target.slice(2)}5af43d82803e903d91602b57fd5bf3`
     const target = getAddress(candidate.contracts.FlatSafeOwner.address)
     const member = getAddress(candidate.member.example.address)
-    const code = proxy(target)
-    expect(keccak256(code)).toBe(candidate.member.runtimeKeccak256)
+    // A member's code is the proxy followed by its genesis key.
+    const code = `${proxy(target)}${candidate.member.example.material.slice(2)}` as Hex
+    expect(keccak256(proxy(target))).toBe(candidate.member.runtimePrefixKeccak256)
+    expect(keccak256(code)).toBe(candidate.member.example.runtimeKeccak256)
     chain.set(target, { code: SOME_CODE })
     chain.set(member, { code })
     const other = chain.set(addr('other proxy'), { code: proxy(addr('unknown target')) })

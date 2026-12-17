@@ -18,10 +18,10 @@ const fallbackHandler = '0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99'
 
 /** Tests only: the storage slot of a member row's stamp, for changing a
  * registration behind the wallet's back. FlatOwner keeps its rows in the
- * mapping at slot 3, and the stamp is a Row's fourth word. */
+ * mapping at slot 3, and the stamp is a stored row's second word. */
 export function rowStampSlot(row) {
   const base = BigInt(keccak256(encodeAbiParameters(parseAbiParameters('uint128, uint256'), [row, 3n])))
-  return toHex(base + 3n, { size: 32 })
+  return toHex(base + 1n, { size: 32 })
 }
 
 export async function setupFlatLocal(url) {
@@ -40,8 +40,8 @@ export async function setupFlatLocal(url) {
     if (!await client.getCode({ address: pin.address })) {
       const file = name.endsWith('Profile') ? 'Profiles' : name
       const { abi, bytecode } = read(`out/${file}.sol/${name}.json`)
-      const args = name === 'FlatSafeOwner' ? [manifest.profiles.leanSphincsF, manifest.implementationMaterial] : []
-      const data = concatHex([pin.salt, encodeDeployData({ abi, bytecode: bytecode.object, args })])
+      // No contract here takes constructor arguments, FlatSafeOwner included.
+      const data = concatHex([pin.salt, encodeDeployData({ abi, bytecode: bytecode.object })])
       const hash = await client.sendTransaction({ chain: null, account, to: deployer, data })
       if ((await client.waitForTransactionReceipt({ hash })).status !== 'success') throw new Error(`Deployment failed for ${name}`)
     }

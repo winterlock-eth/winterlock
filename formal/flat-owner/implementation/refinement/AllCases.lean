@@ -3,6 +3,7 @@ import FlatV.Select
 import FlatV.ConfigFront
 import FlatV.ResetFront
 import FlatV.RetireFront
+import FlatV.EditFront
 
 namespace Blanc.Lift.FlatSafeOwner.All
 open Jaune Blanc Blanc.Lift OwnerEvm

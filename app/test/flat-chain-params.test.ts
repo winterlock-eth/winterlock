@@ -27,7 +27,11 @@ describe('the test networks\' deployment blocks', () => {
       expect(deployed.status).toBe('deployed')
       expect(Object.keys(deployed.contracts).sort()).toEqual(Object.keys(contracts).sort())
       for (const [name, c] of Object.entries(deployed.contracts)) expect(getAddress(c.address)).toBe(getAddress(contracts[name].address))
-      expect(deployed.contracts.FlatSafeOwner.block).toBeTypeOf('number')
+      // Deployed, or recorded with no transaction until the signed-deadline implementation is
+      // deployed on the test networks (the wallet then finds no code there and refuses).
+      // Drop the second case after that deployment.
+      const owner = deployed.contracts.FlatSafeOwner as unknown as { block: number | string, txHash: string, note?: string }
+      if (typeof owner.block !== 'number') expect([owner.block, owner.txHash, owner.note?.startsWith('not deployed yet')]).toEqual(['', '', true])
     }
   })
 

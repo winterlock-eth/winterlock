@@ -7,6 +7,8 @@ import {LeanSphincsFVerifier} from "../../src/LeanSphincsFVerifier.sol";
 import {Profile, Profiles, IFlatVerifier, LeanSphincsProfile} from "../../src/flat/Profiles.sol";
 import {FlatOwner} from "../../src/flat/FlatOwner.sol";
 import {FlatSafeOwner} from "../../src/flat/FlatSafeOwner.sol";
+import {DirectOwner} from "./DirectOwner.sol";
+import {DEADLINE, signed} from "./Signed.sol";
 
 /// Verifies only a threshold and a digest. It knows nothing about owner operations.
 contract Quorum is IFlatVerifier {
@@ -68,36 +70,47 @@ abstract contract RecoveryBase is Test {
         address verifier = address(new LeanSphincsFVerifier());
         address adapter = address(new LeanSphincsProfile());
         normal = Profile(adapter, adapter.codehash, verifier, verifier.codehash, 0, false);
-        owner = new FlatSafeOwner(normal, StatelessSigner.publicKey(signer(0)));
+        owner = new DirectOwner(normal, StatelessSigner.publicKey(signer(0)));
         adapter = address(new Quorum());
         recovery = Profile(adapter, adapter.codehash, verifier, verifier.codehash, 0, false);
-        owner.configure(0, recovery, true, sign(0, owner.configureDigest(0, recovery.id(), true)), 0);
+        owner.configure(0, recovery, true, signed(sign(0, owner.configureDigest(0, recovery.id(), true, DEADLINE))), 0);
         for (uint256 i = 0; i < 3; i++) {
             guardians[i] = StatelessSigner.publicKey(signer(i + 1));
         }
         FlatOwner.Key memory k =
             FlatOwner.Key(recovery.id(), keccak256(abi.encode(guardians)), address(0), 0, 0, owner.RECOVER());
-        owner.edit(0, G, k, sign(0, owner.editDigest(0, G, k, false)), approvals(owner.editDigest(0, G, k, true)), 0);
+        owner.edit(
+            0,
+            G,
+            k,
+            signed(sign(0, owner.editDigest(0, G, k, false, DEADLINE))),
+            approvals(owner.editDigest(0, G, k, true, DEADLINE)),
+            0
+        );
         next = FlatOwner.Plan(2, 0, normal.id(), StatelessSigner.publicKey(signer(4)));
     }
 
     function recoveryProofs() internal view returns (bytes memory, bytes memory) {
-        return (approvals(owner.resetDigest(G, next, false)), sign(4, owner.resetDigest(G, next, true)));
+        return
+            (
+                approvals(owner.resetDigest(G, next, false, DEADLINE)),
+                sign(4, owner.resetDigest(G, next, true, DEADLINE))
+            );
     }
 
     function migrateManager() internal returns (bytes32 replacement) {
         address adapter = address(new LeanSphincsProfile());
         Profile memory alt = Profile(adapter, adapter.codehash, normal.dependency, normal.dependencyRuntime, 0, false);
         replacement = alt.id();
-        owner.configure(0, alt, true, sign(0, owner.configureDigest(0, replacement, true)), 0);
+        owner.configure(0, alt, true, signed(sign(0, owner.configureDigest(0, replacement, true, DEADLINE))), 0);
         FlatOwner.Key memory incoming =
             FlatOwner.Key(replacement, StatelessSigner.publicKey(signer(5)), address(0), 0, 0, 3);
         owner.edit(
             0,
             0,
             incoming,
-            sign(0, owner.editDigest(0, 0, incoming, false)),
-            sign(5, owner.editDigest(0, 0, incoming, true)),
+            signed(sign(0, owner.editDigest(0, 0, incoming, false, DEADLINE))),
+            sign(5, owner.editDigest(0, 0, incoming, true, DEADLINE)),
             0
         );
     }
@@ -105,14 +118,14 @@ abstract contract RecoveryBase is Test {
     function test_recovery_is_exclusive_and_global() public {
         FlatOwner.Key memory incoming = owner.rowAt(G).key;
         incoming.rights |= owner.TX();
-        bytes memory grant = sign(0, owner.editDigest(0, G * 2, incoming, false));
+        bytes memory grant = sign(0, owner.editDigest(0, G * 2, incoming, false, DEADLINE));
         vm.expectRevert(FlatOwner.InvalidKey.selector);
-        owner.edit(0, G * 2, incoming, grant, "", 0);
+        owner.edit(0, G * 2, incoming, signed(grant), "", 0);
         incoming.rights = owner.RECOVER();
         incoming.scope = address(567);
-        grant = sign(0, owner.editDigest(0, G * 2, incoming, false));
+        grant = sign(0, owner.editDigest(0, G * 2, incoming, false, DEADLINE));
         vm.expectRevert(FlatOwner.InvalidKey.selector);
-        owner.edit(0, G * 2, incoming, grant, "", 0);
+        owner.edit(0, G * 2, incoming, signed(grant), "", 0);
     }
 
     function test_recovery_requires_quorum_and_possession() public {
@@ -121,33 +134,33 @@ abstract contract RecoveryBase is Test {
         bad.second = bad.first;
         bad.b = bad.a;
         vm.expectRevert(FlatOwner.InvalidProof.selector);
-        owner.reset(G, next, abi.encode(bad), accept);
+        owner.reset(G, next, signed(abi.encode(bad)), signed(accept));
         vm.expectRevert(FlatOwner.InvalidProof.selector);
-        owner.reset(G, next, release, "");
-        owner.reset(G, next, release, accept);
+        owner.reset(G, next, signed(release), signed(""));
+        owner.reset(G, next, signed(release), signed(accept));
         console.log("reset gas", vm.lastCallGas().gasTotalUsed);
         assertEq(owner.rowAt(0).key.material, next.material);
         assertEq(owner.rowAt(G).stamp, 0);
         assertFalse(owner.active(recovery.id()));
         vm.expectRevert(FlatOwner.NoManager.selector);
-        owner.reset(G, next, release, accept);
+        owner.reset(G, next, signed(release), signed(accept));
         // Only the successor can now administer this same owner.
-        owner.configure(0, recovery, true, sign(4, owner.configureDigest(0, recovery.id(), true)), 0);
+        owner.configure(0, recovery, true, signed(sign(4, owner.configureDigest(0, recovery.id(), true, DEADLINE))), 0);
         assertTrue(owner.active(recovery.id()));
     }
 
     function test_quorum_cannot_administer() public {
-        bytes32 d = owner.configureDigest(G, normal.id(), false);
+        bytes32 d = owner.configureDigest(G, normal.id(), false, DEADLINE);
         bytes memory proof = approvals(d);
         assertTrue(
             IFlatVerifier(recovery.adapter).verify(recovery.dependency, 0, owner.rowAt(G).key.material, d, 0, 0, proof)
         );
         vm.expectRevert(FlatOwner.NoManager.selector);
-        owner.configure(G, normal, false, proof, 0);
+        owner.configure(G, normal, false, signed(proof), 0);
         FlatOwner.Key memory blank;
         vm.expectRevert(FlatOwner.Forbidden.selector);
-        owner.edit(G, 0, blank, "", "", 0);
+        owner.edit(G, 0, blank, signed(""), "", 0);
         vm.expectRevert(FlatOwner.NoManager.selector);
-        owner.retireGroup(G, 0, "", 0);
+        owner.retireGroup(G, 0, signed(""), 0);
     }
 }

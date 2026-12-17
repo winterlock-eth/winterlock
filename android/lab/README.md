@@ -48,7 +48,7 @@ establish live chain state.
    balance and nonce, and that the held payment now fails. A signed cancellation
    only takes effect if it executes before the competing payment.
 
-The pairing reply is 9,320 bytes and takes up to 298 seconds. A signed payment
+The pairing reply is 9,328 bytes (two proofs and the 8-byte deadline they sign) and takes up to 298 seconds. A signed payment
 is 1,704 bytes and takes up to 58.36 seconds. Stop playback when
 the page advances. If packets are missing, keep listening and replay the
 **same reply**. Anyone nearby can record a reply. Audio checksums only detect
@@ -60,6 +60,9 @@ transport errors. The contract proofs authorize operations.
   retry pairing, use **Type my words** with the same test words created by
   this installation and rescan the same request. The phone rejects a different
   grant. Paired phone payments require no word entry.
+- Pairing approvals expire an hour after the phone's review. Until then a
+  rescan returns the same reply; after that, rescanning the same request signs
+  it again with a new deadline.
 - Browser payments use IndexedDB and Web Locks for reservations. The vault
   key is ephemeral. Closing or refreshing the tab loses access to that tree.
   Keep the original tab open even while waiting for the phone.

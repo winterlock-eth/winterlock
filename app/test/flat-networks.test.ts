@@ -270,7 +270,7 @@ describe('the hosted relayer’s answers', () => {
       { error: 'the free setups on Base Sepolia for today (1) are used up', code: 'setup_daily_cap', chainId: 84532, perDay: 1, resetsAt },
       { status: 429 }))
     const word = toHex(7, { size: 32 })
-    const setup = { chainId: 84532, owner: getAddress(toHex(1, { size: 20 })), safe: getAddress(toHex(2, { size: 20 })), manager: word, device: word, grant: word, possession: word }
+    const setup = { chainId: 84532, owner: getAddress(toHex(1, { size: 20 })), safe: getAddress(toHex(2, { size: 20 })), manager: word, device: word, deadline: '1765900000', grant: word, possession: word }
     const refused = await sponsorFlat('https://relayer.example', setup).catch(e => e)
     expect(refused).toBeInstanceOf(RelayError)
     expect(refused.status).toBe(429)
@@ -314,7 +314,7 @@ describe('the hosted relayer’s answers', () => {
     vi.stubEnv('VITE_FLAT_RELAYER', 'https://relayer.example')
     fetch.mockResolvedValueOnce(new Response('<html>bad gateway</html>', { status: 502 }))
     const word = toHex(7, { size: 32 })
-    const setup = { chainId: 84532, owner: getAddress(toHex(1, { size: 20 })), safe: getAddress(toHex(2, { size: 20 })), manager: word, device: word, grant: word, possession: word }
+    const setup = { chainId: 84532, owner: getAddress(toHex(1, { size: 20 })), safe: getAddress(toHex(2, { size: 20 })), manager: word, device: word, deadline: '1765900000', grant: word, possession: word }
     await expect(sponsorFlat('https://relayer.example', setup)).rejects.toThrow('The relayer refused the request (502).')
     expect(fetch).toHaveBeenCalledTimes(1)
   })

@@ -9,7 +9,13 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat}
   {endPtr adapter data unused len ptr height idx digest key row tag : B256}
   {S : List B256} {P : Outcome → Prop}
 
-theorem endOfArgs_num {f : Nat} (high : f ≤ 50000) (cap : len.toNat ≤ 32768) :
+/-- The code `n` straight-line instructions into `f`. -/
+def tailAt : Nat → SFunc → SFunc
+  | 0, f => f
+  | n+1, .next _ f | n+1, .dest f => tailAt n f
+  | _, f => f
+
+theorem endOfArgs_num {f : Nat} (high : f ≤ 2^32) (cap : len.toNat ≤ 32768) :
     let j := (endOfArgs (Nat.toB256 (f+36)) len).toNat
     f+292 ≤ j ∧ (j+28)%32 = f%32 := by
   simp only [end_word f len cap,toNat_toB256',pad]
@@ -29,18 +35,18 @@ private theorem payload_end (base : f+292 ≤ endPtr.toNat) :
 /-- The wrapper writes the four-byte selector in place. Both STATICCALL
 windows fit in the already allocated memory, so there is no expansion. -/
 theorem prepare (fork : CoveredFork s.benvStat.fork)
-    (high : f ≤ 50000) (room : Room M f abiSpace) (al : M.size%32=0)
+    (high : f ≤ 2^32) (room : Room M f abiSpace) (al : M.size%32=0)
     (inside : endPtr.toNat ≤ M.size) (cap : len.toNat ≤ 32768)
-    (ep : endPtr = endOfArgs (Nat.toB256 (f+36)) len) (stack : S.length ≤ 40)
+    (ep : endPtr = endOfArgs (Nat.toB256 (f+36)) len) (stack : S.length ≤ 80)
     (tail : ∀ (m : Mem) (n : B256), m.size = M.size → Mem.Wf m → mword m 64 = endPtr →
       32 ≤ m.size → (f+32)+n.toNat = endPtr.toNat →
       (m.read (f+32) n.toNat).1 = wire M endPtr →
       Reaches prog s (St b (Nat.toB256 3000000 :: adapter :: Nat.toB256 (f+32) :: n ::
         Nat.toB256 0 :: Nat.toB256 32 :: Nat.toB256 f :: adapter :: unused ::
         len :: ptr :: height :: idx :: digest :: key :: row :: tag :: S) m G)
-        (tailAt 37 t_23cd_c41) P) :
+        (tailAt 37 t_2fc8_c61) P) :
     Reaches prog s (St b (endPtr :: data :: adapter :: unused :: len :: ptr :: height ::
-      idx :: digest :: key :: row :: tag :: S) M (G+107)) t_23cd_c41 P := by
+      idx :: digest :: key :: row :: tag :: S) M (G+107)) t_2fc8_c61 P := by
   have push := fork.rules_push0
   have start := room.low
   have low : f+292 ≤ endPtr.toNat := by rw [ep]; exact (endOfArgs_num high cap).1

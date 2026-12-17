@@ -16,10 +16,14 @@ const PERSON = '0x00000000000000000000000000000000000000c3' as Address
 const TOKEN = '0x00000000000000000000000000000000000000d4' as Address
 const CLONE = '0x00000000000000000000000000000000000000e5' as Address
 const EARLIER = '0x00000000000000000000000000000000000000f6' as Address
+const BARE = '0x00000000000000000000000000000000000000a7' as Address
 
 const core = directCore()
 /** The ERC-1167 proxy to `to`, written out here rather than taken from the app. */
 const proxy = (to: string) => `0x363d3d373d3d3d363d73${to}5af43d82803e903d91602b57fd5bf3`
+/** A member's code: that proxy followed by its 32-byte genesis key. */
+const member = (to: string) => proxy(to) + '42'.repeat(32)
+const IMPLEMENTATION = manifest.contracts.FlatSafeOwner.address.slice(2)
 
 const ctx: Ctx = {
   chain: CHAINS[0],
@@ -29,8 +33,9 @@ const ctx: Ctx = {
       async request({ method, params }) {
         if (method !== 'eth_getCode') throw new Error(`unexpected ${method}`)
         const a = (params as [string])[0].toLowerCase()
-        if (a === OTHER_OWNER) return proxy(manifest.contracts.FlatSafeOwner.address.slice(2))
-        if (a === CLONE) return proxy('11'.repeat(20))
+        if (a === OTHER_OWNER) return member(IMPLEMENTATION)
+        if (a === BARE) return proxy(IMPLEMENTATION)
+        if (a === CLONE) return member('11'.repeat(20))
         return a === EARLIER ? '0x3d602d80600a3d3981f3' : a === TOKEN ? '0x02' : '0x'
       },
     }),
@@ -75,6 +80,8 @@ describe('payments to a Winterlock signer contract', () => {
   it('other contracts do not match the candidate runtime', async () => {
     await expect(isOwnerContract(ctx, env.core, CLONE)).resolves.toBe(false)
     await expect(isOwnerContract(ctx, env.core, EARLIER)).resolves.toBe(false)
+    // The proxy without a genesis key is no member.
+    await expect(isOwnerContract(ctx, env.core, BARE)).resolves.toBe(false)
     await expect(refused(eth(CLONE))).resolves.toBeUndefined()
   })
 

@@ -21,7 +21,7 @@ code runs on Jaune's EVM, and Blanc lifts the bytes. Both are pinned in `lake-ma
 
 | package | commit |
 |---|---|
-| Blanc | `251128de090c5b14c655d9be5dfbc7dd35076a92` |
+| Blanc | `251128de090c5b14c655d9be5dfbc7dd35076a92`, with the repository's [patch](../patches/README.md) |
 | Jaune | `730aae6533a986edcc02910ca33216bf3da37f3f` |
 | mathlib | v4.35.0 |
 | Lean | 4.35.0 |
@@ -191,6 +191,7 @@ length, whether its digest hits the target sum or not.
 
 ```
 lake exe cache get              # mathlib's prebuilt files; Blanc, Jaune and mathlib at the manifest's commits
+python3 ../patches/blanc.py .   # the repository's Blanc patch (../patches/README.md), as check-proofs.py applies it
 LEAN_NUM_THREADS=1 lake build
 lake env lean test/axioms.lean  # the axioms of each result
 ```

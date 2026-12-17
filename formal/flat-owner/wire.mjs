@@ -18,7 +18,9 @@ const vector = JSON.parse(readFileSync(new URL(
   '../../contracts/test/fixtures/leansphincs-f-core.json', import.meta.url))).vectors[0]
 const oracle = artifact('FlatOwner.t.sol', 'TestProfile')
 const member = artifact('FlatMember.sol', 'FlatMember')
-const owner = artifact('FlatSafeOwner.sol', 'FlatSafeOwner')
+const implementation = artifact('FlatSafeOwner.sol', 'FlatSafeOwner')
+// A test-only owner with a genesis of its own, for the symbolic oracle.
+const owner = artifact('DirectOwner.sol', 'DirectOwner')
 const proxy = '0x4e59b44847b379578588920cA78FbF26c0B4956C'
 const tag = text => keccak256(stringToHex(text))
 // Every signed structure is static. Implement ABI word layout independently.
@@ -29,6 +31,9 @@ const fact = (role, profile) => hash(tag('Winterlock.fact.v1'), role, profile)
 const admin = tag('test manager')
 const laptop = tag('test laptop')
 const row = 1n << 64n
+// Statements that are not about expiry never expire. One check below uses a past deadline.
+const D = 2n ** 64n - 1n
+const signed = proof => ({ deadline: D, proof })
 
 async function localChain(chainId, check) {
   const node = spawn('anvil', ['--host', '127.0.0.1', '--port', '0', '--chain-id', String(chainId)],
@@ -64,9 +69,9 @@ async function branch(chainId, foreign) {
       assert.equal(keccak256(await client.getCode({ address })), keccak256(runtime))
       return { address, receipt }
     }
-    // Deploy the real profile with the project's public Rust test vector.
+    // Deploy the built-in profile at its pinned addresses, with the project's public Rust test vector.
     const dep = await deploy(tag('Winterlock.leansphincs-f-verifier.v1'), lsf.bytecode.object, lsf.deployedBytecode.object)
-    const real = await deploy(tag('test adapter'), adapter.bytecode.object, adapter.deployedBytecode.object)
+    const real = await deploy(tag('Winterlock.flat.lean-sphincs-f.v1'), adapter.bytecode.object, adapter.deployedBytecode.object)
     const material = concatHex([vector.pkRoot.slice(0, 34), vector.pkSeed.slice(0, 34)])
     const profileF = [real.address, keccak256(adapter.deployedBytecode.object), dep.address,
       keccak256(lsf.deployedBytecode.object), zeroHash, false]
@@ -77,9 +82,13 @@ async function branch(chainId, foreign) {
       functionName: 'active', args: [hash(tag('Winterlock.profile.v1'), ...profileF)] }), true)
     assert.equal(await client.readContract({ address: real.address, abi: adapter.abi,
       functionName: 'verify', args: [dep.address, zeroHash, material, vector.message, 0n, 0, vector.sig] }), true)
-    const runtime = concatHex(['0x363d3d373d3d3d363d73', realOwner.address, '0x5af43d82803e903d91602b57fd5bf3'])
+    // The shared implementation has no genesis. A member's runtime is the proxy and its key.
+    const code = await deploy(tag('test implementation'), implementation.bytecode.object, implementation.deployedBytecode.object)
+    assert.equal((await client.readContract({ address: code.address, abi: implementation.abi,
+      functionName: 'rowAt', args: [0n] })).stamp, zeroHash)
+    const runtime = concatHex(['0x363d3d373d3d3d363d73', code.address, '0x5af43d82803e903d91602b57fd5bf3', material])
     const shared = await deploy(tag('test member'), encodeDeployData({
-      abi: member.abi, bytecode: member.bytecode.object, args: [realOwner.address, profileF, material]
+      abi: member.abi, bytecode: member.bytecode.object, args: [code.address, material]
     }), runtime)
     const rowAt = address => client.readContract({ address, abi: owner.abi, functionName: 'rowAt', args: [0n] })
     const memberRoot = await rowAt(shared.address)
@@ -110,12 +119,19 @@ async function branch(chainId, foreign) {
     const root = install(0, [profile, admin, zeroAddress, 0, 0, 3], zeroHash, fact(0,profile), zeroHash)
     assert.equal((await read('rowAt', 0)).stamp, root)
     const next = [profile, laptop, account, 0, 0, 30]
-    const body = hash(row, zeroHash, 0, 0, ...next)
+    const body = hash(row, zeroHash, 0, 0, ...next, D)
     const grant = hash(domain, 1, 0, root, body)
     const possession = hash(domain, 2, 0, root, body)
-    assert.equal(await read('editDigest', 0, row, next, false), grant)
-    assert.equal(await read('editDigest', 0, row, next, true), possession)
-    const args = [0, row, next, sig(admin, grant), sig(laptop, possession), 0]
+    assert.equal(await read('editDigest', 0, row, next, false, D), grant)
+    assert.equal(await read('editDigest', 0, row, next, true, D), possession)
+    // The deadline is signed and checked: a statement for the past second cannot land.
+    const { timestamp } = await client.getBlock()
+    const past = timestamp - 1n
+    const pastBody = hash(row, zeroHash, 0, 0, ...next, past)
+    await assert.rejects(client.simulateContract({ account, ...call('edit', 0, row, next,
+      { deadline: past, proof: sig(admin, hash(domain, 1, 0, root, pastBody)) },
+      sig(laptop, hash(domain, 2, 0, root, pastBody)), 0) }), /Expired/)
+    const args = [0, row, next, signed(sig(admin, grant)), sig(laptop, possession), 0]
     if (foreign) {
       assert.equal(address, foreign.address)
       assert.notEqual(root, foreign.root)
@@ -128,10 +144,10 @@ async function branch(chainId, foreign) {
     assert.equal(await read('approvalDigest', vote), hash(domain, 6, row, stamp, hash(...vote)))
     const successor = [7n, 0n, profile, tag('successor')]
     const head = await read('head', 0)
-    const reset = hash(head.digest, head.epoch, head.writes, ...successor)
+    const reset = hash(head.digest, head.epoch, head.writes, ...successor, D)
     const release = hash(domain, 4, 0, root, reset)
     const acceptance = hash(domain, 5, 0, root, reset)
-    await write('reset', 0, successor, sig(admin, release), sig(successor[3], acceptance))
+    await write('reset', 0, successor, signed(sig(admin, release)), signed(sig(successor[3], acceptance)))
     assert.equal((await read('rowAt', row)).stamp, zeroHash)
     assert.equal(await read('planHash'), hash(...successor))
 
@@ -144,20 +160,20 @@ async function branch(chainId, foreign) {
     const recoveryDescriptor = [...descriptor]
     recoveryDescriptor[4] = tag('test recovery profile')
     const recoveryProfile = hash(tag('Winterlock.profile.v1'), ...recoveryDescriptor)
-    const admit = hash(currentDomain, 0, 0, manager, hash(recoveryProfile, true))
-    await write('configure', 0, recoveryDescriptor, true, sig(successor[3], admit), 0)
+    const admit = hash(currentDomain, 0, 0, manager, hash(recoveryProfile, true, D))
+    await write('configure', 0, recoveryDescriptor, true, signed(sig(successor[3], admit)), 0)
     const guardians = tag('test recovery key')
     const key = [recoveryProfile, guardians, zeroAddress, 0, 0, 32]
-    const enroll = hash(row, zeroHash, 0, 0, ...key)
-    await write('edit', 0, row, key, sig(successor[3], hash(currentDomain, 1, 0, manager, enroll)),
+    const enroll = hash(row, zeroHash, 0, 0, ...key, D)
+    await write('edit', 0, row, key, signed(sig(successor[3], hash(currentDomain, 1, 0, manager, enroll))),
       sig(guardians, hash(currentDomain, 2, 0, manager, enroll)), 0)
     const guardianStamp = install(row, key, manager, fact(1, profile), fact(2, recoveryProfile), currentDomain)
     assert.equal((await read('rowAt', row)).stamp, guardianStamp)
     const recovered = [8n, 0n, profile, tag('fresh manager')]
     const group = hash(tag('Winterlock.write.v1'), zeroHash, 0, 0, row, ...key)
-    const recover = hash(group, 0, 1, ...recovered)
-    const recoveryArgs = [row, recovered, sig(guardians, hash(currentDomain, 4, row, guardianStamp, recover)),
-      sig(recovered[3], hash(currentDomain, 5, row, guardianStamp, recover))]
+    const recover = hash(group, 0, 1, ...recovered, D)
+    const recoveryArgs = [row, recovered, signed(sig(guardians, hash(currentDomain, 4, row, guardianStamp, recover))),
+      signed(sig(recovered[3], hash(currentDomain, 5, row, guardianStamp, recover)))]
     if (foreign) {
       await assert.rejects(client.simulateContract({ account, ...call('reset', ...foreign.recoveryArgs) }), /InvalidProof/)
     }

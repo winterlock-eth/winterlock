@@ -1,5 +1,6 @@
 import FlatV.WotsRuns
 import FlatV.D6Model
+import FlatV.BuildWalk
 
 namespace Blanc.Lift.D6Profile
 open Jaune Blanc Blanc.Lift OwnerEvm FlatSafeOwner.Live Flat.Storage

@@ -17,10 +17,11 @@ import { directCore, freshDb, wasm } from './flat-helpers'
 
 const relay = 'http://127.0.0.1:8547'
 const abi = parseAbi([
+  'struct Signed { uint64 deadline; bytes proof; }',
   'function createProxyWithNonce(address,bytes,uint256) returns (address)',
-  'function retireGroup(uint128,uint64,bytes,uint128)',
+  'function retireGroup(uint128,uint64,Signed,uint128)',
   'function historyRoot(uint128) view returns (bytes32)',
-  'function edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)',
+  'function edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),Signed,bytes,uint128)',
 ])
 type Request = Parameters<typeof sponsorFlat>[1]
 
@@ -31,7 +32,7 @@ afterEach(() => {
 
 it('rejects a response naming another device, chain or Safe and malformed receipts', async () => {
   vi.stubEnv('VITE_FLAT_RELAYER', relay)
-  const setup = { chainId: 31337, owner: MULTISEND.address, safe: zeroAddress, manager: zeroHash, device: zeroHash, grant: zeroHash, possession: zeroHash }
+  const setup = { chainId: 31337, owner: MULTISEND.address, safe: zeroAddress, manager: zeroHash, device: zeroHash, deadline: '1', grant: zeroHash, possession: zeroHash }
   for (const change of [{ device: '0x' }, { owner: zeroAddress }, { safe: MULTISEND.address }, { chainId: 1 }, { txHash: '0x1234' }, { txHash: undefined }]) {
     vi.stubGlobal('fetch', async () => Response.json({ ...setup, txHash: null, ...change }))
     await expect(sponsorFlat(relay, setup)).rejects.toThrow('different setup')
@@ -60,17 +61,20 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
       expect(init.redirect).toBe('error')
       const setup: Request = JSON.parse(String(init.body))
       setups.push(setup)
-      const fields = ['chainId', 'device', 'grant', 'manager', 'owner', 'possession', 'safe']
+      const fields = ['chainId', 'deadline', 'device', 'grant', 'manager', 'owner', 'possession', 'safe']
       if (setups.length === 3 || setups.length === 4) fields.push('retire')
       if (setups.length === 5) fields.push('resumeRetired')
       expect(Object.keys(setup).sort()).toEqual(fields.sort())
       const { owner, safe, manager, device, grant, possession, chainId, retire } = setup
       expect([size(manager), size(device), size(grant), size(possession)]).toEqual([32, 32, 4660, 4660])
+      // One deadline for every proof: the latest block's timestamp plus one hour.
+      const deadline = BigInt(setup.deadline)
+      expect(deadline).toBe((await client.getBlock()).timestamp + 3600n)
       const result = { owner, safe, device, chainId }
       // A claim of earlier inclusion is never sufficient on its own.
       if (setups.length === 1) return Response.json({ ...result, txHash: null })
       const key = [manifest.profiles.leanSphincsF.id as Hex, device, safe, 0n, 0, 24] as const
-      const edit = encodeFunctionData({ abi, functionName: 'edit', args: [0n, 1n << 64n, key, grant, possession, 0n] })
+      const edit = encodeFunctionData({ abi, functionName: 'edit', args: [0n, 1n << 64n, key, { deadline, proof: grant }, possession, 0n] })
       const calls = []
       if (setups.length === 2) {
         expect(setup).toEqual(setups[0])
@@ -83,7 +87,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
       if (retire) {
         expect(size(retire)).toBe(4660)
         calls.push({ to: owner, value: 0n, data: encodeFunctionData({
-          abi, functionName: 'retireGroup', args: [0n, 1n, retire, 0n],
+          abi, functionName: 'retireGroup', args: [0n, 1n, { deadline, proof: retire }, 0n],
         }) })
       }
       // A third party could submit just the first signed operation.
@@ -127,9 +131,14 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
     expect(recovered.registration).not.toBe(after.registration)
     expect(recovered.safe).toBe(after.safe)
     expect(setups).toHaveLength(5)
-    const { retire: _retire, ...replacement } = setups[3]
-    expect(setups[4]).toEqual({ ...replacement, resumeRetired: true })
-    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(8)
+    // The resumed grant names a deadline from the block that retired the group,
+    // so it signs the same edit again under a later deadline.
+    const { retire: _retire, deadline, grant, possession, ...replacement } = setups[3]
+    expect(setups[4]).toMatchObject({ ...replacement, resumeRetired: true })
+    expect(BigInt(setups[4].deadline)).toBeGreaterThan(BigInt(deadline))
+    expect([setups[4].grant, setups[4].possession]).not.toContain(grant)
+    expect([setups[4].grant, setups[4].possession]).not.toContain(possession)
+    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(10)
     expect(reads).toContain('eth_call')
     expect(reads).not.toContain('eth_accounts')
     expect(reads).not.toContain('eth_sendTransaction')
@@ -181,11 +190,12 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('binds creation to
     expect(active.safe).toBe(review.safe)
     expect(active.owner).toBe(review.owner)
     expect(active.registration).toBe(predicted)
-    // On local Anvil the EVM height is the mined block. The independent
-    // history root binds it even though the wallet lost the response.
+    // The history root dates the grant by its block's timestamp. It binds
+    // that time even though the wallet lost the response.
     const history = (row: bigint) => client.readContract({ address: review.owner, abi, functionName: 'historyRoot', args: [row] })
+    const { timestamp } = await client.getBlock({ blockNumber: after })
     expect(await history(DEVICE)).toBe(keccak256(concatHex([
-      keccak256(toHex('Winterlock.history.v2')), await history(0n), predicted, toHex(after, { size: 32 }),
+      keccak256(toHex('Winterlock.history.v3')), await history(0n), predicted, toHex(timestamp, { size: 32 }),
     ])))
     expect(await readFlat(env, local)).toEqual(active)
     await expect(confirmEnrollment(env, member, local, review)).rejects.toThrow('reviewed')

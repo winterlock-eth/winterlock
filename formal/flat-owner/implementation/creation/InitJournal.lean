@@ -1,15 +1,16 @@
-import FlatV.InitMember
+import FlatV.InitInvariant
+import FlatV.InitOpening
 import FlatV.ResetOpening
-import Flat.Agile.Lifetime
+import FlatV.EditOpening
 
 /-! Composition for a selected sequence of successful calls. The ghost
 tables give the plan hashes and prefix digests of that sequence. -/
 namespace Blanc.Lift.FlatSafeOwner.Journal
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
-open _root_.Blanc.Lift.Init.Member (Installed frame bootstrapLink)
+open _root_.Blanc.Lift.Init.Member (Installed frame bootstrapLink codec keyOf Away)
 set_option autoImplicit false
 set_option maxHeartbeats 650000
-variable {s : Sevm} {b d : Devm} {c : Codec} {m t : Agile.State} {e : Agile.Env}
+variable {s : Sevm} {b d : Devm} {c : Codec} {m t : Agile.State} {e : Deadline.Env}
   {reads : Agile.Row → Scheme → Prop} {plans : Nat → Nat} {heads : Stamp.Heads}
   {j : External.Journal} {first : Reconcile.Plan} {w : Flat.Storage.Words}
 
@@ -24,15 +25,27 @@ structure Invariant (s : Sevm) (first : Reconcile.Plan) (reads : Agile.Row → S
   current : plans m.ledger.current.base.era.height = c.plan m.ledger.current.base.era
   stable : ∀ x y r g, c.stamp x r g = c.stamp y r g
 
-theorem initial {msg : Msg} {post : Devm} {p : Profile} {pk : Nat}
-    (h : Installed msg post p pk reads)
-    (plan : plans 1 = Init.planWord (firstPlan (profileHash p) pk))
-    (head : (heads (bootstrapLink (frame msg) p pk).child).val = Init.digest p pk) :
-    let a := firstPlan (profileHash p) pk
-    Invariant (frame msg) a reads (words (frame msg) post) (Init.codec (frame msg) p pk)
-      (Agile.initial a) plans heads [bootstrapLink (frame msg) p pk] := by
-  obtain ⟨history,linked⟩ := h.journal plan head
-  exact ⟨h.initial,history,linked,plan,fun _ _ _ _ => rfl⟩
+/-- The created member starts the journal: its storage represents the initial book
+(`Installed.initial`) and the one-link journal of the genesis registration agrees with
+its stamp. -/
+theorem initial {msg : Msg} {post : Devm} {pk : Nat}
+    (h : Installed msg post pk) (started : (frame msg).benvStat.time.toNat % 2^64 ≠ 0)
+    (away : ∀ r q, reads r q → Away r q)
+    (named : ∀ r q, reads r q → Agile.ident q = genesisId → q = .reusable genesisId)
+    (plan : plans 1 = _root_.Blanc.Lift.Init.Member.planWord 1 0 lsfId pk)
+    (head : (heads (bootstrapLink (frame msg) pk).child).val = _root_.Blanc.Lift.Init.Member.headWord pk) :
+    let a := firstPlan genesisId (keyOf pk)
+    Invariant (frame msg) a reads (sto post msg.currentTarget) (codec (frame msg) pk Edit.historyHead)
+      (Agile.initial a) plans heads [bootstrapLink (frame msg) pk] := by
+  obtain ⟨history,linked⟩ := h.journal (head := Edit.historyHead) plan head
+  refine ⟨h.initial started away named,history,linked,?_,fun _ _ _ _ => rfl⟩
+  have mp : _root_.Blanc.Lift.Init.Member.planWord 1 0 lsfId pk =
+      _root_.Blanc.Lift.Init.Member.planWord 1 0 lsfId (keyOf pk) := by
+    rw [← Init.Member.member_plan (s := frame msg) (pk := pk)]
+    rfl
+  show plans 1 = (codec (frame msg) pk Edit.historyHead).plan (firstPlan genesisId (keyOf pk))
+  rw [plan, mp]
+  simp only [codec, firstPlan, rowId, genesisId, Nat.zero_mul, Nat.add_zero]
 
 /-- Move to another call frame on the same member and chain. Calldata,
 caller and gas may change. The represented words are a separate parameter. -/
@@ -48,12 +61,13 @@ theorem Invariant.frame {u : Sevm} (h : Invariant s first reads w c m plans head
   rw [mix,same]
   exact h.linked
 
-theorem retire_linked (h : Invariant s first reads w c m plans heads j) {g : Local.Group}
-    (step : Agile.step e (domain s) m (.edit m.ledger.current.base.era
-      ⟨request s m g,(proofBytes s).map UInt8.toNat,[]⟩) (witness s) = some t) :
+/-- Group retirement keeps every live stamp and the era. -/
+theorem retire_linked (h : Invariant s first reads w c m plans heads j) {g : Local.Group} {now : Nat}
+    (step : Deadline.step e (domain s) now m (action s m g) (witness s) = some t) :
     Edit.Linked s c t plans heads j := by
-  have era := (Reconcile.edit_ok (Agile.core_edit step)).2.1
-  have applied := (Agile.local_step step).2
+  have ok := (Deadline.lands step).2
+  have era := (Reconcile.edit_ok (Agile.core_edit ok)).2.1
+  have applied := (Agile.local_step ok).2
   intro r k stamp found
   unfold Agile.row at found
   by_cases hit : r.group = cdw s 36

@@ -3,7 +3,7 @@
 // No log scans: free RPC tiers limit them (10 blocks on Alchemy's, 2.5 s on Arbitrum).
 
 import manifest from '../../../contracts/flat-owner.json'
-import { type Address, type PublicClient, createPublicClient, custom, getAddress, http, keccak256, parseAbi, toHex } from 'viem'
+import { type Address, type PublicClient, createPublicClient, custom, getAddress, http, parseAbi, toHex } from 'viem'
 import { type ChainConfig, chainById, chainOn, safeUrl } from './chains'
 import { type Hex, setting } from './db'
 import type { Core } from './keylog'
@@ -127,11 +127,12 @@ export function short(e: unknown): string {
   return stripUrls(String(m).split('\n')[0]).slice(0, 1000)
 }
 
-/** Refuse payments to the candidate member runtime. This bytecode match
- * alone does not establish a verified deployment or registration. */
+/** Refuse payments to a candidate member: the ERC-1167 proxy to the pinned implementation
+ * followed by a 32-byte genesis key. This bytecode match alone does not establish a verified
+ * deployment or registration. */
 export async function isOwnerContract(ctx: Ctx, _core: Core, address: Address): Promise<boolean> {
-  const code = await ctx.client.getCode({ address })
-  return !!code && code !== '0x' && keccak256(code) === manifest.member.runtimeKeccak256
+  const code = (await ctx.client.getCode({ address }))?.toLowerCase()
+  return !!code && code.length === manifest.member.runtimePrefix.length + 64 && code.startsWith(manifest.member.runtimePrefix)
 }
 
 /** Why the Safe's own call (not its execTransaction) fails at the latest block, if it does: a

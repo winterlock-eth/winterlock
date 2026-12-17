@@ -1,5 +1,5 @@
 import FlatV.AbiWire
-import FlatV.RetireReceipt
+import FlatV.RetireCheck
 
 /-! Read back the fixed argument words, the exact calldata slice and
 only as much of the trailing zero word as rounds the slice up to 32 bytes. -/
@@ -41,7 +41,8 @@ theorem args_bytes {s : Sevm} {m : Mem} {f l dep params key digest idx height : 
   have hmask : Nat.toB256 height &&& Nat.toB256 255 = Nat.toB256 height := by
     rw [and_eq,Nat.mod_eq_of_lt (by omega : height < 2^256),
       Nat.mod_eq_of_lt (by decide : 255 < 2^256),and_8,Nat.mod_eq_of_lt depth]
-  unfold encodeArgs
+  rw [encodeArgs_eq]
+  dsimp only
   rw [mask,imask,hmask]
   onorm
   simp only [Nat.add_assoc,Nat.reduceAdd,show 256+(l+(f+36)) = f+(36+(256+l)) by omega]

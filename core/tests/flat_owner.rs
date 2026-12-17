@@ -20,6 +20,7 @@ const C: Context = Context {
     stamp: [0x44; 32],
 };
 const PROFILE: [u8; 32] = [0x66; 32];
+const DEADLINE: u64 = 1_900_000_000;
 
 fn edit(key: [u8; 32]) -> Vec<u8> {
     [
@@ -33,6 +34,7 @@ fn edit(key: [u8; 32]) -> Vec<u8> {
         w(0),
         w(0),
         w(24),
+        w(DEADLINE),
     ]
     .concat()
 }
@@ -53,22 +55,22 @@ fn all_operations_and_safe_domains() {
     assert_eq!(Context::decode(&c).unwrap(), C);
     assert_eq!(C.domain(), h32("733bc7d025e16f5c5e633c9609df8cdc4a7826957b80113992a4597acfcbb8aa"));
     let grant = edit([0x77; 32]);
-    let reset = [[0x55; 32], w(2), w(6), w(9), U256::from_u128(ROW + 1).0, PROFILE, [0x77; 32]].concat();
+    let reset = [[0x55; 32], w(2), w(6), w(9), U256::from_u128(ROW + 1).0, PROFILE, [0x77; 32], w(DEADLINE)].concat();
     for (op, body, expected) in [
         (
             0,
-            [PROFILE, w(1)].concat(),
-            "bcad81cbe9e98dc6183bcec4d59bf58427da637ecaad5648fca21c7f531e030e",
+            [PROFILE, w(1), w(DEADLINE)].concat(),
+            "ddabdf474fc250c457ab03099b6de3cdb450e3ee4dd0b90de2e992dab4b71581",
         ),
-        (1, grant.clone(), "319d0cc3b40579e3ef3137336719a8e1c12dd1aab4af7b074f83a81b4bbe9549"),
-        (2, grant, "4ed6946d31467912dc1edb27994429e22f6dbc7a709ff0f19123f6be181c50a7"),
+        (1, grant.clone(), "567e4050294596c33b5524fb47050a17cebff654e31185937cd993236e42d60b"),
+        (2, grant, "2b6e4f0275e1cbc18f681b5bf10b2a7fdf3c3ad66f8b70872e098a9c25ccae19"),
         (
             3,
-            [w(11), w(2)].concat(),
-            "a8c2f42e1d582a712df36aa5021714aba1c06deb4b4c4f0a5331cbf15f015b4d",
+            [w(11), w(2), w(DEADLINE)].concat(),
+            "95ed9659f9624adc256bfe0307cbcbc57cc9b935b420b4c711582dee63e6273c",
         ),
-        (4, reset.clone(), "9836c549f909c55c7c3cabe66afe255afa05da23412dc1933a462846ab320349"),
-        (5, reset, "22228c92d58035d1d3c3c518a957909a05045e08a4d7ad46c9a8f8a8e1d44426"),
+        (4, reset.clone(), "91086013e000c32649065b56095b61b1261a21e8ab2ee9e0f985daaee95056a2"),
+        (5, reset, "b216eac3fa6e976ae90a0a9b7e338bc58e5ecb0419dbe468976207836305b564"),
     ] {
         assert_eq!(C.operation_digest(op, &body).unwrap(), h32(expected));
     }
@@ -98,7 +100,13 @@ fn no_noncanonical_abi_or_raw_votes() {
     assert!(Context::decode(&c).is_err());
     let mut grant = edit([0x77; 32]);
     assert!(C.operation_digest(6, &grant).is_err());
-    assert!(C.operation_digest(1, &grant[..319]).is_err());
+    assert!(C.operation_digest(1, &grant[..351]).is_err());
+    // A statement without its deadline word, and a deadline beyond uint64.
+    assert!(C.operation_digest(1, &grant[..320]).is_err());
+    assert!(C.operation_digest(0, &[PROFILE, w(1)].concat()).is_err());
+    let mut late = grant.clone();
+    late[320 + 23] = 1;
+    assert!(C.operation_digest(1, &late).is_err());
     grant[319] = 32; // scoped recovery
     assert!(C.operation_digest(1, &grant).is_err());
     grant[192..224].fill(0);
@@ -108,7 +116,7 @@ fn no_noncanonical_abi_or_raw_votes() {
     grant[319] = 8;
     grant[0] = 1; // uint128 overflow
     assert!(C.operation_digest(1, &grant).is_err());
-    assert!(C.operation_digest(0, &[PROFILE, w(2)].concat()).is_err());
+    assert!(C.operation_digest(0, &[PROFILE, w(2), w(DEADLINE)].concat()).is_err());
 }
 
 #[test]

@@ -6,15 +6,16 @@ open FlatProxy
 open OwnerEvm.Proxy (Runs)
 set_option autoImplicit false
 set_option maxHeartbeats 850000
-variable {s : Sevm} {b raw : Devm} {c : Codec} {m : Agile.State} {e : Agile.Env}
+variable {s : Sevm} {b raw : Devm} {c : Codec} {m : Agile.State} {e : Deadline.Env}
   {reads : Agile.Row → Scheme → Prop} {plans : Nat → Nat} {heads : Stamp.Heads}
-  {j : External.Journal} {first : Reconcile.Plan} {g : Nat}
+  {j : External.Journal} {first : Reconcile.Plan} {g : Nat} {key : B256}
 
 /-- A successful delegated mutation supplies the entire appended log batch
 and the replay invariant over the resulting member storage. The next frame
-can use Invariant.frame with the same chain and member. -/
+can use Invariant.frame with the same chain and member. The member is the
+45-byte proxy followed by its 32-byte first key, for any key. -/
 theorem member_advance
-    (image : s.code = FlatProxy.runtime) (targetCode : b.state.getCode implementation.toAdr = code)
+    (image : s.code = FlatProxy.runtime key) (targetCode : b.state.getCode implementation.toAdr = code)
     (fork : CoveredFork s.benvStat.fork) (depth : s.depth ≠ 0)
     (fresh : b.stack = [] ∧ b.memory = .empty ∧ b.returnData = [] ∧ b.error = none)
     (bound : s.data.length < 2 ^ 256) (gasWord : g < 2 ^ 256)
@@ -41,7 +42,7 @@ theorem member_advance
   have same : words s post = words s raw := funext (sto_of_stor (congrFun storage) s.currentTarget)
   obtain ⟨a,r,t,c',batch,step,events,matchLogs,inv⟩ :=
     advance (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
-      rfl ⟨rfl,rfl⟩ fork run.some (prior.frame rfl) checks selected
+      rfl ⟨rfl,rfl⟩ fork bound run.some (prior.frame rfl) checks selected
   refine ⟨post,exec,output,state,err,a,r,t,c',batch,step,?_,matchLogs,?_⟩
   · rw [logs,events,initial,List.nil_append]
   rw [same]

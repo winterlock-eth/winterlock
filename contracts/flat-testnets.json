@@ -40,13 +40,14 @@
           "block": 12345295
         },
         "FlatSafeOwner": {
-          "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
-          "txHash": "0xbf2a0b88e83885452758bd9c0dc4784aa7b0d3c6144af31c3b2c5badc4f30156",
-          "block": 12345297
+          "address": "0x2b7c32Af06a1cE9946CaA08B5917F554C5f06435",
+          "txHash": "",
+          "block": "",
+          "note": "not deployed yet: the flat-owner-fixes implementation (signed deadlines). The earlier implementation 0xC6393a0DE4E17f77093C0C8f45762589235a6F64 (tx 0xbf2a0b88e83885452758bd9c0dc4784aa7b0d3c6144af31c3b2c5badc4f30156, block 12345297) stays on chain."
         }
       },
       "status": "deployed",
-      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts. FlatSafeOwner's creation used 24,778,795 gas: under Glamsterdam (EIP-8037) EIP-7825's 16,777,216 cap binds execution gas only, and the code deposit is paid from the gas limit above it."
+      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts. FlatSafeOwner's creation used 24,778,795 gas: under Glamsterdam (EIP-8037) EIP-7825's 16,777,216 cap binds execution gas only, and the code deposit is paid from the gas limit above it. Since the signed-deadline implementation, FlatSafeOwner is recorded but not deployed yet; the six other contracts are unchanged."
     },
     "421614": {
       "chainId": 421614,
@@ -86,13 +87,14 @@
           "block": 337989263
         },
         "FlatSafeOwner": {
-          "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
-          "txHash": "0xc85cfc8fe54029856132df739353aca7912350f0b9e1c1d4422521a3b79e35d7",
-          "block": 337989269
+          "address": "0x2b7c32Af06a1cE9946CaA08B5917F554C5f06435",
+          "txHash": "",
+          "block": "",
+          "note": "not deployed yet: the flat-owner-fixes implementation (signed deadlines). The earlier implementation 0xC6393a0DE4E17f77093C0C8f45762589235a6F64 (tx 0xc85cfc8fe54029856132df739353aca7912350f0b9e1c1d4422521a3b79e35d7, block 337989269) stays on chain."
         }
       },
       "status": "deployed",
-      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts."
+      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts. Since the signed-deadline implementation, FlatSafeOwner is recorded but not deployed yet; the six other contracts are unchanged."
     },
     "84532": {
       "chainId": 84532,
@@ -130,13 +132,14 @@
           "block": 72227559
         },
         "FlatSafeOwner": {
-          "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
-          "txHash": "0xf528a1b75ddb10e77bfd9ede006cdf0ce6dcda70dae1ca39200902c3d5d104c9",
-          "block": 72227566
+          "address": "0x2b7c32Af06a1cE9946CaA08B5917F554C5f06435",
+          "txHash": "",
+          "block": "",
+          "note": "not deployed yet: the flat-owner-fixes implementation (signed deadlines). The earlier implementation 0xC6393a0DE4E17f77093C0C8f45762589235a6F64 (tx 0xf528a1b75ddb10e77bfd9ede006cdf0ce6dcda70dae1ca39200902c3d5d104c9, block 72227566) stays on chain."
         }
       },
       "status": "deployed",
-      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts."
+      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts. Since the signed-deadline implementation, FlatSafeOwner is recorded but not deployed yet; the six other contracts are unchanged."
     }
   }
 }

@@ -1,6 +1,7 @@
 //! Single-use manager enrollment for a fresh local member. Both operation
 //! digests are computed here. The caller must exclusively seal the pair under
 //! this manager's public key and compare readback before requesting signatures.
+//! The phone, not the request, sets the deadline both statements sign.
 use super::{InputError, checksummed, seed16};
 use crate::flat_prototype::{CHAIN, HEIGHT, ROW, field, invalid};
 use winterlock_core::{
@@ -20,8 +21,11 @@ const MANAGER: Word = h32("42db16e8a5ead64e15f7b2101cef65931abc4c8a63e39b9cfd393
 const D6: Word = h32("c777b4d3beb8e9a52b221b8b71e5926afbd69156442f9b5b25afdaae282d03e5");
 const DEPLOYER: Address = h20("4e59b44847b379578588920cA78FbF26c0B4956C");
 const SALT: Word = h32("810ebd654e6438d559a8c4ea2546fdc404b6982523aede8db34466b18120ee2e");
-const PREFIX_HASH: Word = h32("90676fe0567c61a8fa76b7c325c364eec69ea428e3e3853c7734b411733985e9");
+const PREFIX_HASH: Word = h32("45ef26bf78f91689d3e30c0ca164661fa4c04003b51e572de56bf8513d87fe91");
 const MANIFEST: &str = include_str!("../../../contracts/flat-owner.json");
+/// Seconds after the phone's review until the signed statements stop landing.
+/// The caller passes the phone's clock. A request cannot extend the deadline.
+pub(crate) const DEADLINE_WINDOW: u64 = 3600;
 
 fn member(public: &Word) -> Result<Address, InputError> {
     // The pinned init code is ~17 KiB. Read it directly from the compiled-in
@@ -64,6 +68,8 @@ pub struct ManagerDisplay {
     pub registration: String,
     pub records: Vec<u8>,
     pub binding: String,
+    /// The last block timestamp at which either statement may land.
+    pub deadline: u64,
 }
 
 fn hash(words: &[Word]) -> Word {
@@ -96,12 +102,18 @@ struct Enrollment {
     root: Context,
     safe: Address,
     cold: bool,
-    configure: [Word; 2],
-    grant: [Word; 10],
+    deadline: u64,
+    configure: [Word; 3],
+    grant: [Word; 11],
 }
 
 impl Enrollment {
-    fn parse(public: &[u8], local_tree: &[u8], request: &str) -> Result<Self, InputError> {
+    fn parse(
+        public: &[u8],
+        local_tree: &[u8],
+        request: &str,
+        deadline: u64,
+    ) -> Result<Self, InputError> {
         let malformed = || invalid("Expected a complete local WLF2 pairing request.");
         if request.len() != 500 {
             return Err(malformed());
@@ -143,7 +155,7 @@ impl Enrollment {
                 "The manager registration does not match the fresh member.",
             ));
         }
-        let configure = [D6, word_u64(1)];
+        let configure = [D6, word_u64(1), word_u64(deadline)];
         let grant = [
             U256::from_u128(ROW).0,
             ZERO,
@@ -155,11 +167,13 @@ impl Enrollment {
             ZERO,
             word_u64(HEIGHT.into()),
             word_u64(8),
+            word_u64(deadline),
         ];
         Ok(Self {
             root,
             safe,
             cold,
+            deadline,
             configure,
             grant,
         })
@@ -180,7 +194,8 @@ impl Enrollment {
     fn display(&self) -> Result<ManagerDisplay, InputError> {
         let domain = self.root.domain();
         let row = self.grant[0];
-        let key = self.grant[4..].try_into().expect("six fixed grant words");
+        // The six key words, without the trailing deadline.
+        let key = self.grant[4..10].try_into().expect("six fixed grant words");
         let material = self.grant[5];
         let stamp = first_stamp(domain, row, key, self.root.stamp, 1);
         // Same packing as flat_offline::Device::registration. Only the
@@ -220,34 +235,44 @@ impl Enrollment {
             registration: hex::encode0x(&registration),
             records: self.records()?,
             binding,
+            deadline: self.deadline,
         })
     }
 }
 
+/// `now` is the phone's clock in Unix seconds. The returned records sign
+/// `deadline = now + DEADLINE_WINDOW`. Keep it with the records for signing.
 #[uniffi::export]
 pub fn manager_review(
     public: Vec<u8>,
     local_tree: Vec<u8>,
     request: String,
+    now: u64,
 ) -> Result<ManagerDisplay, InputError> {
-    Enrollment::parse(&public, &local_tree, &request)?.display()
+    let deadline = now
+        .checked_add(DEADLINE_WINDOW)
+        .ok_or_else(|| invalid("Invalid phone clock."))?;
+    Enrollment::parse(&public, &local_tree, &request, deadline)?.display()
 }
 
+/// Reply: configure proof || grant proof || deadline as big-endian uint64.
+/// The records must have been computed for this same deadline.
 #[uniffi::export]
 pub fn manager_sign(
     seed: Vec<u8>,
     local_tree: Vec<u8>,
     request: String,
     records: Vec<u8>,
+    deadline: u64,
 ) -> Result<Vec<u8>, InputError> {
     let key = manager_key(seed)?;
-    let enrollment = Enrollment::parse(&key.public_key(), &local_tree, &request)?;
+    let enrollment = Enrollment::parse(&key.public_key(), &local_tree, &request, deadline)?;
     if records != enrollment.records()? {
         return Err(invalid(
             "The exact manager reservations were not read back.",
         ));
     }
-    let mut proof = Vec::with_capacity(2 * SIG_BYTES);
+    let mut proof = Vec::with_capacity(2 * SIG_BYTES + 8);
     for (op, body) in [
         (0, enrollment.configure.as_flattened()),
         (1, enrollment.grant.as_flattened()),
@@ -261,6 +286,7 @@ pub fn manager_sign(
         }
         proof.extend_from_slice(&signature);
     }
+    proof.extend_from_slice(&deadline.to_be_bytes());
     Ok(proof)
 }
 

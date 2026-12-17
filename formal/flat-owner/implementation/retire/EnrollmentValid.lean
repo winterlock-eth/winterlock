@@ -1,7 +1,8 @@
 import FlatV.EnrollmentKinds
 
-/-! Compose the active profile check with the actual one-time byte read by
-the compiled enrollment helper. -/
+/-! `_valid(k)` (entry 171): the active profile check, the material and
+rights checks, and the one-time flag read by `_oneTime`, then the policy
+branch for that flag. -/
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
@@ -9,67 +10,9 @@ set_option maxHeartbeats 6000000
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G off : Nat} {tag : B256} {S : List B256}
 
-/-- The one-time flag in the enrolled profile's packed storage word. -/
-def oneTimeByte (s : Sevm) (b : Devm) (id : Nat) : Nat :=
-  sto b s.currentTarget (mapSlot id 4 + 5) % 2^8
-
 def EnrollmentKind (s : Sevm) (b : Devm) (off : Nat) : Prop :=
   let flag := oneTimeByte s b (keyWord s off 0)
   (flag ≠ 0 ∧ OneTimeEnrollment s off) ∨ (flag = 0 ∧ ReusableEnrollment s off)
-
-private theorem sloadStorage {k : B256} :
-    (St (afterSload s b k) S M G).getStor = b.getStor :=
-  funext (afterSload_getStor s b k)
-
-private theorem enrollmentKind {f n : Nat} (space : Room M f n) (fork : CoveredFork s.benvStat.fork)
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 off :: tag :: S) M G)
-      t_1e9c_c35 (.done (.returned d))) :
-    EnrollmentKind s b off ∧ (Room d.memory f n ∧ Keeps M d.memory f) ∧
-       d.getStor = b.getStor ∧ d.stack = S := by
-  have hS := fork.shanghaiOnwards
-  ow at p
-  okec at p
-  ow at p
-  rcases ric_branch p with ⟨byte,_,p⟩ | ⟨byte,_,p⟩
-  all_goals
-    onorm at byte p
-    simp only [scratch] at byte
-    rw [Nat.and_comm, and_8,Nat.add_comm 5] at byte
-  case' inl =>
-    obtain ⟨kind,_,rfl⟩ := enrollmentOneTime p
-    refine ⟨.inl ⟨?_,kind⟩,?_,sloadStorage,rfl⟩
-  case' inr =>
-    obtain ⟨kind,_,rfl⟩ := enrollmentReusable p
-    refine ⟨.inr ⟨?_,kind⟩,?_,sloadStorage,rfl⟩
-  all_goals
-    first
-    | unfold oneTimeByte keyWord
-      simp only [Nat.add_zero,Nat.reducePow] at byte ⊢
-      omega
-    | obtain ⟨wf,fp,lo,hi⟩ := space
-      rw [St.memory]
-      refine ⟨⟨by mem_disch,?_,lo,hi⟩,?_⟩
-      · mem_simp
-        exact fp
-      intro i l u
-      unfold mword
-      mem_simp
-
-private theorem needMax {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1e48_c34 (.done (.returned d))) : flag = 0 := by
-  ow at p
-  obrto p with h
-  · exact h
-  ow at p
-  obr p with ok
-  exact eqCheck_ne_zero ok
-
-private theorem needRights {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1e2d_c33 (.done (.returned d))) : flag = 0 := by
-  ow at p
-  obrto p with h
-  · exact h
-  exact needMax p
 
 /-- Conditions guaranteed by a successful return from the compiled _valid helper.
 No conclusion here about which callers reach it or where they store the proposed key. -/
@@ -80,51 +23,82 @@ structure ValidEnrollment (s : Sevm) (b : Devm) (off : Nat) : Prop where
   rights : keyWord s off 160 ≤ 32
   kind : EnrollmentKind s b off
 
+/-- Bytes `_valid` may allocate: `active` (768), then `_oneTime` of a
+built-in profile (576). -/
+def validSpace : Nat := 1344
+
 theorem enrollment_valid_frame {f n : Nat}
-    (space : Room M f (192+n)) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_1e15_c125 (.returned d)) :
-    ValidEnrollment s b off ∧ (Room d.memory (f+192) n ∧ Keeps M d.memory f) ∧
-       d.getStor = b.getStor ∧ d.stack = S := by
+    (space : Room M f (1344+n)) (fork : CoveredFork s.benvStat.fork)
+    (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_2644_c171 (.returned d)) :
+    ValidEnrollment s b off ∧
+      (∃ fe, Room d.memory fe n ∧ f ≤ fe ∧ fe ≤ f + 1344 ∧ Keeps M d.memory f) ∧
+      d.getStor = b.getStor ∧ d.stack = S := by
+  have hS := fork.shanghaiOnwards
+  have key0 : keyWord s off 0 =
+      cdw s (off % 115792089237316195423570985008687907853269984665640564039457584007913129639936) := by
+    simp only [keyWord, Nat.add_zero, Nat.reducePow]
   have p := run.cut
   ow at p
-  obtain ⟨after,Y,_,hs,len,⟨gas,act⟩,st,p⟩ := capture (k := 56) fork (by decide) rfl rfl
-    (by exact .cons trivial (.cons rfl .nil)) p
-  change Y.length = 1 at len
-  obtain ⟨flag,rfl⟩ := List.length_eq_one_iff.mp len
+  onorm at p
+  obtain ⟨_,_,e,p⟩ := enter (k := 83) (by decide) rfl p
+  obtain ⟨a1,m1,g1,fe1,sa1,rfl,r1,lo1,hi1,k1⟩ := activeRun (n := 576 + n) fork (cdw_lt _ _)
+    (by rw [show 768 + (576 + n) = 1344 + n by omega]; exact space) e
+  clear e
   ow at p
   obrto p with active
   · ow at p
     obrto p with material
     · ow at p
       onorm at p
-      obtain ⟨_,p,size⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
+      obtain ⟨_,p,size⟩ := enrollmentRead (k := 145) rfl enrollmentArg8 p
       ow at p
       obrto p with nonzero
       · ow at p
         onorm at p
-        obtain ⟨_,p,_⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
+        obtain ⟨_,p,_⟩ := enrollmentRead (k := 145) rfl enrollmentArg8 p
         ow at p
-        obr p with maxRight
-        onorm at act
-        obtain ⟨gate,left,keep⟩ := active_frame (id := keyWord s off 0) space fork act
-          ⟨flag,_,st,eqCheck_eq_zero active⟩
-        obtain ⟨kind,⟨remaining,last⟩,storage,stack⟩ := enrollmentKind left fork p
-        refine ⟨?_,⟨remaining,keep.thenKeep last (by omega)⟩,storage.trans hs,stack⟩
-        unfold EnrollmentKind oneTimeByte at kind
-        rw [sto_of_stor (congrFun hs)] at kind
-        onorm at material nonzero maxRight
-        rw [Nat.and_comm, and_8] at nonzero maxRight
-        refine ⟨gate,?_,?_,?_,kind⟩ <;> unfold keyWord <;>
-          simp only [Nat.reducePow] at size material nonzero maxRight ⊢ <;> omega
-      ow at p
-      obr p with failed
-      exact (nonzero (eqCheck_ne_zero failed)).elim
-    exact (material (needMax p)).elim
-  exact (active (needRights p)).elim
+        rcases ric_branch p with ⟨maxRight,_,p⟩ | ⟨maxRight,_,p⟩
+        · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
+        ow at p
+        obtain ⟨_,_,e,p⟩ := callRet rfl p
+        dsimp only at e
+        onorm at e
+        obtain ⟨a2,m2,g2,fe2,sa2,rfl,r2,lo2,hi2,k2⟩ := oneTimeRun (n := n) fork (cdw_lt _ _) r1 e
+        clear e
+        ow at p
+        onorm at active material nonzero maxRight
+        simp only [mask8] at nonzero maxRight
+        rw [← key0] at active p
+        have ob := oneTimeByte_state (s := s) sa1 (keyWord s off 0)
+        have obl := oneTimeByte_lt s b (keyWord s off 0)
+        rw [ob] at p
+        have facts : keyWord s off 32 ≠ 0 ∧ 0 < keyWord s off 160 ∧ keyWord s off 160 ≤ 32 := by
+          unfold keyWord
+          simp only [Nat.reducePow] at size material nonzero maxRight ⊢
+          omega
+        have frame : ∃ fe, Room m2 fe n ∧ f ≤ fe ∧ fe ≤ f + 1344 ∧ Keeps M m2 f :=
+          ⟨fe2,r2,by omega,by omega,k1.thenKeep k2 lo1⟩
+        rcases ric_branch p with ⟨ot,_,p⟩ | ⟨ot,_,p⟩
+        · obtain ⟨kind,gas,rfl⟩ := enrollmentOneTime p
+          have flag : oneTimeByte s b (keyWord s off 0) ≠ 0 := by
+            intro h0
+            rw [h0] at ot
+            exact absurd ot (by decide)
+          exact ⟨⟨active,facts.1,facts.2.1,facts.2.2,Or.inl ⟨flag,kind⟩⟩,frame,
+            fromState (sa2.trans sa1),rfl⟩
+        · obtain ⟨kind,gas,rfl⟩ := enrollmentReusable p
+          have flag : oneTimeByte s b (keyWord s off 0) = 0 := by
+            have z := (toB256_eq_zero_iff _).mp (eqCheck_ne_zero ot)
+            omega
+          exact ⟨⟨active,facts.1,facts.2.1,facts.2.2,Or.inr ⟨flag,kind⟩⟩,frame,
+            fromState (sa2.trans sa1),rfl⟩
+      exact (nonzero (need47 p)).elim
+    exact (material (need46 p)).elim
+  exact (active (need45 p)).elim
 
 theorem enrollment_valid {n : Nat}
-    (space : Space M (192+n)) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_1e15_c125 (.returned d)) :
+    (space : Space M (1344+n)) (fork : CoveredFork s.benvStat.fork)
+    (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_2644_c171 (.returned d)) :
     ValidEnrollment s b off := by
   obtain ⟨f,room⟩ := space
   exact (enrollment_valid_frame room fork run).1

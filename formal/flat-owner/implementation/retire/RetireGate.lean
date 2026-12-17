@@ -1,6 +1,9 @@
 import FlatV.BoolReturn
 import FlatV.ProfileMemory
 import OwnerEvm.ReturnWord
+
+/-! `active(id)`: `_admitted(id) && !status[id].retired && _present(id, _profile(id))`,
+with its exact answer, the state it keeps and the memory it may allocate. -/
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
@@ -8,154 +11,137 @@ set_option maxHeartbeats 6000000
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-/-- At most three row allocations and a six-word profile. -/
-def managerSpace := 3 * 320 + 192
-
-/-- Actual execution of the compiled profile-presence check. -/
-def Present (s : Sevm) (b : Devm) (ptr : B256) (m : Mem) : Prop :=
-  ∃ g t tail post, SFunc.Run prog s (St b (ptr :: t :: tail) m g) t_159a_c102 (.returned post) ∧ Good post
-
-def profileImage (s : Sevm) (b : Devm) (m : Mem) (p : B256) (k : Nat) :=
-  let w := sto b s.currentTarget
-  let mask := 2^160-1
-  let m := m.write 64 (p + Nat.toB256 192).toBytes
-  let m := m.write p.toNat (Nat.toB256 (mask &&& w k)).toBytes
-  let m := m.write (p + Nat.toB256 32).toNat (Nat.toB256 (w (k+1))).toBytes
-  let m := m.write (p + Nat.toB256 64).toNat (Nat.toB256 (mask &&& w (k+2))).toBytes
-  let m := m.write (p + Nat.toB256 96).toNat (Nat.toB256 (w (k+3))).toBytes
-  let m := m.write (p + Nat.toB256 128).toNat (Nat.toB256 (w (k+4))).toBytes
-  m.write (p + Nat.toB256 160).toNat (Nat.toB256 (if ¬(255 &&& w (k+5)) % 2^256 = 0 then 1 else 0)).toBytes
-
-theorem profileRoom {f n : Nat} (room : Room M f (192+n)) (s : Sevm) (b : Devm) (k : Nat) :
-    Room (profileImage s b M (Nat.toB256 f) k) (f+192) n := by
-  obtain ⟨wf,fp,lo,hi⟩ := room
-  unfold profileImage
-  onorm
-  refine ⟨by mem_disch,?_,by omega,by omega⟩
-  mem_simp
-
-theorem keptWord {m : Mem} {i : Nat}
-    (keep : MemKeep (St b S m G) d) : mword d.memory i = mword m i := by
-  unfold mword
-  rw [read_fst,read_fst,keep.1]
-  rfl
-
-theorem keptRoom {m : Mem} {f n : Nat}
-    (keep : MemKeep (St b S m G) d) (room : Room m f n) : Room d.memory f n := by
-  refine ⟨?_,(keptWord keep).trans room.free,room.low,room.high⟩
-  unfold Mem.Wf
-  rw [keep.1]
-  exact Nat.le_trans room.wf keep.2
-
-/-- The witness keeps the code state and allocator evidence at the
-actual profile load. Equal storage alone cannot determine account code. -/
-def Observed (s : Sevm) (b : Devm) (id : Nat) : Prop :=
-  ∃ u m f, u.state = b.state ∧ Room m f 192 ∧
-    Present s u (Nat.toB256 f) (profileImage s b m (Nat.toB256 f) (mapSlot id 4))
-
-private theorem loadState (s : Sevm) (b : Devm) (k : B256) :
-    (afterSload s b k).state = b.state := by
-  unfold afterSload
-  split <;> rfl
-
-private theorem observed {f id n : Nat} {test zero : B256}
-    (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.RunCut prog s [] (St b (test :: zero :: Nat.toB256 id :: tag :: S) M G)
-      t_10fb_c18 (.done (.returned d))) (ok : Good d) (space : Room M f (192+n)) : Observed s b id ∧ Room d.memory (f+192) n ∧ Keeps M d.memory f := by
-  have hS := fork.shanghaiOnwards
-  have p := run
-  ow at p
-  okec at p
-  ow at p
-  obtain ⟨after,Y,_,_,len,⟨gas,pr⟩,st,p⟩ := capture (k := 102) fork (by decide) rfl rfl
-    (by exact .cons trivial (.cons rfl .nil)) p
-  change Y.length = 1 at len
-  obtain ⟨flag,rfl⟩ := List.length_eq_one_iff.mp len
-  ow at p
-  obtain ⟨_,eq⟩ := ric_ret p
-  cases eq
-  have good : Good after := ⟨flag,_,st,ok.ne (St.stack ..)⟩
-  onorm at pr
-  simp only [scratch] at pr
-  obtain ⟨wf,fp,lo,hi⟩ := space
-  simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp] at pr
-  constructor
-  · refine ⟨_,_,f,?_,?_,_,_,_,_,pr,good⟩
-    · simp only [loadState]
-    refine ⟨by mem_disch,?_,lo,by omega⟩
-    mem_simp
-    exact fp
-  rw [St.memory]
-  refine ⟨keptRoom (presence_memory pr) ?_,?_⟩
-  swap
-  · intro i l u
-    rw [keptWord (presence_memory pr)]
-    unfold mword
-    onorm
-    mem_simp
-  onorm
-  refine ⟨by mem_disch,?_,by omega,by omega⟩
-  mem_simp
-
+/-- Admission and the retirement flag, read from storage only. The genesis
+profile is admitted in era 1 without a stored word (`admittedFlag`, RowEra). -/
 structure Gate (s : Sevm) (b : Devm) (id : Nat) : Prop where
-  admitted : sto b s.currentTarget (mapSlot id 5) % 2^64 = sto b s.currentTarget 0 % 2^64
-  unretired : sto b s.currentTarget (mapSlot id 6) % 256 = 0
+  admitted : admittedFlag (sto b s.currentTarget) id
+  unretired : sto b s.currentTarget (mapSlot id 5) / 2^64 % 256 = 0
+
+/-- `_present(id, _profile(id))` on the account state: a built-in profile's
+pinned verifier has its pinned code hash; any other profile passes
+`Profiles.present` (plain adapter and dependency code of their pinned hashes). -/
+def Observed (s : Sevm) (b : Devm) (id : Nat) : Prop :=
+  PresentFor b id (profileWord (sto b s.currentTarget) id)
 
 def Active (s : Sevm) (b : Devm) (id : Nat) : Prop :=
   Gate s b id ∧ Observed s b id
 
-theorem active_frame {f id n : Nat} (space : Room M f (192+n)) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (Nat.toB256 id :: tag :: S) M G) t_10bb_c56 (.returned d))
-    (ok : Good d) : Active s b id ∧ Room d.memory (f+192) n ∧ Keeps M d.memory f := by
+instance (s : Sevm) (b : Devm) (id : Nat) : Decidable (Gate s b id) :=
+  decidable_of_iff (admittedFlag (sto b s.currentTarget) id ∧
+    sto b s.currentTarget (mapSlot id 5) / 2^64 % 256 = 0)
+    ⟨fun ⟨a,u⟩ => ⟨a,u⟩, fun ⟨a,u⟩ => ⟨a,u⟩⟩
+
+instance (s : Sevm) (b : Devm) (id : Nat) : Decidable (Observed s b id) := by
+  unfold Observed; infer_instance
+
+instance (s : Sevm) (b : Devm) (id : Nat) : Decidable (Active s b id) := by
+  unfold Active; infer_instance
+
+theorem gate_iff (s : Sevm) (b : Devm) (id : Nat) : Gate s b id ↔
+    (admittedFlag (sto b s.currentTarget) id ∧ sto b s.currentTarget (mapSlot id 5) / 2^64 % 256 = 0) :=
+  ⟨fun ⟨x,y⟩ => ⟨x,y⟩, fun ⟨x,y⟩ => ⟨x,y⟩⟩
+
+theorem Gate.storage {a : Devm} (h : a.getStor = b.getStor) (id : Nat) : Gate s a id ↔ Gate s b id := by
+  have e : sto a = sto b := funext fun x => funext (sto_of_stor (congrFun h) x)
+  rw [gate_iff, gate_iff, e]
+
+theorem Gate.state {a : Devm} (h : a.state = b.state) (id : Nat) : Gate s a id ↔ Gate s b id :=
+  Gate.storage (fromState h) id
+
+theorem Observed.state {a : Devm} (h : a.state = b.state) (id : Nat) :
+    Observed s a id ↔ Observed s b id := by
+  unfold Observed
+  rw [sto_state h]
+  exact PresentFor.state h id _
+
+theorem Active.state {a : Devm} (h : a.state = b.state) (id : Nat) : Active s a id ↔ Active s b id := by
+  unfold Active
+  rw [Gate.state h, Observed.state h]
+
+/-- Bytes `active` may allocate: `_profile` of a built-in profile (`profileSpace`). -/
+def activeSpace : Nat := 768
+
+theorem activeRun {id f n : Nat} (fork : CoveredFork s.benvStat.fork) (hid : id < 2^256)
+    (room : Room M f (768+n))
+    (run : SFunc.Run prog s (St b (Nat.toB256 id :: tag :: S) M G) t_1010_c83 (.returned d)) :
+    ∃ a m g fe, a.state = b.state ∧
+      d = St a (Nat.toB256 (if Active s b id then 1 else 0) :: S) m g ∧
+      Room m fe n ∧ f ≤ fe ∧ fe ≤ f + 768 ∧ Keeps M m f := by
   have hS := fork.shanghaiOnwards
+  have wf := room.wf
+  have room0 : Room M f n := ⟨room.wf, room.free, room.low, by have := room.high; omega⟩
   have p := run.cut
   ow at p
-  okec at p
+  obtain ⟨_,_,e,p⟩ := enter (k := 164) (by decide) rfl p
+  obtain ⟨a1,m1,g1,sa1,sc1,rfl⟩ := admittedRun fork hid wf e
+  clear e
   ow at p
-  obrto p with h
+  obrto p with h1
   · ow at p
+    onorm at p
     okec at p
     ow at p
+    onorm at p
+    simp only [scratch, sto_state sa1] at p
+    simp only [mask8] at p
+    onorm at h1
+    have sc2 := sc1.trans (scratch_hash sc1.wf (Nat.toB256 id) (Nat.toB256 5))
+    have st1 : sto (afterSload s a1 (Nat.toB256 (mapSlot id 5))) = sto b :=
+      sto_state ((loadState _ _ _).trans sa1)
+    have ret := sto_lt b s.currentTarget (mapSlot id 5)
     obrto p with h2
-    · onorm at h h2
-      simp only [scratch] at h h2
-      rw [Nat.and_comm, and_64] at h
-      rw [Nat.and_comm, and_8] at h2
-      onorm at p
-      obtain ⟨wf,fp,lo,hi⟩ := space
-      obtain ⟨obs,remaining,keep⟩ := observed (f := f) (n := n) fork p ok (by
-        refine ⟨by mem_disch,?_,lo,hi⟩
-        mem_simp
-        exact fp)
-      refine ⟨?_,remaining,?_⟩
-      swap
-      · intro i l u
-        rw [keep i l u]
-        unfold mword
-        mem_simp
-      refine ⟨⟨by omega,by omega⟩,?_⟩
-      obtain ⟨u,m,a,eq,room,checked⟩ := obs
-      refine ⟨u,m,a,?_,room,?_⟩
-      · simp only [eq,loadState]
-      · simp only [profileImage,sto_afterSload] at checked
-        exact checked
     · ow at p
-      obtain ⟨_,eq⟩ := ric_ret p
+      onorm at h2
+      obtain ⟨_,_,e,p⟩ := enter (k := 130) (by decide) rfl p
+      obtain ⟨a3,m3,g3,sa3,r3,k3,at3,rfl⟩ := profileRun fork hid (sc2.room room) e
+      clear e
+      ow at p
+      obtain ⟨_,_,e,p⟩ := enter (k := 131) (by decide) rfl p
+      obtain ⟨a4,m4,g4,sa4,sc4,rfl⟩ := presentIdRun fork hid r3.wf at3 e
+      clear e
+      ow at p
+      obtain ⟨gas,eq⟩ := ric_ret p
       cases eq
-      exact (ok.ne (St.stack ..) (eqCheck_ne_zero h2)).elim
+      rw [st1]
+      have gate : Gate s b id := ⟨h1, by simp only [Nat.reducePow] at h2 ret ⊢; omega⟩
+      have sp := profileSpace_le id
+      refine ⟨_,_,gas,f + profileSpace id,sa4.trans (sa3.trans ((loadState _ _ _).trans sa1)),
+        St.congrStack ?_,sc4.room r3,by omega,by omega,?_⟩
+      · simp only [List.set]
+        congr 2
+        apply flag_iff
+        rw [PresentFor.state (sa3.trans ((loadState _ _ _).trans sa1))]
+        exact ⟨fun h => ⟨gate,h⟩, fun h => h.2⟩
+      · exact (sc2.keeps.thenKeep k3 (le_refl f)).thenKeep sc4.keeps (le_refl f)
+    · ow at p
+      onorm at h2
+      obtain ⟨gas,eq⟩ := ric_ret p
+      cases eq
+      have na : ¬Active s b id := by
+        intro h
+        have u := h.1.unretired
+        simp only [Nat.reducePow] at h2 u ret
+        omega
+      refine ⟨_,_,gas,f,(loadState _ _ _).trans sa1,St.congrStack ?_,sc2.room room0,le_refl f,by omega,
+        sc2.keeps⟩
+      simp only [List.set, na, ↓reduceIte]
+      split
+      · rename_i hb
+        simp only [Nat.reducePow] at h2 hb ret
+        omega
+      · rfl
   · ow at p
+    onorm at h1 p
     obrto p with h2
-    · exact (h h2).elim
+    · onorm at h2
+      exact absurd h2 h1
     ow at p
-    obtain ⟨_,eq⟩ := ric_ret p
+    obtain ⟨gas,eq⟩ := ric_ret p
     cases eq
-    exact (ok.ne (St.stack ..) (eqCheck_ne_zero h)).elim
-
-theorem active_gate {id n : Nat} (space : Space M (192+n)) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (Nat.toB256 id :: tag :: S) M G) t_10bb_c56 (.returned d))
-    (ok : Good d) : Active s b id ∧ Space d.memory n := by
-  obtain ⟨_,room⟩ := space
-  obtain ⟨gate,ready,_⟩ := active_frame room fork run ok
-  exact ⟨gate,_,ready⟩
+    have na : ¬Active s b id := fun h => h1 h.1.admitted
+    refine ⟨_,_,gas,f,sa1,St.congrStack ?_,sc1.room room0,le_refl f,by omega,sc1.keeps⟩
+    simp only [List.set, na, h1, ↓reduceIte]
 
 end Blanc.Lift.FlatSafeOwner
+#print axioms Blanc.Lift.FlatSafeOwner.activeRun
+#print axioms Blanc.Lift.FlatSafeOwner.Active.state

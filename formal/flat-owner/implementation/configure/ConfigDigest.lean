@@ -1,93 +1,67 @@
-import FlatV.EditDomain
+import FlatV.ConfigHash
 
+/-! `configureDigest(signer, id, enable, deadline)` (entry 85):
+`_statement(Op.Configure, signer, keccak256(abi.encode(id, enable, deadline)))`. -/
 namespace Blanc.Lift.FlatSafeOwner.Config
-open Jaune Blanc Blanc.Lift OwnerEvm Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
-set_option maxHeartbeats 2400000
-variable {s : Sevm} {b d : Devm} {M : Mem} {free G u : Nat} {tag : B256} {S : List B256}
+set_option maxHeartbeats 4000000
+variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-def configHash (s : Sevm) (w : Nat → Nat) (id : Nat) :=
-  statementWord (domainWord s (w 1)) 0 (cdw s 4) (lookupData w (cdw s 4)).stamp
-    (Hk (be 32 id ++ be 32 (cdw s 228)))
+/-- The signed body: the profile ID, the flag and the deadline. -/
+def configBody (id enable deadline : Nat) : Nat :=
+  Hk (be 32 id ++ be 32 enable ++ be 32 (deadline % 2^64))
 
-private theorem statement (fork : CoveredFork s.benvStat.fork) (hr : cdw s 4 < 2^128)
-    (room : Room M free (1536+u))
-    (run : SFunc.Run prog s (St b (Nat.toB256 (96+free) :: Nat.toB256 (cdw s 4) ::
-      Nat.toB256 0 :: tag :: S) M G) t_083a_c126 (.returned d)) :
-    d.stack = Nat.toB256 (statementWord (domainWord s (sto b s.currentTarget 1)) 0 (cdw s 4)
-      (lookupData (sto b s.currentTarget) (cdw s 4)).stamp (kec (M.read (free+32) 64).1)) :: S ∧
-      Space d.memory u ∧ Keeps M d.memory free := by
+/-- The configure digest with operation code 0 for `signer` in state `b`. -/
+def configDigestWord (s : Sevm) (b : Devm) (signer id enable deadline : Nat) : Nat :=
+  statementWord s (planWord s b % 2^256) 0 signer ((rowView s b signer).stamp % 2^256)
+    (configBody id enable deadline)
+
+theorem configDigestWord_state {a : Devm} {signer id enable deadline : Nat} (h : a.state = b.state) :
+    configDigestWord s a signer id enable deadline = configDigestWord s b signer id enable deadline := by
+  unfold configDigestWord
+  rw [planWord_state h, rowView_state h]
+
+theorem digest {signer id enable deadline f n : Nat} (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f (16384+n)) (hs : signer < 2^128) (he : enable < 2)
+    (run : SFunc.Run prog s (St b (Nat.toB256 deadline :: Nat.toB256 enable :: Nat.toB256 id ::
+      Nat.toB256 signer :: tag :: S) M G) t_1054_c85 (.returned d)) :
+    ∃ a m g fe, a.state = b.state ∧
+      d = St a (Nat.toB256 (configDigestWord s b signer id enable deadline) :: S) m g ∧
+      Room m fe n ∧ f ≤ fe ∧ fe ≤ f + 16384 ∧ Keeps M m f := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run.cut
   ow at p
-  okec at p
+  mnorm [fp] at p
+  obtain ⟨_,_,e,p⟩ := cfgEnter (k := 165) (by decide) rfl p
+  have q := e.cut
+  clear e
+  ow at q
+  mnorm [fp, mask64, List.set] at q
+  simp only [show 96 + (32 + f) = f + 128 by omega,
+    show ∀ k, 32 + (f + k) = f + (32 + k) from fun k => by omega, Nat.reduceAdd] at q
+  simp only [Nat.add_comm 32 f] at q
+  enclen f 128 at q
+  okec at q
+  onorm at q
+  simp (disch := mem_disch) only [read_96, read_write_word, read_write_disj, read_extend,
+    Nat.add_assoc, Nat.reduceAdd, ← toU8_append, kec_toU8, ← List.append_assoc] at q
+  ow at q
+  obtain ⟨_,q⟩ := ric_jump (by decide) rfl q
+  obtain ⟨a3,m3,_,f3,sa3,rfl,r3,l3,u3,k3⟩ :=
+    statementCut (f := f+128) (n := 7424+n) fork ⟨by mem_disch, by mem_simp, by omega, by omega⟩ (by decide) hs q
   ow at p
-  obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
-  onorm at p
-  rw [fp] at p
-  onorm at p
-  have size := lengthWord free
-  simp only [Nat.reducePow] at size
-  simp only [size] at p
-  simp only [Nat.add_comm 32 free,Nat.add_comm 96 free] at p
-  simp (disch := mem_disch) only [read_snd,read_extend,read_write_word,read_write_disj,
-    toB256_toU8_be,toNat_toB256',Nat.reduceMod,Nat.reducePow] at p
-  obtain ⟨_,_,r,first,p⟩ := hashDomain (f := free+96) (n := 320+(320+(320+(192+u))))
-    (run := p) ⟨by mem_disch,by mem_simp,by omega,by omega⟩ fork
-  obtain ⟨st,⟨g,space,_⟩,last⟩ := digestFinish fork hr r p
-  have eq : sto (afterSload s b (Nat.toB256 1)) s.currentTarget = sto b s.currentTarget :=
-    funext (sto_afterSload s b _ s.currentTarget)
-  rw [eq] at st
-  refine ⟨st,⟨g,space⟩,?_⟩
-  intro i l h
-  rw [last i l (by omega),first i l (by omega)]
-  unfold mword
-  mem_simp
-
-/-- The public getter receives the flag directly after the identifier.
-The mutating entry point receives it after a full profile. -/
-def configHashWith (s : Sevm) (w : Nat → Nat) (id enabled : Nat) :=
-  statementWord (domainWord s (w 1)) 0 (cdw s 4) (lookupData w (cdw s 4)).stamp
-    (Hk (be 32 id ++ be 32 enabled))
-
-theorem digestWith {id enabled : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M free (1536+u))
-    (hr : cdw s 4 < 2^128) (flag : enabled ≤ 1)
-    (run : SFunc.Run prog s (St b (Nat.toB256 (enabled) :: Nat.toB256 id ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1097_c67 (.returned d)) :
-    d.stack = Nat.toB256 (configHashWith s (sto b s.currentTarget) id enabled) :: S ∧
-      Space d.memory u ∧ Keeps M d.memory free ∧ d.getStor = b.getStor := by
-  obtain ⟨wf,fp,lo,hi⟩ := room
-  have p := run.cut
-  ow at p
-  onorm at p
-  simp only [fp,List.set] at p
-  onorm at p
-  have bool : (if ¬enabled = 0 then 1 else 0) = enabled := by split <;> omega
-  rw [bool,show 64 + (32 + free) = 96 + free by omega,Nat.add_comm 32 free] at p
-  obtain ⟨_,_,a,p⟩ := Edit.call (k := 126) (by decide) rfl p
-  obtain ⟨word,space,keep⟩ := statement (u := u) fork hr (run := a)
-    ⟨by mem_disch,by mem_simp; exact fp,lo,hi⟩
-  simp (disch := mem_disch) only [read_64,read_write_disj,read_write_word,
-    ← toU8_append,kec_toU8] at word
-  rw [St.self word rfl] at p
-  ow at p
-  obtain ⟨_,eq⟩ := ric_ret p
+  obtain ⟨gas,eq⟩ := ric_ret p
   cases eq
-  have same := Edit.unchanged (k := 67) fork (by decide) rfl run
-  refine ⟨rfl,space,?_,same⟩
-  intro i l h
-  rw [St.memory,keep i l h]
-  unfold mword
-  mem_simp
-
-/-- Configuration uses operation zero and commits to the profile identifier
-and enable flag under the current issuer stamp and member domain. -/
-theorem digest {id : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M free (1536+u))
-    (hr : cdw s 4 < 2^128) (flag : cdw s 228 ≤ 1)
-    (run : SFunc.Run prog s (St b (Nat.toB256 (cdw s 228) :: Nat.toB256 id ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1097_c67 (.returned d)) :
-    d.stack = Nat.toB256 (configHash s (sto b s.currentTarget) id) :: S ∧
-      Space d.memory u ∧ Keeps M d.memory free ∧ d.getStor = b.getStor := by
-  exact digestWith fork room hr flag run
+  refine ⟨a3,m3,gas,f3,sa3,St.congrStack ?_,⟨r3.wf,r3.free,r3.low,by have := r3.high; omega⟩,
+    by omega,by omega,?_⟩
+  · have e1 := Nat.mod_mod_of_dvd deadline (show 2^64 ∣ 2^256 by decide)
+    have e2 : (if ¬enable = 0 then 1 else 0) = enable := by split <;> omega
+    simp only [Nat.reducePow] at e1
+    simp only [List.set, e1, e2, Hk_mod, configDigestWord, configBody, Nat.reducePow]
+  · refine Keeps.thenKeep ?_ k3 (by omega)
+    intro i a h
+    unfold mword
+    mem_simp
 
 end Blanc.Lift.FlatSafeOwner.Config

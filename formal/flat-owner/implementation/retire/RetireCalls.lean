@@ -1,5 +1,6 @@
 import FlatV.FrameSkip
 import FlatV.Dispatch
+import FlatV.LogSilent
 
 /-! The manager, row, digest and verifier paths may read arbitrary memory.
 Their complete call graph can neither write storage nor exit successfully
@@ -40,14 +41,16 @@ theorem keeps_step {s : Sevm} {b d : Devm} {n : Ninst}
   | _ => contradiction
 
 private def helpers : List Nat :=
-  [7, 8, 9, 18, 20, 21, 22, 23, 24, 39, 41, 42, 56, 73, 75, 90, 92, 96, 102, 104,
-    108, 126, 139, 150, 151, 118]
+  [2, 3, 10, 11, 12, 13, 14, 15, 18, 24, 27, 28, 29, 30, 32, 33, 34, 35, 36, 37, 61, 62, 63, 64, 65,
+    66, 67, 68, 69, 70, 71, 72, 73, 74, 76, 78, 83, 89, 100, 105, 112, 113, 119, 122, 128, 130, 131, 135,
+    138, 139, 140, 141, 142, 143, 147, 148, 149, 151, 153, 154, 155, 156, 157, 158, 159, 164, 165, 168,
+    172, 174, 177, 178, 185, 186, 192, 194, 195, 198, 199, 200, 201, 203, 204, 205, 210, 211, 212]
 
 private theorem closed : helpers.all (fun k => match prog[k]? with
     | some g => reads g && g.refs.all (· ∈ helpers)
     | none => false) = true := by decide +kernel
 
-private def allCalls := 59 :: 119 :: 53 :: 58 :: 116 :: 117 :: helpers
+private def allCalls := 93 :: 92 :: 88 :: 121 :: 173 :: 6 :: 77 :: 160 :: 163 :: 166 :: helpers
 private theorem returns : NoHaltSet prog allCalls = true := by decide +kernel
 
 private def safe (f : SFunc) : Prop := reads f = true ∧ f.refs.all (· ∈ helpers) = true
@@ -117,5 +120,18 @@ theorem capture {s : Sevm} {b : Devm} {S : List B256} {M : Mem} {G k : Nat}
   rw [St.stack] at hY
   refine ⟨d,Y,d.gasLeft,preserve fork (helper mem hg) h,len,⟨_,h⟩,hY,?_⟩
   rwa [← St.self hY rfl]
+
+/-- The helpers above and the retireGroup decoders cannot emit logs. -/
+def silentEntries := 88 :: 121 :: 173 :: 163 :: 77 :: helpers
+
+private theorem silentClosed : LogSilentSet prog silentEntries = true := by decide +kernel
+
+theorem silentCall {s : Sevm} {b d : Devm} {M : Mem} {G k : Nat} {S : List B256} {f : SFunc}
+    (mem : k ∈ silentEntries) (lookup : prog[k]? = some f)
+    (run : SFunc.Run prog s (St b S M G) f (.returned d)) : d.logs = b.logs := by
+  have ok := List.all_eq_true.mp silentClosed k mem
+  rw [lookup] at ok
+  have h := Bool.and_eq_true_iff.mp ok
+  exact SFunc.Run.logs_of_logSilent_any silentClosed h.1 h.2 run
 
 end Blanc.Lift.FlatSafeOwner

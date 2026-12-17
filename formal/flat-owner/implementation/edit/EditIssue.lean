@@ -1,4 +1,5 @@
 import FlatV.EditCalls
+import FlatV.EnrollmentDecode
 
 namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm
@@ -8,28 +9,28 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256
 
 /- A nonzero failure flag skips remaining tests and reaches the common revert. -/
 private theorem done {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1c91_c32 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_24b5_c43 (.done (.returned d))) : flag = 0 := by
   ow at p
   obrto p with h
   · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
   exact eqCheck_ne_zero h
 
 private theorem needRights {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1c23_c31 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_2447_c42 (.done (.returned d))) : flag = 0 := by
   ow at p
   obrto p with h
   · exact h
   exact done p
 
 private theorem needHeight {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1c10_c30 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_2434_c41 (.done (.returned d))) : flag = 0 := by
   ow at p
   obrto p with h
   · exact h
   exact needRights p
 
 private theorem needEmpty {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1bf5_c29 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_2419_c40 (.done (.returned d))) : flag = 0 := by
   ow at p
   obrto p with h
   · exact h
@@ -42,7 +43,7 @@ theorem issue {ptr rights scope : Nat} {empty : B256}
     (bound : ptr+192 < 2^256) (hr : rights < 256) (ha : scope < 2^160)
     (r : mword M (ptr+160) = Nat.toB256 rights) (a : mword M (ptr+64) = Nat.toB256 scope)
     (run : SFunc.Run prog s (St b (empty :: Nat.toB256 68 :: Nat.toB256 ptr :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1ae8_c123 (.returned d)) :
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_230c_c169 (.returned d)) :
     rights &&& 1 ≠ 0 ∨ (cdw s 4 / 2^64 = cdw s 36 / 2^64 ∧ empty ≠ 0 ∧ keyWord s 68 128 ≠ 0 ∧
       rights &&& 12 = 12 ∧ (scope = 0 ∨ keyWord s 68 64 = scope)) := by
   unfold mword at r a
@@ -71,7 +72,7 @@ theorem issue {ptr rights scope : Nat} {empty : B256}
   · exact (vacant (needHeight p)).elim
   ow at p
   onorm at p
-  obtain ⟨_,p,_⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
+  obtain ⟨_,p,_⟩ := enrollmentRead (k := 145) rfl enrollmentArg8 p
   ow at p
   obrto p with depth
   swap
@@ -106,7 +107,7 @@ theorem issue {ptr rights scope : Nat} {empty : B256}
     omega
   ow at p
   onorm at p
-  obtain ⟨_,p,addrSize⟩ := enrollmentRead (k := 106) rfl enrollmentArg160 p
+  obtain ⟨_,p,addrSize⟩ := enrollmentRead (k := 144) rfl enrollmentArg160 p
   ow at p
   obrto p with acc
   · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim

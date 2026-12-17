@@ -28,7 +28,7 @@ const integer = async () => (await read(4)).readUInt32BE()
 async function receive() {
   const expected = await read(await integer())
   const count = await integer()
-  assert.equal(count, { 65: 4, 9320: 88, 1704: 17 }[expected.length])
+  assert.equal(count, { 65: 4, 9328: 88, 1704: 17 }[expected.length])
   let decoded
   const receiver = new AudioReceiver(8000, () => {}, bytes => { decoded = Buffer.from(bytes) })
   for (let i = 0; i < count; i++) {

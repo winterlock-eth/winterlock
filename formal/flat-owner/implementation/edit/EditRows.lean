@@ -1,140 +1,132 @@
-import FlatV.EditAllowed
+import FlatV.EditPermission
 import FlatV.EditLogFrame
 import FlatV.EditFront
+import FlatV.EditDigest
+import FlatV.RetireBody
 
+/-! `edit`'s body (entry 87) up to the grant's verifier call: `_current(grant.deadline)`,
+`rowAt(signer)`, the target's stamp, `_allowed`, `editDigest(.., false, grant.deadline)` and
+the grant's proof slice. -/
 namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
-set_option maxHeartbeats 3200000
+set_option maxHeartbeats 4000000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G n : Nat} {tag : B256} {S : List B256}
 
-/-- Live rows as seen at entry, with stale tags interpreted as the empty row. -/
-def lookup (s : Sevm) (b : Devm) (offset : Nat) :=
-  lookupData (sto b s.currentTarget) (cdw s offset)
-
-/-- The three key fields read by the verifier. -/
-structure SigningKey where
-  id : Nat
-  material : Nat
-  height : Nat
-
-def issuerKey (s : Sevm) (b : Devm) : SigningKey :=
-  let r := lookup s b 4
-  ⟨r.id,r.material,r.height⟩
-
-def proposedKey (s : Sevm) : SigningKey :=
-  ⟨keyWord s 68 0,keyWord s 68 32,keyWord s 68 128⟩
-
-structure KeyFrame (m : Mem) (ptr : Nat) (k : SigningKey) : Prop where
-  lo : 128 ≤ ptr
-  hi : ptr+192 < 2^256
-  bound : k.id < 2^256
-  fits : k.height < 256
-  id : mword m ptr = Nat.toB256 k.id
-  material : mword m (ptr+32) = Nat.toB256 k.material
-  height : mword m (ptr+128) = Nat.toB256 k.height
-
-theorem KeyFrame.transport {m m' : Mem} {ptr f : Nat} {k : SigningKey}
-    (key : KeyFrame m ptr k) (keep : Keeps m m' f) (le : ptr+192 ≤ f) : KeyFrame m' ptr k := by
-  obtain ⟨lo,hi,bound,fits,id,material,height⟩ := key
-  refine ⟨lo,hi,bound,fits,?_,?_,?_⟩ <;> rw [keep _ (by omega) (by omega)]
-  · exact id
-  · exact material
-  · exact height
-
-private theorem issuer_bounds (s : Sevm) (b : Devm) :
-    (issuerKey s b).id < 2^256 ∧ (issuerKey s b).height < 256 := by
-  simp only [issuerKey,lookup,lookupData]
-  split_ifs
-  · exact ⟨sto_lt ..,Nat.mod_lt _ (by decide)⟩
-  all_goals exact ⟨by decide,by decide⟩
-
-/-- The compiler reads the issuer pointer, profile and stamp again after
-both verifier calls to construct the registration link. -/
-structure IssuerAt (s : Sevm) (b : Devm) (m : Mem) (i f : Nat) : Prop where
-  low : 128 ≤ i
-  high : i+128+192 ≤ f
-  ptr : mword m i = Nat.toB256 (i+128)
-  stamp : mword m (i+32) = Nat.toB256 (lookup s b 4).stamp
-  id : mword m (i+128) = Nat.toB256 (issuerKey s b).id
-
-theorem IssuerAt.move {m m' : Mem} {i f g : Nat} (h : IssuerAt s b m i f)
-    (keep : Keeps m m' f) (le : f ≤ g) : IssuerAt s b m' i g := by
-  obtain ⟨lo,hi,ptr,stamp,id⟩ := h
-  refine ⟨lo,hi.trans le,?_,?_,?_⟩ <;> rw [keep _ (by omega) (by omega)]
-  · exact ptr
-  · exact stamp
-  · exact id
-
-def checkRun (s : Sevm) (b : Devm) : Prop :=
-  let issuer := lookup s b 4
-  let target := lookup s b 36
-  ∃ base m gas ptr t tail post,
-    ptr+192 < 2^256 ∧
-    mword m (ptr+160) = Nat.toB256 issuer.rights ∧
-    mword m (ptr+64) = Nat.toB256 issuer.scope ∧
-    SFunc.Run prog s (St base ((Nat.toB256 target.stamp =? 0) :: Nat.toB256 68 :: Nat.toB256 ptr ::
-      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: tail) m gas) t_1ae8_c123 (.returned post)
-
-theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
-    (hs : cdw s 4 < 2^128) (ht : cdw s 36 < 2^128)
-    (space : Space M (960+(960+n)))
-    (run : SFunc.Run prog s (St b (a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
-        Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0d96_c65 (.returned d)) :
-    checkRun s b ∧ ∃ base g i next, base.getStor = b.getStor ∧ base.logs = b.logs ∧
-    Room base.memory next n ∧ IssuerAt s b base.memory i next ∧
-    KeyFrame base.memory (i+128) (issuerKey s b) ∧
-    SFunc.RunCut prog s [] (St base ((Nat.toB256 (lookup s b 36).stamp =? 0) :: Nat.toB256 i :: a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
-        Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) base.memory g)
-        t_0dc5_c65 (.done (.returned d)) := by
-  obtain ⟨_,room⟩ := space
+theorem untilGrant {f : Nat} (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f (16384 + (editDigestSpace + n))) (hs : cdw s 4 < 2^128) (ht : cdw s 36 < 2^128)
+    (run : SFunc.Run prog s (St b (Nat.toB256 (cdw s 324) :: sliceLen s 292 :: slicePtr s 292 ::
+      Nat.toB256 (grantPos s) :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
+      t_108a_c87 (.returned d)) :
+    s.benvStat.time.toNat ≤ grantDeadline s ∧ grantDeadline s < 2^64 ∧
+    (s.data.length < 2^256 → (grantPtr s).toNat + (grantLen s).toNat < 2^256) ∧ Allowed s b ∧
+    ∃ a m g x y f1 f2, a.state = b.state ∧ a.logs = b.logs ∧
+      RowAt m f f1 x y (lookup s b 4) ∧ f1 ≤ f2 ∧ Room m f2 n ∧
+      SFunc.RunCut prog s [] (St a (Nat.toB256 5933 :: grantLen s :: grantPtr s :: Nat.toB256 0 ::
+        Nat.toB256 (editHash s b 0 (grantDeadline s)) :: Nat.toB256 y :: Nat.toB256 4337 ::
+        Nat.toB256 (if (lookup s b 36).stamp = 0 then 1 else 0) :: Nat.toB256 x ::
+        Nat.toB256 (cdw s 324) :: sliceLen s 292 :: slicePtr s 292 ::
+        Nat.toB256 (grantPos s) :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) m g)
+        (SFunc.callNext 122 t_10f1_c87) (.done (.returned d)) := by
+  have hS := fork.shanghaiOnwards
+  obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run.cut
   ow at p
-  obtain ⟨_,b1',r1,p⟩ := call (k := 75) (by decide) rfl p
-  rw [show 960+(960+n) = 320+(320+(320+(320+(320+(320+n))))) by omega] at room
-  obtain ⟨h1,i,st1,k1,_⟩ := rowLookup fork room hs r1
-  rw [St.self st1 rfl] at p
+  obtain ⟨_,_,e,p⟩ := call (k := 88) (by decide) rfl p
+  onorm at e
+  obtain ⟨_,rfl,dl⟩ := deadlineArg e
+  clear e
+  change grantDeadline s < 2^64 at dl
   ow at p
-  obtain ⟨_,b2,r2,p⟩ := call (k := 75) (by decide) rfl p
-  obtain ⟨h2,j,st2,k2,le,keep⟩ := rowLookup fork k1.room ht r2
-  rw [St.self st2 rfl] at p
+  obtain ⟨_,_,e,p⟩ := call (k := 168) (by decide) rfl p
+  obtain ⟨_,rfl,now⟩ := currentRun e
+  clear e
   ow at p
-  obtain ⟨base,Y,_,h3,len,⟨gas,guard⟩,p⟩ := skip (k := 123) fork (by decide) (by decide) rfl rfl
+  obtain ⟨_,_,e,p⟩ := call (k := 100) (by decide) rfl p
+  obtain ⟨a1,m1,_,x,y,f1,sa1,rfl,at1,r1,l1,u1,k1⟩ := rowLookup (n := 8192+(editDigestSpace+n)) fork
+    ⟨wf,fp,lo,by omega⟩ hs e
+  have log1 := silentCall (k := 100) (by decide) rfl e
+  clear e
+  ow at p
+  obtain ⟨_,_,e,p⟩ := call (k := 100) (by decide) rfl p
+  obtain ⟨a2,m2,_,x2,y2,f2,sa2,rfl,at2,r2,l2,u2,k2⟩ := rowLookup (n := editDigestSpace+n) fork r1 ht e
+  have log2 := silentCall (k := 100) (by decide) rfl e
+  clear e
+  rw [rowView_state sa1] at at2
+  have st2 := at2.stamp
+  have pt1 := (at1.keep lo k2).ptr
+  unfold mword at st2 pt1
+  rw [Nat.add_comm x2 32] at st2
+  have b1 := at1.hi
+  have b2 := at2.hi
+  have h2 := r2.high
+  have ex : x % 115792089237316195423570985008687907853269984665640564039457584007913129639936 = x := by omega
+  have ex2 : (32 + x2) % 115792089237316195423570985008687907853269984665640564039457584007913129639936 = 32 + x2 := by omega
+  ow at p
+  simp only [List.set] at p
+  mnorm [st2, pt1] at p
+  obtain ⟨D,Y,_,_,len,⟨_,e⟩,p⟩ := skip (k := 169) fork (by decide) (by decide) rfl rfl
     (by exact (.cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons rfl .nil))))))) p
   change Y.length = 0 at len
   obtain rfl := List.length_eq_zero_iff.mp len
-  have wf := k2.room.wf
-  have left := allowed_memory (f := j+320) (n := n) (run := guard)
-  obtain ⟨ready,below⟩ := left ⟨by mem_disch,k2.room.free,k2.room.low,k2.room.high⟩
-  have lo := k1.lo
-  have high := k2.room.high
-  have bound := k1.room.high
-  have ptr := (keep i lo (by omega)).trans k1.ptr
-  have intact : Keeps b2.memory base.memory (j+320) := below
-  have bounds := issuer_bounds s b
-  have old : KeyFrame b1'.memory (i+128) (issuerKey s b) :=
-    ⟨by omega,by omega,bounds.1,bounds.2,k1.id,k1.material,k1.height⟩
-  have finalKey := old.transport (keep.thenKeep intact (by omega)) (by omega)
-  onorm at guard p
-  have st := k2.stamp
-  have same : sto b1' s.currentTarget = sto b s.currentTarget :=
-    funext (sto_of_stor (congrFun h1) s.currentTarget)
-  rw [same] at st
-  unfold mword at ptr st
-  simp only [Nat.add_comm 32 j,read_snd,read_extend,ptr,st] at guard p
-  refine ⟨?_,base,_,i,_,h3.trans (h2.trans h1),?_,ready,⟨lo,by omega,
-    (intact _ lo (by omega)).trans ptr,?_,finalKey.id⟩,finalKey,p⟩
-  swap
-  · have l1 := silentCall (k := 75) (by decide) rfl r1
-    have l2 := silentCall (k := 75) (by decide) rfl r2
-    have l3 := silentCall (k := 123) (by decide) rfl guard
-    exact l3.trans (l2.trans l1)
-  swap
-  · exact ((keep.thenKeep intact (by omega)) _ (by omega) (by omega)).trans k1.stamp
-  refine ⟨_,_,_,i+128,_,_,_,by omega,?_,?_,guard⟩
-  · rw [show i+128+160 = i+288 by omega]
-    exact (keep _ (by omega) (by omega)).trans k1.rights
-  · rw [show i+128+64 = i+192 by omega]
-    exact (keep _ (by omega) (by omega)).trans k1.scope
+  have log3 := silentCall (k := 169) (by decide) rfl e
+  have sa3 := allowed_state e
+  have k12 : Keeps m1 ((m2.extend (32 + x2) 32).extend x 32) f1 := by
+    intro i a h
+    rw [← k2 i a h]
+    unfold mword
+    mem_simp
+  have at1' := at1.keep lo k12
+  have h1 := r1.high
+  have hl : (rowView s b (cdw s 36)).stamp < 115792089237316195423570985008687907853269984665640564039457584007913129639936 := (rowView_fields s b (cdw s 36)).2.2.2
+  have wf2 := r2.wf
+  have allowed := allowedRun (b := b) hs ht at1' (by omega) (by
+    intro h
+    by_contra c
+    apply h
+    rw [ite_eq_right (by rw [Nat.mod_eq_of_lt hl]; exact c)]
+    rfl) e
+  obtain ⟨r3,k3⟩ := allowed_memory (f := f2) (n := editDigestSpace+n)
+    ⟨by mem_disch, by mem_simp; exact r2.free, r2.low, r2.high⟩ e
+  clear e
+  simp only [List.nil_append, List.length_cons, List.length_nil, Nat.reduceAdd, List.drop_succ_cons,
+    List.drop_zero] at p
+  have at3 := at1'.keep lo (fun i a h => k3 i a (by omega))
+  have pt3 := at3.ptr
+  unfold mword at pt3
+  have wf3 := r3.wf
+  have fp3 := r3.free
+  ow at p
+  mnorm [pt3] at p
+  obtain ⟨_,_,e,p⟩ := call (k := 88) (by decide) rfl p
+  onorm at e
+  obtain ⟨_,rfl,_⟩ := deadlineArg e
+  clear e
+  ow at p
+  obtain ⟨_,_,e,p⟩ := call (k := 80) (by decide) rfl p
+  simp only [List.set] at e p
+  have log4 := silentCall (k := 80) (by decide) rfl e
+  obtain ⟨a4,m4,_,f4,sa4,rfl,r4,l4,u4,k4⟩ := edit_digest_bytes (n := n) fork hs ht (by decide)
+    ⟨by mem_disch, by mem_simp; exact fp3, r3.low, r3.high⟩ e
+  clear e
+  have sD : D.state = b.state := sa3.trans (sa2.trans sa1)
+  rw [editHash_state sD] at p
+  ow at p
+  obtain ⟨_,_,e,p⟩ := call (k := 121) (by decide) rfl p
+  onorm at e
+  have span := fun (data : s.data.length < 2^256) => readSlice_span data e
+  obtain ⟨_,rfl⟩ := readSlice e
+  clear e
+  ow at p
+  have dmod : grantDeadline s % 2^64 = grantDeadline s := Nat.mod_eq_of_lt dl
+  refine ⟨by rw [← dmod]; exact now, dl, span, allowed, a4, m4, _, x, y, f1, f4, sa4.trans sD, ?_,
+    at3.keep lo (fun i a h => by rw [k4 i a (by omega)]; unfold mword; mem_simp), by omega, r4, p⟩
+  have e4 : a4.logs = D.logs := log4
+  have e3 : D.logs = a2.logs := log3
+  have e2 : a2.logs = a1.logs := log2
+  have e1 : a1.logs = b.logs := log1
+  rw [e4, e3, e2, e1]
 
 end Blanc.Lift.FlatSafeOwner.Edit
+
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.untilGrant

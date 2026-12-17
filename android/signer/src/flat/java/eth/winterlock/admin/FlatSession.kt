@@ -11,6 +11,7 @@ import eth.winterlock.admin.core.flatReviewRequest
 import eth.winterlock.admin.core.managerPublic
 import eth.winterlock.admin.core.managerReview
 import eth.winterlock.admin.core.managerSign
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -19,9 +20,14 @@ import java.security.SecureRandom
  * The encrypted transaction key and its use history live in a different store.
  * Always lock the manager first when both are needed.
  */
-internal class FlatSession(private val store: CompanionStore, private val manager: CompanionStore) {
+internal class FlatSession(
+    private val store: CompanionStore,
+    private val manager: CompanionStore,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
     class WrongManager : IllegalStateException("These words belong to a different manager.")
     class StaleReview : IllegalStateException("State changed. Scan again.")
+    class ExpiredReview : IllegalStateException("The approvals expired during review. Scan again.")
 
     class Review internal constructor(
         val display: FlatDisplay,
@@ -29,9 +35,11 @@ internal class FlatSession(private val store: CompanionStore, private val manage
         internal val stateHash: ByteArray,
     )
 
+    /** [repeat]: the exact recorded reply. [renews]: the expired deadline this review replaces. */
     class Pairing internal constructor(
         val display: ManagerDisplay,
         val repeat: Boolean,
+        val renews: ULong?,
         internal val request: String,
         internal val stateHash: ByteArray,
     )
@@ -40,10 +48,15 @@ internal class FlatSession(private val store: CompanionStore, private val manage
         const val COLD = 0x43
         const val HOT = 0x48
         const val SETUP = 65 // profile, manager public key, phone tree commitment or zeros
-        const val PAIRED = SETUP + 64 // one configure and one direct grant digest
+        const val RECORDS = SETUP + 64 // one configure and one direct grant digest
+        const val PAIRED = RECORDS + 8 // the deadline both sign, big-endian Unix seconds
+        // flat_manager::DEADLINE_WINDOW. Replays a recorded review. A mismatch refuses the retry.
+        const val WINDOW = 3600UL
     }
 
     private fun hash(state: ByteArray) = MessageDigest.getInstance("SHA-256").digest(state)
+
+    private fun now() = (clock() / 1000).toULong()
 
     private fun newTree(): ByteArray {
         check(!store.hasState()) { "A signing tree already exists." }
@@ -65,6 +78,8 @@ internal class FlatSession(private val store: CompanionStore, private val manage
     }
 
     private fun ByteArray.publicKey() = copyOfRange(1, 33)
+
+    private fun ByteArray.deadline() = ByteBuffer.wrap(this, RECORDS, 8).long.toULong()
 
     private fun ByteArray.localTree(): ByteArray {
         if (!isCold()) return byteArrayOf()
@@ -96,34 +111,64 @@ internal class FlatSession(private val store: CompanionStore, private val manage
     fun cold() = manager.readOnly { it.isCold() }
     fun paired() = manager.readOnly { it.size == PAIRED && (!it.isCold() || store.readOnly(::flatBound)) }
 
-    private fun checked(state: ByteArray, request: String): ManagerDisplay {
-        val d = managerReview(state.publicKey(), state.localTree(), request)
-        check(d.cold == state.isCold() && d.records.size == 64)
-        if (state.size == PAIRED) check(state.copyOfRange(SETUP, PAIRED).contentEquals(d.records)) {
-            "Only the original pairing can be repeated."
-        }
+    /** The pair of operations for [request] that is valid until [deadline]. */
+    private fun reviewed(state: ByteArray, request: String, deadline: ULong): ManagerDisplay {
+        val d = managerReview(state.publicKey(), state.localTree(), request, deadline - WINDOW)
+        check(d.cold == state.isCold() && d.records.size == 64 && d.deadline == deadline)
         return d
     }
 
-    fun pairing(request: String): Pairing {
-        require(request.length <= 1024 && request.startsWith("WLF2:P:"))
-        return manager.readOnly { state -> Pairing(checked(state, request), state.size == PAIRED, request, hash(state)) }
+    /** Recompute the recorded pair under its recorded deadline. Refuses any other request. */
+    private fun recorded(state: ByteArray, request: String): ManagerDisplay {
+        val d = reviewed(state, request, state.deadline())
+        check(state.copyOfRange(SETUP, RECORDS).contentEquals(d.records)) { "Only the original pairing can be repeated." }
+        return d
     }
 
-    /** Pin both operations before producing either proof. On interruption the same
-     * request finishes the local tree binding and reuses the recorded digests. */
+    /**
+     * A new review takes its deadline from the phone's clock. Until the recorded deadline, a
+     * paired phone returns only the exact recorded reply. After it, the original request may be
+     * signed again with a new deadline. That is safe: the computer keeps its pairing record and
+     * shows the same request again, and both replies sign the same member state and the same key.
+     * Whichever lands first installs the identical grant and registration stamp, which does not
+     * include the deadline. The other batch reverts, because configure is then inactive and the
+     * group head has moved. In cold mode the tree binding is identical too, as on a retry. This
+     * holds even when the phone's clock runs ahead of the chain's, so no margin is needed.
+     */
+    fun pairing(request: String): Pairing {
+        require(request.length <= 1024 && request.startsWith("WLF2:P:"))
+        return manager.readOnly { state ->
+            val now = now()
+            when {
+                state.size == SETUP -> Pairing(reviewed(state, request, now + WINDOW), false, null, request, hash(state))
+                now <= state.deadline() -> Pairing(recorded(state, request), true, null, request, hash(state))
+                else -> {
+                    val earlier = recorded(state, request).deadline
+                    Pairing(reviewed(state, request, now + WINDOW), false, earlier, request, hash(state))
+                }
+            }
+        }
+    }
+
+    /** Pin both operations and their deadline before producing either proof. On interruption
+     * the same request finishes the local tree binding and reuses the recorded digests. */
     fun pair(approval: Pairing, seed: ByteArray): ByteArray = manager.approve({ state ->
         if (!MessageDigest.isEqual(approval.stateHash, hash(state))) throw StaleReview()
         if (!managerPublic(seed).contentEquals(state.publicKey())) throw WrongManager()
-        val display = checked(state, approval.request)
-        state.copyOf(SETUP) + display.records
+        val deadline = approval.display.deadline
+        val earlier = if (state.size == PAIRED) recorded(state, approval.request).deadline else null
+        check(if (approval.repeat) earlier == deadline else earlier == approval.renews && (earlier == null || earlier < now()))
+        // Never record or replay statements that can no longer land. Scanning again renews them.
+        if (now() > deadline) throw ExpiredReview()
+        state.copyOf(SETUP) + reviewed(state, approval.request, deadline).records +
+            ByteBuffer.allocate(8).putLong(deadline.toLong()).array()
     }, { saved ->
-        val display = checked(saved, approval.request)
+        val display = recorded(saved, approval.request)
         if (display.cold) {
             val bound = store.approve({ flatReserve(it, display.binding) }, { flatRelease(it, display.binding) })
             check(display.registration == "0x" + bound.joinToString("") { "%02x".format(it) })
         }
-        managerSign(seed, saved.localTree(), approval.request, saved.copyOfRange(SETUP, PAIRED))
+        managerSign(seed, saved.localTree(), approval.request, saved.copyOfRange(SETUP, RECORDS), saved.deadline())
     })
 
     private fun <T> withPhoneTree(block: () -> T): T = manager.readOnly { state ->

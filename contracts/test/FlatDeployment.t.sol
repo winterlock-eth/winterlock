@@ -115,14 +115,20 @@ contract FlatDeploymentTest is Test {
         address implementation = Deployment.deployShared();
         assertEq(implementation, Deployment.predictCode());
         assertEq(implementation.codehash, Deployment.runtimeHash());
-        assertEq(FlatSafeOwner(implementation).rowAt(0).key.material, Deployment.PLACEHOLDER);
+        // The implementation has no genesis: no manager, no stamp, no history.
+        FlatOwner.Row memory inert = FlatSafeOwner(implementation).rowAt(0);
+        assertEq(inert.key.material, 0);
+        assertEq(inert.stamp, 0);
+        assertEq(FlatSafeOwner(implementation).historyRoot(0), 0);
+        assertEq(vm.load(implementation, 0), 0);
         assertTrue(Deployment.initialProfile().present());
         assertTrue(Deployment.originalProfile().present());
         assertTrue(Deployment.treeProfile().present());
         FlatSafeOwner member = Deployment.deploy(KEY);
         assertEq(address(member), Deployment.predict(KEY));
         assertNotEq(address(member), Deployment.predict(bytes32(uint256(1))));
-        assertEq(address(member).code, Deployment.memberRuntime());
+        assertEq(address(member).code, Deployment.memberRuntime(KEY));
+        assertEq(address(member).code.length, 77);
         assertEq(member.era(), 1);
         assertTrue(member.active(Deployment.initialProfile().id()));
         assertFalse(member.active(Deployment.originalProfile().id()));
@@ -160,9 +166,10 @@ contract FlatDeploymentTest is Test {
         address impostor = address(0x123456);
         vm.etch(impostor, implementation.code);
         assertEq(impostor.codehash, implementation.codehash);
-        bytes memory wrong = abi.encodePacked(hex"363d3d373d3d3d363d73", impostor, hex"5af43d82803e903d91602b57fd5bf3");
-        assertEq(wrong.length, 45);
-        assertNotEq(keccak256(wrong), keccak256(Deployment.memberRuntime()));
+        bytes memory wrong =
+            abi.encodePacked(hex"363d3d373d3d3d363d73", impostor, hex"5af43d82803e903d91602b57fd5bf3", KEY);
+        assertEq(wrong.length, 77);
+        assertNotEq(keccak256(wrong), keccak256(Deployment.memberRuntime(KEY)));
         vm.etch(Deployment.predict(KEY), wrong);
         vm.expectRevert("wrong member runtime");
         this.deploy(KEY);

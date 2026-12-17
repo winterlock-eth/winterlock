@@ -5,6 +5,8 @@ import { directCore, rand, randAddress, wasm } from './flat-helpers'
 
 const word = (n: number) => toBytes(n, { size: 32 })
 const proofSize = 5684
+// Every management body ends with its deadline word.
+const deadline = word(1_900_000_000)
 
 async function signer() {
   const core = directCore()
@@ -26,8 +28,8 @@ describe('flat original leanSphincs signer', () => {
   it('shares one record budget across configuration, grant, possession and retirement', async () => {
     const { core, seed, publicKey, ctx } = await signer()
     const profile = rand(32)
-    const edit = concatBytes([word(1), word(0), word(0), word(0), profile, publicKey, word(0), word(0), word(0), word(1)])
-    const bodies = [concatBytes([profile, word(1)]), edit, edit, concatBytes([word(1), word(0)])]
+    const edit = concatBytes([word(1), word(0), word(0), word(0), profile, publicKey, word(0), word(0), word(0), word(1), deadline])
+    const bodies = [concatBytes([profile, word(1), deadline]), edit, edit, concatBytes([word(1), word(0), deadline])]
     const records: Uint8Array[] = []
     for (const [op, body] of bodies.entries()) {
       const digest = await core.call<Uint8Array>('flatOperationDigest', { ctx, op, body })
@@ -44,20 +46,22 @@ describe('flat original leanSphincs signer', () => {
 
   it('checks the requested key and recorded operation, including the handover direction', async () => {
     const { core, seed, publicKey, ctx } = await signer()
-    const body = concatBytes([rand(32), word(1), word(2), word(3), word(4), rand(32), publicKey])
+    const body = concatBytes([rand(32), word(1), word(2), word(3), word(4), rand(32), publicKey, deadline])
     const args = { seed, publicKey, ctx, body, op: 5 }
     const records = await core.call<Uint8Array>('flatOperationDigest', args)
     const sign = (override = {}) => core.call<Uint8Array>('flatOriginalOperation', { ...args, records, ...override })
     await expect(sign({ op: 4 })).rejects.toThrow('record it first')
     await expect(sign({ op: 2 ** 32 + 5 })).rejects.toThrow('Invalid flat operation')
-    await expect(sign({ body: records })).rejects.toThrow('invalid operation or body')
+    await expect(sign({ body: concatBytes([records, deadline]) })).rejects.toThrow('invalid operation or body')
+    // Without its deadline the last key word is no uint64.
+    await expect(sign({ body: body.slice(0, -32) })).rejects.toThrow('noncanonical')
     const proof = await sign()
     expect(proof).toHaveLength(proofSize)
     expect(wasm.stateless_verify(publicKey, records, proof)).toBe(true)
     await expect(sign({ seed: rand(32) })).rejects.toThrow('different public key')
     await core.call('forgetKeys')
     await expect(sign({ publicKey: rand(32) })).rejects.toThrow('different public key')
-    const other = concatBytes([body.slice(0, -32), rand(32)])
+    const other = concatBytes([body.slice(0, -64), rand(32), deadline])
     const release = await core.call<Uint8Array>('flatOperationDigest', { ctx, body: other, op: 4 })
     expect(wasm.stateless_verify(publicKey, release, await sign({ op: 4, body: other, records: release }))).toBe(true)
     const accept = await core.call<Uint8Array>('flatOperationDigest', { ctx, body: other, op: 5 })

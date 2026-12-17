@@ -1,82 +1,101 @@
-import FlatV.RetireFront
-import FlatV.EditLogFrame
-import FlatV.DigestMemory
-import FlatV.RetireManager
-import FlatV.RetireVerify
+import FlatV.RetireStores
+
+/-! `retireGroup` between the issuer's manager check and the verifier call: the deadline
+(`_current`), the different-group check, the signing row's key, the deadline again, the
+retirement digest and the proof slice. -/
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 4000000
 
-/-- Actual key read, digest computation, and verification of that digest
-at index zero, with the original proof slice. The digest helper receives
-the memory left by loading the key pointer. -/
-def Signed (s : Sevm) (b : Devm) (signer group : Nat) (ptr len : B256) : Prop :=
-  ∃ row p result gas t tail digest, row.getStor = b.getStor ∧
-    RowRead s row (Nat.toB256 signer) p keySpace ∧
-    SFunc.Run prog s (St row (Nat.toB256 group :: Nat.toB256 signer :: t :: tail)
-      (keyPtr row p).2 gas) t_0a5c_c73 (.returned result) ∧
-    result.getStor = row.getStor ∧ result.stack = digest :: tail ∧
-    Verified s result result.memory (keyPtr row p).1.toB256 digest (Nat.toB256 0) ptr len
+variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-theorem Signed.transport {s : Sevm} {b d : Devm} {z g : Nat} {ptr len : B256}
-    (h : Signed s b z g ptr len) (eq : d.getStor = b.getStor) : Signed s d z g ptr len := by
-  obtain ⟨r,p,u,gas,t,tail,v,st,rest⟩ := h
-  exact ⟨r,p,u,gas,t,tail,v,st.trans eq.symm,rest⟩
+theorem retireDigestWord_state {a : Devm} {signer group deadline : Nat} (h : a.state = b.state) :
+    retireDigestWord s a signer group deadline = retireDigestWord s b signer group deadline := by
+  unfold retireDigestWord retireBody
+  rw [planWord_state h, rowView_state h, sto_state h, genesisMaterial_state h]
 
-theorem beforeWrites {s : Sevm} {b d : Devm} {M : Mem} {G : Nat}
-    {a l ptr t : B256} {S : List B256} (space : Space M entrySpace)
-    (fork : CoveredFork s.benvStat.fork)
-    (hg : (cdw s 36) < 2^64) (hs : (cdw s 4) < 2^128)
-    (run : SFunc.Run prog s (St b (a :: l :: ptr :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: S) M G)
-      t_1177_c59 (.returned d)) :
-    (cdw s 4) / 2^64 ≠ (cdw s 36) ∧
-    Manager s b (Nat.toB256 (cdw s 4)) ∧ Signed s b (cdw s 4) (cdw s 36) ptr l ∧
-    ∃ b' g, b'.getStor = b.getStor ∧ b'.logs = b.logs ∧ Space b'.memory managerSpace ∧
-      SFunc.RunCut prog s [] (St b' (a :: l :: ptr :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: S)
-        b'.memory g) t_1202_c59 (.done (.returned d)) := by
-  have p := run.cut
+theorem beforeVerify {survivor group signer f n : Nat} (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f (24576+n)) (hs : signer < 2^128) (hg : group < 2^64)
+    (p0 : SFunc.RunCut prog s [] (St b (Nat.toB256 survivor :: Nat.toB256 (signedPos s) :: Nat.toB256 group ::
+      Nat.toB256 signer :: tag :: S) M G) t_0d50_c93 (.done (.returned d))) :
+    s.benvStat.time.toNat ≤ deadlineOf s ∧ deadlineOf s < 2^64 ∧ signer / 2^64 ≠ group ∧
+    (s.data.length < 2^256 → (proofPtr s).toNat + (proofLen s).toNat < 2^256) ∧
+    ∃ a m g x y f1 f2, a.state = b.state ∧ a.logs = b.logs ∧
+      RowAt m f f1 x y (rowView s b signer) ∧ f1 ≤ f2 ∧ Room m f2 n ∧
+      SFunc.RunCut prog s [] (St a (Nat.toB256 5933 :: proofLen s :: proofPtr s :: Nat.toB256 0 ::
+        Nat.toB256 (retireDigestWord s b signer group (deadlineOf s)) :: Nat.toB256 y :: Nat.toB256 3576 ::
+        Nat.toB256 survivor :: Nat.toB256 (signedPos s) :: Nat.toB256 group :: Nat.toB256 signer :: tag :: S) m g)
+        (SFunc.callNext 122 t_0df8_c93) (.done (.returned d)) := by
+  have hS := fork.shanghaiOnwards
+  obtain ⟨wf,fp,lo,hi⟩ := room
+  have p := p0
   ow at p
-  obtain ⟨b1,Y,_,h1,len,⟨_,mgr⟩,st1,p⟩ := capture (k := 90) fork (by decide) rfl rfl
-    (by exact .cons trivial (.cons rfl .nil)) p
-  change Y.length = 0 at len
-  obtain rfl := List.length_eq_zero_iff.mp len
+  obtain ⟨_,_,e,p⟩ := enter (k := 88) (by decide) rfl p
+  onorm at e
+  obtain ⟨_,rfl,dl⟩ := deadline e
+  clear e
   ow at p
-  obr p with different
-  constructor
-  · onorm at different
-    simp only [Nat.and_comm 340282366920938463463374607431768211455,
-      Nat.and_comm 18446744073709551615, and128, and_64, Nat.reducePow] at different hg hs ⊢
-    omega
+  obtain ⟨_,_,e,p⟩ := enter (k := 168) (by decide) rfl p
+  obtain ⟨_,rfl,now⟩ := currentRun e
+  clear e
   ow at p
-  obtain ⟨b2,Y,_,h2,len,⟨_,read⟩,st2,p⟩ := capture (k := 75) fork (by decide) rfl rfl
-    (by exact .cons trivial (.cons rfl .nil)) p
-  change Y.length = 1 at len
-  obtain ⟨rowPtr,rfl⟩ := List.length_eq_one_iff.mp len
+  obr p with sep
+  onorm at sep
+  have differ : signer / 2^64 ≠ group := by
+    have e1 : signer % 2^128 % 2^256 = signer := by omega
+    have e2 : signer / 2^64 % 2^128 % 2^256 = signer / 2^64 := by omega
+    have e3 : group % 2^64 % 2^256 = group := by omega
+    simp only [Nat.reducePow] at e1 e2 e3
+    simp only [mask128, mask64, Nat.reducePow] at sep
+    rw [e1, e2, e3] at sep
+    intro h
+    simp only [Nat.reducePow] at h
+    rw [h, Nat.add_sub_cancel, Nat.mod_self] at sep
+    exact sep rfl
+  clear sep
   ow at p
-  obtain ⟨b3,Y,_,h3,len,⟨_,hash⟩,st3,p⟩ := capture (k := 73) fork (by decide) rfl rfl
-    (by exact .cons trivial (.cons trivial (.cons rfl .nil))) p
-  change Y.length = 1 at len
-  obtain ⟨digest,rfl⟩ := List.length_eq_one_iff.mp len
+  obtain ⟨_,_,e,p⟩ := enter (k := 100) (by decide) rfl p
+  obtain ⟨a1,m1,_,x,y,f1,sa1,rfl,at1,r1,l1,u1,k1⟩ := rowLookup (n := 16384+n) fork ⟨wf,fp,lo,by omega⟩ hs e
+  have log1 := silentCall (k := 100) (by decide) rfl e
+  clear e
+  have pt := at1.ptr
+  unfold mword at pt
+  have h2 := r1.high
+  have wf1 := r1.wf
+  have fp1 := r1.free
+  have lo1 := r1.low
+  have xl := at1.lo
+  have xh := at1.hi
   ow at p
-  obtain ⟨b4,Y,g,h4,len,⟨_,verify⟩,st4,p⟩ := capture (k := 92) fork (by decide) rfl rfl
-    (by exact .cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons rfl .nil)))))) p
-  change Y.length = 0 at len
-  obtain rfl := List.length_eq_zero_iff.mp len
-  obtain ⟨issuer,free⟩ := manager_check (n := 320+(320+(320+keySpace))) hs
-    (space.weaken (by decide)) fork mgr
-  obtain ⟨f,room⟩ := free
-  obtain ⟨_,_,_,frame,_⟩ := rowLookup fork room hs read
-  obtain ⟨_,ready,_⟩ := digest_bytes (n := 192+(abiSpace+managerSpace)) fork (by
-    have wf := frame.room.wf
-    exact ⟨by mem_disch,frame.room.free,frame.room.low,frame.room.high⟩) hs hg hash
-  obtain ⟨verified,left⟩ := verifier_binding (n := managerSpace) ready fork verify
-  have first := Edit.silentCall (k := 90) (by decide) rfl mgr
-  have second := Edit.silentCall (k := 75) (by decide) rfl read
-  have third := Edit.silentCall (k := 73) (by decide) rfl hash
-  have fourth := Edit.silentCall (k := 92) (by decide) rfl verify
-  refine ⟨issuer,?_,b4,g,h4.trans (h3.trans (h2.trans h1)),
-    fourth.trans (third.trans (second.trans first)),left,p⟩
-  exact ⟨b2,rowPtr,b3,_,_,_,digest,h2.trans h1,⟨_,_,_,_,_,read,st2,⟨f,room⟩⟩,hash,h3,st3,verified⟩
+  mnorm [pt] at p
+  obtain ⟨_,_,e,p⟩ := enter (k := 88) (by decide) rfl p
+  onorm at e
+  obtain ⟨_,rfl,_⟩ := deadline e
+  clear e
+  ow at p
+  obtain ⟨_,_,e,p⟩ := enter (k := 105) (by decide) rfl p
+  have log2 := silentCall (k := 105) (by decide) rfl e
+  obtain ⟨a2,m2,_,f2,sa2,rfl,r2,l2,u2,k2⟩ := digest_bytes (n := n) fork
+    ⟨by mem_disch,by mem_simp; exact fp1,lo1,by omega⟩ hs hg e
+  clear e
+  have wf2 := r2.wf
+  have fp2 := r2.free
+  ow at p
+  onorm at p
+  obtain ⟨_,_,e,p⟩ := enter (k := 121) (by decide) rfl p
+  have span : (s.data.length < 2^256 → (proofPtr s).toNat + (proofLen s).toNat < 2^256) := fun data => proofSlice_span data e
+  obtain ⟨_,rfl⟩ := proofSlice e
+  clear e
+  ow at p
+  rw [retireDigestWord_state sa1] at p
+  have k0 : Keeps m1 (m1.extend x 32) f1 := by
+    intro i a h
+    unfold mword
+    mem_simp
+  rw [Nat.mod_eq_of_lt dl] at now
+  refine ⟨now,dl,differ,span,a2,m2,_,x,y,f1,f2,sa2.trans sa1,?_,
+    at1.keep lo (k0.thenKeep k2 (le_refl _)),l2,r2,p⟩
+  exact log2.trans log1
 
 end Blanc.Lift.FlatSafeOwner

@@ -7,6 +7,7 @@ import {
 import manifest from '../../../contracts/flat-owner.json'
 import { writeStrict } from './db'
 import { flatBootstrap } from './flat-bootstrap'
+import { flatDeadline } from './flat-deadline'
 import {
   DEVICE, OWNER_ABI, type Env, type FlatAccount, type Local,
   checkedCode, context, readFlat, requireNoPayment, sendFlatBatch, signingState, stored,
@@ -18,8 +19,9 @@ import type { Call } from './safe'
 
 export const D6_ABI = parseAbi([
   'struct Profile { address adapter; bytes32 runtime; address dependency; bytes32 dependencyRuntime; bytes32 parameters; bool oneTime; }',
-  'function configureDigest(uint128,bytes32,bool) view returns (bytes32)',
-  'function configure(uint128,Profile,bool,bytes,uint128)',
+  'struct Signed { uint64 deadline; bytes proof; }',
+  'function configureDigest(uint128,bytes32,bool,uint64) view returns (bytes32)',
+  'function configure(uint128,Profile,bool,Signed,uint128)',
   'function retired(bytes32) view returns (bool)',
 ])
 const abi = D6_ABI
@@ -82,24 +84,25 @@ export function enrollFlatTree(env: Env, manager: Core, local: Local, reviewed: 
         records => manager.call<Uint8Array>(op === 0 ? 'flatSignConfigure' : 'flatSignGrant', { ...intent, records })))
     }
     step('Authorizing D6 transactions for this Safe only')
-    const configure = active ? undefined : await sign(0, encodeAbiParameters(parseAbiParameters('bytes32,bool'), [id, true]),
-      await client.readContract({ address: owner, abi, blockNumber, functionName: 'configureDigest', args: [0n, id, true] }))
+    const deadline = await flatDeadline(client, blockNumber)
+    const configure = active ? undefined : await sign(0, encodeAbiParameters(parseAbiParameters('bytes32,bool,uint64'), [id, true, deadline]),
+      await client.readContract({ address: owner, abi, blockNumber, functionName: 'configureDigest', args: [0n, id, true, deadline] }))
     const grant = await sign(1, encodeAbiParameters(
-      parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8'),
-      [row, head.digest, head.epoch, head.writes, id, material, safe, nonce, key.height, key.rights]),
-    await client.readContract({ ...member, functionName: 'editDigest', args: [0n, row, key, false] }))
+      parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
+      [row, head.digest, head.epoch, head.writes, id, material, safe, nonce, key.height, key.rights, deadline]),
+    await client.readContract({ ...member, functionName: 'editDigest', args: [0n, row, key, false, deadline] }))
     const latest = await readFlat(env, local)
     if (latest.registration !== registration || latest.nonce !== nonce) throw new Error('Device or nonce changed during enrollment.')
     if (relayer) {
       await sponsorFlat(relayer, { chainId: chain, owner, safe, manager: keys.manager, device: keys.publicKey,
-        grant, tree: material, start, configure })
+        deadline: String(deadline), grant, tree: material, start, configure })
     } else {
       const calls: Call[] = []
       if (configure) calls.push({ to: owner, value: 0n, data: encodeFunctionData({
-        abi, functionName: 'configure', args: [0n, profile, true, configure, 0n],
+        abi, functionName: 'configure', args: [0n, profile, true, { deadline, proof: configure }, 0n],
       }) })
       calls.push({ to: owner, value: 0n, data: encodeFunctionData({
-        abi: OWNER_ABI, functionName: 'edit', args: [0n, row, key, grant, '0x', 0n],
+        abi: OWNER_ABI, functionName: 'edit', args: [0n, row, key, { deadline, proof: grant }, '0x', 0n],
       }) })
       await sendFlatBatch(local, calls)
     }

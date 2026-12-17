@@ -1,4 +1,5 @@
 import FlatV.AbiMemory
+import FlatV.PresenceCheck
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
@@ -19,9 +20,9 @@ def payload (s : Sevm) (m : Mem) (profile key digest idx height ptr len : B256) 
     key digest idx height ptr len) (endOfArgs start len)
 
 def Checked (s : Sevm) (b : Devm) (m : Mem) (profile key digest idx height ptr len : B256) : Prop :=
-  len.toNat ≤ 32768 ∧ ∃ g t tail after,
-    SFunc.Run prog s (St b (profile :: t :: tail) m g) t_159a_c102 (.returned after) ∧
-    Good after ∧ after.getStor = b.getStor ∧
+  len.toNat ≤ 32768 ∧ (∃ f, Room m f abiSpace) ∧ ∃ g t tail after,
+    SFunc.Run prog s (St b (profile :: t :: tail) m g) t_3464_c194 (.returned after) ∧
+    Good after ∧ after.state = b.state ∧
     StaticAnswered s after (adapterAt after.memory profile).1.toB256.toAdr
       (payload s after.memory profile key digest idx height ptr len) (toU8 (be 32 1))
 
@@ -38,15 +39,17 @@ private theorem verifier_memory {m : Mem} {f n : Nat} {dep params key digest idx
   exact ⟨g,last,le,keep.thenKeep ((args_keep room cap).thenKeep (k.thenKeep k' le) le_rfl) le_rfl⟩
 
 theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key digest idx height ptr len : B256}
-    (fork : CoveredFork s.benvStat.fork)
+    {pp : Nat} {q : Flat.Storage.Profile} (fork : CoveredFork s.benvStat.fork)
+    (hp : profile = Nat.toB256 pp) (at_ : ProfileAt M pp q)
     (run : SFunc.Run prog s (St b (len :: ptr :: height :: idx :: digest :: key :: profile :: tag :: S) M G)
-      t_2380_c104 (.returned d)) (ok : Good d) : Checked s b M profile key digest idx height ptr len ∧
+      t_2f7b_c139 (.returned d)) (ok : Good d) : Checked s b M profile key digest idx height ptr len ∧
+      d.getStor = b.getStor ∧ (∀ x, (b.getCode x).toList ≠ [] → d.getCode x = b.getCode x) ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have p := run.cut
   ow at p
   obrto p with cap
   · ow at p
-    obtain ⟨after,Y,_,hs,lenY,⟨gas,pr⟩,st,p⟩ := capture (k := 102) fork (by decide) rfl rfl
+    obtain ⟨after,Y,_,hs,lenY,⟨gas,pr⟩,st,p⟩ := capture (k := 194) fork (by decide) rfl rfl
       (by exact .cons trivial (.cons rfl .nil)) p
     change Y.length = 1 at lenY
     obtain ⟨flag,rfl⟩ := List.length_eq_one_iff.mp lenY
@@ -58,8 +61,14 @@ theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key 
       obtain ⟨_,eq⟩ := ric_ret p
       cases eq
       exact (ok.ne (St.stack ..) rfl).elim
+    have state : after.state = b.state := by
+      have pr' := pr
+      rw [hp] at pr'
+      obtain ⟨a0,m0,g0,sa0,_,eq0⟩ := presentRun fork space.wf at_ pr'
+      rw [eq0]
+      exact sa0
     ow at p
-    obtain ⟨g,u,enc,p⟩ := enter (k := 108) (by decide) rfl p
+    obtain ⟨g,u,enc,p⟩ := enter (k := 153) (by decide) rfl p
     obtain ⟨_,rfl⟩ := encoded enc
     have answer := verifier_answer fork p ok
     have bound : len.toNat ≤ 32768 := by
@@ -68,16 +77,23 @@ theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key 
       onorm at cap
       omega
     onorm at answer
-    refine ⟨⟨bound,_,_,_,_,pr,⟨flag,_,st,eqCheck_eq_zero (eqCheck_ne_zero present)⟩,hs,answer.1⟩,?_⟩
-    obtain ⟨wf,fp,lo,hi⟩ := keptRoom (presence_memory pr) space
-    simp only [read_snd,read_extend,fp,add_eq,Nat.add_comm 36 f] at answer
-    refine verifier_memory (f := f) (n := n) bound ?_ ?_ answer.2
+    obtain ⟨answered,room,stor,codes⟩ := answer
+    refine ⟨⟨bound,⟨f,space.wf,space.free,space.low,by have := space.high; omega⟩,_,_,_,_,pr,
+      ⟨flag,_,st,eqCheck_eq_zero (eqCheck_ne_zero present)⟩,state,answered⟩,stor.trans hs,fun x hx => ?_,?_⟩
+    · have hx' : (after.getCode x).toList ≠ [] := by rwa [getCode_of_state state x]
+      rw [codes x hx']
+      exact getCode_of_state state x
+    have kept := presentScratch fork _ _ _ _ _ _ space.wf pr
+    obtain ⟨wf,fp,lo,hi⟩ := kept.room space
+    simp only [read_snd,read_extend,fp,add_eq,Nat.add_comm 36 f] at room
+    refine verifier_memory (f := f) (n := n) bound ?_ ?_ room
     · refine ⟨by mem_disch,?_,lo,hi⟩
       simp only [read_extend,fp]
-    · intro i _ _
-      unfold mword
+    · intro i lo' _
+      have k := kept.same i (by omega)
+      unfold mword at k ⊢
       simp only [read_extend]
-      exact keptWord (i := i) (presence_memory pr)
+      exact k
   · ow at p
     rcases ric_branch p with ⟨_,_,p⟩ | ⟨bad,_,p⟩
     · ow at p

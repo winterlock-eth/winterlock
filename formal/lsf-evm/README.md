@@ -14,7 +14,7 @@ contracts that would call the verifier are not proved.
 
 The specification is `../lsf/LeanSphincsF/Spec.lean`, compiled here as the library `LsfSpec`. The code runs on
 Jaune's EVM, and Blanc lifts the bytes. Both are pinned in `lake-manifest.json`, at the same commits as `../wots-evm`
-(Blanc `251128de`, Jaune `730aae65`, mathlib v4.35.0, Lean 4.35.0).
+(Blanc `251128de` with the repository's [patch](../patches/README.md), Jaune `730aae65`, mathlib v4.35.0, Lean 4.35.0).
 
 ## Status
 
@@ -131,6 +131,7 @@ it has no other premise on the fork.
 
 ```
 lake exe cache get              # mathlib's prebuilt files; Blanc, Jaune and mathlib at the manifest's commits
+python3 ../patches/blanc.py .   # the repository's Blanc patch (../patches/README.md), as check-proofs.py applies it
 LEAN_NUM_THREADS=1 lake build
 lake env lean test/axioms.lean  # the axioms of each result
 ```

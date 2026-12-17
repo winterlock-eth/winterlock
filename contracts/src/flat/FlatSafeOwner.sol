@@ -2,7 +2,6 @@
 pragma solidity ^0.8.24;
 
 import {FlatOwner} from "./FlatOwner.sol";
-import {Profile} from "./Profiles.sol";
 
 interface ISafeState {
     function nonce() external view returns (uint256);
@@ -47,7 +46,16 @@ library SafeEnvelope {
 /// with these nonce semantics. A matching selector alone cannot establish
 /// the behavior of an arbitrary account. Unaudited. No proxy initializer.
 contract FlatSafeOwner is FlatOwner {
-    constructor(Profile memory first, bytes32 material) FlatOwner(first, material) {}
+    /// A member's code is the 45-byte ERC-1167 proxy followed by its genesis key.
+    /// Any other code, including this implementation's own, has no genesis.
+    function _genesisMaterial() internal view virtual override returns (bytes32 material) {
+        assembly ("memory-safe") {
+            if eq(extcodesize(address()), 77) {
+                extcodecopy(address(), 0, 45, 32)
+                material := mload(0)
+            }
+        }
+    }
 
     function _validate(bytes32 digest, bytes calldata envelope) private view {
         (uint128 row, uint8 kind, bytes calldata proof,) = SafeEnvelope.split(envelope);
@@ -67,9 +75,30 @@ contract FlatSafeOwner is FlatOwner {
         return msg.sig;
     }
 
+    /// Safe 1.4 uses this entry point for transactions and, through its message
+    /// handler, for messages. Earlier Safes use it too, but their message handler
+    /// passes a message's raw bytes and they never check that the bytes hash to
+    /// the digest, so a transaction approval would pass as a message signature.
     function isValidSignature(bytes calldata data, bytes calldata envelope) external view returns (bytes4) {
-        if (data.length != 66) revert InvalidProof();
+        if (data.length != 66 || !_safeFrom14()) revert InvalidProof();
         _validate(keccak256(data), envelope);
         return msg.sig;
+    }
+
+    /// Whether the caller says it is Safe 1.4 or later: it answers VERSION() with
+    /// one short string that starts with none of 0., 1.0., 1.1., 1.2. and 1.3.
+    function _safeFrom14() internal view returns (bool from14) {
+        assembly ("memory-safe") {
+            let p := mload(0x40)
+            mstore(p, shl(224, 0xffa1ad74))
+            // Yul evaluates arguments right to left: call first, then read the size.
+            let ok := staticcall(gas(), caller(), p, 4, p, 96)
+            if and(ok, eq(returndatasize(), 96)) {
+                let lead := shr(224, mload(add(p, 64)))
+                let old := or(eq(shr(16, lead), 0x302e), or(eq(lead, 0x312e302e), eq(lead, 0x312e312e)))
+                old := or(old, or(eq(lead, 0x312e322e), eq(lead, 0x312e332e)))
+                from14 := and(and(eq(mload(p), 32), lt(mload(add(p, 32)), 33)), iszero(old))
+            }
+        }
     }
 }

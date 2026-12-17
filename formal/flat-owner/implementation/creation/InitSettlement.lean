@@ -9,12 +9,12 @@ set_option maxHeartbeats 600000
 private theorem affordable {rules : ForkRules} {pre post : Devm}
     (legacy : rules.stateGas = none)
     (paid : processCreateMessage.chargeCodeGas rules pre = .ok post)
-    (out : pre.output = FlatProxy.runtime.toList) : 9000 ≤ pre.gasLeft := by
-  have size : pre.output.length = 45 := by
+    {key : B256} (out : pre.output = (FlatProxy.runtime key).toList) : 15400 ≤ pre.gasLeft := by
+  have size : pre.output.length = 77 := by
     rw [out,← ByteArray.size_eq_length_toList,FlatProxy.runtime_len]
   have first : pre.output.head? ≠ some 0xEF := by
-    rw [out,ByteArray.toList_eq_toList_data]
-    decide
+    rw [out]
+    exact runtime_head key
   unfold processCreateMessage.chargeCodeGas at paid
   rw [legacy] at paid
   dsimp only at paid
@@ -24,20 +24,21 @@ private theorem affordable {rules : ForkRules} {pre post : Devm}
   obtain ⟨_,charge,_⟩ := Except.bind_eq_ok paid
   rw [chargeGas_def,size] at charge
   by_contra insufficient
-  have sub : safeSub pre.gasLeft (45 * gasCodeDeposit) = none :=
+  have sub : safeSub pre.gasLeft (77 * gasCodeDeposit) = none :=
     ite_eq_right insufficient
   rw [sub] at charge
   cases charge
 
 /-- Settlement of a successful zero-value creation exposes the actual
-constructor execution. Once it returns the proxy, the 45-byte deposit
-charge implies at least 9000 gas remained in the frame. -/
+constructor execution. Once it returns a member's code, the 77-byte deposit
+charge implies at least 15,400 gas remained in the frame. -/
 theorem settlement (msg : Msg) (post : Devm)
     (create : msg.codeAddress = none) (fork : CoveredFork msg.benv.stat.fork)
     (zero : msg.value = 0) (success : processCreateMessage msg = .ok post)
     (clean : post.error = none) :
     ∃ raw, Runs 0 (initSevm (processCreateMessage.msg msg)) (initDevm (processCreateMessage.msg msg))
-      (.ok raw) ∧ raw.error = none ∧ (raw.output = FlatProxy.runtime.toList → 9000 ≤ raw.gasLeft) := by
+      (.ok raw) ∧ raw.error = none ∧
+      (∀ key, raw.output = (FlatProxy.runtime key).toList → 15400 ≤ raw.gasLeft) := by
   let m := processCreateMessage.msg msg
   have transfer := Msg.benvAfterTransfer_of_value_zero (msg := m) zero
   have enter : (Frame.ofCreate msg).enter = .run (initEvm m) := by
@@ -60,7 +61,7 @@ theorem settlement (msg : Msg) (post : Devm)
     processMessage.settle,executeCode.handleErrorWith_ok,Except.bind_ok,ok,
     Option.isSome_none,Except.ok.injEq] at settle
   refine ⟨raw,(exec_iff_exec_eq _ _ _ _).mpr hexec,ok,?_⟩
-  intro image
+  intro key image
   have enough := affordable fork.rules_stateGas_none paid (out.trans image)
   rw [settle] at enough
   exact enough

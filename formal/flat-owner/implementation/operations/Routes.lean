@@ -10,48 +10,54 @@ set_option maxHeartbeats 12000000
 set_option maxRecDepth 8192
 
 inductive Event where
-  | manager | verify | allowed | valid | write
+  | manager | verify | allowed | valid | write | current
   deriving DecidableEq, Repr
 open Event
 
+/-- Entry numbers of the marked helpers: `_manager` (0x164d), `_verify` (0x172d),
+`_current` (0x16b2, the deadline check), `_allowed` (0x230c) and `_valid` (0x2644). -/
 def mark : Nat → List Event
-  | 90 => [manager]
-  | 92 => [verify]
-  | 123 => [allowed]
-  | 125 => [valid]
+  | 119 => [manager]
+  | 122 => [verify]
+  | 168 => [current]
+  | 169 => [allowed]
+  | 171 => [valid]
   | _ => []
 
 def stores (n : Nat) := List.replicate n write
 def finish (n : Nat) := stores n ++ [manager]
-def configure := [[manager, verify] ++ finish 7, [manager, verify] ++ finish 1]
-def retire := [[manager, verify] ++ finish 3]
-def edit := [[allowed, verify] ++ finish 8, [allowed, verify, valid] ++ finish 12,
-              [allowed, verify, valid, verify] ++ finish 12]
-def reset := [[verify, verify] ++ finish 15, [manager, verify, verify] ++ finish 15]
+def configure := [[manager, current, verify] ++ finish 7, [manager, current, verify] ++ finish 1]
+def retire := [[manager, current, verify] ++ finish 2]
+def edit := [[current, allowed, verify] ++ finish 9, [current, allowed, verify] ++ finish 8,
+              [current, allowed, verify, valid] ++ finish 9, [current, allowed, verify, valid] ++ finish 8,
+              [current, allowed, verify, valid, verify] ++ finish 9,
+              [current, allowed, verify, valid, verify] ++ finish 8]
+def reset := [[current, current, verify, verify] ++ finish 12, [current, current, verify, verify] ++ finish 11,
+              [current, current, manager, verify, verify] ++ finish 12,
+              [current, current, manager, verify, verify] ++ finish 11]
 
 def summary : Nat → List (List Event)
   | 0 => configure ++ retire ++ edit ++ reset ++ [[], [verify]]
-  | 3 => [finish 7]
-  | 14 | 15 => [finish 8]
-  | 4 | 17 => [[manager]]
-  | 10 | 11 | 12 => [[verify, verify] ++ finish 15]
-  | 16 => [finish 12]
-  | 25 | 26 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 79 | 81 | 105 | 130 | 178 | 179 => [[verify]]
-  | 53 => []
-  | 59 | 161 => retire
-  | 65 | 164 => edit
-  | 71 | 168 => reset
-  | 85 | 181 => configure
-  | 89 => [stores 6]
-  | 94 => [verify :: finish 15]
-  | 98 => [stores 2]
-  | 101 | 149 => [stores 12]
-  | 137 => [stores 15]
-  | 143 => [stores 10]
+  | 4 => [finish 7, finish 1]
+  | 5 | 21 | 23 => [[manager]]
+  | 7 | 8 => [[verify, verify] ++ finish 12, [verify, verify] ++ finish 11]
+  | 9 | 25 | 26 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 111 | 115 | 126 | 137 | 234 | 237 => [[verify]]
+  | 19 | 20 | 22 => [finish 9, finish 8]
+  | 75 | 202 => [stores 6, stores 5]
+  | 78 => []
+  | 87 | 216 => edit
+  | 93 | 220 => retire
+  | 107 | 232 => configure
+  | 109 | 233 => reset
+  | 118 => [stores 6, []]
+  | 124 => [verify :: finish 12, verify :: finish 11]
+  | 133 => [stores 2]
+  | 136 | 207 => [stores 9, stores 8]
+  | 187 => [stores 12, stores 11]
   | _ => [[]]
 
-private def internal := (List.range 159).filter
-  (fun k => decide (k ∉ [0,1,2,55,57,69,77,86,87,88,115]))
+private def internal := (List.range 213).filter
+  (fun k => decide (k ∉ [0,1,81,91,116]))
 
 private theorem returns : NoHaltSet prog internal = true := by decide +kernel
 
@@ -78,14 +84,14 @@ def scan : SFunc → List (List Event)
   | .callNext k f =>
     (summary k).flatMap (fun x => (scan f).map fun y => mark k ++ (x ++ y))
 
-private theorem checked : (List.range 184).all (fun k => match prog[k]? with
+private theorem checked : (List.range 238).all (fun k => match prog[k]? with
     | some f => safe f && (scan f).all (fun x => decide (x ∈ summary k))
     | none => false) = true := by decide +kernel
 
 theorem entry {k : Nat} {f : SFunc} (lookup : prog[k]? = some f) :
     safe f = true ∧ ∀ x ∈ scan f, x ∈ summary k := by
   have bound := (List.getElem?_eq_some_iff.mp lookup).choose
-  rw [show prog.length = 184 by decide +kernel] at bound
+  rw [show prog.length = 238 by decide +kernel] at bound
   have h := List.all_eq_true.mp checked k (List.mem_range.mpr bound)
   rw [lookup] at h
   simpa only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] using h
