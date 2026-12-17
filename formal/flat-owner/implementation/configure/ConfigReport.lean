@@ -23,6 +23,7 @@ import FlatV.ConfigLsf
 #print axioms Blanc.Lift.FlatSafeOwner.Config.invocation_key
 #print axioms Blanc.Lift.FlatSafeOwner.Config.verifier_payload
 #print axioms Blanc.Lift.FlatSafeOwner.Config.configure_lsf
+#print axioms Blanc.Lift.FlatSafeOwner.Config.configure_lsf_model
 #print axioms Blanc.Lift.FlatSafeOwner.Config.preserve
 #print axioms Blanc.Lift.FlatSafeOwner.Config.grant
 #print axioms Blanc.Lift.FlatSafeOwner.Config.permittedSwitch

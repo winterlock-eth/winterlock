@@ -88,9 +88,9 @@ structure Effect (s : Sevm) (b d : Devm) : Prop where
   key : loadData (sto d s.currentTarget) (mapSlot (cdw s 68) 3) =
     ⟨cdw s 100, cdw s 132, 0, 0, 0, 3, newStamp s b, cdw s 36, 0⟩
   root : ∃ o, Observed b o ∧ sto d s.currentTarget (mapSlot (cdw s 68) 6) =
-    dateHash (historyOf s o (cdw s 4)) (newStamp s b) s.benvStat.time.toNat
-  rootNZ : ∃ o, Observed b o ∧
+    dateHash (historyOf s o (cdw s 4)) (newStamp s b) s.benvStat.time.toNat ∧
     dateHash (historyOf s o (cdw s 4)) (newStamp s b) s.benvStat.time.toNat ≠ 0
+  rootNZ : sto d s.currentTarget (mapSlot (cdw s 68) 6) ≠ 0
   stamp : newStamp s b ≠ 0
   logs : d.logs = b.logs ++ resetLogs s b
 
@@ -217,7 +217,7 @@ theorem effect (auth : Authorized s b) (applied : Applied s b d) (sep : Separate
   have sh1 := sh 1 (by decide)
   simp only [Nat.add_zero] at sh0
   have hb1 := hb 1 (by decide)
-  refine ⟨?_,?_,?_,?_,s1,?_,?_,?_,?_,?_,?_,?_,?_,⟨o,⟨so,co⟩,by rw [su]; exact droot⟩,⟨o,⟨so,co⟩,dnz⟩,nz,?_⟩
+  refine ⟨?_,?_,?_,?_,s1,?_,?_,?_,?_,?_,?_,?_,?_,⟨o,⟨so,co⟩,by rw [su]; exact droot,dnz⟩,by rw [su, droot]; exact dnz,nz,?_⟩
   · rw [s0]; split <;> simp only [put, Nat.zero_add, Nat.pow_zero, Nat.one_mul, Nat.mod_one, Nat.add_zero,
       Nat.reducePow] at x0 he ⊢ <;> omega
   · unfold createdWord
