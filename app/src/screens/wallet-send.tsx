@@ -21,8 +21,9 @@ import { TransferAmount, TransferRecipient, TransferSummary } from './transfer-f
 
 export type PendingTransfer = NonNullable<Awaited<ReturnType<typeof readPendingFlat>>>
 
-/** `sites`: the site requests the pending screen shows (screens/flat-sites.tsx). */
-type Props = { wallet: FlatAccount; chain: number; pending?: PendingTransfer; reopen(): void; sites?: ComponentChildren }
+/** `sites`: the site requests the pending screen shows (screens/flat-sites.tsx). `back`: the pending
+ * screen's way back, where it has one (screens/wallet-shell.tsx). */
+type Props = { wallet: FlatAccount; chain: number; pending?: PendingTransfer; reopen(): void; sites?: ComponentChildren; back?: string }
 
 const eth = (value: bigint) => exactUnits(value, 18) + ' ETH'
 const units = (value: bigint, token?: Pick<FlatToken, 'symbol' | 'decimals'>) =>
@@ -213,7 +214,7 @@ export function WalletSend(props: Props) {
     const shown = cancelling && pending.original ? pending.original : pending
     const open = wallet.nonce === pending.nonce
     return (
-      <Screen title="Pending transfer" testid="send-pending">
+      <Screen title="Pending transfer" back={props.back} testid="send-pending">
         {props.sites}
         <Panel title={cancelling ? 'Cancellation signed' : 'Already signed'} testid="pending-panel" >
           {pending.included

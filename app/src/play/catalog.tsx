@@ -16,10 +16,11 @@ import { OwnersScreen } from '../screens/owners'
 import { type Routes, route } from '../screens/router'
 import { TokenScreen, routeNetwork } from '../screens/token'
 import { SiteBar } from '../screens/site-bar'
+import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
-import { CatalogSend } from './catalog-send'
+import { CatalogSend, standInWaiting } from './catalog-send'
 import { JOIN_SAMPLE } from './states-join'
 import { TEAM, TEAM_SIGNERS } from './states-team'
 
@@ -60,7 +61,10 @@ export function Catalog({ db }: { db: IDBDatabase }) {
             <VaultGate path={path}>
               <HeaderExtra.Provider value={<SafeSwitch />}>
                 <HeaderAlerts.Provider value={<><AskBar /><RefusedBar /></>}>
-                  <SiteSlot.Provider value={{ bar: <SiteBar /> }}>{page(path, device)}</SiteSlot.Provider>
+                  <SiteSlot.Provider value={{ bar: <SiteBar /> }}>
+                    {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx) */}
+                    <OwnWaitingContext.Provider value={standInWaiting}>{page(path, device)}</OwnWaitingContext.Provider>
+                  </SiteSlot.Provider>
                 </HeaderAlerts.Provider>
               </HeaderExtra.Provider>
             </VaultGate>

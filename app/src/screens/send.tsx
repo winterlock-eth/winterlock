@@ -820,7 +820,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   function sign() {
     const r = review
     if (!r || !port.sign || busy) return
-    void act.run((step) => port.sign!(r, step))
+    void act.run((step) => port.sign!(r, step, fees ? feeChoice : undefined))
   }
 
   /** Back to the form, every field as it stood. */
