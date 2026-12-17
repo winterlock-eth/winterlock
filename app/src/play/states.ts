@@ -56,7 +56,7 @@ import { putBookEntry } from '../lib/recipients'
 import { SECURITY_STATES } from './states-security'
 // Adding a Safe, from the switcher's menu (screens/join.tsx): apart, as the lines above
 import { JOIN_STATES } from './states-join'
-// Q233 and Q235's looks for shared Safes, to remove once decided: apart, as the lines above
+// The shared Safe: its signers with their kinds (Q235, decided A), stand-ins until the wallet reads them (S4)
 import { TEAM_LOOK_STATES } from './states-team'
 // The account menu's looks over the screen, to remove once decided: apart, as the lines above
 import { MENU_LOOK_STATES } from './states-menu'
