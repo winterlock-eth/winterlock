@@ -114,15 +114,6 @@
     <path d="M10.5 17v-.5a2.5 2.5 0 0 1 2.5-2.5h2a2.5 2.5 0 0 1 2.5 2.5v.5" fill="none" stroke="currentColor" stroke-width="2"/>
   </symbol>
 
-  <!-- Add to address book (extension, 17 Dec; components.css, 52): a transaction's details' offer of the other party
-       for the address book, B under the address's copy icon and C beside the party's picture, named "Add to address book"
-       for a screen reader and in its tip. addr-book's book, its spine at the left, a plus on its cover in the
-       signer's place. -->
-  <symbol id="addr-book-add" viewBox="0 0 24 24">
-    <path d="M5 3h14v18H5zM8.5 3v18" fill="none" stroke="currentColor" stroke-width="2"/>
-    <path d="M13.75 8.5v7M10.25 12h7" fill="none" stroke="currentColor" stroke-width="2"/>
-  </symbol>
-
   <!-- The switcher's address (extension, 16 Dec; components.css, 27): a quiet icon button right after the short address
        on the toggle, named "Copy address" for a screen reader and in its tip. Two sheets, the front one whole over the
        back one's corner; copied, state-yes in its place. -->

@@ -2449,8 +2449,8 @@ select.input:focus {
    switcher's menu (27), the bar's menu (44) and their tips, open from it over everything; a
    dialog stands over all. The page's scroll padding at the top is the stuck bar's height, which
    the app measures and sets as --screen-bar-stuck on the root (0 while the bar scrolls away), so
-   a control that takes focus scrolls into view under the bar, never behind it. The site bar (48)
-   comes after the bar and scrolls away under it.
+   a control that takes focus scrolls into view under the bar, never behind it. The site bar (48),
+   on Home alone, comes after the bar and scrolls away under it.
    Its row, the amber strip and a notice stand the screen's side space from the panel's edges, as
    the body does (14 Dec, Max: "16px everywhere where there is text or a button"): --screen-side,
    16 px (12 before), and --screen-side-wide, 20 px, from 28rem.
@@ -2469,11 +2469,18 @@ select.input:focus {
    row: 44 px tall, the screen's side space from the panel's edges, right under the row, the
    row's own 4 px between them (8 until 17 Dec, when the head stood outside the bar); the body,
    where it follows the bar, 8 px under it (16 until 17 Dec; the extension's .body,
-   app/src/styles.css). At 320 px the bar with its head is 99 px tall, 55 without. A screen
-   without a way back shows the title alone. The site bar (48), where it shows, comes after the
-   bar and its head and scrolls away under them, as on Home. On a screen that names no account (a
-   site's request, the join screens, a token's page, the setup before a wallet, Lock) the row is
-   still the mark or the back control, the title and the menu control, with no head.
+   app/src/styles.css), Activity's 4 (39). At 320 px the bar with its head is 99 px tall, 55
+   without. In the head the back control's arrow stands under the account's picture in the row,
+   its centre on the picture's, and the title follows the control's 44 px box with no gap, 8 px
+   closer than in the row (17 Dec, Max, Q194: "put the back button arrow centered under the address
+   picture on top in the address bar. and move the copy along side with it, maybe even closer to
+   the button -8px"): the box starts (--picture - --target) / 2, 10 px, before the side space, so
+   at 320 px the arrow's centre is 28 px from the panel's edge, the picture's, and the title starts
+   at 50 (34 and 64 before); from 28rem 32 and 58, the title 4 px after the box. A screen without a
+   way back shows the title alone. The site bar (48) shows on Home alone (17 Dec, Max, Q194: "when
+   connected to a page, only show it on home"), never under a head. On a screen that names no
+   account (a site's request, the join screens, a token's page, the setup before a wallet, Lock)
+   the row is still the mark or the back control, the title and the menu control, with no head.
    <div class="screen-bar screen-bar--sticky stratum--night stratum--grain">
      <header class="screen-bar__row"><div class="switcher">…</div><span class="menu-anchor">…</span></header>
      <div class="screen-head">
@@ -2663,14 +2670,20 @@ html:has(.screen-bar--sticky) {
   min-width: 0;
 }
 
-/* The screen's head (16 Dec): in the account bar, under its row, the back control and the title,
-   as they stood in the row; it sticks with the bar (17 Dec), the row's own 4 px over it. */
+/* The screen's head (16 Dec): in the account bar, under its row, the back control and the title;
+   it sticks with the bar (17 Dec), the row's own 4 px over it. The back control's arrow under the
+   account's picture, its centre on the picture's, the title right after the control's box (17 Dec,
+   Q194). */
 .screen-head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0;
   min-height: var(--target);
   padding-inline: var(--screen-side);
+}
+
+.screen-head > .screen-bar__back {
+  margin-inline-start: calc((var(--picture) - var(--target)) / 2);
 }
 
 @container (min-width: 28rem) {
@@ -2678,6 +2691,10 @@ html:has(.screen-bar--sticky) {
   .screen-head {
     padding-inline: var(--screen-side-wide);
     gap: var(--space-3);
+  }
+
+  .screen-head {
+    gap: var(--space-1);
   }
 
   .screen-bar__title {
@@ -7478,6 +7495,9 @@ html:has(.screen-bar--sticky) {
    account's transactions in one list on a
    screen of their own that Home's Activity round action opens. The rows stand straight on the ground, as the token rows do on Home (30): no rules
    between them, and no line under a heading.
+   On its screen the list stands 4 px under the head and its foot 12 px over the panel's, 4 less
+   than any other screen's (17 Dec, Max, Q194: "less space between on top and bottom of activity
+   try -4px on both sides"; the extension's .body, app/src/styles.css).
    One list, History, the past, by day, its heading for a screen reader only (.sr-only, an <h2>),
    as the screen's title says it (16 Dec, Max on Q148: "leave out the signing from the activity and
    only use the flow from the pending transactions"): what waits, for the person's signature or on
@@ -9629,12 +9649,13 @@ a.activity-row:is(:focus-visible, .is-focus) {
    lib/site-here.ts), never from what a page says, and its icon from the browser too: Chrome's
    favicon cache (the `favicon` permission, chrome-extension://<id>/_favicon/, read from the
    browser's own store, never fetched from the site), Firefox's tab (favIconUrl, a data: URL).
-   Where (Max, 15 Dec: on top; the foot variant is gone): under the screen bar and the switcher's
-   row, before the screen's body, on Home before the balance; ruled below only, the screen bar's own
-   rule above it (Spacing: never a rule round one row), on night with its grain; not sticky, it
-   scrolls away with the screen. Never on Lock, the welcome, the intros, setup, a site's request
-   (#/dapp), the join screens, or a screen with a foot of its own (Send and its review, a signing
-   screen, the batch's, a flow's step bar).
+   Where (Max, 15 Dec: on top; the foot variant is gone; 17 Dec, Q194: "when connected to a page,
+   only show it on home"): on Home alone, under the screen bar and the switcher's row, before the
+   balance; ruled below only, the screen bar's own rule above it (Spacing: never a rule round one
+   row), on night with its grain; not sticky, it scrolls away with the screen. Never on an
+   account's other screens (Activity, a transaction's details, Send and its review, Receive,
+   Settings and the rest), Lock, the welcome, the intros, setup, a site's request (#/dapp) or the
+   join screens.
    One row (.site-bar__row), 44 px at least, the screen's side space from the panel's edges, in two
    groups --space-3 apart (Spacing): the site (.site-bar__site), its icon, its host and the mark,
    --space-2 apart; then its actions.
@@ -11615,18 +11636,12 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    component as under send. maybe a small logo next to the icon? ... also allow contracts to be
    added?"): the other party, "From", "To" or "Contract", where neither the person's accounts nor
    the address book name it (its ENS name alone, or nothing), is offered for the address book; a
-   signer never is. Three looks while they are compared (the extension's setting details:bookLook),
-   each named "Add to address book":
-     A  Send's hint (.to-hint, 50) under the address, at the row's end: the book's icon, then the
-        words, small, muted and underlined, a 44 px target;
-     B  the book with a plus (addr-book-add), a .menu-button right under the address's copy icon,
-        its 16 px icon, muted, centred on the copy's (.tx-party__book): beside it there is no room
-        for its 44 px at 320 px, the address in blocks and its copy taking 265 of the row's 288;
-     C  the same mark beside the party's picture, before it (.tx-party__mark): a 24 px box, the
-        picture's size, on the field's edge, its icon 16 px and muted, its 44 px target round it;
-        "a small logo next to the icon" read as the book's mark beside the party's picture, the one
-        icon a party row has; never on the picture's corner, where the # cue stands (40).
-   Each opens Send's naming step (.to-recipient__naming, 50) over the address, the row's width: the
+   signer never is. A (Max, 17 Dec, Q193: "A looks good"): Send's hint (.to-hint, 50) under the
+   address, at the row's end: the book's icon, then the words "Add to address book", small, muted
+   and underlined, a 44 px target. B, the book with a plus under the address's copy icon, C, the
+   same mark beside the party's picture, their rules, the icon addr-book-add and the extension's
+   setting details:bookLook are gone.
+   It opens Send's naming step (.to-recipient__naming, 50) over the address, the row's width: the
    name field, its ENS name offered, Save, and the cross that cancels it, as Escape does, the offer
    back with focus on it. Saved, the name stands beside the picture, the offer is gone and a polite
    live region says "Added to your address book as “Dave”."; Activity's rows name it too. A
@@ -11635,8 +11650,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    the "Contract" tag (.book-tag, 50).
    Contrast on night (#141929): the values and the amount --ink-on-dark, 15.3:1; the labels, the
    notes, the dollar values and the head's title --ink-muted-night, 6.2:1; the state marks as 5; the
-   offer's icons and words --ink-muted-night, 6.2:1, hovered --ink-on-dark; the mark's edge
-   --field-edge, as a field's.
+   offer's icon and words --ink-muted-night, 6.2:1, hovered --ink-on-dark.
    <section class="tx-head"><span class="activity-art">…</span><div class="tx-head__words">
      <p class="tx-head__title"><svg class="tx-head__icon">…</svg>Sent</p>
      <p class="tx-head__amount">−0.25 ETH</p><p class="tx-head__usd">$800.00 today</p></div></section>
@@ -11852,54 +11866,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 .tx-party > .error {
   text-align: start;
-}
-
-/* B: under the address's copy icon, its icon centred on the copy's, 4 px closer than the column's
-   gap. */
-.tx-party__book {
-  margin-block-start: calc(var(--space-1) * -1);
-  margin-inline-end: calc((var(--text-mono) - var(--target)) / 2);
-  color: var(--text-muted);
-}
-
-.tx-party__book > .menu-button__icon {
-  width: var(--space-4);
-  height: var(--space-4);
-}
-
-/* C: the book's mark beside the picture, the picture's size, its 44 px target round it. */
-.tx-party__mark {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--picture);
-  height: var(--picture);
-  padding: 0;
-  border: var(--rule-w) solid var(--field-edge);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
-}
-
-.tx-party__mark::before {
-  content: "";
-  position: absolute;
-  inset: calc((var(--picture) - var(--target)) / 2);
-}
-
-.tx-party__mark:is(:hover, :focus-visible, :active, .is-hover, .is-focus, .is-pressed) {
-  background: var(--tint-hover);
-  color: var(--text-main);
-}
-
-.tx-party__mark-icon {
-  display: block;
-  width: var(--space-4);
-  height: var(--space-4);
 }
 
 /* A value and its copy icon, one button: one tint over both on hover and focus. */
