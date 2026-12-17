@@ -1,21 +1,20 @@
 // The address book from a transaction's details (screens/activity-detail.tsx; design/components.css,
 // 50 and 52; Max, 17 Dec, Q172: "add an option to the transaction details, that when a name is not
 // set or in the address book -> you have a button here as well to add it - same component as under
-// send. maybe a small logo next to the icon? ... also allow contracts to be added?"): the offer, in
-// its three looks, only for a party nothing names but its ENS name; Send's naming step over the
-// address; saved, the name in the details and on Activity's rows; a contract tagged as one; the
-// cross, Escape and a look-alike's warning adding nothing. The view's function components are called
-// and the tree walked, as activity-detail.test.ts does, with each component's state kept between two
-// walks, so a tap, a name typed and a save show in the next.
+// send. maybe a small logo next to the icon? ... also allow contracts to be added?"; A, Q193): the
+// offer, Send's hint under the address, only for a party nothing names but its ENS name; Send's
+// naming step over the address; saved, the name in the details and on Activity's rows; a contract
+// tagged as one; the cross, Escape and a look-alike's warning adding nothing. The view's function
+// components are called and the tree walked, as activity-detail.test.ts does, with each component's
+// state kept between two walks, so a tap, a name typed and a save show in the next.
 
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, getAddress, keccak256, parseEther, toBytes } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { type ActivityEntry, type PartyName, partyName } from '../src/lib/activity'
-import { putSetting } from '../src/lib/db'
 import { type BookEntry, addressBook, putBookEntry, saveToBook } from '../src/lib/recipients'
 import { STATES } from '../src/play/states'
-import { BOOK_LOOKS, BOOK_LOOK_KEY, type BookLook, type DetailBook, DetailView, bookLook, namedWith, offersBook } from '../src/screens/activity-detail'
+import { type DetailBook, DetailView, namedWith, offersBook } from '../src/screens/activity-detail'
 import { BOOK_TEXTS, BookTag } from '../src/screens/recipients'
 import { Screen, ScreenFoot } from '../src/ui'
 import { freshDb } from './helpers'
@@ -110,13 +109,12 @@ const IN: ActivityEntry = {
 const CALL: ActivityEntry = { ...IN, id: label('call'), kind: 'call', amount: null, party: SITE, ok: false, safeTx: { nonce: 2, hash: label('call'), signed: [], threshold: 2, refund: { token: null } } }
 
 /** The details as ActivityDetail shows them, the address book in `db`: its entries saved on the
- * screen named first (namedWith), the names Activity gives (`names`), the offer in `look`. */
-function screen(db: IDBDatabase, o: { entry?: ActivityEntry; look?: BookLook; names?: Record<string, PartyName> } = {}) {
+ * screen named first (namedWith), the names Activity gives (`names`). */
+function screen(db: IDBDatabase, o: { entry?: ActivityEntry; names?: Record<string, PartyName> } = {}) {
   const saved: BookEntry[] = []
   const said = { words: '' }
   const base = (a: Address) => o.names?.[a] ?? null
   const book = (): DetailBook => ({
-    look: o.look ?? 'a',
     said: said.words,
     save: async (party, name, anyway, contract) => {
       const got = await saveToBook(db, party, name, anyway, contract)
@@ -156,45 +154,24 @@ describe('the offer', () => {
     expect(byId(without, 'activity-detail-book')).toEqual([])
   })
 
-  it('in three looks, each named "Add to address book": A under the address, B under its copy icon, C beside the picture', async () => {
+  it('Send’s hint under the address, as under “To” (A, Q193): the book’s icon, then “Add to address book”', async () => {
     const { db } = await freshDb()
-    const party = (look: BookLook) => one(screen(db, { look }).render(), 'activity-detail-party')
-    const order = (p: El) => els(p.kids).flatMap((e) => (e.props['data-testid'] === 'activity-detail-book' ? ['book'] : e.props['data-testid'] === 'activity-detail-copy-address' ? ['copy'] : e.props.class === 'addr-pic' || String(e.props.class).startsWith('addr-pic ') ? ['picture'] : []))
-    const a = party('a')
-    const offer = (p: El) => one([p], 'activity-detail-book')
-    expect([offer(a).props['data-look'], offer(a).props.class, text(offer(a))]).toEqual(['a', 'to-hint', BOOK_TEXTS.hint])
-    expect(order(a)).toEqual(['picture', 'copy', 'book'])
-    const b = party('b')
-    expect([offer(b).props['data-look'], offer(b).props.class, offer(b).props['aria-label'], offer(b).props.title, text(offer(b))]).toEqual(['b', 'menu-button tx-party__book', BOOK_TEXTS.hint, BOOK_TEXTS.hint, ''])
-    expect(order(b)).toEqual(['picture', 'copy', 'book'])
-    const c = party('c')
-    expect([offer(c).props['data-look'], offer(c).props.class, offer(c).props['aria-label'], offer(c).props.title]).toEqual(['c', 'tx-party__mark', BOOK_TEXTS.hint, BOOK_TEXTS.hint])
-    expect(order(c)).toEqual(['book', 'picture', 'copy'])
-    // the icons: A the book's, before its words as under Send's "To"; B and C the book with a plus
-    const iconOf = (o: El) => els(o.kids).find((e) => e.tag === 'use')!.props.href.split('#')[1]
-    expect([iconOf(offer(a)), iconOf(offer(b)), iconOf(offer(c))]).toEqual(['addr-book', 'addr-book-add', 'addr-book-add'])
+    const party = one(screen(db).render(), 'activity-detail-party')
+    const order = els(party.kids).flatMap((e) => (e.props['data-testid'] === 'activity-detail-book' ? ['book'] : e.props['data-testid'] === 'activity-detail-copy-address' ? ['copy'] : e.props.class === 'addr-pic' || String(e.props.class).startsWith('addr-pic ') ? ['picture'] : []))
+    expect(order).toEqual(['picture', 'copy', 'book'])
+    const offer = one([party], 'activity-detail-book')
+    expect([offer.props.class, offer.props['data-look'], text(offer)]).toEqual(['to-hint', undefined, BOOK_TEXTS.hint])
+    expect(els(offer.kids).find((e) => e.tag === 'use')!.props.href.split('#')[1]).toBe('addr-book')
   })
 
-  it('the look is the setting details:bookLook, A where none or another is set; the play page shows each at rest and naming', async () => {
-    const { db } = await freshDb()
-    expect(BOOK_LOOKS).toEqual(['a', 'b', 'c'])
-    expect(await bookLook(db)).toBe('a')
-    await putSetting(db, BOOK_LOOK_KEY, 'c')
-    expect(await bookLook(db)).toBe('c')
-    await putSetting(db, BOOK_LOOK_KEY, 'summary')
-    expect(await bookLook(db)).toBe('a')
+  it('the play page shows it at rest and naming; B and C, their states and the setting are gone', () => {
     const ids = STATES.filter((s) => s.id.includes('-book')).map((s) => s.id)
     expect(ids).toEqual(
-      expect.arrayContaining([
-        ...BOOK_LOOKS.flatMap((l) => [`activity-detail-book-${l}`, `activity-detail-book-${l}-naming`]),
-        'activity-detail-book-contract',
-        'activity-detail-book-contract-saved',
-        'activity-book-saved',
-        'send-book-contract',
-      ]),
+      expect.arrayContaining(['activity-detail-book', 'activity-detail-book-naming', 'activity-detail-book-contract', 'activity-detail-book-contract-saved', 'activity-book-saved', 'send-book-contract']),
     )
-    for (const l of BOOK_LOOKS) {
-      const s = STATES.find((x) => x.id === `activity-detail-book-${l}`)!
+    expect(ids.filter((id) => /^activity-detail-book-[abc](-|$)/.test(id))).toEqual([])
+    for (const id of ['activity-detail-book', 'activity-detail-book-naming']) {
+      const s = STATES.find((x) => x.id === id)!
       expect([s.route.endsWith('/activity'), !!s.seed, !!s.then]).toEqual([true, true, true])
     }
   })
@@ -203,27 +180,24 @@ describe('the offer', () => {
 describe('naming it', () => {
   it('opens Send’s naming step over the address, its ENS name offered, the offer gone while it is open', async () => {
     const { db } = await freshDb()
-    for (const look of BOOK_LOOKS) {
-      H.slots.clear()
-      const s = screen(db, { look, names: DAVE_ENS })
-      one(s.render(), 'activity-detail-book').props.onClick()
-      const t = s.render()
-      expect(byId(t, 'activity-detail-book'), look).toEqual([])
-      expect(one(t, 'to-book-name').props.value, look).toBe('dave.eth')
-      expect(one(t, 'to-book-name').props['aria-label']).toBe(BOOK_TEXTS.name)
-      expect(one(t, 'to-book-save').props.disabled).toBe(false)
-      expect(one(t, 'to-book-cancel').props['aria-label']).toBe(BOOK_TEXTS.cancel)
-      // over the address: after the picture's line, before the address's copy
-      const party = one(t, 'activity-detail-party')
-      const at = (id: string) => els(party.kids).findIndex((e) => e.props['data-testid'] === id)
-      expect(at('to-book-name')).toBeLessThan(at('activity-detail-copy-address'))
-      expect(els(party.kids).findIndex((e) => e.props.class === 'tx-party__who')).toBeLessThan(at('to-book-name'))
-    }
+    const s = screen(db, { names: DAVE_ENS })
+    one(s.render(), 'activity-detail-book').props.onClick()
+    const t = s.render()
+    expect(byId(t, 'activity-detail-book')).toEqual([])
+    expect(one(t, 'to-book-name').props.value).toBe('dave.eth')
+    expect(one(t, 'to-book-name').props['aria-label']).toBe(BOOK_TEXTS.name)
+    expect(one(t, 'to-book-save').props.disabled).toBe(false)
+    expect(one(t, 'to-book-cancel').props['aria-label']).toBe(BOOK_TEXTS.cancel)
+    // over the address: after the picture's line, before the address's copy
+    const party = one(t, 'activity-detail-party')
+    const at = (id: string) => els(party.kids).findIndex((e) => e.props['data-testid'] === id)
+    expect(at('to-book-name')).toBeLessThan(at('activity-detail-copy-address'))
+    expect(els(party.kids).findIndex((e) => e.props.class === 'tx-party__who')).toBeLessThan(at('to-book-name'))
   })
 
   it('saved: the name in the details, the offer gone, said for a screen reader; on Activity’s rows the address book’s name before ENS’s', async () => {
     const { db } = await freshDb()
-    const s = screen(db, { look: 'b', names: DAVE_ENS })
+    const s = screen(db, { names: DAVE_ENS })
     one(s.render(), 'activity-detail-book').props.onClick()
     one(s.render(), 'to-book-name').props.onInput({ target: { value: 'Dave' } })
     await saved(s)
@@ -262,7 +236,7 @@ describe('naming it', () => {
 
   it('the cross and Escape add nothing, the name typed gone, the offer back', async () => {
     const { db } = await freshDb()
-    const s = screen(db, { look: 'c', names: DAVE_ENS })
+    const s = screen(db, { names: DAVE_ENS })
     one(s.render(), 'activity-detail-book').props.onClick()
     one(s.render(), 'to-book-name').props.onInput({ target: { value: 'Dave' } })
     one(s.render(), 'to-book-cancel').props.onClick()
@@ -303,17 +277,15 @@ describe('the design copy', () => {
   const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
   const sprite = readFileSync(new URL('../../design/icons.svg', import.meta.url), 'utf8')
 
-  it('names every class each look and its naming step use, and the tag’s; the sprite draws the book with a plus', async () => {
+  it('names every class the offer and its naming step use, and the tag’s; B’s and C’s rules and their icon are gone', async () => {
     const { db } = await freshDb()
     const classes = new Set<string>(['book-tag'])
-    for (const look of BOOK_LOOKS) {
-      H.slots.clear()
-      const s = screen(db, { look })
-      const t = s.render()
-      one(t, 'activity-detail-book').props.onClick()
-      for (const e of [...els(t), ...els(s.render())]) for (const c of String(e.props.class ?? '').split(/\s+/).filter(Boolean)) classes.add(c)
-    }
+    const s = screen(db)
+    const t = s.render()
+    one(t, 'activity-detail-book').props.onClick()
+    for (const e of [...els(t), ...els(s.render())]) for (const c of String(e.props.class ?? '').split(/\s+/).filter(Boolean)) classes.add(c)
     expect([...classes].filter((c) => !css.includes(`.${c}`))).toEqual([])
-    expect(sprite).toMatch(/<symbol id="addr-book-add" viewBox="0 0 24 24">[\s\S]*?stroke-width="2"[\s\S]*?<\/symbol>/)
+    for (const gone of ['.tx-party__book', '.tx-party__mark']) expect(css).not.toContain(gone)
+    expect(sprite).not.toContain('id="addr-book-add"')
   })
 })

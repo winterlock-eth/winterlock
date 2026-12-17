@@ -18,9 +18,9 @@
 //
 // The other party, "From", "To" or "Contract", where neither the person's accounts nor their address
 // book name it, can be added to the address book from here with Send's naming step (screens/
-// recipients.tsx, BookNaming), offered in one of three looks while they are compared (BOOK_LOOKS,
-// the setting details:bookLook); a contract's entry is tagged as one. Saved, the name stands over
-// the address here and on its rows in Activity.
+// recipients.tsx, BookNaming), offered as under Send's "To", "Add to address book" under the
+// address (A, picked in Q193); a contract's entry is tagged as one. Saved, the name stands over the
+// address here and on its rows in Activity.
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -30,7 +30,6 @@ import { shownName } from '../lib/account-networks'
 import { type ActivityAmount, type ActivityEntry, type FeePaid, type PartyName, entryOf, explorerName, readFee } from '../lib/activity'
 import { exactUnits, feeUnits } from '../lib/amounts'
 import { ctxFor, short } from '../lib/chain'
-import { setting } from '../lib/db'
 import { type Quotes, quotesFor, usdOf, usdText } from '../lib/prices'
 import { type BookEntry, type Known, type LookAlike, TEXTS as CHECK_TEXTS, addressGroups, bookName, howAlike, saveToBook } from '../lib/recipients'
 import { soloSafe } from '../lib/solo'
@@ -92,23 +91,6 @@ export const DETAIL_TEXTS = {
   swappedFor: 'for',
 }
 
-/** Three ways the details offer a party for the address book, compared on the play page (Max, 17
- * Dec: "add an option to the transaction details, that when a name is not set or in the address
- * book -> you have a button here as well to add it - same component as under send. maybe a small
- * logo next to the icon?"): A, "Add to address book" under the address, as under Send's "To"; B, the
- * book's icon as a button under the address's copy icon (beside it, the address in blocks leaves no
- * room for its 44 px at 320 px); C, the book's mark as a button beside the party's picture. A where
- * none is set. */
-export const BOOK_LOOKS = ['a', 'b', 'c'] as const
-export type BookLook = (typeof BOOK_LOOKS)[number]
-export const BOOK_LOOK_KEY = 'details:bookLook'
-
-/** The look this browser's setting chooses, A where none is set. */
-export async function bookLook(db: IDBDatabase): Promise<BookLook> {
-  const v = await setting<string>(db, BOOK_LOOK_KEY).catch(() => undefined)
-  return (BOOK_LOOKS as readonly string[]).includes(v ?? '') ? (v as BookLook) : BOOK_LOOKS[0]
-}
-
 /** Whether a party named `name` is offered for the address book: none of the person's accounts and
  * not in their address book, its ENS name alone or no name at all. */
 export const offersBook = (name: PartyName | null): boolean => !name || name.from === 'ens'
@@ -122,11 +104,10 @@ export const namedWith =
     return e?.name ? { name: e.name, from: 'book' } : nameOf(a)
   }
 
-/** The address book as the details reach it: the look the offer takes; `save`, `party` saved under
+/** The address book as the details reach it: `save`, `party` saved under
  * `name` (`contract`: tagged as a contract), or the look-alikes of addresses already known while not
  * `anyway` (lib/recipients.ts, saveToBook); `said`, the last save's words for a screen reader. */
 export interface DetailBook {
-  look: BookLook
   save: (party: Address, name: string, anyway: boolean, contract: boolean) => Promise<{ entry: BookEntry } | { alike: (Known & LookAlike)[] }>
   said: string
 }
@@ -141,7 +122,6 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
   const [quotes, setQuotes] = useState<Quotes | null>(null)
   // a multisig transaction's fee: undefined while its receipt is read, null where it couldn't be
   const [fee, setFee] = useState<FeePaid | null | undefined>(undefined)
-  const [look, setLook] = useState<BookLook>(BOOK_LOOKS[0])
   // the address book's entries saved on this screen, and what the last save said
   const [saved, setSaved] = useState<BookEntry[]>([])
   const [said, setSaid] = useState('')
@@ -150,7 +130,6 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
   useEffect(() => {
     let live = true
     quotesFor(app.env.db, on).then((q) => live && setQuotes(q), () => {})
-    bookLook(app.env.db).then((l) => live && setLook(l), () => {})
     entryOf(app.env.db, on, safe, props.id).then(
       (e) => {
         if (!live) return
@@ -189,7 +168,6 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
   const team = !!entry.safeTx && !(wallet && isAddressEqual(wallet, safe))
   const usd = (a: ActivityAmount) => (quotes ? usdOf(on, { token: a.token, symbol: a.symbol, decimals: a.decimals, balance: a.value }, quotes) : null)
   const book: DetailBook = {
-    look,
     said,
     save: async (party, name, anyway, contract) => {
       const got = await saveToBook(app.env.db, party, name, anyway, contract)
@@ -477,10 +455,8 @@ function Who(props: { address: Address; name: PartyName | null }) {
 }
 
 /** The other party: its picture and name, then its whole address in blocks of four, one button that
- * copies it. `book`: a party nothing names but its ENS name, offered for the address book in the
- * look `book.look` (BOOK_LOOKS): A, "Add to address book" under the address; B, the book's icon
- * under the copy icon; C, the book's mark beside the picture, each named "Add to address book". It
- * opens Send's naming step (BookNaming) over the address, its ENS name offered: the name field,
+ * copies it. `book`: a party nothing names but its ENS name, offered for the address book with
+ * "Add to address book" under the address, as under Send's "To". It opens Send's naming step (BookNaming) over the address, its ENS name offered: the name field,
  * Save, and the cross that cancels it, as Escape does, focus back on the offer; saved
  * (`book.save`, a contract tagged where `book.contract`), the name the screen gives it stands over
  * the address and the offer is gone. A look-alike of an address already known shows its warning and
@@ -529,8 +505,7 @@ function Party(props: { address: Address; name: PartyName | null; book?: (Detail
     }
   }
 
-  const look = b && !naming ? b.look : null
-  const words = BOOK_TEXTS.hint
+  const offered = !!b && !naming
   const copy = (
     <CopyValue text={props.address} label={DETAIL_TEXTS.copyAddress} testid="activity-detail-copy-address">
       <span class="addr-blocks">
@@ -546,13 +521,6 @@ function Party(props: { address: Address; name: PartyName | null; book?: (Detail
   return (
     <span class="tx-party" data-address={props.address}>
       <span class="tx-party__who">
-        {look === 'c' && (
-          <button ref={offer} type="button" class="tx-party__mark" aria-label={words} title={words} data-testid="activity-detail-book" data-look="c" onClick={open}>
-            <svg class="tx-party__mark-icon" aria-hidden="true" focusable="false">
-              <use href={icon('addr-book-add')} />
-            </svg>
-          </button>
-        )}
         <AddrPic address={props.address} size={24} />
         {props.name && (
           <span class="tx-who__name" data-testid="activity-detail-name" data-from={props.name.from}>
@@ -574,19 +542,12 @@ function Party(props: { address: Address; name: PartyName | null; book?: (Detail
         />
       )}
       {copy}
-      {look === 'b' && (
-        <button ref={offer} type="button" class="menu-button tx-party__book" aria-label={words} title={words} data-testid="activity-detail-book" data-look="b" onClick={open}>
-          <svg class="menu-button__icon" aria-hidden="true" focusable="false">
-            <use href={icon('addr-book-add')} />
-          </svg>
-        </button>
-      )}
-      {look === 'a' && (
-        <button ref={offer} type="button" class="to-hint" data-testid="activity-detail-book" data-look="a" onClick={open}>
+      {offered && (
+        <button ref={offer} type="button" class="to-hint" data-testid="activity-detail-book" onClick={open}>
           <svg class="to-hint__icon" aria-hidden="true" focusable="false">
             <use href={icon('addr-book')} />
           </svg>
-          <span class="to-hint__words">{words}</span>
+          <span class="to-hint__words">{BOOK_TEXTS.hint}</span>
         </button>
       )}
       {/* the warning above the hold that answers it, as under Send's "To" */}

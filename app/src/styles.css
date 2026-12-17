@@ -104,9 +104,19 @@ body {
 }
 
 /* Under a screen bar that holds the screen's head, the back control and the title (components.css,
-   9; 17 Dec), the body 8 px under it; under the site bar, where it shows, 16 as on every screen. */
-.screen:has(> .screen-bar > .screen-head):not(:has(> .site-bar)) > .body {
+   9; 17 Dec), the body 8 px under it. */
+.screen:has(> .screen-bar > .screen-head) > .body {
   padding-top: var(--space-2);
+}
+
+/* Activity's list 4 px under the head and 12 px over the panel's foot, 4 less than every other
+   screen's (components.css, 39; 17 Dec, Q194). */
+.screen:has(> .screen-bar > .screen-head) > .body:has(> .activity) {
+  padding-top: var(--space-1);
+}
+
+.screen > .body:has(> .activity) {
+  padding-bottom: var(--space-3);
 }
 
 /* A part of a screen: a ruled section with its heading at h3's size. A caution, a failure or a

@@ -2,7 +2,7 @@
 // top as it does on home"; design/components.css, 9): wherever the switcher shows, the sticky bar's
 // row is the switcher and the bar's menu, and the back control and the title stand under the row in
 // the screen's head, the bar's last part, so they stick with it (Max, 17 Dec, Q171: "make the back
-// button section stick on top"; Q168), the site bar after the bar; the home unchanged; screens
+// button section stick on top"; Q168); the site bar on the home alone (Q194); the home unchanged; screens
 // without the switcher (the local wallet's, a token's page, a Safe's check, a site's request) keep
 // the back control and the title in the bar's row. Nothing here renders preact: Screen is called as a function, its contexts given
 // by a stand-in for preact's hooks, its tree walked.
@@ -74,9 +74,12 @@ describe('the account bar on top, the title and back under it (Q162)', () => {
     }
   })
 
-  it('the back control and the title in the screen’s head, in the sticky bar under its row, then the site bar and the body: the same link and the same heading as in the bar', () => {
+  it('the back control and the title in the screen’s head, in the sticky bar under its row, then the body, no site bar (Q194): the same link and the same heading as in the bar', () => {
+    for (const hash of [...routes, '#/settings']) {
+      const s = screen(hash, { back: `/safe/1/${SAFE}` })
+      expect(s.parts.map((p) => p.props.class ?? p.type), hash).toEqual(['screen-bar screen-bar--sticky stratum--night stratum--grain', 'body'])
+    }
     const s = screen(routes[0], { back: `/safe/1/${SAFE}` })
-    expect(s.parts.map((p) => p.props.class ?? p.type)).toEqual(['screen-bar screen-bar--sticky stratum--night stratum--grain', 'site-bar-stand-in', 'body'])
     expect(kids(s.bar).at(-1)).toBe(s.head)
     expect(s.head.props['data-testid']).toBe('screen-head')
     const [back, heading] = parts(s.head)
@@ -92,12 +95,13 @@ describe('the account bar on top, the title and back under it (Q162)', () => {
     expect(parts(s.head).map((n) => n.props.class)).toEqual(['screen-bar__heading'])
   })
 
-  it('the home unchanged: the title for screen readers, the switcher and the menu in the row, no head', () => {
+  it('the home unchanged: the title for screen readers, the switcher and the menu in the row, no head; the site bar after the bar, there alone (Q194)', () => {
     const s = screen('#/', { title: 'Home', switcher: true })
     expect(s.inRow.map((n) => n.props.class ?? n.type)).toEqual(['sr-only', InBar.Provider, expect.anything()])
     expect(text(s.inRow[0])).toBe('Home')
     expect(s.head).toBeUndefined()
     expect(kids(s.bar)).toEqual([s.row, alerts])
+    expect(s.parts.map((p) => p.props.class ?? p.type)).toEqual(['screen-bar screen-bar--sticky stratum--night stratum--grain', 'site-bar-stand-in', 'body'])
   })
 
   it('no switcher (the local wallet’s screens), a token’s page, a Safe’s check, a site’s request: the back control, the title and the menu in the bar, as before, no head', () => {
@@ -128,18 +132,32 @@ describe('in the design copy (components.css, 9)', () => {
 
   it('the head a row of the back control and the title, the screen’s side space in, right under the bar’s row (its own 4 px), sticking as the bar’s part, not by itself', () => {
     const head = rule('.screen-head')
-    for (const d of ['display: flex;', 'align-items: center;', 'gap: var(--space-2);', 'min-height: var(--target);', 'padding-inline: var(--screen-side);']) expect(head).toContain(d)
+    for (const d of ['display: flex;', 'align-items: center;', 'gap: 0;', 'min-height: var(--target);', 'padding-inline: var(--screen-side);']) expect(head).toContain(d)
     expect(head).not.toContain('padding:')
     expect(head).not.toContain('padding-top')
     expect(head).not.toContain('sticky')
     expect(css).toMatch(/\n {2}\.screen-bar__row,\n {2}\.screen-head \{\s+padding-inline: var\(--screen-side-wide\);/)
   })
 
-  it('the body 8 px under a bar with its head, 16 under the site bar (styles.css)', () => {
+  it('the back arrow centred under the account’s picture, the title right after its box, 8 px closer than in the row (Q194)', () => {
+    // the box's centre on the picture's: its start half the difference of the two before the side space
+    expect(rule('.screen-head > .screen-bar__back')).toContain('margin-inline-start: calc((var(--picture) - var(--target)) / 2);')
+    // from 28rem, where the row's gap is 12, the head's is 4
+    expect(css).toMatch(/\n {2}\.screen-head \{\s+gap: var\(--space-1\);\s+\}/)
+    // the row's own back control keeps its place
+    expect(rule('.screen-bar__back')).toContain('margin-inline-start: calc(-1 * var(--space-1));')
+  })
+
+  it('the body 8 px under a bar with its head, Activity’s 4 and its foot 12 (styles.css; Q194)', () => {
     const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
-    const at = styles.indexOf('\n.screen:has(> .screen-bar > .screen-head):not(:has(> .site-bar)) > .body {')
-    expect(at).toBeGreaterThan(-1)
-    expect(styles.slice(at, styles.indexOf('}', at))).toContain('padding-top: var(--space-2);')
+    const block = (selector: string) => {
+      const at = styles.indexOf(`\n${selector} {`)
+      expect(at, selector).toBeGreaterThan(-1)
+      return styles.slice(at, styles.indexOf('}', at))
+    }
+    expect(block('.screen:has(> .screen-bar > .screen-head) > .body')).toContain('padding-top: var(--space-2);')
+    expect(block('.screen:has(> .screen-bar > .screen-head) > .body:has(> .activity)')).toContain('padding-top: var(--space-1);')
+    expect(block('.screen > .body:has(> .activity)')).toContain('padding-bottom: var(--space-3);')
   })
 
   it('the stuck bar over the layers that open from the screen, a tip, a menu and the address book, so one scrolled under it goes under it (#286)', () => {

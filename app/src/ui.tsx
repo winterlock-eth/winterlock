@@ -29,13 +29,13 @@ export const HeaderExtra = createContext<ComponentChildren>(null)
  * requests refused. Never in the row, also where the switcher takes the title's place. */
 export const HeaderAlerts = createContext<ComponentChildren>(null)
 
-/** What the app puts under the screen bar of each screen with no foot of its own, once the browser
- * has an owner: the site bar (screens/site-bar.tsx). */
+/** What the app puts under the screen bar of an account's home, once the browser has an owner: the
+ * site bar (screens/site-bar.tsx). */
 export const SiteSlot = createContext<{ bar: ComponentChildren } | null>(null)
 
-/** Whether a screen shows the site bar (SiteSlot): wherever there is one, but not on a screen with
- * a foot of its own (a ScreenFoot in its body, or its step bar). */
-export const siteBarIn = (slot: object | null, ownFoot: boolean): boolean => !!slot && !ownFoot
+/** Whether a screen shows the site bar (SiteSlot): an account's home (`home`) alone, where there is
+ * one; every other screen shows none (design/components.css, 48). */
+export const siteBarIn = (slot: object | null, home: boolean): boolean => !!slot && home
 
 /** Whether the switcher stands in the bar's row, where the # mark stood (Screen). */
 export const InBar = createContext(false)
@@ -148,9 +148,9 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
  * menu. While the bar sticks, the page's scroll padding at the top is its height, its head's
  * included (stuckPadding), so what takes focus scrolls into view under it. A flow's step bar is the
  * last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot, the step
- * bar alone. On a screen with no foot of its own, the site bar (SiteSlot) under the screen bar,
- * before the body, scrolling away under the bar. `switcher`: the account's home, with no head: its title
- * is there for screen readers only. `menu`: the bar's menu's first section, the account's (an
+ * bar alone. On the account's home alone, the site bar (SiteSlot) under the screen bar, before the
+ * body, scrolling away under the bar. `switcher`: the account's home, with no head: its title is
+ * there for screen readers only. `menu`: the bar's menu's first section, the account's (an
  * account's home only). `data`: data-* attributes for the screen's element, as tests read them. */
 export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
   const extra = useContext(HeaderExtra)
@@ -163,7 +163,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
   const steps = props.steps ?? nested
   /** the ScreenFoots in the body, which then hold the step bar */
   const [feet, setFeet] = useState(0)
-  const siteIn = siteBarIn(site, feet > 0 || !!steps)
+  const siteIn = siteBarIn(site, !!props.switcher)
   const data = Object.fromEntries(Object.entries(props.data ?? {}).map(([k, v]) => [`data-${k}`, v]))
   const bar = useRef<HTMLDivElement>(null)
   useEffect(() => {

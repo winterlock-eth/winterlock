@@ -117,10 +117,10 @@ describe('where it stands', () => {
       expect(siteBarShown(hash), hash).toBe(true)
   })
 
-  it('on top, wherever the app puts it, but not on a screen with a foot of its own; no slot before setup', () => {
-    expect(siteBarIn({ bar: null }, false)).toBe(true)
-    expect(siteBarIn({ bar: null }, true)).toBe(false)
-    expect(siteBarIn(null, false)).toBe(false)
+  it('on an account’s home alone, where the app puts it; no slot before setup (Q194)', () => {
+    expect(siteBarIn({ bar: null }, true)).toBe(true)
+    expect(siteBarIn({ bar: null }, false)).toBe(false)
+    expect(siteBarIn(null, true)).toBe(false)
   })
 })
 
