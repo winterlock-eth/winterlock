@@ -10102,10 +10102,12 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    its name in the display face at --text-h3, 8 px apart, a list that wraps as words do, a name
    never broken, 12 px between two (--space-3, two groups on one line: README.md, "Spacing"), no
    space between its lines but their leading; then "Send only on these networks.". Measured with
-   the fonts (Bricolage Grotesque Bold at 20 px): Ethereum 95.5 px, OP Mainnet 111.9, Arbitrum One
-   131.3, each 24 px more with its logo, so the three take two lines in the note at 320 px (Ethereum
-   and OP Mainnet, 267.4 of the note's 269 px) and at 360 px (271.4 of 309), then Arbitrum One;
-   Receive at 360 × 600 about 597 px, 15 px more than one 32 px name. The member's own Winterlock
+   the fonts (Bricolage Grotesque Bold at 20 px, 17 Dec): Ethereum 95.5 px, Arbitrum One 131.3,
+   Base 47.7, each 24 px more with its logo, so the three take two lines in the note: at 320 px
+   Ethereum, then Arbitrum One and Base (239 of the note's 269 px; Ethereum and Arbitrum One take
+   286.8), at 360 px Ethereum and Arbitrum One (286.8 of 309), then Base; Arbitrum One, the
+   longest, 155.3 alone. Receive at 360 × 600 about 588 px, 15 px more than one 32 px name.
+   The member's own Winterlock
    Wallet lists every network the build uses: it can receive on one before its first transfer out
    there creates it. A team Safe lists the networks it was seen standing on, never the build's
    others; on one network it keeps the 32 px name, its logo beside it (42).
