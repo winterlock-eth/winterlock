@@ -3146,29 +3146,31 @@ html:has(.screen-bar--sticky) {
    Max: "the user sees 24 words and we give a little button switcher on top or down to switch to 12
    words - on 12 words we give the hint of the entropy - less secure"; B chosen 17 Dec, Q170).
    Setup shows 24 words in the grid above, numbered 01 to 24 down each column, the screen's title
-   naming the count ("Your 24 words"). Over the words one lead with the warning in it, three lines at
-   320 and at 360 px: "Write them down in order: your only way back in. Never tell anyone. We never
-   ask; whoever does is scamming you." The warning, two lines at most at 320 px, takes the place of
-   "Never type them into a site." (Max, 17 Dec, Q170: "write again there with underline … 'Never
-   tell anyone!' … we will never ask you and anyone who will ask you is scamming you"; "two lines
-   max"): its first sentence stressed, .word-warning, bold and underlined (--rule-w at
-   --underline-offset), in the lead's ink, no state's colour.
-   <p>Write them down in order: your only way back in. <strong class="word-warning">Never tell
-     anyone.</strong> We never ask; whoever does is scamming you.</p>
+   naming the count ("Your 24 words"). Over the words one lead with the warning in it, two lines at
+   320 and at 360 px: "Write them down in order. Never tell anyone, not even us." (Max, 17 Dec,
+   Q187: A; three lines before, "Write them down in order: your only way back in. Never tell anyone.
+   We never ask; whoever does is scamming you."). The warning takes the place of "Never type them
+   into a site." (Max, 17 Dec, Q170: "write again there with underline … 'Never tell anyone!'"): its
+   stressed words, "Never tell anyone", .word-warning, bold and underlined (--rule-w at
+   --underline-offset; the underline still open, Q197), in the lead's ink, no state's colour. The
+   markup names the stressed words, the rest of the sentence after them.
+   <p>Write them down in order. <strong class="word-warning">Never tell anyone</strong>, not even
+     us.</p>
    Under the words one quiet text button that names the other count, .word-length__swap, "Use 12
    words instead" or "Use 24 words instead", in the label size, semibold and muted, underlined, a
    44 px target as wide as its words, the text colour on hover; then the next step, "I wrote them
    down". <button type="button" class="word-length__swap">Use 12 words instead</button>
    On 12, a line over the words, .word-length__hint (Max, 17 Dec, Q170: "Write with the less secure
-   on top of the words"): "12 words: shorter to write down, not ready for stronger keys later.",
-   two lines at 320 and 360 px, in the small size and the muted ink (--ink-muted-night, 6.2:1 on
-   night). No colour of its own: it says what the count means, it isn't a warning. It promises no
-   switch later: where the wallet doesn't exist yet on a network, the first words still open its
-   address. Never a date or a likelihood for quantum computers. A switch says the count shown, and
-   the line on 12, in a polite live region (.sr-only), there from the first render. Measured on the
-   play page, the next step's foot at 320 × 600 px is at 506 px on 24 and 452 on 12, at 360 × 600 at
-   526 and 462, the step bar at 573: nothing scrolls. A, the two counts above the words
-   (.word-length), and C, a toggle in the foot (.word-length--foot), are gone (17 Dec). */
+   on top of the words"): "12 words: shorter, not ready for stronger keys." (Q189, simpler; it said
+   "shorter to write down, not ready for stronger keys later."), one line at 320 and 360 px (257 px
+   of 288), in the small size and the muted ink (--ink-muted-night, 6.2:1 on night). No colour of
+   its own: it says what the count means, it isn't a warning. It promises no switch later: where the
+   wallet doesn't exist yet on a network, the first words still open its address. Never a date or a
+   likelihood for quantum computers. A switch says the count shown, and the line on 12, in a polite
+   live region (.sr-only), there from the first render. Measured on the play page, the next step's
+   foot at 320 × 600 px is at 481 px on 24 and 408 on 12, at 360 × 600 at 501 and 418, the step bar
+   at 573: nothing scrolls. A, the two counts above the words (.word-length), and C, a toggle in the
+   foot (.word-length--foot), are gone (17 Dec). */
 .word-warning {
   text-decoration: underline;
   text-decoration-thickness: var(--rule-w);
@@ -11674,12 +11676,13 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 /* =============================================================================================
    53. After signing (extension, 16 Dec; Max: "give it our look now. Also we should play with
    on-brand success animations here. Give me options please"; the blocks alone and faster, a
-   one-line note and "Transaction details", 17 Dec): the screen a payment shows once it is signed,
-   until it is paid or failed, then the way back to Home. On night, the screen bar's title
-   "Payment".
+   one-line note and "Transaction details", 17 Dec; on a short panel the blocks on half their grid,
+   17 Dec): the screen a payment shows once it is signed, until it is paid or failed, then the way
+   back to Home. On night, the screen bar's title "Payment".
    From the top (.send-result, a column as the details' (52)):
      the stage (.send-result__stage), a box of the picture's height, the screen's width: the blocks
-       (below) from the moment it is sent to its end;
+       (below) from the moment it is sent to its end, at both sizes, the panel's height showing one
+       (below, "On a short panel");
      the amount as the poster's figure (30), and under it "to", the recipient's 16 px picture (40)
        and its name, or its short address (.send-result__to);
      the state in words, a state mark (5), said as it changes (role="status",
@@ -11719,12 +11722,23 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    (2.4 s before). "Try again" stays. A character changes at most once a beat, so never 3 times a
    second. With reduced motion, or .is-still on the picture (the play page's state of it), a still
    block while it waits, and the end frame at once.
+   On a short panel (Max, 17 Dec, Q191: B, the picture shrinks on short panels, both buttons stay
+   one under the other, nothing scrolls), a window under 700 px tall, (height < 43.75rem): the same
+   picture on half the grid, 14 × 7 at the same characters, 58.8 px square (.paid-art--short;
+   visuals/paid.js, blocksArt(end, 14, 7)), the check and the cross drawn anew on it, the fronts
+   the same beats; the column's gaps --space-2 (--space-4 on a tall panel) and the facts' padding
+   --space-2 (--space-4). The screen draws both pictures and the panel's height shows one, so no
+   script measures it. The picture alone can't give the room: at 7 px a character, 94 px less
+   would leave it a line or two, so the gaps give 40. At 320 × 600 and 360 × 600 Sending, in its
+   block and Paid end at 595 px (694 with the full picture, 94 px of scrolling), Failed at 531
+   (630); from 700 px tall the full picture, 694 px.
    Contrast on night (#141929): the figure and the name --ink-on-dark, 15.3:1; "to", the note and
    the labels --ink-muted-night, 6.2:1; the state marks as 5; the blocks are decoration: the hex
    --ink-muted-night 6.2:1, the check --state-amber 8.3:1, the cross --state-danger-night 3.5:1.
    <main class="screen" data-phase="paid">… <div class="send-result">
      <div class="send-result__stage"><p class="paid-art is-paid" aria-hidden="true">
-       <span class="paid-art__row"><span class="paid-art__cell" data-h="3" data-alt="b" style="--fill: 0; --swap: 1360; --at: 340"> </span>…</span>…</p></div>
+       <span class="paid-art__row"><span class="paid-art__cell" data-h="3" data-alt="b" style="--fill: 0; --swap: 1360; --at: 340"> </span>…</span>…</p>
+       <p class="paid-art paid-art--short is-paid" aria-hidden="true">…</p></div>
      <section class="poster" aria-label="Payment"><p class="poster__figure">0.01 <span class="poster__unit">ETH</span></p>
        <p class="send-result__to">to <span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><span class="send-result__name">Bob</span></p></section>
      <div class="send-result__state" role="status"><p class="state-mark state-mark--protected"><svg class="state-mark__glyph">…</svg>Paid</p><p class="send-result__note"></p></div>
@@ -11788,9 +11802,39 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   flex-basis: 100%;
 }
 
-/* The blocks: DM Mono's advance across, the grid's row down, 28 × 14 at 117.6 px. Each cell's hex
-   over it while it waits; once it ends the hex has gone, the check's characters amber, the cross's
-   the night's red. A failure's characters go slower (--paid-go). */
+/* The short panel's picture, half the grid, waits hidden on a tall panel. */
+.send-result__stage > .paid-art--short {
+  display: none;
+}
+
+/* A short panel, under 700 px tall (17 Dec, Q191): the picture on half the grid, 7 rows tall, the
+   column's gaps and the facts' padding a step tighter, so nothing scrolls at 320 × 600. */
+@media (height < 43.75rem) {
+  .send-result {
+    gap: var(--space-2);
+  }
+
+  .send-result__stage {
+    height: calc(7 * var(--leading-tight) * var(--text-glyph-fine));
+  }
+
+  .send-result__stage > .paid-art:not(.paid-art--short) {
+    display: none;
+  }
+
+  .send-result__stage > .paid-art--short {
+    display: block;
+  }
+
+  .send-result .tx-facts__group {
+    padding-block: var(--space-2);
+  }
+}
+
+/* The blocks: DM Mono's advance across, the grid's row down, 28 × 14 at 117.6 px (on a short panel
+   14 × 7 at 58.8). Each cell's hex over it while it waits; once it ends the hex has gone, the
+   check's characters amber, the cross's the night's red. A failure's characters go slower
+   (--paid-go). */
 .paid-art {
   --paid-go: var(--duration);
   margin: 0;

@@ -20,5 +20,6 @@ export interface BlocksCell {
   at: number
 }
 
-/** The blocks at `end` as their cells, ROWS rows of COLS, row by row. */
-export declare function blocksArt(end: 'waiting' | 'paid' | 'failed'): BlocksCell[]
+/** The blocks at `end` as their cells, `rows` rows of `cols` (ROWS of COLS; a short panel's half the
+ * grid), row by row. */
+export declare function blocksArt(end: 'waiting' | 'paid' | 'failed', cols?: number, rows?: number): BlocksCell[]

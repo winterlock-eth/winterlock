@@ -1,6 +1,7 @@
 // V-44: the blocks (components.css, 53; 16 Dec, the one picture since 17 Dec): a payment from the
 // moment it is sent to its end, drawn in DM Mono characters on a grid of COLS × ROWS, square at DM
-// Mono's advance (0.6 em) and the grid's row (--leading-tight, 1.2 em). An ES module with nothing
+// Mono's advance (0.6 em) and the grid's row (--leading-tight, 1.2 em); on a short panel the same
+// picture on half the grid, 14 × 7, at the same character size (17 Dec). An ES module with nothing
 // to load: it returns each character, what it shows first and when it changes; components.css moves
 // them, in CSS alone, and draws the end frame at once with reduced motion.
 //   A field of hex fills from left to right, a front at the slant (--slant, 18.3°) crossing it in
@@ -44,27 +45,28 @@ const hash = (a, b) => {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 };
 
-// How many of a cell's 3 × 3 samples are inside `hit(u, v)`, u and v from 0 to 1 across the square.
-const sample = (c, r, hit) => {
+// How many of a cell's 3 × 3 samples are inside `hit(u, v)`, u and v from 0 to 1 across the square
+// of `cols` × `rows` cells.
+const sample = (c, r, cols, rows, hit) => {
   let n = 0;
   for (let sy = 0; sy < 3; sy++) {
-    for (let sx = 0; sx < 3; sx++) if (hit((c + (sx + 0.5) / 3) / COLS, (r + (sy + 0.5) / 3) / ROWS)) n++;
+    for (let sx = 0; sx < 3; sx++) if (hit((c + (sx + 0.5) / 3) / cols, (r + (sy + 0.5) / 3) / rows)) n++;
   }
   return n;
 };
 
 const rampOf = (n) => RAMP[Math.max(1, Math.round((n / 9) * 8))];
 
-// A state glyph's strokes on the grid, row by row: each cell's share of its samples on a stroke (0
-// to 9) and how far the front at the slant has to come to reach it (0 to 1; it leans as the slant
-// does, its top ahead, so a cell lower down is reached later).
-function glyph(strokes) {
+// A state glyph's strokes on a grid of `cols` × `rows`, row by row: each cell's share of its samples
+// on a stroke (0 to 9) and how far the front at the slant has to come to reach it (0 to 1; it leans
+// as the slant does, its top ahead, so a cell lower down is reached later).
+function glyph(strokes, cols, rows) {
   const [bx, by, size] = GLYPH_BOX;
-  const wide = (COLS - 1) * ADVANCE + (ROWS - 1) * LINE * SLANT;
+  const wide = (cols - 1) * ADVANCE + (rows - 1) * LINE * SLANT;
   const cells = [];
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      const hits = sample(c, r, (u, v) => {
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const hits = sample(c, r, cols, rows, (u, v) => {
         const px = bx + u * size, py = by + v * size;
         return Math.min(...strokes.map(([a, b]) => toSegment(px, py, a, b))) <= GLYPH_HALF;
       });
@@ -74,13 +76,14 @@ function glyph(strokes) {
   return cells;
 }
 
-/** The blocks at `end` ('waiting', 'paid' or 'failed') as their cells, ROWS rows of COLS, row by
- * row, each with its hex (hex) and the hex it switches to while it waits (alt, never the same),
- * when it shows (fill) and first switches (swap), in ms from the picture's start; and, once it
- * ends, its character then (the check's in amber, the cross's in red, or a space) and when it
- * changes (at), in ms from the end. While it waits every character is a space. */
-export function blocksArt(end) {
-  return glyph(end === 'failed' ? CROSS : CHECK).map(({ c, r, hits: on, along }) => {
+/** The blocks at `end` ('waiting', 'paid' or 'failed') as their cells, `rows` rows of `cols` (ROWS
+ * of COLS; a short panel's half the grid, COLS / 2 × ROWS / 2), row by row, each with its hex (hex)
+ * and the hex it switches to while it waits (alt, never the same), when it shows (fill) and first
+ * switches (swap), in ms from the picture's start; and, once it ends, its character then (the
+ * check's in amber, the cross's in red, or a space) and when it changes (at), in ms from the end.
+ * While it waits every character is a space. On any grid the fronts take the same beats. */
+export function blocksArt(end, cols = COLS, rows = ROWS) {
+  return glyph(end === 'failed' ? CROSS : CHECK, cols, rows).map(({ c, r, hits: on, along }) => {
     const h = Math.floor(hash(c, r) * 16);
     const hits = end === 'waiting' ? 0 : on;
     const fill = Math.round(FRONT.waiting * BEAT * along);
@@ -89,9 +92,9 @@ export function blocksArt(end) {
       amber: end === 'paid' && hits > 0,
       danger: end === 'failed' && hits > 0,
       hex: HEX[h],
-      alt: HEX[(h + 1 + Math.floor(hash(r + COLS, c + ROWS) * 15)) % 16],
+      alt: HEX[(h + 1 + Math.floor(hash(r + cols, c + rows) * 15)) % 16],
       fill,
-      swap: fill + BEAT + Math.round(9 * BEAT * hash(c + ROWS, r + COLS)),
+      swap: fill + BEAT + Math.round(9 * BEAT * hash(c + rows, r + cols)),
       at: BEAT + Math.round(FRONT[end === 'failed' ? 'failed' : 'paid'] * BEAT * along),
     };
   });
