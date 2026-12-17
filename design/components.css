@@ -1332,37 +1332,22 @@
   }
 }
 
-/* ---- Hold to send: Send's hold, A (16 Dec, Q151; Max's pick, Q166) -----------------------------
-   Max, 16 Dec: "I like the press and hold mechanism - its also not too long - give me the options
-   so I can test myself - as this would also mean adding a longer copy inside the button"; of the
-   four looks compared, "I like A" (Q166). On Send's review only; every other hold stays
-   .btn--hold, above.
-   Anatomy: the button (.hold.hold--fill.hold--mid, in a button's tone: .btn--primary,
-   .btn--danger past a warning) holds its words, "Hold to sign and send", which stay while it is
-   held, so they can say more than "Keep holding" did; the fill (below); and its length,
-   --duration-hold-mid, 0.9 s, which its script waits too. Held by the pointer, or by Space or
-   Enter, it carries .is-holding and fills at an even pace over its length; it acts as the fill
-   ends. Let go early, it drains back (--duration-drain from full, less
-   from part-way) and its words say "Keep holding" until the next press. Its accessible name is
-   its words; its description, an .sr-only span that aria-describedby names, "Hold for about one
-   second." With reduced motion nothing moves: held, it is full at once, and it still acts only
-   after its length.
-   The fill (.hold--fill): at rest the amber outline, its words amber; held, amber fills it from
-   its start behind the words, its edge at the slant, and the words turn ink where it has passed
-   (.hold__fill: the words again, aria-hidden, clipped to the part filled); full, it is the primary
-   button. Past a warning, "Hold to sign and send anyway": the danger outline, filled with
-   --state-danger and its ink, as the danger button hovered. The words keep to one line at the
-   body's size in the foot's button at 320 px, where they have 231 px beside a scroll bar: "Hold
-   to sign and send anyway" takes 220. The play page's send-review and send-review-warning.
-   Contrast on night: the outline --state-amber 8.3:1 and its words --text-amber 12.1:1; ink on
-   amber 7.3:1; snow on --state-danger 5.9:1. .is-half shows a hold half filled, for the reference
-   page.
-   <button class="btn btn--primary hold hold--fill hold--mid" type="button"
-     aria-label="Hold to sign and send" aria-describedby="hold-about">
-     <span class="btn__labels" aria-live="polite"><span data-s="rest">Hold to sign and send</span>
-     <span data-s="hint">Keep holding</span></span>
-     <span class="hold__fill" aria-hidden="true">Hold to sign and send</span>
-     <span class="sr-only" id="hold-about">Hold for about one second.</span></button> */
+/* ---- Hold to send: Send's hold as a filled primary (17 Dec, Q174) ------------------------------
+   On Send's review only; every other hold stays .btn--hold, above. Three filled-primary looks are
+   compared on the play page (setting hold:look), each held for --duration-hold-mid (0.9 s), with
+   solid --state-amber at rest (.btn--primary) or solid --state-danger past a warning
+   (.btn--danger, words ending in "anyway"). Held by pointer, Space or Enter, it carries
+   .is-holding and advances linearly over --hold-for; it acts when --hold-for ends. Let go early,
+   it drains back (--duration-drain) and says "Keep holding" until the next press. Accessible name
+   is the button's words; aria-describedby names "Hold for about one second.". With reduced motion
+   nothing transitions: it jumps straight to its held state and still acts only after 0.9 s.
+     A (.hold--sweep): .hold__fill (z-index: -1) sweeps across at the slant in
+       --light-pass-primary (#FFD084, ink 10.7:1) or --state-danger-text-dusk (#851D28, snow 8.4:1).
+     B (.hold--bar): solid primary (deepens to hover shade while held) with a 4 px bottom progress
+       bar (.hold__bar) growing left to right in the button's ink.
+     C (.hold--slide): .hold__fill sweep plus the label sliding up to "Sending…" ([data-s="hold"])
+       inside .btn__labels while held, keeping the button's width fixed.
+   .is-half previews a hold halfway through on the reference page. */
 .hold,
 .hold--mid {
   --hold-for: var(--duration-hold-mid);
@@ -1373,9 +1358,14 @@
   touch-action: none;
 }
 
-/* Let go early: "Keep holding" in the words' cell until the next press, the words kept beside it
-   so the button keeps its width. */
-.hold[data-hint] .btn__labels > [data-s="rest"] {
+.hold:is(.is-holding, .is-half)::before {
+  animation: none;
+  opacity: 0;
+}
+
+/* Let go early: "Keep holding" in the words' cell until the next press, keeping the button's width. */
+.hold[data-hint] .btn__labels > [data-s="rest"],
+.hold[data-hint] .btn__labels > [data-s="hold"] {
   visibility: hidden;
 }
 
@@ -1383,43 +1373,54 @@
   visibility: visible;
 }
 
-/* The fill: the amber outline at rest, hovered too, the light passing in its own colour. */
-.hold--fill.btn--primary,
-.hold--fill.btn--primary:is(:hover, :active, .is-hover, .is-pressed) {
-  background: transparent;
-  border-color: var(--bar-amber);
-  color: var(--text-amber);
+/* Filled primary and danger at rest; keep the base fill steady under sweeping looks while held. */
+.hold.btn--primary:is(.is-holding, .is-half) {
+  background: var(--state-amber);
+  border-color: var(--state-amber);
+  color: var(--state-amber-ink);
 }
 
-.hold--fill.btn--primary::before {
-  background: var(--light-pass);
+.hold--bar.btn--primary:is(:active, .is-holding, .is-half) {
+  background: var(--state-amber-hover);
+  border-color: var(--state-amber-hover);
 }
 
-.hold--fill.btn--danger:is(:hover, :active, .is-hover, .is-pressed) {
-  background: transparent;
-  border-color: currentColor;
-  color: var(--text-danger);
+.hold.btn--danger {
+  background: var(--state-danger);
+  border-color: var(--state-danger);
+  color: var(--state-danger-ink);
 }
 
-/* The leading edge leans at the slant over the foot's button's height. */
+.hold.btn--danger:is(:hover, :active, .is-hover, .is-pressed) {
+  background: var(--state-danger-text-dusk);
+  border-color: var(--state-danger-text-dusk);
+  color: var(--state-danger-ink);
+}
+
+:is(.hold--sweep, .hold--slide).btn--danger:is(.is-holding, .is-half) {
+  background: var(--state-danger);
+  border-color: var(--state-danger);
+}
+
+.hold--bar.btn--danger:is(.is-holding, .is-half) {
+  background: var(--state-danger-text-dusk);
+  border-color: var(--state-danger-text-dusk);
+}
+
+/* A and C: slanted sweep behind the label. */
 .hold__fill {
   --hold-edge: calc(var(--action-disc) * tan(-1 * var(--slant)));
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: inherit;
-  background: var(--state-amber);
-  color: var(--state-amber-ink);
+  z-index: -1;
+  background: var(--light-pass-primary);
   clip-path: polygon(calc(-1 * var(--hold-edge)) 0, 0 0, calc(-1 * var(--hold-edge)) 100%, calc(-1 * var(--hold-edge)) 100%);
   transition: clip-path var(--duration-drain) var(--ease);
   pointer-events: none;
 }
 
 .btn--danger .hold__fill {
-  background: var(--state-danger);
-  color: var(--state-danger-ink);
+  background: var(--state-danger-text-dusk);
 }
 
 .hold.is-holding .hold__fill {
@@ -1431,9 +1432,67 @@
   clip-path: polygon(calc(-1 * var(--hold-edge)) 0, calc(50% + var(--hold-edge) / 2) 0, calc(50% - var(--hold-edge) / 2) 100%, calc(-1 * var(--hold-edge)) 100%);
 }
 
+/* B: bottom-edge progress bar in the button's own ink. */
+.hold__bar {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: var(--space-1);
+  background: var(--state-amber-ink);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--duration-drain) var(--ease);
+  pointer-events: none;
+}
+
+.btn--danger .hold__bar {
+  background: var(--state-danger-ink);
+}
+
+.hold.is-holding .hold__bar {
+  transform: scaleX(1);
+  transition: transform var(--hold-for) var(--ease-light);
+}
+
+.hold.is-half .hold__bar {
+  transform: scaleX(0.5);
+}
+
+/* C: label slides up to "Sending…" while held. */
+.hold--slide .btn__labels {
+  overflow: hidden;
+}
+
+.hold--slide .btn__labels > [data-s="rest"],
+.hold--slide .btn__labels > [data-s="hold"] {
+  transition: transform var(--duration) var(--ease), opacity var(--duration) var(--ease);
+}
+
+.hold--slide .btn__labels > [data-s="hold"] {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(100%);
+}
+
+.hold--slide:is(.is-holding, .is-half):not([data-hint]) .btn__labels > [data-s="rest"] {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-100%);
+}
+
+.hold--slide:is(.is-holding, .is-half):not([data-hint]) .btn__labels > [data-s="hold"] {
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hold__fill,
-  .hold.is-holding .hold__fill {
+  .hold.is-holding .hold__fill,
+  .hold__bar,
+  .hold.is-holding .hold__bar,
+  .hold--slide .btn__labels > [data-s="rest"],
+  .hold--slide .btn__labels > [data-s="hold"] {
     transition: none;
   }
 }
@@ -11013,6 +11072,221 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   font-size: var(--text-small);
   line-height: var(--leading-small);
   color: var(--text-main);
+}
+
+/* Send's review (17 Dec, Q168): fits 320 x 600 with both folds closed, the foot anchored at the
+   bottom, and the folds opening upward over the review so the hold button stays in view.
+   Three quieter amount looks (setting review:amountLook):
+     A (.review-summary--a): plain night ground, 48 px figure, muted unit, bottom rule.
+     B (.review-summary--b): subtle --tint-surface band, 34 px figure, amber unit.
+     C (.review-summary--c): subtle --tint-dusk band, 48 px figure, muted unit.
+   Three structured fee looks (setting review:feeLook):
+     A (.review-fee--a): two-column ledger, total under a rule.
+     B (.review-fee--b): inline muted dollars on the fee line.
+     C (.review-fee--c): compact fee line over a bold total.
+   Contrast on --tint-dusk (#292938): --ink-on-dark 12.6:1, --ink-muted-night 5.1:1.
+   Contrast on --tint-surface (#1D2232): --ink-on-dark 13.9:1, --state-amber-text-dark 11.1:1. */
+.send-review {
+  flex: 1 0 auto;
+  gap: var(--space-2);
+}
+
+.send-review > .panel__title {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.send-review > .screen-foot {
+  margin-top: auto;
+  padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
+}
+
+.review-summary {
+  gap: var(--space-1);
+  padding-block: var(--space-1) var(--space-2);
+}
+
+.review-summary--a {
+  border-bottom: var(--rule-w) solid var(--rule);
+}
+
+.review-summary--b,
+.review-summary--c {
+  padding: var(--space-2) var(--screen-side);
+  border-block: var(--rule-w) solid var(--rule);
+}
+
+.review-summary--b {
+  background: var(--tint-surface);
+}
+
+.review-summary--c {
+  background: var(--tint-dusk);
+}
+
+@container (min-width: 28rem) {
+  .review-summary--b,
+  .review-summary--c {
+    padding-inline: var(--screen-side-wide);
+  }
+}
+
+.review-summary .tx-summary__poster {
+  gap: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.review-summary .poster__figure {
+  color: var(--text-main);
+}
+
+.review-summary--a .poster__figure:not(.poster__figure--longer),
+.review-summary--c .poster__figure:not(.poster__figure--longer) {
+  font-size: var(--text-poster-long);
+}
+
+.review-summary--b .poster__figure:not(.poster__figure--longer) {
+  font-size: var(--text-amount);
+}
+
+.review-summary--b .poster__unit {
+  color: var(--text-amber);
+}
+
+.review-summary .tx-summary__network {
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.review-summary .tx-summary__network > strong {
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+}
+
+.review-fee {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.review-fee__line,
+.review-fee__total {
+  margin: 0;
+}
+
+.review-fee--a {
+  gap: var(--space-2);
+}
+
+.review-fee--a .review-fee__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+
+.review-fee--a .review-fee__label {
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.review-fee--a .review-fee__qual {
+  font-size: var(--text-small);
+}
+
+.review-fee--a .review-fee__value {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+.review-fee--a .review-fee__total {
+  padding-top: var(--space-2);
+  border-top: var(--rule-w) solid var(--rule);
+}
+
+.review-fee--a .review-fee__total .review-fee__label {
+  color: var(--text-main);
+  font-weight: var(--weight-semibold);
+}
+
+.review-fee--a .review-fee__total .review-fee__value {
+  font-weight: var(--weight-bold);
+}
+
+.review-fee--b .review-fee__line {
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+}
+
+.review-fee--b .fee-usd {
+  display: inline;
+  margin-inline-start: var(--space-1);
+}
+
+.review-fee--b .review-fee__total {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  color: var(--text-main);
+}
+
+.review-fee--c .review-fee__line {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.review-fee--c .fee-usd {
+  display: inline;
+}
+
+.review-fee--c .review-fee__total {
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-body);
+  color: var(--text-main);
+}
+
+/* Fee options and Details sit on one row and open upward over the review. */
+.review-folds {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.review-folds > .disclosure {
+  position: static;
+}
+
+.review-folds > .disclosure[open] > .disclosure__body {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  inset-inline: 0;
+  z-index: 4;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-margin-top: calc(var(--screen-bar-h) + var(--space-2));
+  background: var(--surface);
+  border: var(--rule-w) solid var(--field-edge);
+  border-radius: var(--radius);
+  padding: var(--space-3);
 }
 
 @media (prefers-reduced-motion: reduce) {
