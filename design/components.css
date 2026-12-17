@@ -1447,9 +1447,10 @@
    4. Input fields: label above, a hint, an error; a white field with a 1.5 px rule; mono for
    addresses (.input--mono). On night (13 Dec) the field is the night lifted by its own text
    colour, never a white box. Mark an invalid field with aria-invalid="true" and point
-   aria-describedby at its hint and error. Radio choices (.choice) for one of a few options. An
-   amount typed as the poster figure, underlined with no box: the amount field (.amount-field, at
-   the end of this section).
+   aria-describedby at its hint and error. A field the next step needs, left empty, is marked
+   missing when going on is tried (.field--missing, below). Radio choices (.choice) for one of a
+   few options. An amount typed as the poster figure, underlined with no box: the amount field
+   (.amount-field, at the end of this section).
    ============================================================================================= */
 
 .field {
@@ -1553,6 +1554,60 @@ textarea.input {
 .stratum--night .input:disabled {
   background-color: transparent;
   color: var(--text-muted);
+}
+
+/* A field the next step needs, left empty (Max, 17 Dec, Q243: "make the outline of the input
+   field red, and a little shake of the component and change from "Name" to red "Enter Name" - the
+   red goes away once you enter a name"). The button that goes on stays enabled, never disabled
+   while the field is empty. A tap on it then scrolls the screen to the top (smoothly; at once with
+   reduced motion, base.css), marks the field missing, shakes it once and puts focus in it, so
+   typing goes there. Missing (.field--missing): the input takes aria-invalid="true", its edge in
+   the danger colour (above), and its label says what to do, in the danger colour: "Name" becomes
+   "Enter Name", so a screen reader, with focus in the field, hears "Enter Name" and that it is
+   invalid. In focus, as it is after the tap, its focus ring takes the danger colour too, so the
+   outline reads red, never violet round red. No error line under it: the label says it. The
+   shake (.is-shaking, set again at each tap and taken off at its end): the whole field, its label
+   and hint with it, moves --shake (4 px) each way and back, twice, in --duration-shake (360 ms) on
+   --ease; with reduced motion it stays still, and the red and the label say it alone. Once
+   anything is typed, the field is as before: no class, no aria-invalid, "Name" again. Used for a
+   Safe's name: Adding a Safe (55) and a rename in the account menu (27).
+   <label class="field field--missing"><span class="field__label">Enter Name</span><input class="input" aria-invalid="true" …><span class="field__hint">Only you see it.</span></label>
+   Contrast on night (#141929): the label and the focus ring --state-danger-text-dark, 11.5:1; the
+   edge the same, 10.4:1 on the field (#1D2232). On snow: --state-danger, 5.9:1 on snow, 6.7:1 on
+   the white field. */
+.field--missing > .field__label {
+  color: var(--text-danger);
+}
+
+.field--missing > .input:is(:focus-visible, .is-focus) {
+  outline-color: var(--text-danger);
+}
+
+.field.is-shaking {
+  animation: field-shake var(--duration-shake) var(--ease);
+}
+
+@keyframes field-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  20%,
+  60% {
+    transform: translateX(calc(-1 * var(--shake)));
+  }
+
+  40%,
+  80% {
+    transform: translateX(var(--shake));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field.is-shaking {
+    animation: none;
+  }
 }
 
 /* A native select: its own chevron (--ink-muted, the one colour written outside tokens.css,
@@ -4769,8 +4824,9 @@ html:has(.screen-bar--sticky) {
    opens in place under the row (.menu--inline): the Safe's whole address in blocks at its head,
    then Rename, Copy address, View on the explorer (a new tab, rel="noreferrer noopener", on a
    chain with one) and Hide from this list (Show again, on a hidden Safe). Rename turns the entry
-   into a short form (.switcher__rename: the name's field, Save and Cancel); a name left empty
-   gives the Safe back its own. A choice, a click outside, Escape, Tab past the switcher (17 Dec,
+   into a short form (.switcher__rename: the name's field, Save and Cancel); Save with the name
+   left empty marks the field missing (4, .field--missing; 17 Dec, Q243), as adding a Safe does,
+   and Cancel keeps the old name. A choice, a click outside, Escape, Tab past the switcher (17 Dec,
    as Tab closes the bar's menu, 44, so focus never lands on what the menu covers) or a new screen
    closes the menu; Escape puts focus back on the toggle. Settings, Lock now and Feedback are the
    screen bar's own menu (44).
@@ -12344,8 +12400,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    "Only you see it.", between its networks and its check. A signer goes on with "Use this Safe
    here"; anyone else reads, in a pending note (1) over the name, that they can watch it, not sign,
    and may ask its signers to add them: their signer address in blocks, and what to ask (37).
-   "Use this Safe here" and "Watch this Safe" wait for the name (Q242): disabled until one is
-   typed, each saying why to a screen reader, "Name this Safe first." (aria-describedby).
+   "Use this Safe here" and "Watch this Safe" go on only with a name (Q242), and stay enabled
+   (Q243): a tap on either with the name empty marks the name's field missing (4, .field--missing):
+   the screen to the top, its edge and label in the danger colour, "Enter Name", one shake, focus
+   in it; "Watch this Safe" on the ask's screen, which has no name, comes back to the Safe's screen
+   to do the same.
    A Safe that can't be added says so in a danger note (1) above the check's threshold, so it
    shows without scrolling: one line and "Why?", a term (1) whose tip says why and what to do.
    Four cases: "Can't add: this Safe has a module." (an add-on that can move funds without its
