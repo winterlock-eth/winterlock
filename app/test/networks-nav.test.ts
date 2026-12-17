@@ -25,6 +25,7 @@ vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
   useState: (v: unknown) => [typeof v === 'function' ? (v as () => unknown)() : v, () => {}],
   useEffect: () => {},
+  useLayoutEffect: () => {},
   useMemo: (f: () => unknown) => f(),
   useRef: (v: unknown) => ({ current: v }),
   useId: () => 'id',
