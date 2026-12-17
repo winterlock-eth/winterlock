@@ -25,6 +25,7 @@ import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
 import { ReceiveAddress } from './receive-address'
 import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
+import { WalletShell } from './wallet-shell'
 
 const PhoneWallet = lazy(() => import('./phone-wallet'))
 type View = 'phone' | 'welcome' | 'choose' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome }
@@ -100,8 +101,10 @@ export default function BrowserWallet({ path }: { path: string }) {
   const [refresh, setRefresh] = useState({ n: 0, soft: false })
   // On the test networks: the network chosen for a new wallet, on this screen.
   const [picked, setPicked] = useState<number>()
+  // Settings opens without reading the wallet; on the test networks its parts too (screens/router.tsx)
+  const settings = path === '/settings' || (testnets && path.startsWith('/settings/'))
   useEffect(() => {
-    if (path === '/install' || path === '/settings') return
+    if (path === '/install' || settings) return
     let active = true
     if (!refresh.soft) setView(undefined)
     void act.run(async step => {
@@ -162,6 +165,8 @@ export default function BrowserWallet({ path }: { path: string }) {
   const sites = useFlatSites(listening ? shown.wallet : undefined, () => reload(true))
 
   if (path === '/install') return <Install />
+  // on the test networks, our Settings (screens/wallet-shell.tsx)
+  if (settings && testnets) return <WalletShell path={path} wallet={null} reload={() => reload(true)} />
   if (path === '/settings') return (
     <Screen title="Settings" back="/" testid="settings">
       <LockSettings />
@@ -183,7 +188,15 @@ export default function BrowserWallet({ path }: { path: string }) {
     const receive = `${home}/receive`
     const send = `${home}/send`
     const asks = <FlatSiteAsk {...sites} wallet={wallet} />
-    if (pending || path === send) return <WalletSend {...view} reopen={reopen} sites={pending && asks} />
+    const walletSend = <WalletSend {...view} reopen={reopen} sites={pending && asks} />
+    // on the test networks, our screens over this wallet (screens/wallet-shell.tsx)
+    if (testnets) return (
+      <WalletShell path={path} reload={() => reload(true)} wallet={{
+        account: wallet, chain, pending: !!pending, send: walletSend, asks,
+        siteBar: <FlatSiteBar connection={sites.connection} />, outcome: outcome && <TransferResult result={outcome} />,
+      }} />
+    )
+    if (pending || path === send) return walletSend
     if (path === receive) return (
       <Screen title="Receive" back="/" testid="receive">
         <ReceiveAddress safe={wallet.safe} name="Your Winterlock Wallet" network={network} verifiedQuorum={wallet.verifiedQuorum} />
