@@ -60,14 +60,14 @@ export const JOIN_TEXTS = {
   name: 'Name',
   nameHint: 'Only you see it.',
   use: 'Use this Safe here',
-  /** why "Use this Safe here" waits, for screen readers */
+  /** why "Use this Safe here" and "Watch this Safe" wait, for screen readers */
   nameFirst: 'Name this Safe first.',
   /** why the join check refuses a Safe: its line, then "Why?" and its tip */
   refused: {
     module: ['Can’t add: this Safe has a module.', 'It has a module, an add-on that can move funds without its signers. To add it, remove the module in Safe’s app.'],
     guard: ['Can’t add: this Safe has a guard.', 'It has a guard, a contract that can block any transaction, yours too. To add it, remove the guard in Safe’s app.'],
     handler: ['Can’t add: this Safe has its own handler.', 'It checks signatures with its own handler, which could accept a signature you never made. To add it, ask its signers to switch back to Safe’s standard handler.'],
-    version: ['Can’t add: this Safe is older than Safe 1.4.', 'It’s older than Safe 1.4. There, your approval of a payment could be passed off as your signature on a message. To use Winterlock, move the funds to a newer Safe.'],
+    version: ['Can’t add: this Safe is older than Safe\u00a01.4.', 'It’s older than Safe 1.4. There, your approval of a payment could be passed off as your signature on a message. To use Winterlock, move the funds to a newer Safe.'],
   } as Record<Refusal, [string, string]>,
   refusedWhy: 'Why?',
   notSigner: 'You’re not one of its signers.',
@@ -305,9 +305,9 @@ function Refused(props: { why: Refusal }) {
   )
 }
 
-/** The Safe: its address, its networks and its check; once the check has read, for a signer a name
- * for the member, then "Use this Safe here" once it has one, else that they can watch it and may
- * ask to be added; `refused`, why it can't be added, above the check. */
+/** The Safe: its address, its networks and its check; once the check has read, a name for the
+ * member, then for a signer "Use this Safe here" once it has one, else that they can watch it once
+ * it has one (Q242) and may ask to be added; `refused`, why it can't be added, above the check. */
 function SafeScreen(props: { chain: number; safe: Address; owner: Address; sample: JoinSample; refused?: Refusal }) {
   const { chain, safe, owner } = props
   const db = useApp().env.db
@@ -359,9 +359,14 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
               <a class="btn btn--primary" href={`#${joinRoute(chain, safe, 'ask')}`} data-testid="join-ask">
                 {T.ask}
               </a>
-              <button type="button" class="btn btn--secondary" data-testid="join-watch" onClick={() => openSafe(db, chain, safe)}>
+              <button type="button" class="btn btn--secondary" data-testid="join-watch" disabled={!named} aria-describedby={named ? undefined : 'join-name-first'} onClick={() => openSafe(db, chain, safe)}>
                 {T.watch}
               </button>
+              {!named && (
+                <span id="join-name-first" class="sr-only">
+                  {T.nameFirst}
+                </span>
+              )}
             </>
           ) : signer && named ? (
             <a class="btn btn--primary" href={`#${joinRoute(chain, safe, 'key')}`} data-testid="join-use">

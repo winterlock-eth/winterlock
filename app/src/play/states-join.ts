@@ -112,7 +112,7 @@ export const JOIN_STATES: State[] = [
   { id: 'join-switched', label: 'Adding a Safe, 9: the account menu, your wallet, then the joined Safe under Safes, open, its 2 to sign', route: '/', seed: joined, then: openMenu },
   {
     id: 'join-not-signer',
-    label: 'Adding a Safe you aren’t a signer of: a 2 of 3 Safe of three keys, its check with no “You”; “You’re not one of its signers.”, watch it or ask to be added',
+    label: 'Adding a Safe you aren’t a signer of: a 2 of 3 Safe of three keys, its check with no “You”; “You’re not one of its signers.” and “Name”; ask to be added, or watch it once it has a name (Q242)',
     route: outside(),
     seed,
   },

@@ -58,8 +58,6 @@ import { SECURITY_STATES } from './states-security'
 import { JOIN_STATES } from './states-join'
 // The shared Safe: its signers with their kinds (Q235, decided A), stand-ins until the wallet reads them (S4)
 import { TEAM_LOOK_STATES } from './states-team'
-// The account menu's looks over the screen, to remove once decided: apart, as the lines above
-import { MENU_LOOK_STATES } from './states-menu'
 
 export interface State {
   id: string
@@ -170,6 +168,20 @@ async function manySafes(db: IDBDatabase, w: World) {
   for (const s of MORE_SAFES) await addSafe(db, CHAIN, s)
   await renameSafe(db, CHAIN, ALL_SIGN_SAFE, 'Treasury')
   await hideSafe(db, CHAIN, MORE_SAFES[2], true)
+}
+
+/** The account menu over a screen (Max, 17 Dec, Q239: the screen under it dimmed): the member's
+ * Safes with "Treasury" beside the team Safe, and the team Safe's history; `menuOver` opens the
+ * menu once the screen's first row (`row`) shows, so the screen under it is whole. */
+async function menuSafes(db: IDBDatabase, w: World) {
+  await home(db, w)
+  await addSafe(db, CHAIN, ALL_SIGN_SAFE)
+  await renameSafe(db, CHAIN, ALL_SIGN_SAFE, 'Treasury')
+  history(w)
+}
+const menuOver = (row: string) => async () => {
+  await shown(row)
+  await click('[data-testid="safe-switch"]')
 }
 
 /** What the extension's background counted for the toolbar icon (lib/waiting-badge.ts; it runs in
@@ -870,6 +882,8 @@ export const STATES: State[] = [
   { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
+  { id: 'menu-open', label: 'The account menu open on the team Safe’s Activity: it hangs from the account’s row over the back control and “Activity”, and everything under the row is dimmed, the head and the history (Q239); a tap on the dimmed screen closes the menu and reaches nothing under it', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: menuSafes, then: menuOver('[data-testid="activity-row"]') },
+  { id: 'menu-open-home', label: 'The account menu open on the team Safe’s Home, everything under the account’s row dimmed (Q239)', route: '/', seed: menuSafes, then: menuOver('[data-testid="token-row"]') },
   { id: 'waiting-top', label: 'What waits, on top: the team Safe’s Home, “Pending transactions” right after the round actions, “2 to sign” in the amber chip with Review and its chevron beside it, then its five tokens, the first 28 px under the chip (Q104); no badge on Activity, the block marks what waits', route: '/', seed: waitingHome() },
   { id: 'waiting-top-many', label: 'What waits on top, a Safe of eleven tokens: the block where it was, the eleven under it', route: '/', seed: waitingHome(true) },
   { id: 'waiting-none', label: 'Nothing waits: no block on Home, no badge on Activity, the switcher or the menu', route: '/', seed: nothingWaits },
@@ -1025,7 +1039,6 @@ export const STATES: State[] = [
   ...SECURITY_STATES,
   ...JOIN_STATES,
   ...TEAM_LOOK_STATES,
-  ...MENU_LOOK_STATES,
   {
     id: 'activity-detail-book-contract',
     label: 'A transaction’s details, the site’s call that failed: its contract, which nothing names, offered for the address book (A); an entry saved from here is tagged “Contract”',

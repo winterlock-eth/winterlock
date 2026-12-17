@@ -181,6 +181,24 @@ describe('joining a Safe you sign for', () => {
 })
 
 describe('a Safe you aren’t a signer of', () => {
+  it('once its check has read, says so and asks for a name; Watch this Safe waits for one, as Use does (Q242)', () => {
+    now.check = { kind: 'read', result: { signers: [{ address: SAFE }] } }
+    const s = screenOf(joinRoute(CHAIN, NOT_LISTED.threeKeys))
+    expect(s.props.steps).toBeNull()
+    expect(text(find(s, testid('join-not-signer'))[0])).toBe(`${T.notSigner} ${T.notSignerLead}`)
+    expect(find(s, testid('join-name'))).toHaveLength(1)
+    expect(find(s, testid('join-ask'))[0].props.href).toBe(`#${joinRoute(CHAIN, NOT_LISTED.threeKeys, 'ask')}`)
+    const watch = find(s, testid('join-watch'))[0]
+    expect([text(watch), watch.props.disabled, watch.props['aria-describedby']]).toEqual(['Watch this Safe', true, 'join-name-first'])
+    const why = find(s, (n) => n.props.id === 'join-name-first')[0]
+    expect([why.props.class, text(why)]).toEqual(['sr-only', 'Name this Safe first.'])
+    now.name = 'Treasury'
+    const named = screenOf(joinRoute(CHAIN, NOT_LISTED.threeKeys))
+    const go = find(named, testid('join-watch'))[0]
+    expect([go.props.disabled, go.props['aria-describedby']]).toEqual([false, undefined])
+    expect(find(named, (n) => n.props.id === 'join-name-first')).toHaveLength(0)
+  })
+
   it('asks to be added with your signer address, what to ask once its check is read', () => {
     const s = screenOf(joinRoute(CHAIN, NOT_LISTED.threeKeys, 'ask'))
     expect(s.props.title).toBe('Ask to be added')
@@ -196,8 +214,12 @@ describe('a Safe that can’t be added (Q233)', () => {
     module: ['Can’t add: this Safe has a module.', 'It has a module, an add-on that can move funds without its signers. To add it, remove the module in Safe’s app.'],
     guard: ['Can’t add: this Safe has a guard.', 'It has a guard, a contract that can block any transaction, yours too. To add it, remove the guard in Safe’s app.'],
     handler: ['Can’t add: this Safe has its own handler.', 'It checks signatures with its own handler, which could accept a signature you never made. To add it, ask its signers to switch back to Safe’s standard handler.'],
-    version: ['Can’t add: this Safe is older than Safe 1.4.', 'It’s older than Safe 1.4. There, your approval of a payment could be passed off as your signature on a message. To use Winterlock, move the funds to a newer Safe.'],
+    version: ['Can’t add: this Safe is older than Safe\u00a01.4.', 'It’s older than Safe 1.4. There, your approval of a payment could be passed off as your signature on a message. To use Winterlock, move the funds to a newer Safe.'],
   }
+
+  it('keeps “Safe 1.4.” together, so “1.4.” never wraps alone at 320 px', () => {
+    expect(T.refused.version[0]).toBe('Can’t add: this Safe is older than Safe\u00a01.4.')
+  })
 
   it('says why once the check has read, above it, with no name, step bar or way on', () => {
     for (const [why, [line, tip]] of Object.entries(LINES)) {
@@ -244,6 +266,8 @@ describe('the design copy', () => {
   it('has Adding a Safe (55): the groups, their heading, a row led by a test network’s mark', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
     for (const rule of ['.join {', '.join__group {', '.join__head {', '.join__group > .list {', '.list-row:has(> .net-mark) {', '.key-can {']) expect(css, rule).toContain(rule)
+    // "A key for this Safe" B's picture, gone with A and B (Q228)
+    expect(css).not.toContain('.key-pic')
   })
 })
 
