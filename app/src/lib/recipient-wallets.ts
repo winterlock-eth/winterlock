@@ -81,7 +81,7 @@ export const TEXTS = {
     `${contract ? 'The recipient is a contract that' : 'The recipient’s delegated code'} doesn’t take this ETH: sent now, the transfer would fail.`,
   /** the test run failed for a reason that isn't the recipient's (chain-errors.ts) */
   ethRunFailed: {
-    endpoint: 'A test run of this transfer didn’t finish: your RPC endpoint didn’t answer as asked. Try again, or set another endpoint in Settings → Networks.',
+    endpoint: 'A test run of this transfer didn’t finish: your RPC endpoint didn’t answer as asked. Try again, or set another endpoint in Settings, then Networks.',
     funds: 'A test run of this transfer failed: the balance isn’t enough for it.',
   },
   checkAddress: 'Check the address you meant to send to.',

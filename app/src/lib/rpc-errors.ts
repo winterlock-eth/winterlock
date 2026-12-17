@@ -28,7 +28,7 @@ const REASON: Record<RpcReason, string> = {
 export const TEXTS = {
   reason: REASON,
   /** an endpoint's refusal on a screen, and where to set another endpoint */
-  refused: (reason: RpcReason, host?: string) => `${host ? `The RPC endpoint at ${host}` : 'Your RPC endpoint'} ${REASON[reason]}. You can set another one in Settings → Networks.`,
+  refused: (reason: RpcReason, host?: string) => `${host ? `The RPC endpoint at ${host}` : 'Your RPC endpoint'} ${REASON[reason]}. You can set another one in Settings, then Networks.`,
 }
 
 /** The words in an error and its causes: viem keeps the endpoint's in `details`. */

@@ -37,7 +37,7 @@ export const TEXTS = {
     'Listed: ETH and token transfers, the allowances the transaction’s own calls set, and the most the transaction pays for its sending. Not listed: owner changes, and tokens that change balances without a Transfer event (wrapping and unwrapping WETH are listed).',
   /** the estimate threw (data-state="error") */
   endpointDown: (chain: string, host: string) => `The RPC endpoint this app uses for ${chain} (${host}) didn’t answer, so what this would move isn’t known. Try again, or choose another endpoint under `,
-  settings: 'Settings → Networks',
+  settings: 'Settings, then Networks',
   checkedOk: (it: string) => `It could only check that ${it}’s call doesn’t fail now.`,
   checkedFails: (it: string, reason?: string) => `It could only check whether ${it}’s call fails now: it does${reason ? ` (${reason})` : ''}.`,
   behindChecked: ' The transactions queued before it were not run first.',
