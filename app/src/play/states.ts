@@ -47,7 +47,7 @@ import { THIRD_OWNER } from './world'
 import { ENS_GATEWAYS_ID } from '../lib/services'
 import { DAVE } from './world'
 // What follows the signature (screens/send-result.tsx): imported apart, as the lines above
-import { SUCCESS_LOOK_KEY, type SuccessLook } from '../screens/send-result'
+import type { Hex } from 'viem'
 import { STAND_IN_KEY, type StandIn } from './catalog-send'
 import { BOOK_LOOK_KEY, type BookLook } from '../screens/activity-detail'
 import { SITE_CONTRACT } from './world'
@@ -818,11 +818,10 @@ const feesOpen =
     }
   }
 
-/** Send's review as send-review seeds it, the paid picture `look` (setting send:successLook) and
- * the play page's stand-in run `standIn` (play/catalog-send.tsx, send:standIn). */
-const paidSeed = (look: SuccessLook, standIn?: StandIn) => async (db: IDBDatabase, w: World) => {
+/** Send's review as send-review seeds it and the play page's stand-in run `standIn` (play/catalog-
+ * send.tsx, send:standIn). */
+const paidSeed = (standIn?: StandIn) => async (db: IDBDatabase, w: World) => {
   await pricedWeek(db, w)
-  await putSetting(db, SUCCESS_LOOK_KEY, look)
   if (standIn) await putSetting(db, STAND_IN_KEY, standIn)
 }
 
@@ -832,6 +831,17 @@ const heldUntil = (until: string) => async () => {
   await reviewTo(BOB)()
   ;(await shown('[data-testid="hold-send"]:not([disabled])')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
   await shown(until)
+}
+
+/** heldUntil Paid, then the stand-in payment at Safe's service stand-in, executed now under the
+ * hashes the screen shows (its Transaction details' route and its transaction hash), so its details
+ * open as a row of Activity opens them, and Activity lists it. */
+const heldToPaid = async (w: World) => {
+  await heldUntil('[data-testid="done"][data-status="paid"]')()
+  const route = (await shown('[data-testid="result-details"]')).getAttribute('href')!
+  const id = decodeURIComponent(route.split('/activity/tx/')[1].split('/')[0]) as Hex
+  const hash = (await shown('[data-testid="result-hash"]')).dataset.value as Hex
+  w.service.put(listing(WALLET, safeTx({ to: BOB, value: parseEther('0.01'), nonce: 1n }), id, { isExecuted: true, isSuccessful: true, transactionHash: hash, executionDate: new Date().toISOString(), confirmationsRequired: 1 }))
 }
 
 export const STATES: State[] = [
@@ -899,16 +909,10 @@ export const STATES: State[] = [
   { id: 'send-fees-low-gas', label: 'Send’s fee options on Ethereum, “Send when gas is low” chosen (design option: the relayer doesn’t quote speeds yet, and a scheduled send is #290): under its window and estimate the note “It waits, signed, until then. You can cancel it before it goes out.”, the tip off; the fee line and “Total at most” the window’s fee', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen(['fee-low-gas', '[data-testid="fee-low-gas-note"]']) },
   { id: 'send-fees-l2', label: 'Send’s fee options on Arbitrum One (design option: the relayer doesn’t quote speeds yet): 0.01 ETH to Bob, the speeds with shorter waits and the tip; no “Send when gas is low”, and no room left where it would stand', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: feesOpen() },
   // After signing (design/components.css, 53; Max, 16 Dec: “give it our look now … on-brand success animations … Give me options please”): the stand-in run after the hold, the picture once paid in four looks to compare (the blocks: “use a characters block … give me this as an extra option”)
-  { id: 'send-paid-mark', label: 'After signing, the mark (setting send:successLook mark): the review of 0.01 ETH to Bob held to the end; “Sending”, the bands’ light crossing them, then “In block 21,345,678”, then “Paid”: the # mark draws itself from its characters, the bars from the left, the strokes from the top, the cell of light amber, then one amber ring runs out; “to Bob”, the network, the hash with its copy and “View on Etherscan”, Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('mark'), then: heldUntil('[data-testid="done"][data-status="paid"]') },
-  { id: 'send-paid-ridge', label: 'After signing, the ridge (setting send:successLook ridge): the same run, then “Paid”: the alpenglow, Home’s horizon, rises behind the amount, a little past its place, and settles', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('ridge'), then: heldUntil('[data-testid="done"][data-status="paid"]') },
-  { id: 'send-paid-check', label: 'After signing, the check (setting send:successLook check): the same run, then “Paid”: a field of hex resolves into the check in amber characters, a front at the slant crossing it from the left', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('check'), then: heldUntil('[data-testid="done"][data-status="paid"]') },
-  { id: 'send-sending', label: 'After signing, still sending (setting send:standIn, its end at Sending): the bands’ light crossing them every 6 s, “Sending” and “Waiting for a block, usually under a minute.”, the hash and “View on Etherscan”, Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('mark', { end: 'sending' }), then: heldUntil('[data-testid="pending-kind"]') },
-  { id: 'send-failed', label: 'After signing, a failure (setting send:standIn, its end at Failed): the bands lie flat in red, “Failed” and “Nothing was sent.”; “Try again” runs it again, to Paid, and Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('mark', { end: 'failed' }), then: heldUntil('[data-testid="done"][data-status="failed"]') },
-  { id: 'send-paid-still', label: 'After signing, Paid with reduced motion (setting send:standIn, still): the mark’s end frame at once, nothing moves', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('mark', { still: true }), then: heldUntil('[data-testid="done"][data-status="paid"]') },
-  { id: 'send-paid-blocks', label: 'After signing, the blocks (setting send:successLook blocks): the review of 0.01 ETH to Bob held to the end; from “Sending” a block of hex in place of the bands, filling from the left, each character switching to another and back, about 3 s apart, through “In block 21,345,678”; then “Paid”: the switching stops and the block resolves into the check in amber characters, a front at the slant crossing it from the left', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('blocks'), then: heldUntil('[data-testid="done"][data-status="paid"]') },
-  { id: 'send-sending-blocks', label: 'After signing with the blocks, still sending (setting send:standIn, its end at Sending): the block fills from the left, then its characters keep switching while it waits; “Sending” and “Waiting for a block, usually under a minute.”, the hash and “View on Etherscan”, Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('blocks', { end: 'sending' }), then: heldUntil('[data-testid="pending-kind"]') },
-  { id: 'send-failed-blocks', label: 'After signing with the blocks, a failure (setting send:standIn, its end at Failed): the block stops switching and, slower, dims into a cross in the night’s red; “Failed” and “Nothing was sent.”; “Try again” runs it again, to Paid, and Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('blocks', { end: 'failed' }), then: heldUntil('[data-testid="done"][data-status="failed"]') },
-  { id: 'send-paid-blocks-still', label: 'After signing with the blocks and reduced motion (setting send:standIn, still): a still block of hex while it waits, then the check at once; nothing moves', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed('blocks', { still: true }), then: heldUntil('[data-testid="done"][data-status="paid"]') },
+  { id: 'send-paid-blocks', label: 'After signing: the review of 0.01 ETH to Bob held to the end; from “Sending” a block of hex in place of the bands, filling from the left in half a second, each character switching to another and back, about 3 s apart, through “In block 21,345,678”, each with its one line under it (“Usually in a block within a minute.”, “Usually final within 15 minutes.”); then “Paid”: the switching stops and the block resolves into the check in amber characters in about a second, the line’s room kept, so nothing under it moves; Back to Home, and under it Transaction details, the payment’s details as a row of Activity opens them', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed(), then: heldToPaid },
+  { id: 'send-sending-blocks', label: 'After signing, still sending (setting send:standIn, its end at Sending): the block fills from the left, then its characters keep switching while it waits; “Sending” and “Usually in a block within a minute.”, the hash and “View on Etherscan”, Back to Home and Transaction details under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ end: 'sending' }), then: heldUntil('[data-testid="pending-kind"]') },
+  { id: 'send-failed-blocks', label: 'After signing, a failure (setting send:standIn, its end at Failed): the block stops switching and, slower, dims into a cross in the night’s red in under a second and a half; “Failed” and “Nothing was sent.”; “Try again” runs it again, to Paid, and Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ end: 'failed' }), then: heldUntil('[data-testid="done"][data-status="failed"]') },
+  { id: 'send-paid-blocks-still', label: 'After signing with reduced motion (setting send:standIn, still): a still block of hex while it waits, then the check at once; nothing moves', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ still: true }), then: heldToPaid },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here) tinted in our duotone, its host and the dusk mark, then Details and Disconnect, the exit (Q110, Q111); the bar 44 px tall, as with Connect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },

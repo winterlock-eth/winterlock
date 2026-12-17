@@ -5,14 +5,15 @@
 // where the fee comes out of the amount (lib/send-max.ts), with the recipient checks and the
 // warning lists' entries. Signing is a stand-in: nothing is signed and nothing is sent. After the
 // hold the screen waits a moment, then shows what follows a signature (screens/send-result.tsx) on
-// a stand-in run: Sending, then in its block, then Paid with the picture this browser's setting
-// send:successLook picks; the play page's setting send:standIn may end it at Sending or at a
-// failure, or show the picture's end frame at once.
+// a stand-in run: Sending, then in its block, then Paid, with the way to its details; the play
+// page's setting send:standIn may end it at Sending or at a failure, or show the blocks' end frame
+// at once.
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, type Hex, getAddress, isAddressEqual, keccak256, toHex } from 'viem'
 import { useApp } from '../app'
 import { networksOf, readCtx, shownName } from '../lib/account-networks'
+import { detailPage } from '../lib/activity'
 import { setting } from '../lib/db'
 import { short } from '../lib/chain'
 import type { Env } from '../lib/flows'
@@ -31,7 +32,7 @@ import { sendList, sendPick } from '../lib/send-routes'
 import { listHits } from '../lib/warning-lists'
 import { tokenPage } from '../screens/safe-shared'
 import { Send, reviewTransfer, sendRoute } from '../screens/send'
-import { type ResultPhase, SendResult, type SuccessLook, successLook } from '../screens/send-result'
+import { type ResultPhase, SendResult } from '../screens/send-result'
 import { useJoinedOwn } from '../screens/switcher'
 import { knownLabel, readToken } from '../screens/token'
 import { catalogFees } from './catalog-fees'
@@ -45,7 +46,7 @@ export const TEXTS = {
 export const SENT_WAIT_MS = 1000
 
 /** The play page's setting for the stand-in run after the signature: where it ends, Paid where
- * none is set, and `still`, the paid picture's end frame at once, as with reduced motion. */
+ * none is set, and `still`, the blocks' end frame at once, as with reduced motion. */
 export const STAND_IN_KEY = 'send:standIn'
 export type StandIn = { end?: 'paid' | 'sending' | 'failed'; still?: boolean }
 
@@ -158,24 +159,24 @@ export function catalogPort(env: Env, at: { chain: number; safe: Address; homeCh
 
 /** What follows the stand-in signature of `review` on `chain` (screens/send-result.tsx): the
  * stand-in run, its steps as standInSteps gives them for the setting send:standIn, with a stand-in
- * transaction hash and block; Paid shows the picture send:successLook picks. The recipient's name
- * from the address book, else from the person's own accounts. "Try again" after a failure runs it
- * again, to Paid, on a screen drawn anew, so a picture shown from the moment it is sent starts
- * again too. Nothing until the settings are read. */
-export function StandInResult(props: { db: IDBDatabase; review: SendReview; chain: number; home: string; own: OwnAccounts }) {
+ * transaction hash and block, and the way to its details (`details`, the route of the stand-in
+ * Safe transaction hash's), but after a failure, where nothing was sent. The recipient's name from
+ * the address book, else from the person's own accounts. "Try again" after a failure runs it again,
+ * to Paid, on a screen drawn anew, so the blocks start again too. Nothing until the settings are
+ * read. */
+export function StandInResult(props: { db: IDBDatabase; review: SendReview; chain: number; home: string; details: string; own: OwnAccounts }) {
   const { review } = props
-  const [set, setSet] = useState<{ look: SuccessLook; standIn: StandIn; name: string | null } | null>(null)
+  const [set, setSet] = useState<{ standIn: StandIn; name: string | null } | null>(null)
   const [phase, setPhase] = useState<ResultPhase>('sending')
   const [run, setRun] = useState(0)
   useEffect(() => {
     let live = true
     void (async () => {
-      const look = await successLook(props.db)
       const standIn = (await setting<StandIn>(props.db, STAND_IN_KEY).catch(() => undefined)) ?? {}
       const book = await addressBook(props.db).catch(() => [])
       const own = props.own.accounts.find((a) => a.name && isAddressEqual(a.address, review.to))
       const name = book.find((e) => isAddressEqual(e.address, review.to))?.name ?? own?.name ?? null
-      if (live) setSet({ look, standIn, name })
+      if (live) setSet({ standIn, name })
     })()
     return () => {
       live = false
@@ -198,9 +199,9 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
       hash={standInHash(review, 'tx')}
       safeTxHash={standInHash(review, 'safe')}
       block={STAND_IN_BLOCK}
-      look={set.look}
       still={!!set.standIn.still}
       home={props.home}
+      details={phase === 'failed' ? undefined : props.details}
       onAgain={() => {
         setPhase('sending')
         setRun((n) => n + 1)
@@ -220,7 +221,7 @@ export function CatalogSend(props: { chain: number; safe: Address; rest: string[
   const route = sendRoute(props.rest)
   const homeChain = route.home ?? props.chain
   const port = catalogPort(app.env, { chain: props.chain, safe: props.safe, homeChain, owner: app.safeAccount ? getAddress(app.safeAccount.owner) : null, own }, setSent)
-  if (sent) return <StandInResult db={app.env.db} review={sent} chain={props.chain} home={port.paths.home} own={own} />
+  if (sent) return <StandInResult db={app.env.db} review={sent} chain={props.chain} home={port.paths.home} details={detailPage(homeChain, props.safe, props.chain, standInHash(sent, 'safe'))} own={own} />
   // a form opened from a token's page leads back to it; from the list, to the list
   const back = route.from === 'token' && route.token !== undefined ? tokenPage(homeChain, props.safe, route.token, props.chain) : undefined
   return <Send port={port} token={route.token} back={back} />

@@ -633,12 +633,6 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-fees-high-tip': pick(WALLET),
     'send-fees-low-gas': pick(WALLET),
     'send-fees-l2': pick(WALLET),
-    'send-paid-mark': pick(WALLET),
-    'send-paid-ridge': pick(WALLET),
-    'send-paid-check': pick(WALLET),
-    'send-sending': pick(WALLET),
-    'send-failed': pick(WALLET),
-    'send-paid-still': pick(WALLET),
     // after signing (screens/send-result.tsx): the review held to the end, the stand-in run after it
     'send-paid-blocks': pick(WALLET),
     'send-sending-blocks': pick(WALLET),

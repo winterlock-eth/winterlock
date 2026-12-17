@@ -21,8 +21,9 @@ vi.mock('preact/hooks', async (orig) => ({
 vi.mock('../src/app', async (orig) => ({ ...(await orig<typeof import('../src/app')>()), useApp: () => H.app }))
 vi.mock('../src/screens/switcher', async (orig) => ({ ...(await orig<typeof import('../src/screens/switcher')>()), useJoinedOwn: () => H.own }))
 
+import { detailPage } from '../src/lib/activity'
 import type { SendPort, SendReview } from '../src/lib/send-port'
-import { CatalogSend, SENT_WAIT_MS, StandInResult, TEXTS, listRows } from '../src/play/catalog-send'
+import { CatalogSend, SENT_WAIT_MS, StandInResult, TEXTS, listRows, standInHash } from '../src/play/catalog-send'
 import { Send } from '../src/screens/send'
 
 const CHAIN = 11155111
@@ -93,7 +94,7 @@ describe('the catalog’s stand-in signature', () => {
     await vi.advanceTimersByTimeAsync(1)
     await signing
     const done = draw()!
-    expect([done.type, done.props.home, done.props.review, done.props.chain]).toEqual([StandInResult, `/safe/${CHAIN}/${SAFE}`, review, CHAIN])
+    expect([done.type, done.props.home, done.props.review, done.props.chain, done.props.details]).toEqual([StandInResult, `/safe/${CHAIN}/${SAFE}`, review, CHAIN, detailPage(CHAIN, SAFE, CHAIN, standInHash(review, 'safe'))])
   })
 
   it('a form on another network leads back to the list on the Home’s network; one from a token’s page, to that page', () => {

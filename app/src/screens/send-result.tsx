@@ -1,14 +1,12 @@
 // The screen after signing a payment (design/components.css, 53): what was sent and to whom, its
 // state in words, "Sending", "In block 21,345,678", "Paid" or "Failed", the transaction's hash with
 // its copy and its page on the network's explorer ("View on Etherscan", as a transaction's details
-// name it), and the way back to Home. While it waits the signer bands' light crosses them; a failure
-// lays them flat; once paid, a picture of it, in one of four looks to compare, this browser's
-// setting send:successLook (SUCCESS_LOOKS): the # mark drawing itself from its characters, the
-// alpenglow rising behind the amount, hex resolving into a check (design/visuals/paid.js, V-44), or
-// the blocks: that hex from the moment it is sent, in place of the bands, filling from the left and
-// switching while it waits, then the check, or the cross on a failure. With reduced motion, and
-// where `still` asks for it, the picture's end frame shows at once, and the blocks stand still
-// while it waits.
+// name it), the way back to Home and, where the host gives it, the way to its details as Activity
+// opens them. Above the amount the blocks (design/visuals/paid.js, V-44) from the moment it is
+// sent: hex filling from the left and switching while it waits, then the check once paid, or the
+// cross on a failure. With reduced motion, and where `still` asks for it, the blocks stand still
+// while it waits and their end frame shows at once. The line under the state keeps its room in
+// every phase, so nothing under it moves.
 //
 // Props only: the host reads the payment, checks its receipt and sends it again; this screen reads
 // nothing and writes nothing. Its test ids are the flat wallet's pending screen's
@@ -18,34 +16,22 @@
 
 import type { ComponentChildren } from 'preact'
 import type { Address, Hex } from 'viem'
-import { type BlocksCell, COLS, type PaidCell, blocksArt, paidArt } from '../../../design/visuals/paid.js'
+import { COLS, blocksArt } from '../../../design/visuals/paid.js'
 import { shownName } from '../lib/account-networks'
 import { explorerName } from '../lib/activity'
 import { CHAINS } from '../lib/chains'
-import { setting } from '../lib/db'
 import { AddrPic, Glyph, HoldButton, NetworkMark, Screen, ScreenFoot, ShortAddr, icon } from '../ui'
 import { CopyValue, DETAIL_TEXTS } from './activity-detail'
 import { PosterFigure } from './safe-home'
-
-/** The four pictures of a payment paid, compared on the play page. */
-export const SUCCESS_LOOKS = ['mark', 'ridge', 'check', 'blocks'] as const
-export type SuccessLook = (typeof SUCCESS_LOOKS)[number]
-export const SUCCESS_LOOK_KEY = 'send:successLook'
-
-/** The look this browser's setting chooses, the mark where none is set. */
-export async function successLook(db: IDBDatabase): Promise<SuccessLook> {
-  const v = await setting<string>(db, SUCCESS_LOOK_KEY).catch(() => undefined)
-  return (SUCCESS_LOOKS as readonly string[]).includes(v ?? '') ? (v as SuccessLook) : SUCCESS_LOOKS[0]
-}
 
 /** The sentences of this screen, in one place for the wording read. */
 export const RESULT_TEXTS = {
   title: 'Payment',
   to: 'to',
   sending: 'Sending',
-  sendingNote: 'Waiting for a block, usually under a minute.',
+  sendingNote: 'Usually in a block within a minute.',
   inBlock: (block: bigint) => `In block ${block.toLocaleString('en-US')}`,
-  inBlockNote: 'Waiting for the network to confirm it, usually within 15 minutes.',
+  inBlockNote: 'Usually final within 15 minutes.',
   paid: 'Paid',
   failed: 'Failed',
   failedNote: 'Nothing was sent.',
@@ -56,6 +42,7 @@ export const RESULT_TEXTS = {
   resend: 'Hold to send it again',
   again: 'Try again',
   home: 'Back to Home',
+  details: 'Transaction details',
 }
 
 /** Where the payment stands: sent and waiting for a block, in a block not final yet, paid, or
@@ -77,11 +64,13 @@ export interface SendResultProps {
   block?: bigint
   /** a failure's words, where the host knows why */
   why?: string
-  look: SuccessLook
-  /** the picture's end frame at once, as with reduced motion */
+  /** the blocks still while it waits and their end frame at once, as with reduced motion */
   still?: boolean
   /** the account's Home */
   home: string
+  /** the route of its details, as a row of Activity opens them (lib/activity.ts, detailPage), from
+   * the moment it has a transaction hash */
+  details?: string
   busy?: boolean
   /** "Check receipt", while it waits */
   onCheck?: () => void
@@ -93,10 +82,8 @@ export interface SendResultProps {
   children?: ComponentChildren
 }
 
-const BANDS = [0, 1, 2, 3, 4]
-
 export function SendResult(props: SendResultProps) {
-  const { phase, look, chain, hash } = props
+  const { phase, chain, hash } = props
   const waiting = phase === 'sending' || phase === 'included'
   const explorer = hash ? CHAINS.find((c) => c.id === chain)?.explorer : undefined
   const url = explorer ? `${explorer}/tx/${hash}` : null
@@ -104,18 +91,10 @@ export function SendResult(props: SendResultProps) {
   const view = named ? DETAIL_TEXTS.view(named) : DETAIL_TEXTS.viewAny
   const primaryTaken = (phase === 'failed' && !!props.onAgain) || (waiting && !!props.onResend)
   return (
-    <Screen title={RESULT_TEXTS.title} back={props.home} testid={waiting ? 'send-pending' : 'send-result'} data={{ phase, look }}>
+    <Screen title={RESULT_TEXTS.title} back={props.home} testid={waiting ? 'send-pending' : 'send-result'} data={{ phase }}>
       <div class="send-result">
         <div class="send-result__stage" data-testid="send-result-stage">
-          {phase === 'paid' || look === 'blocks' ? (
-            <PaidArt look={look} phase={phase} still={!!props.still} />
-          ) : (
-            <div class={`bands ${phase === 'failed' ? 'bands--failed' : 'bands--loading'}`} aria-hidden="true">
-              {BANDS.map((i) => (
-                <span key={i} class="band" />
-              ))}
-            </div>
-          )}
+          <Blocks phase={phase} still={!!props.still} />
         </div>
         <section class="poster" aria-label={RESULT_TEXTS.title}>
           <PosterFigure value={props.amount.value} decimals={props.amount.decimals} unit={props.amount.unit} testid="result-amount" />
@@ -170,13 +149,18 @@ export function SendResult(props: SendResultProps) {
         <a class={`btn ${primaryTaken ? 'btn--secondary' : 'btn--primary'}`} href={`#${props.home}`} data-testid="result-home">
           {RESULT_TEXTS.home}
         </a>
+        {props.details && (
+          <a class="btn btn--secondary send-result__details" href={`#${props.details}`} data-testid="result-details">
+            {RESULT_TEXTS.details}
+          </a>
+        )}
       </ScreenFoot>
     </Screen>
   )
 }
 
 /** The state in words, a glyph and a word as every state mark (design/components.css, 5), and a
- * line under it; said as it changes. */
+ * line under it, empty under Paid; said as it changes. */
 function State(props: SendResultProps) {
   const { phase } = props
   const [testid, mark, glyph, words, note] =
@@ -185,7 +169,7 @@ function State(props: SendResultProps) {
       : phase === 'included'
         ? (['pending-included', 'pending', 'state-part', RESULT_TEXTS.inBlock(props.block ?? 0n), RESULT_TEXTS.inBlockNote] as const)
         : phase === 'paid'
-          ? (['done', 'protected', 'state-yes', RESULT_TEXTS.paid, null] as const)
+          ? (['done', 'protected', 'state-yes', RESULT_TEXTS.paid, ''] as const)
           : (['done', 'danger', 'state-no', RESULT_TEXTS.failed, props.why ?? RESULT_TEXTS.failedNote] as const)
   const data = phase === 'included' ? { 'data-block': String(props.block ?? '') } : testid === 'done' ? { 'data-status': phase, 'data-hash': props.hash ?? undefined } : {}
   return (
@@ -194,47 +178,34 @@ function State(props: SendResultProps) {
         <Glyph id={glyph} />
         {words}
       </p>
-      {note && <p class="send-result__note">{note}</p>}
+      <p class="send-result__note">{note}</p>
     </div>
   )
 }
 
-/** The picture of a payment, in `look`: the ridge in CSS alone; the mark and the check in
- * characters once paid, each a cell that changes at its time (`--at`, and the ring's `--ring`, in
- * ms); the blocks from the moment it is sent, waiting, paid or failed on the picture, each cell with
- * its hex and the hex it switches to (`data-h`, `data-alt`), and when it shows and first switches
- * (`--fill`, `--swap`). The cells keep their place from one phase to the next, so the blocks run on
- * from waiting to their end. */
-function PaidArt(props: { look: SuccessLook; phase: ResultPhase; still: boolean }) {
-  const still = props.still ? ' is-still' : ''
-  if (props.look === 'ridge') return <span class={`paid-glow${still}`} aria-hidden="true" data-testid="paid-art" data-look="ridge" />
+/** The blocks of a payment: waiting, paid or failed on the picture, each cell with its hex and the
+ * hex it switches to (`data-h`, `data-alt`), when it shows and first switches (`--fill`, `--swap`),
+ * and its character at the end and when it changes (`--at`), in ms. The cells keep their place from
+ * one phase to the next, so the blocks run on from waiting to their end. */
+function Blocks(props: { phase: ResultPhase; still: boolean }) {
   const end = props.phase === 'paid' || props.phase === 'failed' ? props.phase : 'waiting'
-  const cells: (PaidCell & Partial<BlocksCell>)[] = props.look === 'blocks' ? blocksArt(end) : paidArt(props.look)
-  const state = props.look === 'blocks' ? ` is-${end}` : ''
+  const cells = blocksArt(end)
   const rows = Array.from({ length: cells.length / COLS }, (_, r) => cells.slice(r * COLS, (r + 1) * COLS))
   return (
-    <p class={`paid-art paid-art--${props.look}${state}${still}`} aria-hidden="true" data-testid="paid-art" data-look={props.look}>
+    <p class={`paid-art is-${end}${props.still ? ' is-still' : ''}`} aria-hidden="true" data-testid="paid-art">
       {rows.map((row, r) => (
         <span key={r} class="paid-art__row">
-          {row.map((x, c) =>
-            x.ch === ' ' && !x.hex ? (
-              ' '
-            ) : (
-              <span
-                key={c}
-                class={x.amber ? 'paid-art__cell is-amber' : x.danger ? 'paid-art__cell is-danger' : 'paid-art__cell'}
-                data-h={x.hex}
-                data-alt={x.alt}
-                style={{
-                  '--at': String(x.at),
-                  ...(x.ring === null ? {} : { '--ring': String(x.ring) }),
-                  ...(x.fill === undefined ? {} : { '--fill': String(x.fill), '--swap': String(x.swap) }),
-                }}
-              >
-                {x.ch}
-              </span>
-            ),
-          )}
+          {row.map((x, c) => (
+            <span
+              key={c}
+              class={x.amber ? 'paid-art__cell is-amber' : x.danger ? 'paid-art__cell is-danger' : 'paid-art__cell'}
+              data-h={x.hex}
+              data-alt={x.alt}
+              style={{ '--fill': String(x.fill), '--swap': String(x.swap), '--at': String(x.at) }}
+            >
+              {x.ch}
+            </span>
+          ))}
         </span>
       ))}
     </p>
