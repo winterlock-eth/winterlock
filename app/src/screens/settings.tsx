@@ -12,6 +12,7 @@ import { ctxFor, forgetContexts, monotonicClient, rpcUrlFor, short } from '../li
 import { CHAINS, type ChainConfig, chainOn, enabledChains, safeUrl } from '../lib/chains'
 import { putSetting } from '../lib/db'
 import { inExtension } from '../lib/extension'
+import { flatTestnets } from '../lib/flat-networks'
 import { persisted } from '../lib/platform'
 import { queueHosts } from '../lib/queues'
 import { DEFAULT_RELAYER, putRelayerUrl, relayerUrl } from '../lib/relayer'
@@ -83,6 +84,11 @@ function defaultText(r: RunsAhead | 'checking', host: string, either: boolean): 
 /** Whether two endpoint URLs are the same, a trailing slash aside. */
 const sameEndpoint = (a: string, b: string) => a.trim().replace(/\/+$/, '') === b.trim().replace(/\/+$/, '')
 
+/** Whether Settings shows the Networks panel: not in the flat wallet on the test networks, which
+ * reads its one network through the node its build names (lib/flat-networks.ts, flatRpcUrl), a
+ * node no setting here changes (#314). */
+const networksShown = () => !flatTestnets()
+
 /** `at`: the part of Settings a link names (#/settings/networks, #/settings/safe-service), shown
  * once the page is laid out. */
 export function Settings(props: { at?: string }) {
@@ -97,6 +103,7 @@ export function Settings(props: { at?: string }) {
   const [defaults, setDefaults] = useState<Record<number, RunsAhead | 'checking'>>({})
   const [inUse, setInUse] = useState<Set<number> | null>(null)
   const shown = useRef(true)
+  const networks = networksShown()
   useEffect(
     () => () => {
       shown.current = false
@@ -126,6 +133,7 @@ export function Settings(props: { at?: string }) {
       .then((r) => shown.current && setDefaults((x) => ({ ...x, [c.id]: r })))
   }
   useEffect(() => {
+    if (!networks) return
     chainsInUse(app.env.db)
       .catch(() => new Set<number>())
       .then((used) => {
@@ -177,87 +185,89 @@ export function Settings(props: { at?: string }) {
   return (
     <Screen title="Settings" back="/" testid="settings">
       {import.meta.env.DEV && <a class="t-small" href="#/flat">Test the flat owner on local Anvil</a>}
-      <Panel title="Networks" testid="networks-panel">
-        {enabledChains().map((c) => (
-          <div key={c.id} class="kv" data-testid={`rpc-${c.id}`}>
-            <dt>{c.name}</dt>
-            <dd>
-              {/* the endpoint with Change beside it; what its test found under them (#96) */}
-              <div class="rpc-line">
-                <span class="t-small">
-                  {chainOn(c) ? <span class="state-mark state-mark--chip state-mark--protected">on</span> : <span class="state-mark state-mark--chip">off for now</span>} RPC{' '}
-                  <code data-testid={`rpc-host-${c.id}`}>{urls[c.id] ? safeUrl(urls[c.id]) : '…'}</code>
-                </span>
-                {editing === c.id ? null : (
-                  <button type="button" class="btn btn--quiet" data-testid={`rpc-edit-${c.id}`} onClick={() => setEditing(c.id)}>
-                    Change
-                  </button>
-                )}
-              </div>
-              {editing === c.id && (
-                <form
-                  class="actions"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    save(c.id, draft)
-                  }}
-                >
-                  <input class="input" type="url" data-testid={`rpc-input-${c.id}`} autocomplete="off" value={draft} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} placeholder="https://…" />
-                  <div class="actions row">
-                    <button class="btn btn--primary" type="submit" data-testid={`rpc-save-${c.id}`}>
-                      Save
+      {networks && (
+        <Panel title="Networks" testid="networks-panel">
+          {enabledChains().map((c) => (
+            <div key={c.id} class="kv" data-testid={`rpc-${c.id}`}>
+              <dt>{c.name}</dt>
+              <dd>
+                {/* the endpoint with Change beside it; what its test found under them (#96) */}
+                <div class="rpc-line">
+                  <span class="t-small">
+                    {chainOn(c) ? <span class="state-mark state-mark--chip state-mark--protected">on</span> : <span class="state-mark state-mark--chip">off for now</span>} RPC{' '}
+                    <code data-testid={`rpc-host-${c.id}`}>{urls[c.id] ? safeUrl(urls[c.id]) : '…'}</code>
+                  </span>
+                  {editing === c.id ? null : (
+                    <button type="button" class="btn btn--quiet" data-testid={`rpc-edit-${c.id}`} onClick={() => setEditing(c.id)}>
+                      Change
                     </button>
-                    <button type="button" class="btn btn--secondary" onClick={() => save(c.id, null)}>
-                      {TEXTS.useDefault}
-                    </button>
-                  </div>
-                </form>
-              )}
-              {runs[c.id] ? (
-                <p class="t-small rpc-result" data-testid={`rpc-runs-${c.id}`} data-runs={runs[c.id]}>
-                  {runsText(runs[c.id])}
-                </p>
-              ) : (
-                inUse && (
-                  <p class="t-small rpc-more">
-                    <button type="button" class="btn btn--quiet" data-testid={`rpc-test-${c.id}`} onClick={() => testEndpoint(c.id)}>
-                      {TEXTS.runsTest}
-                    </button>
-                  </p>
-                )
-              )}
-              {/* the member's own endpoint can't, or didn't answer: the public default, tested on a click (#96) */}
-              {(runs[c.id] === 'no' || runs[c.id] === 'unknown') && urls[c.id] && !sameEndpoint(urls[c.id], c.defaultRpc) && !defaults[c.id] && (
-                <p class="t-small rpc-more">
-                  <button type="button" class="btn btn--quiet" data-testid={`rpc-test-default-${c.id}`} onClick={() => testDefault(c)}>
-                    {TEXTS.defaultTest(host(c.defaultRpc))}
-                  </button>
-                </p>
-              )}
-              {defaults[c.id] && (runs[c.id] === 'no' || runs[c.id] === 'unknown') && (
-                <p class="t-small rpc-more" data-testid={`rpc-default-${c.id}`} data-runs={defaults[c.id]}>
-                  {defaultText(defaults[c.id], host(c.defaultRpc), runs[c.id] === 'no')}
-                  {defaults[c.id] !== 'checking' && defaults[c.id] !== 'no' && defaults[c.id] !== 'unknown' && editing !== c.id && (
-                    <>
-                      {' '}
-                      <button type="button" class="btn btn--quiet" data-testid={`rpc-use-default-${c.id}`} onClick={() => save(c.id, null)} disabled={act.busy}>
+                  )}
+                </div>
+                {editing === c.id && (
+                  <form
+                    class="actions"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      save(c.id, draft)
+                    }}
+                  >
+                    <input class="input" type="url" data-testid={`rpc-input-${c.id}`} autocomplete="off" value={draft} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} placeholder="https://…" />
+                    <div class="actions row">
+                      <button class="btn btn--primary" type="submit" data-testid={`rpc-save-${c.id}`}>
+                        Save
+                      </button>
+                      <button type="button" class="btn btn--secondary" onClick={() => save(c.id, null)}>
                         {TEXTS.useDefault}
                       </button>
-                    </>
-                  )}
-                </p>
-              )}
-            </dd>
-          </div>
-        ))}
-        <p class="t-muted t-small" data-testid="rpc-runs-means">
-          <Term tip={TEXTS.runsMeans}>Why run it ahead of time?</Term>
-          {' · '}
-          <Term tip="An RPC URL may hold an API key: the app shows only its host.">Only its host shows</Term>
-        </p>
-        <ErrorLine error={act.error} />
-        <Progress step={act.step} />
-      </Panel>
+                    </div>
+                  </form>
+                )}
+                {runs[c.id] ? (
+                  <p class="t-small rpc-result" data-testid={`rpc-runs-${c.id}`} data-runs={runs[c.id]}>
+                    {runsText(runs[c.id])}
+                  </p>
+                ) : (
+                  inUse && (
+                    <p class="t-small rpc-more">
+                      <button type="button" class="btn btn--quiet" data-testid={`rpc-test-${c.id}`} onClick={() => testEndpoint(c.id)}>
+                        {TEXTS.runsTest}
+                      </button>
+                    </p>
+                  )
+                )}
+                {/* the member's own endpoint can't, or didn't answer: the public default, tested on a click (#96) */}
+                {(runs[c.id] === 'no' || runs[c.id] === 'unknown') && urls[c.id] && !sameEndpoint(urls[c.id], c.defaultRpc) && !defaults[c.id] && (
+                  <p class="t-small rpc-more">
+                    <button type="button" class="btn btn--quiet" data-testid={`rpc-test-default-${c.id}`} onClick={() => testDefault(c)}>
+                      {TEXTS.defaultTest(host(c.defaultRpc))}
+                    </button>
+                  </p>
+                )}
+                {defaults[c.id] && (runs[c.id] === 'no' || runs[c.id] === 'unknown') && (
+                  <p class="t-small rpc-more" data-testid={`rpc-default-${c.id}`} data-runs={defaults[c.id]}>
+                    {defaultText(defaults[c.id], host(c.defaultRpc), runs[c.id] === 'no')}
+                    {defaults[c.id] !== 'checking' && defaults[c.id] !== 'no' && defaults[c.id] !== 'unknown' && editing !== c.id && (
+                      <>
+                        {' '}
+                        <button type="button" class="btn btn--quiet" data-testid={`rpc-use-default-${c.id}`} onClick={() => save(c.id, null)} disabled={act.busy}>
+                          {TEXTS.useDefault}
+                        </button>
+                      </>
+                    )}
+                  </p>
+                )}
+              </dd>
+            </div>
+          ))}
+          <p class="t-muted t-small" data-testid="rpc-runs-means">
+            <Term tip={TEXTS.runsMeans}>Why run it ahead of time?</Term>
+            {' · '}
+            <Term tip="An RPC URL may hold an API key: the app shows only its host.">Only its host shows</Term>
+          </p>
+          <ErrorLine error={act.error} />
+          <Progress step={act.step} />
+        </Panel>
+      )}
       <RelayerSetting safeService={safeOn} />
       <OutsideServices
         at={props.at}
@@ -523,7 +533,7 @@ function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: str
         {s.instead && (
           <p class="t-small t-muted">
             {s.instead}
-            {s.chosenAt && (
+            {s.chosenAt && (s.chosenAt.at !== 'networks' || networksShown()) && (
               <>
                 {' '}
                 <button type="button" class="btn btn--quiet" data-testid={`service-to-${s.chosenAt.at}`} onClick={() => reveal(s.chosenAt!.at)}>
