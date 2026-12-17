@@ -1,9 +1,10 @@
 // The account bar on top of every screen (Max's note of 16 Dec, Q162: "the current wallet stays on
 // top as it does on home"; design/components.css, 9): wherever the switcher shows, the sticky bar's
-// row is the switcher and the bar's menu, and the back control and the title stand under the bar in
-// the screen's head, after the site bar; the home unchanged; screens without the switcher (the
-// local wallet's, a token's page, a Safe's check, a site's request) keep the back control and the
-// title in the bar. Nothing here renders preact: Screen is called as a function, its contexts given
+// row is the switcher and the bar's menu, and the back control and the title stand under the row in
+// the screen's head, the bar's last part, so they stick with it (Max, 17 Dec, Q171: "make the back
+// button section stick on top"; Q168), the site bar after the bar; the home unchanged; screens
+// without the switcher (the local wallet's, a token's page, a Safe's check, a site's request) keep
+// the back control and the title in the bar's row. Nothing here renders preact: Screen is called as a function, its contexts given
 // by a stand-in for preact's hooks, its tree walked.
 
 import { readFileSync } from 'node:fs'
@@ -68,14 +69,15 @@ describe('the account bar on top, the title and back under it (Q162)', () => {
       expect(s.inRow, hash).toHaveLength(2)
       expect(all(s.row, isBack)).toHaveLength(0)
       expect(h1(s.row)).toHaveLength(0)
-      // the alerts stay in the bar, under its row
-      expect(kids(s.bar)).toEqual([s.row, alerts])
+      // the alerts stay in the bar, under its row, and the head under them, the bar's last part
+      expect(kids(s.bar)).toEqual([s.row, alerts, s.head])
     }
   })
 
-  it('the back control and the title in the screen’s head, under the bar and the site bar, before the body: the same link and the same heading as in the bar', () => {
+  it('the back control and the title in the screen’s head, in the sticky bar under its row, then the site bar and the body: the same link and the same heading as in the bar', () => {
     const s = screen(routes[0], { back: `/safe/1/${SAFE}` })
-    expect(s.parts.map((p) => p.props.class ?? p.type)).toEqual(['screen-bar screen-bar--sticky stratum--night stratum--grain', 'site-bar-stand-in', 'screen-head', 'body'])
+    expect(s.parts.map((p) => p.props.class ?? p.type)).toEqual(['screen-bar screen-bar--sticky stratum--night stratum--grain', 'site-bar-stand-in', 'body'])
+    expect(kids(s.bar).at(-1)).toBe(s.head)
     expect(s.head.props['data-testid']).toBe('screen-head')
     const [back, heading] = parts(s.head)
     expect(back.props).toMatchObject({ class: 'screen-bar__back', href: `#/safe/1/${SAFE}`, 'aria-label': 'Back' })
@@ -95,6 +97,7 @@ describe('the account bar on top, the title and back under it (Q162)', () => {
     expect(s.inRow.map((n) => n.props.class ?? n.type)).toEqual(['sr-only', InBar.Provider, expect.anything()])
     expect(text(s.inRow[0])).toBe('Home')
     expect(s.head).toBeUndefined()
+    expect(kids(s.bar)).toEqual([s.row, alerts])
   })
 
   it('no switcher (the local wallet’s screens), a token’s page, a Safe’s check, a site’s request: the back control, the title and the menu in the bar, as before, no head', () => {
@@ -123,10 +126,24 @@ describe('in the design copy (components.css, 9)', () => {
     return css.slice(at, css.indexOf('}', at))
   }
 
-  it('the head a row of the back control and the title, the screen’s side space in, not sticky: it scrolls with the screen', () => {
+  it('the head a row of the back control and the title, the screen’s side space in, right under the bar’s row (its own 4 px), sticking as the bar’s part, not by itself', () => {
     const head = rule('.screen-head')
-    for (const d of ['display: flex;', 'align-items: center;', 'gap: var(--space-2);', 'min-height: var(--target);', 'padding: var(--space-1) var(--screen-side) 0;']) expect(head).toContain(d)
+    for (const d of ['display: flex;', 'align-items: center;', 'gap: var(--space-2);', 'min-height: var(--target);', 'padding-inline: var(--screen-side);']) expect(head).toContain(d)
+    expect(head).not.toContain('padding:')
+    expect(head).not.toContain('padding-top')
     expect(head).not.toContain('sticky')
     expect(css).toMatch(/\n {2}\.screen-bar__row,\n {2}\.screen-head \{\s+padding-inline: var\(--screen-side-wide\);/)
+  })
+
+  it('the body 8 px under a bar with its head, 16 under the site bar (styles.css)', () => {
+    const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+    const at = styles.indexOf('\n.screen:has(> .screen-bar > .screen-head):not(:has(> .site-bar)) > .body {')
+    expect(at).toBeGreaterThan(-1)
+    expect(styles.slice(at, styles.indexOf('}', at))).toContain('padding-top: var(--space-2);')
+  })
+
+  it('the stuck bar over the layers that open from the screen, a tip, a menu and the address book, so one scrolled under it goes under it (#286)', () => {
+    const z = (selector: string) => Number(rule(selector).match(/z-index: (\d+);/)![1])
+    for (const layer of ['.term__tip', '.menu', '.to-field > .recipient-book']) expect(z('.screen-bar--sticky'), layer).toBeGreaterThan(z(layer))
   })
 })

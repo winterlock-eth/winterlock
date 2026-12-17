@@ -191,6 +191,13 @@ async function scrolledDown() {
   scrollTo({ top: 360, behavior: 'instant' })
 }
 
+/** A screen scrolled down `top` px once `css` shows, so its body goes under the screen bar and the
+ * bar's head. */
+const scrolledAt = (css: string, top: number) => async () => {
+  await shown(css)
+  scrollTo({ top, behavior: 'instant' })
+}
+
 /** The count badge of what waits for your signature: the five team Safes of manySafes, the team
  * Safe's two transfers and Treasury's one waiting for you, as the background counted them; the
  * team Safe on screen, or your wallet (`wallet`). The team Safe used last, then the two others, so
@@ -805,6 +812,22 @@ export const STATES: State[] = [
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'bar-copy', label: 'The top bar on the team Safe’s Home (the note of 16 Dec on Q149): the menu control two stacked bars, named “Menu”, its 44 px target; the address line one copy target, the networks’ logos, the short address and the copy icon in one button, “Copy address”: hover or focus it for one tint over the three, a tap anywhere on it copies the whole address, the check in amber and “Copied”; the picture, the name and the chevron open the account menu', route: '/', seed: home },
   { id: 'bar-sticky', label: 'The bar stuck (Max’s note of 16 Dec, “make the top bar with the address frozen”): the team Safe of eleven tokens scrolled down, the switcher and the menu control on top, the tokens going under the bar’s own ground, no rule under it; the name and the short address a step smaller (16 and 14 px), the address line one copy target, a tap on it copies the address and shows the check', route: '/', seed: waitingHome(true), then: scrolledDown },
+  // The screen's head sticks with the bar (Max, 17 Dec, Q171: "make the back button section stick on top", Q168: "the back button should stick to the top when scrolling")
+  {
+    id: 'head-sticky',
+    label: 'The head stuck with the bar (Q171): Activity scrolled down, the account, the back control and “Activity” on top, 99 px at 320 px, the history going under them; the row’s 4 px over the head, the body 8 px under it at rest; no rule at the bar’s foot',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: async (db, w) => {
+      await home(db, w)
+      history(w)
+    },
+    then: scrolledAt('[data-testid="activity-row"]', 200),
+  },
+  { id: 'head-sticky-review', label: 'Send’s review scrolled down to its Details (Q168): the back control and “Send ETH” stay on top under the account, the review going under them, the hold in the foot', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: async () => {
+    await reviewTo(BOB, true)()
+    scrollTo({ top: 400, behavior: 'instant' })
+  } },
+  { id: 'head-site-bar', label: 'Activity with the site bar (Uniswap connected): the account and the head on top, the site bar after them, scrolling away under them as on Home; its Details drop over the history', route: `/safe/${CHAIN}/${WALLET}/activity`, seed: siteBar() },
   // Send through the catalog's port (play/catalog-send.tsx; Max, 16 Dec: “for the send, use our design and flow”): your wallet's, then a team Safe's; the hold is a stand-in here
   { id: 'send-list', label: 'Send’s list on your wallet across a build of mainnets: every token it holds on each network, Ethereum’s first (0.42 ETH, 320 USDC, 1,500 FROST, 0.05 WETH), then Arbitrum One’s (0.25 ETH, 1,000 USDC) and Base’s (0.12 ETH, 0.8 WETH), each row with its network’s logo, its value in dollars under its amount where it has a price, and opening the form on its network; “Another token” for a token by its contract', route: `/safe/${CHAIN}/${WALLET}/send`, seed: networksWallet },
   { id: 'send-list-team', label: 'Send’s list on the team Safe: its 1.42 ETH, 2,480 USDC and 0.75 WETH on Sepolia, a test network, so no dollars; each row opening the form on it; “Another token”', route: `/safe/${CHAIN}/${SAFE}/send`, seed: home },

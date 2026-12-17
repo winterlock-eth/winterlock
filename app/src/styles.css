@@ -103,6 +103,12 @@ body {
   }
 }
 
+/* Under a screen bar that holds the screen's head, the back control and the title (components.css,
+   9; 17 Dec), the body 8 px under it; under the site bar, where it shows, 16 as on every screen. */
+.screen:has(> .screen-bar > .screen-head):not(:has(> .site-bar)) > .body {
+  padding-top: var(--space-2);
+}
+
 /* A part of a screen: a ruled section with its heading at h3's size. A caution, a failure or a
    success is a note (components.css, "Notes"), with no rule above. */
 .panel {

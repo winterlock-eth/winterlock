@@ -142,13 +142,14 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
  * foot, which stay in view while the body scrolls under them, carry the night and its grain
  * themselves. Where the switcher shows (HeaderExtra; lib/account-menu.ts, switcherShown), the bar
  * is the switcher and the bar's menu on every screen, as on the home, and the back control and the
- * title stand under it, in the screen's head, which scrolls with the screen (design/components.css,
- * 9); elsewhere (no switcher, a token's page, a Safe's check, a site's request) the bar is the mark
- * or a back control, the title and the bar's menu. While the bar sticks, the page's scroll padding
- * at the top is its height (stuckPadding), so what takes focus scrolls into view under it. A flow's
- * step bar is the last line of the body's ScreenFoot, or, on a screen without one, the screen's own
- * foot, the step bar alone. On a screen with no foot of its own, the site bar (SiteSlot) under the
- * screen bar, before the head and the body. `switcher`: the account's home, with no head: its title
+ * title stand under its row, in the screen's head, the bar's last part, so they stay on top with it
+ * while the screen scrolls (design/components.css, 9); elsewhere (no switcher, a token's page, a
+ * Safe's check, a site's request) the bar is the mark or a back control, the title and the bar's
+ * menu. While the bar sticks, the page's scroll padding at the top is its height, its head's
+ * included (stuckPadding), so what takes focus scrolls into view under it. A flow's step bar is the
+ * last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot, the step
+ * bar alone. On a screen with no foot of its own, the site bar (SiteSlot) under the screen bar,
+ * before the body, scrolling away under the bar. `switcher`: the account's home, with no head: its title
  * is there for screen readers only. `menu`: the bar's menu's first section, the account's (an
  * account's home only). `data`: data-* attributes for the screen's element, as tests read them. */
 export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
@@ -156,7 +157,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
   const alerts = useContext(HeaderAlerts)
   const site = useContext(SiteSlot)
   const inBar = !!extra && (!!props.switcher || switcherShown(location.hash))
-  /** the back control and the title under the bar: wherever the switcher is in it, but the home */
+  /** the back control and the title under the bar's row: wherever the switcher is in it, but the home */
   const head = inBar && !props.switcher
   const [nested, setNested] = useState<StepSpec | null>(null)
   const steps = props.steps ?? nested
@@ -206,14 +207,14 @@ export function Screen(props: { title: string; back?: string; children: Componen
           <BarMenu section={props.menu} />
         </header>
         {alerts}
+        {head && (
+          <div class="screen-head" data-testid="screen-head">
+            {back}
+            {title}
+          </div>
+        )}
       </div>
       {siteIn && site!.bar}
-      {head && (
-        <div class="screen-head" data-testid="screen-head">
-          {back}
-          {title}
-        </div>
-      )}
       <div class="body">
         {props.children}
         {steps && feet === 0 && (

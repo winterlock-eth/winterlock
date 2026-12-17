@@ -60,7 +60,8 @@ describe('the bar sticks (Max: “make the top bar with the address frozen”)',
     expect(zOf('.screen-bar--sticky')).toBeGreaterThan(zOf('.activity-art__net'))
     expect(zOf('.screen-bar--sticky')).toBeGreaterThan(zOf('.screen-foot'))
     expect(rule('.screen-bar')).toContain('background: var(--surface);')
-    expect(rule('.screen-bar.stratum--night')).toContain('border-bottom-color: transparent;')
+    // no rule in its box on night (17 Dec): a transparent one showed a line 1 px darker at its foot
+    expect(rule('.screen-bar.stratum--night')).toContain('border-bottom-width: 0;')
   })
 
   it('the page’s scroll padding at the top is the stuck bar’s height, so focus never lands behind it; none while it scrolls away; a hidden screen’s leaves the shown one’s', () => {
