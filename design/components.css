@@ -4780,7 +4780,7 @@ html:has(.screen-bar--sticky) {
    every network); a rule (.switcher__rule); "Safes" (.switcher__label) and
    the three Safes used last, the one at hand first; "Show all" (.switcher__all), a disclosure's
    button (aria-expanded; its chevron points down, up while open) over the others, the hidden
-   ones last, each marked "Hidden" (.switcher__tag); "Join a team's Safe"; a rule; the person's
+   ones last, each marked "Hidden" (.switcher__tag); "Add a Safe" (55); a rule; the person's
    signer and keys. Each row is a list row that opens (11), the account at hand marked "Open"
    beside its name (a state mark) and aria-current. A Safe's row is an entry (.switcher__entry):
    the row, and at its end the button of its own menu (.menu-button with nav-more, 44), which
@@ -12249,6 +12249,66 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 /* A list row (11) led by a network's logo (43): the logo, the network's name, and its state. */
 .list-row:has(> .net-logo) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+/* =============================================================================================
+   55. Adding a Safe (extension, 17 Dec; Max, Q206: "show me that step / flow for the user"): a
+   Safe the person signs for, found or added by its address, then this browser's own payment key
+   for it, one key a Safe. "Add a Safe" is a list row in the switcher's menu (27), after "Show
+   all". These screens have no switcher (27): the person adds a Safe rather than switches to one.
+   Add a Safe (.join): two groups, each under a heading as Security's (54). "Safes you sign for":
+   the Safes the relayer lists with the person's Winterlock signer, each a list row that opens,
+   led by its address picture (40), its name over its networks' marks and short address as the
+   switcher's rows (27), its threshold ("2 of 3") and the chevron at the end (.list-row__side).
+   "Add by address": the Safe's address field (4) and Check, then "Scan a QR code", whose screen
+   is the QR frame (13) as the camera's stage, the loading bands (V-36) in it while it looks.
+   The Safe: its address in blocks (31), its networks, a name for the person alone (4), then the
+   Safe check (37): the threshold, the signers with the person's marked "You", the verdict. A
+   signer goes on with "Use this Safe here"; anyone else reads that they can watch it, not sign,
+   and may ask its signers to add them: their signer address in blocks, and what to ask (37).
+   This browser's key for this Safe, in plain words first: a new payment key, made here, that
+   signs for this Safe alone, so a key for one Safe can never move another; then what it can and
+   can't do, as a transaction's facts (52). Its review, its sending and its end are a change's in
+   Security (54): what changes; the networks in a list, a row a network led by its logo or, on a
+   test network, its mark (43; .list-row:has(> .net-mark)); who pays (the relayer, on test
+   networks) and how it is signed (the manager key); Hold to confirm (3); one transaction a
+   network, each with its state. The end says what waits for the person's signature (51), and
+   opens the Safe's Home.
+   Contrast on night (#141929): the heading --text-muted, as 54's.
+   <section class="join"><div class="join__group"><h2 class="join__head">Safes you sign for</h2><ul class="list"><li><a class="list-row list-row--link" href="…"><span class="addr-pic">…</span><span class="list-row__main"><span class="switcher__line">…</span><span class="switcher__meta">…</span></span><span class="list-row__side">2 of 3<svg class="list-row__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span></a></li></ul></div>…</section> */
+.join {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.join__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.join__head {
+  margin: 0;
+  padding-inline: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+/* No rule under the heading: the heading and its rows one piece (51, 54). */
+.join__group > .list {
+  border-top: 0;
+}
+
+/* A list row (11) led by a test network's mark (43), as 54's by a logo: the mark, the network's
+   name, and its state. */
+.list-row:has(> .net-mark) {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
 }
