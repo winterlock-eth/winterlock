@@ -148,7 +148,7 @@ export function RecipientNotes(props: { check: RecipientCheck | null; away?: str
 
   async function add() {
     try {
-      setAdded(await putBookEntry(env.db, c!.to, name))
+      setAdded(await putBookEntry(env.db, c!.to, name, c!.unrecognised))
       setError(null)
     } catch (e) {
       setError(short(e))
@@ -407,7 +407,17 @@ export const BOOK_TEXTS = {
   cancel: 'Don’t add to address book',
   saveAnyway: 'Hold to save it anyway',
   added: (name: string) => `Added to your address book as “${name}”.`,
+  /** the quiet tag on an entry saved as a contract (lib/recipient-book.ts, BookEntry) */
+  contract: 'Contract',
 }
+
+/** The quiet "Contract" tag after the name of an entry saved as a contract (design/components.css,
+ * 50, .book-tag). */
+export const BookTag = () => (
+  <span class="book-tag" data-testid="book-tag">
+    {BOOK_TEXTS.contract}
+  </span>
+)
 
 /** The person's own accounts for Send's address book and the name over "To", as the host Send runs
  * in gives them; null while it reads them. None where no host gives them. */
@@ -489,12 +499,15 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
   }, [!!known])
   if (!known) return null
   const { here, entries } = known
-  const row = (a: Address, name: string, kind: 'own' | 'book') => (
+  const row = (a: Address, name: string, kind: 'own' | 'book', contract?: boolean) => (
     <li key={a}>
       <button type="button" class="list-row list-row--link" data-testid="book-pick" data-address={a} data-kind={kind} onClick={() => props.onPick(a)}>
         <AddrPic address={a} />
         <span class="list-row__main">
-          <span class="list-row__title">{name}</span>
+          <span class="list-row__title">
+            {name}
+            {contract && <BookTag />}
+          </span>
           <span class="list-row__meta">
             <ShortAddr value={a} />
           </span>
@@ -504,7 +517,7 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
   )
   const groups = [
     ...(here.length ? [{ label: BOOK_TEXTS.own, body: <ul class="list">{here.map((o) => row(o.address, o.name, 'own'))}</ul> }] : []),
-    { label: BOOK_TEXTS.book, body: entries.length ? <ul class="list">{entries.map((e) => row(e.address, e.name || shortAddress(e.address), 'book'))}</ul> : <p class="recipient-book__none">{BOOK_TEXTS.none}</p> },
+    { label: BOOK_TEXTS.book, body: entries.length ? <ul class="list">{entries.map((e) => row(e.address, e.name || shortAddress(e.address), 'book', e.contract))}</ul> : <p class="recipient-book__none">{BOOK_TEXTS.none}</p> },
   ]
   return (
     <div ref={ref} class="recipient-book" id={props.id} data-testid="recipient-book">
@@ -747,9 +760,10 @@ export function AddressBookSetting() {
         <div key={e.address} class="t-small book-entry" data-testid="book-entry" data-address={e.address}>
           <AddrPic address={e.address} />
           <p>
-            {e.name && (
+            {(e.name || e.contract) && (
               <>
-                <strong>{e.name}</strong>
+                {e.name && <strong>{e.name}</strong>}
+                {e.contract && <BookTag />}
                 <br />
               </>
             )}

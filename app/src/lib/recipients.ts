@@ -25,7 +25,7 @@
 // would look like differences.
 //
 // Storage, in the settings store (each profile has its own database):
-//   addressbook:<address>   an entry of the address book: { address, name, at }
+//   addressbook:<address>   an entry of the address book: { address, name, at, contract? }
 //   recipients:<address>    a recipient of a transfer signed here: { address, chain, safe, at }
 
 import { type Address, type Hex, getAddress } from 'viem'
@@ -104,15 +104,16 @@ export function recipientName(to: string, own: readonly OwnAccount[], book: read
   return e ? { kind: 'book', name: e.name } : null
 }
 
-/** Adds `address` to the address book under `name`, from Send's "To", unless it looks like an
- * address the book or this browser already knows (bookLookAlikes): then nothing is added and the
- * look-alikes come back, until `anyway`, the hold after their warning, as in Settings. */
-export async function saveToBook(db: IDBDatabase, address: string, name: string, anyway = false): Promise<{ entry: BookEntry } | { alike: (Known & LookAlike)[] }> {
+/** Adds `address` to the address book under `name`, from Send's "To" or a transaction's details,
+ * unless it looks like an address the book or this browser already knows (bookLookAlikes): then
+ * nothing is added and the look-alikes come back, until `anyway`, the hold after their warning, as
+ * in Settings. `contract`: tagged as a contract (BookEntry). */
+export async function saveToBook(db: IDBDatabase, address: string, name: string, anyway = false, contract = false): Promise<{ entry: BookEntry } | { alike: (Known & LookAlike)[] }> {
   if (!anyway) {
     const alike = await bookLookAlikes(db, address)
     if (alike.length) return { alike }
   }
-  return { entry: await putBookEntry(db, address, name) }
+  return { entry: await putBookEntry(db, address, name, contract) }
 }
 
 /** How long the Send screen waits for the relayer's queue to list the Safe's earlier transfers. */

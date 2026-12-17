@@ -94,6 +94,10 @@ export interface BookEntry {
   address: Address
   name: string
   at: number
+  /** saved where the screen called it a contract: a transaction's details' "Contract" (a call's
+   * other party), or Send's review of a contract it doesn't recognise as a wallet; its entry shows
+   * a quiet "Contract" tag. Absent on any other entry. */
+  contract?: true
 }
 
 /** The settings whose keys start with `prefix`, as their values. */
@@ -112,9 +116,9 @@ export async function addressBook(db: IDBDatabase): Promise<BookEntry[]> {
   return (await prefixed<BookEntry>(db, BOOK)).sort((a, b) => a.name.localeCompare(b.name) || a.address.localeCompare(b.address))
 }
 
-/** Adds an address to the address book, or renames it there. */
-export async function putBookEntry(db: IDBDatabase, address: string, name: string): Promise<BookEntry> {
-  const e: BookEntry = { address: getAddress(address), name: bookName(name), at: Date.now() }
+/** Adds an address to the address book, or renames it there; `contract`, tagged as a contract. */
+export async function putBookEntry(db: IDBDatabase, address: string, name: string, contract = false): Promise<BookEntry> {
+  const e: BookEntry = { address: getAddress(address), name: bookName(name), at: Date.now(), ...(contract ? { contract: true as const } : {}) }
   await putSetting(db, `${BOOK}${e.address.toLowerCase()}`, e)
   return e
 }

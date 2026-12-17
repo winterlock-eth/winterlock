@@ -49,6 +49,9 @@ import { DAVE } from './world'
 // What follows the signature (screens/send-result.tsx): imported apart, as the lines above
 import { SUCCESS_LOOK_KEY, type SuccessLook } from '../screens/send-result'
 import { STAND_IN_KEY, type StandIn } from './catalog-send'
+import { BOOK_LOOK_KEY, type BookLook } from '../screens/activity-detail'
+import { SITE_CONTRACT } from './world'
+import { putBookEntry } from '../lib/recipients'
 // Send's hold in the looks compared (Q151): apart, as the lines above
 
 export interface State {
@@ -681,6 +684,52 @@ const DETAILS: { kind: string; label: string; what: string; seed: (db: IDBDataba
   },
 ]
 
+// --- the address book from a transaction's details (Max, 17 Dec, Q172) ---
+
+/** The team Safe's Activity (activityList) with the details' offer for the address book in `look`
+ * (setting details:bookLook; screens/activity-detail.tsx, BOOK_LOOKS). */
+const bookSeed = (look: BookLook) => async (db: IDBDatabase, w: World) => {
+  await activityList(true)(db, w)
+  await putSetting(db, BOOK_LOOK_KEY, look)
+}
+
+/** The details of `label` (world.ts) opened from its row in Activity, once its party's ENS name
+ * shows where `ens`; with `naming`, the offer tapped, the naming step open with the name it offers;
+ * with `saved`, the name `saved` typed and saved. */
+const bookAt = (label: string, o: { ens?: boolean; naming?: boolean; saved?: string } = {}) => async () => {
+  await openRow(label)()
+  if (o.ens) await shown('[data-testid="activity-detail-name"][data-from="ens"]')
+  if (!o.naming && !o.saved) return void (await shown('[data-testid="activity-detail-book"]'))
+  await click('[data-testid="activity-detail-book"]')
+  await shown('[data-testid="to-book-name"]')
+  if (!o.saved) return
+  await type('[data-testid="to-book-name"]', o.saved)
+  await click('[data-testid="to-book-save"]:not([disabled])')
+  await shown('[data-testid="activity-detail-name"][data-from="book"]')
+}
+
+const DAVE_IN = '1,500 FROST from Dave'
+const SITE_CALL = 'a site’s call'
+
+/** Each look at rest and naming: 1,500 FROST from dave.eth, a name ENS gives and nothing else. */
+const BOOK_STATES: State[] = (
+  [
+    ['a', 'A, “Add to address book” under the address, the book’s icon before the words, as under Send’s “To”'],
+    ['b', 'B, the book’s icon with a plus, a small button right under the address’s copy icon, named “Add to address book”'],
+    ['c', 'C, the book’s mark with a plus, a small button beside the party’s picture, named “Add to address book”'],
+  ] as const
+).flatMap(([look, what]) => [
+  { id: `activity-detail-book-${look}`, label: `A transaction’s details, 1,500 FROST from dave.eth, a name only ENS gives: the offer to add the address to the address book, ${what} (setting details:bookLook ${look})`, route: `/safe/${CHAIN}/${SAFE}/activity`, seed: bookSeed(look), then: bookAt(DAVE_IN, { ens: true }) },
+  { id: `activity-detail-book-${look}-naming`, label: `The same, ${look.toUpperCase()}’s offer tapped: Send’s naming step over the address, “dave.eth” offered in the name field, Save and the cross that cancels it (Escape too), adding nothing`, route: `/safe/${CHAIN}/${SAFE}/activity`, seed: bookSeed(look), then: bookAt(DAVE_IN, { ens: true, naming: true }) },
+])
+
+/** Send's address book open over "To" (send-book), a contract among its entries: the site's
+ * contract, saved from a transaction's details as "Swap site". */
+async function weekWithContract(db: IDBDatabase, w: World) {
+  await weekWithTreasury(db, w)
+  await putBookEntry(db, SITE_CONTRACT, 'Swap site', true)
+}
+
 // --- Send, through the catalog's port (play/catalog-send.tsx) ---
 
 /** Types `value` into the field `selector` finds, as a person does. */
@@ -835,6 +884,7 @@ export const STATES: State[] = [
   { id: 'send-book', label: 'Send’s address book open upward over “To” from its button beside the field, the button a cross while it is open: your own accounts first (Treasury), then the address book’s names (Bob, Carol); a tap fills “To”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: weekWithTreasury, then: () => click('[data-testid="book-button"]') },
   { id: 'send-book-naming', label: 'Dave’s address in “To”, which neither your accounts nor the address book know, and “Add to address book” tapped: a name field over the address, “Dave” typed, Save, and the cross that cancels it (Escape too), adding nothing', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave(false) },
   { id: 'send-book-saved', label: 'Saved: “Dave” over the address in “To”, now in the address book', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave(true) },
+  { id: 'send-book-contract', label: 'Send’s address book open over “To”, a contract among its entries: “Swap site”, saved from a transaction’s details, with its quiet “Contract” tag after the name', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: weekWithContract, then: () => click('[data-testid="book-button"]') },
   { id: 'send-name-ens', label: 'Send on Ethereum to dave.eth: its address for Ethereum in full under “To”, “dave.eth” over it, “ENS: its address for Ethereum.” under it, and “Add to address book”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('dave.eth') },
   { id: 'send-name-offchain', label: 'Send on Ethereum with carol.cb.id in “To” while ENS gateways for offchain names are switched off in Settings: “carol.cb.id is kept offchain, and ENS gateways are switched off in Settings.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1, false), then: toName('carol.cb.id') },
   { id: 'send-name-expired', label: 'Send on Ethereum with old.eth in “To”, a name whose registration expired in 2023, its old records still answering: refused, “Expired name. Ask for their address.” (#260)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('old.eth') },
@@ -956,6 +1006,32 @@ export const STATES: State[] = [
     seed: d.seed,
     then: openRow(d.label, d.fold),
   })),
+  ...BOOK_STATES,
+  {
+    id: 'activity-detail-book-contract',
+    label: 'A transaction’s details, the site’s call that failed: its contract, which nothing names, offered for the address book (A); an entry saved from here is tagged “Contract”',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: bookSeed('a'),
+    then: bookAt(SITE_CALL),
+  },
+  {
+    id: 'activity-detail-book-contract-saved',
+    label: 'The same, saved as “Swap site”: the name over the contract’s address, the offer gone; in the address book with its “Contract” tag (send-book-contract)',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: bookSeed('a'),
+    then: bookAt(SITE_CALL, { saved: 'Swap site' }),
+  },
+  {
+    id: 'activity-book-saved',
+    label: 'Activity after dave.eth was saved as “Dave” from his transaction’s details: the row’s name “Dave”, the address book’s, where it said dave.eth',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: bookSeed('a'),
+    then: async () => {
+      await bookAt(DAVE_IN, { ens: true, saved: 'Dave' })()
+      await click('a.screen-bar__back')
+      await shown('[data-testid="activity-row"]')
+    },
+  },
   {
     id: 'activity-swap',
     label: 'Activity: your Winterlock Wallet’s week, a swap through a site two hours ago, 0.05 ETH paid and 160.12 USDC back',

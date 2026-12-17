@@ -15,20 +15,28 @@
 // A team Safe's multisig transaction (any account but the person's own Winterlock Wallet) adds a
 // Details fold: its nonce, its SafeTx hash, who signed ("2 of 2 signed", the service's record of the
 // confirmations and the threshold) and, once its receipt is read, who sent it.
+//
+// The other party, "From", "To" or "Contract", where neither the person's accounts nor their address
+// book name it, can be added to the address book from here with Send's naming step (screens/
+// recipients.tsx, BookNaming), offered in one of three looks while they are compared (BOOK_LOOKS,
+// the setting details:bookLook); a contract's entry is tagged as one. Saved, the name stands over
+// the address here and on its rows in Activity.
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { shownName } from '../lib/account-networks'
 import { type ActivityAmount, type ActivityEntry, type FeePaid, type PartyName, entryOf, explorerName, readFee } from '../lib/activity'
 import { exactUnits, feeUnits } from '../lib/amounts'
-import { ctxFor } from '../lib/chain'
+import { ctxFor, short } from '../lib/chain'
+import { setting } from '../lib/db'
 import { type Quotes, quotesFor, usdOf, usdText } from '../lib/prices'
-import { addressGroups } from '../lib/recipient-book'
+import { type BookEntry, type Known, type LookAlike, TEXTS as CHECK_TEXTS, addressGroups, bookName, howAlike, saveToBook } from '../lib/recipients'
 import { soloSafe } from '../lib/solo'
-import { AddrPic, Glyph, NetworkMark, Screen, ShortAddr, icon, useCopy } from '../ui'
+import { AddrPic, ErrorLine, Glyph, HoldButton, NetworkMark, Screen, ShortAddr, icon, useCopy } from '../ui'
 import { Art, TEXTS as ACTIVITY_TEXTS, amountText, iconOf, titleOf, usePartyNames } from './activity'
+import { BOOK_TEXTS, BookNaming, Compare } from './recipients'
 import { knownLabel } from './token'
 
 /** The sentences of this screen, in one place for the wording read. */
@@ -84,6 +92,45 @@ export const DETAIL_TEXTS = {
   swappedFor: 'for',
 }
 
+/** Three ways the details offer a party for the address book, compared on the play page (Max, 17
+ * Dec: "add an option to the transaction details, that when a name is not set or in the address
+ * book -> you have a button here as well to add it - same component as under send. maybe a small
+ * logo next to the icon?"): A, "Add to address book" under the address, as under Send's "To"; B, the
+ * book's icon as a button under the address's copy icon (beside it, the address in blocks leaves no
+ * room for its 44 px at 320 px); C, the book's mark as a button beside the party's picture. A where
+ * none is set. */
+export const BOOK_LOOKS = ['a', 'b', 'c'] as const
+export type BookLook = (typeof BOOK_LOOKS)[number]
+export const BOOK_LOOK_KEY = 'details:bookLook'
+
+/** The look this browser's setting chooses, A where none is set. */
+export async function bookLook(db: IDBDatabase): Promise<BookLook> {
+  const v = await setting<string>(db, BOOK_LOOK_KEY).catch(() => undefined)
+  return (BOOK_LOOKS as readonly string[]).includes(v ?? '') ? (v as BookLook) : BOOK_LOOKS[0]
+}
+
+/** Whether a party named `name` is offered for the address book: none of the person's accounts and
+ * not in their address book, its ENS name alone or no name at all. */
+export const offersBook = (name: PartyName | null): boolean => !name || name.from === 'ens'
+
+/** A party's name as the details show it: an entry saved here (`saved`) first, as the address book
+ * names it, else `nameOf`'s. */
+export const namedWith =
+  (saved: readonly BookEntry[], nameOf: (a: Address) => PartyName | null) =>
+  (a: Address): PartyName | null => {
+    const e = saved.find((x) => isAddressEqual(x.address, a))
+    return e?.name ? { name: e.name, from: 'book' } : nameOf(a)
+  }
+
+/** The address book as the details reach it: the look the offer takes; `save`, `party` saved under
+ * `name` (`contract`: tagged as a contract), or the look-alikes of addresses already known while not
+ * `anyway` (lib/recipients.ts, saveToBook); `said`, the last save's words for a screen reader. */
+export interface DetailBook {
+  look: BookLook
+  save: (party: Address, name: string, anyway: boolean, contract: boolean) => Promise<{ entry: BookEntry } | { alike: (Known & LookAlike)[] }>
+  said: string
+}
+
 /** The details of entry `id` of `safe` on network `on`, from Activity on `chain`: the way back leads
  * there. */
 export function ActivityDetail(props: { chain: number; safe: Address; on: number; id: string }) {
@@ -94,11 +141,16 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
   const [quotes, setQuotes] = useState<Quotes | null>(null)
   // a multisig transaction's fee: undefined while its receipt is read, null where it couldn't be
   const [fee, setFee] = useState<FeePaid | null | undefined>(undefined)
+  const [look, setLook] = useState<BookLook>(BOOK_LOOKS[0])
+  // the address book's entries saved on this screen, and what the last save said
+  const [saved, setSaved] = useState<BookEntry[]>([])
+  const [said, setSaid] = useState('')
   const nameOf = usePartyNames(on, entry ? [{ party: safe }, { party: entry.party }, { party: entry.replaced ?? null }, ...(entry.safeTx?.signed ?? []).map((party) => ({ party }))] : [{ party: safe }])
 
   useEffect(() => {
     let live = true
     quotesFor(app.env.db, on).then((q) => live && setQuotes(q), () => {})
+    bookLook(app.env.db).then((l) => live && setLook(l), () => {})
     entryOf(app.env.db, on, safe, props.id).then(
       (e) => {
         if (!live) return
@@ -136,12 +188,25 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
   const wallet = owner ? soloSafe(getAddress(owner)) : null
   const team = !!entry.safeTx && !(wallet && isAddressEqual(wallet, safe))
   const usd = (a: ActivityAmount) => (quotes ? usdOf(on, { token: a.token, symbol: a.symbol, decimals: a.decimals, balance: a.value }, quotes) : null)
-  return <DetailView entry={entry} fee={fee} safe={safe} on={on} back={back} team={team} nameOf={(a) => nameOf(a, on)} usd={usd} />
+  const book: DetailBook = {
+    look,
+    said,
+    save: async (party, name, anyway, contract) => {
+      const got = await saveToBook(app.env.db, party, name, anyway, contract)
+      if ('entry' in got) {
+        setSaved((had) => [...had, got.entry])
+        setSaid(BOOK_TEXTS.added(got.entry.name))
+      }
+      return got
+    },
+  }
+  return <DetailView entry={entry} fee={fee} safe={safe} on={on} back={back} team={team} nameOf={namedWith(saved, (a) => nameOf(a, on))} usd={usd} book={book} />
 }
 
 /** The details of `entry` on network `on`, as ActivityDetail reads them: `fee`, a multisig
  * transaction's (undefined while it is read); `team`, a team Safe's multisig transaction, with its
- * Details fold; `nameOf`, a party's name; `usd`, an amount's value today, null without a price. */
+ * Details fold; `nameOf`, a party's name; `usd`, an amount's value today, null without a price;
+ * `book`, the address book, where the other party can be added to it. */
 export function DetailView(props: {
   entry: ActivityEntry
   fee: FeePaid | null | undefined
@@ -151,8 +216,9 @@ export function DetailView(props: {
   team: boolean
   nameOf: (a: Address) => PartyName | null
   usd: (a: ActivityAmount) => number | null
+  book?: DetailBook
 }) {
-  const { entry, fee, safe, on, back, team, nameOf, usd } = props
+  const { entry, fee, safe, on, back, team, nameOf, usd, book } = props
   const facts = (
     <div class="tx-facts" data-testid="activity-detail-facts">
       <dl class="tx-facts__group">
@@ -168,7 +234,7 @@ export function DetailView(props: {
           {shownName(on)}
         </Fact>
       </dl>
-      <WhatItDid entry={entry} nameOf={nameOf} />
+      <WhatItDid entry={entry} nameOf={nameOf} book={book} />
       <dl class="tx-facts__group">
         <Fact label={DETAIL_TEXTS.fee} testid="activity-detail-fee">
           <Fee entry={entry} fee={fee} chain={on} usd={usd} />
@@ -188,6 +254,11 @@ export function DetailView(props: {
       <div class="tx-detail">
         <Head entry={entry} chain={on} usd={usd} />
         {facts}
+        {book && (
+          <span class="sr-only" aria-live="polite">
+            {book.said}
+          </span>
+        )}
       </div>
     </Screen>
   )
@@ -246,9 +317,11 @@ function Head(props: { entry: ActivityEntry; chain: number; usd: (a: ActivityAmo
 }
 
 /** What the transaction did, by its kind, in a group of its own: the other party, whole and
- * copyable; a signer change's signer, the one it replaced and the threshold it set; a swap's two
- * legs; what else moved; a batch's count. Nothing where it has none of these. */
-function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address) => PartyName | null }) {
+ * copyable, and where `book` is given and nothing names it but its ENS name, a way to add it to the
+ * address book ("From", "To" or "Contract", a contract's entry tagged as one; never a signer); a
+ * signer change's signer, the one it replaced and the threshold it set; a swap's two legs; what else
+ * moved; a batch's count. Nothing where it has none of these. */
+function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address) => PartyName | null; book?: DetailBook }) {
   const e = props.entry
   const T = DETAIL_TEXTS
   const partyLabel =
@@ -266,12 +339,15 @@ function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address) => PartyN
                 : T.newSigner
             : null
   const rows: ComponentChildren[] = []
-  if (e.party && partyLabel)
+  if (e.party && partyLabel) {
+    const name = props.nameOf(e.party)
+    const book = props.book && e.kind !== 'signers' && offersBook(name) ? { ...props.book, contract: e.kind === 'call' } : null
     rows.push(
       <Fact key="party" label={partyLabel} wide testid="activity-detail-party">
-        <Party address={e.party} name={props.nameOf(e.party)} />
+        <Party address={e.party} name={name} book={book} />
       </Fact>,
     )
+  }
   if (e.replaced)
     rows.push(
       <Fact key="replaced" label={T.replaced} wide testid="activity-detail-replaced">
@@ -401,11 +477,82 @@ function Who(props: { address: Address; name: PartyName | null }) {
 }
 
 /** The other party: its picture and name, then its whole address in blocks of four, one button that
- * copies it. */
-function Party(props: { address: Address; name: PartyName | null }) {
+ * copies it. `book`: a party nothing names but its ENS name, offered for the address book in the
+ * look `book.look` (BOOK_LOOKS): A, "Add to address book" under the address; B, the book's icon
+ * under the copy icon; C, the book's mark beside the picture, each named "Add to address book". It
+ * opens Send's naming step (BookNaming) over the address, its ENS name offered: the name field,
+ * Save, and the cross that cancels it, as Escape does, focus back on the offer; saved
+ * (`book.save`, a contract tagged where `book.contract`), the name the screen gives it stands over
+ * the address and the offer is gone. A look-alike of an address already known shows its warning and
+ * a hold to save it anyway, as Send's "To" does. */
+function Party(props: { address: Address; name: PartyName | null; book?: (DetailBook & { contract: boolean }) | null }) {
+  const b = props.book ?? null
+  const [naming, setNaming] = useState(false)
+  const [name, setName] = useState('')
+  const [alike, setAlike] = useState<(Known & LookAlike)[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const field = useRef<HTMLInputElement>(null)
+  // the offer, which takes focus back where the naming step is cancelled
+  const offer = useRef<HTMLButtonElement>(null)
+  const cancelled = useRef(false)
+  useEffect(() => {
+    if (naming) field.current?.focus()
+    else if (cancelled.current) offer.current?.focus()
+    cancelled.current = false
+  }, [naming])
+
+  function open() {
+    // its ENS name is the name offered
+    setName(bookName(props.name?.from === 'ens' ? props.name.name : ''))
+    setNaming(true)
+  }
+
+  /** The naming step left with nothing added: the name typed, a look-alike's warning and an error go. */
+  function cancel() {
+    cancelled.current = true
+    setNaming(false)
+    setName('')
+    setAlike(null)
+    setError(null)
+  }
+
+  async function save(anyway: boolean) {
+    if (!b || !bookName(name)) return
+    try {
+      const got = await b.save(props.address, name, anyway, b.contract)
+      if ('alike' in got) return setAlike(got.alike)
+      setNaming(false)
+      setAlike(null)
+      setError(null)
+    } catch (e) {
+      setError(short(e))
+    }
+  }
+
+  const look = b && !naming ? b.look : null
+  const words = BOOK_TEXTS.hint
+  const copy = (
+    <CopyValue text={props.address} label={DETAIL_TEXTS.copyAddress} testid="activity-detail-copy-address">
+      <span class="addr-blocks">
+        {addressGroups(props.address).map((g, i) => (
+          <span key={g.at} class={g.bold ? 'addr-blocks__group addr-blocks__group--end' : 'addr-blocks__group'}>
+            {i === 0 && <span class="addr-blocks__prefix">0x</span>}
+            {g.text}
+          </span>
+        ))}
+      </span>
+    </CopyValue>
+  )
   return (
     <span class="tx-party" data-address={props.address}>
       <span class="tx-party__who">
+        {look === 'c' && (
+          <button ref={offer} type="button" class="tx-party__mark" aria-label={words} title={words} data-testid="activity-detail-book" data-look="c" onClick={open}>
+            <svg class="tx-party__mark-icon" aria-hidden="true" focusable="false">
+              <use href={icon('addr-book-add')} />
+            </svg>
+          </button>
+        )}
         <AddrPic address={props.address} size={24} />
         {props.name && (
           <span class="tx-who__name" data-testid="activity-detail-name" data-from={props.name.from}>
@@ -413,16 +560,45 @@ function Party(props: { address: Address; name: PartyName | null }) {
           </span>
         )}
       </span>
-      <CopyValue text={props.address} label={DETAIL_TEXTS.copyAddress} testid="activity-detail-copy-address">
-        <span class="addr-blocks">
-          {addressGroups(props.address).map((g, i) => (
-            <span key={g.at} class={g.bold ? 'addr-blocks__group addr-blocks__group--end' : 'addr-blocks__group'}>
-              {i === 0 && <span class="addr-blocks__prefix">0x</span>}
-              {g.text}
-            </span>
-          ))}
-        </span>
-      </CopyValue>
+      {naming && b && (
+        <BookNaming
+          name={name}
+          onName={(n) => {
+            setName(n)
+            setAlike(null)
+          }}
+          onSave={() => void save(false)}
+          onCancel={cancel}
+          alike={!!alike}
+          fieldRef={field}
+        />
+      )}
+      {copy}
+      {look === 'b' && (
+        <button ref={offer} type="button" class="menu-button tx-party__book" aria-label={words} title={words} data-testid="activity-detail-book" data-look="b" onClick={open}>
+          <svg class="menu-button__icon" aria-hidden="true" focusable="false">
+            <use href={icon('addr-book-add')} />
+          </svg>
+        </button>
+      )}
+      {look === 'a' && (
+        <button ref={offer} type="button" class="to-hint" data-testid="activity-detail-book" data-look="a" onClick={open}>
+          <svg class="to-hint__icon" aria-hidden="true" focusable="false">
+            <use href={icon('addr-book')} />
+          </svg>
+          <span class="to-hint__words">{words}</span>
+        </button>
+      )}
+      {/* the warning above the hold that answers it, as under Send's "To" */}
+      {naming &&
+        alike?.map((k) => (
+          <div key={k.address} class="error t-small" data-testid="activity-detail-book-alike" data-address={k.address}>
+            <p>{CHECK_TEXTS.bookLookAlike(k.label, howAlike(k))}</p>
+            <Compare a={props.address} aLabel="New" b={k.address} bLabel="Known" />
+          </div>
+        ))}
+      {naming && alike && <HoldButton label={BOOK_TEXTS.saveAnyway} tone="danger" testid="activity-detail-book-save-anyway" onDone={() => save(true)} />}
+      <ErrorLine error={error} />
     </span>
   )
 }

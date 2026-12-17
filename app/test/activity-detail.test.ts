@@ -25,6 +25,7 @@ vi.mock('preact/hooks', async (orig) => ({
   useState: (v: unknown) => [typeof v === 'function' ? (v as () => unknown)() : v, () => {}],
   useEffect: () => {},
   useLayoutEffect: () => {},
+  useRef: (v: unknown) => ({ current: v }),
   useId: () => 'id',
   useContext: () => null,
 }))
@@ -145,8 +146,9 @@ describe('the route', () => {
   })
 
   it('the play page opens each kind’s details from its row in Activity', () => {
-    const ids = STATES.filter((s) => s.id.startsWith('activity-detail-')).map((s) => s.id)
-    expect(ids).toEqual(['received', 'sent', 'swap', 'failed', 'signer'].map((k) => `activity-detail-${k}`))
+    // the address book's offer has states of its own (details-book.test.ts)
+    const kinds = STATES.filter((s) => s.id.startsWith('activity-detail-') && !s.id.startsWith('activity-detail-book'))
+    expect(kinds.map((s) => s.id)).toEqual(['received', 'sent', 'swap', 'failed', 'signer'].map((k) => `activity-detail-${k}`))
     for (const s of STATES.filter((x) => x.id.startsWith('activity-detail-'))) expect([s.route.endsWith('/activity'), !!s.seed, !!s.then]).toEqual([true, true, true])
   })
 })

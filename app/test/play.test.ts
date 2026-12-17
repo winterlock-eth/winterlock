@@ -619,6 +619,7 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-book': pick(WALLET),
     'send-book-naming': pick(WALLET),
     'send-book-saved': pick(WALLET),
+    'send-book-contract': pick(WALLET),
     'send-name-ens': pick(WALLET),
     'send-name-offchain': pick(WALLET),
     'send-name-expired': pick(WALLET),
@@ -632,13 +633,13 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-fees-high-tip': pick(WALLET),
     'send-fees-low-gas': pick(WALLET),
     'send-fees-l2': pick(WALLET),
-    // after signing (screens/send-result.tsx): the review held to the end, the stand-in run after it
     'send-paid-mark': pick(WALLET),
     'send-paid-ridge': pick(WALLET),
     'send-paid-check': pick(WALLET),
     'send-sending': pick(WALLET),
     'send-failed': pick(WALLET),
     'send-paid-still': pick(WALLET),
+    // after signing (screens/send-result.tsx): the review held to the end, the stand-in run after it
     'send-paid-blocks': pick(WALLET),
     'send-sending-blocks': pick(WALLET),
     'send-failed-blocks': pick(WALLET),
@@ -697,6 +698,13 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
       expect(s.own.accounts.some((a) => a.address === DAVE), id).toBe(false)
     }
     expect((await addressBook(db)).map((e) => e.address)).toEqual(expect.arrayContaining([BOB, CAROL]))
+  })
+
+  it('send-book-contract: the site’s contract in the book, saved as a contract, beside Bob and Carol', async () => {
+    const { db } = await portOf('send-book-contract', WALLET)
+    const book = await addressBook(db)
+    expect(book.find((e) => e.address === SITE_CONTRACT)).toMatchObject({ name: 'Swap site', contract: true })
+    expect(book.filter((e) => e.contract).map((e) => e.address)).toEqual([SITE_CONTRACT])
   })
 
   it('send-review: 0.01 ETH to Bob through the relayer stand-in, its fee to the relayer, no warning; the stand-in signs nothing', async () => {
