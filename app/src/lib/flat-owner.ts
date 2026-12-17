@@ -296,8 +296,9 @@ export async function readMember(local: Local, owner: Address, manager: Hex, blo
   return { member, row, plan }
 }
 
-/** The pinned Safe proxy and singleton (Safe v1.4.1 L2), no guard, no module, the canonical fallback handler. */
-async function checkSafeSetup(local: Local, safe: Address, blockNumber: bigint) {
+/** The pinned Safe proxy and singleton (Safe v1.4.1 L2), no guard, no module, the canonical fallback handler.
+ * A team Safe was never set up by this wallet, so its refusals say what the wallet doesn't sign for. */
+async function checkSafeSetup(local: Local, safe: Address, blockNumber: bigint, team = false) {
   const { client } = local
   const pins = safePins(local.chain)
   if (!pins) throw new Error('This build pins no Safe code for this chain.')
@@ -306,14 +307,16 @@ async function checkSafeSetup(local: Local, safe: Address, blockNumber: bigint) 
     client.getStorageAt({ address: safe, slot: '0x0', blockNumber }),
   ])
   if (!code || keccak256(code) !== pins.SafeProxy || !slot || BigInt(slot) !== BigInt(SAFE_141.singletonL2))
-    throw new Error(`The ${local.testnet ? '' : 'local '}Safe proxy or singleton changed.`)
+    throw new Error(team ? 'The wallet doesn’t sign for this Safe’s version.' : `The ${local.testnet ? '' : 'local '}Safe proxy or singleton changed.`)
   const [guard, handler, [modules, next]] = await Promise.all([
     client.getStorageAt({ address: safe, slot: SLOTS.guard, blockNumber }),
     client.getStorageAt({ address: safe, slot: SLOTS.fallbackHandler, blockNumber }),
     client.readContract({ address: safe, abi: MODULES_ABI, functionName: 'getModulesPaginated', args: [SENTINEL, 1n], blockNumber }),
   ])
   if (!guard || BigInt(guard) !== 0n || !handler || BigInt(handler) !== BigInt(SAFE_141.fallbackHandler) ||
-      modules.length || next !== SENTINEL) throw new Error('The local Safe guard, modules or fallback handler changed.')
+      modules.length || next !== SENTINEL) throw new Error(team
+    ? 'This Safe has a module, a guard or its own handler, which the wallet doesn’t sign for.'
+    : 'The local Safe guard, modules or fallback handler changed.')
 }
 
 export async function readSafe(local: Local, safe: Address, owner: Address, blockNumber: bigint, cosigner?: Address) {
@@ -345,7 +348,7 @@ function ownerKind(code: Hex | undefined): TeamOwner['kind'] {
  * and each owner classified. */
 export async function readTeamSafe(local: Local, safe: Address, owner: Address, blockNumber: bigint) {
   const { client } = local
-  await checkSafeSetup(local, safe, blockNumber)
+  await checkSafeSetup(local, safe, blockNumber, true)
   const wallet = { address: safe, abi: SAFE_ABI, blockNumber }
   const [owners, threshold, nonce, balance] = await Promise.all([
     client.readContract({ ...wallet, functionName: 'getOwners' }),
