@@ -14,7 +14,7 @@ import { joinedSafes } from '../lib/safe-list'
 import { BAR_TEXTS, Screen } from '../ui'
 import { BatchScreen } from './batch'
 import { ConnectedSites, DappAskScreen } from './dapp-ask'
-import { type JoinSample, JoinPage } from './join'
+import { type JoinPort, JoinPage } from './join'
 import { Welcome } from './onboarding'
 import { Receive } from './receive'
 import { WordsPage } from './recovery-words'
@@ -41,8 +41,9 @@ export interface Routes {
   token(chain: number, safe: Address, token: string, on: number | undefined): VNode | null
   /** a Safe's signers and threshold, where there is a screen for them */
   owners?(chain: number, safe: Address): VNode
-  /** Add a Safe's sample (play/states-join.ts), where Add a Safe is */
-  join?: JoinSample
+  /** Add a Safe's port, where Add a Safe is: the catalog's sample (play/states-join.ts), the
+   * wallet's (screens/wallet-team.tsx) */
+  join?: JoinPort
   /** a route with no screen: the catalog says it is retired; the wallet opens Home */
   none?(): VNode
 }
@@ -65,7 +66,7 @@ export function route(path: string, device: SafeAccount | null, routes: Routes):
   if (full && p[0] === 'words') return <WordsPage key={path} p={p} />
   if (full && device && p[0] === 'dapp') return <DappAskScreen />
   // Add a Safe, from the switcher's menu: found or by address, then this browser's key for it (screens/join.tsx)
-  if (routes.join && device && p[0] === 'join') return <JoinPage key={path} p={p} owner={device.owner} sample={routes.join} />
+  if (routes.join && device && p[0] === 'join') return <JoinPage key={path} p={p} owner={device.owner} port={routes.join} />
   if (full && device && p[0] === 'safe' && p[1] && p[2] && p[3] === 'check') {
     return <InspectSafe key={path} safe={p[2]} chain={p[1]} owner={device.owner} />
   }

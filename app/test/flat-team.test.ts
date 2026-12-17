@@ -6,7 +6,7 @@ import { flatManagerOps } from '../src/core/ops'
 import { safeTxData } from '../src/lib/confirmations'
 import { type StatelessRecord, all, get } from '../src/lib/db'
 import {
-  FACTORY_ABI, type Local, OWNER_ABI, TEAM_ROW, connectFlat, grantTeamKey, readFlat, replaceFlatDevice, setupFlat, stored,
+  FACTORY_ABI, type Local, OWNER_ABI, TEAM_ROW, connectFlat, grantTeamKey, readFlat, readJoin, replaceFlatDevice, setupFlat, stored,
   teamState, teamVote,
 } from '../src/lib/flat-owner'
 import type { Core } from '../src/lib/keylog'
@@ -186,6 +186,21 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     await withSlot(a.safe, singleton, () => expect(readFlat(a.env, local)).rejects.toThrow('The local Safe proxy or singleton changed.'))
     expect(await kinds(a.env.db)).toEqual(signed)
     expect((await teamState(a.env, local, team)).registration).toBe(granted.registration)
+  })
+
+  it('reads a Safe for joining: its signers and their kinds, whether this signer is one, why it can’t be added, and signs nothing', async () => {
+    const signed = await kinds(a.env.db)
+    const owners = [{ address: a.owner, kind: 'winterlock' }, { address: b.owner, kind: 'winterlock' }, { address: key, kind: 'key' }]
+    expect(await readJoin(local, team, a.owner)).toEqual({ owners, threshold: 2, signer: true })
+    expect(await readJoin(local, team, randAddress())).toEqual({ owners, threshold: 2, signer: false })
+    const moduleSlot = keccak256(encodeAbiParameters(parseAbiParameters('address, uint256'), [SENTINEL, 1n]))
+    const slots: [Hex, string][] = [[moduleSlot, 'module'], [SLOTS.guard as Hex, 'guard'], [SLOTS.fallbackHandler as Hex, 'handler']]
+    for (const [slot, refused] of slots)
+      await withSlot(team, slot, async () => expect(await readJoin(local, team, a.owner)).toMatchObject({ refused, signer: true }))
+    // a singleton that isn't a Safe, and an address with no code
+    await withSlot(team, toHex(0n, { size: 32 }), () => expect(readJoin(local, team, a.owner)).rejects.toThrow('doesn’t answer as a Safe does'))
+    await expect(readJoin(local, randAddress(), a.owner)).rejects.toThrow('no Safe at this address')
+    expect(await kinds(a.env.db)).toEqual(signed)
   })
 
   it('retires every team key on a device replacement, and a fresh grant takes the next row', async () => {
