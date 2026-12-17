@@ -162,14 +162,12 @@ export const hoursUrl = (now: number) => `${PRICE_API}/chart/${list}?start=${hou
 
 /** What Home prices with: each coin's price now, its change over 24 hours in % (null: not read),
  * its price at 00:00 UTC on each of the last DAYS days, and on each of the last HOURS hours, oldest
- * first (null: not read; a coin without every day, or every hour, is left out); and when the
- * service set each price now, in seconds since 1970, where it says. */
+ * first (null: not read; a coin without every day, or every hour, is left out). */
 export interface Quotes {
   usd: Partial<Record<Coin, number>>
   pct: Partial<Record<Coin, number>> | null
   days: Partial<Record<Coin, number[]>> | null
   hours: Partial<Record<Coin, number[]>> | null
-  at?: Partial<Record<Coin, number>>
 }
 
 type Kept<T> = { at: number; url: string; value: T }
@@ -189,16 +187,11 @@ async function kept<T>(db: IDBDatabase, key: string, url: string, maxAge: number
 
 const positive = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0
 
-/** Each coin's price now, and the time the service gives it, where it gives one. */
-function parseCurrent(body: any): { usd: Partial<Record<Coin, number>>; at: Partial<Record<Coin, number>> } {
+/** Each coin's price now. */
+function parseCurrent(body: any): { usd: Partial<Record<Coin, number>> } {
   const usd: Partial<Record<Coin, number>> = {}
-  const at: Partial<Record<Coin, number>> = {}
-  for (const c of COINS) {
-    if (!positive(body?.coins?.[c]?.price)) continue
-    usd[c] = body.coins[c].price
-    if (positive(body.coins[c].timestamp)) at[c] = body.coins[c].timestamp
-  }
-  return { usd, at }
+  for (const c of COINS) if (positive(body?.coins?.[c]?.price)) usd[c] = body.coins[c].price
+  return { usd }
 }
 
 /** The prices now, kept as Home's are. */
@@ -239,7 +232,7 @@ export async function quotesFor(db: IDBDatabase, chain: number, now = Date.now()
     kept(db, 'prices:hours', hoursUrl(now), HOURLY_MINUTES * MINUTE, now, parseChart(hoursStart(now), HOURS, HOUR_S)).catch(() => null),
   ])
   if (!prices || !Object.keys(prices.usd).length) return null
-  return { usd: prices.usd, pct, days, hours, at: prices.at }
+  return { usd: prices.usd, pct, days, hours }
 }
 
 /** The price in dollars of `chain`'s own coin (its ETH) now, for a fee's value under a review: null
@@ -254,12 +247,15 @@ export async function nativeUsdFor(db: IDBDatabase, chain: number, now = Date.no
 
 // --- valuing what a wallet holds ---
 
-/** A token a wallet holds (token null: the chain's ETH), and how much. */
+/** A token a wallet holds (token null: the chain's ETH), and how much; `chain`: the network it is
+ * held on, where it isn't the chain the functions below are given (Home adds up every network the
+ * account is on, lib/account-networks.ts). */
 export interface Asset {
   token: Address | null
   symbol: string
   decimals: number
   balance: bigint
+  chain?: number
 }
 
 const units = (a: Asset) => Number(formatUnits(a.balance, a.decimals))
@@ -268,17 +264,9 @@ const units = (a: Asset) => Number(formatUnits(a.balance, a.decimals))
  * its ridge over a range (rangeChangeOf, rangeRidgeOf) the price's, as a token's page shows them. */
 export const oneOf = (token: Address | null): Asset => ({ token, symbol: '', decimals: 0, balance: 1n })
 
-/** When the service set the price of `token` now, in milliseconds since 1970, or null where it
- * doesn't say or the token has no price. */
-export function priceTimeOf(chain: number, token: Address | null, q: Quotes): number | null {
-  const c = coinOf(chain, token)
-  const t = c ? q.at?.[c] : undefined
-  return t === undefined ? null : t * 1000
-}
-
 /** The asset's value in dollars now, or null if it has no price. */
 export function usdOf(chain: number, a: Asset, q: Quotes): number | null {
-  const c = coinOf(chain, a.token)
+  const c = coinOf(a.chain ?? chain, a.token)
   const p = c ? q.usd[c] : undefined
   return p === undefined ? null : units(a) * p
 }
@@ -313,7 +301,7 @@ export function balanceChangeOf(chain: number, assets: Asset[], q: Quotes): numb
   for (const a of assets) {
     const v = usdOf(chain, a, q)
     if (v === null || v === 0) continue
-    const pct = dayChangeOf(chain, a.token, q)
+    const pct = dayChangeOf(a.chain ?? chain, a.token, q)
     if (pct === null) return null
     now += v
     before += v / (1 + pct / 100)
@@ -328,7 +316,7 @@ function seriesOf(chain: number, assets: Asset[], q: Quotes, points: Partial<Rec
   if (!points) return null
   const series: number[] = new Array(n + 1).fill(0)
   for (const a of assets) {
-    const c = coinOf(chain, a.token)
+    const c = coinOf(a.chain ?? chain, a.token)
     if (!c || q.usd[c] === undefined || a.balance === 0n) continue
     const history = points[c]
     if (!history || history.length !== length) return null
@@ -360,7 +348,7 @@ export function changeOverDays(chain: number, assets: Asset[], q: Quotes, days: 
   for (const a of assets) {
     const v = usdOf(chain, a, q)
     if (v === null || v === 0) continue
-    const c = coinOf(chain, a.token)!
+    const c = coinOf(a.chain ?? chain, a.token)!
     now += v
     if (STABLE.includes(c)) {
       before += v
@@ -411,25 +399,80 @@ export function rangeChangeOf(chain: number, assets: Asset[], q: Quotes, range: 
 export const rangeRidgeOf = (chain: number, assets: Asset[], q: Quotes, range: Range): number[] | null =>
   range === '24h' ? hourRidgeOf(chain, assets, q) : ridgeOf(chain, assets, q, RANGE_DAYS[range])
 
-/** The ridge's height a series spans at least, as a share of its highest value: a stablecoin's
- * cents don't fill the band as if they were a swing. */
+/** The ridge's height a series spans at least on Home's band, as a share of its highest value: a
+ * stablecoin's cents don't fill the band as if they were a swing. A series that spans it or more
+ * fills either band, its own range from top to foot. */
 export const MIN_SPAN = 0.02
-/** Where the highest and the lowest value stand, in % of the band from its top (components.css, 30). */
-const HIGH = 33
-const LOW = 76
+/** A token's band, its scale in steps of 0.01 % of the price (47; Max, 15 Dec: "a more sensitive
+ * line to cover like 0.01% drops"): a series flatter than MIN_SPAN spans its own range rounded up to
+ * a whole step, never less than FINE_FLOOR. Ten steps over the band's 32 px from 33 % to its foot
+ * (--space-9, 48 px), 3.2 px a step, more than the line's 2 px, so one step reads; a finer scale
+ * would make a stablecoin's noise a swing. */
+export const FINE_STEP = 0.0001
+export const FINE_FLOOR = 10 * FINE_STEP
+/** A band a ridge is drawn in: where its highest and its lowest value stand, in % of the band from
+ * its top; where a series flatter than MIN_SPAN stands, centred between them or from the lowest's
+ * line; and the height such a series spans, as a share of its highest value: at least `floor`, in
+ * whole `step`s. Home's horizon (components.css, 30), MIN_SPAN, one step; a token's band, its lowest
+ * value on the band's foot, its scale the price's own range in steps of 0.01 % (47). */
+export interface Band {
+  high: number
+  low: number
+  flat: 'centre' | 'low'
+  floor: number
+  step: number
+}
+export const HOME_BAND: Band = { high: 33, low: 76, flat: 'centre', floor: MIN_SPAN, step: MIN_SPAN }
+export const TOKEN_BAND: Band = { high: 33, low: 100, flat: 'low', floor: FINE_FLOOR, step: FINE_STEP }
 
-/** The ridge's points, x in % of the line's box and y in % of the band, oldest first; null for a
- * flat ridge (no series). */
-export function ridgeShape(series: number[] | null): { x: number; y: number }[] | null {
+/** The share of its highest value, `hi`, a series from `lo` spans on `band`: its own where that is
+ * MIN_SPAN or more; else its own in whole steps, at least the band's floor. */
+export function spanOf(hi: number, lo: number, band: Band): number {
+  const own = (hi - lo) / hi
+  if (own >= MIN_SPAN) return own
+  // a billionth let go, so a float's error never adds a step
+  return Math.max(band.floor, Math.ceil(own / band.step - 1e-9) * band.step)
+}
+
+/** The ridge's points in `band`, x in % of the line's box and y in % of the band, oldest first;
+ * null for a flat ridge (no series). */
+export function ridgeShape(series: number[] | null, band: Band = HOME_BAND): { x: number; y: number }[] | null {
   if (!series || series.length < 2) return null
   const hi = Math.max(...series)
   const lo = Math.min(...series)
   if (!(hi > 0)) return null
-  const span = Math.max(hi - lo, hi * MIN_SPAN)
-  const base = hi - lo >= hi * MIN_SPAN ? lo : (hi + lo) / 2 - span / 2
+  const span = hi * spanOf(hi, lo, band)
+  const base = hi - lo >= hi * MIN_SPAN || band.flat === 'low' ? lo : (hi + lo) / 2 - span / 2
   const r = (v: number) => Math.round(v * 100) / 100
-  return series.map((v, i) => ({ x: r((i / (series.length - 1)) * 100), y: r(LOW - ((v - base) / span) * (LOW - HIGH)) }))
+  return series.map((v, i) => ({ x: r((i / (series.length - 1)) * 100), y: r(band.low - ((v - base) / span) * (band.low - band.high)) }))
 }
+
+// --- a point on a token's line, read by hover, drag or the arrow keys (47) ---
+
+/** The time, in ms, of the `i`th point of `range`'s series (rangeRidgeOf) at `now`, oldest first:
+ * over 24 hours, the hour of each hourly price (hoursStart, a point an hour); over a week or a
+ * month, 00:00 UTC of each daily price's day, the last of them yesterday's. The series' last point,
+ * after these, is now. */
+export function pointTime(range: Range, i: number, now: number): number {
+  if (range === '24h') return (hoursStart(now) + i * HOUR_S) * 1000
+  return (historyStart(now) + (DAYS - RANGE_DAYS[range] + i) * DAY_S) * 1000
+}
+
+/** The one of `n` points nearest a pointer at `x`, a share of the line's width from its left (0)
+ * to its right (1), as ridgeShape spaces them evenly across it; past either end, that end's. */
+export const nearestPoint = (x: number, n: number): number => Math.min(n - 1, Math.max(0, Math.round(x * (n - 1))))
+
+/** A point's time in words, in `locale` (the browser's where none is given): over 24 hours its day
+ * and hour, "3 Dec, 14:00", in `zone` (the browser's); over a week or a month its day, "3 Dec", the
+ * day the price is of, at 00:00 UTC. */
+export function pointTimeText(ms: number, range: Range, locale?: string, zone?: string): string {
+  const hours = range === '24h'
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(hours ? { hour: 'numeric', minute: '2-digit', timeZone: zone } : { timeZone: 'UTC' }) }).format(ms)
+}
+
+/** The change in % from `series`' first point to its `i`th, as a token's line reads a point; a
+ * stablecoin's 0, as its change over the range counts it unchanged (changeOverDays). */
+export const pointChange = (series: number[], i: number, coin: Coin): number => (STABLE.includes(coin) ? 0 : ((series[i] - series[0]) / series[0]) * 100)
 
 // --- in words ---
 
@@ -437,6 +480,38 @@ const USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFr
 
 /** A value in dollars as Home writes it, after its sign: "5,392.23". */
 export const usdText = (v: number) => USD.format(v)
+
+/** Dollars with as many decimals as tell a series' lowest and highest values apart, 2 to 6. */
+function rangeFormat(series: number[]): Intl.NumberFormat {
+  const hi = Math.max(...series)
+  const lo = Math.min(...series)
+  // a billionth let go, so 0.0001 apart takes 4 decimals, not 5
+  const apart = hi > lo ? Math.ceil(-Math.log10(hi - lo) - 1e-9) : 2
+  const d = Math.min(6, Math.max(2, apart))
+  return new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
+}
+
+/** A series' lowest and highest values in dollars, after their signs, as a token's band says its
+ * scale (47): with as many decimals as tell the two apart, 2 to 6, so a stablecoin's week reads
+ * "0.9997" to "1.0001" where usdText says "1.00" twice, and ETH's "2,918.30" to "3,214.37". */
+export function rangeUsdText(series: number[]): { lo: string; hi: string } {
+  const f = rangeFormat(series)
+  return { lo: f.format(Math.min(...series)), hi: f.format(Math.max(...series)) }
+}
+
+/** A point of `series` in dollars, after its sign, as a token's line reads it (47): with the
+ * decimals its band's range takes (rangeUsdText), so a stablecoin's points read "0.9997", not
+ * "1.00" each. */
+export const pointUsdText = (v: number, series: number[]) => rangeFormat(series).format(v)
+
+/** A value in dollars as Home's poster writes it, after its sign: as usdText, without the cents
+ * from $1,000,000 up, cut off, so rounded down ("1,234,567"), as "$1,234,567.89" is 290 px at the
+ * poster's long size and the 320 px side panel leaves the figure 288 (#182). */
+export function posterUsdText(v: number): string {
+  const text = usdText(v)
+  const whole = text.slice(0, text.indexOf('.'))
+  return Number(whole.replaceAll(',', '')) >= 1_000_000 ? whole : text
+}
 
 /** A fee's value in dollars as a review writes it, after its sign: `wei` of the chain's ETH at
  * `price`, rounded up to the cent, as the fee is at most its amount ("0.32", and "0.01" for less

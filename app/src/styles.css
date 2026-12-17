@@ -103,6 +103,22 @@ body {
   }
 }
 
+/* Under a screen bar that holds the screen's head, the back control and the title (components.css,
+   9; 17 Dec), the body 8 px under it. */
+.screen:has(> .screen-bar > .screen-head) > .body {
+  padding-top: var(--space-2);
+}
+
+/* Activity's list 4 px under the head and 12 px over the panel's foot, 4 less than every other
+   screen's (components.css, 39; 17 Dec, Q194). */
+.screen:has(> .screen-bar > .screen-head) > .body:has(> .activity) {
+  padding-top: var(--space-1);
+}
+
+.screen > .body:has(> .activity) {
+  padding-bottom: var(--space-3);
+}
+
 /* A part of a screen: a ruled section with its heading at h3's size. A caution, a failure or a
    success is a note (components.css, "Notes"), with no rule above. */
 .panel {
@@ -297,7 +313,8 @@ textarea.input {
   }
 }
 
-/* Pairs written as <dt> and <dd> with no row around them: ruled as the rows of a .kv are. */
+/* Pairs written as <dt> and <dd> with no row around them: ruled as the rows of a .kv are, on night
+   between the pairs only, none under the last (components.css, 11; README.md, "Spacing"). */
 .kv > dt {
   padding-top: var(--space-2);
 }
@@ -305,6 +322,10 @@ textarea.input {
 .kv > dd {
   padding-bottom: var(--space-2);
   border-bottom: var(--rule-w) solid var(--rule);
+}
+
+.stratum--night .kv > dd:last-child {
+  border-bottom: 0;
 }
 
 /* ---- The welcome (screens/onboarding.tsx): no screen bar, as on Lock; the turning mark centred
@@ -503,7 +524,9 @@ textarea.input {
   color: var(--text-amber);
 }
 
-/* Let the board take its actual height, leaving the sticky actions in the scrollable page. */
+/* Let the board take its actual height, leaving the sticky actions in the scrollable page. The
+   pages scroll there, so their scroll padding at the top is the stuck screen bar's, as the
+   page's is (components.css, 9). */
 @media (width < 84rem) {
   .with-dock {
     display: grid;
@@ -514,6 +537,7 @@ textarea.input {
   .with-dock .dock-pages {
     min-width: 0;
     overflow-y: auto;
+    scroll-padding-top: var(--screen-bar-stuck, 0);
   }
 
   .with-dock .screen {
@@ -620,10 +644,12 @@ canvas.oled {
   outline-offset: var(--focus-offset);
 }
 
-/* A queue's entry, with its Hide or Unhide under it (screens/safe-home.tsx). */
+/* A queue's entry, with its Hide or Unhide under it, two items 8 px apart (screens/safe-home.tsx;
+   README.md, "Spacing"). */
 .list > li.entry {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
 }
 
 .list > li.entry > .btn {
@@ -645,6 +671,11 @@ canvas.oled {
   flex-direction: column;
   gap: var(--space-1);
   padding-block: var(--space-3);
+}
+
+/* A rule only between two entries, none over the first under its network's name (README.md,
+   "Spacing"). */
+:is(.found, .answer) + :is(.found, .answer) {
   border-top: var(--rule-w) solid var(--rule);
 }
 
@@ -655,7 +686,8 @@ canvas.oled {
 }
 
 /* Its picture and short address, whole and on one line; the button beside them, or under them
-   where there is no room. */
+   where there is no room. The name over the address (#145) takes no room of its own: it wraps,
+   beside the picture, in the width the address and the button leave it. */
 .found-head {
   display: flex;
   flex-wrap: wrap;
@@ -665,8 +697,12 @@ canvas.oled {
 
 .found-head .who {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-direction: column;
+}
+
+.found-head .who strong {
+  overflow-wrap: anywhere;
 }
 
 .found-head .who code {

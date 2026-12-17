@@ -7,7 +7,7 @@ import type { Hex } from '../lib/db'
 import { type Collected, collect, listingHash, safeTxHash } from '../lib/flows'
 import { type Away, queuesFor, transaction } from '../lib/queues'
 import { signatureView } from '../lib/queue-view'
-import { decode, fromService, tokensOf } from '../lib/safe'
+import { allowedTokensOf, decode, fromService, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
 import type { ServiceTx } from '../lib/service'
 import { ListWarning, useListHits } from './warning-lists'
@@ -16,7 +16,9 @@ import { Screen } from '../ui'
 import { ReadableBlock, useReadable } from './readable'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, TxDetails, useSafeService, useTokens } from './safe-shared'
 
-export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
+/** `home`: the network of the account's Home it was opened from, where that is another (an Activity
+ * row on another network, #195): its back step goes there. */
+export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?: number }) {
   const app = useApp()
   const account = app.safeAccount!
   const [rec, setRec] = useState<ServiceTx | null>(null)
@@ -38,8 +40,9 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
         const valid = (await safeTxHash(app.env.core, props.chain, props.safe, t)).toLowerCase() === props.hash.toLowerCase()
         setHashOk(valid)
         if (!valid) return
-        for (const tk of tokensOf(decode(t, props.safe).decoded)) want(tk)
-        if (t.gasPrice > 0n && BigInt(t.gasToken)) want(t.gasToken)
+        // the tokens it moves and its gas token, in one read; the supplies of those it allows (#89)
+        const d = decode(t, props.safe).decoded
+        want([...tokensOf(d), ...(t.gasPrice > 0n && BigInt(t.gasToken) ? [t.gasToken] : [])], allowedTokensOf(d))
         setCol(await collect(app.env, props.chain, props.safe, props.hash, r))
       } catch (e) {
         setLoadError(short(e))
@@ -57,7 +60,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
   const views = col ? col.checked.map((x) => signatureView(x, col.owners, account.owner)) : null
 
   return (
-    <Screen title="Transaction" back={`/safe/${props.chain}/${props.safe}`}>
+    <Screen title="Transaction" back={`/safe/${props.home ?? props.chain}/${props.safe}`}>
       <code>{props.hash}</code>
       {loadError && <p class="error">{loadError}</p>}
       {rec?.dataDropped && <p class="error">Missing transaction data.</p>}

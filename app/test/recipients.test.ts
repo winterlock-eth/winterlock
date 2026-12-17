@@ -4,7 +4,7 @@
 
 import { type Address, type Hex, encodeFunctionData, getAddress, keccak256, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addSafe } from '../src/lib/safe-list'
+import { addSafe, joinedSafes } from '../src/lib/safe-list'
 import type { Ctx } from '../src/lib/chain'
 import { Refused } from '../src/lib/keylog'
 import {
@@ -18,12 +18,18 @@ import {
   bookName,
   checkRecipient,
   howAlike,
+  isOwnWallet,
+  joinedOwn,
+  knownAddresses,
   lookAlike,
   needsHold,
+  ownRows,
   putBookEntry,
+  recipientName,
   recordRecipient,
   refuseTokenToItself,
   removeBookEntry,
+  saveToBook,
   sentTo,
 } from '../src/lib/recipients'
 import { putRelayerUrl } from '../src/lib/relayer'
@@ -148,6 +154,50 @@ describe('the address book and the recipients of transfers signed here', () => {
     await recordRecipient(db, SEPOLIA, randAddress(), to)
     await recordRecipient(db, SEPOLIA, randAddress(), to.toLowerCase() as Address)
     expect((await sentTo(db)).map((r) => r.address)).toEqual([to])
+  })
+})
+
+describe('adding an address to the address book from Send’s “To”', () => {
+  const treasury = randAddress()
+  const wallet = randAddress()
+  const own = [
+    { address: treasury, name: 'Treasury' },
+    { address: wallet, name: 'Winterlock Wallet' },
+  ]
+
+  it('names the address with the person’s own account first, then the book; the hint only where neither knows it', async () => {
+    const { db } = await freshDb()
+    const bob = randAddress()
+    const quiet = randAddress()
+    await putBookEntry(db, bob, 'Bob')
+    await putBookEntry(db, quiet, '')
+    // an own account also in the book keeps its own name
+    await putBookEntry(db, treasury, 'Old name')
+    const book = await addressBook(db)
+    expect(recipientName(bob.toLowerCase(), own, book)).toEqual({ kind: 'book', name: 'Bob' })
+    expect(recipientName(treasury, own, book)).toEqual({ kind: 'own', name: 'Treasury' })
+    expect(recipientName(wallet.toLowerCase(), own, book)).toEqual({ kind: 'own', name: 'Winterlock Wallet' })
+    // in the book without a name: no name over it, and no hint
+    expect(recipientName(quiet, own, book)).toEqual({ kind: 'book', name: '' })
+    expect(recipientName(randAddress(), own, book)).toBeNull()
+  })
+
+  it('saves a new address under its name, which then stands over it; a look-alike only after the hold', async () => {
+    const { db } = await freshDb()
+    const dave = randAddress()
+    const got = await saveToBook(db, dave.toLowerCase(), '  Dave ')
+    expect(got).toEqual({ entry: { address: dave, name: 'Dave', at: expect.any(Number) } })
+    expect(recipientName(dave, own, await addressBook(db))).toEqual({ kind: 'book', name: 'Dave' })
+    // one character from Bob's: its warning first, nothing saved
+    const bob = getAddress(`0x1234${'5'.repeat(32)}abcd`)
+    await putBookEntry(db, bob, 'Bob')
+    const fake = getAddress(`0x1234${'6'.repeat(32)}abcd`)
+    const alike = await saveToBook(db, fake, 'Not Bob')
+    expect('alike' in alike && alike.alike.map((k) => [k.address, k.label])).toEqual([[bob, '“Bob” in your address book']])
+    expect(recipientName(fake, own, await addressBook(db))).toBeNull()
+    // held past it: saved
+    expect(await saveToBook(db, fake, 'Not Bob', true)).toMatchObject({ entry: { address: fake, name: 'Not Bob' } })
+    expect(recipientName(fake, own, await addressBook(db))).toEqual({ kind: 'book', name: 'Not Bob' })
   })
 })
 
@@ -325,5 +375,133 @@ describe('the checks on a recipient', () => {
     const c = await checkRecipient({ db, core: directCore() }, fakeCtx({}, { address: safe, nonce: 3 }), { chain: SEPOLIA, safe, owner, to: randAddress() })
     expect(c.firstTime).toBe(true)
     expect(c.historyAway).toMatch(/didn’t answer/)
+  })
+})
+
+describe('the own accounts and history a host gives', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const owner = randAddress()
+  const safe = randAddress()
+  const BASE = 8453
+
+  it('joinedOwn: the Winterlock Wallet of the signer contract, the contract, and the Safes joined here with their names and hidden marks', () => {
+    const [team, kept] = [randAddress(), randAddress()]
+    const own = joinedOwn(owner, [
+      { chain: SEPOLIA, safe: team.toLowerCase() as Address, at: 1, name: 'Team' },
+      { chain: BASE, safe: kept, at: 2, hidden: true },
+    ])
+    expect(own).toEqual({
+      wallet: soloSafe(owner),
+      signer: owner,
+      accounts: [
+        { chain: SEPOLIA, address: team, name: 'Team' },
+        { chain: BASE, address: kept, hidden: true },
+      ],
+    })
+    expect(joinedOwn(null, [])).toEqual({ wallet: null, accounts: [] })
+    expect([isOwnWallet(own, soloSafe(owner).toLowerCase()), isOwnWallet(own, team), isOwnWallet({ wallet: null, accounts: [] }, team)]).toEqual([true, false, false])
+  })
+
+  it('ownRows: the book’s rows on the network sent on and every name, as the catalog showed them', () => {
+    const wallet = soloSafe(owner)
+    const [team, hidden, elsewhere] = [randAddress(), randAddress(), randAddress()]
+    const own = joinedOwn(owner, [
+      { chain: SEPOLIA, safe: team, at: 1, name: 'Team' },
+      { chain: SEPOLIA, safe: hidden, at: 2, hidden: true },
+      { chain: BASE, safe: elsewhere, at: 3 },
+    ])
+    // from the team Safe: the wallet first (not listed on this network), the team Safe and the hidden one left out
+    expect(ownRows(own, SEPOLIA, team)).toEqual({
+      here: [{ address: wallet, name: 'Winterlock Wallet' }],
+      every: [
+        { address: team, name: 'Team' },
+        { address: hidden, name: 'Safe' },
+        { address: wallet, name: 'Winterlock Wallet' },
+        { address: elsewhere, name: 'Safe' },
+      ],
+    })
+    // from the wallet: no row for it; the team Safe is one
+    expect(ownRows(own, SEPOLIA, wallet).here).toEqual([{ address: team, name: 'Team' }])
+    // the wallet listed on the network: its row is the list's, named as the wallet
+    const listed = joinedOwn(owner, [{ chain: SEPOLIA, safe: wallet, at: 1, solo: true }])
+    expect(ownRows(listed, SEPOLIA, team).here).toEqual([{ address: wallet, name: 'Winterlock Wallet' }])
+    // a host that knows only its wallet, sending from it: no rows, and the wallet's name
+    expect(ownRows({ wallet: safe, accounts: [] }, SEPOLIA, safe)).toEqual({ here: [], every: [{ address: safe, name: 'Winterlock Wallet' }] })
+  })
+
+  it('knownAddresses: without `own`, the signer contract’s accounts as before; with it, the host’s alone', async () => {
+    const { db } = await freshDb()
+    const env = { db, core: directCore() }
+    const team = randAddress()
+    await addSafe(db, SEPOLIA, team)
+    const bob = randAddress()
+    await putBookEntry(db, bob, 'Bob')
+    const paid = randAddress()
+    await recordRecipient(db, SEPOLIA, safe, paid)
+    const before = await knownAddresses(env, fakeCtx({}), { chain: SEPOLIA, safe, owner })
+    expect(await knownAddresses(env, fakeCtx({}), { chain: SEPOLIA, safe, own: joinedOwn(owner, await joinedSafes(db)) })).toEqual(before)
+    expect(before.known.map((k) => [k.address, k.kind, k.label])).toEqual([
+      [soloSafe(owner), 'own', 'your Winterlock Wallet'],
+      [owner, 'own', 'your Winterlock signer contract'],
+      [team, 'own', 'one of your Safes'],
+      [bob, 'book', '“Bob” in your address book'],
+      [paid, 'sent', 'an earlier recipient'],
+    ])
+    // the host's own accounts: the Safes joined here and the signer contract's wallet aren't read
+    const [wallet, signer] = [randAddress(), randAddress()]
+    const got = await knownAddresses(env, fakeCtx({}), { chain: SEPOLIA, safe, owner, own: { wallet, signer, accounts: [] } })
+    expect(got.known.map((k) => [k.address, k.kind, k.label])).toEqual([
+      [wallet, 'own', 'your Winterlock Wallet'],
+      [signer, 'own', 'your Winterlock signer contract'],
+      [bob, 'book', '“Bob” in your address book'],
+      [paid, 'sent', 'an earlier recipient'],
+    ])
+  })
+
+  it('knownAddresses: with `history`, its recipients as earlier ones, and the relayer’s queue not asked', async () => {
+    const { db } = await freshDb()
+    await putRelayerUrl(db, 'https://relayer.example')
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url)
+      throw new TypeError('fetch failed')
+    })
+    const env = { db, core: directCore() }
+    const [earlier, bob] = [randAddress(), randAddress()]
+    await putBookEntry(db, bob, 'Bob')
+    const got = await knownAddresses(env, fakeCtx({}, { address: safe, nonce: 3 }), { chain: SEPOLIA, safe, own: { wallet: safe, accounts: [] }, history: [earlier.toLowerCase() as Address, bob] })
+    expect(got).toEqual({
+      known: [
+        { address: safe, kind: 'own', label: 'your Winterlock Wallet' },
+        { address: bob, kind: 'book', label: '“Bob” in your address book' },
+        { address: earlier, kind: 'sent', label: 'an earlier recipient' },
+      ],
+    })
+    expect(asked).toEqual([])
+    // an empty history is a history: nothing asked, nothing away
+    expect((await knownAddresses(env, fakeCtx({}, { address: safe, nonce: 3 }), { chain: SEPOLIA, safe, own: { wallet: safe, accounts: [] }, history: [] })).historyAway).toBeUndefined()
+    expect(asked).toEqual([])
+    // without it, the queue is asked as before, and its failure said
+    expect((await knownAddresses(env, fakeCtx({}, { address: safe, nonce: 3 }), { chain: SEPOLIA, safe, owner })).historyAway).toMatch(/didn’t answer/)
+    expect(asked.length).toBeGreaterThan(0)
+  })
+
+  it('checkRecipient with the host’s own accounts and history: its names, look-alikes and wallet, no queue read', async () => {
+    const { db } = await freshDb()
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('nothing is fetched')
+    })
+    const env = { db, core: directCore() }
+    const [signer, earlier] = [randAddress(), randAddress()]
+    const p = { chain: SEPOLIA, safe, own: { wallet: safe, signer, accounts: [] }, history: [earlier] }
+    const ctx = fakeCtx({ [safe.toLowerCase()]: '0x6080' })
+    expect(await checkRecipient(env, ctx, { ...p, to: earlier })).toMatchObject({ firstTime: false, known: { kind: 'sent' }, lookAlikes: [] })
+    expect((await checkRecipient(env, ctx, { ...p, to: change(earlier, middle(3, 37)) })).lookAlikes.map((k) => k.label)).toEqual(['an earlier recipient'])
+    expect((await checkRecipient(env, ctx, { ...p, to: change(safe, [20]) })).lookAlikes.map((k) => k.label)).toEqual(['your Winterlock Wallet'])
+    expect((await checkRecipient(env, ctx, { ...p, to: change(signer, [20]) })).lookAlikes.map((k) => k.label)).toEqual(['your Winterlock signer contract'])
+    // its own wallet, with code: known as its own, not an unrecognised contract
+    const self = await checkRecipient(env, ctx, { ...p, to: safe })
+    expect(self).toMatchObject({ firstTime: false, wallet: 'own', unrecognised: false, known: { kind: 'own', label: 'your Winterlock Wallet' } })
+    expect(self.historyAway).toBeUndefined()
   })
 })

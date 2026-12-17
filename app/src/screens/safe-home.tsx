@@ -4,32 +4,38 @@ import { type SafeView, safeView } from '../lib/safe-view'
 // screen (transaction.tsx), and so are a new transfer (send.tsx) and the Safe's owners and threshold
 // (owners.tsx).
 
-import { Fragment } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { type ComponentChildren, Fragment } from 'preact'
+import { useEffect, useId, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { chooseSafe } from '../lib/current'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
 import { paysRelayer } from '../lib/safe-quote'
-import { ctxFor } from '../lib/chain'
-import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
-import { type Asset, type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
-import { Change, TokenList } from './safe-shared'
+import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
+import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
+import { type SafeOn, buildNetworks, byStanding, keepSafeNetworks, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
+import { chainOffer } from '../lib/relayer'
+import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
+import { Change, HeldApart, type Holdings, TokenList, holdsApart } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
-import { ERC20_ABI, tokensOf } from '../lib/safe'
-import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection, posterFigureClass } from '../ui'
-import { amountAttrs, roundUnits } from '../lib/amounts'
+import { allowedTokensOf, tokensOf } from '../lib/safe'
+import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection } from '../ui'
+import { amountAttrs } from '../lib/amounts'
+import { amountFigure, usdFigure } from '../lib/poster-figure'
 import { SafeSettingsView, useSafeSettings } from './guards'
-import { plainWallet, safeName, showWaiting } from '../lib/wallet-view'
+import { pendingAcross, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
 import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
 import { hiddenHashes, hideEntry, unhideEntry } from '../lib/queue-hidden'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSafeService, useTokens } from './safe-shared'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, NoSafeApp } from './l2'
-import { useSafeNames } from './switcher'
+import { useSafeNames, useWaitsForYou } from './switcher'
+import { waitsIn } from '../lib/account-menu'
+import { txPage } from '../lib/send-routes'
+import { activityShown, pendingGroups, pendingWords } from '../lib/activity'
 
 /** Each range's words, on the range's button and after the change (#178). */
 const RANGE_WORDS: Record<Range, string> = { '24h': '24h', '1w': '1W', '1m': '1M' }
@@ -79,12 +85,26 @@ const TEXTS = {
   /** #88: after the queue, while entries are hidden (data-testid="queue-show-hidden", data-n) */
   showHidden: (n: number) => `Show ${n} hidden`,
   hideAgain: (n: number) => (n === 1 ? 'Hide it again' : `Hide the ${n} again`),
+  /** Home's block of what waits for signatures (design/components.css, 51; data-testid=
+   * "pending-block"): its heading, the count and the link to the list */
+  pendingHead: 'Pending transactions',
+  review: 'Review',
+  /** on the waiting screen, on an entry that waits for this browser's signer: the dot's words for a
+   * screen reader (Q148); on one that waits on the other signers, its chip (Q157) */
+  yours: 'Your signature',
+  waitingTag: 'waiting',
+  /** a team Safe whose signers or threshold differ between the networks it is on (#195, Max's Q63;
+   * data-testid="signers-differ"): the warning's title, its line, and each network's */
+  differTitle: 'Signers differ between networks',
+  differ: 'This Safe has its own signers and threshold on each network. A change made on one network isn’t made on the others.',
+  differOn: (threshold: number, signers: number) => `${threshold} of ${signers} signers`,
 }
 
 /** A Safe's screen, at the top of the app: the home shows the chosen Safe here, and opening a Safe
  * chooses it (lib/current.ts). `view`: what waits for signatures, or its Details, on a screen of
- * its own. */
-export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' | 'waiting' | 'details' }) {
+ * its own. `home`: on the waiting screen, the network of the Home whose Review opened it, where that
+ * is another; its way back, and its transactions' (screens/transaction.tsx), lead to that Home. */
+export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' | 'waiting' | 'details'; home?: number }) {
   const app = useApp()
   const account = app.safeAccount!
   useEffect(() => {
@@ -100,6 +120,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [away, setAway] = useState<Away[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
+  const pendingId = useId()
+  // what waits for the signer in each account, as the background last counted it for the count badge
+  // (lib/waiting-badge.ts, waitingForYou): no request to a queue, read again with the rest
+  const waits = useWaitsForYou(k)
   useEffect(() => {
     hiddenHashes(app.env.db, props.chain, props.safe)
       .then(setHidden)
@@ -136,8 +160,18 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     }
   }, [])
   const [usdc, setUsdc] = useState<bigint | null>(null)
-  // the other tokens it is known to hold (lib/held-tokens.ts), read again with the rest
-  const [held, setHeld] = useState<Held[]>([])
+  // the other tokens it is known to hold (lib/held-tokens.ts), read again with the rest: those in
+  // its list, those hidden and those that look like spam (lib/hidden-tokens.ts, #171)
+  const [held, setHeld] = useState<Sorted>({ main: [], hidden: [], other: [], choice: NO_CHOICE })
+  // what it holds on the other networks it is on (lib/account-networks.ts, #195), read with this
+  // network's: the wallet on each the build uses, a team Safe on each where it stands
+  const [others, setOthers] = useState<Holdings[]>([])
+  // what a team Safe's address holds on the others, where no Safe stands (#200), from the same read:
+  // listed apart, never counted
+  const [apart, setApart] = useState<Holdings[]>([])
+  // a team Safe on the other networks read (`read`): where it stands, with its signers (`on`); null
+  // until read, and for the wallet
+  const [stands, setStands] = useState<{ read: number[]; on: SafeOn[] } | null>(null)
   // whether they have been read once: the balance in dollars waits for them, so it doesn't change as they come in
   const [heldRead, setHeldRead] = useState(false)
   // the prices (lib/prices.ts): undefined while they are read, null where there are none
@@ -148,35 +182,41 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const settings = useSafeSettings(props.chain, props.safe, k)
 
   useEffect(() => {
-    if (!offer?.usdc) return
-    let live = true
-    ;(async () => {
-      try {
-        const ctx = await ctxFor(app.env.db, props.chain)
-        const b = await ctx.client.readContract({ address: offer.usdc!, abi: ERC20_ABI, functionName: 'balanceOf', args: [props.safe] })
-        if (live) setUsdc(b)
-      } catch {
-        /* not shown */
-      }
-    })()
-    return () => {
-      live = false
-    }
-  }, [offer, k])
-
-  useEffect(() => {
     if (offer === undefined) return
     let live = true
+    const wallet = isSoloSafe(props.safe, getAddress(account.owner))
     ;(async () => {
-      try {
-        const ctx = await ctxFor(app.env.db, props.chain)
-        // the known tokens include those the chain prices (lib/held-tokens.ts, knownTokensIn)
-        const h = await knownHoldings(app.env.db, ctx, props.safe, [offer?.usdc])
-        if (live) setHeld(h)
-      } catch {
-        /* not shown */
+      // one read on each network (#195): the known tokens include those the chain prices
+      // (lib/held-tokens.ts, knownTokensIn); the relayer's USDC there is read in the same call, and
+      // shown on its own; on another network, a team Safe's threshold and signers in the same read
+      // (lib/account-networks.ts, safeReads), and its balances there wherever it stands or not: where
+      // none stands they are listed apart (byStanding, #200). A network that doesn't answer isn't shown.
+      const nets = [props.chain, ...buildNetworks().filter((c) => c !== props.chain)]
+      const read = await Promise.all(
+        nets.map(async (chain) => {
+          try {
+            const ctx = await readCtx(app.env.db, chain)
+            const usdcToken = chain === props.chain ? (offer?.usdc ?? null) : await chainOffer(app.env.db, chain).then((o) => o.usdc, () => null)
+            const also = !wallet && chain !== props.chain ? safeReads(ctx, props.safe) : []
+            const h = await sortedHoldings(app.env.db, ctx, props.safe, [], usdcToken, also)
+            return { chain, h, usdcToken, on: also.length ? safeOn(chain, h.also ?? []) : null }
+          } catch {
+            return null
+          }
+        }),
+      )
+      if (!live) return
+      const here = read[0]
+      if (here) {
+        setHeld(here.h)
+        if (here.h.usdc !== undefined) setUsdc(here.h.usdc)
       }
-      if (live) setHeldRead(true)
+      const holdings = (r: NonNullable<(typeof read)[number]>): Holdings => ({ chain: r.chain, eth: r.h.eth ?? 0n, usdc: r.h.usdc ?? null, usdcToken: r.usdcToken, held: r.h.main, other: r.h.other, hidden: r.h.hidden, hide: r.h.choice.hidden })
+      const there = byStanding(read.slice(1), wallet, (r) => holdsApart(holdings(r)))
+      setOthers(there.on.map(holdings))
+      setApart(there.apart.map(holdings))
+      if (!wallet) setStands({ read: read.slice(1).flatMap((r) => (r ? [r.chain] : [])), on: read.flatMap((r) => (r?.on ? [r.on] : [])) })
+      setHeldRead(true)
     })()
     return () => {
       live = false
@@ -228,7 +268,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         if (!live) return
         setItems(q.items)
         setAway(q.away)
-        for (const it of q.items) for (const tk of tokensOf(it.decoding.decoded)) want(tk)
+        const ds = q.items.map((it) => it.decoding.decoded)
+        want(ds.flatMap(tokensOf), ds.flatMap(allowedTokensOf))
         // the tokens its queue deals with (lib/held-tokens.ts)
         noteTokens(app.env.db, props.chain, props.safe, q.items.flatMap((it) => tokensOf(it.decoding.decoded))).catch(() => {})
       } catch (e) {
@@ -249,6 +290,14 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
 
   const state = aview?.state
   const isOwner = aview?.isOwner
+  // a team Safe on each network it stands on, this one's from its state (lib/account-networks.ts):
+  // kept for the switcher's row; where its signers differ, the warning under the tokens (Q63)
+  const on: SafeOn[] = state && stands ? [{ chain: props.chain, threshold: state.threshold, owners: state.owners }, ...stands.on] : []
+  const differ = on.length > 1 && signersDiffer(on)
+  useEffect(() => {
+    if (!stands || !state) return
+    keepSafeNetworks(app.env.db, props.safe, [props.chain, ...stands.read], on).catch(() => {})
+  }, [stands, state])
   // the member's own 1-of-1 Safe (lib/solo.ts) is their Winterlock Wallet
   const wallet = isSoloSafe(props.safe, getAddress(account.owner))
   // its short layout (lib/wallet-view.ts): an L2's long text goes under Details. While the Safe is
@@ -262,17 +311,21 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     </p>
   )
   const relayerAway = away.some((a) => a.source === 'relayer')
-  // Activity, as a round action (no row under the tokens): once the Safe is created, on a chain
-  // where Safe's Transaction Service keeps its history
-  const hasActivity = !aview?.toCreate && !!c.service
-  // what it holds, valued where there are prices: the balance in dollars, its change, its 30 days
-  const assets: Asset[] = aview
+  // Activity, as a round action (no row under the tokens): where Safe's Transaction Service keeps
+  // something of the account's on any network it is on (lib/activity.ts, activityShown), this one
+  // once the Safe is created, a team Safe's others, where it stands, the wallet's where it holds
+  // something
+  const hasActivity = activityShown(props.chain, !aview?.toCreate, others, wallet)
+  // what it holds on every network it is on (#195), valued where there are prices: the balance in
+  // dollars, its change, its 30 days; the tokens hidden and those that look like spam left out (#171)
+  const assets = aview
     ? [
-        { token: null, symbol: 'ETH', decimals: 18, balance: aview.balance },
-        ...(usdc && offer?.usdc ? [{ token: offer.usdc, symbol: 'USDC', decimals: 6, balance: usdc }] : []),
-        ...held,
+        ...countedAssets(aview.balance, usdc, offer?.usdc ?? null, held.main, held.choice),
+        ...others.flatMap((n) => countedAssets(n.eth, n.usdc, n.usdcToken, n.held, { hidden: [...(n.hide ?? [])], shown: [] }).map((a) => ({ ...a, chain: n.chain }))),
       ]
     : []
+  // without prices (a test network), the poster's ETH: on every network it is on
+  const ethAll = aview ? others.reduce((sum, n) => sum + n.eth, aview.balance) : 0n
   const total = quotes ? totalOf(props.chain, assets, quotes) : null
   const change = quotes && range && total && total.usd > 0 ? rangeChangeOf(props.chain, assets, quotes, range) : null
   const ridge = quotes && range ? ridgeShape(rangeRidgeOf(props.chain, assets, quotes, range)) : null
@@ -286,12 +339,27 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const split = items && hidden ? splitHidden(items, hidden) : null
   const listed = items && split ? (showHidden ? items : split.shown) : null
   const pending = split?.shown.length ?? 0
+  // what waits here, for this browser's signer and on the others or to be sent, as Activity's To
+  // sign and Waiting list it (lib/activity.ts, pendingGroups)
+  const grouped = state ? pendingGroups(split?.shown ?? [], state.threshold, !!isOwner) : null
+  const counts = { toSign: grouped?.toSign.length ?? 0, waiting: grouped?.waiting.length ?? pending }
+  // Home's block on every network the account is on (#195): this one's counts from Home's own read
+  // of its queue; on the others, what waits for the signer as the count badge counts it, with no
+  // read of their queues here (lib/wallet-view.ts, pendingAcross); Review opens the network with the
+  // most to sign, naming this Home's network where it is another, so its way back leads here
+  const across = pendingAcross(
+    { chain: props.chain, ...counts },
+    buildNetworks()
+      .filter((n) => n !== props.chain)
+      .map((n) => ({ chain: n, toSign: waitsIn(waits, { chain: n, safe: props.safe }) })),
+  )
+  const pendingAll = pending + across.toSign - counts.toSign
 
   // its Details, on their own screen from the bar's menu, and in Home's page unseen
   const detailsId = plain ? 'wallet-details' : 'safe-details'
   const details = (
     <>
-      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe, name), c.name, wallet)} value={props.safe} testid="safe-address" full />
+      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe, name), shownName(props.chain), wallet)} value={props.safe} testid="safe-address" full />
       {stateLine}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} part="default" />}
       {plain && <L2Long chain={c} whose="wallet" />}
@@ -316,10 +384,12 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   }
   const menu = { label: section.label, actions: section.actions.map((k) => sectionActions[k]) }
 
-  // what waits for signatures, on its own screen
+  // what waits for signatures, on its own screen: what waits for this browser's signer each in its
+  // own box with the dot, what waits on the other signers with the "waiting" chip (EntryHead,
+  // entryClass, entryMark; Q148, Q157)
   if (props.view === 'waiting')
     return (
-      <Screen title="Waiting for signatures" back={here} testid="waiting">
+      <Screen title="Waiting for signatures" back={`/safe/${props.home ?? props.chain}/${props.safe}`} testid="waiting">
         {loadError && <p class="error">{loadError}</p>}
         <section class="panel" data-testid="queue">
           {items === null && !loadError && <p class="t-muted">Reading the queues…</p>}
@@ -331,12 +401,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
               <Fragment key={it.hash}>
                 {/* the entries at one nonce compete: said once, before the first of them (#75) */}
                 {state && items && (i === 0 || listed[i - 1].tx.nonce !== it.tx.nonce) && <Competing split={splitCancelApprovals(props.safe, items, it.tx.nonce)} n={countingAt(state.nonce, items, Number(it.tx.nonce)).length} nonce={Number(it.tx.nonce)} />}
-                <li class="entry">
-                  <a class="list-row list-row--link" href={`#${here}/tx/${it.hashOk ? it.hash : it.service.safeTxHash}`} data-testid="queue-item" data-hash={it.hash}>
+                <li class={entryClass(entryMark(it, !!grouped?.toSign.includes(it), state?.threshold))}>
+                  <a class="list-row list-row--link" href={`#${txPage(props.chain, props.safe, it.hashOk ? it.hash : it.service.safeTxHash, props.home)}`} data-testid="queue-item" data-hash={it.hash}>
                     <span class="list-row__main">
-                      <span class="list-row__eyebrow">
-                        Nonce <span class="mono">{it.tx.nonce.toString()}</span>
-                      </span>
+                      <EntryHead nonce={it.tx.nonce} mark={entryMark(it, !!grouped?.toSign.includes(it), state?.threshold)} />
                       {it.hashOk ? (
                         <Describe d={it.decoding.decoded} tokens={tokens} safe={props.safe} />
                       ) : (
@@ -394,7 +462,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
             </button>
           )}
           <div class="actions row">
-            <button type="button" class="btn btn--primary" data-testid="new-transfer" disabled onClick={() => go(`${here}/send`)}>
+            <button type="button" class="btn btn--primary" data-testid="new-transfer" onClick={() => go(`${here}/send`)}>
               New transfer
             </button>
             <button type="button" class="btn btn--secondary" data-testid="refresh" onClick={() => setK(k + 1)}>
@@ -405,9 +473,34 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </Screen>
     )
 
-  // the home, as a wallet's: the balance as the poster over the horizon, its round actions, the
-  // tokens, then only what waits and what needs doing; its rows in the bar's menu, its address,
-  // threshold and modules on its Details screen
+  // what waits for signatures (design/components.css, 51), on top, after the round actions: a heading
+  // over the count (PendingCount), then Review and its chevron
+  const waitingBlock = showWaiting(pendingAll, relayerAway) && (
+    <section class="pending-block" aria-labelledby={pendingId} data-testid="pending-block">
+      <h2 class="pending-block__head" id={pendingId}>
+        {TEXTS.pendingHead}
+      </h2>
+      <ul class="list">
+        <li>
+          <a class="list-row list-row--link" href={`#/safe/${across.review}/${props.safe}/waiting${across.review !== props.chain ? `/home/${props.chain}` : ''}`} data-testid="go-waiting" data-count={pendingAll}>
+            <span class="list-row__main">
+              <span class="pending-block__line">
+                {pendingAll > 0 && <PendingCount toSign={across.toSign} waiting={across.waiting} />}
+                <span class="pending-block__review">
+                  {TEXTS.review}
+                  <Chevron />
+                </span>
+              </span>
+              {relayerAway && <span class="list-row__meta">The relayer’s queue doesn’t answer.</span>}
+            </span>
+          </a>
+        </li>
+      </ul>
+    </section>
+  )
+  // the home, as a wallet's: the balance as the poster over the horizon, its round actions, what
+  // waits, the tokens, then only what needs doing; its rows in the bar's menu, its
+  // address, threshold and modules on its Details screen
   return (
     <Screen title={safeName(wallet, props.safe, name)} testid="safe" switcher menu={menu}>
       <section class="poster" aria-label="Balance">
@@ -415,7 +508,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           total ? (
             <DollarFigure usd={total.usd} left={total.left} />
           ) : (
-            <PosterFigure value={aview.balance} decimals={18} unit="ETH" testid="balance-figure" />
+            <PosterFigure value={ethAll} decimals={18} unit="ETH" testid="balance-figure" />
           )
         ) : (
           !loadError && <p class="poster__loading">Reading…</p>
@@ -431,37 +524,15 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </section>
       <Horizon points={ridge} range={range} />
       <div class="wallet-actions wallet-actions--poster">
-        <RoundAction icon="send" label="Send" primary disabled onClick={() => go(`${here}/send`)} testid="new-transfer" />
+        <RoundAction icon="send" label="Send" primary onClick={() => go(`${here}/send`)} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
+      {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
-      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held} read={heldRead} quotes={quotes} />}
-      {showWaiting(pending, relayerAway) && (
-        <ul class="list">
-          <li>
-            <a class="list-row list-row--link" href={`#${here}/waiting`} data-testid="go-waiting" data-count={pending}>
-              <span class="list-row__main">
-                <span class="list-row__title">
-                  {pending > 0 ? (
-                    <span class="state-mark state-mark--pending state-mark--chip">
-                      <Glyph id="state-part" />
-                      {pending} waiting
-                    </span>
-                  ) : (
-                    'Waiting for signatures'
-                  )}
-                </span>
-                {relayerAway && <span class="list-row__meta">The relayer’s queue doesn’t answer.</span>}
-              </span>
-              <span class="list-row__side">
-                Review
-                <Chevron />
-              </span>
-            </a>
-          </li>
-        </ul>
-      )}
+      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} />}
+      {aview && <HeldApart apart={apart} quotes={quotes} />}
+      {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={false} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
       {aview?.toCreate && <p>This sample Safe has not been deployed.</p>}
@@ -491,49 +562,71 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   )
 }
 
-/** An amount on the poster: rounded down, the decimals muted where the whole part carries the amount
- * (under 1 they are the amount, so they keep the figure's ink), then the unit; exact in its title.
- * Home's balance in ETH, and the amount held on a token's page. */
-export function PosterFigure(props: { value: bigint; decimals: number; unit: string; testid: string }) {
-  const amount = roundUnits(props.value, props.decimals, 'down')
-  const [whole, decimals] = amount.split('.')
+/** A poster figure's text, its decimals muted where the whole part carries the amount: a plain
+ * number of 1 or more. Under 1 the decimals are the amount, so they keep the figure's ink, as
+ * "< 0.00001" and compact notation ("1.23B") do. */
+function mutedDecimals(text: string) {
+  const [whole, decimals] = text.split('.')
+  if (!/^[\d,]+\.\d+$/.test(text) || whole === '0') return text
   return (
-    <p class={posterFigureClass(amount)} data-testid={props.testid} {...amountAttrs(props.value, props.decimals, props.unit)}>
-      {decimals && whole !== '0' ? (
-        <>
-          {whole}
-          <span class="poster__decimals">.{decimals}</span>
-        </>
-      ) : (
-        amount
-      )}{' '}
-      <span class="poster__unit">{props.unit}</span>
+    <>
+      {whole}
+      <span class="poster__decimals">.{decimals}</span>
+    </>
+  )
+}
+
+/** A poster figure's contents: as shown, and where that isn't the exact amount, `exact` for a
+ * screen reader in its place. */
+function said(figure: ComponentChildren, rounded: boolean, exact: string) {
+  if (!rounded) return figure
+  return (
+    <>
+      <span aria-hidden="true">{figure}</span>
+      <span class="sr-only">{exact}</span>
+    </>
+  )
+}
+
+/** An amount on the poster (lib/poster-figure.ts, amountFigure): rounded down, at most six decimals,
+ * then the unit, on one line in the 320 px side panel: at 72, 48 or 24 px, the largest it fits, and
+ * past that in compact notation from a billion ("1.23B SHIB"), a symbol too long cut. Below
+ * 0.00001 it shows "< 0.00001" (#199). Exact in its title, and where the figure isn't exact, a
+ * screen reader reads the exact amount in its place. Home's balance in ETH, and the amount held on
+ * a token's page. */
+export function PosterFigure(props: { value: bigint; decimals: number; unit: string; testid: string }) {
+  const attrs = amountAttrs(props.value, props.decimals, props.unit)
+  const fit = amountFigure(props.value, props.decimals, props.unit)
+  const figure = (
+    <>
+      {mutedDecimals(fit.text)} <span class="poster__unit">{fit.unit}</span>
+    </>
+  )
+  return (
+    <p class={fit.cls} data-testid={props.testid} {...attrs}>
+      {said(figure, fit.rounded, attrs.title)}
     </p>
   )
 }
 
-/** The balance in dollars on the poster (lib/prices.ts): the total of the tokens with a price, its
- * sign before it at half its size, the cents muted where the dollars carry the amount. No tip (Max,
- * 14 Dec): the tokens it leaves out are in data-left, and each says it has no price on its page. */
+/** The balance in dollars on the poster (lib/poster-figure.ts, usdFigure): the total of the tokens
+ * with a price, its sign before it at half its size, the cents muted where the dollars carry the
+ * amount; from $1,000,000 up no cents, and on one line as an amount held is ("$1.23B" past the
+ * smallest size's room). Where the figure isn't exact, the exact one in its title and for a screen
+ * reader. No tip (Max, 14 Dec): the tokens it leaves out are in data-left, and each says it has no
+ * price on its page. */
 export function DollarFigure(props: { usd: number; left: string[] }) {
-  const text = usdText(props.usd)
-  const [whole, cents] = text.split('.')
+  const exact = usdText(props.usd)
+  const fit = usdFigure(props.usd, exact)
   const figure = (
     <>
       <span class="poster__sign">$</span>
-      {whole !== '0' ? (
-        <>
-          {whole}
-          <span class="poster__decimals">.{cents}</span>
-        </>
-      ) : (
-        text
-      )}
+      {mutedDecimals(fit.text)}
     </>
   )
   return (
-    <p class={posterFigureClass(text)} data-testid="balance-figure" data-usd={props.usd.toFixed(2)} data-left={props.left.join(' ') || undefined}>
-      {figure}
+    <p class={fit.cls} data-testid="balance-figure" data-usd={props.usd.toFixed(2)} data-left={props.left.join(' ') || undefined} title={fit.rounded ? `$${exact}` : undefined}>
+      {said(figure, fit.rounded, `$${exact}`)}
     </p>
   )
 }
@@ -542,8 +635,10 @@ export function DollarFigure(props: { usd: number; left: string[] }) {
  * balance over the range (lib/prices.ts, ridgeShape: x in % of the line's box, y in % of the
  * band), the sky clipped to it and the ridge drawn as a line ending in a dot; flat, where the
  * gradient reaches dusk, with no line and no dot, where there are no `points`. The line draws in
- * again when the `range` changes. `token`: a token's price on its page, in the blue hour (47). */
-export function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range; token?: boolean }) {
+ * again when the `range` changes. `token`: a token's price on its page, on the token's band in the
+ * alpenglow's duotone (47). `label`: a drawn ridge's words, an image's name for a screen reader and
+ * its tip, where the band's scale needs saying (47: "Range $0.9997 to $1.0001"). */
+export function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range; token?: boolean; label?: string }) {
   const pts = props.points
   const r = props.range
   const cls = props.token ? 'horizon horizon--token stratum--bleed' : 'horizon stratum--bleed'
@@ -557,7 +652,7 @@ export function Horizon(props: { points: { x: number; y: number }[] | null; rang
   const at = (x: number) => (x === 0 ? '0' : `calc((100% - var(--space-6)) * ${Number((x / 100).toFixed(4))})`)
   const sky = ['0 0', '100% 0', `100% ${end.y}%`, `calc(100% - var(--space-6)) ${end.y}%`, ...pts.slice(0, -1).reverse().map((p) => `${at(p.x)} ${p.y}%`)].join(', ')
   return (
-    <div class={cls} data-testid="horizon" data-ridge="drawn" data-points={pts.length} data-range={r}>
+    <div class={cls} data-testid="horizon" data-ridge="drawn" data-points={pts.length} data-range={r} role={props.label ? 'img' : undefined} aria-label={props.label} title={props.label}>
       <div class="horizon__sky" aria-hidden="true" style={{ clipPath: `polygon(${sky})` }} />
       <div class="horizon__line" aria-hidden="true" key={r}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
@@ -619,6 +714,99 @@ export function RangeCycle(props: { value: Range; change: number | null; choose:
         {stepped ? TEXTS.rangeNow(props.value, props.change) : ''}
       </span>
     </>
+  )
+}
+
+/** A team Safe whose signers or threshold differ between the networks it stands on (`on`; #195,
+ * Max's Q63): each network's Safe is a contract of its own, and a change made on one isn't made on
+ * the others. Each network's logo and name, and its threshold and signers; their detail on that
+ * network's own screens (Signers and threshold). */
+function SignersDiffer(props: { on: SafeOn[] }) {
+  return (
+    <Panel title={TEXTS.differTitle} tone="warn" testid="signers-differ">
+      <p>{TEXTS.differ}</p>
+      <dl class="kv">
+        {props.on.map((s) => (
+          <div class="kv__row" key={s.chain} data-chain={s.chain} data-testid="signers-on">
+            <dt>
+              <span class="net-line">
+                <NetworkMark chain={s.chain} />
+                {shownName(s.chain)}
+              </span>
+            </dt>
+            <dd>{TEXTS.differOn(s.threshold, s.owners.length)}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
+  )
+}
+
+/** The count on Home's block of what waits (design/components.css, 51; Q135, Q147): a chip for each
+ * where there is some, what waits for this browser's signer, "2 to sign" in amber
+ * (.pending-block__sign), then what waits on the others or to be sent (lib/activity.ts,
+ * pendingGroups), "1 waiting" in the pending chip, a space between them for a screen reader. */
+export function PendingCount(props: { toSign: number; waiting: number }) {
+  return (
+    <span class="pending-block__counts" data-testid="pending-count" data-to-sign={props.toSign} data-waiting={props.waiting}>
+      {props.toSign > 0 && <CountChip amber words={pendingWords({ toSign: props.toSign, waiting: 0 })} />}
+      {props.toSign > 0 && props.waiting > 0 && ' '}
+      {props.waiting > 0 && <CountChip words={pendingWords({ toSign: 0, waiting: props.waiting })} />}
+    </span>
+  )
+}
+
+/** A count in a chip: amber where something waits for the signer, else the pending chip. */
+function CountChip(props: { amber?: boolean; words: string }) {
+  return (
+    <span class={props.amber ? 'state-mark state-mark--chip pending-block__sign' : 'state-mark state-mark--pending state-mark--chip'}>
+      <Glyph id="state-part" />
+      {props.words}
+    </span>
+  )
+}
+
+/** How the waiting screen marks an entry (design/components.css, 51; Q148, Q157): 'sign', one that
+ * waits for this browser's signer (`toSign`, lib/activity.ts's pendingGroups); 'wait', one that waits
+ * only on the other signers, sound and short of `threshold`; else none: one fully signed says
+ * "ready", and one broken or forged says so. */
+export type EntryMark = 'sign' | 'wait' | null
+export function entryMark(it: Pick<QueueItem, 'hashOk' | 'confirmations'>, toSign: boolean, threshold: number | undefined): EntryMark {
+  if (toSign) return 'sign'
+  return it.hashOk && threshold !== undefined && it.confirmations < threshold ? 'wait' : null
+}
+
+/** The class of an entry on the waiting screen: one that waits for this browser's signer in its own
+ * box in To sign's amber tint; the others plain rows. */
+export function entryClass(mark: EntryMark): string {
+  return mark === 'sign' ? 'entry queue-sign' : 'entry'
+}
+
+/** An entry's first line on the waiting screen: its nonce; at the line's end, where it waits for
+ * this browser's signer, the amber dot with "Your signature" for a screen reader, a space before
+ * them; where it waits on the other signers, "waiting" in the pending chip, as Home's count. */
+export function EntryHead(props: { nonce: bigint; mark: EntryMark }) {
+  const nonce = (
+    <>
+      Nonce <span class="mono">{props.nonce.toString()}</span>
+    </>
+  )
+  if (!props.mark) return <span class="list-row__eyebrow">{nonce}</span>
+  return (
+    <span class="list-row__eyebrow queue-head">
+      <span>{nonce}</span>{' '}
+      {props.mark === 'wait' ? (
+        <span class="state-mark state-mark--pending state-mark--chip queue-wait__chip">
+          <Glyph id="state-part" />
+          {TEXTS.waitingTag}
+        </span>
+      ) : (
+        <>
+          <span class="queue-sign__dot" aria-hidden="true" />
+          <span class="sr-only">{TEXTS.yours}</span>
+        </>
+      )}
+    </span>
   )
 }
 

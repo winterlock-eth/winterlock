@@ -612,11 +612,13 @@
   // state itself, as a tap hovers the term just before it clicks. A tap or click elsewhere, Escape,
   // or a box scrolling the label out of sight closes it too, and focus leaving it ends its open
   // state. A closed term is .is-dismissed, which beats hover and focus until the pointer or focus
-  // comes back; a tap or click that closes it also takes focus off its label, a key doesn't. This
+  // comes back; a tap or click that closes it also takes focus off its label, a key doesn't, and
+  // Escape on a link in its tip puts focus back on the label, so it isn't lost with the tip. This
   // fixes the tip to the viewport beside its label (.term--placed): below it, or above it when it
   // doesn't fit below and there is more room above, and moved left or right to stay whole, so a box
-  // that scrolls or clips, such as a .table-wrap, never cuts it. The tip follows its label while
-  // anything scrolls. Listens on the document, so terms rendered later work too.
+  // that scrolls or clips, such as a .table-wrap, never cuts it. The room above starts under the
+  // site header, which stays on top, so the header never cuts a tip where it opens. The tip follows
+  // its label while anything scrolls. Listens on the document, so terms rendered later work too.
   const termOf = (n) => (n && n.closest ? n.closest(".term") : null);
   const resetTip = (term) => {
     const tip = term && term.querySelector(".term__tip");
@@ -633,7 +635,9 @@
     const edge = parseFloat(WLV.css("--space-4")) || 16, gap = parseFloat(WLV.css("--space-2")) || 8;
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
     const l = label.getBoundingClientRect();
-    const roomBelow = vh - edge - l.bottom - gap, roomAbove = l.top - gap - edge;
+    const header = document.querySelector(".site-header");
+    const top = header && getComputedStyle(header).position === "sticky" ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+    const roomBelow = vh - edge - l.bottom - gap, roomAbove = l.top - gap - edge - top;
     const above = r.height > roomBelow && roomAbove > roomBelow;
     if (above) term.classList.add("term--above");
     // r is the tip at top 0, left 0: the viewport's corner, or the corner of an ancestor that holds
@@ -708,7 +712,11 @@
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     document.querySelectorAll(".term").forEach((term) => {
-      if (term.matches(":hover, :focus-within, .term--open")) closeTerm(term);
+      if (!term.matches(":hover, :focus-within, .term--open")) return;
+      // Focus on a link in the tip goes back to the label before the tip hides, so it isn't lost.
+      const label = term.querySelector(".term__label");
+      if (label && term.contains(document.activeElement) && document.activeElement !== label) label.focus();
+      closeTerm(term);
     });
   });
 

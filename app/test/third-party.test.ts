@@ -54,7 +54,7 @@ function build(assets: string[], modules: string[] = [], wasm: Record<string, un
 }
 
 describe('the third-party files in the repository', () => {
-  it('every font, token logo and browser logo has its licence, a file that exists', () => {
+  it('every font, token logo, network logo and browser logo has its licence, a file that exists', () => {
     for (const dir of THIRD_PARTY) {
       const files = readdirSync(join(ROOT, dir)).filter((f) => !/^(OFL-.*\.txt|NOTICE)$/.test(f))
       expect(files.length, dir).toBeGreaterThan(0)
@@ -73,6 +73,7 @@ describe('the third-party files in the repository', () => {
     expect(read(LICENCES['fonts/alpenglow-mask.woff2'])).toContain('The DM Mono Project Authors')
     expect(read(LICENCES['fonts/bricolage-grotesque.woff2'])).toContain('The Bricolage Grotesque Project Authors')
     expect(read(LICENCES['design/token-logos/'])).toContain('web3icons, its LICENCE file')
+    expect(read(LICENCES['design/network-logos/'])).toContain('web3icons, its LICENCE file')
   })
 
   it('the app’s own files need none', () => {
@@ -90,6 +91,8 @@ describe('a build', () => {
     // every token logo, by the token logos' glob: USDT, DAI and WBTC on each chain among them
     for (const f of readdirSync(join(ROOT, 'design/token-logos')).filter((f) => f.endsWith('.svg'))) expect(logos).toContain(`design/token-logos/${f}`)
     expect(logos).toContain('design/token-logos/42161-0x2f2a2543b76a4166549f7aab2e75bef0aefc5b0f.svg')
+    // the networks' logos, by the site bar's glob (lib/site-chains.ts)
+    expect(logos).toEqual(expect.arrayContaining(['1', '42161', '8453'].map((c) => `design/network-logos/${c}.svg`)))
     const b = build([...fonts, ...logos, 'design/icons.svg', 'app/src/data/phishdestroy.txt'])
     const index = b.text('third-party/README.txt')
     for (const p of [...fonts, ...logos]) {
@@ -100,6 +103,7 @@ describe('a build', () => {
     }
     expect(b.files).toContain('third-party/fonts/OFL-dm-mono.txt')
     expect(b.files).toContain('third-party/token-logos/NOTICE')
+    expect(b.files).toContain('third-party/network-logos/NOTICE')
     // PhishDestroy's notice is public/'s, copied as it is: named, not written again
     expect(index).toMatch(/assets\/phishdestroy-h\d+\.txt \(app\/src\/data\/phishdestroy\.txt\): third-party\/phishdestroy-destroylist\.txt\n/)
     expect(b.files).not.toContain('third-party/phishdestroy-destroylist.txt')

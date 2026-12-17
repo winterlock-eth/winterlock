@@ -17,7 +17,7 @@ import { type Asset, type Quotes, coinOf, pricedTokens, quotesFor, totalOf, usdO
 import { tokenLogo } from '../lib/token-logos'
 import { RoundAction, Screen } from '../ui'
 import { useWallet } from '../wallet-context'
-import { Row, TEXTS as ACTIVITY_TEXTS } from './activity'
+import { Row, TEXTS as ACTIVITY_TEXTS, pastRow } from './activity'
 import { DollarFigure, Horizon, PosterFigure } from './safe-home'
 import { TokenList, TokenMark } from './safe-shared'
 import { TEXTS as TOKEN_TEXTS, knownLabel, routeToken } from './token'
@@ -195,7 +195,7 @@ export function FlatTokenView(props: { chain: number; safe: Address; token: Addr
 }
 
 /** The Safe's Activity: reads the wallet's payments and the transfers in (lib/flat-home.ts). */
-export function FlatActivity(props: { wallet: FlatAccount }) {
+export function FlatActivity(props: { wallet: FlatAccount; chain: number }) {
   const { env } = useWallet()
   const [list, setList] = useState<FlatActivityData | null>(null)
   const [error, setError] = useState('')
@@ -213,12 +213,12 @@ export function FlatActivity(props: { wallet: FlatAccount }) {
       live = false
     }
   }, [env, props.wallet, k])
-  return <FlatActivityView list={list} error={error} again={() => setK(k + 1)} />
+  return <FlatActivityView chain={props.chain} list={list} error={error} again={() => setK(k + 1)} />
 }
 
 /** Activity's list, newest first and by day, in the redesign's rows (activity.tsx, Row); while it
  * is read, the signer bands; where it couldn't be read, why, and a way to ask again. */
-export function FlatActivityView(props: { list: FlatActivityData | null; error: string; again: () => void; now?: number }) {
+export function FlatActivityView(props: { chain: number; list: FlatActivityData | null; error: string; again: () => void; now?: number }) {
   const { list } = props
   const entries: ActivityEntry[] = list?.entries ?? []
   return (
@@ -255,7 +255,7 @@ export function FlatActivityView(props: { list: FlatActivityData | null; error: 
               <ul class="activity__rows">
                 {d.entries.map((e) => (
                   <li key={e.id}>
-                    <Row e={e} />
+                    <Row r={pastRow(e)} chain={props.chain} />
                   </li>
                 ))}
               </ul>

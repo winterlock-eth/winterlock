@@ -213,6 +213,13 @@ export function watchVault(f: () => void): () => void {
   return () => watchers.delete(f)
 }
 
+// Optional profile data can be cleared without importing the catalog's queue services here.
+const deletionWatchers = new Set<(db: IDBDatabase) => Promise<void>>()
+export function watchVaultDeletion(f: (db: IDBDatabase) => Promise<void>): () => void {
+  deletionWatchers.add(f)
+  return () => deletionWatchers.delete(f)
+}
+
 // --- why it locked ---
 
 /** now: the member locked it; idle: the auto-lock; restart: the browser session ended (none kept). */
@@ -409,6 +416,7 @@ export async function deleteEverything(db: IDBDatabase): Promise<void> {
   await sessionArea()
     ?.remove(reasonName(db))
     .catch(() => {})
+  for (const clear of deletionWatchers) await clear(db).catch(() => {})
   await refresh(db)
 }
 

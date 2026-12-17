@@ -418,23 +418,28 @@ export class QueueStandIn implements Endpoint {
 
 export interface RelayerOptions {
   chain: ChainStandIn
+  /** more chains it serves as it serves `chain`, each with a queue of its own, in ETH alone */
+  more?: ChainStandIn[]
   feeAccount?: Address
   /** its currencies on the chain (ETH alone by default) */
   currencies?: { [c: string]: Address | null }
   /** its queue's limits (RELAYER_LIMITS by default); null: its terms name none */
   limits?: QueueLimits | null
-  /** it keeps a queue on the chain (true by default) */
+  /** it keeps a queue on each chain it serves (true by default) */
   queue?: boolean
 }
 
 let relayers = 0
 
 /** The relayer: GET / (its terms), POST /quote, POST /transactions and GET /transactions/{id},
- * and its queue under /queue/{chain}/api. */
+ * and its queue on each chain it serves under /queue/{chain}/api. */
 export class RelayerStandIn implements Endpoint {
   /** new for each stand-in: relayer.ts keeps a relayer's terms for ten minutes by its URL */
   readonly url = `https://relayer-${++relayers}.relayer-stand-in.test`
+  /** its queue on `chain` */
   readonly queue: QueueStandIn
+  /** its queue on each chain it serves, by the chain's id: `queue` on `chain`, one on each of `more` */
+  readonly queues = new Map<number, QueueStandIn>()
   readonly feeAccount: Address
   readonly quotes: QuoteRequest[] = []
   readonly handIns: { chainId: number; safe: Address; safeTx: SafeTxJson; signatures: Hex }[] = []
@@ -444,13 +449,14 @@ export class RelayerStandIn implements Endpoint {
 
   constructor(private readonly o: RelayerOptions) {
     this.feeAccount = getAddress(o.feeAccount ?? `0x${'fe'.repeat(20)}`)
-    this.queue = new QueueStandIn({ kind: 'relayer', base: `${this.url}/queue/${o.chain.id}/api`, chain: o.chain, limits: o.limits ?? undefined })
+    for (const c of [o.chain, ...(o.more ?? [])]) this.queues.set(c.id, new QueueStandIn({ kind: 'relayer', base: `${this.url}/queue/${c.id}/api`, chain: c, limits: o.limits ?? undefined }))
+    this.queue = this.queues.get(o.chain.id)!
   }
 
   terms(): RelayerTerms {
-    const c = this.o.chain
+    const served = (c: ChainStandIn, currencies: { [c: string]: Address | null }) => ({ chainId: c.id, name: chainById(c.id).name, currencies, ...(this.o.queue === false ? {} : { queue: `/queue/${c.id}/api` }) })
     return {
-      chains: [{ chainId: c.id, name: chainById(c.id).name, currencies: this.o.currencies ?? { ETH: null }, ...(this.o.queue === false ? {} : { queue: `/queue/${c.id}/api` }) }],
+      chains: [served(this.o.chain, this.o.currencies ?? { ETH: null }), ...(this.o.more ?? []).map((c) => served(c, { ETH: null }))],
       feeAccount: this.feeAccount,
       feeUsd: '0',
       usdDecimals: 6,
@@ -458,9 +464,10 @@ export class RelayerStandIn implements Endpoint {
     }
   }
 
-  /** The refund fields it quotes for a call, at the Safe's nonce if none is asked for, in ETH. */
+  /** The refund fields it quotes for a call, at the Safe's nonce on the chain asked for (`chain`
+   * where it serves no other of that id) if none is asked for, in ETH. */
   quote(req: QuoteRequest): Quote {
-    const s = this.o.chain.safe(req.safe)
+    const s = (this.o.more?.find((c) => c.id === req.chainId) ?? this.o.chain).safe(req.safe)
     const tx: SafeTx = {
       to: getAddress(req.to),
       value: BigInt(req.value),
@@ -514,7 +521,7 @@ export class RelayerStandIn implements Endpoint {
 
   async handle(url: string, init?: RequestInit): Promise<Response> {
     if (this.down) throw new TypeError('fetch failed')
-    if (this.queue.handles(url)) return this.queue.handle(url, init)
+    for (const q of this.queues.values()) if (q.handles(url)) return q.handle(url, init)
     const path = url.slice(this.url.length) || '/'
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     if (path === '/' && !body) return json(this.terms())

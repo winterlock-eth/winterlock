@@ -1,27 +1,38 @@
 // The Safe switcher at the top of every screen, once the browser has an owner: it names the chosen
-// Safe (lib/current.ts) on two lines, its name (a team Safe's after "Safe: "), then its network's
-// mark and its short address, and opens a menu of the member's wallet and Safes
-// (lib/account-menu.ts): the wallet, a row for each
-// network it is on; the Safes used last, the others under "Show all"; each Safe with its own menu
-// (rename it, copy its address, see it on the explorer, hide it from the list). Settings, the lock and feedback are the screen bar's menu (ui.tsx). The
+// Safe (lib/current.ts) on two lines, its name (a team Safe's after "Safe: "), then its networks'
+// logos and its short address: on its home and the screens that don't act, every network it is on
+// (lib/account-networks.ts), stacked; on a screen that acts, the one network it acts on
+// (lib/account-menu.ts, actsOn; #195). It opens a menu of the member's wallet and Safes
+// (lib/account-menu.ts), a row an address with its networks' logos: the wallet; the Safes used
+// last, the others under "Show all"; each Safe with its own menu (rename it, copy its address, see
+// it on the explorer, hide it from the list, on each network the member has it on). Settings, the
+// lock and feedback are the screen bar's menu (ui.tsx). The
 // member's own Winterlock Wallet is named before it is in the list, by its address, which is known
 // before the relayer creates it with its first transaction (#99): choosing it puts it in the list and
 // opens its screen, as the home's "Make my Winterlock Wallet" does. Not while a site's request is
-// open (#/dapp): it decides for one Safe. Nor during a read-only Safe check. Nor on a token's page: a detail of the account its home has chosen
-// (lib/account-menu.ts, switcherShown).
+// open (#/dapp): it decides for one Safe. Nor during a read-only Safe check. The toggle's second
+// line, the networks' logos and the short address with the copy icon, is a button of its own laid
+// over it (AddressCopy), so a tap there copies the address and never opens the menu. Nor on a
+// token's page: a detail of the account its home has chosen
+// (lib/account-menu.ts, switcherShown). Where something waits for the signer's signature in an
+// account, as the background counted it for the toolbar icon (lib/waiting-badge.ts), the count badge
+// says so (design/components.css, 51): on the toggle for the other accounts, in the menu on each
+// one's row and after "Show all". The menu ends with "Add a Safe" (screens/join.tsx).
 
 import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/safe-list'
-import { type Lines, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown } from '../lib/account-menu'
+import { type Lines, type MenuRow, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown, waitsAmong, waitsIn } from '../lib/account-menu'
+import { accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/account-networks'
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
-import { NAME_MAX } from '../lib/recipients'
+import { NAME_MAX, type OwnAccounts, joinedOwn } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
-import { AddrBlocks, AddrPic, Chevron, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMark, ShortAddr, go } from '../ui'
+import { waitingForYou } from '../lib/waiting-badge'
+import { AddrBlocks, AddrPic, Chevron, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, go, icon, useCopy } from '../ui'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
  * aren't read again. */
@@ -32,34 +43,135 @@ const madeKey = (s: { chain: number; safe: string }) => `${s.chain}:${s.safe.toL
 const MADE_POLL_MS = 20_000
 /** How long a copied address says so beside its Safe's name: a button's done state (ui.tsx, useCopy). */
 const COPIED_MS = 1600
+/** How often the switcher reads again what the background counted, while the page is in view: the
+ * background asks the queues every 5 minutes (lib/waiting-badge.ts, WAITING_EVERY). */
+const WAITS_POLL_MS = 60_000
+
+/** What the switcher read last in each database, for whose signer: the member's accounts, the one
+ * chosen, and the networks each team Safe was read standing on. Each screen has a switcher of its
+ * own (ui.tsx, Screen), made anew on each move between screens: it shows these at once while it
+ * reads them again, so the bar keeps the account's name and picture from one screen to the next,
+ * where it showed the # mark alone, then "No wallet or Safe yet", for a frame each (#295). */
+const lastRead = new WeakMap<IDBDatabase, { owner: Address | null; list: JoinedSafe[]; chosen: Chosen | null; stands: ReadonlyMap<string, number[]> }>()
+/** What the background counted, as each database's last read gave it (useWaitsForYou): the count
+ * badge stays on the bar from one screen to the next. */
+const lastWaits = new WeakMap<IDBDatabase, ReadonlyMap<string, number>>()
+
+/** The count badge: `n` transactions wait for the signer's signature (design/components.css, 51),
+ * the number, its words for a screen reader and in its title; `more`, after the words, says where
+ * (the toggle's "in your other accounts"). */
+export function WaitMark(props: { n: number; more?: string }) {
+  const words = TEXTS.toSign(props.n)
+  const more = props.more ?? ''
+  return (
+    <>
+      <span class="count-badge" aria-hidden="true" title={words + more} data-testid="wait-mark" data-n={props.n}>
+        {props.n > 99 ? '99+' : String(props.n)}
+      </span>
+      <span class="sr-only">
+        , {words}
+        {more}
+      </span>
+    </>
+  )
+}
+
+/** What waits for the signer's signature in each account, as the background last counted it
+ * (lib/waiting-badge.ts, waitingForYou), read again when `again` changes and every WAITS_POLL_MS
+ * while the page is in view. */
+export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
+  const app = useApp()
+  const [counts, setCounts] = useState<ReadonlyMap<string, number>>(() => lastWaits.get(app.env.db) ?? new Map())
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') setTick((n) => n + 1)
+    }, WAITS_POLL_MS)
+    return () => clearInterval(t)
+  }, [])
+  useEffect(() => {
+    let live = true
+    waitingForYou(app.env.db).then(
+      (c) => {
+        lastWaits.set(app.env.db, c)
+        if (live) setCounts(c)
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [again, tick])
+  return counts
+}
 
 /** An account's two lines: its name, with `tags` beside it and, where `chevron` (the toggle), the
- * chevron right after it; then its network's mark and its short address, the network said for a
- * screen reader. `title`: the name's class; `addressId`: the address's test id. */
-export function Who(props: { lines: Lines; address: Address; title: string; addressId?: string; chevron?: boolean; tags?: ComponentChildren }) {
+ * chevron right after it and `after` after the chevron; then its networks' logos and its short
+ * address, the networks said for a screen reader. `title`: the name's class. `copy` (the toggle):
+ * the second line is the address's copy, a button of its own (CopyAddress), so here the networks
+ * and the short address are said for a screen reader only, and the toggle reads as before. */
+export function Who(props: { lines: Lines; address: Address; title: string; chevron?: boolean; tags?: ComponentChildren; after?: ComponentChildren; copy?: boolean }) {
   return (
     <>
       <span class="switcher__line">
         <span class={props.title}>{props.lines.name}</span>
         {props.tags}
         {props.chevron && <Chevron class="switcher__chevron" />}
+        {props.after}
       </span>
-      <span class="switcher__meta">
-        <NetworkMark mark={props.lines.mark} tip={props.lines.tip} />
-        <span class="sr-only">{props.lines.said}</span>
-        <span data-testid={props.addressId}>
+      {props.copy ? (
+        <span class="sr-only">
+          {props.lines.said}
           <ShortAddr value={props.address} />
         </span>
+      ) : (
+        <span class="switcher__meta">
+          <NetworkMarks chains={props.lines.chains} />
+          <span class="sr-only">{props.lines.said}</span>
+          <span>
+            <ShortAddr value={props.address} />
+          </span>
+        </span>
+      )}
+    </>
+  )
+}
+
+/** The toggle's second line as its copy (design/components.css, 27): one button named "Copy
+ * address" over the networks' logos on `chains`, the short address and the copy icon, so a tap
+ * anywhere on them copies the whole address and one highlight covers them; `done`, the check in
+ * the icon's place and "Copied" said in a polite live region. */
+export function CopyAddress(props: { address: Address; chains: number[]; done: boolean; copy: () => void }) {
+  return (
+    <>
+      <button type="button" class={`switcher__meta switcher__copy${props.done ? ' is-done' : ''}`} aria-label={TEXTS.copy} title={TEXTS.copy} data-testid="switcher-copy" data-value={props.address} onClick={props.copy}>
+        <NetworkMarks chains={props.chains} />
+        <span data-testid="switcher-address">
+          <ShortAddr value={props.address} />
+        </span>
+        <svg class="switcher__copy-icon" aria-hidden="true" focusable="false">
+          <use href={icon(props.done ? 'state-yes' : 'addr-copy')} />
+        </svg>
+      </button>
+      <span class="sr-only" aria-live="polite">
+        {props.done ? TEXTS.copied : ''}
       </span>
     </>
   )
 }
 
+/** CopyAddress copying `address` whole, its done state for 1.6 s (ui.tsx, useCopy). */
+function AddressCopy(props: { address: Address; chains: number[] }) {
+  const [done, copy] = useCopy(props.address)
+  return <CopyAddress address={props.address} chains={props.chains} done={done} copy={copy} />
+}
+
 /** The member's list of Safes, kept current: a rename shows at once on the screens already open
- * (#145). null until it is read. */
+ * (#145). Until it is read, the switcher's last read (lastRead), so a screen made anew shows at
+ * once; null where there is none. */
 export function useJoinedSafes(): JoinedSafe[] | null {
   const app = useApp()
-  const [list, setList] = useState<JoinedSafe[] | null>(null)
+  const [list, setList] = useState<JoinedSafe[] | null>(() => lastRead.get(app.env.db)?.list ?? null)
   useEffect(() => {
     let live = true
     const read = () => joinedSafes(app.env.db).then((l) => live && setList(l), () => {})
@@ -73,6 +185,15 @@ export function useJoinedSafes(): JoinedSafe[] | null {
   return list
 }
 
+/** The member's own accounts in the catalog, kept current (useJoinedSafes; lib/recipients.ts,
+ * joinedOwn): what Send's address book and the name over "To" know there (screens/recipients.tsx,
+ * OwnAccountsContext). null until the list is read. */
+export function useJoinedOwn(): OwnAccounts | null {
+  const app = useApp()
+  const joined = useJoinedSafes()
+  return joined && joinedOwn(app.safeAccount ? getAddress(app.safeAccount.owner) : null, joined)
+}
+
 /** The names the member gave their Safes here (Rename), kept current (useJoinedSafes). Gives a
  * Safe's name by chain and address, or undefined: none given, or the list not read yet. */
 export function useSafeNames(): (chain: number, safe: string) => string | undefined {
@@ -84,8 +205,11 @@ export function SafeSwitch() {
   const app = useApp()
   const inBar = useContext(InBar)
   const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
-  const [list, setList] = useState<JoinedSafe[] | null>(null)
-  const [chosen, setChosen] = useState<Chosen | null>(null)
+  // the last read, while this switcher reads again: the account stays in the bar (lastRead)
+  const kept = lastRead.get(app.env.db)
+  const was = kept?.owner === owner ? kept : undefined
+  const [list, setList] = useState<JoinedSafe[] | null>(was?.list ?? null)
+  const [chosen, setChosen] = useState<Chosen | null>(was?.chosen ?? null)
   const [open, setOpen] = useState(false)
   const [hash, setHash] = useState(location.hash)
   /** whether the member's own wallets the switcher names are created (madeKey); missing: not read */
@@ -99,10 +223,15 @@ export function SafeSwitch() {
   const [copied, setCopied] = useState<string | null>(null)
   /** after a change, where focus goes: a Safe's own menu's button, or "Show all" where it is gone */
   const [focusTo, setFocusTo] = useState<string | null>(null)
+  /** the networks each team Safe was read standing on (lib/account-networks.ts), by its address in
+   * lower case: its row shows their logos */
+  const [stands, setStands] = useState<ReadonlyMap<string, number[]>>(was?.stands ?? new Map())
   const toggle = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const restId = useId()
   const safesId = useId()
+  // what waits for the signer, read again on each screen and each opening
+  const waits = useWaitsForYou(`${hash} ${open}`)
 
   useEffect(() => {
     const on = () => {
@@ -126,9 +255,13 @@ export function SafeSwitch() {
   useEffect(() => {
     ;(async () => {
       const l = await joinedSafes(app.env.db)
+      const c = await currentSafe(app.env.db, l)
+      // the list and the account chosen in it together: never one without the other in the bar
       setList(l)
-      setChosen(await currentSafe(app.env.db, l))
+      setChosen(c)
       if (!owner) return
+      const teams = [...new Set(l.filter((s) => !isSoloSafe(s.safe, owner)).map((s) => s.safe.toLowerCase()))]
+      setStands(new Map(await Promise.all(teams.map(async (t) => [t, (await keptSafeNetworks(app.env.db, t)).map((n) => n.chain)] as const))))
       // whether the member's own wallets are created: those in the list, or the one not in it yet
       const mine = l.filter((s) => isSoloSafe(s.safe, owner))
       const wallets = mine.length ? mine : [{ chain: enabledChains()[0].id, safe: soloSafe(owner) }]
@@ -150,6 +283,12 @@ export function SafeSwitch() {
       }
     })().catch(() => {})
   }, [hash, open, tick])
+  // what the bar shows, for the next screen's switcher
+  useEffect(() => {
+    if (list) lastRead.set(app.env.db, { owner, list, chosen, stands })
+  }, [list, chosen, stands])
+  // a team Safe's networks, as Home keeps them anew: shown at once
+  useEffect(() => watchSafeNetworks(() => setTick((n) => n + 1)), [])
   // a wallet named as not created yet: looked at again now and then while the page is in view
   const waiting = Object.values(made).includes(false)
   useEffect(() => {
@@ -190,11 +329,29 @@ export function SafeSwitch() {
   /** Whether it is the member's own wallet before its first transaction creates it (#99): in a test
    * id only, as its lines read the same either way. */
   const uncreated = (s: { chain: number; safe: Address }) => own(s) && made[madeKey(s)] === false
-  const lines = (s: { chain: number; safe: Address; name?: string }) => accountLines(s, owner)
+  /** the networks an account is on (lib/account-networks.ts): the wallet every network of the build,
+   * a team Safe those the member has it on and those it was read standing on */
+  const chainsOf = (s: { chain: number; safe: Address }) => {
+    const listed = list.filter((e) => e.safe.toLowerCase() === s.safe.toLowerCase()).map((e) => e.chain)
+    const on = accountNetworks(getAddress(s.safe), owner, listed.length ? listed : [s.chain], stands.get(s.safe.toLowerCase()) ?? [])
+    return on.length ? on : [s.chain]
+  }
+  const lines = (s: { chain: number; safe: Address; name?: string }, chains = chainsOf(s)) => accountLines(s, owner, chains)
   const here = (s: { chain: number; safe: Address }) => !!chosen && chosen.chain === s.chain && chosen.safe.toLowerCase() === s.safe.toLowerCase()
   const shown = chosen ? (list.find((s) => here(s)) ?? chosen) : wallet
+  // the bar's indicator: the one network a screen acts on, else every network the account is on
+  const acting = actsOn(hash)
+  const shownOn = acting !== null ? [acting] : undefined
   const parts = menuParts(list, owner, chosen)
   const reload = async () => setList(await joinedSafes(app.env.db))
+  /** the count badge on an account's row where something waits for the signer there, on any of
+   * the networks the member has it on */
+  const waitMark = (s: { entries: { chain: number; safe: string }[]; hidden?: boolean }) => {
+    const n = s.entries.reduce((n, e) => n + waitsIn(waits, e), 0)
+    return n > 0 && !s.hidden && <WaitMark n={n} />
+  }
+  const elsewhere = waitsAmong(waits, list, chosen)
+  const underAll = waitsAmong(waits, parts.more.flatMap((r) => r.entries))
   const openMark = (
     <span class="state-mark state-mark--protected">
       <Glyph id="state-yes" />
@@ -202,11 +359,11 @@ export function SafeSwitch() {
     </span>
   )
 
-  /** Hides a Safe from the list, or shows it again; focus then goes to its menu's button, or to "Show
-   * all" where its row went under it. */
-  async function hidden(s: JoinedSafe, on: boolean) {
+  /** Hides a Safe from the list, or shows it again, on each network the member has it on; focus then
+   * goes to its menu's button, or to "Show all" where its row went under it. */
+  async function hidden(s: MenuRow, on: boolean) {
     try {
-      await hideSafe(app.env.db, s.chain, getAddress(s.safe), on)
+      for (const e of s.entries) await hideSafe(app.env.db, e.chain, getAddress(e.safe), on)
       await reload()
     } catch {
       /* not written: the row stays as it was */
@@ -215,7 +372,7 @@ export function SafeSwitch() {
   }
 
   /** A Safe's own menu: its whole address, then what can be done with it (lib/account-menu.ts). */
-  function actionsOf(s: JoinedSafe): MenuAction[] {
+  function actionsOf(s: MenuRow): MenuAction[] {
     const k = madeKey(s)
     const address = getAddress(s.safe)
     const of = {
@@ -240,8 +397,9 @@ export function SafeSwitch() {
     return safeActions(s).map((a) => of[a])
   }
 
-  /** A Safe's entry: its row, which opens it, and its own menu; or, while it is renamed, the form. */
-  function entry(s: JoinedSafe) {
+  /** A Safe's entry: its row, which opens it, and its own menu; or, while it is renamed, the form,
+   * whose name it takes on each network the member has it on. */
+  function entry(s: MenuRow) {
     const k = madeKey(s)
     const address = getAddress(s.safe)
     const l = lines(s)
@@ -254,7 +412,7 @@ export function SafeSwitch() {
             done={async (name) => {
               if (name !== null)
                 try {
-                  await renameSafe(app.env.db, s.chain, address, name)
+                  for (const e of s.entries) await renameSafe(app.env.db, e.chain, address, name)
                   await reload()
                 } catch {
                   /* not written: the Safe keeps its name */
@@ -277,6 +435,7 @@ export function SafeSwitch() {
               tags={
                 <>
                   {here(s) && openMark}
+                  {waitMark(s)}
                   {s.hidden && <span class="switcher__tag">{TEXTS.hidden}</span>}
                   {copied === k && (
                     <span class="state-mark state-mark--protected" data-testid="safe-copied">
@@ -305,8 +464,9 @@ export function SafeSwitch() {
     )
   }
 
-  /** A row of the member's own wallet: `listed`, in the list; else not yet, and choosing it puts it there. */
-  function walletRow(s: { chain: number; safe: Address }, listed: boolean) {
+  /** The member's own wallet's row, one for every network it is on: `listed`, in the list; else not
+   * yet, and choosing it puts it there. */
+  function walletRow(s: MenuRow | { chain: number; safe: Address }, listed: boolean) {
     const address = getAddress(s.safe)
     const testid = uncreated(s) ? 'menu-uncreated' : undefined
     return (
@@ -320,7 +480,19 @@ export function SafeSwitch() {
         >
           <AddrPic address={s.safe} class="switcher__picture" />
           <span class="list-row__main" data-testid={testid}>
-            <Who lines={lines(s)} address={address} title="list-row__title" tags={listed && here(s) && openMark} />
+            <Who
+              lines={lines(s)}
+              address={address}
+              title="list-row__title"
+              tags={
+                listed && (
+                  <>
+                    {here(s) && openMark}
+                    {waitMark('entries' in s ? s : { entries: [s] })}
+                  </>
+                )
+              }
+            />
           </span>
           {!(listed && here(s)) && <Chevron />}
         </a>
@@ -340,12 +512,19 @@ export function SafeSwitch() {
         }
       }}
     >
-      <button ref={toggle} type="button" class="switcher__toggle" data-testid="safe-switch" data-safe={chosen?.safe ?? ''} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={toggle} type="button" class={`switcher__toggle${shown ? ' switcher__toggle--copy' : ''}`} data-testid="safe-switch" data-safe={chosen?.safe ?? ''} aria-expanded={open} onClick={() => setOpen(!open)}>
         {shown ? (
           <>
             <AddrPic address={shown.safe} class="switcher__picture" />
             <span class="switcher__who" data-testid={uncreated(shown) ? 'switcher-uncreated' : undefined}>
-              <Who lines={{ ...lines(shown), name: barName(shown, owner) }} address={getAddress(shown.safe)} title="switcher__name" addressId="switcher-address" chevron />
+              <Who
+                lines={{ ...lines(shown, shownOn), name: barName(shown, owner) }}
+                address={getAddress(shown.safe)}
+                title="switcher__name"
+                chevron
+                after={elsewhere > 0 && <WaitMark n={elsewhere} more={TEXTS.elsewhere} />}
+                copy
+              />
             </span>
           </>
         ) : (
@@ -386,6 +565,7 @@ export function SafeSwitch() {
                 <button type="button" class="switcher__all" aria-expanded={all} aria-controls={restId} data-testid="safe-all" data-n={parts.more.length} onClick={() => setAll(!all)}>
                   {TEXTS.all}
                   <Chevron class="switcher__all-chevron" />
+                  {underAll > 0 && <WaitMark n={underAll} />}
                 </button>
                 {all && (
                   <ul class="list" id={restId} aria-labelledby={safesId}>
@@ -394,12 +574,22 @@ export function SafeSwitch() {
                 )}
               </>
             )}
+            <ul class="list">
+              <li>
+                <a class="list-row list-row--link" href="#/join" data-testid="menu-add-safe" onClick={() => setOpen(false)}>
+                  <span class="list-row__title">{TEXTS.add}</span>
+                  <Chevron />
+                </a>
+              </li>
+            </ul>
           </div>
           <span class="sr-only" aria-live="polite">
             {copied ? TEXTS.copied : ''}
           </span>
         </div>
       )}
+      {/* after the menu, so Tab reaches the open menu first */}
+      {shown && <AddressCopy key={shown.safe} address={getAddress(shown.safe)} chains={lines(shown, shownOn).chains} />}
     </div>
   )
 }

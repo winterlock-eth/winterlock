@@ -111,6 +111,8 @@
   /* ---- Colour: tints, mixed from the tokens above ---- */
   --tint-hover: color-mix(in srgb, currentColor 8%, transparent);
   --tint-surface: color-mix(in srgb, currentColor 4%, transparent); /* payload bodies, masked cells and stage chrome */
+  --tint-amber: color-mix(in srgb, var(--state-amber) 6%, transparent); /* #21212A on night (15 Dec): Activity's To sign, its box (components.css, 39), and the waiting screen's box round each transaction that waits for the person's signature (51, 16 Dec), the toolbar badge's amber thinned until the muted words keep 4.5:1 on a hovered row in it */
+  --tint-dusk: color-mix(in srgb, var(--stratum-dusk) 10%, var(--stratum-night)); /* #292938 on night (17 Dec): Send's review summary band (components.css, 50; Max's pick, Q215); snow 12.6:1, muted ink 5.1:1 */
   --scrim: color-mix(in srgb, var(--ink) 42%, transparent); /* backdrop behind the mobile navigation popover */
   --light-pass: color-mix(in srgb, currentColor 10%, transparent);
   --light-pass-field: color-mix(in srgb, currentColor 10%, var(--field)); /* the same light on a white board, opaque: the crossroads' open sign over its road */
@@ -123,17 +125,20 @@
   --trend-area: var(--scene-ground); /* under the wallet home's balance line (.wallet-trend): a flat alpenglow ground */
   --trend-ground: var(--rule-dusk); /* the hex characters along that line's foot (.wallet-trend__ground), a deeper dusk on its ground */
   /* The horizon (13 Dec): alpenglow behind the ridge that the balance's 30-day line draws on the
-     wallet home, from the night through sky to dusk at the ridge. Used behind Home's chart only;
-     with the blue hour under it, behind a token's chart, the system's two gradients (14 Dec);
+     wallet home, from the night through sky to dusk at the ridge. Used behind Home's chart, and
+     with the token's band under it, behind a token's chart, the system's two gradients (14 Dec);
      everything else stays flat. */
   --horizon: linear-gradient(to bottom, var(--stratum-night), var(--stratum-sky) 30%, color-mix(in srgb, var(--state-violet) 55%, var(--stratum-dusk)) 58%, var(--stratum-dusk) 76%);
-  /* The blue hour (14 Dec; components.css, 47): the same band behind a token's price on its own
-     page, in sky alone, so it is told from Home's alpenglow by its colour only: from the night
-     through sky mixed halfway into the night (30 %) and sky (58 %) to sky mixed into snow at the
-     ridge (76 %, #B7C1D8, --scene-bg's value). Used behind a token's chart only. Decoration: the
-     night under the ridge on its #B7C1D8 9.7:1 (on the alpenglow's dusk 9.9:1), the ridge's line
-     on it 1.6:1, as on dusk. */
-  --horizon-token: linear-gradient(to bottom, var(--stratum-night), color-mix(in srgb, var(--stratum-sky) 50%, var(--stratum-night)) 30%, var(--stratum-sky) 58%, color-mix(in srgb, var(--stratum-sky) 30%, var(--stratum-snow)) 76%);
+  /* A token's band (15 Dec, Max's Q124; components.css, 47): the alpenglow in the strata's
+     duotone, from the night through sky (40 %) and dusk over sky (--scene-duo-mid, 76 %) to dusk
+     at the band's foot, where the price's lowest point stands, so the glow's light meets the
+     ridge where it dips and a flat price lies on dusk under the whole glow. Told from Home's
+     alpenglow by its middle, the duotone's overprint where Home mixes violet into dusk, and by
+     its height. It replaces the blue hour of 14 Dec (sky alone, to sky mixed into snow at 76 %),
+     whose band, cut at its middle by a stablecoin's flat price, stood as one blue stripe across
+     the screen over the night and read as a flag. Used behind a token's chart only. Decoration:
+     the night under the ridge on dusk 9.9:1, on sky 2.35:1, as on Home's. */
+  --horizon-token: linear-gradient(to bottom, var(--stratum-night), var(--stratum-sky) 40%, var(--scene-duo-mid) 76%, var(--stratum-dusk));
   /* The disc behind a logo that needs one on night (13 Dec; .token-row__logo--disc, components.css,
      30): today only ETH's native logo, whose diamond is drawn by its four light fills, its dark
      colour only a hairline outline, so a light disc loses the shape. #21375C, sky mixed halfway
@@ -194,7 +199,9 @@
   --text-display-floor: 2.125rem; /* --text-display in a narrow window, as in Chrome's 320 px side panel */
   --text-display: clamp(var(--text-display-floor), 5vw, 4.125rem);
   --text-poster: 4.5rem; /* 72 px, the poster figure (13 Dec): the balance on the wallet home, a Safe's threshold in its check and a single transfer's amount on a signing screen (components.css, 35); its "$" is half of it, raised */
-  --text-poster-long: 3rem; /* 48 px: the poster figure of more than six characters ("1,234.5", "0.123456"), its digits, commas and point counted, not its unit, so it stays on one line in the 320 px side panel (components.css, 30, "When the long size applies") */
+  --text-poster-longer: var(--text-h2-floor); /* 24 px (15 Dec): Home's balance, a token's page and a signing screen's single amount past the long size's room, the same 24 px step down again (components.css, 30, "When the long size applies"), its unit kept at the long size's half */
+  --text-poster-long: 3rem; /* 48 px: the poster figure whose line doesn't fit the 320 px side panel at --text-poster, measured (Home's balance, a token's page), or a signing screen's single amount (components.css, 30, "When the long size applies") */
+  --text-amount: var(--text-display-floor); /* 34 px (15 Dec): Send's amount field, one size whatever is typed or the share slider sets, so the figure never jumps (Max: "a middle ground between the smallest size and the middle size", 24 and 48 px), the display size of a narrow window; its unit half of it (components.css, 4: one size) */
   --text-figure: max(var(--text-display-floor), min(var(--text-display), 11cqi)); /* the wallet home's balance figure (components.css, 30): the display size, at most 11 % of the hero's width, so a 320 px side panel, the shot stack and the reference page's frames show it at the floor whatever the window */
   --leading-display: 1.04;
   --tracking-display: -0.025em;
@@ -220,6 +227,7 @@
   --text-small: 0.8125rem;
   --leading-small: 1.45;
   --text-mono: var(--text-label);
+  --text-mono-long: var(--text-small); /* 13 px (15 Dec): a row's amount a step smaller in Activity (components.css, 39), past its room at --text-mono, before compact notation, so it keeps to one line, as the posters step down (4, 30); the small size, as --text-small stays the system's smallest text step */
   --leading-tight: 1.2;
   --measure: 62ch;
   --tip-max: 34ch; /* the widest a term's tip grows */
@@ -247,6 +255,7 @@
   --menu-min: 11rem; /* 176 px: the narrowest a small menu over the screen gets, as the screen bar's (components.css, 44) */
   --wrap-max: 1200px;
   --header-min: 68px;
+  --site-header-h: calc(var(--header-min) + var(--rule-w)); /* the site header's height with its bottom rule: it stays on top while the page scrolls (components.css, 2), so what sticks at the top starts under it and an anchor jump lands below it */
   --nav-popover-max: 22rem; /* widest the mobile navigation popover grows */
   --docs-sidebar: 15.5rem; /* width of the desktop docs sidebar */
   --mark-size: 28px;
@@ -262,6 +271,8 @@
   --picture-cue-size: var(--space-3); /* 12 px: the badge's disc of the ground, centred on a 24 or 32 px picture's bottom-right corner; the # in it is the disc less two --picture-cue-gap, times 32 / 36.2: 8 px, the smallest that still reads as a # at 1x */
   --picture-cue-gap: var(--rule-w); /* 1.5 px: the ground between the badge's # and the picture's bands */
   --net-mark: var(--picture-sm); /* 16 px: a network's mark before the short address, in the screen bar and the switcher (components.css, 43): a mark in a line of text, as a small address picture is */
+  --site-icon: var(--picture-sm); /* 16 px: the site's icon in the site bar (components.css, 48), beside its host, as small as a mark in a line of text */
+  --site-connected: var(--stratum-dusk); /* the site bar's mark after a connected site's host (components.css, 48): dusk, the alpenglow, 9.9:1 on night; not green, which reads as safe, nor amber, the toolbar badge's "waiting for you" */
   --bands-h: 52px;
   --bands-h-small: 20px;
   --slab-max: 26rem;
@@ -271,6 +282,7 @@
   --peek-row: 4.5rem; /* a row in a table's preview window (.table-wrap--peek): two lines, or a figure and its bar */
   --peek-head: 3rem; /* the header row in that window */
   --panel-narrow: 320px; /* Chrome side panel default width */
+  --panel-window: 360px; /* the extension's window, 360 × 600 px, where a screen must fit without scrolling; the reference page's 360 px frames (14 Dec, first for the drafts for #195) */
   --panel-wide: 40rem; /* 640 px: web app column maximum */
   --screen-bar-h: 52px; /* compact sticky extension screen bar */
   --qr-size: 240px; /* QR code stage target size */
@@ -292,7 +304,7 @@
   /* ---- Geometry ---- */
   --radius: 2px;
   --radius-object: 12px; /* physical objects drawn in the UI, such as the slab's resin case */
-  --radius-round: 50%; /* round controls only: the wallet home's action discs and token marks (components.css, 30); and the address picture's badge, a disc of the ground (40) */
+  --radius-round: 50%; /* round controls only: the wallet home's action discs and token marks (components.css, 30), and the address picture's badge, a disc of the ground (40); the dot on Activity's filter while it filters, one of its three marks (39); the waiting screen's dot (51) */
   --rule-w: 1.5px;
   --rule-w-strong: 3px;
   --slant: -18.3deg; /* the one diagonal: light and progress, nothing else */
@@ -317,16 +329,30 @@
   --duration-fill: 600ms; /* a band fills when its signer signs (V-39) */
   --duration-flat: 700ms; /* the bands go flat on a failure (V-38) */
   --duration-hold: 1500ms; /* how long a hold-to-confirm button is held before it acts (.btn--hold); its script waits as long */
+  --duration-hold-mid: 900ms; /* Send's hold (.hold--mid; components.css, 3, "Hold to send", A, 16 Dec): its script waits as long */
+  --duration-drain: var(--duration-light); /* such a hold let go early drains back: from full in 400 ms, from part-way in that part of it */
   --band-step: var(--duration); /* the light moves one band on (V-36) */
   --loop: 6s; /* the shortest loop anything may run */
   --duration-stack: 700ms; /* a screen of the shot stack coming forward, the others going back */
   --duration-trend: 1360ms; /* the wallet home's balance line drawing in: as long as the figure's count, four beats of 0.34 s */
+  --duration-swap: 6800ms; /* a swap's two token logos in Activity (components.css, 39) trading places and back, twenty beats of 0.34 s: four to cross, six still, each way; never with reduced motion */
+  --beat: 340ms; /* the beat of the pictures drawn in characters: the intro pictures (V-43) and the blocks after signing (V-44, components.css, 53), whose characters change on it */
 }
 
 /* ---- Contexts. A stratum sets the inks, rules, field edge and focus ring that sit on it;
    components use only these names, so they work on every stratum. A field's edge shows at least
    3:1 against its stratum. Snow is the default. The slab is an object with its own snow-coloured
-   label, so it keeps the snow context wherever it is placed. ---- */
+   label, so it keeps the snow context wherever it is placed.
+   --bar-amber, --bar-violet and --bar-danger (14 Dec, winterlock#158): a state's colour as a bar
+   on the stratum, a note's (components.css, 1), a mark at least 3:1 against it. The state's own
+   colour where it reaches that; where it doesn't, the nearest of the state's inks that does. WCAG
+   contrast, the state's own colour first where it falls short:
+             snow                 dusk                 sky                  conifer              night
+     amber   1.86 -> text 5.52    1.20 -> text 3.56    3.52                 5.83                 8.27
+     violet  4.64                 2.99 -> text 3.94    1.41 -> dark 5.14    2.34 -> dark 8.50    3.31
+     danger  5.92                 3.82                 1.11 -> dark 4.89    1.83 -> dark 8.10    2.60 -> night 3.52
+   ("text": --state-amber-text or --state-violet-text; "dark": --state-violet-text-dark or
+   --state-danger-text-dark; "night": --state-danger-night.) ---- */
 
 :root,
 .stratum--snow,
@@ -341,6 +367,9 @@
   --text-violet: var(--state-violet-text);
   --text-danger: var(--state-danger);
   --focus-ring: var(--state-violet);
+  --bar-amber: var(--state-amber-text);
+  --bar-violet: var(--state-violet);
+  --bar-danger: var(--state-danger);
 }
 
 .stratum--dusk {
@@ -354,6 +383,9 @@
   --text-violet: var(--state-violet-text-dusk);
   --text-danger: var(--state-danger-text-dusk);
   --focus-ring: var(--state-violet-text-dusk);
+  --bar-amber: var(--state-amber-text);
+  --bar-violet: var(--state-violet-text);
+  --bar-danger: var(--state-danger);
 }
 
 .stratum--sky {
@@ -367,6 +399,9 @@
   --text-violet: var(--state-violet-text-dark);
   --text-danger: var(--state-danger-text-dark);
   --focus-ring: var(--state-violet-text-dark);
+  --bar-amber: var(--state-amber);
+  --bar-violet: var(--state-violet-text-dark);
+  --bar-danger: var(--state-danger-text-dark);
 }
 
 .stratum--conifer {
@@ -380,6 +415,9 @@
   --text-violet: var(--state-violet-text-dark);
   --text-danger: var(--state-danger-text-dark);
   --focus-ring: var(--state-violet-text-dark);
+  --bar-amber: var(--state-amber);
+  --bar-violet: var(--state-violet-text-dark);
+  --bar-danger: var(--state-danger-text-dark);
 }
 
 /* Night (13 Dec): the extension's one ground, every screen, with grain at --grain-opacity-dark
@@ -400,8 +438,9 @@
        --state-amber-text-dark #FFD084 on night         12.1:1  a step that worked, "Saved", a protected mark
        --state-violet-text-dark #D0D4FA on night        12.0:1  a caution line, a pending mark
        --state-danger-text-dark #FFC2C7 on night        11.5:1  an error, warnings, a field's error, a danger button
-       --state-amber-ink #1D243B on amber                7.3:1  the primary button, the alert strip, a yes chip (6.0:1 hovered)
-       --state-danger-ink on --state-danger              5.9:1  a danger button hovered
+       --state-amber-ink #1D243B on amber                7.3:1  the primary button, the alert strip, a yes chip (6.0:1 hovered; 10.7:1 on --light-pass-primary #FFD084)
+       --state-danger-ink on --state-danger              5.9:1  a danger button hovered or held (8.4:1 on --state-danger-text-dusk #851D28)
+       --ink-on-dark / --ink-muted-night on --tint-dusk  12.6 / 5.1:1  Send's review summary (#292938)
      Large figures and marks
        --state-amber #F0A23A on night                    8.3:1  signed bands, the step bar's done, the primary disc, a switch on
        --state-violet #5A62C4 on night                   3.3:1  pending bands, a pending note's bar, a checked box
@@ -443,6 +482,9 @@
        --ink-on-dark on the mark's disc (#1D2232)       13.9:1  the direction mark's icon
        --state-danger-text-dark on night                11.5:1  "Failed", a failure's sentence
        on a hovered row (--tint-hover, #262A39): --ink-on-dark 12.5:1, --ink-muted-night 5.1:1, --state-danger-text-dark 9.4:1
+       in To sign's tint (--tint-amber, #21212A, 15 Dec): --ink-on-dark 14.0:1, --ink-muted-night 5.7:1, the badge's amber 7.5:1;
+       on a hovered row in it (#32323A): --ink-on-dark 11.2:1, --ink-muted-night 4.5:1
+       --state-amber on night                            8.3:1  To sign's line on its left, its hairline round it
      Address pictures (13 Dec; components.css, 40)
        --rule-field on night                             4.7:1  the ring round every picture, which keeps its square where sky or conifer sinks
        --picture-cue (--state-amber) on night            8.3:1  the badge's #, on its disc of night, the one cue (14 Dec)
@@ -468,6 +510,11 @@
        --ink-muted-night on night / on the tint    6.2 / 5.1:1  the version at the menu's foot, on the welcome
        --ink-on-dark on night                           15.3:1  the welcome's line hovered or focused
        --state-amber-text-dark on night                 12.1:1  "Copied"
+     The site bar (14 Dec; components.css, 48): the same pairs
+       --ink-on-dark on night                           15.3:1  the site's host, Disconnect's words and outline
+       --ink-muted-night on night                        6.2:1  "Connected", the account's line, its chevron
+       on the hovered account line (--tint-hover): --ink-on-dark 12.5:1
+       --rule-field on night                             4.7:1  the account picture's ring
      Decoration (exempt)
        --rule-night #333746 on night                     1.5:1  rules, the foot's rule, a step to come (the check, the outline and the count carry the step bar)
        the network marks' discs on night: dusk 9.9, --scene-duo-mid 4.7, sky 2.35, --logo-disc-night 1.47:1 (the letter or the diamond is the mark)
@@ -497,4 +544,7 @@
   --text-violet: var(--state-violet-text-dark);
   --text-danger: var(--state-danger-text-dark);
   --focus-ring: var(--state-violet-text-dark);
+  --bar-amber: var(--state-amber);
+  --bar-violet: var(--state-violet);
+  --bar-danger: var(--state-danger-night);
 }

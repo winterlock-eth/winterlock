@@ -99,7 +99,7 @@ describe('a token’s page', () => {
 describe('Activity', () => {
   const NOW = Date.parse('2026-12-15T12:00:00')
   const entry = (e: Partial<ActivityEntry>): ActivityEntry => ({ id: String(Math.random()), kind: 'received', amount: null, party: OTHER, at: NOW - 60_000, hash: `0x${'11'.repeat(32)}`, explorer: null, ok: true, ...e })
-  const view = (list: Parameters<typeof FlatActivityView>[0]['list'], error = '') => expand(FlatActivityView({ list, error, again: () => {}, now: NOW })) as Node
+  const view = (list: Parameters<typeof FlatActivityView>[0]['list'], error = '') => expand(FlatActivityView({ chain: 11155111, list, error, again: () => {}, now: NOW })) as Node
 
   it('lists the payments and the transfers in, newest first, by day', () => {
     const entries = [
