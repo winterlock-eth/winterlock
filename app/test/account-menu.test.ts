@@ -234,9 +234,9 @@ describe('renaming a Safe', () => {
 })
 
 describe('the menus', () => {
-  it('the screen bar’s: Settings, Lock now while unlocked, Feedback; over a site’s request Feedback alone', () => {
+  it('the screen bar’s: Settings, Security and Lock now while unlocked, Feedback; over a site’s request Feedback alone', () => {
     const words = (p: Parameters<typeof barActions>[0]) => barActions(p).map((k) => BAR_TEXTS[k])
-    expect(words({ unlocked: true, request: false })).toEqual(['Settings', 'Lock now', 'Feedback'])
+    expect(words({ unlocked: true, request: false })).toEqual(['Settings', 'Security', 'Lock now', 'Feedback'])
     expect(words({ unlocked: false, request: false })).toEqual(['Settings', 'Feedback'])
     expect(words({ unlocked: true, request: true })).toEqual(['Feedback'])
     expect(BAR_TEXTS.menu).toBe('Menu')

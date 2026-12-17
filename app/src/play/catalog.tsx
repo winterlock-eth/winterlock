@@ -24,6 +24,7 @@ import { SafeScreen } from '../screens/safe-home'
 import { TokenScreen, routeNetwork } from '../screens/token'
 import { SiteBar } from '../screens/site-bar'
 import { Settings } from '../screens/settings'
+import { SecurityPage } from '../screens/security'
 import { SafeSwitch } from '../screens/switcher'
 import { TxScreen } from '../screens/transaction'
 import { WalletConnectPanel } from '../screens/walletconnect'
@@ -84,6 +85,8 @@ export function page(path: string, device: SafeAccount | null) {
   if (!device && !p.length) return <Welcome fixture />
   if (p[0] === 'flat') return <Screen title="Local wallet"><p>Open the local app to create a wallet.</p></Screen>
   if (p[0] === 'settings') return <Settings at={p[1]} />
+  // Security, from the bar's menu: every group and change, with sample data (screens/security.tsx)
+  if (p[0] === 'security') return <SecurityPage key={path} p={p} />
   // setup's recovery words and their check, before there is a wallet (screens/recovery-words.tsx)
   if (p[0] === 'words') return <WordsPage key={path} p={p} />
   if (device && p[0] === 'dapp') return <DappAskScreen />

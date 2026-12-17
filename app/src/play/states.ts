@@ -53,6 +53,8 @@ import { BOOK_LOOK_KEY, type BookLook } from '../screens/activity-detail'
 import { SITE_CONTRACT } from './world'
 import { putBookEntry } from '../lib/recipients'
 // Send's hold in the looks compared (Q151): apart, as the lines above
+// Security, from the bar's menu (screens/security.tsx): apart, as the lines above
+import { SECURITY_STATES } from './states-security'
 
 export interface State {
   id: string
@@ -863,8 +865,8 @@ export const STATES: State[] = [
   { id: 'waiting-none', label: 'Nothing waits: no block on Home, no badge on Activity, the switcher or the menu', route: '/', seed: nothingWaits },
   { id: 'waiting-badge', label: 'The count badge: on the team Safe’s Home, 1 on the switcher after its chevron (Treasury’s, in your other accounts); none on Activity, the block says “2 to sign”', route: '/', seed: badged() },
   { id: 'waiting-badge-menu', label: 'The count badge in the account menu, from your wallet: 3 on the switcher (in your other accounts), 2 after the team Safe’s name, 1 after “Show all” and its chevron (Treasury’s, under it)', route: '/', seed: badged(true), then: () => click('[data-testid="safe-switch"]') },
-  { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
-  { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
+  { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Security, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
+  { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Connected sites), then Settings, Security, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'bar-copy', label: 'The top bar on the team Safe’s Home (the note of 16 Dec on Q149): the menu control two stacked bars, named “Menu”, its 44 px target; the address line one copy target, the networks’ logos, the short address and the copy icon in one button, “Copy address”: hover or focus it for one tint over the three, a tap anywhere on it copies the whole address, the check in amber and “Copied”; the picture, the name and the chevron open the account menu', route: '/', seed: home },
   { id: 'bar-sticky', label: 'The bar stuck (Max’s note of 16 Dec, “make the top bar with the address frozen”): the team Safe of eleven tokens scrolled down, the switcher and the menu control on top, the tokens going under the bar’s own ground, no rule under it; the name and the short address a step smaller (16 and 14 px), the address line one copy target, a tap on it copies the address and shows the check', route: '/', seed: waitingHome(true), then: scrolledDown },
   // The screen's head sticks with the bar (Max, 17 Dec, Q171: "make the back button section stick on top", Q168: "the back button should stick to the top when scrolling")
@@ -1007,6 +1009,8 @@ export const STATES: State[] = [
     then: openRow(d.label, d.fold),
   })),
   ...BOOK_STATES,
+  // Security, from the bar's menu (design/components.css, 54): the list, This browser's lock, auto-lock and password, and every change to its end (play/states-security.ts)
+  ...SECURITY_STATES,
   {
     id: 'activity-detail-book-contract',
     label: 'A transaction’s details, the site’s call that failed: its contract, which nothing names, offered for the address book (A); an entry saved from here is tagged “Contract”',

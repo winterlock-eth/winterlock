@@ -72,7 +72,7 @@ export function WordGrid(props: { words: string[] }) {
 }
 
 /** The lead and the warning after it, its stressed words in .word-warning. */
-function Lead() {
+export function Lead() {
   return (
     <p>
       {WORD_TEXTS.lead} <strong class="word-warning">{WORD_TEXTS.warning.stressed}</strong>
@@ -126,15 +126,17 @@ function fixedRandom(seed: number) {
 }
 
 /** The check of the written words, a word at a time (.word-check): three of the `count` words, each
- * among four of the person's own; a wrong pick says so, and the way on is the words again. */
-export function WordCheckScreen(props: { count: WordCount }) {
+ * among four of the person's own; a wrong pick says so, and the way on is the words again. Setup's
+ * by default; another flow's (screens/security.tsx) gives its words' route, `back`, its `steps`, and
+ * `next`, the way on once all three match. */
+export function WordCheckScreen(props: { count: WordCount; back?: string; steps?: StepSpec; next?: { href: string; label: string } }) {
   const questions = wordCheck(SAMPLE_WORDS[props.count], fixedRandom(CHECK_SEED[props.count]))
   const [at, setAt] = useState(0)
   const [wrong, setWrong] = useState<string | null>(null)
-  const words = `/words/${props.count}`
+  const words = props.back ?? `/words/${props.count}`
   const q = questions[at]
   return (
-    <Screen title={WORD_TEXTS.checkTitle} back={words} steps={setupSteps(props.count, q ? 2 : 3)} testid="words-check" data={{ count: String(props.count) }}>
+    <Screen title={WORD_TEXTS.checkTitle} back={words} steps={props.steps ?? setupSteps(props.count, q ? 2 : 3)} testid="words-check" data={{ count: String(props.count) }}>
       {q ? (
         <fieldset key={q.position} class="word-check" data-testid="word-check" data-position={q.position} disabled={!!wrong}>
           <legend class="word-check__ask">
@@ -156,6 +158,13 @@ export function WordCheckScreen(props: { count: WordCount }) {
         <p data-testid="words-checked">{WORD_TEXTS.checked(props.count)}</p>
       )}
       <ErrorLine error={wrong} />
+      {!q && props.next && (
+        <div class="actions">
+          <a class="btn btn--primary" href={`#${props.next.href}`} data-testid="words-next">
+            {props.next.label}
+          </a>
+        </div>
+      )}
       {wrong && (
         <div class="actions">
           <a class="btn btn--primary" href={`#${words}`} data-testid="check-show-again">

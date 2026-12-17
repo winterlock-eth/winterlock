@@ -243,6 +243,7 @@ export function stuckPadding(bar: { offsetHeight: number }, position: string): s
 export const BAR_TEXTS = {
   menu: 'Menu',
   settings: 'Settings',
+  security: 'Security',
   lock: 'Lock now',
   feedback: 'Feedback',
   thisSafe: 'This Safe',
@@ -262,16 +263,16 @@ export function homeSection(p: { wallet: boolean; member: boolean; safeApp: bool
   return { label: BAR_TEXTS.thisSafe, actions: [...(p.member ? (['owners'] as const) : []), 'details', 'sites', ...(p.safeApp ? (['safe-app'] as const) : [])] }
 }
 
-/** What the screen bar's menu holds, in order: Settings and, while there is a key to lock, Lock now
- * (what Settings' "Lock now" does), but not over a site's request, which decides for one Safe as the
- * switcher does; and Feedback, everywhere. */
-export function barActions(p: { unlocked: boolean; request: boolean }): ('settings' | 'lock' | 'feedback')[] {
+/** What the screen bar's menu holds, in order: Settings and, while there is a key to lock, Security
+ * (screens/security.tsx) and Lock now (what Security's "Lock now" does), but not over a site's
+ * request, which decides for one Safe as the switcher does; and Feedback, everywhere. */
+export function barActions(p: { unlocked: boolean; request: boolean }): ('settings' | 'security' | 'lock' | 'feedback')[] {
   if (p.request) return ['feedback']
-  return p.unlocked ? ['settings', 'lock', 'feedback'] : ['settings', 'feedback']
+  return p.unlocked ? ['settings', 'security', 'lock', 'feedback'] : ['settings', 'feedback']
 }
 
 /** The screen bar's menu, at the bar's right on every screen (design/components.css, "Menus"):
- * on an account's home its `section` first, then Settings, Lock now and Feedback, which keeps its
+ * on an account's home its `section` first, then Settings, Security, Lock now and Feedback, which keeps its
  * dialog, and at its foot the extension's version, which copies the build's line and keeps the menu
  * open; "Copied" is said beside the menu, so it is still said once the menu closes. Its control is
  * two bars, one over the other (nav-menu-2). */
@@ -282,6 +283,7 @@ function BarMenu(props: { section?: MenuSection }) {
   const version = useVersion()
   const actions: Record<ReturnType<typeof barActions>[number], MenuAction> = {
     settings: { label: BAR_TEXTS.settings, href: '#/settings', current: location.hash.startsWith('#/settings'), testid: 'menu-settings' },
+    security: { label: BAR_TEXTS.security, href: '#/security', current: location.hash.startsWith('#/security'), testid: 'menu-security' },
     lock: { label: BAR_TEXTS.lock, run: () => db && lock(db), testid: 'menu-lock' },
     feedback: { label: BAR_TEXTS.feedback, run: () => dialog.current?.showModal(), testid: 'feedback' },
   }
