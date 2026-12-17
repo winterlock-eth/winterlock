@@ -69,6 +69,8 @@
         explorer (extension)
     53. After signing: a payment's amount, recipient and state, its hash and explorer, the blocks
         from the moment it is sent to its end (V-44), and the way to its details (extension)
+    54. Security: the bar menu's Security list in groups, a network's row in a change's progress,
+        and the recovery words typed in (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -11914,4 +11916,64 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 @keyframes blocks-go {
   from { color: var(--text-muted); }
+}
+
+/* =============================================================================================
+   54. Security (extension, 17 Dec; Max, Q186 and Q196: a Security section in the screen bar's
+   menu, with every option the signer supports): the Security list, then each change's screens,
+   made of the parts above. Security is in the bar's menu (44) after Settings, while there is a
+   key to lock.
+   The list (.security): groups, each under a heading (.security__group, .security__head), the
+   heading as Activity's day (39) and Home's "Pending transactions" (51): the display face at the
+   label size, semibold, muted, 8 px in, no rule under it; 24 px between two groups. Its rows are
+   list rows (11) that open, the title over one muted line and the chevron (nav-next) at the end;
+   Lock now is a button row with no chevron, as it acts at once. The groups, in order: This
+   browser (Lock now, Lock automatically, Change your password); Recovery words (Check my words;
+   Switch to 24 words, on a 12-word wallet); Devices (This browser's payment key, Move payments to
+   another device, Add a device, Remove a device); Recovery (Guardian; Reset with your guardian).
+   A change on chain (a device added, moved or removed, new words, a guardian, a reset): its
+   review is a transaction's facts (52, .tx-facts), what changes, then each network with its fee,
+   then the fee in all with who pays it and how it is signed; then Hold to confirm (3), danger
+   where keys go (Remove a device, Remove a guardian, Reset). One transaction a network, each
+   signed with a deadline and sent at once: its progress and its end are the same networks in a
+   list (11), a row a network, led by its 24 px logo (43; .list-row:has(> .net-logo)), its state
+   at the row's end as a state mark (5): pending "Sent", amber "Done".
+   The recovery words typed in (Check my words, and a change's approval): one field,
+   .input.input--mono (4), in DM Mono as the word grid (12), six rows, how many words are typed
+   under it (.field__hint, "7 of 12 words"); words are never shown back after setup (#284 of the
+   public repository), so there is "Check my words" and never "Show my words". New words and
+   their check are the word grid and the word check (12).
+   <section class="security"><div class="security__group"><h2 class="security__head">This browser</h2><ul class="list"><li><button class="list-row list-row--link" type="button"><span class="list-row__main"><span class="list-row__title">Lock now</span><span class="list-row__meta">…</span></span></button></li>…</ul></div>…</section> */
+.security {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.security__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.security__head {
+  margin: 0;
+  padding-inline: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+/* No rule under the heading on any stratum: the heading and its rows one piece (51). */
+.security__group > .list {
+  border-top: 0;
+}
+
+/* A list row (11) led by a network's logo (43): the logo, the network's name, and its state. */
+.list-row:has(> .net-logo) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
 }
