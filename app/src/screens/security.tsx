@@ -1,24 +1,29 @@
 // Security, from the screen bar's menu (design/components.css, 54): the list in four groups, This
 // browser, Recovery words, Devices and Recovery, then each change's screens to its end. The wallet
 // opens the list with This browser alone (Lock now, Lock automatically, Change your password),
-// which act on this browser's vault (lib/vault.ts); the play page's catalog (play/catalog.tsx,
-// /security/…) shows every group and every change with sample data: there, nothing is signed or
-// sent, and the stand-in device, guardian and networks answer by themselves.
+// which act on this browser's vault (lib/vault.ts); the play page's Settings shows the same rows
+// (LockPanel), their screens going back to Settings. The play page's catalog (play/catalog.tsx,
+// /security/…) shows every group and every change with sample data, one-time keys too: there,
+// nothing is signed or sent, and the stand-in device, guardian and networks answer by themselves.
 
 import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { namesOf, shownName } from '../lib/account-networks'
 import { short } from '../lib/chain'
 import { AUTO_LOCK_CHOICES, autoLockOf, changePassword, lock, setAutoLock, vaultView } from '../lib/vault'
-import { Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, Progress, Qr, Screen, ScreenFoot, type StepSpec, Term, go, useAction } from '../ui'
+import { Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, Panel, Progress, Qr, Screen, ScreenFoot, type StepSpec, Term, go, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
 import { Lead, SAMPLE_WORDS, WordCheckScreen, WordGrid, type WordCount } from './recovery-words'
 
-/** The play page's sample wallets: `a`, 12 words and no guardian, the list at /security; `b`, 24
- * words and Anna as guardian, at /security/24. */
+/** One-time keys left for payments, a network's by its chain id; null where none are set up. */
+type KeysLeft = Record<number, number> | null
+
+/** The play page's sample wallets: `a`, 12 words, no guardian and no one-time keys, the list at
+ * /security; `b`, 24 words, Anna as guardian and one-time keys running low on Ethereum, at
+ * /security/24. */
 export const SAMPLES = {
-  a: { words: 12 as WordCount, guardian: null as string | null, base: '/security' },
-  b: { words: 24 as WordCount, guardian: 'Anna' as string | null, base: '/security/24' },
+  a: { words: 12 as WordCount, guardian: null as string | null, onetime: null as KeysLeft, base: '/security' },
+  b: { words: 24 as WordCount, guardian: 'Anna' as string | null, onetime: { 1: 1, 42161: 2, 8453: 2 } as KeysLeft, base: '/security/24' },
 }
 export type Sample = (typeof SAMPLES)[keyof typeof SAMPLES]
 
@@ -38,6 +43,14 @@ const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`
 /** The fee in all over `nets`. */
 export const feeTotal = (nets: number[]) => nets.reduce((t, c) => ({ micro: t.micro + FEES[c].micro, cents: t.cents + FEES[c].cents }), { micro: 0, cents: 0 })
 
+/** How many payments a network's one-time keys cover, from the payment at hand on: two today. */
+export const ONETIME_PAYMENTS = 2
+/** At or under this many left, one-time keys are running low on a network. */
+const ONETIME_LOW = 1
+const payments = (n: number) => `${n} payment${n === 1 ? '' : 's'}`
+/** The networks one-time keys are set up on, in the wallet's order. */
+const keyNets = (left: Record<number, number>) => NETS.filter((c) => c in left)
+
 /** How long the play page's stand-ins take to answer: the new device, the guardian, the networks. */
 export const STAND_IN_MS = 5000
 
@@ -47,6 +60,7 @@ const span = (m: number) => (m === 0 ? 'Only when the browser closes' : `After $
 export const SECURITY_TEXTS = {
   title: 'Security',
   heads: { browser: 'This browser', words: 'Recovery words', devices: 'Devices', recovery: 'Recovery' },
+  lockPanel: 'Password and lock',
   lock: 'Lock now',
   lockMeta: 'Nothing signs until you unlock it.',
   autoLock: 'Lock automatically',
@@ -78,6 +92,29 @@ export const SECURITY_TEXTS = {
   addMeta: 'Another browser or your phone pays too.',
   remove: 'Remove a device',
   removeMeta: (names: string[]) => `${names.join(' and ')} ${names.length > 1 ? 'pay' : 'pays'} now.`,
+  onetime: 'One-time keys',
+  /** the entry's status: off, how many payments are left, or running low where a network is */
+  onetimeMeta: (left: KeysLeft) => {
+    if (!left) return 'Off. Sign each payment with a key used only once.'
+    const nets = keyNets(left)
+    const low = nets.filter((c) => left[c] <= ONETIME_LOW)
+    if (low.length) return `Running low: ${payments(left[low[0]])} left on ${namesOf(low)}.`
+    const n = new Set(nets.map((c) => left[c]))
+    return n.size === 1 ? `${payments(left[nets[0]])} left on each network.` : `Payments left: ${nets.map((c) => `${left[c]} on ${shownName(c)}`).join(', ')}.`
+  },
+  /** the explainer's lead: "A", the term with its tip (the glossary's, word for word), the rest */
+  onetimeLead: {
+    term: 'one-time key',
+    tip: 'A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.',
+    rest: `signs a single payment, then never again. With them, this browser signs your next ${ONETIME_PAYMENTS} payments on each network, in place of its payment key.`,
+  },
+  onetimeAdds: 'What they add: a wider safety margin than the payment key, and keys that can approve only those payments, never a message.',
+  onetimeKeep: 'Keep them in this browser only. Never copy its data or restore it from a backup: a key that signs twice is weakened.',
+  onetimeGo: 'Set up one-time keys',
+  onetimeStatusLead: 'This browser signs your next payments with one-time keys, each used once. Payments left on each network:',
+  /** at a network's row's end, short so the network's name keeps its line at 320 px */
+  onetimeLeft: (n: number) => `${n} left`,
+  onetimeLow: (nets: number[]) => `Running low on ${namesOf(nets)}. After the last one, payments there use this browser’s payment key, as before.`,
   guardian: 'Guardian',
   guardianNone: 'None. Someone you trust, who can reset your wallet if you lose your words.',
   guardianSet: (name: string) => `${name} can reset your wallet if you lose your words.`,
@@ -92,6 +129,7 @@ export const SECURITY_TEXTS = {
   review: 'Review',
   feeLabel: 'Network fee',
   feePaid: 'Paid from your wallet to the relayer',
+  feeRelayer: 'Paid by the relayer: nothing leaves your wallet',
   signed: 'Signed with',
   signedNote: 'With a deadline, and sent at once',
   oneEach: 'One transaction per network, each sent at once.',
@@ -117,18 +155,23 @@ export interface SecurityGroup {
   rows: SecurityRow[]
 }
 
+/** This browser's rows: Lock now, Lock automatically and Change your password, their screens under
+ * `from`, /security or /settings, so each goes back where it was opened. */
+export function browserRows(p: { autoLock: number; lock: () => void; from?: string }): SecurityRow[] {
+  const T = SECURITY_TEXTS
+  const from = p.from ?? '/security'
+  return [
+    { id: 'lock', title: T.lock, meta: T.lockMeta, run: p.lock },
+    { id: 'auto-lock', title: T.autoLock, meta: T.autoLockMeta(p.autoLock), href: `${from}/lock` },
+    { id: 'password', title: T.password, meta: T.passwordMeta, href: `${from}/password` },
+  ]
+}
+
 /** The Security list's groups and rows, in order. `live`: the wallet's, This browser alone, as only
  * it acts here; else the catalog's for `sample`, every group. `autoLock`: the minutes chosen. */
 export function securityGroups(p: { live: boolean; autoLock: number; sample: Sample; lock: () => void }): SecurityGroup[] {
   const T = SECURITY_TEXTS
-  const browser: SecurityGroup = {
-    id: 'browser',
-    rows: [
-      { id: 'lock', title: T.lock, meta: T.lockMeta, run: p.lock },
-      { id: 'auto-lock', title: T.autoLock, meta: T.autoLockMeta(p.autoLock), href: '/security/lock' },
-      { id: 'password', title: T.password, meta: T.passwordMeta, href: '/security/password' },
-    ],
-  }
+  const browser: SecurityGroup = { id: 'browser', rows: browserRows(p) }
   if (p.live) return [browser]
   const s = p.sample
   const g = s.guardian
@@ -145,6 +188,8 @@ export function securityGroups(p: { live: boolean; autoLock: number; sample: Sam
       id: 'devices',
       rows: [
         { id: 'key', title: T.key, meta: T.keyMeta(NETS), href: `${s.base}/key` },
+        // optional: the explainer and the setup where there are none, else what's left
+        { id: 'onetime', title: T.onetime, meta: T.onetimeMeta(s.onetime), href: s.onetime ? `${s.base}/onetime/left` : `${s.base}/onetime` },
         { id: 'move', title: T.move, meta: T.moveMeta, href: `${s.base}/move` },
         { id: 'add', title: T.add, meta: T.addMeta, href: `${s.base}/add` },
         { id: 'remove', title: T.remove, meta: T.removeMeta(OTHERS.map((d) => d.name)), href: `${s.base}/remove` },
@@ -189,6 +234,22 @@ function Row(props: { row: SecurityRow }) {
   )
 }
 
+/** Settings' Password and lock (Q210): This browser's rows, as in Security, their screens going
+ * back to Settings; nothing before there is a password. */
+export function LockPanel() {
+  const db = useWallet().env.db
+  if (vaultView(db).status === 'none') return null
+  return (
+    <Panel title={SECURITY_TEXTS.lockPanel} testid="lock-panel">
+      <ul class="list">
+        {browserRows({ autoLock: autoLockOf(db), lock: () => lock(db), from: '/settings' }).map((r) => (
+          <Row key={r.id} row={r} />
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
 /** The Security list. */
 function SecurityList(props: { live: boolean; sample: Sample }) {
   const db = useWallet().env.db
@@ -213,8 +274,8 @@ function SecurityList(props: { live: boolean; sample: Sample }) {
   )
 }
 
-/** Lock automatically: the four choices, saved at once. */
-function AutoLockScreen() {
+/** Lock automatically: the four choices, saved at once; `back`, Security or Settings. */
+function AutoLockScreen(props: { back: string }) {
   const db = useWallet().env.db
   const [m, setM] = useState(autoLockOf(db))
   const [saved, setSaved] = useState(false)
@@ -231,7 +292,7 @@ function AutoLockScreen() {
     }
   }
   return (
-    <Screen title={SECURITY_TEXTS.autoLock} back="/security" testid="security-auto-lock">
+    <Screen title={SECURITY_TEXTS.autoLock} back={props.back} testid="security-auto-lock">
       <p>{SECURITY_TEXTS.autoLockLead}</p>
       <label class="field">
         <span class="field__label">{SECURITY_TEXTS.autoLock}</span>
@@ -253,8 +314,8 @@ function AutoLockScreen() {
   )
 }
 
-/** Change your password: the one in use, the new one twice. */
-function PasswordScreen() {
+/** Change your password: the one in use, the new one twice; `back`, Security or Settings. */
+function PasswordScreen(props: { back: string }) {
   const db = useWallet().env.db
   const [cur, setCur] = useState('')
   const [next, setNext] = useState('')
@@ -279,7 +340,7 @@ function PasswordScreen() {
     </label>
   )
   return (
-    <Screen title={SECURITY_TEXTS.password} back="/security" testid="security-password">
+    <Screen title={SECURITY_TEXTS.password} back={props.back} testid="security-password">
       <form class="spaced" onSubmit={change}>
         {field(F.current, cur, setCur, 'password-current', 'current-password')}
         {field(F.next, next, setNext, 'password-next', 'new-password')}
@@ -325,11 +386,13 @@ export function WordEntry(props: { count: WordCount; value: string; onInput: (v:
   )
 }
 
-/** A network's row (54): its logo, its name, and at its end where its transaction is, or on the
- * review its fee, in ETH over its dollars, so the name keeps its line at 320 px. */
-function NetRow(props: { chain: number; state?: 'sent' | 'done'; fee?: { micro: number; cents: number } }) {
+/** A network's row (54): its logo, its name, and at its end where its transaction is, on the
+ * review its fee, in ETH over its dollars, so the name keeps its line at 320 px, or how many
+ * payments its one-time keys have left, pending where they run low. */
+function NetRow(props: { chain: number; state?: 'sent' | 'done'; fee?: { micro: number; cents: number }; left?: number }) {
+  const low = props.left !== undefined && props.left <= ONETIME_LOW
   return (
-    <li class="list-row" data-testid={props.fee ? 'security-fee' : 'security-net'} data-chain={props.chain} data-state={props.state}>
+    <li class="list-row" data-testid={props.fee ? 'security-fee' : 'security-net'} data-chain={props.chain} data-state={props.state ?? (props.left === undefined ? undefined : low ? 'low' : 'left')} data-left={props.left}>
       <NetworkMark chain={props.chain} size={24} />
       <span class="list-row__main">
         <span class="list-row__title">{shownName(props.chain)}</span>
@@ -339,6 +402,11 @@ function NetRow(props: { chain: number; state?: 'sent' | 'done'; fee?: { micro: 
           <span class="tx-facts__lines">
             <span>{eth(props.fee.micro)}</span>
             <span class="tx-facts__usd">{usd(props.fee.cents)}</span>
+          </span>
+        ) : props.left !== undefined ? (
+          <span class={`state-mark state-mark--${low ? 'pending' : 'protected'}`}>
+            <Glyph id={low ? 'state-part' : 'state-yes'} />
+            {SECURITY_TEXTS.onetimeLeft(props.left)}
           </span>
         ) : props.state === 'done' ? (
           <span class="state-mark state-mark--protected">
@@ -391,6 +459,8 @@ interface Flow {
   changes: [string, string, string?][]
   /** whose words sign: the wallet's own, and the new ones too where new words take over */
   signedWith: string
+  /** who pays the fee, where it isn't the wallet */
+  feePaid?: string
   hold: string
   danger?: boolean
   sending: string
@@ -453,6 +523,22 @@ export const FLOWS: Record<string, Flow> = {
     sending: `Moving payments to ${NEW_DEVICE.name}`,
     doneTitle: 'Payments moved',
     doneLead: `${NEW_DEVICE.name} pays and signs for your wallet now. This browser’s payment key is retired.`,
+  },
+  onetime: {
+    title: 'One-time keys',
+    steps: ['start', 'words', 'review', 'sending', 'done'],
+    bar: [],
+    sample: A,
+    nets: NETS,
+    approves: 'one-time keys',
+    changes: [['Adds', `One-time keys for your next ${ONETIME_PAYMENTS} payments`, 'On each network below, kept in this browser only']],
+    signedWith: 'Your 12 words',
+    feePaid: 'Paid by the relayer: nothing leaves your wallet',
+    hold: 'Hold to set up one-time keys',
+    sending: 'Setting up one-time keys',
+    doneTitle: 'One-time keys are on',
+    doneLead: `This browser signs your next ${ONETIME_PAYMENTS} payments on each network with them. After those, it signs with its payment key again.`,
+    doneNote: 'Keep them in this browser only: never restore its data from a backup.',
   },
   remove: {
     title: 'Remove a device',
@@ -706,7 +792,7 @@ function FlowStep(props: { id: string; step: Step }) {
         </div>
       </>,
     )
-  if (step === 'start') return screen(f.title, <StartStep id={id} next={next} />)
+  if (step === 'start') return screen(f.title, id === 'onetime' ? <OnetimeStart next={next} /> : <StartStep id={id} next={next} />)
   if (step === 'ask') return <AskStep next={next} screen={screen} />
   if (step === 'review') return screen(T.review, <Review flow={f} next={next} />)
   if (step === 'sending') return <SendingStep id={id} next={next} />
@@ -752,6 +838,46 @@ function StartStep(props: { id: string; next: string }) {
       {props.id === 'words24' && <p class="note note--pending">{FLOWS.words24.doneNote}</p>}
       <Foot href={props.next} label={props.id === 'guardian' ? 'Add a guardian' : SECURITY_TEXTS.start} />
     </>
+  )
+}
+
+/** One-time keys, where there are none: what they are and what they add, then the setup. */
+function OnetimeStart(props: { next: string }) {
+  const T = SECURITY_TEXTS
+  return (
+    <>
+      <p data-testid="security-onetime-lead">
+        A <Term tip={T.onetimeLead.tip}>{T.onetimeLead.term}</Term> {T.onetimeLead.rest}
+      </p>
+      <p data-testid="security-onetime-adds">{T.onetimeAdds}</p>
+      <p class="note note--pending" data-testid="security-onetime-keep">
+        {T.onetimeKeep}
+      </p>
+      <Foot href={props.next} label={T.onetimeGo} />
+    </>
+  )
+}
+
+/** One-time keys, where they are set up: each network's payments left, and a note where they run low. */
+function KeysLeftScreen(props: { sample: Sample; left: Record<number, number> }) {
+  const T = SECURITY_TEXTS
+  const nets = keyNets(props.left)
+  const low = nets.filter((c) => props.left[c] <= ONETIME_LOW)
+  return (
+    <Screen title={T.onetime} back={props.sample.base} testid="security-onetime" data={{ low: low.join(' ') }}>
+      <p>{T.onetimeStatusLead}</p>
+      <ul class="list" aria-label="Payments left">
+        {nets.map((c) => (
+          <NetRow key={c} chain={c} left={props.left[c]} />
+        ))}
+      </ul>
+      {low.length > 0 && (
+        <p class="note note--pending" data-testid="security-onetime-low">
+          {T.onetimeLow(low)}
+        </p>
+      )}
+      <p class="t-small t-muted">{T.onetimeKeep}</p>
+    </Screen>
   )
 }
 
@@ -805,7 +931,7 @@ function Review(props: { flow: Flow; next: string }) {
       </ul>
       <div class="tx-facts">
         <dl class="tx-facts__group">
-          <Fact label={T.feeLabel} note={T.feePaid} testid="security-fee-total">
+          <Fact label={T.feeLabel} note={f.feePaid ?? T.feePaid} testid="security-fee-total">
             {eth(total.micro)}
             <span class="tx-facts__usd"> · {usd(total.cents)}</span>
           </Fact>
@@ -905,16 +1031,18 @@ function CheckScreen(props: { sample: Sample; result?: 'match' | 'differ' }) {
   )
 }
 
-/** The screen a /security/… route opens. `live`: the wallet's, This browser alone. */
+/** The screen a /security/… route opens, and /settings/lock and /settings/password, which go back
+ * to Settings. `live`: the wallet's, This browser alone. */
 export function SecurityPage(props: { p: string[]; live?: boolean }) {
   const p = props.p
-  if (p[1] === 'lock') return <AutoLockScreen />
-  if (p[1] === 'password') return <PasswordScreen />
+  if (p[1] === 'lock') return <AutoLockScreen back={`/${p[0]}`} />
+  if (p[1] === 'password') return <PasswordScreen back={`/${p[0]}`} />
   if (props.live) return <SecurityList live sample={A} />
   const sample = p[1] === '24' ? B : A
   const rest = p.slice(sample === B ? 2 : 1)
   if (rest[0] === 'check-words') return <CheckScreen key={p.join('/')} sample={sample} result={rest[1] === 'match' || rest[1] === 'differ' ? rest[1] : undefined} />
   if (rest[0] === 'key') return <KeyScreen sample={sample} />
+  if (rest[0] === 'onetime' && rest[1] === 'left' && sample.onetime) return <KeysLeftScreen sample={sample} left={sample.onetime} />
   const flow = flowRoute(p)
   if (flow) return <FlowStep key={p.join('/')} id={flow.flow} step={flow.step} />
   return <SecurityList live={false} sample={sample} />

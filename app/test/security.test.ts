@@ -9,8 +9,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
 import { SECURITY_STATES } from '../src/play/states-security'
 import { STATES } from '../src/play/states'
-import { FLOWS, SAMPLES, SECURITY_TEXTS, SecurityPage, WordEntry, feeTotal, flowRoute, securityGroups, typedWords } from '../src/screens/security'
-import { BAR_TEXTS, HoldButton, NetworkMark, Progress, Qr, Screen, ScreenFoot, barActions } from '../src/ui'
+import { FLOWS, LockPanel, ONETIME_PAYMENTS, SAMPLES, SECURITY_TEXTS, SecurityPage, WordEntry, feeTotal, flowRoute, securityGroups, typedWords } from '../src/screens/security'
+import { BAR_TEXTS, HoldButton, NetworkMark, Progress, Qr, Screen, ScreenFoot, Term, barActions } from '../src/ui'
 
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
@@ -24,7 +24,7 @@ vi.mock('../src/lib/vault', async (orig) => ({
 }))
 
 type Node = { type: unknown; props: { children?: unknown; class?: string; [k: string]: unknown } }
-const KEPT = new Set<unknown>([Screen, ScreenFoot, HoldButton, NetworkMark, Progress, Qr])
+const KEPT = new Set<unknown>([Screen, ScreenFoot, HoldButton, NetworkMark, Progress, Qr, Term])
 const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
 function expand(n: unknown): unknown {
   if (Array.isArray(n)) return n.flatMap((c) => expand(c) as never)
@@ -77,7 +77,7 @@ describe('the Security list', () => {
     expect(ids(false)).toEqual([
       ['browser', ['lock', 'auto-lock', 'password']],
       ['words', ['check', 'switch24']],
-      ['devices', ['key', 'move', 'add', 'remove']],
+      ['devices', ['key', 'onetime', 'move', 'add', 'remove']],
       ['recovery', ['guardian', 'reset']],
     ])
     const rows = securityGroups({ live: false, autoLock: 0, sample: SAMPLES.a, lock }).flatMap((g) => g.rows)
@@ -90,6 +90,8 @@ describe('the Security list', () => {
     expect([row('reset').href, row('reset').run]).toEqual([undefined, undefined])
     expect(row('remove').meta).toBe('Pixel 8 and Old laptop pay now.')
     expect(row('key').meta).toBe('It pays for your wallet on Ethereum, Arbitrum One and Base.')
+    // no one-time keys: off, and the row opens what they are and their setup
+    expect(row('onetime')).toMatchObject({ title: 'One-time keys', meta: 'Off. Sign each payment with a key used only once.', href: '/security/onetime' })
   })
 
   it('a 24-word wallet with Anna as guardian: no switch; Guardian and Reset open', () => {
@@ -98,6 +100,17 @@ describe('the Security list', () => {
     expect(rows.find((r) => r.id === 'check')).toMatchObject({ meta: 'Type your 24 words to check they still manage your wallet.', href: '/security/24/check-words' })
     expect(rows.find((r) => r.id === 'guardian')).toMatchObject({ meta: 'Anna can reset your wallet if you lose your words.', href: '/security/24/unguard' })
     expect(rows.find((r) => r.id === 'reset')).toMatchObject({ href: '/security/24/reset' })
+    // one-time keys running low on Ethereum: the row says so and opens what's left
+    expect(rows.find((r) => r.id === 'onetime')).toMatchObject({ meta: 'Running low: 1 payment left on Ethereum.', href: '/security/24/onetime/left' })
+  })
+
+  it('says how many payments one-time keys have left: on each network, by network, or running low', () => {
+    expect(SECURITY_TEXTS.onetimeMeta(null)).toBe('Off. Sign each payment with a key used only once.')
+    expect(SECURITY_TEXTS.onetimeMeta({ 1: 2, 42161: 2, 8453: 2 })).toBe('2 payments left on each network.')
+    expect(SECURITY_TEXTS.onetimeMeta({ 1: 2, 8453: 3 })).toBe('Payments left: 2 on Ethereum, 3 on Base.')
+    expect(SECURITY_TEXTS.onetimeMeta({ 1: 1, 42161: 1, 8453: 2 })).toBe('Running low: 1 payment left on Ethereum and Arbitrum One.')
+    expect(SECURITY_TEXTS.onetimeMeta({ 1: 0, 8453: 2 })).toBe('Running low: 0 payments left on Ethereum.')
+    expect(ONETIME_PAYMENTS).toBe(2)
   })
 
   it('draws the groups under their headings, links with a chevron, Lock now a button', () => {
@@ -135,6 +148,7 @@ describe('the changes', () => {
       for (const s of f.bar) expect(f.steps, id).toContain(s)
     }
     expect(Object.keys(FLOWS).filter((id) => FLOWS[id].danger)).toEqual(['remove', 'unguard', 'reset'])
+    expect(FLOWS.onetime).toMatchObject({ steps: ['start', 'words', 'review', 'sending', 'done'], bar: [], nets: [1, 42161, 8453] })
     // a device's removal acts where it pays, the others on every network
     expect(FLOWS.remove.nets).toEqual([1, 42161])
     expect(FLOWS.add.nets).toEqual([1, 42161, 8453])
@@ -152,6 +166,50 @@ describe('the changes', () => {
     const hold = find(s, (n) => n.type === HoldButton)[0]
     expect(hold.props).toMatchObject({ label: 'Hold to remove Pixel 8', tone: 'danger', testid: 'security-hold' })
     expect(feeTotal([1, 42161, 8453])).toEqual({ micro: 441, cents: 142 })
+  })
+
+  it('reviews one-time keys with each network’s fee, paid by the relayer', () => {
+    const s = screenOf('/security/onetime/review')
+    expect(s.props).toMatchObject({ title: 'Review', back: '/security/onetime/words' })
+    expect(text(find(s, testid('security-changes'))[0])).toBe('AddsOne-time keys for your next 2 paymentsOn each network below, kept in this browser only')
+    expect(find(s, testid('security-fee')).map((n) => n.props['data-chain'])).toEqual([1, 42161, 8453])
+    expect(text(find(s, testid('security-fee-total'))[0])).toBe('Network fee0.000441 ETH · $1.42Paid by the relayer: nothing leaves your wallet')
+    expect(find(s, (n) => n.type === HoldButton)[0].props).toMatchObject({ label: 'Hold to set up one-time keys', tone: undefined })
+    // approved with the words, as every change the manager key makes
+    expect(screenOf('/security/onetime/words').props.title).toBe('Your 12 words')
+    const done = screenOf('/security/onetime/done')
+    expect(done.props.title).toBe('One-time keys are on')
+    expect(text(find(done, testid('security-done'))[0])).toBe('This browser signs your next 2 payments on each network with them. After those, it signs with its payment key again.')
+  })
+
+  it('explains one-time keys before their setup: what they are, what they add, where they stay', () => {
+    const s = screenOf('/security/onetime')
+    expect(s.props).toMatchObject({ title: 'One-time keys', back: '/security', data: { flow: 'onetime', step: 'start' } })
+    expect(s.props.steps).toBeFalsy()
+    const lead = find(s, testid('security-onetime-lead'))[0]
+    expect(text(lead)).toBe('A one-time key signs a single payment, then never again. With them, this browser signs your next 2 payments on each network, in place of its payment key.')
+    // the term's tip, the glossary's word for word
+    expect(find(lead, (n) => n.type === Term)[0].props.tip).toBe('A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.')
+    expect(text(find(s, testid('security-onetime-adds'))[0])).toBe('What they add: a wider safety margin than the payment key, and keys that can approve only those payments, never a message.')
+    const keep = find(s, testid('security-onetime-keep'))[0]
+    expect(keep.props.class).toBe('note note--pending')
+    expect(text(keep)).toContain('Never copy its data or restore it from a backup')
+    const go = find(s, testid('security-next'))[0]
+    expect([go.props.href, text(go)]).toEqual(['#/security/onetime/words', 'Set up one-time keys'])
+  })
+
+  it('shows what one-time keys have left, a row a network, pending where they run low', () => {
+    const s = screenOf('/security/24/onetime/left')
+    expect(s.props).toMatchObject({ title: 'One-time keys', back: '/security/24', testid: 'security-onetime', data: { low: '1' } })
+    expect(find(s, testid('security-net')).map((n) => [n.props['data-chain'], n.props['data-left'], n.props['data-state'], text(n)])).toEqual([
+      [1, 1, 'low', 'Ethereum1 left'],
+      [42161, 2, 'left', 'Arbitrum One2 left'],
+      [8453, 2, 'left', 'Base2 left'],
+    ])
+    expect(find(s, (n) => n.props.class === 'state-mark state-mark--pending')).toHaveLength(1)
+    expect(text(find(s, testid('security-onetime-low'))[0])).toBe('Running low on Ethereum. After the last one, payments there use this browser’s payment key, as before.')
+    // none set up: the explainer, not what's left
+    expect(screenOf('/security/onetime/left').props.title).toBe('Security')
   })
 
   it('sends one transaction per network, then ends with every network done', () => {
@@ -172,6 +230,27 @@ describe('the changes', () => {
     expect(screenOf('/security/add/words').props.steps).toEqual({ label: 'Add a device', steps: ['Connect the device', 'The device', 'Your words', 'Review'], at: 2 })
     expect(screenOf('/security/add/done').props.steps).toBeFalsy()
     expect(screenOf('/security/24/unguard').props.steps).toBeFalsy()
+  })
+})
+
+describe('Settings’ Password and lock', () => {
+  it('has This browser’s rows, as in Security, their screens going back to Settings', () => {
+    const panel = expand(LockPanel()) as Node
+    expect(panel.props).toMatchObject({ class: 'panel', 'data-testid': 'lock-panel' })
+    expect(text(find(panel, (n) => n.props.class === 'panel__title')[0])).toBe('Password and lock')
+    const rows = find(panel, testid('security-row'))
+    expect(rows.map((r) => [r.props['data-row'], r.type, r.props.href])).toEqual([
+      ['lock', 'button', undefined],
+      ['auto-lock', 'a', '#/settings/lock'],
+      ['password', 'a', '#/settings/password'],
+    ])
+    expect(screenOf('/settings/lock').props).toMatchObject({ title: 'Lock automatically', back: '/settings', testid: 'security-auto-lock' })
+    expect(screenOf('/settings/password').props).toMatchObject({ title: 'Change your password', back: '/settings', testid: 'security-password' })
+    expect(screenOf('/security/lock').props.back).toBe('/security')
+    for (const route of ['/settings/lock', '/settings/password']) expect((page(route, null) as Node).type, route).toBe(SecurityPage)
+    const settings = readFileSync(new URL('../src/screens/settings.tsx', import.meta.url), 'utf8')
+    expect(settings).toContain('<LockPanel />')
+    expect(settings).not.toContain('LockSettings')
   })
 })
 
@@ -215,7 +294,7 @@ describe('the play states', () => {
     const ids = STATES.map((s) => s.id)
     expect(new Set(ids).size).toBe(ids.length)
     for (const s of SECURITY_STATES) {
-      expect(s.route.startsWith('/security'), s.id).toBe(true)
+      expect(/^\/(security|settings)\b/.test(s.route), s.id).toBe(true)
       const p = s.route.split('/').filter(Boolean)
       const r = flowRoute(p)
       if (r) expect(s.id).toBe(`security-${r.flow}-${r.step}`)

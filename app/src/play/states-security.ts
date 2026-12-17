@@ -1,7 +1,8 @@
 // The play page's states for Security, from the screen bar's menu (screens/security.tsx; design/
 // components.css, 54): the list, This browser's lock, auto-lock and password, which act on the play
-// page's vault, then every change to its end, with sample data. Each starts from the sample's
-// password, records and team Safe, so the bar's menu and its Lock now show.
+// page's vault, and the same rows in Settings, then one-time keys and every change to its end, with
+// sample data. Each starts from the sample's password, records and team Safe, so the bar's menu and
+// its Lock now show.
 
 import { FLOWS } from '../screens/security'
 import type { State } from './states'
@@ -40,14 +41,22 @@ const step = (flow: string, s: string, label: string): State => ({ id: `security
 
 /** A change's review, progress and end, the same three screens for each. */
 const ending = (flow: string, review: string): State[] => [
-  step(flow, 'review', `the review, ${review}, each network with its fee, the fee in all “Paid from your wallet to the relayer”, signed with a deadline and sent at once; “${FLOWS[flow].hold}”${FLOWS[flow].danger ? ', danger' : ''}`),
+  step(flow, 'review', `the review, ${review}, each network with its fee, the fee in all “${FLOWS[flow].feePaid ?? 'Paid from your wallet to the relayer'}”, signed with a deadline and sent at once; “${FLOWS[flow].hold}”${FLOWS[flow].danger ? ', danger' : ''}`),
   step(flow, 'sending', 'one transaction per network: Ethereum sent, Arbitrum One and Base done; the end after 5 s'),
   step(flow, 'done', `the end, “${FLOWS[flow].doneTitle}”, every network done${FLOWS[flow].doneNote ? ', and a note' : ''}`),
 ]
 
 export const SECURITY_STATES: State[] = [
-  { id: 'security', label: 'Security, from the bar’s menu: This browser (Lock now, Lock automatically, Change your password), Recovery words (Check my words, Switch to 24 words), Devices (this browser’s payment key, move, add, remove), Recovery (Guardian: none; Reset needs a guardian); a 12-word wallet', route: '/security', seed },
-  { id: 'security-24', label: 'Security of a 24-word wallet with Anna as guardian: no switch to 24 words; Guardian names Anna; Reset with your guardian opens', route: '/security/24', seed },
+  { id: 'security', label: 'Security, from the bar’s menu: This browser (Lock now, Lock automatically, Change your password), Recovery words (Check my words, Switch to 24 words), Devices (this browser’s payment key, one-time keys: off, move, add, remove), Recovery (Guardian: none; Reset needs a guardian); a 12-word wallet', route: '/security', seed },
+  { id: 'security-24', label: 'Security of a 24-word wallet with Anna as guardian: no switch to 24 words; one-time keys running low, 1 payment left on Ethereum; Guardian names Anna; Reset with your guardian opens', route: '/security/24', seed },
+  {
+    id: 'security-settings',
+    label: 'Settings, Password and lock: Security’s This browser rows, Lock now, Lock automatically, Change your password',
+    route: '/settings',
+    seed,
+    then: async () => (await shown('[data-testid="lock-panel"]')).scrollIntoView({ block: 'center' }),
+  },
+  { id: 'security-settings-lock', label: 'Settings, Lock automatically: the same screen as Security’s, its back control to Settings', route: '/settings/lock', seed },
   { id: 'security-auto-lock', label: 'Security, Lock automatically: the four choices, saved at once (“Saved”)', route: '/security/lock', seed },
   { id: 'security-password', label: 'Security, Change your password: the one in use, the new one twice, Change it', route: '/security/password', seed },
   {
@@ -78,6 +87,10 @@ export const SECURITY_STATES: State[] = [
   step('words24', 'new', 'your new 24 words, down each column, under the warning, 2 of 4'),
   step('words24', 'confirm', 'check three of the new words, 3 of 4'),
   ...ending('words24', 'the manager key made from the new 24 words, replacing the 12 words’ key'),
+  step('onetime', 'start', 'none set up: what a one-time key is and what it adds, keep them in this browser only; Set up one-time keys'),
+  step('onetime', 'words', 'type your 12 words to approve one-time keys'),
+  ...ending('onetime', 'one-time keys for the next 2 payments on each network'),
+  { id: 'security-onetime-low', label: 'Security, one-time keys running low: 1 payment left on Ethereum, 2 on Arbitrum One and Base; after the last, payments there use the payment key', route: '/security/24/onetime/left', seed },
   { id: 'security-key', label: 'Security, This browser’s payment key: made here, never from your words; what it can and can’t do, its networks, its key type; Move payments to another device', route: '/security/key', seed },
   step('add', 'pair', 'the code the new device scans (“Join a wallet”), waiting for it; its answer after 5 s, 1 of 4'),
   step('add', 'device', 'the new device’s answer, MacBook Air: the code to compare, its payment key, the proof it holds it, 2 of 4'),

@@ -86,6 +86,8 @@ export function page(path: string, device: SafeAccount | null) {
   const p = path.split('/').filter(Boolean)
   if (!device && !p.length) return <Welcome fixture />
   if (p[0] === 'flat') return <Screen title="Local wallet"><p>Open the local app to create a wallet.</p></Screen>
+  // Settings' Password and lock opens Security's screens, which go back to Settings
+  if (p[0] === 'settings' && (p[1] === 'lock' || p[1] === 'password')) return <SecurityPage key={path} p={p} />
   if (p[0] === 'settings') return <Settings at={p[1]} />
   // Security, from the bar's menu: every group and change, with sample data (screens/security.tsx)
   if (p[0] === 'security') return <SecurityPage key={path} p={p} />

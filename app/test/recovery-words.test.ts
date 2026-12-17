@@ -191,8 +191,9 @@ describe('the recovery words', () => {
     const wide = '@container (min-width: 20rem)'
     expect(rule('.stratum--night .word-grid__word', wide)).toContain('font-size: var(--text-body)')
     expect(rule('.stratum--night .word-grid:not(.word-grid--input) .word-grid__num', wide)).toContain('font-size: var(--text-label)')
-    // the warning's stressed words underlined, no colour of its own
+    // the warning's stressed words underlined, no colour of its own, on one line at 320 px (Q203)
     const warning = rule('.word-warning')
+    expect(warning).toContain('white-space: nowrap')
     expect(warning).toContain('text-decoration: underline')
     expect(warning).not.toContain('color')
     // the line on 12 small and muted, no colour of its own
