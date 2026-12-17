@@ -1,19 +1,29 @@
 // The flat wallet's team Safes in our screens (screens/router.tsx): Adding a Safe's port (join.tsx,
 // JoinPort) and a Safe's signers with each one's kind (owners.tsx), over the wallet's own reads
 // (flat-owner.ts: readJoin, teamState) and its key grant (grantTeamKey: through the relayer where
-// there is one, POST /flat/grant, else a direct local send). On the wallet's one network only
-// (johba: a wallet's keys stay on its network).
+// there is one, POST /flat/grant, else a direct local send); and what waits for the wallet's
+// signer in each, counted as Home's block counts it (lib/flows.ts, queue: each approval as the Safe
+// counts it, lib/confirmations.ts), for the switcher's count badge and Adding a Safe's end. On the
+// wallet's one network only (johba: a wallet's keys stay on its network).
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { flatManagerSession } from '../core/flat-manager-client'
+import { readCtx } from '../lib/account-networks'
+import { pendingGroups } from '../lib/activity'
+import { safeState } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import { type ChainResult, findByRelayer, findByService, findOnChain } from '../lib/find-safes'
 import { flatNetworkName } from '../lib/flat-networks'
 import { type FlatAccount, type TeamOwner, connectFlat, grantTeamKey, readJoin, teamState } from '../lib/flat-owner'
+import { type Env, isOwnerOf, queue } from '../lib/flows'
 import type { Core } from '../lib/keylog'
+import { hiddenHashes } from '../lib/queue-hidden'
+import { splitHidden } from '../lib/queue-view'
+import { joinedSafes } from '../lib/safe-list'
 import { SAFE_SERVICE_ID, serviceOn } from '../lib/services'
+import { waitingKey } from '../lib/waiting-badge'
 import type { FoundSafe, JoinPort } from './join'
 import { OwnersScreen, type SignerKinds } from './owners'
 
@@ -38,9 +48,43 @@ export function foundSafes(results: ChainResult[], wallet: Wallet): FoundSafe[] 
   return out
 }
 
+/** What waits for `owner`'s signature in the Safe `safe` on `chain`, as Home's block counts "to
+ * sign" (lib/activity.ts, pendingGroups): the queues' transactions from the Safe's nonce on, each
+ * approval counted as the Safe counts it (lib/flows.ts, queue), but those hidden in this browser
+ * (lib/queue-view.ts, splitHidden). */
+export async function waitsForYou(env: Env, owner: Address, chain: number, safe: Address): Promise<number> {
+  const { nonce } = await safeState(await readCtx(env.db, chain), safe)
+  const [{ items, state }, hidden] = await Promise.all([queue(env, { owner }, chain, safe, nonce), hiddenHashes(env.db, chain, safe)])
+  return pendingGroups(splitHidden(items, hidden).shown, state.threshold, isOwnerOf(state.owners, owner)).toSign.length
+}
+
+/** How long the switcher's counts are kept before they are read again: it asks on each screen and
+ * each opening, and a read of a Safe's queues checks each of its approvals on chain. */
+const WAITS_KEPT_MS = 30_000
+const lastCounts = new WeakMap<IDBDatabase, { at: number; counts: Promise<ReadonlyMap<string, number>> }>()
+
+/** The switcher's count badge in the wallet (switcher.tsx, WaitsForYouContext), by waitingKey: what
+ * waits for the wallet's signer in each team Safe it lists on its network, not hidden from the list
+ * (waitsForYou), read at most every WAITS_KEPT_MS. Its own Safe has nothing to sign: a payment of
+ * its waits to be included, on Home's block. A Safe whose read fails counts nothing. */
+export function walletWaits(env: Env, wallet: Wallet, chain: number): (db: IDBDatabase) => Promise<ReadonlyMap<string, number>> {
+  return async (db) => {
+    const kept = lastCounts.get(db)
+    if (kept && Date.now() - kept.at < WAITS_KEPT_MS) return kept.counts
+    const counts = (async () => {
+      const team = (await joinedSafes(db)).filter((s) => s.chain === chain && !s.hidden && !isAddressEqual(s.safe, wallet.safe))
+      const n = await Promise.all(team.map((s) => waitsForYou(env, wallet.owner, chain, s.safe).catch(() => 0)))
+      return new Map(team.flatMap((s, i) => (n[i] > 0 ? [[waitingKey(chain, s.safe), n[i]] as const] : [])))
+    })()
+    lastCounts.set(db, { at: Date.now(), counts })
+    return counts
+  }
+}
+
 /** Adding a Safe in the wallet on `chain`: the relayer's owners list, the chain's AddedOwner logs
  * and, where it runs and is switched on, Safe's service; each Safe read with the wallet's own
- * checks; the key granted with a manager session (`manager`, the worker's; a test's own). */
+ * checks; the key granted with a manager session (`manager`, the worker's; a test's own); what
+ * waits for the wallet's signature at the end (waitsForYou). */
 export function walletJoin(wallet: Wallet, chain: number, manager: () => Core & { end(): void } = flatManagerSession): JoinPort {
   const here = (c: number) => {
     if (c !== chain) throw new Error(`This wallet works on ${flatNetworkName(chain)} only.`)
@@ -76,6 +120,10 @@ export function walletJoin(wallet: Wallet, chain: number, manager: () => Core & 
       } finally {
         session.end()
       }
+    },
+    async waits(env, c, safe) {
+      here(c)
+      return waitsForYou(env, wallet.owner, c, getAddress(safe))
     },
   }
 }

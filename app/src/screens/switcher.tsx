@@ -15,11 +15,12 @@
 // over it (AddressCopy), so a tap there copies the address and never opens the menu. Nor on a
 // token's page: a detail of the account its home has chosen
 // (lib/account-menu.ts, switcherShown). Where something waits for the signer's signature in an
-// account, as the background counted it for the toolbar icon (lib/waiting-badge.ts), the count badge
-// says so (design/components.css, 51): on the toggle for the other accounts, in the menu on each
-// one's row and after "Show all". The menu ends with "Add a Safe" (screens/join.tsx).
+// account, as the background counted it for the toolbar icon (lib/waiting-badge.ts), or in the flat
+// wallet as the wallet counts it (WaitsForYouContext), the count badge says so
+// (design/components.css, 51): on the toggle for the other accounts, in the menu on each one's row
+// and after "Show all". The menu ends with "Add a Safe" (screens/join.tsx).
 
-import type { ComponentChildren } from 'preact'
+import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
@@ -77,11 +78,17 @@ export function WaitMark(props: { n: number; more?: string }) {
   )
 }
 
+/** Where the count badge's counts come from, by waitingKey: the extension's background
+ * (lib/waiting-badge.ts, waitingForYou), or the flat wallet's own count of its team Safes
+ * (screens/wallet-team.tsx, walletWaits). */
+export const WaitsForYouContext = createContext<(db: IDBDatabase) => Promise<ReadonlyMap<string, number>>>(waitingForYou)
+
 /** What waits for the signer's signature in each account, as the background last counted it
- * (lib/waiting-badge.ts, waitingForYou), read again when `again` changes and every WAITS_POLL_MS
- * while the page is in view. */
+ * (lib/waiting-badge.ts, waitingForYou) or the wallet counts it (WaitsForYouContext), read again
+ * when `again` changes and every WAITS_POLL_MS while the page is in view. */
 export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
   const app = useApp()
+  const read = useContext(WaitsForYouContext)
   const [counts, setCounts] = useState<ReadonlyMap<string, number>>(() => lastWaits.get(app.env.db) ?? new Map())
   const [tick, setTick] = useState(0)
   useEffect(() => {
@@ -92,7 +99,7 @@ export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
   }, [])
   useEffect(() => {
     let live = true
-    waitingForYou(app.env.db).then(
+    read(app.env.db).then(
       (c) => {
         lastWaits.set(app.env.db, c)
         if (live) setCounts(c)

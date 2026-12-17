@@ -434,4 +434,18 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     expect(find(done, testid('join-waits'))).toHaveLength(0)
     expect(find(done, testid('join-open'))).toHaveLength(1)
   })
+
+  it('ends with what waits for your signature as the wallet counts it (its port’s waits)', async () => {
+    const asked: unknown[] = []
+    const counting: JoinPort = { ...port, waits: async (_env, chain, safe) => (asked.push([chain, safe]), 1) }
+    now.effects = true
+    expand(JoinPage({ p: joinRoute(CHAIN, SAFE, 'done').split('/').filter(Boolean), owner: OWNER, port: counting }))
+    await Promise.resolve()
+    expect(asked).toEqual([[CHAIN, SAFE]])
+    expect(now.set).toEqual([1])
+    now.effects = false
+    now.own = 1
+    const done = expand(JoinPage({ p: joinRoute(CHAIN, SAFE, 'done').split('/').filter(Boolean), owner: OWNER, port: counting })) as Node
+    expect(text(find(done, testid('join-waits'))[0])).toBe('1 transaction waits for your signature.')
+  })
 })

@@ -29,10 +29,11 @@ import { FlatSend } from '../src/screens/flat-send'
 import type { PendingTransfer } from '../src/screens/wallet-send'
 import { SecurityPage } from '../src/screens/security'
 import { Settings } from '../src/screens/settings'
-import { SafeSwitch } from '../src/screens/switcher'
+import { SafeSwitch, WaitsForYouContext } from '../src/screens/switcher'
 import { type ShellWallet, ShellView, ownWaiting, walletRoutes } from '../src/screens/wallet-shell'
 import { WalletOwners } from '../src/screens/wallet-team'
 import { JoinPage } from '../src/screens/join'
+import { TxScreen } from '../src/screens/transaction'
 import { HeaderAlerts, HeaderExtra, SiteSlot } from '../src/ui'
 import { freshDb } from './flat-helpers'
 
@@ -42,6 +43,7 @@ const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
 const OTHER = getAddress('0x5afe00000000000000000000000000000000beef')
 const TOKEN = getAddress('0x1c7d4b196cb0c7b01d743fbc6116a902379c7238')
 const HOME = `/safe/${CHAIN}/${SAFE}`
+const TX_HASH = `0x${'ab'.repeat(32)}`
 const account: FlatAccount = { owner: OWNER, safe: SAFE, nonce: 3n, balance: parseEther('0.01'), registration: '0x01' }
 
 type El = VNode<Record<string, unknown>>
@@ -57,7 +59,8 @@ function shell(path: string, wallet: Partial<ShellWallet> | null = {}, reload = 
   const alerts = child(extra)
   const site = child(alerts)
   const own = child(site)
-  return { w, top, extra, alerts, site, own, screen: child(own) }
+  const waits = child(own)
+  return { w, top, extra, alerts, site, own, waits, screen: child(waits) }
 }
 
 const TO = getAddress('0x0000000000000000000000000000000000000b0b')
@@ -86,6 +89,14 @@ describe('an existing wallet', () => {
     expect(bar[0].props['data-testid']).toBe('site-bar')
     expect(child(bar[1]).props['data-testid']).toBe('done')
     expect(screen.type).toBe(Home)
+  })
+
+  it('the switcher’s count badge counts what waits for the wallet’s signer in its team Safes (wallet-team.tsx, walletWaits)', async () => {
+    const { waits } = shell('/')
+    expect(waits.type).toBe(WaitsForYouContext.Provider)
+    // no team Safe in the list: nothing waits
+    const { db } = await freshDb()
+    expect(await (waits.props.value as (db: IDBDatabase) => Promise<ReadonlyMap<string, number>>)(db)).toEqual(new Map())
   })
 
   it('its Safe’s Home, Details and what waits are our Safe screen', () => {
@@ -153,8 +164,13 @@ describe('an existing wallet', () => {
     expect([owners.type, owners.props.chain, owners.props.safe, owners.props.wallet]).toEqual([WalletOwners, CHAIN, OTHER, account])
   })
 
+  it('a team Safe’s queued transaction on the wallet’s network: its review (screens/transaction.tsx)', () => {
+    const tx = shell(`/safe/${CHAIN}/${OTHER}/tx/${TX_HASH}`).screen
+    expect([tx.type, tx.props.chain, tx.props.safe, tx.props.hash, tx.key]).toEqual([TxScreen, CHAIN, OTHER, TX_HASH, `${CHAIN}/${OTHER}/${TX_HASH}`])
+  })
+
   it('opens Home for another Safe’s pages and for what isn’t wired yet', () => {
-    for (const path of [`/safe/${CHAIN}/${OTHER}/activity`, `/safe/${CHAIN}/${OTHER}/send`, `/safe/${CHAIN}/${OTHER}/send/waiting`, `/safe/84532/${SAFE}/token/native`, `${HOME}/sites`, `${HOME}/tx/0xab`, `${HOME}/batch`, '/words', '/dapp'])
+    for (const path of [`/safe/${CHAIN}/${OTHER}/activity`, `/safe/${CHAIN}/${OTHER}/send`, `/safe/${CHAIN}/${OTHER}/send/waiting`, `/safe/84532/${SAFE}/token/native`, `/safe/84532/${OTHER}/tx/${TX_HASH}`, `${HOME}/sites`, `${HOME}/batch`, '/words', '/dapp'])
       expect(shell(path).screen.type, path).toBe(Home)
   })
 
@@ -195,7 +211,7 @@ describe('the routes the test networks’ wallet takes', () => {
   const local = { DEV: true, VITE_FLAT_RPC: 'http://127.0.0.1:8545' }
 
   it('our screens’ routes on the test networks; the local chain’s as before', () => {
-    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/token/native`, `${HOME}/owners`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`])
+    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/token/native`, `${HOME}/owners`, `${HOME}/tx/${TX_HASH}`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`])
       expect(walletRoute(path, testnets, true), path).toBe('ordinary')
     for (const path of ['/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, '/words', `${HOME}/sites`, `${HOME}/tx/0xab`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24'])
       expect(walletRoute(path, testnets, true), path).toBeNull()
