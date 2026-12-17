@@ -28,8 +28,8 @@ export async function rpcUrlFor(db: IDBDatabase, chainId: number): Promise<strin
 /** The play page's stand-in for a build of mainnets (src/play/states.ts): the networks the screens
  * cover in place of the build's, each by the chain it is read on (`chain`), the network it shows as
  * (`as`: its name and logo, lib/account-networks.ts, shownAs) and, for one the build doesn't use,
- * how it is read (`ctx`), which ctxFor gives in place of the build's RPC. Empty outside the play
- * page. */
+ * how it is read (`ctx`), which ctxFor gives in place of the build's RPC. In the flat wallet, its
+ * one network, read through its own RPC (lib/account-networks.ts, flatNetwork). Empty elsewhere. */
 export const NETWORKS_STAND_IN: { chain: number; as: number; ctx?: () => Promise<Ctx> }[] = []
 
 const contexts = new Map<string, Ctx>()
