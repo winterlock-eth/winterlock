@@ -15,6 +15,8 @@ Safes call the member, not the implementation. The member's code is the 45-byte 
 
   [memberGas_funds](MemberRelay.lean) derives the access payment, the forwarded `fuel` and the suffix budget from it. For a 32-byte answer, with calldata of at least 32 bytes, the suffix is 36 gas.
 
+  `memberGas` is enough gas, not the least gas. The implementation results bound the gas a run needs but do not say how much it hands back. So the proof pays the suffix from the 1/64 the proxy keeps, which needs the factor 64. In the EVM the unspent gas the child returns also pays for it. For example, `flag` (4 bytes of calldata, fuel 510) needs 5,452 gas at the member's entry with a cold implementation: 30 for the prefix, 2,600 for the access, 510 + 8 for the call and 2,304 for the suffix.
+
 ## Results at the member's entry
 
 * [succeedsVoting](MemberVote.lean) covers both `isValidSignature` overloads, for every signature method that supplies `Voting` (`Vote.Ready.voting`, `Vote.ReadyD6.voting`, a table profile). It returns the magic value, keeps storage, ends without error, and the result is unique.
