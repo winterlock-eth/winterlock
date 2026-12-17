@@ -64,7 +64,6 @@
   --stratum-sky: #2E5590;
   --stratum-conifer: #1F3A2E;
   --stratum-night: color-mix(in srgb, var(--ink) 70%, black); /* #141929, the ink deepened toward black: the ground of every screen of the extension, with grain (.stratum--night, 13 Dec) */
-  --stratum-night-raised: color-mix(in srgb, var(--stratum-snow) 10%, var(--stratum-night)); /* #2A2E3E, the night lifted toward snow: a layer raised over the screen, the account menu's A and C (components.css, 27; 17 Dec, for Max to choose); 1.3:1 on night */
   --field: #FFFFFF;
 
   /* ---- Colour: inks ---- */
@@ -77,7 +76,6 @@
   --ink-muted-on-dark: #D5DFF0;
   --ink-muted-on-conifer: #CFE0D8;
   --ink-muted-night: color-mix(in srgb, var(--stratum-snow) 60%, var(--stratum-night)); /* #9999A5, muted text on night: meta lines, hints, a fold's summary, the step bar's count; 6.2:1 */
-  --ink-muted-raised: color-mix(in srgb, var(--stratum-snow) 68%, var(--stratum-night-raised)); /* #B2B1BC, muted text on the raised night, the night's recipe on it a step lighter: 6.4:1, 5.1:1 on a hovered row, where --ink-muted-night is 4.8 and 3.8:1 */
 
   /* ---- Colour: rules (1.5 px dividers, one per stratum) ---- */
   --rule-snow: #CCC5DC;
@@ -85,7 +83,6 @@
   --rule-sky: #4C72AC;
   --rule-conifer: #385B4B;
   --rule-night: color-mix(in srgb, var(--stratum-snow) 14%, var(--stratum-night)); /* #333746, a rule on night and a step to come in the step bar: decoration, 1.5:1, as the rule on snow is */
-  --rule-raised: color-mix(in srgb, var(--stratum-snow) 14%, var(--stratum-night-raised)); /* #464958, a rule on the raised night, the night's recipe on it: decoration, 1.5:1, where --rule-night is 1.1:1 */
   --rule-field: #83839E; /* an input's edge: 3.7:1 on white, 3.2:1 on snow, 3.4:1 on conifer */
   --rule-field-dusk: #6E5E71; /* an input's edge on dusk: 3.4:1 on dusk, 6.0:1 on white */
 
@@ -118,7 +115,7 @@
   --tint-dusk: color-mix(in srgb, var(--stratum-dusk) 10%, var(--stratum-night)); /* #292938 on night (17 Dec): Send's review summary band (components.css, 50; Max's pick, Q215); snow 12.6:1, muted ink 5.1:1 */
   --marker: color-mix(in srgb, var(--state-amber) 40%, transparent); /* #6C5030 on night (17 Dec; Max, Q229): the amber stroke a highlighter draws behind a figure as it changes (.mark-updated, components.css, 50), 2.4:1 against the night; the figure takes --ink-on-dark over it, 6.5:1; on snow #F1D0AB, --ink 10.5:1 */
   --scrim: color-mix(in srgb, var(--ink) 42%, transparent); /* backdrop behind the mobile navigation popover */
-  --scrim-night: color-mix(in srgb, black 55%, transparent); /* backdrop behind a layer on night, the screen dimmed under the account menu's B (components.css, 27; 17 Dec, for Max to choose): the night #090B12 under it, snow #6D6C6F; --scrim, of ink, washes the night lighter (#181E31), never darker, so it isn't used there */
+  --scrim-night: color-mix(in srgb, black 55%, transparent); /* backdrop behind a layer on night, the screen dimmed under the account menu (components.css, 27; Max, 17 Dec, Q239): the night #090B12 under it, snow #6D6C6F; --scrim, of ink, washes the night lighter (#181E31), never darker, so it isn't used there */
   --light-pass: color-mix(in srgb, currentColor 10%, transparent);
   --light-pass-field: color-mix(in srgb, currentColor 10%, var(--field)); /* the same light on a white board, opaque: the crossroads' open sign over its road */
   --light-pass-primary: var(--state-amber-text-dark);
@@ -127,7 +124,6 @@
   --qr-bg: var(--field); /* white quiet-zone backing for QR codes so a camera always reads them */
   --qr-fg: var(--ink); /* dark ink QR modules: 15.1:1 on --qr-bg */
   --shot-shade: color-mix(in srgb, var(--state-violet) 18%, var(--stratum-snow)); /* the flat, hard-edged shade a screen of the shot stack casts on snow */
-  --shade-night: color-mix(in srgb, var(--stratum-night) 50%, black); /* #0A0C14, the flat, hard-edged shade a raised layer casts on night, as --shot-shade on snow: the account menu's A (components.css, 27; 17 Dec, for Max to choose); 1.1:1, decoration, the raised night carries the layer */
   --trend-area: var(--scene-ground); /* under the wallet home's balance line (.wallet-trend): a flat alpenglow ground */
   --trend-ground: var(--rule-dusk); /* the hex characters along that line's foot (.wallet-trend__ground), a deeper dusk on its ground */
   /* The horizon (13 Dec): alpenglow behind the ridge that the balance's 30-day line draws on the
@@ -523,21 +519,12 @@
        --ink-muted-night on night                        6.2:1  "Connected", the account's line, its chevron
        on the hovered account line (--tint-hover): --ink-on-dark 12.5:1
        --rule-field on night                             4.7:1  the account picture's ring
-     The account menu's looks (17 Dec, for Max to choose; components.css, 27): on the raised night
-     (--stratum-night-raised, #2A2E3E; #3A3D4D hovered), A's and C's
-       --ink-on-dark                              11.9 / 9.5:1  the rows' words, the account's name
-       --ink-muted-raised #B2B1BC                  6.4 / 5.1:1  the label, the tag, the meta lines
-       --state-amber-text-dark, --state-amber      9.4 / 6.4:1  "Open", the count badge
-       --state-violet-text-dark                          9.3:1  the focus ring
-       --rule-field                                      3.7:1  the menu's edge, inside (4.7:1 on the night outside)
-     under B's scrim (--scrim-night: the night #090B12, snow #6D6C6F)
+     The account menu over the dimmed screen (Max, 17 Dec, Q239; components.css, 27), under its
+     scrim (--scrim-night: the night #090B12, snow #6D6C6F)
        --rule-field on the dimmed night                  5.3:1  the menu's edge
        --ink-on-dark dimmed, on the dimmed night         3.8:1  what lies under it, out of reach while the menu is open
      Decoration (exempt)
        --rule-night #333746 on night                     1.5:1  rules, the foot's rule, a step to come (the check, the outline and the count carry the step bar)
-       --rule-raised #464958 on the raised night         1.5:1  a rule in the account menu's A and C
-       --stratum-night-raised on night                   1.3:1  the raised layer, its edge the field's
-       --shade-night #0A0C14 on night                    1.1:1  A's flat shade under the menu
        the network marks' discs on night: dusk 9.9, --scene-duo-mid 4.7, sky 2.35, --logo-disc-night 1.47:1 (the letter or the diamond is the mark)
        --logo-disc-night #21375C on night               1.47:1  ETH's disc, as a letter disc's ring is (the fills on it carry the logo)
        the grain; a sky band 2.3:1 and the dusk band 9.9:1 inside a screen, each with its own inks;

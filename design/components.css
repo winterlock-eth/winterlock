@@ -2867,6 +2867,18 @@ html:has(.screen-bar--sticky) {
   line-height: var(--leading-tight);
 }
 
+/* A shared Safe's signers (Max, 17 Dec, Q235, A; Signers and threshold, on a Safe the person
+   shares with others): list rows with no CSS of their own, each led by the signer's address
+   picture (40, 24 px), then its name where the person has one ("You" for their own, the address
+   book's for another) over its short address (31), and what it is on a muted line
+   (.list-row__meta): "Winterlock signer", "Key" or "Contract". A signer with no name: its short
+   address alone over its kind. The kind is a label, never a check: no ✓, no amber and no # on
+   another person's signer. Only the person's own verified Winterlock signer keeps the # on its
+   picture (40), its words after the kind for a screen reader (.sr-only, ", signs with hash-based
+   keys"). A shared Safe takes no quorum badge (40): its picture in the bar has no #, as the
+   switcher's (27). The name keeps the gap to the lines under it (.list-row__main, not --tight).
+   <li class="list-row"><span class="addr-pic" aria-hidden="true">…</span><span class="list-row__main"><span class="list-row__title">Bob</span><span class="list-row__meta"><code class="addr-short">…</code></span><span class="list-row__meta">Winterlock signer</span></span></li> */
+
 .list-row__side {
   display: flex;
   flex-wrap: wrap;
@@ -4765,22 +4777,16 @@ html:has(.screen-bar--sticky) {
    On night (13 Dec) the menu is a layer over the screen: the night with its grain, as the bar it
    hangs from, inside the field's edge on every side, as a term's tip is, so the screen under it
    doesn't run into it. Nothing in the markup changes: it reads the night it stands in.
-   Three looks make it read as a layer over the screen (17 Dec, for Max to choose; Max: "it
-   blends in and looks like another component in the component behind"), each a class on the
-   switcher, the extension's setting menu:look: A, raised (.switcher--raised): the menu on
-   --stratum-night-raised, its muted words --ink-muted-raised and its rules --rule-raised, its
-   flat shade --shade-night 8 px under it; B, the screen dimmed (.switcher--dim): a scrim,
-   .switcher__scrim, of --scrim-night from the row's foot to the panel's, the menu as it is, a tap
-   on the scrim closing the menu and nothing else; C, one sheet (.switcher--sheet): the bar's row
-   and the menu on the raised night as one piece, the field's edge round both, the menu unfolding
-   from the row in --duration, --ease, at once with reduced motion.
-   Contrast on the raised night (#2A2E3E, A and C): the rows' words --ink-on-dark 11.9:1 (9.5:1
-   hovered, #3A3D4D); the label, the tag and the meta lines --ink-muted-raised 6.4:1 (5.1:1
-   hovered); "Open" and the badge's amber --state-amber-text-dark 9.4:1, --state-amber 6.4:1; the
-   focus ring 9.3:1; the menu's edge --rule-field 3.7:1 inside, 4.7:1 on the night outside; the
-   rules --rule-raised 1.5:1 (decoration). Under B's scrim the night is #090B12: the menu's edge
-   5.3:1 on it; what lies under it, out of reach while the menu is open, dims to 3.8:1
-   (--ink-on-dark).
+   The screen dimmed under it (Max, 17 Dec, Q239: B of three looks; Max: "it blends in and looks
+   like another component in the component behind"): while the menu is open a scrim,
+   .switcher__scrim, of --scrim-night lies from the row's foot to the panel's, over the head, the
+   body and the site bar, and the menu stands over it as it is; the row, the account and the menu
+   control, stays lit. A tap on the scrim closes the menu, puts focus back on the toggle and
+   reaches nothing under it. The scrim is decoration (aria-hidden): Escape and Tab close the menu
+   from the keyboard. A, the menu raised on a lighter night with a flat shade under it, and C, the
+   row and the menu one sheet, went with their classes, their tokens and the setting menu:look.
+   Under the scrim the night is #090B12: the menu's edge 5.3:1 on it; what lies under it, out of
+   reach while the menu is open, dims to 3.8:1 (--ink-on-dark).
    Contrast on night (#141929): the rows' words and the account's name --ink-on-dark, 15.3:1; the
    label, the tag and the meta lines --ink-muted-night, 6.2:1; the menu's edge --rule-field, 4.7:1;
    the rules --rule-night, 1.5:1 (decoration); the focus ring --state-violet-text-dark, 12.0:1;
@@ -4795,6 +4801,7 @@ html:has(.screen-bar--sticky) {
            <svg class="switcher__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span>
          <span class="sr-only">Sepolia · <code class="addr-short" …>…</code></span></span>
      </button>
+     <div class="switcher__scrim" aria-hidden="true"></div>
      <div class="switcher__menu"><div class="switcher__rows">
        <ul class="list"><li><a class="list-row list-row--link" href="…">… the wallet …</a></li></ul>
        <hr class="switcher__rule">
@@ -5017,22 +5024,11 @@ html:has(.screen-bar--sticky) {
   pointer-events: none;
 }
 
-/* The open menu over the screen, three looks for Max to choose (17 Dec, Max: "it blends in and
-   looks like another component in the component behind - it doesn't look like it is 'over'
-   something"), each a class on the switcher; the two not chosen go, with their tokens.
-   A, raised (.switcher--raised): the menu on the raised night, its muted words and its rules a
-   step lighter, and its flat shade under it, 8 px of a deeper night, as a shot of the stack casts
-   its shade on snow (33). */
-.switcher--raised > .switcher__menu {
-  --surface: var(--stratum-night-raised);
-  --text-muted: var(--ink-muted-raised);
-  --rule: var(--rule-raised);
-  box-shadow: 0 var(--space-2) 0 var(--shade-night);
-}
-
-/* B, the screen dimmed (.switcher--dim): a scrim of the deeper night over all that lies under the
-   bar's row, from the row's foot to the panel's (the head, the body, the site bar), the menu as it
-   is over it; the row, the account and the menu control, stays lit. A tap on the scrim closes the
+/* The screen dimmed under the open menu (Max, 17 Dec, Q239; until then "it blends in and looks
+   like another component in the component behind"): a scrim of the deeper night over all that
+   lies under the bar's row, from the row's foot to the panel's (the head, the body, the site bar),
+   the menu as it is over it; the row, the account and the menu control, stays lit. Before the menu
+   in the markup, so the menu stands over it at the same z-index. A tap on the scrim closes the
    menu, and only that: nothing under it is reached. */
 .switcher__scrim {
   position: absolute;
@@ -5041,51 +5037,6 @@ html:has(.screen-bar--sticky) {
   z-index: 3;
   height: calc(100dvh - 100%);
   background: var(--scrim-night);
-}
-
-/* C, one sheet (.switcher--sheet): while the menu is open, the bar's row and the menu on the raised
-   night as one piece, with no rule between them and the field's edge round both; the menu unfolds
-   from the row in --duration (with reduced motion it is there at once). */
-.screen-bar__row:has(> .switcher--sheet > .switcher__toggle[aria-expanded="true"]) {
-  --text-muted: var(--ink-muted-raised);
-  isolation: isolate;
-  background: var(--stratum-night-raised);
-  box-shadow: inset 0 var(--rule-w) 0 var(--field-edge), inset var(--rule-w) 0 0 var(--field-edge), inset calc(-1 * var(--rule-w)) 0 0 var(--field-edge);
-}
-
-.stratum--night .screen-bar__row:has(> .switcher--sheet > .switcher__toggle[aria-expanded="true"])::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image: var(--grain);
-  background-size: var(--grain-size);
-  opacity: var(--grain-opacity-dark);
-  pointer-events: none;
-}
-
-.switcher--sheet > .switcher__menu {
-  --surface: var(--stratum-night-raised);
-  --text-muted: var(--ink-muted-raised);
-  --rule: var(--rule-raised);
-  border-top-width: 0;
-  animation: switcher-unfold var(--duration) var(--ease);
-}
-
-@keyframes switcher-unfold {
-  from {
-    clip-path: inset(0 0 100% 0);
-  }
-
-  to {
-    clip-path: inset(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .switcher--sheet > .switcher__menu {
-    animation: none;
-  }
 }
 
 .switcher__label {
@@ -12387,13 +12338,27 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    switcher's rows (27), its threshold ("2 of 3") and the chevron at the end (.list-row__side).
    "Add by address": the Safe's address field (4) and Check, then "Scan a QR code", whose screen
    is the QR frame (13) as the camera's stage, the loading bands (V-36) in it while it looks.
-   The Safe: its address in blocks (31), its networks, a name for the person alone (4), then the
-   Safe check (37): the threshold, the signers with the person's marked "You", the verdict. A
-   signer goes on with "Use this Safe here"; anyone else reads that they can watch it, not sign,
+   The Safe: its address in blocks (31), its networks, then the Safe check (37): the threshold,
+   the signers with the person's marked "You", the verdict. Once the check has read (Max, 17 Dec,
+   Q233, C), a Safe that can be added takes a name for the person alone (4), "Name", its hint
+   "Only you see it.", between its networks and its check. A signer goes on with "Use this Safe
+   here"; anyone else reads, in a pending note (1) over the name, that they can watch it, not sign,
    and may ask its signers to add them: their signer address in blocks, and what to ask (37).
-   This browser's key for this Safe, in plain words first: a new payment key, made here, that
-   signs for this Safe alone, so a key for one Safe can never move another; then what it can and
-   can't do, as a transaction's facts (52). Its review, its sending and its end are a change's in
+   "Use this Safe here" and "Watch this Safe" wait for the name (Q242): disabled until one is
+   typed, each saying why to a screen reader, "Name this Safe first." (aria-describedby).
+   A Safe that can't be added says so in a danger note (1) above the check's threshold, so it
+   shows without scrolling: one line and "Why?", a term (1) whose tip says why and what to do.
+   Four cases: "Can't add: this Safe has a module." (an add-on that can move funds without its
+   signers), "… has a guard.", "… has its own handler." (it could accept a signature the person
+   never made) and "… is older than Safe 1.4." ("Safe 1.4." held together by a no-break space, so
+   "1.4." never wraps alone at 320 px). Then no name, no step bar and no way on; the check's own
+   note on a module is left out, as the line says it.
+   This browser's key for this Safe, "A key for this Safe" (Max, 17 Dec, Q228: C of the three
+   looks built for Q218): one sentence, "This browser makes a new payment key that signs for this
+   Safe alone.", its payment key a term (the glossary's tip), then what the key can and can't do,
+   a line each as a state mark (5, .key-can): yes, protected, "This key can sign this Safe's
+   transactions."; no, muted (--unknown's ink, never red: a limit, not a fault), "This key can't
+   sign for your wallet or any other Safe.". Its review, its sending and its end are a change's in
    Security (54): what changes; the networks in a list, a row a network led by its logo or, on a
    test network, its mark (43; .list-row:has(> .net-mark)); who pays (the relayer, on test
    networks) and how it is signed (the manager key); Hold to confirm (3); one transaction a
@@ -12436,51 +12401,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   align-items: center;
 }
 
-/* "A key for this Safe", quieter, in three looks for Max to compare (17 Dec, Q218: "clean up the
-   'a key for this safe' page. it is very noisy. give me a couple options"; the extension's setting
-   join:keyLook; the play page's join-key, join-key-b and join-key-c). It said two sentences and
-   five facts; each look says one sentence, "This browser makes a new payment key that signs for
-   this Safe alone.", its payment key a term (.term, the glossary's tip), and fits 320 × 600 px.
-     A  the sentence, then a quiet fold (18), "What can this key do?", over its facts (52): Can,
-        Can't, Kept, Added by (the manager key, a term, on each network, one transaction each).
-     B  a small picture in characters, as the intro pictures (41), DM Mono at the mono size,
-        medium, the heading's ink: the Safe, a vault with double walls, "Safe" and its dial "(+)",
-        and under it the key on a ring in its floor, the tether muted, the key's bow the # in
-        amber (.g-a); still, no script; decoration (aria-hidden), the sentence under it centred
-        (.key-pic__line) saying what it shows. 11 rows of 22 characters, about 185 × 185 px.
-     C  the sentence, then what the key can and can't do, a line each as a state mark (5): yes,
-        protected, "Signs this Safe's transactions"; no, muted (--unknown's ink, never red: a
-        limit, not a fault), "Never your wallet or another Safe" (.key-can).
-   <div class="key-pic" aria-hidden="true"><span class="key-pic__row">.====…</span>…<span class="key-pic__row">        ( <span class="g-a">#</span> )</span>…</div>
-   <p class="key-pic__line">This browser makes a new …</p>
-   <ul class="key-can"><li class="state-mark state-mark--protected">…</li><li class="state-mark state-mark--unknown">…</li></ul> */
-.key-pic {
-  display: grid;
-  justify-content: center;
-  font-family: var(--font-mono);
-  font-size: var(--text-mono);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
-  color: var(--heading-color);
-  white-space: pre;
-}
-
-.key-pic__row {
-  display: block;
-}
-
-.key-pic .g-a {
-  color: var(--state-amber);
-}
-
-.key-pic .g-m {
-  color: var(--text-muted);
-}
-
-.key-pic__line {
-  text-align: center;
-}
-
+/* What this browser's key can and can't do, a state mark (5) a line, 8 px apart, no bullets.
+   <ul class="key-can"><li class="state-mark state-mark--protected"><svg class="state-mark__glyph" …><use href="icons.svg#state-yes"/></svg>This key can sign …</li><li class="state-mark state-mark--unknown"><svg …><use href="icons.svg#state-no"/></svg>This key can't sign …</li></ul> */
 .key-can {
   display: flex;
   flex-direction: column;
