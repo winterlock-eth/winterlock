@@ -141,8 +141,15 @@ export function short(e: unknown): string {
  * followed by a 32-byte genesis key. This bytecode match alone does not establish a verified
  * deployment or registration. */
 export async function isOwnerContract(ctx: Ctx, _core: Core, address: Address): Promise<boolean> {
-  const code = (await ctx.client.getCode({ address }))?.toLowerCase()
-  return !!code && code.length === manifest.member.runtimePrefix.length + 64 && code.startsWith(manifest.member.runtimePrefix)
+  const code = await ctx.client.getCode({ address })
+  return !!code && isMemberCode(code)
+}
+
+/** Whether `code` is a Winterlock signer's (a flat member's) as isOwnerContract reads it: a label
+ * that picks how its signatures are asked (confirmations.ts), never evidence of a registration. */
+export function isMemberCode(code: string): boolean {
+  const c = code.toLowerCase()
+  return c.length === manifest.member.runtimePrefix.length + 64 && c.startsWith(manifest.member.runtimePrefix)
 }
 
 /** Why the Safe's own call (not its execTransaction) fails at the latest block, if it does: a

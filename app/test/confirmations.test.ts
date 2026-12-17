@@ -1,10 +1,11 @@
 // A queue's confirmations checked as the Safe checks them (src/lib/confirmations.ts): one test per
 // kind of lie a queue can tell (a wrong hash, a forged confirmation, a removed owner, a duplicate),
 // then each signature type on its own. The chain is a stand-in that answers eth_getCode and the
-// eth_calls the checks make: a contract owner's isValidSignature in both of Safe's forms, and the
-// Safe's approvedHashes. No network.
+// eth_calls the checks make: a contract owner's isValidSignature in both of Safe's forms, the
+// Safe's approvedHashes, and its checkNSignatures for a Winterlock signer's vote, which the
+// stand-in takes only at the nonce it was signed for + 1, as FlatSafeOwner does. No network.
 
-import { type Address, concat, createPublicClient, custom, decodeFunctionData, encodeFunctionResult, getAddress, keccak256, parseAbi, toHex } from 'viem'
+import { type Address, concat, createPublicClient, custom, decodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, keccak256, parseAbi, toFunctionSelector, toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Ctx, SafeState } from '../src/lib/chain'
@@ -12,7 +13,8 @@ import { CHAINS } from '../src/lib/chains'
 import { type Listed, asksByHash, checkConfirmations, safeTxData } from '../src/lib/confirmations'
 import { type Hex, putSetting } from '../src/lib/db'
 import { collect, queue, safeTxHash } from '../src/lib/flows'
-import { contractSignature, pack, safeTx, toService } from '../src/lib/safe'
+import { contractSignature, pack, parseSignature, safeTx, toService } from '../src/lib/safe'
+import manifest from '../../contracts/flat-owner.json'
 import { directCore, freshDb } from './helpers'
 
 const core = directCore()
@@ -21,6 +23,9 @@ const SAFE = getAddress('0x00000000000000000000000000000000000005af')
 /** a contract owner (a Winterlock owner, say) and one with no code */
 const CONTRACT = getAddress('0x00000000000000000000000000000000000000c1')
 const NO_CODE = getAddress('0x00000000000000000000000000000000000000c2')
+/** a Winterlock signer: a flat member's code, the ERC-1167 proxy and a 32-byte genesis key */
+const FLAT = getAddress('0x00000000000000000000000000000000000000f1')
+const MEMBER_CODE = concat([manifest.member.runtimePrefix as Hex, keccak256('0xf1')])
 const alice = privateKeyToAccount(generatePrivateKey())
 const bob = privateKeyToAccount(generatePrivateKey())
 /** an owner removed from the Safe before these were read */
@@ -29,17 +34,24 @@ const stranger = privateKeyToAccount(generatePrivateKey())
 
 /** The contract owner's signature data for a SafeTx: the stand-in accepts this and nothing else. */
 const goodData = (hash: Hex) => keccak256(concat(['0xc1', hash]))
+/** The Winterlock signer's vote for a SafeTx at `nonce`: the stand-in's Safe takes it only from its
+ * checkNSignatures, while its nonce is `nonce` + 1. */
+const flatData = (hash: Hex, nonce: bigint) => keccak256(concat(['0xf1', hash, toHex(nonce, { size: 32 })]))
 
 const ABI = parseAbi([
   'function isValidSignature(bytes32 hash, bytes signature) view returns (bytes4)',
   'function isValidSignature(bytes data, bytes signature) view returns (bytes4)',
   'function approvedHashes(address owner, bytes32 hash) view returns (uint256)',
 ])
+const CHECKS = parseAbi([
+  'function checkNSignatures(bytes32 dataHash, bytes data, bytes signatures, uint256 requiredSignatures) view',
+  'function checkNSignatures(address executor, bytes32 dataHash, bytes signatures, uint256 requiredSignatures) view',
+])
 
 /** The chain: CONTRACT has code and checks its signature in either form; the Safe approved
  * `approved` hashes for alice. Records the calls it answered. */
 function chain(approved: Hex[] = []) {
-  const calls: { to: string; fn: string }[] = []
+  const calls: { to: string; fn: string; nonce?: bigint }[] = []
   const ctx: Ctx = {
     chain: CHAINS[0],
     rpcUrl: 'test',
@@ -47,10 +59,25 @@ function chain(approved: Hex[] = []) {
       transport: custom({
         async request({ method, params }) {
           const p = params as any[]
-          if (method === 'eth_getCode') return getAddress(p[0]) === CONTRACT || getAddress(p[0]) === SAFE ? '0x6000' : '0x'
+          if (method === 'eth_getCode') return getAddress(p[0]) === CONTRACT || getAddress(p[0]) === SAFE ? '0x6000' : getAddress(p[0]) === FLAT ? MEMBER_CODE : '0x'
           if (method !== 'eth_call') throw new Error(`unexpected ${method}`)
           const to = getAddress(p[0].to)
+          // the Winterlock signer answers the Safe alone: no call to it from outside counts
+          if (to === FLAT) throw new Error('execution reverted')
           if (to !== CONTRACT && to !== SAFE) return '0x'
+          if (to === SAFE && CHECKS.some((f) => p[0].data.startsWith(toFunctionSelector(f)))) {
+            const d = decodeFunctionData({ abi: CHECKS, data: p[0].data })
+            // v1.5.0's form: an executor first
+            const byHash = (d.args[0] as string).length === 42
+            const [dataHash, signatures] = (byHash ? [d.args[1], d.args[2]] : [d.args[0], d.args[2]]) as [Hex, Hex]
+            // the Safe's nonce as the call's state override sets it, else the Safe's own
+            const diff = Object.entries((p[2] ?? {}) as Record<string, { stateDiff?: Record<string, Hex> }>).find(([a]) => getAddress(a) === SAFE)?.[1].stateDiff
+            const nonce = diff?.[toHex(5n, { size: 32 })] ? hexToBigInt(diff[toHex(5n, { size: 32 })]) : 4n
+            calls.push({ to, fn: `checkNSignatures(${byHash ? 'address' : 'bytes32'})`, nonce })
+            const one = parseSignature(signatures)
+            if (one.owner !== FLAT || toHex(one.data) !== flatData(dataHash, nonce - 1n)) throw new Error('execution reverted')
+            return '0x'
+          }
           const d = decodeFunctionData({ abi: ABI, data: p[0].data })
           calls.push({ to, fn: `${d.functionName}(${typeof d.args[0] === 'string' && d.args[0].length === 66 ? 'bytes32' : d.functionName === 'approvedHashes' ? 'address' : 'bytes'})` })
           if (d.functionName === 'approvedHashes') {
@@ -189,6 +216,46 @@ describe('each signature by its type', () => {
     expect(asksByHash('1.3.0')).toBe(false)
     expect(asksByHash('?')).toBe(false)
     expect(asksByHash('1.5.0')).toBe(true)
+  })
+})
+
+describe('a Winterlock signer’s vote, counted as the Safe counts it in execTransaction', () => {
+  const FLAT_STATE: SafeState = { ...STATE, owners: [...STATE.owners, FLAT] }
+  const vote = (hash: Hex, nonce: bigint) => contractConf(FLAT, flatData(hash, nonce))
+
+  it('is asked through the Safe’s checkNSignatures, its nonce set to the transaction’s + 1, never of the signer itself', async () => {
+    const { ctx, calls } = chain()
+    const c = await check(ctx, [vote(HASH, 4n)], HASH, FLAT_STATE)
+    expect(c.list[0]).toMatchObject({ counts: true, kind: 'contract', signer: FLAT })
+    expect(c.sigs).toEqual([{ owner: FLAT, data: expect.any(Uint8Array), contract: true }])
+    expect(calls).toEqual([{ to: SAFE, fn: 'checkNSignatures(bytes32)', nonce: 5n }])
+    // Safe v1.5.0 asks it with an executor
+    const v15 = chain()
+    expect((await check(v15.ctx, [vote(HASH, 4n)], HASH, { ...FLAT_STATE, version: '1.5.0' })).sigs).toHaveLength(1)
+    expect(v15.calls).toEqual([{ to: SAFE, fn: 'checkNSignatures(address)', nonce: 5n }])
+  })
+
+  it('counts at a later nonce, as the Safe will once its turn comes', async () => {
+    const later = safeTx({ ...TX, nonce: 6n })
+    const hash = await safeTxHash(core, CHAIN, SAFE, later)
+    const { ctx, calls } = chain()
+    const c = await checkConfirmations(ctx, SAFE, later, hash, hash, FLAT_STATE, [vote(hash, 6n)])
+    expect(c.sigs).toHaveLength(1)
+    expect(calls).toEqual([{ to: SAFE, fn: 'checkNSignatures(bytes32)', nonce: 7n }])
+  })
+
+  it('a forged vote, one for another nonce and one at a nonce the Safe has used count nowhere', async () => {
+    const { ctx } = chain()
+    const c = await check(ctx, [vote(keccak256('0x01'), 4n), vote(HASH, 5n)], HASH, FLAT_STATE)
+    expect(c.list.map((x) => [x.counts, x.why])).toEqual([
+      [false, 'invalid'],
+      [false, 'invalid'],
+    ])
+    // the Safe's nonce is past it: nothing is asked, as the Safe never stands there again
+    const stale = chain()
+    const used = await check(stale.ctx, [vote(HASH, 4n)], HASH, { ...FLAT_STATE, nonce: 5 })
+    expect(used.list[0]).toMatchObject({ counts: false, why: 'invalid', signer: FLAT })
+    expect(stale.calls).toEqual([])
   })
 })
 

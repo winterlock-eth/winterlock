@@ -12,17 +12,22 @@
 //     (v = 27 or 28) give it by ecrecover, done here;
 //   - the signer must be among the Safe's owners, read on chain;
 //   - a contract signature (EIP-1271): the owner must have code, and its isValidSignature, asked by
-//     eth_call in the form the Safe's version asks it, must answer its magic value. An approved
+//     eth_call in the form the Safe's version asks it, must answer its magic value. A Winterlock
+//     signer's (a flat member's code, chain.ts's isMemberCode) answers only the Safe itself, and
+//     only while the Safe's nonce is the transaction's + 1, as during execTransaction
+//     (FlatSafeOwner._validate): its signature is asked through the Safe's own checkNSignatures, in
+//     an eth_call with the Safe's nonce slot set so, as the relayer's queue asks it
+//     (relayer/src/chain.ts, checkOne); at a nonce the Safe has used it counts no more. An approved
 //     hash: the Safe's approvedHashes(owner, hash) must be set on chain. (The Safe also takes one
 //     from the owner that executes it; the relayer executes here, so that case doesn't arise.)
 //   - each owner counts once: another signature of an owner whose signature counts already is a
 //     duplicate, and is dropped.
 // The count is the number of owners whose signature counts, out of the threshold read on chain.
 
-import { type Address, concat, encodeAbiParameters, getAddress, hashMessage, hexToBytes, isAddressEqual, keccak256, parseAbi, parseAbiParameters, recoverAddress, toBytes, toHex } from 'viem'
-import type { Ctx, SafeState } from './chain'
+import { type Address, concat, encodeAbiParameters, encodeFunctionData, getAddress, hashMessage, hexToBytes, isAddressEqual, keccak256, parseAbi, parseAbiParameters, recoverAddress, toBytes, toHex, zeroAddress } from 'viem'
+import { type Ctx, type SafeState, isMemberCode } from './chain'
 import type { Hex } from './db'
-import { type SafeTx, parseSignature } from './safe'
+import { type SafeTx, contractSignature, parseSignature } from './safe'
 import type { Source } from './service'
 
 export type SignatureKind = 'contract' | 'approved-hash' | 'eth-sign' | 'ecdsa'
@@ -37,7 +42,8 @@ export type Refusal =
   | 'not-owner'
   /** a contract signature whose owner has no code */
   | 'no-code'
-  /** the owner contract refuses it, or ecrecover gives another signer than the owner named */
+  /** the owner contract refuses it (a Winterlock signer's also at a nonce the Safe has used), or
+   * ecrecover gives another signer than the owner named */
   | 'invalid'
   /** an approved hash that the owner hasn't approved on chain */
   | 'not-approved'
@@ -108,6 +114,12 @@ const OWNER_1271_DATA = parseAbi(['function isValidSignature(bytes data, bytes s
 const MAGIC_HASH = '0x1626ba7e'
 const MAGIC_DATA = '0x20c13b0b'
 const APPROVED = parseAbi(['function approvedHashes(address owner, bytes32 hash) view returns (uint256)'])
+/** The Safe's own check of `requiredSignatures` signatures: v1.4.1's, and v1.5.0's with the executor
+ * (which only an approved hash's check reads). */
+const CHECK_DATA = parseAbi(['function checkNSignatures(bytes32 dataHash, bytes data, bytes signatures, uint256 requiredSignatures) view'])
+const CHECK_HASH = parseAbi(['function checkNSignatures(address executor, bytes32 dataHash, bytes signatures, uint256 requiredSignatures) view'])
+/** The Safe's nonce in its storage (SafeStorage, v1.4.1 and v1.5.0). */
+const NONCE_SLOT = toHex(5n, { size: 32 })
 
 /** Whether the Safe's version asks a contract owner isValidSignature(bytes32, bytes) (v1.5.0 on),
  * rather than isValidSignature(bytes, bytes) with the 66 bytes (up to v1.4.1, and when the version
@@ -178,10 +190,10 @@ export async function checkConfirmations(
   if (keccak256(data).toLowerCase() !== computed.toLowerCase()) throw new Error('The SafeTx hash computed here and the bytes it is the hash of disagree: no signature is checked.')
   const isOwner = (a: string) => state.owners.some((o) => isAddressEqual(o, a as Address))
   const byHash = asksByHash(state.version)
-  const code = new Map<string, Promise<boolean>>()
-  const hasCode = (a: Address) => {
+  const code = new Map<string, Promise<Hex | null>>()
+  const codeAt = (a: Address) => {
     const k = a.toLowerCase()
-    if (!code.has(k)) code.set(k, ctx.client.getCode({ address: a, blockNumber: block }).then((c) => !!c && c !== '0x', () => false))
+    if (!code.has(k)) code.set(k, ctx.client.getCode({ address: a, blockNumber: block }).then((c) => (c && c !== '0x' ? c : null), () => null))
     return code.get(k)!
   }
   const contractAccepts = async (owner: Address, sig: Uint8Array): Promise<boolean> => {
@@ -190,6 +202,25 @@ export async function checkConfirmations(
         ? await ctx.client.readContract({ address: owner, abi: OWNER_1271, functionName: 'isValidSignature', args: [computed, toHex(sig)], blockNumber: block })
         : await ctx.client.readContract({ address: owner, abi: OWNER_1271_DATA, functionName: 'isValidSignature', args: [data, toHex(sig)], blockNumber: block })
       return r.toLowerCase() === (byHash ? MAGIC_HASH : MAGIC_DATA)
+    } catch {
+      return false
+    }
+  }
+  /** A Winterlock signer's vote, as the Safe asks it in execTransaction: its checkNSignatures for
+   * this one signature, the nonce slot at the transaction's + 1. Not asked at a used nonce. */
+  const safeAccepts = async (owner: Address, sig: Uint8Array): Promise<boolean> => {
+    if (tx.nonce < BigInt(state.nonce)) return false
+    const one = contractSignature(owner, sig)
+    try {
+      await ctx.client.call({
+        to: safe,
+        data: byHash
+          ? encodeFunctionData({ abi: CHECK_HASH, functionName: 'checkNSignatures', args: [zeroAddress, computed, one, 1n] })
+          : encodeFunctionData({ abi: CHECK_DATA, functionName: 'checkNSignatures', args: [computed, data, one, 1n] }),
+        blockNumber: block,
+        stateOverride: [{ address: safe, stateDiff: [{ slot: NONCE_SLOT, value: toHex(tx.nonce + 1n, { size: 32 }) }] }],
+      })
+      return true
     } catch {
       return false
     }
@@ -210,8 +241,10 @@ export async function checkConfirmations(
       const at = { signer: f.signer, kind: f.kind, data: f.data }
       if (!isOwner(f.signer)) return { ...at, counts: false, why: 'not-owner' }
       if (f.kind === 'approved-hash') return (await approved(f.signer)) ? { ...at, counts: true } : { ...at, counts: false, why: 'not-approved' }
-      if (!(await hasCode(f.signer))) return { ...at, counts: false, why: 'no-code' }
-      return (await contractAccepts(f.signer, f.data)) ? { ...at, counts: true } : { ...at, counts: false, why: 'invalid' }
+      const owned = await codeAt(f.signer)
+      if (!owned) return { ...at, counts: false, why: 'no-code' }
+      const accepts = isMemberCode(owned) ? safeAccepts : contractAccepts
+      return (await accepts(f.signer, f.data)) ? { ...at, counts: true } : { ...at, counts: false, why: 'invalid' }
     }
     const signer = f.kind === 'eth-sign' ? await ecrecover(hashMessage({ raw: computed }), f.data, f.v - 4) : await ecrecover(computed, f.data, f.v)
     const at = { kind: f.kind, data: f.data, ...(signer ? { signer } : {}) }

@@ -13,9 +13,12 @@ export const DEFAULT_RELAYER = __DEFAULT_RELAYER__ || 'http://127.0.0.1:8547'
  * VITE_FLAT_RELAYER names), so that its screens read the queue its payments go through; else
  * DEFAULT_RELAYER. */
 export async function relayerUrl(db: IDBDatabase): Promise<string> {
-  const flat = flatTestnets() || import.meta.env.VITE_FLAT_RPC ? flatRelayUrl() : undefined
+  const flat = flatBuild() ? flatRelayUrl() : undefined
   return (await setting<string | null>(db, 'relayer')) ?? flat ?? DEFAULT_RELAYER
 }
+
+/** Whether this is a flat wallet's build: on the test networks, or on a local chain. */
+export const flatBuild = () => flatTestnets() || !!import.meta.env.VITE_FLAT_RPC
 
 export async function putRelayerUrl(db: IDBDatabase, url: string | null) {
   if (url !== null) {
