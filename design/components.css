@@ -10614,6 +10614,28 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   border-bottom: 0;
 }
 
+/* "Contract" after the name of an address book entry saved as a contract (17 Dec; Max, Q172: "also
+   allow contracts to be added?"): saved where the screen called it one, a transaction's details'
+   "Contract" (52) or Send's review of a contract it doesn't recognise as a wallet; in the book
+   beside "To" and in Settings. A quiet chip, as the Safe check's "To replace" (37): the state
+   chip's shape in the muted text, small, no glyph and no state's colour, 8 px after the name. A
+   name never makes a contract a wallet: Send's warnings for a contract, and for a contract on
+   another network, stand as before. <span class="list-row__title">Swap site<span
+   class="book-tag">Contract</span></span>. On night --ink-muted-night, 6.2:1. */
+.book-tag {
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-2);
+  border: var(--rule-w) solid currentColor;
+  border-radius: var(--radius);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-tight);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 /* The hairline: the field's edge, the amber part over it up to the share. */
 .share-slider--half > .share-slider__track::before {
   content: "";
@@ -11331,8 +11353,33 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    muted, and under them the amount large, the display face at --text-h2, its sign as on the row,
    and its value today (.tx-head__usd); a swap's what left, and what came in after "for" on the
    row's way; "Failed" in their place as on the row. Then the facts.
+   The address book from here (17 Dec; Max, Q172: "add an option to the transaction details, that
+   when a name is not set or in the address book -> you have a button here as well to add it - same
+   component as under send. maybe a small logo next to the icon? ... also allow contracts to be
+   added?"): the other party, "From", "To" or "Contract", where neither the person's accounts nor
+   the address book name it (its ENS name alone, or nothing), is offered for the address book; a
+   signer never is. Three looks while they are compared (the extension's setting details:bookLook),
+   each named "Add to address book":
+     A  Send's hint (.to-hint, 50) under the address, at the row's end: the book's icon, then the
+        words, small, muted and underlined, a 44 px target;
+     B  the book with a plus (addr-book-add), a .menu-button right under the address's copy icon,
+        its 16 px icon, muted, centred on the copy's (.tx-party__book): beside it there is no room
+        for its 44 px at 320 px, the address in blocks and its copy taking 265 of the row's 288;
+     C  the same mark beside the party's picture, before it (.tx-party__mark): a 24 px box, the
+        picture's size, on the field's edge, its icon 16 px and muted, its 44 px target round it;
+        "a small logo next to the icon" read as the book's mark beside the party's picture, the one
+        icon a party row has; never on the picture's corner, where the # cue stands (40).
+   Each opens Send's naming step (.to-recipient__naming, 50) over the address, the row's width: the
+   name field, its ENS name offered, Save, and the cross that cancels it, as Escape does, the offer
+   back with focus on it. Saved, the name stands beside the picture, the offer is gone and a polite
+   live region says "Added to your address book as “Dave”."; Activity's rows name it too. A
+   look-alike of an address already known: its warning and "Hold to save it anyway" under the
+   address, the row's width, as under Send's "To". A contract's entry, the party of a call, takes
+   the "Contract" tag (.book-tag, 50).
    Contrast on night (#141929): the values and the amount --ink-on-dark, 15.3:1; the labels, the
-   notes, the dollar values and the head's title --ink-muted-night, 6.2:1; the state marks as 5.
+   notes, the dollar values and the head's title --ink-muted-night, 6.2:1; the state marks as 5; the
+   offer's icons and words --ink-muted-night, 6.2:1, hovered --ink-on-dark; the mark's edge
+   --field-edge, as a field's.
    <section class="tx-head"><span class="activity-art">…</span><div class="tx-head__words">
      <p class="tx-head__title"><svg class="tx-head__icon">…</svg>Sent</p>
      <p class="tx-head__amount">−0.25 ETH</p><p class="tx-head__usd">$800.00 today</p></div></section>
@@ -11534,6 +11581,68 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* The naming step over the address, a look-alike's warning and its hold under it: the row's width,
+   the warning's words from the start. */
+.tx-party > :is(.to-recipient__naming, .error, .btn) {
+  align-self: stretch;
+}
+
+.tx-party > .to-recipient__naming {
+  margin-bottom: 0;
+}
+
+.tx-party > .error {
+  text-align: start;
+}
+
+/* B: under the address's copy icon, its icon centred on the copy's, 4 px closer than the column's
+   gap. */
+.tx-party__book {
+  margin-block-start: calc(var(--space-1) * -1);
+  margin-inline-end: calc((var(--text-mono) - var(--target)) / 2);
+  color: var(--text-muted);
+}
+
+.tx-party__book > .menu-button__icon {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+/* C: the book's mark beside the picture, the picture's size, its 44 px target round it. */
+.tx-party__mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--picture);
+  height: var(--picture);
+  padding: 0;
+  border: var(--rule-w) solid var(--field-edge);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.tx-party__mark::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--picture) - var(--target)) / 2);
+}
+
+.tx-party__mark:is(:hover, :focus-visible, :active, .is-hover, .is-focus, .is-pressed) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.tx-party__mark-icon {
+  display: block;
+  width: var(--space-4);
+  height: var(--space-4);
 }
 
 /* A value and its copy icon, one button: one tint over both on hover and focus. */
