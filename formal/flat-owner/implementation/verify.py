@@ -376,14 +376,15 @@ MEMBER_RESULTS = [
     "void_relay", "retire_succeeds", "catalog_succeeds", "update_succeeds", "recover_succeeds",
 ]
 MIGRATION = (
-    "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",
+    "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationSurvivor", "MigrationHandover",
     "MigrationSequence", "MigrationRetired", "MigrationProxy", "MigrationExit",
     "MigrationReturned", "MigrationVoid", "MigrationMember", "MigrationContinue", "MigrationReport",
 )
 MIGRATION_RESULTS = [
     "Admitted.resume", "Admitted.active", "Admitted.keep", "Holds.resume", "Holds.current",
     "Holds.usable", "Holds.keep", "Change.execute", "enable", "retire", "Admitted.reusable",
-    "Rotation.prepare", "rotate", "blocked", "again", "migrate", "migrate_original", "permanent",
+    "Rotation.prepare", "manager_after", "SurvivorAfter.other", "SurvivorAfter.held", "rotate", "blocked",
+    "again", "migrate", "migrate_original", "permanent",
     "MemberCall.reserve", "MemberCall.deliver", "MemberCall.enter", "sameStep", "helper_exit",
     "member_migrate", "member_original", "MemberCall.funded", "member_again",
 ]
