@@ -345,6 +345,9 @@ describe('a Safe that can’t be added (Q233)', () => {
       const note = find(s, testid('join-refused'))[0]
       expect(note?.props['data-why'], why).toBe(why)
       expect(text(note), why).toBe(`${LINES[why][0]} Why?`)
+      // said in a polite live region, there before the check had read
+      const said = find(s, testid('join-refused-said'))[0]
+      expect([said.props['aria-live'], said.props.class, text(said)], why).toEqual(['polite', 'sr-only', LINES[why][0]])
       noWayOn(s, why)
     }
     // a module the check read, where the settings' read had none
@@ -354,6 +357,7 @@ describe('a Safe that can’t be added (Q233)', () => {
     // the setup the wallet signs for: no refusal, and the name and Use this Safe here
     const s = screenWith({})
     expect(find(s, testid('join-refused'))).toHaveLength(0)
+    expect(text(find(s, testid('join-refused-said'))[0])).toBe('')
     expect(find(s, testid('join-name'))).toHaveLength(1)
     expect(find(s, testid('join-use'))[0].props.disabled).toBe(false)
   })
@@ -371,6 +375,7 @@ describe('a Safe that can’t be added (Q233)', () => {
     now.check = READ
     now.settings = undefined
     const reading = screenOf(joinRoute(CHAIN, SAFE))
+    expect(find(reading, testid('join-refused-said'))[0].props['aria-live']).toBe('polite')
     expect(find(reading, testid('join-name'))).toHaveLength(0)
     expect(find(reading, testid('join-use'))[0].props.disabled).toBe(true)
     expect(find(reading, (n) => n.type === SafeSettingsView)).toHaveLength(0)

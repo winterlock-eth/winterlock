@@ -354,6 +354,11 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
         {T.on(chains)}
       </p>
       {refused && <Refused why={refused} />}
+      {/* the refusal's line said as it shows, in a polite live region there from the start, so a
+          screen reader hears it once the check has read */}
+      <p class="sr-only" aria-live="polite" data-testid="join-refused-said">
+        {refused ? T.refused[refused][0] : ''}
+      </p>
       {check.kind === 'read' && settings.error && <SafeSettingsView chain={chain} safe={safe} read={settings} part="rest" />}
       {read && !signer && !refused && (
         <p class="note note--pending" data-testid="join-not-signer">
