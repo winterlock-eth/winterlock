@@ -26,7 +26,7 @@ import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consu
 import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, recordStatelessThen } from './keylog'
 import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, readChainLogs } from './log-range'
-import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
+import { FLAT_TEAM_VOTE_PREFIX, type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
 import { MODULES_ABI, SENTINEL, SLOTS } from './safe-settings'
 import { SAFE_141, SAFE_141_CODE, initializer } from './solo'
@@ -918,13 +918,18 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
   })
 }
 
+type TeamVote = { registration: Hex; signature: Hex }
+
 /** This browser's vote on a team Safe's transaction, with the Safe's payment key in its row's
  * context: a contract signature (v = 0), for the Safe's signatures or a queue's confirmation.
  * Nothing is sent. The Safe accepts it only while its nonce is the transaction's + 1, as during
- * execTransaction (FlatSafeOwner._validate). */
+ * execTransaction (FlatSafeOwner._validate). Sealed before it is returned, by chain, Safe and
+ * SafeTx hash: asked again for the same transaction with the same key, it gives the same bytes, so
+ * a post whose answer was lost sends them again (johba's nit 4 on #307). */
 export function teamVote(env: Env, local: Local, safe: Address, tx: SafeTx) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     const { client, chain } = local
+    assertUnlocked(env.db)
     const { state, team, ctx } = await readTeam(local, await stored(env.db), getAddress(safe))
     if (!ctx || !team?.key) throw new Error('This browser has no payment key for this Safe.')
     if (tx.nonce < state.nonce) throw new Error('The Safe nonce changed. Review the transaction again.')
@@ -936,8 +941,19 @@ export function teamVote(env: Env, local: Local, safe: Address, tx: SafeTx) {
       args: [tx.to, tx.value, tx.data, tx.operation, tx.safeTxGas, tx.baseGas, tx.gasPrice, tx.gasToken, tx.refundReceiver, tx.nonce],
     })
     if (hash !== onchain) throw new Error('The Safe disagrees with the transaction hash.')
+    const key = `${FLAT_TEAM_VOTE_PREFIX}${chain}:${state.safe}:${hash}`
+    const raw = await get<{ key: string; sealed?: Sealed; value?: TeamVote }>(env.db, 'settings', key)
+    if (raw) {
+      if (!raw.sealed || 'value' in raw) throw new Error('Invalid vote seal.')
+      const kept = (await openRecord(env.db, 'settings', raw)).value
+      // a key granted again signs anew: the old key's vote no longer counts
+      if (kept?.registration === team.registration) return { hash, signature: kept.signature }
+    }
     const envelope = await vote(env, team.key, chain, state.safe, ctx, false, payload)
-    return { hash, signature: contractSignature(state.owner, envelope) }
+    const signature = contractSignature(state.owner, envelope)
+    const value: TeamVote = { registration: team.registration, signature }
+    await writeStrict(env.db, 'settings', [{ key, value }])
+    return { hash, signature }
   })
 }
 

@@ -4,7 +4,7 @@
 // happened in plain words (flat-refusals.ts), and a refusal's Retry-After holds back the same
 // request until then: nothing here repeats a write or asks for a signature by itself.
 import { type Address, type Hex, getAddress, zeroAddress } from 'viem'
-import type { FlatAccount } from './flat-owner'
+import type { FlatAccount, TeamAccount } from './flat-owner'
 import { endpointProblem, flatNetworkName, flatTestnets } from './flat-networks'
 import { type Refusal, type RelayerTerms, refusalText } from './flat-refusals'
 import type { Quote, RelayedView, RelayerTerms as Terms, SafeTxJson } from './relayer'
@@ -222,7 +222,11 @@ export function withFlatRefund(tx: SafeTx, quote: FlatQuote): SafeTx {
   }
 }
 
-export async function quoteFlat(chain: number, wallet: FlatAccount, tx: SafeTx): Promise<FlatQuote | undefined> {
+/** The relayer's quote for `tx` from the wallet's Safe; from a team Safe (`team`, its owners and
+ * threshold) with no signers named, so the relayer counts the threshold's costliest set
+ * (relayer/src/quote.ts, signersFor). */
+export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' | 'owner' | 'registration' | 'balance'>, tx: SafeTx,
+  team?: Pick<TeamAccount, 'owners' | 'threshold'>): Promise<FlatQuote | undefined> {
   const url = flatRelayUrl()
   if (!url) return
   const { safe, owner, registration } = wallet
@@ -235,8 +239,12 @@ export async function quoteFlat(chain: number, wallet: FlatAccount, tx: SafeTx):
     chainId: chain, safe, to: tx.to, value: tx.value.toString(), data: tx.data, operation: tx.operation,
     nonce: tx.nonce.toString(), currency: 'ETH',
   })
+  const signers = team
+    ? q.signers.length === Number(team.threshold) && new Set(q.signers).size === q.signers.length &&
+      q.signers.every(s => team.owners.some(o => o.address === s))
+    : q.signers.length === 1 && q.signers[0] === owner
   if (q.chainId !== chain || q.safe !== safe || q.currency !== 'ETH' || q.token !== null || q.decimals !== 18 ||
-      q.signers.length !== 1 || q.signers[0] !== owner || q.debt !== '0' || !/^0x[0-9a-f]{64}$/.test(q.safeTxHash))
+      !signers || q.debt !== '0' || !/^0x[0-9a-f]{64}$/.test(q.safeTxHash))
     throw new Error('The relayer quoted a different account or currency, or added setup debt.')
   const quote = {
     url, chain, safe, registration, hash: q.safeTxHash, receiver,
