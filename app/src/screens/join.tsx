@@ -317,9 +317,55 @@ function ScanScreen(props: { sample: JoinSample }) {
   )
 }
 
+/** Why the join check refuses a Safe, in a look for the play page (Q233): A, one line; B, a title,
+ * why and what to do; C, a short line with "Why?" as a tip. A and C say the module case alone.
+ * Stand-ins until the wallet's join check reads them (S4). */
+export interface Refusal {
+  look: 'a' | 'b' | 'c'
+  why: 'module' | 'guard' | 'handler' | 'version'
+}
+
+export const REFUSED_TEXTS = {
+  a: 'Can’t add this Safe: it has a module, an add-on that can move funds without its signers.',
+  title: 'This Safe can’t be added',
+  /** B's why and what to do, by case */
+  b: {
+    module: ['It has a module, an add-on that can move funds without its signers. Winterlock only signs for Safes that the signers alone control.', 'To add it, remove the module in Safe’s app.'],
+    guard: ['It has a guard, a contract that can block any transaction, yours too.', 'To add it, remove the guard in Safe’s app.'],
+    handler: ['It checks signatures with its own handler, which could accept a signature you never made.', 'To add it, ask its signers to switch back to Safe’s standard handler.'],
+    version: ['It’s older than Safe 1.4. There, your approval of a payment could be passed off as your signature on a message.', 'To use Winterlock, move the funds to a newer Safe.'],
+  },
+  c: 'Can’t add: this Safe has a module.',
+  cWhy: 'Why?',
+  cTip: 'A module can move funds without the signers, so your keys wouldn’t be what keeps them safe. Remove it in Safe’s app, then add the Safe again.',
+}
+
+/** The refusal, in place of the step that adds the Safe: a danger note (design/components.css, 1). */
+function Refused(props: Refusal) {
+  const T = REFUSED_TEXTS
+  return (
+    <div class="note note--danger" data-testid="join-refused" data-look={props.look} data-why={props.why}>
+      {props.look === 'a' ? (
+        <p>{T.a}</p>
+      ) : props.look === 'c' ? (
+        <p>
+          {T.c} <Term tip={T.cTip}>{T.cWhy}</Term>
+        </p>
+      ) : (
+        <>
+          <p class="note__title">{T.title}</p>
+          <p>{T.b[props.why][0]}</p>
+          <p>{T.b[props.why][1]}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
 /** The Safe: its address, its networks, a name for the member, its check; then, for a signer, "Use
- * this Safe here", else that they can watch it and may ask to be added. */
-function SafeScreen(props: { chain: number; safe: Address; owner: Address; sample: JoinSample }) {
+ * this Safe here", else that they can watch it and may ask to be added; `refused`, why it can't be
+ * added, once the check has read. */
+function SafeScreen(props: { chain: number; safe: Address; owner: Address; sample: JoinSample; refused?: Refusal }) {
   const { chain, safe, owner } = props
   const db = useApp().env.db
   const T = JOIN_TEXTS
@@ -329,7 +375,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
   const read = check.kind === 'read'
   const signer = read && check.result.signers.some((s) => isAddressEqual(s.address, owner))
   return (
-    <Screen title={name.trim() || MENU.team} back="/join" steps={read && !signer ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '' }}>
+    <Screen title={name.trim() || MENU.team} back="/join" steps={props.refused || (read && !signer) ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '' }}>
       <AddrBlocks value={safe} testid="join-address" />
       <p class="net-line t-small" data-testid="join-on">
         <NetworkMarks chains={chains} />
@@ -358,7 +404,9 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
         <span class="field__hint">{T.nameHint}</span>
       </label>
       <SafeCheck chain={chain} safe={safe} you={owner} onState={setCheck} />
-      {check.kind !== 'failed' && (
+      {props.refused ? (
+        read && <Refused {...props.refused} />
+      ) : check.kind !== 'failed' && (
         <ScreenFoot testid="join-foot">
           {read && !signer ? (
             <>
@@ -580,7 +628,7 @@ function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
 
 /** The screen a /join/… route opens: Add a Safe; the scan; a Safe's screen and its steps. */
 export function JoinPage(props: { p: string[]; owner: string; sample: JoinSample }) {
-  const [, at, address, step] = props.p
+  const [, at, address, step, look, why] = props.p
   const { sample } = props
   if (at === 'scan') return <ScanScreen sample={sample} />
   if (!at || !address || !isAddress(address)) return <FindScreen sample={sample} />
@@ -593,5 +641,7 @@ export function JoinPage(props: { p: string[]; owner: string; sample: JoinSample
   if (step === 'sending') return <SendingScreen {...of} />
   if (step === 'done') return <DoneScreen {...of} />
   if (step === 'ask') return <AskScreen chain={chain} safe={safe} owner={owner} />
+  // Q233's looks: refused/{a, b or c}[/{guard, handler or version}]
+  if (step === 'refused') return <SafeScreen {...of} owner={owner} refused={{ look: look as Refusal['look'], why: (why ?? 'module') as Refusal['why'] }} />
   return <SafeScreen {...of} owner={owner} />
 }

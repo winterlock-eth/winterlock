@@ -33,6 +33,7 @@ import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
 import { CatalogSend } from './catalog-send'
 import { JOIN_SAMPLE } from './states-join'
+import { TEAM_SIGNERS } from './states-team'
 
 export function Catalog({ db }: { db: IDBDatabase }) {
   const [env] = useState(() => ({ db, core: standInCore() }))
@@ -146,7 +147,8 @@ function safePage(p: string[]) {
   if (p[3] === 'token' && p[4]) return <TokenScreen key={`${chain}/${safe}/token/${p.slice(4).join('/')}`} chain={chain} safe={safe} token={p[4]} on={routeNetwork(p[5])} />
   // Send's list, or its form on a token, through the catalog's own port (play/catalog-send.tsx)
   if (p[3] === 'send') return <CatalogSend key={p.join('/')} chain={chain} safe={safe} rest={p.slice(4)} />
-  if (p[3] === 'owners') return <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} />
+  // owners/a and owners/b: Q235's looks, with the play page's signers (play/states-team.ts)
+  if (p[3] === 'owners') return <OwnersScreen key={`${chain}/${safe}/owners/${p[4] ?? ''}`} chain={chain} safe={safe} look={p[4] === 'a' || p[4] === 'b' ? { look: p[4], signers: TEAM_SIGNERS } : undefined} />
   if (p[3] === 'batch') return <BatchScreen key={`${chain}/${safe}/batch`} chain={chain} safe={safe} />
   // Activity, from a token's page filtered to that token on its network (screens/activity.tsx, activityRoute)
   if (p[3] === 'activity' && p[4] === 'tx' && p[5]) return <ActivityDetail key={p.join('/')} chain={chain} safe={safe} on={routeNetwork(p[6]) ?? chain} id={decodeURIComponent(p[5])} />

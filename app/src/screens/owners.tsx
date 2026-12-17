@@ -7,7 +7,7 @@ import { useApp } from '../app'
 import { ctxFor, safeState, short } from '../lib/chain'
 import { type OwnerChange, ownerChangeData } from '../lib/owner-calls'
 import { type OwnerChangeView, explainOwnerChange, kindText } from '../lib/owners'
-import { AddrPic, Screen } from '../ui'
+import { AddrPic, Glyph, HASH_WORDS, Screen, ShortAddr } from '../ui'
 import { type CheckActions } from './safe-check'
 
 /** A change's owners and threshold after it, what each owner is, and what to look out for. */
@@ -101,7 +101,72 @@ export function canReview(f: Form, parsed: Address | null, compared: boolean, th
   return f.kind !== 'threshold' || threshold !== current
 }
 
-export function OwnersScreen(props: { chain: number; safe: Address }) {
+/** A shared Safe's signers in a look for the play page (Q235): what each signer is, in words, a
+ * label and never a check, so no ✓, amber or # on another person's signer. A: a muted line under
+ * the name and short address; B: the Safe check's bands (design/components.css, 37). `signers`:
+ * stand-ins by lower-case address until the wallet reads them (S4); `yours`, your own verified
+ * Winterlock signer, whose picture keeps its #. */
+export interface OwnersLook {
+  look: 'a' | 'b'
+  signers: Record<string, { name?: string; kind: 'winterlock' | 'key' | 'contract'; yours?: boolean }>
+}
+
+const KIND_WORDS = { winterlock: 'Winterlock signer', key: 'Key', contract: 'Contract' }
+const KIND_GLYPH = { protected: 'state-yes', pending: 'state-part', unknown: 'state-unknown' } as const
+
+/** B's band: amber with ✓ for your own alone; else the check's colours for what it can't verify,
+ * another Winterlock signer or a contract dashed, a key violet. */
+const kindState = (s: OwnersLook['signers'][string]) => (s.yours ? 'protected' : s.kind === 'key' ? 'pending' : 'unknown')
+
+function LookRows(props: { owners: Address[]; look: OwnersLook }) {
+  const at = (o: Address) => props.look.signers[o.toLowerCase()]!
+  const yours = (s: OwnersLook['signers'][string]) => s.yours && <span class="sr-only">, {HASH_WORDS}</span>
+  if (props.look.look === 'b')
+    return (
+      <ul class="safe-check__signers" data-testid="owners-look" data-look="b">
+        {props.owners.map((o) => {
+          const s = at(o)
+          const state = kindState(s)
+          return (
+            <li key={o} class="safe-check__signer" data-state={state}>
+              <AddrPic address={o} hash={s.yours} />
+              <span class="safe-check__who">
+                {s.name && <span>{s.name}</span>}
+                <ShortAddr value={o} />
+              </span>
+              <span class={`state-mark state-mark--${state}`}>
+                <Glyph id={KIND_GLYPH[state]} />
+                {KIND_WORDS[s.kind]}
+                {yours(s)}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    )
+  return (
+    <ul class="list" data-testid="owners-look" data-look="a">
+      {props.owners.map((o) => {
+        const s = at(o)
+        return (
+          <li key={o} class="list-row">
+            <AddrPic address={o} hash={s.yours} />
+            <span class="list-row__main">
+              {s.name && <span class="list-row__title">{s.name}</span>}
+              {s.name ? <span class="list-row__meta"><ShortAddr value={o} /></span> : <ShortAddr value={o} />}
+              <span class="list-row__meta">
+                {KIND_WORDS[s.kind]}
+                {yours(s)}
+              </span>
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+export function OwnersScreen(props: { chain: number; safe: Address; look?: OwnersLook }) {
   const { env, safeAccount } = useApp()
   const [view, setView] = useState<SafeView>()
   const [error, setError] = useState<string>()
@@ -112,7 +177,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
     <Screen title="Safe signers" back={`/safe/${props.chain}/${props.safe}`}>
       {error && <p class="error">{error}</p>}
       {view && <p>{view.state.threshold} of {view.state.owners.length} signatures required.</p>}
-      {view?.state.owners.map(owner => <div key={owner} class="addr-pic-row"><AddrPic address={owner} /><code>{owner}</code></div>)}
+      {view && props.look ? <LookRows owners={view.state.owners} look={props.look} /> : view?.state.owners.map(owner => <div key={owner} class="addr-pic-row"><AddrPic address={owner} /><code>{owner}</code></div>)}
     </Screen>
   )
 }

@@ -56,6 +56,8 @@ import { putBookEntry } from '../lib/recipients'
 import { SECURITY_STATES } from './states-security'
 // Adding a Safe, from the switcher's menu (screens/join.tsx): apart, as the lines above
 import { JOIN_STATES } from './states-join'
+// Q233 and Q235's looks for shared Safes, to remove once decided: apart, as the lines above
+import { TEAM_LOOK_STATES } from './states-team'
 
 export interface State {
   id: string
@@ -1019,6 +1021,7 @@ export const STATES: State[] = [
   // Security, from the bar's menu (design/components.css, 54): the list, This browser's lock, auto-lock and password, and every change to its end (play/states-security.ts)
   ...SECURITY_STATES,
   ...JOIN_STATES,
+  ...TEAM_LOOK_STATES,
   {
     id: 'activity-detail-book-contract',
     label: 'A transaction’s details, the site’s call that failed: its contract, which nothing names, offered for the address book (A); an entry saved from here is tagged “Contract”',
