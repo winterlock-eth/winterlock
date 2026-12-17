@@ -174,7 +174,7 @@ REFINEMENT_RESULTS = [
 CREATION = (
     "InitArgs", "InitCalls", "InitFront", "InitDecode", "InitCheck", "InitReturn", "InitHash", "InitGenesis",
     "InitProfile", "InitAnnounce", "InitPath", "InitStorage", "InitDeposit", "InitSettlement", "InitMember",
-    "InitResult", "InstallClean", "InstallSettlement", "InitInvariant", "InitOpening", "InitJournal",
+    "InitResult", "InstallClean", "InstallSettlement", "InitInvariant", "InitGenesisOf", "InitOpening", "InitJournal",
     "InitJournalStep", "InitJournalMember", "InitReport",
 )
 CREATION_RESULTS = [
@@ -193,6 +193,9 @@ CREATION_RESULTS = [
     "Init.Member.refuses_message", "FlatSafeOwner.Init.empty_storage", "FlatSafeOwner.Init.runtime_head",
     "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement", "Init.Member.raw_clean",
     "Init.Member.installs", "Init.Member.creation_iff", "Init.Member.codec_head", "Init.Member.Installed.initial",
+    "FlatSafeOwner.genesisMaterial_runtime", "Init.Member.key_word", "Init.Member.fact_nonzero",
+    "Init.Member.domain_parts", "Init.Member.genesisStamp_eq", "Init.Member.Installed.key",
+    "Init.Member.Installed.genesisOf", "Init.Member.Installed.genesisHashes",
     "Init.Member.genesis_replay", "Init.Member.Installed.replay_logs", "Init.Member.Installed.journal",
     "FlatSafeOwner.Journal.initial", "FlatSafeOwner.Journal.Invariant.frame", "FlatSafeOwner.Journal.retire_linked",
     "FlatSafeOwner.Journal.advance", "FlatSafeOwner.Journal.member_advance",

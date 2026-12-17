@@ -1,5 +1,6 @@
 import FlatV.InstallSettlement
 import FlatV.InitInvariant
+import FlatV.InitGenesisOf
 import FlatV.InitJournalMember
 
 #print axioms Blanc.Lift.Init.Member.suffix_checked
@@ -56,6 +57,14 @@ import FlatV.InitJournalMember
 #print axioms Blanc.Lift.Init.Member.creation_iff
 #print axioms Blanc.Lift.Init.Member.codec_head
 #print axioms Blanc.Lift.Init.Member.Installed.initial
+#print axioms Blanc.Lift.FlatSafeOwner.genesisMaterial_runtime
+#print axioms Blanc.Lift.Init.Member.key_word
+#print axioms Blanc.Lift.Init.Member.fact_nonzero
+#print axioms Blanc.Lift.Init.Member.domain_parts
+#print axioms Blanc.Lift.Init.Member.genesisStamp_eq
+#print axioms Blanc.Lift.Init.Member.Installed.key
+#print axioms Blanc.Lift.Init.Member.Installed.genesisOf
+#print axioms Blanc.Lift.Init.Member.Installed.genesisHashes
 #print axioms Blanc.Lift.Init.Member.genesis_replay
 #print axioms Blanc.Lift.Init.Member.Installed.replay_logs
 #print axioms Blanc.Lift.Init.Member.Installed.journal
