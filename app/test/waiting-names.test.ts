@@ -3,13 +3,20 @@
 // names a party (lib/activity.ts, partyName): the member's own accounts and Winterlock signer on any
 // network first, then their address book; its picture and short address after the name, and alone
 // where nothing names it. The function components are called and the tree walked, as
-// activity-detail.test.ts does.
+// activity-detail.test.ts does. The play state that showed Carol's bare address (#297) names her.
 
-import { type Address, encodeFunctionData, getAddress, keccak256, parseAbi, parseEther, toBytes } from 'viem'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { IDBFactory } from 'fake-indexeddb'
+import { type Address, encodeFunctionData, getAddress, isAddressEqual, keccak256, parseAbi, parseEther, toBytes } from 'viem'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
+import { getSafeAccount, openDb } from '../src/lib/db'
+import { queue } from '../src/lib/flows'
+import { addressBook } from '../src/lib/recipients'
 import { decode, safeTx } from '../src/lib/safe'
 import type { JoinedSafe } from '../src/lib/safe-list'
 import { soloSafe } from '../src/lib/solo'
+import { STATES } from '../src/play/states'
+import { CAROL as PLAY_CAROL, SAFE as PLAY_SAFE, network, standIns } from '../src/play/world'
 import { Describe } from '../src/screens/safe-shared'
 
 const addr = (s: string): Address => getAddress(`0x${keccak256(toBytes(`waiting names test: ${s}`)).slice(26)}`)
@@ -85,5 +92,24 @@ describe('the waiting screen’s recipients', () => {
     expect(stranger.address).toBe(STRANGER)
     at.book = null
     expect(line(BOB).name).toBeUndefined()
+  })
+})
+
+describe('the play page', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    NETWORKS_STAND_IN.length = 0
+  })
+
+  it('pending-a-networks-review: its three payments go to Carol, whom the address book there names, as its label says (#297)', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    const state = STATES.find((s) => s.id === 'pending-a-networks-review')!
+    await state.seed!(db, w)
+    const q = await queue({ db, core: w.core }, (await getSafeAccount(db))!, 42161, PLAY_SAFE, 0)
+    expect(q.items.map((i) => i.decoding.decoded.kind === 'eth' && i.decoding.decoded.to)).toEqual([PLAY_CAROL, PLAY_CAROL, PLAY_CAROL])
+    expect((await addressBook(db)).find((e) => isAddressEqual(e.address, PLAY_CAROL))?.name).toBe('Carol')
+    expect(state.label).toContain('three payments to Carol, her name from your address book before her picture and short address')
   })
 })
