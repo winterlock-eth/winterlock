@@ -29,6 +29,7 @@ import { accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/acc
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
+import { setting } from '../lib/db'
 import { NAME_MAX, type OwnAccounts, joinedOwn } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { waitingForYou } from '../lib/waiting-badge'
@@ -46,6 +47,17 @@ const COPIED_MS = 1600
 /** How often the switcher reads again what the background counted, while the page is in view: the
  * background asks the queues every 5 minutes (lib/waiting-badge.ts, WAITING_EVERY). */
 const WAITS_POLL_MS = 60_000
+
+/** The open menu over the screen in three looks, compared on the play page (Max, 17 Dec: "it
+ * doesn't look like it is 'over' something"; design/components.css, 27): A, raised, on a lighter
+ * night with its shade under it; B, the screen under the bar's row dimmed, a tap on it closing the
+ * menu; C, the bar's row and the menu one sheet, unfolding from the row. None: as today. Only the
+ * play page sets it (play/states-menu.ts); the class (MENU_LOOK_CLASS) and B's scrim are all the
+ * markup it changes. */
+export const MENU_LOOKS = ['a', 'b', 'c'] as const
+export type MenuLook = (typeof MENU_LOOKS)[number]
+export const MENU_LOOK_KEY = 'menu:look'
+const MENU_LOOK_CLASS: Record<MenuLook, string> = { a: 'switcher--raised', b: 'switcher--dim', c: 'switcher--sheet' }
 
 /** What the switcher read last in each database, for whose signer: the member's accounts, the one
  * chosen, and the networks each team Safe was read standing on. Each screen has a switcher of its
@@ -211,6 +223,7 @@ export function SafeSwitch() {
   const [list, setList] = useState<JoinedSafe[] | null>(was?.list ?? null)
   const [chosen, setChosen] = useState<Chosen | null>(was?.chosen ?? null)
   const [open, setOpen] = useState(false)
+  const [look, setLook] = useState<MenuLook | null>(null)
   const [hash, setHash] = useState(location.hash)
   /** whether the member's own wallets the switcher names are created (madeKey); missing: not read */
   const [made, setMade] = useState<{ [key: string]: boolean }>({})
@@ -240,6 +253,10 @@ export function SafeSwitch() {
     }
     addEventListener('hashchange', on)
     const stop = watchChosen(setChosen)
+    setting<string>(app.env.db, MENU_LOOK_KEY).then(
+      (v) => setLook(MENU_LOOKS.includes(v as MenuLook) ? (v as MenuLook) : null),
+      () => {},
+    )
     return () => {
       removeEventListener('hashchange', on)
       stop()
@@ -502,7 +519,7 @@ export function SafeSwitch() {
 
   return (
     <div
-      class="switcher"
+      class={`switcher${look ? ` ${MENU_LOOK_CLASS[look]}` : ''}`}
       ref={root}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && open) {
@@ -510,6 +527,12 @@ export function SafeSwitch() {
           setOpen(false)
           toggle.current?.focus()
         }
+      }}
+      onFocusOut={(e) => {
+        // Tab past the switcher closes the menu, as the bar's menu closes: focus never lands on
+        // what the open menu covers, the head's back control under it
+        const to = e.relatedTarget as Node | null
+        if (open && to && !root.current?.contains(to)) setOpen(false)
       }}
     >
       <button ref={toggle} type="button" class={`switcher__toggle${shown ? ' switcher__toggle--copy' : ''}`} data-testid="safe-switch" data-safe={chosen?.safe ?? ''} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -539,6 +562,17 @@ export function SafeSwitch() {
           </>
         )}
       </button>
+      {open && look === 'b' && (
+        <div
+          class="switcher__scrim"
+          aria-hidden="true"
+          data-testid="safe-menu-scrim"
+          onClick={() => {
+            setOpen(false)
+            toggle.current?.focus()
+          }}
+        />
+      )}
       {open && (
         <div class="switcher__menu" data-testid="safe-menu">
           <div class="switcher__rows">

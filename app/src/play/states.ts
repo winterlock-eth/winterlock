@@ -58,6 +58,8 @@ import { SECURITY_STATES } from './states-security'
 import { JOIN_STATES } from './states-join'
 // Q233 and Q235's looks for shared Safes, to remove once decided: apart, as the lines above
 import { TEAM_LOOK_STATES } from './states-team'
+// The account menu's looks over the screen, to remove once decided: apart, as the lines above
+import { MENU_LOOK_STATES } from './states-menu'
 
 export interface State {
   id: string
@@ -1022,6 +1024,7 @@ export const STATES: State[] = [
   ...SECURITY_STATES,
   ...JOIN_STATES,
   ...TEAM_LOOK_STATES,
+  ...MENU_LOOK_STATES,
   {
     id: 'activity-detail-book-contract',
     label: 'A transaction’s details, the site’s call that failed: its contract, which nothing names, offered for the address book (A); an entry saved from here is tagged “Contract”',
