@@ -1,5 +1,6 @@
 import FlatV.MigrationRetired
 import FlatV.MigrationContinue
+import FlatV.MigrationSurvivor
 
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.Admitted.resume
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.Admitted.active
@@ -13,6 +14,9 @@ import FlatV.MigrationContinue
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.retire
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.Admitted.reusable
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.Rotation.prepare
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.manager_after
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.SurvivorAfter.other
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.SurvivorAfter.held
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.rotate
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.blocked
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.again

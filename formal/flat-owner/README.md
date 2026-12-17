@@ -48,7 +48,7 @@ The [implementation check](implementation/README.md#run-locally) checks 791 name
 | [actions](implementation/actions/README.md) | `edit` and `reset` succeed with 7,500,000 gas. | 56 |
 | [views](implementation/views/README.md) | The 19 getters succeed and return their exact values. The member relays them. | 40 |
 | [reference](implementation/reference/README.md) | The refinement with leanSphincs-f and WOTS D6 as the verifiers. | 9 |
-| [migration](implementation/migration/README.md) | A single manager switches schemes in three calls through the member. | 27 |
+| [migration](implementation/migration/README.md) | A single manager switches schemes in three calls through the member. The survivor condition of an edit whose survivor is another manager. | 30 |
 | [adapters](implementation/adapters/README.md) | From the reference verifier's acceptance, the verifier answers, so the mutations and Safe approvals succeed without an answer premise. | 45 |
 
 The forward results (progress, votes, catalog, actions, views, construction, migration, adapters) construct a run and prove that every run from that entry has the same result. The other folders start from a successful run and derive what it did. The [group retirement proof](implementation/retire/README.md) connects its writes to the [storage relation](storage/README.md). Each step into the model still needs storage, registration, environment and history premises, and a verifier binding for each profile.
@@ -72,7 +72,7 @@ The forward results (progress, votes, catalog, actions, views, construction, mig
 ### Open
 
 * A reset to a successor whose profile is configured, not built in, is not proved to succeed. The final manager check is proved for built-in profiles only.
-* An edit other than a self-rotation needs the caller to show that the survivor is still a manager after the writes (`SurvivorAfter`). Only self-rotation discharges it.
+* An edit whose survivor is the target row itself, other than a self-rotation, needs the caller to show that the survivor is still a manager after the writes (`SurvivorAfter`). `Rotation.prepare` discharges it for a self-rotation, and `SurvivorAfter.other` for a survivor that is another existing manager whose reads lie apart from the edit's writes.
 * The signature methods and the getters are proved to succeed at implementation entry only, not through the member's proxy. Only the three migration calls are composed with the proxy.
 * The gas bounds say nothing about Glamsterdam pricing. A member creation measured on Sepolia, which runs Glamsterdam, used 512,602 gas.
 * The transaction guard, its bundle and the guard-bundle view modules are kept but not checked for this runtime.
