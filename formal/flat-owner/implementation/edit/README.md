@@ -155,7 +155,7 @@ An unchanged sibling lookup does not preserve a pending edit signature for that 
 
 ## Following the bytecode
 
-[Dispatch](EditFront.lean) decodes both row IDs, the survivor, the tuple and the two dynamic slices at argument offsets 260 and 292 in calldata. The slices can have gaps or appear in either order. [Rows](EditRows.lean) reuses the [retirement lookup](../retire/RowLookup.lean) twice. A stale era or epoch produces a blank row. Loading the target preserves the issuer's memory. The actual values read from those rows feed the [rotation](EditRotation.lean) and [issuance](EditIssue.lean) checks. A zero stamp is the contract's emptiness test.
+[Dispatch](EditFront.lean) decodes both row IDs, the survivor, the tuple, the grant's `Signed` tuple at argument offset 260 (deadline, then proof) and the possession slice at offset 292. The dynamic parts can have gaps or appear in either order. [Rows](EditRows.lean) reuses the [retirement lookup](../retire/RowLookup.lean) twice. A stale era or epoch produces a blank row. Loading the target preserves the issuer's memory. The actual values read from those rows feed the [rotation](EditRotation.lean) and [issuance](EditIssue.lean) checks. A zero stamp is the contract's emptiness test.
 
 [Reach](EditReach.lean) and [Possession](EditPossession.lean) follow the grant and optional possession paths. [Checks](EditChecks.lean) connects each returned digest to the corresponding verifier call at index zero with the slice selected by the ABI decoder. It uses the [existing verifier proof](../retire/RetireVerify.lean) for the response and remaining memory. The role flag passed to the edit digest helper is zero for a grant and one for possession.
 

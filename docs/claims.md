@@ -73,8 +73,9 @@ Follow the [production checklist](production.md) and [repository checks](../READ
 The bytecode proofs leave these items open for runtime `05870c16`:
 
 - A reset to a successor whose profile is configured, not built in, is not proved to succeed.
-- An edit whose survivor is the target row itself, other than a self-rotation, needs the caller to show that the survivor is still a manager after the writes (`SurvivorAfter`).
-- The signature methods and the getters are proved to succeed at implementation entry only, not through the member's proxy.
+- An edit whose survivor is the target row itself, signed by another row, needs the caller to show that the survivor is still a manager after the writes (`SurvivorAfter`). `Rotation.prepare` covers a self-rotation and `SurvivorAfter.other` a survivor that is another manager.
+- `Reset.reset_lsf` is still stated in model terms: the issuer's key material and the model digest, not the stored key and the compiled digest as `Config.configure_lsf` is.
+- The genesis row's dated root includes the creation time. Its nonzero fact is a premise for each member (see the hash assumptions below).
 - The constructor bound of 57,287 gas at creation frame entry covers Prague, Osaka, BPO1 and BPO2. It does not cover Glamsterdam. No gas bound covers Glamsterdam.
 - The transaction guard is not checked for this runtime.
 - `Reach.member` follows a member from one call to the next. It takes these as premises, and no theorem proves them: `Signed.Management` (at each management check the leanSphincs-f verifier's code answers, so no management step by a code-2 or D6 key); generations' `FutureLayout`, `Protect` and `Reset.Layout` (the slots a call writes lie apart from the rows, profiles and future group heads it reads); and calldata shorter than 2^256 bytes.
@@ -84,12 +85,15 @@ The bytecode proofs leave these items open for runtime `05870c16`:
 
 Hash assumptions. The forward results assume that some Keccak outputs are nonzero. Each is the negation of a `require(result != 0)` in Registration, so a call whose value is zero reverts; for one value the chance is about 2^-256. No safety result uses them.
 
-- The genesis fact hash is a constant. `Init.Member.fact_ne` proves it nonzero in the kernel.
-- The genesis stamp (`GenesisHashes`) is the stamp a successful creation of the member checked on the same chain.
-- The genesis row's dated root includes the creation time and stays a premise of edit, reset and migration.
+- `GenesisHashes` is proved, not assumed, at every later call on a created member that runs in the member's own domain with its code unchanged (`Installed.genesisHashes`): the genesis fact hash is a nonzero constant (`fact_nonzero`), and the genesis stamp is the one the creation checked. `Installed.genesisOf` gives `GenesisOf` under the same premises.
+- The genesis row's dated root includes the creation time. Its nonzero fact stays a premise of edit, reset, migration and the `historyRoot` getter (`history`, `HistoryHashes`).
 - Per call: an edit's grant and possession facts, new stamp and dated root (`Update.Enrollment`, `Update.Possession`); a reset's release and acceptance facts, new stamp and dated root (`Recover.Common`); the same for each migration step (`Rotation`); the constructor's stamp (`Ready.root`).
 
-Other hash premises: `BuiltinNamed` in configure (and through it the refinement) says that a proposed descriptor for a built-in ID is that built-in profile; it fails only if two different descriptors have the same profile hash. `BlankUnique` rules out a second preimage of the blank key, which self-deletion needs. Where code is identified by its hash, results conclude the verified code or an explicit `KeccakCollision`.
+Other hash assumptions:
+
+- `BuiltinNamed` (configure, and through it the refinement): a proposed descriptor for a built-in ID is that built-in profile. `Config.builtin_collision` shows that a call violating it exhibits a Keccak-256 collision between two different full descriptor encodings.
+- `BlankUnique`: no second preimage of the blank key's hash, which ruling out self-deletion needs.
+- Where code is identified by its hash, results conclude the verified code or an explicit `KeccakCollision`.
 
 A proof of correct verifier execution assumes its specification and hash primitives. No theorem here establishes cryptographic hardness, equivalence of the EVM semantics to every client, trustworthy device displays or reliable flash storage. Review the selected builds, firmware, signer budgets, network assumptions, relayer availability, recovery credentials and each account’s actual guards. Check what happens if a key is registered more than once, the RPC is wrong or one network misses a revocation.
 

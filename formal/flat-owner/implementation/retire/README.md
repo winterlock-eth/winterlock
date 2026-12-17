@@ -115,7 +115,7 @@ The EVM call evidence includes a successful child execution and the answer words
 
 [Presence](PresenceCheck.lean) follows EXTCODESIZE and EXTCODEHASH. Success requires nonempty adapter code of the expected hash. The dependency address and expected hash must both be zero, or the address must be nonzero with nonempty code of its expected hash. [Profile](PresenceProfile.lean) connects these tests to the profile in storage. [Environment](PresenceEnvironment.lean) derives the model presence law from registration and the model’s digest and observation functions.
 
-[Verifier code](PresenceVerifier.lean) proves the same runtime checks at the actual call site. A stored code hash does not identify the executed code under delegation. `VerifyAt.observed` gives the observed profile at the call, and `VerifyAt.builtin_direct` shows that the pinned verifier of a built-in profile is not a delegation designator unless its pinned hash collides with a designator's hash.
+[Verifier code](VerifierCode.lean) (`verifier_code`, `verifier_direct`) proves the same runtime checks at the actual call site, with the observation lemmas in [PresenceVerifier](PresenceVerifier.lean). A stored code hash does not identify the executed code under delegation. `VerifyAt.observed` gives the observed profile at the call, and `VerifyAt.builtin_direct` shows that the pinned verifier of a built-in profile is not a delegation designator unless its pinned hash collides with a designator's hash.
 
 ## Which keys may manage
 

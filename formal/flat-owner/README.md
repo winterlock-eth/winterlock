@@ -50,8 +50,9 @@ The [implementation check](implementation/README.md#run-locally) checks 791 name
 | [reference](implementation/reference/README.md) | The refinement with leanSphincs-f and WOTS D6 as the verifiers. | 9 |
 | [migration](implementation/migration/README.md) | A single manager switches schemes in three calls through the member. The survivor condition of an edit whose survivor is another manager. | 30 |
 | [adapters](implementation/adapters/README.md) | From the reference verifier's acceptance, the verifier answers, so the mutations and Safe approvals succeed without an answer premise. | 45 |
+| [member](implementation/member/README.md) | The four mutations, both signature methods and the 19 getters succeed at the member's entry, through its proxy, with the proxy's overhead added to the gas. | 25 |
 
-The forward results (progress, votes, catalog, actions, views, construction, migration, adapters) construct a run and prove that every run from that entry has the same result. The other folders start from a successful run and derive what it did. The [group retirement proof](implementation/retire/README.md) connects its writes to the [storage relation](storage/README.md). Each step into the model still needs storage, registration, environment and history premises, and a verifier binding for each profile.
+The forward results (progress, votes, catalog, actions, views, construction, migration, adapters, member) construct a run and prove that every run from that entry has the same result. The other folders start from a successful run and derive what it did. The [group retirement proof](implementation/retire/README.md) connects its writes to the [storage relation](storage/README.md). Each step into the model still needs storage, registration, environment and history premises, and a verifier binding for each profile.
 
 ### Main premises
 
@@ -61,20 +62,20 @@ The forward results (progress, votes, catalog, actions, views, construction, mig
 * **External answers.** Each verifier answers as the profile says (`Accepts`, `RootAnswer`). In adapters/ this follows from the reference verifier's acceptance with the verified runtime at the pinned address. Safe transactions need the Safe's `nonce()` answer. The legacy `isValidSignature(bytes,bytes)` needs the caller's `VERSION()` answer (`VersionAnswer`).
 * **Storage layout.** The slots a call writes lie apart from the slots the results read (`Separated`, and generations' `FutureLayout`, `Protect` and `Reset.Layout`). The mapping slots follow the codec.
 * **Nonzero hashes.** The forward results assume that some Keccak outputs are nonzero. Each is the negation of a `require(result != 0)` in Registration, so a call whose value is zero reverts; for one value the chance is about 2^-256. No safety result uses these premises.
-  * The genesis fact hash is a constant. `Init.Member.fact_ne` proves it nonzero in the kernel.
-  * The genesis stamp (`GenesisHashes`) is the stamp a successful creation of the member checked on the same chain.
-  * The genesis row's dated root includes the creation time and stays a premise (`history` in edit, reset and migration).
+  * `GenesisHashes` (genesis fact and stamp) is proved at every later call on a created member in its own domain with its code unchanged (`Installed.genesisHashes` in [creation/](implementation/creation/README.md)): the fact is a nonzero constant (`fact_nonzero`) and the stamp is the one the creation checked. It stays a premise only where a result does not start from a creation.
+  * The genesis row's dated root includes the creation time and stays a premise for each member (`history` in edit, reset and migration; `HistoryHashes` for the getter).
   * Per call: an edit's grant and possession facts, its new stamp and dated root (`Update.Enrollment`, `Update.Possession`); a reset's release and acceptance facts, new stamp and dated root (`Recover.Common`); the same for each migration step (`Rotation`); the constructor's stamp (`Ready.root`).
-* **Other hash premises.** `BuiltinNamed` (configure, and through it the refinement): a proposed descriptor for a built-in ID is that built-in profile. It fails only if two different descriptors have the same profile hash. Where code is identified by its hash, the result is the verified code or an explicit Keccak collision (`KeccakCollision`). Ruling out self-deletion needs a second-preimage premise for the blank key (`BlankUnique`).
+* **Other hash assumptions.** `BuiltinNamed` (configure, and through it the refinement): a proposed descriptor for a built-in ID is that built-in profile. `Config.builtin_collision` shows that a call violating it exhibits a Keccak-256 collision between two different full descriptor encodings. Where code is identified by its hash, the result is the verified code or an explicit Keccak collision (`KeccakCollision`). Ruling out self-deletion needs a second-preimage premise for the blank key (`BlankUnique`).
 * **History.** At each management check in a signed history, the code that answers is the leanSphincs-f verifier (`Signed.Management`). So the signed-history results do not cover a history with a management step by an original leanSPHINCS (code 2) or D6 key. That includes every member migrated to another scheme.
-* **Gas.** The bounds apply at implementation entry: 3,590,000 for `retireGroup`, 3,780,000 for `configure`, 7,500,000 for `edit` and `reset`, 4,000,000 for the signature methods. The constructor needs 57,287 at creation frame entry. Proxy and transaction costs are separate.
+* **Gas.** The bounds apply at implementation entry: 3,590,000 for `retireGroup`, 3,780,000 for `configure`, 7,500,000 for `edit` and `reset`, 4,000,000 for the signature methods. At the member's entry, [member/](implementation/member/README.md) adds the proxy's overhead (`memberGas`). The constructor needs 57,287 at creation frame entry. Transaction costs are separate.
 
 ### Open
 
 * A reset to a successor whose profile is configured, not built in, is not proved to succeed. The final manager check is proved for built-in profiles only.
-* An edit whose survivor is the target row itself, other than a self-rotation, needs the caller to show that the survivor is still a manager after the writes (`SurvivorAfter`). `Rotation.prepare` discharges it for a self-rotation, and `SurvivorAfter.other` for a survivor that is another existing manager whose reads lie apart from the edit's writes.
-* The signature methods and the getters are proved to succeed at implementation entry only, not through the member's proxy. Only the three migration calls are composed with the proxy.
-* The gas bounds say nothing about Glamsterdam pricing. A member creation measured on Sepolia, which runs Glamsterdam, used 512,602 gas.
+* An edit whose survivor is the target row itself, signed by another row, needs the caller to show that the survivor is still a manager after the writes (`SurvivorAfter`). `Rotation.prepare` discharges it for a self-rotation, and `SurvivorAfter.other` for a survivor that is another existing manager whose reads lie apart from the edit's writes.
+* `Reset.reset_lsf` is still stated in model terms (the issuer's key material and the model digest), not on the stored key and the compiled digest as `Config.configure_lsf` is.
+* The genesis row's dated root includes the creation time; its nonzero fact is a premise for each member.
+* Glamsterdam is not covered. The gas bounds say nothing about its pricing. A member creation measured on Sepolia, which runs Glamsterdam, used 512,602 gas.
 * The transaction guard, its bundle and the guard-bundle view modules are kept but not checked for this runtime.
 
 ## The contract of 15 December in the abstract model

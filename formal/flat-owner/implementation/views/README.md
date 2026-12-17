@@ -53,7 +53,7 @@ The following proofs assume zero value, a matching selector and calldata length 
 
 ## Signing digests
 
-Each proof constructs a unique successful execution with unchanged storage and exactly 32 output bytes. It assumes zero value, a matching selector, canonical ABI field widths, `GenesisHashes` and calldata shorter than `2^255` bytes. The table gives minimum calldata lengths including the selector and sufficient gas.
+Each proof constructs a unique successful execution with unchanged storage and exactly 32 output bytes. It assumes zero value, a matching selector, canonical ABI field widths, `GenesisHashes` and calldata shorter than `2^255` bytes. On a created member, [Installed.genesisHashes](../creation/InitGenesisOf.lean) supplies `GenesisHashes`. The table gives minimum calldata lengths including the selector and sufficient gas.
 
 | Method | Operation | Body before hashing | Bytes | Gas |
 | --- | ---: | --- | ---: | ---: |
