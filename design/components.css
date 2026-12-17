@@ -2392,8 +2392,9 @@ select.input:focus {
    from the screen (4: a tip, Activity's filter menu, the address book), so one scrolled under it
    goes under it with the screen (17 Dec, winterlock#286; until then the bar was 3, under them);
    the address book is never taller than the room under the bar (50). The bar's own layers, the
-   switcher's menu (27), the bar's menu (44) and their tips, open from it over everything; a
-   dialog stands over all. The page's scroll padding at the top is the stuck bar's height, which
+   switcher's menu (27), the bar's menu (44) and their tips, open from its row over everything,
+   the head included (17 Dec: the switcher's menu hung from the bar's foot, under the head, until
+   then); a dialog stands over all. The page's scroll padding at the top is the stuck bar's height, which
    the app measures and sets as --screen-bar-stuck on the root (0 while the bar scrolls away), so
    a control that takes focus scrolls into view under the bar, never behind it. The site bar (48),
    on Home alone, comes after the bar and scrolls away under it.
@@ -2472,7 +2473,11 @@ html:has(.screen-bar--sticky) {
   border-bottom-color: var(--state-danger-night);
 }
 
+/* The row holds what opens from it (17 Dec, Max: "it currently sits under the 'back icon - current
+   page' bar. It should cover it."): the switcher's menu (27) hangs from the row, not from the
+   bar, so it opens right under the account and covers the head, the amber strip and a notice. */
 .screen-bar__row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -4675,7 +4680,7 @@ html:has(.screen-bar--sticky) {
 
 /* =============================================================================================
    27. Switcher (extension): the account at hand, in the screen bar, and a menu of the person's
-   accounts that opens under the bar. On the home it takes the title's place in the bar (the
+   accounts that opens under the bar's row, over the head. On the home it takes the title's place in the bar (the
    title stays for screen readers, .sr-only), first in the bar's row, so the account's picture
    stands where the # mark stood (13 Dec; the mark stays where the bar names no account, and on
    the welcome and Lock, which have no bar); on every other screen that names the account, first
@@ -4735,7 +4740,9 @@ html:has(.screen-bar--sticky) {
    keys (40, 14 Dec), on the toggle and on its rows in the menu, its words after the address for a
    screen reader (.sr-only, ", signs with hash-based keys"); a team Safe's doesn't. On the toggle
    the badge reaches 6 px into the 8 px before the name; in a row, into the row's 16.
-   The menu lies over the screen, as wide as the bar, its rows, label, "Show all" and Rename the
+   The menu lies over the screen, as wide as the bar, hanging from the bar's row (9), so on a
+   screen with a head it covers the back control and the title (17 Dec, Max: "it currently sits
+   under the 'back icon - current page' bar. It should cover it."), its rows, label, "Show all" and Rename the
    screen's side space in from its edges, as the bar's row (--screen-side, 16 px, 14 Dec; 20 px
    from 28rem). Its rows scroll (.switcher__rows), in this
    order (13 Dec): the person's wallet, one row (15 Dec, Max's Q63: a row an address, its networks'
@@ -4751,12 +4758,29 @@ html:has(.screen-bar--sticky) {
    then Rename, Copy address, View on the explorer (a new tab, rel="noreferrer noopener", on a
    chain with one) and Hide from this list (Show again, on a hidden Safe). Rename turns the entry
    into a short form (.switcher__rename: the name's field, Save and Cancel); a name left empty
-   gives the Safe back its own. A choice, a click outside, Escape or a new screen closes the menu;
-   Escape puts focus back on the toggle. Settings, Lock now and Feedback are the screen bar's own
-   menu (44).
+   gives the Safe back its own. A choice, a click outside, Escape, Tab past the switcher (17 Dec,
+   as Tab closes the bar's menu, 44, so focus never lands on what the menu covers) or a new screen
+   closes the menu; Escape puts focus back on the toggle. Settings, Lock now and Feedback are the
+   screen bar's own menu (44).
    On night (13 Dec) the menu is a layer over the screen: the night with its grain, as the bar it
    hangs from, inside the field's edge on every side, as a term's tip is, so the screen under it
    doesn't run into it. Nothing in the markup changes: it reads the night it stands in.
+   Three looks make it read as a layer over the screen (17 Dec, for Max to choose; Max: "it
+   blends in and looks like another component in the component behind"), each a class on the
+   switcher, the extension's setting menu:look: A, raised (.switcher--raised): the menu on
+   --stratum-night-raised, its muted words --ink-muted-raised and its rules --rule-raised, its
+   flat shade --shade-night 8 px under it; B, the screen dimmed (.switcher--dim): a scrim,
+   .switcher__scrim, of --scrim-night from the row's foot to the panel's, the menu as it is, a tap
+   on the scrim closing the menu and nothing else; C, one sheet (.switcher--sheet): the bar's row
+   and the menu on the raised night as one piece, the field's edge round both, the menu unfolding
+   from the row in --duration, --ease, at once with reduced motion.
+   Contrast on the raised night (#2A2E3E, A and C): the rows' words --ink-on-dark 11.9:1 (9.5:1
+   hovered, #3A3D4D); the label, the tag and the meta lines --ink-muted-raised 6.4:1 (5.1:1
+   hovered); "Open" and the badge's amber --state-amber-text-dark 9.4:1, --state-amber 6.4:1; the
+   focus ring 9.3:1; the menu's edge --rule-field 3.7:1 inside, 4.7:1 on the night outside; the
+   rules --rule-raised 1.5:1 (decoration). Under B's scrim the night is #090B12: the menu's edge
+   5.3:1 on it; what lies under it, out of reach while the menu is open, dims to 3.8:1
+   (--ink-on-dark).
    Contrast on night (#141929): the rows' words and the account's name --ink-on-dark, 15.3:1; the
    label, the tag and the meta lines --ink-muted-night, 6.2:1; the menu's edge --rule-field, 4.7:1;
    the rules --rule-night, 1.5:1 (decoration); the focus ring --state-violet-text-dark, 12.0:1;
@@ -4991,6 +5015,77 @@ html:has(.screen-bar--sticky) {
   background-size: var(--grain-size);
   opacity: var(--grain-opacity-dark);
   pointer-events: none;
+}
+
+/* The open menu over the screen, three looks for Max to choose (17 Dec, Max: "it blends in and
+   looks like another component in the component behind - it doesn't look like it is 'over'
+   something"), each a class on the switcher; the two not chosen go, with their tokens.
+   A, raised (.switcher--raised): the menu on the raised night, its muted words and its rules a
+   step lighter, and its flat shade under it, 8 px of a deeper night, as a shot of the stack casts
+   its shade on snow (33). */
+.switcher--raised > .switcher__menu {
+  --surface: var(--stratum-night-raised);
+  --text-muted: var(--ink-muted-raised);
+  --rule: var(--rule-raised);
+  box-shadow: 0 var(--space-2) 0 var(--shade-night);
+}
+
+/* B, the screen dimmed (.switcher--dim): a scrim of the deeper night over all that lies under the
+   bar's row, from the row's foot to the panel's (the head, the body, the site bar), the menu as it
+   is over it; the row, the account and the menu control, stays lit. A tap on the scrim closes the
+   menu, and only that: nothing under it is reached. */
+.switcher__scrim {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: 3;
+  height: calc(100dvh - 100%);
+  background: var(--scrim-night);
+}
+
+/* C, one sheet (.switcher--sheet): while the menu is open, the bar's row and the menu on the raised
+   night as one piece, with no rule between them and the field's edge round both; the menu unfolds
+   from the row in --duration (with reduced motion it is there at once). */
+.screen-bar__row:has(> .switcher--sheet > .switcher__toggle[aria-expanded="true"]) {
+  --text-muted: var(--ink-muted-raised);
+  isolation: isolate;
+  background: var(--stratum-night-raised);
+  box-shadow: inset 0 var(--rule-w) 0 var(--field-edge), inset var(--rule-w) 0 0 var(--field-edge), inset calc(-1 * var(--rule-w)) 0 0 var(--field-edge);
+}
+
+.stratum--night .screen-bar__row:has(> .switcher--sheet > .switcher__toggle[aria-expanded="true"])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  opacity: var(--grain-opacity-dark);
+  pointer-events: none;
+}
+
+.switcher--sheet > .switcher__menu {
+  --surface: var(--stratum-night-raised);
+  --text-muted: var(--ink-muted-raised);
+  --rule: var(--rule-raised);
+  border-top-width: 0;
+  animation: switcher-unfold var(--duration) var(--ease);
+}
+
+@keyframes switcher-unfold {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switcher--sheet > .switcher__menu {
+    animation: none;
+  }
 }
 
 .switcher__label {
