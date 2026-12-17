@@ -655,9 +655,20 @@
    2. Site parts
    ============================================================================================= */
 
+/* The header stays on top while the page scrolls, on its own ground with its bottom rule, over
+   everything in the page (z-index 20, its open menu too). What sticks at the top of a page starts
+   under it (--site-header-h), and an anchor jump or a focused control lands below it. A tip opens
+   in the room under it (kit.js), so the header never cuts one where it opens. */
 .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   background: var(--surface);
   border-bottom: var(--rule-w) solid var(--rule);
+}
+
+:root:has(.site-header) {
+  scroll-padding-top: var(--site-header-h);
 }
 
 .site-header__inner {
@@ -799,7 +810,12 @@
 }
 
 @media (max-width: 60em) {
-  /* Narrow without JS: the brand and the actions share the first row, the navigation takes the second. */
+  /* Narrow without JS: the brand and the actions share the first row, the navigation takes the
+     second; two rows are too tall to stay on top, so this header scrolls away with the page. */
+  .site-header:not(.has-menu) {
+    position: static;
+  }
+
   .site-header:not(.has-menu) .site-nav {
     order: 1;
     flex-basis: 100%;
@@ -807,11 +823,6 @@
   }
 
   /* Narrow with JS (kit.js adds .has-menu): single bar with a two-line toggle and a 3/4-width popover. */
-  .site-header.has-menu {
-    position: relative;
-    z-index: 20;
-  }
-
   .site-header.has-menu .site-header__inner {
     position: relative;
     z-index: 2;
@@ -1060,9 +1071,9 @@
 
   .docs__drawer {
     position: sticky;
-    top: var(--space-5);
-    max-height: calc(100vh - var(--space-7));
-    max-height: calc(100dvh - var(--space-7));
+    top: calc(var(--site-header-h) + var(--space-5));
+    max-height: calc(100vh - var(--site-header-h) - var(--space-7));
+    max-height: calc(100dvh - var(--site-header-h) - var(--space-7));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -3229,9 +3240,9 @@ html:has(.screen-bar--sticky) {
    Q187: A; three lines before, "Write them down in order: your only way back in. Never tell anyone.
    We never ask; whoever does is scamming you."). The warning takes the place of "Never type them
    into a site." (Max, 17 Dec, Q170: "write again there with underline … 'Never tell anyone!'"): its
-   stressed words, "Never tell anyone", .word-warning, bold and underlined (--rule-w at
-   --underline-offset; the underline still open, Q197), in the lead's ink, no state's colour, and
-   on one line (Max, 17 Dec, Q203: at 320 px it broke after "tell"): the line breaks before them,
+   stressed words, "Never tell anyone", .word-warning, bold (the <strong>), with no underline
+   (Max, 17 Dec, Q197: "bold without the underline"; it was underlined, --rule-w at
+   --underline-offset), in the lead's ink, no state's colour, and on one line (Max, 17 Dec, Q203: at 320 px it broke after "tell"): the line breaks before them,
    the lead still two lines at 320 and 360 px. The markup names the stressed words, the rest of the
    sentence after them.
    <p>Write them down in order. <strong class="word-warning">Never tell anyone</strong>, not even
@@ -3253,9 +3264,6 @@ html:has(.screen-bar--sticky) {
    foot (.word-length--foot), are gone (17 Dec). */
 .word-warning {
   white-space: nowrap;
-  text-decoration: underline;
-  text-decoration-thickness: var(--rule-w);
-  text-underline-offset: var(--underline-offset);
 }
 
 .word-length__hint {
@@ -12233,6 +12241,54 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   align-items: center;
 }
 
+/* The code to compare (Max, 17 Dec, Q208: "show the displayed code more clearly in a styled format
+   in a box. so it is easier to find"): adding a device or moving payments, the new device answers
+   and both devices show the same code, which the person checks before going on. A box on its own
+   surface, --tint-surface inside the field's edge, as the QR stage's chrome (13), its label over
+   the code in the label size, semibold and muted, and the code in DM Mono at --text-h3 (the QR
+   frame's check-code size, 13), medium, in the main ink, in blocks of four with --space-4 between
+   them, as an address's blocks (31), all centred: found at a glance and read a block at a time.
+   The lead before it says what to check; the foot's button says it matches.
+   <div class="pair-code"><p class="pair-code__label">The code on both devices</p>
+     <p class="pair-code__value"><span class="pair-code__block">4172</span><span class="pair-code__block">6390</span></p></div> */
+.pair-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--field-edge);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.pair-code__label {
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.pair-code__value {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--space-4);
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-h3);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+.pair-code__block {
+  white-space: nowrap;
+}
+
 /* =============================================================================================
    55. Adding a Safe (extension, 17 Dec; Max, Q206: "show me that step / flow for the user"): a
    Safe the person signs for, found or added by its address, then this browser's own payment key
@@ -12291,4 +12347,58 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 .list-row:has(> .net-mark) {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+}
+
+/* "A key for this Safe", quieter, in three looks for Max to compare (17 Dec, Q218: "clean up the
+   'a key for this safe' page. it is very noisy. give me a couple options"; the extension's setting
+   join:keyLook; the play page's join-key, join-key-b and join-key-c). It said two sentences and
+   five facts; each look says one sentence, "This browser makes a new payment key that signs for
+   this Safe alone.", its payment key a term (.term, the glossary's tip), and fits 320 × 600 px.
+     A  the sentence, then a quiet fold (18), "What can this key do?", over its facts (52): Can,
+        Can't, Kept, Added by (the manager key, a term, on each network, one transaction each).
+     B  a small picture in characters, as the intro pictures (41), DM Mono at the mono size,
+        medium, the heading's ink: the Safe, a vault with double walls, "Safe" and its dial "(+)",
+        and under it the key on a ring in its floor, the tether muted, the key's bow the # in
+        amber (.g-a); still, no script; decoration (aria-hidden), the sentence under it centred
+        (.key-pic__line) saying what it shows. 11 rows of 22 characters, about 185 × 185 px.
+     C  the sentence, then what the key can and can't do, a line each as a state mark (5): yes,
+        protected, "Signs this Safe's transactions"; no, muted (--unknown's ink, never red: a
+        limit, not a fault), "Never your wallet or another Safe" (.key-can).
+   <div class="key-pic" aria-hidden="true"><span class="key-pic__row">.====…</span>…<span class="key-pic__row">        ( <span class="g-a">#</span> )</span>…</div>
+   <p class="key-pic__line">This browser makes a new …</p>
+   <ul class="key-can"><li class="state-mark state-mark--protected">…</li><li class="state-mark state-mark--unknown">…</li></ul> */
+.key-pic {
+  display: grid;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+  white-space: pre;
+}
+
+.key-pic__row {
+  display: block;
+}
+
+.key-pic .g-a {
+  color: var(--state-amber);
+}
+
+.key-pic .g-m {
+  color: var(--text-muted);
+}
+
+.key-pic__line {
+  text-align: center;
+}
+
+.key-can {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
