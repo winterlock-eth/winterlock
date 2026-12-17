@@ -95,7 +95,7 @@ describe('the Security list', () => {
   it('a 24-word wallet with Anna as guardian: no switch; Guardian and Reset open', () => {
     expect(ids(false, SAMPLES.b)[1]).toEqual(['words', ['check']])
     const rows = securityGroups({ live: false, autoLock: 10, sample: SAMPLES.b, lock }).flatMap((g) => g.rows)
-    expect(rows.find((r) => r.id === 'check')).toMatchObject({ meta: 'Type your 24 words to check they still manage your wallet.', href: '/security/24/check' })
+    expect(rows.find((r) => r.id === 'check')).toMatchObject({ meta: 'Type your 24 words to check they still manage your wallet.', href: '/security/24/check-words' })
     expect(rows.find((r) => r.id === 'guardian')).toMatchObject({ meta: 'Anna can reset your wallet if you lose your words.', href: '/security/24/unguard' })
     expect(rows.find((r) => r.id === 'reset')).toMatchObject({ href: '/security/24/reset' })
   })
@@ -144,7 +144,10 @@ describe('the changes', () => {
     const s = screenOf('/security/remove/review')
     expect(s.props).toMatchObject({ title: 'Review', back: '/security/remove/words', data: { flow: 'remove', step: 'review' } })
     expect(text(find(s, testid('security-changes'))[0])).toBe('RemovesPixel 8’s payment keyIt can’t pay or sign for your wallet after this')
-    expect(find(s, testid('security-fee')).map(text)).toEqual([' Ethereum0.00042 ETH · $1.35', ' Arbitrum One0.000012 ETH · $0.04'])
+    expect(find(s, testid('security-fee')).map((n) => [n.type, n.props['data-chain'], text(n)])).toEqual([
+      ['li', 1, 'Ethereum0.00042 ETH$1.35'],
+      ['li', 42161, 'Arbitrum One0.000012 ETH$0.04'],
+    ])
     expect(text(find(s, testid('security-fee-total'))[0])).toBe('Network fee0.000432 ETH · $1.39Paid from your wallet to the relayer')
     const hold = find(s, (n) => n.type === HoldButton)[0]
     expect(hold.props).toMatchObject({ label: 'Hold to remove Pixel 8', tone: 'danger', testid: 'security-hold' })
@@ -185,9 +188,9 @@ describe('the words typed in', () => {
   })
 
   it('Check my words: typed, then they match or don’t; nothing shows them back', () => {
-    expect(screenOf('/security/check').props).toMatchObject({ title: 'Check my words', data: { result: '' } })
-    expect(screenOf('/security/check/match').props.title).toBe('Your words match')
-    expect(screenOf('/security/check/differ').props.title).toBe('Your words don’t match')
+    expect(screenOf('/security/check-words').props).toMatchObject({ title: 'Check my words', data: { result: '' } })
+    expect(screenOf('/security/check-words/match').props.title).toBe('Your words match')
+    expect(screenOf('/security/check-words/differ').props.title).toBe('Your words don’t match')
   })
 })
 

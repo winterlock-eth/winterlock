@@ -28,7 +28,7 @@ const OTHERS = [
   { id: 'phone', name: 'Pixel 8', kind: 'Phone', nets: [1, 42161], added: '14 Dec 2026' },
   { id: 'laptop', name: 'Old laptop', kind: 'Firefox', nets: [1], added: '2 Dec 2026' },
 ]
-const NEW_DEVICE = { name: 'MacBook Air', kind: 'Chrome', key: '0x7c1e4b2a9d3f…5e8a9a40', code: '417 263' }
+const NEW_DEVICE = { name: 'MacBook Air', kind: 'Chrome', key: '0x7c1e4b…8a9a40', code: '417 263' }
 const GUARDIAN_KEY = '0x3fa94c0b7e21d58a6c0f19b2e4d7a3c58e1f6b09a2d4c7e30b5f8a1d6c9e2b47'
 
 /** Stand-in fees a network, in millionths of an ETH and in cents: Ethereum's dearer. */
@@ -137,7 +137,7 @@ export function securityGroups(p: { live: boolean; autoLock: number; sample: Sam
     {
       id: 'words',
       rows: [
-        { id: 'check', title: T.check, meta: T.checkMeta(s.words), href: `${s.base}/check` },
+        { id: 'check', title: T.check, meta: T.checkMeta(s.words), href: `${s.base}/check-words` },
         ...(s.words === 12 ? [{ id: 'switch24', title: T.switch24, meta: T.switch24Meta, href: '/security/words24' }] : []),
       ],
     },
@@ -325,16 +325,22 @@ export function WordEntry(props: { count: WordCount; value: string; onInput: (v:
   )
 }
 
-/** A network's row (54): its logo, its name, and where its transaction is. */
-function NetRow(props: { chain: number; state: 'sent' | 'done' }) {
+/** A network's row (54): its logo, its name, and at its end where its transaction is, or on the
+ * review its fee, in ETH over its dollars, so the name keeps its line at 320 px. */
+function NetRow(props: { chain: number; state?: 'sent' | 'done'; fee?: { micro: number; cents: number } }) {
   return (
-    <li class="list-row" data-testid="security-net" data-chain={props.chain} data-state={props.state}>
+    <li class="list-row" data-testid={props.fee ? 'security-fee' : 'security-net'} data-chain={props.chain} data-state={props.state}>
       <NetworkMark chain={props.chain} size={24} />
       <span class="list-row__main">
         <span class="list-row__title">{shownName(props.chain)}</span>
       </span>
       <span class="list-row__side">
-        {props.state === 'done' ? (
+        {props.fee ? (
+          <span class="tx-facts__lines">
+            <span>{eth(props.fee.micro)}</span>
+            <span class="tx-facts__usd">{usd(props.fee.cents)}</span>
+          </span>
+        ) : props.state === 'done' ? (
           <span class="state-mark state-mark--protected">
             <Glyph id="state-yes" />
             {SECURITY_TEXTS.done}
@@ -445,7 +451,7 @@ export const FLOWS: Record<string, Flow> = {
     signedWith: 'Your 12 words',
     hold: `Hold to move payments to ${NEW_DEVICE.name}`,
     sending: `Moving payments to ${NEW_DEVICE.name}`,
-    doneTitle: `Payments moved to ${NEW_DEVICE.name}`,
+    doneTitle: 'Payments moved',
     doneLead: `${NEW_DEVICE.name} pays and signs for your wallet now. This browser’s payment key is retired.`,
   },
   remove: {
@@ -623,7 +629,7 @@ function FlowStep(props: { id: string; step: Step }) {
             <Fact label="Device">
               {NEW_DEVICE.name} · {NEW_DEVICE.kind}
             </Fact>
-            <Fact label="Its payment key">
+            <Fact label="Payment key">
               <code class="addr-short">{NEW_DEVICE.key}</code>
             </Fact>
             <Fact label="Proof">
@@ -775,8 +781,8 @@ function AskStep(props: { next: string; screen: (title: string, body: ComponentC
   )
 }
 
-/** A change's review: what changes, each network and its fee, the fee in all and who pays it, how
- * it is signed; then the hold. */
+/** A change's review: what changes; each network, a row led by its logo, with its fee; the fee in
+ * all and who pays it, and how it is signed; then the hold. */
 function Review(props: { flow: Flow; next: string }) {
   const f = props.flow
   const total = feeTotal(f.nets)
@@ -791,22 +797,13 @@ function Review(props: { flow: Flow; next: string }) {
             </Fact>
           ))}
         </dl>
-        <dl class="tx-facts__group" data-testid="security-fees">
-          {f.nets.map((c) => (
-            <Fact
-              key={c}
-              label={
-                <>
-                  <NetworkMark chain={c} /> {shownName(c)}
-                </>
-              }
-              testid="security-fee"
-            >
-              {eth(FEES[c].micro)}
-              <span class="tx-facts__usd"> · {usd(FEES[c].cents)}</span>
-            </Fact>
-          ))}
-        </dl>
+      </div>
+      <ul class="list" aria-label="Networks" data-testid="security-fees">
+        {f.nets.map((c) => (
+          <NetRow key={c} chain={c} fee={FEES[c]} />
+        ))}
+      </ul>
+      <div class="tx-facts">
         <dl class="tx-facts__group">
           <Fact label={T.feeLabel} note={T.feePaid} testid="security-fee-total">
             {eth(total.micro)}
@@ -874,7 +871,7 @@ function CheckScreen(props: { sample: Sample; result?: 'match' | 'differ' }) {
   const [typed, setTyped] = useState('')
   const n = props.sample.words
   const T = SECURITY_TEXTS
-  const base = `${props.sample.base}/check`
+  const base = `${props.sample.base}/check-words`
   if (props.result === 'match')
     return (
       <Screen title={T.match} back={props.sample.base} testid="security-check" data={{ result: 'match' }}>
@@ -916,7 +913,7 @@ export function SecurityPage(props: { p: string[]; live?: boolean }) {
   if (props.live) return <SecurityList live sample={A} />
   const sample = p[1] === '24' ? B : A
   const rest = p.slice(sample === B ? 2 : 1)
-  if (rest[0] === 'check') return <CheckScreen key={p.join('/')} sample={sample} result={rest[1] === 'match' || rest[1] === 'differ' ? rest[1] : undefined} />
+  if (rest[0] === 'check-words') return <CheckScreen key={p.join('/')} sample={sample} result={rest[1] === 'match' || rest[1] === 'differ' ? rest[1] : undefined} />
   if (rest[0] === 'key') return <KeyScreen sample={sample} />
   const flow = flowRoute(p)
   if (flow) return <FlowStep key={p.join('/')} id={flow.flow} step={flow.step} />
