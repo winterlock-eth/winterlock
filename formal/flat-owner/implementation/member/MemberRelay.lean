@@ -58,13 +58,15 @@ theorem word_length (v : Nat) : (toU8 (be 32 v)).length = 32 := by
 
 /-- One relay for every method: a successful implementation run in the delegated frame
 whose output fits a word and whose copy the proxy's kept gas pays is the member's unique
-successful run, with the same output and world state and no error. -/
+successful run, with the same output and world state, the child's logs appended and no error
+(`FlatProxy.forward`, as `Lift.member_run` applies it). -/
 theorem relay (ok : x.Ready) (fork : CoveredFork x.s.benvStat.fork)
     (bound : x.s.data.length < 2^256) (paid : access x.b ≤ x.gas)
     (run : Exec 0 x.inner x.start (.ok raw)) (size : raw.output.length < 2^256)
     (after : 30 + copyCost (inputMem x.s) raw.output.length ≤ (x.gas - access x.b) / 64) :
     ∃ post, Nonempty (Exec 0 x.s x.b (.ok post)) ∧ post.output = raw.output ∧
-      post.state = raw.state ∧ post.error = none ∧ ∀ out, Exec 0 x.s x.b out → out = .ok post := by
+      post.state = raw.state ∧ post.error = none ∧ post.logs = x.b.logs ++ raw.logs ∧
+      ∀ out, Exec 0 x.s x.b out → out = .ok post := by
   have clean : raw.error = none := exit_error (s := x.inner) (b := x.start) rfl fork run
   have keep : (x.gas - access x.b) / 64 ≤ (parent x.s x.b x.gas).gasLeft := by
     change _ ≤ x.gas - (stipend x.b x.gas + access x.b)
@@ -73,8 +75,9 @@ theorem relay (ok : x.Ready) (fork : CoveredFork x.s.benvStat.fork)
   have budget : afterCost (inputMem x.s) raw.output true ≤ (parent x.s x.b x.gas).gasLeft + raw.gasLeft := by
     show 29 + copyCost (inputMem x.s) raw.output.length + 1 ≤ _
     omega
-  obtain ⟨_, post, exec, out, state, err⟩ := member_run ok.image ok.target fork ok.depth ok.fresh bound
-    ok.word ok.gasLeft paid ⟨run⟩ clean size budget
-  exact ⟨post, exec, out, state, err, fun _ e => Exec.result_unique e exec.some⟩
+  obtain ⟨post, exec, out, state, err, logs⟩ := forward (body := body) (ok := true) (raw := raw)
+    ok.image ok.target fork ok.depth ok.fresh bound ok.word ok.gasLeft paid ⟨run⟩ (fun _ => clean) size budget
+  have exec' : Nonempty (Exec 0 x.s x.b (.ok post)) := exec
+  exact ⟨post, exec', out, state, err, logs, fun _ e => Exec.result_unique e exec'.some⟩
 
 end Blanc.Lift.FlatSafeOwner.Live.Member

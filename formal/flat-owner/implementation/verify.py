@@ -364,11 +364,13 @@ ADAPTER_LIVE_RESULTS = [
     "FlatSafeOwner.Live.LsfSignature.possession", "FlatSafeOwner.Live.lsf_configure_succeeds",
     "FlatSafeOwner.Live.lsf_edit_succeeds", "FlatSafeOwner.Live.lsf_reset_succeeds",
 ]
-MEMBER = ("MemberExit", "MemberRelay", "MemberVote", "MemberView", "MemberReport")
+MEMBER = ("MemberExit", "MemberRelay", "MemberVote", "MemberView", "MemberVoid", "MemberMutation",
+          "MemberReport")
 MEMBER_RESULTS = [
     "exit_error", "delegated", "memberGas_funds", "relay", "succeedsVoting", "view_relay", "flag",
     "planHash", "era", "active", "retired", "rowAt_succeeds", "historyRoot_succeeds", "head",
     "profileOf", "editDigest", "resetDigest", "configureDigest", "retireDigest", "approvalDigest",
+    "void_relay", "retire_succeeds", "catalog_succeeds", "update_succeeds", "recover_succeeds",
 ]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",

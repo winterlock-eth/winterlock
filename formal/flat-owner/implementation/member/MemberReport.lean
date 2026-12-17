@@ -1,5 +1,6 @@
 import FlatV.MemberVote
 import FlatV.MemberView
+import FlatV.MemberMutation
 
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Member.exit_error
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Member.delegated
@@ -21,3 +22,8 @@ import FlatV.MemberView
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Member.configureDigest
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Member.retireDigest
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Member.approvalDigest
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Member.void_relay
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Member.retire_succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Member.catalog_succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Member.update_succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Member.recover_succeeds

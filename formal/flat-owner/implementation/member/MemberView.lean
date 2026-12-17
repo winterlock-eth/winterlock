@@ -75,7 +75,7 @@ theorem view_relay {fuel n : Nat} {out : Bytes} (ok : x.Ready) (fork : CoveredFo
   have l : raw.output.length = n := by
     rw [o]
     exact len
-  obtain ⟨post, exec, o', state, err, unique⟩ :=
+  obtain ⟨post, exec, o', state, err, -, unique⟩ :=
     relay ok fork bound paid run (by rw [l]; exact small) (by rw [l]; exact after)
   exact ⟨post, exec, o'.trans o, (fromState state).trans st, err, unique⟩
 
