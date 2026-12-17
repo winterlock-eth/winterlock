@@ -12206,12 +12206,13 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    Switch to 24 words, on a 12-word wallet); Devices (This browser's payment key, Move payments to
    another device, Add a device, Remove a device); Recovery (Guardian; Reset with your guardian).
    A change on chain (a device added, moved or removed, new words, a guardian, a reset): its
-   review is a transaction's facts (52, .tx-facts), what changes, then each network with its fee,
-   then the fee in all with who pays it and how it is signed; then Hold to confirm (3), danger
-   where keys go (Remove a device, Remove a guardian, Reset). One transaction a network, each
-   signed with a deadline and sent at once: its progress and its end are the same networks in a
-   list (11), a row a network, led by its 24 px logo (43; .list-row:has(> .net-logo)), its state
-   at the row's end as a state mark (5): pending "Sent", amber "Done".
+   review is what changes as a transaction's facts (52, .tx-facts); then its networks in a list
+   (11), a row a network, led by its 24 px logo (43; .list-row:has(> .net-logo)), its fee at the
+   row's end, ETH over its dollars (.tx-facts__lines), so the name keeps its line at 320 px; then
+   the fee in all with who pays it and how it is signed, as facts; then Hold to confirm (3),
+   danger where keys go (Remove a device, Remove a guardian, Reset). One transaction a network,
+   each signed with a deadline and sent at once: its progress and its end are the same rows, each
+   network's state at the row's end as a state mark (5): pending "Sent", amber "Done".
    The recovery words typed in (Check my words, and a change's approval): one field,
    .input.input--mono (4), in DM Mono as the word grid (12), six rows, how many words are typed
    under it (.field__hint, "7 of 12 words"); words are never shown back after setup (#284 of the
