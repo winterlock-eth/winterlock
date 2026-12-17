@@ -33,7 +33,7 @@ theorem succeedsVoting (ok : x.Ready) (fork : CoveredFork x.s.benvStat.fork) (ze
   have len : raw.output.length = 32 := by
     rw [out]
     exact word_length _
-  obtain ⟨post, exec, out', state, err, unique⟩ :=
+  obtain ⟨post, exec, out', state, err, -, unique⟩ :=
     relay ok fork (by omega) paid run (by rw [len]; decide) (by rw [len]; exact after)
   exact ⟨post, exec, out'.trans out, (fromState state).trans st, err, unique⟩
 

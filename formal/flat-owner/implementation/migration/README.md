@@ -12,7 +12,7 @@
 
 ## Calls through the member
 
-[member_migrate](MigrationMember.lean) starts at PC zero of the deployed member for all three calls. Each result includes a deterministic execution of the proxy and its delegated implementation, an empty successful return, and equality of their resulting world states. The manager and the final retirement mark are checked on the outer results. `MemberInputs` supplies the next signed frame after each proxy success. Each link fixes the chain, member address and complete member storage. The next frame can have a different caller and different gas.
+[member_migrate](MigrationMember.lean) starts at PC zero of the deployed member for all three calls. [Calls through the member](../member/README.md) states each mutation, both signature methods and the getters at the member's entry one call at a time. Each result includes a deterministic execution of the proxy and its delegated implementation, an empty successful return, and equality of their resulting world states. The manager and the final retirement mark are checked on the outer results. `MemberInputs` supplies the next signed frame after each proxy success. Each link fixes the chain, member address and complete member storage. The next frame can have a different caller and different gas.
 
 [funded](MigrationContinue.lean) gives a sufficient gas budget at proxy entry. For the implementation budget `F` in the table, allow `beforeCost + access + F + floor(F / 63)`. The first two terms cover the proxy prefix with the actual calldata copy and memory expansion, then warm or cold access to the implementation. That gives 3,840,000 plus those costs for each configuration and 7,619,047 plus those costs for the edit. The budget excludes transaction overhead and any outer caller.
 
