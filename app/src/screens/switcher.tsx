@@ -47,6 +47,16 @@ const COPIED_MS = 1600
  * background asks the queues every 5 minutes (lib/waiting-badge.ts, WAITING_EVERY). */
 const WAITS_POLL_MS = 60_000
 
+/** What the switcher read last in each database, for whose signer: the member's accounts, the one
+ * chosen, and the networks each team Safe was read standing on. Each screen has a switcher of its
+ * own (ui.tsx, Screen), made anew on each move between screens: it shows these at once while it
+ * reads them again, so the bar keeps the account's name and picture from one screen to the next,
+ * where it showed the # mark alone, then "No wallet or Safe yet", for a frame each (#295). */
+const lastRead = new WeakMap<IDBDatabase, { owner: Address | null; list: JoinedSafe[]; chosen: Chosen | null; stands: ReadonlyMap<string, number[]> }>()
+/** What the background counted, as each database's last read gave it (useWaitsForYou): the count
+ * badge stays on the bar from one screen to the next. */
+const lastWaits = new WeakMap<IDBDatabase, ReadonlyMap<string, number>>()
+
 /** The count badge: `n` transactions wait for the signer's signature (design/components.css, 51),
  * the number, its words for a screen reader and in its title; `more`, after the words, says where
  * (the toggle's "in your other accounts"). */
@@ -71,7 +81,7 @@ export function WaitMark(props: { n: number; more?: string }) {
  * while the page is in view. */
 export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
   const app = useApp()
-  const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map())
+  const [counts, setCounts] = useState<ReadonlyMap<string, number>>(() => lastWaits.get(app.env.db) ?? new Map())
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const t = setInterval(() => {
@@ -82,7 +92,10 @@ export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
   useEffect(() => {
     let live = true
     waitingForYou(app.env.db).then(
-      (c) => live && setCounts(c),
+      (c) => {
+        lastWaits.set(app.env.db, c)
+        if (live) setCounts(c)
+      },
       () => {},
     )
     return () => {
@@ -154,10 +167,11 @@ function AddressCopy(props: { address: Address; chains: number[] }) {
 }
 
 /** The member's list of Safes, kept current: a rename shows at once on the screens already open
- * (#145). null until it is read. */
+ * (#145). Until it is read, the switcher's last read (lastRead), so a screen made anew shows at
+ * once; null where there is none. */
 export function useJoinedSafes(): JoinedSafe[] | null {
   const app = useApp()
-  const [list, setList] = useState<JoinedSafe[] | null>(null)
+  const [list, setList] = useState<JoinedSafe[] | null>(() => lastRead.get(app.env.db)?.list ?? null)
   useEffect(() => {
     let live = true
     const read = () => joinedSafes(app.env.db).then((l) => live && setList(l), () => {})
@@ -191,8 +205,11 @@ export function SafeSwitch() {
   const app = useApp()
   const inBar = useContext(InBar)
   const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
-  const [list, setList] = useState<JoinedSafe[] | null>(null)
-  const [chosen, setChosen] = useState<Chosen | null>(null)
+  // the last read, while this switcher reads again: the account stays in the bar (lastRead)
+  const kept = lastRead.get(app.env.db)
+  const was = kept?.owner === owner ? kept : undefined
+  const [list, setList] = useState<JoinedSafe[] | null>(was?.list ?? null)
+  const [chosen, setChosen] = useState<Chosen | null>(was?.chosen ?? null)
   const [open, setOpen] = useState(false)
   const [hash, setHash] = useState(location.hash)
   /** whether the member's own wallets the switcher names are created (madeKey); missing: not read */
@@ -208,7 +225,7 @@ export function SafeSwitch() {
   const [focusTo, setFocusTo] = useState<string | null>(null)
   /** the networks each team Safe was read standing on (lib/account-networks.ts), by its address in
    * lower case: its row shows their logos */
-  const [stands, setStands] = useState<ReadonlyMap<string, number[]>>(new Map())
+  const [stands, setStands] = useState<ReadonlyMap<string, number[]>>(was?.stands ?? new Map())
   const toggle = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const restId = useId()
@@ -238,8 +255,10 @@ export function SafeSwitch() {
   useEffect(() => {
     ;(async () => {
       const l = await joinedSafes(app.env.db)
+      const c = await currentSafe(app.env.db, l)
+      // the list and the account chosen in it together: never one without the other in the bar
       setList(l)
-      setChosen(await currentSafe(app.env.db, l))
+      setChosen(c)
       if (!owner) return
       const teams = [...new Set(l.filter((s) => !isSoloSafe(s.safe, owner)).map((s) => s.safe.toLowerCase()))]
       setStands(new Map(await Promise.all(teams.map(async (t) => [t, (await keptSafeNetworks(app.env.db, t)).map((n) => n.chain)] as const))))
@@ -264,6 +283,10 @@ export function SafeSwitch() {
       }
     })().catch(() => {})
   }, [hash, open, tick])
+  // what the bar shows, for the next screen's switcher
+  useEffect(() => {
+    if (list) lastRead.set(app.env.db, { owner, list, chosen, stands })
+  }, [list, chosen, stands])
   // a team Safe's networks, as Home keeps them anew: shown at once
   useEffect(() => watchSafeNetworks(() => setTick((n) => n + 1)), [])
   // a wallet named as not created yet: looked at again now and then while the page is in view
