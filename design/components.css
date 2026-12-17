@@ -2957,8 +2957,9 @@ html:has(.screen-bar--sticky) {
 
 /* =============================================================================================
    12. Recovery-word grid (extension): numbered BIP-39 words in DM Mono, 2 columns in the side
-   panel and 3 columns when wider, on night 3 columns at every width (16 Dec); 24 by default, with
-   a switch to 12 and the hint on 12 (.word-length, 16 Dec). Supports visible, masked
+   panel and 3 columns when wider, on night 3 columns at every width (16 Dec), numbered down each
+   column and a step larger from 360 px (17 Dec); 24 by default, with a switch to 12 and a line on
+   12 (.word-length__swap, .word-length__hint; 16 and 17 Dec). Supports visible, masked
    (.word-grid--hidden), verification inputs (.word-grid--input), disabled, loading, error and empty states. The backup check of a
    written copy, a word at a time, is the word check (.word-check, at the end of this section).
    ============================================================================================= */
@@ -3089,18 +3090,28 @@ html:has(.screen-bar--sticky) {
 }
 
 /* On night (13 Dec, the extension; 16 Dec, so setup's 24 words fit one screen): the words straight
-   on the ground, no rule above the list or between the rows, three columns of eight, numbered row
-   by row (01 02 03, 04 05 06 …). Each word in DM Mono at --text-mono, its number muted at
-   --text-small on the same baseline, --space-1 after it; --space-2 between rows and between
-   columns. At 320 px each column is 90.7 px (288 px less two gaps) and the longest BIP-39 word,
-   eight letters (67.2 px), after its number (15.6 px) and the space, 86.8 px, so nothing scrolls
-   sideways; a word never breaks. 24 words are eight rows of 20 px and seven gaps, about 215 px;
-   twelve, four rows, about 103 px. The input mode keeps its own rows. Contrast on night: the word
-   --ink-on-dark, 15.3:1; its number --ink-muted-night, 6.2:1. */
+   on the ground, no rule above the list or between the rows, three columns, numbered down each
+   column (17 Dec, Q170: "more from top to bottom on each section - like 1-8 on one column and then
+   9-16 on the other"): 01 to 08 in the first, 09 to 16 in the second, 17 to 24 in the third; 12
+   words (data-count="12" on the list) four rows, 01 to 04, 05 to 08 and 09 to 12, so 12 keep the
+   same three columns and the screen's height. The list stays in order, so a screen reader reads 1,
+   2, 3 …; only the placing runs down the columns (grid-auto-flow: column). Each word in DM Mono at
+   --text-mono, its number muted at --text-small on the same baseline, --space-1 after it;
+   --space-2 between rows and between columns. At 320 px each column is 90.7 px (288 px less two
+   gaps) and the longest BIP-39 word, eight letters (67.2 px), after its number (15.6 px) and the
+   space, 86.8 px, so nothing scrolls sideways; a word never breaks. 24 words are eight rows of 20 px
+   and seven gaps, about 215 px; twelve, four rows, about 103 px. The input mode keeps its own rows.
+   Contrast on night: the word --ink-on-dark, 15.3:1; its number --ink-muted-night, 6.2:1. */
 .stratum--night .word-grid:not(.word-grid--input) .word-grid__list {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(8, auto);
+  grid-auto-flow: column;
   gap: var(--space-2);
   border-top: 0;
+}
+
+.stratum--night .word-grid:not(.word-grid--input) .word-grid__list[data-count="12"] {
+  grid-template-rows: repeat(4, auto);
 }
 
 .stratum--night .word-grid:not(.word-grid--input) .word-grid__item {
@@ -3115,64 +3126,53 @@ html:has(.screen-bar--sticky) {
   white-space: nowrap;
 }
 
+/* A step larger from 360 px (17 Dec, Q170: "adjust the font size to a bit bigger for 360px wide
+   screens"): where the grid is 20rem (320 px) wide or more, as in the extension's 360 px window
+   (328 px; the reference page's 360 px frames 326 inside their edge), the word at --text-body and
+   its number at --text-label. Each column is 104 px there and the longest word with its number
+   97.6 px (the words need 309 px of grid at this size); 24 words are eight rows of 22.4 px, about
+   235 px, twelve about 114, and the screen still fits 360 × 600 px. 320 px keeps the sizes above. */
+@container (min-width: 20rem) {
+  .stratum--night .word-grid:not(.word-grid--input) .word-grid__num {
+    font-size: var(--text-label);
+  }
+
+  .stratum--night .word-grid__word {
+    font-size: var(--text-body);
+  }
+}
+
 /* 24 words or 12 (16 Dec; issue #279 of the public repository: 24 words by default, 12 to choose;
    Max: "the user sees 24 words and we give a little button switcher on top or down to switch to 12
-   words - on 12 words we give the hint of the entropy - less secure"). Setup shows 24 words in the
-   grid above, numbered 01 to 24, row by row (01 02 03, 04 05 06 …), the screen's title naming the
-   count ("Your 24 words"). Above the words one short lead, two lines at 320 px: "Write them down
-   in order: your only way back in. Never type them into a site." So each look, on 24 and on 12,
-   fits 320 × 600 and 360 × 600 px without scrolling, the words, the switch, the hint and the next
-   step (Max, 16 Dec: "play a bit with the size and the copy on top so it fits all without the need
-   to scroll"): A's and B's screens on 24 about 538 px, C's 482, measured on the play page; A's
-   was 735 with two columns of twelve at the body's size and a three-line lead.
-   The switch, .word-length, in one of three looks while Max compares them; one is to stay:
-   A, above the words: "24 words" and "12 words" side by side, quiet, drawn as the table switch (1)
-     draws its two units: each a whole 44 px target, what shows of it --space-7 high in the label
-     size, muted; the count shown in the text colour, lit by the light pass, its 3 px underline in
-     currentColor, aria-pressed.
-     <div class="word-length" role="group" aria-label="How many words">
-       <button type="button" class="btn btn--quiet" aria-pressed="true">24 words</button>
-       <button type="button" class="btn btn--quiet" aria-pressed="false">12 words</button>
-     </div>
-   B, under the words: one quiet text button that names the other count, "Use 12 words instead" or
-     "Use 24 words instead", in the label size, semibold and muted, underlined, a 44 px target as
-     wide as its words, the text colour on hover; then the next step, "I wrote them down".
-     <button type="button" class="word-length__swap">Use 12 words instead</button>
-   C, in the screen's foot (28), beside the next step: the two counts as one two-way toggle at the
-     foot's 56 px, outlined in the field's edge (--rule-field, 4.7:1 on night), "24" and "12" at
-     the body's size with " words" said for a screen reader, the count shown lit and underlined as
-     in A; "I wrote them down" the primary beside it, the step bar under both. The foot rests at the
-     panel's foot on a short screen, as the intro's (41). At 320 px the toggle is 90 px and the
-     primary 190. <div class="word-length word-length--foot" role="group" aria-label="How many
-     words"><button type="button" class="btn btn--quiet" aria-pressed="true">24<span
-     class="sr-only"> words</span></button>…</div>
-   The hint, .word-length__hint, only while 12 words show: "12 words: 128 bits, less secure than 24
-   (256 bits).", one line at 320 px (280 of 288 px), a no-break space between each number and
-   "bits", in the small size and the muted ink (--ink-muted-night, 6.2:1 on night). It stands
-   between the words and the switch: in A
-   under the switch, over the words; in B under the words, over the quiet button; in C the foot's
-   first line, over the toggle and the button, as a notice that belongs to the action (28). No
-   colour of its own: it says what each count holds, it isn't a warning. Never a date or a
-   likelihood for quantum computers. A switch says the count shown, and the hint on 12, in a polite
-   live region (.sr-only), there from the first render. */
-.word-length {
-  display: flex;
-  align-self: flex-start;
-}
-
-.word-length .btn {
-  min-width: var(--target);
-  padding: 0 var(--space-2);
-  border-block-width: calc((var(--target) - var(--space-7)) / 2);
-  background-clip: padding-box;
-  font-size: var(--text-label);
-  color: var(--text-muted);
-}
-
-.word-length .btn[aria-pressed="true"] {
-  background-color: var(--light-pass);
-  box-shadow: inset 0 calc(-1 * var(--rule-w-strong)) 0 currentColor;
-  color: var(--text-main);
+   words - on 12 words we give the hint of the entropy - less secure"; B chosen 17 Dec, Q170).
+   Setup shows 24 words in the grid above, numbered 01 to 24 down each column, the screen's title
+   naming the count ("Your 24 words"). Over the words one lead with the warning in it, three lines at
+   320 and at 360 px: "Write them down in order: your only way back in. Never tell anyone. We never
+   ask; whoever does is scamming you." The warning, two lines at most at 320 px, takes the place of
+   "Never type them into a site." (Max, 17 Dec, Q170: "write again there with underline … 'Never
+   tell anyone!' … we will never ask you and anyone who will ask you is scamming you"; "two lines
+   max"): its first sentence stressed, .word-warning, bold and underlined (--rule-w at
+   --underline-offset), in the lead's ink, no state's colour.
+   <p>Write them down in order: your only way back in. <strong class="word-warning">Never tell
+     anyone.</strong> We never ask; whoever does is scamming you.</p>
+   Under the words one quiet text button that names the other count, .word-length__swap, "Use 12
+   words instead" or "Use 24 words instead", in the label size, semibold and muted, underlined, a
+   44 px target as wide as its words, the text colour on hover; then the next step, "I wrote them
+   down". <button type="button" class="word-length__swap">Use 12 words instead</button>
+   On 12, a line over the words, .word-length__hint (Max, 17 Dec, Q170: "Write with the less secure
+   on top of the words"): "12 words: shorter to write down, not ready for stronger keys later.",
+   two lines at 320 and 360 px, in the small size and the muted ink (--ink-muted-night, 6.2:1 on
+   night). No colour of its own: it says what the count means, it isn't a warning. It promises no
+   switch later: where the wallet doesn't exist yet on a network, the first words still open its
+   address. Never a date or a likelihood for quantum computers. A switch says the count shown, and
+   the line on 12, in a polite live region (.sr-only), there from the first render. Measured on the
+   play page, the next step's foot at 320 × 600 px is at 506 px on 24 and 452 on 12, at 360 × 600 at
+   526 and 462, the step bar at 573: nothing scrolls. A, the two counts above the words
+   (.word-length), and C, a toggle in the foot (.word-length--foot), are gone (17 Dec). */
+.word-warning {
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--underline-offset);
 }
 
 .word-length__hint {
@@ -3202,30 +3202,6 @@ html:has(.screen-bar--sticky) {
 
 .word-length__swap:is(:hover, .is-hover) {
   color: var(--text-main);
-}
-
-/* C: the toggle in the foot, not grown to the foot's width (28 gives a part that isn't a button
-   a line of its own); its two halves at the foot's height inside the outline. */
-.word-length--foot {
-  align-self: stretch;
-  border: var(--rule-w) solid var(--rule-field);
-  border-radius: var(--radius);
-}
-
-.screen-foot > .word-length.word-length--foot {
-  flex: none;
-}
-
-.screen-foot .word-length--foot .btn {
-  min-height: calc(var(--action-disc) - 2 * var(--rule-w));
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: 0;
-  font-size: var(--text-body);
-}
-
-.screen-foot:has(> .word-length--foot) {
-  margin-top: auto;
 }
 
 /* The word check (12 Dec): the backup check of the written words, a word at a time, so it fits
