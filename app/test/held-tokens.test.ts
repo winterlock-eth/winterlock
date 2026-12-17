@@ -102,10 +102,11 @@ describe('the tokens the app knows without having seen them', () => {
     const reg = { source: '', commit: '', license: '', chains: [1], calldata: { [`1:${A.toLowerCase()}`]: 0, [`1:${ON_1.DAI.toLowerCase()}`]: 0 }, eip712: {}, descriptors: [erc20] } as unknown as Registry
     // DAI where the registry names it, once
     expect(knownTokensIn(reg, 1)).toEqual([ON_1.WETH, A, ON_1.DAI, ON_1.USDT, ON_1.USDC, ON_1.WBTC])
-    for (const chain of [10, 42161]) {
-      const [, usdt, usdc, weth, dai, wbtc] = PRICED[chain].map((t) => t.token)
-      expect(knownTokensIn(null, chain)).toEqual([weth, usdt, usdc, dai, wbtc])
-    }
+    const [, usdt, usdc, weth, dai, wbtc] = PRICED[42161].map((t) => t.token)
+    expect(knownTokensIn(null, 42161)).toEqual([weth, usdt, usdc, dai, wbtc])
+    // Base prices USDC and WETH only
+    const [, baseUsdc, baseWeth] = PRICED[8453].map((t) => t.token)
+    expect(knownTokensIn(null, 8453)).toEqual([baseWeth, baseUsdc])
   })
 })
 

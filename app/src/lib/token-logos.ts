@@ -17,13 +17,11 @@ const LOGOS: Record<string, string> = Object.fromEntries(
  * a disc on night (.token-row__logo--disc), as token-logos/NOTICE lists them. */
 export const ON_DISC: ReadonlySet<string> = new Set([
   '1-native',
-  '10-native',
   '42161-native',
+  '8453-native',
   '1-0xdac17f958d2ee523a2206206994597c13d831ec7',
-  '10-0x94b008aa00579c1307b0ef2c499ad98a8ce58e58',
   '42161-0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9',
   '1-0x6b175474e89094c44da98b954eedeac495271d0f',
-  '10-0xda10009cbd5d07dd0cecc66161fc93d7c9000da1',
   '42161-0xda10009cbd5d07dd0cecc66161fc93d7c9000da1',
 ])
 

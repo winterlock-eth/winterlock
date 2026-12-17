@@ -3,13 +3,13 @@ import candidate from '../../contracts/flat-owner.json'
 import { buildNetworks } from '../scripts/build-networks'
 import { chainById, chainOn } from '../src/lib/chains'
 
-const release = { MAINNETS_ON: '1,10,42161', RELAYER_URL: 'https://relay.example' }
+const release = { MAINNETS_ON: '1,42161,8453', RELAYER_URL: 'https://relay.example' }
 
 describe('extension network selection', () => {
   it('keeps testnet builds isolated from mainnets', async () => {
     expect((await buildNetworks({}, 'build', 'production')).ids).toEqual([11155111])
-    expect((await buildNetworks({ CHAINS_ON: '421614,11155420' }, 'serve', 'development')).ids).toEqual([11155111, 421614, 11155420])
-    for (const id of [1, 10, 42161]) {
+    expect((await buildNetworks({ CHAINS_ON: '84532,421614' }, 'serve', 'development')).ids).toEqual([11155111, 421614, 84532])
+    for (const id of [1, 42161, 8453]) {
       expect(chainOn({ ...chainById(id), enabled: true })).toBe(false)
       await expect(buildNetworks({ CHAINS_ON: String(id) }, 'build', 'production')).rejects.toThrow('testnet')
     }
@@ -21,11 +21,10 @@ describe('extension network selection', () => {
 
   it('refuses public builds even with an HTTPS relayer and edited approval flags', async () => {
     await expect(buildNetworks(release, 'build', 'production')).rejects.toThrow('disabled')
-    // The release manifest's networks. The wallet's own list (src/lib/chains.ts) still names OP Mainnet until #273.
     for (const id of ['1', '8453', '42161'] as const) {
       const altered = structuredClone(candidate)
       altered.chains[id].deploy = altered.chains[id].verified = true
-      await expect(buildNetworks({ ...release, MAINNETS_ON: id === '8453' ? '1' : id }, 'build', 'production', altered)).rejects.toThrow('disabled')
+      await expect(buildNetworks({ ...release, MAINNETS_ON: id }, 'build', 'production', altered)).rejects.toThrow('disabled')
       await expect(buildNetworks({}, 'build', 'production', altered)).rejects.toThrow('local-only')
     }
     const missing = structuredClone(candidate)

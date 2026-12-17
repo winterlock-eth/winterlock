@@ -200,6 +200,18 @@ export default function FlatWallet() {
       }
     })
   }
+  /** A site's transaction was paid or is pending: read the Safe and its pending approval again. */
+  function siteSettled() {
+    void (async () => {
+      const local = await connectFlat()
+      const saved = await readPendingFlat(env, local)
+      const account = await readFlat(env, local)
+      setPending(saved)
+      setOutcome(await lastFlatOutcome(env.db, local.chain, account.safe))
+      setReceipt(undefined)
+      setWallet(account)
+    })().catch(() => {})
+  }
   function signMessage() {
     void act.run(async step => {
       step('Checking the message signature with the Safe')
@@ -216,7 +228,7 @@ export default function FlatWallet() {
         {!sponsored && !wallet && <p class="t-small">Start <code>npm run flat:local</code> in the app folder. Anvil pays for setup.</p>}
       </Panel>
       {wallet && !wallet.cosigner && !act.busy && !pending && !review && !confirming && (
-        <FlatSites key={wallet.registration} wallet={wallet} />
+        <FlatSites key={wallet.registration} wallet={wallet} settled={siteSettled} />
       )}
       {outcome && !review && !pending && !receipt && (
         <Panel title={'Last signed transaction · nonce ' + outcome.nonce} tone={outcome.status === 'paid' || outcome.status === 'cancelled' ? 'ok' : 'warn'} testid="flat-outcome">

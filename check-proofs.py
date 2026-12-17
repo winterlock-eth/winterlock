@@ -11,7 +11,7 @@
             (the bytes Lean checks) holds exactly those bytes, and the contract's source compiles to them with the
             repository's settings (contracts/foundry.toml). Run formal/flat-owner/check-proxy.py --implementation
             separately for the member, implementation and adapter checks.
-  deployed  The code at each shared verifier's address is those bytes (eth_getCode), on Sepolia, Arbitrum Sepolia and OP
+  deployed  The code at each shared verifier's address is those bytes (eth_getCode), on Sepolia, Arbitrum Sepolia and Base
             Sepolia: the same address on each, through CREATE2 and the deterministic deployment proxy.
   spec      Each specification against code written apart from it, on generated cases: leanSphincs-f's against the
             Rust core's verdicts (formal/lsf/gen, 2,304 cases), WOTS's against the earlier deployed verifier run on
@@ -22,7 +22,7 @@ Usage:  ./check-proofs.py [proofs] [bytes] [deployed] [spec]       all four when
 
 Needs elan (Lean), forge, and network access for `deployed`; for `spec` also cargo, anvil and the Python signer's
 keccak256 (signer/requirements.txt; signer/.venv is used when it exists). Python's standard library only otherwise.
-SEPOLIA_RPC, ARBITRUM_SEPOLIA_RPC and OP_SEPOLIA_RPC override the public RPCs. Lean builds one file at a time (LEAN_NUM_THREADS=1 unless set): the bytecode proofs need up to about
+SEPOLIA_RPC, ARBITRUM_SEPOLIA_RPC and BASE_SEPOLIA_RPC override the public RPCs. Lean builds one file at a time (LEAN_NUM_THREADS=1 unless set): the bytecode proofs need up to about
 7 GiB of memory that way. With SHARE_LAKE_PACKAGES=1 the verifier proofs and shared EVM helpers, which pin the same
 Blanc, Jaune and mathlib, share formal/wots-evm's packages folder, so Blanc and Jaune build once, and the device's
 rules (formal/device, the same mathlib and Aeneas's library besides) share it too (CI does this; it adds symlinks
@@ -55,7 +55,7 @@ BLANC_PATCH = runpy.run_path(os.path.join(FORMAL, "patches", "blanc.py"))
 CHAINS = [
     ("Sepolia", os.environ.get("SEPOLIA_RPC", "https://ethereum-sepolia-rpc.publicnode.com")),
     ("Arbitrum Sepolia", os.environ.get("ARBITRUM_SEPOLIA_RPC", "https://sepolia-rollup.arbitrum.io/rpc")),
-    ("OP Sepolia", os.environ.get("OP_SEPOLIA_RPC", "https://sepolia.optimism.io")),
+    ("Base Sepolia", os.environ.get("BASE_SEPOLIA_RPC", "https://sepolia.base.org")),
 ]
 
 # The Lean projects, in build order, and the checks each runs with `lake env lean` besides its axioms.

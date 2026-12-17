@@ -11,9 +11,28 @@ function loopback(raw: string | undefined) {
   }
 }
 
+/** The test networks' wallet takes the hosted relayer, another https one, or one on 127.0.0.1. */
+function relayerOrigin(raw: string | undefined) {
+  if (!raw) return true
+  try {
+    const url = new URL(raw)
+    return (url.protocol === 'https:' || loopback(raw)) && !url.username && !url.password &&
+      url.pathname === '/' && !url.search && !url.hash
+  } catch {
+    return false
+  }
+}
+
 /** A fragment can select a screen but never configure a signer or endpoint. */
 export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary: boolean): WalletRoute | null {
   if (!env.DEV) return null
+  if (env.VITE_FLAT_NETWORKS !== undefined && env.VITE_FLAT_NETWORKS !== '') {
+    // The test networks (lib/flat-networks.ts): the ordinary wallet alone, with no local chain.
+    if (env.VITE_FLAT_NETWORKS !== 'testnets' || !ordinary || env.VITE_FLAT_RPC || env.VITE_FLAT_SECOND_RPC ||
+        env.VITE_FLAT_GUARDIAN_MODE || !relayerOrigin(env.VITE_FLAT_RELAYER)) return null
+    return ['/', '/settings', '/install', '/setup/start/create'].includes(path) ||
+      /^\/safe\/(84532|421614|11155111)\/0x[\da-fA-F]{40}\/(send|receive|activity|token\/(native|0x[\da-fA-F]{40}))$/.test(path) ? 'ordinary' : null
+  }
   if (env.VITE_FLAT_GUARDIAN_MODE === '1') return !ordinary && path === '/flat/guardian' ? 'guardian' : null
   if (!loopback(env.VITE_FLAT_RPC) || (env.VITE_FLAT_RELAYER && !loopback(env.VITE_FLAT_RELAYER))) return null
   if (ordinary) {

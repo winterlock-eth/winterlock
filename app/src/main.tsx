@@ -11,7 +11,7 @@ const development = import.meta.env.DEV && import.meta.env.MODE === 'development
 // Keep the build flags at the import site. Vite discovers worker assets
 // before it removes unused local constants.
 const Wallet = import.meta.env.DEV && import.meta.env.MODE === 'development' &&
-  (import.meta.env.VITE_FLAT_RPC || import.meta.env.VITE_FLAT_GUARDIAN_MODE === '1')
+  (import.meta.env.VITE_FLAT_RPC || import.meta.env.VITE_FLAT_GUARDIAN_MODE === '1' || import.meta.env.VITE_FLAT_NETWORKS === 'testnets')
   ? lazy(() => import('./wallet')) : null
 
 function route() {
@@ -34,6 +34,7 @@ function App() {
     VITE_FLAT_SECOND_RPC: import.meta.env.VITE_FLAT_SECOND_RPC,
     VITE_FLAT_RELAYER: import.meta.env.VITE_FLAT_RELAYER,
     VITE_FLAT_GUARDIAN_MODE: import.meta.env.VITE_FLAT_GUARDIAN_MODE,
+    VITE_FLAT_NETWORKS: import.meta.env.VITE_FLAT_NETWORKS,
   }, browserWallet)
   if (Wallet && mode) return (
     <Suspense fallback={<p>Opening wallet…</p>}>

@@ -15,6 +15,8 @@ import {
   connectFlat, context, readSafe,
 } from './flat-owner'
 import { type Core, recordStatelessThen } from './keylog'
+import { historyFloor } from './flat-chain-params'
+import { type BlockRange, readChainLogs } from './log-range'
 import { cancelTx, contractSignature, encodeForCore, execCalldata } from './safe'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 import { SAFE_141, initializer } from './solo'
@@ -88,9 +90,11 @@ async function discover(urls: readonly string[], input: string): Promise<Wallet>
   for (const [i, chain] of chains.entries()) {
     const local = await connectFlat(urls[i]).catch(() => undefined)
     if (!local || local.chain !== chain || local.relayer) continue
-    const edits = await local.client.getContractEvents({
-      address: owner, abi: OWNER_ABI, eventName: 'Written', fromBlock: 0n, toBlock: 'latest', strict: true,
-    })
+    // From the shared contracts' deployment: no owner is older.
+    const floor = historyFloor(chain)
+    const edits = await readChainLogs(chain, range => local.client.getContractEvents({
+      address: owner, abi: OWNER_ABI, eventName: 'Written', strict: true, ...range,
+    }), { fromBlock: floor, toBlock: await local.client.getBlockNumber(), floor })
     if (!edits.length) continue
     if (edits.length !== 4) throw new Error('Expected an enrolled identity before its first recovery.')
     const [manager, rotated, device, guardian] = edits.map(e => e.args.key.material)
@@ -158,16 +162,18 @@ async function inspect(local: Local, w: Wallet) {
   const row = (id: bigint) => client.readContract({ ...at, functionName: 'rowAt', args: [id] })
   const head = (id: bigint) => client.readContract({ ...at, functionName: 'head', args: [id] })
   const active = (id: Hex) => client.readContract({ ...at, functionName: 'active', args: [id] })
-  const logs = { address: owner, fromBlock: 0n, toBlock: blockNumber }
+  const floor = historyFloor(chain)
+  const logs = <T>(read: (range: BlockRange) => Promise<readonly T[]>) =>
+    readChainLogs(chain, read, { fromBlock: floor, toBlock: blockNumber, floor })
   const [era, plan, manager, device, guardian, h0, h1, h2, f, original, retired, wallet, edits, configurations, groups] = await Promise.all([
     client.readContract({ ...read, functionName: 'era' }),
     client.readContract({ ...at, functionName: 'planHash' }),
     row(0n), row(DEVICE), row(GUARDIAN), head(0n), head(1n), head(2n), active(F), active(ORIGINAL),
     client.readContract({ ...read, functionName: 'retired', args: [F] }),
     proxy && readSafe(local, safe, owner, blockNumber),
-    client.getContractEvents({ ...logs, abi: OWNER_ABI, eventName: 'Written', strict: true }),
-    client.getContractEvents({ ...logs, abi, eventName: 'Configured', strict: true }),
-    client.getContractEvents({ ...logs, abi: OWNER_ABI, eventName: 'GroupRetired' }),
+    logs(range => client.getContractEvents({ address: owner, abi: OWNER_ABI, eventName: 'Written', strict: true, ...range })),
+    logs(range => client.getContractEvents({ address: owner, abi, eventName: 'Configured', strict: true, ...range })),
+    logs(range => client.getContractEvents({ address: owner, abi: OWNER_ABI, eventName: 'GroupRetired', ...range })),
   ])
   const initial = flatBootstrap(chain, owner, F, w.manager)
   const rotation = flatRotation(chain, owner, F, w.manager, ORIGINAL, w.rotated.publicKey)

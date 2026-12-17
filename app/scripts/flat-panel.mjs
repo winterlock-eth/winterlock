@@ -7,16 +7,18 @@ import { join } from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { Raw } from '../e2e/ext.ts'
 
-/** Build into `out`. Both endpoints must be loopback; the build refuses others. */
-export function buildLocalExtension(out, { wallet, rpc, relayer = '' }) {
+/** Build into `out`. Both endpoints must be loopback; the build refuses others. `env` adds
+ * settings, such as the test networks' (flat-testnets.mjs). */
+export function buildLocalExtension(out, { wallet, rpc, relayer = '', env = {} }) {
   execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', out, '--emptyOutDir', '--mode', 'development'], {
-    env: { ...process.env, NODE_ENV: 'development', VITE_FLAT_WALLET: wallet ? '1' : '', VITE_FLAT_RPC: rpc, VITE_FLAT_RELAYER: relayer, MAINNETS_ON: '', CHAINS_ON: '' },
+    env: { ...process.env, NODE_ENV: 'development', VITE_FLAT_WALLET: wallet ? '1' : '', VITE_FLAT_RPC: rpc, VITE_FLAT_RELAYER: relayer, MAINNETS_ON: '', CHAINS_ON: '', ...env },
   })
   execFileSync(process.execPath, ['scripts/build-extension.mjs', out])
 }
 
 /** Launch Chromium on `profile` with the package in `out` and open its side
- * panel. The same profile and package reopen the same extension storage. */
+ * panel. The same profile and package reopen the same extension storage.
+ * `ws` is the panel's DevTools address, for a second connection to it. */
 export async function openSidePanel(profile, out) {
   const browser = await chromium.launchPersistentContext(profile, {
     channel: 'chromium', headless: true, viewport: null,
@@ -44,7 +46,7 @@ export async function openSidePanel(profile, out) {
       ws = pages.find(p => p.type === 'page' && p.id !== target && p.url.startsWith(extension))?.webSocketDebuggerUrl
       return ws
     }, { timeout: 15_000 }).toBeTruthy()
-    return { browser, page, panel: await Raw.open(ws) }
+    return { browser, page, panel: await Raw.open(ws), ws }
   } catch (e) {
     await browser.close()
     throw e

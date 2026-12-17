@@ -1,11 +1,26 @@
-// Local sponsorship of flat payments, the refund in ETH. Never forward a signature
-// across a redirect, or substitute direct execution if the relayer fails.
+// Sponsorship of flat payments, the refund in ETH: a local relayer on loopback Anvil, or on the
+// test networks the hosted one (flat-networks.ts). Never forward a signature across a redirect, or
+// substitute direct execution if the relayer fails. On the test networks each refusal says what
+// happened in plain words (flat-refusals.ts), and a refusal's Retry-After holds back the same
+// request until then: nothing here repeats a write or asks for a signature by itself.
 import { type Address, type Hex, getAddress, zeroAddress } from 'viem'
 import type { FlatAccount } from './flat-owner'
-import type { Quote, RelayedView, RelayerTerms, SafeTxJson } from './relayer'
+import { endpointProblem, flatNetworkName, flatTestnets } from './flat-networks'
+import { type Refusal, type RelayerTerms, refusalText } from './flat-refusals'
+import type { Quote, RelayedView, RelayerTerms as Terms, SafeTxJson } from './relayer'
 import { type SafeTx, mostPaid, toService } from './safe'
 
-export function flatRelayUrl(config: string | undefined = import.meta.env.VITE_FLAT_RELAYER) {
+/** The hosted relayer the test networks' wallet uses unless a development build names another. */
+export const HOSTED_RELAYER = 'https://relayer.offbearin.gs'
+
+export function flatRelayUrl(config: string | undefined = import.meta.env.VITE_FLAT_RELAYER, testnets = flatTestnets()) {
+  if (testnets) {
+    const raw = config || HOSTED_RELAYER
+    const u = endpointProblem(raw) ? undefined : new URL(raw)
+    if (!u || u.pathname !== '/' || u.search || u.hash)
+      throw new Error('Expected the relayer at an https origin, or on 127.0.0.1 in development.')
+    return u.origin
+  }
   if (config === undefined || config === '') return undefined
   const u = new URL(config)
   if (u.protocol !== 'http:' || u.hostname !== '127.0.0.1' || u.username || u.password || u.pathname !== '/' || u.search || u.hash)
@@ -13,18 +28,93 @@ export function flatRelayUrl(config: string | undefined = import.meta.env.VITE_F
   return u.origin
 }
 
-class RelayError extends Error {
-  constructor(readonly status: number, message: string) { super(message) }
+export class RelayError extends Error {
+  constructor(readonly status: number, message: string, readonly code?: string, readonly retryAt?: number) { super(message) }
 }
 
-async function request<T>(url: string, path: string, body?: unknown, timeout = 15_000): Promise<T> {
+/** Requests the relayer asked to wait for (Retry-After), by kind: until then they aren't sent. */
+const held = new Map<string, RelayError>()
+const holdKey = (path: string, post: boolean, chain?: number) =>
+  `${post ? 'POST' : 'GET'} ${path.startsWith('/transactions/') ? '/transactions/' : path} ${chain ?? ''}`
+
+/** Throws the refusal the relayer gave for this kind of request if its Retry-After hasn't passed. */
+export function heldRefusal(path: string, post: boolean, chain?: number) {
+  const key = holdKey(path, post, chain)
+  const error = held.get(key)
+  if (error && error.retryAt !== undefined && Date.now() < error.retryAt) throw error
+  held.delete(key)
+}
+
+/** Forget every Retry-After, for tests. */
+export const forgetHeldRefusals = () => held.clear()
+
+/** Retry-After in seconds: a number, or an HTTP date. A page reads it only where the relayer
+ * exposes it to other origins (Access-Control-Expose-Headers); without it, the wait a refusal
+ * carries in its body (the day's reset) or the relayer's documented one for its code. */
+export function retryAfterOf(header: string | null, status: number, code?: string, extra: Record<string, unknown> = {}, now = Date.now()) {
+  const seconds = (at: number) => Math.max(1, Math.ceil((at - now) / 1000))
+  if (header && /^\d+$/.test(header.trim())) return Number(header.trim())
+  if (header && Number.isFinite(Date.parse(header))) return seconds(Date.parse(header))
+  const reset = Date.parse(String(extra.resetsAt ?? ''))
+  if (code === 'setup_daily_cap' && Number.isFinite(reset)) return seconds(reset)
+  if (code === 'rate_limited' || code === 'busy_new_safes' || code === 'busy_node_calls') return 60
+  if (status === 503) return 30
+  return undefined
+}
+
+async function request<T>(url: string, path: string, body?: unknown, timeout = 15_000, chain?: number): Promise<T> {
+  const testnets = flatTestnets()
+  const id = chain ?? (body as { chainId?: unknown } | undefined)?.chainId
+  const network = typeof id === 'number' ? id : undefined
+  if (testnets) heldRefusal(path, body !== undefined, network)
   const response = await fetch(url + path, {
     redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(timeout),
     ...body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
   })
-  const json = await response.json()
-  if (!response.ok) throw new RelayError(response.status, `The local relayer refused the request. ${json.error ?? response.status}`)
-  return json
+  if (!testnets) {
+    const json = await response.json()
+    if (!response.ok) throw new RelayError(response.status, `The local relayer refused the request. ${json.error ?? response.status}`)
+    return json
+  }
+  const json = await response.json().catch(() => undefined)
+  if (response.ok && json !== undefined) return json
+  const { error, code, ...extra } = json && typeof json === 'object' ? json as Record<string, unknown> : {} as Record<string, unknown>
+  const refusal: Refusal = {
+    status: response.status, code: typeof code === 'string' ? code : undefined,
+    error: typeof error === 'string' ? error : undefined, extra,
+  }
+  refusal.retryAfter = retryAfterOf(response.headers.get('retry-after'), response.status, refusal.code, extra)
+  const retryAt = refusal.retryAfter !== undefined ? Date.now() + refusal.retryAfter * 1000 : undefined
+  const failure = new RelayError(response.status, refusalText(refusal, network === undefined ? 'this network' : flatNetworkName(network)), refusal.code, retryAt)
+  if (retryAt !== undefined) held.set(holdKey(path, body !== undefined, network), failure)
+  throw failure
+}
+
+/** The relayer's terms for `chain` (GET /): whether it serves it now, and, in testnet mode, its
+ * free setups today and what a new Safe's first setup brings (test USDC, test ETH for its fees). A
+ * local relayer serves its chain without setup limits. */
+export async function flatRelayerTerms(chain: number, url = flatRelayUrl()): Promise<RelayerTerms> {
+  if (!url) throw new Error('No relayer is configured.')
+  const all = await request<Terms & { mode?: string }>(url, '/', undefined, 15_000, chain)
+  const c = Array.isArray(all?.chains) ? all.chains.find(x => x?.chainId === chain) as Record<string, any> | undefined : undefined
+  if (!c) return { served: false, reason: 'not listed' }
+  if (all.mode !== 'testnet') return { served: true }
+  const whole = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : 0
+  const terms: RelayerTerms = { served: c.served === true, ...(typeof c.notServed === 'string' ? { reason: c.notServed } : {}) }
+  if (c.freeSetups === true && c.setups && typeof c.setups.resetsAt === 'string')
+    terms.setups = { perDay: whole(c.setups.perDay), leftToday: whole(c.setups.leftToday), resetsAt: c.setups.resetsAt }
+  // grant: { usdc?, perDay?, leftToday?, eth?: { wei, perDay, leftToday } }, each part only where
+  // the relayer gives it
+  const amount = (n: unknown) => typeof n === 'string' && /^\d{1,30}$/.test(n) ? BigInt(n) : undefined
+  const g = c.grant && typeof c.grant === 'object' ? c.grant : {}
+  const e = g.eth && typeof g.eth === 'object' ? g.eth : {}
+  const usdc = amount(g.usdc)
+  const eth = amount(e.wei)
+  if (usdc !== undefined || eth !== undefined) terms.grant = {
+    ...usdc !== undefined ? { usdc: { amount: usdc, perDay: whole(g.perDay), leftToday: whole(g.leftToday) } } : {},
+    ...eth !== undefined ? { eth: { amount: eth, perDay: whole(e.perDay), leftToday: whole(e.leftToday) } } : {},
+  }
+  return terms
 }
 
 interface FlatSetup {
@@ -107,10 +197,11 @@ export async function quoteFlat(chain: number, wallet: FlatAccount, tx: SafeTx):
   const url = flatRelayUrl()
   if (!url) return
   const { safe, owner, registration } = wallet
-  const terms = await request<RelayerTerms>(url, '/')
+  const terms = await request<Terms & { mode?: string }>(url, '/', undefined, 15_000, chain)
   const receiver = getAddress(terms.feeAccount)
-  if (receiver === zeroAddress || !terms.chains.some(c => c.chainId === chain && c.currencies.ETH === null))
-    throw new Error('The local relayer does not serve this chain in ETH.')
+  const here = terms.chains.find(c => c.chainId === chain) as (Terms['chains'][number] & { served?: boolean }) | undefined
+  if (receiver === zeroAddress || !here || here.currencies.ETH !== null || (terms.mode === 'testnet' && here.served !== true))
+    throw new Error(flatTestnets() ? `The relayer doesn’t take payments on ${flatNetworkName(chain)} right now.` : 'The local relayer does not serve this chain in ETH.')
   const q = await request<Quote>(url, '/quote', {
     chainId: chain, safe, to: tx.to, value: tx.value.toString(), data: tx.data, operation: tx.operation,
     nonce: tx.nonce.toString(), currency: 'ETH',
@@ -125,7 +216,8 @@ export async function quoteFlat(chain: number, wallet: FlatAccount, tx: SafeTx):
   const payment = withFlatRefund(tx, quote)
   if (!matches(payment, q.safeTx) || mostPaid(payment) !== quote.total)
     throw new Error('The relayer changed the payment or misreported the refund.')
-  if (tx.value + quote.total > wallet.balance) throw new Error('Insufficient local Safe balance including the refund.')
+  if (tx.value + quote.total > wallet.balance)
+    throw new Error(flatTestnets() ? 'The Safe’s ETH doesn’t cover this payment and the relayer’s fee.' : 'Insufficient local Safe balance including the refund.')
   return quote
 }
 
@@ -144,7 +236,7 @@ export async function deliverFlat(quote: RelayIdentity, tx: SafeTx, signatures: 
   let rec: RelayedView
   if (recover) {
     try {
-      rec = await request<RelayedView>(url, `/transactions/${hash}`)
+      rec = await request<RelayedView>(url, `/transactions/${hash}`, undefined, 15_000, chainId)
     } catch (error) {
       const missing = error instanceof RelayError && error.status === 404
       const found = await recover(missing)
@@ -165,6 +257,6 @@ export async function deliverFlat(quote: RelayIdentity, tx: SafeTx, signatures: 
     if (rec.status !== 'waiting' && rec.status !== 'sent') throw new Error('Unknown relayer status.')
     if (Date.now() >= deadline) throw new Error('The transaction is still pending. Check the Safe before trying again.')
     await new Promise(resolve => setTimeout(resolve, 500))
-    rec = await request<RelayedView>(url, `/transactions/${hash}`)
+    rec = await request<RelayedView>(url, `/transactions/${hash}`, undefined, 15_000, chainId)
   }
 }

@@ -1,6 +1,7 @@
 // The flat wallet's reviews before signing. A transfer sends ETH to an address without code, or
-// a listed token to its recipient (flat-tokens.ts). A call is reviewed here for site requests;
-// its parameters come from the caller. No user-supplied gas terms.
+// a listed token to its recipient (flat-tokens.ts). A call, or a site's token payment, is reviewed
+// here for site requests (flat-dapps.ts); its parameters come from the caller. No user-supplied gas
+// terms.
 import { type Address, type Hex, getAddress } from 'viem'
 import type { FlatAccount, Local } from './flat-owner'
 import {
@@ -74,3 +75,11 @@ export async function reviewCall(db: IDBDatabase, local: Local, wallet: FlatAcco
 }
 
 export type CallReview = Awaited<ReturnType<typeof reviewCall>>
+
+/** A site's transfer(address,uint256) on a listed token (flat-site-tx.ts, siteIntent): the same
+ * review as the wallet's own token payment. */
+export async function reviewTokenCall(db: IDBDatabase, local: Local, wallet: FlatAccount, token: FlatToken, to: Address, amount: bigint) {
+  const tree = treeAt(wallet)
+  const intent = checkedIntent(local.chain, wallet, { kind: 'erc20', nonce: wallet.nonce, token, to, amount })
+  return review(db, local, wallet, intent, tree)
+}

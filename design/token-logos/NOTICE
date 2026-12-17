@@ -6,30 +6,27 @@ stand for, to name it; that implies no endorsement.
 Each file is named by its chain id and contract address (lowercase): <chain>-<address>.svg, and
 <chain>-native.svg for a chain's own coin. A logo is picked by chain and address, never by symbol.
 A token on several chains has a file on each, the same drawing under each name: chain 1 is
-Ethereum, 10 OP Mainnet, 42161 Arbitrum One.
+Ethereum, 42161 Arbitrum One, 8453 Base.
 
 From web3icons (https://github.com/0xa3k5/web3icons), @web3icons/core 4.0.62, as published: the
 file packages/core/src/svgs/tokens/branded/<name> at the tag @web3icons/core@4.0.62 (commit
 fa69d7cacf4c819f988523b3190c255c422acbb5), unchanged, under each name listed with it:
   ETH.svg (ETH)
     1-native.svg
-    10-native.svg
     42161-native.svg
+    8453-native.svg
   USDC.svg (USDC)
     1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.svg
-    10-0x0b2c639c533813f4aa9d7837caf62653d097ff85.svg
     42161-0xaf88d065e77c8cc2239327c5edb3a432268e5831.svg
+    8453-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.svg
   USDT.svg (USDT)
     1-0xdac17f958d2ee523a2206206994597c13d831ec7.svg
-    10-0x94b008aa00579c1307b0ef2c499ad98a8ce58e58.svg
     42161-0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9.svg
   DAI.svg (DAI)
     1-0x6b175474e89094c44da98b954eedeac495271d0f.svg
-    10-0xda10009cbd5d07dd0cecc66161fc93d7c9000da1.svg
     42161-0xda10009cbd5d07dd0cecc66161fc93d7c9000da1.svg
   WBTC.svg (WBTC)
     1-0x2260fac5e5542a773aa44fbcfedf7c193bc2c599.svg
-    10-0x68f180fcce6836688e9084f035309e29bf0a2095.svg
     42161-0x2f2a2543b76a4166549f7aab2e75bef0aefc5b0f.svg
 
 From SmolDapp/tokenAssets (https://github.com/SmolDapp/tokenAssets), tokens/1/<address>/logo.svg,
@@ -37,26 +34,24 @@ read 12 Dec 2026; the viewBox widened so the coin sits on web3icons' 24-unit gri
 under each name listed with it:
   tokens/1/0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2/logo.svg (WETH)
     1-0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2.svg
-    10-0x4200000000000000000000000000000000000006.svg
     42161-0x82af49447d8a07e3bd95bd0d56f35241523fbab1.svg
+    8453-0x4200000000000000000000000000000000000006.svg
 
 On a dark ground, a logo with no coin of its own is shown unchanged on a disc the page draws
 behind it, never recoloured:
   1-native.svg (ETH, a diamond with no coin)
-  10-native.svg (ETH)
   42161-native.svg (ETH)
+  8453-native.svg (ETH)
   1-0xdac17f958d2ee523a2206206994597c13d831ec7.svg (USDT, Tether's mark with no coin)
-  10-0x94b008aa00579c1307b0ef2c499ad98a8ce58e58.svg (USDT)
   42161-0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9.svg (USDT)
   1-0x6b175474e89094c44da98b954eedeac495271d0f.svg (DAI, a D with no coin)
-  10-0xda10009cbd5d07dd0cecc66161fc93d7c9000da1.svg (DAI)
   42161-0xda10009cbd5d07dd0cecc66161fc93d7c9000da1.svg (DAI)
 
 1-native.svg also marks the Ethereum network in the extension, beside the network's name (for a
 screen reader and in its tip), unchanged on the same disc, shrunk to the mark's size. No other
 network's logo is used: the other networks' marks are letters on discs of Winterlock's own colours.
-10-native.svg and 42161-native.svg are ETH, the coin of OP Mainnet and of Arbitrum One, never
-those networks' marks.
+42161-native.svg and 8453-native.svg are ETH, the coin of Arbitrum One and of Base, never those
+networks' marks.
 
 --------------------------------------------------------------------------------------------------
 web3icons, its LICENCE file:

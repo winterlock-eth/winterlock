@@ -58,7 +58,7 @@ describe('outside services', () => {
 
   it('Settings says where proposals and confirmations go, as the queues do: Safe’s service where it is on and runs; not a word of it while off (#85)', () => {
     const relayer = 'https://relayer.example'
-    const [sepolia, arb, op] = [11155111, 421614, 11155420].map(chainById)
+    const [sepolia, arb, base] = [11155111, 421614, 84532].map(chainById)
     // on, and run on every chain: two queues, no chains named
     let q = queueHosts([sepolia], relayer, true)
     expect(q.two).toBe(true)
@@ -68,19 +68,19 @@ describe('outside services', () => {
     expect(q.codes).toEqual(['relayer.example/queue/…', 'api.safe.global'])
     // still being read: on, as it is until switched off
     expect(queueHosts([sepolia], relayer, undefined).two).toBe(true)
-    // on, with the L2 test networks too, where Safe runs none
-    q = queueHosts([sepolia, arb, op], relayer, true)
+    // on, with the L2 test networks too: Safe runs one on Base Sepolia, none on Arbitrum Sepolia
+    q = queueHosts([sepolia, arb, base], relayer, true)
     expect(q.two).toBe(true)
-    expect(q.text).toContain('then a copy to Safe’s Transaction Service, at api.safe.global (on Sepolia), for co-signers')
-    expect(q.text).toMatch(/ On Arbitrum Sepolia and OP Sepolia, Safe runs no Transaction Service: there the relayer’s queue is the only one\.$/)
+    expect(q.text).toContain('then a copy to Safe’s Transaction Service, at api.safe.global (on Sepolia and Base Sepolia), for co-signers')
+    expect(q.text).toMatch(/ On Arbitrum Sepolia, Safe runs no Transaction Service: there the relayer’s queue is the only one\.$/)
     // on, but run on none of the chains: one queue, and why
-    q = queueHosts([arb, op], relayer, true)
+    q = queueHosts([arb], relayer, true)
     expect(q.two).toBe(false)
     expect(q.text).toMatch(/^Proposals and confirmations go to one queue, the relayer’s, at relayer\.example\/queue\/…/)
-    expect(q.text).toMatch(/ Safe runs no Transaction Service on Arbitrum Sepolia and OP Sepolia\.$/)
+    expect(q.text).toMatch(/ Safe runs no Transaction Service on Arbitrum Sepolia\.$/)
     expect(q.codes).toEqual(['relayer.example/queue/…'])
     // switched off: one queue, on every chain, and Safe's service isn't mentioned
-    for (const chains of [[sepolia], [sepolia, arb, op], [arb], CHAINS]) {
+    for (const chains of [[sepolia], [sepolia, arb, base], [arb], CHAINS]) {
       q = queueHosts(chains, relayer, false)
       expect(q.two).toBe(false)
       expect(q.text).not.toMatch(/Safe’s|safe\.global|Transaction Service/)

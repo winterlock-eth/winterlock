@@ -1,26 +1,51 @@
-import { useEffect, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, isAddress, zeroAddress } from 'viem'
 import { useWallet } from '../wallet-context'
-import { exactUnits } from '../lib/amounts'
+import { exactUnits, feeCeiling } from '../lib/amounts'
 import type { FlatIntent } from '../lib/flat-intent'
+import { flatNetworkName } from '../lib/flat-networks'
 import {
-  type FlatAccount, connectFlat, flatPayment, readFlat, readPendingFlat, requireNoPayment,
+  type FlatAccount, cancelPendingFlat, connectFlat, flatPayment, readFlat, readPendingFlat, requireNoPayment,
   requireReviewedAccount, resolveFlatPayment, resumeFlatPayment,
 } from '../lib/flat-owner'
-import type { FlatOutcome } from '../lib/flat-receipt'
+import { type FlatOutcome, FlatWaitingError } from '../lib/flat-receipt'
+import { type FlatQuote, quoteFlat } from '../lib/flat-relay'
+import { cancelTx, decode, safeTx } from '../lib/safe'
 import { type FlatToken, flatTokenBalances } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
 import { recordRecipient } from '../lib/recipient-book'
-import { Addr, ErrorLine, HoldButton, Panel, Progress, Screen, ScreenFoot, useAction } from '../ui'
+import { Addr, Amount, ErrorLine, HoldButton, Panel, Progress, Screen, ScreenFoot, useAction } from '../ui'
+import { CallLine } from './flat-site-review'
 import { TransferAmount, TransferRecipient, TransferSummary } from './transfer-fields'
 
 export type PendingTransfer = NonNullable<Awaited<ReturnType<typeof readPendingFlat>>>
 
-type Props = { wallet: FlatAccount; chain: number; pending?: PendingTransfer; reopen(): void }
+/** `sites`: the site requests the pending screen shows (screens/flat-sites.tsx). */
+type Props = { wallet: FlatAccount; chain: number; pending?: PendingTransfer; reopen(): void; sites?: ComponentChildren }
 
 const eth = (value: bigint) => exactUnits(value, 18) + ' ETH'
 const units = (value: bigint, token?: Pick<FlatToken, 'symbol' | 'decimals'>) =>
   token ? `${exactUnits(value, token.decimals)} ${token.symbol}` : eth(value)
+/** A fee, or the most one can be: rounded up to a few digits (lib/amounts.ts, feeUnits), exact in
+ * its title. A total at most is the amount and the fee as shown (feeCeiling), so the figures add up. */
+const Fee = ({ value }: { value: bigint }) => <Amount value={value} decimals={18} unit="ETH" round="fee" />
+
+/** How often the pending screen checks an included transaction again by itself. */
+export const RECHECK_MS = 20_000
+
+/** The pending screen's one sentence for a transaction on chain whose block isn't final yet: what
+ * it did, as the wallet will record it (`status`, missing in older records), and the wait. `kind`:
+ * what the approval shown does. */
+export function includedText(kind: FlatIntent['kind'], included: NonNullable<PendingTransfer['included']>) {
+  const at = `in block ${included.block}`
+  const did = included.status === 'paid' ? `${kind === 'call' ? 'Executed' : 'Paid'} ${at}`
+    : included.status === 'cancelled' ? `Cancelled ${at}`
+    : included.status === 'failed' ? `Failed ${at}, and its nonce is used`
+    : included.status === 'superseded' ? `Another transaction used this nonce ${at}`
+    : `A transaction used this nonce ${at}`
+  return `${did}. Waiting for the network to confirm it, usually within 15 minutes.`
+}
 
 /** What a transfer sends, as its summary shows it: ETH, or a listed token to its recipient. */
 function sent(intent: FlatIntent, to: Address, value: bigint) {
@@ -34,16 +59,36 @@ function Terms({ wallet, chain, nonce, value, total, receiver, token }: Pick<Pro
 }) {
   return (
     <>
-      <p>Local Anvil · chain {chain} · Safe nonce {String(nonce)}</p>
+      <p data-testid="send-network">{flatNetworkName(chain)} · Safe nonce {String(nonce)}</p>
       <Addr label="From" value={wallet.safe} full />
-      <p data-testid="relayer-cost">Maximum fee {eth(total)}.{!token && ` Total at most ${eth(value + total)}.`}</p>
+      <p data-testid="relayer-cost">Maximum fee <Fee value={total} />.{!token && <> Total at most <Amount value={value + feeCeiling(total, 18)} decimals={18} unit="ETH" round="exact" />.</>}</p>
       {receiver && receiver !== zeroAddress && <Addr label="Fee recipient" value={receiver} full />}
     </>
   )
 }
 
-/** A signed transfer takes precedence over any new payment. Its only write
- * is resubmission of the original bytes following another explicit review. */
+/** What a pending approval does: a payment as its summary, or a site's call (#271). */
+function PendingSummary({ chain, safe, intent, to, value }: { chain: number; safe: Address; intent: FlatIntent; to: Address; value: bigint }) {
+  if (intent.kind !== 'call') return <TransferSummary {...sent(intent, to, value)} />
+  return (
+    <div data-testid="pending-call">
+      <Addr label="Calls" value={intent.to} full testid="pending-call-to" />
+      <CallLine chain={chain} d={decode(safeTx({ to: intent.to, value: intent.value, data: intent.data, nonce: intent.nonce }), safe).decoded} />
+      <p>Sends {eth(intent.value)} with the call · {(intent.data.length - 2) / 2} bytes of call data</p>
+      <details class="disclosure">
+        <summary class="disclosure__summary"><span>Call data</span></summary>
+        <div class="disclosure__body"><code class="t-small">{intent.data}</code></div>
+      </details>
+    </div>
+  )
+}
+
+/** The one-time key that signs at `nonce`, if the wallet's tree covers it (flat-transfer.ts). */
+const treeAt = (wallet: FlatAccount, nonce: bigint) =>
+  wallet.tree && nonce >= BigInt(wallet.tree.start) && nonce < BigInt(wallet.tree.start + 2) ? wallet.tree : undefined
+
+/** A signed transfer takes precedence over any new payment. Its writes are resubmission of the
+ * original bytes, or a cancellation at its nonce, each after another explicit review. */
 export function WalletSend(props: Props) {
   const { wallet, pending, chain, reopen } = props
   const { env } = useWallet()
@@ -51,6 +96,7 @@ export function WalletSend(props: Props) {
   const [to, setTo] = useState('')
   const [amount, setAmount] = useState('')
   const [review, setReview] = useState<TransferReview>()
+  const [cancel, setCancel] = useState<{ wallet: FlatAccount; quote?: FlatQuote; tree?: FlatAccount['tree'] }>()
   // The listed tokens with code here, and the Safe's balance of each. Empty: ETH only.
   const [assets, setAssets] = useState<{ token: FlatToken; balance: bigint }[]>([])
   const [asset, setAsset] = useState('')
@@ -62,6 +108,17 @@ export function WalletSend(props: Props) {
     connectFlat().then(local => flatTokenBalances(local, wallet.safe)).then(list => { if (active) setAssets(list) }, () => {})
     return () => { active = false }
   }, [wallet.safe, pending])
+
+  // While a transaction on chain waits for its block to be final, the screen checks again by
+  // itself every RECHECK_MS: the same read-only check as Check receipt. It never resends or signs.
+  const recheck = useRef(() => {})
+  recheck.current = () => check(false, true)
+  const waiting = !!pending?.included
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(() => recheck.current(), RECHECK_MS)
+    return () => clearInterval(timer)
+  }, [waiting, pending?.hash])
 
   function preview(e: Event) {
     e.preventDefault()
@@ -93,17 +150,56 @@ export function WalletSend(props: Props) {
       await paid(sent(review.intent, review.tx.to, review.tx.value).to)
     })
   }
-  function check(resubmit: boolean) {
+  // A call's target is not a recipient the address book learns.
+  const payee = (intent: FlatIntent, to: Address, value: bigint) =>
+    intent.kind === 'eth' || intent.kind === 'erc20' ? paid(sent(intent, to, value).to) : reopen()
+  /** `resubmit`: send the same signed bytes again (held by the member only); else read the receipt.
+   * `auto`: the screen's own recheck, which says nothing while the block isn't final yet. */
+  function check(resubmit: boolean, auto = false) {
     if (!pending || act.busy) return
     void act.run(async step => {
       const local = await connectFlat()
-      const payee = sent(pending.intent, pending.to, pending.value).to
       if (resubmit) {
         await resumeFlatPayment(env, local, step, pending.hash)
-        return paid(payee)
+        return pending.original ? reopen() : payee(pending.intent, pending.to, pending.value)
       }
-      const result = await resolveFlatPayment(env, local, pending.hash, step)
-      if (result.status === 'paid') return paid(payee)
+      let result: FlatOutcome
+      try {
+        result = await resolveFlatPayment(env, local, pending.hash, auto ? undefined : step)
+      } catch (e) {
+        if (auto && e instanceof FlatWaitingError) return
+        throw e
+      }
+      if (result.status === 'paid' && !pending.original) return payee(pending.intent, pending.to, pending.value)
+      reopen()
+    })
+  }
+  function reviewCancel() {
+    if (!pending || act.busy) return
+    void act.run(async step => {
+      step('Checking the Safe and the fee for a cancellation')
+      const local = await connectFlat()
+      const current = await readFlat(env, local)
+      requireReviewedAccount(wallet, current)
+      if (current.nonce !== pending.nonce) throw new Error('The nonce is used already. Check the receipt.')
+      const quote = await quoteFlat(local.chain, current, cancelTx(current.safe, pending.nonce))
+      setCancel({ wallet: current, quote, tree: treeAt(current, pending.nonce) })
+    })
+  }
+  function sendCancel() {
+    if (!pending || !cancel || act.busy) return
+    void act.run(async step => {
+      const local = await connectFlat()
+      try {
+        await cancelPendingFlat(env, local, pending.hash, step, cancel.quote, cancel.tree)
+      } catch (e) {
+        // A signed cancellation that is pending now shows as such.
+        const now = await readPendingFlat(env, local).catch(() => undefined)
+        if (now && now.hash !== pending.hash) return reopen()
+        throw e
+      } finally {
+        setCancel(undefined)
+      }
       reopen()
     })
   }
@@ -111,20 +207,44 @@ export function WalletSend(props: Props) {
     <Progress step={act.step} started={act.started} />
     <ErrorLine error={act.error} />
   </>
-  if (pending) return (
-    <Screen title="Pending transfer" testid="send-pending">
-      <Panel title="Already signed">
-        <p>This payment may still execute. Check its receipt before sending again.</p>
-        <TransferSummary {...sent(pending.intent, pending.to, pending.value)} />
-        <Terms {...props} nonce={pending.nonce} value={pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />
-        <Addr value={pending.hash} label="Safe transaction hash" testid="pending-hash" />
-        {status}
-        <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
-        {wallet.nonce === pending.nonce &&
-          <HoldButton label="Hold to resend the same signed payment" disabled={act.busy} testid="retry-payment" onDone={() => check(true)} />}
-      </Panel>
-    </Screen>
-  )
+  if (pending) {
+    const cancelling = pending.intent.kind === 'cancel'
+    // A pending cancellation keeps the payment it cancels: that one can still win the nonce.
+    const shown = cancelling && pending.original ? pending.original : pending
+    const open = wallet.nonce === pending.nonce
+    return (
+      <Screen title="Pending transfer" testid="send-pending">
+        {props.sites}
+        <Panel title={cancelling ? 'Cancellation signed' : 'Already signed'} testid="pending-panel" >
+          {pending.included
+            ? <p data-testid="pending-included" data-kind={pending.intent.kind} data-status={pending.included.status}>{includedText(shown.intent.kind, pending.included)}</p>
+            : <p data-testid="pending-kind" data-kind={pending.intent.kind}>{cancelling
+              ? 'You signed a cancellation of this transaction. Either can still execute at this nonce, not both. Check the receipt before paying again.'
+              : `This ${pending.intent.kind === 'call' ? 'transaction' : 'payment'} may still execute. Check its receipt before sending again.`}</p>}
+          <PendingSummary chain={chain} safe={wallet.safe} intent={shown.intent} to={shown.to} value={shown.value} />
+          <Terms {...props} nonce={pending.nonce} value={cancelling ? 0n : pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />
+          <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" />
+          {pending.original && <Addr value={pending.original.hash} label="Original Safe transaction hash" testid="pending-original-hash" />}
+          {status}
+          <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
+          {open && <HoldButton label={`Hold to resend the same signed ${cancelling ? 'cancellation' : pending.intent.kind === 'call' ? 'transaction' : 'payment'}`}
+            disabled={act.busy} testid="retry-payment" onDone={() => check(true)} />}
+          {open && !cancelling && !cancel &&
+            <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="review-cancel" onClick={reviewCancel}>Review cancellation</button>}
+        </Panel>
+        {open && !cancelling && cancel && (
+          <Panel title="Cancel at this nonce" tone="warn" testid="cancel-review">
+            <p>Send 0 ETH from the Safe to itself at Safe nonce {String(pending.nonce)}. It works only if it executes before the signed transaction above. It cannot undo one that executed.</p>
+            <p data-testid="cancel-fee">{cancel.quote ? <>Maximum fee <Fee value={cancel.quote.total} />.</> : 'Anvil pays for execution. No fee is charged.'}</p>
+            {cancel.quote && <Addr label="Fee recipient" value={cancel.quote.receiver} full />}
+            <p class="t-small">{cancel.tree ? 'The cancellation uses this nonce’s reserved D6 cancellation key.' : 'The cancellation uses the reusable device key.'}</p>
+            <button type="button" class="btn btn--secondary" disabled={act.busy} onClick={() => setCancel(undefined)}>Keep the transaction</button>
+            <HoldButton label="Hold to sign the cancellation" disabled={act.busy} testid="hold-cancel" onDone={sendCancel} />
+          </Panel>
+        )}
+      </Screen>
+    )
+  }
   return (
     <Screen title="New transfer" back="/" testid="send">
       {!review ? (
@@ -143,7 +263,7 @@ export function WalletSend(props: Props) {
             Your wallet holds {chosen ? units(chosen.balance, chosen.token) : eth(wallet.balance)}.
           </TransferAmount>
           <TransferRecipient to={to} setTo={setTo} reviewing={act.busy} toAddress={isAddress(to.trim()) ? to.trim() : null} />
-          <p class="t-small">Local Anvil · chain {chain} · Test funds only</p>
+          <p class="t-small">{flatNetworkName(chain)} · Test funds only</p>
           {status}
           <ScreenFoot testid="send-form-foot">
             <button type="submit" class="btn btn--primary" disabled={act.busy} data-testid="review">Review</button>
@@ -186,7 +306,7 @@ export function TransferResult({ result }: { result: FlatOutcome }) {
       <p data-testid="done" data-status={result.status} data-hash={result.transaction}>{descriptions[result.status]}</p>
       {result.status === 'paid' && result.payment && <Addr value={result.payment.to} testid="paid-to" full
         label={result.payment.kind === 'call' ? 'Called' : `Paid ${units(BigInt(result.payment.value), result.payment.token)} to`} />}
-      <p>Safe nonce {result.nonce}{result.refund != null && ` · Fee ${eth(BigInt(result.refund))}`}</p>
+      <p>Safe nonce {result.nonce}{result.refund != null && <> · Fee <Fee value={BigInt(result.refund)} /></>}</p>
       {result.transaction && <Addr value={result.transaction} label="Transaction hash" />}
       <Addr value={result.hash} label="Safe transaction hash" />
     </Panel>

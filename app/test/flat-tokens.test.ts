@@ -15,6 +15,7 @@ import {
 } from '../src/lib/flat-owner'
 import { type FlatQuote, withFlatRefund } from '../src/lib/flat-relay'
 import { type FlatToken, LOCAL_TEST_TOKEN, flatTokenBalances, flatTokens, listedToken, listedTokens, setFlatTokens } from '../src/lib/flat-tokens'
+import { PRICED } from '../src/lib/prices'
 import { reviewCall, reviewTransfer, transferIntent } from '../src/lib/flat-transfer'
 import type { Core } from '../src/lib/keylog'
 import { ERC20_ABI, SAFE_ABI, cancelTx, execCalldata, fromService, safeTx } from '../src/lib/safe'
@@ -37,7 +38,7 @@ afterEach(() => {
 it('lists the local test token on Anvil 31337 only, and only valid tokens once each', () => {
   expect(flatTokens(31337)).toEqual([TST])
   expect(flatTokens(31338)).toEqual([])
-  expect(flatTokens(1)).toEqual([])
+  expect(flatTokens(11155111).map(t => t.symbol)).toEqual(['USDC'])
   expect(listedTokens(31337)).toEqual([{ address: TST.address, symbol: 'TST', decimals: 6 }])
   expect(listedToken(31337, TST.address.toLowerCase() as Address)).toEqual(TST)
   expect(listedToken(1, TST.address)).toBeUndefined()
@@ -45,6 +46,22 @@ it('lists the local test token on Anvil 31337 only, and only valid tokens once e
     expect(() => setFlatTokens(5, [{ ...TST, ...bad }])).toThrow()
   expect(() => setFlatTokens(5, [TST, { ...TST, address: TST.address.toLowerCase() as Address }])).toThrow('twice')
   expect(flatTokens(5)).toEqual([])
+})
+
+it('lists Circle’s native USDC alone on Ethereum, Arbitrum One and Base, at the address the prices use, and its test USDC on the test networks', () => {
+  for (const chain of [1, 42161, 8453]) {
+    const usdc = PRICED[chain].find((t) => t.symbol === 'USDC')!
+    expect(flatTokens(chain)).toEqual([{ address: usdc.token, symbol: 'USDC', decimals: usdc.decimals }])
+    expect(listedToken(chain, usdc.token!.toLowerCase() as Address)).toEqual(flatTokens(chain)[0])
+    expect(listedToken(chain, TST.address)).toBeUndefined()
+  }
+  // no other public network
+  expect(flatTokens(10)).toEqual([])
+  // the test networks: Circle's test USDC, the first balance a relayer gives a new Safe there
+  expect(flatTokens(11155111)).toEqual([{ address: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', symbol: 'USDC', decimals: 6 }])
+  expect(flatTokens(421614)).toEqual([{ address: '0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d', symbol: 'USDC', decimals: 6 }])
+  expect(flatTokens(84532)).toEqual([{ address: '0x036CbD53842c5426634e7929541eC2318f3dCF7e', symbol: 'USDC', decimals: 6 }])
+  expect(flatTokens(8453)[0].address).toBe('0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913')
 })
 
 it('builds exactly transfer(address,uint256) in the token’s units at the displayed nonce', () => {

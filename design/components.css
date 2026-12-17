@@ -7705,15 +7705,15 @@ a.activity-row:is(:focus-visible, .is-focus) {
    palette, never a network's logo recoloured. Ethereum's is ETH's diamond, token-logos/1-native.svg
    as published, on its disc of --logo-disc-night (30, "Token logos"), shrunk to the mark and inset
    a twelfth; every other network's is its first letter on a disc of one of the strata: Sepolia an S
-   on dusk, OP an O on the duotone's middle (--scene-duo-mid), Arbitrum an A on sky. A test network
-   takes its mainnet's mark (OP Sepolia OP's, Arbitrum Sepolia Arbitrum's): a build never mixes
+   on dusk, Arbitrum an A on sky, Base a B on the duotone's middle (--scene-duo-mid). A test network
+   takes its mainnet's mark (Arbitrum Sepolia Arbitrum's, Base Sepolia Base's): a build never mixes
    test networks and mainnets, and the name says which. The letter is drawn by CSS from the
    class, so the markup holds the class alone and the letter is no part of the line's text. The
    colours say nothing about a network: strata never mean a state.
    The mark is decoration (aria-hidden); the network's name stays in words, .sr-only after the mark
    for a screen reader and in the mark's title for its tip. Size --net-mark, 16 px; the letter
    --text-glyph, bold, in the display face. Forced colours leave it as drawn.
-   Contrast on night (#141929), a mark's 3:1: the S, --ink on dusk, 8.7:1; the O, --ink on
+   Contrast on night (#141929), a mark's 3:1: the S, --ink on dusk, 8.7:1; the B, --ink on
    --scene-duo-mid, 4.1:1; the A, --ink-on-dark on sky, 6.6:1; ETH's fills on its disc 4.56 to
    9.84:1. The discs on night are decoration: dusk 9.9, --scene-duo-mid 4.7, sky 2.35,
    --logo-disc-night 1.47:1.
@@ -7759,15 +7759,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
   content: "S";
 }
 
-.net-mark--op {
-  background: var(--scene-duo-mid);
-  color: var(--ink);
-}
-
-.net-mark--op::before {
-  content: "O";
-}
-
 .net-mark--arbitrum {
   background: var(--stratum-sky);
   color: var(--ink-on-dark);
@@ -7775,6 +7766,15 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 .net-mark--arbitrum::before {
   content: "A";
+}
+
+.net-mark--base {
+  background: var(--scene-duo-mid);
+  color: var(--ink);
+}
+
+.net-mark--base::before {
+  content: "B";
 }
 
 /* =============================================================================================

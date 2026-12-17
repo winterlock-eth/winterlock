@@ -11,6 +11,11 @@ contract FlatPreflightHarness is FlatPreflight {
     function candidate(string memory json) external view {
         _candidate(json, false);
     }
+
+    function inspect(uint256 expected, string memory json, bool required) external view {
+        _chain(expected);
+        _candidate(json, required);
+    }
 }
 
 contract FlatPreflightTest is Test {
@@ -75,11 +80,39 @@ contract FlatPreflightTest is Test {
     function test_wrong_chain_or_deployer() public {
         vm.expectRevert("wrong chain");
         script.preflight(8453);
-        vm.expectRevert("unknown production chain");
+        vm.expectRevert("unknown chain");
+        script.verifyShared(11155420);
+        vm.expectRevert("wrong chain");
         script.verifyShared(11155111);
         vm.etch(Create2.DEPLOYER, hex"00");
         vm.expectRevert("wrong CREATE2 proxy");
         script.preflight(1);
+    }
+
+    function test_testnets_checked_like_production() public {
+        string memory json = vm.readFile("flat-owner.json");
+        string memory changed = vm.replace(
+            json, vm.parseJsonString(json, ".contracts.FlatSafeOwner.runtimeKeccak256"), vm.toString(bytes32(0))
+        );
+        uint256[3] memory ids = [uint256(11155111), 421614, 84532];
+        for (uint256 i; i < ids.length; ++i) {
+            uint256 snapshot = vm.snapshotState();
+            vm.chainId(ids[i]);
+            script.preflight(ids[i]);
+            vm.expectRevert("WotsVerifierD6 deployed code");
+            script.verifyShared(ids[i]);
+            vm.expectRevert("wrong chain");
+            script.preflight(ids[(i + 1) % ids.length]);
+            Deployment.deployShared();
+            script.verifyShared(ids[i]);
+            script.inspect(ids[i], json, true);
+            vm.expectRevert("FlatSafeOwner build");
+            script.inspect(ids[i], changed, true);
+            vm.etch(Deployment.predictCode(), hex"00");
+            vm.expectRevert("FlatSafeOwner deployed code");
+            script.preflight(ids[i]);
+            assertTrue(vm.revertToStateAndDelete(snapshot));
+        }
     }
 
     function test_candidate_cannot_claim_approval() public {

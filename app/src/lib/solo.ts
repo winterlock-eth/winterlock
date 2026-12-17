@@ -15,6 +15,19 @@ export const SAFE_141 = {
   fallbackHandler: getAddress('0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99'),
 } as const
 
+/** keccak256 of the runtime code of Safe's v1.4.1 release at those addresses (safe-deployments'
+ * codeHash; the same on Sepolia, Arbitrum Sepolia and Base Sepolia, eth_getCode 2026-12-15), and of
+ * the proxy its factory creates. Named as the local wallet build pins its own compiled copies
+ * (scripts/wallet-local.ts): the flat wallet checks these on the test networks (flat-networks.ts).
+ * MultiSendCallOnly's is MULTISEND.codeHash (safe.ts). */
+export const SAFE_141_CODE = {
+  SafeProxyFactory: '0x50c3cdc4074750a7a974204a716c999edd37482f907608d960b2b025ee0b3317',
+  SafeL2: '0xb1f926978a0f44a2c0ec8fe822418ae969bd8c3f18d61e5103100339894f81ff',
+  SafeProxy: '0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c',
+  CompatibilityFallbackHandler: '0x7c6007a5d711cea8dfd5d91f5940ec29c7f200fe511eb1fc1397b367af3c42f9',
+  MultiSendCallOnly: '0xecd5bd14a08c5d2122379900b2f272bdf107a7e92423c10dd5fe3254386c9939',
+} as const satisfies Record<string, Hex>
+
 /** SafeProxyFactory v1.4.1's proxyCreationCode() (486 bytes, keccak256 0x1856e0ee…af5f), as Sepolia's factory gives it. */
 export const PROXY_CREATION_CODE: Hex = '0x608060405234801561001057600080fd5b506040516101e63803806101e68339818101604052602081101561003357600080fd5b8101908080519060200190929190505050600073ffffffffffffffffffffffffffffffffffffffff168173ffffffffffffffffffffffffffffffffffffffff1614156100ca576040517f08c379a00000000000000000000000000000000000000000000000000000000081526004018080602001828103825260228152602001806101c46022913960400191505060405180910390fd5b806000806101000a81548173ffffffffffffffffffffffffffffffffffffffff021916908373ffffffffffffffffffffffffffffffffffffffff1602179055505060ab806101196000396000f3fe608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033496e76616c69642073696e676c65746f6e20616464726573732070726f7669646564'
 

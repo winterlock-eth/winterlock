@@ -12,7 +12,7 @@ A Safe lists a Winterlock signer as one owner. The signer checks which keys may 
 A Safe lists a [FlatMember](src/flat/FlatMember.sol) as its owner.
 The member holds the credential table and delegates to [FlatSafeOwner](src/flat/FlatSafeOwner.sol).
 [Profiles](src/flat/Profiles.sol) bind credentials to verifier code.
-The [local deployment script](script/DeployFlatOwner.s.sol) assembles the shared contracts.
+The [deployment script](script/DeployFlatOwner.s.sol) assembles the shared contracts on local chains and the [staging testnets](FLAT-DEPLOYMENT.md#deploy-on-the-testnets).
 
 The vendored single-key account and its [Safe integration test](test/integration/SafeStandardOwner.t.sol)
 are a separate interoperability example. They are outside the flat deployment.

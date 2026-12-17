@@ -7,8 +7,8 @@
 //
 //   LIVE_CODE=1 npx vitest run test/live-code.test.ts
 //
-// Read-only: eth_getCode and one eth_call per chain. OP Sepolia's endpoint can answer empty code
-// for a while from a lagging node, so an empty answer is asked again before it counts.
+// Read-only: eth_getCode and one eth_call per chain. A public endpoint can answer empty code for a
+// while from a lagging node, so an empty answer is asked again before it counts.
 
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, createPublicClient, getAddress, http, keccak256, parseAbi } from 'viem'

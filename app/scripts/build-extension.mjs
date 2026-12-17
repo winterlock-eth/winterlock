@@ -10,9 +10,17 @@ const out = process.argv[2] ?? 'dist-extension'
 if (!existsSync(`${out}/index.html`)) throw new Error(`${out}/index.html is missing: run vite build --outDir ${out} first`)
 
 const manifest = JSON.parse(readFileSync('extension/manifest.json', 'utf8'))
-const { ids, mainnets } = JSON.parse(readFileSync(`${out}/networks.json`, 'utf8'))
+const { ids, mainnets, flatTestnets } = JSON.parse(readFileSync(`${out}/networks.json`, 'utf8'))
 if (mainnets.length || ids.length > 1 || (ids.length && ids[0] !== 31337)) throw new Error('Only local Anvil can enable a provider')
-if (ids.length) {
+if (flatTestnets && ids.length) throw new Error('The test networks wallet enables no provider')
+if (flatTestnets) {
+  // a development build of the flat wallet on the test networks (src/lib/flat-networks.ts): its own
+  // extension and vault, and no provider for sites
+  manifest.name = 'Winterlock (Test networks)'
+  manifest.description = 'Development wallet for Sepolia, Arbitrum Sepolia and Base Sepolia. Test funds only.'
+  delete manifest.key
+  delete manifest.content_scripts
+} else if (ids.length) {
   manifest.name = 'Winterlock (Local Anvil)'
   manifest.description = 'Disposable local wallet for Anvil. Test funds only.'
   // Unpacked local builds must have their own vault and cannot serve public sites.
