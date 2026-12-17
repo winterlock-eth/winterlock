@@ -9,7 +9,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
 import { SECURITY_STATES } from '../src/play/states-security'
 import { STATES } from '../src/play/states'
-import { FLOWS, LockPanel, ONETIME_PAYMENTS, SAMPLES, SECURITY_TEXTS, SecurityPage, WordEntry, feeTotal, flowRoute, securityGroups, typedWords } from '../src/screens/security'
+import { KEY_TIPS, keyTerms } from '../src/screens/key-terms'
+import { FLOWS, LockPanel, ONETIME_PAYMENTS, SAMPLES, SECURITY_TEXTS, SecurityPage, WordEntry, codeBlocks, feeTotal, flowRoute, securityGroups, typedWords } from '../src/screens/security'
 import { BAR_TEXTS, HoldButton, NetworkMark, Progress, Qr, Screen, ScreenFoot, Term, barActions } from '../src/ui'
 
 vi.mock('preact/hooks', async (orig) => ({
@@ -273,6 +274,74 @@ describe('the words typed in', () => {
   })
 })
 
+describe('the keys’ words with a tip (Q208)', () => {
+  /** a screen's terms, each its label and its tip */
+  const terms = (s: unknown) => find(s, (n) => n.type === Term).map((n) => [text(n), n.props.tip])
+  const labels = (route: string) => terms(screenOf(route)).map(([l]) => l)
+
+  it('takes the glossary’s tips word for word', () => {
+    expect(KEY_TIPS).toEqual({
+      manager: 'The key that decides which devices can sign for your Winterlock signer. It comes from your recovery words and signs no payment itself.',
+      payment: 'A key this browser makes for itself, never from your words. It signs payments and messages for one Safe; your manager key adds or removes it.',
+      onetime: 'A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.',
+    })
+  })
+
+  it('tips each key at its first mention on a screen alone, whatever its case or number', () => {
+    const tip = keyTerms()
+    const a = tip('Manager key: your manager key adds payment keys.') as unknown[]
+    expect(a.filter((x) => isNode(x)).map((x) => [text(x), (x as Node).props.tip])).toEqual([
+      ['Manager key', KEY_TIPS.manager],
+      ['payment keys', KEY_TIPS.payment],
+    ])
+    expect(text(a)).toBe('Manager key: your manager key adds payment keys.')
+    // the same screen's next sentence: tipped already, words alone
+    expect(tip('A payment key and one-time keys.')).toEqual(['A ', 'payment key', ' and ', expect.objectContaining({ type: Term }), '.'])
+    expect(tip('Nothing to tip.')).toBe('Nothing to tip.')
+  })
+
+  it('tips the manager key where Switch to 24 words starts (security-words24-start), the term Max asked about', () => {
+    expect(terms(screenOf('/security/words24'))).toEqual([['manager key', KEY_TIPS.manager]])
+  })
+
+  it('tips every screen that names a key, once a key', () => {
+    expect(labels('/security/check-words')).toEqual(['manager key'])
+    expect(labels('/security/check-words/match')).toEqual(['manager key'])
+    expect(labels('/security/check-words/differ')).toEqual(['manager key'])
+    expect(labels('/security/key')).toEqual(['manager key', 'leanSphincs-f'])
+    expect(labels('/security/onetime')).toEqual(['one-time key', 'payment key'])
+    expect(labels('/security/24/onetime/left')).toEqual(['one-time keys', 'payment key'])
+    expect(labels('/security/add/device')).toEqual(['Payment key'])
+    expect(labels('/security/move/review')).toEqual(['payment key'])
+    expect(labels('/security/words24/review')).toEqual(['Manager key'])
+    expect(labels('/security/onetime/review')).toEqual(['One-time keys'])
+    expect(labels('/security/24/reset')).toEqual(['manager key', 'payment key'])
+    expect(labels('/security/24/reset/review')).toEqual(['manager key', 'payment keys'])
+    expect(labels('/security/onetime/done')).toEqual(['payment key'])
+    expect(labels('/security/move/done')).toEqual(['payment key'])
+  })
+
+  it('tips nothing in the list, whose rows are links', () => {
+    expect(terms(screenOf('/security'))).toEqual([])
+  })
+})
+
+describe('the code to compare (Q208)', () => {
+  it('shows the code both devices show in a box of its own, labelled, in blocks of four', () => {
+    for (const flow of ['add', 'move']) {
+      const s = screenOf(`/security/${flow}/device`)
+      expect(text(find(s, (n) => n.type === 'p')[0])).toBe('It answered. Check that it shows the same code.')
+      const box = find(s, testid('security-code'))[0]
+      expect(box.props.class).toBe('pair-code')
+      expect(box.props['data-code']).toBe('41726390')
+      expect(text(find(box, (n) => n.props.class === 'pair-code__label')[0])).toBe('The code on both devices')
+      expect(find(box, (n) => n.props.class === 'pair-code__block').map(text)).toEqual(['4172', '6390'])
+      expect(text(find(s, testid('security-next'))[0])).toBe('It shows the same code')
+    }
+    expect(codeBlocks('7Q4MK2XD9F3B')).toEqual(['7Q4M', 'K2XD', '9F3B'])
+  })
+})
+
 describe('the words', () => {
   const all = JSON.stringify([SECURITY_TEXTS, FLOWS, SECURITY_STATES.map((s) => s.label)], (_, v) => (typeof v === 'function' ? v.toString() : v))
   it('never “Show my words”, “coming soon”, an owner or a swap; a key is never a signer', () => {
@@ -285,6 +354,13 @@ describe('the design copy', () => {
   const CSS = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
   it('has the list’s groups and heading, and a row led by a network’s logo', () => {
     for (const s of ['.security', '.security__group', '.security__head', '.security__group > .list', '.list-row:has(> .net-logo)']) expect(CSS, s).toContain(`\n${s} {`)
+  })
+  it('has the code to compare: its box on its own surface, its label, the code in DM Mono in blocks', () => {
+    const rule = (s: string) => CSS.slice(CSS.indexOf(`\n${s} {`), CSS.indexOf('}', CSS.indexOf(`\n${s} {`)))
+    expect(rule('.pair-code')).toContain('background: var(--tint-surface)')
+    expect(rule('.pair-code')).toContain('border: var(--rule-w) solid var(--field-edge)')
+    expect(rule('.pair-code__label')).toContain('color: var(--text-muted)')
+    expect(rule('.pair-code__value')).toContain('font-family: var(--font-mono)')
   })
 })
 

@@ -5,13 +5,16 @@
 // functions and their trees walked, the components with effects kept as nodes.
 
 import { readFileSync } from 'node:fs'
+import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it, vi } from 'vitest'
+import { openDb, putSetting } from '../src/lib/db'
 import { TEXTS as MENU } from '../src/lib/account-menu'
 import { page } from '../src/play/catalog'
 import { JOIN_SAMPLE, JOIN_STATES } from '../src/play/states-join'
 import { STATES } from '../src/play/states'
 import { CHAIN, NOT_LISTED, OWNER, SAFE } from '../src/play/world'
-import { JOIN_TEXTS, JoinPage, joinRoute } from '../src/screens/join'
+import { KEY_TIPS } from '../src/screens/key-terms'
+import { JOIN_TEXTS, JoinPage, KEY_ART, KEY_LOOKS, KEY_LOOK_KEY, KeyScreen, joinRoute, keyLook } from '../src/screens/join'
 import { SafeCheck } from '../src/screens/safe-check'
 import { Who } from '../src/screens/switcher'
 import { AddrBlocks, AddrPic, Chevron, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, Term } from '../src/ui'
@@ -96,15 +99,60 @@ describe('joining a Safe you sign for', () => {
     expect(use.props.disabled).toBe(true)
   })
 
-  it('says in plain words that this browser’s key signs only for this Safe, then what it can and can’t do', () => {
-    const s = screenOf(joinRoute(CHAIN, SAFE, 'key'))
-    expect(text(find(s, testid('join-key-lead'))[0])).toBe('To sign for this Safe, this browser makes a new payment key. It signs only for this Safe, so a key for one Safe can never move another.')
-    expect(text(find(s, testid('join-key-how'))[0])).toBe('Your manager key adds it to your Winterlock signer on Sepolia and Base Sepolia: one transaction each.')
-    expect(find(s, (n) => n.type === Term).map((n) => text(n))).toEqual(['payment key', 'manager key'])
-    const facts = find(s, testid('join-key-facts'))[0]
-    expect(find(facts, (n) => n.type === 'dt').map(text)).toEqual(['New key', 'Signs for', 'Can', 'Can’t', 'Kept'])
-    expect(text(facts)).toContain('This Safe only')
-    expect(find(s, testid('join-next'))[0].props.href).toBe(`#${joinRoute(CHAIN, SAFE, 'review')}`)
+  describe('“A key for this Safe”, in three looks (Q218)', () => {
+    const keyOf = (look?: 'a' | 'b' | 'c') => expand(KeyScreen({ chain: CHAIN, safe: SAFE, sample: JOIN_SAMPLE, look })) as Node
+    const LEAD = 'This browser makes a new payment key that signs for this Safe alone.'
+
+    it('A, where nothing is set: one sentence, the facts behind “What can this key do?”, Next', () => {
+      const s = screenOf(joinRoute(CHAIN, SAFE, 'key'))
+      expect(s.props.data).toEqual({ step: 'key', look: 'a' })
+      expect(text(find(s, testid('join-key-lead'))[0])).toBe(LEAD)
+      const more = find(s, testid('join-key-more'))[0]
+      expect([more.type, more.props.class, more.props.open]).toEqual(['details', 'disclosure', undefined])
+      expect(text(find(more, (n) => n.type === 'summary')[0])).toBe('What can this key do?')
+      const facts = find(more, testid('join-key-facts'))[0]
+      expect(find(facts, (n) => n.type === 'dt').map(text)).toEqual(['Can', 'Can’t', 'Kept', 'Added by'])
+      expect(text(facts)).toContain('Your manager keyOn Sepolia and Base Sepolia, one transaction each')
+      // the payment key in the sentence, the manager key in the fold, each with the glossary's tip
+      expect(find(s, (n) => n.type === Term).map((n) => [text(n), n.props.tip])).toEqual([
+        ['payment key', KEY_TIPS.payment],
+        ['manager key', KEY_TIPS.manager],
+      ])
+      expect(find(s, testid('join-next'))[0].props.href).toBe(`#${joinRoute(CHAIN, SAFE, 'review')}`)
+    })
+
+    it('B: the picture of the key on a ring under the Safe, then the one sentence', () => {
+      const s = keyOf('b')
+      const pic = find(s, testid('join-key-pic'))[0]
+      expect(pic.props['aria-hidden']).toBe('true')
+      expect(find(pic, (n) => n.props.class === 'key-pic__row')).toHaveLength(KEY_ART.length)
+      expect(find(pic, (n) => n.props.class === 'g-a').map(text)).toEqual(['#'])
+      for (const [row, cls] of KEY_ART) expect(cls.length, row).toBeLessThanOrEqual(row.length)
+      expect(Math.max(...KEY_ART.map(([row]) => row.length))).toBeLessThanOrEqual(30)
+      expect(text(find(s, testid('join-key-lead'))[0])).toBe(LEAD)
+      expect(find(s, testid('join-key-more'))).toHaveLength(0)
+    })
+
+    it('C: the one sentence, then what it can and can’t do, a line each with its mark', () => {
+      const s = keyOf('c')
+      const can = find(s, testid('join-key-can'))[0]
+      expect(find(can, (n) => n.type === 'li').map((n) => [n.props.class, text(n)])).toEqual([
+        ['state-mark state-mark--protected', 'Signs this Safe’s transactions'],
+        ['state-mark state-mark--unknown', 'Never your wallet or another Safe'],
+      ])
+      expect(find(s, (n) => n.type === Term).map(text)).toEqual(['payment key'])
+    })
+
+    it('reads the look from this browser’s setting, A where none or another is set', async () => {
+      expect(KEY_LOOKS).toEqual(['a', 'b', 'c'])
+      expect(KEY_LOOK_KEY).toBe('join:keyLook')
+      const db = await openDb(new IDBFactory())
+      expect(await keyLook(db)).toBe('a')
+      await putSetting(db, KEY_LOOK_KEY, 'c')
+      expect(await keyLook(db)).toBe('c')
+      await putSetting(db, KEY_LOOK_KEY, 'z')
+      expect(await keyLook(db)).toBe('a')
+    })
   })
 
   it('reviews the key, each network, who pays and how it is signed, then holds', () => {
@@ -116,6 +164,7 @@ describe('joining a Safe you sign for', () => {
     expect(pays).toContain('Paid by the relayer')
     expect(pays).toContain('Free on test networks')
     expect(pays).toContain('Your manager key')
+    expect(find(s, (n) => n.type === Term).map(text)).toEqual(['payment key', 'manager key'])
     const hold = find(s, (n) => n.type === HoldButton)[0]
     expect(hold.props.label).toBe('Hold to add the key')
     expect(hold.props.tone).toBeUndefined()
@@ -167,13 +216,13 @@ describe('the words', () => {
 describe('the design copy', () => {
   it('has Adding a Safe (55): the groups, their heading, a row led by a test network’s mark', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
-    for (const rule of ['.join {', '.join__group {', '.join__head {', '.join__group > .list {', '.list-row:has(> .net-mark) {']) expect(css, rule).toContain(rule)
+    for (const rule of ['.join {', '.join__group {', '.join__head {', '.join__group > .list {', '.list-row:has(> .net-mark) {', '.key-pic {', '.key-pic__row {', '.key-can {']) expect(css, rule).toContain(rule)
   })
 })
 
 describe('the play states', () => {
   it('go in the order a member meets them, each in the catalog', () => {
-    expect(JOIN_STATES.map((s) => s.id)).toEqual(['join-menu', 'join-find', 'join-scan', 'join-safe', 'join-key', 'join-review', 'join-sending', 'join-done', 'join-home', 'join-switched', 'join-not-signer', 'join-ask'])
+    expect(JOIN_STATES.map((s) => s.id)).toEqual(['join-menu', 'join-find', 'join-scan', 'join-safe', 'join-key', 'join-key-b', 'join-key-c', 'join-review', 'join-sending', 'join-done', 'join-home', 'join-switched', 'join-not-signer', 'join-ask'])
     for (const s of JOIN_STATES) expect(STATES.filter((t) => t.id === s.id), s.id).toHaveLength(1)
     expect(JOIN_STATES.find((s) => s.id === 'join-key')!.route).toBe(joinRoute(CHAIN, SAFE, 'key'))
     expect(JOIN_STATES.find((s) => s.id === 'join-ask')!.route).toBe(joinRoute(CHAIN, NOT_LISTED.threeKeys, 'ask'))

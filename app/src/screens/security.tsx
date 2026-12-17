@@ -13,6 +13,7 @@ import { short } from '../lib/chain'
 import { AUTO_LOCK_CHOICES, autoLockOf, changePassword, lock, setAutoLock, vaultView } from '../lib/vault'
 import { Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, Panel, Progress, Qr, Screen, ScreenFoot, type StepSpec, Term, go, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
+import { keyTerms } from './key-terms'
 import { Lead, SAMPLE_WORDS, WordCheckScreen, WordGrid, type WordCount } from './recovery-words'
 
 /** One-time keys left for payments, a network's by its chain id; null where none are set up. */
@@ -33,7 +34,7 @@ const OTHERS = [
   { id: 'phone', name: 'Pixel 8', kind: 'Phone', nets: [1, 42161], added: '14 Dec 2026' },
   { id: 'laptop', name: 'Old laptop', kind: 'Firefox', nets: [1], added: '2 Dec 2026' },
 ]
-const NEW_DEVICE = { name: 'MacBook Air', kind: 'Chrome', key: '0x7c1e4b…8a9a40', code: '417 263' }
+const NEW_DEVICE = { name: 'MacBook Air', kind: 'Chrome', key: '0x7c1e4b…8a9a40', code: '41726390' }
 const GUARDIAN_KEY = '0x3fa94c0b7e21d58a6c0f19b2e4d7a3c58e1f6b09a2d4c7e30b5f8a1d6c9e2b47'
 
 /** Stand-in fees a network, in millionths of an ETH and in cents: Ethereum's dearer. */
@@ -102,12 +103,7 @@ export const SECURITY_TEXTS = {
     const n = new Set(nets.map((c) => left[c]))
     return n.size === 1 ? `${payments(left[nets[0]])} left on each network.` : `Payments left: ${nets.map((c) => `${left[c]} on ${shownName(c)}`).join(', ')}.`
   },
-  /** the explainer's lead: "A", the term with its tip (the glossary's, word for word), the rest */
-  onetimeLead: {
-    term: 'one-time key',
-    tip: 'A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.',
-    rest: `signs a single payment, then never again. With them, this browser signs your next ${ONETIME_PAYMENTS} payments on each network, in place of its payment key.`,
-  },
+  onetimeLead: `A one-time key signs a single payment, then never again. With them, this browser signs your next ${ONETIME_PAYMENTS} payments on each network, in place of its payment key.`,
   onetimeAdds: 'What they add: a wider safety margin than the payment key, and keys that can approve only those payments, never a message.',
   onetimeKeep: 'Keep them in this browser only. Never copy its data or restore it from a backup: a key that signs twice is weakened.',
   onetimeGo: 'Set up one-time keys',
@@ -138,7 +134,14 @@ export const SECURITY_TEXTS = {
   backTo: 'Back to Security',
   next: 'Next',
   start: 'Start',
+  // the new device's answer: the code both devices show, to compare
+  deviceLead: 'It answered. Check that it shows the same code.',
+  codeLabel: 'The code on both devices',
+  codeSame: 'It shows the same code',
 }
+
+/** A code to compare in blocks of four (54, .pair-code). */
+export const codeBlocks = (code: string) => code.match(/.{1,4}/g) ?? []
 
 /** Words as typed: lower case, one space between two, none at the ends. */
 export const typedWords = (s: string) => s.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -425,7 +428,7 @@ function NetRow(props: { chain: number; state?: 'sent' | 'done'; fee?: { micro: 
 }
 
 /** A row of a transaction's facts (52). */
-function Fact(props: { label: ComponentChildren; children: ComponentChildren; note?: string; testid?: string }) {
+function Fact(props: { label: ComponentChildren; children: ComponentChildren; note?: ComponentChildren; testid?: string }) {
   return (
     <div class="tx-facts__row" data-testid={props.testid}>
       <dt>{props.label}</dt>
@@ -681,6 +684,7 @@ function FlowStep(props: { id: string; step: Step }) {
     </Screen>
   )
   const T = SECURITY_TEXTS
+  const tip = keyTerms()
   if (step === 'new')
     return screen(
       'Your new 24 words',
@@ -707,15 +711,23 @@ function FlowStep(props: { id: string; step: Step }) {
     return screen(
       'The new device',
       <>
-        <p>
-          It answered. Check that it shows the same code: <code data-testid="security-code">{NEW_DEVICE.code}</code>
-        </p>
+        <p>{T.deviceLead}</p>
+        <div class="pair-code" data-testid="security-code" data-code={NEW_DEVICE.code}>
+          <p class="pair-code__label">{T.codeLabel}</p>
+          <p class="pair-code__value">
+            {codeBlocks(NEW_DEVICE.code).map((b, i) => (
+              <span key={i} class="pair-code__block">
+                {b}
+              </span>
+            ))}
+          </p>
+        </div>
         <div class="tx-facts">
           <dl class="tx-facts__group">
             <Fact label="Device">
               {NEW_DEVICE.name} · {NEW_DEVICE.kind}
             </Fact>
-            <Fact label="Payment key">
+            <Fact label={tip('Payment key')}>
               <code class="addr-short">{NEW_DEVICE.key}</code>
             </Fact>
             <Fact label="Proof">
@@ -726,7 +738,7 @@ function FlowStep(props: { id: string; step: Step }) {
             </Fact>
           </dl>
         </div>
-        <Foot href={next} label="It shows the same code" />
+        <Foot href={next} label={T.codeSame} />
       </>,
     )
   if (step === 'pick')
@@ -798,7 +810,7 @@ function FlowStep(props: { id: string; step: Step }) {
   if (step === 'sending') return <SendingStep id={id} next={next} />
   return (
     <Screen title={f.doneTitle} back={f.sample.base} testid="security-step" data={{ flow: id, step }}>
-      <p data-testid="security-done">{f.doneLead}</p>
+      <p data-testid="security-done">{tip(f.doneLead)}</p>
       <ul class="list" aria-label="Networks">
         {f.nets.map((c) => (
           <NetRow key={c} chain={c} state="done" />
@@ -830,10 +842,11 @@ function StartStep(props: { id: string; next: string }) {
       'Write down your new words, check them, then ask Anna to approve.',
     ],
   }[props.id]!
+  const tip = keyTerms()
   return (
     <>
       {lead.map((l, i) => (
-        <p key={i}>{l}</p>
+        <p key={i}>{tip(l)}</p>
       ))}
       {props.id === 'words24' && <p class="note note--pending">{FLOWS.words24.doneNote}</p>}
       <Foot href={props.next} label={props.id === 'guardian' ? 'Add a guardian' : SECURITY_TEXTS.start} />
@@ -844,12 +857,11 @@ function StartStep(props: { id: string; next: string }) {
 /** One-time keys, where there are none: what they are and what they add, then the setup. */
 function OnetimeStart(props: { next: string }) {
   const T = SECURITY_TEXTS
+  const tip = keyTerms()
   return (
     <>
-      <p data-testid="security-onetime-lead">
-        A <Term tip={T.onetimeLead.tip}>{T.onetimeLead.term}</Term> {T.onetimeLead.rest}
-      </p>
-      <p data-testid="security-onetime-adds">{T.onetimeAdds}</p>
+      <p data-testid="security-onetime-lead">{tip(T.onetimeLead)}</p>
+      <p data-testid="security-onetime-adds">{tip(T.onetimeAdds)}</p>
       <p class="note note--pending" data-testid="security-onetime-keep">
         {T.onetimeKeep}
       </p>
@@ -863,9 +875,10 @@ function KeysLeftScreen(props: { sample: Sample; left: Record<number, number> })
   const T = SECURITY_TEXTS
   const nets = keyNets(props.left)
   const low = nets.filter((c) => props.left[c] <= ONETIME_LOW)
+  const tip = keyTerms()
   return (
     <Screen title={T.onetime} back={props.sample.base} testid="security-onetime" data={{ low: low.join(' ') }}>
-      <p>{T.onetimeStatusLead}</p>
+      <p>{tip(T.onetimeStatusLead)}</p>
       <ul class="list" aria-label="Payments left">
         {nets.map((c) => (
           <NetRow key={c} chain={c} left={props.left[c]} />
@@ -873,7 +886,7 @@ function KeysLeftScreen(props: { sample: Sample; left: Record<number, number> })
       </ul>
       {low.length > 0 && (
         <p class="note note--pending" data-testid="security-onetime-low">
-          {T.onetimeLow(low)}
+          {tip(T.onetimeLow(low))}
         </p>
       )}
       <p class="t-small t-muted">{T.onetimeKeep}</p>
@@ -913,13 +926,16 @@ function Review(props: { flow: Flow; next: string }) {
   const f = props.flow
   const total = feeTotal(f.nets)
   const T = SECURITY_TEXTS
+  const tip = keyTerms()
+  // tipped in reading order: the label, the value, the line under it
+  const changes = f.changes.map(([label, value, note]) => ({ key: label, label: tip(label), value: tip(value), note: note && tip(note) }))
   return (
     <>
       <div class="tx-facts" data-testid="security-review">
         <dl class="tx-facts__group" data-testid="security-changes">
-          {f.changes.map(([label, value, note]) => (
-            <Fact key={label} label={label} note={note}>
-              {value}
+          {changes.map((c) => (
+            <Fact key={c.key} label={c.label} note={c.note}>
+              {c.value}
             </Fact>
           ))}
         </dl>
@@ -968,11 +984,7 @@ function SendingStep(props: { id: string; next: string }) {
 function KeyScreen(props: { sample: Sample }) {
   return (
     <Screen title={SECURITY_TEXTS.key} back={props.sample.base} testid="security-key">
-      <p>
-        This browser made this key itself, never from your words. It pays and signs messages for your wallet; your{' '}
-        <Term tip="The key that decides which devices can sign for your Winterlock signer. It comes from your recovery words and signs no payment itself.">manager key</Term> adds or
-        removes it.
-      </p>
+      <p>{keyTerms()('This browser made this key itself, never from your words. It pays and signs messages for your wallet; your manager key adds or removes it.')}</p>
       <div class="tx-facts">
         <dl class="tx-facts__group">
           <Fact label="Kept">In this browser, encrypted with your password</Fact>
@@ -998,6 +1010,7 @@ function CheckScreen(props: { sample: Sample; result?: 'match' | 'differ' }) {
   const n = props.sample.words
   const T = SECURITY_TEXTS
   const base = `${props.sample.base}/check-words`
+  const tip = keyTerms()
   if (props.result === 'match')
     return (
       <Screen title={T.match} back={props.sample.base} testid="security-check" data={{ result: 'match' }}>
@@ -1005,7 +1018,7 @@ function CheckScreen(props: { sample: Sample; result?: 'match' | 'differ' }) {
           <Glyph id="state-yes" />
           They match
         </p>
-        <p>{T.matchLead(NETS)}</p>
+        <p>{tip(T.matchLead(NETS))}</p>
         <Foot href={props.sample.base} label={T.backTo} />
       </Screen>
     )
@@ -1016,7 +1029,7 @@ function CheckScreen(props: { sample: Sample; result?: 'match' | 'differ' }) {
           <Glyph id="state-no" />
           They don’t match
         </p>
-        <p>{T.differLead}</p>
+        <p>{tip(T.differLead)}</p>
         <Foot href={base} label={T.again} />
       </Screen>
     )
@@ -1024,7 +1037,7 @@ function CheckScreen(props: { sample: Sample; result?: 'match' | 'differ' }) {
   const right = words.join(' ') === SAMPLE_WORDS[n].join(' ')
   return (
     <Screen title={T.check} back={props.sample.base} testid="security-check" data={{ result: '' }}>
-      <p>{T.checkLead(n)}</p>
+      <p>{tip(T.checkLead(n))}</p>
       <WordEntry count={n} value={typed} onInput={setTyped} />
       <Foot label={T.checkGo} disabled={words.length !== n} onClick={() => go(`${base}/${right ? 'match' : 'differ'}`)} testid="security-check-go" />
     </Screen>

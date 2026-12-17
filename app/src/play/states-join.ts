@@ -6,8 +6,9 @@
 // list, the team Safe's two transfers waiting at the relayer.
 
 import { chooseSafe } from '../lib/current'
+import { putSetting } from '../lib/db'
 import { addSafe } from '../lib/safe-list'
-import { type JoinSample, joinRoute } from '../screens/join'
+import { KEY_LOOK_KEY, type JoinSample, type KeyLook, joinRoute } from '../screens/join'
 import type { State } from './states'
 import { ALL_SIGN_SAFE, CHAIN, NOT_LISTED, SAFE, WALLET, type World, password, sampleAccount, settings, waiting } from './world'
 
@@ -35,6 +36,12 @@ async function seed(db: IDBDatabase, w: World) {
   await addSafe(db, CHAIN, WALLET, true)
   await chooseSafe(db, CHAIN, WALLET)
   await waiting(w)
+}
+
+/** The same, "A key for this Safe" in the look `look` (Q218). */
+const keySeed = (look: KeyLook) => async (db: IDBDatabase, w: World) => {
+  await seed(db, w)
+  await putSetting(db, KEY_LOOK_KEY, look)
 }
 
 /** The same once the team Safe is joined: in the list beside your wallet, chosen. */
@@ -75,9 +82,21 @@ export const JOIN_STATES: State[] = [
   },
   {
     id: 'join-key',
-    label: 'Adding a Safe, 4: this browser’s key for this Safe, the step Max asked to see: a new payment key that signs only for this Safe, so a key for one Safe can never move another; your manager key adds it on each network; what it can and can’t do; step 2 of 3',
+    label: 'Adding a Safe, 4, A: this browser’s key for this Safe in one sentence, a new payment key that signs for this Safe alone; “What can this key do?” folds its facts away (setting join:keyLook a); step 2 of 3',
     route: team('key'),
-    seed,
+    seed: keySeed('a'),
+  },
+  {
+    id: 'join-key-b',
+    label: 'Adding a Safe, 4, B: a picture of the key on a ring under the Safe, then the one sentence (setting join:keyLook b); step 2 of 3',
+    route: team('key'),
+    seed: keySeed('b'),
+  },
+  {
+    id: 'join-key-c',
+    label: 'Adding a Safe, 4, C: the one sentence, then what the key can and can’t do, a line each (setting join:keyLook c); step 2 of 3',
+    route: team('key'),
+    seed: keySeed('c'),
   },
   {
     id: 'join-review',

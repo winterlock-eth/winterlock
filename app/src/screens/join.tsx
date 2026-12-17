@@ -15,9 +15,11 @@ import { TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { namesOf, shownName } from '../lib/account-networks'
 import { chooseSafe } from '../lib/current'
 import { NAME_MAX } from '../lib/recipients'
+import { setting } from '../lib/db'
 import { checkSafeSigners } from '../lib/safe-check'
 import { addSafe } from '../lib/safe-list'
 import { AddrBlocks, AddrPic, Chevron, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useCopy } from '../ui'
+import { keyTerms } from './key-terms'
 import { type AskState, SafeField, askState, askWords } from './safe-ask'
 import { type CheckState, SafeCheck } from './safe-check'
 import { Who, useJoinedSafes } from './switcher'
@@ -41,11 +43,35 @@ export interface JoinSample {
   scanned: Address
 }
 
-/** The glossary's tips (design system, glossary.md), word for word. */
-const TIPS = {
-  payment: 'A key this browser makes for itself, never from your words. It signs payments and messages for one Safe; your manager key adds or removes it.',
-  manager: 'The key that decides which devices can sign for your Winterlock signer. It comes from your recovery words and signs no payment itself.',
+/** "A key for this Safe" in three looks, compared on the play page (Q218): A, one sentence and
+ * the button, what the key can do behind a fold; B, a picture of the key bound to the Safe and one
+ * sentence; C, one sentence and what it can and can't do, a line each. */
+export const KEY_LOOKS = ['a', 'b', 'c'] as const
+export type KeyLook = (typeof KEY_LOOKS)[number]
+export const KEY_LOOK_KEY = 'join:keyLook'
+
+/** The look this browser's setting chooses, A where none is set. */
+export async function keyLook(db: IDBDatabase): Promise<KeyLook> {
+  const v = await setting<string>(db, KEY_LOOK_KEY).catch(() => undefined)
+  return KEY_LOOKS.includes(v as KeyLook) ? (v as KeyLook) : 'a'
 }
+
+/** B's picture (55, .key-pic): the Safe, a vault as the intro's (41), and under it this browser's
+ * key on a ring in its floor, the key's bow the # in amber. Each row's characters over a string of
+ * their classes: " " the heading ink, "a" the light, "m" muted. */
+export const KEY_ART: [string, string][] = [
+  ['.====================.', ''],
+  ['||  Safe       (+)  ||', ''],
+  ['||                  ||', ''],
+  ["'=========o=========='", ''],
+  ['          |', '          m'],
+  ['        .---.', ''],
+  ['        ( # )', '          a'],
+  ["        '---'", ''],
+  ['          |', ''],
+  ['          |=', ''],
+  ['          |=', ''],
+]
 
 /** Every sentence of these screens, in one place. */
 export const JOIN_TEXTS = {
@@ -70,15 +96,17 @@ export const JOIN_TEXTS = {
   watch: 'Watch this Safe',
   ask: 'Ask to be added',
   keyTitle: 'A key for this Safe',
-  keyLead: ['To sign for this Safe, this browser makes a new ', 'payment key', '. It signs only for this Safe, so a key for one Safe can never move another.'],
-  keyHow: (chains: number[]) => [`Your `, 'manager key', ` adds it to your Winterlock signer on ${namesOf(chains)}: one transaction each.`],
-  keyFacts: [
-    ['New key', 'A payment key, made in this browser', 'Never from your words'],
-    ['Signs for', 'This Safe only'],
-    ['Can', 'Sign this Safe’s transactions'],
-    ['Can’t', 'Sign for your wallet or another Safe'],
-    ['Kept', 'In this browser, encrypted with your password'],
-  ] as [string, string, string?][],
+  keyLead: 'This browser makes a new payment key that signs for this Safe alone.',
+  keyMore: 'What can this key do?',
+  keyFacts: (chains: number[]) =>
+    [
+      ['Can', 'Sign this Safe’s transactions'],
+      ['Can’t', 'Sign for your wallet or another Safe'],
+      ['Kept', 'In this browser, encrypted with your password'],
+      ['Added by', 'Your manager key', `On ${namesOf(chains)}, one transaction each`],
+    ] as [string, string, string?][],
+  keyCan: 'Signs this Safe’s transactions',
+  keyCannot: 'Never your wallet or another Safe',
   next: 'Next',
   review: 'Review',
   changes: [
@@ -139,7 +167,7 @@ function useStandIn(to: string) {
 }
 
 /** A row of a transaction's facts (52). */
-function Fact(props: { label: string; children: ComponentChildren; note?: string }) {
+function Fact(props: { label: string; children: ComponentChildren; note?: ComponentChildren }) {
   return (
     <div class="tx-facts__row">
       <dt>{props.label}</dt>
@@ -157,14 +185,20 @@ function Fact(props: { label: string; children: ComponentChildren; note?: string
   )
 }
 
-const facts = (rows: [string, string, string?][], testid?: string) => (
+/** Facts from rows of label, value and a line under it; `tip` tips the keys' words in them. */
+const facts = (rows: [string, string, string?][], testid?: string, tip?: (s: string) => ComponentChildren) => (
   <div class="tx-facts" data-testid={testid}>
     <dl class="tx-facts__group">
-      {rows.map(([label, value, note]) => (
-        <Fact key={label} label={label} note={note}>
-          {value}
-        </Fact>
-      ))}
+      {rows.map(([label, value, note]) => {
+        // tipped in reading order: the value, then the line under it
+        const v = tip ? tip(value) : value
+        const n = note && (tip ? tip(note) : note)
+        return (
+          <Fact key={label} label={label} note={n}>
+            {v}
+          </Fact>
+        )
+      })}
     </dl>
   </div>
 )
@@ -202,15 +236,6 @@ const netList = (chains: number[], state?: (i: number) => 'sent' | 'done') => (
       <NetRow key={c} chain={c} state={state?.(i)} />
     ))}
   </ul>
-)
-
-/** A sentence with a term in it: the words before, the term, the words after. */
-const withTerm = (t: string[], tip: string) => (
-  <>
-    {t[0]}
-    <Term tip={tip}>{t[1]}</Term>
-    {t[2]}
-  </>
 )
 
 /** Add a Safe: the Safes the relayer lists with the member's signer, not in the list yet; then one
@@ -359,15 +384,75 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; sampl
   )
 }
 
-/** This browser's key for this Safe, in plain words, then what it can and can't do. */
-function KeyScreen(props: { chain: number; safe: Address; sample: JoinSample }) {
-  const T = JOIN_TEXTS
-  const chains = chainsOf(props.sample, props.chain, props.safe)
+/** B's picture, its rows as spans of a class each (55, .key-pic); decoration, as the lead says it. */
+function KeyPic() {
   return (
-    <Screen title={T.keyTitle} back={joinRoute(props.chain, props.safe)} steps={barAt(1)} testid="join-step" data={{ step: 'key' }}>
-      <p data-testid="join-key-lead">{withTerm(T.keyLead, TIPS.payment)}</p>
-      <p data-testid="join-key-how">{withTerm(T.keyHow(chains), TIPS.manager)}</p>
-      {facts(T.keyFacts, 'join-key-facts')}
+    <div class="key-pic" aria-hidden="true" data-testid="join-key-pic">
+      {KEY_ART.map(([row, cls], r) => (
+        <span key={r} class="key-pic__row">
+          {[...row].map((ch, c) => {
+            const k = cls[c]?.trim()
+            return k ? (
+              <span key={c} class={`g-${k}`}>
+                {ch}
+              </span>
+            ) : (
+              ch
+            )
+          })}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** This browser's key for this Safe, in the look `look` or the setting's (KEY_LOOKS): one sentence
+ * and what the key can do, behind a fold (A), as a picture (B) or a line each (C). */
+export function KeyScreen(props: { chain: number; safe: Address; sample: JoinSample; look?: KeyLook }) {
+  const T = JOIN_TEXTS
+  const db = useApp().env.db
+  const [chosen, setChosen] = useState<KeyLook>('a')
+  useEffect(() => {
+    if (!props.look) keyLook(db).then(setChosen)
+  }, [])
+  const look = props.look ?? chosen
+  const chains = chainsOf(props.sample, props.chain, props.safe)
+  const tip = keyTerms()
+  const lead = (
+    <p data-testid="join-key-lead" class={look === 'b' ? 'key-pic__line' : undefined}>
+      {tip(T.keyLead)}
+    </p>
+  )
+  return (
+    <Screen title={T.keyTitle} back={joinRoute(props.chain, props.safe)} steps={barAt(1)} testid="join-step" data={{ step: 'key', look }}>
+      {look === 'b' ? (
+        <>
+          <KeyPic />
+          {lead}
+        </>
+      ) : look === 'c' ? (
+        <>
+          {lead}
+          <ul class="key-can" data-testid="join-key-can">
+            <li class="state-mark state-mark--protected">
+              <Glyph id="state-yes" />
+              {T.keyCan}
+            </li>
+            <li class="state-mark state-mark--unknown">
+              <Glyph id="state-no" />
+              {T.keyCannot}
+            </li>
+          </ul>
+        </>
+      ) : (
+        <>
+          {lead}
+          <details class="disclosure" data-testid="join-key-more">
+            <summary class="disclosure__summary">{T.keyMore}</summary>
+            <div class="disclosure__body">{facts(T.keyFacts(chains), 'join-key-facts', tip)}</div>
+          </details>
+        </>
+      )}
       <ScreenFoot testid="join-foot">
         <a class="btn btn--primary" href={`#${joinRoute(props.chain, props.safe, 'review')}`} data-testid="join-next">
           {T.next}
@@ -381,11 +466,12 @@ function KeyScreen(props: { chain: number; safe: Address; sample: JoinSample }) 
 function ReviewScreen(props: { chain: number; safe: Address; sample: JoinSample }) {
   const T = JOIN_TEXTS
   const chains = chainsOf(props.sample, props.chain, props.safe)
+  const tip = keyTerms()
   return (
     <Screen title={T.review} back={joinRoute(props.chain, props.safe, 'key')} steps={barAt(2)} testid="join-step" data={{ step: 'review' }}>
-      {facts(T.changes, 'join-review')}
+      {facts(T.changes, 'join-review', tip)}
       {netList(chains)}
-      {facts([T.fee, T.signed], 'join-pays')}
+      {facts([T.fee, T.signed], 'join-pays', tip)}
       <p class="t-small t-muted">{T.oneEach}</p>
       <ScreenFoot testid="join-foot">
         <HoldButton label={T.hold} testid="join-hold" onDone={() => go(joinRoute(props.chain, props.safe, 'sending'))} />
