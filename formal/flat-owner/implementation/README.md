@@ -19,6 +19,18 @@ The transaction guard (the [guard proofs](guard/README.md), their bundle and [ch
 
 The pinned, patched Blanc generator produces separate owner and adapter certificates in a temporary directory. Lean checks the owner certificate in three parts, with at most two parts in parallel. The script compares the images exported from Lean byte for byte with the deployment and the selector list with the compiler's method identifiers. It rejects any reported theorem dependency outside `propext`, `Classical.choice` and `Quot.sound`.
 
+### Pinned statements
+
+The axiom check pins each result's name and axioms. `statements.json` in this folder also pins its statement. After each folder, the script compiles one extra module that prints the type of every result the folder reported (`#statement`, defined in `verify.py`: full names, proofs shown, nothing elided). It hashes each printed statement with whitespace collapsed and compares the hash with the file. A changed statement fails the check and prints the result's name; the printed text of the run is in `statements.txt` in the work directory. A full run also fails when a pinned result is not printed, or when the file is missing. A run with `--only` compares the folders it checks.
+
+After a deliberate change, compare the old and new `statements.txt`, then record the new statements:
+
+```sh
+python3 formal/flat-owner/check-proxy.py --implementation --write-statements
+```
+
+With `--only`, `--write-statements` updates the listed folders' entries and keeps the others. The file records the Lean toolchain; a run under another toolchain fails until the file is regenerated.
+
 ### Developer mode
 
 `--work DIR` keeps the implementation proof in a persistent directory. A module is compiled again only when its `.lean` bytes or one of its imports changed. `--only FOLDER...` checks the base (certificate, lift and dispatch) and the named folders of this directory, with whatever they import, and runs only those folders' result checks. `--jobs N` sets how many certificate parts compile side by side. The default run without `--work` stays fresh and checks everything.

@@ -128,7 +128,7 @@ def compare(manifest, size, image, actual, hashes):
             "The manifest's member init code prefix differs from the build")
 
 
-def check(implementation=False, work=None, only=None, jobs=2):
+def check(implementation=False, work=None, only=None, jobs=2, write_statements=False):
     manifest = json.loads((CONTRACTS / "flat-owner.json").read_text())
     size, image = proof()
     actual = deployment()
@@ -171,7 +171,8 @@ def check(implementation=False, work=None, only=None, jobs=2):
                actual["methods"], check_axioms, bytes.fromhex(actual["memberCreation"][2:]),
                bytes.fromhex(manifest["member"]["initCodePrefix"][2:]),
                bytes.fromhex(manifest["member"]["example"]["material"][2:]),
-               bytes.fromhex(actual["d6Runtime"][2:]), work=work, only=only, jobs=jobs)
+               bytes.fromhex(actual["d6Runtime"][2:]), work=work, only=only, jobs=jobs,
+               write_statements=write_statements)
 
 
 if __name__ == "__main__":
@@ -186,7 +187,11 @@ if __name__ == "__main__":
                         help="developer mode: check the base and these proof folders of implementation/ (e.g. retire edit);"
                              " with no folder, the base alone")
     parser.add_argument("--jobs", type=int, default=2, help="certificate parts compiled side by side (default 2)")
+    parser.add_argument("--write-statements", action="store_true",
+                        help="record the printed statements in implementation/statements.json instead of comparing"
+                             " them (review every change first); implies --implementation")
     args = parser.parse_args()
     if args.only is not None and args.work is None:
         parser.error("--only needs --work")
-    check(args.implementation or args.work is not None, args.work, args.only, args.jobs)
+    check(args.implementation or args.work is not None or args.write_statements, args.work, args.only, args.jobs,
+          args.write_statements)
