@@ -116,6 +116,7 @@
   --tint-surface: color-mix(in srgb, currentColor 4%, transparent); /* payload bodies, masked cells and stage chrome */
   --tint-amber: color-mix(in srgb, var(--state-amber) 6%, transparent); /* #21212A on night (15 Dec): Activity's To sign, its box (components.css, 39), and the waiting screen's box round each transaction that waits for the person's signature (51, 16 Dec), the toolbar badge's amber thinned until the muted words keep 4.5:1 on a hovered row in it */
   --tint-dusk: color-mix(in srgb, var(--stratum-dusk) 10%, var(--stratum-night)); /* #292938 on night (17 Dec): Send's review summary band (components.css, 50; Max's pick, Q215); snow 12.6:1, muted ink 5.1:1 */
+  --marker: color-mix(in srgb, var(--state-amber) 40%, transparent); /* #6C5030 on night (17 Dec; Max, Q229): the amber stroke a highlighter draws behind a figure as it changes (.mark-updated, components.css, 50), 2.4:1 against the night; the figure takes --ink-on-dark over it, 6.5:1; on snow #F1D0AB, --ink 10.5:1 */
   --scrim: color-mix(in srgb, var(--ink) 42%, transparent); /* backdrop behind the mobile navigation popover */
   --scrim-night: color-mix(in srgb, black 55%, transparent); /* backdrop behind a layer on night, the screen dimmed under the account menu's B (components.css, 27; 17 Dec, for Max to choose): the night #090B12 under it, snow #6D6C6F; --scrim, of ink, washes the night lighter (#181E31), never darker, so it isn't used there */
   --light-pass: color-mix(in srgb, currentColor 10%, transparent);
@@ -338,6 +339,7 @@
   --duration-drain: var(--duration-light); /* such a hold let go early drains back: from full in 400 ms, from part-way in that part of it */
   --band-step: var(--duration); /* the light moves one band on (V-36) */
   --loop: 6s; /* the shortest loop anything may run */
+  --duration-marker: 900ms; /* a figure's amber marker (.mark-updated, components.css, 50; 17 Dec, Q229): drawn in, held and faded, once */
   --duration-stack: 700ms; /* a screen of the shot stack coming forward, the others going back */
   --duration-trend: 1360ms; /* the wallet home's balance line drawing in: as long as the figure's count, four beats of 0.34 s */
   --duration-swap: 6800ms; /* a swap's two token logos in Activity (components.css, 39) trading places and back, twenty beats of 0.34 s: four to cross, six still, each way; never with reduced motion */
@@ -446,6 +448,7 @@
        --state-amber-ink #1D243B on amber                7.3:1  the primary button, the alert strip, a yes chip (6.0:1 hovered; 10.7:1 on --light-pass-primary #FFD084)
        --state-danger-ink on --state-danger              5.9:1  a danger button hovered or held (8.4:1 on --state-danger-text-dusk #851D28)
        --ink-on-dark / --ink-muted-night on --tint-dusk  12.6 / 5.1:1  Send's review summary (#292938)
+       --ink-on-dark on --marker over night             6.5:1  a figure marked as it changes (#6C5030; .mark-updated); never under 6.2:1 as it fades back to --ink-muted-night
      Large figures and marks
        --state-amber #F0A23A on night                    8.3:1  signed bands, the step bar's done, the primary disc, a switch on
        --state-violet #5A62C4 on night                   3.3:1  pending bands, a pending note's bar, a checked box

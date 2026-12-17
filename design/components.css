@@ -11119,23 +11119,24 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    Ethereum alone, where the host gives the window, its own row under the fee and "Total at most",
    before the folds: a check box (.choice, 4) with "Send when gas is low" on one line beside it,
    no chevron, the row a 44 px target reaching into the room between the review's parts, the box
-   level with the words. Checked, the fee line and the total take the window's fee, and under the
-   words, in line with them (.fee-low-gas__body), the window of the last days ("Over the last 7
-   days, usually under 4 gwei around 03:00–06:00 UTC.") and when it likely goes out ("Likely goes
-   out in about 6 hours."), in the small size and the muted ink, then the note that it waits,
-   signed, and can be cancelled (.fee-low-gas__note, the main ink). The fee options' summary then
-   says "When gas is low", no speed is chosen and the tip is off; choosing a speed unchecks it.
-   Nothing of it on Arbitrum One or Base.
+   level with the words.
+   Less primary (17 Dec; Max, Q229: "make it less primary - so no bold text - I guess the check is a
+   standard size, so keep it otherwise make it smaller. the text that appears, shorten it."): the
+   words in the regular weight, where the extension's labels are semibold; the box the standard
+   check of a choice, 20 px (--space-5, .choice > input), as it was. Checked, the fee line and the
+   total take the window's fee, the fee's two figures marked as they change (.mark-updated, below),
+   and under the words, in line with them, one sentence in the small size and the muted ink
+   (.fee-low-gas__body): "It waits until gas is low, for up to 7 days. Cancelling costs a fee." The
+   relayer would hold such a payment for up to 7 days, and a cancel pays a full fee; the window of
+   the last days, the estimate of when it goes out and the note that it waits signed are gone, as
+   nothing estimates it yet. The fee options' summary then says "When gas is low", no speed is
+   chosen and the tip is off; choosing a speed unchecks it. Nothing of it on Arbitrum One or Base.
    <div class="fee-low-gas">
      <label class="choice fee-low-gas__choice"><input type="checkbox" checked><span>Send when gas is low</span></label>
-     <div class="fee-low-gas__body">
-       <p>Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.</p>
-       <p>Likely goes out in about 6 hours.</p>
-       <p class="fee-low-gas__note">It waits, signed, until then. You can cancel it before it goes out.</p>
-     </div>
+     <p class="fee-low-gas__body">It waits until gas is low, for up to 7 days. Cancelling costs a fee.</p>
    </div>
-   Contrast on night (#141929): the words and the note --ink-on-dark, 15.3:1; the window and the
-   estimate --ink-muted-night, 6.2:1. */
+   Contrast on night (#141929): the words --ink-on-dark, 15.3:1; the sentence --ink-muted-night,
+   6.2:1. */
 .fee-low-gas {
   display: flex;
   flex-direction: column;
@@ -11144,6 +11145,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 .fee-low-gas__choice {
   align-items: center;
+  font-weight: var(--weight-regular);
   white-space: nowrap;
 }
 
@@ -11157,21 +11159,83 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 }
 
 .fee-low-gas__body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  margin: 0;
   padding-inline-start: calc(var(--space-5) + var(--space-3));
   font-size: var(--text-small);
   line-height: var(--leading-small);
   color: var(--text-muted);
 }
 
-.fee-low-gas__body > p {
-  margin: 0;
+/* A figure marked as it changes (17 Dec; Max, Q229: "when clicking "Send when gas is low" make it
+   the ETH and dollar amounts flash with an amber "marking" not a fill but like a marker so it
+   looks like it has updated."): an amber stroke, as a highlighter draws it, behind the lower half
+   of the figure, never a box round it. It draws in from the figure's start, stays a moment and
+   fades, once, in --duration-marker (900 ms) on --ease: drawn by 30 %, full until 55 %, gone at
+   the end. While it shows, the figure takes the main ink, so it reads over the stroke, and
+   returns to its own ink as the stroke fades. With reduced motion there is no stroke and no change
+   of ink: the figure just changes. A figure is marked where a person's choice on the same screen
+   changes it: on Send's review, the fee in its coin and its dollars as "Send when gas is low" is
+   checked or unchecked (the review's total isn't). The page restarts the marker by drawing the
+   figure's span anew, with the class, at each change; the class is never on a figure as a screen
+   opens.
+   <p class="review-fee__line">Fee … <span class="mark-updated">0.000088 ETH</span> · <span class="fee-usd"><span class="mark-updated">$0.29</span></span></p>
+   The stroke is --marker, amber at 40 % over whatever is under it: #6C5030 on night, 2.4:1 against
+   it. Contrast on night (#141929): --ink-on-dark over the stroke 6.5:1, and through the fade, the
+   ink returning to --ink-muted-night as the stroke goes, never under 6.2:1; on snow --ink over it
+   10.5:1. Decoration: the words don't change for a screen reader, which reads the new figure. */
+.mark-updated {
+  position: relative;
+  z-index: 0;
+  animation: mark-updated-ink var(--duration-marker) var(--ease);
 }
 
-.fee-low-gas__note {
-  color: var(--text-main);
+.mark-updated::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-inline: -0.12em;
+  inset-block-end: 0.1em;
+  block-size: 0.5em;
+  background: var(--marker);
+  opacity: 0;
+  transform-origin: left center;
+  pointer-events: none;
+  animation: mark-updated var(--duration-marker) var(--ease);
+}
+
+@keyframes mark-updated {
+  0% {
+    opacity: 1;
+    transform: scaleX(0);
+  }
+
+  30%,
+  55% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes mark-updated-ink {
+  0%,
+  55% {
+    color: var(--text-main);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark-updated {
+    animation: none;
+  }
+
+  .mark-updated::before {
+    content: none;
+  }
 }
 
 /* Send's review (17 Dec, Q168; Max's picks, Q215: "I like C for amount but add Bob as we currently
