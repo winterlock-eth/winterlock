@@ -169,7 +169,13 @@ type LowGasWaiting = { chain: number; safe: Address; to: Address; value: string;
 /** The payment sent when gas is low, as Home's block counts it (screens/safe-home.tsx, OwnWaiting). */
 export async function standInWaiting(db: IDBDatabase): Promise<OwnWaiting[]> {
   const w = await setting<LowGasWaiting>(db, LOW_GAS_KEY)
-  return w ? [{ chain: w.chain, safe: w.safe, nonce: BigInt(w.nonce), to: w.to, amount: { value: BigInt(w.value), decimals: w.decimals, unit: w.unit }, href: sendWaiting(w.chain, w.safe) }] : []
+  if (!w) return []
+  const at = { chain: w.chain, safe: w.safe, nonce: BigInt(w.nonce), href: sendWaiting(w.chain, w.safe) }
+  return [
+    w.token
+      ? { ...at, d: { kind: 'erc20', token: w.token, to: w.to, amount: BigInt(w.value) }, tokens: { [w.token.toLowerCase()]: { symbol: w.unit, decimals: w.decimals } } }
+      : { ...at, d: { kind: 'eth', to: w.to, value: BigInt(w.value) } },
+  ]
 }
 
 /** The payment sent when gas is low on its own screen: a stand-in of the wallet's pending screen
