@@ -22,6 +22,7 @@ import { FlatSiteAsk } from '../screens/flat-sites'
 import { SiteBar } from '../screens/site-bar'
 import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
+import { FlatDetail, flatHistory } from '../screens/wallet-shell'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
@@ -29,6 +30,7 @@ import { SITE_ASK } from './states'
 import { JOIN_SAMPLE } from './states-join'
 import { TEAM, TEAM_SIGNERS } from './states-team'
 import { DOORS, READY_OVER } from './states-welcome'
+import { FLAT_LIST } from './states-flat-activity'
 import { CHAIN, WALLET } from './world'
 
 export function Catalog({ db }: { db: IDBDatabase }) {
@@ -90,9 +92,17 @@ const CATALOG: Routes = {
   full: true,
   // Send's list, or its form on a token, through the catalog's own port (play/catalog-send.tsx)
   send: (chain, safe, rest) => <CatalogSend key={['safe', chain, safe, 'send', ...rest].join('/')} chain={chain} safe={safe} rest={rest} />,
-  // Activity, from a token's page filtered to that token on its network (screens/activity.tsx, activityRoute)
+  // Activity, from a token's page filtered to that token on its network (screens/activity.tsx,
+  // activityRoute); the flat wallet's, where a state set its read (play/states-flat-activity.ts),
+  // through the wallet's own reader and details (screens/wallet-shell.tsx)
   activity: (chain, safe, rest) =>
-    rest[0] === 'tx' && rest[1] ? (
+    FLAT_LIST.read ? (
+      rest[0] === 'tx' && rest[1] ? (
+        <FlatDetail key={['safe', chain, safe, 'activity', ...rest].join('/')} chain={chain} safe={safe} id={decodeURIComponent(rest[1])} list={FLAT_LIST.read} />
+      ) : (
+        <ActivityScreen key={`${chain}/${safe}/activity/${rest.join('/')}`} chain={chain} safe={safe} filter={activityRoute(rest, chain)} read={flatHistory(chain, safe, FLAT_LIST.read)} />
+      )
+    ) : rest[0] === 'tx' && rest[1] ? (
       <ActivityDetail key={['safe', chain, safe, 'activity', ...rest].join('/')} chain={chain} safe={safe} on={routeNetwork(rest[2]) ?? chain} id={decodeURIComponent(rest[1])} />
     ) : (
       <ActivityScreen key={`${chain}/${safe}/activity/${rest.join('/')}`} chain={chain} safe={safe} filter={activityRoute(rest, chain)} />

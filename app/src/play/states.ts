@@ -67,6 +67,8 @@ import { TEAM_LOOK_STATES } from './states-team'
 import { WELCOME_STATES } from './states-welcome'
 // Unlocking with a passkey, 1B and 2A6 (#114): apart, as the lines above
 import { PASSKEY_STATES } from './states-passkey'
+// The flat wallet's Activity, ours over what the wallet reads (#336): apart, as the lines above
+import { FLAT_ACTIVITY_STATES } from './states-flat-activity'
 
 export interface State {
   id: string
@@ -1286,6 +1288,7 @@ export const STATES: State[] = [
     seed: acrossNetworks(),
     then: filterThenOpen('42161'),
   },
+  ...FLAT_ACTIVITY_STATES,
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'safe-check', label: 'Check the team Safe’s signers, 2 of 3', route: `/safe/${CHAIN}/${SAFE}/check`, seed: sampleSigner },
   { id: 'safe-check-unknown', label: 'The check cannot classify one of three required signers', route: `/safe/${CHAIN}/${ALL_SIGN_SAFE}/check`, seed: sampleSigner },
