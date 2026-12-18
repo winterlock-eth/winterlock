@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
 import { listenDapps } from '../lib/dapp-port'
 import { inPanel } from '../lib/extension'
+import { activeSite, activeTabId, startSiteHere, watchActiveSite } from '../lib/site-here'
 import { type FlatAsk, flatDapps } from '../lib/flat-dapps'
 import { type FlatAccount, connectFlat } from '../lib/flat-owner'
 import { Addr, ErrorLine, HoldButton, Panel, Progress, useAction } from '../ui'
 import { SiteTxReview } from './flat-site-review'
 
-export type FlatSiteState = { ask?: FlatAsk; offline: boolean }
+/** The page connected in the active tab, with its own Disconnect, for the site bar. */
+export type FlatConnection = { origin: string; disconnect: () => void }
+
+export type FlatSiteState = { ask?: FlatAsk; offline: boolean; connection?: FlatConnection }
 
 /** The site listener of an open wallet. Only the extension's panel has a port to a site. Never
  * accept a site identity from a pasted request or a window.postMessage event. The listener lasts
@@ -16,6 +20,7 @@ export type FlatSiteState = { ask?: FlatAsk; offline: boolean }
 export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => void): FlatSiteState {
   const { env } = useWallet()
   const [ask, setAsk] = useState<FlatAsk>()
+  const [connection, setConnection] = useState<FlatConnection>()
   const [offline, setOffline] = useState(false)
   const latest = useRef({ wallet, settled })
   latest.current = { wallet, settled }
@@ -23,6 +28,7 @@ export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => vo
   useEffect(() => {
     const open = latest.current.wallet
     setAsk(undefined)
+    setConnection(undefined)
     setOffline(false)
     if (!open) return
     let stop: (() => void) | undefined
@@ -31,14 +37,29 @@ export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => vo
       if (!(await inPanel()) || gone) return
       const local = await connectFlat()
       if (gone) return
+      // A grant belongs to one open tab. A second tab at the same origin
+      // must not inherit the bar or the first tab's permission.
+      const refresh = () => {
+        if (gone) return
+        const tab = activeTabId()
+        const origin = activeSite()
+        setConnection(tab !== null && origin && listener.connected(tab, origin)
+          ? { origin, disconnect: () => listener.disconnect(tab, origin) }
+          : undefined)
+      }
       const listener = flatDapps(env, local, wallet, request => {
         if (!gone) setAsk(request)
       }, () => {
         if (!gone) latest.current.settled?.()
-      })
+      }, refresh)
       const close = await listenDapps(listener)
-      if (gone) close()
-      else stop = close
+      if (gone) return close()
+      stop = close
+      const endTabs = await startSiteHere().catch(() => undefined)
+      if (gone) return endTabs?.()
+      const unwatch = watchActiveSite(refresh)
+      stop = () => { unwatch(); endTabs?.(); close() }
+      refresh()
     }
     start(open).catch(() => { if (!gone) setOffline(true) })
     return () => {
@@ -46,7 +67,28 @@ export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => vo
       stop?.()
     }
   }, [env, identity])
-  return { ask, offline }
+  return { ask, offline, connection }
+}
+
+/** The site bar: the page connected in the active tab, and its Disconnect; nothing while none is. */
+export function FlatSiteBar({ connection }: Pick<FlatSiteState, 'connection'>) {
+  if (!connection) return null
+  return (
+    <section class="site-bar stratum--night stratum--grain" aria-label="Connected site" data-testid="site-bar" data-origin={connection.origin}>
+      <div class="site-bar__row">
+        <p class="site-bar__site">
+          <span class="site-bar__host" title={connection.origin}>
+            <span class="site-bar__domain" data-testid="site-bar-host">{new URL(connection.origin).host}</span>
+          </span>
+          <span class="site-bar__mark" aria-hidden="true" />
+          <span class="sr-only">Connected</span>
+        </p>
+        <button type="button" class="btn btn--secondary" data-testid="site-bar-disconnect" onClick={connection.disconnect}>
+          Disconnect
+        </button>
+      </div>
+    </section>
+  )
 }
 
 /** The request a site is waiting on, for review in the panel; nothing when there is none. A new
@@ -92,7 +134,14 @@ export function FlatSiteAsk({ ask, offline, wallet }: FlatSiteState & { wallet: 
   )
 }
 
-/** The listener and its requests in one place, for screens that show them where they are. */
+/** The listener, the connected site's bar and its requests in one place, for screens that show
+ * them where they are. */
 export function FlatSites({ wallet, settled }: { wallet: FlatAccount; settled?: () => void }) {
-  return <FlatSiteAsk {...useFlatSites(wallet, settled)} wallet={wallet} />
+  const sites = useFlatSites(wallet, settled)
+  return (
+    <>
+      <FlatSiteBar connection={sites.connection} />
+      <FlatSiteAsk {...sites} wallet={wallet} />
+    </>
+  )
 }

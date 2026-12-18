@@ -46,6 +46,7 @@ describe('the chain entries', () => {
       explorer: 'https://sepolia.arbiscan.io',
       shortName: 'arb-sep',
       l2: true,
+      multicall3: true,
     })
     expect(chainById(BASE)).toEqual({
       id: BASE,
@@ -57,6 +58,7 @@ describe('the chain entries', () => {
       explorer: 'https://sepolia.basescan.org',
       shortName: 'basesep',
       l2: true,
+      multicall3: true,
     })
     expect(chainById(8453)).toEqual({
       id: 8453,
@@ -68,6 +70,7 @@ describe('the chain entries', () => {
       safeApp: 'https://app.safe.global',
       explorer: 'https://basescan.org',
       shortName: 'base',
+      multicall3: true,
       l2: true,
     })
     expect(CHAINS.map((c) => c.id)).toEqual([SEP, ARB, BASE, 1, 42161, 8453])

@@ -612,7 +612,8 @@
   // state itself, as a tap hovers the term just before it clicks. A tap or click elsewhere, Escape,
   // or a box scrolling the label out of sight closes it too, and focus leaving it ends its open
   // state. A closed term is .is-dismissed, which beats hover and focus until the pointer or focus
-  // comes back; a tap or click that closes it also takes focus off its label, a key doesn't. This
+  // comes back; a tap or click that closes it also takes focus off its label, a key doesn't, and
+  // Escape on a link in its tip puts focus back on the label, so it isn't lost with the tip. This
   // fixes the tip to the viewport beside its label (.term--placed): below it, or above it when it
   // doesn't fit below and there is more room above, and moved left or right to stay whole, so a box
   // that scrolls or clips, such as a .table-wrap, never cuts it. The room above starts under the
@@ -711,7 +712,11 @@
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     document.querySelectorAll(".term").forEach((term) => {
-      if (term.matches(":hover, :focus-within, .term--open")) closeTerm(term);
+      if (!term.matches(":hover, :focus-within, .term--open")) return;
+      // Focus on a link in the tip goes back to the label before the tip hides, so it isn't lost.
+      const label = term.querySelector(".term__label");
+      if (label && term.contains(document.activeElement) && document.activeElement !== label) label.focus();
+      closeTerm(term);
     });
   });
 

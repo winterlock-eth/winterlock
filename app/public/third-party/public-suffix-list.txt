@@ -1,0 +1,6 @@
+A copy of the Public Suffix List's rules comes with Winterlock (app/src/data/public-suffix-list.txt):
+the site bar keeps a host's registrable domain whole by it.
+Source: https://github.com/publicsuffix/list
+Commit: 52389f110536e0a394bb64e93ed532183506f2da
+Its Source Code Form: https://github.com/publicsuffix/list/blob/52389f110536e0a394bb64e93ed532183506f2da/public_suffix_list.dat
+Licence: the Mozilla Public License, v. 2.0, https://mozilla.org/MPL/2.0/

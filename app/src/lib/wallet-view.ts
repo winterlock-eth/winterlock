@@ -16,14 +16,6 @@ const TEXTS = {
   theSafe: 'the Safe',
 }
 
-/** The asset a new transfer's form starts on: ETH if the Safe holds some, else the relayer's USDC if
- * it holds some, else ETH. A balance not read yet counts as none. */
-export function defaultAsset(eth: bigint | null, usdc: bigint | null): 'eth' | 'usdc' {
-  if (eth !== null && eth > 0n) return 'eth'
-  if (usdc !== null && usdc > 0n) return 'usdc'
-  return 'eth'
-}
-
 /** Whether a Safe's screens use the Winterlock Wallet's short layout: the member's own Safe while it
  * has one owner and a threshold of 1. A team Safe, or the own Safe once it has more owners, keeps
  * the full one. */
@@ -35,6 +27,17 @@ export function plainWallet(own: boolean, threshold: number | undefined): boolea
  * or a queue didn't answer. */
 export function showWaiting(pending: number, queueAway: boolean): boolean {
   return pending > 0 || queueAway
+}
+
+/** Home's count of what waits on every network the account is on (#195), and the network whose
+ * waiting screen its Review opens: `here`, what Home's own read of its network's queue found; `on`,
+ * what waits for this browser's signer on each other network, as the background last counted it for
+ * the count badge (lib/waiting-badge.ts, waitingForYou), which counts nothing else, so what waits on
+ * the other signers is counted on Home's network alone. Review opens the network with the most to
+ * sign, Home's where none has more. */
+export function pendingAcross(here: { chain: number; toSign: number; waiting: number }, on: readonly { chain: number; toSign: number }[]): { toSign: number; waiting: number; review: number } {
+  const most = on.reduce((m, n) => (n.toSign > m.toSign ? n : m), { chain: here.chain, toSign: here.toSign })
+  return { toSign: on.reduce((n, o) => n + o.toSign, here.toSign), waiting: here.waiting, review: most.chain }
 }
 
 /** Whether this browser's one-time keys for a Safe run low, so the home shows its key tree: a

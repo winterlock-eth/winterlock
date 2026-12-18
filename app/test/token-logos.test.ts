@@ -91,10 +91,12 @@ function expand(n: unknown): unknown {
 const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat().filter((c) => c !== undefined && c !== null && c !== false) : [])
 const find = (n: unknown, f: (x: Node) => boolean): Node[] => [...(isNode(n) && f(n) ? [n] : []), ...(Array.isArray(n) ? n : kids(n)).flatMap((x) => find(x, f))]
 const classed = (c: string) => (n: Node) => String(n.props.class ?? '').split(' ').includes(c)
-/** Each token row's mark: its logo's file and whether it stands on a disc, or its letter. */
+/** Each token row's mark: its logo's file and whether it stands on a disc, or its letter; on
+ * Home, in the box that holds the network's logo on it (.token-row__art). */
 const marks = (tree: unknown) =>
   find(tree, classed('token-row')).map((row) => {
-    const mark = kids(row)[0] as Node
+    const first = kids(row)[0] as Node
+    const mark = classed('token-row__art')(first) ? (kids(first)[0] as Node) : first
     if (mark.type === 'img') return { file: String(mark.props.src).split('/').pop(), disc: classed('token-row__logo--disc')(mark), alt: mark.props.alt }
     expect(classed('token-row__mark')(mark)).toBe(true)
     return { letter: kids(mark).join('') }

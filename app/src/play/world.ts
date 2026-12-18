@@ -1,16 +1,37 @@
-// Public Safe sample data for the design catalog.
+// Public Safe sample data for the design catalog: a team Safe (2 of 3) holding ETH, USDC and WETH
+// with two transfers waiting (ETH to bob.eth, USDC to carol.eth), and the member's own Winterlock
+// Wallet, funded, not created yet. Bob and Carol have ENS names and are in the address book; Dave has
+// an ENS name only. The team Safe's other two owners are ordinary keys: the proposer has sent
+// transactions, the third owner none, and Safe's service holds no signature of either (what
+// lib/safe-check.ts reads); `history` gives the team Safe a past there for Activity, `walletSwap` the
+// Winterlock Wallet a swap through the sample site. A second team Safe has the same three owners, all
+// of whom must sign (3 of 3). More Safes for the read-only Safe check: of ordinary keys (2 of 2, 2 of
+// 3), with a teammate's verified signer, and one not of Safe's official contracts (NOT_LISTED). The
+// chain, the relayer and Safe's service are the unit tests' stand-ins (#62), in this page's memory,
+// with USDC, WETH, a USDT, a token no price list names (FROST) and ENS's resolver as contracts on the
+// chain (and, in the states that have them, three tokens that look like spam, spamTokens, one of a
+// huge supply, SHIB, shibIn, and six more for a Safe of many tokens, moreTokens); ENS's resolver also
+// answers forward lookups (FORWARD), and a stand-in of Coinbase's gateway those kept offchain;
+// DefiLlama's price API answers from fixed prices as it would on mainnet (MAINNET_PRICES), though the
+// app asks it only in the states that price the chain as Ethereum is (pricedAsMainnet); every other
+// address on the network is refused. Two more chains stand in for a build of mainnets' Base and
+// Arbitrum One (#195), read straight through their own ctx, empty until a state puts something
+// there; the relayer's stand-in quotes and keeps a queue on each of them as on the play page's
+// chain. Everything is fixed, so each visit to a state looks the same.
+
 import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, isAddressEqual, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector, toFunctionSelector, toHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { FakeChain } from '../../../exposure/test/fake'
 import { type CallHandler, ChainStandIn, type Endpoint, revert, safeTxHashOf, stubNetwork } from '../../test/chain-stand-in'
 import { type PriceData, PriceStandIn } from '../../test/price-stand-in'
+import { type EnsEntry, ensStandIn } from '../../test/ens-stand-in'
 import { QueueStandIn, RelayerStandIn, listing } from '../../test/queue-stand-in'
 import { noteTokens } from '../lib/held-tokens'
 import { PRICED } from '../lib/prices'
 import { addSafe } from '../lib/safe-list'
 import { STAND_IN_LOGOS } from '../lib/token-logos'
 import { ETH_LOG_SIMULATE, WETH as WETHS } from '../lib/balance-changes'
-import { ENS_RESOLVER } from '../lib/ens'
+import { ENS_RESOLVER, ETH_REGISTRAR } from '../lib/ens'
 import { putBookEntry } from '../lib/recipients'
 import { ownerChangeData } from '../lib/owner-calls'
 import { chainById } from '../lib/chains'
@@ -57,12 +78,50 @@ export const BOB = address('bob')
 export const CAROL = address('carol')
 export const DAVE = address('dave')
 const NAMES: Record<string, string> = { [BOB.toLowerCase()]: 'bob.eth', [CAROL.toLowerCase()]: 'carol.eth', [DAVE.toLowerCase()]: 'dave.eth' }
+
+/** The gateway of names ending in cb.id, as their resolver names it; the play page answers it. */
+const COINBASE_GATEWAY = 'https://api.coinbase.com/api/v1/subdomain/resolver/resolveSubdomain/{sender}/{data}'
+const DEFAULT_COIN = '2147483648'
+/** The coin types other than Ethereum's that Send asks for, by the networks it sends on: the
+ * default's, Arbitrum One's and Base's, which Coinbase's gateway answers 400 for. */
+const OTHER_COINS = [DEFAULT_COIN, String(0x80000000 + 42161), String(0x80000000 + 8453)]
+/** The names Send looks up on the play page (lib/ens.ts, ensAddress): dave.eth, with an address
+ * for Ethereum and one for every network; bob.eth, Ethereum's only, a key's account; team.eth, the
+ * team Safe's, a contract; carol.cb.id, kept offchain, Ethereum's only, its gateway refusing the
+ * others as Coinbase's does; down.cb.id, whose gateway fails; empty.eth, no address; slow.eth,
+ * whose lookup never answers; busy.eth, whose lookup the node refuses; old.eth, which expired in
+ * November 2023, its records still Dave's (#260). */
+const FORWARD: Record<string, EnsEntry> = {
+  'dave.eth': { records: { '60': DAVE, [DEFAULT_COIN]: DAVE } },
+  'bob.eth': { records: { '60': BOB } },
+  'team.eth': { records: { '60': SAFE } },
+  'carol.cb.id': { offchain: true, urls: [COINBASE_GATEWAY], records: { '60': CAROL }, gateway: Object.fromEntries(OTHER_COINS.map((c) => [c, 400])) },
+  'down.cb.id': { offchain: true, urls: [COINBASE_GATEWAY], records: { '60': CAROL }, gateway: Object.fromEntries(['60', ...OTHER_COINS].map((c) => [c, 500])) },
+  'empty.eth': {},
+  'slow.eth': { slow: true },
+  'busy.eth': { rpcFails: true },
+  'old.eth': { records: { '60': DAVE, [DEFAULT_COIN]: DAVE }, expires: 1_700_000_000 },
+}
+/** ENS's forward lookups and the gateway, answered from FORWARD. */
+export const ENS_NAMES = ensStandIn(FORWARD)
 /** Sepolia's USDC (Circle's) and WETH; a USDT for the states priced as on mainnet; a token no price
  * list names. */
 export const USDC: Address = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
 export const WETH = WETHS[CHAIN]
 export const USDT = address('usdt')
 export const FROST = address('frost')
+/** Three tokens sent to the wallet unasked, as airdrops that pass for something else are (lib/hidden-
+ * tokens.ts, spamSigns): one whose symbol sends people to a site, a USDT whose Т is Cyrillic, and
+ * one with no decimals; no price list names them. */
+export const SPAM = {
+  visit: address('a token named after a site'),
+  usdt: address('a usdt in another alphabet'),
+  airdrop: address('an airdrop of no decimals'),
+}
+/** Who sent them. */
+const AIRDROPPER = address('an airdropper')
+/** A token of a huge supply, as SHIB is: no price list names it here. */
+export const SHIB = address('shib')
 /** Who a site's transaction pays. */
 export const PAYEE: Address = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
 /** An exchange's account, outside the sample data: it pays the wallet USDT (usdtFromOutside). */
@@ -127,13 +186,14 @@ function weth(held: Map<string, bigint>): CallHandler {
 
 const REVERSE = parseAbi(['function reverse(bytes lookupAddress, uint256 coinType) view returns (string primary, address resolver, address reverseResolver)'])
 
-/** ENS's Universal Resolver: the primary names of Bob, Carol and Dave; any other address has none. */
+/** ENS's Universal Resolver: the primary names of Bob, Carol and Dave, any other address none; and
+ * the names Send looks up (FORWARD). */
 const ens: CallHandler = (data) => {
   let d
   try {
     d = decodeFunctionData({ abi: REVERSE, data })
   } catch {
-    throw revert()
+    return ENS_NAMES.call(data)
   }
   const name = NAMES[String(d.args[0]).toLowerCase()]
   if (!name) throw revert()
@@ -242,7 +302,12 @@ export function standIns() {
   const core = standInCore()
   const chain = new ChainStandIn()
   chain.setCode(OWNER, '0x60806040') // An unclassified contract in the sample.
-  const relayer = new RelayerStandIn({ chain, currencies: { ETH: null, USDC } })
+  // a build of mainnets' other two networks, for the states that stand one in (states.ts,
+  // asMainnets): nothing held on them until a state puts it there (holdsOn)
+  const base = l2(8453)
+  const arb = l2(42161)
+  // the relayer's stand-in serves them too, each with a queue of its own, in ETH alone there
+  const relayer = new RelayerStandIn({ chain, more: [arb.chain, base.chain], currencies: { ETH: null, USDC } })
   const service = new QueueStandIn({ kind: 'service', base: chainById(CHAIN).service!, chain })
   chain.addSafe({ address: SAFE, owners: [OWNER, PROPOSER.address, THIRD_OWNER], threshold: 2, nonce: 3, balance: parseEther('1.42') })
   // its singleton in slot 0, as a Safe proxy keeps it: Safe v1.4.1's (L2)
@@ -280,9 +345,46 @@ export function standIns() {
   chain.setContract(USDT, token('USDT', 'Tether USD', 6, held.usdt))
   chain.setContract(FROST, token('FROST', 'Frost', 18, held.frost))
   chain.setContract(ENS_RESOLVER[CHAIN], ens)
+  chain.setContract(ETH_REGISTRAR, ENS_NAMES.registrar)
   chain.intercept(simulateV1)
   const prices = new PriceStandIn(MAINNET_PRICES)
-  return { core, chain, relayer, service, prices, held }
+  return { core, chain, relayer, service, prices, held, base, arb }
+}
+
+/** A stand-in of Base (8453) or Arbitrum One (42161), read straight through its own ctx
+ * (lib/account-networks.ts, NETWORKS_STAND_IN): its USDC and WETH (lib/prices.ts, PRICED) as
+ * contracts, their balances in `usdc` and `weth`; Safe's Transaction Service there (`service`), at
+ * the network's own address, for Activity (#195), empty until a state lists something there. */
+function l2(chainId: 8453 | 42161) {
+  const chain = new ChainStandIn({ chainId })
+  const usdc = balances()
+  const weth = balances()
+  chain.setContract(L2_TOKENS[chainId].usdc, token('USDC', 'USD Coin', 6, usdc))
+  chain.setContract(L2_TOKENS[chainId].weth, token('WETH', 'Wrapped Ether', 18, weth))
+  const service = new QueueStandIn({ kind: 'service', base: chainById(chainId).service!, chain })
+  return { chain, usdc, weth, service }
+}
+
+/** Base's and Arbitrum One's USDC and WETH, the tokens they price (lib/prices.ts). */
+export const L2_TOKENS: Record<8453 | 42161, { usdc: Address; weth: Address }> = {
+  8453: { usdc: PRICED[8453].find((t) => t.symbol === 'USDC')!.token!, weth: WETHS[8453] },
+  42161: { usdc: PRICED[42161].find((t) => t.symbol === 'USDC')!.token!, weth: WETHS[42161] },
+}
+
+/** What `who` holds on Base's stand-in (`base`) or Arbitrum One's (`arb`): its ETH, USDC and
+ * WETH; one not given keeps its balance. */
+export function holdsOn(w: World, net: 'base' | 'arb', who: Address, h: { eth?: bigint; usdc?: bigint; weth?: bigint }) {
+  if (h.eth !== undefined) w[net].chain.setBalance(who, h.eth)
+  for (const k of ['usdc', 'weth'] as const) if (h[k] !== undefined) w[net][k].set(who.toLowerCase(), h[k]!)
+}
+
+/** The Safe at `who` on the play page's chain, standing on Base's stand-in (`base`) or Arbitrum
+ * One's (`arb`) too, with the same signers, threshold and singleton, at nonce 0, so Send's review
+ * acts there. Before holdsOn: it holds no ETH there until then. */
+export function standsOn(w: World, net: 'base' | 'arb', who: Address) {
+  const s = w.chain.safe(who)
+  w[net].chain.addSafe({ address: who, owners: [...s.owners], threshold: s.threshold })
+  w[net].chain.setStorage(who, 0n, SAFE_141.singletonL2)
 }
 
 /** fetch from now on: this page's own files as they are, the stand-ins, and nothing else. */
@@ -299,7 +401,7 @@ export function network(w: World) {
       throw new TypeError(`The play page reaches nothing on the network: ${url}`)
     },
   }
-  stubNetwork(here, w.chain, w.relayer, w.service, w.prices, refused)
+  stubNetwork(here, w.chain, w.relayer, w.service, w.base.service, w.arb.service, w.prices, ENS_NAMES.gateway, refused)
 }
 
 // --- seeds: what a state writes into this browser's storage ---
@@ -346,15 +448,15 @@ export async function book(db: IDBDatabase) {
   await putBookEntry(db, CAROL, 'Carol')
 }
 
-/** `origin` connected to the team Safe. */
-export const site = (db: IDBDatabase, origin = SITE) => putSetting(db, 'dappSites', [{ origin, chain: CHAIN, safe: SAFE, at: Date.now() }])
+/** `origin` connected to the team Safe, or to `safe`. */
+export const site = (db: IDBDatabase, origin = SITE, safe: Address = SAFE) => putSetting(db, 'dappSites', [{ origin, chain: CHAIN, safe, at: Date.now() }])
 
 /** The team Safe's history at Safe's service, for Activity: your Winterlock signer added at nonce 0
  * twelve days ago, 200 USDC to Bob at nonce 1 four days ago, 1,500 FROST from Dave three days ago (a
  * token the service gives no details of, so its symbol and decimals come from the chain), a site's
  * call with 0.02 ETH that failed at nonce 2 yesterday, then 0.2 ETH from the member's Winterlock
  * Wallet and 0.5 ETH from Carol today. Each at a fixed time of its day (today's at 08:20 and 09:41,
- * or a minute ago before then). */
+ * or a minute ago before then, still in that order). */
 export function history(w: World, now = Date.now()) {
   const at = dayAt(now)
   const done = executed(w, SAFE, 2)
@@ -371,12 +473,15 @@ export function history(w: World, now = Date.now()) {
 /** A call to the sample site's contract at `nonce`, paying `value`. */
 const siteCall = (nonce: bigint, value: bigint) => safeTx({ to: SITE_CONTRACT, value, data: concat(['0x3593564c', word(0)]), nonce })
 
-/** The time `back` days before `now` at h:m, or a minute ago if that is later. */
+/** The time `back` days before `now` at h:m, or a minute ago if that is later: then a millisecond
+ * on for each minute it was later (at most a day's 1,440), so two such times keep their order at any
+ * hour and in any time zone. */
 const dayAt = (now: number) => (back: number, h: number, m: number) => {
   const d = new Date(now)
   d.setDate(d.getDate() - back)
   d.setHours(h, m, 0, 0)
-  return Math.min(d.getTime(), now - 60_000)
+  const cap = now - 60_000
+  return d.getTime() <= cap ? d.getTime() : cap + Math.floor((d.getTime() - cap) / 60_000)
 }
 
 /** A transaction of `safe` executed at `when`, as Safe's service lists it. */
@@ -387,6 +492,42 @@ const executed = (w: World, safe: Address, required: number) => (tx: SafeTx, lab
 export function holds(w: World, who: Address, h: { eth?: bigint; usdc?: bigint; weth?: bigint; usdt?: bigint; frost?: bigint }) {
   if (h.eth !== undefined) w.chain.setBalance(who, h.eth)
   for (const k of ['usdc', 'weth', 'usdt', 'frost'] as const) if (h[k] !== undefined) w.held[k].set(who.toLowerCase(), h[k]!)
+}
+
+/** The three tokens of SPAM sent to the Winterlock Wallet unasked three hours ago, as Safe's service
+ * lists the transfers for Activity, and noted here as tokens the wallet dealt with (as a site's
+ * request or a transaction in its queue notes one, lib/held-tokens.ts): 8,888 "Visit claim-
+ * xyz.com", 18 decimals; 5,000 "USDТ", its Т Cyrillic, 6 decimals; 1,000 "AIRDROP", no decimals. The
+ * chain answers for them from here on; Home lists them under "Other tokens" (lib/hidden-tokens.ts). */
+export async function spamTokens(db: IDBDatabase, w: World, now = Date.now()) {
+  for (const [t, symbol, decimals, amount] of [
+    [SPAM.visit, 'Visit claim-xyz.com', 18, parseEther('8888')],
+    [SPAM.usdt, 'USD\u0422', 6, parseUnits('5000', 6)],
+    [SPAM.airdrop, 'AIRDROP', 0, 1000n],
+  ] as const) {
+    w.chain.setContract(t, token(symbol, symbol, decimals, balances([[WALLET, amount]])))
+    w.service.receive(WALLET, { from: AIRDROPPER, value: amount, token: t, hash: fixed(`${symbol} airdropped`), at: new Date(now - 3 * 3_600_000).toISOString() })
+  }
+  await noteTokens(db, CHAIN, WALLET, [SPAM.visit, SPAM.usdt, SPAM.airdrop])
+}
+
+/** 1,234,567,890 SHIB paid into the Winterlock Wallet by EXCHANGE two hours ago, as Safe's service
+ * lists it for Activity, and noted here as a token the wallet dealt with (lib/held-tokens.ts): an
+ * amount whose whole part has ten digits (#199). The chain answers for it from here on. */
+export async function shibIn(db: IDBDatabase, w: World, now = Date.now()) {
+  const amount = parseEther('1234567890')
+  w.chain.setContract(SHIB, token('SHIB', 'Shiba Inu', 18, balances([[WALLET, amount]])))
+  w.service.token(SHIB, 'SHIB', 18)
+  w.service.receive(WALLET, { from: EXCHANGE, value: amount, token: SHIB, hash: fixed('1,234,567,890 SHIB from an exchange'), at: new Date(now - 2 * 3_600_000).toISOString() })
+  await noteTokens(db, CHAIN, WALLET, [SHIB])
+}
+
+/** Long amounts in the Winterlock Wallet's Activity (#199): the SHIB of shibIn, then 1,234.56 USDC
+ * from Carol an hour ago, which its USDC holds (1,554.56 after the week's 320). */
+export async function longAmounts(db: IDBDatabase, w: World, now = Date.now()) {
+  await shibIn(db, w, now)
+  w.service.receive(WALLET, { from: CAROL, value: parseUnits('1234.56', 6), token: USDC, hash: fixed('1,234.56 USDC from Carol'), at: new Date(now - 3_600_000).toISOString() })
+  holds(w, WALLET, { usdc: parseUnits('1554.56', 6) })
 }
 
 export async function walletCreated(_db: IDBDatabase, w: World) {
@@ -414,6 +555,21 @@ export async function walletHistory(db: IDBDatabase, w: World, now = Date.now())
   await noteTokens(db, CHAIN, WALLET, [FROST])
 }
 
+/** What came into the Winterlock Wallet on a build of mainnets' other two networks, as their
+ * stand-ins of Safe's service list it, for Activity across networks (#195): on Base 0.12 ETH
+ * from Carol five days ago and 0.8 WETH from an exchange this morning; on Arbitrum One 0.25 ETH from
+ * Carol yesterday and 1,000 USDC from an exchange this morning, so the three networks' days
+ * interleave with the wallet's week on Ethereum (walletHistory). */
+export function networksHistory(w: World, now = Date.now()) {
+  const when = (back: number, h: number, m: number) => new Date(dayAt(now)(back, h, m)).toISOString()
+  w.base.service.token(L2_TOKENS[8453].weth, 'WETH', 18)
+  w.arb.service.token(L2_TOKENS[42161].usdc, 'USDC', 6)
+  w.base.service.receive(WALLET, { from: CAROL, value: parseEther('0.12'), hash: fixed('0.12 ETH from Carol on Base'), at: when(5, 11, 2) })
+  w.base.service.receive(WALLET, { from: EXCHANGE, value: parseEther('0.8'), token: L2_TOKENS[8453].weth, hash: fixed('0.8 WETH from an exchange on Base'), at: when(0, 8, 15) })
+  w.arb.service.receive(WALLET, { from: CAROL, value: parseEther('0.25'), hash: fixed('0.25 ETH from Carol on Arbitrum One'), at: when(1, 14, 30) })
+  w.arb.service.receive(WALLET, { from: EXCHANGE, value: parseUnits('1000', 6), token: L2_TOKENS[42161].usdc, hash: fixed('1,000 USDC from an exchange on Arbitrum One'), at: when(0, 10, 5) })
+}
+
 /** A swap through the sample site from the Winterlock Wallet two hours ago, at nonce 1: 0.05 ETH
  * paid, 160.12 USDC back, as Safe's service lists the transaction's transfers. The wallet's nonce is
  * 2 after it. */
@@ -431,4 +587,70 @@ export function usdtFromOutside(w: World, now = Date.now()) {
   w.service.token(USDT, 'USDT', 6)
   w.service.receive(WALLET, { from: EXCHANGE, value: parseUnits('250', 6), token: USDT, hash: fixed('250 USDT from an exchange'), at: new Date(now - 3_600_000).toISOString() })
   holds(w, WALLET, { usdt: parseUnits('250', 6) })
+}
+
+/** A call to the sample site's contract at the team Safe's nonce 5, paying 0.03 ETH, proposed and
+ * signed by the member's own Winterlock signer (an approved hash, which the chain stand-in answers)
+ * and listed at Safe's service: 1 of the 2 signatures it needs, so it waits on the other signers
+ * (Activity's Waiting), after the two transfers that wait for the member's (`waiting`). */
+export function waitingSigned(w: World) {
+  const tx = siteCall(5n, parseEther('0.03'))
+  const hash = safeTxHashOf(CHAIN, SAFE, tx)
+  // an approved hash's signature: the owner in r, nothing in s, v 1
+  const signature = concat([padHex(OWNER, { size: 32 }), padHex('0x0', { size: 32 }), '0x01'])
+  w.service.put(listing(SAFE, tx, hash, { proposer: OWNER, confirmations: [{ owner: OWNER, signature, signatureType: 'APPROVED_HASH', submissionDate: new Date().toISOString() }] }))
+  w.chain.safe(SAFE).approved.push(`${OWNER.toLowerCase()}:${hash.toLowerCase()}`)
+}
+
+/** More of the Winterlock Wallet's day at Safe's service, for Activity's looks, after its swap of
+ * ETH for USDC (walletSwap, nonce 1): 41.86 USDC swapped for 0.0278 WETH through the sample site
+ * half an hour ago at nonce 2, as the service lists the transaction's transfers; a call to the site
+ * that moved nothing three hours ago at nonce 3; a call paying 0.01 ETH that failed four hours ago
+ * at nonce 4. The wallet's nonce is 5 after them. */
+export function walletCalls(w: World, now = Date.now()) {
+  const done = executed(w, WALLET, 1)
+  w.service.token(WETH, 'WETH', 18)
+  const swap = siteCall(2n, 0n)
+  done(swap, '41.86 USDC swapped for WETH', now - 30 * 60_000)
+  w.service.moves(safeTxHashOf(CHAIN, WALLET, swap), { from: WALLET, to: SITE_CONTRACT, value: parseUnits('41.86', 6), token: USDC }, { from: SITE_CONTRACT, to: WALLET, value: parseEther('0.0278'), token: WETH })
+  done(siteCall(3n, 0n), 'a call to the site', now - 3 * 3_600_000)
+  done(siteCall(4n, parseEther('0.01')), 'a call to the site that failed', now - 4 * 3_600_000, false)
+  w.chain.safe(WALLET).nonce = 5
+}
+
+/** Six tokens more on the chain for a Safe of many tokens (moreTokens), test tokens no price list
+ * names: their symbols, names and what the Safe holds of each. */
+const MORE_TOKENS = [
+  ['DAI', 'Dai Stablecoin', parseEther('640')],
+  ['LINK', 'ChainLink Token', parseEther('12.5')],
+  ['UNI', 'Uniswap', parseEther('30')],
+  ['AAVE', 'Aave Token', parseEther('1.2')],
+  ['GNO', 'Gnosis', parseEther('0.5')],
+  ['ARB', 'Arbitrum', parseEther('420')],
+] as const
+
+/** Tokens beside `who`'s ETH, USDC and WETH, each noted as one it dealt with (lib/held-tokens.ts),
+ * so Home lists them: 250 USDT and 1,500 FROST, five rows; with `many` the six of MORE_TOKENS too,
+ * eleven rows. */
+export async function moreTokens(db: IDBDatabase, w: World, who: Address, many: boolean) {
+  holds(w, who, { usdt: parseUnits('250', 6), frost: parseEther('1500') })
+  const more = many
+    ? MORE_TOKENS.map(([symbol, name, amount]) => {
+        const at = address(`token ${symbol}`)
+        w.chain.setContract(at, token(symbol, name, 18, balances([[who, amount]])))
+        return at
+      })
+    : []
+  await noteTokens(db, CHAIN, who, [USDT, FROST, ...more])
+}
+
+/** A transfer waiting on the all-sign Safe ("Treasury" where a state names it) at its nonce 0: 0.1
+ * ETH to Carol, proposed at the relayer with the proposer's signature, one of the three it needs. */
+export const TREASURY_WAITING: SafeTx = safeTx({ to: CAROL, value: parseEther('0.1'), nonce: 0n })
+export const TREASURY_WAITING_HASH = safeTxHashOf(CHAIN, ALL_SIGN_SAFE, TREASURY_WAITING)
+
+export async function treasuryWaiting(w: World) {
+  const hash = TREASURY_WAITING_HASH
+  const a = await w.relayer.queue.propose(ALL_SIGN_SAFE, { ...toService(TREASURY_WAITING), contractTransactionHash: hash, sender: PROPOSER.address, signature: await PROPOSER.sign({ hash }) })
+  if (a.status >= 300) throw new Error(`the relayer’s stand-in refused the proposal: ${JSON.stringify(a.body)}`)
 }

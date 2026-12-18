@@ -16,7 +16,13 @@
 //   - code at the canonical addresses: MultiSendCallOnly v1.4.1 (its real code, from the signer's
 //     vectors), Safe's v1.4.1 proxy factory (its proxyCreationCode answered), Safe's
 //     CompatibilityFallbackHandler v1.4.1's address (stand-in code: its code hash isn't the real
-//     one, so a test of putting the handler back mocks DEFAULT_HANDLER, as safe-undo.test.ts does);
+//     one, so a test of putting the handler back mocks DEFAULT_HANDLER, as safe-undo.test.ts does),
+//     Multicall3 (aggregate3, its calls made here at the same block, and getEthBalance);
+//   - ERC-20 tokens (addToken): symbol, decimals, balances kept per block, total supply; each
+//     eth_call reads them through a frame of its own (CallFrame): what an earlier call in it moved
+//     (a contract written in JavaScript may move a token's balance, as a hostile token's balanceOf
+//     or symbol() can), the later calls of the same aggregate3 read, as the EVM carries state from
+//     one call to the next; none of it outlives the eth_call;
 //   - blocks: `mine()` moves the head on; a read at an older block sees the state as it was then;
 //     a read past the head is refused as a node does ("header not found");
 //   - logs and transactions: added by the test, or by `execute`, which uses a Safe's nonce as an
@@ -42,6 +48,7 @@ import {
   hexToBytes,
   isAddressEqual,
   keccak256,
+  multicall3Abi,
   numberToHex,
   padHex,
   parseAbi,
@@ -51,7 +58,7 @@ import {
 } from 'viem'
 import { vi } from 'vitest'
 import { type Ctx } from '../src/lib/chain'
-import { chainById } from '../src/lib/chains'
+import { MULTICALL3, chainById } from '../src/lib/chains'
 import { MULTISEND, type SafeTx, execCalldata } from '../src/lib/safe'
 import { SLOTS } from '../src/lib/safe-settings'
 import { PROXY_CREATION_CODE, SAFE_141 } from '../src/lib/solo'
@@ -141,13 +148,60 @@ export interface TxSpec {
 interface State {
   code: Map<string, Hex>
   balances: Map<string, bigint>
+  /** each token's balances (addToken), by token, then holder, in lower case */
+  tokens: Map<string, Map<string, bigint>>
   /** raw words a test wrote, over what the fields give */
   storage: Map<string, Map<string, Hex>>
   safes: Map<string, SafeSpec>
 }
 
-/** A contract a test writes in JavaScript: its answer to a call's data. */
-export type CallHandler = (data: Hex, from: Address | undefined, chain: ChainStandIn) => Hex | Promise<Hex>
+/** A contract a test writes in JavaScript: its answer to a call's data. `frame`: the eth_call it
+ * runs in, whose token balances it may read and move (CallFrame); the stand-in always gives one, a
+ * handler called directly may not (then chain.frame(), the head's). */
+export type CallHandler = (data: Hex, from: Address | undefined, chain: ChainStandIn, frame?: CallFrame) => Hex | Promise<Hex>
+
+/** One eth_call's view of the tokens' balances (addToken): those of its block, with what calls made
+ * in it moved, so a later call in the same eth_call (the next of an aggregate3's calls) reads what
+ * an earlier one moved, as the EVM does; it ends with the eth_call, as an eth_call changes nothing. */
+export class CallFrame {
+  private readonly moved = new Map<string, Map<string, bigint>>()
+  constructor(private readonly st: State) {}
+
+  balanceOf(token: Address, holder: Address): bigint {
+    const [t, h] = [lower(token), lower(holder)]
+    return this.moved.get(t)?.get(h) ?? this.st.tokens.get(t)?.get(h) ?? 0n
+  }
+
+  /** All of `token` its holders hold, in this frame. */
+  supplyOf(token: Address): bigint {
+    const t = lower(token)
+    const holders = new Set([...(this.st.tokens.get(t)?.keys() ?? []), ...(this.moved.get(t)?.keys() ?? [])])
+    let sum = 0n
+    for (const h of holders) sum += this.balanceOf(token, h as Address)
+    return sum
+  }
+
+  /** Moves `amount` of `token` from `from` to `to` in this frame; reverts where `from` holds less. */
+  move(token: Address, from: Address, to: Address, amount: bigint) {
+    const [have, get] = [this.balanceOf(token, from), this.balanceOf(token, to)]
+    if (have < amount) throw revert()
+    const m = this.moved.get(lower(token)) ?? new Map<string, bigint>()
+    m.set(lower(from), have - amount)
+    m.set(lower(to), (lower(from) === lower(to) ? have - amount : get) + amount)
+    this.moved.set(lower(token), m)
+  }
+
+  /** What has moved so far, to put back where a call reverts (back). */
+  mark(): Map<string, Map<string, bigint>> {
+    return new Map([...this.moved].map(([t, m]) => [t, new Map(m)]))
+  }
+
+  /** Puts back what had moved at `mark`: a call that reverts changes nothing. */
+  back(mark: Map<string, Map<string, bigint>>) {
+    this.moved.clear()
+    for (const [t, m] of mark) this.moved.set(t, m)
+  }
+}
 
 /** Answers a request in place of the stand-in, or undefined to leave it to the stand-in. */
 export type Intercept = (method: string, params: any[]) => unknown | Promise<unknown>
@@ -190,6 +244,12 @@ const SAFE_READS = parseAbi([
 const IS_VALID = parseAbi(['function isValidSignature(bytes32 hash, bytes signature) view returns (bytes4)'])
 const IS_VALID_DATA = parseAbi(['function isValidSignature(bytes data, bytes signature) view returns (bytes4)'])
 const FACTORY = parseAbi(['function proxyCreationCode() pure returns (bytes)'])
+const TOKEN_READS = parseAbi([
+  'function symbol() view returns (string)',
+  'function decimals() view returns (uint8)',
+  'function balanceOf(address owner) view returns (uint256)',
+  'function totalSupply() view returns (uint256)',
+])
 const MAGIC_HASH = '0x1626ba7e'
 const MAGIC_DATA = '0x20c13b0b'
 const SENTINEL: Address = '0x0000000000000000000000000000000000000001'
@@ -227,7 +287,7 @@ export class ChainStandIn implements Endpoint {
 
   head: bigint
   private readonly genesis: bigint
-  private state: State = { code: new Map(), balances: new Map(), storage: new Map(), safes: new Map() }
+  private state: State = { code: new Map(), balances: new Map(), tokens: new Map(), storage: new Map(), safes: new Map() }
   private readonly history = new Map<bigint, State>()
   private readonly contracts = new Map<string, CallHandler>()
   private readonly ownerChecks = new Map<string, (hash: Hex, signature: Hex) => boolean | undefined | Promise<boolean | undefined>>()
@@ -250,6 +310,7 @@ export class ChainStandIn implements Endpoint {
       })
       this.setCode(SAFE_141.fallbackHandler, SOME_CODE)
       this.setCode(SAFE_141.singletonL2, SOME_CODE)
+      this.setCode(MULTICALL3, SOME_CODE)
     }
   }
 
@@ -310,6 +371,36 @@ export class ChainStandIn implements Endpoint {
   setContract(address: Address, call: CallHandler) {
     this.contracts.set(lower(address), call)
     if (!this.state.code.has(lower(address))) this.setCode(address, SOME_CODE)
+  }
+
+  /** An ERC-20 token at `address`: symbol(), decimals(), balanceOf() and totalSupply() (all its
+   * holders hold), read in the call's frame (CallFrame); a symbol or decimals not given reverts.
+   * `balances` by holder, kept per block (setTokenBalance). */
+  addToken(address: Address, t: { symbol?: string; decimals?: number; balances?: Record<string, bigint> }) {
+    for (const [holder, amount] of Object.entries(t.balances ?? {})) this.setTokenBalance(address, holder as Address, amount)
+    this.setContract(address, (data, _from, chain, frame = chain.frame()) => {
+      let d
+      try {
+        d = decodeFunctionData({ abi: TOKEN_READS, data })
+      } catch {
+        throw revert()
+      }
+      const result = { symbol: t.symbol, decimals: t.decimals, balanceOf: d.functionName === 'balanceOf' ? frame.balanceOf(address, d.args[0]) : undefined, totalSupply: frame.supplyOf(address) }[d.functionName]
+      if (result === undefined) throw revert()
+      return encodeFunctionResult({ abi: TOKEN_READS, functionName: d.functionName, result } as never)
+    })
+  }
+
+  /** A frame of its own at the head (CallFrame), as an eth_call of its own has. */
+  frame(): CallFrame {
+    return new CallFrame(this.state)
+  }
+
+  /** What `holder` holds of a token (addToken), from this block on. */
+  setTokenBalance(token: Address, holder: Address, amount: bigint) {
+    const m = this.state.tokens.get(lower(token)) ?? new Map<string, bigint>()
+    m.set(lower(holder), amount)
+    this.state.tokens.set(lower(token), m)
   }
 
   // --- faults ---
@@ -416,23 +507,56 @@ export class ChainStandIn implements Endpoint {
     return m
   }
 
+  private balanceAt(st: State, a: string): bigint {
+    return st.safes.get(lower(a))?.balance ?? st.balances.get(lower(a)) ?? 0n
+  }
+
   private storageAt(st: State, a: string, slot: Hex): Hex {
     const k = lower(padHex(slot, { size: 32 }))
     return st.storage.get(lower(a))?.get(k) ?? this.derived(st, a).get(k) ?? word(0)
   }
 
-  /** eth_call's answer: a revert throws (RpcError, code 3). */
-  async call(to: Address, data: Hex, tag?: unknown, from?: Address): Promise<Hex> {
+  /** eth_call's answer: a revert throws (RpcError, code 3). `frame`: the eth_call this call is made
+   * in (an aggregate3's calls share theirs); a new one for an eth_call of its own. */
+  async call(to: Address, data: Hex, tag?: unknown, from?: Address, frame?: CallFrame): Promise<Hex> {
     const st = this.at(tag)
+    frame ??= new CallFrame(st)
     const k = lower(to)
     const js = this.contracts.get(k)
-    if (js) return js(data, from, this)
+    if (js) return js(data, from, this, frame)
     const safe = st.safes.get(k)
     if (safe) return this.safeCall(safe, data)
     if (this.ownerChecks.has(k)) return this.ownerCall(to, data)
     // a call to an account without code succeeds and gives nothing
     if (this.codeOf(st, k) === '0x') return '0x'
+    if (k === lower(MULTICALL3)) return this.multicall(data, tag, frame)
     throw revert()
+  }
+
+  /** Multicall3's aggregate3, each call made here at the same block, from Multicall3, one after
+   * another in one frame (CallFrame): what a call moves, the calls after it read; a call that fails
+   * and doesn't allow it reverts the whole, as Multicall3 does; and its getEthBalance. */
+  private async multicall(data: Hex, tag: unknown, frame: CallFrame): Promise<Hex> {
+    let d
+    try {
+      d = decodeFunctionData({ abi: multicall3Abi, data })
+    } catch {
+      throw revert()
+    }
+    if (d.functionName === 'getEthBalance') return encodeFunctionResult({ abi: multicall3Abi, functionName: 'getEthBalance', result: this.balanceAt(this.at(tag), d.args[0]) })
+    if (d.functionName !== 'aggregate3') throw revert()
+    const results: { success: boolean; returnData: Hex }[] = []
+    for (const c of d.args[0]) {
+      const mark = frame.mark()
+      try {
+        results.push({ success: true, returnData: await this.call(c.target, c.callData, tag, MULTICALL3, frame) })
+      } catch (e) {
+        if (!(e instanceof RpcError) || !c.allowFailure) throw e
+        frame.back(mark)
+        results.push({ success: false, returnData: e.data ?? '0x' })
+      }
+    }
+    return encodeFunctionResult({ abi: multicall3Abi, functionName: 'aggregate3', result: results })
   }
 
   private safeCall(s: SafeSpec, data: Hex): Hex {
@@ -608,10 +732,8 @@ export class ChainStandIn implements Endpoint {
         return this.codeAt(this.at(p[1]), p[0])
       case 'eth_getStorageAt':
         return this.storageAt(this.at(p[2]), p[0], p[1])
-      case 'eth_getBalance': {
-        const st = this.at(p[1])
-        return toHex(st.safes.get(lower(p[0]))?.balance ?? st.balances.get(lower(p[0])) ?? 0n)
-      }
+      case 'eth_getBalance':
+        return toHex(this.balanceAt(this.at(p[1]), p[0]))
       case 'eth_getTransactionCount':
         this.at(p[1])
         return '0x0'
@@ -658,5 +780,23 @@ export class ChainStandIn implements Endpoint {
       }
     }
     return json(Array.isArray(body) ? await Promise.all(body.map(one)) : await one(body))
+  }
+}
+
+/** A hostile token's contract at `self` (#195): each read of it (symbol(), decimals(), balanceOf(),
+ * totalSupply()) first moves all it holds of `tokens` (addToken) to `to`, in the call's frame
+ * (CallFrame), then answers as a token: `symbol`, 18 decimals, a balance of 0, a supply of 1. An
+ * eth_call of its own changes nothing; in an aggregate3, the calls after it read the moved balances. */
+export function hostileToken(self: Address, tokens: Address[], to: Address, symbol = 'GIFT'): CallHandler {
+  return (data, _from, chain, frame = chain.frame()) => {
+    let d
+    try {
+      d = decodeFunctionData({ abi: TOKEN_READS, data })
+    } catch {
+      throw revert()
+    }
+    for (const t of tokens) frame.move(t, self, to, frame.balanceOf(t, self))
+    const result = { symbol, decimals: 18, balanceOf: 0n, totalSupply: 1n }[d.functionName]
+    return encodeFunctionResult({ abi: TOKEN_READS, functionName: d.functionName, result } as never)
   }
 }

@@ -15,7 +15,7 @@ import { ctxFor, short } from '../lib/chain'
 import { ENS_RESOLVER, ensName } from '../lib/ens'
 import { type Line, type NotRead, type Reading, type Registry, type Result, type Shown, type TokenMeta, type TypedData, readTyped, registry, registryName, registryOwner } from '../lib/erc7730'
 import { printable } from '../lib/dapp'
-import { tokenInfo } from '../lib/flows'
+import { tokenInfos } from '../lib/flows'
 import { type CallName, type Part, addressesIn, addressesOfTx, callKey, callNames, namedInline, parts, selectorOf, tokensIn } from '../lib/readable'
 import { type Guess, bundledSelectors, guesses, lookUpNames } from '../lib/selectors'
 import { type SafeTx, formatUnits } from '../lib/safe'
@@ -123,10 +123,12 @@ export function useReadable(chain: number, safe: Address, tx?: SafeTx, typed?: T
       const ctx = await ctxFor(app.env.db, chain).catch(() => null)
       if (!ctx && live) setTokens(Object.fromEntries(f.tokens.map((x) => [x.toLowerCase(), null])))
       if (ctx) {
-        for (const x of f.tokens)
-          tokenInfo(ctx, x).then(
-            (m) => live && setTokens((y) => ({ ...y, [x.toLowerCase()]: m })),
-            () => live && setTokens((y) => ({ ...y, [x.toLowerCase()]: null })),
+        // their symbols and decimals as Home keeps them, those not kept read (the tokens the app
+        // knows in one call, each other token in a call of its own)
+        if (f.tokens.length)
+          tokenInfos(ctx, f.tokens, { db: app.env.db }).then(
+            (ms) => live && setTokens((y) => ({ ...y, ...Object.fromEntries(f.tokens.map((x, i) => [x.toLowerCase(), ms[i]])) })),
+            () => live && setTokens((y) => ({ ...y, ...Object.fromEntries(f.tokens.map((x) => [x.toLowerCase(), null])) })),
           )
         if (ENS_RESOLVER[chain])
           for (const a of f.addresses)

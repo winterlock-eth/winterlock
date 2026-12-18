@@ -1,5 +1,12 @@
 // CHAINS_ON may add testnets to Sepolia. Public release builds remain disabled.
 
+import type { Address } from 'viem'
+
+/** Multicall3 (github.com/mds1/multicall), at the same address on each network that has it: an
+ * account's ETH and its balances of the tokens the app knows read in one call, each other token's
+ * reads in a call of their own (lib/held-tokens.ts, readSafely). */
+export const MULTICALL3: Address = '0xcA11bde05977b3631167028862bE2a173976CA11'
+
 export interface ChainConfig {
   id: number
   name: string
@@ -17,6 +24,10 @@ export interface ChainConfig {
   shortName: string
   /** An L2: the texts say that a Safe there is only as safe as that L2 (l2.ts). */
   l2?: boolean
+  /** Multicall3 is at MULTICALL3 (viem's chain definitions name it on each network here, and each
+   * network's public endpoint answers its aggregate3 there, 2026-12-14; Base and Base Sepolia's
+   * endpoints have its code there, 2026-12-15). */
+  multicall3?: boolean
 }
 
 export const CHAINS: ChainConfig[] = [
@@ -29,6 +40,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: 'https://app.safe.global',
     explorer: 'https://sepolia.etherscan.io',
     shortName: 'sep',
+    multicall3: true,
   },
   {
     // Safe's config service doesn't list Arbitrum Sepolia (it answers 404, 2026-12-11 and
@@ -43,6 +55,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: null,
     explorer: 'https://sepolia.arbiscan.io',
     shortName: 'arb-sep',
+    multicall3: true,
     l2: true,
   },
   {
@@ -58,6 +71,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: 'https://app.safe.global',
     explorer: 'https://sepolia.basescan.org',
     shortName: 'basesep',
+    multicall3: true,
     l2: true,
   },
   {
@@ -70,6 +84,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: 'https://app.safe.global',
     explorer: 'https://etherscan.io',
     shortName: 'eth',
+    multicall3: true,
   },
   {
     id: 42161,
@@ -81,6 +96,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: 'https://app.safe.global',
     explorer: 'https://arbiscan.io',
     shortName: 'arb1',
+    multicall3: true,
     l2: true,
   },
   {
@@ -94,6 +110,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: 'https://app.safe.global',
     explorer: 'https://basescan.org',
     shortName: 'base',
+    multicall3: true,
     l2: true,
   },
 ]
@@ -111,13 +128,14 @@ export function chainById(id: number): ChainConfig {
   return c
 }
 
-/** A network's mark (design/components.css, "Network marks"): Ethereum's is ETH's diamond, every
- * other network's a letter on a disc of the palette; a test network takes its mainnet's. */
-export type NetMark = 'ethereum' | 'sepolia' | 'arbitrum' | 'base'
+/** A test network's mark (design/components.css, 43): a letter on a disc of the palette, as a test
+ * network has no logo (design/network-logos/ holds the mainnets'): Sepolia an S, Arbitrum Sepolia
+ * Arbitrum's A, Base Sepolia Base's B. A mainnet shows its logo (ui.tsx, NetworkMark). */
+export type NetMark = 'sepolia' | 'arbitrum' | 'base'
 
-const MARKS: Record<number, NetMark> = { 1: 'ethereum', 11155111: 'sepolia', 42161: 'arbitrum', 421614: 'arbitrum', 8453: 'base', 84532: 'base' }
+const MARKS: Record<number, NetMark> = { 11155111: 'sepolia', 421614: 'arbitrum', 84532: 'base' }
 
-/** The mark of the network `chain`, or null for one the design system has none for. */
+/** The mark of the test network `chain`, or null for a mainnet, which shows its logo. */
 export const netMarkOf = (chain: number): NetMark | null => MARKS[chain] ?? null
 
 /** Safe's Transaction Service on the chain, or null where it runs none. */

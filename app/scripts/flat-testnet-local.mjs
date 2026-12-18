@@ -100,8 +100,8 @@ export async function stageTestnet(url, chainId) {
     if (!await client.getCode({ address: pin.address })) {
       const file = name.endsWith('Profile') ? 'Profiles' : name
       const { abi, bytecode } = read(`out/${file}.sol/${name}.json`)
-      const args = name === 'FlatSafeOwner' ? [manifest.profiles.leanSphincsF, manifest.implementationMaterial] : []
-      const data = concatHex([pin.salt, encodeDeployData({ abi, bytecode: bytecode.object, args })])
+      // No contract here takes constructor arguments, FlatSafeOwner included (as in flat-local.mjs).
+      const data = concatHex([pin.salt, encodeDeployData({ abi, bytecode: bytecode.object })])
       const hash = await client.sendTransaction({ chain: null, account, to: manifest.deployer, data })
       if ((await client.waitForTransactionReceipt({ hash })).status !== 'success') throw new Error(`Deployment failed for ${name}`)
     }

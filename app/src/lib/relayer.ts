@@ -1,5 +1,5 @@
 // The relayer's terms, Safe quotes and signed transactions.
-import { type Address, type Hex, getAddress } from 'viem'
+import { type Address, type Hex, getAddress, isAddress } from 'viem'
 import { putSetting, setting } from './db'
 
 /** The relayer this build uses until Settings names another: the one RELAYER_URL named at build
@@ -29,14 +29,23 @@ export class RelayerError extends Error {
   }
 }
 
+/** How long a request to the relayer may take, its answer read in full: one that takes longer
+ * fails as one that doesn't answer (as the toolbar badge's queue reads, extension/background.js). */
+const RELAYER_WAIT_MS = 20_000
+
 async function call<T>(url: string, path: string, body?: unknown): Promise<T> {
+  const signal = AbortSignal.timeout(RELAYER_WAIT_MS)
   let res: Response
   try {
-    res = await fetch(`${url}${path}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    res = await fetch(`${url}${path}`, body === undefined ? { signal } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal })
   } catch {
     throw new Error(`The relayer at ${url} doesn’t answer.`)
   }
-  const json = await res.json().catch(() => ({}))
+  const json = await res.json().catch(() => {
+    // an answer cut off by the time limit is no answer, never an empty one
+    if (signal.aborted) throw new Error(`The relayer at ${url} doesn’t answer.`)
+    return {}
+  })
   if (!res.ok) throw new RelayerError(json.error ? `The relayer: ${json.error}` : `The relayer answered ${res.status}.`, res.status)
   return json as T
 }
@@ -95,6 +104,8 @@ export interface ChainOffer {
 }
 
 const termsRead = new Map<string, { at: number; terms: Promise<RelayerTerms> }>()
+/** Each chain's USDC as the last terms read that answered names it: a failed read keeps it. */
+const usdcRead = new Map<number, Address>()
 
 /** A relayer's terms, read at most every ten minutes (a failed read isn't kept). */
 export function cachedTerms(url: string): Promise<RelayerTerms> {
@@ -102,10 +113,21 @@ export function cachedTerms(url: string): Promise<RelayerTerms> {
   if (!o || Date.now() - o.at > 600_000) {
     o = { at: Date.now(), terms: relayerTerms(url) }
     termsRead.set(url, o)
-    o.terms.catch(() => termsRead.delete(url))
+    o.terms.then(
+      (t) => {
+        usdcRead.clear()
+        for (const c of t.chains ?? []) if (c.currencies?.USDC && isAddress(c.currencies.USDC, { strict: false })) usdcRead.set(c.chainId, getAddress(c.currencies.USDC))
+      },
+      () => termsRead.delete(url),
+    )
   }
   return o.terms
 }
+
+/** The relayer's USDC on `chainId` as its last terms read that answered named it, or null: where a
+ * later read fails or doesn't answer, the copy sign still knows it (lib/hidden-tokens.ts,
+ * originals). A public contract's address, kept in memory only. */
+export const lastUsdc = (chainId: number): Address | null => usdcRead.get(chainId) ?? null
 
 /** The relayer's offer on a chain, its terms read at most every ten minutes. */
 export async function chainOffer(db: IDBDatabase, chainId: number): Promise<ChainOffer> {

@@ -3,6 +3,7 @@ import { accountName, theSafe } from '../lib/wallet-view'
 // transaction, a message. The first waiting request is shown; the panel comes here when one
 // arrives and goes back once none is left. Plus the list of connected sites, on the home. A dapp
 // through WalletConnect (lib/walletconnect.ts) asks the same way; its name and URL are its own word.
+// A site's own request to connect shows the site as the site bar does and the bar's steps (#261).
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
@@ -12,7 +13,7 @@ import { type JoinedSafe, addSafe, joinedSafes } from '../lib/safe-list'
 import { ctxFor } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import { currentSafe } from '../lib/current'
-import { type Answered, type Ask, connectionChain, type Site, answerExit, asks, connectSite, disconnect, lastAnswer, leaveAnswer, moveSite, openFrom, openedFromBar, reject, sites, watchAsks } from '../lib/dapp-ext'
+import { type Answered, type Ask, connectionChain, type Site, answerExit, asks, connectSite, disconnect, lastAnswer, leaveAnswer, moveSite, openFrom, openedFromBar, reject, sites, watchAsks, watchSites } from '../lib/dapp-ext'
 import type { SafeAccount } from '../lib/db'
 import { GUARD_MS, ignored, lastPointerDown } from '../lib/click-guard'
 import { ext } from '../lib/extension'
@@ -27,6 +28,7 @@ import { CallsAsk, TEXTS as BATCH, initial } from './batch'
 import { relayedLine } from './send'
 import { useSafeNames } from './switcher'
 import { AskListGate, ListedNote } from './warning-lists'
+import { type Flow, type Step, type StepActions, FlowPanel, SiteHead, chainFor, choiceOf, firstFlow, focusStep, stepAfter, stepBefore } from './site-bar'
 
 /** The requests waiting for the member, kept current. */
 export function useAsks(): Ask[] {
@@ -58,7 +60,7 @@ export const TEXTS = {
   seesSafe: (who: 'site' | 'dapp', chain: string) => `The ${who} sees this Safe’s address on ${chain}.`,
   notMade: (chain: string) => `Your wallet isn’t on ${chain} yet`,
   notMadeMore: (who: 'site' | 'dapp') =>
-    `The ${who} sees its address already. When the ${who} asks for a transaction, the relayer creates the wallet first, and then you sign. The ${who} can’t get a message signed until then. ${who === 'dapp' ? 'Its requests wait here while Winterlock is open in this browser. ' : ''}You can disconnect the ${who} on the home screen.`,
+    `The ${who} sees its address already. When the ${who} asks for a transaction, the relayer creates the wallet first, and then you sign. The ${who} can’t get a message signed until then. ${who === 'dapp' ? 'Its requests wait here while Winterlock is open in this browser. ' : ''}You can disconnect the ${who} under Connected sites, in the menu.`,
   /** the request's panel title ("From your wallet", "Sign as your wallet"), and the connected sites ("sees your wallet") */
   wallet: 'your wallet',
   /** a message's note (EIP-1271; data-testid="dapp-signature-note"): one line in view, the fold's
@@ -147,40 +149,48 @@ export function DappAskScreen() {
           </div>
         </details>
       )}
-      {/* who asks, first: its letter on a disc beside its name (design/components.css, "Who asks") */}
-      <Panel>
-        <div class="origin-row">
-          <span class="origin-row__disc" aria-hidden="true">
-            {initial(a.via ? a.via.name : a.origin)}
-          </span>
-          <div class="origin-row__who">
-            {a.via ? (
-              <>
-                <p>
-                  From <strong class="origin-row__host" data-testid="dapp-origin">{a.via.name}</strong> through WalletConnect
-                </p>
-                {a.via.url && (
-                  <p class="origin-row__meta">
-                    <code data-testid="dapp-url">{a.via.url}</code>
-                  </p>
-                )}
-                <p class="origin-row__meta" data-testid="dapp-claim">
-                  Its name and address are what it says of itself: nothing checks them.
-                </p>
-              </>
-            ) : (
-              <p>
-                From <strong class="origin-row__host" data-testid="dapp-origin">{a.origin}</strong>
-              </p>
-            )}
-            {list.length > 1 && <p class="origin-row__meta">{list.length - 1} more waiting after this one.</p>}
-          </div>
+      {/* who asks, first: a site asking to connect as the site bar shows it, its icon and its host (#261) */}
+      {a.want.kind === 'connect' && !a.via ? (
+        <div class="stack stack--sm" data-testid="dapp-origin" data-origin={a.origin}>
+          <SiteHead origin={a.origin} />
+          {list.length > 1 && <p class="origin-row__meta">{list.length - 1} more waiting after this one.</p>}
         </div>
-      </Panel>
+      ) : (
+        // any other: its letter on a disc beside its name (design/components.css, "Who asks")
+        <Panel>
+          <div class="origin-row">
+            <span class="origin-row__disc" aria-hidden="true">
+              {initial(a.via ? a.via.name : a.origin)}
+            </span>
+            <div class="origin-row__who">
+              {a.via ? (
+                <>
+                  <p>
+                    From <strong class="origin-row__host" data-testid="dapp-origin">{a.via.name}</strong> through WalletConnect
+                  </p>
+                  {a.via.url && (
+                    <p class="origin-row__meta">
+                      <code data-testid="dapp-url">{a.via.url}</code>
+                    </p>
+                  )}
+                  <p class="origin-row__meta" data-testid="dapp-claim">
+                    Its name and address are what it says of itself: nothing checks them.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  From <strong class="origin-row__host" data-testid="dapp-origin">{a.origin}</strong>
+                </p>
+              )}
+              {list.length > 1 && <p class="origin-row__meta">{list.length - 1} more waiting after this one.</p>}
+            </div>
+          </div>
+        </Panel>
+      )}
       <AskGuard key={a.id} id={a.id}>
         <AskListGate key={a.id} a={a}>
           {a.want.kind === 'connect' ? (
-            <ConnectAsk key={a.id} a={a} dev={dev} />
+            a.via ? <ConnectAsk key={a.id} a={a} dev={dev} /> : <SiteConnectAsk key={a.id} a={a} dev={dev} />
           ) : a.want.kind === 'tx' ? (
             <TxAsk key={a.id} a={a} dev={dev} />
           ) : a.want.kind === 'calls' ? (
@@ -306,7 +316,7 @@ function AnswerScreen(props: { x: Answered; dev: SafeAccount }) {
 
 /** A Safe the site may be connected to: `wallet`, the member's Winterlock Wallet; `name`, the one
  * the member gave it in the switcher. */
-interface Choice {
+export interface Choice {
   safe: Address
   wallet: boolean
   name?: string
@@ -316,7 +326,7 @@ interface Choice {
  * its name as the switcher gives it ("Winterlock Wallet" for the member's own) and its short
  * address, the address under the name where the two don't fit. The name, the short address
  * and the badge's words are what a screen reader hears as the radio's name. */
-function choiceWords(c: Choice) {
+export function choiceWords(c: Choice) {
   return (
     <>
       <AddrPic address={c.safe} />
@@ -330,6 +340,8 @@ function choiceWords(c: Choice) {
   )
 }
 
+/** A dapp's request through WalletConnect to connect: one screen, the Safes on the network its
+ * proposal names. A site's own request takes the bar's steps (SiteConnectAsk). */
 function ConnectAsk(props: { a: Ask; dev: SafeAccount }) {
   const chain = connectionChain(props.a)
   const app = useApp()
@@ -418,6 +430,66 @@ function ConnectAsk(props: { a: Ask; dev: SafeAccount }) {
           Reject
         </button>
       </ScreenFoot>
+    </Panel>
+  )
+}
+
+/** A site's own request to connect (#261), in the site bar's steps and words (screens/site-bar.tsx,
+ * FlowPanel): the wallet; the network, where the account is on more than one, skipped where the
+ * site asked for one the account is on, shown with a word where it isn't; then what the site gets
+ * and Connect. Cancel on each step refuses the request. The account first picked: the one the site
+ * sees now, else the one chosen in the switcher. The grant is the request's origin, the browser's
+ * word for the page that asked (lib/dapp-ext.ts, siteOf), on the network chosen (connectSite). */
+function SiteConnectAsk(props: { a: Ask; dev: SafeAccount }) {
+  const app = useApp()
+  const { a } = props
+  const owner = getAddress(props.dev.owner)
+  const asked = a.want.kind === 'connect' ? (a.want.chain ?? null) : null
+  const [step, setStep] = useState<Step>('wallet')
+  const [flow, setFlow] = useState<Flow>({ choices: null, pick: null, chain: null, busy: false, error: null })
+  const said = (e: unknown) => (e instanceof Error ? e.message : String(e))
+  useEffect(() => {
+    let live = true
+    const db = app.env.db
+    ;(async () => {
+      const seen = (await sites(db)).find((s) => s.origin === a.origin)
+      return firstFlow(db, owner, seen ?? (await currentSafe(db, await joinedSafes(db))), asked)
+    })().then(
+      (f) => live && setFlow(f),
+      (e) => live && setFlow((f) => ({ ...f, error: said(e) })),
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  // the step shown takes focus at its title, as in the bar
+  useEffect(() => {
+    if (flow.choices) focusStep()
+  }, [step, !!flow.choices])
+  const picked = choiceOf(flow, flow.pick)
+  const on: StepActions = {
+    pick: (safe) => setFlow((f) => ({ ...f, pick: safe, chain: chainFor(choiceOf(f, safe), asked ?? f.chain), error: null })),
+    pickChain: (chain) => setFlow((f) => ({ ...f, chain, error: null })),
+    next: () => setStep((s) => stepAfter(s, picked, asked)),
+    back: () => {
+      setFlow((f) => ({ ...f, error: null }))
+      setStep((s) => stepBefore(s, picked, asked))
+    },
+    grant: () => {
+      const chain = chainFor(picked, flow.chain)
+      if (!picked || chain === null || flow.busy) return
+      setFlow((f) => ({ ...f, busy: true, error: null }))
+      ;(async () => {
+        // the member's own wallet joins the switcher's list on that network, as from the bar
+        if (isSoloSafe(picked.safe, owner)) await addSafe(app.env.db, chain, picked.safe, true)
+        await connectSite(app.env.db, a, picked.safe, chain)
+      })().catch((e) => setFlow((f) => ({ ...f, busy: false, error: said(e) })))
+    },
+    cancel: () => reject(a),
+  }
+  return (
+    <Panel testid="dapp-connect-steps">
+      <FlowPanel step={step} flow={flow} owner={owner} on={on} asked={asked} />
     </Panel>
   )
 }
@@ -511,8 +583,9 @@ export function ConnectedSites(props: { here?: { chain: number; safe: Address };
   useEffect(() => {
     sites(app.env.db).then(setList)
   }, [n])
-  // a site connected while this screen shows
+  // a site connected, or disconnected on the site bar, while this screen shows
   useEffect(() => watchAsks(() => setN((x) => x + 1)), [])
+  useEffect(() => watchSites(() => setN((x) => x + 1)), [])
   if (!ext() || list === null) return null
   return (
     <Panel title={props.untitled ? undefined : 'Connected sites'}>

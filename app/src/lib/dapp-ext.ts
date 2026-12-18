@@ -91,6 +91,19 @@ export async function sites(db: IDBDatabase): Promise<Site[]> {
   return ((await setting<Site[] | null>(db, 'dappSites')) ?? []).filter((s) => chainEnabled(s.chain))
 }
 
+const siteWatchers = new Set<() => void>()
+
+/** Calls `f` once a site is connected, moved to another Safe or disconnected (the site bar,
+ * screens/site-bar.tsx; Connected sites); returns the way to stop. */
+export function watchSites(f: () => void): () => void {
+  siteWatchers.add(f)
+  return () => siteWatchers.delete(f)
+}
+
+const sitesChanged = () => {
+  for (const f of siteWatchers) f()
+}
+
 /** Connects a site to another of the member's Safes: its pages are told, and see that Safe's
  * address from now on (accountsChanged). */
 export async function moveSite(db: IDBDatabase, origin: string, chain: number, safe: Address): Promise<void> {
@@ -102,6 +115,7 @@ export async function moveSite(db: IDBDatabase, origin: string, chain: number, s
     'dappSites',
     list.map((s) => (s.origin === origin ? { ...s, chain, safe: getAddress(safe), at: Date.now() } : s)),
   )
+  sitesChanged()
   broadcast()
 }
 
@@ -112,6 +126,7 @@ export async function disconnect(db: IDBDatabase, origin: string): Promise<void>
     'dappSites',
     (await sites(db)).filter((s) => s.origin !== origin),
   )
+  sitesChanged()
   broadcast()
 }
 
@@ -397,20 +412,37 @@ export function connectionChain(a: Ask): number {
   return chain
 }
 
-/** The member connects the site to `safe` on the requested network only. A dapp
- * through WalletConnect gets its session. */
-export async function connectSite(db: IDBDatabase, a: Ask, safe: Address): Promise<void> {
-  const chain = connectionChain(a)
+/** The member connects the site to `safe` on `chain`: the requested network, or the one the member
+ * chose in the steps of a site's own request (screens/dapp-ask.tsx), where a request for another
+ * network is refused (grantSite). A dapp through WalletConnect gets its session, on the network it
+ * asked for. */
+export async function connectSite(db: IDBDatabase, a: Ask, safe: Address, chain: number = connectionChain(a)): Promise<void> {
   if (a.via) {
     if (!a.via.approve) throw new Error('That isn’t a request to connect.')
     await a.via.approve(getAddress(safe))
     a.done([getAddress(safe)])
     return
   }
-  const site: Site = { origin: a.origin, chain, safe: getAddress(safe), at: Date.now() }
-  await putSetting(db, 'dappSites', [...(await sites(db)).filter((s) => s.origin !== a.origin), site])
-  for (const x of queue.filter((x) => x.origin === a.origin && !x.via && x.want.kind === 'connect' && connectionChain(x) === chain)) x.done([site.safe])
-  dropAsks((x) => x.origin === a.origin && !x.via && x.site !== null && x.site.chain !== chain, 'The site changed networks.')
+  await grantSite(db, a.origin, chain, safe)
+}
+
+/** Connects the site at `origin`, a tab's origin as the browser gives it, to `safe` on `chain`, in
+ * place of any account it had: from a site's request (connectSite) or from the site bar
+ * (screens/site-bar.tsx). Its requests to connect get the Safe, on any network where they named
+ * none (eth_requestAccounts) and on that one where they did; one for another network is refused,
+ * as the member's no; its other requests made on another chain go, and its pages are told
+ * (broadcast: accountsChanged, and chainChanged where the chain changed). */
+export async function grantSite(db: IDBDatabase, origin: string, chain: number, safe: Address): Promise<void> {
+  if (!chainEnabled(chain)) throw new Error('This network is disabled.')
+  const site: Site = { origin, chain, safe: getAddress(safe), at: Date.now() }
+  await putSetting(db, 'dappSites', [...(await sites(db)).filter((s) => s.origin !== origin), site])
+  sitesChanged()
+  for (const x of queue.filter((x) => x.origin === origin && !x.via && x.want.kind === 'connect')) {
+    const asked = x.want.kind === 'connect' ? x.want.chain : undefined
+    if (asked === undefined || asked === chain) x.done([site.safe])
+    else x.fail(new RpcFail(CODE.rejected, USER_REJECTED))
+  }
+  dropAsks((x) => x.origin === origin && !x.via && x.site !== null && x.site.chain !== chain, 'The site changed networks.')
   broadcast()
 }
 

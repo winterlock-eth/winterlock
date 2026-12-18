@@ -17,7 +17,7 @@ describe('outside services', () => {
       else expect(s.whenOff && s.getsOff, s.id).toBeTruthy()
     }
     // The service settings catalog also supports offline tests of optional integrations.
-    expect(SERVICES.map((s) => s.id)).toEqual(['rpc', 'relayer', 'safe-service', 'walletconnect', 'selector-names', 'prices'])
+    expect(SERVICES.map((s) => s.id)).toEqual(['rpc', 'relayer', 'safe-service', 'walletconnect', 'selector-names', 'prices', 'ens-gateways'])
   })
 
   it('the privacy page names each outside service with what it gets, and what never leaves', () => {
@@ -32,7 +32,7 @@ describe('outside services', () => {
   })
 
   it('keeps the names of the optional service settings and connected sites consistent', () => {
-    expect([...SERVICES, CONNECTED_SITES].map((s) => s.name)).toEqual(['Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'Sites you connect'])
+    expect([...SERVICES, CONNECTED_SITES].map((s) => s.name)).toEqual(['Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'ENS gateways for offchain names', 'Sites you connect'])
   })
 
   it('Safe’s service is on until switched off; the RPC can’t be switched off; an unnamed service is an error', async () => {

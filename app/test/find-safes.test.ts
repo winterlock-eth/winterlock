@@ -45,11 +45,11 @@ interface Chain {
   fetched: string[]
 }
 
-function stubFetch(c: Chain, service: (url: string) => Response) {
+function stubFetch(c: Chain, service: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     const url = String(input)
     c.fetched.push(url)
-    if (url.replace(/\/$/, '') !== RPC) return service(url)
+    if (url.replace(/\/$/, '') !== RPC) return service(url, init)
     const { id, method, params } = JSON.parse(String(init!.body))
     c.asked.push({ method, params })
     const ok = (result: unknown) => new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), { status: 200 })
@@ -86,7 +86,7 @@ function stubFetch(c: Chain, service: (url: string) => Response) {
 
 const topic = (a: Address) => pad(a, { size: 32 }).toLowerCase()
 
-async function setup(c: Partial<Chain> = {}, service: (url: string) => Response = () => new Response('{}', { status: 404 })) {
+async function setup(c: Partial<Chain> = {}, service: (url: string, init?: RequestInit) => Response | Promise<Response> = () => new Response('{}', { status: 404 })) {
   const chain: Chain = { maxRange: 50_000n, needsAddress: false, oldest: 0n, logs: [], asked: [], fetched: [], ...c }
   stubFetch(chain, service)
   const { db } = await freshDb()
@@ -95,8 +95,39 @@ async function setup(c: Partial<Chain> = {}, service: (url: string) => Response 
 }
 
 beforeEach(() => forgetContexts())
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 const step = () => {}
+
+/** The time limits the requests ask for, each given up by hand where 20 seconds would pass. */
+function limits() {
+  const made: { ms: number; c: AbortController }[] = []
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const c = new AbortController()
+    made.push({ ms, c })
+    return c.signal
+  })
+  return { made, fire: (signal: AbortSignal) => made.find((x) => x.c.signal === signal)!.c.abort(new DOMException('The operation timed out.', 'TimeoutError')) }
+}
+
+/** A list that takes the request and answers nothing until it gives up ('hangs'), or answers 200
+ * and the start of a list, then nothing more ('partway'). `asked`: each request's signal. */
+function stuckList(how: 'hangs' | 'partway', asked: AbortSignal[]) {
+  return async (_url: string, init?: RequestInit): Promise<Response> => {
+    const signal = init!.signal!
+    asked.push(signal)
+    if (how === 'hangs') return new Promise<Response>((_ok, no) => signal.addEventListener('abort', () => no(signal.reason)))
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode('{"count":1,"next":null,"results":[{"address":'))
+        signal.addEventListener('abort', () => c.error(signal.reason))
+      },
+    })
+    return new Response(body, { status: 200 })
+  }
+}
 
 describe('Safe’s service: signers → Safes', () => {
   const list = (addresses: string[], next: string | null = null) => new Response(JSON.stringify({ count: addresses.length, next, previous: null, results: addresses.map((address) => ({ address, owners: [], threshold: 1, nonce: 0 })) }), { status: 200 })
@@ -135,6 +166,18 @@ describe('Safe’s service: signers → Safes', () => {
     expect(r.error).toMatch(/HTTP 500/)
     expect(r.found).toEqual([])
   })
+
+  it.each(['hangs', 'partway'] as const)('a service that never answers (%s): said for the chain after 20 seconds, where it searched for good (#204)', async (how) => {
+    const { made, fire } = limits()
+    const asked: AbortSignal[] = []
+    const { env } = await setup({}, stuckList(how, asked))
+    const p = findByService(env, OWNER, step)
+    await vi.waitFor(() => expect(asked).toHaveLength(1))
+    expect(made.find((x) => x.c.signal === asked[0])!.ms).toBe(20_000)
+    fire(asked[0])
+    const [r] = await p
+    expect(r).toMatchObject({ chain: CHAIN, found: [], error: 'Safe’s Transaction Service didn’t answer within 20 seconds.' })
+  })
 })
 
 describe('the relayer: signers → Safes, under its queue’s base', () => {
@@ -151,9 +194,10 @@ describe('the relayer: signers → Safes, under its queue’s base', () => {
   /** the relayer's terms (GET /): its queue on CHAIN, or none */
   const terms = (queue = true) => json({ chains: [{ chainId: CHAIN.id, name: CHAIN.name, currencies: {}, ...(queue ? { queue: `/queue/${CHAIN.id}/api` } : {}) }], feeAccount: randAddress(), feeUsd: '0', usdDecimals: 6 })
   /** the relayer at RELAYER: its terms, and `owners` for anything else */
-  const relayer = (owners: (url: string) => Response, served = true) => (url: string) => (url === `${RELAYER}/` ? terms(served) : url.startsWith(`${RELAYER}/`) ? owners(url) : new Response('{}', { status: 404 }))
+  const relayer = (owners: (url: string, init?: RequestInit) => Response | Promise<Response>, served = true) => (url: string, init?: RequestInit) =>
+    url === `${RELAYER}/` ? terms(served) : url.startsWith(`${RELAYER}/`) ? owners(url, init) : new Response('{}', { status: 404 })
 
-  async function withRelayer(owners: (url: string) => Response, served = true) {
+  async function withRelayer(owners: (url: string, init?: RequestInit) => Response | Promise<Response>, served = true) {
     const s = await setup({}, relayer(owners, served))
     await putSetting(s.env.db, 'relayer', RELAYER)
     return s
@@ -225,6 +269,32 @@ describe('the relayer: signers → Safes, under its queue’s base', () => {
     })
     const [r] = await findByRelayer(env, OWNER, step)
     expect(r).toMatchObject({ found: [], error: 'The relayer didn’t answer (Failed to fetch).' })
+  })
+
+  it.each(['hangs', 'partway'] as const)('it never answers (%s): said for the chain after 20 seconds, where “Ask the relayer” searched for good (#204)', async (how) => {
+    const { made, fire } = limits()
+    const asked: AbortSignal[] = []
+    const { env } = await withRelayer(stuckList(how, asked))
+    const p = findByRelayer(env, OWNER, step)
+    await vi.waitFor(() => expect(asked).toHaveLength(1))
+    expect(made.find((x) => x.c.signal === asked[0])!.ms).toBe(20_000)
+    fire(asked[0])
+    const [r] = await p
+    expect(r).toMatchObject({ chain: CHAIN, found: [], error: 'The relayer didn’t answer within 20 seconds.' })
+  })
+
+  it('a list in time: each page asked with a time limit of 20 seconds', async () => {
+    const { made } = limits()
+    const signals: (AbortSignal | undefined)[] = []
+    const { env } = await withRelayer((url, init) => {
+      signals.push(init?.signal ?? undefined)
+      return url.endsWith('offset=1') ? list([LEFT]) : list([JOINED], `${QUEUE}/v2/owners/${OWNER}/safes/?limit=100&offset=1`)
+    })
+    const [r] = await findByRelayer(env, OWNER, step)
+    expect(r.error).toBeUndefined()
+    expect(r.found.map((f) => f.safe)).toEqual([JOINED, LEFT])
+    expect(signals).toHaveLength(2)
+    for (const sg of signals) expect(made.find((x) => x.c.signal === sg)?.ms).toBe(20_000)
   })
 
   it('it answers something other than a list: said for the chain', async () => {

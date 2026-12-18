@@ -3,6 +3,7 @@ import type { Ctx } from './chain'
 import { chainEnabled, enabledChains } from './chains'
 import { putSetting, setting } from './db'
 import { soloSafe } from './solo'
+import { syncWatch } from './waiting-badge'
 
 /** The Safes this browser has joined or is joining. */
 export interface JoinedSafe {
@@ -65,15 +66,18 @@ export async function addSafe(db: IDBDatabase, chain: number, safe: Address, sol
 }
 
 /** Changes a Safe of the list (`change`): its name, whether it is hidden, when it was used. A Safe
- * not in the list is left alone. */
-export function updateSafe(db: IDBDatabase, chain: number, safe: Address, change: SafeChange): Promise<void> {
-  return editSafes(db, (list) => {
+ * not in the list is left alone. A new name or a Safe hidden or shown again goes to the toolbar
+ * icon's count too (lib/waiting-badge.ts): a hidden Safe's queues aren't read in the background,
+ * and a notification names a Safe as it is called now. */
+export async function updateSafe(db: IDBDatabase, chain: number, safe: Address, change: SafeChange): Promise<void> {
+  await editSafes(db, (list) => {
     const at = list.findIndex((s) => s.chain === chain && isAddressEqual(s.safe, safe))
     if (at < 0) return null
     const next = { ...list[at], ...change }
     for (const k of Object.keys(change) as (keyof SafeChange)[]) if (change[k] === undefined) delete next[k]
     return list.map((s, i) => (i === at ? next : s))
   })
+  if ('name' in change || 'hidden' in change) syncWatch(db).catch(() => {})
 }
 
 /** The member's own Safe (lib/solo.ts) in their list, on `chain` (the first chain this app serves

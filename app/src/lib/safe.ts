@@ -355,6 +355,16 @@ export function tokensOf(d: Decoded): Address[] {
   return []
 }
 
+/** The tokens of the allowances a decoded transaction sets (tokensOf's, less its transfers'): the
+ * ones whose totalSupply() decode weighs an amount against (#89, supplyOf). */
+export function allowedTokensOf(d: Decoded): Address[] {
+  if (d.kind === 'allowance') return [d.token]
+  if (d.kind === 'approval') return d.approval.kind === 'all' ? [] : [d.approval.token]
+  if (d.kind === 'batch') return d.calls.flatMap((c) => allowedTokensOf(c.decoding.decoded))
+  if (d.kind === 'exec') return allowedTokensOf(d.inner.decoded)
+  return []
+}
+
 const SAFE_SELF = parseAbi([
   'function addOwnerWithThreshold(address owner, uint256 threshold)',
   'function removeOwner(address prevOwner, address owner, uint256 threshold)',

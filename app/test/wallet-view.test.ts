@@ -1,29 +1,10 @@
-// What the Winterlock Wallet's screens show first (lib/wallet-view.ts): the asset a new transfer
-// starts on, the wallet's short layout, when "Waiting for signatures" shows in it, and a Safe's
-// name, the one the member gave it where it has one (#145).
+// What the Winterlock Wallet's screens show first (lib/wallet-view.ts): the wallet's short layout,
+// when "Waiting for signatures" shows in it, and a Safe's name, the one the member gave it where it
+// has one (#145).
 
 import { getAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { accountName, defaultAsset, keysLow, plainWallet, safeName, showWaiting, theSafe } from '../src/lib/wallet-view'
-
-describe('the asset a new transfer starts on', () => {
-  it('is ETH when the Safe holds ETH, whatever else it holds', () => {
-    expect(defaultAsset(1n, 0n)).toBe('eth')
-    expect(defaultAsset(1n, 2_000_000n)).toBe('eth')
-    expect(defaultAsset(1n, null)).toBe('eth')
-  })
-
-  it('is USDC when the Safe holds no ETH and some USDC: the grant’s first balance', () => {
-    expect(defaultAsset(0n, 2_000_000n)).toBe('usdc')
-    expect(defaultAsset(null, 2_000_000n)).toBe('usdc')
-  })
-
-  it('is ETH when the Safe holds neither, or nothing was read', () => {
-    expect(defaultAsset(0n, 0n)).toBe('eth')
-    expect(defaultAsset(0n, null)).toBe('eth')
-    expect(defaultAsset(null, null)).toBe('eth')
-  })
-})
+import { accountName, keysLow, plainWallet, safeName, showWaiting, theSafe } from '../src/lib/wallet-view'
 
 describe('the Winterlock Wallet’s short layout', () => {
   it('is the member’s own Safe with a threshold of 1; a team Safe keeps the full one', () => {

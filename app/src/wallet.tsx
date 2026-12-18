@@ -20,8 +20,11 @@ const BrowserWallet = lazy(() => import('./screens/browser-wallet'))
 const FlatWallet = lazy(() => import('./screens/flat-wallet'))
 const FlatChains = lazy(() => import('./screens/flat-chains'))
 const FlatGuardian = lazy(() => import('./screens/flat-guardian'))
+const Security = lazy(() => import('./screens/security'))
 
 function page(mode: WalletRoute, path: string) {
+  // Security, from the bar's menu: this browser's lock, auto-lock and password
+  if (mode === 'ordinary' && (path === '/security' || path.startsWith('/security/'))) return <Security path={path} />
   if (mode === 'ordinary') return <BrowserWallet key={path} path={path} />
   if (mode === 'guardian') return <FlatGuardian />
   if (mode === 'chains') return <FlatChains />

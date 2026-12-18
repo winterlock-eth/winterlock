@@ -1,9 +1,10 @@
 // A site that asks for an L2 (wallet_switchEthereumChain, wallet_addEthereumChain, or EIP-5792's
 // wallet_sendCalls with its chainId): when the request cannot be honored, it is refused
 // with why, and the side panel says so too (screens/batch.tsx's bar), as lib/quiet.ts's
-// bar says a site is quieted. Kept in the panel's memory only.
+// bar says a site is quieted. Kept in the panel's memory only. And the networks the site bar offers
+// a site to connect on, with their logos (below).
 
-import { type ChainConfig, chainById, chainOn, enabledChains } from './chains'
+import { CHAINS, type ChainConfig, chainById, chainOn, enabledChains } from './chains'
 import { CODE, RpcFail } from './dapp'
 
 /** Why a site doesn't get an L2: to the site, and in the side panel. */
@@ -58,3 +59,28 @@ export function dismissChainRefusal(r: ChainRefused) {
   refused = refused.filter((x) => x !== r)
   notify()
 }
+
+// The networks the site bar offers a site (screens/site-bar.tsx): the build's, each with its logo
+// where the design copy has one (design/network-logos/<chain id>.svg, design/README.md, "Network
+// logos"). A network the build doesn't serve isn't offered, nor shown.
+
+/** Each network's logo, by its chain id. */
+const LOGOS: Record<number, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('../../../design/network-logos/*.svg', { eager: true, query: '?url', import: 'default' })).map(([path, url]) => [
+    Number(path.slice(path.lastIndexOf('/') + 1, -'.svg'.length)),
+    url,
+  ]),
+)
+
+/** The logo of the network `chain`, or null for one the design copy has none for (a test network). */
+export const networkLogo = (chain: number): string | null => LOGOS[chain] ?? null
+
+/** The play page's stand-in for a build of mainnets (src/play/states.ts): the networks the site bar
+ * offers in place of the build's. Empty outside the play page. */
+export const STAND_IN_NETWORKS: number[] = []
+
+/** The networks a site may be connected on: the build's, or the play page's stand-in. */
+export const connectNetworks = (): number[] => (STAND_IN_NETWORKS.length ? [...STAND_IN_NETWORKS] : enabledChains().map((c) => c.id))
+
+/** A network's name, as the app knows it. */
+export const networkName = (chain: number): string => CHAINS.find((c) => c.id === chain)?.name ?? `Network ${chain}`

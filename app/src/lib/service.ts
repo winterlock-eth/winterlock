@@ -68,18 +68,31 @@ export interface ServiceWriter {
   confirm(safeTxHash: Hex, signature: Hex): Promise<void>
 }
 
+/** How long a read (GET) may take, its answer read in full: one that takes longer fails as one that
+ * doesn't answer (as the relayer's requests, relayer.ts). Writes (POST) have no limit. */
+export const READ_WAIT_MS = 20_000
+
 async function request(name: string, base: string, method: string, path: string, body?: unknown): Promise<{ status: number; json: any; retryAfter?: number }> {
+  const signal = method === 'GET' ? AbortSignal.timeout(READ_WAIT_MS) : undefined
+  const noAnswer = (e: unknown) => new ServiceError(signal?.aborted ? `${name} didn’t answer within ${READ_WAIT_MS / 1000} seconds` : `${name} didn’t answer (${(e as Error).message})`)
   let res: Response
   try {
     res = await fetch(base + path, {
       method,
       headers: body ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
+      signal,
     })
   } catch (e) {
-    throw new ServiceError(`${name} didn’t answer (${(e as Error).message})`)
+    throw noAnswer(e)
   }
-  const text = await res.text()
+  let text: string
+  try {
+    text = await res.text()
+  } catch (e) {
+    // an answer that stops coming partway, by the time limit or a dropped connection, is no answer
+    throw noAnswer(e)
+  }
   let json: any = text
   try {
     json = text ? JSON.parse(text) : null
