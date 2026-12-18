@@ -35,7 +35,7 @@ cp -r "$here/fonts" "$out/fonts"
 cp -r "$here/design" "$out/design"
 rm -f "$out/design/README.md"
 mkdir -p "$out/wallet"
-cp "$here/wallet/"{index.html,wallet.css,wallet.js,cta.js,features.js} "$out/wallet/"
+cp "$here/wallet/"{index.html,wallet.css,wallet.js,cta.js} "$out/wallet/"
 cp -r "$here/hardware-wallet" "$out/hardware-wallet"
 if [ -d "$here/security" ]; then cp -r "$here/security" "$out/security"; fi
 cp -r "$here/docs-site" "$out/docs"

@@ -37,7 +37,7 @@
           <a href="../../docs/" aria-current="page">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../../extension/">Browser extension</a>
+          <a class="btn btn--primary" href="../../wallet/">Get the wallet</a>
         </div>
       </div>
     </div>
@@ -71,8 +71,8 @@
         <div class="wrap stack">
           <p class="t-label">Browser extension</p>
           <h1 id="page-title">Privacy</h1>
-          <p class="t-lead">The standard package displays a notice. It does not open wallet storage or connect sites to a wallet.</p>
-          <p>The details below cover the <a href="../#chrome">Chromium side panel</a> with wallet access enabled. This build cannot sign on public networks. Earlier releases have different behavior.</p>
+          <p class="t-lead">Your keys, your recovery words and your password stay on your devices. Here is what the wallet keeps in your browser, and what each outside service it contacts receives.</p>
+          <p>The details below cover the <a href="../#chrome">Chromium side panel</a>. In the wallet, <b>Outside services</b> in Settings lists the same services, with a switch for each one you can turn off.</p>
         </div>
       </section>
 
@@ -80,7 +80,7 @@
         <div class="wrap stack">
           <h2 id="h-stays">What the wallet stores</h2>
           <div class="columns">
-            <p>The browser-only wallet keeps encrypted manager and device keys in a fresh browser profile. It also keeps settings, transaction records and reservations for one-time keys. The extension uses session storage for the unlocked vault key.</p>
+            <p>The browser-only wallet keeps its manager and device keys in this browser, encrypted with your password. It also keeps settings, transaction records and reservations for one-time keys. While the wallet is unlocked, the key that opens them waits in the browser’s session storage until the auto-lock, and the browser clears it when it closes.</p>
             <p>With the <a href="../../signer/">Android companion</a>, the phone holds the manager key. The browser saves pairing details and signed transactions. It also stores an encrypted payment key if you choose browser payments.</p>
           </div>
         </div>
@@ -97,13 +97,20 @@
       <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-leaves">
         <div class="wrap stack">
           <h2 id="h-leaves">What leaves the browser</h2>
+          <p>The wallet sends requests to these services and no others. Each sees your IP address when it is asked.</p>
           <ul class="ruled-list">
-            <li><b>Ethereum node.</b> The configured node on your computer receives queries about addresses, balances, contract code and nonces. A simulation can disclose the full signed transaction before execution.</li>
-            <li><b>Optional relayer.</b> If enabled, the relayer on your computer can see the account, signatures and requests it submits. Treat its logs as sensitive.</li>
-            <li><b>Connected pages.</b> The browser-only build exposes its provider only on pages at <code>http://127.0.0.1</code>. A connected page can learn the Safe address and chain ID and receive signatures for messages you approve. Navigation ends the connection.</li>
+            <li><b>Ethereum node (RPC).</b> The app reads each network through a node: unless you choose your own, a public one, ethereum-rpc.publicnode.com on Ethereum, arb1.arbitrum.io on Arbitrum One and mainnet.base.org on Base. It gets the addresses of your Safes and your signer, and each transaction before you sign it, as the app runs it there first to show what it would change. When a site you connect asks to read the chain, the node gets that request as it is. Ethereum’s node also gets the ENS names you type into Send and the addresses whose names the app shows. To use a node of your own, set its endpoint under <b>Networks</b> in Settings.</li>
+            <li><b>The relayer.</b> The relayer sets up your wallet and sends your Safes’ transactions to the network. When you create your wallet, it gets the wallet’s addresses and the public keys of your manager and device keys, with the signatures that register them. Then it gets each transaction you review, to quote its fee, and each one you approve, with its signatures, which it keeps in its queue for co-signers to confirm. It keeps these records while the service runs, and its backups keep a copy for 14 days; most of its queue can be read by anyone. The app also reads your Safes’ pending transactions there. When you choose <b>Ask the relayer</b> under Find your Safes, it gets your signer’s address and answers with the Safes it knows for it. It uses your IP address only to limit how often one address may call it, in memory, and doesn’t store it; the web server in front of it keeps no logs. When the relayer or its node fails on a request, the relayer’s log can hold the request’s URL, which can name a Safe, a signer or a transaction, for about eight weeks. To use another relayer, name it under <b>Relayer</b> in Settings.</li>
+            <li><b>Safe’s Transaction Service.</b> Safe runs it, at api.safe.global. It gets your Safes’ addresses when the app reads their queues and Activity or checks their signers, and your signer’s address when you ask it which Safes are yours. In a Safe that needs more than one signature, it also gets a copy of each proposal and confirmation you sign, for co-signers who use Safe’s app. What it keeps is public. To avoid it, switch off <b>Safe’s Transaction Service</b> in Settings: co-signers who use Safe’s app then don’t see your proposals and confirmations, and Activity doesn’t show past transactions.</li>
+            <li><b>DefiLlama’s price API.</b> When the app shows values in dollars on Ethereum, Arbitrum One or Base, coins.llama.fi gets a request for the prices of a fixed list of common tokens, the same from everyone. It never gets your addresses or what you hold: the app works out your tokens’ values itself. To avoid it, switch off <b>DefiLlama’s price API</b> in Settings; Home then shows amounts without dollar values.</li>
+            <li><b>ENS gateways for offchain names.</b> When you type an ENS name kept offchain into Send, such as one ending in cb.id or base.eth, the gateway its resolver names receives the name and the network you send on. For those names, that is Coinbase’s, at api.coinbase.com. Names shown for addresses never contact a gateway. To avoid it, switch off <b>ENS gateways for offchain names</b> in Settings and type the address instead.</li>
+            <li><b>4byte.directory.</b> Off until you switch it on in Settings. Switched on, when a transaction or a site’s request calls a function that nothing coming with the app names, this public list gets the first two of the four bytes that identify the function, never the whole call.</li>
+            <li><b>WalletConnect’s relay.</b> Used only when you connect a site with a WalletConnect code: Reown’s relay, at relay.walletconnect.org, carries the messages between this browser and the site while it is connected, encrypted end to end so that it can’t read them. It learns that this browser is connected to a site. The app switches WalletConnect’s telemetry and its Verify service off. To stop it, disconnect the site.</li>
           </ul>
-          <p id="h-public">Anyone with access to the node or its logs may see transaction details. Keep secrets and personal data out of requests.</p>
-          <p id="h-not">When you follow an external link, the destination site applies its own privacy policy.</p>
+          <p id="h-public">Once sent, a transaction is public on its network, with its addresses and amounts.</p>
+          <p id="h-not">Links to GitHub, a block explorer or Safe’s app open only when you click them, and the site you open applies its own privacy policy. <b>Feedback</b> opens a draft issue on GitHub with the app’s version, your browser and your operating system filled in: you choose what to post, and what you post is public.</p>
+          <h3 id="h-sites">Sites you connect</h3>
+          <p>A site you connect gets the address of the Safe you choose for it and the network, the signatures you approve, and for each transaction you approve its hash or an ID to follow it by. Every https site can see that a wallet named Winterlock is installed, as with other wallets, but learns no address until you connect it. Disconnect a site under <b>Connected sites</b>, in the menu.</p>
         </div>
       </section>
 
