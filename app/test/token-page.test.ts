@@ -69,11 +69,11 @@ const QUOTES: Quotes = {
   hours: { 'coingecko:ethereum': ramp(3180, 1, HOURS), 'coingecko:usd-coin': ramp(0.9999, 0, HOURS) },
 }
 
-function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; place?: Place | null; toggle?: () => void; at?: number | null; point?: (i: number | null) => void; now?: number }) {
+function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; activity?: string; place?: Place | null; toggle?: () => void; at?: number | null; point?: (i: number | null) => void; now?: number }) {
   const chain = p.chain ?? 1
   const label = p.label === undefined ? knownLabel(chain, p.token) : p.label
   return expand(
-    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, place: p.place, toggle: p.toggle, at: p.at, point: p.point ?? (() => {}), now: p.now }),
+    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, activity: p.activity, place: p.place, toggle: p.toggle, at: p.at, point: p.point ?? (() => {}), now: p.now }),
   ) as Node
 }
 
@@ -218,6 +218,21 @@ describe('Send off where this browser can’t sign, as on Home (#192)', () => {
       expect(page.type).toBe(TokenView)
       expect(page.props.noSend).toBe('Signing unavailable here')
     }
+  })
+
+  it('in the flat wallet, which pays from the page (screens/wallet-shell.tsx): Send as it says, on or off with why; the foot’s Activity its own route', () => {
+    const own = `/safe/1/${SAFE}/activity`
+    const on = TokenScreen({ chain: 1, safe: SAFE, token: USDC_1, noSend: null, activity: own }) as VNode<{ noSend?: string | null; activity?: string }>
+    expect([on.type, on.props.noSend, on.props.activity]).toEqual([TokenView, null, own])
+    const off = TokenScreen({ chain: 1, safe: SAFE, token: USDC_1, noSend: 'This wallet sends ETH and its listed tokens only.' }) as VNode<{ noSend?: string | null }>
+    expect(off.props.noSend).toBe('This wallet sends ETH and its listed tokens only.')
+    const tree = view({ token: USDC_1, activity: own })
+    expect(one(tree, 'token-send').props.href).toBe(`#/safe/1/${SAFE}/send/token/${USDC_1}`)
+    expect(find(tree, byTestid('token-send-why'))).toEqual([])
+    expect(one(tree, 'token-activity').props.href).toBe(`#${own}`)
+    // the band and the price line as anywhere else
+    expect(one(tree, 'horizon').props.role).toBe('slider')
+    expect(one(tree, 'token-price')).toBeDefined()
   })
 })
 
