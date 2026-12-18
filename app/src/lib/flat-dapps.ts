@@ -132,9 +132,10 @@ async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: S
 }
 
 /** The site bar's view of the connections: which page is connected in a tab, and its own
- * Disconnect. */
+ * Disconnect; for Connected sites, every page connected, each with its tab. */
 export interface FlatListener extends DappListener {
   connected(tab: number, origin: string): boolean
+  connections(): { tab: number; origin: string }[]
   disconnect(tab: number, origin: string): void
 }
 
@@ -274,6 +275,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
 
   return {
     connected: (tab, origin) => connections.get(tab) === origin,
+    connections: () => [...connections].map(([tab, origin]) => ({ tab, origin })),
     disconnect(tab, origin) {
       if (connections.get(tab) !== origin) return
       drop(tab)

@@ -29,6 +29,7 @@ import { useWallet } from '../wallet-context'
 import { ActivityDetail } from './activity-detail'
 import { FlatActivity, FlatToken } from './flat-home'
 import { FlatSend } from './flat-send'
+import { type FlatConnection, FlatConnectedSites } from './flat-sites'
 import { TeamSend, teamActions } from './team-send'
 import { type Routes, route, txScreen } from './router'
 import { type OwnWaiting, OwnWaitingContext, ReadAgainContext, TxPagesContext } from './safe-home'
@@ -47,6 +48,8 @@ export interface ShellWallet {
   /** johba's site bar (FlatSiteBar), on Home, and a site's request (FlatSiteAsk), on every screen */
   siteBar: ComponentChildren
   asks: ComponentChildren
+  /** the sites connected to the wallet, for Connected sites (flat-sites.tsx, useFlatSites) */
+  connected?: FlatConnection[]
   /** the last payment's outcome (TransferResult), on Home */
   outcome?: ComponentChildren
   /** how many site requests have ended in the wallet (sent, paid or refused after the hold): Home
@@ -109,11 +112,12 @@ export function FlatDetail(props: { chain: number; safe: Address; id: string }) 
 /** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,
  * and his pending screen while a payment waits; his Activity and token pages, and a transaction's
  * details over his Activity's entry; Add a Safe and a Safe's signers on the wallet's port and reads
- * (wallet-team.tsx). A team Safe's on the wallet's network: Send through the team port
+ * (wallet-team.tsx); Connected sites, the sites connected to the wallet's Safe, from any Safe's
+ * home (flat-sites.tsx). A team Safe's on the wallet's network: Send through the team port
  * (team-send.tsx); a queued transaction, its approvals counted as the Safe counts them
  * (lib/confirmations.ts), signed and sent there (teamActions); Activity, with what it paid through
  * the wallet, and a transaction's details there. */
-export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' | 'pending'>, env?: Env): Routes {
+export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' | 'pending' | 'connected'>, env?: Env): Routes {
   const mine = (chain: number, safe: string) => chain === w.chain && isAddressEqual(safe as `0x${string}`, w.account.safe)
   return {
     full: false,
@@ -132,6 +136,7 @@ export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' |
     },
     token: (chain, safe, token) => (mine(chain, safe) ? <FlatToken wallet={w.account} chain={chain} token={token} network={flatNetworkName(chain)} /> : null),
     owners: (chain, safe) => <WalletOwners key={`${chain}/${safe}/owners`} chain={chain} safe={safe} wallet={w.account} />,
+    sites: (chain, safe) => <FlatConnectedSites connected={w.connected ?? []} here={{ chain, safe }} />,
     tx: (chain, safe, hash, home) => (chain !== w.chain ? null : txScreen(chain, safe, hash, home, env && !mine(chain, safe) ? teamActions(env, chain, safe, w.account.owner) : undefined)),
     join: walletJoin(w.account, w.chain),
   }

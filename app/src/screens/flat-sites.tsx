@@ -3,10 +3,11 @@
 // it (screens/dapp-ask.tsx): the site as the bar's row shows it (SiteHead), then the bar's steps to
 // connect (FlowPanel), a transaction's review (flat-site-review.tsx) or a message to sign, under the
 // guard against a press meant for what was there before (AskGuard); a refused transaction as the
-// release's refused bar says one (screens/dapp-refused.tsx, RefusedNote). The wallet's own checks,
-// signing and payment stay underneath (flatDapps, flatMessage, flatPayment).
+// release's refused bar says one (screens/dapp-refused.tsx, RefusedNote); Connected sites, from the
+// bar's menu, in the release's list's rows and words (dapp-ask.tsx, ConnectedSites). The wallet's own
+// checks, signing and payment stay underneath (flatDapps, flatMessage, flatPayment).
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import type { Address } from 'viem'
+import { type Address, isAddressEqual } from 'viem'
 import { AppContext, type AppState } from '../app'
 import { useWallet } from '../wallet-context'
 import { listenDapps } from '../lib/dapp-port'
@@ -33,11 +34,14 @@ export type FlatSiteState = { ask?: FlatAsk; offline: boolean; connection?: Flat
 /** The site listener of an open wallet. Only the extension's panel has a port to a site. Never
  * accept a site identity from a pasted request or a window.postMessage event. The listener lasts
  * while the same Safe and device registration stay open: a new balance or nonce keeps the pages
- * connected. `settled`: a site's transaction was paid or is pending in the wallet. */
-export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => void): FlatSiteState {
+ * connected. `settled`: a site's transaction was paid or is pending in the wallet. `connected`:
+ * every site connected, in any tab, for Connected sites: one each, in the order they connected,
+ * its Disconnect ending it in each of its tabs. */
+export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => void): FlatSiteState & { connected: FlatConnection[] } {
   const { env } = useWallet()
   const [ask, setAsk] = useState<FlatAsk>()
   const [connection, setConnection] = useState<FlatConnection>()
+  const [connected, setConnected] = useState<FlatConnection[]>([])
   const [offline, setOffline] = useState(false)
   const latest = useRef({ wallet, settled })
   latest.current = { wallet, settled }
@@ -46,6 +50,7 @@ export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => vo
     const open = latest.current.wallet
     setAsk(undefined)
     setConnection(undefined)
+    setConnected([])
     setOffline(false)
     if (!open) return
     let stop: (() => void) | undefined
@@ -60,9 +65,13 @@ export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => vo
         if (gone) return
         const tab = activeTabId()
         const origin = activeSite()
+        const seen = { chain: local.chain, safe: wallet.safe, owner: wallet.owner }
         setConnection(tab !== null && origin && listener.connected(tab, origin)
-          ? { origin, chain: local.chain, safe: wallet.safe, owner: wallet.owner, disconnect: () => listener.disconnect(tab, origin) }
+          ? { origin, ...seen, disconnect: () => listener.disconnect(tab, origin) }
           : undefined)
+        const tabs = new Map<string, number[]>()
+        for (const c of listener.connections()) tabs.set(c.origin, [...(tabs.get(c.origin) ?? []), c.tab])
+        setConnected([...tabs].map(([origin, ids]) => ({ origin, ...seen, disconnect: () => ids.forEach(t => listener.disconnect(t, origin)) })))
       }
       const listener = flatDapps(env, local, wallet, request => {
         if (!gone) setAsk(request)
@@ -84,7 +93,7 @@ export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => vo
       stop?.()
     }
   }, [env, identity])
-  return { ask, offline, connection }
+  return { ask, offline, connection, connected }
 }
 
 /** Nothing to do: the flat wallet's bar has no Connect and one account (BarActions). */
@@ -128,6 +137,31 @@ export function FlatSiteBar({ connection }: Pick<FlatSiteState, 'connection'>) {
     iconFailed: () => setBroken(icon),
   }
   return <SiteBarView site={barSite(connection.origin, account, suffixes)} icon={icon && icon !== broken ? icon : null} open={open} flow={null} owner={owner} on={on} fit={fit} />
+}
+
+/** Connected sites, from the bar's menu: each site connected to the wallet, in the release's rows
+ * and words (dapp-ask.tsx, ConnectedSites), with its Disconnect, which ends the connection and tells
+ * the site; "None yet" while none is. A site sees the wallet's own Safe alone: from another Safe's
+ * home (`here`) its address follows, and there is no "Use this Safe". */
+export function FlatConnectedSites({ connected, here }: { connected: FlatConnection[]; here: { chain: number; safe: Address } }) {
+  return (
+    <Panel>
+      {connected.length === 0 ? (
+        <p class="t-muted t-small" data-testid="dapp-sites-none">None yet</p>
+      ) : (
+        connected.map((c) => (
+          <p key={c.origin} class="t-small row" data-testid="dapp-site" data-origin={c.origin}>
+            <span>
+              <strong>{c.origin}</strong> sees {ASK.wallet}{!(c.chain === here.chain && isAddressEqual(c.safe, here.safe)) && <> <ShortAddr value={c.safe} /></>}
+            </span>{' '}
+            <button type="button" class="btn btn--secondary" data-testid="dapp-disconnect" onClick={c.disconnect}>
+              Disconnect
+            </button>
+          </p>
+        ))
+      )}
+    </Panel>
+  )
 }
 
 /** A site's own request to connect, in the site bar's steps (FlowPanel): the wallet, its one

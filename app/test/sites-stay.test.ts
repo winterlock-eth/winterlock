@@ -21,6 +21,8 @@ const H = vi.hoisted(() => ({
   opened: 0,
   closed: 0,
   display: undefined as ((ask?: unknown) => void) | undefined,
+  /** the pages it disconnected: tab and origin */
+  disconnected: [] as [number, string][],
 }))
 
 vi.mock('preact/hooks', async (orig) => ({
@@ -86,7 +88,7 @@ vi.mock('../src/lib/flat-dapps', async (orig) => ({
   ...(await orig<typeof import('../src/lib/flat-dapps')>()),
   flatDapps: (_env: unknown, _local: unknown, _wallet: unknown, display: (ask?: unknown) => void) => {
     H.display = display
-    return { connected: () => true, disconnect: () => {} }
+    return { connected: () => true, connections: () => [{ tab: 7, origin: ORIGIN }], disconnect: (tab: number, origin: string) => void H.disconnected.push([tab, origin]) }
   },
 }))
 vi.mock('../src/lib/dapp-port', async (orig) => ({
@@ -101,7 +103,7 @@ vi.mock('../src/lib/dapp-port', async (orig) => ({
 
 import type { VNode } from 'preact'
 import BrowserWallet from '../src/screens/browser-wallet'
-import { FlatSiteAsk, FlatSiteBar } from '../src/screens/flat-sites'
+import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar } from '../src/screens/flat-sites'
 import { HeaderAlerts } from '../src/ui'
 import { WalletContext } from '../src/wallet-context'
 
@@ -229,5 +231,28 @@ describe('a connected site on every screen of the wallet', () => {
     // a lock takes the screen away (screens/lock.tsx, VaultGate), and the connection with it
     w.unmount()
     expect(H.closed).toBe(1)
+  })
+
+  it('the local build: Connected sites from Home’s menu, the site connected and its Disconnect, which ends the connection in its tab; the listener runs on', async () => {
+    H.contexts = new Map<unknown, unknown>([[WalletContext, { env: { db: {}, core: {} } }]])
+    H.opened = 0
+    H.closed = 0
+    H.disconnected = []
+    const w = mount('/')
+    await w.settled()
+    // Home's menu: "This wallet", Connected sites
+    const [home] = all(w.last(), (n) => n.props.testid === 'safe')
+    expect(home.props.menu).toEqual({ label: 'This wallet', actions: [{ label: 'Connected sites', href: `#${HOME}/sites`, testid: 'menu-sites' }] })
+    w.go(`${HOME}/sites`)
+    await w.settled()
+    const [screen] = all(w.last(), (n) => n.props.testid === 'home-sites')
+    expect([screen.props.title, screen.props.back]).toEqual(['Connected sites', '/'])
+    const [list] = all(screen, (n) => n.type === FlatConnectedSites)
+    const connected = list.props.connected as { origin: string; disconnect: () => void }[]
+    expect([connected.map((c) => c.origin), list.props.here]).toEqual([[ORIGIN], { chain: 31337, safe: SAFE }])
+    connected[0].disconnect()
+    expect(H.disconnected).toEqual([[7, ORIGIN]])
+    expect([H.opened, H.closed]).toEqual([1, 0])
+    w.unmount()
   })
 })
