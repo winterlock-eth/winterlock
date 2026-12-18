@@ -73,6 +73,9 @@ const TEXTS = {
   /** the sign control, and where the host can't sign */
   hold: 'Hold to sign and send',
   holdAnyway: 'Hold to sign and send anyway',
+  /** where the hold signs alone: a team Safe's proposal that waits for other signatures */
+  holdSign: 'Hold to sign',
+  holdSignAnyway: 'Hold to sign anyway',
   signElsewhere: 'Sign in the wallet',
   change: 'Change',
 }
@@ -1007,7 +1010,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
               ) : (
                 <>
                   {/* after a failed signature, Change leads back to a fresh review */}
-                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : warned ? TEXTS.holdAnyway : TEXTS.hold} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
+                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : review.sends === false ? (warned ? TEXTS.holdSignAnyway : TEXTS.holdSign) : warned ? TEXTS.holdAnyway : TEXTS.hold} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
                   <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
                     {TEXTS.change}
                   </button>

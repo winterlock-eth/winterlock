@@ -390,6 +390,14 @@ describe('Send’s review', () => {
     expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign and send anyway', tone: 'danger', look: SEND_HOLD })
   })
 
+  it('a review the hold signs alone (a team Safe’s proposal under its threshold): “Hold to sign”, and “anyway” after a warning', async () => {
+    await reviewed({ review: { sends: false } })
+    expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign', look: SEND_HOLD })
+    const alike = { address: getAddress('0x2222222222222222222222222222222222222223'), kind: 'sent' as const, label: 'an earlier recipient', lead: 39, trail: 0, differ: 1 }
+    await reviewed({ review: { sends: false, check: check({ to: TO, lookAlikes: [alike] }) } })
+    expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign anyway', tone: 'danger' })
+  })
+
   it('a host that can’t sign: the hold off, saying where to sign', async () => {
     const { s } = await reviewed({ sign: null })
     expect(hold('hold-send')).toMatchObject({ label: 'Sign in the wallet', disabled: true })

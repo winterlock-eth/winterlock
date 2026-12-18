@@ -77,7 +77,8 @@ export function teamPort(env: Env, at: { wallet: FlatAccount; chain: number; saf
     async review(ask, step) {
       step(FLAT_TEXTS.checking)
       const { p, less } = await propose(ask.to, ask.amount, ask.token, ask.max && ask.balance !== null)
-      const r = await withChecks(env, { chain, safe, own: at.own }, { ...sendReviewOf({ intent: p.intent, quote: p.quote, tree: undefined }, less), key: TEAM_SEND_TEXTS.key })
+      // the hold sends it too only where this browser's signature alone completes the threshold
+      const r = await withChecks(env, { chain, safe, own: at.own }, { ...sendReviewOf({ intent: p.intent, quote: p.quote, tree: undefined }, less), key: TEAM_SEND_TEXTS.key, sends: p.threshold <= 1 })
       reviews.set(keyOf(r), p)
       return r
     },
