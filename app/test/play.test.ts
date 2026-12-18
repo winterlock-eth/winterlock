@@ -33,6 +33,7 @@ import { barAccount } from '../src/screens/site-bar'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
 import { type Asset, HOURS, balanceChangeOf, changeText, coinOf, emptyRows, hourRidgeOf, oneOf, pricedTokens, quotesFor, rangeRidgeOf, ridgeOf, totalOf } from '../src/lib/prices'
 import { checkWords } from '../src/screens/safe-check'
+import { listedCounts } from '../src/lib/queue-view'
 // the hidden tokens' and the notifications' states (#171, #172): imported apart, as the site bar's
 import { browserAllows, toolbar } from '../src/play/chrome'
 import { SHIB, SPAM } from '../src/play/world'
@@ -83,6 +84,17 @@ describe('play states', () => {
       [WAITING_HASH, 1, true],
       [WAITING_USDC_HASH, 1, true],
     ])
+  })
+
+  it('queue-unchecked: the 0.25 ETH to Bob lists a second vote, a contract’s signature the RPC endpoint couldn’t check: it doesn’t count, and the waiting list says so', async () => {
+    const { env, dev } = await seeded('queue-unchecked')
+    expect(STATES.find((s) => s.id === 'queue-unchecked')!.route).toBe(`/safe/${CHAIN}/${SAFE}/waiting`)
+    const v = await safeView(env, dev, CHAIN, SAFE)
+    const q = await queue(env, dev, CHAIN, SAFE, v.state.nonce)
+    const bob = q.items.find((i) => i.hash === WAITING_HASH)!
+    expect([bob.confirmations, bob.notCounted, bob.hashOk]).toEqual([1, 1, true])
+    expect(listedCounts(bob.signatures)).toEqual({ invalid: 0, forged: 0, duplicate: 0, unchecked: 1 })
+    expect(STATES.find((s) => s.id === 'queue-unchecked')!.label).toContain('“The queue lists a signature for it that your RPC endpoint couldn’t check.”')
   })
 
   it('home: the team Safe holds USDC and WETH beside its ETH; Bob and Carol have ENS names', async () => {
