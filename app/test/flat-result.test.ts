@@ -4,8 +4,8 @@
 // block every RECHECK_MS until the wallet records it, and its Transaction details once Activity lists
 // it, opening that payment's details in the wallet (screens/wallet-shell.tsx, FlatDetail). Then the
 // flat wallet's payment that waits as the waiting screen lists it (screens/safe-home.tsx): a
-// transfer as the queue's are, a site's call and a cancellation as what they are, never "Send 0
-// ETH".
+// transfer as the queue's are, its recipient named as theirs are, a site's call and a cancellation
+// as what they are, never "Send 0 ETH".
 
 import { IDBFactory } from 'fake-indexeddb'
 import { h, render } from 'preact'
@@ -21,6 +21,8 @@ const F = vi.hoisted(() => ({
   lastFlatOutcome: vi.fn(),
   resolveFlatPayment: vi.fn(),
   recordRecipient: vi.fn(),
+  /** the address book */
+  book: [] as { address: string; name: string }[],
   readFlatActivity: vi.fn(),
   /** the props of each render of the result screen, the last at the end */
   shown: [] as Record<string, unknown>[],
@@ -40,7 +42,7 @@ vi.mock('../src/lib/flat-home', async (orig) => ({
 }))
 vi.mock('../src/lib/recipient-book', async (orig) => ({
   ...(await orig<typeof import('../src/lib/recipient-book')>()),
-  addressBook: async () => [],
+  addressBook: async () => F.book,
   recordRecipient: F.recordRecipient,
 }))
 vi.mock('../src/screens/send-result', async (orig) => ({
@@ -87,6 +89,7 @@ beforeEach(() => {
   })
   root = doc.body.appendChild(doc.createElement('div'))
   F.shown.length = 0
+  F.book = []
   for (const f of [F.readPendingFlat, F.lastFlatOutcome, F.resolveFlatPayment, F.recordRecipient, F.readFlatActivity]) f.mockReset()
   F.recordRecipient.mockResolvedValue(undefined)
 })
@@ -270,7 +273,7 @@ describe('the flat wallet’s payment that waits, on the waiting screen', () => 
     )
     for (let i = 0; i < 20 && !doc.querySelector('[data-testid="own-waiting"]'); i++) await settle()
     const el = doc.querySelector('[data-testid="own-waiting"]')
-    return { text: el?.textContent ?? '', summary: el?.querySelector('[data-testid="tx-summary"]') ?? null }
+    return { text: el?.textContent ?? '', summary: el?.querySelector('[data-testid="tx-summary"]') ?? null, name: el?.querySelector('[data-testid="tx-to-name"]')?.textContent ?? null }
   }
   const base = { safe: SAFE, cosigner: undefined, receiver: TO, nonce: 3n, hash: HASH, total: 1n, original: undefined, included: undefined }
 
@@ -278,6 +281,13 @@ describe('the flat wallet’s payment that waits, on the waiting screen', () => 
     const { text, summary } = await row({ ...base, to: TO, value: 10n ** 15n, intent: { kind: 'eth', nonce: 3n, to: TO, value: 10n ** 15n } } as PendingTransfer)
     expect(summary).not.toBeNull()
     expect(text).toContain('Send 0.001 ETH to')
+  })
+
+  it('its recipient by name, as the queue’s entries name theirs (#318): from the address book', async () => {
+    F.book = [{ address: TO, name: 'Bob' }]
+    const { text, name } = await row({ ...base, to: TO, value: 10n ** 15n, intent: { kind: 'eth', nonce: 3n, to: TO, value: 10n ** 15n } } as PendingTransfer)
+    expect(name).toBe('Bob')
+    expect(text).toContain('Send 0.001 ETH to Bob')
   })
 
   it('a site’s call as the decoder reads it, and a cancellation as one: never “Send 0 ETH”', async () => {

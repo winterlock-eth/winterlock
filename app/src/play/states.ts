@@ -1132,7 +1132,7 @@ export const STATES: State[] = [
   },
   {
     id: 'pending-a-networks-review',
-    label: 'What Review opens from pending-a-networks: the team Safe’s waiting screen on Arbitrum One, its three payments to Carol each in its own amber-tinted box with the dot, 1 of 2 signatures each; its back step to the Home on Ethereum that Review was on',
+    label: 'What Review opens from pending-a-networks: the team Safe’s waiting screen on Arbitrum One, its three payments to Carol, her name from your address book before her picture and short address, each in its own amber-tinted box with the dot, 1 of 2 signatures each; its back step to the Home on Ethereum that Review was on',
     route: `/safe/42161/${SAFE}/waiting/home/${CHAIN}`,
     seed: waitsOnTwo,
   },
