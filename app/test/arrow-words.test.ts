@@ -5,6 +5,10 @@
 // may name it. The play page's own controls (src/play/) and the flat owner's developer screens,
 // which only a development build on local chains opens (screens/flat-chains.tsx, the two chains;
 // screens/flat-guardian.tsx, the guardian), are not the wallet's screens.
+//
+// A scan of the source, not a render: the character is wrong in any string on any screen, in any
+// state, and a render checks only the states a test reaches. The sentences that name the way to a
+// setting are rendered and read in test/rpc-pointers.test.ts.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
