@@ -70,8 +70,8 @@ export interface SendResultProps {
   still?: boolean
   /** the account's Home */
   home: string
-  /** the route of its details, as a row of Activity opens them (lib/activity.ts, detailPage), from
-   * the moment it has a transaction hash */
+  /** the route of its details, as a row of Activity opens them (lib/activity.ts, detailPage), once
+   * its block is final and the account's Activity lists it: Paid, or Failed on chain */
   details?: string
   busy?: boolean
   /** "Check receipt", while it waits */
