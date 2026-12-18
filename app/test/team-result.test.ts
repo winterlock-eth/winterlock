@@ -5,7 +5,8 @@
 // the result screen itself a stand-in that keeps the props it is given, as the wallet's own
 // payment's is (flat-result.test.ts): Waiting for signatures or Sending as the hold's run runs, its
 // steps unsaid; Check receipt in its block alone; a refusal before anything was signed ends Failed in
-// its words; a post that failed is held to send again; one already on its way is followed at once.
+// its words; a post that failed is held to send again; one already on its way is followed at once;
+// Transaction details once Paid (its route opening it: flat-result.test.ts).
 
 import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
@@ -97,12 +98,12 @@ const lines = () => last().children as { props: { step?: unknown; error?: string
 
 /** The result after a hold whose run is `start` (none: already on its way), where it stands read by
  * `standing`; `sends`: the hold sends it. */
-async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; onAgain?: () => void; onRefused?: () => void }) {
+async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; details?: string; onAgain?: () => void; onRefused?: () => void }) {
   const handIn = vi.fn(async () => {})
   const review = { to: TO, amount: 10n ** 16n, decimals: 18, unit: 'ETH', sends: o.sends }
   // a screen of its own each time, as after each hold
   await act(() => render(null, root as never))
-  await act(() => render(h(TeamResult, { env: env as never, chain: CHAIN, home: `/safe/${CHAIN}/${SAFE}`, own, review, hash: HASH, start: o.start, standing: o.standing, handIn, onAgain: o.onAgain, onRefused: o.onRefused }), root as never))
+  await act(() => render(h(TeamResult, { env: env as never, chain: CHAIN, home: `/safe/${CHAIN}/${SAFE}`, own, review, hash: HASH, details: o.details, start: o.start, standing: o.standing, handIn, onAgain: o.onAgain, onRefused: o.onRefused }), root as never))
   for (let i = 0; i < 5; i++) await settle()
   return handIn
 }
@@ -170,5 +171,17 @@ describe('the result after a hold on a team Safe’s transaction', () => {
     await result({ standing })
     expect(standing).toHaveBeenCalled()
     expect(last()).toMatchObject({ phase: 'paid', hash: TX })
+  })
+})
+
+describe('Transaction details', () => {
+  it('once Paid, as the wallet records it and its Activity lists it; none while it waits for signatures, is sent or in its block, nor after a failure', async () => {
+    const DETAILS = `/safe/${CHAIN}/${SAFE}/activity/tx/${HASH}`
+    const why = 'The payment failed and used the nonce. Check the fee before paying again.'
+    const at: TeamStanding[] = [{ phase: 'signatures', have: 1, of: 2 }, { phase: 'sending' }, { phase: 'included', block: 7n, transaction: TX }, { phase: 'failed', transaction: TX, why }, { phase: 'paid', transaction: TX }]
+    for (const s of at) {
+      await result({ standing: async () => s, details: DETAILS })
+      expect(last()).toMatchObject({ phase: s.phase, details: s.phase === 'paid' ? DETAILS : undefined })
+    }
   })
 })

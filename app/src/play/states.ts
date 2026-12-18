@@ -901,6 +901,15 @@ const cosignHeldUntil = (until: string) => async () => {
   await shown(until)
 }
 
+/** cosignHeldUntil Paid, then COSIGN at Safe's service stand-in, executed now under the transaction
+ * hash the screen shows, so its Transaction details open as a row of Activity opens them. */
+const cosignToPaid = async (w: World) => {
+  await cosignHeldUntil('[data-testid="done"][data-status="paid"]')()
+  const hash = (await shown('[data-testid="result-hash"]')).dataset.value as Hex
+  const confirmations = [{ owner: PROPOSER.address, signature: await PROPOSER.sign({ hash: COSIGN_HASH }), signatureType: 'EOA', submissionDate: new Date().toISOString() }]
+  w.service.put(listing(SAFE, COSIGN, COSIGN_HASH, { isExecuted: true, isSuccessful: true, transactionHash: hash, executionDate: new Date().toISOString(), proposer: PROPOSER.address, confirmations }))
+}
+
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
@@ -975,7 +984,7 @@ export const STATES: State[] = [
   // a shared Safe's send, step by step beside your wallet's (Q300): the proposal, then a co-signer's
   { id: 'team-send-waiting', label: 'After the hold on the team Safe’s Send (send-review-team), the same screen as your wallet’s after its hold (send-sending-blocks): the block of hex filling from the left and switching while it waits; “Waiting for signatures” and “1 of 2 signatures” under it; the Safe transaction hash; Back to Home. It stays there until another signer signs', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: heldUntil('[data-testid="pending-signatures"]') },
   { id: 'team-cosign-review', label: 'A co-signer’s review of the team Safe’s 0.01 ETH to Bob, proposed by another signer, laid out as Send’s review from your wallet (send-review): “Send ETH”, “Check before you sign”, on the dusk band “Send 0.01 ETH to”, Bob over his address, “on Sepolia”; “Fee ≤ 0.00022 ETH”; then what a shared Safe adds: “1 of 2 signatures” and “Signed by” its proposer; Details with the nonce, the exact amount, the fee’s recipient, “Signed with: This Safe’s payment key” and the Safe transaction hash; “Hold to sign and send”, as your signature completes it (Q248), a stand-in here', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: () => shown('[data-testid="hold-send"]').then(() => {}) },
-  { id: 'team-cosign-paid', label: 'After the co-signer’s hold, as after your wallet’s (send-paid-blocks): “Sending” and “Usually in a block within a minute.”, “In block 21,345,678” and “Usually final within 15 minutes.”, then “Paid”, the block resolving into the check; the transaction hash and “View on Etherscan”; Back to Home', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: cosignHeldUntil('[data-testid="done"][data-status="paid"]') },
+  { id: 'team-cosign-paid', label: 'After the co-signer’s hold, as after your wallet’s (send-paid-blocks): “Sending” and “Usually in a block within a minute.”, “In block 21,345,678” and “Usually final within 15 minutes.”, then “Paid”, the block resolving into the check; the transaction hash and “View on Etherscan”; Back to Home, and under it Transaction details, the payment’s details as a row of Activity opens them', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: cosignToPaid },
   { id: 'team-cosign-sending', label: 'After the co-signer’s hold, still sending (setting send:standIn, its end at Sending), as send-sending-blocks: the block switching, “Sending”, “Usually in a block within a minute.”', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'sending' }), then: cosignHeldUntil('[data-testid="pending-kind"]') },
   { id: 'team-cosign-failed', label: 'After the co-signer’s hold, a payment that failed on chain (setting send:standIn, its end at Failed), as send-failed-blocks: the cross in red, “Failed” and “The payment failed and used the nonce. Check the fee before paying again.”; Back to Home alone, as nothing is left to sign (your wallet’s Try again leads to a new payment)', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'failed' }), then: cosignHeldUntil('[data-testid="done"][data-status="failed"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },

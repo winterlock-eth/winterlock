@@ -95,8 +95,8 @@ export const SHELL_TEXTS = {
 }
 
 /** The details of entry `id` of `safe`'s Activity on `chain` (screens/activity-detail.tsx), as
- * johba's Activity reads it (lib/flat-home.ts, readFlatActivity): a payment of the wallet's by its
- * SafeTx hash, from the moment the wallet records it. */
+ * johba's Activity reads it (lib/flat-home.ts, readFlatActivity): a payment of the wallet's, or of
+ * a team Safe's through it, by its SafeTx hash, from the moment the wallet records it. */
 export function FlatDetail(props: { chain: number; safe: Address; id: string }) {
   const { chain, safe, id } = props
   const read = (db: IDBDatabase) =>
