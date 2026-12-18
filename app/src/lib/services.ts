@@ -89,7 +89,7 @@ export const SERVICES: OutsideService[] = [
     defaultKeeps: [
       'It keeps these records while the service runs, and its backups keep a copy for 14 days; most of its queue can be read by anyone, and what it sends is public on the chain.',
       'It uses your IP address only to limit how often one address may call it, in memory, and doesn’t store it; the web server in front of it keeps no logs.',
-      'When the relayer or its node fails on a request, the relayer’s log can hold the request’s URL (which can name a Safe, a signer or a transaction), for about eight weeks. When the relayer itself fails, its operator gets an alert through Telegram, which can include the same URL.',
+      'When the relayer or its node fails on a request, the relayer’s log can hold the request’s URL (which can name a Safe, a signer or a transaction), for about eight weeks.',
     ],
     switchable: false,
     defaultOn: true,
