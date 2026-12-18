@@ -21,7 +21,7 @@ import { SafeSwitch } from '../screens/switcher'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
-import { JOIN_SAMPLE } from './states-join'
+import { JOIN_GRANT, JOIN_SAMPLE } from './states-join'
 import { TEAM, TEAM_SIGNERS } from './states-team'
 
 export function Catalog({ db }: { db: IDBDatabase }) {
@@ -94,7 +94,10 @@ const CATALOG: Routes = {
   owners: (chain, safe) => <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} kinds={safe.toLowerCase() === TEAM.toLowerCase() ? TEAM_SIGNERS : undefined} />,
   // a queued transaction's review, its Sign and Send stand-ins where the play page sets them
   tx: (chain, safe, hash, home) => <CatalogTx key={`${chain}/${safe}/${hash}`} chain={chain} safe={safe} hash={hash} home={home} />,
-  join: JOIN_SAMPLE,
+  // the sample; with the wallet's grant where a state asks for it (play/states-join.ts, JOIN_GRANT)
+  get join() {
+    return JOIN_GRANT.on ? { ...JOIN_SAMPLE, grant: async () => {} } : JOIN_SAMPLE
+  },
 }
 
 /** The catalog's screen at `path` (screens/router.tsx). */
