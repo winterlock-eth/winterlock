@@ -4826,8 +4826,8 @@ html:has(.screen-bar--sticky) {
    screen's side space in from its edges, as the bar's row (--screen-side, 16 px, 14 Dec; 20 px
    from 28rem). Its rows scroll (.switcher__rows), in this
    order (13 Dec): the person's wallet, one row (15 Dec, Max's Q63: a row an address, its networks'
-   logos stacked on its second line, 49; one Winterlock Wallet per signer, at the same address on
-   every network); a rule (.switcher__rule); "Safes" (.switcher__label) and
+   logos stacked on its second line, Ethereum first and on top as in the bar, 49, Q301; one
+   Winterlock Wallet per signer, at the same address on every network); a rule (.switcher__rule); "Safes" (.switcher__label) and
    the three Safes used last, the one at hand first; "Show all" (.switcher__all), a disclosure's
    button (aria-expanded; its chevron points down, up while open) over the others, the hidden
    ones last, each marked "Hidden" (.switcher__tag); "Add a Safe" (55); a rule; the person's
@@ -8850,13 +8850,16 @@ a.activity-row:is(:focus-visible, .is-focus) {
    smaller a bit", and of C, "long names will be cut off on the side. use the networks display
    component from B"; the play page's receive-d and receive-e; Receive as it is stays as above):
      D (.receive--d, Neon's A): the code on the middle stage (13, --qr-size-medium), centred; under
-       it the address as Send shows a recipient's, whole in blocks at the body size beside its 32
-       px picture (.addr-pic-row, 40), and its copy icon beside it (.addr-copy-row, 31), the one
+       it the address as Send shows a named recipient's (50, the review): its 32 px picture
+       (.addr-pic-row, 40) beside the account's name, "Winterlock Wallet" or the Safe's, semibold
+       in the main ink (.to-recipient__name), over the address whole in blocks at the body size
+       (.to-recipient__main; Max, Q301: "show the wallet name on top of the address and address
+       picture - like from sent"), and its copy icon beside them (.addr-copy-row, 31), the one
        thing on the screen that copies by itself, the address selected whole on a double-click;
-       then the networks in one line at the small size, muted and centred, their names in the
-       main ink, each whole on its line (.receive__names-line, .receive__names-name): "Same
-       address works on Ethereum, Arbitrum One and Base. Send only on these networks.", on one
-       network "Send only on Sepolia.". No Copy button.
+       then E's networks (Q301: "Use the networks display from E at D"), at the content's left
+       edge, 4 px between the two (.receive__on): B's row of grey logos and names that wraps,
+       then "Same address. Send only on these networks." at the small size, muted; on one network
+       its logo and name, then "Send only on Sepolia.". No Copy button.
      E (.receive--e, Neon's C with B's networks): the code on the small stage (13) beside the
        account (.receive__head): its 32 px picture, its name in the display face at --text-h3, on
        as many lines as it needs, and "Scan to send here, or copy the address below." at the small
@@ -8868,12 +8871,16 @@ a.activity-row:is(:focus-visible, .is-focus) {
        .receive__networks--quiet, 49: "Arbitrum One" whole at 320 px), then "Same address. Send
        only on these networks." at the small size, muted; and Copy address, the primary, in the screen's
        foot (3, 9).
-     Both name the networks in muted words under the code, which the rules above keep off Receive
-     (the network first, in the pending note): options for Max to compare, not yet decided.
+     Both name the networks under the code, in B's quiet row and a muted line, which the rules
+     above keep off Receive (the network first, in the pending note): options for Max to compare,
+     not yet decided.
    <section class="receive receive--d" aria-label="Your Winterlock Wallet’s address">
      <div class="receive__poster"><div class="qr-frame qr-frame--medium">…</div></div>
-     <div class="addr-copy-row"><div class="addr-pic-row">…<p class="addr-blocks" data-select="whole">…</p></div><button class="menu-button addr-copy" …>…</button></div>
-     <p class="receive__names-line">Same address works on <span class="receive__names-name">Ethereum</span>, … Send only on these networks.</p>
+     <div class="addr-copy-row"><div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span>
+       <div class="to-recipient__main"><p class="to-recipient__name">Winterlock Wallet</p><p class="addr-blocks" data-select="whole">…</p></div></div>
+       <button class="menu-button addr-copy" …>…</button></div>
+     <div class="receive__on"><ul class="receive__networks receive__networks--quiet" role="list"><li><img class="net-logo" …>Ethereum</li>…</ul>
+       <p class="t-small t-muted">Same address. Send only on these networks.</p></div>
    </section>
    <section class="receive receive--e" aria-label="Your Winterlock Wallet’s address">
      <div class="receive__head"><div class="qr-frame qr-frame--small">…</div>
@@ -8883,9 +8890,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
          <p class="t-small t-muted">Same address. Send only on these networks.</p></dd></div></dl>
    </section>
    <div class="screen-foot"><button class="btn btn--primary" type="button"><span class="btn__labels"><span data-s="rest">Copy address</span><span data-s="done">Copied</span></span></button></div>
-   Contrast on night (#141929): D's line and E's words --text-muted (--ink-muted-night) 6.2:1, the
-   names and E's networks --text-main (--ink-on-dark) 15.3:1; the grey logos are decoration beside
-   their names.
+   Contrast on night (#141929): the line under the networks and E's words --text-muted
+   (--ink-muted-night) 6.2:1; D's name and the networks' names --text-main (--ink-on-dark) 15.3:1;
+   the grey logos are decoration beside their names.
    ============================================================================================= */
 
 .receive {
@@ -8950,22 +8957,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
   }
 }
 
-/* Option D (as built for Max to see): the code, the address with its copy icon, the networks'
-   line centred under them. */
-.receive__names-line {
-  max-width: var(--tip-max);
-  margin: 0 auto;
-  font-size: var(--text-small);
-  line-height: var(--leading-small);
-  color: var(--text-muted);
-  text-align: center;
-  text-wrap: balance;
-}
-
-/* A name stays whole on its line ("Arbitrum One"). */
-.receive__names-name {
-  color: var(--text-main);
-  white-space: nowrap;
+/* Option D (as built for Max to see): the code, the address with its name and its copy icon, then
+   E's networks, B's row and the line under it, as in E's list. */
+.receive__on {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 /* Option E (as built for Max to see): the small code beside the account, then the list. */
@@ -10308,7 +10305,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    signers, threshold and queue. The pieces:
    The logos of several networks (.net-marks): the networks an account's Home covers, their logos
    or marks (43) each a third over the one before it, in the build's order, ringed in the ground
-   by --rule-w so the edges read where they overlap. On the switcher's second line (27), on an
+   by --rule-w so the edges read where they overlap; beside an address, Ethereum first and on top
+   (below). On the switcher's second line (27), on an
    account's home and the screens that don't act: the Winterlock Wallet, at one address on every
    network, on all of them; a team Safe on those it stands on. A screen that acts on one network (a
    Safe's signers, its queue, a transaction, Send and its review, a token's page) shows the one
@@ -10317,13 +10315,18 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    (.sr-only, "Ethereum, Arbitrum One and Base · "). The account menu is a row an address
    (Q63), its networks' logos on its second line; the wallet one row; renaming or hiding a Safe
    names or hides it on each network the person has it on.
-   In the account bar, the switcher's second line on top of every screen (27), the stack leads
-   with Ethereum (Max, 18 Dec: "show Ethereum as the top network, then base, then arbitrum.
-   currently base sits above all"): .net-marks--first-on-top, Ethereum first and on top, then Base,
-   then Arbitrum One, each a third under the one before it; in the testnet build the same, Sepolia,
-   then Base Sepolia, then Arbitrum Sepolia; any other network after them, in the build's order.
-   Its tip names them in that order. Everywhere else (the account menu's rows, Activity's
-   lines, adding a Safe) the logos keep the build's order, each over the one before.
+   Beside an address the stack leads with Ethereum (Max, 18 Dec, of the account bar: "show
+   Ethereum as the top network, then base, then arbitrum. currently base sits above all"; and of
+   every such stack, Q301: "Ethereum on top, I meant the three network icons displayed next to the
+   address"): .net-marks--first-on-top, Ethereum first and on top, then Base, then Arbitrum One,
+   each a third under the one before it; in the testnet build the same, Sepolia, then Base
+   Sepolia, then Arbitrum Sepolia; any other network after them, in the build's order. Its tip
+   names them in that order. The stacks beside an address: the account bar's, the switcher's
+   second line on top of every screen (27); the account menu's rows (27); adding a Safe's (55),
+   the rows of "Safes you sign for" and the line under the Safe's address. Words that name the
+   networks keep the build's order: the words said for a screen reader beside a stack, adding a
+   Safe's "On Ethereum, Arbitrum One and Base", Receive's lists (42). Activity's line (39), a
+   stack beside no address, keeps the build's order, each over the one before.
    A token row's network (.token-row__art, .token-row__net): each row is one token on one
    network, so its page and Send from it need no second choice; the same token on two networks is
    two rows, never one (Q62). The logo stands in a box of --logo-size (as .token-head__mark, 47),
@@ -10417,8 +10420,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   margin-inline-start: calc(var(--net-mark) / -3);
 }
 
-/* The account bar's stack (27): the first on top, each under the one before it. A build has three
-   networks at most. */
+/* A stack beside an address (the account bar's, the menu's rows, adding a Safe's; 27, 55): the
+   first on top, each under the one before it. A build has three networks at most. */
 .net-marks--first-on-top {
   isolation: isolate;
 }
@@ -10479,8 +10482,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   white-space: nowrap;
 }
 
-/* Receive's option E (42, as built for Max to see): B's row of networks, each logo in grey beside
-   its name at the label size, medium, in the main ink; the row wraps, a name never broken. */
+/* Receive's options D and E (42, as built for Max to see): B's row of networks, each logo in grey
+   beside its name at the label size, medium, in the main ink; the row wraps, a name never broken. */
 .receive__networks--quiet {
   gap: var(--space-1) var(--space-4);
 }
@@ -12581,7 +12584,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    switcher's rows (27), its threshold ("2 of 3") and the chevron at the end (.list-row__side).
    "Add by address": the Safe's address field (4) and Check, then "Scan a QR code", whose screen
    is the QR frame (13) as the camera's stage, the loading bands (V-36) in it while it looks.
-   The Safe: its address in blocks (31), its networks, then the Safe check (37): the threshold,
+   The Safe: its address in blocks (31), its networks (their logos stacked, Ethereum first and on
+   top, then their names in the build's order, 49), then the Safe check (37): the threshold,
    the signers with the person's marked "You", the verdict. Once the check has read (Max, 17 Dec,
    Q233, C), a Safe that can be added takes a name for the person alone (4), "Name", its hint
    "Only you see it.", between its networks and its check. A signer goes on with "Use this Safe
