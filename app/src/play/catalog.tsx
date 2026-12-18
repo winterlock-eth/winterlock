@@ -20,7 +20,7 @@ import { ReadyOver } from '../screens/ready-over'
 import { TokenScreen, routeNetwork } from '../screens/token'
 import { ctxFor } from '../lib/chain'
 import { FlatReader } from '../screens/flat-site-review'
-import { FlatSiteAsk, FlatSiteBar } from '../screens/flat-sites'
+import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar } from '../screens/flat-sites'
 import { SiteBar } from '../screens/site-bar'
 import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
@@ -102,6 +102,8 @@ const CATALOG: Routes = {
   token: (chain, safe, token, on) => <TokenScreen key={`${chain}/${safe}/token/${[token, ...(on === undefined ? [] : [on])].join('/')}`} chain={chain} safe={safe} token={token} on={on} />,
   // the Team Safe's with each signer's kind, the play page's stand-ins (play/states-team.ts)
   owners: (chain, safe) => <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} kinds={safe.toLowerCase() === TEAM.toLowerCase() ? TEAM_SIGNERS : undefined} />,
+  // the flat wallet's Connected sites where a state set them (play/states.ts, SITE_ASK.connected); else the release's
+  sites: (chain, safe) => (SITE_ASK.connected ? <FlatConnectedSites connected={SITE_ASK.connected} here={{ chain, safe }} /> : null),
   // a queued transaction's review, its Sign and Send stand-ins where the play page sets them
   tx: (chain, safe, hash, home) => <CatalogTx key={`${chain}/${safe}/${hash}`} chain={chain} safe={safe} hash={hash} home={home} />,
   join: JOIN_SAMPLE,

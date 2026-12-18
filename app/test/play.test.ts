@@ -785,6 +785,15 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     expect(await (await ctxFor(db, CHAIN)).client.getBalance({ address: WALLET })).toBe(LOW_ETH_SAMPLE.balance)
   })
 
+  it('flat-sites and flat-sites-none: the flat wallet’s Connected sites at the wallet’s route, the sample site seeing the wallet in one, none in the other', async () => {
+    await seeded('flat-sites')
+    expect(SITE_ASK.connected!.map((c) => [c.origin, c.chain, c.safe])).toEqual([[SITE, CHAIN, WALLET]])
+    await seeded('flat-sites-none')
+    expect(SITE_ASK.connected).toEqual([])
+    SITE_ASK.connected = undefined
+    for (const id of ['flat-sites', 'flat-sites-none']) expect(STATES.find((x) => x.id === id)!.route).toBe(`/safe/${CHAIN}/${WALLET}/sites`)
+  })
+
   it('team-cosign-review: the proposer’s 0.01 ETH to Bob with the relayer’s refund, 1 of 2, reviewed as Send’s review; the stand-in hold completes it and runs to Paid, signing and sending nothing', async () => {
     const { env, w } = await seeded('team-cosign-review')
     const hash = STATES.find((x) => x.id === 'team-cosign-review')!.route.split('/tx/')[1] as `0x${string}`
