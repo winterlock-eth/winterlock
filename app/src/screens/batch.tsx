@@ -62,7 +62,7 @@ function useCallTokens(chain: number, safe: Address, calls: Call[]) {
 
 /** One call as the Safe would make it: decoded, with its description or a guess at its function
  * (`reads`, the screen's), its ETH, its warnings: "Not decoded" goes where it is described (#78). */
-function CallView(props: { call: Call; safe: Address; tokens: Tokens; reads?: Reads | null }) {
+export function CallView(props: { call: Call; safe: Address; tokens: Tokens; reads?: Reads | null }) {
   const { call, safe } = props
   // the tokens' supplies, where read: an allowance unlimited in practice is warned of (#89)
   const d = decode(safeTx({ ...call, nonce: 0n }), safe, false, suppliesIn(props.tokens))

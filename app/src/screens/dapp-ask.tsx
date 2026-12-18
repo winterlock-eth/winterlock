@@ -210,9 +210,11 @@ const AT_ONCE = new Set(['dapp-reject', 'dapp-close'])
 /** Around a request's own screen (#90). A request that appeared by itself, not opened from the bar,
  * may have come up under the member's pointer: for GUARD_MS its acting buttons are greyed and
  * ignore a press, and a press begun before it appeared is ignored (lib/click-guard.ts). Reject,
- * Close and folds work at once; hold buttons act on their own press only. Nothing new is said. */
-function AskGuard(props: { id: number; children: ComponentChildren }) {
-  const [guarded] = useState(() => !openedFromBar(props.id))
+ * Close and folds work at once; hold buttons act on their own press only. Nothing new is said.
+ * `guarded`: whether it appeared by itself, where the request isn't the extension's queue's (the
+ * flat wallet's, screens/flat-sites.tsx, always does). */
+export function AskGuard(props: { id: number; guarded?: boolean; children: ComponentChildren }) {
+  const [guarded] = useState(() => props.guarded ?? !openedFromBar(props.id))
   const [shownAt] = useState(() => performance.now())
   const [on, setOn] = useState(guarded)
   useEffect(() => {

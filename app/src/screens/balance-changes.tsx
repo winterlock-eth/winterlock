@@ -7,12 +7,12 @@
 // links to Settings' Networks, which says whether an endpoint can, and the screen's signing button
 // says it signs without an estimate (onState).
 
-import { useEffect, useState } from 'preact/hooks'
+import { useContext, useEffect, useState } from 'preact/hooks'
 import type { Address } from 'viem'
-import { useApp } from '../app'
+import { AppContext } from '../app'
 import { type Asset, type EstimateState, type Estimate, type TokenInfo, approvalsIn, assetKey, estimate, hostOf, refundOf, tokensMoved, txKey, withoutEstimate } from '../lib/balance-changes'
 import { type Approval, TEXTS as APPROVAL_TEXTS, amountKind, approvalUnlimited, moreThanHeld, suppliesIn, when } from '../lib/approvals'
-import { ctxFor, short } from '../lib/chain'
+import { type Ctx, ctxFor, short } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import { noteTokens } from '../lib/held-tokens'
 import { type SafeTx, formatUnits } from '../lib/safe'
@@ -37,6 +37,8 @@ export const TEXTS = {
     'Listed: ETH and token transfers, the allowances the transaction’s own calls set, and the most the transaction pays for its sending. Not listed: owner changes, and tokens that change balances without a Transfer event (wrapping and unwrapping WETH are listed).',
   /** the estimate threw (data-state="error") */
   endpointDown: (chain: string, host: string) => `The RPC endpoint this app uses for ${chain} (${host}) didn’t answer, so what this would move isn’t known. Try again, or choose another endpoint under `,
+  /** the same where the wallet's chain is its build's (BalanceChanges' `reader`): no endpoint to choose */
+  endpointDownFixed: (chain: string, host: string) => `The RPC endpoint this app uses for ${chain} (${host}) didn’t answer, so what this would move isn’t known. Try again.`,
   settings: 'Settings → Networks',
   checkedOk: (it: string) => `It could only check that ${it}’s call doesn’t fail now.`,
   checkedFails: (it: string, reason?: string) => `It could only check whether ${it}’s call fails now: it does${reason ? ` (${reason})` : ''}.`,
@@ -154,9 +156,12 @@ export function holdingName(a: Asset, tokens: Record<string, TokenInfo>): string
 /** `relayer`: the transaction's gas refund pays the relayer (its fee), which the list and the
  * warning name so. `wallet`: the member's own Safe, their Winterlock Wallet, which the lines call
  * "your wallet". `onState`: where the estimate stands, for the screen's signing button
- * (withoutEstimate). */
-export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx; relayer?: boolean; wallet?: boolean; onState?: (s: EstimateState) => void }) {
-  const app = useApp()
+ * (withoutEstimate). `reader`: the chain as a wallet reads its own, with the network's name, where
+ * the build sets its endpoint (the flat wallet's: screens/flat-site-review.tsx), so none is chosen
+ * in Settings; else the app's for `chain` (lib/chain.ts, ctxFor). */
+export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx; relayer?: boolean; wallet?: boolean; onState?: (s: EstimateState) => void; reader?: { ctx: () => Promise<Ctx>; network: string } }) {
+  const app = useContext(AppContext)
+  const db = app?.env.db ?? null
   const key = txKey(props.chain, props.safe, props.tx)
   const [est, setEst] = useState<Estimate | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -169,12 +174,12 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
     setError(null)
     ;(async () => {
       try {
-        const ctx = await ctxFor(app.env.db, props.chain)
+        const ctx = props.reader ? await props.reader.ctx() : await ctxFor(db!, props.chain)
         if (live) setHost(hostOf(ctx.rpcUrl))
-        const e = await estimate(ctx, props.safe, props.tx, app.env.db)
+        const e = await estimate(ctx, props.safe, props.tx, db)
         if (live) setEst(e)
         // the tokens it moves are tokens the Safe deals with: its screens show what it holds of them
-        noteTokens(app.env.db, props.chain, props.safe, tokensMoved(e)).catch(() => {})
+        if (db) noteTokens(db, props.chain, props.safe, tokensMoved(e)).catch(() => {})
       } catch (e) {
         if (live) setError(short(e))
       }
@@ -193,7 +198,8 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
   // the endpoint can't run it, or didn't answer: another one can (Settings, Networks, which says
   // whether the endpoint in use can)
   const endpoint = s?.kind === 'checked' || (s?.kind === 'not-run' && !!s.endpoint)
-  const chainName = chainById(props.chain).name
+  const fixed = !!props.reader
+  const chainName = props.reader ? props.reader.network : chainById(props.chain).name
   const toSettings = (
     <a href="#/settings/networks" class="balance-settings" data-testid="balance-changes-settings">
       {TEXTS.settings}
@@ -232,8 +238,15 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
       {state === 'running' && <p class="t-muted t-small">Running it on the chain’s current state…</p>}
       {error && (
         <p class="t-small" data-testid="balance-changes-not-run" data-endpoint="down">
-          <span class="state-mark state-mark--chip state-mark--pending">{TEXTS.noEstimate}</span> {TEXTS.endpointDown(chainName, host ?? 'the RPC')}
-          {toSettings}.
+          <span class="state-mark state-mark--chip state-mark--pending">{TEXTS.noEstimate}</span>{' '}
+          {fixed ? (
+            TEXTS.endpointDownFixed(chainName, host ?? 'the RPC')
+          ) : (
+            <>
+              {TEXTS.endpointDown(chainName, host ?? 'the RPC')}
+              {toSettings}.
+            </>
+          )}
         </p>
       )}
       {s?.kind === 'used' && <p class="t-muted t-small">Not simulated: nonce {String(s.nonce)} is used already.</p>}
@@ -246,8 +259,14 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
         <p class="t-small" data-testid="balance-changes-not-run" data-endpoint="no-methods" data-checked={s.kind === 'checked' ? (s.success ? 'passes' : 'fails') : undefined}>
           <span class="state-mark state-mark--chip state-mark--pending">{TEXTS.noEstimate}</span>{' '}
           <Term tip={TEXTS.endpoint(chainName, est!.host)}>{TEXTS.endpointShort}</Term>
-          {TEXTS.chooseAnother}
-          {toSettings}.
+          {fixed ? (
+            '.'
+          ) : (
+            <>
+              {TEXTS.chooseAnother}
+              {toSettings}.
+            </>
+          )}
           {s.kind === 'checked' && (
             <>
               {' '}

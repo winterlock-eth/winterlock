@@ -16,8 +16,9 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { barName } from '../lib/account-menu'
+import { shownAs, shownName } from '../lib/account-networks'
 import { type JoinedSafe, addSafe, joinedSafes } from '../lib/safe-list'
-import { type NetMark, chainById, netMarkOf } from '../lib/chains'
+import { type NetMark, netMarkOf } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { type Site, disconnect, grantSite, sites, watchSites } from '../lib/dapp-ext'
 import { connectNetworks, networkName } from '../lib/site-chains'
@@ -27,6 +28,7 @@ import { isSoloSafe, soloSafe } from '../lib/solo'
 import { AddrPic, Chevron, ErrorLine, NetworkMark, SiteSlot, icon } from '../ui'
 import { type Choice, choiceWords } from './dapp-ask'
 import { useSafeNames } from './switcher'
+import { accountName } from '../lib/wallet-view'
 
 /** The bar's words, in one place for the wording read. */
 export const TEXTS = {
@@ -108,11 +110,15 @@ export function barAccount(s: { chain: number; safe: Address }, owner: Address, 
     chain: s.chain,
     safe,
     name: barName({ chain: s.chain, safe, name }, owner),
-    network: chainById(s.chain).name,
-    mark: netMarkOf(s.chain),
+    network: shownName(s.chain),
+    mark: netMarkOf(shownAs(s.chain)),
     own: isSoloSafe(safe, owner),
   }
 }
+
+/** `a` named as the member's own wallet where the choice `c` is it (`wallet`), as the flat wallet's
+ * Safe is, whose owner isn't the one its address derives from (lib/solo.ts); as it was elsewhere. */
+export const ownAccount = (a: BarAccount, c: Choice): BarAccount => (c.wallet ? { ...a, name: accountName(true, c.name), own: true } : a)
 
 /** What the bar says of the site in the active tab: its origin as the browser gives it, its host in
  * two parts by the list `suffixes`, and the account it is connected to, none where it isn't. */
@@ -200,7 +206,8 @@ export interface BarActions {
   toggle(): void
   disconnect(): void
   connect(): void
-  switchAccount(): void
+  /** none where the site sees the one account there is (the flat wallet's site bar) */
+  switchAccount?(): void
   pick(safe: Address): void
   pickChain(chain: number): void
   next(): void
@@ -404,7 +411,7 @@ export function FlowPanel(props: { step: Step; flow: Flow; owner: Address; on: S
   return (
     <>
       <Title text={TEXTS.gets} />
-      <AccountLine a={barAccount({ chain, safe: picked.safe }, props.owner, picked.name)} />
+      <AccountLine a={ownAccount(barAccount({ chain, safe: picked.safe }, props.owner, picked.name), picked)} />
       <p class="site-bar__gets" data-testid="site-bar-gets">
         {TEXTS.getsWords}
       </p>

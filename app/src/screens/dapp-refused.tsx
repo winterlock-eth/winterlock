@@ -3,6 +3,7 @@
 // the header of every screen says which site and what it asked, with why in a fold, until the member
 // dismisses it or the panel closes. Nothing here answers or signs anything: the site was told no already.
 
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { getAddress } from 'viem'
 import { useApp } from '../app'
@@ -15,7 +16,7 @@ import { useSafeNames } from './switcher'
 
 type Who = 'site' | 'dapp'
 
-const TEXTS = {
+export const TEXTS = {
   title: (who: Who) => `Winterlock refused a ${who}’s request without asking you`,
   /** `from`: the site's origin, or the dapp's name; `safe`: the member's wallet, or the Safe */
   asked: (from: string, via: boolean, safe: string, what: string) => `${from}${via ? ' (through WalletConnect)' : ''} asked ${safe} for ${what}.`,
@@ -92,41 +93,54 @@ export function RefusedBar() {
         const who: Who = r.via ? 'dapp' : 'site'
         const safe = wallet ? TEXTS.yourWallet : TEXTS.theSafe(short(r.safe), names(r.chain, r.safe))
         const what = r.self ? TEXTS.self(r.method, r.self.where, r.self.what, wallet) : TEXTS.what(r.method)
-        const [whyKind, whyText] = why(r, who)
         return (
-          <div
+          <RefusedNote
             key={r.id}
-            class="note note--danger"
-            data-testid="dapp-refused"
-            data-origin={r.origin}
-            data-safe={r.safe}
-            data-method={r.method}
-            data-self={r.self?.what}
-            data-code={r.code}
-            data-count={r.count}
-          >
-            <p class="note__title">{TEXTS.title(who)}</p>
-            <p class="t-small" data-testid="dapp-refused-asked" title={r.self?.what}>
-              {TEXTS.asked(r.via ? printable(r.via, 80) : r.origin, !!r.via, safe, what)} {TEXTS.nothing}
-              {r.count > 1 && <> {TEXTS.times(r.count, r.at)}</>}
-            </p>
-            {/* the reason folded, closed at first: each refusal its own; Dismiss beside it */}
-            <div class="row">
-              <details class="disclosure" data-testid="dapp-refused-fold">
-                <summary class="disclosure__summary">{TEXTS.whyFold}</summary>
-                <div class="disclosure__body">
-                  <p class="t-small" data-testid="dapp-refused-why" data-why={whyKind}>
-                    {whyText}
-                  </p>
-                </div>
-              </details>
-              <button type="button" class="btn btn--secondary" data-testid="dapp-refused-dismiss" onClick={() => dismissRefused(r.id)}>
-                {TEXTS.dismiss}
-              </button>
-            </div>
-          </div>
+            who={who}
+            asked={
+              <>
+                {TEXTS.asked(r.via ? printable(r.via, 80) : r.origin, !!r.via, safe, what)} {TEXTS.nothing}
+                {r.count > 1 && <> {TEXTS.times(r.count, r.at)}</>}
+              </>
+            }
+            askedTip={r.self?.what}
+            why={why(r, who)}
+            data={{ origin: r.origin, safe: r.safe, method: r.method, self: r.self?.what, code: r.code, count: r.count }}
+            onDismiss={() => dismissRefused(r.id)}
+          />
         )
       })}
+    </div>
+  )
+}
+
+/** One refused request, as the bar shows it: the title, which site asked what of which account and
+ * that nothing was signed (`asked`), the reason in a fold (`why`: its kind, data-why, and its
+ * words), open at first where the member can do something about it (`open`), and Dismiss. `data`:
+ * the note's data-* attributes, as tests read them. */
+export function RefusedNote(props: { who: Who; asked: ComponentChildren; askedTip?: string; why: [string, string]; open?: boolean; data: Record<string, string | number | undefined>; onDismiss: () => void }) {
+  const data = Object.fromEntries(Object.entries(props.data).map(([k, v]) => [`data-${k}`, v]))
+  const [whyKind, whyText] = props.why
+  return (
+    <div class="note note--danger" data-testid="dapp-refused" {...data}>
+      <p class="note__title">{TEXTS.title(props.who)}</p>
+      <p class="t-small" data-testid="dapp-refused-asked" title={props.askedTip}>
+        {props.asked}
+      </p>
+      {/* the reason folded, closed at first: each refusal its own; Dismiss beside it */}
+      <div class="row">
+        <details class="disclosure" data-testid="dapp-refused-fold" open={props.open}>
+          <summary class="disclosure__summary">{TEXTS.whyFold}</summary>
+          <div class="disclosure__body">
+            <p class="t-small" data-testid="dapp-refused-why" data-why={whyKind}>
+              {whyText}
+            </p>
+          </div>
+        </details>
+        <button type="button" class="btn btn--secondary" data-testid="dapp-refused-dismiss" onClick={props.onDismiss}>
+          {TEXTS.dismiss}
+        </button>
+      </div>
     </div>
   )
 }
