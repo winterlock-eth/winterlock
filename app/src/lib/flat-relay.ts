@@ -28,8 +28,9 @@ export function flatRelayUrl(config: string | undefined = import.meta.env.VITE_F
   return u.origin
 }
 
+/** `said`: the relayer's own words, where it gave any. */
 export class RelayError extends Error {
-  constructor(readonly status: number, message: string, readonly code?: string, readonly retryAt?: number) { super(message) }
+  constructor(readonly status: number, message: string, readonly code?: string, readonly retryAt?: number, readonly said?: string) { super(message) }
 }
 
 /** Requests the relayer asked to wait for (Retry-After), by kind: until then they aren't sent. */
@@ -74,7 +75,7 @@ async function request<T>(url: string, path: string, body?: unknown, timeout = 1
   })
   if (!testnets) {
     const json = await response.json()
-    if (!response.ok) throw new RelayError(response.status, `The local relayer refused the request. ${json.error ?? response.status}`)
+    if (!response.ok) throw new RelayError(response.status, `The local relayer refused the request. ${json.error ?? response.status}`, undefined, undefined, typeof json.error === 'string' ? json.error : undefined)
     return json
   }
   const json = await response.json().catch(() => undefined)
@@ -86,7 +87,7 @@ async function request<T>(url: string, path: string, body?: unknown, timeout = 1
   }
   refusal.retryAfter = retryAfterOf(response.headers.get('retry-after'), response.status, refusal.code, extra)
   const retryAt = refusal.retryAfter !== undefined ? Date.now() + refusal.retryAfter * 1000 : undefined
-  const failure = new RelayError(response.status, refusalText(refusal, network === undefined ? 'this network' : flatNetworkName(network)), refusal.code, retryAt)
+  const failure = new RelayError(response.status, refusalText(refusal, network === undefined ? 'this network' : flatNetworkName(network)), refusal.code, retryAt, refusal.error)
   if (retryAt !== undefined) held.set(holdKey(path, body !== undefined, network), failure)
   throw failure
 }

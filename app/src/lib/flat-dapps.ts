@@ -3,6 +3,7 @@
 // (flat-site-tx.ts says what it hears). Every request is bound to the page's origin and tab, and
 // each message or transaction gets its own review and hold in the side panel.
 import { type Hex, getTypesForEIP712Domain, toHex } from 'viem'
+import { exactUnits, feeUnits } from './amounts'
 import { checkTypedAccounts, personalBytes, personalMessage, typedMessage } from './dapp-message'
 import { type DappListener, broadcast } from './dapp-port'
 import { CODE, RpcFail, USER_REJECTED, printable } from './dapp-rpc'
@@ -11,7 +12,7 @@ import {
   type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, flatMessage, flatPayment, readFlat, readPendingFlat,
   requireNoPayment, requireReviewedAccount,
 } from './flat-owner'
-import { withFlatRefund } from './flat-relay'
+import { RelayError, withFlatRefund } from './flat-relay'
 import { type SiteCall, FLAT_READS, SITE_TX, flatRead, parseSiteTx, siteIntent } from './flat-site-tx'
 import { type CallReview, reviewCall, reviewTokenCall } from './flat-transfer'
 import { quietRefusal, noteRejected } from './quiet'
@@ -43,7 +44,8 @@ export interface FlatAsk {
   message?: Message
   /** a transaction: 'checking' until the wallet's checks are done */
   tx?: SiteTx | 'checking'
-  /** why the wallet refused the site's last transaction; the site has heard it already */
+  /** why the wallet refused the site's last transaction; the site has heard it already, or its
+   * first sentence (LOW_ETH) */
   refused?: string
   approve(step?: Step): Promise<void>
   reject(): void
@@ -54,6 +56,33 @@ const closed = () => new RpcFail(4900, 'The local wallet is no longer connected.
 const busy = () => new RpcFail(SITE_TX.busy, 'A signed payment from this Safe is pending in the wallet. Resolve it there before sending another transaction.')
 const MESSAGES = new Set(['personal_sign', 'eth_signTypedData_v4'])
 const stepNone: Step = () => {}
+
+const eth = (value: bigint) => `${exactUnits(value, 18)} ETH`
+
+/** Where the wallet's ETH doesn't cover a site's transaction and the relayer's fee: the page hears
+ * `said`; the review says too what the wallet holds, what the transaction sends and, where the
+ * relayer's quote gave it, the most the fee takes. */
+export const LOW_ETH = {
+  said: 'Your wallet needs more ETH to pay the fee for this transaction.',
+  amounts: (balance: bigint, value: bigint, fee?: bigint) =>
+    `It holds ${eth(balance)}${value ? `, and this transaction sends ${eth(value)}` : ''}${fee === undefined ? '' : `; the fee is up to ${feeUnits(fee, 18)} ETH`}.`,
+}
+
+/** A refusal the page hears in its message, and the review in its own words (`review`). */
+class Refusal extends RpcFail {
+  constructor(message: string, readonly review: string) {
+    super(SITE_TX.refused, message)
+  }
+}
+
+/** LOW_ETH's refusal: the wallet's `balance`, what the transaction sends (`value`), and the most
+ * the fee takes where a quote said it. */
+export const lowEth = (balance: bigint, value: bigint, fee?: bigint) => new Refusal(LOW_ETH.said, `${LOW_ETH.said} ${LOW_ETH.amounts(balance, value, fee)}`)
+
+/** The relayer's refusal of a quote where the Safe's ETH doesn't cover what the transaction sends
+ * and the fee: 400 with no code, in these words alone (the relayer's quote.ts). */
+export const relayerLowEth = (e: unknown) => e instanceof RelayError && e.status === 400 && !e.code &&
+  /^the Safe holds too little ETH to pay for this transaction and what it sends\.?$/i.test(e.said ?? '')
 
 /** The wallet's own refusals (a plain Error, written for the member) reach the page with their
  * words; an RPC, relayer or network failure as a generic refusal. */
@@ -108,12 +137,12 @@ async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: S
   }
   if (intent.kind === 'call' && intent.value > current.balance)
     throw new RpcFail(SITE_TX.refused, 'The Safe’s balance does not cover the value of this transaction.')
-  const review = intent.kind === 'erc20'
-    ? await reviewTokenCall(env.db, local, current, intent.token, intent.to, intent.amount)
-    : await reviewCall(env.db, local, current, { to: intent.to, value: intent.value, data: intent.data })
+  const review = await (intent.kind === 'erc20'
+    ? reviewTokenCall(env.db, local, current, intent.token, intent.to, intent.amount)
+    : reviewCall(env.db, local, current, { to: intent.to, value: intent.value, data: intent.data })
+  ).catch(e => { throw relayerLowEth(e) ? lowEth(current.balance, intent.kind === 'call' ? intent.value : 0n) : e })
   const tx = review.quote ? withFlatRefund(review.tx, review.quote) : review.tx
-  if (tx.value + mostPaid(tx) > current.balance)
-    throw new RpcFail(SITE_TX.refused, 'The Safe’s balance does not cover the value and the fee of this transaction.')
+  if (tx.value + mostPaid(tx) > current.balance) throw lowEth(current.balance, tx.value, mostPaid(tx))
   return { review, tx, ignored: call.ignored }
 }
 
@@ -193,7 +222,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
         if (pending !== current) return
         const error = refusal(e)
         pending = undefined
-        show({ ...base, refused: error.message, reject: () => { if (shown === id) show() }, async approve() {} })
+        show({ ...base, refused: error instanceof Refusal ? error.review : error.message, reject: () => { if (shown === id) show() }, async approve() {} })
         reject(error)
       })
     })
