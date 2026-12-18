@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Proofs: Winterlock's core, piece by piece · Winterlock</title>
+  <title>Proofs: Winterlock’s core, piece by piece · Winterlock</title>
   <meta name="description" content="How Lean checks Winterlock’s signing rules and FlatSafeOwner bytecode. Inspect each statement, its assumptions and the code behind it.">
-  <meta property="og:title" content="Proving Winterlock's core, piece by piece">
+  <meta property="og:title" content="Proving Winterlock’s core, piece by piece">
   <meta property="og:description" content="How Lean checks Winterlock’s signing rules and FlatSafeOwner bytecode. Inspect each statement, its assumptions and the code behind it.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <script>document.documentElement.classList.add("js")</script>
@@ -415,7 +415,7 @@
             <li><a href="../proof/" aria-current="page">The proof</a></li>
             <li><a href="../docs/glossary/">Glossary</a></li>
           </ul>
-          <p class="docs__group">Set up</p>
+          <p class="docs__group">Devices</p>
           <ul class="docs__list">
             <li><a href="../extension/">The extension</a></li>
             <li><a href="../hardware-wallet/">Hardware wallet</a></li>
@@ -434,11 +434,11 @@
             <h1 id="h-title" class="t-display">What Lean checks</h1>
             <p class="t-lead">Follow a payment from the key on your device to the approval your Safe counts. Start with the <a href="../security/">security overview</a>.</p>
           </div>
-          <p class="tally"><b>v1</b><span>FlatSafeOwner</span></p>
+          <p class="tally"><b>v1</b><span>FlatSafeOwner signer contract</span></p>
         </header>
 
         <div class="note note--protected">
-          <p>Code proofs apply to specific bytes. Model proofs apply to the stated rules. Read the <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/flat-release-evidence.md">release evidence</a> for the remaining checks.</p>
+          <p>Code proofs apply to specific bytecode. Model proofs apply to the stated rules. Read the <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/flat-release-evidence.md">release evidence</a> for bytecode hashes and test results.</p>
         </div>
 
         <div class="stack stack--sm">
@@ -467,17 +467,17 @@
                   <span class="fallback-piece__st">proved</span>
                 </a>
                 <a class="fallback-piece fallback-piece--ok" href="#p-model">
-                  <span class="fallback-piece__t">Owner</span>
+                  <span class="fallback-piece__t">Signer</span>
                   <span class="fallback-piece__s">permissions</span>
                   <span class="fallback-piece__st">proved</span>
                 </a>
                 <a class="fallback-piece fallback-piece--ok" href="#p-management">
-                  <span class="fallback-piece__t">Owner bytecode</span>
+                  <span class="fallback-piece__t">Signer bytecode</span>
                   <span class="fallback-piece__s">key changes</span>
                   <span class="fallback-piece__st">proved</span>
                 </a>
                 <a class="fallback-piece fallback-piece--ok" href="#p-devices">
-                  <span class="fallback-piece__t">Owner bytecode</span>
+                  <span class="fallback-piece__t">Signer bytecode</span>
                   <span class="fallback-piece__s">trees, signatures</span>
                   <span class="fallback-piece__st">proved</span>
                 </a>
@@ -515,17 +515,17 @@
     <section class="stratum stratum--snow" aria-labelledby="h-plain">
       <div class="wrap stack stack--lg">
         <h2 id="h-plain">Where the proofs meet</h2>
-        <p>Suppose a device signs a Safe transfer. The verifier checks the signature. The owner checks that the credential is live and allowed to approve this transfer. Safe decides how many approvals it needs.</p>
+        <p>When a device signs a Safe transfer, the verifier checks the signature, the signer contract checks that the credential is active and authorized, and Safe enforces its threshold.</p>
         <div class="columns">
           <div class="stack stack--sm">
             <h3>Contract checks</h3>
-            <p>For the pinned owner implementation, the proof connects a successful signature check to a live registration and the requested digest. A signed history links that registration back to the initial manager.</p>
-            <p>A WOTS D6 approval also has to match the enrolled root at the leaf for this Safe nonce and signing lane. Safe execution and the contract state supplied to the theorem have separate assumptions.</p>
+            <p>For the pinned signer bytecode, every accepted signature traces to an active credential, the requested digest and a signed chain back to the initial manager. Safe execution and contract state are assumed separately.</p>
+            <p>A D6 approval must also match the enrolled root at the leaf for that Safe nonce and role (payment or cancel).</p>
             <p class="proof-note"><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/history/README.md">Signed history</a> · <a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/d6/README.md">D6 verification</a></p>
           </div>
           <div class="stack stack--sm">
             <h3>Device rules</h3>
-            <p>The device must reserve a one-time key for one digest before releasing a signature. The signing model requires one writer and a durable log. A copied or rolled-back key can break that assumption even if the Safe accepts only one payment.</p>
+            <p>The device must reserve a one-time key before releasing a signature, assuming a single writer and durable storage. Copying or rolling back a key breaks that guarantee.</p>
             <p class="proof-note"><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/SIGNING.md">One-time signing assumptions</a></p>
           </div>
         </div>
@@ -540,25 +540,25 @@
         <ul class="pieces" id="list">
           <li id="p-spec" class="ok" data-t="Specification" data-s="5 properties">
             <div class="stack stack--sm">
-              <h3>The one-time verifier's specification, and five properties of it</h3>
+              <h3>One-time verifier’s specification and five properties</h3>
               <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-              <p>Five properties cover the encoding of WOTS+ chains, a leaf and a Merkle path. Cryptographic security remains an assumption.</p>
+              <p>Five properties cover WOTS+ chain, leaf and Merkle-path encoding. Hash security is assumed.</p>
               <p class="thm">In Lean: <code>formal/wots: Wots/Spec.lean; Wots/Properties.lean</code></p>
             </div>
           </li>
           <li id="p-answer" class="ok" data-t="One-time verifier" data-s="matches its specification">
             <div class="stack stack--sm">
-              <h3>One-time verifier: it returns what the specification gives</h3>
+              <h3>One-time verifier matches its specification</h3>
               <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-              <p>For the 1,013 bytes of the one-time verifier, every call that returns passed all of the verifier's input checks and returns the value the specification gives.</p>
+              <p>Across all 1,013 bytes of the verifier, every returning call passes the verifier’s input checks and matches the specification.</p>
               <p class="thm">In Lean: <code>WotsEvm.checks, WotsEvm.returns</code></p>
             </div>
           </li>
           <li id="p-gas" class="ok" data-t="One-time verifier" data-s="exact gas">
             <div class="stack stack--sm">
-              <h3>One-time verifier: it finishes, at an exact gas cost</h3>
+              <h3>One-time verifier finishes at exact gas cost</h3>
               <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-              <p>Under the rules from Shanghai on, every call that passes the input checks and has enough gas runs to the end and uses exactly 49,843 gas plus 261 per Merkle level inside the verifier.</p>
+              <p>From Shanghai onward, every valid call with enough gas finishes and uses exactly 49,843 gas plus 261 per Merkle level inside the verifier.</p>
               <p class="thm">In Lean: <code>WotsEvm.succeeds</code></p>
             </div>
           </li>
@@ -566,31 +566,31 @@
             <div class="stack stack--sm">
               <h3>The key verifier (leanSphincs-f)</h3>
               <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-              <p>The reusable leanSphincs-f verifier checks manager and device signatures. Its return value agrees with the reference function. The forward proof also requires valid input and sufficient gas.</p>
+              <p>The reusable leanSphincs-f verifier checks manager and device signatures and matches its reference specification, succeeding on valid input with enough gas.</p>
               <p class="thm">In Lean: <code>formal/lsf: LeanSphincsF/Spec.lean; LsfEvm.returns, LsfEvm.succeeds</code></p>
             </div>
           </li>
-          <li id="p-model" class="ok" data-t="Owner" data-s="permissions">
+          <li id="p-model" class="ok" data-t="Signer" data-s="permissions">
             <div class="stack stack--sm">
               <h3>Which keys can act?</h3>
               <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-              <p>Every credential has explicit rights. Management, transaction approval and message approval are distinct. The model checks the current era, group epoch and registration, so retiring a group invalidates its previous credentials.</p>
+              <p>Management, transaction approval and message approval are separate rights. The model checks active status and version counters, so retiring a group invalidates its earlier credentials.</p>
               <p class="thm"><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/generations/README.md">Registration and retirement proofs</a></p>
             </div>
           </li>
-          <li id="p-management" class="ok" data-t="Owner bytecode" data-s="key changes">
+          <li id="p-management" class="ok" data-t="Signer bytecode" data-s="key changes">
             <div class="stack stack--sm">
               <h3>How managers change credentials</h3>
               <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-              <p>For the pinned implementation, successful edits, profile configuration, group retirement and reset follow the modeled authorization checks under the storage and verifier assumptions. A manager can move to a new verifier while preserving a usable successor under the stated conditions.</p>
+              <p>Credential edits, verifier updates, group retirement and resets in the pinned bytecode enforce the modelled authorization rules, under the stated storage and verifier assumptions. Rotating to a new verifier preserves a working successor under those conditions.</p>
               <p class="thm"><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/refinement/README.md">All.refines</a> · <a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/migration/README.md">Manager migration</a></p>
             </div>
           </li>
-          <li id="p-devices" class="ok" data-t="Owner bytecode" data-s="trees, signatures">
+          <li id="p-devices" class="ok" data-t="Signer bytecode" data-s="trees, signatures">
             <div class="stack stack--sm">
               <h3>Which approvals count?</h3>
               <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-              <p>Both Safe signature methods check the account and digest against a live credential. Reusable keys can approve messages if granted that right. A WOTS tree is restricted to transactions with the required nonce behavior.</p>
+              <p>Both Safe signature paths check the account and digest against an active credential. Reusable keys can approve messages when granted; WOTS trees are limited to transactions matching their enrolled nonces.</p>
               <p class="thm"><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/signature/README.md">Sign.valid_lsf and Sign.tx_valid_d6</a></p>
             </div>
           </li>
@@ -598,9 +598,8 @@
             <div class="stack stack--sm">
               <h3>The signer proxy and its creation code</h3>
               <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-              <p>The constructor proof starts with a valid creation image. It checks the initial storage and installation of the 45-byte proxy runtime.</p>
-              <p>The proxy delegates calls to the selected implementation in the member’s storage and address context. The proof covers forwarding and the returned bytes.</p>
-              <p>The result depends on the selected implementation, the delegated execution and sufficient gas and call depth.</p>
+              <p>Starting from valid deployment bytecode, the constructor proof verifies initial storage and installs the 45-byte proxy runtime.</p>
+              <p>The proxy delegates calls and returns data in the signer’s storage and address context, given enough gas and call depth.</p>
               <p class="thm"><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/construction/README.md">Creation</a> · <a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/proxy/README.md">Forwarding</a></p>
             </div>
           </li>
@@ -613,14 +612,16 @@
         <h2 id="h-not">What it does not cover</h2>
         <div class="columns">
           <ul class="ruled-list">
-            <li><b>Cryptography.</b> We assume the security of the hash-based signatures and keccak256.</li>
-            <li><b>Specifications.</b> People review whether the models express the intended rules.</li>
-            <li><b>Ethereum clients.</b> The proofs use Jaune’s EVM model. Equivalence with clients remains unproved.</li>
+            <li><b>Cryptography.</b> Security of the hash-based schemes and keccak256 is assumed.</li>
+            <li><b>Specifications.</b> Humans review whether the models express the intended rules.</li>
+            <li><b>Ethereum clients.</b> The proofs use the Jaune EVM model; equivalence with Ethereum clients is assumed.</li>
+            <li><b>Operations.</b> Bytecode proofs cannot tell whether a backup restore lost signing history or whether a manager remains active on another chain.</li>
           </ul>
           <ul class="ruled-list">
-            <li><b>Deployment.</b> The proofs require the expected code and initial state. Each deployment needs a separate check of the addresses, runtime hashes and verifier profiles.</li>
-            <li><b>Scope.</b> The proofs leave assumptions about Safe execution, external calls, device storage and delivery. A bounded search covers only its selected scenarios.</li>
-            <li><a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md">Review assumptions and known issues</a></li>
+            <li><b>Deployment.</b> Each deployment needs a separate check of its addresses, runtime bytecode hashes and verifier settings.</li>
+            <li><b>Scope.</b> Safe execution, external calls, device storage and delivery stay outside the proofs; automated checks cover only tested scenarios.</li>
+            <li id="h-made"><b>Audit.</b> Winterlock has not yet had an independent third-party audit; see the <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md">security policy</a> to report issues.</li>
+            <li><a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md">Assumptions and known limits</a></li>
           </ul>
         </div>
       </div>
@@ -641,7 +642,7 @@
             <tbody>
               <tr><th scope="row">One-time verifier, 1,013 bytes</th><td><code>wots</code>, <code>wots-evm</code></td><td><code>WotsEvm.returns</code>, <code>WotsEvm.succeeds</code></td></tr>
               <tr><th scope="row">Key verifier, 1,284 bytes</th><td><code>lsf</code>, <code>lsf-evm</code></td><td><code>LsfEvm.returns</code>, <code>LsfEvm.succeeds</code></td></tr>
-              <tr><th scope="row">Owner implementation</th><td><code>flat-owner</code></td><td><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/refinement/README.md">All.refines</a></td></tr>
+              <tr><th scope="row">Signer implementation</th><td><code>flat-owner</code></td><td><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/refinement/README.md">All.refines</a></td></tr>
               <tr><th scope="row">Signer creation</th><td><code>flat-owner</code></td><td><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/construction/README.md">Initial state</a></td></tr>
               <tr><th scope="row">Manager change</th><td><code>flat-owner</code></td><td><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/migration/README.md">Authorization and successor use</a></td></tr>
               <tr><th scope="row">Signature checks</th><td><code>flat-owner</code></td><td><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/signature/README.md">Counted approvals</a></td></tr>
@@ -652,13 +653,10 @@
           </table>
         </div>
 
-        <ol class="step-list">
-
-          <li>
-            <div class="stack stack--sm">
-              <h3>Rebuild the proofs and compare bytecode</h3>
-              <p>Follow the <a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/README.md">toolchain instructions</a> first. Run the verifier and shared proofs, then check the flat model, storage layout, proxy and compiled implementation. These commands do not deploy to a public chain.</p>
-            </div>
+        <details class="disclosure">
+          <summary class="disclosure__summary">Rebuild and run the checks locally</summary>
+          <div class="disclosure__body">
+            <p class="prose">Follow the <a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/README.md">toolchain instructions</a> first, then run the verifier, signer model, storage layout, proxy and compiled bytecode checks. Everything runs locally.</p>
             <pre class="code" id="c2"><code>git clone https://github.com/winterlock-eth/winterlock
 cd winterlock
 SHARE_LAKE_PACKAGES=1 ./check-proofs.py proofs bytes
@@ -669,17 +667,8 @@ python3 formal/flat-owner/check-proxy.py --implementation</code></pre>
               <button class="btn btn--secondary copy" type="button" data-c="c2">Copy commands</button>
               <span class="t-small t-muted" id="m-c2" aria-live="polite"></span>
             </div>
-          </li>
-        </ol>
-      </div>
-    </section>
-
-    <section class="stratum stratum--snow" aria-labelledby="h-made">
-      <div class="wrap stack stack--lg">
-        <div class="stack stack--sm">
-          <h2 id="h-made">What remains open</h2>
-          <p>A proof about contract execution cannot tell you whether a phone lost signing history during a restore, or whether a manager was retired on every chain. The <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/production.md">release checklist</a> covers these checks. Winterlock has not had an independent security audit.</p>
-        </div>
+          </div>
+        </details>
       </div>
     </section>
     </main>

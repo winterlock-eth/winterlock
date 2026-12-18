@@ -40,9 +40,8 @@
     const heading = li.querySelector("h3");
     const h = heading ? heading.textContent.trim() : "";
     const body = Array.from(li.querySelectorAll("p:not(.state-mark):not(.thm)")).map(p => p.textContent.trim());
-    const thmCode = li.querySelector(".thm code");
-    const thm = thmCode ? thmCode.textContent.trim() : "";
-    return { id, ok, t, s, h, body, thm };
+    const thmEl = li.querySelector(".thm");
+    return { id, ok, t, s, h, body, thmEl };
   });
   const pieceById = new Map(pieces.map(p => [p.id, p]));
 
@@ -180,10 +179,8 @@
         return para;
       }));
 
-      if (p.thm) {
-        const codeEl = document.createElement("code");
-        codeEl.textContent = p.thm;
-        panelThm.replaceChildren(document.createTextNode("In Lean: "), codeEl);
+      if (p.thmEl && p.thmEl.textContent.trim()) {
+        panelThm.replaceChildren(...Array.from(p.thmEl.childNodes, node => node.cloneNode(true)));
         panelThm.hidden = false;
       } else {
         panelThm.replaceChildren();

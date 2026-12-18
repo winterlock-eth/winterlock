@@ -177,40 +177,6 @@
         <ul class="columns features">
           <li class="feature">
 <pre class="feature__pic" data-v="V-41" aria-hidden="true">
-.-----------.
-|  2  of  3 |
-'-----------'
-[<span class="g-a">#</span>]  [x]  <span class="g-m">[ ]</span>
-</pre>
-            <h3>Your Safe, checked</h3>
-            <p>It finds the Safes you sign for and marks the keys to replace with a Winterlock signer.</p>
-            <p><span class="state-mark state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Next version</span></p>
-          </li>
-          <li class="feature">
-<pre class="feature__pic" data-v="V-41" aria-hidden="true">
-.-----.
-| <span class="g-a">###</span> |-  -=[
-| ### |
-'-----'
-</pre>
-            <h3>Your Safe’s other ways in</h3>
-            <p>Modules that act without your signers, and guards that can block a transaction, are named, and you can remove them.</p>
-            <p><span class="state-mark state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Next version</span></p>
-          </li>
-          <li class="feature">
-<pre class="feature__pic" data-v="V-41" aria-hidden="true">
-call ======
-call ====
-call =======
-  \   |   /
-    [<span class="g-a">###</span>]
-</pre>
-            <h3>One signature, many calls</h3>
-            <p>Line up a site’s calls in a batch, then sign them all at once.</p>
-            <p><span class="state-mark state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Next version</span></p>
-          </li>
-          <li class="feature">
-<pre class="feature__pic" data-v="V-41" aria-hidden="true">
 9c4B 1E72 81E0
 9c4B 0d5F 81E0
      <span class="g-a">^^^^</span>
@@ -229,6 +195,40 @@ call =======
 </pre>
             <h3>Calls in plain words</h3>
             <p>See what leaves and what arrives before you sign, and the call in words where a public registry describes it.</p>
+          </li>
+          <li class="feature">
+<pre class="feature__pic" data-v="V-41" aria-hidden="true">
+.-----------.
+|  2  of  3 |
+'-----------'
+[<span class="g-a">#</span>]  [x]  <span class="g-m">[ ]</span>
+</pre>
+            <h3>Your Safe, checked</h3>
+            <p>It finds the Safes you sign for and marks the keys to replace with a Winterlock signer.</p>
+            <p><span class="state-mark state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Next version</span></p>
+          </li>
+          <li class="feature">
+<pre class="feature__pic" data-v="V-41" aria-hidden="true">
+.-----.
+| <span class="g-a">###</span> |-  -=[
+| ### |
+'-----'
+</pre>
+            <h3>Your Safe’s other ways in</h3>
+            <p>Spots modules that bypass your signers and guards that can block transactions, so you can remove them.</p>
+            <p><span class="state-mark state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Next version</span></p>
+          </li>
+          <li class="feature">
+<pre class="feature__pic" data-v="V-41" aria-hidden="true">
+call ======
+call ====
+call =======
+  \   |   /
+    [<span class="g-a">###</span>]
+</pre>
+            <h3>One signature, many calls</h3>
+            <p>Line up a site’s calls in a batch, then sign them all at once.</p>
+            <p><span class="state-mark state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Next version</span></p>
           </li>
           <li class="feature">
 <pre class="feature__pic" data-v="V-41" aria-hidden="true">
@@ -256,7 +256,7 @@ gets <span class="g-a">====</span>
           </div>
           <div class="stack stack--sm prose">
             <h3>Same Safe, one more signer</h3>
-            <p>Give a Winterlock signer one seat in your Safe, and replace the old keys one at a time once you trust it. Your <span class="term"><button type="button" class="term__label" aria-describedby="term-threshold">threshold</button><span class="term__tip" role="tooltip" id="term-threshold">How many of a Safe’s signers must approve a transaction. A Winterlock signer counts as one, so with a threshold of 1 it can act alone.</span></span> approves each change. Same address, same funds: Safe’s contracts and app work as they are, and your co-signers confirm there.</p>
+            <p>Give a Winterlock signer one seat in your Safe, and replace the old keys one at a time at your own pace. Your <span class="term"><button type="button" class="term__label" aria-describedby="term-threshold">threshold</button><span class="term__tip" role="tooltip" id="term-threshold">How many of a Safe’s signers must approve a transaction. A Winterlock signer counts as one, so with a threshold of 1 it can act alone.</span></span> approves each change. Same address, same funds: Safe’s contracts work as they are, and co-signers keep their existing setup.</p>
           </div>
         </div>
         <div class="cluster">
@@ -271,10 +271,10 @@ gets <span class="g-a">====</span>
         <h2 id="devices">Choose where your keys live</h2>
         <div class="columns">
           <div class="stack stack--sm">
-            <p class="t-label">Available now</p>
+            <p class="t-label">Browser extension</p>
             <h3>Start in your browser</h3>
-            <p>The extension holds your keys and signs your transfers. To keep the manager key offline, keep it on an Android phone; your browser still signs transfers.</p>
-            <a class="more-link" href="../extension/#h-need">Check the requirements<span aria-hidden="true"> →</span></a>
+            <p>Holds your keys and signs transfers directly, or pairs with an offline Android phone for the manager key.</p>
+            <a class="more-link" href="../extension/#h-need">Check browser support<span aria-hidden="true"> →</span></a>
           </div>
           <div class="stack stack--sm">
             <p class="t-label">Android companion</p>
@@ -296,10 +296,9 @@ gets <span class="g-a">====</span>
             <details class="disclosure">
               <summary class="disclosure__summary">What changes when I replace my laptop?</summary>
               <div class="disclosure__body">
-                <p><strong>Keep control of pairing.</strong> Your manager key lets the new laptop sign. Keep the old one until the new one can.</p>
-                <p><strong>Make fresh keys.</strong> Pair the new browser with your existing signer. It creates its own key for each Safe you set up. Never copy a signing profile between computers.</p>
-                <p><strong>Retire the old browser.</strong> Check that you can sign for each Safe with the new device. Remove the old device’s keys and confirm the change on each network. Until the change takes effect there, the old key can still count.</p>
-                <p>Your signer address stays the same. Both Safes keep their funds, signers and approval thresholds.</p>
+                <p><strong>Keep control of pairing.</strong> Your manager key authorizes the new laptop; keep the old one until the new one signs.</p>
+                <p><strong>Make fresh keys.</strong> Pair the new browser so it creates a key for each Safe. Never copy a signing profile.</p>
+                <p><strong>Remove the old browser.</strong> Retire the old device’s keys and any one-time trees, and confirm the change on each network. Your signer address, Safes and thresholds stay the same.</p>
               </div>
             </details>
             <p class="t-small t-muted" data-reveal-hint hidden>Tap a part to see what it does.</p>
@@ -329,7 +328,7 @@ gets <span class="g-a">====</span>
                 <span class="w2__name">This browser</span>
                 <span class="w2__meta">the extension in Chrome or Firefox</span>
               </button></h3>
-              <p class="w2__say" id="w2-say-browser">The extension signs with its payment key, or a one-time key for payments a tree covers. Sites find it in your browser, and nothing they ask is signed without you.</p>
+              <p class="w2__say" id="w2-say-browser">The extension signs with its payment key, or an optional one-time key. Sites find it in your browser, and nothing they ask is signed without you.</p>
             </div>
             <div class="w2__link w2__link--sign"><span class="w2__line" aria-hidden="true"><span class="w2-beam"></span></span><span class="w2__link-text">signs each transfer</span></div>
             <div class="w2__node">
@@ -338,7 +337,7 @@ gets <span class="g-a">====</span>
                 <span class="w2__name">Your Safe</span>
                 <span class="w2__meta">holds your funds</span>
               </button></h3>
-              <p class="w2__say" id="w2-say-safe">Your Safe address is where you receive funds. Your Winterlock signer address is how the Safe identifies you when you approve a payment. Changing devices keeps both addresses intact.</p>
+              <p class="w2__say" id="w2-say-safe">You receive funds at your Safe address, and the Safe identifies you by your signer address. Both stay unchanged.</p>
             </div>
           </div>
           <a class="more-link" href="../how-it-works/#signers">Inside your wallet, step by step<span aria-hidden="true"> →</span></a>
@@ -351,10 +350,10 @@ gets <span class="g-a">====</span>
         <h2 id="h-transfer">How a transfer works</h2>
         <ol class="step-list step-list--across">
           <li><p><strong>Review.</strong> Check the recipient, amount and maximum fee.</p></li>
-          <li><p><strong>Sign.</strong> The browser uses its payment key, or a <span class="term"><button type="button" class="term__label" aria-describedby="term-one-time-key">one-time key</button><span class="term__tip" role="tooltip" id="term-one-time-key">A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.</span></span> if a tree covers the payment.</p></li>
+          <li><p><strong>Sign.</strong> The browser uses its payment key, or a <span class="term"><button type="button" class="term__label" aria-describedby="term-one-time-key">one-time key</button><span class="term__tip" role="tooltip" id="term-one-time-key">A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.</span></span> if you’ve enabled one-time keys.</p></li>
           <li><p><strong>Send.</strong> The relayer pays gas. Your Safe checks the signature and repays the relayer in ETH.</p></li>
         </ol>
-        <a class="more-link" href="../how-it-works/#signers">See how signing works<span aria-hidden="true"> →</span></a>
+        <a class="more-link" href="../how-it-works/#size">See signature sizes and gas<span aria-hidden="true"> →</span></a>
       </div>
     </section>
 
@@ -362,11 +361,11 @@ gets <span class="g-a">====</span>
       <div class="wrap stack stack--lg">
         <p class="t-label">For Safe treasuries</p>
         <h2 id="treasuries">What if ECDSA breaks before Hegotá?</h2>
-        <p class="t-lead">Start with your Safe’s threshold, then the modules and other ways funds can move without it.</p>
+        <p class="t-lead">Check your threshold first, then any modules that can move funds without it.</p>
         <ol class="step-list step-list--across">
-          <li><p><strong>Prevent theft.</strong> Could compromised ECDSA keys alone still reach the threshold?</p></li>
+          <li><p><strong>Prevent theft.</strong> Could compromised <span class="term"><button type="button" class="term__label" aria-describedby="term-ecdsa">ECDSA</button><span class="term__tip" role="tooltip" id="term-ecdsa">How Ethereum accounts sign today (ECDSA). Each signature reveals its public key; if elliptic curves broke, the private key could be computed from it.</span></span> keys alone still reach the threshold?</p></li>
           <li><p><strong>Keep approvals possible.</strong> Could the remaining hash-based signers reach it without ECDSA?</p></li>
-          <li><p><strong>Plan for delivery.</strong> Who could submit the transaction and pay gas? A freeze under draft EIP-8425 would disable our relayer.</p></li>
+          <li><p><strong>Plan for delivery.</strong> Who could submit the transaction and pay gas? A draft <span class="term"><button type="button" class="term__label" aria-describedby="term-eip-8425">EIP-8425</button><span class="term__tip" id="term-eip-8425">A draft emergency hard fork: elliptic-curve signatures stop, then accounts return with a recovery-phrase proof. Whether to freeze is disputed. <span class="term__links"><a href="https://eips.ethereum.org/EIPS/eip-8425" rel="noopener noreferrer">Read the draft</a></span></span></span> freeze would stop our ECDSA relayer, so another sender would pay gas.</p></li>
         </ol>
         <p>In a 2-of-3 Safe, replacing one ECDSA signer leaves two who can still approve together. Replacing two lets the hash-based pair approve on their own.</p>
         <div class="cluster">
@@ -377,12 +376,12 @@ gets <span class="g-a">====</span>
       </div>
     </section>
 
-    <section class="stratum stratum--snow" aria-labelledby="agents">
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="agents">
       <div class="wrap stack">
         <p class="t-label">Roadmap · Planned</p>
         <h2 id="agents">Set limits for AI agents</h2>
         <p class="t-lead">We plan to let you set rules in Safe for what an agent may do, such as paying one supplier up to a monthly limit. Anything else would wait for your approval.</p>
-        <p>The extension has no agent controls.</p>
+        <p class="t-small t-muted">Not in the extension yet.</p>
       </div>
     </section>
 
@@ -391,7 +390,7 @@ gets <span class="g-a">====</span>
         <h2 id="h-status">Verify your signer</h2>
         <div class="note note--protected">
           <p class="note__title">Verified in Lean</p>
-          <p>Inspect the rules for device access and payments, then run the checks against the contract code.</p>
+          <p>Inspect the rules for device access and payments, then run the checks against the compiled bytecode, under stated assumptions.</p>
         </div>
         <div class="cluster">
           <a class="btn btn--secondary" href="../security/">Security</a>

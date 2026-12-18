@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ESP32 board diagnostics · Winterlock</title>
-  <meta name="description" content="The ESP32 build provides diagnostics only. Signing and firmware installation are unavailable. Keep existing signers intact.">
+  <meta name="description" content="The ESP32 build provides diagnostics only. Signing and firmware installation are disabled. Keep existing signers intact.">
   <meta property="og:title" content="ESP32 board diagnostics · Winterlock">
-  <meta property="og:description" content="The ESP32 build provides diagnostics only. Signing and firmware installation are unavailable. Keep existing signers intact.">
+  <meta property="og:description" content="The ESP32 build provides diagnostics only. Signing and firmware installation are disabled. Keep existing signers intact.">
+  <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../design/tokens.css">
   <link rel="stylesheet" href="../design/base.css">
@@ -48,8 +49,8 @@
         <p class="t-label">ESP32 development board</p>
         <h1 id="page-title">Board diagnostics</h1>
         <p class="t-lead" id="h-write">Signing and firmware installation are disabled. The board can report its build and whether its storage is blank.</p>
-        <p class="note note--danger" id="h-keeps"><strong>Keep a working signer intact.</strong> Do not flash a diagnostic build over it. Erasing the board can permanently destroy keys and their signing history.</p>
-        <a class="more-link" href="../hardware-wallet/">Hardware wallet status →</a>
+        <p class="note note--danger" id="h-keeps"><strong>Keep a working signer intact.</strong> Don’t flash a diagnostic build over it — erasing the board can permanently destroy keys and their signing history.</p>
+        <a class="more-link" href="../hardware-wallet/">Hardware wallet status<span aria-hidden="true"> →</span></a>
       </div>
     </section>
 
@@ -57,19 +58,19 @@
       <div class="wrap columns">
         <div class="stack">
           <h2 id="h-before">What the board sees</h2>
-          <p>Any stored data, including an incomplete record, makes the partition appear occupied. Diagnostics cannot tell you whether a key is usable. They do not recover, import or migrate old records.</p>
-          <p id="h-caveats">Keep the board physically secure. Never copy or restore a one-time key tree, even if a backup looks complete.</p>
+          <p>Any stored data, even an incomplete record, marks the partition occupied. Diagnostics can’t tell if a key is usable, and don’t recover, import or migrate old records.</p>
+          <p id="h-caveats">Keep the board in your physical control. Never copy or restore a <span class="term"><button type="button" class="term__label" aria-describedby="term-one-time-key">one-time key</button><span class="term__tip" role="tooltip" id="term-one-time-key">A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.</span></span> tree — an older copy could reuse a key.</p>
         </div>
         <div class="stack">
           <h2 id="h-check">What the tests cover</h2>
-          <p>Host tests use simulated flash. They interrupt writes and check how the log handles a restart. They cannot establish that a physical device will preserve a signing history.</p>
-          <a class="more-link" href="https://github.com/winterlock-eth/winterlock/tree/main/hardware/board-signer">Inspect the board source and tests →</a>
+          <p>Host tests simulate flash on a computer, interrupting writes to check restart recovery. They can’t prove a physical board will preserve a signing history.</p>
+          <a class="more-link" href="https://github.com/winterlock-eth/winterlock/tree/main/hardware/board-signer" rel="noopener noreferrer">Inspect the board source and tests<span aria-hidden="true"> →</span></a>
         </div>
       </div>
     </section>
   </main>
 
-  <div class="page-end stratum--dusk" data-v="V-17"></div>
+  <div class="page-end stratum--dusk" data-v="V-17" aria-hidden="true"></div>
 
   <footer class="stratum stratum--conifer stratum--grain site-footer">
     <div class="wrap">
@@ -89,7 +90,7 @@
           <a href="../about/">About</a>
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
-          <a href="../board/">Board diagnostics</a>
+          <a href="../board/" aria-current="page">Board diagnostics</a>
           <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>

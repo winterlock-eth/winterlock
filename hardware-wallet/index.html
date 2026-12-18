@@ -7,6 +7,7 @@
   <meta name="description" content="Follow hardware wallet updates and see how an offline phone can approve payments with QR codes and audio.">
   <meta property="og:title" content="Winterlock hardware wallet and offline signing">
   <meta property="og:description" content="Follow hardware wallet updates and see how an offline phone can approve payments with QR codes and audio.">
+  <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../design/tokens.css">
   <link rel="stylesheet" href="../design/base.css">
@@ -69,15 +70,15 @@
         <div class="columns device-routes">
           <div class="stack">
             <h2 class="t-h3">Get notified when preorders open</h2>
-            <p>Preorders haven’t opened yet. Join our announcements channel and turn on notifications for the launch.</p>
+            <p>Preorders aren’t open yet. Join our Telegram channel for the launch announcement.</p>
             <div class="cluster">
               <a class="btn btn--primary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Get updates on Telegram</a>
             </div>
-            <p class="t-small t-muted">No release date yet. Following the channel doesn’t reserve a device.</p>
+            <p class="t-small t-muted">No release date yet; joining doesn’t reserve a device.</p>
           </div>
           <div class="stack">
             <h2 class="t-h3">How does an offline phone sign?</h2>
-            <p>Your browser shows a request. Your phone lets you review it and sends a signed reply. The phone can stay offline throughout.</p>
+            <p>Your browser displays a request; your phone lets you review and sign it while staying offline.</p>
             <div class="cluster">
               <a class="btn btn--secondary" href="#experiments">Compare devices</a>
             </div>
@@ -91,8 +92,14 @@
     <section class="stratum stratum--dusk stratum--grain" aria-labelledby="experiments">
       <div class="wrap stack stack--lg">
         <h2 id="experiments">Ways to keep your keys</h2>
-        <p class="t-lead">Decide where you want to review payments and where to keep the key that authorizes a new device.</p>
+        <p class="t-lead">Choose where you review payments and where your <span class="term"><button type="button" class="term__label" aria-describedby="term-manager-key">manager key</button><span class="term__tip" role="tooltip" id="term-manager-key">The key that decides which devices can sign for your Winterlock signer. It comes from your recovery words and signs no payment itself.</span></span> lives.</p>
         <div class="columns device-options">
+          <div class="stack" id="companion">
+            <p class="t-label">Browser extension</p>
+            <h3>Payment review</h3>
+            <p>Review Safe payments in the browser. Keep the payment key in your encrypted browser profile, or pair an offline phone for the manager key.</p>
+            <a class="more-link" href="../extension/">Browser extension<span aria-hidden="true"> →</span></a>
+          </div>
           <div class="stack" id="android">
             <p class="t-label">Android</p>
             <h3>Offline approvals</h3>
@@ -102,29 +109,24 @@
           <div class="stack" id="esp32">
             <p class="t-label">Board · Diagnostics</p>
             <h3>ESP32 storage</h3>
-            <p>The board reports whether storage is occupied. Tests use simulated flash. Keep any existing signer intact.</p>
+            <p>Development board build for diagnostics only: checks whether storage is blank and doesn’t sign. Leave any working signer untouched.</p>
             <a class="more-link" href="../board/">Board diagnostics<span aria-hidden="true"> →</span></a>
-          </div>
-          <div class="stack" id="companion">
-            <p class="t-label">Browser extension</p>
-            <h3>Payment review</h3>
-            <p>Review an ETH payment in the browser. The payment key can stay in an encrypted browser profile or on the phone.</p>
           </div>
           <div class="stack" id="usb">
             <p class="t-label">Planned</p>
             <h3>Live USB</h3>
-            <p>We plan a bootable USB environment for offline signing on a computer. There is no image to download yet.</p>
+            <p>Bootable USB for offline signing on a computer. No image yet.</p>
           </div>
         </div>
         <div class="cluster">
-          <a class="btn btn--primary" href="../wallet/">Wallet</a>
+          <a class="btn btn--primary" href="../wallet/">Explore the wallet</a>
           <a class="more-link" href="../how-it-works/#signers">How keys work<span aria-hidden="true"> →</span></a>
         </div>
       </div>
     </section>
   </main>
 
-  <div class="page-end stratum--dusk" data-v="V-17"></div>
+  <div class="page-end stratum--dusk" data-v="V-17" aria-hidden="true"></div>
 
   <footer class="stratum stratum--conifer stratum--grain site-footer">
     <div class="wrap">
@@ -143,7 +145,7 @@
           <a href="../compare/">Compare</a>
           <a href="../about/">About</a>
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
-          <a href="../hardware-wallet/">Hardware wallet</a>
+          <a href="../hardware-wallet/" aria-current="page">Hardware wallet</a>
           <a href="../board/">Board diagnostics</a>
           <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
