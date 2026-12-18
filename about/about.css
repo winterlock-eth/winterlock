@@ -32,9 +32,20 @@
   display: block;
 }
 
-.about-media__caption {
-  margin-top: var(--space-2);
-  text-align: center;
+.about-wordmark {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 82%;
+  height: auto;
+  fill: var(--ink-on-dark);
+  stroke: var(--surface);
+  stroke-width: 20;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  pointer-events: none;
+  /* Nudge slightly down for the descender on "p" so the cap height stays optically centred. */
+  transform: translateY(4%);
 }
 
 .about-motion:not([hidden]) {
@@ -94,7 +105,7 @@ main [id] {
   }
 
   .about-media {
-    width: min(100%, 29rem);
+    width: min(100%, 30rem);
     justify-self: end;
   }
 }

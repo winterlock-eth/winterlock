@@ -9,32 +9,27 @@
 
   const TAU = 2 * Math.PI;
   const RAMP = " .:-=+*%#";
-  const LOOP = 24;
-  const STILL_T = 12;
-  const FRAME = 390;
-  const CX = 214;
-  const CY = 200;
-  const POWER = Math.pow(70, 1.9);
+  const LOOP = 12;
+  const STILL_T = 6;
+  const FRAME = 395;
+  const HALF = FRAME / 2;
 
-  // Original five circle centres from amoebe.js, paired with gentle harmonic orbits
-  // (integer multiples of TAU / LOOP) so the silhouette flows continuously without seams.
+  // Five metaballs inspired by leapdao/leapdao-website (static/amoebe.js), given wider
+  // staggered harmonic orbits (integer multiples of TAU / LOOP) so the silhouette wobbles
+  // visibly as a single liquid amoeba rather than sitting near a circle.
   const BALLS = [
-    { ox: 191, oy: 180, warm: 0, ax: 44, ay: 34, fx: 1, fy: 1, px: 0.2, py: 1.7, rp: 0.0 },
-    { ox: 196, oy: 190, warm: 0, ax: 38, ay: 48, fx: -1, fy: 2, px: 2.1, py: 0.5, rp: 1.9 },
-    { ox: 216, oy: 210, warm: 0, ax: 50, ay: 36, fx: 2, fy: -1, px: 4.0, py: 2.8, rp: 3.4 },
-    { ox: 186, oy: 220, warm: 1, ax: 42, ay: 46, fx: -1, fy: 1, px: 1.1, py: 4.2, rp: 4.8 },
-    { ox: 250, oy: 190, warm: 1, ax: 46, ay: 38, fx: 1, fy: -1, px: 3.3, py: 0.9, rp: 2.5 }
+    { bx: 158, by: 162, r: 66, warm: 0, ax: 64, ay: 46, fx: 1, fy: 1, px: 0.0, py: 1.4, rp: 0.2 },
+    { bx: 238, by: 162, r: 60, warm: 0, ax: 56, ay: 66, fx: -1, fy: 2, px: 1.8, py: 0.4, rp: 2.1 },
+    { bx: 198, by: 204, r: 68, warm: 0, ax: 68, ay: 50, fx: 2, fy: -1, px: 3.7, py: 2.5, rp: 3.6 },
+    { bx: 158, by: 232, r: 62, warm: 1, ax: 62, ay: 56, fx: -1, fy: 1, px: 0.9, py: 4.1, rp: 4.9 },
+    { bx: 244, by: 224, r: 58, warm: 1, ax: 58, ay: 62, fx: 1, fy: -1, px: 2.9, py: 1.1, rp: 1.5 }
   ];
 
-  // Spread the original cluster slightly outward so the five lobes stay distinct as they drift.
-  const SPREAD = 1.65;
   const state = BALLS.map((b) => ({
-    bx: FRAME / 2 + (b.ox - CX) * SPREAD,
-    by: FRAME / 2 + (b.oy - CY) * SPREAD,
     warm: b.warm,
-    x: 0,
-    y: 0,
-    k: POWER
+    x: b.bx,
+    y: b.by,
+    k: Math.pow(b.r, 1.9)
   }));
 
   WLV.register("leap-amoeba", (el) => {
@@ -63,15 +58,14 @@
     let elapsed = STILL_T;
     let paused = false;
 
-    function updateBalls(t) {
-      const a = (t / LOOP) * TAU;
+    function updateBalls(a) {
       for (let i = 0; i < BALLS.length; i++) {
         const b = BALLS[i];
         const s = state[i];
-        s.x = b.ax * Math.cos(a * b.fx + b.px) + s.bx;
-        s.y = b.ay * Math.sin(a * b.fy + b.py) + s.by;
-        const breathe = 1 + 0.09 * Math.sin(a + b.rp);
-        s.k = POWER * breathe * breathe;
+        s.x = b.bx + b.ax * Math.cos(a * b.fx + b.px);
+        s.y = b.by + b.ay * Math.sin(a * b.fy + b.py);
+        const breathe = 1 + 0.14 * Math.sin(a + b.rp);
+        s.k = Math.pow(b.r * breathe, 1.9);
       }
     }
 
@@ -79,10 +73,11 @@
       const reduced = WLV.reduced();
       if (!paused && !reduced) elapsed += Math.min(dt, 0.1);
       const t = reduced ? STILL_T : elapsed;
+      const a = (t / LOOP) * TAU;
       const { w, h, ctx } = box.resize();
       if (w < 16 || h < 16) return !paused;
 
-      updateBalls(t);
+      updateBalls(a);
 
       const fs = Math.max(6.5, Math.min(9.5, w / 46));
       ctx.clearRect(0, 0, w, h);
@@ -129,12 +124,17 @@
             gy += g * dy;
           }
 
+          // Surface-tension wobble so the outer contour undulates continuously.
+          const theta = Math.atan2(fy - HALF, fx - HALF);
+          const wobble = 1 + 0.14 * Math.sin(3 * theta + 2 * a) + 0.09 * Math.sin(4 * theta - 3 * a + 1.1);
+          const total = field * wobble;
+
           let ink = -1;
           let glyph = " ";
 
-          if (field >= 1) {
+          if (total >= 1) {
             // Smooth liquid dome using a log-compressed height so centres never spike into hard rings.
-            const excess = field - 1;
+            const excess = total - 1;
             const dome = Math.tanh(Math.log1p(excess * 1.6) * 0.62);
             const nz = 0.014 + dome * 0.024;
             const inv = 1 / Math.hypot(gx, gy, nz);
@@ -177,7 +177,7 @@
       return !paused;
     }
 
-    const loop = WLV.loop(el, draw, { fps: 20, stillT: STILL_T });
+    const loop = WLV.loop(el, draw, { fps: 24, stillT: STILL_T });
     loop.redraw();
 
     if (button) {
