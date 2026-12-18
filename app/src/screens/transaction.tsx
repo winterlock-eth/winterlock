@@ -1,22 +1,29 @@
 // Transaction review, gated on a locally recomputed SafeTx hash. Read-only, but where the host
 // gives actions (TxActions: the wallet's on a team Safe, screens/team-send.tsx): Sign while it waits
 // for signatures and this browser's doesn't count yet, Send once fully signed and not handed in,
-// and where it stands once handed in or its nonce is used.
+// and where it stands once handed in or its nonce is used. Its title says what it does; the
+// recipient and the signers are named as Activity names a party (usePartyNames), a signer also by
+// its Winterlock Wallet's name in the address book; the SafeTx hash is under Details.
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Address, isAddressEqual } from 'viem'
+import { type Address, isAddress, isAddressEqual } from 'viem'
+import { posterUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
 import type { Hex } from '../lib/db'
 import { type Collected, type Step, collect, listingHash, safeTxHash } from '../lib/flows'
 import { type Away, queuesFor, transaction } from '../lib/queues'
-import { signatureView } from '../lib/queue-view'
-import { type SafeTx, allowedTokensOf, decode, fromService, mostPaid, tokensOf } from '../lib/safe'
+import { type SignatureView, signatureView } from '../lib/queue-view'
+import { type Decoded, type SafeTx, allowedTokensOf, decode, fromService, mostPaid, tokensOf } from '../lib/safe'
+import { soloSafe } from '../lib/solo'
+import { shortAddress } from '../lib/wallet-view'
 import type { TeamStanding } from '../lib/team-send'
 import { suppliesIn } from '../lib/approvals'
 import type { ServiceTx } from '../lib/service'
 import { ListWarning, useListHits } from './warning-lists'
 import { targetsOf } from '../lib/warning-lists'
-import { Amount, ErrorLine, HoldButton, Progress, Screen, ScreenFoot, useAction } from '../ui'
+import { Amount, ErrorLine, HoldButton, PicAddr, Progress, Screen, ScreenFoot, useAction } from '../ui'
+import { usePartyNames } from './activity'
+import type { Tokens } from './approvals'
 import { ReadableBlock, useReadable } from './readable'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, TxDetails, useSafeService, useTokens } from './safe-shared'
 import { RESULT_TEXTS } from './send-result'
@@ -31,11 +38,42 @@ export interface TxActions {
 }
 
 export const TX_TEXTS = {
+  title: 'Transaction',
+  /** the title of a transfer: what it sends and to whom */
+  sendTitle: (amount: string, to: string) => `Send ${amount} to ${to}`,
+  /** under Details */
+  hash: 'Safe transaction hash',
   verified: (n: number, required: number) => `${n} verified signature${n === 1 ? '' : 's'}. ${required} required.`,
+  /** a signature that counts, before its signer */
+  signedBy: 'Signed by',
+  /** one that doesn't, after its signer */
+  uncounted: { duplicate: 'a copy, counted once', 'not-checked': 'not checked', 'not-valid': 'not valid' },
+  /** the member's own signer */
+  you: 'You',
   fee: 'Fee, at most',
   sign: 'Hold to sign',
   send: 'Hold to send',
   sending: `${RESULT_TEXTS.sending}: the relayer has it.`,
+}
+
+/** The review's title: what it does. A transfer of ETH, or of a token the app knows, says what it
+ * sends, as its poster rounds it, and to whom: `name`, the recipient's name where one is known, else
+ * its short address. Anything else is a "Transaction". */
+export function txTitle(d: Decoded, tokens: Tokens, name: (a: Address) => string | null | undefined): string {
+  const to = (a: Address) => name(a) || shortAddress(a)
+  if (d.kind === 'eth') return TX_TEXTS.sendTitle(`${posterUnits(d.value, 18, 'up')} ETH`, to(d.to))
+  const t = d.kind === 'erc20' ? tokens[d.token.toLowerCase()] : undefined
+  if (d.kind === 'erc20' && t) return TX_TEXTS.sendTitle(`${posterUnits(d.amount, t.decimals, 'up')} ${t.symbol}`, to(d.to))
+  return TX_TEXTS.title
+}
+
+/** A signer as the review names it: "You" for the member's own, else by name where the member's
+ * records name its address (`name`), or the Winterlock Wallet it signs for (lib/solo.ts); null where
+ * nothing names it. */
+export function signerName(v: Pick<SignatureView, 'shown' | 'role'>, name: (a: Address) => string | null | undefined): string | null {
+  if (v.role === 'you') return TX_TEXTS.you
+  if (!isAddress(v.shown)) return null
+  return name(v.shown) || name(soloSafe(v.shown)) || null
 }
 
 /** Where it stands in words, once it is handed in or its nonce is used; nothing while it waits. */
@@ -62,6 +100,9 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
   // read again after this browser signs or hands it in
   const [k, setK] = useState(0)
   const action = useAction()
+  // the names the member's records give a party (Activity's): own accounts, the address book
+  const partyNames = usePartyNames(props.chain, [])
+  const nameOf = (a: Address) => partyNames(a, props.chain)
 
   useEffect(() => {
     ;(async () => {
@@ -113,20 +154,30 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
       setK((n) => n + 1)
     })
   const words = standing && standingWords(standing)
+  // where it waits in the queues: said while it waits for signatures or to be handed in, not after
+  const waits = !props.act || standing?.phase === 'signatures' || standing?.phase === 'ready'
+  const shown = hashOk && decoding && t && rec
+  const ens = (a: Address) => reads?.ctx.names[a.toLowerCase()]
 
   return (
-    <Screen title="Transaction" back={`/safe/${props.home ?? props.chain}/${props.safe}`}>
-      <code>{props.hash}</code>
+    <Screen title={shown ? txTitle(decoding.decoded, tokens, (a) => nameOf(a)?.name ?? ens(a)) : TX_TEXTS.title} back={`/safe/${props.home ?? props.chain}/${props.safe}`}>
+      {(loadError || rec?.dataDropped || hashOk === false) && <code>{props.hash}</code>}
       {loadError && <p class="error">{loadError}</p>}
       {rec?.dataDropped && <p class="error">Missing transaction data.</p>}
       {hashOk === false && <p class="error">The transaction does not match its hash.</p>}
       {hashOk && decoding && t && rec && (
         <>
           <FieldsDiffer other={rec.otherFields} panel />
-          <Describe d={decoding.decoded} tokens={tokens} safe={props.safe} reads={reads} warnings lead />
+          <Describe d={decoding.decoded} tokens={tokens} safe={props.safe} reads={reads} warnings lead names={nameOf} />
           <ReadableBlock reads={reads} />
           <ListWarning hits={listed.hits ?? []} onAllowed={listed.refresh} />
           <TxDetails nonce={t.nonce}>
+            <dt>{TX_TEXTS.hash}</dt>
+            <dd>
+              <code data-testid="tx-hash" style={{ overflowWrap: 'anywhere' }}>
+                {props.hash}
+              </code>
+            </dd>
             {t.gasPrice > 0n && BigInt(t.gasToken) === 0n && (
               <>
                 <dt>{TX_TEXTS.fee}</dt>
@@ -136,12 +187,30 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
               </>
             )}
           </TxDetails>
-          <NotAtService held={rec.held ?? []} signatures={views ?? []} service={service} />
+          {waits && <NotAtService held={rec.held ?? []} signatures={views ?? []} service={service} />}
         </>
       )}
       <QueuesAway away={away} shared={(col?.threshold ?? 1) > 1} />
       {hashOk && col && <p data-testid="tx-verified">{TX_TEXTS.verified(col.sigs.length, col.threshold)}</p>}
-      {hashOk && views?.map((v, i) => <p key={i}><code>{v.shown}</code> · {v.verdict}{v.forged && ' · Invalid signature attributed to an owner'}</p>)}
+      {hashOk &&
+        views?.map((v, i) => {
+          const name = signerName(v, (a) => nameOf(a)?.name)
+          const who = name ? <strong>{name}</strong> : isAddress(v.shown) ? <PicAddr value={v.shown} /> : <code>{v.shown}</code>
+          return (
+            <p key={i} data-testid="tx-signature" data-verdict={v.verdict} data-address={v.shown}>
+              {v.verdict === 'counts' ? (
+                <>
+                  {TX_TEXTS.signedBy} {who}
+                </>
+              ) : (
+                <>
+                  {who} · {TX_TEXTS.uncounted[v.verdict]}
+                </>
+              )}
+              {v.forged && ' · Invalid signature attributed to an owner'}
+            </p>
+          )
+        })}
       {hashOk && words && (
         <p role="status" data-testid="tx-standing" data-phase={standing?.phase}>
           {words}

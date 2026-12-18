@@ -14,6 +14,7 @@ import type { Away } from '../lib/queues'
 import { type SignatureView, countingOnlyAtRelayer } from '../lib/queue-view'
 import { type Decoded, type Decoding, NOT_DECODED } from '../lib/safe'
 import type { Source } from '../lib/service'
+import type { PartyName } from '../lib/activity'
 import { shortAddress } from '../lib/wallet-view'
 import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
@@ -195,8 +196,10 @@ export function DecodeWarnings(props: { d: Decoding; reads?: Reads | null; keep?
  * is the member's own, "your wallet" (#76, #80); where it isn't given, it is worked out here.
  * `warnings`: a batch's calls each say their own warnings under them, as a site's batch does; the
  * screen lists the rest (lib/readable.ts, notOfCalls; #87). `lead`: the summary at the top of a
- * signing screen, on dusk (summaryClass); what it nests stays plain. */
-export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; reads?: Reads | null; wallet?: boolean; warnings?: boolean; lead?: boolean }) {
+ * signing screen, on dusk (summaryClass); what it nests stays plain. `names`: the name over a
+ * transfer's recipient where the screen reads its calls, from the member's own records (screens/
+ * activity.tsx, usePartyNames) before its ENS name. */
+export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; reads?: Reads | null; wallet?: boolean; warnings?: boolean; lead?: boolean; names?: (a: Address) => PartyName | null }) {
   const app = useApp()
   const d = props.d
   // the member's own Safe is "your wallet" (#76)
@@ -205,7 +208,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   if (d.kind === 'cancel') return <p>Cancel: an empty transaction that only uses up this nonce.</p>
   if (d.kind === 'eth')
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={props.lead}>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={props.lead} name={props.names?.(d.to)}>
         Send{' '}
         {props.lead ? (
           <PosterAmount value={d.value} decimals={18} unit="ETH" />
@@ -220,7 +223,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   if (d.kind === 'erc20') {
     const t = props.tokens[d.token.toLowerCase()]
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={!!t && props.lead}>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={!!t && props.lead} name={props.names?.(d.to)}>
         Send{' '}
         {t && props.lead ? (
           <PosterAmount value={d.amount} decimals={t.decimals} unit={t.symbol} />
@@ -260,7 +263,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
         <ol class="calls">
           {d.calls.map((c, i) => (
             <li key={i} data-testid="batch-call">
-              <Describe d={c.decoding.decoded} tokens={props.tokens} safe={props.safe} reads={props.reads} wallet={wallet} />
+              <Describe d={c.decoding.decoded} tokens={props.tokens} safe={props.safe} reads={props.reads} wallet={wallet} names={props.names} />
               {props.warnings && <DecodeWarnings d={c.decoding} reads={props.reads} />}
             </li>
           ))}
@@ -275,7 +278,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
           Safe’s nonce when it runs:
         </p>
         <div data-testid="tx-executed">
-          <Describe d={d.inner.decoded} tokens={props.tokens} safe={d.to} reads={props.reads} />
+          <Describe d={d.inner.decoded} tokens={props.tokens} safe={d.to} reads={props.reads} names={props.names} />
         </div>
       </div>
     )
@@ -510,7 +513,7 @@ export function FieldsDiffer(props: { other?: Source[]; panel?: boolean }) {
  * the recipient whole in blocks with its ENS name over it; in a list, cut short, its name before
  * it. `lead`: Describe's. `poster`: its amount is the poster figure (PosterAmount), so its line puts
  * each of its parts on a line of its own (.tx-summary__poster). */
-function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean }) {
+function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean; name?: PartyName | null }) {
   const ens = props.reads?.ctx.names[props.to.toLowerCase()]
   const line = props.poster ? 'tx-summary__poster' : undefined
   if (!props.reads)
@@ -527,10 +530,17 @@ function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentC
       <div class="addr-pic-row" data-testid="tx-to" data-address={props.to}>
         <AddrPic address={props.to} size={32} />
         <div>
-          {ens && (
-            <p class="named__name">
-              <Term tip={TEXTS.ens}>{ens}</Term>
+          {/* the member's own name for it (Describe's `names`) before its ENS name */}
+          {props.name && props.name.from !== 'ens' ? (
+            <p class="named__name" data-testid="tx-to-name" data-from={props.name.from}>
+              {props.name.name}
             </p>
+          ) : (
+            ens && (
+              <p class="named__name">
+                <Term tip={TEXTS.ens}>{ens}</Term>
+              </p>
+            )
           )}
           <AddrBlocks value={props.to} />
         </div>
