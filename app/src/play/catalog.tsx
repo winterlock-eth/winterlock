@@ -18,7 +18,9 @@ import { Welcome } from '../screens/onboarding'
 import { Intro, introAt } from '../screens/side-doors'
 import { ReadyOver } from '../screens/ready-over'
 import { TokenScreen, routeNetwork } from '../screens/token'
-import { FlatSiteAsk } from '../screens/flat-sites'
+import { ctxFor } from '../lib/chain'
+import { FlatReader } from '../screens/flat-site-review'
+import { FlatSiteAsk, FlatSiteBar } from '../screens/flat-sites'
 import { SiteBar } from '../screens/site-bar'
 import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
@@ -29,7 +31,7 @@ import { SITE_ASK } from './states'
 import { JOIN_SAMPLE } from './states-join'
 import { TEAM, TEAM_SIGNERS } from './states-team'
 import { DOORS, READY_OVER } from './states-welcome'
-import { CHAIN, WALLET } from './world'
+import { CHAIN, OWNER, WALLET } from './world'
 
 export function Catalog({ db }: { db: IDBDatabase }) {
   const [env] = useState(() => ({ db, core: standInCore() }))
@@ -68,8 +70,8 @@ export function Catalog({ db }: { db: IDBDatabase }) {
             <VaultGate path={path}>
               <HeaderExtra.Provider value={<SafeSwitch />}>
                 {/* a site's request on the wallet's screen, where a state set one (siteAsk) */}
-                <HeaderAlerts.Provider value={siteAsk() ?? <><AskBar /><RefusedBar /></>}>
-                  <SiteSlot.Provider value={{ bar: <SiteBar /> }}>
+                <HeaderAlerts.Provider value={siteAsk(db) ?? <><AskBar /><RefusedBar /></>}>
+                  <SiteSlot.Provider value={{ bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
                     {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx) */}
                     <OwnWaitingContext.Provider value={standInWaiting}>{page(path, device)}</OwnWaitingContext.Provider>
                   </SiteSlot.Provider>
@@ -106,14 +108,18 @@ const CATALOG: Routes = {
 }
 
 /** A site's request under the screen bar, as the wallet puts it there (screens/browser-wallet.tsx,
- * alerts), where a state set one (play/states.ts, SITE_ASK). */
-function siteAsk() {
+ * alerts), where a state set one (play/states.ts, SITE_ASK); a transaction's balance changes run
+ * on the sample chain. The flat wallet's site bar takes the release's place where a state connected
+ * a site to it (SITE_ASK.connection). */
+function siteAsk(db: IDBDatabase) {
   const ask = SITE_ASK.ask
   if (!ask) return null
-  const wallet = { owner: WALLET, safe: WALLET, nonce: 0n, balance: 0n, registration: '0x' as const }
+  const wallet = { owner: OWNER, safe: WALLET, nonce: 0n, balance: 0n, registration: '0x' as const }
   return (
     <div style={{ padding: 'var(--space-4) var(--screen-side)' }}>
-      <FlatSiteAsk ask={ask} offline={false} wallet={wallet} />
+      <FlatReader.Provider value={() => ctxFor(db, CHAIN)}>
+        <FlatSiteAsk ask={ask} offline={false} wallet={wallet} />
+      </FlatReader.Provider>
     </div>
   )
 }
