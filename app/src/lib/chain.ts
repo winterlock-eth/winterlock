@@ -150,11 +150,16 @@ export async function isOwnerContract(ctx: Ctx, _core: Core, address: Address): 
   return !!code && isMemberCode(code)
 }
 
-/** Whether `code` is a Winterlock signer's (a flat member's) as isOwnerContract reads it: a label
- * that picks how its signatures are asked (confirmations.ts), never evidence of a registration. */
+/** Whether `code` is a Winterlock signer's (a flat member's): the ERC-1167 proxy to the pinned
+ * implementation, then a genesis key that isn't all zero. The contract has no member with that key:
+ * FlatMember's constructor refuses it (FlatOwner._announce, InvalidKey), and FlatSafeOwner reads a
+ * zero key as no genesis (_genesisMaterial), so such code accepts no vote. A label that picks how
+ * its signatures are asked (confirmations.ts) and what a Safe's signer is called (flat-owner.ts,
+ * ownerKind), never evidence of a registration. */
 export function isMemberCode(code: string): boolean {
+  const prefix = manifest.member.runtimePrefix.toLowerCase()
   const c = code.toLowerCase()
-  return c.length === manifest.member.runtimePrefix.length + 64 && c.startsWith(manifest.member.runtimePrefix)
+  return c.length === prefix.length + 64 && c.startsWith(prefix) && !/^0*$/.test(c.slice(prefix.length))
 }
 
 /** Why the Safe's own call (not its execTransaction) fails at the latest block, if it does: a

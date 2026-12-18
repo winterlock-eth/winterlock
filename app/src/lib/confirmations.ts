@@ -20,6 +20,8 @@
 //     (relayer/src/chain.ts, checkOne); at a nonce the Safe has used it counts no more. An approved
 //     hash: the Safe's approvedHashes(owner, hash) must be set on chain. (The Safe also takes one
 //     from the owner that executes it; the relayer executes here, so that case doesn't arise.)
+//     Only a revert refuses: where the RPC endpoint doesn't answer these reads as asked (a rate
+//     limit, a time-out, no stateOverride), the signature is not checked, and doesn't count.
 //   - each owner counts once: another signature of an owner whose signature counts already is a
 //     duplicate, and is dropped.
 // The count is the number of owners whose signature counts, out of the threshold read on chain.
@@ -27,6 +29,7 @@
 import { type Address, concat, encodeAbiParameters, encodeFunctionData, getAddress, hashMessage, hexToBytes, isAddressEqual, keccak256, parseAbi, parseAbiParameters, recoverAddress, toBytes, toHex, zeroAddress } from 'viem'
 import { type Ctx, type SafeState, isMemberCode } from './chain'
 import type { Hex } from './db'
+import { reverted } from './rpc-errors'
 import { type SafeTx, contractSignature, parseSignature } from './safe'
 import type { Source } from './service'
 
@@ -49,6 +52,9 @@ export type Refusal =
   | 'not-approved'
   /** another signature of an owner whose signature counts already */
   | 'duplicate'
+  /** not asked: the RPC endpoint didn't answer the check as asked (a rate limit, a time-out, no
+   * stateOverride). Not a refusal, and it doesn't count. */
+  | 'unchecked'
 
 /** A confirmation as a queue lists it, or as this device keeps it. */
 export interface Listed {
@@ -193,17 +199,21 @@ export async function checkConfirmations(
   const code = new Map<string, Promise<Hex | null>>()
   const codeAt = (a: Address) => {
     const k = a.toLowerCase()
-    if (!code.has(k)) code.set(k, ctx.client.getCode({ address: a, blockNumber: block }).then((c) => (c && c !== '0x' ? c : null), () => null))
+    if (!code.has(k)) code.set(k, ctx.client.getCode({ address: a, blockNumber: block }).then((c) => (c && c !== '0x' ? c : null)))
     return code.get(k)!
   }
+  // the chain refuses a signature only by a revert (or a contract's empty answer); any other error,
+  // a rate limit, a time-out or an endpoint without stateOverride, is thrown: the signature is not
+  // checked (verdict), never read as refused
   const contractAccepts = async (owner: Address, sig: Uint8Array): Promise<boolean> => {
     try {
       const r = byHash
         ? await ctx.client.readContract({ address: owner, abi: OWNER_1271, functionName: 'isValidSignature', args: [computed, toHex(sig)], blockNumber: block })
         : await ctx.client.readContract({ address: owner, abi: OWNER_1271_DATA, functionName: 'isValidSignature', args: [data, toHex(sig)], blockNumber: block })
       return r.toLowerCase() === (byHash ? MAGIC_HASH : MAGIC_DATA)
-    } catch {
-      return false
+    } catch (e) {
+      if (reverted(e)) return false
+      throw e
     }
   }
   /** A Winterlock signer's vote, as the Safe asks it in execTransaction: its checkNSignatures for
@@ -221,15 +231,17 @@ export async function checkConfirmations(
         stateOverride: [{ address: safe, stateDiff: [{ slot: NONCE_SLOT, value: toHex(tx.nonce + 1n, { size: 32 }) }] }],
       })
       return true
-    } catch {
-      return false
+    } catch (e) {
+      if (reverted(e)) return false
+      throw e
     }
   }
   const approved = async (owner: Address): Promise<boolean> => {
     try {
       return (await ctx.client.readContract({ address: safe, abi: APPROVED, functionName: 'approvedHashes', args: [owner, computed], blockNumber: block })) !== 0n
-    } catch {
-      return false
+    } catch (e) {
+      if (reverted(e)) return false
+      throw e
     }
   }
 
@@ -240,11 +252,15 @@ export async function checkConfirmations(
     if (f.kind === 'contract' || f.kind === 'approved-hash') {
       const at = { signer: f.signer, kind: f.kind, data: f.data }
       if (!isOwner(f.signer)) return { ...at, counts: false, why: 'not-owner' }
-      if (f.kind === 'approved-hash') return (await approved(f.signer)) ? { ...at, counts: true } : { ...at, counts: false, why: 'not-approved' }
-      const owned = await codeAt(f.signer)
-      if (!owned) return { ...at, counts: false, why: 'no-code' }
-      const accepts = isMemberCode(owned) ? safeAccepts : contractAccepts
-      return (await accepts(f.signer, f.data)) ? { ...at, counts: true } : { ...at, counts: false, why: 'invalid' }
+      try {
+        if (f.kind === 'approved-hash') return (await approved(f.signer)) ? { ...at, counts: true } : { ...at, counts: false, why: 'not-approved' }
+        const owned = await codeAt(f.signer)
+        if (!owned) return { ...at, counts: false, why: 'no-code' }
+        const accepts = isMemberCode(owned) ? safeAccepts : contractAccepts
+        return (await accepts(f.signer, f.data)) ? { ...at, counts: true } : { ...at, counts: false, why: 'invalid' }
+      } catch {
+        return { ...at, counts: false, why: 'unchecked' }
+      }
     }
     const signer = f.kind === 'eth-sign' ? await ecrecover(hashMessage({ raw: computed }), f.data, f.v - 4) : await ecrecover(computed, f.data, f.v)
     const at = { kind: f.kind, data: f.data, ...(signer ? { signer } : {}) }

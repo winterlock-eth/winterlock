@@ -5,14 +5,15 @@
 // Safe's approvedHashes, and its checkNSignatures for a Winterlock signer's vote, which the
 // stand-in takes only at the nonce it was signed for + 1, as FlatSafeOwner does. No network.
 
-import { type Address, concat, createPublicClient, custom, decodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, keccak256, parseAbi, toFunctionSelector, toHex } from 'viem'
+import { type Address, HttpRequestError, TimeoutError, concat, createPublicClient, custom, decodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, keccak256, parseAbi, toFunctionSelector, toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Ctx, SafeState } from '../src/lib/chain'
+import { type Ctx, type SafeState, isMemberCode } from '../src/lib/chain'
 import { CHAINS } from '../src/lib/chains'
 import { type Listed, asksByHash, checkConfirmations, safeTxData } from '../src/lib/confirmations'
 import { type Hex, putSetting } from '../src/lib/db'
 import { collect, queue, safeTxHash } from '../src/lib/flows'
+import { hideable, listedCounts, signatureView } from '../src/lib/queue-view'
 import { contractSignature, pack, parseSignature, safeTx, toService } from '../src/lib/safe'
 import manifest from '../../contracts/flat-owner.json'
 import { directCore, freshDb } from './helpers'
@@ -26,6 +27,10 @@ const NO_CODE = getAddress('0x00000000000000000000000000000000000000c2')
 /** a Winterlock signer: a flat member's code, the ERC-1167 proxy and a 32-byte genesis key */
 const FLAT = getAddress('0x00000000000000000000000000000000000000f1')
 const MEMBER_CODE = concat([manifest.member.runtimePrefix as Hex, keccak256('0xf1')])
+/** the member's proxy with an all-zero key: no member has it (FlatMember refuses it, and
+ * FlatSafeOwner reads it as no genesis), so it is an ordinary contract */
+const ZERO_KEY = getAddress('0x00000000000000000000000000000000000000f0')
+const ZERO_KEY_CODE = concat([manifest.member.runtimePrefix as Hex, toHex(0n, { size: 32 })])
 const alice = privateKeyToAccount(generatePrivateKey())
 const bob = privateKeyToAccount(generatePrivateKey())
 /** an owner removed from the Safe before these were read */
@@ -49,8 +54,9 @@ const CHECKS = parseAbi([
 ])
 
 /** The chain: CONTRACT has code and checks its signature in either form; the Safe approved
- * `approved` hashes for alice. Records the calls it answered. */
-function chain(approved: Hex[] = []) {
+ * `approved` hashes for alice. Records the calls it answered. `fail`: the endpoint's error for a
+ * method, where it gives one (asked once, never again). */
+function chain(approved: Hex[] = [], fail?: (method: string) => Error | undefined) {
   const calls: { to: string; fn: string; nonce?: bigint }[] = []
   const ctx: Ctx = {
     chain: CHAINS[0],
@@ -59,7 +65,9 @@ function chain(approved: Hex[] = []) {
       transport: custom({
         async request({ method, params }) {
           const p = params as any[]
-          if (method === 'eth_getCode') return getAddress(p[0]) === CONTRACT || getAddress(p[0]) === SAFE ? '0x6000' : getAddress(p[0]) === FLAT ? MEMBER_CODE : '0x'
+          const failed = fail?.(method)
+          if (failed) throw failed
+          if (method === 'eth_getCode') return getAddress(p[0]) === CONTRACT || getAddress(p[0]) === SAFE ? '0x6000' : getAddress(p[0]) === FLAT ? MEMBER_CODE : getAddress(p[0]) === ZERO_KEY ? ZERO_KEY_CODE : '0x'
           if (method !== 'eth_call') throw new Error(`unexpected ${method}`)
           const to = getAddress(p[0].to)
           // the Winterlock signer answers the Safe alone: no call to it from outside counts
@@ -90,7 +98,7 @@ function chain(approved: Hex[] = []) {
           if (sig.toLowerCase() !== goodData(hash)) throw new Error('execution reverted')
           return first.length === 66 ? '0x1626ba7e00000000000000000000000000000000000000000000000000000000' : '0x20c13b0b00000000000000000000000000000000000000000000000000000000'
         },
-      }),
+      }, fail ? { retryCount: 0 } : undefined),
     }) as unknown as Ctx['client'],
   }
   return { ctx, calls }
@@ -256,6 +264,56 @@ describe('a Winterlock signer’s vote, counted as the Safe counts it in execTra
     const used = await check(stale.ctx, [vote(HASH, 4n)], HASH, { ...FLAT_STATE, nonce: 5 })
     expect(used.list[0]).toMatchObject({ counts: false, why: 'invalid', signer: FLAT })
     expect(stale.calls).toEqual([])
+  })
+
+  it('a check the endpoint doesn’t answer as asked (a rate limit, a time-out, no stateOverride) leaves a vote not checked: not refused, not counted', async () => {
+    const endpoint = [
+      new HttpRequestError({ url: 'https://rpc.example', status: 429, body: {}, details: 'Too Many Requests' }),
+      new TimeoutError({ url: 'https://rpc.example', body: {} }),
+      // an endpoint that takes no state override
+      Object.assign(new Error('too many arguments, want at most 2'), { code: -32602 }),
+    ]
+    for (const error of endpoint) {
+      // every eth_call fails: the vote's checkNSignatures, a contract owner's isValidSignature, the
+      // Safe's approvedHashes; ECDSA needs no call, and still counts
+      const { ctx } = chain([HASH], (m) => (m === 'eth_call' ? error : undefined))
+      const c = await check(ctx, [vote(HASH, 4n), contractConf(CONTRACT, goodData(HASH)), approvedConf(alice.address), await ecdsa(bob)], HASH, FLAT_STATE)
+      expect(c.list.map((x) => [x.signer, x.counts, x.why])).toEqual([
+        [FLAT, false, 'unchecked'],
+        [CONTRACT, false, 'unchecked'],
+        [alice.address, false, 'unchecked'],
+        [bob.address, true, undefined],
+      ])
+      expect(c.sigs.map((s) => s.owner)).toEqual([bob.address])
+      // the screens: not checked, neither valid nor called forged, and the entry not offered to hide
+      const views = c.list.map((x) => signatureView(x, FLAT_STATE.owners, ''))
+      expect(views.map((v) => [v.verdict, v.valid, v.forged])).toEqual([
+        ['not-checked', false, false],
+        ['not-checked', false, false],
+        ['not-checked', false, false],
+        ['counts', true, false],
+      ])
+      expect(listedCounts(views)).toEqual({ invalid: 0, forged: 0, duplicate: 0, unchecked: 3 })
+      expect(hideable({ hashOk: true, hash: HASH, service: { safeTxHash: HASH }, confirmations: 0, signatures: views.slice(0, 3) })).toBe(false)
+    }
+    // the owner's code unread: not checked either, never "no code"
+    const { ctx } = chain([], (m) => (m === 'eth_getCode' ? new TimeoutError({ url: 'https://rpc.example', body: {} }) : undefined))
+    expect((await check(ctx, [vote(HASH, 4n)], HASH, FLAT_STATE)).list[0]).toMatchObject({ counts: false, why: 'unchecked', signer: FLAT })
+    // a revert is the chain's refusal: the same vote at another nonce, and a forged one
+    const { ctx: live } = chain()
+    expect((await check(live, [vote(HASH, 5n), vote(keccak256('0x01'), 4n)], HASH, FLAT_STATE)).list.map((x) => [x.counts, x.why])).toEqual([
+      [false, 'invalid'],
+      [false, 'invalid'],
+    ])
+  })
+
+  it('the member’s code with an all-zero key isn’t a Winterlock signer: its signature is asked of it as any contract’s', async () => {
+    expect([isMemberCode(MEMBER_CODE), isMemberCode(ZERO_KEY_CODE), isMemberCode(MEMBER_CODE.slice(0, -2)), isMemberCode('0x6000')]).toEqual([true, false, false, false])
+    const { ctx, calls } = chain()
+    const c = await check(ctx, [contractConf(ZERO_KEY, flatData(HASH, 4n))], HASH, { ...STATE, owners: [...STATE.owners, ZERO_KEY] })
+    // it answers no isValidSignature: refused, and the Safe's checkNSignatures never asked
+    expect(c.list[0]).toMatchObject({ counts: false, why: 'invalid', signer: ZERO_KEY })
+    expect(calls).toEqual([])
   })
 })
 

@@ -77,6 +77,7 @@ const TEXTS = {
   /** the listed signatures that don't count, by kind */
   invalid: (n: number) => (n === 1 ? 'The queue lists a signature for it that isn’t valid.' : `The queue lists ${n} signatures for it that aren’t valid.`),
   duplicate: (n: number) => (n === 1 ? 'It lists a valid signature twice: it counts once.' : `It lists ${n} extra copies of valid signatures: a signature counts once.`),
+  unchecked: (n: number) => (n === 1 ? 'The queue lists a signature for it that your RPC endpoint couldn’t check.' : `The queue lists ${n} signatures for it that your RPC endpoint couldn’t check.`),
   /** #88: under an entry the app judged broken or forged (data-testid="queue-hide"), its title, and
    * under one hidden and shown again (data-testid="queue-unhide") */
   hide: 'Hide',
@@ -932,8 +933,8 @@ function NotCounted(props: { n: number; counts: ListedCounts }) {
   if (!props.n) return null
   const k = props.counts
   return (
-    <span class="t-small t-muted" data-testid="not-counted" data-n={props.n} data-invalid={k.invalid} data-forged={k.forged} data-duplicate={k.duplicate}>
-      {[k.invalid > 0 && TEXTS.invalid(k.invalid), k.duplicate > 0 && TEXTS.duplicate(k.duplicate)].filter(Boolean).join(' ')}
+    <span class="t-small t-muted" data-testid="not-counted" data-n={props.n} data-invalid={k.invalid} data-forged={k.forged} data-duplicate={k.duplicate} data-unchecked={k.unchecked}>
+      {[k.invalid > 0 && TEXTS.invalid(k.invalid), k.unchecked > 0 && TEXTS.unchecked(k.unchecked), k.duplicate > 0 && TEXTS.duplicate(k.duplicate)].filter(Boolean).join(' ')}
     </span>
   )
 }
