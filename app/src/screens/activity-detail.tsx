@@ -35,7 +35,7 @@ import { type Quotes, quotesFor, usdOf, usdText } from '../lib/prices'
 import { type BookEntry, type Known, type LookAlike, TEXTS as CHECK_TEXTS, addressGroups, bookName, howAlike, saveToBook } from '../lib/recipients'
 import { soloSafe } from '../lib/solo'
 import { AddrPic, ErrorLine, Glyph, HoldButton, NetworkMark, Screen, ShortAddr, icon, useCopy } from '../ui'
-import { Art, TEXTS as ACTIVITY_TEXTS, amountText, iconOf, titleOf, usePartyNames } from './activity'
+import { Art, TEXTS as ACTIVITY_TEXTS, activityBack, amountText, iconOf, titleOf, usePartyNames } from './activity'
 import { BOOK_TEXTS, BookNaming, Compare } from './recipients'
 import { knownLabel } from './token'
 
@@ -147,7 +147,8 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
     }
   }, [])
 
-  const back = `/safe/${props.chain}/${safe}/activity`
+  // to the list as Activity kept it, where a row of it opened these details (screens/activity.tsx, Kept)
+  const back = activityBack(props.chain, safe, on, props.id)
   if (!entry)
     return (
       <Screen title={DETAIL_TEXTS.title} back={back} testid="activity-detail">

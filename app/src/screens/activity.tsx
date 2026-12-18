@@ -4,8 +4,9 @@
 // the transfers in and out of it on each network, merged newest first and by day, a page at a time,
 // one request a network to Safe's Transaction Service while it is on in Settings (lib/activity.ts,
 // readHistories and mergeHistory), each row opening the transaction's details here
-// (screens/activity-detail.tsx, historyRow), its hash and explorer there; the way back finds the list
-// as it left it, what it read, its filter and its scroll, with no read (Kept; #292). A network whose
+// (screens/activity-detail.tsx, historyRow), its hash and explorer there; the details' own way back
+// finds the list as it left it, what it read, its filter and its scroll, with no read (Kept; #292),
+// and Activity opened any other way reads afresh. A network whose
 // service doesn't answer says so on its own line, at the top where nothing of it is read, under the
 // days where a later page didn't come, with "Try again". Home's Activity round action leads here.
 //
@@ -237,8 +238,10 @@ export function menuTokens(rows: Parameters<typeof tokenChoices>[0], nets: numbe
 
 /** What Activity had read and showed as a History row opened its details (#292): the networks it
  * lists, each one's History as read (with the pages "Show more" added), the filter and how far the
- * screen was scrolled, for `safe` on `chain`. The way back finds them as they were, with no read;
- * taken once, so Activity opened afresh after reads afresh. */
+ * screen was scrolled, for `safe` on `chain`, and the entry whose details the row opened (`opened`:
+ * its network and id). Those details' own way back (activityBack) finds them as they were, with no
+ * read; taken by the next Activity, so Activity opened any other way, Home's or a token's, reads
+ * afresh with its own filter. */
 interface Kept {
   chain: number
   safe: Address
@@ -246,8 +249,13 @@ interface Kept {
   history: NetHistory[]
   filter: ActivityFilter
   scroll: number
+  opened: { on: number; id: string }
 }
 let kept: Kept | null = null
+
+/** After /safe/{chain}/{safe}/activity, the details' own way back to the list Activity kept (Kept):
+ * a route of its own, apart from the one Home's Activity opens afresh. */
+export const BACK = 'back'
 
 /** Keeps `k` for the way back from the details a row opens (Kept). */
 export function keepActivity(k: Kept) {
@@ -261,6 +269,15 @@ export function takeKept(chain: number, safe: Address): Kept | null {
   return k
 }
 
+/** The way back from the details of entry `id` on network `on`, from Activity on `safe`'s home on
+ * `chain`: to the list Activity kept as a row of it opened these details (Kept; BACK), else, the
+ * details opened another way, to Activity afresh. */
+export function activityBack(chain: number, safe: Address, on: number, id: string): string {
+  const list = `/safe/${chain}/${safe}/activity`
+  const ours = kept && kept.chain === chain && isAddressEqual(kept.safe, safe) && kept.opened.on === on && kept.opened.id === id
+  return ours ? `${list}/${BACK}` : list
+}
+
 /** What the screen scrolls in: the wallet's pages where they scroll beside the board (main.tsx,
  * .dock-pages), else the page. */
 function scroller(): Element | null {
@@ -269,11 +286,15 @@ function scroller(): Element | null {
 }
 
 /** Activity on `safe`'s home on `chain`; `filter`, what it shows first, as its route sets it
- * (activityRoute): a token's page's Activity, that token on its network. Back from a row's details,
- * what it kept as the row opened them (Kept). */
-export function ActivityScreen(props: { chain: number; safe: Address; filter?: ActivityFilter }) {
+ * (activityRoute): a token's page's Activity, that token on its network. `back`: the way back from a
+ * row's details (BACK), what it kept as the row opened them (Kept); any other way, what was kept is
+ * dropped. */
+export function ActivityScreen(props: { chain: number; safe: Address; filter?: ActivityFilter; back?: boolean }) {
   const app = useApp()
-  const [back] = useState(() => takeKept(props.chain, props.safe))
+  const [back] = useState(() => {
+    const k = takeKept(props.chain, props.safe)
+    return props.back ? k : null
+  })
   // the networks it lists, in the build's order (lib/activity.ts, activityNetworks)
   const [nets, setNets] = useState<number[] | null>(back?.nets ?? null)
   // each network's History as read so far; null while the first pages are read
@@ -326,7 +347,8 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const you = app.safeAccount?.owner as Address | undefined
   const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && nameOf(r.party, chain)} />
   // as a row opens its details: what the way back finds (Kept)
-  const keep = () => history && keepActivity({ chain: props.chain, safe: props.safe, nets: order, history, filter, scroll: scroller()?.scrollTop ?? 0 })
+  const keep = (e: OnNet<ActivityEntry>) =>
+    history && keepActivity({ chain: props.chain, safe: props.safe, nets: order, history, filter, scroll: scroller()?.scrollTop ?? 0, opened: { on: e.chain, id: e.id } })
 
   // what didn't come: the service off (every network), networks it doesn't run on, networks whose
   // first page or a later one didn't come
@@ -386,7 +408,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
               </Head>
               <ul class="activity__rows">
                 {d.entries.map((e) => (
-                  <li key={`${e.chain}:${e.id}`} onClick={keep}>
+                  <li key={`${e.chain}:${e.id}`} onClick={() => keep(e)}>
                     {row(historyRow(e, props.safe, props.chain), e.chain)}
                   </li>
                 ))}
