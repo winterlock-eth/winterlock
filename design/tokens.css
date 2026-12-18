@@ -40,13 +40,14 @@
   font-display: swap;
 }
 
-/* The mask: Alpenglow Mask, one glyph, DM Mono's "#", under the characters a browser draws for
-   each hidden character of a password field: U+2022 (Chromium, Safari on macOS, Firefox on macOS
-   and Android), U+25CF (Firefox on Windows and Linux, Safari on iOS), U+25E6 and U+25A0 (the
-   circle and square of -webkit-text-security), U+2731 and U+273A (GTK's next choices, for Firefox
-   on Linux). Only those, so a password field shows "#" for each hidden character and anything
-   else falls through to the fonts after it (--font-password, base.css). 720 bytes; a Modified
-   Version of DM Mono, under its licence, made by the design system's tools/make-mask-font.py. */
+/* The mask: Alpenglow Mask, one glyph, DM Mono's "#" at the body face's x-height and centred on its
+   line (18 Dec), under the characters a browser draws for each hidden character of a password
+   field: U+2022 (Chromium, Safari on macOS, Firefox on macOS and Android), U+25CF (Firefox on
+   Windows and Linux, Safari on iOS), U+25E6 and U+25A0 (the circle and square of
+   -webkit-text-security), U+2731 and U+273A (GTK's next choices, for Firefox on Linux). Only
+   those, so a password field shows "#" for each hidden character and anything else falls through
+   to the fonts after it (--font-password, base.css). 788 bytes; a Modified Version of DM Mono,
+   under its licence, made by the design system's tools/make-mask-font.py. */
 @font-face {
   font-family: 'Alpenglow Mask';
   src: url('../fonts/alpenglow-mask.woff2') format('woff2');
