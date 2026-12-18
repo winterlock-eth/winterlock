@@ -24,7 +24,7 @@ import { FlatActivity, FlatToken } from '../src/screens/flat-home'
 import { hasLocalWallet } from '../src/screens/intro'
 import { Receive } from '../src/screens/receive'
 import { Home, route } from '../src/screens/router'
-import { OwnWaitingContext, SafeScreen } from '../src/screens/safe-home'
+import { OwnWaitingContext, SafeScreen, TxPagesContext } from '../src/screens/safe-home'
 import { FlatSend } from '../src/screens/flat-send'
 import type { PendingTransfer } from '../src/screens/wallet-send'
 import { SecurityPage } from '../src/screens/security'
@@ -60,7 +60,8 @@ function shell(path: string, wallet: Partial<ShellWallet> | null = {}, reload = 
   const site = child(alerts)
   const own = child(site)
   const waits = child(own)
-  return { w, top, extra, alerts, site, own, waits, screen: child(waits) }
+  const tx = child(waits)
+  return { w, top, extra, alerts, site, own, waits, tx, screen: child(tx) }
 }
 
 const TO = getAddress('0x0000000000000000000000000000000000000b0b')
@@ -177,16 +178,36 @@ describe('an existing wallet', () => {
     const { own } = shell('/', { pending: PENDING })
     expect(own.type).toBe(OwnWaitingContext.Provider)
     const read = own.props.value as (db: IDBDatabase) => Promise<unknown[]>
-    expect(await read({} as IDBDatabase)).toEqual([{ chain: CHAIN, safe: SAFE, nonce: 3n, to: TO, amount: { value: 10n ** 15n, decimals: 18, unit: 'ETH' }, href: `${HOME}/send/waiting` }])
+    expect(await read({} as IDBDatabase)).toEqual([{ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'eth', to: TO, value: 10n ** 15n }, href: `${HOME}/send/waiting` }])
     expect(await (shell('/').own.props.value as typeof read)({} as IDBDatabase)).toEqual([])
   })
 
   it('a token payment that waits shows its token; a cancellation, the payment it cancels', () => {
     const usdc = { address: TOKEN, symbol: 'USDC', decimals: 6 }
     const token = { ...PENDING, to: TOKEN, value: 0n, intent: { kind: 'erc20', nonce: 3n, token: usdc, to: TO, amount: 2_000_000n } } as PendingTransfer
-    expect(ownWaiting({ chain: CHAIN, account }, token)).toMatchObject({ to: TO, amount: { value: 2_000_000n, decimals: 6, unit: 'USDC' } })
+    expect(ownWaiting({ chain: CHAIN, account }, token)).toMatchObject({ d: { kind: 'erc20', token: TOKEN, to: TO, amount: 2_000_000n }, tokens: { [TOKEN.toLowerCase()]: { symbol: 'USDC', decimals: 6 } } })
     const cancel = { ...PENDING, to: SAFE, value: 0n, intent: { kind: 'cancel', nonce: 3n }, original: { hash: PENDING.hash, to: TO, value: 10n ** 15n, intent: PENDING.intent } } as PendingTransfer
-    expect(ownWaiting({ chain: CHAIN, account }, cancel)).toMatchObject({ nonce: 3n, to: TO, amount: { value: 10n ** 15n, unit: 'ETH' } })
+    expect(ownWaiting({ chain: CHAIN, account }, cancel)).toMatchObject({ nonce: 3n, d: { kind: 'eth', to: TO, value: 10n ** 15n } })
+  })
+
+  it('a site’s call that waits is the call as the decoder reads it, never a transfer of 0 ETH; a cancellation with no payment kept, a cancellation', () => {
+    const data = `0x095ea7b3${TO.slice(2).toLowerCase().padStart(64, '0')}${(5n).toString(16).padStart(64, '0')}` as const
+    const callIntent = { kind: 'call', nonce: 3n, to: TOKEN, value: 0n, data }
+    const site = { ...PENDING, to: TOKEN, value: 0n, intent: callIntent } as PendingTransfer
+    // an ERC-20 approve: the allowance it sets, as a queued one reads
+    expect(ownWaiting({ chain: CHAIN, account }, site).d).toEqual({ kind: 'allowance', token: TOKEN, spender: TO, amount: 5n })
+    const raw = { ...site, intent: { ...callIntent, value: 7n, data: '0xdeadbeef' } } as PendingTransfer
+    expect(ownWaiting({ chain: CHAIN, account }, raw).d).toMatchObject({ kind: 'raw', to: TOKEN, value: 7n, selector: '0xdeadbeef' })
+    // a cancellation of a site's call: the call it cancels
+    const cancelCall = { ...PENDING, to: SAFE, value: 0n, intent: { kind: 'cancel', nonce: 3n }, original: { hash: PENDING.hash, to: TOKEN, value: 0n, intent: callIntent } } as PendingTransfer
+    expect(ownWaiting({ chain: CHAIN, account }, cancelCall).d.kind).toBe('allowance')
+    const alone = { ...PENDING, to: SAFE, value: 0n, intent: { kind: 'cancel', nonce: 3n } } as PendingTransfer
+    expect(ownWaiting({ chain: CHAIN, account }, alone)).toEqual({ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'cancel' }, href: `${HOME}/send/waiting` })
+  })
+
+  it('Home’s Review opens the waiting screen for one in the queue: a transaction’s screen is routed on the wallet’s network only', () => {
+    const { tx } = shell('/')
+    expect([tx.type, tx.props.value]).toEqual([TxPagesContext.Provider, false])
   })
 
   it('Add a Safe on the wallet’s port, and a Safe’s signers with each one’s kind (screens/wallet-team.tsx)', () => {

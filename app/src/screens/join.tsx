@@ -138,6 +138,7 @@ export const JOIN_TEXTS = {
   waits: (n: number) => (n === 0 ? 'Nothing waits for your signature.' : n === 1 ? '1 transaction waits for your signature.' : `${n} transactions wait for your signature.`),
   open: 'Open the Safe',
   again: 'Try again',
+  unheld: 'Adding the key starts with the hold on its review.',
   askLead: 'Send the Safe’s signers your signer address. Once one of them adds it, the Safe is under “Safes you sign for” here.',
   yourAddress: 'Your signer address',
   copy: 'Copy address',
@@ -530,8 +531,10 @@ export function KeyScreen(props: { chain: number; safe: Address }) {
   )
 }
 
-/** The review: what changes, each network, who pays and how it is signed; then the hold. */
+/** The review: what changes, each network, who pays and how it is signed; then the hold, which
+ * starts the port's grant (startGrant). */
 function ReviewScreen(props: { chain: number; safe: Address; port: JoinPort }) {
+  const env = useApp().env
   const T = JOIN_TEXTS
   const chains = chainsOf(props.port, props.chain, props.safe)
   const tip = keyTerms()
@@ -542,16 +545,23 @@ function ReviewScreen(props: { chain: number; safe: Address; port: JoinPort }) {
       {facts([T.fee, T.signed], 'join-pays', tip)}
       <p class="t-small t-muted">{T.oneEach}</p>
       <ScreenFoot testid="join-foot">
-        <HoldButton label={T.hold} testid="join-hold" onDone={() => go(joinRoute(props.chain, props.safe, 'sending'))} />
+        <HoldButton
+          label={T.hold}
+          testid="join-hold"
+          onDone={() => {
+            if (props.port.grant) startGrant(env, props.chain, props.safe, props.port.grant)
+            go(joinRoute(props.chain, props.safe, 'sending'))
+          }}
+        />
       </ScreenFoot>
     </Screen>
   )
 }
 
 /** One transaction per network on its way; the end once every one is in: the stand-in's, or the
- * port's grant (GrantScreen). */
+ * port's grant the hold started (GrantScreen). */
 function SendingScreen(props: { chain: number; safe: Address; port: JoinPort }) {
-  if (props.port.grant) return <GrantScreen {...props} grant={props.port.grant} />
+  if (props.port.grant) return <GrantScreen chain={props.chain} safe={props.safe} />
   return <StandInSending {...props} />
 }
 
@@ -565,41 +575,64 @@ function StandInSending(props: { chain: number; safe: Address; port: JoinPort })
   )
 }
 
-/** The grants under way, by chain and Safe: a screen opened again while one runs waits for it, and
- * the hold never sends twice. */
-const granting = new Map<string, Promise<void>>()
+/** A grant the hold started (startGrant): its run, which lists the Safe once the key is in place,
+ * whether it has ended, and its step now for the screen that shows it. */
+interface Grant {
+  run: Promise<void>
+  ended: boolean
+  step?: string
+  shown?: (label: string) => void
+}
 
-/** The port's grant, once: its steps while it runs, then the Safe in the list and the end; a
- * failure says why, with Try again. */
-function GrantScreen(props: { chain: number; safe: Address; grant: NonNullable<JoinPort['grant']> }) {
+/** The grants the hold started, by chain and Safe, in this page's memory alone, as a send's result
+ * is: a reload, another window or a visit to /sending finds none, and nothing signs that the member
+ * didn't start with the hold. */
+const grants = new Map<string, Grant>()
+
+/** The hold's grant: this browser's key through the port, then the Safe in the list. A hold while
+ * one is under way starts none. */
+function startGrant(env: Env, chain: number, safe: Address, grant: NonNullable<JoinPort['grant']>) {
+  const k = keyOf(chain, safe)
+  if (grants.get(k)?.ended === false) return
+  const g: Grant = { run: Promise.resolve(), ended: false }
+  g.run = grant(env, chain, safe, (label) => {
+    g.step = label
+    g.shown?.(label)
+  }).then(() => listSafe(env.db, chain, safe))
+  // ended either way: a failure is the screen's to say
+  g.run.then(
+    () => (g.ended = true),
+    () => (g.ended = true),
+  )
+  grants.set(k, g)
+}
+
+/** The hold's grant on its way: its steps, then the end; a failure says why. Where the hold started
+ * none in this page, nothing runs. Try again goes back to the hold. */
+function GrantScreen(props: { chain: number; safe: Address }) {
   const { chain, safe } = props
-  const env = useApp().env
   const act = useAction()
-  const [round, setRound] = useState(0)
+  const g = grants.get(keyOf(chain, safe))
   useEffect(() => {
-    const k = keyOf(chain, safe)
+    if (!g) return
     void act.run(async (step) => {
-      let run = granting.get(k)
-      if (!run) {
-        run = props.grant(env, chain, safe, step).finally(() => granting.delete(k))
-        granting.set(k, run)
-      }
-      await run
-      await listSafe(env.db, chain, safe)
+      if (g.step) step(g.step)
+      g.shown = step
+      await g.run
       go(joinRoute(chain, safe, 'done'))
     })
-  }, [round])
+  }, [])
   return (
     <Screen title={JOIN_TEXTS.sending} testid="join-step" data={{ step: 'sending' }}>
-      <p>{JOIN_TEXTS.oneEach}</p>
-      {netList([chain], act.error ? undefined : () => 'sent')}
+      <p data-testid="join-sending">{g ? JOIN_TEXTS.oneEach : JOIN_TEXTS.unheld}</p>
+      {netList([chain], g && !act.error ? () => 'sent' : undefined)}
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
-      {act.error && !act.busy && (
+      {(!g || (act.error && !act.busy)) && (
         <ScreenFoot testid="join-foot">
-          <button type="button" class="btn btn--secondary" data-testid="join-again" onClick={() => setRound(round + 1)}>
+          <a class="btn btn--secondary" href={`#${joinRoute(chain, safe, 'review')}`} data-testid="join-again">
             {JOIN_TEXTS.again}
-          </button>
+          </a>
         </ScreenFoot>
       )}
     </Screen>

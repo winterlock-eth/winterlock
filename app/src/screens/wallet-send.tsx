@@ -35,6 +35,9 @@ const Fee = ({ value }: { value: bigint }) => <Amount value={value} decimals={18
 /** How often the pending screen checks an included transaction again by itself. */
 export const RECHECK_MS = 20_000
 
+/** The review's step while it checks a payment. */
+export const CHECKING = 'Checking the recipient, available balance and fee'
+
 /** The pending screen's one sentence for a transaction on chain whose block isn't final yet: what
  * it did, as the wallet will record it (`status`, missing in older records), and the wait. `kind`:
  * what the approval shown does. */
@@ -125,7 +128,7 @@ export function WalletSend(props: Props) {
     e.preventDefault()
     if (act.busy || pending || review) return
     void act.run(async step => {
-      step('Checking the recipient, available balance and fee')
+      step(CHECKING)
       const local = await connectFlat()
       await requireNoPayment(env.db)
       const current = await readFlat(env, local)
@@ -293,7 +296,8 @@ export function WalletSend(props: Props) {
   )
 }
 
-const descriptions = {
+/** What a transfer's outcome means, as Last transfer says it. */
+export const descriptions = {
   paid: 'The payment executed.',
   cancelled: 'The cancellation executed.',
   failed: 'The payment failed and used the nonce. Check the fee before paying again.',

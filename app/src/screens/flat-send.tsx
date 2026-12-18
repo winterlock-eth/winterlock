@@ -32,24 +32,15 @@ import { Send, sendRoute } from './send'
 import { type ResultPhase, SendResult } from './send-result'
 import { useJoinedOwn } from './switcher'
 import { knownLabel } from './token'
-import { RECHECK_MS } from './wallet-send'
+import { CHECKING, RECHECK_MS, descriptions } from './wallet-send'
 
 export const TEXTS = {
-  /** johba's words for his review's checks (screens/wallet-send.tsx) */
-  checking: 'Checking the recipient, available balance and fee',
   unlisted: 'This wallet sends ETH and its listed tokens only.',
   noQuote: 'The relayer gave no quote. Choose Review to try again.',
   again: 'Review the payment again.',
   /** which key signs, under the review's Details */
   d6: 'A D6 one-time key',
   device: 'The reusable device key',
-  /** an outcome other than paid, as johba's last transfer says it (screens/wallet-send.tsx) */
-  outcome: {
-    cancelled: 'The cancellation executed.',
-    failed: 'The payment failed and used the nonce. Check the fee before paying again.',
-    retired: 'The signing keys were retired. This payment can no longer execute.',
-    superseded: 'A different transaction used this nonce. Check what executed before paying again.',
-  } as Record<string, string>,
 }
 
 /** A review's own key: the same transfer at the same nonce. */
@@ -123,7 +114,7 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
     },
     quotes: () => quotesFor(env.db, chain),
     async review(ask, step) {
-      step(TEXTS.checking)
+      step(CHECKING)
       const { fr, less } = await flatReview(ask.to, ask.amount, ask.token, ask.max && ask.balance !== null)
       if (!fr.quote) throw new Error(TEXTS.noQuote)
       const base = sendReviewOf(fr, less)
@@ -153,7 +144,8 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
 
 /** Where the payment with Safe transaction hash `expected` stands once flatPayment is done: in a
  * block not final yet; pending without one (left pending); its outcome, where the last one recorded
- * is its; else none: nothing of it was kept. */
+ * is its, in the words of johba's last transfer (screens/wallet-send.tsx); else none: nothing of it
+ * was kept. */
 export async function standing(env: Env, chain: number, safe: Address, expected: Hex): Promise<{ phase: ResultPhase | 'pending' | 'none'; hash: Hex | null; block?: bigint; why?: string; pending?: Hex }> {
   const local = await connectFlat()
   const pending = await readPendingFlat(env, local)
@@ -161,13 +153,15 @@ export async function standing(env: Env, chain: number, safe: Address, expected:
   if (pending) return { phase: 'pending', hash: null, pending: pending.hash }
   const out = await lastFlatOutcome(env.db, chain, safe)
   if (!out || out.hash !== expected) return { phase: 'none', hash: null }
-  return out.status === 'paid' ? { phase: 'paid', hash: out.transaction ?? null } : { phase: 'failed', hash: out.transaction ?? null, why: TEXTS.outcome[out.status] }
+  return out.status === 'paid' ? { phase: 'paid', hash: out.transaction ?? null } : { phase: 'failed', hash: out.transaction ?? null, why: descriptions[out.status] }
 }
 
 /** Our result screen over a flat payment (`sent`): Sending while flatPayment runs; then in its
  * block, checked again every RECHECK_MS and by Check receipt, until the wallet records it Paid or
  * Failed. A payment left pending without a block opens johba's pending screen; one refused before
- * it was signed ends Failed with the refusal's words, and Try again leads back to the form. */
+ * it was signed ends Failed with the refusal's words, and Try again leads back to the form. Where
+ * the read after flatPayment fails, the payment may be signed and saved, so it opens his pending
+ * screen too, never Failed: a payment that may still execute can't be offered again. */
 export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: Address; home: string; own: OwnAccounts; onAgain: () => void }) {
   const { env, chain, safe } = props
   const { review, flat } = props.sent
@@ -203,7 +197,7 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
         await recordRecipient(env.db, chain, safe, review.to).catch(() => {})
         show(await standing(env, chain, safe, expected).catch(() => ({ phase: 'pending' as const, hash: null })))
       },
-      async (e: unknown) => show(await standing(env, chain, safe, expected).catch(() => ({ phase: 'none' as const, hash: null })), short(e)),
+      async (e: unknown) => show(await standing(env, chain, safe, expected).catch(() => ({ phase: 'pending' as const, hash: null })), short(e)),
     )
   }, [])
   /** The wallet's check of the receipt: `auto`, the screen's own, which says nothing while the

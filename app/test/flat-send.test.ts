@@ -2,8 +2,9 @@
 // johba's (lib/flat-transfer.ts, reviewTransfer) for ETH and USDC, with our recipient checks and the
 // warning lists; each refusal keeps its words; the hold signs once; a payment left pending opens
 // johba's pending screen, whose resend sends the same signed bytes (test/flat-payment.test.ts).
-// Then Home's block (screens/safe-home.tsx, reviewPage): one that waits, straight to it; more, the
-// waiting screen. And the play page's payment sent when gas is low (play/catalog-send.tsx).
+// Then Home's block (screens/safe-home.tsx, reviewPage): one that waits, straight to it, where the
+// host has its screen; more, the waiting screen. And the play page's payment sent when gas is low
+// (play/catalog-send.tsx). FlatResult itself: test/flat-result.test.ts.
 
 import { getAddress, parseEther } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -37,6 +38,7 @@ vi.mock('../src/lib/warning-lists', async (orig) => ({ ...(await orig<typeof imp
 vi.mock('../src/lib/account-networks', async (orig) => ({ ...(await orig<typeof import('../src/lib/account-networks')>()), readCtx: async () => ({}) }))
 
 const { TEXTS, flatPort, standing } = await import('../src/screens/flat-send')
+const { CHECKING, descriptions } = await import('../src/screens/wallet-send')
 const { reviewPage } = await import('../src/screens/safe-home')
 const { LOW_GAS_KEY, catalogPort, standInWaiting } = await import('../src/play/catalog-send')
 const { putSetting } = await import('../src/lib/db')
@@ -78,7 +80,8 @@ describe('the flat port', () => {
     expect(F.reviewTransfer).toHaveBeenCalledWith(env.db, expect.anything(), WALLET, TO, '0.0001', undefined)
     expect(r).toEqual({ to: TO, amount: 10n ** 14n, decimals: 18, unit: 'ETH', nonce: 4, fee: { total: 50_000n, coin: 'ETH', receiver: RECEIVER }, less: false, key: TEXTS.device, check: CHECK, listed: [] })
     expect(F.checkRecipient.mock.calls[0][2]).toMatchObject({ chain: CHAIN, safe: SAFE, to: TO, token: undefined })
-    expect(step).toHaveBeenCalledWith(TEXTS.checking)
+    // johba's words for his review's checks
+    expect(step).toHaveBeenCalledWith(CHECKING)
   })
 
   it('reviews USDC as the listed token, its recipient and amount from johba’s token payment, the warning lists over both', async () => {
@@ -155,19 +158,26 @@ describe('where the payment stands after the hold', () => {
     F.lastFlatOutcome.mockResolvedValueOnce({ status: 'paid', hash: HASH, transaction: `0x${'ee'.repeat(32)}` })
     expect(await standing(env as never, CHAIN, SAFE, HASH)).toEqual({ phase: 'paid', hash: `0x${'ee'.repeat(32)}` })
     F.lastFlatOutcome.mockResolvedValueOnce({ status: 'superseded', hash: HASH })
-    expect(await standing(env as never, CHAIN, SAFE, HASH)).toMatchObject({ phase: 'failed', why: TEXTS.outcome.superseded })
+    // in the words of johba's last transfer
+    expect(await standing(env as never, CHAIN, SAFE, HASH)).toMatchObject({ phase: 'failed', why: descriptions.superseded })
+    F.lastFlatOutcome.mockResolvedValueOnce({ status: 'retired', hash: HASH })
+    expect(await standing(env as never, CHAIN, SAFE, HASH)).toMatchObject({ phase: 'failed', why: 'The signing keys were retired. This payment can no longer execute.' })
     F.lastFlatOutcome.mockResolvedValueOnce({ status: 'paid', hash: `0x${'01'.repeat(32)}` })
     expect((await standing(env as never, CHAIN, SAFE, HASH)).phase).toBe('none')
   })
 })
 
 describe('Home’s block: Review', () => {
-  const at = { chain: CHAIN, safe: SAFE, review: CHAIN }
-  const mine = { chain: CHAIN, safe: SAFE, nonce: 4n, to: TO, amount: { value: 1n, decimals: 18, unit: 'ETH' }, href: `/safe/${CHAIN}/${SAFE}/send/waiting` }
+  const at = { chain: CHAIN, safe: SAFE, review: CHAIN, txPages: true }
+  const mine = { chain: CHAIN, safe: SAFE, nonce: 4n, d: { kind: 'eth', to: TO, value: 1n }, href: `/safe/${CHAIN}/${SAFE}/send/waiting` } as const
   const item = (hash: string) => ({ hashOk: true, hash: hash as `0x${string}`, service: { safeTxHash: hash } }) as never
   it('one that waits, and only one: straight to it, its own screen or its transaction', () => {
     expect(reviewPage({ ...at, all: 1, own: [mine], queued: [] })).toBe(mine.href)
     expect(reviewPage({ ...at, all: 1, own: [], queued: [item(HASH)] })).toBe(`/safe/${CHAIN}/${SAFE}/tx/${HASH}`)
+  })
+  it('where the host has no transaction’s screen (the wallet), one in the queue: the waiting screen; its own, still its screen', () => {
+    expect(reviewPage({ ...at, txPages: false, all: 1, own: [], queued: [item(HASH)] })).toBe(`/safe/${CHAIN}/${SAFE}/waiting`)
+    expect(reviewPage({ ...at, txPages: false, all: 1, own: [mine], queued: [] })).toBe(mine.href)
   })
   it('more than one, or one on another network: the waiting screen', () => {
     expect(reviewPage({ ...at, all: 2, own: [mine], queued: [item(HASH)] })).toBe(`/safe/${CHAIN}/${SAFE}/waiting`)
@@ -189,7 +199,9 @@ describe('the play page: sent when gas is low', () => {
     const { db } = await freshDb()
     expect(await standInWaiting(db)).toEqual([])
     await putSetting(db, LOW_GAS_KEY, { chain: CHAIN, safe: SAFE, to: TO, value: '10000000000000000', decimals: 18, unit: 'ETH', nonce: 4 })
-    expect(await standInWaiting(db)).toEqual([{ chain: CHAIN, safe: SAFE, nonce: 4n, to: TO, amount: { value: 10n ** 16n, decimals: 18, unit: 'ETH' }, href: `/safe/${CHAIN}/${SAFE}/send/waiting` }])
+    expect(await standInWaiting(db)).toEqual([{ chain: CHAIN, safe: SAFE, nonce: 4n, d: { kind: 'eth', to: TO, value: 10n ** 16n }, href: `/safe/${CHAIN}/${SAFE}/send/waiting` }])
+    await putSetting(db, LOW_GAS_KEY, { chain: CHAIN, safe: SAFE, to: TO, value: '2000000', decimals: 6, unit: 'USDC', token: USDC, nonce: 4 })
+    expect(await standInWaiting(db)).toMatchObject([{ d: { kind: 'erc20', token: USDC, to: TO, amount: 2_000_000n }, tokens: { [USDC.toLowerCase()]: { symbol: 'USDC', decimals: 6 } } }])
   })
 })
 
