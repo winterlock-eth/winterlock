@@ -63,6 +63,8 @@ import { JOIN_STATES } from './states-join'
 import { TEAM_LOOK_STATES } from './states-team'
 // The welcome's side doors and what each path ends on (Max, 18 Dec): apart, as the lines above
 import { WELCOME_STATES } from './states-welcome'
+// Unlocking with a passkey, 1B and 2A6 (#114): apart, as the lines above
+import { PASSKEY_STATES } from './states-passkey'
 
 export interface State {
   id: string
@@ -1092,6 +1094,8 @@ export const STATES: State[] = [
   ...SECURITY_STATES,
   ...JOIN_STATES,
   ...TEAM_LOOK_STATES,
+  // Unlocking with a passkey (play/states-passkey.ts): the setup's choice (1B) and the passkey's lock (2A6)
+  ...PASSKEY_STATES,
   {
     id: 'activity-detail-book-contract',
     label: 'A transaction’s details, the site’s call that failed: its contract, which nothing names, offered for the address book (A); an entry saved from here is tagged “Contract”',

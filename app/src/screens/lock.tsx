@@ -1,9 +1,12 @@
 // The local wallet's vault gate. Never migrate, restore or substitute keys
 // when opening a different signing profile.
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useRef, useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
 import { short } from '../lib/chain'
+import { asks, watchAsks } from '../lib/dapp-ext'
+import { offersPasskey, passkey } from '../lib/passkey'
+import { osOf } from '../lib/platform'
 import {
   AUTO_LOCK_CHOICES,
   type LockedBy,
@@ -25,8 +28,9 @@ import {
   vaultView,
   watchVault,
 } from '../lib/vault'
-import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, SiteSlot, Term, TurningMark, go, useAction } from '../ui'
+import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Mark, Panel, Progress, Screen, SiteSlot, Term, TurningMark, go, icon, useAction } from '../ui'
 import { passwordFirst } from './intro'
+import { LockChoice, TEXTS as PASSKEY, lockFace, useLockWay } from './passkey'
 import { Feedback } from '../feedback'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -55,6 +59,13 @@ const TEXTS = {
   settingsRisk: 'The keys Winterlock keeps in this browser are encrypted with your password. While it is unlocked, malware on this computer or anything that takes over this browser can use them.',
   autoLockLabel: 'Lock automatically',
   saved: 'Saved',
+}
+
+/** How many sites' requests wait while locked (lib/dapp-ext.ts), for the passkey's lock. */
+function useWaiting(): number {
+  const [, setN] = useState(0)
+  useEffect(() => watchAsks(() => setN((n) => n + 1)), [])
+  return asks().length
 }
 
 function useVault(db: IDBDatabase) {
@@ -109,7 +120,7 @@ export function VaultGate(props: { path: string; children: ComponentChildren }) 
   if (v.status === 'none' && passwordFirst(props.path))
     return (
       <Bare>
-        <CreatePassword />
+        <CreatePassword path={props.path} />
       </Bare>
     )
   if (shown !== v.status)
@@ -149,8 +160,13 @@ function AutoLock() {
   return null
 }
 
-export function CreatePassword() {
+/** The first password, before a setup starts. Where this browser can keep a passkey, the setup asks
+ * first how to lock it (screens/passkey.tsx, LockChoice); "Use a password instead" there leads here.
+ * `path`: the setup's route, for the choice's line on a lost passkey. */
+export function CreatePassword(props: { path?: string }) {
   const db = useWallet().env.db
+  // the setup's choice of the lock first, where this browser can keep a passkey
+  const [chosen, setChosen] = useState(false)
   const [a, setA] = useState('')
   const [b, setB] = useState('')
   const [problem, setProblem] = useState<PasswordProblem | null>(null)
@@ -172,6 +188,7 @@ export function CreatePassword() {
       await createVault(db, a)
     })
   }
+  if (!chosen && offersPasskey()) return <LockChoice path={props.path ?? ''} onPassword={() => setChosen(true)} />
   return (
     <Screen title="Choose a password" back="/" testid="vault-create">
       <div class="spaced">
@@ -218,14 +235,17 @@ export function CreatePassword() {
   )
 }
 
-/** The locked screen: why it locked, the requests that wait, the password, and a way out without
- * the password, over the turning # mark. */
+/** The locked screen: why it locked, the password, and a way out without the password, over the
+ * turning # mark. Where a passkey is this browser's lock (screens/passkey.tsx), the passkey's lock
+ * (2A6) in its place. */
 export function Unlock() {
   const app = useWallet()
   const db = app.env.db
   const [pw, setPw] = useState('')
   const act = useAction()
   const by = lockedBy(db)
+  const way = useLockWay(db)
+  const face = lockFace(osOf(), way.rec)
   async function submit(e: Event) {
     e.preventDefault()
     if (await act.run(async (step) => (step('Unlocking'), await unlock(db, pw), true))) setPw('')
@@ -236,6 +256,10 @@ export function Unlock() {
       go('/')
     })
   }
+  // where a passkey may be the lock, nothing until the way is read, so the password's field never
+  // shows first; the stub offers none, and the password's lock shows at once
+  if (way.can === null && offersPasskey()) return null
+  if (face) return <PasskeyUnlock name={face.name} label={face.label} busy={act.busy} startAgain={startAgain} />
   // the lock screen (design/components.css, "Lock"): no screen bar, the title in the body, the
   // turning mark rising from the panel's foot behind it; Feedback beside the fold in one row, as
   // there is no bar to hold it
@@ -268,6 +292,96 @@ export function Unlock() {
             </div>
           </details>
           <Feedback />
+        </div>
+      </div>
+      <TurningMark class="lock__mark" />
+    </main>
+  )
+}
+
+/** The passkey's lock (2A6; design/components.css, 36, .lock--passkey): an owner-free top strip,
+ * the # mark and "Winterlock", "Locked"; a tinted band with "Welcome back" and the passkey's 72 px
+ * amber square, "Unlock" under it, "Waiting…" while the browser's prompt is open, named for what the
+ * passkey was made on, never started by itself (a closed prompt is no error); a site's request that
+ * waits under the band; "Can't unlock?" beside Feedback, its fold under the row, so neither moves:
+ * the same delete as a forgotten password's, held. `busy`: the password's lock's own action, its
+ * delete. */
+function PasskeyUnlock(props: { name: string | null; label: string; busy: boolean; startAgain: () => void }) {
+  const db = useWallet().env.db
+  const act = useAction()
+  const waiting = useWaiting()
+  const [open, setOpen] = useState(false)
+  const fold = useId()
+  async function viaPasskey() {
+    if (act.busy) return
+    await act.run(async () => await passkey().unlock(db))
+  }
+  return (
+    <main class="screen lock lock--passkey" data-testid="vault-unlock" data-lock="passkey">
+      <div class="lock__top">
+        <span class="lock__brand">
+          <Mark />
+          {PASSKEY.brand}
+        </span>
+        <span class="lock__status">{PASSKEY.locked}</span>
+      </div>
+      <div class="lock__body">
+        <div class="stratum--bleed lock__band">
+          <h1 class="lock__welcome">{PASSKEY.welcome}</h1>
+          <button
+            type="button"
+            class="lock__passkey"
+            data-testid="unlock-passkey"
+            data-name={props.name ?? 'passkey'}
+            aria-label={props.label}
+            aria-busy={act.busy ? 'true' : undefined}
+            aria-disabled={act.busy || props.busy ? 'true' : undefined}
+            onClick={viaPasskey}
+          >
+            <span class="btn btn--primary lock__disc" aria-hidden="true">
+              <svg class="lock__disc-icon" focusable="false">
+                <use href={icon('lock-biometric')} />
+              </svg>
+            </span>
+            <span class="lock__passkey-word" data-testid="unlock-passkey-word">
+              {act.busy ? PASSKEY.waitingWord : PASSKEY.unlockWord}
+            </span>
+          </button>
+          <p class="sr-only" role="status" aria-live="polite">
+            {act.busy ? PASSKEY.asking : ''}
+          </p>
+          {act.error && (
+            <p class="lock__error" role="alert" data-testid="error">
+              {act.error}
+            </p>
+          )}
+        </div>
+        {waiting > 0 && (
+          <div class="note note--pending" data-testid="unlock-waiting">
+            <p class="t-small">{waiting === 1 ? 'A site is waiting for you. Unlock to see its request.' : `${waiting} requests are waiting for you. Unlock to see them.`}</p>
+          </div>
+        )}
+        <div class="lock__ways">
+          <button type="button" class="disclosure__button" data-testid="forgot" aria-expanded={open ? 'true' : 'false'} aria-controls={fold} onClick={() => setOpen(!open)}>
+            <span class="disclosure__link">{PASSKEY.stuck}</span>
+          </button>
+          <Feedback />
+        </div>
+        <div class="lock__fold" id={fold} hidden={!open} data-testid="forgot-fold">
+          <p class="t-small" data-testid="forgot-lead">
+            {PASSKEY.forgotLead}
+          </p>
+          <details class="disclosure" data-testid="forgot-details">
+            <summary class="disclosure__summary">{PASSKEY.forgotMore}</summary>
+            <div class="disclosure__body">
+              {PASSKEY.forgotDetails.map((t) => (
+                <p key={t} class="t-small">
+                  {t}
+                </p>
+              ))}
+            </div>
+          </details>
+          <HoldButton label="Hold to delete Winterlock’s keys and settings here" tone="danger" testid="forget-all" disabled={act.busy || props.busy} onDone={props.startAgain} />
         </div>
       </div>
       <TurningMark class="lock__mark" />

@@ -1,0 +1,251 @@
+// Unlocking with a passkey (#114), one way chosen at the setup: the stub the app has until the
+// browser's passkey code is written, the play page's stand-in and its answers (src/play/passkey.ts),
+// the setup's choice (1B) and its line for where the manager key is, the passkey's lock (2A6) and
+// its words (src/screens/passkey.tsx, src/screens/lock.tsx), rendered in a page (test/mini-dom.ts),
+// and the play states.
+
+import { IDBFactory } from 'fake-indexeddb'
+import { h, render } from 'preact'
+import { act } from 'preact/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openDb } from '../src/lib/db'
+import { PASSKEY_ERRORS, type Passkey, offersPasskey, passkey, setPasskey } from '../src/lib/passkey'
+import { osOf } from '../src/lib/platform'
+import { createVault, lock, vaultView } from '../src/lib/vault'
+import { type PasskeyAnswers, type PasskeyDevice, standInPasskey } from '../src/play/passkey'
+import { PASSKEY_STATES } from '../src/play/states-passkey'
+import { STATES } from '../src/play/states'
+import { PASSWORD } from '../src/play/world'
+import { CreatePassword, Unlock } from '../src/screens/lock'
+import { TEXTS, lockFace, setupPlace, unlockName } from '../src/screens/passkey'
+import { WalletContext } from '../src/wallet-context'
+import { MiniDocument, type MiniElement } from './mini-dom'
+
+const stub = passkey()
+afterEach(() => setPasskey(stub))
+
+/** A browser with the sample password set, locked. */
+async function locked() {
+  const db = await openDb(new IDBFactory())
+  await createVault(db, PASSWORD, 1)
+  await lock(db, 'idle')
+  return db
+}
+
+/** `p` in the stub's place, once what it can do is read. */
+async function use(p: Passkey) {
+  setPasskey(p)
+  await p.available()
+  await Promise.resolve()
+}
+
+describe('the stub', () => {
+  it('shows no passkey and offers none: the setup and the lock keep to the password', async () => {
+    const db = await locked()
+    expect(await stub.available()).toBe('hidden')
+    expect(await stub.registered(db)).toBeNull()
+    expect(offersPasskey()).toBe(false)
+    await expect(stub.register(db)).rejects.toThrow('isn’t built yet')
+    await expect(stub.unlock(db)).rejects.toThrow('isn’t built yet')
+    await expect(stub.remove(db, 'a new password')).rejects.toThrow('isn’t built yet')
+    expect(vaultView(db).status).toBe('locked')
+  })
+})
+
+describe('the play page’s stand-in', () => {
+  it('the passkey chosen at the setup: it makes the vault with no password asked, and unlocks it', async () => {
+    const db = await openDb(new IDBFactory())
+    const p = standInPasskey('without')
+    await use(p)
+    expect(offersPasskey()).toBe(true)
+    expect(await p.register(db)).toEqual({ kind: 'platform' })
+    expect(vaultView(db).status).toBe('unlocked')
+    await lock(db)
+    expect(await p.unlock(db)).toBe(true)
+    expect(vaultView(db).status).toBe('unlocked')
+  })
+
+  it('a passkey that gives no secret is refused at the setup, and nothing is made', async () => {
+    const db = await openDb(new IDBFactory())
+    for (const p of [standInPasskey('without', { register: 'refuses' }), standInPasskey('unable')]) {
+      await expect(p.register(db)).rejects.toThrow(PASSKEY_ERRORS.refused)
+      expect(await p.registered(db)).toBeNull()
+      expect(vaultView(db).status).toBe('none')
+    }
+    await use(standInPasskey('unable'))
+    expect(offersPasskey()).toBe(false)
+  })
+
+  it('at the lock: the passkey opens the vault; one that fails says so; an open prompt waits', async () => {
+    const db = await locked()
+    await expect(standInPasskey('with', { unlock: 'fails' }).unlock(db)).rejects.toThrow(PASSKEY_ERRORS.failed)
+    const waits = standInPasskey('with', { unlock: 'waits' }).unlock(db)
+    expect(await Promise.race([waits, new Promise((r) => setTimeout(() => r('still open'), 50))])).toBe('still open')
+    expect(vaultView(db).status).toBe('locked')
+    expect(await standInPasskey('with').unlock(db)).toBe(true)
+    expect(vaultView(db).status).toBe('unlocked')
+  })
+})
+
+describe('the words', () => {
+  it('the setup’s line for where the manager key is, on each of the welcome’s paths', () => {
+    const line = (path: string) => `${TEXTS.oneLock} ${TEXTS.lost(setupPlace(path))}`
+    for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/start/safe/next'])
+      expect(line(path)).toBe('One lock only. If you lose it, set this browser up again from your recovery words.')
+    expect(line('/setup/device/phone')).toBe('One lock only. If you lose it, set this browser up again with your phone.')
+    expect(line('/setup/device/board')).toBe('One lock only. If you lose it, set this browser up again with your board.')
+    expect(line('/flat')).toBe('One lock only. If you lose it, set this browser up again with your manager key.')
+    expect(line('/setup/start/phone')).toBe('One lock only. If you lose it, pair your phone with this browser again.')
+  })
+
+  it('the lock’s button is named for what the passkey was made on', () => {
+    expect(unlockName('mac', { kind: 'platform' })).toBe('Touch ID')
+    expect(unlockName('windows', { kind: 'platform' })).toBe('Windows Hello')
+    expect(unlockName('other', { kind: 'platform' })).toBeNull()
+    expect(lockFace('mac', { kind: 'platform' })?.label).toBe('Unlock wallet with Touch ID')
+    expect(lockFace('other', { kind: 'phone' })?.label).toBe('Unlock wallet with your phone')
+    expect(lockFace('other', { kind: 'security-key' })?.label).toBe('Unlock wallet with your security key')
+    expect(lockFace('other', { kind: 'other' })?.label).toBe('Unlock wallet with fingerprint or face')
+    expect(lockFace('mac', null)).toBeNull()
+    expect(osOf({ platform: 'MacIntel', maxTouchPoints: 0 })).toBe('mac')
+    expect(osOf({ platform: 'MacIntel', maxTouchPoints: 5 })).toBe('other')
+    expect(osOf({ userAgentData: { platform: 'Windows' } })).toBe('windows')
+  })
+
+  it('never says WebAuthn, PRF or admin key', () => {
+    const all = JSON.stringify({ TEXTS: { ...TEXTS, lost: ['words', 'phone', 'board', 'manager', 'companion'].map((a) => TEXTS.lost(a as never)) }, PASSKEY_ERRORS })
+    expect(all).not.toMatch(/WebAuthn|PRF|admin key/i)
+  })
+})
+
+describe('in a page', () => {
+  let doc: MiniDocument
+  let root: MiniElement
+  beforeEach(() => {
+    doc = new MiniDocument()
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('location', { hash: '#/' })
+    vi.stubGlobal('addEventListener', doc.addEventListener.bind(doc))
+    vi.stubGlobal('removeEventListener', doc.removeEventListener.bind(doc))
+    root = doc.body.appendChild(doc.createElement('div'))
+  })
+  afterEach(async () => {
+    await act(() => render(null, root as never))
+    vi.unstubAllGlobals()
+  })
+
+  const q = (id: string) => doc.querySelector(`[data-testid="${id}"]`)
+  const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+  async function show(db: IDBDatabase, screen: () => unknown) {
+    await act(() => render(h(WalletContext.Provider, { value: { env: { db } as never } }, h(screen as never, {})), root as never))
+    await settle()
+  }
+  async function lockOn(device: PasskeyDevice, answers?: PasskeyAnswers) {
+    const db = await locked()
+    await use(standInPasskey(device, answers))
+    await show(db, Unlock)
+    return db
+  }
+
+  it('the passkey’s lock (2A6): the owner-free strip, Welcome back, the square named for the passkey, no password field', async () => {
+    await lockOn('with')
+    const main = q('vault-unlock')!
+    expect(main.getAttribute('class')).toBe('screen lock lock--passkey')
+    expect(doc.querySelector('.lock__top')!.textContent).toBe('WinterlockLocked')
+    expect(doc.querySelector('h1')!.textContent).toBe('Welcome back')
+    expect(q('password')).toBeNull()
+    expect(q('lock-reason')).toBeNull()
+    const square = q('unlock-passkey')!
+    expect(square.getAttribute('aria-label')).toMatch(/^Unlock wallet with /)
+    expect(square.querySelector('.lock__disc use')!.getAttribute('href')).toMatch(/#lock-biometric$/)
+    expect(q('unlock-passkey-word')!.textContent).toBe('Unlock')
+    expect(q('unlock-waiting')).toBeNull()
+  })
+
+  it('Can’t unlock? opens its fold under the row and closes it again', async () => {
+    await lockOn('with')
+    const stuck = q('forgot')!
+    expect(stuck.parentElement!.getAttribute('class')).toBe('lock__ways')
+    expect(stuck.getAttribute('aria-controls')).toBe(q('forgot-fold')!.getAttribute('id'))
+    expect(stuck.getAttribute('aria-expanded')).toBe('false')
+    expect(q('forgot-fold')!.hasAttribute('hidden')).toBe(true)
+    await act(() => stuck.click())
+    expect(stuck.getAttribute('aria-expanded')).toBe('true')
+    expect(q('forgot-fold')!.hasAttribute('hidden')).toBe(false)
+    expect(q('forgot-lead')!.textContent).toBe(TEXTS.forgotLead)
+    expect(q('forget-all')).not.toBeNull()
+    await act(() => stuck.click())
+    expect(q('forgot-fold')!.hasAttribute('hidden')).toBe(true)
+  })
+
+  it('the square: never pressed by itself; pressed, Waiting… while the prompt is open; a passkey that fails says so in the band', async () => {
+    let db = await lockOn('with', { unlock: 'waits' })
+    expect(q('unlock-passkey')!.getAttribute('aria-busy')).toBeNull()
+    await act(() => q('unlock-passkey')!.click())
+    expect(q('unlock-passkey-word')!.textContent).toBe('Waiting…')
+    expect(q('unlock-passkey')!.getAttribute('aria-busy')).toBe('true')
+    expect(vaultView(db).status).toBe('locked')
+    await act(() => render(null, root as never))
+    db = await lockOn('with', { unlock: 'fails' })
+    await act(() => q('unlock-passkey')!.click())
+    await settle()
+    expect(doc.querySelector('.lock__band [data-testid="error"]')!.textContent).toBe(PASSKEY_ERRORS.failed)
+    expect(vaultView(db).status).toBe('locked')
+  })
+
+  it('the stub, or a browser that has the password: the password’s lock as it was', async () => {
+    for (const p of [stub, standInPasskey('without')]) {
+      const db = await locked()
+      await use(p)
+      await show(db, Unlock)
+      expect(q('vault-unlock')!.getAttribute('class')).toBe('screen lock')
+      expect(q('password')).not.toBeNull()
+      expect(q('unlock-passkey')).toBeNull()
+      await act(() => render(null, root as never))
+    }
+  })
+
+  it('the setup’s choice (1B) where a passkey is offered: the passkey first, the password instead; refused, its line', async () => {
+    const db = await openDb(new IDBFactory())
+    await use(standInPasskey('without', { register: 'refuses' }))
+    await show(db, () => h(CreatePassword, { path: '/setup/start/create' }))
+    expect(q('lock-choice')).not.toBeNull()
+    expect(doc.querySelector('.lock-choice__title')!.textContent).toBe('Unlock with a passkey')
+    expect(q('lock-choice-passkey')!.textContent).toBe('Use a passkey')
+    expect(q('lock-choice-password')!.textContent).toBe('Use a password instead')
+    expect(q('lock-choice-lost')!.textContent).toBe('One lock only. If you lose it, set this browser up again from your recovery words.')
+    await act(() => q('lock-choice-passkey')!.click())
+    await settle()
+    expect(q('error')!.textContent).toBe(PASSKEY_ERRORS.refused)
+    expect(vaultView(db).status).toBe('none')
+    await act(() => q('lock-choice-password')!.click())
+    expect(q('lock-choice')).toBeNull()
+    expect(q('vault-create')).not.toBeNull()
+  })
+
+  it('the setup with the stub: the password’s screen, no choice', async () => {
+    const db = await openDb(new IDBFactory())
+    await use(stub)
+    await show(db, () => h(CreatePassword, { path: '/setup/start/create' }))
+    expect(q('lock-choice')).toBeNull()
+    expect(q('vault-create')).not.toBeNull()
+  })
+})
+
+describe('the play states', () => {
+  it('list the setup’s choice and the passkey’s lock, each once in the catalog', () => {
+    expect(PASSKEY_STATES.map((s) => s.id)).toEqual([
+      'signup-lock-choice',
+      'signup-lock-choice-refused',
+      'signup-lock-choice-phone',
+      'locked-passkey',
+      'locked-passkey-waiting',
+      'locked-passkey-failed',
+      'locked-passkey-site',
+      'locked-passkey-stuck',
+      'locked-passkey-password',
+    ])
+    for (const s of PASSKEY_STATES) expect(STATES.filter((t) => t.id === s.id)).toHaveLength(1)
+  })
+})
