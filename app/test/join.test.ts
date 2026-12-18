@@ -131,6 +131,8 @@ describe('joining a Safe you sign for', () => {
     expect(s.props.title).toBe('Safe')
     expect(find(s, (n) => n.type === AddrBlocks)[0].props.value).toBe(SAFE)
     expect(text(find(s, testid('join-on'))[0])).toBe('On Sepolia and Base Sepolia')
+    // its logos under the address stack as the bar's, Ethereum first and on top (Max, Q301)
+    expect(find(find(s, testid('join-on'))[0], (n) => n.type === NetworkMarks).map((n) => n.props.firstOnTop)).toEqual([true])
     expect(find(s, testid('join-name'))).toHaveLength(0)
     const check = find(s, (n) => n.type === SafeCheck)[0]
     expect(check.props).toMatchObject({ chain: CHAIN, safe: SAFE, you: OWNER, modulesSaid: false })

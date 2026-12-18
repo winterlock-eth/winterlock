@@ -68,9 +68,10 @@ export function namesOf(chains: number[], last: 'and' | 'or' = 'and'): string {
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`
 }
 
-/** The account bar's stack, first on top (design/components.css, 27 and 49): Ethereum, then Base,
- * then Arbitrum One (Max, 18 Dec: "show Ethereum as the top network, then base, then arbitrum"),
- * each test network as the network it tests. */
+/** The stack beside an address, first on top (design/components.css, 27 and 49; the account bar's
+ * since 18 Dec, every such stack since Max's Q301): Ethereum, then Base, then Arbitrum One (Max,
+ * 18 Dec: "show Ethereum as the top network, then base, then arbitrum"), each test network as the
+ * network it tests. */
 const BAR_STACK: readonly (readonly number[])[] = [
   [1, 11155111],
   [8453, 84532],
@@ -78,7 +79,8 @@ const BAR_STACK: readonly (readonly number[])[] = [
 ]
 
 /** `chains` in the account bar's order (BAR_STACK), as each shows (shownAs); any other after them,
- * in the order given. Only the bar's stack: everywhere else the networks keep the build's order. */
+ * in the order given. Only the stacks of logos beside an address (ui.tsx, NetworkMarks'
+ * `firstOnTop`): the networks named in words keep the build's order. */
 export function barOrder(chains: number[]): number[] {
   const rank = (c: number) => {
     const at = BAR_STACK.findIndex((f) => f.includes(shownAs(c)))

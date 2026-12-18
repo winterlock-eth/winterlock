@@ -8,7 +8,7 @@ import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from '.
 import { explorerUrl, switcherShown } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
-import { namesOf, shownAs, shownName } from './lib/account-networks'
+import { barOrder, namesOf, shownAs, shownName } from './lib/account-networks'
 import { netMarkOf } from './lib/chains'
 import { networkLogo } from './lib/site-chains'
 import { addressGroups } from './lib/recipient-book'
@@ -514,13 +514,16 @@ export function NetworkMark(props: { chain: number; size?: 16 | 24; class?: stri
 
 /** The networks an account is on, in their order, each logo a third over the one before
  * (design/components.css, 49, .net-marks): decoration, their names in its tip; the words for a
- * screen reader stand beside it. One network stands alone (NetworkMark). `firstOnTop` (the account
- * bar's stack, .net-marks--first-on-top): each logo a third under the one before. */
+ * screen reader stand beside it. One network stands alone (NetworkMark). `firstOnTop` (a stack
+ * beside an address, .net-marks--first-on-top; Max, Q301): in the account bar's order, Ethereum
+ * first and on top, then Base, then Arbitrum One (barOrder), each logo a third under the one
+ * before, its tip in that order. */
 export function NetworkMarks(props: { chains: number[]; firstOnTop?: boolean }) {
   if (props.chains.length < 2) return props.chains.length ? <NetworkMark chain={props.chains[0]} /> : null
+  const chains = props.firstOnTop ? barOrder(props.chains) : props.chains
   return (
-    <span class={props.firstOnTop ? 'net-marks net-marks--first-on-top' : 'net-marks'} aria-hidden="true" title={namesOf(props.chains)} data-testid="net-marks" data-chains={props.chains.map(shownAs).join(' ')}>
-      {props.chains.map((c) => (
+    <span class={props.firstOnTop ? 'net-marks net-marks--first-on-top' : 'net-marks'} aria-hidden="true" title={namesOf(chains)} data-testid="net-marks" data-chains={chains.map(shownAs).join(' ')}>
+      {chains.map((c) => (
         <NetworkMark key={c} chain={c} />
       ))}
     </span>
