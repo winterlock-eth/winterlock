@@ -68,6 +68,25 @@ export function namesOf(chains: number[], last: 'and' | 'or' = 'and'): string {
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`
 }
 
+/** The account bar's stack, first on top (design/components.css, 27 and 49): Ethereum, then Base,
+ * then Arbitrum One (Max, 18 Dec: "show Ethereum as the top network, then base, then arbitrum"),
+ * each test network as the network it tests. */
+const BAR_STACK: readonly (readonly number[])[] = [
+  [1, 11155111],
+  [8453, 84532],
+  [42161, 421614],
+]
+
+/** `chains` in the account bar's order (BAR_STACK), as each shows (shownAs); any other after them,
+ * in the order given. Only the bar's stack: everywhere else the networks keep the build's order. */
+export function barOrder(chains: number[]): number[] {
+  const rank = (c: number) => {
+    const at = BAR_STACK.findIndex((f) => f.includes(shownAs(c)))
+    return at < 0 ? BAR_STACK.length : at
+  }
+  return [...chains].sort((a, b) => rank(a) - rank(b))
+}
+
 /** The way to read `chain`: lib/chain.ts's ctxFor, which gives the play page's stand-in's too. */
 export function readCtx(db: IDBDatabase, chain: number): Promise<Ctx> {
   return ctxFor(db, chain)

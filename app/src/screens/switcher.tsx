@@ -26,7 +26,7 @@ import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/safe-list'
 import { type Lines, type MenuRow, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown, waitsAmong, waitsIn } from '../lib/account-menu'
-import { accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/account-networks'
+import { accountNetworks, barOrder, keptSafeNetworks, watchSafeNetworks } from '../lib/account-networks'
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
@@ -148,12 +148,13 @@ export function Who(props: { lines: Lines; address: Address; title: string; chev
 /** The toggle's second line as its copy (design/components.css, 27): one button named "Copy
  * address" over the networks' logos on `chains`, the short address and the copy icon, so a tap
  * anywhere on them copies the whole address and one highlight covers them; `done`, the check in
- * the icon's place and "Copied" said in a polite live region. */
+ * the icon's place and "Copied" said in a polite live region. The logos stack in the bar's order,
+ * Ethereum first and on top, then Base, then Arbitrum One (barOrder; Max, 18 Dec). */
 export function CopyAddress(props: { address: Address; chains: number[]; done: boolean; copy: () => void }) {
   return (
     <>
       <button type="button" class={`switcher__meta switcher__copy${props.done ? ' is-done' : ''}`} aria-label={TEXTS.copy} title={TEXTS.copy} data-testid="switcher-copy" data-value={props.address} onClick={props.copy}>
-        <NetworkMarks chains={props.chains} />
+        <NetworkMarks chains={barOrder(props.chains)} firstOnTop />
         <span data-testid="switcher-address">
           <ShortAddr value={props.address} />
         </span>

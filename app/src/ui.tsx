@@ -514,11 +514,12 @@ export function NetworkMark(props: { chain: number; size?: 16 | 24; class?: stri
 
 /** The networks an account is on, in their order, each logo a third over the one before
  * (design/components.css, 49, .net-marks): decoration, their names in its tip; the words for a
- * screen reader stand beside it. One network stands alone (NetworkMark). */
-export function NetworkMarks(props: { chains: number[] }) {
+ * screen reader stand beside it. One network stands alone (NetworkMark). `firstOnTop` (the account
+ * bar's stack, .net-marks--first-on-top): each logo a third under the one before. */
+export function NetworkMarks(props: { chains: number[]; firstOnTop?: boolean }) {
   if (props.chains.length < 2) return props.chains.length ? <NetworkMark chain={props.chains[0]} /> : null
   return (
-    <span class="net-marks" aria-hidden="true" title={namesOf(props.chains)} data-testid="net-marks" data-chains={props.chains.map(shownAs).join(' ')}>
+    <span class={props.firstOnTop ? 'net-marks net-marks--first-on-top' : 'net-marks'} aria-hidden="true" title={namesOf(props.chains)} data-testid="net-marks" data-chains={props.chains.map(shownAs).join(' ')}>
       {props.chains.map((c) => (
         <NetworkMark key={c} chain={c} />
       ))}
