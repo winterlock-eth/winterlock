@@ -22,12 +22,11 @@ const BrowserWallet = lazy(() => import('./screens/browser-wallet'))
 const FlatWallet = lazy(() => import('./screens/flat-wallet'))
 const FlatChains = lazy(() => import('./screens/flat-chains'))
 const FlatGuardian = lazy(() => import('./screens/flat-guardian'))
-const Security = lazy(() => import('./screens/security'))
 
 function page(mode: WalletRoute, path: string) {
-  // Security, from the bar's menu: this browser's lock, auto-lock and password
-  if (mode === 'ordinary' && (path === '/security' || path.startsWith('/security/'))) return <Security path={path} />
-  if (mode === 'ordinary') return <BrowserWallet key={path} path={path} />
+  // one wallet screen across its routes, Security's too (browser-wallet.tsx), so a site connected
+  // to the wallet stays connected while it moves between them
+  if (mode === 'ordinary') return <BrowserWallet path={path} />
   if (mode === 'guardian') return <FlatGuardian />
   if (mode === 'chains') return <FlatChains />
   if (path === '/flat') return <FlatWallet />
