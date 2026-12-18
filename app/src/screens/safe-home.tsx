@@ -21,8 +21,8 @@ import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
-import { allowedTokensOf, tokensOf } from '../lib/safe'
-import { Addr, AddrPic, Amount, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection } from '../ui'
+import { type Decoded, allowedTokensOf, tokensOf } from '../lib/safe'
+import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection } from '../ui'
 import { amountAttrs } from '../lib/amounts'
 import { amountFigure, usdFigure } from '../lib/poster-figure'
 import { SafeSettingsView, useSafeSettings } from './guards'
@@ -30,6 +30,7 @@ import { pendingAcross, plainWallet, safeName, showWaiting } from '../lib/wallet
 import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
 import { hiddenHashes, hideEntry, unhideEntry } from '../lib/queue-hidden'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSafeService, useTokens } from './safe-shared'
+import type { Tokens } from './approvals'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, NoSafeApp } from './l2'
 import { useSafeNames, useWaitsForYou } from './switcher'
@@ -102,18 +103,24 @@ const TEXTS = {
 
 /** A payment that waits outside the Safe's queue: the flat wallet's pending payment, or the play
  * page's sent when gas is low. Home's block counts it with what waits in the queue, and the waiting
- * screen lists it; `href`, its own screen, where it is checked and cancelled. */
+ * screen lists it as the queue's entries are (Describe): `d`, what it does, a transfer, a site's call
+ * or a cancellation; `tokens`, the symbol and decimals of a token it sends; `href`, its own screen,
+ * where it is checked and cancelled. */
 export interface OwnWaiting {
   chain: number
   safe: Address
   nonce: bigint
-  to: Address
-  amount: { value: bigint; decimals: number; unit: string }
+  d: Decoded
+  tokens?: Tokens
   href: string
 }
 
 /** What waits outside the Safe's queue, as the host reads it (OwnWaiting): none where it gives none. */
 export const OwnWaitingContext = createContext<(db: IDBDatabase) => Promise<OwnWaiting[]>>(async () => [])
+
+/** Whether the host has a transaction's screen (screens/transaction.tsx) for Review to open: the
+ * play page has; the wallet hasn't yet (screens/wallet-shell.tsx). */
+export const TxPagesContext = createContext(true)
 
 /** A Safe's screen, at the top of the app: the home shows the chosen Safe here, and opening a Safe
  * chooses it (lib/current.ts). `view`: what waits for signatures, or its Details, on a screen of
@@ -142,10 +149,17 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // what waits outside its queue (OwnWaiting), read again with the rest
   const readOwn = useContext(OwnWaitingContext)
   const [own, setOwn] = useState<OwnWaiting[]>([])
+  const txPages = useContext(TxPagesContext)
   useEffect(() => {
     let live = true
     readOwn(app.env.db).then(
-      (l) => live && setOwn(l.filter((w) => w.chain === props.chain && isAddressEqual(w.safe, props.safe))),
+      (l) => {
+        if (!live) return
+        const here = l.filter((w) => w.chain === props.chain && isAddressEqual(w.safe, props.safe))
+        setOwn(here)
+        // the tokens a site's call deals with, read as the queue's are
+        want(here.flatMap((w) => tokensOf(w.d)), here.flatMap((w) => allowedTokensOf(w.d)))
+      },
       () => {},
     )
     return () => {
@@ -431,9 +445,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                 <a class="list-row list-row--link" href={`#${o.href}`} data-testid="own-waiting" data-nonce={String(o.nonce)}>
                   <span class="list-row__main">
                     <EntryHead nonce={o.nonce} mark="wait" />
-                    <span>
-                      Send <Amount value={o.amount.value} decimals={o.amount.decimals} unit={o.amount.unit} /> to <PicAddr value={o.to} />
-                    </span>
+                    <Describe d={o.d} tokens={{ ...tokens, ...o.tokens }} safe={props.safe} />
                   </span>
                 </a>
               </li>
@@ -523,7 +535,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </h2>
       <ul class="list">
         <li>
-          <a class="list-row list-row--link" href={`#${reviewPage({ chain: props.chain, safe: props.safe, review: across.review, all: pendingAll, own, queued: split?.shown ?? [] })}`} data-testid="go-waiting" data-count={pendingAll}>
+          <a class="list-row list-row--link" href={`#${reviewPage({ chain: props.chain, safe: props.safe, review: across.review, all: pendingAll, own, queued: split?.shown ?? [], txPages })}`} data-testid="go-waiting" data-count={pendingAll}>
             <span class="list-row__main">
               <span class="pending-block__line">
                 {pendingAll > 0 && <PendingCount toSign={across.toSign} waiting={across.waiting} />}
@@ -784,12 +796,13 @@ function SignersDiffer(props: { on: SafeOn[] }) {
 }
 
 /** Where Review on Home's block leads (Q243): where one waits, and only one, straight to it, its
- * own screen (OwnWaiting) or its transaction's; where more wait, the waiting screen of the network
- * with the most to sign (`review`), naming Home's network where it is another. `all`: what waits on
- * every network; `own` and `queued`, what waits on Home's, outside its queue and in it. */
-export function reviewPage(p: { chain: number; safe: Address; review: number; all: number; own: readonly OwnWaiting[]; queued: readonly Pick<QueueItem, 'hashOk' | 'hash' | 'service'>[] }): string {
+ * own screen (OwnWaiting) or its transaction's, where the host has one (`txPages`); else, and where
+ * more wait, the waiting screen of the network with the most to sign (`review`), naming Home's
+ * network where it is another. `all`: what waits on every network; `own` and `queued`, what waits on
+ * Home's, outside its queue and in it. */
+export function reviewPage(p: { chain: number; safe: Address; review: number; all: number; own: readonly OwnWaiting[]; queued: readonly Pick<QueueItem, 'hashOk' | 'hash' | 'service'>[]; txPages: boolean }): string {
   if (p.all === 1 && p.own.length === 1) return p.own[0].href
-  if (p.all === 1 && p.queued.length === 1 && !p.own.length) {
+  if (p.txPages && p.all === 1 && p.queued.length === 1 && !p.own.length) {
     const it = p.queued[0]
     return txPage(p.chain, p.safe, it.hashOk ? it.hash : it.service.safeTxHash)
   }
