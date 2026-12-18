@@ -1,9 +1,10 @@
 // The waiting screen's recipients by name (#283): a transfer's line in a list (screens/safe-shared.tsx,
 // Describe without reads, as Home's waiting screen shows each entry) names its recipient as Activity
-// names a party (lib/activity.ts, partyName): the member's own accounts and Winterlock signer on any
-// network first, then their address book; its picture and short address after the name, and alone
-// where nothing names it. The function components are called and the tree walked, as
-// activity-detail.test.ts does. The play state that showed Carol's bare address (#297) names her.
+// names a party on the screen's network (screens/activity.tsx, usePartyNames, read once for the
+// screen): the member's own accounts there and their Winterlock signer first, then their address
+// book; its picture and short address after the name, and alone where nothing names it. The function
+// components are called and the tree walked, as activity-detail.test.ts does. The play state that
+// showed Carol's bare address (#297) names her.
 
 import { IDBFactory } from 'fake-indexeddb'
 import { type Address, encodeFunctionData, getAddress, isAddressEqual, keccak256, parseAbi, parseEther, toBytes } from 'viem'
@@ -17,6 +18,7 @@ import type { JoinedSafe } from '../src/lib/safe-list'
 import { soloSafe } from '../src/lib/solo'
 import { STATES } from '../src/play/states'
 import { CAROL as PLAY_CAROL, SAFE as PLAY_SAFE, network, standIns } from '../src/play/world'
+import { usePartyNames } from '../src/screens/activity'
 import { Describe } from '../src/screens/safe-shared'
 
 const addr = (s: string): Address => getAddress(`0x${keccak256(toBytes(`waiting names test: ${s}`)).slice(26)}`)
@@ -27,6 +29,7 @@ vi.mock('preact/hooks', async (orig) => ({
   // the one state a null starts, the address book as the list's effect reads it
   useState: (v: unknown) => [typeof v === 'function' ? (v as () => unknown)() : v === null ? at.book : v, () => {}],
   useEffect: () => {},
+  useMemo: (f: () => unknown) => f(),
   useId: () => 'id',
   useContext: () => ({ safeAccount: { owner: at.owner }, env: {} }),
 }))
@@ -39,6 +42,8 @@ const CAROL = addr('carol')
 const STRANGER = addr('someone nothing names')
 const TREASURY = addr('a safe on another network')
 const USDC = addr('usdc')
+const ARBITRUM = 42161
+const BASE = 8453
 
 type Node = { type: unknown; props: Record<string, any> }
 const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
@@ -52,12 +57,16 @@ function expand(n: unknown): unknown {
 const all = (n: unknown): Node[] => (Array.isArray(n) ? n.flatMap(all) : isNode(n) ? [n, ...all(n.props.children)] : [])
 const text = (n: unknown): string => (Array.isArray(n) ? n.map(text).join('') : isNode(n) ? text(n.props.children) : n === null || n === undefined || typeof n === 'boolean' ? '' : String(n))
 
-/** The listed line of a transfer of 0.25 ETH to `to`, or of 500 USDC where `token`. */
-function line(to: Address, token = false) {
+/** The listed line of a transfer of 0.25 ETH to `to`, or of 500 USDC where `token`, on the waiting
+ * screen of a Safe on `chain`, which names its recipients there (usePartyNames); `named`: false, a
+ * list given no names. */
+function line(to: Address, token = false, chain = ARBITRUM, named = true) {
   const tx = token
     ? safeTx({ to: USDC, data: encodeFunctionData({ abi: parseAbi(['function transfer(address to, uint256 amount) returns (bool)']), functionName: 'transfer', args: [to, 500_000_000n] }), nonce: 4n })
     : safeTx({ to, value: parseEther('0.25'), nonce: 3n })
-  const tree = expand(Describe({ d: decode(tx, SAFE).decoded, tokens: { [USDC.toLowerCase()]: { symbol: 'USDC', decimals: 6 } }, safe: SAFE }))
+  const nameOf = usePartyNames(chain, [])
+  const names = named ? (a: Address) => nameOf(a, chain) : undefined
+  const tree = expand(Describe({ d: decode(tx, SAFE).decoded, tokens: { [USDC.toLowerCase()]: { symbol: 'USDC', decimals: 6 } }, safe: SAFE, names }))
   const name = all(tree).find((e) => e.props['data-testid'] === 'tx-to-name')
   return { text: text(tree), name: name && { name: text(name), from: name.props['data-from'] }, address: all(tree).find((e) => e.props.class === 'addr-short')?.props.title }
 }
@@ -69,7 +78,7 @@ describe('the waiting screen’s recipients', () => {
       [CAROL.toLowerCase(), 'Carol'],
       [soloSafe(OWNER).toLowerCase(), 'My wallet in the book'],
     ])
-    at.safes = [{ chain: 42161, safe: TREASURY, at: 0, name: 'Treasury' }] satisfies JoinedSafe[]
+    at.safes = [{ chain: ARBITRUM, safe: TREASURY, at: 0, name: 'Treasury' }] satisfies JoinedSafe[]
   })
 
   it('names a recipient from the address book, before its picture and short address (#283)', () => {
@@ -80,10 +89,23 @@ describe('the waiting screen’s recipients', () => {
     expect(line(CAROL, true).name).toEqual({ name: 'Carol', from: 'book' })
   })
 
-  it('names the member’s own accounts first, on any network, and their Winterlock signer', () => {
+  it('names the member’s own accounts first, and their Winterlock signer', () => {
     expect(line(soloSafe(OWNER)).name).toEqual({ name: 'Winterlock Wallet', from: 'account' })
     expect(line(TREASURY).name).toEqual({ name: 'Treasury', from: 'account' })
     expect(line(OWNER).name).toEqual({ name: 'You', from: 'account' })
+  })
+
+  it('names a Safe of theirs only on its own network: on another, its address is no account of theirs there', () => {
+    expect(line(TREASURY, false, ARBITRUM).name).toEqual({ name: 'Treasury', from: 'account' })
+    const there = line(TREASURY, false, BASE)
+    expect(there.name).toBeUndefined()
+    expect(there.address).toBe(TREASURY)
+    expect(line(TREASURY, true, BASE).name).toBeUndefined()
+    // their Winterlock Wallet and signer are theirs on every network
+    expect(line(soloSafe(OWNER), false, BASE).name).toEqual({ name: 'Winterlock Wallet', from: 'account' })
+    expect(line(OWNER, false, BASE).name).toEqual({ name: 'You', from: 'account' })
+    // the address book names an address on every network
+    expect(line(BOB, false, BASE).name).toEqual({ name: 'Bob', from: 'book' })
   })
 
   it('leaves an address nothing names as it was: its picture and short address alone', () => {
@@ -92,6 +114,9 @@ describe('the waiting screen’s recipients', () => {
     expect(stranger.address).toBe(STRANGER)
     at.book = null
     expect(line(BOB).name).toBeUndefined()
+    // a list given no names, as a screen that reads the calls shows before they are read
+    at.book = new Map([[BOB.toLowerCase(), 'Bob']])
+    expect(line(BOB, false, ARBITRUM, false).name).toBeUndefined()
   })
 })
 

@@ -33,6 +33,7 @@ import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSaf
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, NoSafeApp } from './l2'
 import { useSafeNames, useWaitsForYou } from './switcher'
+import { usePartyNames } from './activity'
 import { waitsIn } from '../lib/account-menu'
 import { txPage } from '../lib/send-routes'
 import { activityShown, pendingGroups, pendingWords } from '../lib/activity'
@@ -127,6 +128,11 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   }, [])
   // the name the member gave it in the switcher, in its title and address label (#145)
   const name = useSafeNames()(props.chain, props.safe)
+  // the names over the recipients the waiting screen lists, on this network, as Activity names a
+  // party but for ENS names, which a list doesn't read (#283; screens/activity.tsx, usePartyNames),
+  // read once for the screen
+  const nameOf = usePartyNames(props.chain, [])
+  const names = (a: Address) => nameOf(a, props.chain)
   const [aview, setAview] = useState<SafeView | null>(null)
   const [items, setItems] = useState<QueueItem[] | null>(null)
   // #88: the entries this browser hides (lib/queue-hidden.ts), and whether they are shown for now
@@ -447,7 +453,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                     <span class="list-row__main">
                       <EntryHead nonce={it.tx.nonce} mark={entryMark(it, !!grouped?.toSign.includes(it), state?.threshold)} />
                       {it.hashOk ? (
-                        <Describe d={it.decoding.decoded} tokens={tokens} safe={props.safe} />
+                        <Describe d={it.decoding.decoded} tokens={tokens} safe={props.safe} names={names} />
                       ) : (
                         <HashDiffers valid={state && items ? countingAt(state.nonce, items, Number(it.tx.nonce)).length : 0} />
                       )}

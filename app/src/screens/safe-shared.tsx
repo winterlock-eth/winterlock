@@ -6,7 +6,7 @@ import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
-import { ownParties, partyName } from '../lib/activity'
+import type { PartyName } from '../lib/activity'
 import { type ChainOffer, chainOffer } from '../lib/relayer'
 import { ctxFor } from '../lib/chain'
 import { chainById } from '../lib/chains'
@@ -27,12 +27,10 @@ import { namesOf, shownName } from '../lib/account-networks'
 import { amountAttrs, rowUnits } from '../lib/amounts'
 import { amountFigure } from '../lib/poster-figure'
 import { callKey, undescribed } from '../lib/readable'
-import { addressBook } from '../lib/recipients'
 import { isSoloSafe } from '../lib/solo'
 import { CallReading, type Reads } from './readable'
 import { OwnerAddress } from './owner-address'
 import { SelfCall } from './safe-undo'
-import { useJoinedSafes } from './switcher'
 
 /** How a batch's calls are made, after their count. */
 const IN_ORDER = 'made in this order: all of them or none.'
@@ -198,8 +196,10 @@ export function DecodeWarnings(props: { d: Decoding; reads?: Reads | null; keep?
  * is the member's own, "your wallet" (#76, #80); where it isn't given, it is worked out here.
  * `warnings`: a batch's calls each say their own warnings under them, as a site's batch does; the
  * screen lists the rest (lib/readable.ts, notOfCalls; #87). `lead`: the summary at the top of a
- * signing screen, on dusk (summaryClass); what it nests stays plain. */
-export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; reads?: Reads | null; wallet?: boolean; warnings?: boolean; lead?: boolean }) {
+ * signing screen, on dusk (summaryClass); what it nests stays plain. `names`: in a list, the name
+ * over a transfer's recipient, as the screen names a party on its network (screens/activity.tsx,
+ * usePartyNames; ListedTo). */
+export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; reads?: Reads | null; wallet?: boolean; warnings?: boolean; lead?: boolean; names?: (a: Address) => PartyName | null }) {
   const app = useApp()
   const d = props.d
   // the member's own Safe is "your wallet" (#76)
@@ -208,7 +208,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   if (d.kind === 'cancel') return <p>Cancel: an empty transaction that only uses up this nonce.</p>
   if (d.kind === 'eth')
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={props.lead}>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={props.lead} names={props.names}>
         Send{' '}
         {props.lead ? (
           <PosterAmount value={d.value} decimals={18} unit="ETH" />
@@ -223,7 +223,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   if (d.kind === 'erc20') {
     const t = props.tokens[d.token.toLowerCase()]
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={!!t && props.lead}>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={!!t && props.lead} names={props.names}>
         Send{' '}
         {t && props.lead ? (
           <PosterAmount value={d.amount} decimals={t.decimals} unit={t.symbol} />
@@ -263,7 +263,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
         <ol class="calls">
           {d.calls.map((c, i) => (
             <li key={i} data-testid="batch-call">
-              <Describe d={c.decoding.decoded} tokens={props.tokens} safe={props.safe} reads={props.reads} wallet={wallet} />
+              <Describe d={c.decoding.decoded} tokens={props.tokens} safe={props.safe} reads={props.reads} wallet={wallet} names={props.names} />
               {props.warnings && <DecodeWarnings d={c.decoding} reads={props.reads} />}
             </li>
           ))}
@@ -278,7 +278,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
           Safe’s nonce when it runs:
         </p>
         <div data-testid="tx-executed">
-          <Describe d={d.inner.decoded} tokens={props.tokens} safe={d.to} reads={props.reads} />
+          <Describe d={d.inner.decoded} tokens={props.tokens} safe={d.to} reads={props.reads} names={props.names} />
         </div>
       </div>
     )
@@ -511,15 +511,15 @@ export function FieldsDiffer(props: { other?: Source[]; panel?: boolean }) {
 
 /** A transfer's line and its recipient: on a screen that signs (one that reads the calls, `reads`),
  * the recipient whole in blocks with its ENS name over it; in a list, cut short, its name before
- * it (ListedTo). `lead`: Describe's. `poster`: its amount is the poster figure (PosterAmount), so
- * its line puts each of its parts on a line of its own (.tx-summary__poster). */
-function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean }) {
+ * it (ListedTo; `names`, Describe's). `lead`: Describe's. `poster`: its amount is the poster figure
+ * (PosterAmount), so its line puts each of its parts on a line of its own (.tx-summary__poster). */
+function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean; names?: (a: Address) => PartyName | null }) {
   const line = props.poster ? 'tx-summary__poster' : undefined
   if (!props.reads)
     return (
       <div class={summaryClass(props.lead)} data-testid="tx-summary">
         <p class={line}>
-          {props.children} <ListedTo to={props.to} />
+          {props.children} <ListedTo to={props.to} name={props.names?.(props.to) ?? null} />
         </p>
       </div>
     )
@@ -543,22 +543,11 @@ function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentC
 }
 
 /** A recipient in a list (SendTo without reads, as on the waiting screen; #283): its name before its
- * picture and short address, as Activity names a party (lib/activity.ts, partyName), one of the
- * member's own accounts or their Winterlock signer on any network (ownParties), else their address
- * book's name; the picture and address alone where neither names it. No ENS name: the list isn't
- * told the network to read it on. */
-function ListedTo(props: { to: Address }) {
-  const app = useApp()
-  const safes = useJoinedSafes()
-  const [book, setBook] = useState<Map<string, string> | null>(null)
-  useEffect(() => {
-    addressBook(app.env.db).then(
-      (b) => setBook(new Map(b.map((x) => [x.address.toLowerCase(), x.name]))),
-      () => setBook(new Map()),
-    )
-  }, [])
-  const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
-  const name = partyName(props.to, ownParties(safes ?? [], owner, null), book ?? new Map(), new Map())
+ * picture and short address, as the screen names it on its network (`name`; Describe's `names`):
+ * one of the member's own accounts there or their Winterlock signer, else their address book's
+ * name; the picture and address alone where nothing names it. */
+function ListedTo(props: { to: Address; name: PartyName | null }) {
+  const name = props.name
   return (
     <>
       {name && (
