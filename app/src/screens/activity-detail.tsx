@@ -113,8 +113,9 @@ export interface DetailBook {
 }
 
 /** The details of entry `id` of `safe` on network `on`, from Activity on `chain`: the way back leads
- * there. */
-export function ActivityDetail(props: { chain: number; safe: Address; on: number; id: string }) {
+ * there. `read`: where another Activity lists it, its reader of the entry, and `missing` its words
+ * where the entry isn't there; else Safe's service's (entryOf). */
+export function ActivityDetail(props: { chain: number; safe: Address; on: number; id: string; read?: (db: IDBDatabase) => Promise<ActivityEntry | null>; missing?: string }) {
   const app = useApp()
   const { on, safe } = props
   // undefined while it is read; null where it can't be found
@@ -130,7 +131,8 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
   useEffect(() => {
     let live = true
     quotesFor(app.env.db, on).then((q) => live && setQuotes(q), () => {})
-    entryOf(app.env.db, on, safe, props.id).then(
+    const read = props.read ?? ((db: IDBDatabase) => entryOf(db, on, safe, props.id))
+    read(app.env.db).then(
       (e) => {
         if (!live) return
         setEntry(e)
@@ -156,7 +158,7 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
           </p>
         ) : (
           <div class="stack stack--sm" data-testid="activity-detail-missing">
-            <p>{DETAIL_TEXTS.missing}</p>
+            <p>{props.missing ?? DETAIL_TEXTS.missing}</p>
             <a href={`#${back}`}>{DETAIL_TEXTS.toActivity}</a>
           </div>
         )}
