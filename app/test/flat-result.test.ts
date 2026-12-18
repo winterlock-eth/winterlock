@@ -1,9 +1,11 @@
 // Our result screen over a flat payment (screens/flat-send.tsx, FlatResult), rendered into a small
 // DOM (test/mini-dom.ts) with the result screen itself a stand-in that keeps the props it is given:
 // each way flatPayment and the read after it can end, and the screen's own check of a payment in its
-// block every RECHECK_MS until the wallet records it. Then the flat wallet's payment that waits as
-// the waiting screen lists it (screens/safe-home.tsx): a transfer as the queue's are, its recipient
-// named as theirs are, a site's call and a cancellation as what they are, never "Send 0 ETH".
+// block every RECHECK_MS until the wallet records it, and its Transaction details once Activity lists
+// it, opening that payment's details in the wallet (screens/wallet-shell.tsx, FlatDetail). Then the
+// flat wallet's payment that waits as the waiting screen lists it (screens/safe-home.tsx): a
+// transfer as the queue's are, its recipient named as theirs are, a site's call and a cancellation
+// as what they are, never "Send 0 ETH".
 
 import { IDBFactory } from 'fake-indexeddb'
 import { h, render } from 'preact'
@@ -21,6 +23,7 @@ const F = vi.hoisted(() => ({
   recordRecipient: vi.fn(),
   /** the address book */
   book: [] as { address: string; name: string }[],
+  readFlatActivity: vi.fn(),
   /** the props of each render of the result screen, the last at the end */
   shown: [] as Record<string, unknown>[],
 }))
@@ -32,6 +35,10 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   readPendingFlat: F.readPendingFlat,
   lastFlatOutcome: F.lastFlatOutcome,
   resolveFlatPayment: F.resolveFlatPayment,
+}))
+vi.mock('../src/lib/flat-home', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/flat-home')>()),
+  readFlatActivity: F.readFlatActivity,
 }))
 vi.mock('../src/lib/recipient-book', async (orig) => ({
   ...(await orig<typeof import('../src/lib/recipient-book')>()),
@@ -50,7 +57,9 @@ const { FlatResult } = await import('../src/screens/flat-send')
 const { RECHECK_MS } = await import('../src/screens/wallet-send')
 const { AppContext } = await import('../src/app')
 const { OwnWaitingContext, SafeScreen } = await import('../src/screens/safe-home')
-const { ownWaiting } = await import('../src/screens/wallet-shell')
+const { SHELL_TEXTS, ownWaiting, walletRoutes } = await import('../src/screens/wallet-shell')
+const { route } = await import('../src/screens/router')
+const { detailPage } = await import('../src/lib/activity')
 const { openDb } = await import('../src/lib/db')
 
 const CHAIN = 11155111
@@ -81,7 +90,7 @@ beforeEach(() => {
   root = doc.body.appendChild(doc.createElement('div'))
   F.shown.length = 0
   F.book = []
-  for (const f of [F.readPendingFlat, F.lastFlatOutcome, F.resolveFlatPayment, F.recordRecipient]) f.mockReset()
+  for (const f of [F.readPendingFlat, F.lastFlatOutcome, F.resolveFlatPayment, F.recordRecipient, F.readFlatActivity]) f.mockReset()
   F.recordRecipient.mockResolvedValue(undefined)
 })
 afterEach(async () => {
@@ -153,6 +162,55 @@ describe('the result after the hold', () => {
     await result(Promise.reject(new Error('RPC down')))
     expect(location.hash).toBe(WAITING)
     expect(F.shown.map((p) => p.phase)).not.toContain('failed')
+  })
+})
+
+describe('Transaction details', () => {
+  const DETAILS = detailPage(CHAIN, SAFE, CHAIN, HASH)
+
+  it('once Activity lists it: Paid, or Failed on chain; none while it is sent or in its block, refused, or another transaction used its nonce', async () => {
+    await result(new Promise(() => {}))
+    expect(last()).toMatchObject({ phase: 'sending', details: undefined })
+    F.readPendingFlat.mockResolvedValue({ hash: HASH, included: { transaction: TX, block: 7n } })
+    await result(Promise.resolve())
+    expect(last()).toMatchObject({ phase: 'included', details: undefined })
+    F.readPendingFlat.mockResolvedValue(undefined)
+    F.lastFlatOutcome.mockResolvedValue({ status: 'paid', hash: HASH, transaction: TX })
+    await result(Promise.resolve())
+    expect(last()).toMatchObject({ phase: 'paid', hash: TX, details: DETAILS })
+    F.lastFlatOutcome.mockResolvedValue({ status: 'failed', hash: HASH, transaction: TX })
+    await result(Promise.resolve())
+    expect(last()).toMatchObject({ phase: 'failed', hash: TX, details: DETAILS })
+    F.lastFlatOutcome.mockResolvedValue({ status: 'superseded', hash: HASH, transaction: TX })
+    await result(Promise.resolve())
+    expect(last()).toMatchObject({ phase: 'failed', details: undefined })
+    F.lastFlatOutcome.mockResolvedValue(undefined)
+    await result(Promise.reject(new Error('Check the pending payment first.')))
+    expect(last()).toMatchObject({ phase: 'failed', hash: null, details: undefined })
+  })
+
+  /** The wallet's screen at `path` over its own Safe: its text, once read. */
+  async function wallet(path: string) {
+    const db = await openDb(new IDBFactory())
+    const app = { env: { db, core: {} as never }, safeAccount: { owner: OWNER }, reload: async () => {} }
+    const routes = walletRoutes({ account: { owner: OWNER, safe: SAFE } as never, chain: CHAIN, send: null as never })
+    await act(() => render(h(AppContext.Provider, { value: app as never }, route(path, { owner: OWNER } as never, routes)), root as never))
+    for (let i = 0; i < 20 && doc.querySelector('[data-testid="activity-detail-reading"]'); i++) await settle()
+    return doc.querySelector('[data-testid="activity-detail"]')
+  }
+
+  it('opens that payment’s details in the wallet, as its Activity reads it; where Activity doesn’t list it, says so', async () => {
+    const paid = { id: HASH, kind: 'sent', amount: { value: 10n ** 15n, decimals: 18, symbol: 'ETH', token: null }, party: TO, at: Date.UTC(2026, 11, 18, 12), hash: TX, explorer: null, ok: true }
+    F.readFlatActivity.mockResolvedValue({ entries: [paid], complete: true, blocks: 10_000n })
+    const shown = await wallet(DETAILS)
+    expect(F.readFlatActivity.mock.calls[0].slice(1)).toEqual([LOCAL, SAFE])
+    expect(shown?.getAttribute('data-kind')).toBe('sent')
+    expect(shown?.querySelector('[data-testid="activity-detail-amount"]')?.getAttribute('data-value')).toBe(String(10n ** 15n))
+    expect(shown?.querySelector('[data-testid="activity-detail-copy-hash"]')?.textContent).toContain(TX.slice(0, 6))
+    await act(() => render(null, root as never))
+    F.readFlatActivity.mockResolvedValue({ entries: [], complete: true, blocks: 10_000n })
+    const missing = await wallet(DETAILS)
+    expect(missing?.querySelector('[data-testid="activity-detail-missing"]')?.textContent).toContain(SHELL_TEXTS.missing)
   })
 })
 
