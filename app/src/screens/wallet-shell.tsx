@@ -12,12 +12,13 @@
 
 import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { isAddressEqual } from 'viem'
+import { type Address, isAddress, isAddressEqual } from 'viem'
 import { AppContext, type AppState } from '../app'
 import { flatNetwork } from '../lib/account-networks'
 import { flatNetworkName, flatRpcUrl } from '../lib/flat-networks'
-import type { FlatAccount } from '../lib/flat-owner'
+import { type FlatAccount, connectFlat, resolveFlatPayment } from '../lib/flat-owner'
 import type { Env } from '../lib/flows'
+import { recordRecipient } from '../lib/recipient-book'
 import { addSafe } from '../lib/safe-list'
 import { sendWaiting } from '../lib/send-routes'
 import { HeaderAlerts, HeaderExtra, Screen, SiteSlot } from '../ui'
@@ -26,9 +27,9 @@ import { FlatActivity, FlatToken } from './flat-home'
 import { FlatSend } from './flat-send'
 import { TeamSend, teamActions } from './team-send'
 import { type Routes, route, txScreen } from './router'
-import { type OwnWaiting, OwnWaitingContext } from './safe-home'
+import { type OwnWaiting, OwnWaitingContext, ReadAgainContext } from './safe-home'
 import { SafeSwitch, WaitsForYouContext } from './switcher'
-import type { PendingTransfer } from './wallet-send'
+import { type PendingTransfer, RECHECK_MS } from './wallet-send'
 import { WalletOwners, walletJoin, walletWaits } from './wallet-team'
 
 /** The wallet as browser-wallet.tsx read and checked it, with johba's screens and slots for it. */
@@ -44,6 +45,9 @@ export interface ShellWallet {
   asks: ComponentChildren
   /** the last payment's outcome (TransferResult), on Home */
   outcome?: ComponentChildren
+  /** how many site requests have ended in the wallet (sent, paid or refused after the hold): Home
+   * reads again with each (ReadAgainContext, #324) */
+  ended?: number
 }
 
 /** The payment that waits (`pending`) as Home's block counts it: the payment a cancellation would
@@ -53,6 +57,21 @@ export function ownWaiting(w: Pick<ShellWallet, 'chain' | 'account'>, pending: P
   const { intent } = shown
   const amount = intent.kind === 'erc20' ? { value: intent.amount, decimals: intent.token.decimals, unit: intent.token.symbol } : { value: shown.value, decimals: 18, unit: 'ETH' }
   return { chain: w.chain, safe: w.account.safe, nonce: pending.nonce, to: intent.kind === 'erc20' ? intent.to : shown.to, amount, href: sendWaiting(w.chain, w.account.safe) }
+}
+
+/** Checks the payment that waits (`pending`) as the pending screen's Check receipt does
+ * (wallet-send.tsx), without its steps: true once the wallet recorded its outcome, a paid transfer's
+ * recipient learnt as Send learns it; false while its block isn't final, or the check failed. */
+export async function checkWaiting(env: Env, w: Pick<ShellWallet, 'chain' | 'account'>, pending: PendingTransfer): Promise<boolean> {
+  try {
+    const result = await resolveFlatPayment(env, await connectFlat(), pending.hash)
+    const { intent } = pending
+    if (result.status === 'paid' && !pending.original && (intent.kind === 'eth' || intent.kind === 'erc20'))
+      await recordRecipient(env.db, w.chain, w.account.safe, intent.kind === 'erc20' ? intent.to : pending.to).catch(() => {})
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,
@@ -102,13 +121,40 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
     }
   }, [env, w?.chain, w?.account.safe])
   const app = useMemo<AppState>(() => ({ env, safeAccount: owner ? { owner } : null, reload: async () => props.reload() }), [env, owner])
+  // a payment that waits for its block to be final, checked by itself at once and every RECHECK_MS,
+  // as its pending screen does where that shows: once recorded the wallet is read again, and Home
+  // with it, so its "1 waiting" clears (#324)
+  const pending = w?.pending?.included ? w.pending : undefined
+  const p = props.path.split('/').filter(Boolean)
+  const onPending = !!w && p[0] === 'safe' && Number(p[1]) === w.chain && isAddress(p[2] ?? '') && isAddressEqual(p[2] as Address, w.account.safe) && p[3] === 'send'
+  const [recorded, setRecorded] = useState(0)
+  useEffect(() => {
+    if (!w || !pending || onPending) return
+    let live = true
+    const check = () =>
+      checkWaiting(env, w, pending).then((done) => {
+        if (!live || !done) return
+        setRecorded((n) => n + 1)
+        props.reload()
+      })
+    void check()
+    const timer = setInterval(check, RECHECK_MS)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [env, pending?.hash, onPending])
   if (!ready)
     return (
       <Screen title="Winterlock Wallet">
         <p class="t-muted">Opening wallet…</p>
       </Screen>
     )
-  return <ShellView app={app} path={props.path} wallet={w} />
+  return (
+    <ReadAgainContext.Provider value={(w?.ended ?? 0) + recorded}>
+      <ShellView app={app} path={props.path} wallet={w} />
+    </ReadAgainContext.Provider>
+  )
 }
 
 /** The router under the app's context (`app`, the wallet's owner its account), the switcher in

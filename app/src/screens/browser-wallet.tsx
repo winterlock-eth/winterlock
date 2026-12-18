@@ -162,7 +162,13 @@ export default function BrowserWallet({ path }: { path: string }) {
   const shown = view && typeof view === 'object' && 'wallet' in view ? view : undefined
   const home = shown && `/safe/${shown.chain}/${shown.wallet.safe}`
   const listening = !testnets && shown && (shown.pending || ![`${home}/send`, `${home}/receive`, `${home}/activity`].includes(path) && !path.startsWith(`${home}/token/`))
-  const sites = useFlatSites(listening ? shown.wallet : undefined, () => reload(true))
+  // a site's request that ended (sent, paid or refused after the hold): the wallet read again, and
+  // on the test networks our Home's reads too (wallet-shell.tsx, #324)
+  const [ended, setEnded] = useState(0)
+  const sites = useFlatSites(listening ? shown.wallet : undefined, () => {
+    setEnded(n => n + 1)
+    reload(true)
+  })
 
   if (path === '/install') return <Install />
   // on the test networks, our Settings (screens/wallet-shell.tsx)
@@ -192,7 +198,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     // on the test networks, our screens over this wallet (screens/wallet-shell.tsx)
     if (testnets) return (
       <WalletShell path={path} reload={() => reload(true)} wallet={{
-        account: wallet, chain, pending, send: walletSend, asks,
+        account: wallet, chain, pending, send: walletSend, asks, ended,
         siteBar: <FlatSiteBar connection={sites.connection} />, outcome: outcome && <TransferResult result={outcome} />,
       }} />
     )

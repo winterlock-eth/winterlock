@@ -5,7 +5,7 @@ import { type SafeView, safeView } from '../lib/safe-view'
 // (owners.tsx).
 
 import { type ComponentChildren, Fragment, createContext } from 'preact'
-import { useContext, useEffect, useId, useState } from 'preact/hooks'
+import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { chooseSafe } from '../lib/current'
 import { short } from '../lib/chain'
@@ -115,6 +115,10 @@ export interface OwnWaiting {
 /** What waits outside the Safe's queue, as the host reads it (OwnWaiting): none where it gives none. */
 export const OwnWaitingContext = createContext<(db: IDBDatabase) => Promise<OwnWaiting[]>>(async () => [])
 
+/** A count the host raises where what Home shows changed outside it, as when a site's request ended
+ * in the wallet (wallet-shell.tsx, #324): Home reads everything again with each rise. */
+export const ReadAgainContext = createContext(0)
+
 /** A Safe's screen, at the top of the app: the home shows the chosen Safe here, and opening a Safe
  * chooses it (lib/current.ts). `view`: what waits for signatures, or its Details, on a screen of
  * its own. `home`: on the waiting screen, the network of the Home whose Review opened it, where that
@@ -135,6 +139,14 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [away, setAway] = useState<Away[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
+  // the host's count (ReadAgainContext): each rise after the first read is one more read
+  const again = useContext(ReadAgainContext)
+  const seen = useRef(again)
+  useEffect(() => {
+    if (seen.current === again) return
+    seen.current = again
+    setK((n) => n + 1)
+  }, [again])
   const pendingId = useId()
   // what waits for the signer in each account, as the background last counted it for the count badge
   // (lib/waiting-badge.ts, waitingForYou): no request to a queue, read again with the rest
