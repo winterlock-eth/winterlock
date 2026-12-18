@@ -259,7 +259,7 @@ export async function collect(env: Env, chainId: number, safe: Address, hash: He
   const verdicts = new Map<string, boolean>()
   const refused: Address[] = []
   for (const x of c.list) {
-    if (!x.data || x.why === 'wrong-hash' || x.why === 'unreadable') continue
+    if (!x.data || x.why === 'wrong-hash' || x.why === 'unchecked' || x.why === 'unreadable') continue
     verdicts.set(toHex(x.data).toLowerCase(), x.counts || x.why === 'duplicate')
     if (!x.counts && x.why !== 'duplicate' && x.signer) refused.push(x.signer)
   }

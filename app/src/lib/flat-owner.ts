@@ -9,6 +9,7 @@ import {
 import { hasVerifiedQuorum } from './signing-quorum'
 import manifest from '../../../contracts/flat-owner.json'
 import { assertWalletProfile, browserWallet } from './browser-profile'
+import { isMemberCode } from './chain'
 import { get, remove, setting, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatMemberRuntime, flatWallet } from './flat-address'
@@ -352,9 +353,7 @@ export async function readSafe(local: Local, safe: Address, owner: Address, bloc
 
 function ownerKind(code: Hex | undefined): TeamOwner['kind'] {
   if (!code || code === '0x') return 'key'
-  const prefix = manifest.member.runtimePrefix.toLowerCase()
-  const c = code.toLowerCase()
-  return c.length === prefix.length + 64 && c.startsWith(prefix) && !/^0*$/.test(c.slice(prefix.length)) ? 'winterlock' : 'contract'
+  return isMemberCode(code) ? 'winterlock' : 'contract'
 }
 
 /** A Safe's owners, each classified, its threshold, nonce and balance, at one block. */

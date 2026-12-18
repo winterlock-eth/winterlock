@@ -29,7 +29,7 @@ import { Send, sendRoute } from './send'
 import { type ResultPhase, SendResult } from './send-result'
 import { useJoinedOwn } from './switcher'
 import type { TxActions } from './transaction'
-import { RECHECK_MS } from './wallet-send'
+import { CHECKING, RECHECK_MS } from './wallet-send'
 import { forgetWaits } from './wallet-team'
 
 export const TEAM_SEND_TEXTS = {
@@ -75,7 +75,7 @@ export function teamPort(env: Env, at: { wallet: FlatAccount; chain: number; saf
     token: (t) => safeToken(chain, safe, t),
     quotes: () => quotesFor(env.db, chain),
     async review(ask, step) {
-      step(FLAT_TEXTS.checking)
+      step(CHECKING)
       const { p, less } = await propose(ask.to, ask.amount, ask.token, ask.max && ask.balance !== null)
       // the hold sends it too only where this browser's signature alone completes the threshold
       const r = await withChecks(env, { chain, safe, own: at.own }, { ...sendReviewOf({ intent: p.intent, quote: p.quote, tree: undefined }, less), key: TEAM_SEND_TEXTS.key, sends: p.threshold <= 1 })

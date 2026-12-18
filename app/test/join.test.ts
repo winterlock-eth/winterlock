@@ -533,6 +533,19 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     }
   })
 
+  it('a Safe of another version (1.4.1 non-L2, 1.5.0, another proxy), as its read gives it: the refusal’s lines, no Watch or Ask', () => {
+    // readJoin's answer for any of them: the version, and no signers read
+    now.own = { refused: 'version', signer: false, kinds: {} }
+    const s = walletScreen(joinRoute(CHAIN, SAFE))
+    const refused = find(s, testid('join-refused'))[0]
+    expect(refused.props['data-why']).toBe('version')
+    expect(text(refused)).toBe(`${T.refused.version[0]} ${T.refusedWhy}`)
+    expect(find(refused, (n) => n.type === Term)[0].props.tip).toBe(T.refused.version[1])
+    expect(find(s, testid('join-not-signer'))).toHaveLength(0)
+    expect(find(s, testid('join-foot'))).toHaveLength(0)
+    expect(s.props.steps).toBeNull()
+  })
+
   it('a Safe you aren’t a signer of, by its read: Ask to be added and Watch this Safe', () => {
     now.own = { signer: false, kinds: {} }
     const s = walletScreen(joinRoute(CHAIN, SAFE))
@@ -553,9 +566,56 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     expect(text(review)).not.toContain(T.oneEach)
   })
 
-  it('sends through its grant, and ends with no count of what waits until the wallet counts it', () => {
-    const sending = JoinPage({ p: joinRoute(CHAIN, SAFE, 'sending').split('/').filter(Boolean), owner: OWNER, port }) as Node
-    expect((sending.type as (p: unknown) => Node)(sending.props).props.grant).toBe(port.grant)
+  const withGrant = (route: string, grant: JoinPort['grant']) => expand(JoinPage({ p: route.split('/').filter(Boolean), owner: OWNER, port: { ...port, grant } })) as Node
+
+  it('signs nothing as /sending opens without the hold in this page (a reload, another window, a visit): Try again goes back to the hold', () => {
+    const grant = vi.fn(async () => {})
+    now.effects = true
+    const s = withGrant(joinRoute(CHAIN, SAFE, 'sending'), grant)
+    expect(grant).not.toHaveBeenCalled()
+    expect(text(find(s, testid('join-sending'))[0])).toBe(T.unheld)
+    expect(find(s, testid('join-net')).map((n) => n.props['data-state'])).toEqual([undefined])
+    expect(find(s, (n) => n.type === Progress)[0].props.step).toBeNull()
+    expect(find(s, testid('join-again'))[0].props.href).toBe(`#${joinRoute(CHAIN, SAFE, 'review')}`)
+  })
+
+  it('grants from the hold, once while it runs; /sending shows it on its way; a failure says why, and only a hold starts it again', async () => {
+    vi.stubGlobal('location', { hash: '' })
+    let fail!: (e: Error) => void
+    const grant = vi.fn((_env: unknown, _chain: number, _safe: unknown, step: (label: string) => void) => {
+      step('Granting payment rights for this Safe')
+      return new Promise<void>((_, reject) => (fail = reject))
+    })
+    const hold = () => (find(withGrant(joinRoute(CHAIN, SAFE, 'review'), grant), (n) => n.type === HoldButton)[0].props.onDone as () => void)()
+    hold()
+    expect(grant).toHaveBeenCalledTimes(1)
+    expect(grant.mock.calls[0].slice(1, 3)).toEqual([CHAIN, SAFE])
+    expect(location.hash).toBe(joinRoute(CHAIN, SAFE, 'sending'))
+    hold()
+    expect(grant).toHaveBeenCalledTimes(1)
+    // the screen follows the hold's grant, its step as it was: no grant of its own, no Try again
+    now.effects = true
+    const s = withGrant(joinRoute(CHAIN, SAFE, 'sending'), grant)
+    // one network: no word of one transaction per network
+    expect(find(s, testid('join-sending'))).toHaveLength(0)
+    expect(text(s)).not.toContain(T.oneEach)
+    expect(find(s, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['sent'])
+    expect(find(s, testid('join-again'))).toHaveLength(0)
+    expect(now.set).toContainEqual({ label: 'Granting payment rights for this Safe', done: undefined, total: undefined })
+    expect(grant).toHaveBeenCalledTimes(1)
+    fail(new Error('The relayer refused the grant.'))
+    await vi.waitFor(() => expect(now.set).toContain('The relayer refused the grant.'))
+    // opened again after it failed: still none of its own
+    withGrant(joinRoute(CHAIN, SAFE, 'sending'), grant)
+    await Promise.resolve()
+    expect(grant).toHaveBeenCalledTimes(1)
+    hold()
+    expect(grant).toHaveBeenCalledTimes(2)
+    fail(new Error('Again.'))
+    vi.unstubAllGlobals()
+  })
+
+  it('ends with no count of what waits until the wallet counts it', () => {
     const done = walletScreen(joinRoute(CHAIN, SAFE, 'done'))
     expect(find(done, testid('join-waits'))).toHaveLength(0)
     expect(find(done, testid('join-open'))).toHaveLength(1)

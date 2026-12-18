@@ -19,6 +19,7 @@ import { flatNetworkName, flatRpcUrl } from '../lib/flat-networks'
 import { type FlatAccount, connectFlat, resolveFlatPayment } from '../lib/flat-owner'
 import type { Env } from '../lib/flows'
 import { recordRecipient } from '../lib/recipient-book'
+import { decode, safeTx } from '../lib/safe'
 import { addSafe } from '../lib/safe-list'
 import { sendWaiting } from '../lib/send-routes'
 import { HeaderAlerts, HeaderExtra, Screen, SiteSlot } from '../ui'
@@ -27,7 +28,7 @@ import { FlatActivity, FlatToken } from './flat-home'
 import { FlatSend } from './flat-send'
 import { TeamSend, teamActions } from './team-send'
 import { type Routes, route, txScreen } from './router'
-import { type OwnWaiting, OwnWaitingContext, ReadAgainContext } from './safe-home'
+import { type OwnWaiting, OwnWaitingContext, ReadAgainContext, TxPagesContext } from './safe-home'
 import { SafeSwitch, WaitsForYouContext } from './switcher'
 import { type PendingTransfer, RECHECK_MS } from './wallet-send'
 import { WalletOwners, walletJoin, walletWaits } from './wallet-team'
@@ -50,13 +51,24 @@ export interface ShellWallet {
   ended?: number
 }
 
-/** The payment that waits (`pending`) as Home's block counts it: the payment a cancellation would
- * cancel, its own screen johba's pending screen. */
+/** The payment that waits (`pending`) as Home's block counts it, as what it does: a transfer of ETH
+ * or a listed token; a site's call, as the app's decoder reads it (as johba's pending screen does); a
+ * cancellation, as the payment it would cancel, or as a cancellation where none is kept. Its own
+ * screen is johba's pending screen. */
 export function ownWaiting(w: Pick<ShellWallet, 'chain' | 'account'>, pending: PendingTransfer): OwnWaiting {
-  const shown = pending.intent.kind === 'cancel' && pending.original ? pending.original : pending
-  const { intent } = shown
-  const amount = intent.kind === 'erc20' ? { value: intent.amount, decimals: intent.token.decimals, unit: intent.token.symbol } : { value: shown.value, decimals: 18, unit: 'ETH' }
-  return { chain: w.chain, safe: w.account.safe, nonce: pending.nonce, to: intent.kind === 'erc20' ? intent.to : shown.to, amount, href: sendWaiting(w.chain, w.account.safe) }
+  const { intent } = pending.intent.kind === 'cancel' && pending.original ? pending.original : pending
+  const safe = w.account.safe
+  const at = { chain: w.chain, safe, nonce: pending.nonce, href: sendWaiting(w.chain, safe) }
+  switch (intent.kind) {
+    case 'eth':
+      return { ...at, d: { kind: 'eth', to: intent.to, value: intent.value } }
+    case 'erc20':
+      return { ...at, d: { kind: 'erc20', token: intent.token.address, to: intent.to, amount: intent.amount }, tokens: { [intent.token.address.toLowerCase()]: { symbol: intent.token.symbol, decimals: intent.token.decimals } } }
+    case 'call':
+      return { ...at, d: decode(safeTx({ to: intent.to, value: intent.value, data: intent.data, nonce: intent.nonce }), safe).decoded }
+    case 'cancel':
+      return { ...at, d: { kind: 'cancel' } }
+  }
 }
 
 /** Checks the payment that waits (`pending`) as the pending screen's Check receipt does
@@ -157,10 +169,15 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
   )
 }
 
+/** No wallet, nothing waits for its signer. */
+const NO_WAITS = async () => new Map<string, number>()
+
 /** The router under the app's context (`app`, the wallet's owner its account), the switcher in
  * the screen bar, a site's request under it, on Home the site bar and the last payment's outcome,
  * the payment that waits for Home's block (OwnWaitingContext), and the switcher's count badge from
- * the wallet's own count of its team Safes (WaitsForYouContext). */
+ * the wallet's own count of its team Safes (WaitsForYouContext: one reader while the wallet and its
+ * network stay, walletWaits). Review on Home opens the waiting screen for what waits in the queue
+ * (TxPagesContext): a transaction's screen is routed on the wallet's network only. */
 export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null }) {
   const w = props.wallet
   const pending = w?.pending
@@ -172,8 +189,8 @@ export function ShellView(props: { app: AppState; path: string; wallet: ShellWal
         <HeaderAlerts.Provider value={w?.asks}>
           <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
             <OwnWaitingContext.Provider value={waiting}>
-              <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : async () => new Map()}>
-                {route(props.path, props.app.safeAccount, w ? walletRoutes(w, props.app.env) : NO_WALLET)}
+              <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : NO_WAITS}>
+                <TxPagesContext.Provider value={false}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w, props.app.env) : NO_WALLET)}</TxPagesContext.Provider>
               </WaitsForYouContext.Provider>
             </OwnWaitingContext.Provider>
           </SiteSlot.Provider>
