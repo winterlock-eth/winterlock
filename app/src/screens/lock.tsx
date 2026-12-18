@@ -1,6 +1,6 @@
 // The local wallet's vault gate. Never migrate, restore or substitute keys
 // when opening a different signing profile.
-import type { ComponentChildren } from 'preact'
+import type { ComponentChildren, RefObject } from 'preact'
 import { useEffect, useId, useRef, useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
 import { short } from '../lib/chain'
@@ -224,6 +224,30 @@ export function CreatePassword(props: { path?: string }) {
   )
 }
 
+/** Focus on the lock's way to unlock, `ref`'s element, once it shows (`on`), so the person can type
+ * or press Enter at once when the side panel or popup opens: on mount, and again when the document
+ * becomes visible or the window takes focus, as a side panel often opens without the keyboard.
+ * Only while nothing else has focus, so it never takes someone out of another field. */
+function useReadyFocus(ref: RefObject<HTMLElement>, on = true) {
+  useEffect(() => {
+    if (!on) return
+    const take = () => {
+      const now = document.activeElement
+      if (!now || now === document.body) ref.current?.focus()
+    }
+    const shown = () => {
+      if (document.visibilityState === 'visible') take()
+    }
+    take()
+    document.addEventListener('visibilitychange', shown)
+    addEventListener('focus', take)
+    return () => {
+      document.removeEventListener('visibilitychange', shown)
+      removeEventListener('focus', take)
+    }
+  }, [on])
+}
+
 /** The locked screen (2A6, Q320), for the way chosen at the setup: where a passkey is this
  * browser's lock (screens/passkey.tsx), its square; else the password's field and Unlock, in the
  * same band. */
@@ -235,6 +259,9 @@ export function Unlock() {
   const way = useLockWay(db)
   const face = lockFace(osOf(), way.rec)
   const wrong = useId()
+  const field = useRef<HTMLInputElement>(null)
+  const reading = way.can === null && offersPasskey()
+  useReadyFocus(field, !reading && !face)
   async function submit(e: Event) {
     e.preventDefault()
     if (await act.run(async (step) => (step('Unlocking'), await unlock(db, pw), true))) setPw('')
@@ -247,7 +274,7 @@ export function Unlock() {
   }
   // where a passkey may be the lock, nothing until the way is read, so the password's field never
   // shows first; the stub offers none, and the password's lock shows at once
-  if (way.can === null && offersPasskey()) return null
+  if (reading) return null
   if (face) return <PasskeyUnlock name={face.name} label={face.label} busy={act.busy} startAgain={startAgain} />
   // the password's field and Unlock where the passkey's lock has its square; a wrong password under
   // the field, which is marked invalid
@@ -261,7 +288,7 @@ export function Unlock() {
             type="password"
             data-testid="password"
             autocomplete="current-password"
-            autofocus
+            ref={field}
             value={pw}
             aria-invalid={act.error ? 'true' : undefined}
             aria-describedby={act.error ? wrong : undefined}
@@ -289,6 +316,8 @@ export function Unlock() {
 function PasskeyUnlock(props: { name: string | null; label: string; busy: boolean; startAgain: () => void }) {
   const db = useWallet().env.db
   const act = useAction()
+  const square = useRef<HTMLButtonElement>(null)
+  useReadyFocus(square)
   async function viaPasskey() {
     if (act.busy) return
     await act.run(async () => await passkey().unlock(db))
@@ -298,6 +327,7 @@ function PasskeyUnlock(props: { name: string | null; label: string; busy: boolea
       <button
         type="button"
         class="lock__passkey"
+        ref={square}
         data-testid="unlock-passkey"
         data-name={props.name ?? 'passkey'}
         aria-label={props.label}

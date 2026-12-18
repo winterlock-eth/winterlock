@@ -273,6 +273,49 @@ describe('in a page', () => {
     await vi.waitFor(() => expect(vaultView(db).status).toBe('unlocked'))
   })
 
+  it('the password’s field ready to type when the panel opens: focused on mount, again when the panel shows or the window takes focus, never taken from another control', async () => {
+    const db = await locked()
+    await use(stub)
+    await show(db, Unlock)
+    const field = q('password')!
+    expect(doc.activeElement).toBe(field)
+    // a side panel that opened without the keyboard: focus on the body
+    field.blur()
+    doc.visibilityState = 'hidden'
+    doc.dispatchEvent(new DomEvent('visibilitychange'))
+    expect(doc.activeElement).toBe(doc.body)
+    doc.visibilityState = 'visible'
+    doc.dispatchEvent(new DomEvent('visibilitychange'))
+    expect(doc.activeElement).toBe(field)
+    field.blur()
+    // the window takes focus (the window's listeners are the document's here)
+    doc.dispatchEvent(new DomEvent('focus'))
+    expect(doc.activeElement).toBe(field)
+    // someone in another control stays there
+    const stuck = q('forgot')!
+    stuck.focus()
+    doc.dispatchEvent(new DomEvent('visibilitychange'))
+    doc.dispatchEvent(new DomEvent('focus'))
+    expect(doc.activeElement).toBe(stuck)
+    await act(() => render(null, root as never))
+    // where a passkey may be the lock, the field shows once the way is read, and takes focus then
+    await use(standInPasskey('without'))
+    await show(await locked(), Unlock)
+    expect(doc.activeElement).toBe(q('password'))
+  })
+
+  it('the passkey’s square ready when the panel opens: focused, so Enter or Space presses it, never pressed by itself', async () => {
+    const db = await lockOn('with')
+    const square = q('unlock-passkey')!
+    expect(doc.activeElement).toBe(square)
+    expect([square.localName, square.getAttribute('type')]).toEqual(['button', 'button'])
+    expect(square.getAttribute('aria-busy')).toBeNull()
+    expect(vaultView(db).status).toBe('locked')
+    square.blur()
+    doc.dispatchEvent(new DomEvent('focus'))
+    expect(doc.activeElement).toBe(square)
+  })
+
   it('Can’t unlock? on the password’s lock: with a manager key its sentences and fold; in the flat wallet no backup, and no fold', async () => {
     let db = await locked()
     await use(stub)
