@@ -628,13 +628,42 @@ export function Addr(props: { value: string; label?: ComponentChildren; testid?:
   )
 }
 
+/** A double- or triple-click on an address's blocks selects all of them, never the one block a
+ * double-click takes (AddrBlocks' `whole`). */
+export function selectWhole(e: MouseEvent) {
+  if (e.detail < 2) return
+  e.preventDefault()
+  window.getSelection()?.selectAllChildren(e.currentTarget as Node)
+}
+
+/** A copy of a selection inside an address's blocks gives its characters alone: the blocks are a
+ * grid's cells, between which a browser copies a line break (AddrBlocks' `whole`). A selection
+ * reaching past the blocks copies as the browser copies it. */
+export function copyBare(e: ClipboardEvent) {
+  const blocks = e.currentTarget as Node
+  const s = window.getSelection()
+  const r = s && s.rangeCount ? s.getRangeAt(0) : null
+  if (!r || !e.clipboardData || !blocks.contains(r.startContainer) || !blocks.contains(r.endContainer)) return
+  e.clipboardData.setData('text/plain', r.toString())
+  e.preventDefault()
+}
+
 /** An address whole, where the member acts on it (design/components.css, "Addresses"): DM Mono in
  * blocks of four, five a line, the first and last eight characters after 0x stressed. Its text is
- * the address itself. */
-export function AddrBlocks(props: { value: string; testid?: string }) {
+ * the address itself. `whole` (Receive, with the copy icon beside it): a double- or triple-click
+ * selects the whole address, and a copy by hand gives its characters alone (selectWhole,
+ * copyBare); only the icon copies by itself. */
+export function AddrBlocks(props: { value: string; testid?: string; whole?: boolean }) {
   const groups = addressGroups(props.value)
   return (
-    <p class="addr-blocks" data-testid={props.testid} data-value={props.value}>
+    <p
+      class="addr-blocks"
+      data-testid={props.testid}
+      data-value={props.value}
+      data-select={props.whole ? 'whole' : undefined}
+      onMouseDown={props.whole ? selectWhole : undefined}
+      onCopy={props.whole ? copyBare : undefined}
+    >
       {groups.map((g, i) => (
         <span key={g.at} class={g.bold ? 'addr-blocks__group addr-blocks__group--end' : 'addr-blocks__group'}>
           {i === 0 && <span class="addr-blocks__prefix">0x</span>}
@@ -732,8 +761,9 @@ export function Switch(props: { checked: boolean; onChange: (on: boolean) => voi
 }
 
 /** A QR code on the QR frame's white stage, in the frame's ink. `small`: the small stage, where the
- * code shares a step's screen with its words and button (design/components.css, "QR frame"). */
-export function Qr(props: { text: string; alphanumeric?: boolean; label?: string; children?: ComponentChildren; small?: boolean }) {
+ * code shares a step's screen with its words and button; `medium`: the middle stage, a step under
+ * the full one, Receive's (design/components.css, "QR frame"). */
+export function Qr(props: { text: string; alphanumeric?: boolean; label?: string; children?: ComponentChildren; small?: boolean; medium?: boolean }) {
   const q = qrcode(0, 'M')
   q.addData(props.text, props.alphanumeric ? 'Alphanumeric' : 'Byte')
   q.make()
@@ -741,7 +771,7 @@ export function Qr(props: { text: string; alphanumeric?: boolean; label?: string
   const cells: string[] = []
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) cells.push(`M${c + 4} ${r + 4}h1v1h-1z`)
   return (
-    <div class={props.small ? 'qr-frame qr-frame--small' : 'qr-frame'}>
+    <div class={props.small ? 'qr-frame qr-frame--small' : props.medium ? 'qr-frame qr-frame--medium' : 'qr-frame'}>
       <div class="qr-frame__inner">
         <div class="qr-frame__stage">
           <svg class="qr-frame__svg" viewBox={`0 0 ${n + 8} ${n + 8}`} role="img" aria-label={props.label ?? props.text} shape-rendering="crispEdges">

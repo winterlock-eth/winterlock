@@ -247,7 +247,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     if (pending || path === send) return walletSend
     if (path === receive) return (
       <Screen title="Receive" back="/" testid="receive">
-        <ReceiveAddress safe={wallet.safe} name="Your Winterlock Wallet" network={network} verifiedQuorum={wallet.verifiedQuorum} />
+        <ReceiveAddress safe={wallet.safe} label="Your Winterlock Wallet" name="Winterlock Wallet" network={network} hash={wallet.verifiedQuorum} />
       </Screen>
     )
     if (path === `${home}/activity`) return <FlatActivity wallet={wallet} chain={chain} />
