@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TEXTS as MENU } from '../src/lib/account-menu'
 import { page } from '../src/play/catalog'
-import { JOIN_SAMPLE, JOIN_STATES } from '../src/play/states-join'
+import { JOIN_GRANT, JOIN_SAMPLE, JOIN_STATES } from '../src/play/states-join'
 import { STATES } from '../src/play/states'
 import { CHAIN, NOT_LISTED, OWNER, SAFE } from '../src/play/world'
 import { KEY_TIPS } from '../src/screens/key-terms'
@@ -482,6 +482,7 @@ describe('the play states', () => {
       'join-key',
       'join-review',
       'join-sending',
+      'join-sending-unheld',
       'join-done',
       'join-home',
       'join-switched',
@@ -500,6 +501,22 @@ describe('the play states', () => {
     expect(JOIN_STATES.find((s) => s.id === 'join-ask')!.route).toBe(joinRoute(CHAIN, NOT_LISTED.threeKeys, 'ask'))
     expect(JOIN_STATES.find((s) => s.id === 'join-refused')!.route).toBe(joinRoute(CHAIN, SAFE, 'refused'))
     expect(JOIN_STATES.find((s) => s.id === 'join-refused-guard')!.route).toBe(joinRoute(CHAIN, SAFE, 'refused/guard'))
+  })
+
+  it('give Add a Safe the wallet’s grant where the state asks for it, so /sending opened without the hold finds none', () => {
+    const sending = joinRoute(CHAIN, SAFE, 'sending')
+    expect(JOIN_STATES.find((s) => s.id === 'join-sending-unheld')!.route).toBe(sending)
+    JOIN_GRANT.on = false
+    const sample = page(sending, { owner: OWNER } as never) as Node
+    expect(sample.type).toBe(JoinPage)
+    expect((sample.props.port as JoinPort).grant).toBeUndefined()
+    JOIN_GRANT.on = true
+    const granted = page(sending, { owner: OWNER } as never) as Node
+    expect((granted.props.port as JoinPort).grant).toBeTypeOf('function')
+    // the screen it opens: the sentence and the way back to the review, nothing granted
+    const s = expand(JoinPage(granted.props as never)) as Node
+    expect(text(find(s, testid('join-sending'))[0])).toBe(T.unheld)
+    JOIN_GRANT.on = false
   })
 })
 
