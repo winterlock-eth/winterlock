@@ -27,6 +27,12 @@ export function flatTestnets(env: Env = import.meta.env): boolean {
   return !!env.DEV && env.VITE_FLAT_NETWORKS === 'testnets'
 }
 
+/** Whether this is a flat wallet's build: on the test networks (flatTestnets), or on local Anvil
+ * (VITE_FLAT_RPC). Its relayer is the build's (lib/relayer.ts, relayerUrl), not Settings'. */
+export function flatBuild(env: Env = import.meta.env): boolean {
+  return flatTestnets(env) || !!env.VITE_FLAT_RPC
+}
+
 export const isFlatTestnet = (chain: number): boolean => FLAT_TESTNETS.includes(chain)
 
 /** What the screens call the network: a test network's name, or the local chain. */

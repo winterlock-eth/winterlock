@@ -13,9 +13,9 @@ import { getAddress, parseEther, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppContext, type AppState } from '../src/app'
 import { NETWORKS_STAND_IN, buildNetworks, flatNetwork, shownAs } from '../src/lib/account-networks'
-import { ctxFor } from '../src/lib/chain'
-import { enabledChains } from '../src/lib/chains'
-import { openDb } from '../src/lib/db'
+import { ctxFor, rpcUrlFor } from '../src/lib/chain'
+import { chainById, enabledChains } from '../src/lib/chains'
+import { openDb, putSetting } from '../src/lib/db'
 import { HOSTED_RELAYER } from '../src/lib/flat-relay'
 import { type FlatAccount, stored } from '../src/lib/flat-owner'
 import { DEFAULT_RELAYER, putRelayerUrl, relayerUrl } from '../src/lib/relayer'
@@ -239,19 +239,46 @@ describe('the relayer the screens read', () => {
     expect(await relayerUrl(await db())).toBe('http://127.0.0.1:8600')
   })
 
-  it('the one Settings names first; the build’s default outside a flat build, or with no flat relayer', async () => {
+  it('in a flat build, whatever Settings names: the build’s default where it has no flat relayer; outside one, the one Settings names, else the build’s default', async () => {
     vi.stubEnv('DEV', true)
     vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+    vi.stubEnv('VITE_FLAT_RPC', '')
+    vi.stubEnv('VITE_FLAT_RELAYER', '')
     const named = await db()
     await putRelayerUrl(named, 'https://relayer.example/')
-    expect(await relayerUrl(named)).toBe('https://relayer.example')
+    expect(await relayerUrl(named)).toBe(HOSTED_RELAYER)
+    // on local Anvil
     vi.stubEnv('VITE_FLAT_NETWORKS', '')
+    vi.stubEnv('VITE_FLAT_RPC', 'http://127.0.0.1:8545')
+    vi.stubEnv('VITE_FLAT_RELAYER', 'http://127.0.0.1:8600')
+    expect(await relayerUrl(named)).toBe('http://127.0.0.1:8600')
+    vi.stubEnv('VITE_FLAT_RELAYER', '')
+    expect(await relayerUrl(named)).toBe(DEFAULT_RELAYER)
+    // outside a flat build: VITE_FLAT_RELAYER alone doesn't make one
     vi.stubEnv('VITE_FLAT_RPC', '')
     vi.stubEnv('VITE_FLAT_RELAYER', 'http://127.0.0.1:8600')
+    expect(await relayerUrl(named)).toBe('https://relayer.example')
     expect(await relayerUrl(await db())).toBe(DEFAULT_RELAYER)
-    vi.stubEnv('VITE_FLAT_RPC', 'http://127.0.0.1:8545')
-    vi.stubEnv('VITE_FLAT_RELAYER', '')
-    expect(await relayerUrl(await db())).toBe(DEFAULT_RELAYER)
+  })
+})
+
+describe('the RPC the screens read', () => {
+  it('in the test networks’ build, the build’s for each of them, whatever Settings names; elsewhere the one Settings names, else the public default', async () => {
+    const { db } = await freshDb()
+    await putSetting(db, 'rpc:84532', 'https://rpc.example/')
+    await putSetting(db, `rpc:${CHAIN}`, 'https://rpc.example/')
+    expect(await rpcUrlFor(db, 84532)).toBe('https://rpc.example/')
+    vi.stubEnv('DEV', true)
+    vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+    vi.stubEnv('VITE_FLAT_RPC_84532', 'http://127.0.0.1:9545')
+    vi.stubEnv(`VITE_FLAT_RPC_${CHAIN}`, '')
+    expect(await rpcUrlFor(db, 84532)).toBe('http://127.0.0.1:9545')
+    expect(await rpcUrlFor(db, CHAIN)).toBe(chainById(CHAIN).defaultRpc)
+    // a main network isn't one of them
+    await putSetting(db, 'rpc:1', 'https://rpc.example/')
+    expect(await rpcUrlFor(db, 1)).toBe('https://rpc.example/')
+    await putSetting(db, 'rpc:1', null)
+    expect(await rpcUrlFor(db, 1)).toBe(chainById(1).defaultRpc)
   })
 })
 

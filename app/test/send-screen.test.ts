@@ -575,9 +575,10 @@ describe('Send’s fee options (a design option)', () => {
     await s.act((t) => click(t, 'fee-tip-more'))
     await s.act((t) => pick(t, 'fee-low-gas'))
     expect(one(s.tree, 'fee-low-gas').props.checked).toBe(true)
-    // one sentence in place of the window, the estimate and the note (Q229)
+    // its note in place of the window, the estimate and the note (Q229): the relayer stops trying
+    // after 7 days, but the signed payment has no end date until a cancellation uses its nonce
     const body = one(s.tree, 'fee-low-gas-body')
-    expect([body.type, body.props.class, text(body)]).toEqual(['p', 'fee-low-gas__body', 'It waits until gas is low, for up to 7 days. Cancelling costs a fee.'])
+    expect([body.type, body.props.class, text(body)]).toEqual(['p', 'fee-low-gas__body', 'It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.'])
     // the window's fee, no tip; the fold says so, no speed chosen and the tip off there
     expect(feeShown(s.tree)).toBe('100000000000000')
     expect(text(one(s.tree, 'send-total'))).toBe('Total at most 0.1001 ETH')

@@ -164,11 +164,13 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
   it('refuses a team Safe with a module, a guard or its own handler, and signs nothing', async () => {
     const signed = await kinds(a.env.db)
     const moduleSlot = keccak256(encodeAbiParameters(parseAbiParameters('address, uint256'), [SENTINEL, 1n]))
-    for (const slot of [moduleSlot, SLOTS.guard as Hex, SLOTS.fallbackHandler as Hex]) {
+    for (const [slot, reason] of [[moduleSlot, 'module'], [SLOTS.guard as Hex, 'guard'], [SLOTS.fallbackHandler as Hex, 'handler']] as const) {
       await withSlot(team, slot, async () => {
         const words = 'This Safe has a module, a guard or its own handler, which the wallet doesn’t sign for.'
         await expect(teamState(a.env, local, team)).rejects.toThrow(words)
         await expect(teamVote(a.env, local, team, next)).rejects.toThrow(words)
+        // which of them, for a screen that says it in its own words
+        await expect(teamState(a.env, local, team)).rejects.toMatchObject({ reason })
       })
       // The wallet's own Safe, which the wallet set up, says it changed.
       await withSlot(a.safe, slot, () => expect(readFlat(a.env, local)).rejects.toThrow('The local Safe guard, modules or fallback handler changed.'))
@@ -184,6 +186,7 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
       const words = 'The wallet doesn’t sign for this Safe’s version.'
       await expect(teamState(a.env, local, team)).rejects.toThrow(words)
       await expect(teamVote(a.env, local, team, next)).rejects.toThrow(words)
+      await expect(teamState(a.env, local, team)).rejects.toMatchObject({ reason: 'version' })
     })
     await withSlot(a.safe, singleton, () => expect(readFlat(a.env, local)).rejects.toThrow('The local Safe proxy or singleton changed.'))
     expect(await kinds(a.env.db)).toEqual(signed)
