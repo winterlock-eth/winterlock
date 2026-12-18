@@ -93,6 +93,13 @@ describe('an existing wallet', () => {
     expect(screen.type).toBe(Home)
   })
 
+  it('a team Safe’s Home has the site bar but not the wallet’s last outcome; the wallet’s own Home by its route has both', () => {
+    const outcome = { outcome: h('p', { 'data-testid': 'done' }) }
+    const bar = (path: string) => [((shell(path, outcome).site.props.value as { bar: El }).bar.props.children)].flat().filter(Boolean) as El[]
+    expect(bar(`/safe/${CHAIN}/${OTHER}`).map((n) => n.props['data-testid'])).toEqual(['site-bar'])
+    expect(bar(`/safe/${CHAIN}/${SAFE.toLowerCase()}`)).toHaveLength(2)
+  })
+
   it('the switcher’s count badge counts what waits for the wallet’s signer in its team Safes (wallet-team.tsx, walletWaits)', async () => {
     const { waits } = shell('/')
     expect(waits.type).toBe(WaitsForYouContext.Provider)
