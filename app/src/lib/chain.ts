@@ -121,7 +121,8 @@ export async function ctxFor(db: IDBDatabase, chainId: number): Promise<Ctx> {
     // the endpoint's own words to the developer log only (rpc-errors.ts)
     throw new Error(RPC_TEXTS.refused(rpcReason(e), safeUrl(rpcUrl)))
   })
-  if (got !== chainId) throw new Error(`The RPC at ${safeUrl(rpcUrl)} is chain ${got}, not ${chainById(chainId).name}: change it in Settings.`)
+  // the test networks' build sets the RPC (rpcUrlFor): Settings can't change it there
+  if (got !== chainId) throw new Error(`The RPC at ${safeUrl(rpcUrl)} is chain ${got}, not ${chainById(chainId).name}${flatTestnets() ? '' : ': change it in Settings'}.`)
   const ctx = { chain, rpcUrl, client }
   contexts.set(id, ctx)
   return ctx

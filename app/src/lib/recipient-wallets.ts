@@ -50,6 +50,7 @@
 import { type Address, getAddress, isAddress, parseAbi, zeroAddress } from 'viem'
 import type { Ctx } from './chain'
 import { chainErrorReason } from './chain-errors'
+import { flatTestnets } from './flat-networks'
 import { Refused } from './keylog'
 import { coinOf, symbolOf } from './prices'
 import { ERC20_ABI, SAFE_ABI } from './safe'
@@ -82,6 +83,8 @@ export const TEXTS = {
   /** the test run failed for a reason that isn't the recipient's (chain-errors.ts) */
   ethRunFailed: {
     endpoint: 'A test run of this transfer didn’t finish: your RPC endpoint didn’t answer as asked. Try again, or set another endpoint in Settings, then Networks.',
+    /** the same in the test networks' build, which sets each one's RPC (lib/chain.ts, rpcUrlFor) */
+    endpointFixed: 'A test run of this transfer didn’t finish: your RPC endpoint didn’t answer as asked. Try again.',
     funds: 'A test run of this transfer failed: the balance isn’t enough for it.',
   },
   checkAddress: 'Check the address you meant to send to.',
@@ -203,7 +206,7 @@ export async function refuseEthNotTaken(ctx: Ctx, safe: Address, amount: bigint,
   if (held === null || held < amount) return
   // the recipient's refusal, or another reason (the endpoint, the balance): said as it is
   const reason = chainErrorReason(fails)
-  if (reason === 'endpoint' || reason === 'funds') throw new Refused(TEXTS.ethRunFailed[reason])
+  if (reason === 'endpoint' || reason === 'funds') throw new Refused(TEXTS.ethRunFailed[reason === 'endpoint' && flatTestnets() ? 'endpointFixed' : reason])
   if (r.token && suggestToken(r.token)) throw new TokenRefused(`${TEXTS.ethToToken(r.token)} ${TEXTS.tokenInstead}`, r.token)
   if (r.token) throw new Refused(`${TEXTS.ethToToken(r.token)} ${TEXTS.checkAddress}`)
   throw new Refused(`${TEXTS.ethNotTaken(r.contract)} ${TEXTS.checkAddress}`)
