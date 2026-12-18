@@ -237,7 +237,7 @@
   --tip-max: 34ch; /* the widest a term's tip grows */
   --underline-offset: 0.2em;
   --text-glyph: 0.5625rem; /* 9 px: characters drawn as a small picture with CSS or SVG (the shot stack's touches), as the crossroads' road */
-  --text-glyph-fine: 0.4375rem; /* 7 px: the hex along the foot of the balance's line (.wallet-trend__ground), finer than its picture; the intro pictures' icons (V-43, components.css, 41), the wallet and the # mark, where a column is a unit of the brand mark's 32 at 134.4 px */
+  --text-glyph-fine: 0.4375rem; /* 7 px: the hex along the foot of the balance's line (.wallet-trend__ground), finer than its picture; the intro picture's signers' bands (V-43, components.css, 41) */
 
   /* ---- Space: a 4 px base ---- */
   --space-1: 4px;
@@ -268,8 +268,8 @@
   --mark-welcome: 15rem; /* 240 px: the turning mark on the welcome, centred (13 Dec) */
   --mark-lock: 25rem; /* 400 px: the turning mark on Lock, wider than the panel, rising from its foot and cropped by it as it turns (13 Dec) */
   --mark-lock-below: 7.5rem; /* 120 px of that box under the panel's bottom edge */
-  --mark-panel-char: 6px; /* its characters there: one size under the 7 px a box that small draws, so more of them fill it (12 Dec); turn.js reads it as --turn-char */
-  --mark-ready: 4.5rem; /* 72 px (18 Dec, Q276): the small turning mark in the panel over Home after a setup (components.css, 56) */
+  --mark-panel-char: 6px; /* its characters there: one size under the 7 px a box that small draws, so more of them fill it (12 Dec); turn.js reads it as --turn-char. Also the intro picture's wallet in dotted characters (V-43, components.css, 41) */
+  --mark-ready: 4.5rem; /* 72 px (18 Dec, Q276): the small turning mark in the panel over Home after a setup (components.css, 56), and on the intro picture's new wallet (V-43, 41) */
   --mark-ready-char: 3px; /* its characters there: small, so the # still reads in a box that small; turn.js reads it as --turn-char */
   --picture-sm: var(--space-4); /* 16 px: an address picture in a line of text (components.css, 40): who proposed, a recipient in a list; it never takes the badge */
   --picture: var(--space-6); /* 24 px: an address picture in a row of its own: a signer's row (the Safe check, a Safe's signers, a signature, the signers after a change), the account in the switcher, a Safe a site may connect to, Activity's other party; and in a line of text an address that takes the cue, the badge (14 Dec) */
