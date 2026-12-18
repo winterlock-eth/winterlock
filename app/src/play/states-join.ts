@@ -41,6 +41,16 @@ async function seed(db: IDBDatabase, w: World) {
   await waiting(w)
 }
 
+/** Add a Safe with the wallet's grant (screens/wallet-team.tsx, walletJoin), as a state sets it:
+ * /sending opened without the hold finds none (play/catalog.tsx, join). */
+export const JOIN_GRANT = { on: false }
+
+/** The same, Add a Safe with the wallet's grant (JOIN_GRANT), none started. */
+async function withGrant(db: IDBDatabase, w: World) {
+  JOIN_GRANT.on = true
+  await seed(db, w)
+}
+
 /** A module, enabled on the team Safe for the refusal's state. */
 const MODULE = getAddress(slice(keccak256(toBytes('winterlock play: team safe module')), 12))
 
@@ -129,6 +139,12 @@ export const JOIN_STATES: State[] = [
     seed,
   },
   { id: 'join-sending', label: 'Adding a Safe, 6: one transaction per network, Sepolia sent, Base Sepolia done; the end after 5 s', route: team('sending'), seed },
+  {
+    id: 'join-sending-unheld',
+    label: 'Adding a Safe, 6, as the wallet has it (its grant, screens/join.tsx), opened without the hold (a reload, another window): “Adding the key starts with the hold on its review.” and the way back to the review; nothing runs',
+    route: team('sending'),
+    seed: withGrant,
+  },
   { id: 'join-done', label: 'Adding a Safe, 7: “You can sign for this Safe”, both networks done, “2 transactions wait for your signature.”; Open the Safe', route: team('done'), seed },
   { id: 'join-home', label: 'Adding a Safe, 8: Home on the joined Safe, the switcher naming it, its block “2 to sign”', route: `/safe/${CHAIN}/${SAFE}`, seed: joined },
   { id: 'join-switched', label: 'Adding a Safe, 9: the account menu, your wallet, then the joined Safe under Safes, open, its 2 to sign', route: '/', seed: joined, then: openMenu },
