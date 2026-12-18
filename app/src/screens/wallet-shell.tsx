@@ -6,20 +6,23 @@
 // (flat-home.tsx), and his setup flow before there is a wallet (browser-wallet.tsx). Send is ours on
 // his payment path (flat-send.tsx). A payment that waits shows on Home as what waits in a Safe's
 // queue does, and opens his pending screen; while it waits, every Send route opens it, as one
-// payment blocks the next (#281).
+// payment blocks the next (#281). A transaction's details are ours (activity-detail.tsx), over the
+// entry his Activity reads, for Send's result screen to open (#333).
 
 import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { isAddressEqual } from 'viem'
+import { type Address, isAddressEqual } from 'viem'
 import { AppContext, type AppState } from '../app'
 import { flatNetwork } from '../lib/account-networks'
+import { readFlatActivity } from '../lib/flat-home'
 import { flatNetworkName, flatRpcUrl } from '../lib/flat-networks'
-import type { FlatAccount } from '../lib/flat-owner'
+import { type FlatAccount, connectFlat } from '../lib/flat-owner'
 import { decode, safeTx } from '../lib/safe'
 import { addSafe } from '../lib/safe-list'
 import { sendWaiting } from '../lib/send-routes'
 import { HeaderAlerts, HeaderExtra, Screen, SiteSlot } from '../ui'
 import { useWallet } from '../wallet-context'
+import { ActivityDetail } from './activity-detail'
 import { FlatActivity, FlatToken } from './flat-home'
 import { FlatSend } from './flat-send'
 import { type Routes, route, txScreen } from './router'
@@ -63,18 +66,40 @@ export function ownWaiting(w: Pick<ShellWallet, 'chain' | 'account'>, pending: P
   }
 }
 
+export const SHELL_TEXTS = {
+  /** a transaction's details where the Safe's Activity doesn't list it */
+  missing: 'This transaction isn’t in this account’s Activity now.',
+}
+
+/** The details of entry `id` of `safe`'s Activity on `chain` (screens/activity-detail.tsx), as
+ * johba's Activity reads it (lib/flat-home.ts, readFlatActivity): a payment of the wallet's by its
+ * SafeTx hash, from the moment the wallet records it. */
+export function FlatDetail(props: { chain: number; safe: Address; id: string }) {
+  const { chain, safe, id } = props
+  const read = (db: IDBDatabase) =>
+    connectFlat()
+      .then((local) => readFlatActivity(db, local, safe))
+      .then((l) => l.entries.find((e) => e.id === id) ?? null)
+  return <ActivityDetail chain={chain} safe={safe} on={chain} id={id} read={read} missing={SHELL_TEXTS.missing} />
+}
+
 /** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,
- * and his pending screen while a payment waits; his Activity and token pages; none for another
- * Safe; Add a Safe and a Safe's signers on the wallet's port and reads (wallet-team.tsx); a team
- * Safe's queued transaction on the wallet's network, its approvals counted as the Safe counts them
- * (lib/confirmations.ts). */
+ * and his pending screen while a payment waits; his Activity and token pages, and a transaction's
+ * details over his Activity's entry; none for another Safe; Add a Safe and a Safe's signers on the
+ * wallet's port and reads (wallet-team.tsx); a team Safe's queued transaction on the wallet's
+ * network, its approvals counted as the Safe counts them (lib/confirmations.ts). */
 export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' | 'pending'>): Routes {
   const mine = (chain: number, safe: string) => chain === w.chain && isAddressEqual(safe as `0x${string}`, w.account.safe)
   return {
     full: false,
     send: (chain, safe, rest) =>
       !mine(chain, safe) ? null : w.pending ? w.send : rest[0] === 'waiting' ? null : <FlatSend key={['send', ...rest].join('/')} wallet={w.account} chain={chain} rest={rest} />,
-    activity: (chain, safe) => (mine(chain, safe) ? <FlatActivity wallet={w.account} chain={chain} /> : null),
+    activity: (chain, safe, rest) =>
+      !mine(chain, safe) ? null : rest[0] === 'tx' && rest[1] ? (
+        <FlatDetail key={`${safe}/activity/tx/${rest[1]}`} chain={chain} safe={w.account.safe} id={decodeURIComponent(rest[1])} />
+      ) : (
+        <FlatActivity wallet={w.account} chain={chain} />
+      ),
     token: (chain, safe, token) => (mine(chain, safe) ? <FlatToken wallet={w.account} chain={chain} token={token} network={flatNetworkName(chain)} /> : null),
     owners: (chain, safe) => <WalletOwners key={`${chain}/${safe}/owners`} chain={chain} safe={safe} wallet={w.account} />,
     tx: (chain, safe, hash, home) => (chain === w.chain ? txScreen(chain, safe, hash, home) : null),
