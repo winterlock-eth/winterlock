@@ -6,6 +6,7 @@ import manifest from '../../../contracts/flat-owner.json'
 import { type Address, type PublicClient, createPublicClient, custom, getAddress, http, parseAbi, toHex } from 'viem'
 import { type ChainConfig, chainById, chainOn, safeUrl } from './chains'
 import { type Hex, setting } from './db'
+import { flatRpcUrl, flatTestnets, isFlatTestnet } from './flat-networks'
 import type { Core } from './keylog'
 import { TEXTS as RPC_TEXTS, rpcReason } from './rpc-errors'
 import { SAFE_ABI } from './safe'
@@ -21,7 +22,11 @@ export interface Ctx {
   client: PublicClient
 }
 
+/** The RPC the app reads `chainId` through: the one Settings names, else the chain's public
+ * default. In the test networks' build, the build's for each of them (lib/flat-networks.ts,
+ * flatRpcUrl), whatever Settings names, as the flat wallet reads its own network. */
 export async function rpcUrlFor(db: IDBDatabase, chainId: number): Promise<string> {
+  if (flatTestnets() && isFlatTestnet(chainId)) return flatRpcUrl(chainId)
   return (await setting<string>(db, `rpc:${chainId}`)) || chainById(chainId).defaultRpc
 }
 

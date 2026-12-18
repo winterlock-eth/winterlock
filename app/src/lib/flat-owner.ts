@@ -28,7 +28,7 @@ import { type Core, recordStatelessThen } from './keylog'
 import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, readChainLogs } from './log-range'
 import { FLAT_TEAM_VOTE_PREFIX, type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
-import { MODULES_ABI, SENTINEL, SLOTS } from './safe-settings'
+import { MODULES_ABI, SENTINEL, SLOTS, type SetupRefusal, settingRefusal, slotAddress } from './safe-settings'
 import { SAFE_141, SAFE_141_CODE, initializer } from './solo'
 
 export const OWNER_ABI = parseAbi([
@@ -296,12 +296,19 @@ export async function readMember(local: Local, owner: Address, manager: Hex, blo
   return { member, row, plan }
 }
 
-/** Why the wallet doesn't sign for a Safe: not the pinned proxy and singleton (Safe v1.4.1 L2), a
- * module, a guard, or a fallback handler other than the canonical one. */
-export type SetupProblem = 'version' | 'module' | 'guard' | 'handler'
+/** A Safe checkSafeSetup refused: its message, and `reason`, why (lib/safe-settings.ts, SetupRefusal),
+ * for a screen that says it in its own words. */
+export class SafeSetupError extends Error {
+  constructor(message: string, readonly reason: SetupRefusal) {
+    super(message)
+  }
+}
 
-/** The Safe's setup against the pins, at one block: its problem, or null. */
-async function setupProblem(local: Local, safe: Address, blockNumber: bigint): Promise<SetupProblem | null> {
+/** The pinned Safe proxy and singleton (Safe v1.4.1 L2), no guard, no module, the canonical fallback handler.
+ * A team Safe was never set up by this wallet, so its refusals say what the wallet doesn't sign for.
+ * Each refusal is a SafeSetupError, its reason the first that applies (lib/safe-settings.ts,
+ * settingRefusal), or `guard` or `handler` for a word with more than an address in it. */
+async function checkSafeSetup(local: Local, safe: Address, blockNumber: bigint, team = false) {
   const { client } = local
   const pins = safePins(local.chain)
   if (!pins) throw new Error('This build pins no Safe code for this chain.')
@@ -309,27 +316,20 @@ async function setupProblem(local: Local, safe: Address, blockNumber: bigint): P
     client.getCode({ address: safe, blockNumber }),
     client.getStorageAt({ address: safe, slot: '0x0', blockNumber }),
   ])
-  if (!code || keccak256(code) !== pins.SafeProxy || !slot || BigInt(slot) !== BigInt(SAFE_141.singletonL2)) return 'version'
+  if (!code || keccak256(code) !== pins.SafeProxy || !slot || BigInt(slot) !== BigInt(SAFE_141.singletonL2))
+    throw new SafeSetupError(team ? 'The wallet doesn’t sign for this Safe’s version.' : `The ${local.testnet ? '' : 'local '}Safe proxy or singleton changed.`, 'version')
   const [guard, handler, [modules, next]] = await Promise.all([
     client.getStorageAt({ address: safe, slot: SLOTS.guard, blockNumber }),
     client.getStorageAt({ address: safe, slot: SLOTS.fallbackHandler, blockNumber }),
     client.readContract({ address: safe, abi: MODULES_ABI, functionName: 'getModulesPaginated', args: [SENTINEL, 1n], blockNumber }),
   ])
-  if (modules.length || next !== SENTINEL) return 'module'
-  if (!guard || BigInt(guard) !== 0n) return 'guard'
-  if (!handler || BigInt(handler) !== BigInt(SAFE_141.fallbackHandler)) return 'handler'
-  return null
-}
-
-/** The pinned Safe proxy and singleton (Safe v1.4.1 L2), no guard, no module, the canonical fallback handler.
- * A team Safe was never set up by this wallet, so its refusals say what the wallet doesn't sign for. */
-async function checkSafeSetup(local: Local, safe: Address, blockNumber: bigint, team = false) {
-  const problem = await setupProblem(local, safe, blockNumber)
-  if (problem === 'version')
-    throw new Error(team ? 'The wallet doesn’t sign for this Safe’s version.' : `The ${local.testnet ? '' : 'local '}Safe proxy or singleton changed.`)
-  if (problem) throw new Error(team
-    ? 'This Safe has a module, a guard or its own handler, which the wallet doesn’t sign for.'
-    : 'The local Safe guard, modules or fallback handler changed.')
+  if (!guard || BigInt(guard) !== 0n || !handler || BigInt(handler) !== BigInt(SAFE_141.fallbackHandler) ||
+      modules.length || next !== SENTINEL) {
+    const reason = settingRefusal({ modules: [...modules], moreModules: next !== SENTINEL, guard: slotAddress(guard), moduleGuard: null, fallbackHandler: slotAddress(handler) })
+    throw new SafeSetupError(team
+      ? 'This Safe has a module, a guard or its own handler, which the wallet doesn’t sign for.'
+      : 'The local Safe guard, modules or fallback handler changed.', reason ?? (!guard || BigInt(guard) !== 0n ? 'guard' : 'handler'))
+  }
 }
 
 export async function readSafe(local: Local, safe: Address, owner: Address, blockNumber: bigint, cosigner?: Address) {
@@ -384,22 +384,26 @@ export async function readTeamSafe(local: Local, safe: Address, owner: Address, 
 const VERSION_ABI = parseAbi(['function VERSION() view returns (string)'])
 
 /** A Safe as Adding a Safe reads it, at the latest block, before any key is made: why the wallet
- * doesn't sign for it (`refused`; a Safe older than 1.4 as 'version'), else its owners, each
- * classified (a label: a Winterlock signer is recognised by its code alone), its threshold, and
- * whether `owner` is one of them. A Safe of a later version than the pinned one isn't refused as
- * older: it throws, as an address with no Safe does. */
-export async function readJoin(local: Local, safe: Address, owner: Address): Promise<{ refused?: SetupProblem; owners?: TeamOwner[]; threshold?: number; signer: boolean }> {
+ * doesn't sign for it (`refused`, checkSafeSetup's SafeSetupError reason: lib/safe-settings.ts,
+ * SetupRefusal), else its owners, each classified (a label: a Winterlock signer is recognised by
+ * its code alone), its threshold, and whether `owner` is one of them. An address with no Safe, or
+ * one that doesn't answer as a Safe does, throws. */
+export async function readJoin(local: Local, safe: Address, owner: Address): Promise<{ refused?: SetupRefusal; owners?: TeamOwner[]; threshold?: number; signer: boolean }> {
   const { client } = local
   const blockNumber = await client.getBlockNumber()
   const code = await client.getCode({ address: safe, blockNumber })
   if (!code || code === '0x') throw new Error('There’s no Safe at this address on this network.')
-  const refused = await setupProblem(local, safe, blockNumber)
+  const refused = await checkSafeSetup(local, safe, blockNumber, true).then(
+    () => undefined,
+    (e) => {
+      if (e instanceof SafeSetupError) return e.reason
+      throw e
+    },
+  )
   if (refused === 'version') {
-    const version = await client.readContract({ address: safe, abi: VERSION_ABI, functionName: 'VERSION', blockNumber })
+    await client.readContract({ address: safe, abi: VERSION_ABI, functionName: 'VERSION', blockNumber })
       .catch(() => { throw new Error('This address doesn’t answer as a Safe does.') })
-    const [major, minor] = version.split('.').map(Number)
-    if (major === 1 && minor < 4) return { refused, signer: false }
-    throw new Error('The wallet doesn’t sign for this Safe’s version.')
+    return { refused, signer: false }
   }
   const { owners, threshold } = await teamOwners(local, safe, blockNumber)
   return { ...refused ? { refused } : {}, owners, threshold: Number(threshold), signer: owners.some(o => o.address === owner) }
