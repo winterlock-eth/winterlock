@@ -20,8 +20,8 @@ import { ERC20_ABI } from '../src/lib/safe'
 import { type SafeAccount, openDb } from '../src/lib/db'
 import type { Place } from '../src/lib/hidden-tokens'
 import { DAYS, HOURS, PRICED, type Quotes, type Range, TOKEN_BAND, nearestPoint, oneOf, pointTimeText, quotesFor, rangeRidgeOf, rangeSetting, ridgeShape } from '../src/lib/prices'
-import { STATES } from '../src/play/states'
-import { CHAIN, WALLET, network, standIns } from '../src/play/world'
+import { FLAT_TOKEN, STATES } from '../src/play/states'
+import { CHAIN, FROST, USDC as PLAY_USDC, WALLET, network, standIns } from '../src/play/world'
 import { TokenScreen, TokenView, knownLabel, readToken, routeToken, stepPoint } from '../src/screens/token'
 import { Screen } from '../src/ui'
 import { type CallHandler, ChainStandIn, revert } from './chain-stand-in'
@@ -89,6 +89,19 @@ describe('the route', () => {
     expect(routeToken('0x12')).toBeUndefined()
     const screen = view({ token: USDC_1 })
     expect(screen.props).toMatchObject({ title: 'USDC', back: `/safe/1/${SAFE}`, testid: 'token' })
+  })
+
+  it('the flat wallet’s page on the play page, where a state sets it (play/states.ts, FLAT_TOKEN): the wallet’s own, keyed by the network and the token', () => {
+    FLAT_TOKEN.on = true
+    try {
+      const usdc = page(`/safe/${CHAIN}/${WALLET}/token/${PLAY_USDC}/${CHAIN}`, dev) as VNode<Record<string, unknown>>
+      expect([usdc.type, usdc.key, usdc.props.token, usdc.props.noSend, usdc.props.activity]).toEqual([TokenScreen, `${CHAIN}/${WALLET}/token/${PLAY_USDC}`, PLAY_USDC, null, `/safe/${CHAIN}/${WALLET}/activity`])
+      const frost = page(`/safe/${CHAIN}/${WALLET}/token/${FROST}/${CHAIN}`, dev) as VNode<Record<string, unknown>>
+      expect([frost.key, frost.props.noSend]).toEqual([`${CHAIN}/${WALLET}/token/${FROST}`, 'This wallet sends ETH and its listed tokens only.'])
+    } finally {
+      FLAT_TOKEN.on = false
+    }
+    expect((page(`/safe/${CHAIN}/${WALLET}/token/${PLAY_USDC}`, dev) as VNode<Record<string, unknown>>).props.noSend).toBeUndefined()
   })
 
   it('opens Send through the catalog’s port on its routes: the list, and the form a token’s page opens', () => {

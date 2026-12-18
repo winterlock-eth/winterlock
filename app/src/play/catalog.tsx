@@ -22,10 +22,11 @@ import { FlatSiteAsk } from '../screens/flat-sites'
 import { SiteBar } from '../screens/site-bar'
 import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
+import { flatTokenPage } from '../screens/wallet-shell'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
-import { SITE_ASK } from './states'
+import { FLAT_TOKEN, SITE_ASK } from './states'
 import { JOIN_SAMPLE } from './states-join'
 import { TEAM, TEAM_SIGNERS } from './states-team'
 import { DOORS, READY_OVER } from './states-welcome'
@@ -97,7 +98,8 @@ const CATALOG: Routes = {
     ) : (
       <ActivityScreen key={`${chain}/${safe}/activity/${rest.join('/')}`} chain={chain} safe={safe} filter={activityRoute(rest, chain)} />
     ),
-  token: (chain, safe, token, on) => <TokenScreen key={`${chain}/${safe}/token/${[token, ...(on === undefined ? [] : [on])].join('/')}`} chain={chain} safe={safe} token={token} on={on} />,
+  // the flat wallet's page where a state set it (play/states.ts, FLAT_TOKEN)
+  token: (chain, safe, token, on) => FLAT_TOKEN.on ? flatTokenPage(chain, safe, token) : <TokenScreen key={`${chain}/${safe}/token/${[token, ...(on === undefined ? [] : [on])].join('/')}`} chain={chain} safe={safe} token={token} on={on} />,
   // the Team Safe's with each signer's kind, the play page's stand-ins (play/states-team.ts)
   owners: (chain, safe) => <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} kinds={safe.toLowerCase() === TEAM.toLowerCase() ? TEAM_SIGNERS : undefined} />,
   // a queued transaction's review, its Sign and Send stand-ins where the play page sets them

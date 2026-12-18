@@ -66,6 +66,9 @@ import { catalogFees } from '../src/play/catalog-fees'
 // the wallet's "needs more ETH" (Q323): imported apart, as the lines above
 import { LowEth } from '../src/lib/flat-relay'
 import { LOW_ETH_SAMPLE, SITE_ASK } from '../src/play/states'
+// the flat wallet's token page (#328): imported apart, as the lines above
+import { listedToken } from '../src/lib/flat-tokens'
+import { FLAT_TOKEN } from '../src/play/states'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -334,6 +337,34 @@ describe('play states', () => {
     expect(rangeRidgeOf(CHAIN, [oneOf(null)], q, '24h')).toHaveLength(HOURS + 1)
     expect(rangeRidgeOf(CHAIN, [oneOf(USDC)], q, '1m')).toHaveLength(31)
     expect(w.prices.asked).toHaveLength(4)
+  })
+
+  it('flat-token-usdc and flat-token-unlisted: the flat wallet’s token page, as the tester build and the test networks’ build show it', async () => {
+    try {
+      const ids = ['flat-token-usdc', 'flat-token-unlisted']
+      expect(ids.map((id) => STATES.find((s) => s.id === id)!.route)).toEqual([`/safe/${CHAIN}/${WALLET}/token/${USDC}/${CHAIN}`, `/safe/${CHAIN}/${WALLET}/token/${FROST}/${CHAIN}`])
+      for (const id of ids) expect(STATES.filter((s) => s.route === STATES.find((x) => x.id === id)!.route)).toHaveLength(1)
+      // the tester build: Sepolia as Ethereum, USDC priced, and listed, so Send pays it
+      const tester = await seeded('flat-token-usdc')
+      expect(FLAT_TOKEN.on).toBe(true)
+      expect(NETWORKS_STAND_IN.map((n) => [n.chain, n.as])).toEqual([[CHAIN, 1]])
+      expect(coinOf(CHAIN, USDC)).toBe('coingecko:usd-coin')
+      expect(listedToken(CHAIN, USDC)?.symbol).toBe('USDC')
+      const ctx = await ctxFor(tester.db, CHAIN)
+      expect(await ctx.client.readContract({ address: USDC, abi: ERC20_ABI, functionName: 'balanceOf', args: [WALLET] })).toBe(320_000000n)
+      NETWORKS_STAND_IN.length = 0
+      FLAT_TOKEN.on = false
+      // the test networks' build: no prices; FROST held and not listed
+      const testnet = await seeded('flat-token-unlisted')
+      expect(FLAT_TOKEN.on).toBe(true)
+      expect([NETWORKS_STAND_IN.length, pricedTokens(CHAIN)]).toEqual([0, []])
+      expect(listedToken(CHAIN, FROST)).toBeUndefined()
+      const read = await ctxFor(testnet.db, CHAIN)
+      expect(await read.client.readContract({ address: FROST, abi: ERC20_ABI, functionName: 'balanceOf', args: [WALLET] })).toBe(parseEther('1500'))
+    } finally {
+      NETWORKS_STAND_IN.length = 0
+      FLAT_TOKEN.on = false
+    }
   })
 
   it('home-usdt: USDT paid in from outside, never seen here, with its value on Home (#143)', async () => {
