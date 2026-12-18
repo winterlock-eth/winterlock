@@ -1,15 +1,15 @@
 // The screens' router, for the play page's catalog (play/catalog.tsx) and the flat wallet on the
 // test networks (screens/wallet-shell.tsx): a route's screen, given what each puts where they
 // differ (Routes). The catalog has every screen, on its sample data and stand-ins; the wallet has
-// Home, Receive, Settings, a Safe's Details and what waits, and johba's flat Send, Activity and
-// token pages, until the slices after it wire the rest.
+// Home, Receive, Settings, a Safe's Details, what waits and a queued transaction's review, and
+// johba's flat Send, Activity and token pages, until the slices after it wire the rest.
 
 import type { VNode } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Address } from 'viem'
 import { useApp } from '../app'
 import { type Chosen, currentSafe } from '../lib/current'
-import type { SafeAccount } from '../lib/db'
+import type { Hex, SafeAccount } from '../lib/db'
 import { joinedSafes } from '../lib/safe-list'
 import { BAR_TEXTS, Screen } from '../ui'
 import { BatchScreen } from './batch'
@@ -41,6 +41,9 @@ export interface Routes {
   token(chain: number, safe: Address, token: string, on: number | undefined): VNode | null
   /** a Safe's signers and threshold, where there is a screen for them */
   owners?(chain: number, safe: Address): VNode
+  /** a queued transaction's review, in the wallet (the catalog has it on every Safe): `hash`, its
+   * SafeTx hash; `home`, the network of the Home it was opened from, where that is another */
+  tx?(chain: number, safe: Address, hash: Hex, home: number | undefined): VNode | null
   /** Add a Safe's port, where Add a Safe is: the catalog's sample (play/states-join.ts), the
    * wallet's (screens/wallet-team.tsx) */
   join?: JoinPort
@@ -109,12 +112,18 @@ function SitesScreen(props: { chain: number; safe: `0x${string}` }) {
   )
 }
 
+/** A queued transaction's review, started afresh for another transaction or Safe. */
+export const txScreen = (chain: number, safe: Address, hash: Hex, home?: number) => <TxScreen key={`${chain}/${safe}/${hash}`} chain={chain} safe={safe} hash={hash} home={home} />
+
 function safePage(p: string[], routes: Routes): VNode | null {
   const chain = Number(p[1])
   const safe = p[2] as `0x${string}`
   const full = routes.full
   // keyed, so going from one transaction or Safe to another starts the screen afresh
-  if (full && p[3] === 'tx' && p[4]) return <TxScreen key={`${chain}/${safe}/${p[4]}`} chain={chain} safe={safe} hash={p[4] as `0x${string}`} home={p[5] === 'home' ? routeNetwork(p[6]) : undefined} />
+  if (p[3] === 'tx' && p[4]) {
+    const home = p[5] === 'home' ? routeNetwork(p[6]) : undefined
+    return full ? txScreen(chain, safe, p[4] as Hex, home) : (routes.tx?.(chain, safe, p[4] as Hex, home) ?? null)
+  }
   if (p[3] === 'token' && p[4]) return routes.token(chain, safe, p[4], routeNetwork(p[5]))
   if (p[3] === 'send') return routes.send(chain, safe, p.slice(4))
   if (p[3] === 'owners') return routes.owners?.(chain, safe) ?? null

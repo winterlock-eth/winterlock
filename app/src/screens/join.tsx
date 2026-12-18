@@ -31,8 +31,8 @@ import { type CheckState, SafeCheck } from './safe-check'
 import { Who, useJoinedSafes } from './switcher'
 
 /** A Safe the relayer lists with the member's Winterlock signer: where it is read, the networks it
- * is on, its threshold and signers, and how many of its transactions wait for the member (none
- * given until the wallet counts them, S5). */
+ * is on, its threshold and signers, and how many of its transactions wait for the member (the
+ * catalog's sample; the wallet counts them on Adding a Safe's end, JoinPort.waits). */
 export interface FoundSafe {
   chain: number
   safe: Address
@@ -74,6 +74,8 @@ export interface JoinPort {
   read?(env: Env, chain: number, safe: Address): Promise<JoinRead>
   /** this browser's payment key for the Safe, sent and in place; `step`, what it does now */
   grant?(env: Env, chain: number, safe: Address, step: (label: string) => void): Promise<void>
+  /** how many of the Safe's transactions wait for the member's signature, counted as Home counts them */
+  waits?(env: Env, chain: number, safe: Address): Promise<number>
 }
 
 /** Every sentence of these screens, in one place. */
@@ -640,11 +642,25 @@ function GrantScreen(props: { chain: number; safe: Address }) {
 /** The end: the key in place on each network, what waits for the member's signature, and the Safe
  * to open. */
 function DoneScreen(props: { chain: number; safe: Address; port: JoinPort }) {
-  const db = useApp().env.db
+  const { env } = useApp()
+  const db = env.db
   const T = JOIN_TEXTS
   const chains = chainsOf(props.port, props.chain, props.safe)
-  // what waits, where the port knows it: the catalog's sample (the wallet's count comes with S5)
-  const waits = props.port.found ? (props.port.found.find((f) => isAddressEqual(f.safe, props.safe))?.waits ?? 0) : undefined
+  // what waits, where the port knows it: the catalog's sample, or the wallet's count once read (none
+  // where its read fails)
+  const [counted, setCounted] = useState<number | undefined>(undefined)
+  useEffect(() => {
+    if (!props.port.waits) return
+    let live = true
+    props.port.waits(env, props.chain, props.safe).then(
+      (n) => live && setCounted(n),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [props.chain, props.safe])
+  const waits = props.port.found ? (props.port.found.find((f) => isAddressEqual(f.safe, props.safe))?.waits ?? 0) : counted
   return (
     <Screen title={T.doneTitle} testid="join-step" data={{ step: 'done' }}>
       <p data-testid="join-done">{T.doneLead(chains)}</p>

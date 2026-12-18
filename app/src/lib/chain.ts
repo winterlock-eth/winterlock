@@ -146,8 +146,20 @@ export function short(e: unknown): string {
  * followed by a 32-byte genesis key. This bytecode match alone does not establish a verified
  * deployment or registration. */
 export async function isOwnerContract(ctx: Ctx, _core: Core, address: Address): Promise<boolean> {
-  const code = (await ctx.client.getCode({ address }))?.toLowerCase()
-  return !!code && code.length === manifest.member.runtimePrefix.length + 64 && code.startsWith(manifest.member.runtimePrefix)
+  const code = await ctx.client.getCode({ address })
+  return !!code && isMemberCode(code)
+}
+
+/** Whether `code` is a Winterlock signer's (a flat member's): the ERC-1167 proxy to the pinned
+ * implementation, then a genesis key that isn't all zero. The contract has no member with that key:
+ * FlatMember's constructor refuses it (FlatOwner._announce, InvalidKey), and FlatSafeOwner reads a
+ * zero key as no genesis (_genesisMaterial), so such code accepts no vote. A label that picks how
+ * its signatures are asked (confirmations.ts) and what a Safe's signer is called (flat-owner.ts,
+ * ownerKind), never evidence of a registration. */
+export function isMemberCode(code: string): boolean {
+  const prefix = manifest.member.runtimePrefix.toLowerCase()
+  const c = code.toLowerCase()
+  return c.length === prefix.length + 64 && c.startsWith(prefix) && !/^0*$/.test(c.slice(prefix.length))
 }
 
 /** Why the Safe's own call (not its execTransaction) fails at the latest block, if it does: a

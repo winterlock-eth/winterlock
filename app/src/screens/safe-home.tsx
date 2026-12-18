@@ -78,6 +78,7 @@ const TEXTS = {
   /** the listed signatures that don't count, by kind */
   invalid: (n: number) => (n === 1 ? 'The queue lists a signature for it that isn’t valid.' : `The queue lists ${n} signatures for it that aren’t valid.`),
   duplicate: (n: number) => (n === 1 ? 'It lists a valid signature twice: it counts once.' : `It lists ${n} extra copies of valid signatures: a signature counts once.`),
+  unchecked: (n: number) => (n === 1 ? 'The queue lists a signature for it that your RPC endpoint couldn’t check.' : `The queue lists ${n} signatures for it that your RPC endpoint couldn’t check.`),
   /** #88: under an entry the app judged broken or forged (data-testid="queue-hide"), its title, and
    * under one hidden and shown again (data-testid="queue-unhide") */
   hide: 'Hide',
@@ -118,9 +119,10 @@ export interface OwnWaiting {
 /** What waits outside the Safe's queue, as the host reads it (OwnWaiting): none where it gives none. */
 export const OwnWaitingContext = createContext<(db: IDBDatabase) => Promise<OwnWaiting[]>>(async () => [])
 
-/** Whether the host has a transaction's screen (screens/transaction.tsx) for Review to open: the
- * play page has; the wallet hasn't yet (screens/wallet-shell.tsx). */
-export const TxPagesContext = createContext(true)
+/** Where the host has a transaction's screen (screens/transaction.tsx) for Review to open: null, on
+ * every network, as the play page has; else on that network only, as the wallet has on its own
+ * (screens/wallet-shell.tsx). */
+export const TxPagesContext = createContext<number | null>(null)
 
 /** A Safe's screen, at the top of the app: the home shows the chosen Safe here, and opening a Safe
  * chooses it (lib/current.ts). `view`: what waits for signatures, or its Details, on a screen of
@@ -149,7 +151,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // what waits outside its queue (OwnWaiting), read again with the rest
   const readOwn = useContext(OwnWaitingContext)
   const [own, setOwn] = useState<OwnWaiting[]>([])
-  const txPages = useContext(TxPagesContext)
+  const txOn = useContext(TxPagesContext)
+  const txPages = txOn === null || txOn === props.chain
   useEffect(() => {
     let live = true
     readOwn(app.env.db).then(
@@ -945,8 +948,8 @@ function NotCounted(props: { n: number; counts: ListedCounts }) {
   if (!props.n) return null
   const k = props.counts
   return (
-    <span class="t-small t-muted" data-testid="not-counted" data-n={props.n} data-invalid={k.invalid} data-forged={k.forged} data-duplicate={k.duplicate}>
-      {[k.invalid > 0 && TEXTS.invalid(k.invalid), k.duplicate > 0 && TEXTS.duplicate(k.duplicate)].filter(Boolean).join(' ')}
+    <span class="t-small t-muted" data-testid="not-counted" data-n={props.n} data-invalid={k.invalid} data-forged={k.forged} data-duplicate={k.duplicate} data-unchecked={k.unchecked}>
+      {[k.invalid > 0 && TEXTS.invalid(k.invalid), k.unchecked > 0 && TEXTS.unchecked(k.unchecked), k.duplicate > 0 && TEXTS.duplicate(k.duplicate)].filter(Boolean).join(' ')}
     </span>
   )
 }

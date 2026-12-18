@@ -177,7 +177,7 @@ describe('Home’s block: Review', () => {
     expect(reviewPage({ ...at, all: 1, own: [mine], queued: [] })).toBe(mine.href)
     expect(reviewPage({ ...at, all: 1, own: [], queued: [item(HASH)] })).toBe(`/safe/${CHAIN}/${SAFE}/tx/${HASH}`)
   })
-  it('where the host has no transaction’s screen (the wallet), one in the queue: the waiting screen; its own, still its screen', () => {
+  it('where the host has no transaction’s screen (the wallet, on another network), one in the queue: the waiting screen; its own, still its screen', () => {
     expect(reviewPage({ ...at, txPages: false, all: 1, own: [], queued: [item(HASH)] })).toBe(`/safe/${CHAIN}/${SAFE}/waiting`)
     expect(reviewPage({ ...at, txPages: false, all: 1, own: [mine], queued: [] })).toBe(mine.href)
   })

@@ -4,7 +4,7 @@
 
 import { type Address, type Hex, encodeAbiParameters, parseAbiParameters, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type Queues, merge, postProposal, roomAt, withData } from '../src/lib/queues'
+import { FLAT_NO_COPY, type Queues, merge, postConfirmation, postProposal, queuesFor, roomAt, withData } from '../src/lib/queues'
 import { execCalldata, safeTx } from '../src/lib/safe'
 import { EXECUTION_FAILURE, EXECUTION_SUCCESS, SAFE_MULTISIG_TRANSACTION, keepCursor, scanSince } from '../src/lib/scan'
 import { Service, ServiceError, type ServiceTx } from '../src/lib/service'
@@ -214,6 +214,36 @@ describe('writes: the relayer’s queue first', () => {
     expect(calls).toEqual(['relayer'])
     expect(steps.some((s) => s.includes('Safe’s Transaction Service'))).toBe(false)
     expect(r.mirror).toMatch(/switched off in Settings: it got no copy.*The relayer’s queue holds it/)
+  })
+
+  it('a flat wallet’s build: Safe’s service read, but given no copy of a proposal or a confirmation, and the note says why', async () => {
+    const { q, calls } = writers([async () => {}], async () => {})
+    const steps: string[] = []
+    const r = await postProposal({ ...q, copies: false }, randAddress(), tx, hash, randAddress(), '0x01', (s) => steps.push(s))
+    expect(calls).toEqual(['relayer'])
+    expect(steps.some((s) => s.includes('Safe’s Transaction Service'))).toBe(false)
+    expect(r.mirror).toBe(FLAT_NO_COPY)
+    const confirmed: string[] = []
+    const c = await postConfirmation(
+      { ...q, relayer: { read: null as any, write: { propose: async () => {}, confirm: async () => void confirmed.push('relayer') } }, service: { read: null as any, write: { propose: async () => void confirmed.push('service'), confirm: async () => void confirmed.push('service') } }, copies: false },
+      randAddress(), tx, hash, randAddress(), '0x01', () => {},
+    )
+    expect(confirmed).toEqual(['relayer'])
+    expect(c.mirror).toBe(FLAT_NO_COPY)
+  })
+
+  it('the queues a flat wallet’s build reads: Safe’s service where it’s on, given no copies; another build copies', async () => {
+    const { db } = await freshDb()
+    vi.stubEnv('VITE_FLAT_RELAYER', 'http://127.0.0.1:9')
+    try {
+      expect((await queuesFor(db, 11155111)).copies).toBeUndefined()
+      vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+      const q = await queuesFor(db, 11155111)
+      expect(q.service).not.toBeNull()
+      expect(q.copies).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('a refusal by the relayer’s queue stops the flow: Safe’s service gets nothing', async () => {

@@ -7,6 +7,12 @@
 // alone, and nothing is read from or copied to Safe's service. So on a chain it doesn't serve
 // (chains.ts: service null, the L2 test networks): there the relayer's queue is the only queue.
 //
+// A flat wallet's build copies nothing to Safe's service (team-safes.md, decision 2): every
+// signature it gives out is its Winterlock signer's vote, which Safe's service can't check (it asks
+// the signer directly, which answers only the Safe during execTransaction) and which is over the
+// size it takes (#301). It still reads Safe's service where it's on, so a proposal made in Safe's
+// app by an ordinary co-signer shows.
+//
 // Reads ask both and merge them by SafeTx hash, with the union of the confirmations; each
 // transaction and confirmation says where it is held. A queue that doesn't answer is reported
 // next to what the other one gave. Everything is decoded and checked as before: neither queue is
@@ -18,6 +24,7 @@ import { type ChainConfig, chainById } from './chains'
 import { noSafeAppLine } from './l2'
 import type { Hex } from './db'
 import { Refused } from './keylog'
+import { flatBuild } from './flat-networks'
 import { type QueueLimits, cachedTerms, relayerUrl } from './relayer'
 import { SAFE_SERVICE_ID, serviceOn } from './services'
 import type { SafeTx } from './safe'
@@ -88,6 +95,8 @@ export interface Queues {
   /** Safe's service on the chain, or null while the member has it switched off or where it runs
    * none */
   service: { read: Service; write: ServiceWriter } | null
+  /** false: Safe's service is read but given no copy of what is posted (a flat wallet's build) */
+  copies?: false
 }
 
 /** The queues on a chain, with the relayer at `relayerUrl`. Its terms name its queue's path; if
@@ -114,9 +123,11 @@ export async function queuesAt(relayerUrl: string, chainId: number, safeService 
   }
 }
 
-/** The queues on a chain, with the relayer this browser uses. */
+/** The queues on a chain, with the relayer this browser uses; in a flat wallet's build, Safe's
+ * service given no copies. */
 export async function queuesFor(db: IDBDatabase, chainId: number): Promise<Queues> {
-  return queuesAt(await relayerUrl(db), chainId, await serviceOn(db, SAFE_SERVICE_ID))
+  const q = await queuesAt(await relayerUrl(db), chainId, await serviceOn(db, SAFE_SERVICE_ID))
+  return flatBuild() ? { ...q, copies: false } : q
 }
 
 /** Why a queue's answer is missing, as one line. */
@@ -345,6 +356,7 @@ async function toRelayer(write: () => Promise<void>, step: (label: string) => vo
  * chain it doesn't serve, it gets none. */
 async function mirror(q: Queues, write: (w: ServiceWriter) => Promise<void>): Promise<string | undefined> {
   if (!chainById(q.chainId).service) return noSafeAppLine(chainById(q.chainId).name)
+  if (q.copies === false) return FLAT_NO_COPY
   if (!q.service) return `${SAFE_SERVICE} is switched off in Settings: it got no copy, and co-signers who use Safe’s app don’t see it there. The relayer’s queue holds it.`
   const w = q.service.write
   try {
@@ -354,6 +366,9 @@ async function mirror(q: Queues, write: (w: ServiceWriter) => Promise<void>): Pr
     return `${SAFE_SERVICE} didn’t take it (${why(e)}). The relayer’s queue holds it; co-signers who use Safe’s app don’t see it there.`
   }
 }
+
+/** Why Safe's service has no copy of a Winterlock signer's vote (Queues.copies). */
+export const FLAT_NO_COPY = `${SAFE_SERVICE} gets no copy: it can’t check a Winterlock signer’s signature, so co-signers who use Safe’s app don’t see it there. The relayer’s queue holds it.`
 
 export interface Posted {
   /** why Safe's service has no copy, if it hasn't */
@@ -365,7 +380,7 @@ export async function postProposal(q: Queues, safe: Address, tx: SafeTx, hash: H
   const r = relayerFirst(q)
   step('Recording it in the relayer’s queue')
   await toRelayer(() => r.write.propose(safe, tx, hash, sender, signature), step)
-  if (q.service) step(`Proposing it at ${SAFE_SERVICE} too`)
+  if (q.service && q.copies !== false) step(`Proposing it at ${SAFE_SERVICE} too`)
   return { mirror: await mirror(q, (w) => w.propose(safe, tx, hash, sender, signature)) }
 }
 
@@ -384,7 +399,7 @@ export async function postConfirmation(q: Queues, safe: Address, tx: SafeTx, has
   }
   step('Recording the confirmation in the relayer’s queue')
   await toRelayer(() => confirmOrPropose(r.write), step)
-  if (q.service) step(`Sending it to ${SAFE_SERVICE} too`)
+  if (q.service && q.copies !== false) step(`Sending it to ${SAFE_SERVICE} too`)
   return { mirror: await mirror(q, confirmOrPropose) }
 }
 

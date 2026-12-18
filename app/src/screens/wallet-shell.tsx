@@ -25,11 +25,11 @@ import { useWallet } from '../wallet-context'
 import { ActivityDetail } from './activity-detail'
 import { FlatActivity, FlatToken } from './flat-home'
 import { FlatSend } from './flat-send'
-import { type Routes, route } from './router'
+import { type Routes, route, txScreen } from './router'
 import { type OwnWaiting, OwnWaitingContext, TxPagesContext } from './safe-home'
-import { SafeSwitch } from './switcher'
+import { SafeSwitch, WaitsForYouContext } from './switcher'
 import type { PendingTransfer } from './wallet-send'
-import { WalletOwners, walletJoin } from './wallet-team'
+import { WalletOwners, walletJoin, walletWaits } from './wallet-team'
 
 /** The wallet as browser-wallet.tsx read and checked it, with johba's screens and slots for it. */
 export interface ShellWallet {
@@ -86,7 +86,8 @@ export function FlatDetail(props: { chain: number; safe: Address; id: string }) 
 /** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,
  * and his pending screen while a payment waits; his Activity and token pages, and a transaction's
  * details over his Activity's entry; none for another Safe; Add a Safe and a Safe's signers on the
- * wallet's port and reads (wallet-team.tsx). */
+ * wallet's port and reads (wallet-team.tsx); a team Safe's queued transaction on the wallet's
+ * network, its approvals counted as the Safe counts them (lib/confirmations.ts). */
 export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' | 'pending'>): Routes {
   const mine = (chain: number, safe: string) => chain === w.chain && isAddressEqual(safe as `0x${string}`, w.account.safe)
   return {
@@ -101,6 +102,7 @@ export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' |
       ),
     token: (chain, safe, token) => (mine(chain, safe) ? <FlatToken wallet={w.account} chain={chain} token={token} network={flatNetworkName(chain)} /> : null),
     owners: (chain, safe) => <WalletOwners key={`${chain}/${safe}/owners`} chain={chain} safe={safe} wallet={w.account} />,
+    tx: (chain, safe, hash, home) => (chain === w.chain ? txScreen(chain, safe, hash, home) : null),
     join: walletJoin(w.account, w.chain),
   }
 }
@@ -139,10 +141,16 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
   return <ShellView app={app} path={props.path} wallet={w} />
 }
 
+/** No wallet, nothing waits for its signer. */
+const NO_WAITS = async () => new Map<string, number>()
+
 /** The router under the app's context (`app`, the wallet's owner its account), the switcher in
  * the screen bar, a site's request under it, on Home the site bar and the last payment's outcome,
- * and the payment that waits for Home's block (OwnWaitingContext). No transaction's screen yet
- * (TxPagesContext): Review opens the waiting screen for what waits in the queue. */
+ * the payment that waits for Home's block (OwnWaitingContext), and the switcher's count badge from
+ * the wallet's own count of its team Safes (WaitsForYouContext: one reader while the wallet and its
+ * network stay, walletWaits). Review on Home opens one transaction that waits in the queue on the
+ * wallet's network, where its screen is routed, and the waiting screen on the others
+ * (TxPagesContext). */
 export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null }) {
   const w = props.wallet
   const pending = w?.pending
@@ -154,7 +162,9 @@ export function ShellView(props: { app: AppState; path: string; wallet: ShellWal
         <HeaderAlerts.Provider value={w?.asks}>
           <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
             <OwnWaitingContext.Provider value={waiting}>
-              <TxPagesContext.Provider value={false}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w) : NO_WALLET)}</TxPagesContext.Provider>
+              <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : NO_WAITS}>
+                <TxPagesContext.Provider value={w?.chain ?? null}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w) : NO_WALLET)}</TxPagesContext.Provider>
+              </WaitsForYouContext.Provider>
             </OwnWaitingContext.Provider>
           </SiteSlot.Provider>
         </HeaderAlerts.Provider>

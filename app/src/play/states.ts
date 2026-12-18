@@ -58,6 +58,8 @@ import { SECURITY_STATES } from './states-security'
 import { JOIN_STATES } from './states-join'
 // The shared Safe: its signers with their kinds (Q235, decided A), stand-ins until the wallet reads them (S4)
 import { TEAM_LOOK_STATES } from './states-team'
+// A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
+import { contractSignature } from '../lib/safe'
 
 export interface State {
   id: string
@@ -244,6 +246,15 @@ async function nothingWaits(db: IDBDatabase, w: World) {
   await safes(db)
   await book(db)
   await counted(db, w, [SAFE])
+}
+
+/** The team Safe's transfers waiting as home seeds them, the 0.25 ETH to Bob with a second vote: a
+ * contract's signature by the third signer whose code the RPC endpoint doesn't give
+ * (lib/confirmations.ts: not checked). */
+async function unchecked(db: IDBDatabase, w: World) {
+  await home(db, w)
+  w.relayer.queue.get(WAITING_HASH)!.confirmations!.push({ owner: THIRD_OWNER, signature: contractSignature(THIRD_OWNER, new Uint8Array(65).fill(7)), signatureType: 'CONTRACT_SIGNATURE', submissionDate: new Date().toISOString() } as never)
+  w.chain.fail('eth_getCode', 'the stand-in fails this read', (p) => String(p[0]).toLowerCase() === THIRD_OWNER.toLowerCase())
 }
 
 /** The same, the team Safe given a long name in the account menu, so the bar cuts it. */
@@ -886,6 +897,7 @@ export const STATES: State[] = [
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 to sign', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign, each in its own amber-tinted box with the dot (Q148)', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
+  { id: 'queue-unchecked', label: 'Waiting for signatures on the shared Safe, the 0.25 ETH to Bob with a signer’s contract signature the RPC endpoint couldn’t check: “The queue lists a signature for it that your RPC endpoint couldn’t check.”', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: unchecked },
   { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
