@@ -99,6 +99,40 @@ describe('an existing wallet', () => {
     expect(await (waits.props.value as (db: IDBDatabase) => Promise<ReadonlyMap<string, number>>)(db)).toEqual(new Map())
   })
 
+  it('one count reader while the wallet and its network stay, its counts kept for each database; another wallet or network reads again', async () => {
+    type Reader = (db: IDBDatabase) => Promise<ReadonlyMap<string, number>>
+    const app: AppState = { env: { db: {} as IDBDatabase, core: {} as never }, safeAccount: { owner: OWNER }, reload: async () => {} }
+    const w: ShellWallet = { account, chain: CHAIN, send: h('main', {}) as VNode, siteBar: null, asks: null }
+    const waitsOf = (wallet: ShellWallet | null) => child(child(child(child(child(ShellView({ app, path: '/', wallet }) as El))))).props.value as Reader
+    const read = waitsOf(w)
+    // each render, and a new read of the same wallet: the same reader
+    expect(waitsOf({ ...w, account: { ...account } })).toBe(read)
+    expect(waitsOf(null)).toBe(waitsOf(null))
+    // the database's reads, counted: the list is read once, then kept
+    const { db } = await freshDb()
+    let reads = 0
+    const counted = new Proxy(db, {
+      get(t, p) {
+        if (p === 'transaction') reads++
+        const v = Reflect.get(t, p, t)
+        return typeof v === 'function' ? v.bind(t) : v
+      },
+    })
+    expect(await read(counted)).toEqual(new Map())
+    const once = reads
+    expect(once).toBeGreaterThan(0)
+    expect(await read(counted)).toEqual(new Map())
+    expect(reads).toBe(once)
+    // another wallet, or this one on another network: a reader of its own, which reads the list
+    for (const other of [{ ...w, account: { ...account, owner: getAddress('0x0000000000000000000000000000000000000b11'), safe: OTHER } }, { ...w, chain: 84532 }]) {
+      const before = reads
+      const r = waitsOf(other)
+      expect(r).not.toBe(read)
+      expect(await r(counted)).toEqual(new Map())
+      expect(reads).toBeGreaterThan(before)
+    }
+  })
+
   it('its Safe’s Home, Details and what waits are our Safe screen', () => {
     const home = shell(HOME).screen
     expect(call(home).type).toBe(SafeScreen)

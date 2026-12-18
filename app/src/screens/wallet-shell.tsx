@@ -104,10 +104,14 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
   return <ShellView app={app} path={props.path} wallet={w} />
 }
 
+/** No wallet, nothing waits for its signer. */
+const NO_WAITS = async () => new Map<string, number>()
+
 /** The router under the app's context (`app`, the wallet's owner its account), the switcher in
  * the screen bar, a site's request under it, on Home the site bar and the last payment's outcome,
  * the payment that waits for Home's block (OwnWaitingContext), and the switcher's count badge from
- * the wallet's own count of its team Safes (WaitsForYouContext). */
+ * the wallet's own count of its team Safes (WaitsForYouContext: one reader while the wallet and its
+ * network stay, walletWaits). */
 export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null }) {
   const w = props.wallet
   const pending = w?.pending
@@ -119,7 +123,7 @@ export function ShellView(props: { app: AppState; path: string; wallet: ShellWal
         <HeaderAlerts.Provider value={w?.asks}>
           <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
             <OwnWaitingContext.Provider value={waiting}>
-              <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : async () => new Map()}>
+              <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : NO_WAITS}>
                 {route(props.path, props.app.safeAccount, w ? walletRoutes(w) : NO_WALLET)}
               </WaitsForYouContext.Provider>
             </OwnWaitingContext.Provider>

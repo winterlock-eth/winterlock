@@ -61,24 +61,35 @@ export async function waitsForYou(env: Env, owner: Address, chain: number, safe:
 /** How long the switcher's counts are kept before they are read again: it asks on each screen and
  * each opening, and a read of a Safe's queues checks each of its approvals on chain. */
 const WAITS_KEPT_MS = 30_000
-const lastCounts = new WeakMap<IDBDatabase, { at: number; counts: Promise<ReadonlyMap<string, number>> }>()
+
+type WaitsReader = (db: IDBDatabase) => Promise<ReadonlyMap<string, number>>
+
+/** The last reader walletWaits made: the same one while the wallet and its network stay. */
+let lastReader: { env: Env; key: string; read: WaitsReader } | null = null
 
 /** The switcher's count badge in the wallet (switcher.tsx, WaitsForYouContext), by waitingKey: what
  * waits for the wallet's signer in each team Safe it lists on its network, not hidden from the list
- * (waitsForYou), read at most every WAITS_KEPT_MS. Its own Safe has nothing to sign: a payment of
- * its waits to be included, on Home's block. A Safe whose read fails counts nothing. */
-export function walletWaits(env: Env, wallet: Wallet, chain: number): (db: IDBDatabase) => Promise<ReadonlyMap<string, number>> {
-  return async (db) => {
-    const kept = lastCounts.get(db)
-    if (kept && Date.now() - kept.at < WAITS_KEPT_MS) return kept.counts
+ * (waitsForYou), read at most every WAITS_KEPT_MS for each database. Its own Safe has nothing to
+ * sign: a payment of its waits to be included, on Home's block. A Safe whose read fails counts
+ * nothing. One reader for a wallet on a network, made again when either changes, with counts of its
+ * own. */
+export function walletWaits(env: Env, wallet: Wallet, chain: number): WaitsReader {
+  const key = `${chain}:${wallet.owner}:${wallet.safe}`.toLowerCase()
+  if (lastReader?.env === env && lastReader.key === key) return lastReader.read
+  const kept = new WeakMap<IDBDatabase, { at: number; counts: Promise<ReadonlyMap<string, number>> }>()
+  const read: WaitsReader = async (db) => {
+    const last = kept.get(db)
+    if (last && Date.now() - last.at < WAITS_KEPT_MS) return last.counts
     const counts = (async () => {
       const team = (await joinedSafes(db)).filter((s) => s.chain === chain && !s.hidden && !isAddressEqual(s.safe, wallet.safe))
       const n = await Promise.all(team.map((s) => waitsForYou(env, wallet.owner, chain, s.safe).catch(() => 0)))
       return new Map(team.flatMap((s, i) => (n[i] > 0 ? [[waitingKey(chain, s.safe), n[i]] as const] : [])))
     })()
-    lastCounts.set(db, { at: Date.now(), counts })
+    kept.set(db, { at: Date.now(), counts })
     return counts
   }
+  lastReader = { env, key, read }
+  return read
 }
 
 /** Adding a Safe in the wallet on `chain`: the relayer's owners list, the chain's AddedOwner logs
