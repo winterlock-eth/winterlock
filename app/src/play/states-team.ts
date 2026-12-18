@@ -43,7 +43,7 @@ async function team(db: IDBDatabase, w: World) {
 export const TEAM_LOOK_STATES: State[] = [
   {
     id: 'team-owners',
-    label: 'A shared Safe’s signers: the Team Safe, 2 of 4; each row its picture, the name over the short address, and a muted line: “Winterlock signer” (you, your picture with the #; Bob, without), “Key” (Carol), “Contract” (no name); the Safe’s picture in the bar without the #',
+    label: 'A shared Safe’s signers: the Team Safe, 2 of 4; each row its picture, the name over the short address, and a muted line: “Winterlock signer” (you, your picture with the #; Bob, without), “An ordinary key, or a Winterlock signer not created here yet” (Carol, no code), “Contract” (no name); the Safe’s picture in the bar without the #',
     route: `/safe/${CHAIN}/${TEAM}/owners`,
     seed: team,
   },

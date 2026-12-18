@@ -2,14 +2,17 @@
 // (getModulesPaginated), its guard, its module guard (Safe v1.5.0) and its fallback handler (Safe's
 // storage slots). Each that isn't the default is said plainly (screens/guards.tsx). The default:
 // no module, no guard, and Safe's CompatibilityFallbackHandler as Safe's app and this app set it
-// (lib/solo.ts). Nothing here says what a module, guard or handler does: only what it is.
+// (lib/solo.ts). Nothing here says what a module, guard or handler does: only what it is. Its
+// version too: the proxy's code and the singleton it keeps, for the setup the wallet signs for
+// (setupRefusal: Safe's v1.4.1 L2 behind its v1.4.1 proxy, Safe's v1.4.1 handler and nothing else).
 //
 // The slots are keccak256 of Safe's names for them (GuardManager, FallbackManager, ModuleManager in
 // Safe's contracts). The handlers' addresses are Safe's releases as safe-global/safe-deployments
 // (MIT) lists them, the same as the exposure check's (exposure/src/lib/known.ts, read 2026-11-16).
 
-import { type Address, type Hex, getAddress, isAddressEqual, parseAbi, zeroAddress } from 'viem'
+import { type Address, type Hex, getAddress, isAddressEqual, keccak256, parseAbi, zeroAddress } from 'viem'
 import type { Ctx } from './chain'
+import { SAFE_141, SAFE_141_CODE } from './solo'
 
 export const SLOTS = {
   /** keccak256("guard_manager.guard.address"), Safe 1.3.0 and later */
@@ -52,6 +55,9 @@ export const MODULES_PAGE = 10
 export const MODULES_ABI = parseAbi(['function getModulesPaginated(address start, uint256 pageSize) view returns (address[] array, address next)'])
 
 export interface SafeSettings {
+  /** keccak256 of its runtime code, its proxy's, and the singleton the proxy keeps in slot 0 */
+  codeHash: Hex
+  singleton: Address | null
   modules: Address[]
   /** more modules than one page holds */
   moreModules: boolean
@@ -70,7 +76,8 @@ export function slotAddress(word: Hex | undefined): Address | null {
 export async function readSafeSettings(ctx: Ctx, safe: Address): Promise<SafeSettings | null> {
   const code = await ctx.client.getCode({ address: safe })
   if (!code || code === '0x') return null
-  const [guard, handler, moduleGuard, page] = await Promise.all([
+  const [singleton, guard, handler, moduleGuard, page] = await Promise.all([
+    ctx.client.getStorageAt({ address: safe, slot: '0x0' }),
     ctx.client.getStorageAt({ address: safe, slot: SLOTS.guard }),
     ctx.client.getStorageAt({ address: safe, slot: SLOTS.fallbackHandler }),
     ctx.client.getStorageAt({ address: safe, slot: SLOTS.moduleGuard }),
@@ -78,6 +85,8 @@ export async function readSafeSettings(ctx: Ctx, safe: Address): Promise<SafeSet
   ])
   const [modules, next] = page
   return {
+    codeHash: keccak256(code),
+    singleton: slotAddress(singleton),
     modules: modules.map((m) => getAddress(m)),
     moreModules: !isAddressEqual(next, SENTINEL) && !isAddressEqual(next, zeroAddress),
     guard: slotAddress(guard),
@@ -91,3 +100,40 @@ export const defaultHandler = (a: Address | null): string | undefined => (a ? DE
 
 /** Whether every setting is the default. */
 export const allDefault = (s: SafeSettings): boolean => s.modules.length === 0 && !s.moreModules && !s.guard && !s.moduleGuard && !!defaultHandler(s.fallbackHandler)
+
+/** The kinds of setting that aren't the default, in the order screens/guards.tsx lists them: a
+ * module, a guard, a module guard, no fallback handler, or a handler that isn't one of Safe's
+ * CompatibilityFallbackHandlers. */
+export type SettingKind = 'module' | 'guard' | 'module-guard' | 'handler' | 'no-handler'
+
+export function settingKinds(s: Pick<SafeSettings, 'modules' | 'guard' | 'moduleGuard' | 'fallbackHandler'>): SettingKind[] {
+  const k: SettingKind[] = []
+  if (s.modules.length) k.push('module')
+  if (s.guard) k.push('guard')
+  if (s.moduleGuard) k.push('module-guard')
+  if (!s.fallbackHandler) k.push('no-handler')
+  else if (!defaultHandler(s.fallbackHandler)) k.push('handler')
+  return k
+}
+
+/** Why the wallet doesn't sign for a Safe, the first that applies: `version`, it isn't Safe's
+ * v1.4.1 L2 singleton behind Safe's v1.4.1 proxy, the only version it signs for; then a setting that
+ * isn't the default (SettingKind); then `handler-version`, Safe's own CompatibilityFallbackHandler
+ * of another release (1.3.0 or 1.5.0), where the wallet signs with v1.4.1's alone. */
+export type SetupRefusal = 'version' | SettingKind | 'handler-version'
+
+/** Why the wallet doesn't sign for a Safe with the settings `s`, its version aside; null where it
+ * does. */
+export function settingRefusal(s: Omit<SafeSettings, 'codeHash' | 'singleton'>): Exclude<SetupRefusal, 'version'> | null {
+  const [kind] = settingKinds(s)
+  if (kind || s.moreModules) return kind ?? 'module'
+  return isAddressEqual(s.fallbackHandler!, SAFE_141.fallbackHandler) ? null : 'handler-version'
+}
+
+/** Why the wallet doesn't sign for a Safe with the settings `s` (SetupRefusal); null where it does.
+ * `proxy`: keccak256 of the proxy's runtime code it signs for, Safe's v1.4.1 release's where the
+ * build pins no other (flat-owner.ts pins a local build's own). */
+export function setupRefusal(s: SafeSettings, proxy: Hex = SAFE_141_CODE.SafeProxy): SetupRefusal | null {
+  if (s.codeHash !== proxy || !s.singleton || !isAddressEqual(s.singleton, SAFE_141.singletonL2)) return 'version'
+  return settingRefusal(s)
+}

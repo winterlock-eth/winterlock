@@ -8,7 +8,8 @@ import { ctxFor, safeState, short } from '../lib/chain'
 import { type OwnerChange, ownerChangeData } from '../lib/owner-calls'
 import { type OwnerChangeView, explainOwnerChange, kindText } from '../lib/owners'
 import { AddrPic, HASH_WORDS, Screen, ShortAddr } from '../ui'
-import { type CheckActions } from './safe-check'
+import type { TeamOwner } from '../lib/flat-owner'
+import { type CheckActions, NO_CODE } from './safe-check'
 
 /** A change's owners and threshold after it, what each owner is, and what to look out for. */
 export function OwnerChangeFacts(props: { view: OwnerChangeView }) {
@@ -102,12 +103,15 @@ export function canReview(f: Form, parsed: Address | null, compared: boolean, th
 }
 
 /** What each of a shared Safe's signers is, by lower-case address: a name where the person has
- * one, its kind in words, a label and never a check, so no ✓, amber or # on another person's
- * signer (Max, 17 Dec, Q235); `yours`, your own verified Winterlock signer, whose picture keeps its
- * #. Stand-ins on the play page until the wallet reads them (S4). */
-export type SignerKinds = Record<string, { name?: string; kind: 'winterlock' | 'key' | 'contract'; yours?: boolean }>
+ * one, its kind as the wallet reads it (lib/flat-owner.ts, TeamOwner) in words, a label and never a
+ * check, so no ✓, amber or # on another person's signer (Max, 17 Dec, Q235); `yours`, your own
+ * verified Winterlock signer, whose picture keeps its #. Stand-ins on the play page until the
+ * wallet reads them (S4). */
+export type SignerKinds = Record<string, { name?: string; kind: TeamOwner['kind']; yours?: boolean }>
 
-const KIND_WORDS = { winterlock: 'Winterlock signer', key: 'Key', contract: 'Contract' }
+/** A kind in words: `key`, an address with no code, may be a Winterlock signer not created on this
+ * network yet, as the Safe check says (safe-check.tsx, NO_CODE). */
+export const KIND_WORDS: Record<TeamOwner['kind'], string> = { winterlock: 'Winterlock signer', key: `${NO_CODE[0].toUpperCase()}${NO_CODE.slice(1)}`, contract: 'Contract' }
 
 /** The signers as list rows (11): the picture, the name over the short address, and the kind on a
  * muted line. */

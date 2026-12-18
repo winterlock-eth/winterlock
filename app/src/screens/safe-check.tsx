@@ -22,9 +22,11 @@ const chainName = (id: number) => CHAINS.find((c) => c.id === id)?.name ?? `chai
 
 /** Never "never signed": the end of the tip of an address with no signature seen. */
 const OFF_CHAIN = '“Not seen” isn’t “never signed”: it may have signed on another network, for another Safe, or off chain, as a sign-in or a permit, which leaves no trace.'
-/** The start of the tip of a key with no transaction: an address with no code may be a Winterlock
- * signer not created on this chain yet, as Signers and threshold says too (lib/owners.ts). */
-const noCode = (chain: string) => `No code on ${chain}: an ordinary key, or a Winterlock signer not created here yet.`
+/** What an address with no code may be: a Winterlock signer not created on this chain yet, as
+ * Signers and threshold says too (lib/owners.ts; screens/owners.tsx, a signer's row). */
+export const NO_CODE = 'an ordinary key, or a Winterlock signer not created here yet'
+/** The start of the tip of a key with no transaction. */
+const noCode = (chain: string) => `No code on ${chain}: ${NO_CODE}.`
 /** What the protected verdict covers, and no more. */
 const SCOPE = 'The check covers who can sign for this Safe, nothing more.'
 /** The chip on each signer the way forward would replace. */
