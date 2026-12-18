@@ -8856,6 +8856,8 @@ a.activity-row:is(:focus-visible, .is-focus) {
        (.to-recipient__main; Max, Q301: "show the wallet name on top of the address and address
        picture - like from sent"), and its copy icon beside them (.addr-copy-row, 31), the one
        thing on the screen that copies by itself, the address selected whole on a double-click;
+       in Chrome's 320 px side panel the picture and the name on one line and the blocks under
+       them at the row's full width, the icon under the address at the row's end (#331, Q307);
        then E's networks (Q301: "Use the networks display from E at D"), at the content's left
        edge, 4 px between the two (.receive__on): B's row of grey logos and names that wraps,
        then "Same address. Send only on these networks." at the small size, muted; on one network
@@ -8963,6 +8965,40 @@ a.activity-row:is(:focus-visible, .is-focus) {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+/* D in Chrome's 320 px side panel (#331; Max, Q307): the picture and the blocks beside it take 287
+   px, a pixel under the panel's row, 288 px (--panel-narrow less two --screen-side), and 14 px over
+   it where the screen scrolls with a classic scrollbar (273 px). So in a row of 18rem or less the
+   picture and the name share the first line, the name's middle on the picture's, and the blocks go
+   under them at the row's full width, at the body size still; the copy icon stays under the
+   address at the row's end. Wider (the 360 px window's row, 328 px, 313 with a scrollbar), as
+   above. */
+.receive--d .addr-copy-row {
+  container-type: inline-size;
+}
+
+@container (width <= 18rem) {
+  .receive--d .addr-copy-row > .addr-pic-row {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: var(--space-2);
+  }
+
+  .receive--d .addr-copy-row .to-recipient__main {
+    display: contents;
+  }
+
+  .receive--d .addr-copy-row .to-recipient__name {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .receive--d .addr-copy-row .addr-blocks {
+    flex-basis: 100%;
+  }
 }
 
 /* Option E (as built for Max to see): the small code beside the account, then the list. */
