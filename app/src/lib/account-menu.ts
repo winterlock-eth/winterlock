@@ -140,7 +140,8 @@ export function explorerUrl(chain: number, safe: Address): string | null {
 }
 
 /** Gives a Safe the name `name` in the switcher, as the address book keeps one (one line, no
- * control characters, at most its length); left empty, the Safe has its own name back. */
+ * control characters, at most its length). The switcher's rename form saves a name only, never an
+ * empty one (Q243), so a custom name is changed there, not cleared. */
 export function renameSafe(db: IDBDatabase, chain: number, safe: Address, name: string): Promise<void> {
   return updateSafe(db, chain, safe, { name: bookName(name) || undefined })
 }

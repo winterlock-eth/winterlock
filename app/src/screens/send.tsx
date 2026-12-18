@@ -554,8 +554,10 @@ export function FeeOptions(props: { fees: SendFees; coin: FeeCoin; price: number
 /** Sending when gas is low (lib/send-fees.ts; design/components.css, 50, "When gas is low"), a
  * design option: a check box of its own under the review's fee, "Send when gas is low" on one
  * line with no chevron, in the regular weight. Checked, the fee line and the total take its fee,
- * and under it opens one sentence: it waits until gas is low, for up to 7 days, and cancelling
- * costs a fee (Q229). Only on Ethereum, where the host gives the option (SendForm). */
+ * and under it opens its note: it waits until gas is low, for up to 7 days (the relayer's
+ * maxWaitSeconds), but the signed payment has no end date: anyone can still send it until a
+ * cancellation, which costs a fee, uses its nonce (Q229). Only on Ethereum, where the host gives
+ * the option (SendForm). */
 export function LowGasChoice(props: { on: boolean; onChange: (on: boolean) => void }) {
   const { on } = props
   return (
