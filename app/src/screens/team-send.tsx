@@ -5,7 +5,8 @@
 // Waiting for signatures with its count, Sending once the signer who completed it handed it in, in
 // its block, Paid; Failed where another transaction used its nonce. A post whose answer was lost
 // goes again from there as the same bytes. A queued transaction's Sign and Send, on its review
-// (transaction.tsx), are the same library's (teamActions).
+// (transaction.tsx), are the same library's (teamActions), and after their hold the same result
+// screen follows it (TeamResult), as the wallet's own payment's does (Q300).
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, type Hex, isAddressEqual } from 'viem'
@@ -15,7 +16,9 @@ import { exactUnits } from '../lib/amounts'
 import type { FlatAccount } from '../lib/flat-owner'
 import { connectFlat } from '../lib/flat-owner'
 import { listedToken } from '../lib/flat-tokens'
-import type { Env } from '../lib/flows'
+import type { Env, Step } from '../lib/flows'
+import { short } from '../lib/chain'
+import { Refused } from '../lib/keylog'
 import { quotesFor } from '../lib/prices'
 import { addressBook } from '../lib/recipient-book'
 import type { OwnAccounts } from '../lib/recipients'
@@ -110,15 +113,34 @@ function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?:
   }
 }
 
-/** Our result screen over a team Safe's proposal (`sent`): posted first, Waiting for signatures as
- * it counts them, then Sending, in its block, Paid or Failed, read again every RECHECK_MS. A post
- * that failed is held to send again, as the same bytes; a fully signed one nobody handed in is held
- * to hand in. */
-export function TeamResult(props: { env: Env; sent: Proposed; chain: number; safe: Address; home: string; own: OwnAccounts; onAgain: () => void }) {
-  const { env, chain, safe } = props
-  const { review, proposal } = props.sent
-  const [at, setAt] = useState<ReturnType<typeof shown>>({ phase: 'signatures', hash: null, signatures: { have: 0, of: proposal.threshold } })
-  const [posted, setPosted] = useState(false)
+/** Our result screen after a hold on a team Safe's transaction, as the wallet's own payment has it
+ * (flat-send.tsx, FlatResult): `start`, what the hold does (the proposal, a signature, a hand-in),
+ * run once as the screen opens, its steps unsaid as the wallet's are; none where it is already on
+ * its way. Waiting for signatures as it counts them where it only signs (`review.sends` false), else
+ * Sending; then in its block, Paid or Failed, where it stands (`standing`) read again every `recheck`
+ * ms (RECHECK_MS where unsaid). Check receipt while it is in its block. A refusal before anything
+ * was signed ends Failed with its words. Try again leads back: after any failure where it leads to
+ * a new payment (`onAgain`, the proposer's form), after that refusal alone where it leads back to
+ * the review (`onRefused`). A post that failed is held to send again, as the same bytes; a fully
+ * signed one nobody handed in is held to hand in (`handIn`). */
+export function TeamResult(props: {
+  env: Env
+  chain: number
+  home: string
+  own: OwnAccounts
+  review: Pick<SendReview, 'to' | 'amount' | 'decimals' | 'unit' | 'sends'>
+  hash: Hex
+  start?: (step: Step) => Promise<unknown>
+  standing: () => Promise<TeamStanding>
+  handIn: (step: Step) => Promise<unknown>
+  recheck?: number
+  onAgain?: () => void
+  onRefused?: () => void
+}) {
+  const { env, chain, review } = props
+  const [at, setAt] = useState<ReturnType<typeof shown>>({ phase: review.sends === false ? 'signatures' : 'sending', hash: null })
+  const [posted, setPosted] = useState(!props.start)
+  const [refused, setRefused] = useState(false)
   const [name, setName] = useState<string | null>(null)
   const act = useAction()
   const live = useRef(true)
@@ -129,19 +151,28 @@ export function TeamResult(props: { env: Env; sent: Proposed; chain: number; saf
     [],
   )
   const follow = async () => {
-    const s = await teamStanding(env, await connectFlat(), safe, proposal.tx, proposal.hash)
+    const s = await props.standing()
     if (live.current) setAt(shown(s))
   }
-  const post = () =>
+  /** the hold's run; `said`: its steps shown, where it is held again on this screen */
+  const post = (said: boolean) =>
     act.run(async (step) => {
-      await proposeTeam(env, await connectFlat(), proposal, step)
-      forgetWaits(env.db)
+      try {
+        await props.start!(said ? step : () => {})
+      } catch (e) {
+        // refused before anything was signed: Failed, in the refusal's words
+        if (!(e instanceof Refused)) throw e
+        if (!live.current) return
+        setRefused(true)
+        setAt({ phase: 'failed', hash: null, why: short(e) })
+        return
+      }
       if (live.current) setPosted(true)
       await follow()
     })
   const handIn = () =>
     act.run(async (step) => {
-      await sendTeam(env, chain, safe, proposal.hash, step)
+      await props.handIn(step)
       await follow()
     })
   useEffect(() => {
@@ -151,13 +182,14 @@ export function TeamResult(props: { env: Env; sent: Proposed; chain: number; saf
         const own = props.own.accounts.find((a) => a.name && isAddressEqual(a.address, review.to))
         if (live.current) setName(book.find((e) => isAddressEqual(e.address, review.to))?.name ?? own?.name ?? null)
       })
-    void post()
+    if (props.start) void post(false)
+    else void follow().catch((e: unknown) => live.current && act.setError(short(e)))
   }, [])
   const recheck = useRef(follow)
   recheck.current = follow
   useEffect(() => {
     if (!posted || at.phase === 'paid' || at.phase === 'failed') return
-    const timer = setInterval(() => void recheck.current().catch(() => {}), RECHECK_MS)
+    const timer = setInterval(() => void recheck.current().catch(() => {}), props.recheck ?? RECHECK_MS)
     return () => clearInterval(timer)
   }, [posted, at.phase])
   return (
@@ -168,16 +200,16 @@ export function TeamResult(props: { env: Env; sent: Proposed; chain: number; saf
       name={name}
       chain={chain}
       hash={at.hash}
-      safeTxHash={proposal.hash}
+      safeTxHash={props.hash}
       block={at.block}
       why={at.why}
       signatures={at.signatures}
       behind={at.behind}
       home={props.home}
       busy={act.busy}
-      onCheck={posted && (at.phase === 'sending' || at.phase === 'included') ? () => void act.run(follow) : undefined}
-      onResend={!posted && act.error ? () => void post() : at.ready ? () => void handIn() : undefined}
-      onAgain={props.onAgain}
+      onCheck={posted && at.phase === 'included' ? () => void act.run(follow) : undefined}
+      onResend={!posted && act.error ? () => void post(true) : at.ready ? () => void handIn() : undefined}
+      onAgain={props.onAgain ?? (refused ? props.onRefused : undefined)}
     >
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error ?? (at.ready ? (at.why ?? null) : null)} />
@@ -195,7 +227,27 @@ export function TeamSend(props: { wallet: FlatAccount; chain: number; safe: Addr
   if (!own) return null
   const route = sendRoute(props.rest)
   const port = teamPort(app.env, { wallet: props.wallet, chain: props.chain, safe: props.safe, own }, reviews, setSent)
-  if (sent) return <TeamResult env={app.env} sent={sent} chain={props.chain} safe={props.safe} home={port.paths.home} own={own} onAgain={() => setSent(null)} />
+  if (sent) {
+    const { proposal } = sent
+    const { env } = app
+    return (
+      <TeamResult
+        env={env}
+        chain={props.chain}
+        home={port.paths.home}
+        own={own}
+        review={sent.review}
+        hash={proposal.hash}
+        start={async (step) => {
+          await proposeTeam(env, await connectFlat(), proposal, step)
+          forgetWaits(env.db)
+        }}
+        standing={async () => teamStanding(env, await connectFlat(), props.safe, proposal.tx, proposal.hash)}
+        handIn={(step) => sendTeam(env, props.chain, props.safe, proposal.hash, step)}
+        onAgain={() => setSent(null)}
+      />
+    )
+  }
   return <Send port={port} token={route.token} />
 }
 
