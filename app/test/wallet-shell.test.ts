@@ -24,7 +24,7 @@ import { FlatActivity, FlatToken } from '../src/screens/flat-home'
 import { hasLocalWallet } from '../src/screens/intro'
 import { Receive } from '../src/screens/receive'
 import { Home, route } from '../src/screens/router'
-import { OwnWaitingContext, SafeScreen, TxPagesContext } from '../src/screens/safe-home'
+import { OwnWaitingContext, SafeScreen, TxPagesContext, reviewPage } from '../src/screens/safe-home'
 import { FlatSend } from '../src/screens/flat-send'
 import type { PendingTransfer } from '../src/screens/wallet-send'
 import { SecurityPage } from '../src/screens/security'
@@ -206,9 +206,18 @@ describe('an existing wallet', () => {
     expect(ownWaiting({ chain: CHAIN, account }, alone)).toEqual({ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'cancel' }, href: `${HOME}/send/waiting` })
   })
 
-  it('Home’s Review opens the waiting screen for one in the queue: a transaction’s screen is routed on the wallet’s network only', () => {
+  it('Home’s Review opens one in the queue on the wallet’s network straight to its transaction; on another network, the waiting screen (Q243)', () => {
     const { tx } = shell('/')
-    expect([tx.type, tx.props.value]).toEqual([TxPagesContext.Provider, false])
+    // the one network whose transactions' screens the wallet routes: its own
+    expect([tx.type, tx.props.value]).toEqual([TxPagesContext.Provider, CHAIN])
+    const queued = [{ hashOk: true, hash: TX_HASH, service: { safeTxHash: TX_HASH } }] as never
+    const review = (chain: number) => reviewPage({ chain, safe: OTHER, review: chain, all: 1, own: [], queued, txPages: chain === tx.props.value })
+    // the wallet's network: the transaction's screen, which the wallet routes
+    expect(review(CHAIN)).toBe(`/safe/${CHAIN}/${OTHER}/tx/${TX_HASH}`)
+    expect(shell(review(CHAIN)).screen.type).toBe(TxScreen)
+    // another network the switcher lists: the waiting screen, never back to Home
+    expect(review(84532)).toBe(`/safe/84532/${OTHER}/waiting`)
+    expect(shell(review(84532)).screen.type).toBe(SafeScreen)
   })
 
   it('Add a Safe on the wallet’s port, and a Safe’s signers with each one’s kind (screens/wallet-team.tsx)', () => {

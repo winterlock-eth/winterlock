@@ -176,8 +176,9 @@ const NO_WAITS = async () => new Map<string, number>()
  * the screen bar, a site's request under it, on Home the site bar and the last payment's outcome,
  * the payment that waits for Home's block (OwnWaitingContext), and the switcher's count badge from
  * the wallet's own count of its team Safes (WaitsForYouContext: one reader while the wallet and its
- * network stay, walletWaits). Review on Home opens the waiting screen for what waits in the queue
- * (TxPagesContext): a transaction's screen is routed on the wallet's network only. */
+ * network stay, walletWaits). Review on Home opens one transaction that waits in the queue on the
+ * wallet's network, where its screen is routed, and the waiting screen on the others
+ * (TxPagesContext). */
 export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null }) {
   const w = props.wallet
   const pending = w?.pending
@@ -190,7 +191,7 @@ export function ShellView(props: { app: AppState; path: string; wallet: ShellWal
           <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
             <OwnWaitingContext.Provider value={waiting}>
               <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : NO_WAITS}>
-                <TxPagesContext.Provider value={false}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w, props.app.env) : NO_WALLET)}</TxPagesContext.Provider>
+                <TxPagesContext.Provider value={w?.chain ?? null}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w, props.app.env) : NO_WALLET)}</TxPagesContext.Provider>
               </WaitsForYouContext.Provider>
             </OwnWaitingContext.Provider>
           </SiteSlot.Provider>
