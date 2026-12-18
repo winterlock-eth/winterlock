@@ -10,6 +10,7 @@
 #   docs/                      docs overview and glossary (copied from docs-site/)
 #   how-it-works/              how Winterlock works, step by step
 #   compare/                   how Winterlock compares with other post-quantum options
+#   about/                     who builds Winterlock, open standards and LeapDAO history
 #   freeze/                    the freeze, a scenario page
 #   freeze-or-fork/            freeze or fork: both scenarios and where they end, for users
 #   proof/                     proofs: which parts of the core are proved in Lean
@@ -41,6 +42,7 @@ if [ -d "$here/security" ]; then cp -r "$here/security" "$out/security"; fi
 cp -r "$here/docs-site" "$out/docs"
 cp -r "$here/how-it-works" "$out/how-it-works"
 cp -r "$here/compare" "$out/compare"
+cp -r "$here/about" "$out/about"
 cp -r "$here/freeze" "$out/freeze"
 cp -r "$here/freeze-or-fork" "$out/freeze-or-fork"
 cp -r "$here/proof" "$out/proof"

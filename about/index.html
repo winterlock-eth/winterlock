@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About · Winterlock</title>
+  <meta name="description" content="The team behind Winterlock: cryptography researchers, protocol engineers and designers. Co-authors of ERC-8499 and, as LeapDAO, operators of an early live Plasma chain on Ethereum mainnet.">
+  <meta property="og:title" content="About · Winterlock">
+  <meta property="og:description" content="Cryptography researchers, protocol engineers and designers building Winterlock, a post-quantum Ethereum wallet on Safe, and open key-derivation standards.">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../design/tokens.css">
+  <link rel="stylesheet" href="../design/base.css">
+  <link rel="stylesheet" href="../design/components.css">
+  <link rel="stylesheet" href="about.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="../">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+          <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+        </svg>
+        <span>Winterlock</span>
+      </a>
+      <button type="button" class="site-header__toggle" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
+        <span class="site-header__lines" aria-hidden="true">
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+      <div class="site-header__menu" id="site-menu">
+        <nav class="site-nav" aria-label="Site">
+          <a href="../security/">Security</a>
+          <a href="../check/">Check</a>
+          <a href="../docs/">Docs</a>
+          <a href="./" aria-current="page">About</a>
+        </nav>
+        <div class="site-header__actions">
+          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="h-title">
+      <div class="wrap stack">
+        <p class="t-label">About</p>
+        <h1 id="h-title" class="t-display">Post-quantum wallets from an early Ethereum team.</h1>
+        <p class="t-lead">We’re a small, independent team of cryptography researchers, protocol engineers, UX designers and frontend developers. Most of us have built on Ethereum since 2017; one of us, longer.</p>
+        <p class="prose">Today we build Winterlock, a wallet on Safe whose signers use hash-based keys. Lean checks the signer contract’s rules on its bytecode, under stated assumptions.</p>
+      </div>
+    </section>
+
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-standards">
+      <div class="wrap stack">
+        <div class="stack stack--sm">
+          <h2 id="h-standards">Standards other wallets can use</h2>
+          <p class="t-lead">If elliptic curves broke, a recovery phrase should still work in more than one wallet. We work on the shared plumbing too.</p>
+        </div>
+        <ul class="ruled-list">
+          <li>
+            <b>ERC-8499</b>
+            <a href="https://ercs.ethereum.org/ERCS/erc-8499" rel="noopener noreferrer"><em>Post-Quantum Key Paths for Ethereum Wallets</em></a> (draft), specifying how wallets derive post-quantum keys from a recovery phrase, recover account addresses before deployment and check signing authority after key rotation. Co-authored by Johann Barbie of Winterlock and Daniel Rocha.
+          </li>
+          <li>
+            <b>Cross-wallet key derivation</b>
+            We work informally with individual engineers at Ledger, Trezor, MetaMask and other wallet teams on deriving post-quantum keys the same way across wallets. ERC-8499 follows the proposed <a href="https://github.com/satoshilabs/slips/pull/2136" rel="noopener noreferrer">SLIP-0028</a> hierarchy.
+          </li>
+        </ul>
+        <p class="t-small t-muted prose">Informal collaboration between engineers does not imply endorsement by Ledger, Trezor, MetaMask or SatoshiLabs.</p>
+      </div>
+    </section>
+
+    <section class="stratum stratum--sky stratum--grain" aria-labelledby="h-leapdao">
+      <div class="wrap about-leap">
+        <div class="stack about-leap__text">
+          <h2 id="h-leapdao">Before Winterlock: LeapDAO</h2>
+          <p class="t-lead">Our earlier team ran one of the first live Plasma chains on Ethereum mainnet.</p>
+          <div class="stack stack--sm prose">
+            <p>As Parsec Labs, then <a href="https://github.com/leapdao" rel="noopener noreferrer">LeapDAO</a>, we worked on smart-contract execution for a non-custodial layer-2 and compared notes with other teams on the Plasma implementers calls. Two Ethereum Foundation grants (2018 and 2019) funded the work, including <code>solEVM-enforcer</code>, an EVM verification game, and Status Incubate took the project in.</p>
+            <p><em>Driftwood</em>, our More Viable Plasma chain, carried ERC-20 and ERC-721 tokens on mainnet for a year. We shut it down as Ethereum’s scaling work moved to rollups, leaving the contracts, node and research public.</p>
+          </div>
+        </div>
+        <figure class="about-media">
+          <div class="about-stage">
+            <div class="about-blob" data-v="leap-amoeba" aria-hidden="true"></div>
+            <button type="button" class="about-motion" aria-label="Pause LeapDAO blob" hidden>
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path class="about-pause" d="M5 4h3v12H5zM12 4h3v12h-3z"/>
+                <path class="about-play" d="M6 3l11 7-11 7z"/>
+              </svg>
+            </button>
+          </div>
+          <figcaption class="t-small t-muted about-media__caption">LeapDAO’s amoeba, rebuilt from its original metaball script.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-history">
+      <div class="wrap stack">
+        <h2 id="h-history">The record so far</h2>
+        <ol class="ledger">
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2018-05">May 2018</time>
+            <p class="ledger__text">$50,000 Ethereum Foundation scaling grant to Parsec Labs, for research on general computation on Plasma.</p>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2018-10">Oct 2018</time>
+            <p class="ledger__text">Parsec Labs became LeapDAO.</p>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2018-11">Nov 2018</time>
+            <p class="ledger__text">Joined Status Incubate as its fourth incubatee.</p>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2019-02-13">13 Feb 2019</time>
+            <p class="ledger__text"><em>Driftwood</em> launched on Ethereum mainnet.</p>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2019-02-21">21 Feb 2019</time>
+            <p class="ledger__text">Second Ethereum Foundation grant (Wave 5), for Plasma Leap and <code>solEVM-enforcer</code>.</p>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2020-02-20">20 Feb 2020</time>
+            <p class="ledger__text">Plasma mainnet shut down as scaling moved toward rollups.</p>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2026">2026</time>
+            <p class="ledger__text">Winterlock: hash-based signers for Safe, with the signer contract’s rules checked in Lean, alongside a public-key exposure check and browser wallet.</p>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2026-11-13">13 Nov 2026</time>
+            <p class="ledger__text"><a href="https://ercs.ethereum.org/ERCS/erc-8499" rel="noopener noreferrer">ERC-8499</a> published as a draft.</p>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2026-12-18">18 Dec 2026</time>
+            <p class="ledger__text">ERC-8499 updated to follow the proposed SLIP-0028 hierarchy.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow stratum--grain" aria-labelledby="h-team">
+      <div class="wrap stack">
+        <div class="stack stack--sm">
+          <h2 id="h-team">How the team works</h2>
+          <p class="t-lead">One small team across three disciplines, each checking the others’ work.</p>
+        </div>
+        <ul class="columns about-disciplines">
+          <li>
+            <h3>Cryptography and proofs</h3>
+            <p>Hash-based signatures, signer contracts and Lean proofs on compiled bytecode, under stated assumptions. Each claim names what it rests on.</p>
+          </li>
+          <li>
+            <h3>Protocol and standards</h3>
+            <p>Open Ethereum specifications written with engineers from other wallets, so an account can outlive its devices and its signature scheme.</p>
+          </li>
+          <li>
+            <h3>UX and frontend</h3>
+            <p>Post-quantum keys help only if people can use them. We design the extension and key-rotation flows so each step stays readable and shows how signing works.</p>
+          </li>
+        </ul>
+        <div class="cluster about-links">
+          <a class="more-link" href="../security/">How security is verified<span aria-hidden="true"> →</span></a>
+          <a class="more-link" href="../compare/">Compare with other wallets<span aria-hidden="true"> →</span></a>
+          <a class="more-link" href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">Read the code on GitHub<span aria-hidden="true"> →</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow stratum--compact" aria-labelledby="h-sources">
+      <div class="wrap stack">
+        <h2 id="h-sources">Sources</h2>
+        <details class="sources disclosure">
+          <summary class="disclosure__summary">What this rests on (8 sources)</summary>
+          <div class="disclosure__body">
+            <ol class="sources-list">
+              <li>Ethereum ERCs, <a href="https://ercs.ethereum.org/ERCS/erc-8499" rel="noopener noreferrer">ERC-8499: Post-Quantum Key Paths for Ethereum Wallets</a> (draft, created 13 Nov 2026; updated 18 Dec 2026), authored by Johann Barbie and Daniel Rocha.</li>
+              <li>SatoshiLabs SLIPs, <a href="https://github.com/satoshilabs/slips/pull/2136" rel="noopener noreferrer">PR #2136 — SLIP-0028: Multi-account hierarchy for key pairs without public derivation</a> (draft referenced by ERC-8499).</li>
+              <li>Ethereum Foundation Blog, <a href="https://blog.ethereum.org/2018/05/02/announcing-may-2018-cohort-ef-grants" rel="noopener noreferrer">Announcing May 2018 Cohort of EF Grants</a> (2 May 2018) — $50,000 grant to Parsec Labs for general computation on Plasma.</li>
+              <li>LeapDAO, <a href="https://github.com/leapdao/leapdao-website/blob/master/src/posts/Parsec-Labs-to-Leap-DAO.md" rel="noopener noreferrer">From Parsec Labs to LeapDAO</a> (31 Oct 2018), and <a href="https://ethresear.ch/t/plasma-leap-a-state-enabled-computing-model-for-plasma/3539" rel="noopener noreferrer">Plasma Leap on ethresear.ch</a>.</li>
+              <li>Status Blog, <a href="https://our.status.im/leapdao-to-join-incubate-family-as-our-fourth-incubatee/" rel="noopener noreferrer">LeapDAO to join Incubate family as our fourth incubatee</a> (Nov 2018).</li>
+              <li>LeapDAO, <a href="https://github.com/leapdao/leapdao-website/blob/master/src/posts/Plasma-Mainnet-Launched.md" rel="noopener noreferrer">Plasma Mainnet Launched!</a> (13 Feb 2019) — Driftwood More Viable Plasma mainnet release.</li>
+              <li>Ethereum Foundation Blog, <a href="https://blog.ethereum.org/2019/02/21/ethereum-foundation-grants-program-wave-5" rel="noopener noreferrer">Ethereum Foundation Grants Program Wave 5</a> (21 Feb 2019) — grant to LeapDAO for Plasma Leap, alongside <a href="https://github.com/leapdao/solEVM-enforcer" rel="noopener noreferrer">solEVM-enforcer</a>.</li>
+              <li>LeapDAO, <a href="https://github.com/leapdao/leapdao-website/blob/master/src/posts/mainnet-shutdown.md" rel="noopener noreferrer">Plasma Mainnet Shutdown</a> (20 Feb 2020), and archived repositories at <a href="https://github.com/leapdao" rel="noopener noreferrer">github.com/leapdao</a>.</li>
+            </ol>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <div class="page-end stratum--dusk" data-v="V-17" aria-hidden="true"></div>
+
+  <footer class="stratum stratum--conifer stratum--grain site-footer">
+    <div class="wrap">
+      <div class="site-footer__grid">
+        <div class="stack stack--sm">
+          <a class="brand" href="../">
+            <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+              <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+            </svg>
+            <span>Winterlock</span>
+          </a>
+          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="../compare/">Compare</a>
+          <a href="./" aria-current="page">About</a>
+          <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
+          <a href="../hardware-wallet/">Hardware wallet</a>
+          <a href="../board/">Board diagnostics</a>
+          <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
+          <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
+          <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
+        </nav>
+        <div class="stack stack--sm" id="contact">
+          <p class="t-small">Managing a treasury or DAO? We can review your Safe and help plan your signer migration.</p>
+          <div class="cluster about-links">
+            <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call</a>
+            <a class="btn btn--quiet" href="https://forum.safefoundation.org/t/post-quantum-owners-for-safe-hash-based-signers-winterlock/7165" rel="noopener noreferrer">Discuss on the Safe forum</a>
+          </div>
+        </div>
+      </div>
+      <div class="site-footer__base">
+        <p class="t-small t-muted">Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads nothing from other servers: no trackers, no external fonts or scripts.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../design/visuals/kit.js"></script>
+  <script src="../design/visuals/mountain.js"></script>
+  <script src="amoeba.js"></script>
+</body>
+</html>

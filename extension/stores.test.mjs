@@ -37,7 +37,7 @@ test('the Android page links to its build instructions and microphone disclosure
 test('product pages and the documentation overview describe the wallet independently of test fixtures', () => {
   const pages = ['../index.html', '../wallet/index.html', '../hardware-wallet/index.html',
     '../security/index.html', '../proof/index.html', '../how-it-works/index.html',
-    '../compare/index.html', '../freeze/index.html', '../freeze-or-fork/index.html',
+    '../compare/index.html', '../about/index.html', '../freeze/index.html', '../freeze-or-fork/index.html',
     '../docs-site/index.html', '../docs-site/glossary/index.html', '../board/index.html',
     '../exposure/index.html', 'index.html', 'privacy/index.html', '../android/site/index.html',
     '../app/index.html', '../app/public/manifest.webmanifest', '../README.md',
