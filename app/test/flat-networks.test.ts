@@ -8,7 +8,7 @@ import { walletPins } from '../scripts/wallet-local'
 import {
   FLAT_TESTNETS, TESTNET_PINS, checkTestnetCode, codeHashProbe, endpointProblem, flatNetworkName, flatRpcUrl, flatTestnets, pinProblem,
 } from '../src/lib/flat-networks'
-import { HOSTED_RELAYER, RelayError, flatRelayUrl, flatRelayerTerms, forgetHeldRefusals, heldRefusal, quoteFlat, retryAfterOf, sponsorFlat } from '../src/lib/flat-relay'
+import { HOSTED_RELAYER, RelayError, flatRelayUrl, flatRelayerTerms, forgetHeldRefusals, grantFlat, heldRefusal, quoteFlat, retryAfterOf, sponsorFlat } from '../src/lib/flat-relay'
 import { refusalText, retryText, termsText } from '../src/lib/flat-refusals'
 import { MULTISEND, safeTx } from '../src/lib/safe'
 import { DEFAULT_HANDLER } from '../src/lib/safe-settings'
@@ -284,6 +284,33 @@ describe('the hosted relayer’s answers', () => {
     expect(() => heldRefusal('/flat/setup', true, 421614)).not.toThrow()
     vi.setSystemTime(now + 9001 * 1000)
     expect(() => heldRefusal('/flat/setup', true, 84532)).not.toThrow()
+  })
+
+  it('sends a team Safe’s key grant as S1 takes it, checks the answer, and holds it with the day’s setups', async () => {
+    vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+    vi.stubEnv('VITE_FLAT_RELAYER', 'https://relayer.example')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now)
+    const word = toHex(7, { size: 32 })
+    const g = { chainId: 11155111, owner: getAddress(toHex(1, { size: 20 })), safe: getAddress(toHex(2, { size: 20 })), manager: word, row: '18446744073709551618', device: word, deadline: '1765900000', grant: word, possession: word }
+    const answer = { chainId: g.chainId, owner: g.owner, safe: g.safe, row: g.row, device: g.device }
+    const hash = toHex(9, { size: 32 })
+    fetch.mockResolvedValueOnce(Response.json({ ...answer, txHash: hash }))
+    expect(await grantFlat('https://relayer.example', g)).toBe(hash)
+    const [url, init] = fetch.mock.calls[0]
+    expect([url, init?.method, JSON.parse(String(init?.body))]).toEqual(['https://relayer.example/flat/grant', 'POST', g])
+    // the row already holds this key
+    fetch.mockResolvedValueOnce(Response.json({ ...answer, txHash: null }))
+    expect(await grantFlat('https://relayer.example', g)).toBeNull()
+    fetch.mockResolvedValueOnce(Response.json({ ...answer, row: '18446744073709551619', txHash: hash }))
+    await expect(grantFlat('https://relayer.example', g)).rejects.toThrow('The relayer returned a different grant.')
+    // grants and setups share the day's cap: a grant's refusal holds both, before any key signs
+    fetch.mockResolvedValueOnce(Response.json({ error: 'used up', code: 'setup_daily_cap', resetsAt: '2026-12-16T00:00:00.000Z' }, { status: 429 }))
+    const refused = await grantFlat('https://relayer.example', g).catch(e => e)
+    expect(refused.code).toBe('setup_daily_cap')
+    expect(() => heldRefusal('/flat/setup', true, 11155111)).toThrow(refused.message)
+    expect(() => heldRefusal('/flat/grant', true, 11155111)).toThrow(refused.message)
+    expect(fetch).toHaveBeenCalledTimes(4)
   })
 
   it('takes Retry-After from the header, else from the refusal or the relayer’s documented waits', () => {

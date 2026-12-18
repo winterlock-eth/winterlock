@@ -29,6 +29,7 @@ import { type Routes, route } from './router'
 import { type OwnWaiting, OwnWaitingContext, TxPagesContext } from './safe-home'
 import { SafeSwitch } from './switcher'
 import type { PendingTransfer } from './wallet-send'
+import { WalletOwners, walletJoin } from './wallet-team'
 
 /** The wallet as browser-wallet.tsx read and checked it, with johba's screens and slots for it. */
 export interface ShellWallet {
@@ -84,8 +85,8 @@ export function FlatDetail(props: { chain: number; safe: Address; id: string }) 
 
 /** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,
  * and his pending screen while a payment waits; his Activity and token pages, and a transaction's
- * details over his Activity's entry; none for another Safe, nor Add a Safe or a Safe's signers
- * yet. */
+ * details over his Activity's entry; none for another Safe; Add a Safe and a Safe's signers on the
+ * wallet's port and reads (wallet-team.tsx). */
 export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' | 'pending'>): Routes {
   const mine = (chain: number, safe: string) => chain === w.chain && isAddressEqual(safe as `0x${string}`, w.account.safe)
   return {
@@ -99,6 +100,8 @@ export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' |
         <FlatActivity wallet={w.account} chain={chain} />
       ),
     token: (chain, safe, token) => (mine(chain, safe) ? <FlatToken wallet={w.account} chain={chain} token={token} network={flatNetworkName(chain)} /> : null),
+    owners: (chain, safe) => <WalletOwners key={`${chain}/${safe}/owners`} chain={chain} safe={safe} wallet={w.account} />,
+    join: walletJoin(w.account, w.chain),
   }
 }
 

@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { type Address, type Hex, encodeAbiParameters, encodeFunctionData, getAddress, keccak256, padHex, parseAbi, parseAbiParameters, toHex, zeroHash } from 'viem'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
@@ -6,12 +6,12 @@ import { flatManagerOps } from '../src/core/ops'
 import { safeTxData } from '../src/lib/confirmations'
 import { type StatelessRecord, all, get } from '../src/lib/db'
 import {
-  FACTORY_ABI, type Local, OWNER_ABI, TEAM_ROW, connectFlat, grantTeamKey, readFlat, replaceFlatDevice, setupFlat, stored,
+  FACTORY_ABI, type Local, OWNER_ABI, TEAM_ROW, connectFlat, grantTeamKey, readFlat, readJoin, replaceFlatDevice, setupFlat, stored,
   teamState, teamVote,
 } from '../src/lib/flat-owner'
 import type { Core } from '../src/lib/keylog'
 import { type SafeTx, execCalldata, pack, parseSignature, safeTx } from '../src/lib/safe'
-import { SENTINEL, SLOTS } from '../src/lib/safe-settings'
+import { DEFAULT_HANDLER, SENTINEL, SLOTS } from '../src/lib/safe-settings'
 import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
 import { directCore, freshDb, randAddress, wasm } from './flat-helpers'
 
@@ -68,10 +68,10 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     })
   }
   // A storage slot set to a random address while `run` runs, then put back.
-  const withSlot = async (address: Address, slot: Hex, run: () => Promise<unknown>) => {
+  const withSlot = async (address: Address, slot: Hex, run: () => Promise<unknown>, value: Hex = padHex(randAddress(), { size: 32 })) => {
     const kept = await client.getStorageAt({ address, slot })
     const set = (value: Hex) => client.transport.request({ method: 'anvil_setStorageAt', params: [address, slot, value] })
-    await set(padHex(randAddress(), { size: 32 }))
+    await set(value)
     try { await run() } finally { await set(kept!) }
   }
 
@@ -189,6 +189,52 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     await withSlot(a.safe, singleton, () => expect(readFlat(a.env, local)).rejects.toThrow('The local Safe proxy or singleton changed.'))
     expect(await kinds(a.env.db)).toEqual(signed)
     expect((await teamState(a.env, local, team)).registration).toBe(granted.registration)
+  })
+
+  it('reads a Safe for joining: its signers and their kinds, whether this signer is one, why it can’t be added, and signs nothing', async () => {
+    const signed = await kinds(a.env.db)
+    const owners = [{ address: a.owner, kind: 'winterlock' }, { address: b.owner, kind: 'winterlock' }, { address: key, kind: 'key' }]
+    expect(await readJoin(local, team, a.owner)).toEqual({ owners, threshold: 2, signer: true })
+    expect(await readJoin(local, team, randAddress())).toEqual({ owners, threshold: 2, signer: false })
+    const moduleSlot = keccak256(encodeAbiParameters(parseAbiParameters('address, uint256'), [SENTINEL, 1n]))
+    const slots: [Hex, string, Hex?][] = [
+      [moduleSlot, 'module'], [SLOTS.guard as Hex, 'guard'], [SLOTS.fallbackHandler as Hex, 'handler'],
+      [SLOTS.fallbackHandler as Hex, 'no-handler', zeroHash],
+      [SLOTS.fallbackHandler as Hex, 'handler-version', padHex(DEFAULT_HANDLER['1.3.0'].address, { size: 32 })],
+    ]
+    for (const [slot, refused, value] of slots)
+      await withSlot(team, slot, async () => expect(await readJoin(local, team, a.owner)).toMatchObject({ refused, signer: true }), value)
+    // Safe 1.4.1 has no module guard: a word in 1.5.0's slot is never read, and refuses nothing
+    await withSlot(team, SLOTS.moduleGuard as Hex, async () => expect(await readJoin(local, team, a.owner)).toEqual({ owners, threshold: 2, signer: true }))
+    // a singleton that isn't a Safe, and an address with no code
+    await withSlot(team, toHex(0n, { size: 32 }), () => expect(readJoin(local, team, a.owner)).rejects.toThrow('doesn’t answer as a Safe does'))
+    await expect(readJoin(local, randAddress(), a.owner)).rejects.toThrow('no Safe at this address')
+    expect(await kinds(a.env.db)).toEqual(signed)
+  })
+
+  it('reads a Safe of another version as the version refused: Safe 1.4.1 non-L2, 1.5.0, the pinned singleton behind other proxy code; signs nothing', async () => {
+    const signed = await kinds(a.env.db)
+    const runtime = (path: string) => JSON.parse(readFileSync(new URL(`../../contracts/lib/${path}`, import.meta.url), 'utf8')).deployedBytecode.object as Hex
+    const setCode = (address: Address, code: Hex) => client.transport.request({ method: 'anvil_setCode', params: [address, code] })
+    // Safe's singletons at their canonical addresses (exposure/src/lib/known.ts); each answers VERSION()
+    const singletons: [Address, string][] = [
+      ['0x41675C099F32341bf84BFc5382aF534df5C7461a', 'safe-smart-account-v1.4.1/build/forge-out/Safe.sol/Safe.json'],
+      ['0xEdd160fEBBD92E350D4D398fb636302fccd67C7e', 'safe-smart-account-v1.5.0/build/forge-out/SafeL2.sol/SafeL2.json'],
+    ]
+    for (const [singleton, path] of singletons) {
+      await setCode(singleton, runtime(path))
+      await withSlot(team, zeroHash, async () => expect(await readJoin(local, team, a.owner)).toEqual({ refused: 'version', signer: false }), padHex(singleton, { size: 32 }))
+    }
+    // the pinned 1.4.1 L2 singleton behind proxy code that isn't the pinned proxy's
+    const proxy = (await client.getCode({ address: team }))!
+    await setCode(team, `${proxy}00`)
+    try {
+      expect(await readJoin(local, team, a.owner)).toEqual({ refused: 'version', signer: false })
+    } finally {
+      await setCode(team, proxy)
+    }
+    expect(await readJoin(local, team, a.owner)).toMatchObject({ signer: true })
+    expect(await kinds(a.env.db)).toEqual(signed)
   })
 
   it('retires every team key on a device replacement, and a fresh grant takes the next row', async () => {

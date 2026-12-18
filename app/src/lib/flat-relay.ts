@@ -34,8 +34,9 @@ export class RelayError extends Error {
 
 /** Requests the relayer asked to wait for (Retry-After), by kind: until then they aren't sent. */
 const held = new Map<string, RelayError>()
+// a team Safe's key grant counts against the same day's setups as a setup (relayer: POST /flat/grant)
 const holdKey = (path: string, post: boolean, chain?: number) =>
-  `${post ? 'POST' : 'GET'} ${path.startsWith('/transactions/') ? '/transactions/' : path} ${chain ?? ''}`
+  `${post ? 'POST' : 'GET'} ${path.startsWith('/transactions/') ? '/transactions/' : path === '/flat/grant' ? '/flat/setup' : path} ${chain ?? ''}`
 
 /** Throws the refusal the relayer gave for this kind of request if its Retry-After hasn't passed. */
 export function heldRefusal(path: string, post: boolean, chain?: number) {
@@ -154,6 +155,34 @@ export async function sponsorFlat(url: string, setup: FlatSetup | TreeSetup) {
   if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.device !== device ||
       (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
     throw new Error('The relayer returned a different setup.')
+  return result.txHash
+}
+
+/** A team Safe's payment key for an existing member (POST /flat/grant): the row it goes in, in
+ * decimal, the key's public key, and the proofs grantTeamKey signed for that row and key. The
+ * relayer builds the key's entry itself (leanSphincs-f, scoped to `safe`, transactions only). */
+export interface FlatGrant {
+  chainId: number
+  owner: Address
+  safe: Address
+  manager: Hex
+  row: string
+  device: Hex
+  deadline: string
+  grant: Hex
+  possession: Hex
+}
+
+/** Sends a team Safe's key grant through the relayer, sponsored as a setup. A null transaction hash
+ * means the row already holds this key. */
+export async function grantFlat(url: string, g: FlatGrant): Promise<Hex | null> {
+  if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+  const { chainId, owner, safe, manager, row, device, deadline, grant, possession } = g
+  const result = await request<Pick<FlatGrant, 'chainId' | 'owner' | 'safe' | 'row' | 'device'> & { txHash: Hex | null }>(url, '/flat/grant',
+    { chainId, owner, safe, manager, row, device, deadline, grant, possession }, 45_000)
+  if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.row !== row || result.device !== device ||
+      (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
+    throw new Error('The relayer returned a different grant.')
   return result.txHash
 }
 
