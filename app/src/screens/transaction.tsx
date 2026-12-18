@@ -1,7 +1,7 @@
 // Transaction review, gated on a locally recomputed SafeTx hash. Read-only, but where the host
 // gives actions (TxActions: the wallet's on a team Safe, screens/team-send.tsx): Sign while it waits
-// for signatures and this browser's doesn't count yet, Send once fully signed and not handed in,
-// and where it stands once handed in or its nonce is used. Its title says what it does; the
+// for signatures and this browser's doesn't count yet, or in its place why the host doesn't sign it,
+// Send once fully signed and not handed in, and where it stands once handed in or its nonce is used. Its title says what it does; the
 // recipient and the signers are named as Activity names a party (usePartyNames), a signer also by
 // its Winterlock Wallet's name in the address book; the SafeTx hash is under Details.
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -30,10 +30,12 @@ import { RESULT_TEXTS } from './send-result'
 import { RECHECK_MS } from './wallet-send'
 
 /** What the review can do where its host signs: this browser's signature, posted (and handed in
- * where it completes the threshold); a hand-in; where it stands. */
+ * where it completes the threshold); a hand-in; why it doesn't sign `tx` at all, or null; where it
+ * stands. */
 export interface TxActions {
   sign(hash: Hex, step: Step): Promise<void>
   send(hash: Hex, step: Step): Promise<void>
+  refusal(tx: SafeTx): string | null
   standing(tx: SafeTx, hash: Hex): Promise<TeamStanding>
 }
 
@@ -54,6 +56,8 @@ export const TX_TEXTS = {
   sign: 'Hold to sign',
   send: 'Hold to send',
   sending: `${RESULT_TEXTS.sending}: the relayer has it.`,
+  /** handed in behind the Safe's earlier transaction at `nonce` */
+  sendingBehind: (nonce: bigint) => `${RESULT_TEXTS.sending}: the relayer has it. ${RESULT_TEXTS.sendingBehind(nonce)}`,
 }
 
 /** The review's title: what it does. A transfer of ETH, or of a token the app knows, says what it
@@ -76,9 +80,22 @@ export function signerName(v: Pick<SignatureView, 'shown' | 'role'>, name: (a: A
   return name(v.shown) || name(soloSafe(v.shown)) || null
 }
 
+/** The most its refund pays: in ETH, or in its gas token as the token's own figures give it; in the
+ * token's smallest unit, with its address, where they aren't read. */
+function Fee(props: { t: SafeTx; tokens: Tokens }) {
+  const { t } = props
+  const gas = BigInt(t.gasToken) === 0n ? { symbol: 'ETH', decimals: 18 } : props.tokens[t.gasToken.toLowerCase()]
+  if (gas) return <Amount value={mostPaid(t)} decimals={gas.decimals} unit={gas.symbol} round="fee" />
+  return (
+    <>
+      {mostPaid(t).toString()} <code>{t.gasToken}</code>
+    </>
+  )
+}
+
 /** Where it stands in words, once it is handed in or its nonce is used; nothing while it waits. */
 function standingWords(s: TeamStanding): string | null {
-  if (s.phase === 'sending') return TX_TEXTS.sending
+  if (s.phase === 'sending') return s.behind !== undefined ? TX_TEXTS.sendingBehind(s.behind) : TX_TEXTS.sending
   if (s.phase === 'included') return RESULT_TEXTS.inBlock(s.block)
   if (s.phase === 'paid') return RESULT_TEXTS.paid
   if (s.phase === 'failed') return `${RESULT_TEXTS.failed}. ${s.why}`
@@ -146,7 +163,10 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
     return () => clearInterval(timer)
   }, [standing?.phase])
   const signed = !!col?.checked.some((x) => x.counts && x.signer && isAddressEqual(x.signer, account.owner))
-  const canSign = !!props.act && hashOk && standing?.phase === 'signatures' && !signed
+  const wouldSign = !!props.act && hashOk && standing?.phase === 'signatures' && !signed
+  // the host's refusal shows where the hold would be
+  const refused = wouldSign && t ? props.act!.refusal(t) : null
+  const canSign = wouldSign && !refused
   const canSend = !!props.act && hashOk && standing?.phase === 'ready'
   const run = (f: (hash: Hex, step: Step) => Promise<void>) =>
     void action.run(async (step) => {
@@ -178,11 +198,11 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
                 {props.hash}
               </code>
             </dd>
-            {t.gasPrice > 0n && BigInt(t.gasToken) === 0n && (
+            {t.gasPrice > 0n && (
               <>
                 <dt>{TX_TEXTS.fee}</dt>
                 <dd data-testid="tx-fee">
-                  <Amount value={mostPaid(t)} decimals={18} unit="ETH" round="fee" />
+                  <Fee t={t} tokens={tokens} />
                 </dd>
               </>
             )}
@@ -214,6 +234,11 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
       {hashOk && words && (
         <p role="status" data-testid="tx-standing" data-phase={standing?.phase}>
           {words}
+        </p>
+      )}
+      {refused && (
+        <p class="error" data-testid="tx-refused">
+          {refused}
         </p>
       )}
       <ErrorLine error={action.error} />

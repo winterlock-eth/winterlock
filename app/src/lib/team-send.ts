@@ -5,12 +5,14 @@
 //            (the relayer counts the threshold's costliest set), this browser's vote, posted to the
 //            relayer's queue as the proposal
 //   sign     a queued transaction this browser hasn't signed: checked as the queue screens check
-//            what they would sign (takeover.ts), its vote posted as a confirmation
+//            what they would sign (takeover.ts), and no call to the Safe itself but a cancel
+//            (teamSelfCall), its vote posted as a confirmation
 //   hand in  where the signatures that count (flows.ts, collect) reach the threshold: at once by
 //            the signer who completed it, or later by Send on its review
 //   follow   where it stands: its signatures, handed in, in a block, paid; or replaced, where
-//            another transaction used its nonce. Once paid it is recorded where the wallet's
-//            Activity reads its payments (flat-home.ts, flatRecords)
+//            another transaction used its nonce, as the Safe's execution at that nonce shows. Once
+//            paid it is recorded where the wallet's Activity reads its payments (flat-home.ts,
+//            flatRecords)
 // Each vote is sealed before it is posted (teamVote), so one whose answer was lost goes again as
 // the same bytes. The wallet's own pending payment isn't used: one doesn't block the other.
 
@@ -18,16 +20,18 @@ import { type Address, type Hex, TransactionNotFoundError, getAddress } from 'vi
 import { readCtx } from './account-networks'
 import { writeStrict } from './db'
 import { type FlatIntent, checkIntentLive, checkIntentTarget } from './flat-intent'
-import { type Local, teamState, teamVote } from './flat-owner'
-import { confirmation, executionOf } from './flat-receipt'
+import { type Local, teamRegistration, teamState, teamVote } from './flat-owner'
+import { type Execution, confirmation, consumedNonce, executionOf } from './flat-receipt'
 import { type FlatQuote, flatTxJson, quoteFlat, withFlatRefund } from './flat-relay'
 import type { FlatToken } from './flat-tokens'
 import { transferIntent } from './flat-transfer'
 import { type Collected, type Env, type Step, collect, listingHash, nextNonce, safeTxHash } from './flows'
+import { Refused } from './keylog'
 import { type Posted, postConfirmation, postProposal, queuesFor, transaction } from './queues'
-import { type RelayedView, RelayerError, handIn, relayedStatus, relayerTerms, relayerUrl } from './relayer'
-import { SAFE_ABI, type SafeTx, fromService, pack } from './safe'
-import { refuseTakeover } from './takeover'
+import { type RelayedView, handIn, relayerTerms, relayerUrl } from './relayer'
+import { SAFE_ABI, type SafeTx, batchCalls, fromService, pack } from './safe'
+import { relayed } from './safe-quote'
+import { SELF_WHY, refuseTakeover, selfCallRefusal } from './takeover'
 
 export const TEAM_TEXTS = {
   noKey: 'This browser has no payment key for this Safe. Add the Safe again to get one.',
@@ -39,6 +43,18 @@ export const TEAM_TEXTS = {
   /** another transaction used its nonce (johba's words for a superseded payment, flat-send.tsx) */
   replaced: 'A different transaction used this nonce. Check what executed before paying again.',
   failed: 'The payment failed and used the nonce. Check the fee before paying again.',
+  /** a vote on a call to the Safe itself (teamSelfCall): `what`, the call as takeover.ts names it */
+  selfCall: (what: string) => `Winterlock doesn’t sign this. It calls the Safe itself (${what}). ${SELF_WHY} The wallet signs no such call for a shared Safe, only a cancel.`,
+}
+
+/** Why the wallet refuses to vote on `tx` of the team Safe `safe`, or null: a call to the Safe
+ * itself, alone or in a batch, a cancel apart (takeover.ts, selfCallRefusal). The queue screens let
+ * a change of signers or threshold through where the owners screen shows its checks first; a team
+ * Safe's review doesn't show them, so here no such change passes. */
+export function teamSelfCall(tx: SafeTx, safe: Address): string | null {
+  const calls = tx.operation === 1 ? (batchCalls(tx) ?? []) : [tx]
+  const what = calls.map((c) => selfCallRefusal(c, safe, false)).find((w) => w !== null)
+  return what ? TEAM_TEXTS.selfCall(what) : null
 }
 
 /** A transfer from a team Safe as it will be proposed: its intent, the transaction with the
@@ -95,12 +111,14 @@ export async function queuedTx(env: Env, chain: number, safe: Address, hash: Hex
 }
 
 /** Signs the queued transaction `hash` of the team Safe `safe` as `owner` (this wallet's signer):
- * refused where it could take the Safe over or pays a refund to anyone but the relayer
- * (takeover.ts); this browser's vote, sealed, posted as a confirmation; handed in where it
- * completes the threshold. */
+ * refused where it calls the Safe itself (teamSelfCall), could take the Safe over or pays a refund
+ * to anyone but the relayer (takeover.ts); this browser's vote, sealed, posted as a confirmation;
+ * handed in where it completes the threshold. */
 export async function signTeam(env: Env, local: Local, safe: Address, owner: Address, hash: Hex, step: Step): Promise<Signed> {
   const { chain } = local
   const tx = await queuedTx(env, chain, safe, hash)
+  const self = teamSelfCall(tx, safe)
+  if (self) throw new Refused(self)
   const url = await relayerUrl(env.db)
   await refuseTakeover(await readCtx(env.db, chain), safe, tx, 'queue', () => relayerTerms(url))
   step('Signing the transaction')
@@ -139,55 +157,85 @@ export async function sendTeam(env: Env, chain: number, safe: Address, hash: Hex
 
 /** Where a team Safe's transaction stands: waiting for signatures (`have` of `of` that count);
  * fully signed but not handed in (`ready`; `why`, the relayer's refusal where it refused it); handed
- * in; in a block not final yet; paid; failed, where its call failed or another transaction used its
- * nonce. */
+ * in (`behind`: the Safe's nonce, where it waits at the relayer behind that earlier transaction); in
+ * a block not final yet; paid; failed, where its call failed or another transaction used its nonce. */
 export type TeamStanding =
   | { phase: 'signatures'; have: number; of: number }
   | { phase: 'ready'; have: number; of: number; why?: string }
-  | { phase: 'sending' }
+  | { phase: 'sending'; behind?: bigint }
   | { phase: 'included'; block: bigint; transaction: Hex }
   | { phase: 'paid'; transaction: Hex }
   | { phase: 'failed'; transaction?: Hex; why: string }
 
 /** Where `tx` (SafeTx hash `hash`) of the team Safe `safe` stands (TeamStanding): the relayer's
- * record of it, its execution checked on the wallet's own RPC (flat-receipt.ts), the Safe's nonce,
- * and its signatures as the Safe counts them. Paid once its block is final: recorded then for
- * Activity. */
-export async function teamStanding(env: Env, local: Pick<Local, 'chain' | 'client'>, safe: Address, tx: SafeTx, hash: Hex): Promise<TeamStanding> {
+ * record of it (none where it has none or doesn't answer: safe-quote.ts, relayed), its execution
+ * checked on the wallet's own RPC (flat-receipt.ts), the Safe's nonce, and its signatures as the
+ * Safe counts them. Once its nonce is used, the Safe's execution at that nonce says whether it was
+ * this transaction: one executed directly, or whose record the relayer no longer has, is paid all
+ * the same. Paid once its block is final: recorded then for Activity. */
+export async function teamStanding(env: Env, local: Local, safe: Address, tx: SafeTx, hash: Hex): Promise<TeamStanding> {
   const { chain, client } = local
-  const rec = await relayedStatus(await relayerUrl(env.db), hash).catch((e: unknown) => {
-    if (e instanceof RelayerError && e.status === 404) return null
-    throw e
-  })
+  const rec = await relayed(env, hash)
   if (rec && (rec.id?.toLowerCase() !== hash.toLowerCase() || getAddress(rec.safe) !== getAddress(safe))) throw new Error(TEAM_TEXTS.other)
+  const ran = async (run: Execution): Promise<TeamStanding> => {
+    const transaction = run.receipt.transactionHash
+    const { final } = await confirmation(client, chain, run.receipt.blockNumber, run.receipt.blockHash)
+    if (!final) return { phase: 'included', block: run.receipt.blockNumber, transaction }
+    if (!run.success) return { phase: 'failed', transaction, why: TEAM_TEXTS.failed }
+    await recordPaid(env.db, chain, getAddress(safe), tx, hash, transaction, run.refund)
+    return { phase: 'paid', transaction }
+  }
   // sent, it may be in a block before the relayer says so
   if ((rec?.status === 'sent' || rec?.status === 'included') && rec.txHash) {
     const run = await executionOf(local, getAddress(safe), tx.nonce, rec.txHash).catch((e: unknown) => {
       if (rec.status === 'sent' && e instanceof TransactionNotFoundError) return undefined
       throw e
     })
-    if (run && run.safeHash.toLowerCase() === hash.toLowerCase()) {
-      const { final } = await confirmation(client, chain, run.receipt.blockNumber, run.receipt.blockHash)
-      if (!final) return { phase: 'included', block: run.receipt.blockNumber, transaction: rec.txHash }
-      if (!run.success) return { phase: 'failed', transaction: rec.txHash, why: TEAM_TEXTS.failed }
-      await recordPaid(env.db, chain, getAddress(safe), tx, hash, rec.txHash, run.refund)
-      return { phase: 'paid', transaction: rec.txHash }
-    }
+    if (run && run.safeHash.toLowerCase() === hash.toLowerCase()) return ran(run)
   }
-  // the relayer's word that it is on its way, until it says included: the nonce can be used by then
-  if (rec?.status === 'waiting' || rec?.status === 'sent') return { phase: 'sending' }
   const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
-  if (nonce > tx.nonce) return { phase: 'failed', why: TEAM_TEXTS.replaced }
+  // the relayer's word that it is on its way, until it says included: the nonce can be used by then.
+  // A later nonce waits there for the Safe's next one.
+  if (rec?.status === 'waiting' || rec?.status === 'sent') return rec.status === 'waiting' && tx.nonce > nonce ? { phase: 'sending', behind: nonce } : { phase: 'sending' }
+  if (nonce > tx.nonce) {
+    const used = await usedNonce(local, getAddress(safe), tx.nonce)
+    if (used.safeHash.toLowerCase() === hash.toLowerCase()) return ran(used)
+    return { phase: 'failed', why: TEAM_TEXTS.replaced }
+  }
   const c = await collect(env, chain, safe, hash)
   const counts = { have: c.sigs.length, of: c.threshold }
   if (c.sigs.length < c.threshold) return { phase: 'signatures', ...counts }
   return { phase: 'ready', ...counts, ...(rec?.status === 'refused' ? { why: rec.reason || TEAM_TEXTS.refused } : {}) }
 }
 
+/** The Safe's execution that used `nonce`, verified on chain (flat-receipt.ts, consumedNonce), from
+ * the last block where the nonce was still open: looked for back from the latest block, twice as far
+ * each step, then narrowed. Needs the Safe's state at those blocks. */
+async function usedNonce(local: Local, safe: Address, nonce: bigint): Promise<Execution> {
+  // a read that fails, from before the Safe existed say, counts as open: consumedNonce checks the
+  // block it starts from
+  const at = (blockNumber: bigint) => local.client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce', blockNumber }).catch(() => -1n)
+  let high = await local.client.getBlockNumber()
+  let low = high > 0n ? high - 1n : 0n
+  for (let back = 2n; low > 0n && (await at(low)) > nonce; back *= 2n) {
+    high = low
+    low = high > back ? high - back : 0n
+  }
+  while (low + 1n < high) {
+    const mid = (low + high) / 2n
+    if ((await at(mid)) <= nonce) low = mid
+    else high = mid
+  }
+  return consumedNonce(local, safe, nonce, low, high)
+}
+
 /** A team Safe's paid transaction where Activity reads the wallet's payments (flat-home.ts,
- * flatRecords: flat-outcome.v1:<chain>:<safe>:<SafeTx hash>:<registration>, here "team"), sealed
- * as they are. Not the wallet's last outcome, which is its own Safe's. */
+ * flatRecords: flat-outcome.v1:<chain>:<safe>:<SafeTx hash>:<registration>, the registration of
+ * this browser's payment key for the Safe), sealed as they are. Not the wallet's last outcome, which
+ * is its own Safe's. Without a key here there is nothing to record it under. */
 async function recordPaid(db: IDBDatabase, chain: number, safe: Address, tx: SafeTx, hash: Hex, transaction: Hex, refund: bigint) {
+  const registration = await teamRegistration(db, chain, safe)
+  if (!registration) return
   const summary = { status: 'paid' as const, hash, safe, nonce: String(tx.nonce), transaction, refund: String(refund) }
-  await writeStrict(db, 'settings', [{ key: `flat-outcome.v1:${chain}:${safe}:${hash}:team`, value: { saved: { safeTx: flatTxJson(tx) }, summary } }])
+  await writeStrict(db, 'settings', [{ key: `flat-outcome.v1:${chain}:${safe}:${hash}:${registration}`, value: { saved: { safeTx: flatTxJson(tx) }, summary } }])
 }

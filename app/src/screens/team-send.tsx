@@ -22,7 +22,7 @@ import type { OwnAccounts } from '../lib/recipients'
 import { TEXTS as MAX_TEXTS } from '../lib/send-max'
 import type { SendPort, SendReview } from '../lib/send-port'
 import { sendList, sendPick } from '../lib/send-routes'
-import { type TeamProposal, type TeamStanding, proposeTeam, reviewTeamTransfer, sendTeam, signTeam, teamStanding } from '../lib/team-send'
+import { type TeamProposal, type TeamStanding, proposeTeam, reviewTeamTransfer, sendTeam, signTeam, teamSelfCall, teamStanding } from '../lib/team-send'
 import { ErrorLine, Progress, useAction } from '../ui'
 import { TEXTS as FLAT_TEXTS, keyOf, safeRows, safeToken, sendReviewOf, withChecks } from './flat-send'
 import { Send, sendRoute } from './send'
@@ -93,14 +93,14 @@ export function teamPort(env: Env, at: { wallet: FlatAccount; chain: number; saf
 }
 
 /** A standing as the result screen shows it. */
-function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?: bigint; why?: string; signatures?: { have: number; of: number }; ready?: true } {
+function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?: bigint; why?: string; signatures?: { have: number; of: number }; ready?: true; behind?: bigint } {
   switch (s.phase) {
     case 'signatures':
       return { phase: 'signatures', hash: null, signatures: { have: s.have, of: s.of } }
     case 'ready':
       return { phase: 'signatures', hash: null, signatures: { have: s.have, of: s.of }, why: s.why, ready: true }
     case 'sending':
-      return { phase: 'sending', hash: null }
+      return { phase: 'sending', hash: null, behind: s.behind }
     case 'included':
       return { phase: 'included', hash: s.transaction, block: s.block }
     case 'paid':
@@ -172,6 +172,7 @@ export function TeamResult(props: { env: Env; sent: Proposed; chain: number; saf
       block={at.block}
       why={at.why}
       signatures={at.signatures}
+      behind={at.behind}
       home={props.home}
       busy={act.busy}
       onCheck={posted && (at.phase === 'sending' || at.phase === 'included') ? () => void act.run(follow) : undefined}
@@ -199,8 +200,8 @@ export function TeamSend(props: { wallet: FlatAccount; chain: number; safe: Addr
 }
 
 /** A queued transaction's Sign and Send on its review (transaction.tsx), as the wallet's signer
- * `owner`: this browser's vote posted, handed in where it completes the threshold; and where it
- * stands. The switcher's count is read afresh after each. */
+ * `owner`: this browser's vote posted, handed in where it completes the threshold; why it refuses a
+ * vote (teamSelfCall); and where it stands. The switcher's count is read afresh after each. */
 export function teamActions(env: Env, chain: number, safe: Address, owner: Address): TxActions {
   return {
     async sign(hash, step) {
@@ -211,6 +212,7 @@ export function teamActions(env: Env, chain: number, safe: Address, owner: Addre
       await sendTeam(env, chain, safe, hash, step)
       forgetWaits(env.db)
     },
+    refusal: (tx) => teamSelfCall(tx, safe),
     standing: async (tx, hash) => teamStanding(env, await connectFlat(), safe, tx, hash),
   }
 }

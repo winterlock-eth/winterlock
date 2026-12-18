@@ -36,6 +36,8 @@ export const RESULT_TEXTS = {
   signaturesNote: (have: number, of: number) => `${have} of ${of} signatures`,
   sending: 'Sending',
   sendingNote: 'Usually in a block within a minute.',
+  /** a team Safe's payment the relayer holds behind the Safe's earlier transaction at `nonce` */
+  sendingBehind: (nonce: bigint) => `Waits for the Safe’s transaction at nonce ${nonce} to go first.`,
   inBlock: (block: bigint) => `In block ${block.toLocaleString('en-US')}`,
   inBlockNote: 'Usually final within 15 minutes.',
   paid: 'Paid',
@@ -72,6 +74,8 @@ export interface SendResultProps {
   why?: string
   /** while it waits for signatures: those that count, of the threshold */
   signatures?: { have: number; of: number }
+  /** while it is sending: the Safe's nonce, where it waits behind that earlier transaction */
+  behind?: bigint
   /** the blocks still while it waits and their end frame at once, as with reduced motion */
   still?: boolean
   /** the account's Home */
@@ -175,7 +179,7 @@ function State(props: SendResultProps) {
     phase === 'signatures'
       ? (['pending-signatures', 'pending', 'state-part', RESULT_TEXTS.signatures, props.signatures ? RESULT_TEXTS.signaturesNote(props.signatures.have, props.signatures.of) : ''] as const)
       : phase === 'sending'
-      ? (['pending-kind', 'pending', 'state-part', RESULT_TEXTS.sending, RESULT_TEXTS.sendingNote] as const)
+      ? (['pending-kind', 'pending', 'state-part', RESULT_TEXTS.sending, props.behind !== undefined ? RESULT_TEXTS.sendingBehind(props.behind) : RESULT_TEXTS.sendingNote] as const)
       : phase === 'included'
         ? (['pending-included', 'pending', 'state-part', RESULT_TEXTS.inBlock(props.block ?? 0n), RESULT_TEXTS.inBlockNote] as const)
         : phase === 'paid'

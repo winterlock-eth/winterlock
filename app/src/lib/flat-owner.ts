@@ -841,6 +841,13 @@ export async function teamState(env: Env, local: Local, safe: Address) {
   return (await readTeam(local, await stored(env.db), getAddress(safe))).state
 }
 
+/** The registration of this browser's payment key for the team Safe `safe` on `chain`, as this
+ * browser keeps it, nothing read from the chain; null where it keeps none. */
+export async function teamRegistration(db: IDBDatabase, chain: number, safe: Address): Promise<Hex | null> {
+  const team = (await stored(db)).teams?.find(t => t.chain === chain && t.safe === getAddress(safe) && !t.retired)
+  return team?.registration ?? null
+}
+
 /** Grant this browser a payment key for a team Safe: a fresh key, rights TX only, scoped to the
  * Safe, at the next unused row from TEAM_ROW. The key and its expected registration are sealed
  * before the edit is sent, so a lost receipt resumes with the same key. Through the relayer where
