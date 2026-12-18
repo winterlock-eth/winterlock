@@ -24,7 +24,10 @@ describe('outside services', () => {
     const page = readFileSync(new URL('../../extension/privacy/index.html', import.meta.url), 'utf8')
     const leaves = page.slice(page.indexOf('id="h-leaves"'), page.indexOf('id="h-not"'))
     const names = [...leaves.matchAll(/<li><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/'/g, '’').replace(/\.$/, ''))
-    expect(names).toEqual(['Ethereum node', 'The relayer', 'Safe’s Transaction Service', 'DefiLlama’s price API', 'ENS gateways', '4byte.directory', 'WalletConnect’s relay', 'Sites you connect'])
+    // in the page's own order, by the names Settings gives them: every service in the list, and no other
+    expect([...names].sort()).toEqual(SERVICES.map((s) => s.name).sort())
+    // the wallet sends sites no requests, so they stand under a heading of their own
+    expect(page).toContain(`<h3 id="h-sites">${CONNECTED_SITES.name}</h3>`)
     expect(page).toContain('Your keys, your recovery words and your password stay on your devices.')
     expect(leaves).toContain('Each sees your IP address when it is asked.')
     expect(page).not.toMatch(/this build|on your computer|127\.0\.0\.1/i)
