@@ -7,7 +7,6 @@ import { FakeChain } from '../../exposure/test/fake'
 import { IDBFactory } from 'fake-indexeddb'
 import { type Address, isAddressEqual, toHex } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { NETWORKS_STAND_IN } from '../src/lib/chain'
 import { chainById } from '../src/lib/chains'
 import { openDb, putSetting } from '../src/lib/db'
 import { safeTx } from '../src/lib/safe'
@@ -269,13 +268,16 @@ describe('no answer', () => {
 })
 
 describe('the flat wallet’s network', () => {
-  afterEach(() => void NETWORKS_STAND_IN.splice(0))
+  afterEach(() => void vi.unstubAllEnvs())
 
-  it('reads the Safe through the wallet’s own RPC (flatNetwork’s stand-in), not the member’s setting', async () => {
+  it('reads the Safe through the wallet’s own RPC (VITE_FLAT_RPC_<chain id>, chain.ts’s rpcUrlFor), not the member’s setting', async () => {
     const s = safe([key()], 1)
-    // the member's setting names an endpoint that is down; the wallet's own network answers
+    // the member's setting names an endpoint that is down; the wallet's own answers, as the chain
+    const own = 'https://flat-rpc.example'
+    stubNetwork(chain, service, { handles: (u) => u.replace(/\/$/, '') === own, handle: (_u, init) => chain.handle(chain.rpcUrl, init) })
+    vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+    vi.stubEnv(`VITE_FLAT_RPC_${chain.id}`, own)
     await putSetting(db, `rpc:${chain.id}`, 'http://127.0.0.1:9/')
-    NETWORKS_STAND_IN.push({ chain: chain.id, as: 1, ctx: async () => chain.ctx() })
     const r = await check(s)
     expect(r.safe).toBe(s)
     expect(r.threshold).toBe(1)
