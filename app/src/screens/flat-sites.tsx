@@ -1,15 +1,32 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+// The flat wallet's sites (lib/flat-dapps.ts) in the release's design: the site bar on Home
+// (screens/site-bar.tsx, SiteBarView), and a site's request as the release's request screen shows
+// it (screens/dapp-ask.tsx): the site as the bar's row shows it (SiteHead), then the bar's steps to
+// connect (FlowPanel), a transaction's review (flat-site-review.tsx) or a message to sign, under the
+// guard against a press meant for what was there before (AskGuard); a refused transaction as the
+// release's refused bar says one (screens/dapp-refused.tsx, RefusedNote). The wallet's own checks,
+// signing and payment stay underneath (flatDapps, flatMessage, flatPayment).
+import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import type { Address } from 'viem'
+import { AppContext, type AppState } from '../app'
 import { useWallet } from '../wallet-context'
 import { listenDapps } from '../lib/dapp-port'
 import { inPanel } from '../lib/extension'
 import { activeSite, activeTabId, startSiteHere, watchActiveSite } from '../lib/site-here'
+import { type EstimateState } from '../lib/balance-changes'
 import { type FlatAsk, flatDapps } from '../lib/flat-dapps'
 import { type FlatAccount, connectFlat } from '../lib/flat-owner'
-import { Addr, ErrorLine, HoldButton, Panel, Progress, useAction } from '../ui'
-import { SiteTxReview } from './flat-site-review'
+import { loadSuffixes, suffixesNow } from '../lib/site-name'
+import { ErrorLine, HoldButton, Panel, Progress, ShortAddr, useAction } from '../ui'
+import { signLabel } from './balance-changes'
+import { AskGuard, TEXTS as ASK } from './dapp-ask'
+import { RefusedNote, TEXTS as REFUSED } from './dapp-refused'
+import { TEXTS as GUARD } from './message-guards'
+import { type BarActions, type BarChoice, type Flow, type Open, type Step, FlowPanel, SiteBarView, SiteHead, askIcon, barAccount, barSite, focusStep, ownAccount, stepAfter, stepBefore, useHostFit } from './site-bar'
+import { SiteTxReview, TEXTS as REVIEW, flatShownName } from './flat-site-review'
 
-/** The page connected in the active tab, with its own Disconnect, for the site bar. */
-export type FlatConnection = { origin: string; disconnect: () => void }
+/** The page connected in the active tab, with its own Disconnect, for the site bar: the wallet's
+ * Safe it sees, on the wallet's chain, and the wallet's owner, which names it. */
+export type FlatConnection = { origin: string; chain: number; safe: Address; owner: Address; disconnect: () => void }
 
 export type FlatSiteState = { ask?: FlatAsk; offline: boolean; connection?: FlatConnection }
 
@@ -44,7 +61,7 @@ export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => vo
         const tab = activeTabId()
         const origin = activeSite()
         setConnection(tab !== null && origin && listener.connected(tab, origin)
-          ? { origin, disconnect: () => listener.disconnect(tab, origin) }
+          ? { origin, chain: local.chain, safe: wallet.safe, owner: wallet.owner, disconnect: () => listener.disconnect(tab, origin) }
           : undefined)
       }
       const listener = flatDapps(env, local, wallet, request => {
@@ -70,67 +87,162 @@ export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => vo
   return { ask, offline, connection }
 }
 
-/** The site bar: the page connected in the active tab, and its Disconnect; nothing while none is. */
+/** Nothing to do: the flat wallet's bar has no Connect and one account (BarActions). */
+const NONE = () => {}
+
+/** The site bar (screens/site-bar.tsx, SiteBarView): the page connected in the active tab, its icon
+ * and host, the mark, Details, which shows the account it sees on the wallet's network, and
+ * Disconnect; nothing while none is connected. The flat wallet connects a page on its own request
+ * only, so the bar has no Connect, and its one account no choice of another. Escape, or a tap
+ * outside the bar, closes Details. */
 export function FlatSiteBar({ connection }: Pick<FlatSiteState, 'connection'>) {
+  const [open, setOpen] = useState<Open>(null)
+  const [suffixes, setSuffixes] = useState(suffixesNow)
+  const [broken, setBroken] = useState<string | null>(null)
+  const origin = connection?.origin ?? null
+  useEffect(() => { loadSuffixes().then(setSuffixes, () => {}) }, [])
+  useEffect(() => setOpen(null), [origin])
+  useEffect(() => {
+    if (open === null) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null) }
+    const outside = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest('[data-testid="site-bar"]')) setOpen(null)
+    }
+    addEventListener('keydown', key)
+    addEventListener('pointerdown', outside)
+    return () => {
+      removeEventListener('keydown', key)
+      removeEventListener('pointerdown', outside)
+    }
+  }, [open])
+  const fit = useHostFit(() => document.querySelector<HTMLElement>('[data-testid="site-bar"] [data-testid="site-bar-host"]'), origin, suffixes)
   if (!connection) return null
+  const { chain, safe, owner } = connection
+  // the wallet's Safe is the member's own wallet, whose owner the bar names it by
+  const account = { ...ownAccount(barAccount({ chain, safe }, owner, undefined), { safe, wallet: true }), network: flatShownName(chain) }
+  const icon = askIcon(connection.origin)
+  const on: BarActions = {
+    toggle: () => setOpen(o => (o === null ? 'details' : null)),
+    disconnect: connection.disconnect,
+    connect: NONE, pick: NONE, pickChain: NONE, next: NONE, back: NONE, grant: NONE,
+    iconFailed: () => setBroken(icon),
+  }
+  return <SiteBarView site={barSite(connection.origin, account, suffixes)} icon={icon && icon !== broken ? icon : null} open={open} flow={null} owner={owner} on={on} fit={fit} />
+}
+
+/** A site's own request to connect, in the site bar's steps (FlowPanel): the wallet, its one
+ * account as its row, with no radio; the network step skipped, as the wallet is on one; then what
+ * the site gets and Connect. Cancel on each step refuses the request. */
+function FlatConnect({ ask, wallet, busy, onGrant }: { ask: FlatAsk; wallet: FlatAccount; busy: boolean; onGrant: () => void }) {
+  const [step, setStep] = useState<Step>('wallet')
+  const choice: BarChoice = { safe: wallet.safe, wallet: true, chains: [ask.chain] }
+  const flow: Flow = { choices: [choice], pick: wallet.safe, chain: ask.chain, busy, error: null }
+  // the step shown takes focus at its title, as in the bar
+  useEffect(() => focusStep(), [step])
   return (
-    <section class="site-bar stratum--night stratum--grain" aria-label="Connected site" data-testid="site-bar" data-origin={connection.origin}>
-      <div class="site-bar__row">
-        <p class="site-bar__site">
-          <span class="site-bar__host" title={connection.origin}>
-            <span class="site-bar__domain" data-testid="site-bar-host">{new URL(connection.origin).host}</span>
-          </span>
-          <span class="site-bar__mark" aria-hidden="true" />
-          <span class="sr-only">Connected</span>
-        </p>
-        <button type="button" class="btn btn--secondary" data-testid="site-bar-disconnect" onClick={connection.disconnect}>
-          Disconnect
-        </button>
-      </div>
-    </section>
+    <div data-testid="dapp-connect-steps">
+      <FlowPanel step={step} flow={flow} owner={wallet.owner} asked={null} on={{
+        pick: NONE, pickChain: NONE,
+        next: () => setStep(s => stepAfter(s, choice)),
+        back: () => setStep(s => stepBefore(s, choice)),
+        grant: onGrant,
+        cancel: ask.reject,
+      }} />
+    </div>
+  )
+}
+
+/** A message to sign, as the release's request shows one: signed as your wallet, its account on
+ * the network, the message, a permit's warning, and the signature's note in a fold. */
+function FlatMessage({ ask, message, wallet }: { ask: FlatAsk; message: NonNullable<FlatAsk['message']>; wallet: FlatAccount }) {
+  return (
+    <Panel title={`Sign as ${ASK.wallet}`}>
+      <p class="t-small" data-testid="dapp-account">
+        <ShortAddr value={wallet.safe} /> on {flatShownName(ask.chain)}
+      </p>
+      <pre class="sign-msg__body" data-testid="dapp-message" data-method={message.method}>{message.body}</pre>
+      {message.permit && (
+        <div class="note note--danger">
+          <p class="error" data-testid="flat-site-permit">This permit may allow someone to spend your tokens.</p>
+        </div>
+      )}
+      <details class="disclosure t-small" data-testid="dapp-signature-note">
+        <summary class="disclosure__summary">{ASK.signature('site', true)}</summary>
+        <div class="disclosure__body t-muted">
+          <p>Anyone with this signature can check it against the Safe. Only approve a message you understand.</p>
+        </div>
+      </details>
+    </Panel>
   )
 }
 
 /** The request a site is waiting on, for review in the panel; nothing when there is none. A new
- * request scrolls into view: the member asked for it on the page beside the panel. */
+ * request scrolls into view: the member asked for it on the page beside the panel. The release's
+ * request screen, inline: its title, the site as the bar shows it, then the request. Connecting
+ * takes the bar's steps and Connect; a message Sign, or past a permit's warning a hold, Reject the
+ * first button then; a transaction the hold that signs and sends it. A refused transaction is the
+ * refused bar's note, its reason open, as the member can act on it. Outside the app's screens (the
+ * local build's Home), the request's own app state: the wallet's owner, its database. */
 export function FlatSiteAsk({ ask, offline, wallet }: FlatSiteState & { wallet: FlatAccount }) {
   const act = useAction()
   const at = useRef<HTMLDivElement>(null)
+  const { env } = useWallet()
+  const app = useContext(AppContext)
+  const own = useMemo<AppState>(() => app ?? { env, safeAccount: { owner: wallet.owner }, reload: async () => {} }, [app, env, wallet.owner])
+  const [estimate, setEstimate] = useState<EstimateState>('running')
   const stage = ask && `${ask.id} ${ask.tx === 'checking' ? 'checking' : ask.refused ? 'refused' : 'review'}`
   useEffect(() => { if (stage) at.current?.scrollIntoView({ block: 'start' }) }, [stage])
   if (offline) return <p class="error">Could not connect the local wallet to this panel. Reopen it to try again.</p>
   if (!ask) return <ErrorLine error={act.error} />
   const { message, tx } = ask
   if (ask.refused) return (
-    <div ref={at}><Panel title="Transaction refused" tone="warn" testid="flat-site-refused">
-      <p class="sign-msg__origin" data-testid="flat-origin">{ask.origin}</p>
-      <p data-testid="flat-site-refusal">{ask.refused}</p>
-      <p class="t-small">Nothing was signed. The site was told why.</p>
-      <button type="button" class="btn btn--secondary" onClick={ask.reject} data-testid="flat-site-dismiss">Dismiss</button>
-    </Panel></div>
+    <div ref={at}>
+      <RefusedNote who="site" open why={['wallet', ask.refused]} onDismiss={ask.reject}
+        asked={<>{REFUSED.asked(ask.origin, false, REFUSED.yourWallet, REFUSED.what('eth_sendTransaction'))} {REFUSED.nothing}</>}
+        data={{ origin: ask.origin, safe: wallet.safe, method: 'eth_sendTransaction' }} />
+    </div>
   )
-  const title = tx ? (tx !== 'checking' && tx.review.intent.kind === 'erc20' ? 'Review a token payment' : 'Review a transaction')
-    : message ? 'Review a signature' : 'Connect a site'
+  const kind = tx ? 'tx' : message ? 'message' : 'connect'
+  const what = kind === 'tx' ? 'asks for a transaction' : kind === 'message' ? 'asks for a signature' : 'asks to connect'
+  const approve = () => void act.run(ask.approve)
+  const reject = (primary = false) => (
+    <button type="button" class={`btn ${primary ? 'btn--primary' : 'btn--secondary'}`} disabled={act.busy} onClick={ask.reject} data-testid="dapp-reject">Reject</button>
+  )
   return (
-    <div ref={at}><Panel title={title} testid="flat-site">
-      <p class="sign-msg__origin" data-testid="flat-origin">{ask.origin}</p>
-      <p>Local chain {ask.chain}</p>
-      <Addr value={wallet.safe} full label="Safe" />
-      {tx === 'checking' ? <p data-testid="flat-site-checking">Checking the transaction, the Safe and the fee…</p>
-        : tx ? <SiteTxReview origin={ask.origin} chain={ask.chain} tx={tx} />
-          : message ? <>
-            <p>{message.method}</p>
-            <pre class="sign-msg__body" data-testid="flat-site-message">{message.body}</pre>
-            <Addr value={message.hash} label="Message hash" />
-            {message.permit && <p class="error">This permit may allow someone to spend your tokens.</p>}
-            <p>Anyone with this signature can check it against the Safe. Only approve a message you understand.</p>
-          </> : <p>This page will see your Safe address and can ask to sign messages and send transactions until you leave the page or close this wallet.</p>}
-      <button type="button" class="btn btn--secondary" disabled={act.busy} onClick={ask.reject} data-testid="flat-site-reject">Reject</button>
-      {tx !== 'checking' && <HoldButton key={ask.id} disabled={act.busy} testid="flat-site-approve"
-        label={tx ? 'Hold to sign and send' : message ? 'Hold to sign' : 'Hold to connect'} onDone={() => void act.run(ask.approve)} />}
-      <Progress step={act.step} started={act.started} />
-      <ErrorLine error={act.error} />
-    </Panel></div>
+    <AppContext.Provider value={own}>
+      <div ref={at} data-testid="flat-site" data-kind={kind} data-origin={ask.origin}>
+        <Panel title={`A site ${what}`}>
+          <div class="stack stack--sm" data-testid="dapp-origin" data-origin={ask.origin}>
+            <SiteHead origin={ask.origin} />
+          </div>
+          <AskGuard key={ask.id} id={ask.id} guarded>
+            {kind === 'connect' && <FlatConnect ask={ask} wallet={wallet} busy={act.busy} onGrant={approve} />}
+            {tx === 'checking' && <>
+              <p class="t-muted" data-testid="flat-site-checking">{REVIEW.checking}</p>
+              <div class="actions row">{reject()}</div>
+            </>}
+            {tx && tx !== 'checking' && <>
+              <SiteTxReview origin={ask.origin} chain={ask.chain} tx={tx} onState={setEstimate} />
+              <div class="actions row" data-testid="dapp-buttons">
+                <HoldButton key={ask.id} disabled={act.busy} testid="flat-site-approve" label={signLabel('Hold to sign and send', estimate)} onDone={approve} />
+                {reject()}
+              </div>
+            </>}
+            {message && <>
+              <FlatMessage ask={ask} message={message} wallet={wallet} />
+              <div class="actions row" data-testid="dapp-buttons" data-hold={message.permit ? 'permit' : undefined}>
+                {message.permit
+                  ? <HoldButton key={ask.id} disabled={act.busy} testid="dapp-sign-hold" tone="secondary" label={GUARD.hold} onDone={approve} />
+                  : <button type="button" class="btn btn--primary" disabled={act.busy} data-testid="dapp-sign" onClick={approve}>Sign</button>}
+                {reject(message.permit)}
+              </div>
+            </>}
+          </AskGuard>
+          <Progress step={act.step} started={act.started} />
+          <ErrorLine error={act.error} />
+        </Panel>
+      </div>
+    </AppContext.Provider>
   )
 }
 
