@@ -7,14 +7,19 @@
 // hold the screen waits a moment, then shows what follows a signature (screens/send-result.tsx) on
 // a stand-in run: Sending, then in its block, then Paid, with the way to its details; the play
 // page's setting send:standIn may end it at Sending or at a failure, or show the blocks' end frame
-// at once.
+// at once. Sent with "Send when gas is low" checked, it waits instead (send:lowGasWaiting): Home's
+// block counts it, and its own screen, a stand-in of the wallet's pending screen, cancels it.
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, type Hex, getAddress, isAddressEqual, keccak256, toHex } from 'viem'
 import { useApp } from '../app'
+import { FEE_TEXTS, type FeeChoice } from '../lib/send-fees'
+import { TransferSummary } from '../screens/transfer-fields'
+import { type OwnWaiting } from '../screens/safe-home'
+import { HoldButton, Panel, Screen, go } from '../ui'
 import { networksOf, readCtx, shownName } from '../lib/account-networks'
 import { detailPage } from '../lib/activity'
-import { setting } from '../lib/db'
+import { putSetting, remove, setting } from '../lib/db'
 import { short } from '../lib/chain'
 import type { Env } from '../lib/flows'
 import { type Held, type Sorted, readLabel, sortedHoldings } from '../lib/held-tokens'
@@ -28,7 +33,7 @@ import { quoteTransfer } from '../lib/safe-quote'
 import { joinedSafes } from '../lib/safe-list'
 import { type FeeCoin, quoteAll } from '../lib/send-max'
 import type { ListRow, SendPort, SendReview } from '../lib/send-port'
-import { sendList, sendPick } from '../lib/send-routes'
+import { sendList, sendPick, sendWaiting } from '../lib/send-routes'
 import { listHits } from '../lib/warning-lists'
 import { tokenPage } from '../screens/safe-shared'
 import { Send, reviewTransfer, sendRoute } from '../screens/send'
@@ -82,7 +87,7 @@ export function listRows(chain: number, home: number, h: Pick<Sorted, 'eth' | 'u
  * member's signer contract, for the networks their own wallet is on; `own`: their own accounts as
  * the catalog knows them (useJoinedOwn). `sent`: called with the review once the stand-in signature
  * is done. */
-export function catalogPort(env: Env, at: { chain: number; safe: Address; homeChain: number; owner: Address | null; own: OwnAccounts }, sent: (review: SendReview) => void): SendPort {
+export function catalogPort(env: Env, at: { chain: number; safe: Address; homeChain: number; owner: Address | null; own: OwnAccounts }, sent: (review: SendReview, choice?: FeeChoice) => void): SendPort {
   const { chain, safe, homeChain } = at
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
   return {
@@ -149,18 +154,90 @@ export function catalogPort(env: Env, at: { chain: number; safe: Address; homeCh
     },
     // A stand-in for the signature: nothing is signed and nothing is sent. It waits a moment, as a
     // signature would, then the host shows the stand-in run of what follows (StandInResult).
-    async sign(review, step) {
+    async sign(review, step, choice) {
       step(TEXTS.sending)
       await new Promise((r) => setTimeout(r, SENT_WAIT_MS))
-      sent(review)
+      sent(review, choice)
     },
   }
+}
+
+/** The play page's payment sent when gas is low: what it sends, from which Safe, at which nonce. */
+export const LOW_GAS_KEY = 'send:lowGasWaiting'
+type LowGasWaiting = { chain: number; safe: Address; to: Address; value: string; decimals: number; unit: string; token?: Address; nonce: number }
+
+/** The payment sent when gas is low, as Home's block counts it (screens/safe-home.tsx, OwnWaiting). */
+export async function standInWaiting(db: IDBDatabase): Promise<OwnWaiting[]> {
+  const w = await setting<LowGasWaiting>(db, LOW_GAS_KEY)
+  if (!w) return []
+  const at = { chain: w.chain, safe: w.safe, nonce: BigInt(w.nonce), href: sendWaiting(w.chain, w.safe) }
+  return [
+    w.token
+      ? { ...at, d: { kind: 'erc20', token: w.token, to: w.to, amount: BigInt(w.value) }, tokens: { [w.token.toLowerCase()]: { symbol: w.unit, decimals: w.decimals } } }
+      : { ...at, d: { kind: 'eth', to: w.to, value: BigInt(w.value) } },
+  ]
+}
+
+/** The payment sent when gas is low on its own screen: a stand-in of the wallet's pending screen
+ * (screens/wallet-send.tsx), in its words and test ids, where Review cancellation and its hold take
+ * it away. Nothing is signed or sent. */
+export function StandInWaiting(props: { chain: number; safe: Address }) {
+  const app = useApp()
+  const [w, setW] = useState<LowGasWaiting | null | undefined>(undefined)
+  const [cancel, setCancel] = useState(false)
+  const home = `/safe/${props.chain}/${props.safe}`
+  useEffect(() => {
+    setting<LowGasWaiting>(app.env.db, LOW_GAS_KEY).then(
+      (v) => setW(v && v.chain === props.chain && isAddressEqual(v.safe, props.safe) ? v : null),
+      () => setW(null),
+    )
+  }, [])
+  if (w === undefined) return null
+  return (
+    <Screen title="Pending transfer" back={home} testid="send-pending">
+      {!w ? (
+        <p class="t-muted">Nothing pending.</p>
+      ) : (
+        <>
+          <Panel title="Already signed" testid="pending-panel">
+            <p data-testid="pending-kind" data-kind="low-gas">
+              {FEE_TEXTS.lowGasNote}
+            </p>
+            <TransferSummary amount={BigInt(w.value)} decimals={w.decimals} unit={w.unit} to={w.to} token={w.token} />
+            {!cancel && (
+              <button class="btn btn--secondary" type="button" data-testid="review-cancel" onClick={() => setCancel(true)}>
+                Review cancellation
+              </button>
+            )}
+          </Panel>
+          {cancel && (
+            <Panel title="Cancel at this nonce" tone="warn" testid="cancel-review">
+              <p>Send 0 ETH from the Safe to itself at Safe nonce {w.nonce}. It works only if it executes before the signed transaction above. It cannot undo one that executed.</p>
+              <button type="button" class="btn btn--secondary" onClick={() => setCancel(false)}>
+                Keep the transaction
+              </button>
+              <HoldButton
+                label="Hold to sign the cancellation"
+                testid="hold-cancel"
+                onDone={() => {
+                  remove(app.env.db, 'settings', LOW_GAS_KEY)
+                    .catch(() => {})
+                    .then(() => go(home))
+                }}
+              />
+            </Panel>
+          )}
+        </>
+      )}
+    </Screen>
+  )
 }
 
 /** What follows the stand-in signature of `review` on `chain` (screens/send-result.tsx): the
  * stand-in run, its steps as standInSteps gives them for the setting send:standIn, with a stand-in
  * transaction hash and block, and the way to its details (`details`, the route of the stand-in
- * Safe transaction hash's), but after a failure, where nothing was sent. The recipient's name from
+ * Safe transaction hash's) once Paid, as the wallet's own (screens/flat-send.tsx, FlatResult); none
+ * after a failure, where nothing was sent. The recipient's name from
  * the address book, else from the person's own accounts. "Try again" after a failure runs it again,
  * to Paid, on a screen drawn anew, so the blocks start again too. Nothing until the settings are
  * read. */
@@ -201,7 +278,7 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
       block={STAND_IN_BLOCK}
       still={!!set.standIn.still}
       home={props.home}
-      details={phase === 'failed' ? undefined : props.details}
+      details={phase === 'paid' ? props.details : undefined}
       onAgain={() => {
         setPhase('sending')
         setRun((n) => n + 1)
@@ -217,10 +294,19 @@ export function CatalogSend(props: { chain: number; safe: Address; rest: string[
   const app = useApp()
   const own = useJoinedOwn()
   const [sent, setSent] = useState<SendReview | null>(null)
+  if (props.rest[0] === 'waiting') return <StandInWaiting chain={props.chain} safe={props.safe} />
   if (!own) return null
   const route = sendRoute(props.rest)
   const homeChain = route.home ?? props.chain
-  const port = catalogPort(app.env, { chain: props.chain, safe: props.safe, homeChain, owner: app.safeAccount ? getAddress(app.safeAccount.owner) : null, own }, setSent)
+  // sent when gas is low, it waits: its own screen, and Home's block counts it
+  const signed = (review: SendReview, choice?: FeeChoice) => {
+    if (!choice?.lowGas) return setSent(review)
+    const w: LowGasWaiting = { chain: props.chain, safe: props.safe, to: review.to, value: String(review.amount), decimals: review.decimals, unit: review.unit, ...(review.token ? { token: review.token } : {}), nonce: review.nonce }
+    putSetting(app.env.db, LOW_GAS_KEY, w)
+      .catch(() => {})
+      .then(() => go(sendWaiting(props.chain, props.safe)))
+  }
+  const port = catalogPort(app.env, { chain: props.chain, safe: props.safe, homeChain, owner: app.safeAccount ? getAddress(app.safeAccount.owner) : null, own }, signed)
   if (sent) return <StandInResult db={app.env.db} review={sent} chain={props.chain} home={port.paths.home} details={detailPage(homeChain, props.safe, props.chain, standInHash(sent, 'safe'))} own={own} />
   // a form opened from a token's page leads back to it; from the list, to the list
   const back = route.from === 'token' && route.token !== undefined ? tokenPage(homeChain, props.safe, route.token, props.chain) : undefined

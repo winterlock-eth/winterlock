@@ -18,6 +18,10 @@ const homeOf = (chain: number, home?: number) => (home !== undefined && home !==
 
 /** Send's form on `token` (null: the network's ETH) on `chain`, the token row's network, picked in
  * the list; `home`: the network the account's Home acts on, where it is another. */
+/** The payment that waits, signed, on its own screen: the wallet's pending payment, or the play
+ * page's sent when gas is low. */
+export const sendWaiting = (chain: number, safe: Address) => `${sendList(chain, safe)}/waiting`
+
 export const sendPick = (chain: number, safe: Address, token: Address | null, nonce?: number, home?: number) => `${sendList(chain, safe, nonce)}/pick/${token ?? 'native'}${homeOf(chain, home)}`
 
 /** Send's form on `token` on `chain`, the token's network, from the token's page; `home` as

@@ -2,30 +2,41 @@
 // browser-wallet.tsx has read and checked the wallet, the router under the app's context, the
 // wallet's Safe as the browser's own (lib/solo.ts: its 1-of-1 Safe is "your Winterlock Wallet"),
 // the switcher in the screen bar, and johba's site bar and requests on Home. What the wallet does
-// its own way stays johba's: Send and a pending payment (wallet-send.tsx), Activity and a token's
-// page (flat-home.tsx), and his setup flow before there is a wallet (browser-wallet.tsx).
+// its own way stays johba's: a pending payment (wallet-send.tsx), Activity and a token's page
+// (flat-home.tsx), and his setup flow before there is a wallet (browser-wallet.tsx). Send is ours on
+// his payment path (flat-send.tsx). A payment that waits shows on Home as what waits in a Safe's
+// queue does, and opens his pending screen; while it waits, every Send route opens it, as one
+// payment blocks the next (#281). A transaction's details are ours (activity-detail.tsx), over the
+// entry his Activity reads, for Send's result screen to open (#333).
 
 import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { isAddressEqual } from 'viem'
+import { type Address, isAddressEqual } from 'viem'
 import { AppContext, type AppState } from '../app'
 import { flatNetwork } from '../lib/account-networks'
+import { readFlatActivity } from '../lib/flat-home'
 import { flatNetworkName, flatRpcUrl } from '../lib/flat-networks'
-import type { FlatAccount } from '../lib/flat-owner'
+import { type FlatAccount, connectFlat } from '../lib/flat-owner'
+import { decode, safeTx } from '../lib/safe'
 import { addSafe } from '../lib/safe-list'
+import { sendWaiting } from '../lib/send-routes'
 import { HeaderAlerts, HeaderExtra, Screen, SiteSlot } from '../ui'
 import { useWallet } from '../wallet-context'
+import { ActivityDetail } from './activity-detail'
 import { FlatActivity, FlatToken } from './flat-home'
+import { FlatSend } from './flat-send'
 import { type Routes, route } from './router'
+import { type OwnWaiting, OwnWaitingContext, TxPagesContext } from './safe-home'
 import { SafeSwitch } from './switcher'
+import type { PendingTransfer } from './wallet-send'
 
 /** The wallet as browser-wallet.tsx read and checked it, with johba's screens and slots for it. */
 export interface ShellWallet {
   account: FlatAccount
   chain: number
-  /** a payment or a site's call waits: johba's pending screen, whatever the route */
-  pending: boolean
-  /** johba's Send, and his pending screen (wallet-send.tsx) */
+  /** the payment or site's call that waits, signed: on Home's block, and johba's pending screen */
+  pending?: PendingTransfer
+  /** johba's pending screen (wallet-send.tsx) */
   send: VNode
   /** johba's site bar (FlatSiteBar), and a site's request (FlatSiteAsk), on Home */
   siteBar: ComponentChildren
@@ -34,14 +45,59 @@ export interface ShellWallet {
   outcome?: ComponentChildren
 }
 
-/** The routes of the wallet's own Safe on its network (Routes): johba's Send, Activity and token
- * pages; none for another Safe, nor Add a Safe or a Safe's signers yet. */
-export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send'>): Routes {
+/** The payment that waits (`pending`) as Home's block counts it, as what it does: a transfer of ETH
+ * or a listed token; a site's call, as the app's decoder reads it (as johba's pending screen does); a
+ * cancellation, as the payment it would cancel, or as a cancellation where none is kept. Its own
+ * screen is johba's pending screen. */
+export function ownWaiting(w: Pick<ShellWallet, 'chain' | 'account'>, pending: PendingTransfer): OwnWaiting {
+  const { intent } = pending.intent.kind === 'cancel' && pending.original ? pending.original : pending
+  const safe = w.account.safe
+  const at = { chain: w.chain, safe, nonce: pending.nonce, href: sendWaiting(w.chain, safe) }
+  switch (intent.kind) {
+    case 'eth':
+      return { ...at, d: { kind: 'eth', to: intent.to, value: intent.value } }
+    case 'erc20':
+      return { ...at, d: { kind: 'erc20', token: intent.token.address, to: intent.to, amount: intent.amount }, tokens: { [intent.token.address.toLowerCase()]: { symbol: intent.token.symbol, decimals: intent.token.decimals } } }
+    case 'call':
+      return { ...at, d: decode(safeTx({ to: intent.to, value: intent.value, data: intent.data, nonce: intent.nonce }), safe).decoded }
+    case 'cancel':
+      return { ...at, d: { kind: 'cancel' } }
+  }
+}
+
+export const SHELL_TEXTS = {
+  /** a transaction's details where the Safe's Activity doesn't list it */
+  missing: 'This transaction isn’t in this account’s Activity now.',
+}
+
+/** The details of entry `id` of `safe`'s Activity on `chain` (screens/activity-detail.tsx), as
+ * johba's Activity reads it (lib/flat-home.ts, readFlatActivity): a payment of the wallet's by its
+ * SafeTx hash, from the moment the wallet records it. */
+export function FlatDetail(props: { chain: number; safe: Address; id: string }) {
+  const { chain, safe, id } = props
+  const read = (db: IDBDatabase) =>
+    connectFlat()
+      .then((local) => readFlatActivity(db, local, safe))
+      .then((l) => l.entries.find((e) => e.id === id) ?? null)
+  return <ActivityDetail chain={chain} safe={safe} on={chain} id={id} read={read} missing={SHELL_TEXTS.missing} />
+}
+
+/** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,
+ * and his pending screen while a payment waits; his Activity and token pages, and a transaction's
+ * details over his Activity's entry; none for another Safe, nor Add a Safe or a Safe's signers
+ * yet. */
+export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' | 'pending'>): Routes {
   const mine = (chain: number, safe: string) => chain === w.chain && isAddressEqual(safe as `0x${string}`, w.account.safe)
   return {
     full: false,
-    send: (chain, safe) => (mine(chain, safe) ? w.send : null),
-    activity: (chain, safe) => (mine(chain, safe) ? <FlatActivity wallet={w.account} chain={chain} /> : null),
+    send: (chain, safe, rest) =>
+      !mine(chain, safe) ? null : w.pending ? w.send : rest[0] === 'waiting' ? null : <FlatSend key={['send', ...rest].join('/')} wallet={w.account} chain={chain} rest={rest} />,
+    activity: (chain, safe, rest) =>
+      !mine(chain, safe) ? null : rest[0] === 'tx' && rest[1] ? (
+        <FlatDetail key={`${safe}/activity/tx/${rest[1]}`} chain={chain} safe={w.account.safe} id={decodeURIComponent(rest[1])} />
+      ) : (
+        <FlatActivity wallet={w.account} chain={chain} />
+      ),
     token: (chain, safe, token) => (mine(chain, safe) ? <FlatToken wallet={w.account} chain={chain} token={token} network={flatNetworkName(chain)} /> : null),
   }
 }
@@ -81,16 +137,22 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
 }
 
 /** The router under the app's context (`app`, the wallet's owner its account), the switcher in
- * the screen bar, a site's request under it, and on Home the site bar and the last payment's
- * outcome; johba's pending screen in place of any route while a payment waits. */
+ * the screen bar, a site's request under it, on Home the site bar and the last payment's outcome,
+ * and the payment that waits for Home's block (OwnWaitingContext). No transaction's screen yet
+ * (TxPagesContext): Review opens the waiting screen for what waits in the queue. */
 export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null }) {
   const w = props.wallet
+  const pending = w?.pending
+  // a new reader with each wallet read, so Home reads it again
+  const waiting = async () => (w && pending ? [ownWaiting(w, pending)] : [])
   return (
     <AppContext.Provider value={props.app}>
       <HeaderExtra.Provider value={<SafeSwitch />}>
         <HeaderAlerts.Provider value={w?.asks}>
           <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
-            {w?.pending ? w.send : route(props.path, props.app.safeAccount, w ? walletRoutes(w) : NO_WALLET)}
+            <OwnWaitingContext.Provider value={waiting}>
+              <TxPagesContext.Provider value={false}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w) : NO_WALLET)}</TxPagesContext.Provider>
+            </OwnWaitingContext.Provider>
           </SiteSlot.Provider>
         </HeaderAlerts.Provider>
       </HeaderExtra.Provider>
