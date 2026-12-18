@@ -13,9 +13,9 @@ export function ReceiveAddress({ safe, name, network, verifiedQuorum, move = fal
           <p class="receive__network-line" data-testid="receive-network">Send only on {network}.</p>
         </div>
       )}
+      {/* the code on the night ground alone: no bands of colour under it (Max, 18 Dec, Q289) */}
       <div class="receive__poster">
         <Qr text={safe} label={`${name}’s address as a QR code`} small={move} />
-        <div class="receive__strata stratum--bleed" aria-hidden="true" />
       </div>
       <div class="receive__address">
         <div class="addr-pic-row">

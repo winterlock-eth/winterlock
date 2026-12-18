@@ -98,9 +98,9 @@ export function Receive(props: { chain: number; safe: Address; move?: boolean })
         </>
       )}
       {/* the networks first, with their warning (design/components.css, 42 and 49); then the code
-          on its stage over the alpenglow strata, small on the move step so the step's line and
-          button share the screen; then the address whole beside its picture, and Copy, the one
-          primary unless the move step's button is (receive-address.tsx) */}
+          on its stage on the night ground, small on the move step so the step's line and button
+          share the screen; then the address whole beside its picture, and Copy, the one primary
+          unless the move step's button is (receive-address.tsx) */}
       <ReceiveAddress safe={props.safe} name={name} network={shownName(props.chain)} move={move} networks={chains ? <ReceiveNetworks chains={chains} /> : false} />
       {move && (
         <div class="actions">
