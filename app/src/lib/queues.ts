@@ -332,10 +332,18 @@ function relayerFirst(q: Queues): { read: Service; write: ServiceWriter } {
   return q.relayer
 }
 
+/** What a failed write to the relayer's queue says of the signature (#323): refused, the relayer
+ * kept nothing; without an answer, it may have kept it. */
+export const POST_TEXTS = {
+  refused: 'This browser gave the signature to no one else.',
+  lost: 'The relayer may have kept the signature all the same; trying again sends the same signature.',
+}
+
 /** A write to the relayer's queue, asked again while it says to wait, at most three times: its rate
- * limit (429), or busy (503, with Retry-After). Its other refusals stop the flow: the signature
- * then went to no one. */
-async function toRelayer(write: () => Promise<void>, step: (label: string) => void): Promise<void> {
+ * limit (429), or busy (503, with Retry-After). After any other failure the queue is read: where it
+ * holds the signature (`held`), the write was taken and only its answer was lost. Otherwise the flow
+ * stops, saying what is known (POST_TEXTS). */
+async function toRelayer(write: () => Promise<void>, held: () => Promise<boolean>, step: (label: string) => void): Promise<void> {
   for (let i = 0; ; i++) {
     try {
       return await write()
@@ -347,10 +355,16 @@ async function toRelayer(write: () => Promise<void>, step: (label: string) => vo
         await new Promise((ok) => setTimeout(ok, s * 1000))
         continue
       }
-      throw new Refused(`${why(e)} This browser gave the signature to no one else.`)
+      if (await held().catch(() => false)) return
+      const refused = e instanceof ServiceError && e.status !== undefined && e.status < 500
+      throw new Refused(`${sentence(why(e))} ${refused ? POST_TEXTS.refused : POST_TEXTS.lost}`)
     }
   }
 }
+
+/** Whether the relayer's queue holds `signature` of `signer` on the transaction `hash`. */
+const keepsSignature = (read: Service, hash: Hex, signer: Address, signature: Hex) => async () =>
+  ((await read.transaction(hash)).confirmations ?? []).some((c) => lower(c.owner) === lower(signer) && lower(c.signature) === lower(signature))
 
 /** A copy for Safe's service: its refusal or silence is a note, not an error. Switched off, or on a
  * chain it doesn't serve, it gets none. */
@@ -379,7 +393,7 @@ export interface Posted {
 export async function postProposal(q: Queues, safe: Address, tx: SafeTx, hash: Hex, sender: Address, signature: Hex, step: (label: string) => void): Promise<Posted> {
   const r = relayerFirst(q)
   step('Recording it in the relayer’s queue')
-  await toRelayer(() => r.write.propose(safe, tx, hash, sender, signature), step)
+  await toRelayer(() => r.write.propose(safe, tx, hash, sender, signature), keepsSignature(r.read, hash, sender, signature), step)
   if (q.service && q.copies !== false) step(`Proposing it at ${SAFE_SERVICE} too`)
   return { mirror: await mirror(q, (w) => w.propose(safe, tx, hash, sender, signature)) }
 }
@@ -398,7 +412,7 @@ export async function postConfirmation(q: Queues, safe: Address, tx: SafeTx, has
     }
   }
   step('Recording the confirmation in the relayer’s queue')
-  await toRelayer(() => confirmOrPropose(r.write), step)
+  await toRelayer(() => confirmOrPropose(r.write), keepsSignature(r.read, hash, owner, signature), step)
   if (q.service && q.copies !== false) step(`Sending it to ${SAFE_SERVICE} too`)
   return { mirror: await mirror(q, confirmOrPropose) }
 }

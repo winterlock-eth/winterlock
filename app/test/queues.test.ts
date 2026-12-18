@@ -4,7 +4,7 @@
 
 import { type Address, type Hex, encodeAbiParameters, parseAbiParameters, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FLAT_NO_COPY, type Queues, merge, postConfirmation, postProposal, queuesFor, roomAt, withData } from '../src/lib/queues'
+import { FLAT_NO_COPY, POST_TEXTS, type Queues, merge, postConfirmation, postProposal, queuesFor, roomAt, withData } from '../src/lib/queues'
 import { execCalldata, safeTx } from '../src/lib/safe'
 import { EXECUTION_FAILURE, EXECUTION_SUCCESS, SAFE_MULTISIG_TRANSACTION, keepCursor, scanSince } from '../src/lib/scan'
 import { Service, ServiceError, type ServiceTx } from '../src/lib/service'
@@ -177,12 +177,13 @@ describe('a transaction whose data the relayer’s queue let go', () => {
 describe('writes: the relayer’s queue first', () => {
   const tx = safeTx({ to: randAddress(), nonce: 3n })
   const hash = toHex(new Uint8Array(32).fill(7))
-  function writers(relayer: (() => Promise<void>)[], service: () => Promise<void>) {
+  /** `read`: what the relayer's queue lists, where a test reads it */
+  function writers(relayer: (() => Promise<void>)[], service: () => Promise<void>, read: Service = null as any) {
     const calls: string[] = []
     const q: Queues = {
       chainId: 11155111,
       relayerUrl: 'https://relayer.example',
-      relayer: { read: null as any, write: { propose: async () => (calls.push('relayer'), relayer.shift()!()), confirm: async () => {} } },
+      relayer: { read, write: { propose: async () => (calls.push('relayer'), relayer.shift()!()), confirm: async () => (calls.push('relayer'), relayer.shift()!()) } },
       service: { read: null as any, write: { propose: async () => (calls.push('service'), service()), confirm: async () => {} } },
     }
     return { q, calls }
@@ -257,6 +258,32 @@ describe('writes: the relayer’s queue first', () => {
     )
     await expect(postProposal(q, randAddress(), tx, hash, randAddress(), '0x01', () => {})).rejects.toThrow(/HTTP 409.*gave the signature to no one else/)
     expect(calls).toEqual(['relayer'])
+  })
+
+  // #323: after a lost answer the relayer may hold the signature; the queue is read before saying so
+  const lost = async () => {
+    throw new ServiceError('The relayer’s queue didn’t answer (fetch failed)')
+  }
+  const listing = (confirmations: { owner: Address; signature: Hex }[]) => ({ transaction: async () => qtx(randAddress(), 3, hash, confirmations) }) as unknown as Service
+
+  it('a lost answer where the relayer kept the signature: posted, a proposal or a confirmation, and Safe’s service gets its copy', async () => {
+    const owner = randAddress()
+    const { q, calls } = writers([lost, lost], async () => {}, listing([{ owner, signature: '0x01AB' }]))
+    expect((await postProposal(q, randAddress(), tx, hash, owner, '0x01ab', () => {})).mirror).toBeUndefined()
+    await postConfirmation({ ...q, service: null }, randAddress(), tx, hash, owner, '0x01ab', () => {})
+    expect(calls).toEqual(['relayer', 'service', 'relayer'])
+  })
+
+  it('a lost answer the relayer’s queue doesn’t show: it may have kept the signature, and trying again sends the same; Safe’s service gets nothing', async () => {
+    const owner = randAddress()
+    // the queue holds another signature of this owner's, or doesn't answer
+    for (const read of [listing([{ owner, signature: '0x02' }]), { transaction: lost } as unknown as Service]) {
+      const { q, calls } = writers([lost], async () => {}, read)
+      const e = (await postProposal(q, randAddress(), tx, hash, owner, '0x01', () => {}).catch((x: Error) => x)) as Error
+      expect(e.message).toBe(`The relayer’s queue didn’t answer (fetch failed). ${POST_TEXTS.lost}`)
+      expect(e.message).not.toContain(POST_TEXTS.refused)
+      expect(calls).toEqual(['relayer'])
+    }
   })
 })
 
