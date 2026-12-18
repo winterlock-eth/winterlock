@@ -65,6 +65,13 @@ import { TEAM_LOOK_STATES } from './states-team'
 import { WELCOME_STATES } from './states-welcome'
 // Unlocking with a passkey, 1B and 2A6 (#114): apart, as the lines above
 import { PASSKEY_STATES } from './states-passkey'
+// A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
+import { contractSignature } from '../lib/safe'
+// A shared Safe's review: a call to itself, handed in behind an earlier one, a vote's answer lost (Q300): apart, as the lines above
+import { postConfirmation, queuesFor } from '../lib/queues'
+import type { TxActions } from '../screens/transaction'
+import { TX_ACTS } from './catalog-send'
+import { TEAMMATE, WAITING, WAITING_USDC_HASH } from './world'
 
 export interface State {
   id: string
@@ -251,6 +258,15 @@ async function nothingWaits(db: IDBDatabase, w: World) {
   await safes(db)
   await book(db)
   await counted(db, w, [SAFE])
+}
+
+/** The team Safe's transfers waiting as home seeds them, the 0.25 ETH to Bob with a second vote: a
+ * contract's signature by the third signer whose code the RPC endpoint doesn't give
+ * (lib/confirmations.ts: not checked). */
+async function unchecked(db: IDBDatabase, w: World) {
+  await home(db, w)
+  w.relayer.queue.get(WAITING_HASH)!.confirmations!.push({ owner: THIRD_OWNER, signature: contractSignature(THIRD_OWNER, new Uint8Array(65).fill(7)), signatureType: 'CONTRACT_SIGNATURE', submissionDate: new Date().toISOString() } as never)
+  w.chain.fail('eth_getCode', 'the stand-in fails this read', (p) => String(p[0]).toLowerCase() === THIRD_OWNER.toLowerCase())
 }
 
 /** The same, the team Safe given a long name in the account menu, so the bar cuts it. */
@@ -914,6 +930,66 @@ const cosignToPaid = async (w: World) => {
   w.service.put(listing(SAFE, COSIGN, COSIGN_HASH, { isExecuted: true, isSuccessful: true, transactionHash: hash, executionDate: new Date().toISOString(), proposer: PROPOSER.address, confirmations }))
 }
 
+/** The team Safe adding a signer with a call to itself, at its nonce 5 after the two transfers that
+ * wait: addOwnerWithThreshold(teammate, 2), proposed at the relayer with the proposer's signature. */
+const ADD_OWNER = safeTx({
+  to: SAFE,
+  value: 0n,
+  data: encodeFunctionData({ abi: parseAbi(['function addOwnerWithThreshold(address owner, uint256 _threshold)']), functionName: 'addOwnerWithThreshold', args: [TEAMMATE, 2n] }),
+  nonce: 5n,
+})
+export const ADD_OWNER_HASH = safeTxHashOf(CHAIN, SAFE, ADD_OWNER)
+
+/** home, ADD_OWNER in the relayer's queue, and the stand-in Sign and Send on its review
+ * (team:standIn), which refuses it as the wallet does (lib/team-send.ts, teamSelfCall). */
+async function selfCall(db: IDBDatabase, w: World) {
+  await home(db, w)
+  const a = await w.relayer.queue.propose(SAFE, { ...toService(ADD_OWNER), contractTransactionHash: ADD_OWNER_HASH, sender: PROPOSER.address, signature: await PROPOSER.sign({ hash: ADD_OWNER_HASH }) })
+  if (a.status >= 300) throw new Error(`the relayer’s stand-in refused the proposal: ${JSON.stringify(a.body)}`)
+  await putSetting(db, TEAM_STAND_IN_KEY, true)
+}
+
+/** A state's own Sign and Send (play/catalog-send.tsx, TX_ACTS): where it stands, `standing`; the
+ * vote, `sign` (nothing signed but where it says). */
+const acts = (a: Partial<TxActions> & Pick<TxActions, 'standing'>): TxActions => ({
+  sign: async () => {},
+  send: async () => {},
+  refusal: () => null,
+  ...a,
+})
+
+/** home, the review of the 500 USDC to Carol at nonce 4 handed in: the relayer holds it until the
+ * Safe's transaction at nonce 3, the 0.25 ETH to Bob, has gone. */
+async function handedInBehind(db: IDBDatabase, w: World) {
+  await home(db, w)
+  TX_ACTS.act = acts({ standing: async () => ({ phase: 'sending', behind: 3n }) })
+}
+
+/** home, the review of the 0.25 ETH to Bob, its vote posted for real to the relayer's queue, whose
+ * answer to the write never comes (the browser's "Failed to fetch"), its reads answered: the
+ * queue's own words (lib/queues.ts, POST_TEXTS.lost). */
+async function lostVote(db: IDBDatabase, w: World) {
+  await home(db, w)
+  w.relayer.queue.intercept = (method) => {
+    if (method === 'POST') throw new TypeError('Failed to fetch')
+    return undefined
+  }
+  TX_ACTS.act = acts({
+    standing: async () => ({ phase: 'signatures', have: 1, of: 2 }),
+    async sign(hash, step) {
+      // an approved hash's signature: the owner in r, nothing in s, v 1, as the queue lists one
+      const signature = `0x${OWNER.slice(2).toLowerCase().padStart(64, '0')}${'0'.repeat(64)}01` as const
+      await postConfirmation(await queuesFor(db, CHAIN), SAFE, WAITING, hash, OWNER, signature, step)
+    },
+  })
+}
+
+/** The transfer's review, its hold pressed and held to the end, then its failure shown. */
+async function heldToFailed() {
+  ;(await shown('[data-testid="hold-send"]:not([disabled])')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  await shown('[data-testid="done"][data-status="failed"]')
+}
+
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   ...WELCOME_STATES,
@@ -926,6 +1002,7 @@ export const STATES: State[] = [
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 to sign', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign, each in its own amber-tinted box with the dot (Q148)', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
+  { id: 'queue-unchecked', label: 'Waiting for signatures on the shared Safe, the 0.25 ETH to Bob with a signer’s contract signature the RPC endpoint couldn’t check: “The queue lists a signature for it that your RPC endpoint couldn’t check.”', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: unchecked },
   { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
@@ -991,7 +1068,12 @@ export const STATES: State[] = [
   { id: 'team-cosign-review', label: 'A co-signer’s review of the team Safe’s 0.01 ETH to Bob, proposed by another signer, laid out as Send’s review from your wallet (send-review): “Send ETH”, “Check before you sign”, on the dusk band “Send 0.01 ETH to”, Bob over his address, “on Sepolia”; “Fee ≤ 0.00022 ETH”; then what a shared Safe adds: “1 of 2 signatures” and “Signed by” its proposer; Details with the nonce, the exact amount, the fee’s recipient, “Signed with: This Safe’s payment key” and the Safe transaction hash; “Hold to sign and send”, as your signature completes it (Q248), a stand-in here', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: () => shown('[data-testid="hold-send"]').then(() => {}) },
   { id: 'team-cosign-paid', label: 'After the co-signer’s hold, as after your wallet’s (send-paid-blocks): “Sending” and “Usually in a block within a minute.”, “In block 21,345,678” and “Usually final within 15 minutes.”, then “Paid”, the block resolving into the check; the transaction hash and “View on Etherscan”; Back to Home, and under it Transaction details, the payment’s details as a row of Activity opens them', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: cosignToPaid },
   { id: 'team-cosign-sending', label: 'After the co-signer’s hold, still sending (setting send:standIn, its end at Sending), as send-sending-blocks: the block switching, “Sending”, “Usually in a block within a minute.”', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'sending' }), then: cosignHeldUntil('[data-testid="pending-kind"]') },
+  { id: 'send-sending-behind', label: 'After the co-signer’s hold on the shared Safe’s 0.01 ETH to Bob, the relayer holding it behind the Safe’s earlier transaction (setting send:standIn, its end at Sending, behind nonce 3): “Sending”, and under it “Waits for the Safe’s transaction at nonce 3 to go first.”', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'sending', behind: 3 }), then: cosignHeldUntil('[data-testid="pending-kind"]') },
   { id: 'team-cosign-failed', label: 'After the co-signer’s hold, a payment that failed on chain (setting send:standIn, its end at Failed), as send-failed-blocks: the cross in red, “Failed” and “The payment failed and used the nonce. Check the fee before paying again.”; Back to Home alone, as nothing is left to sign (your wallet’s Try again leads to a new payment)', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'failed' }), then: cosignHeldUntil('[data-testid="done"][data-status="failed"]') },
+  // a shared Safe's review as the wallet signs it (screens/transaction.tsx), each of its sentences (Q300)
+  { id: 'sign-self-call', label: 'A shared Safe’s queued call to itself, addOwnerWithThreshold, on its review: in the hold’s place, “Winterlock doesn’t sign this. It calls the Safe itself (addOwnerWithThreshold). …”', route: `/safe/${CHAIN}/${SAFE}/tx/${ADD_OWNER_HASH}`, seed: selfCall },
+  { id: 'sign-behind', label: 'A shared Safe’s 500 USDC to Carol at nonce 4, opened once handed in, as after its hold: “Sending”, and under it “Waits for the Safe’s transaction at nonce 3 to go first.”', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_USDC_HASH}`, seed: handedInBehind },
+  { id: 'sign-lost', label: 'A shared Safe’s 0.25 ETH to Bob, its hold pressed and the relayer’s queue gone quiet (#323): “Failed”, its line ending “The relayer may have kept the signature all the same; trying again sends the same signature.”', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: lostVote, then: heldToFailed },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here) tinted in our duotone, its host and the dusk mark, then Details and Disconnect, the exit (Q110, Q111); the bar 44 px tall, as with Connect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
