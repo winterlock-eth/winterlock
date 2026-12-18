@@ -71,7 +71,7 @@ export function setupAt(path: string): ReadyPath | null {
 const FIRST = 'First, create your Winterlock wallet here.'
 
 /** The sentences of the intros, in one place: the screen's title, the Safe picture's label, the
- * lines, and the button. The wallet's picture has no words: its lines name both of its icons. */
+ * lines, and the button. The pictures' other words are their own (design/visuals/intro.js, V-43). */
 export const TEXTS = {
   wallet: {
     title: 'I have a wallet',
@@ -90,7 +90,7 @@ export function Intro(props: { kind: IntroKind }) {
   const t = TEXTS[props.kind]
   return (
     <Screen title={t.title} back={ways.back} testid="intro" data={{ kind: props.kind }}>
-      <IntroPicture kind={props.kind} />
+      <IntroPicture key={props.kind} kind={props.kind} />
       <div class="intro__lines" data-testid="intro-lines">
         {t.lines.map((line) => (
           <p key={line}>{line}</p>
@@ -106,7 +106,8 @@ export function Intro(props: { kind: IntroKind }) {
 }
 
 /** The picture (V-43), mounted once its box is in the page; the script draws in it, with the
- * Safe's label given here. */
+ * Safe's label given here, and mounts the turning mark (V-42) it draws on the wallet's. Keyed by
+ * its kind, so the other intro gets a box of its own to draw in. */
 function IntroPicture(props: { kind: IntroKind }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
