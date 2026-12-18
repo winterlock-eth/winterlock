@@ -119,10 +119,10 @@ export interface OwnWaiting {
 /** What waits outside the Safe's queue, as the host reads it (OwnWaiting): none where it gives none. */
 export const OwnWaitingContext = createContext<(db: IDBDatabase) => Promise<OwnWaiting[]>>(async () => [])
 
-/** Whether the host has a transaction's screen (screens/transaction.tsx) for Review to open: the
- * play page has; the wallet routes one on its own network only, so says it hasn't
+/** Where the host has a transaction's screen (screens/transaction.tsx) for Review to open: null, on
+ * every network, as the play page has; else on that network only, as the wallet has on its own
  * (screens/wallet-shell.tsx). */
-export const TxPagesContext = createContext(true)
+export const TxPagesContext = createContext<number | null>(null)
 
 /** A Safe's screen, at the top of the app: the home shows the chosen Safe here, and opening a Safe
  * chooses it (lib/current.ts). `view`: what waits for signatures, or its Details, on a screen of
@@ -151,7 +151,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // what waits outside its queue (OwnWaiting), read again with the rest
   const readOwn = useContext(OwnWaitingContext)
   const [own, setOwn] = useState<OwnWaiting[]>([])
-  const txPages = useContext(TxPagesContext)
+  const txOn = useContext(TxPagesContext)
+  const txPages = txOn === null || txOn === props.chain
   useEffect(() => {
     let live = true
     readOwn(app.env.db).then(
