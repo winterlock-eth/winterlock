@@ -51,6 +51,9 @@ import type { Hex } from 'viem'
 import { LOW_GAS_KEY, STAND_IN_KEY, type StandIn } from './catalog-send'
 import { SITE_CONTRACT } from './world'
 import { putBookEntry } from '../lib/recipients'
+// A shared Safe's send beside the wallet's (Q300): apart, as the lines above
+import { toService } from '../lib/safe'
+import { TEAM_STAND_IN_KEY } from './catalog-send'
 // Send's hold and review options (Q168, Q174): apart, as the lines above
 // Security, from the bar's menu (screens/security.tsx): apart, as the lines above
 import { SECURITY_STATES } from './states-security'
@@ -875,6 +878,29 @@ const heldToPaid = async (w: World) => {
   w.service.put(listing(WALLET, safeTx({ to: BOB, value: parseEther('0.01'), nonce: 1n }), id, { isExecuted: true, isSuccessful: true, transactionHash: hash, executionDate: new Date().toISOString(), confirmationsRequired: 1 }))
 }
 
+/** A transfer the proposer proposed from the team Safe, as the wallet proposes one: 0.01 ETH to Bob,
+ * the relayer's refund at most 0.00022 ETH, at the nonce after the two that wait (5); 1 of its 2
+ * signatures. */
+const COSIGN = safeTx({ to: BOB, value: parseEther('0.01'), nonce: 5n, baseGas: 220_000n, gasPrice: 1_000_000_000n, refundReceiver: RELAY_SENDER })
+const COSIGN_HASH = safeTxHashOf(CHAIN, SAFE, COSIGN)
+
+/** home, COSIGN in the relayer's queue with the proposer's signature, and the stand-in Sign and Send
+ * on its review (play/catalog-send.tsx, team:standIn), its run after the hold ending as `standIn`
+ * says (send:standIn). */
+const cosignSeed = (standIn?: StandIn) => async (db: IDBDatabase, w: World) => {
+  await home(db, w)
+  const a = await w.relayer.queue.propose(SAFE, { ...toService(COSIGN), contractTransactionHash: COSIGN_HASH, sender: PROPOSER.address, signature: await PROPOSER.sign({ hash: COSIGN_HASH }) })
+  if (a.status >= 300) throw new Error(`the relayer’s stand-in refused the proposal: ${JSON.stringify(a.body)}`)
+  await putSetting(db, TEAM_STAND_IN_KEY, true)
+  if (standIn) await putSetting(db, STAND_IN_KEY, standIn)
+}
+
+/** COSIGN's review, its hold pressed and held to the end, then `until` shown. */
+const cosignHeldUntil = (until: string) => async () => {
+  ;(await shown('[data-testid="hold-send"]:not([disabled])')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  await shown(until)
+}
+
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
@@ -933,7 +959,7 @@ export const STATES: State[] = [
   { id: 'send-review-low-gas', label: 'Send’s review on Ethereum, “Send when gas is low” checked (design option: the relayer doesn’t schedule yet, #290): under the box “It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.”; “Fee ≤ 0.000088 ETH · $0.29” over “Total at most 0.010088 ETH”, the fee in ETH and its dollars each marked in amber as the box is checked (Q229); click the box again, and again, to see the marker as it unchecks and checks', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: lowGasChecked },
   { id: 'send-review-arbitrum', label: 'Send’s review on Arbitrum One from your wallet, quoted by the relayer there: 0.01 ETH to Bob (your address book); “Fee ≤ 0.00022 ETH · $0.71” over “Total at most 0.01022 ETH” in bold; no “Send when gas is low”, which is Ethereum’s alone; “Hold to sign and send”, a stand-in here: after the hold, “Sending”, “In block 21,345,678”, then “Paid”; its back step to your wallet’s Home on Ethereum', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: reviewTo(BOB) },
   { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold filled in the danger tone, “Hold to sign and send anyway”, a darker sweep crossing it while held', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
-  { id: 'send-review-team', label: 'Send’s review from the team Safe: 0.01 ETH to Bob, the fee and “Total at most”; the hold a stand-in here', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
+  { id: 'send-review-team', label: 'Send’s review from the team Safe, 2 of 3, as your wallet’s (send-review): 0.01 ETH to Bob, “Fee ≤” and “Total at most”, Details with “Signed with: This Safe’s payment key”; the hold “Hold to sign”, as your signature alone doesn’t send it (Q248), a stand-in here: after the hold, team-send-waiting', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
   // Send's fee options (Q153; design/components.css, 50, "Fee options"), a design option: the catalog's stand-in figures (play/catalog-fees.ts), and what is signed stays the review; the play page's chain standing in for Ethereum, or for Arbitrum One (nameSeed)
   { id: 'send-fees', label: 'Send’s fee options open, Normal (design option: the relayer doesn’t quote speeds yet, so the figures are stand-ins and nothing sends differently): your wallet on Ethereum, 0.01 ETH to Bob; after the fee and “Total at most”, the fold “Fee options: Normal” opened: Speed, Low about 5 min, Normal about 1 min, High about 15 s, each its fee in ETH and dollars; Tip, “−” and “+ tip”; the fold opens upward over the review, “Send when gas is low” under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen() },
   { id: 'send-fees-high-tip', label: 'Send’s fee options, High and two steps of tip (design option: the relayer doesn’t quote speeds yet): “+1 gwei to the priority fee” and the fee with the tip; the fee line, its dollars and “Total at most” follow; the fold’s summary “Fee options: High, +1 gwei tip”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen(['fee-speed-high', '[data-testid="fee-options"][data-choice="high"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="1"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="2"]']) },
@@ -946,6 +972,12 @@ export const STATES: State[] = [
   { id: 'send-sending-blocks', label: 'After signing, still sending (setting send:standIn, its end at Sending): the block fills from the left, then its characters keep switching while it waits; “Sending” and “Usually in a block within a minute.”, the hash and “View on Etherscan”, Back to Home and Transaction details under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ end: 'sending' }), then: heldUntil('[data-testid="pending-kind"]') },
   { id: 'send-failed-blocks', label: 'After signing, a failure (setting send:standIn, its end at Failed): the block stops switching and, slower, dims into a cross in the night’s red in under a second and a half; “Failed” and “Nothing was sent.”; “Try again” runs it again, to Paid, and Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ end: 'failed' }), then: heldUntil('[data-testid="done"][data-status="failed"]') },
   { id: 'send-paid-blocks-still', label: 'After signing with reduced motion (setting send:standIn, still): a still block of hex while it waits, then the check at once; nothing moves', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ still: true }), then: heldToPaid },
+  // a shared Safe's send, step by step beside your wallet's (Q300): the proposal, then a co-signer's
+  { id: 'team-send-waiting', label: 'After the hold on the team Safe’s Send (send-review-team), the same screen as your wallet’s after its hold (send-sending-blocks): the block of hex filling from the left and switching while it waits; “Waiting for signatures” and “1 of 2 signatures” under it; the Safe transaction hash; Back to Home. It stays there until another signer signs', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: heldUntil('[data-testid="pending-signatures"]') },
+  { id: 'team-cosign-review', label: 'A co-signer’s review of the team Safe’s 0.01 ETH to Bob, proposed by another signer, laid out as Send’s review from your wallet (send-review): “Send ETH”, “Check before you sign”, on the dusk band “Send 0.01 ETH to”, Bob over his address, “on Sepolia”; “Fee ≤ 0.00022 ETH”; then what a shared Safe adds: “1 of 2 signatures” and “Signed by” its proposer; Details with the nonce, the exact amount, the fee’s recipient, “Signed with: This Safe’s payment key” and the Safe transaction hash; “Hold to sign and send”, as your signature completes it (Q248), a stand-in here', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: () => shown('[data-testid="hold-send"]').then(() => {}) },
+  { id: 'team-cosign-paid', label: 'After the co-signer’s hold, as after your wallet’s (send-paid-blocks): “Sending” and “Usually in a block within a minute.”, “In block 21,345,678” and “Usually final within 15 minutes.”, then “Paid”, the block resolving into the check; the transaction hash and “View on Etherscan”; Back to Home', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: cosignHeldUntil('[data-testid="done"][data-status="paid"]') },
+  { id: 'team-cosign-sending', label: 'After the co-signer’s hold, still sending (setting send:standIn, its end at Sending), as send-sending-blocks: the block switching, “Sending”, “Usually in a block within a minute.”', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'sending' }), then: cosignHeldUntil('[data-testid="pending-kind"]') },
+  { id: 'team-cosign-failed', label: 'After the co-signer’s hold, a payment that failed on chain (setting send:standIn, its end at Failed), as send-failed-blocks: the cross in red, “Failed” and “The payment failed and used the nonce. Check the fee before paying again.”; Back to Home alone, as nothing is left to sign (your wallet’s Try again leads to a new payment)', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'failed' }), then: cosignHeldUntil('[data-testid="done"][data-status="failed"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here) tinted in our duotone, its host and the dusk mark, then Details and Disconnect, the exit (Q110, Q111); the bar 44 px tall, as with Connect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },

@@ -8,7 +8,11 @@
 // a stand-in run: Sending, then in its block, then Paid, with the way to its details; the play
 // page's setting send:standIn may end it at Sending or at a failure, or show the blocks' end frame
 // at once. Sent with "Send when gas is low" checked, it waits instead (send:lowGasWaiting): Home's
-// block counts it, and its own screen, a stand-in of the wallet's pending screen, cancels it.
+// block counts it, and its own screen, a stand-in of the wallet's pending screen, cancels it. From
+// a Safe that needs more than one signature the hold only signs ("Hold to sign"), and the run stops
+// at Waiting for signatures, 1 of its threshold. A queued transaction's Sign and Send on its review
+// (screens/transaction.tsx) are stand-ins too where the play page's setting team:standIn is set
+// (standInActs): the same run after the hold.
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, type Hex, getAddress, isAddressEqual, keccak256, toHex } from 'viem'
@@ -28,7 +32,7 @@ import { quotesFor } from '../lib/prices'
 import { addressBook } from '../lib/recipient-book'
 import { type OwnAccounts, checkRecipient } from '../lib/recipients'
 import { chainOffer } from '../lib/relayer'
-import { mostPaid } from '../lib/safe'
+import { SAFE_ABI, mostPaid } from '../lib/safe'
 import { quoteTransfer } from '../lib/safe-quote'
 import { joinedSafes } from '../lib/safe-list'
 import { type FeeCoin, quoteAll } from '../lib/send-max'
@@ -38,6 +42,10 @@ import { listHits } from '../lib/warning-lists'
 import { tokenPage } from '../screens/safe-shared'
 import { Send, reviewTransfer, sendRoute } from '../screens/send'
 import { type ResultPhase, SendResult } from '../screens/send-result'
+import { txScreen } from '../screens/router'
+import type { TxActions } from '../screens/transaction'
+import { collect } from '../lib/flows'
+import { TEAM_TEXTS, type TeamStanding, teamSelfCall } from '../lib/team-send'
 import { useJoinedOwn } from '../screens/switcher'
 import { knownLabel, readToken } from '../screens/token'
 import { catalogFees } from './catalog-fees'
@@ -62,8 +70,10 @@ export const STEP_MS = 1500
 export const STAND_IN_BLOCK = 21_345_678n
 
 /** The stand-in run's steps, each phase and when it shows, in ms after the signature: Sending at
- * once, then in its block and Paid; or Sending alone; or Sending, then Failed. */
-export function standInSteps(end: StandIn['end']): [ResultPhase, number][] {
+ * once, then in its block and Paid; or Sending alone; or Sending, then Failed; or, where the hold
+ * only signed, Waiting for signatures. */
+export function standInSteps(end: StandIn['end'] | 'signatures'): [ResultPhase, number][] {
+  if (end === 'signatures') return [['signatures', 0]]
   if (end === 'sending') return [['sending', 0]]
   if (end === 'failed') return [['sending', 0], ['failed', STEP_MS]]
   return [['sending', 0], ['included', STEP_MS], ['paid', 2 * STEP_MS]]
@@ -142,8 +152,11 @@ export function catalogPort(env: Env, at: { chain: number; safe: Address; homeCh
       )
       const listed = await listHits(env.db, { addresses: [got.transfer.to, ...(got.transfer.token ? [got.transfer.token] : [])] })
       const tx = got.quoted.tx
+      // a Safe that needs more signatures than this browser's: the hold only signs
+      const threshold = await ctx.client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'getThreshold' }).catch(() => 1n)
       return {
         ...got.transfer,
+        ...(threshold > 1n ? { sends: false } : {}),
         nonce: Number(tx.nonce),
         fee: { total: mostPaid(tx), coin: got.quoted.quote.currency, receiver: tx.refundReceiver },
         less: got.less,
@@ -240,10 +253,10 @@ export function StandInWaiting(props: { chain: number; safe: Address }) {
  * the address book, else from the person's own accounts. "Try again" after a failure runs it again,
  * to Paid, on a screen drawn anew, so the blocks start again too. Nothing until the settings are
  * read. */
-export function StandInResult(props: { db: IDBDatabase; review: SendReview; chain: number; home: string; details: string; own: OwnAccounts }) {
+export function StandInResult(props: { db: IDBDatabase; review: SendReview; chain: number; safe: Address; home: string; details: string; own: OwnAccounts }) {
   const { review } = props
-  const [set, setSet] = useState<{ standIn: StandIn; name: string | null } | null>(null)
-  const [phase, setPhase] = useState<ResultPhase>('sending')
+  const [set, setSet] = useState<{ standIn: StandIn; name: string | null; of: number } | null>(null)
+  const [phase, setPhase] = useState<ResultPhase>(review.sends === false ? 'signatures' : 'sending')
   const [run, setRun] = useState(0)
   useEffect(() => {
     let live = true
@@ -252,7 +265,9 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
       const book = await addressBook(props.db).catch(() => [])
       const own = props.own.accounts.find((a) => a.name && isAddressEqual(a.address, review.to))
       const name = book.find((e) => isAddressEqual(e.address, review.to))?.name ?? own?.name ?? null
-      if (live) setSet({ standIn, name })
+      // where the hold only signed: the Safe's threshold, of which this browser's is the first
+      const of = review.sends === false ? Number(await readCtx(props.db, props.chain).then((ctx) => ctx.client.readContract({ address: props.safe, abi: SAFE_ABI, functionName: 'getThreshold' }))) : 1
+      if (live) setSet({ standIn, name, of })
     })()
     return () => {
       live = false
@@ -260,7 +275,7 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
   }, [])
   useEffect(() => {
     if (!set) return
-    const timers = standInSteps(run > 0 ? 'paid' : set.standIn.end).map(([p, at]) => setTimeout(() => setPhase(p), at))
+    const timers = standInSteps(review.sends === false ? 'signatures' : run > 0 ? 'paid' : set.standIn.end).map(([p, at]) => setTimeout(() => setPhase(p), at))
     return () => timers.forEach(clearTimeout)
   }, [set, run])
   if (!set) return null
@@ -272,12 +287,13 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
       to={review.to}
       name={set.name}
       chain={props.chain}
-      hash={standInHash(review, 'tx')}
+      hash={phase === 'signatures' ? null : standInHash(review, 'tx')}
       safeTxHash={standInHash(review, 'safe')}
       block={STAND_IN_BLOCK}
+      signatures={{ have: 1, of: set.of }}
       still={!!set.standIn.still}
       home={props.home}
-      details={phase === 'failed' ? undefined : props.details}
+      details={phase === 'failed' || phase === 'signatures' ? undefined : props.details}
       onAgain={() => {
         setPhase('sending')
         setRun((n) => n + 1)
@@ -306,8 +322,64 @@ export function CatalogSend(props: { chain: number; safe: Address; rest: string[
       .then(() => go(sendWaiting(props.chain, props.safe)))
   }
   const port = catalogPort(app.env, { chain: props.chain, safe: props.safe, homeChain, owner: app.safeAccount ? getAddress(app.safeAccount.owner) : null, own }, signed)
-  if (sent) return <StandInResult db={app.env.db} review={sent} chain={props.chain} home={port.paths.home} details={detailPage(homeChain, props.safe, props.chain, standInHash(sent, 'safe'))} own={own} />
+  if (sent) return <StandInResult db={app.env.db} review={sent} chain={props.chain} safe={props.safe} home={port.paths.home} details={detailPage(homeChain, props.safe, props.chain, standInHash(sent, 'safe'))} own={own} />
   // a form opened from a token's page leads back to it; from the list, to the list
   const back = route.from === 'token' && route.token !== undefined ? tokenPage(homeChain, props.safe, route.token, props.chain) : undefined
   return <Send port={port} token={route.token} back={back} />
+}
+
+/** The play page's setting for the stand-in Sign and Send on a queued transaction's review: where
+ * it is set, the review signs as the wallet would (standInActs). */
+export const TEAM_STAND_IN_KEY = 'team:standIn'
+
+/** When each queued transaction was held, by its SafeTx hash, and what the hold did. */
+const held = new Map<string, { at: number; completes: boolean }>()
+
+/** The stand-in Sign and Send for the team Safe `safe`'s queued transactions on `chain`: nothing is
+ * signed and nothing is sent. Before the hold, where it stands is the queue's count (flows.ts,
+ * collect); after it, a signature that completes the threshold, or a hand-in, runs as Send's
+ * stand-in run does (standInSteps, the setting send:standIn), and one that doesn't waits with one
+ * more signature. A call to the Safe itself is refused as the wallet refuses it (teamSelfCall). */
+export function standInActs(env: Env, chain: number, safe: Address, end: StandIn['end']): TxActions {
+  const run = async (hash: Hex, step: (label: string) => void, send: boolean) => {
+    step(TEXTS.sending)
+    const c = await collect(env, chain, safe, hash)
+    await new Promise((r) => setTimeout(r, SENT_WAIT_MS))
+    held.set(hash.toLowerCase(), { at: Date.now(), completes: send || c.sigs.length + 1 >= c.threshold })
+  }
+  return {
+    sign: (hash, step) => run(hash, step, false),
+    send: (hash, step) => run(hash, step, true),
+    refusal: (tx) => teamSelfCall(tx, safe),
+    recheck: STEP_MS / 3,
+    async standing(_tx, hash): Promise<TeamStanding> {
+      const c = await collect(env, chain, safe, hash)
+      const h = held.get(hash.toLowerCase())
+      if (!h) return c.sigs.length < c.threshold ? { phase: 'signatures', have: c.sigs.length, of: c.threshold } : { phase: 'ready', have: c.sigs.length, of: c.threshold }
+      if (!h.completes) return { phase: 'signatures', have: c.sigs.length + 1, of: c.threshold }
+      const after = Date.now() - h.at
+      const phase = standInSteps(end).filter(([, at]) => at <= after).pop()![0]
+      const transaction = keccak256(toHex(`tx:${hash}`))
+      if (phase === 'included') return { phase, block: STAND_IN_BLOCK, transaction }
+      if (phase === 'paid') return { phase, transaction }
+      if (phase === 'failed') return { phase, why: TEAM_TEXTS.failed }
+      return { phase: 'sending' }
+    },
+  }
+}
+
+/** A queued transaction's review in the catalog (screens/transaction.tsx): read-only, or with the
+ * stand-in Sign and Send where the setting team:standIn is set. Nothing until it is read. */
+export function CatalogTx(props: { chain: number; safe: Address; hash: Hex; home?: number }) {
+  const app = useApp()
+  const [acts, setActs] = useState<TxActions | null | undefined>(undefined)
+  useEffect(() => {
+    void (async () => {
+      const on = await setting<boolean>(app.env.db, TEAM_STAND_IN_KEY).catch(() => undefined)
+      const standIn = (await setting<StandIn>(app.env.db, STAND_IN_KEY).catch(() => undefined)) ?? {}
+      setActs(on ? standInActs(app.env, props.chain, props.safe, standIn.end) : null)
+    })()
+  }, [])
+  if (acts === undefined) return null
+  return txScreen(props.chain, props.safe, props.hash, props.home, acts ?? undefined)
 }
