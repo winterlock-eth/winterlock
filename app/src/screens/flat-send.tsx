@@ -3,7 +3,8 @@
 // the review is johba's (lib/flat-transfer.ts, reviewTransfer: his checks and the relayer's quote)
 // with our recipient checks and the warning lists; the hold is his payment (lib/flat-owner.ts,
 // flatPayment). Then our result screen (screens/send-result.tsx) follows it: Sending, in its block,
-// Paid or Failed, as the wallet records it (resolveFlatPayment). A payment left pending opens
+// Paid or Failed, as the wallet records it (resolveFlatPayment), and once Activity lists it, the way
+// to its details (wallet-shell.tsx, FlatDetail). A payment left pending opens
 // johba's pending screen, with Check receipt and Cancel. While one waits, the next can't start
 // (#281): the review says so. No fee options: sending when gas is low needs a relayer quote at a
 // target price (#290).
@@ -12,6 +13,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, type Hex, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { readCtx, shownName } from '../lib/account-networks'
+import { detailPage } from '../lib/activity'
 import { exactUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
 import type { Env } from '../lib/flows'
@@ -157,16 +159,17 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
 
 /** Where the payment with Safe transaction hash `expected` stands once flatPayment is done: in a
  * block not final yet; pending without one (left pending); its outcome, where the last one recorded
- * is its, in the words of johba's last transfer (screens/wallet-send.tsx); else none: nothing of it
- * was kept. */
-export async function standing(env: Env, chain: number, safe: Address, expected: Hex): Promise<{ phase: ResultPhase | 'pending' | 'none'; hash: Hex | null; block?: bigint; why?: string; pending?: Hex }> {
+ * is its, in the words of johba's last transfer (screens/wallet-send.tsx), `listed` where Activity
+ * lists it (lib/flat-home.ts: paid, or failed on chain); else none: nothing of it was kept. */
+export async function standing(env: Env, chain: number, safe: Address, expected: Hex): Promise<{ phase: ResultPhase | 'pending' | 'none'; hash: Hex | null; block?: bigint; why?: string; pending?: Hex; listed?: boolean }> {
   const local = await connectFlat()
   const pending = await readPendingFlat(env, local)
   if (pending?.included) return { phase: 'included', hash: pending.included.transaction, block: pending.included.block, pending: pending.hash }
   if (pending) return { phase: 'pending', hash: null, pending: pending.hash }
   const out = await lastFlatOutcome(env.db, chain, safe)
   if (!out || out.hash !== expected) return { phase: 'none', hash: null }
-  return out.status === 'paid' ? { phase: 'paid', hash: out.transaction ?? null } : { phase: 'failed', hash: out.transaction ?? null, why: descriptions[out.status] }
+  const listed = !!out.transaction && (out.status === 'paid' || out.status === 'failed')
+  return out.status === 'paid' ? { phase: 'paid', hash: out.transaction ?? null, listed } : { phase: 'failed', hash: out.transaction ?? null, why: descriptions[out.status], listed }
 }
 
 /** Our result screen over a flat payment (`sent`): Sending while flatPayment runs; then in its
@@ -174,11 +177,12 @@ export async function standing(env: Env, chain: number, safe: Address, expected:
  * Failed. A payment left pending without a block opens johba's pending screen; one refused before
  * it was signed ends Failed with the refusal's words, and Try again leads back to the form. Where
  * the read after flatPayment fails, the payment may be signed and saved, so it opens his pending
- * screen too, never Failed: a payment that may still execute can't be offered again. */
+ * screen too, never Failed: a payment that may still execute can't be offered again. Transaction
+ * details once Activity lists it: Paid, or Failed on chain. */
 export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: Address; home: string; own: OwnAccounts; onAgain: () => void }) {
   const { env, chain, safe } = props
   const { review, flat } = props.sent
-  const [at, setAt] = useState<{ phase: ResultPhase; hash: Hex | null; block?: bigint; why?: string; pending?: Hex }>({ phase: 'sending', hash: null })
+  const [at, setAt] = useState<{ phase: ResultPhase; hash: Hex | null; block?: bigint; why?: string; pending?: Hex; listed?: boolean }>({ phase: 'sending', hash: null })
   const [name, setName] = useState<string | null>(null)
   const act = useAction()
   const live = useRef(true)
@@ -195,7 +199,7 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
     if (!live.current) return
     if (s.phase === 'pending') return go(sendWaiting(chain, safe))
     if (s.phase === 'none') return setAt({ phase: 'failed', hash: null, why })
-    setAt({ phase: s.phase, hash: s.hash, block: s.block, why: s.why, pending: s.pending })
+    setAt({ phase: s.phase, hash: s.hash, block: s.block, why: s.why, pending: s.pending, listed: s.listed })
   }
   useEffect(() => {
     addressBook(env.db)
@@ -248,6 +252,7 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
       block={at.block}
       why={at.why}
       home={props.home}
+      details={at.listed ? detailPage(chain, safe, chain, expected) : undefined}
       busy={act.busy}
       onCheck={at.phase === 'included' ? () => check(false) : undefined}
       onAgain={props.onAgain}
