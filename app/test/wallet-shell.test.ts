@@ -1,7 +1,7 @@
 // The flat wallet on the test networks in our screens (screens/wallet-shell.tsx over
 // screens/router.tsx): an existing wallet opens our Home with the switcher, our Receive and
-// Settings, our Send on johba's payment path, his Activity, token pages and pending payment, which
-// shows on Home's block and opens his pending screen; a new one gets johba's
+// Settings, our Send on johba's payment path, our Activity over his read of it, his token pages and
+// pending payment, which shows on Home's block and opens his pending screen; a new one gets johba's
 // setup; the relayer is the flat wallet's, and the build's networks the wallet's one, read through
 // its own RPC. Nothing here renders preact: the components are called as functions and their trees
 // read.
@@ -20,7 +20,9 @@ import { HOSTED_RELAYER } from '../src/lib/flat-relay'
 import { type FlatAccount, stored } from '../src/lib/flat-owner'
 import { DEFAULT_RELAYER, putRelayerUrl, relayerUrl } from '../src/lib/relayer'
 import { walletRoute } from '../src/lib/wallet-route'
-import { FlatActivity, FlatToken } from '../src/screens/flat-home'
+import { NO_FILTER } from '../src/lib/activity'
+import { ActivityScreen } from '../src/screens/activity'
+import { FlatToken } from '../src/screens/flat-home'
 import { hasLocalWallet } from '../src/screens/intro'
 import { Receive } from '../src/screens/receive'
 import { Home, route } from '../src/screens/router'
@@ -30,7 +32,7 @@ import type { PendingTransfer } from '../src/screens/wallet-send'
 import { SecurityPage } from '../src/screens/security'
 import { Settings } from '../src/screens/settings'
 import { SafeSwitch, WaitsForYouContext } from '../src/screens/switcher'
-import { type ShellWallet, ShellView, ownWaiting, walletRoutes } from '../src/screens/wallet-shell'
+import { FlatDetail, type ShellWallet, ShellView, ownWaiting, walletRoutes } from '../src/screens/wallet-shell'
 import { WalletOwners } from '../src/screens/wallet-team'
 import { JoinPage } from '../src/screens/join'
 import { TeamSend } from '../src/screens/team-send'
@@ -154,9 +156,19 @@ describe('an existing wallet', () => {
     expect([lock.type, lock.props.p]).toEqual([SecurityPage, ['settings', 'lock']])
   })
 
-  it('johba’s Activity and token pages, and our Send, for its own Safe', () => {
+  it('our Activity over johba’s read, filtered as its route says, a row’s details; his token pages; our Send, for its own Safe', () => {
     const activity = shell(`${HOME}/activity`).screen
-    expect([activity.type, activity.props.wallet, activity.props.chain]).toEqual([FlatActivity, account, CHAIN])
+    expect([activity.type, activity.props.safe, activity.props.chain, activity.props.filter]).toEqual([ActivityScreen, SAFE, CHAIN, NO_FILTER])
+    expect(typeof activity.props.read).toBe('function')
+    // a token's Activity, as a token's page opens it, started afresh
+    const usdc = shell(`${HOME}/activity/${TOKEN}`).screen
+    expect(usdc.props.filter).toEqual({ chain: CHAIN, token: { chain: CHAIN, token: TOKEN } })
+    expect(shell(`${HOME}/activity/native`).screen.props.filter).toEqual({ chain: CHAIN, token: { chain: CHAIN, token: null } })
+    expect(usdc.key).not.toBe(activity.key)
+    // a row's details, by its id as the row writes it: a payment's SafeTx hash, a transfer in's hash and log index
+    const sent = shell(`${HOME}/activity/tx/${TX_HASH}`).screen
+    expect([sent.type, sent.props.chain, sent.props.safe, sent.props.id]).toEqual([FlatDetail, CHAIN, SAFE, TX_HASH])
+    expect(shell(`${HOME}/activity/tx/${TX_HASH}%3A7`).screen.props.id).toBe(`${TX_HASH}:7`)
     const token = shell(`${HOME}/token/${TOKEN}`).screen
     expect([token.type, token.props.token, token.props.network]).toEqual([FlatToken, TOKEN, 'Sepolia'])
     expect(shell(`${HOME}/token/native`).screen.props.token).toBe('native')
@@ -241,7 +253,9 @@ describe('an existing wallet', () => {
       expect([send.type, send.props.chain, send.props.safe, send.props.wallet]).toEqual([TeamSend, CHAIN, OTHER, account])
     }
     const activity = shell(`/safe/${CHAIN}/${OTHER}/activity`).screen
-    expect([activity.type, activity.props.chain, (activity.props.wallet as FlatAccount).safe]).toEqual([FlatActivity, CHAIN, OTHER])
+    expect([activity.type, activity.props.chain, activity.props.safe]).toEqual([ActivityScreen, CHAIN, OTHER])
+    const details = shell(`/safe/${CHAIN}/${OTHER}/activity/tx/${TX_HASH}`).screen
+    expect([details.type, details.props.safe]).toEqual([FlatDetail, OTHER])
   })
 
   it('opens Home for another Safe’s pages and for what isn’t wired yet', () => {
@@ -311,9 +325,9 @@ describe('the routes the test networks’ wallet takes', () => {
   const local = { DEV: true, VITE_FLAT_RPC: 'http://127.0.0.1:8545' }
 
   it('our screens’ routes on the test networks; the local chain’s as before', () => {
-    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/token/native`, `${HOME}/owners`, `${HOME}/tx/${TX_HASH}`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`])
+    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/activity/native`, `${HOME}/activity/${TOKEN}`, `${HOME}/activity/tx/${TX_HASH}`, `${HOME}/activity/tx/${TX_HASH}%3A7`, `${HOME}/token/native`, `${HOME}/owners`, `${HOME}/tx/${TX_HASH}`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`])
       expect(walletRoute(path, testnets, true), path).toBe('ordinary')
-    for (const path of ['/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, '/words', `${HOME}/sites`, `${HOME}/tx/0xab`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24'])
+    for (const path of ['/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, '/words', `${HOME}/sites`, `${HOME}/tx/0xab`, `${HOME}/activity/usdc`, `${HOME}/activity/native/84532`, `${HOME}/activity/tx`, `${HOME}/activity/tx/0xab`, `${HOME}/activity/tx/${TX_HASH}%3A`, `${HOME}/activity/tx/${TX_HASH}/84532`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24'])
       expect(walletRoute(path, testnets, true), path).toBeNull()
     for (const path of [`/safe/31337/${SAFE}`, `/safe/31337/${SAFE}/details`, '/settings/lock', '/security'])
       expect(walletRoute(path, local, true), path).toBeNull()

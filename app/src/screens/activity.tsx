@@ -23,6 +23,11 @@
 // filter" first while it filters. The button's name says what the list shows; filtered, a dot on it
 // says so. A token's page opens
 // Activity filtered to that token on its network, through its route (activityRoute).
+//
+// The flat wallet's Activity is this screen over the wallet's own read of its Safe (`read`;
+// screens/wallet-shell.tsx, flatHistory): one network, the whole of it at once, so no "Show more"
+// and no network in the filter; its own words where the read failed, and its line under the list
+// where it leaves something out.
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
@@ -213,6 +218,7 @@ const exactOf = (a: ActivityAmount) => `${exactUnits(a.value, a.decimals)}${a.sy
 /** The sentence for a page that didn't come because it failed. */
 function failure(s: ActivityStop): string {
   if (s.status !== 'failed') return ''
+  if (s.reason === 'said') return s.text
   return s.reason === 'down' ? TEXTS.down : s.reason === 'rate-limit' ? TEXTS.busy(s.retryAfter) : s.reason === 'http' ? TEXTS.http(s.code) : TEXTS.unreadable
 }
 
@@ -235,8 +241,9 @@ export function menuTokens(rows: Parameters<typeof tokenChoices>[0], nets: numbe
 }
 
 /** Activity on `safe`'s home on `chain`; `filter`, what it shows first, as its route sets it
- * (activityRoute): a token's page's Activity, that token on its network. */
-export function ActivityScreen(props: { chain: number; safe: Address; filter?: ActivityFilter }) {
+ * (activityRoute): a token's page's Activity, that token on its network. `read`: History read
+ * elsewhere than at Safe's service, whole and on `chain` alone (the flat wallet's). */
+export function ActivityScreen(props: { chain: number; safe: Address; filter?: ActivityFilter; read?: (db: IDBDatabase) => Promise<NetHistory> }) {
   const app = useApp()
   // the networks it lists, in the build's order (lib/activity.ts, activityNetworks)
   const [nets, setNets] = useState<number[] | null>(null)
@@ -252,7 +259,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   async function readPages(chains: number[], had: NetHistory[]) {
     if (!chains.length) return
     setReading(chains)
-    const got = await readHistories(app.env.db, props.safe, chains, had)
+    const got = props.read ? [await props.read(app.env.db)] : await readHistories(app.env.db, props.safe, chains, had)
     setReading([])
     setHistory((h) => (h ? h.map((n) => (chains.includes(n.chain) ? (got.find((g) => g.chain === n.chain) ?? n) : n)) : got))
   }
@@ -260,7 +267,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   useEffect(() => {
     let live = true
     const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
-    activityNetworks(app.env.db, props.chain, props.safe, owner)
+    ;(props.read ? Promise.resolve([props.chain]) : activityNetworks(app.env.db, props.chain, props.safe, owner))
       .catch(() => [props.chain])
       .then((on) => {
         if (!live) return
@@ -310,6 +317,8 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   )
   const shownIn = (n: NetHistory) => filter.chain === null || n.chain === filter.chain
   const foot = <Away testid="activity-away-later" lines={failedLater.filter(shownIn).map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true }))} again={again(failedLater)} busy={reading.length > 0} />
+  // what a reader leaves out on a network shown, under the list (NetHistory, note)
+  const notes = stops.filter((n) => n.note && shownIn(n))
   const answered = stops.every((n) => !n.stop || n.stop.status === 'unserved')
   // the filter, where there is a choice, at the end of the first day's heading's line; a line of its
   // own where no day shows
@@ -360,6 +369,11 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
               </p>
             )}
       {foot}
+      {notes.map((n) => (
+        <p key={n.chain} class="t-small t-muted" data-testid="activity-range" data-chain={n.chain}>
+          {line(n.chain, n.note!)}
+        </p>
+      ))}
       {!!merged.more.length && (
         <div class="activity__more">
           <button
