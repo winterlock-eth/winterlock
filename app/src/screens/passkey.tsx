@@ -1,11 +1,13 @@
 // Unlocking with a passkey (lib/passkey.ts; #114): one way to unlock, chosen at the setup, a passkey
 // or a password, never both. Its words for what the passkey was made on; the setup's choice (1B,
 // LockChoice, before the password's screen, screens/lock.tsx); and what the lock shows for the way
-// chosen (2A6, screens/lock.tsx, Unlock). Where no passkey is shown (the stub's "hidden"), none of
-// them shows: the play page puts its stand-in in the stub's place (play/passkey.ts).
+// chosen (2A6, screens/lock.tsx, Unlock), whose words, the password's too (Q320), are here. Where no
+// passkey is shown (the stub's "hidden"), none of the passkey's screens shows: the play page puts
+// its stand-in in the stub's place (play/passkey.ts).
 
 import { useEffect, useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
+import { flatBuild } from '../lib/flat-networks'
 import { type Availability, type PasskeyRecord, passkey } from '../lib/passkey'
 import type { Os } from '../lib/platform'
 import { ErrorLine, Progress, Screen, icon, useAction } from '../ui'
@@ -38,6 +40,17 @@ export function setupPlace(path: string): ManagerPlace {
   return setupAt(path) === null ? 'manager' : 'words'
 }
 
+/** Whether this wallet has no backup: no manager key, no recovery words, no second device, so a lost
+ * lock loses it. The flat wallet's (flatBuild: the test networks' build, the tester build, the local
+ * one), the only wallet a build opens (main.tsx); its setup says "No backup". Elsewhere, the play
+ * page's older stand-ins, the manager key sets this browser up again; the play page's states of the
+ * flat wallet turn this on (play/states-passkey.ts). */
+export const NO_BACKUP = { on: flatBuild() }
+
+/** The way this browser's keys are locked, chosen at the setup. */
+export type LockWay = 'passkey' | 'password'
+const YOUR: Record<LockWay, string> = { passkey: 'your passkey', password: 'your password' }
+
 /** How this browser is set up again once the passkey is lost. */
 const AGAIN: Record<Exclude<ManagerPlace, 'companion'>, string> = {
   words: 'from your recovery words',
@@ -56,11 +69,17 @@ export const TEXTS = {
   choicePassword: 'Use a password instead',
   making: 'Setting up your passkey',
   oneLock: 'One lock only.',
-  /** the trade-off in one line: without a password, a lost passkey means the setup again */
-  lost: (a: ManagerPlace) => (a === 'companion' ? 'If you lose it, pair your phone with this browser again.' : `If you lose it, set this browser up again ${AGAIN[a]}.`),
+  /** the trade-off in one line: without a password, a lost passkey means the setup again, or, where
+   * the wallet has no backup, a new wallet */
+  lost: (a: ManagerPlace) =>
+    NO_BACKUP.on
+      ? 'If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.'
+      : a === 'companion'
+        ? 'If you lose it, pair your phone with this browser again.'
+        : `If you lose it, set this browser up again ${AGAIN[a]}.`,
   cantLabel: 'If a passkey can’t be used',
   cant: 'Its own secret opens your keys directly. If a passkey can’t give one, Winterlock refuses it: save it somewhere else, or use a password.',
-  // the lock (screens/lock.tsx, Unlock, 2A6)
+  // the lock, either way (screens/lock.tsx, Unlock, 2A6; the password's since Q320)
   brand: 'Winterlock',
   locked: 'Locked',
   welcome: 'Welcome back',
@@ -69,12 +88,18 @@ export const TEXTS = {
   unlockLabel: (name: string | null) => `Unlock wallet with ${name ?? 'fingerprint or face'}`,
   asking: 'Waiting for your passkey',
   stuck: 'Can’t unlock?',
-  forgotLead:
-    'Without your passkey, nobody can open this browser’s keys. To go on, delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.',
+  /** what "Can't unlock?" opens with, for the way chosen: where the wallet has no backup
+   * (NO_BACKUP), that it can't be opened again and the one way on; else how the manager key sets
+   * this browser up again */
+  forgotLead: (way: LockWay) =>
+    NO_BACKUP.on
+      ? `Without ${YOUR[way]}, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.`
+      : `Without ${YOUR[way]}, nobody can open this browser’s keys. To go on, delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.`,
+  /** a fold under the lead where the wallet has a manager key */
   forgotMore: 'What is lost, and why',
-  forgotDetails: [
-    'Your recovery words give back your manager key. They don’t give back this browser’s own keys: those were made here at random and exist nowhere else. Without the passkey, nobody can open them.',
-    'If you lose both your passkey and your manager key, nobody can give this browser a new key, you included.',
+  forgotDetails: (way: LockWay) => [
+    `Your recovery words give back your manager key. They don’t give back this browser’s own keys: those were made here at random and exist nowhere else. Without the ${way}, nobody can open them.`,
+    `If you lose both ${YOUR[way]} and your manager key, nobody can give this browser a new key, you included.`,
   ],
 }
 

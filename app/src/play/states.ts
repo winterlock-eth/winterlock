@@ -1277,7 +1277,7 @@ export const STATES: State[] = [
   { id: 'join-add-cant-tell', label: 'Check a Safe with an unrecognized implementation', route: `/safe/${CHAIN}/${NOT_LISTED.unofficial}/check`, seed: sampleSigner },
   {
     id: 'locked',
-    label: 'Locked: the password asked again',
+    label: 'Locked, the password the lock (2A6 as the passkey’s, Q320): the top strip, the # mark and “Winterlock”, “Locked” muted; the tinted band, “Welcome back”, “Your password” and Unlock; “Can’t unlock?” beside Feedback; the turning mark under them. No reason line',
     route: '/',
     seed: async (db, w) => {
       await home(db, w)
@@ -1286,7 +1286,7 @@ export const STATES: State[] = [
   },
   {
     id: 'locked-idle',
-    label: 'Locked after you were away: the auto-lock',
+    label: 'Locked by the auto-lock: the same lock as Locked, as Lock says no reason (Q320)',
     route: '/',
     seed: async (db, w) => {
       await home(db, w)
@@ -1295,7 +1295,7 @@ export const STATES: State[] = [
   },
   {
     id: 'locked-restart',
-    label: 'Locked after the browser restarted: no reason kept',
+    label: 'Locked after the browser restarted: the same lock as Locked, as Lock says no reason (Q320)',
     route: '/',
     seed: async (db, w) => {
       await home(db, w)

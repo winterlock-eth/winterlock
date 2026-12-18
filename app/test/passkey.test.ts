@@ -1,8 +1,9 @@
 // Unlocking with a passkey (#114), one way chosen at the setup: the stub the app has until the
 // browser's passkey code is written, the play page's stand-in and its answers (src/play/passkey.ts),
-// the setup's choice (1B) and its line for where the manager key is, the passkey's lock (2A6) and
-// its words (src/screens/passkey.tsx, src/screens/lock.tsx), rendered in a page (test/mini-dom.ts),
-// and the play states.
+// the setup's choice (1B) and its line for where the manager key is, the lock (2A6) either way and
+// its words, in a build with a manager key and in the flat wallet's, which has no backup (Q320;
+// src/screens/passkey.tsx, src/screens/lock.tsx), rendered in a page (test/mini-dom.ts), and the play
+// states.
 
 import { IDBFactory } from 'fake-indexeddb'
 import { h, render } from 'preact'
@@ -17,12 +18,15 @@ import { PASSKEY_STATES } from '../src/play/states-passkey'
 import { STATES } from '../src/play/states'
 import { PASSWORD } from '../src/play/world'
 import { CreatePassword, Unlock } from '../src/screens/lock'
-import { TEXTS, lockFace, setupPlace, unlockName } from '../src/screens/passkey'
+import { NO_BACKUP, TEXTS, lockFace, setupPlace, unlockName } from '../src/screens/passkey'
 import { WalletContext } from '../src/wallet-context'
-import { MiniDocument, type MiniElement } from './mini-dom'
+import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
 
 const stub = passkey()
-afterEach(() => setPasskey(stub))
+afterEach(() => {
+  setPasskey(stub)
+  NO_BACKUP.on = false
+})
 
 /** A browser with the sample password set, locked. */
 async function locked() {
@@ -98,6 +102,22 @@ describe('the words', () => {
     expect(line('/setup/start/phone')).toBe('One lock only. If you lose it, pair your phone with this browser again.')
   })
 
+  it('the flat wallet, which has no backup: the setup’s line and the lock’s say so on every path, nothing of a manager key or recovery words', () => {
+    expect(NO_BACKUP.on).toBe(false)
+    NO_BACKUP.on = true
+    for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/device/phone', '/setup/start/phone'])
+      expect(`${TEXTS.oneLock} ${TEXTS.lost(setupPlace(path))}`).toBe('One lock only. If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.')
+    expect(TEXTS.forgotLead('passkey')).toBe('Without your passkey, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
+    expect(TEXTS.forgotLead('password')).toBe('Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
+    for (const t of [TEXTS.lost('words'), TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')]) expect(t).not.toMatch(/manager key|recovery words|phone|board/)
+  })
+
+  it('with a manager key, the password’s lock says the passkey’s sentences with the password', () => {
+    expect(TEXTS.forgotLead('password')).toBe(TEXTS.forgotLead('passkey').replace('your passkey', 'your password'))
+    expect(TEXTS.forgotDetails('password')).toEqual(TEXTS.forgotDetails('passkey').map((t) => t.replace('the passkey', 'the password').replace('your passkey', 'your password')))
+    expect(TEXTS.forgotLead('passkey')).toContain('your recovery words')
+  })
+
   it('the lock’s button is named for what the passkey was made on', () => {
     expect(unlockName('mac', { kind: 'platform' })).toBe('Touch ID')
     expect(unlockName('windows', { kind: 'platform' })).toBe('Windows Hello')
@@ -112,9 +132,17 @@ describe('the words', () => {
     expect(osOf({ userAgentData: { platform: 'Windows' } })).toBe('windows')
   })
 
-  it('never says WebAuthn, PRF or admin key', () => {
-    const all = JSON.stringify({ TEXTS: { ...TEXTS, lost: ['words', 'phone', 'board', 'manager', 'companion'].map((a) => TEXTS.lost(a as never)) }, PASSKEY_ERRORS })
-    expect(all).not.toMatch(/WebAuthn|PRF|admin key/i)
+  it('never says WebAuthn, PRF, admin key, or the recovery words by their count', () => {
+    const words = () => ({
+      ...TEXTS,
+      lost: ['words', 'phone', 'board', 'manager', 'companion'].map((a) => TEXTS.lost(a as never)),
+      forgotLead: [TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')],
+      forgotDetails: [TEXTS.forgotDetails('passkey'), TEXTS.forgotDetails('password')],
+    })
+    const manager = words()
+    NO_BACKUP.on = true
+    const all = JSON.stringify({ manager, flat: words(), PASSKEY_ERRORS })
+    expect(all).not.toMatch(/WebAuthn|PRF|admin key|\b(12|24|twelve|twenty-four) words/i)
   })
 })
 
@@ -151,7 +179,8 @@ describe('in a page', () => {
   it('the passkey’s lock (2A6): the owner-free strip, Welcome back, the square named for the passkey, no password field', async () => {
     await lockOn('with')
     const main = q('vault-unlock')!
-    expect(main.getAttribute('class')).toBe('screen lock lock--passkey')
+    expect(main.getAttribute('class')).toBe('screen lock')
+    expect(main.getAttribute('data-lock')).toBe('passkey')
     expect(doc.querySelector('.lock__top')!.textContent).toBe('WinterlockLocked')
     expect(doc.querySelector('h1')!.textContent).toBe('Welcome back')
     expect(q('password')).toBeNull()
@@ -173,7 +202,8 @@ describe('in a page', () => {
     await act(() => stuck.click())
     expect(stuck.getAttribute('aria-expanded')).toBe('true')
     expect(q('forgot-fold')!.hasAttribute('hidden')).toBe(false)
-    expect(q('forgot-lead')!.textContent).toBe(TEXTS.forgotLead)
+    expect(q('forgot-lead')!.textContent).toBe(TEXTS.forgotLead('passkey'))
+    expect(q('forgot-details')).not.toBeNull()
     expect(q('forget-all')).not.toBeNull()
     await act(() => stuck.click())
     expect(q('forgot-fold')!.hasAttribute('hidden')).toBe(true)
@@ -194,16 +224,70 @@ describe('in a page', () => {
     expect(vaultView(db).status).toBe('locked')
   })
 
-  it('the stub, or a browser that has the password: the password’s lock as it was', async () => {
+  it('the stub, or a browser that has the password: the password’s lock as 2A6, its field and Unlock in the band where the passkey’s square is (Q320)', async () => {
     for (const p of [stub, standInPasskey('without')]) {
       const db = await locked()
       await use(p)
       await show(db, Unlock)
-      expect(q('vault-unlock')!.getAttribute('class')).toBe('screen lock')
-      expect(q('password')).not.toBeNull()
+      const main = q('vault-unlock')!
+      expect(main.getAttribute('class')).toBe('screen lock')
+      expect(main.getAttribute('data-lock')).toBe('password')
+      expect(doc.querySelector('.lock__top')!.textContent).toBe('WinterlockLocked')
+      expect(doc.querySelector('h1')!.textContent).toBe('Welcome back')
+      expect(doc.querySelector('.lock__band [data-testid="password"]')).not.toBeNull()
+      expect(doc.querySelector('.lock__band [data-testid="unlock"]')!.textContent).toBe('Unlock')
+      expect(q('lock-reason')).toBeNull()
       expect(q('unlock-passkey')).toBeNull()
+      expect(q('forgot')!.parentElement!.getAttribute('class')).toBe('lock__ways')
+      expect(doc.querySelector('.lock__room .lock__mark')).not.toBeNull()
       await act(() => render(null, root as never))
     }
+  })
+
+  it('the password’s lock: a wrong password under the field, marked invalid; the right one opens it', async () => {
+    const db = await locked()
+    await use(stub)
+    await show(db, Unlock)
+    const field = q('password')! as MiniElement & { value: string }
+    const type = async (v: string) => {
+      await act(() => {
+        field.value = v
+        field.dispatchEvent(new DomEvent('input', { bubbles: true }))
+      })
+    }
+    // the form's submit, as Unlock's press sends it in a browser
+    const unlock = () => act(() => void doc.querySelector('.lock__form')!.dispatchEvent(new DomEvent('submit', { bubbles: true })))
+    await type('not the password')
+    await unlock()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(doc.querySelector('.lock__form [data-testid="error"]')).not.toBeNull()
+    })
+    const error = q('error')!
+    expect(error.getAttribute('class')).toBe('lock__error')
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(field.getAttribute('aria-describedby')).toBe(error.getAttribute('id'))
+    expect(vaultView(db).status).toBe('locked')
+    await type(PASSWORD)
+    await unlock()
+    await vi.waitFor(() => expect(vaultView(db).status).toBe('unlocked'))
+  })
+
+  it('Can’t unlock? on the password’s lock: with a manager key its sentences and fold; in the flat wallet no backup, and no fold', async () => {
+    let db = await locked()
+    await use(stub)
+    await show(db, Unlock)
+    await act(() => q('forgot')!.click())
+    expect(q('forgot-lead')!.textContent).toBe(TEXTS.forgotLead('password'))
+    expect(q('forgot-details')).not.toBeNull()
+    await act(() => render(null, root as never))
+    NO_BACKUP.on = true
+    db = await locked()
+    await show(db, Unlock)
+    await act(() => q('forgot')!.click())
+    expect(q('forgot-lead')!.textContent).toBe('Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
+    expect(q('forgot-details')).toBeNull()
+    expect(q('forget-all')).not.toBeNull()
   })
 
   it('the setup’s choice (1B) where a passkey is offered: the passkey first, the password instead; refused, its line', async () => {
@@ -238,13 +322,19 @@ describe('the play states', () => {
     expect(PASSKEY_STATES.map((s) => s.id)).toEqual([
       'signup-lock-choice',
       'signup-lock-choice-refused',
+      'signup-lock-choice-flat',
       'signup-lock-choice-phone',
       'locked-passkey',
       'locked-passkey-waiting',
       'locked-passkey-failed',
       'locked-passkey-site',
       'locked-passkey-stuck',
+      'locked-passkey-stuck-flat',
       'locked-passkey-password',
+      'locked-wrong',
+      'locked-site',
+      'locked-stuck',
+      'locked-stuck-flat',
     ])
     for (const s of PASSKEY_STATES) expect(STATES.filter((t) => t.id === s.id)).toHaveLength(1)
   })

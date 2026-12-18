@@ -1,11 +1,14 @@
 // Unlocking with a passkey (#114; screens/passkey.tsx; design/components.css, 36): the setup's
 // choice of the lock (1B) and the passkey's lock (2A6), on the play page's stand-in passkey
 // (play/passkey.ts), as the app's stub shows no passkey until the browser's passkey code is
-// written. Each lock state starts from the sample's password, records and team Safe, the vault
-// under the sample password, which the stand-in's passkey opens.
+// written; and the password's lock as 2A6 too (Q320), on the stub. Each lock state starts from the
+// sample's password, records and team Safe, the vault under the sample password, which the
+// stand-in's passkey opens. The states are the play page's older stand-ins, whose manager key sets
+// this browser up again, except those named -flat: the flat wallet's, with no backup (NO_BACKUP).
 
 import { enqueue } from '../lib/dapp-ext'
 import { lock } from '../lib/vault'
+import { NO_BACKUP } from '../screens/passkey'
 import { UNISWAP } from './chrome'
 import { type PasskeyAnswers, type PasskeyDevice, seedPasskey } from './passkey'
 import type { State } from './states'
@@ -39,6 +42,27 @@ const locked = (device: PasskeyDevice, answers?: PasskeyAnswers) => async (db: I
   await lock(db, 'idle')
 }
 
+/** The password's lock by the auto-lock, on the stub, which offers no passkey. */
+const lockedPassword = async (db: IDBDatabase, w: World) => {
+  await password(db)
+  await settings(db, w)
+  await sampleAccount(db)
+  await safes(db)
+  await lock(db, 'idle')
+}
+
+/** The flat wallet's: no backup. */
+const flat = (seed: (db: IDBDatabase, w: World) => Promise<void>) => async (db: IDBDatabase, w: World) => {
+  NO_BACKUP.on = true
+  await seed(db, w)
+}
+
+/** A site's request, once the lock shows. */
+const siteWaits = async (selector: string) => {
+  await shown(selector)
+  enqueue({ origin: UNISWAP, tabId: null }, null, { kind: 'connect' }).catch(() => {})
+}
+
 const LOCK = '[data-testid="unlock-passkey"]'
 
 export const PASSKEY_STATES: State[] = [
@@ -57,6 +81,12 @@ export const PASSKEY_STATES: State[] = [
       await click('[data-testid="lock-choice-passkey"]')
       await shown('[data-testid="lock-choice"] [data-testid="error"]')
     },
+  },
+  {
+    id: 'signup-lock-choice-flat',
+    label: 'The setup’s choice in the flat wallet, which has no backup (Q320): the foot’s line “One lock only. If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.”',
+    route: '/setup/start/create',
+    seed: flat(setup()),
   },
   {
     id: 'signup-lock-choice-phone',
@@ -92,10 +122,7 @@ export const PASSKEY_STATES: State[] = [
     label: 'The passkey’s lock with a site’s request waiting: “A site is waiting for you. Unlock to see its request.” in a pending note under the band, over “Can’t unlock?” and Feedback',
     route: '/',
     seed: locked('with'),
-    then: async () => {
-      await shown(LOCK)
-      enqueue({ origin: UNISWAP, tabId: null }, null, { kind: 'connect' }).catch(() => {})
-    },
+    then: () => siteWaits(LOCK),
   },
   {
     id: 'locked-passkey-stuck',
@@ -105,9 +132,51 @@ export const PASSKEY_STATES: State[] = [
     then: () => click('[data-testid="forgot"]'),
   },
   {
+    id: 'locked-passkey-stuck-flat',
+    label: 'The passkey’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your passkey, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.” and the hold to delete; no manager key, no recovery words, no fold under the lead',
+    route: '/',
+    seed: flat(locked('with')),
+    then: () => click('[data-testid="forgot"]'),
+  },
+  {
     id: 'locked-passkey-password',
-    label: 'Locked on a browser that can keep a passkey but has the password as its lock: the password’s lock as it is, no passkey',
+    label: 'Locked on a browser that can keep a passkey but has the password as its lock: the password’s lock (2A6, Q320), no passkey',
     route: '/',
     seed: locked('without'),
+  },
+  {
+    id: 'locked-wrong',
+    label: 'The password’s lock after a wrong password (Q320): “That password is wrong.” under the field, which is marked invalid, in the band; the turning mark goes down under the foot, so nothing scrolls',
+    route: '/',
+    seed: lockedPassword,
+    then: async () => {
+      const field = (await shown('[data-testid="password"]')) as HTMLInputElement
+      field.value = 'not the password'
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      await new Promise((r) => setTimeout(r, 50))
+      await click('[data-testid="unlock"]')
+      await shown('[data-testid="vault-unlock"] [data-testid="error"]')
+    },
+  },
+  {
+    id: 'locked-site',
+    label: 'The password’s lock with a site’s request waiting (Q320): “A site is waiting for you. Unlock to see its request.” in a pending note under the band, over “Can’t unlock?” and Feedback; the turning mark goes down under the foot, so nothing scrolls',
+    route: '/',
+    seed: lockedPassword,
+    then: () => siteWaits('[data-testid="password"]'),
+  },
+  {
+    id: 'locked-stuck',
+    label: 'The password’s lock, “Can’t unlock?” open, on the older stand-ins with a manager key (Q320): the passkey’s sentences with the password, the fold “What is lost, and why” and the hold to delete; the turning mark gone while it is open',
+    route: '/',
+    seed: lockedPassword,
+    then: () => click('[data-testid="forgot"]'),
+  },
+  {
+    id: 'locked-stuck-flat',
+    label: 'The password’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.” and the hold to delete',
+    route: '/',
+    seed: flat(lockedPassword),
+    then: () => click('[data-testid="forgot"]'),
   },
 ]
