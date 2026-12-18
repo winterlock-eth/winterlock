@@ -299,9 +299,11 @@ try {
   step = 'the setup'
   const before = await client.getBlockNumber()
   await hold('wallet-confirm')
-  await either('safe', 'the setup', 300_000)
+  // the panel over Home ends on "Your wallet is ready." once the wallet is read (screens/ready-over.tsx)
+  await either('ready-over-done', 'the setup', 300_000)
   took('the setup, from the hold to the wallet’s home')
   await show('home after setup')
+  await panel.click('ready-over-done')
   const [setupAnswer, ...more] = watcher.answers('POST', '/flat/setup')
   assert.equal(more.length, 0)
   assert.equal(setupAnswer?.status, 200, `the relayer's setup answer: ${JSON.stringify(setupAnswer)}`)

@@ -16,7 +16,8 @@ it('keeps production, missing endpoints and retired setup links closed', () => {
       expect(walletRoute(path, { ...local, VITE_FLAT_RELAYER: 'http://user@127.0.0.1' }, ordinary)).toBeNull()
     }
   }
-  for (const path of ['/owner', '/slot/1', '/setup/start/safe', '/setup/key', '/setup/words', '/setup/pair', '/join', '/dapp', '/admin-key/move']) {
+  // (the welcome's doors open /setup/start/safe again: test/wallet-shell.test.ts)
+  for (const path of ['/owner', '/slot/1', '/setup/key', '/setup/words', '/setup/pair', '/join', '/dapp', '/admin-key/move']) {
     expect(walletRoute(path, local, true)).toBeNull()
     expect(walletRoute(path, local, false)).toBeNull()
   }

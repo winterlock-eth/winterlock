@@ -274,8 +274,9 @@ describe('before the wallet is read', () => {
     expect(at("if (view === 'welcome') return <Welcome")).toBeGreaterThan(0)
     expect(at("if (view === 'choose') return <ChooseNetwork")).toBeGreaterThan(at("if (view === 'welcome')"))
     expect(at("if (view && 'wallet' in view) {")).toBeGreaterThan(at("if (view === 'choose')"))
-    expect(at('<WalletShell path={path} reload')).toBeGreaterThan(at("if (view && 'wallet' in view) {"))
-    expect(at('<HoldButton label="Hold to create wallet"')).toBeGreaterThan(at('<WalletShell path={path} reload'))
+    // Home for the reviewed Safe under the panel while the wallet is made (screens/ready-over.tsx)
+    expect(at("<WalletShell path={standIn ? '/' : path} reload")).toBeGreaterThan(at("if (view && 'wallet' in view) {"))
+    expect(at('<HoldButton label="Hold to create wallet"')).toBeGreaterThan(at("<WalletShell path={standIn ? '/' : path} reload"))
     expect(src.match(/<WalletShell /g)).toHaveLength(2)
     expect(at('<WalletShell path={path} wallet={null}')).toBeLessThan(at("if (view === 'welcome')"))
   })
@@ -293,6 +294,18 @@ describe('the routes the test networks’ wallet takes', () => {
     for (const path of [`/safe/31337/${SAFE}`, `/safe/31337/${SAFE}/details`, '/settings/lock', '/security'])
       expect(walletRoute(path, local, true), path).toBeNull()
     expect(walletRoute(`/safe/31337/${SAFE}/receive`, local, true)).toBe('ordinary')
+  })
+
+  it('the welcome’s doors in both: the intros and the setups they and More options start (Q290, Q298)', () => {
+    const doors = ['/setup/start/wallet', '/setup/start/safe', '/setup/start/wallet/next', '/setup/start/safe/next', '/setup/device/phone', '/setup/device/board']
+    for (const path of doors) {
+      expect(walletRoute(path, testnets, true), path).toBe('ordinary')
+      expect(walletRoute(path, local, true), path).toBe('ordinary')
+      expect(walletRoute(path, testnets, false), path).toBeNull()
+      expect(walletRoute(path, { ...testnets, DEV: false }, true), path).toBeNull()
+    }
+    for (const path of ['/setup/start/phone', '/setup/start/create/next', '/setup/start/wallet/next/x', '/setup/device', '/setup/device/usb', '/setup/key'])
+      expect(walletRoute(path, testnets, true), path).toBeNull()
   })
 })
 

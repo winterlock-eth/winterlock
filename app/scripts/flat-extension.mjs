@@ -70,7 +70,10 @@ try {
     assert.equal(await value('wallet-owner'), owner)
     assert.equal(await client.getBlockNumber(), before)
     await panel.eval(el('wallet-confirm') + ".dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))", true)
-    await panel.until(el('safe') + ' !== null', 'wallet home', 90_000)
+    // the panel over Home ends on "Your wallet is ready." once the wallet is read (screens/ready-over.tsx)
+    await panel.until(el('ready-over-done') + ' !== null', 'wallet ready', 90_000)
+    await panel.click('ready-over-done')
+    await panel.until(el('safe') + ' !== null && ' + el('ready-over') + ' === null', 'wallet home')
     assert.equal(await badge('wallet-safe'), true)
     const deployed = await client.getBlockNumber()
     assert.deepEqual(await client.readContract({

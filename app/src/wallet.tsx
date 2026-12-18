@@ -15,6 +15,8 @@ import { VaultGate } from './screens/lock'
 import { Install, Welcome } from './screens/onboarding'
 import { Screen, ScreenDb } from './ui'
 import { WalletContext } from './wallet-context'
+// the intros' picture (V-43; screens/side-doors.tsx), which the welcome's doors open
+import '../../design/visuals/intro.js'
 
 const BrowserWallet = lazy(() => import('./screens/browser-wallet'))
 const FlatWallet = lazy(() => import('./screens/flat-wallet'))

@@ -1,0 +1,114 @@
+// The panel over Home as the wallet is made, then each path's end (Max, 18 Dec, on Q266: "after
+// creating. make a more "on top" look of "home" like a modal on top", "depending on each flow a
+// different screen and text"; Q276; design/components.css, 56): Home under the account menu's scrim
+// and inert, the small turning mark and the path's words. On the play page (play/states-welcome.ts)
+// and after a setup a person starts, in every build (browser-wallet.tsx; Max, Q290, Q298); the
+// words in one place, as More options' end waits on Q285.
+import type { ComponentChildren } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { TurningMark, go } from '../ui'
+
+/** The setup's paths: the welcome's "Create a new wallet", its two side doors and More options. */
+export type ReadyPath = 'create' | 'wallet' | 'safe' | 'more'
+
+/** What the panel shows: the wallet being made, or a path's end. */
+export type ReadyAt = 'creating' | ReadyPath
+
+export const OVER_TEXTS = {
+  creating: 'Creating your wallet…',
+  ready: 'Your wallet is ready.',
+  later: 'Later',
+  ends: {
+    create: { go: 'Done' },
+    wallet: { line: 'Next, send your coins here from your other wallet.', go: 'Show my address' },
+    safe: { line: 'Next, add your Safe to sign for it here.', go: 'Add your Safe' },
+    // pending Max's Q285
+    more: { line: 'Your manager key is in this browser for now. You can move it to a phone or the board later in Security.', go: 'Done' },
+  },
+} as const
+
+/** Where a path's button goes: Receive for "I have a wallet", Add a Safe for "I have a Safe";
+ * the others close the panel. */
+const onwards = (path: ReadyPath, receive: string) => (path === 'wallet' ? receive : path === 'safe' ? '/join' : null)
+
+/** The line under "Your wallet is ready.", where the path has one. */
+const lineOf = (at: ReadyAt) => (at === 'creating' ? undefined : (OVER_TEXTS.ends[at] as { line?: string }).line)
+
+/** Home (`children`) under the panel. `receive`: the wallet's Receive. `onClose`: Done, Later or
+ * Escape closed it. */
+export function ReadyOver(props: { at: ReadyAt; receive: string; onClose?: () => void; children: ComponentChildren }) {
+  const [open, setOpen] = useState(true)
+  const under = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const creating = props.at === 'creating'
+  const line = lineOf(props.at)
+  const close = () => {
+    setOpen(false)
+    props.onClose?.()
+  }
+  // a path's button: the panel closes, and its route opens
+  const onward = (to: string) => {
+    setOpen(false)
+    go(to)
+  }
+  // focus on the panel's first button, or the panel while it has none; on Home's first control (the
+  // account's, in the bar) once it closes
+  useEffect(() => {
+    if (open) (panel.current?.querySelector<HTMLElement>('.btn') ?? panel.current)?.focus()
+    else under.current?.querySelector<HTMLElement>('a[href], button')?.focus()
+  }, [open, creating])
+  // Escape closes it, but not while the wallet is made
+  useEffect(() => {
+    if (!open || creating) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      close()
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [open, creating])
+  return (
+    <>
+      <div ref={under} class="ready-under" inert={open}>
+        {props.children}
+      </div>
+      {open && (
+        <div class="ready-over" data-testid="ready-over" data-at={props.at}>
+          <div ref={panel} class="ready-over__panel" role="dialog" aria-modal="true" aria-labelledby="ready-over-words" tabIndex={-1}>
+            <TurningMark class="ready-over__mark" />
+            <div class="ready-over__words" id="ready-over-words" aria-live="polite" data-testid="ready-over-words">
+              <p class="ready-over__title">{creating ? OVER_TEXTS.creating : OVER_TEXTS.ready}</p>
+              {line && <p class="ready-over__line">{line}</p>}
+            </div>
+            {props.at !== 'creating' && <ReadyGo path={props.at} receive={props.receive} close={close} onGo={onward} />}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** A path's way on: its button, and Later where the button goes on to another screen. */
+function ReadyGo(props: { path: ReadyPath; receive: string; close: () => void; onGo: (to: string) => void }) {
+  const to = onwards(props.path, props.receive)
+  const label = OVER_TEXTS.ends[props.path].go
+  return (
+    <div class="ready-over__go">
+      {to ? (
+        <>
+          <button class="btn btn--primary" type="button" data-testid="ready-over-go" onClick={() => props.onGo(to)}>
+            {label}
+          </button>
+          <button class="btn btn--quiet" type="button" data-testid="ready-over-later" onClick={props.close}>
+            {OVER_TEXTS.later}
+          </button>
+        </>
+      ) : (
+        <button class="btn btn--primary" type="button" data-testid="ready-over-done" onClick={props.close}>
+          {label}
+        </button>
+      )}
+    </div>
+  )
+}
