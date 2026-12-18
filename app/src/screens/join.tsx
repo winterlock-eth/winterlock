@@ -497,7 +497,7 @@ function ReviewScreen(props: { chain: number; safe: Address; port: JoinPort }) {
       {facts(T.changes, 'join-review', tip)}
       {netList(chains)}
       {facts([T.fee, T.signed], 'join-pays', tip)}
-      <p class="t-small t-muted">{T.oneEach}</p>
+      {chains.length > 1 && <p class="t-small t-muted">{T.oneEach}</p>}
       <ScreenFoot testid="join-foot">
         <HoldButton label={T.hold} testid="join-hold" onDone={() => go(joinRoute(props.chain, props.safe, 'sending'))} />
       </ScreenFoot>
@@ -514,10 +514,11 @@ function SendingScreen(props: { chain: number; safe: Address; port: JoinPort }) 
 
 function StandInSending(props: { chain: number; safe: Address; port: JoinPort }) {
   useStandIn(joinRoute(props.chain, props.safe, 'done'))
+  const chains = chainsOf(props.port, props.chain, props.safe)
   return (
     <Screen title={JOIN_TEXTS.sending} testid="join-step" data={{ step: 'sending' }}>
-      <p>{JOIN_TEXTS.oneEach}</p>
-      {netList(chainsOf(props.port, props.chain, props.safe), (i) => (i === 0 ? 'sent' : 'done'))}
+      {chains.length > 1 && <p>{JOIN_TEXTS.oneEach}</p>}
+      {netList(chains, (i) => (i === 0 ? 'sent' : 'done'))}
     </Screen>
   )
 }
@@ -548,7 +549,6 @@ function GrantScreen(props: { chain: number; safe: Address; grant: NonNullable<J
   }, [round])
   return (
     <Screen title={JOIN_TEXTS.sending} testid="join-step" data={{ step: 'sending' }}>
-      <p>{JOIN_TEXTS.oneEach}</p>
       {netList([chain], act.error ? undefined : () => 'sent')}
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />

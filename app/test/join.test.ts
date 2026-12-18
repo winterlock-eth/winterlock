@@ -197,11 +197,14 @@ describe('joining a Safe you sign for', () => {
     const hold = find(s, (n) => n.type === HoldButton)[0]
     expect(hold.props.label).toBe('Hold to add the key')
     expect(hold.props.tone).toBeUndefined()
+    // two networks listed: one transaction each
+    expect(text(s)).toContain(T.oneEach)
   })
 
   it('sends one transaction a network, then ends with what waits for your signature and the Safe to open', () => {
     const sending = screenOf(joinRoute(CHAIN, SAFE, 'sending'))
     expect(find(sending, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['sent', 'done'])
+    expect(text(sending)).toContain(T.oneEach)
     const done = screenOf(joinRoute(CHAIN, SAFE, 'done'))
     expect(done.props.title).toBe('You can sign for this Safe')
     expect(find(done, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['done', 'done'])
@@ -425,6 +428,12 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     const s = walletScreen(joinRoute(CHAIN, SAFE))
     expect(text(find(s, (n) => n.props.role === 'alert')[0])).toBe('There’s no Safe at this address on this network.')
     expect(find(s, testid('join-foot'))).toHaveLength(0)
+  })
+
+  it('one network listed: no word of one transaction per network', () => {
+    const review = walletScreen(joinRoute(CHAIN, SAFE, 'review'))
+    expect(find(review, testid('join-net'))).toHaveLength(1)
+    expect(text(review)).not.toContain(T.oneEach)
   })
 
   it('sends through its grant, and ends with no count of what waits until the wallet counts it', () => {
