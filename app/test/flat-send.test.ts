@@ -38,6 +38,8 @@ vi.mock('../src/lib/warning-lists', async (orig) => ({ ...(await orig<typeof imp
 vi.mock('../src/lib/account-networks', async (orig) => ({ ...(await orig<typeof import('../src/lib/account-networks')>()), readCtx: async () => ({}) }))
 
 const { TEXTS, flatPort, standing } = await import('../src/screens/flat-send')
+const { LowEth } = await import('../src/lib/flat-relay')
+const { TEXTS: MAX_TEXTS } = await import('../src/lib/send-max')
 const { CHECKING, descriptions } = await import('../src/screens/wallet-send')
 const { reviewPage } = await import('../src/screens/safe-home')
 const { LOW_GAS_KEY, catalogPort, standInWaiting } = await import('../src/play/catalog-send')
@@ -108,6 +110,23 @@ describe('the flat port', () => {
     F.requireNoPayment.mockRejectedValueOnce(new Error('Check the pending payment first.'))
     await expect(port().p.review({ to: TO, amount: '0.001', token: null, max: false, balance: F.balance }, () => {})).rejects.toThrow('Check the pending payment first.')
     await expect(port().p.review({ to: TO, amount: '1', token: getAddress('0x00000000000000000000000000000000000000d1'), max: false, balance: null }, () => {})).rejects.toThrow(TEXTS.unlisted)
+  })
+
+  it('where the ETH doesn’t cover the payment and the fee: the review says so in LOW_ETH’s words (Q323); Max where the fee alone is more: Max’s own line', async () => {
+    // as quoteFlat refuses (lib/flat-relay.ts): where the relayer refused the quote, and where the quote showed it
+    const ask = { to: TO, amount: '0.01', token: null, max: false, balance: F.balance }
+    F.reviewTransfer.mockRejectedValueOnce(new LowEth(F.balance, parseEther('0.01')))
+    await expect(port().p.review(ask, () => {})).rejects.toThrow(/^Your wallet needs more ETH to pay the fee for this transaction\. It holds 0\.01 ETH, and this transaction sends 0\.01 ETH\.$/)
+    F.reviewTransfer.mockRejectedValueOnce(new LowEth(F.balance, parseEther('0.0099'), 712_345_678_901_234n))
+    await expect(port().p.review({ ...ask, amount: '0.0099' }, () => {})).rejects.toThrow(/^Your wallet needs more ETH to pay the fee for this transaction\. It holds 0\.01 ETH, and this transaction sends 0\.0099 ETH; the fee is up to 0\.000713 ETH\.$/)
+    // a token payment sends no ETH
+    F.reviewTransfer.mockRejectedValueOnce(new LowEth(parseEther('0.0001'), 0n, parseEther('0.0003')))
+    await expect(port().p.review({ to: TO, amount: '1', token: USDC, max: false, balance: 2_000_000n }, () => {})).rejects.toThrow(/^Your wallet needs more ETH to pay the fee for this transaction\. It holds 0\.0001 ETH; the fee is up to 0\.0003 ETH\.$/)
+    // Max of ETH: the relayer refuses even the smallest amount, as where the fee leaves nothing
+    F.reviewTransfer.mockRejectedValueOnce(new LowEth(F.balance, 1n))
+    await expect(port().p.review({ ...ask, max: true }, () => {})).rejects.toThrow(MAX_TEXTS.noRoom('ETH'))
+    F.reviewTransfer.mockResolvedValueOnce(flatReview({ kind: 'eth', nonce: 4n, to: TO, value: 1n }, F.balance))
+    await expect(port().p.review({ ...ask, max: true }, () => {})).rejects.toThrow(MAX_TEXTS.noRoom('ETH'))
   })
 
   it('the list: ETH, then the listed tokens it holds', async () => {

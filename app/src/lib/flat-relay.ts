@@ -4,6 +4,7 @@
 // happened in plain words (flat-refusals.ts), and a refusal's Retry-After holds back the same
 // request until then: nothing here repeats a write or asks for a signature by itself.
 import { type Address, type Hex, getAddress, zeroAddress } from 'viem'
+import { exactUnits, feeCeiling } from './amounts'
 import type { FlatAccount, TeamAccount } from './flat-owner'
 import { endpointProblem, flatNetworkName, flatTestnets } from './flat-networks'
 import { type Refusal, type RelayerTerms, refusalText } from './flat-refusals'
@@ -32,6 +33,30 @@ export function flatRelayUrl(config: string | undefined = import.meta.env.VITE_F
 export class RelayError extends Error {
   constructor(readonly status: number, message: string, readonly code?: string, readonly retryAt?: number, readonly said?: string) { super(message) }
 }
+
+const eth = (value: bigint) => `${exactUnits(value, 18)} ETH`
+
+/** Where the Safe's ETH doesn't cover what a transaction sends and the relayer's fee (Q323): `said`,
+ * then what it holds, what the transaction sends and, where the relayer's quote gave it, the most
+ * the fee takes, rounded up as a fee shows (feeCeiling: "up to 0.000001 ETH" below that). */
+export const LOW_ETH = {
+  said: 'Your wallet needs more ETH to pay the fee for this transaction.',
+  amounts: (balance: bigint, value: bigint, fee?: bigint) =>
+    `It holds ${eth(balance)}${value ? `, and this transaction sends ${eth(value)}` : ''}${fee === undefined ? '' : `; the fee is up to ${eth(feeCeiling(fee, 18))}`}.`,
+}
+
+/** LOW_ETH in full, as quoteFlat refuses: the Safe's `balance`, what the transaction sends
+ * (`value`), and the most the fee takes where a quote said it (`fee`). */
+export class LowEth extends Error {
+  constructor(readonly balance: bigint, readonly value: bigint, readonly fee?: bigint) {
+    super(`${LOW_ETH.said} ${LOW_ETH.amounts(balance, value, fee)}`)
+  }
+}
+
+/** The relayer's refusal of a quote where the Safe's ETH doesn't cover what the transaction sends
+ * and the fee: 400 with no code, in these words alone (the relayer's quote.ts). */
+export const relayerLowEth = (e: unknown) => e instanceof RelayError && e.status === 400 && !e.code &&
+  /^the Safe holds too little ETH to pay for this transaction and what it sends\.?$/i.test(e.said ?? '')
 
 /** Requests the relayer asked to wait for (Retry-After), by kind: until then they aren't sent. */
 const held = new Map<string, RelayError>()
@@ -225,7 +250,8 @@ export function withFlatRefund(tx: SafeTx, quote: FlatQuote): SafeTx {
 
 /** The relayer's quote for `tx` from the wallet's Safe; from a team Safe (`team`, its owners and
  * threshold) with no signers named, so the relayer counts the threshold's costliest set
- * (relayer/src/quote.ts, signersFor). */
+ * (relayer/src/quote.ts, signersFor). Where the Safe's ETH doesn't cover what `tx` sends and the
+ * fee, whether the relayer refuses the quote for it or the quote shows it, refused as LowEth. */
 export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' | 'owner' | 'registration' | 'balance'>, tx: SafeTx,
   team?: Pick<TeamAccount, 'owners' | 'threshold'>): Promise<FlatQuote | undefined> {
   const url = flatRelayUrl()
@@ -239,7 +265,7 @@ export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' 
   const q = await request<Quote>(url, '/quote', {
     chainId: chain, safe, to: tx.to, value: tx.value.toString(), data: tx.data, operation: tx.operation,
     nonce: tx.nonce.toString(), currency: 'ETH',
-  })
+  }).catch((e: unknown) => { throw relayerLowEth(e) ? new LowEth(wallet.balance, tx.value) : e })
   const signers = team
     ? q.signers.length === Number(team.threshold) && new Set(q.signers).size === q.signers.length &&
       q.signers.every(s => team.owners.some(o => o.address === s))
@@ -254,8 +280,7 @@ export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' 
   const payment = withFlatRefund(tx, quote)
   if (!matches(payment, q.safeTx) || mostPaid(payment) !== quote.total)
     throw new Error('The relayer changed the payment or misreported the refund.')
-  if (tx.value + quote.total > wallet.balance)
-    throw new Error(flatTestnets() ? 'The Safe’s ETH doesn’t cover this payment and the relayer’s fee.' : 'Insufficient local Safe balance including the refund.')
+  if (tx.value + quote.total > wallet.balance) throw new LowEth(wallet.balance, tx.value, quote.total)
   return quote
 }
 

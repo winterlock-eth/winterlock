@@ -28,7 +28,7 @@ import type { SendPort, SendReview } from '../lib/send-port'
 import { sendList, sendPick } from '../lib/send-routes'
 import { type TeamProposal, type TeamStanding, proposeTeam, reviewTeamTransfer, sendTeam, signTeam, teamSelfCall, teamStanding } from '../lib/team-send'
 import { ErrorLine, Progress, useAction } from '../ui'
-import { TEXTS as FLAT_TEXTS, keyOf, safeRows, safeToken, sendReviewOf, withChecks } from './flat-send'
+import { TEXTS as FLAT_TEXTS, keyOf, noRoom, safeRows, safeToken, sendReviewOf, withChecks } from './flat-send'
 import { Send, sendRoute } from './send'
 import { type ResultPhase, SendResult } from './send-result'
 import { useJoinedOwn } from './switcher'
@@ -59,7 +59,7 @@ export function teamPort(env: Env, at: { wallet: FlatAccount; chain: number; saf
     // Max of ETH: the relayer's fee, in ETH, comes out of it; asked again where it rose meanwhile
     const balance = await local.client.getBalance({ address: safe })
     for (let i = 0; i < 2; i++) {
-      const fee = (await review(exactUnits(1n, 18))).quote.total
+      const fee = (await review(exactUnits(1n, 18)).catch(noRoom)).quote.total
       const left = balance - fee
       if (left <= 0n) throw new Error(MAX_TEXTS.noRoom('ETH'))
       const p = await review(exactUnits(left, 18))

@@ -1,11 +1,12 @@
 // A site's transaction the wallet's ETH doesn't cover with the relayer's fee (lib/flat-dapps.ts):
-// the relayer refuses its quote in words alone (400, no code), and the page hears one plain
-// sentence while the review says what the wallet holds and what the transaction sends; any other
-// refusal as before. The wallet's reads and the relayer's quote are stand-ins here.
+// the relayer refuses its quote in words alone (400, no code), or its quote shows it, and quoteFlat
+// refuses it as LowEth (lib/flat-relay.ts); the page hears one plain sentence while the review says
+// what the wallet holds and what the transaction sends, and the fee where a quote gave it; any
+// other refusal as before. The wallet's reads and the review are stand-ins here.
 import { getAddress, parseEther, zeroHash } from 'viem'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { type FlatAccount, type Local } from '../src/lib/flat-owner'
-import { RelayError } from '../src/lib/flat-relay'
+import { LOW_ETH, LowEth, RelayError, relayerLowEth } from '../src/lib/flat-relay'
 
 const review = vi.hoisted(() => ({ fails: undefined as unknown }))
 vi.mock('../src/lib/sealed', async (real) => ({ ...(await real<object>()), assertUnlocked: () => {} }))
@@ -19,7 +20,7 @@ vi.mock('../src/lib/flat-transfer', async (real) => ({
   reviewCall: async () => { throw review.fails },
 }))
 
-const { LOW_ETH, flatDapps, lowEth, relayerLowEth } = await import('../src/lib/flat-dapps')
+const { flatDapps, lowEth } = await import('../src/lib/flat-dapps')
 const { SITE_TX } = await import('../src/lib/flat-site-tx')
 
 const ORIGIN = 'http://localhost:5197'
@@ -48,10 +49,16 @@ async function swap(value: bigint) {
 }
 
 it('the relayer’s refusal for too little ETH: the page hears one plain sentence, the review it and the amounts', async () => {
-  review.fails = refused(WORDS)
+  // as quoteFlat refuses where the relayer refused the quote: no fee to name
+  review.fails = new LowEth(wallet.balance, parseEther('0.002'))
   const { heard, review: shown } = await swap(parseEther('0.002'))
   expect(heard).toEqual({ code: SITE_TX.refused, message: 'Your wallet needs more ETH to pay the fee for this transaction.' })
   expect(shown).toBe('Your wallet needs more ETH to pay the fee for this transaction. It holds 0.0025 ETH, and this transaction sends 0.002 ETH.')
+  // and where its quote showed it: the fee too
+  review.fails = new LowEth(wallet.balance, parseEther('0.002'), 712_345_678_901_234n)
+  const quoted = await swap(parseEther('0.002'))
+  expect(quoted.heard).toEqual({ code: SITE_TX.refused, message: LOW_ETH.said })
+  expect(quoted.review).toBe('Your wallet needs more ETH to pay the fee for this transaction. It holds 0.0025 ETH, and this transaction sends 0.002 ETH; the fee is up to 0.000713 ETH.')
 })
 
 it('any other refusal as before: the generic line on the page and in the review', async () => {
