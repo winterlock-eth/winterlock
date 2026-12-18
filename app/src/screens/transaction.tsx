@@ -3,9 +3,17 @@
 // for signatures and this browser's doesn't count yet, or in its place why the host doesn't sign it,
 // Send once fully signed and not handed in, and where it stands once handed in or its nonce is used. Its title says what it does; the
 // recipient and the signers are named as Activity names a party (usePartyNames), a signer also by
-// its Winterlock Wallet's name in the address book; the SafeTx hash is under Details.
+// its Winterlock Wallet's name in the address book; the SafeTx hash is under Details. Where the host
+// signs, a plain transfer is reviewed as Send's review shows a payment (TransferReview), and once on
+// its way it shows as the payment's result screen does (screens/team-send.tsx, TeamResult).
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, isAddress, isAddressEqual } from 'viem'
+import { shownName } from '../lib/account-networks'
+import { type Quotes, quotesFor } from '../lib/prices'
+import { type OwnAccounts, isOwnWallet, needsHold } from '../lib/recipients'
+import { SEND_HOLD } from '../lib/send-hold'
+import type { SendReview } from '../lib/send-port'
 import { posterUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
@@ -13,6 +21,7 @@ import type { Hex } from '../lib/db'
 import { type Collected, type Step, collect, listingHash, safeTxHash } from '../lib/flows'
 import { type Away, queuesFor, transaction } from '../lib/queues'
 import { type SignatureView, signatureView } from '../lib/queue-view'
+import type { PartyName } from '../lib/activity'
 import { type Decoded, type SafeTx, allowedTokensOf, decode, fromService, mostPaid, tokensOf } from '../lib/safe'
 import { soloSafe } from '../lib/solo'
 import { shortAddress } from '../lib/wallet-view'
@@ -21,13 +30,18 @@ import { suppliesIn } from '../lib/approvals'
 import type { ServiceTx } from '../lib/service'
 import { ListWarning, useListHits } from './warning-lists'
 import { targetsOf } from '../lib/warning-lists'
-import { Amount, ErrorLine, HoldButton, PicAddr, Progress, Screen, ScreenFoot, useAction } from '../ui'
+import { Amount, ErrorLine, HoldButton, Panel, PicAddr, Progress, Screen, ScreenFoot, useAction } from '../ui'
+import { withChecks } from './flat-send'
+import { OwnAccountsContext, RecipientNotes, useContractElsewhere } from './recipients'
+import { ReviewDetails, ReviewFee, ReviewFolds, ReviewSummary, SEND_TEXTS, holdLabel } from './send'
+import { useJoinedOwn } from './switcher'
+import { TEAM_SEND_TEXTS, TeamResult } from './team-send'
 import { usePartyNames } from './activity'
 import type { Tokens } from './approvals'
 import { ReadableBlock, useReadable } from './readable'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, TxDetails, useSafeService, useTokens } from './safe-shared'
 import { RESULT_TEXTS } from './send-result'
-import { RECHECK_MS } from './wallet-send'
+import { CHECKING, RECHECK_MS } from './wallet-send'
 
 /** What the review can do where its host signs: this browser's signature, posted (and handed in
  * where it completes the threshold); a hand-in; why it doesn't sign `tx` at all, or null; where it
@@ -37,6 +51,9 @@ export interface TxActions {
   send(hash: Hex, step: Step): Promise<void>
   refusal(tx: SafeTx): string | null
   standing(tx: SafeTx, hash: Hex): Promise<TeamStanding>
+  /** how often the result screen reads where it stands while it waits, in ms: RECHECK_MS where
+   * unsaid (the play page's stand-in: faster) */
+  recheck?: number
 }
 
 export const TX_TEXTS = {
@@ -102,6 +119,157 @@ function standingWords(s: TeamStanding): string | null {
   return s.phase === 'ready' ? (s.why ?? null) : null
 }
 
+/** What a plain transfer sends and to whom, as Send's review shows it. */
+type Transfer = Pick<SendReview, 'to' | 'token' | 'amount' | 'decimals' | 'unit'>
+
+/** `t` (decoded `d`, with its decoding's `warnings`) as Send's review shows a payment: ETH, or a
+ * token whose figures were read, by a plain call, its refund in ETH to a named receiver or none
+ * (no warning); null for anything else, which keeps this review's own look. */
+export function sendable(t: SafeTx, d: Decoded, warnings: string[], tokens: Tokens): Transfer | null {
+  if (t.operation !== 0 || warnings.length) return null
+  if (d.kind === 'eth') return { to: d.to, amount: d.value, decimals: 18, unit: 'ETH' }
+  const token = d.kind === 'erc20' ? tokens[d.token.toLowerCase()] : undefined
+  return d.kind === 'erc20' && token ? { to: d.to, token: d.token, amount: d.amount, decimals: token.decimals, unit: token.symbol } : null
+}
+
+/** The signatures as the review lists them: "Signed by" and the signer where it counts, else the
+ * signer and why not. */
+function SignatureLines(props: { views: SignatureView[]; name: (a: Address) => string | null | undefined }) {
+  return (
+    <>
+      {props.views.map((v, i) => {
+        const name = signerName(v, props.name)
+        const who = name ? <strong>{name}</strong> : isAddress(v.shown) ? <PicAddr value={v.shown} /> : <code>{v.shown}</code>
+        return (
+          <p key={i} data-testid="tx-signature" data-verdict={v.verdict} data-address={v.shown}>
+            {v.verdict === 'counts' ? (
+              <>
+                {TX_TEXTS.signedBy} {who}
+              </>
+            ) : (
+              <>
+                {who} · {TX_TEXTS.uncounted[v.verdict]}
+              </>
+            )}
+            {v.forged && ' · Invalid signature attributed to an owner'}
+          </p>
+        )
+      })}
+    </>
+  )
+}
+
+/** A team Safe's queued transfer (`transfer`, of `tx`, SafeTx hash `hash`) where the host signs,
+ * as Send's review shows the wallet's own payment (screens/send.tsx): the summary with the name the
+ * person's records give the recipient (`name`) over its address, the recipient checks and the
+ * warning lists' entries, the fee, Details with the Safe transaction hash; then what a shared Safe
+ * adds: the queue's own lines (`children`) and its signatures, `have` of `of`. The hold (`hold`):
+ * "Hold to sign", or "Hold to sign and send" where this browser's signature completes it (Q248);
+ * "Hold to send" to hand in one fully signed. After the hold, the payment's result screen
+ * (TeamResult); after a refusal, its Try again leads back here, read afresh (`onAgain`). */
+function TransferReview(props: {
+  chain: number
+  safe: Address
+  hash: Hex
+  tx: SafeTx
+  transfer: Transfer
+  have: number
+  of: number
+  hold: 'sign' | 'send' | null
+  act: TxActions
+  back: string
+  own: OwnAccounts
+  name: PartyName | null
+  signatures: ComponentChildren
+  children?: ComponentChildren
+  onAgain: () => void
+}) {
+  const app = useApp()
+  const { chain, act, transfer, tx } = props
+  const [review, setReview] = useState<SendReview | null>(null)
+  const [quotes, setQuotes] = useState<Quotes | null>(null)
+  const [held, setHeld] = useState<'sign' | 'send' | null>(null)
+  const load = useAction()
+  useEffect(() => {
+    quotesFor(app.env.db, chain).then(setQuotes, () => setQuotes(null))
+    const fee = tx.gasPrice > 0n ? { total: mostPaid(tx), coin: 'ETH' as const, receiver: tx.refundReceiver } : null
+    // the hold sends it too where this browser's signature completes it, or hands it in
+    const sends = props.hold === 'send' || props.have + 1 >= props.of
+    void load.run(async (step) => {
+      step(CHECKING)
+      setReview(await withChecks(app.env, { chain, safe: props.safe, own: props.own }, { ...transfer, nonce: Number(tx.nonce), fee, less: false, key: TEAM_SEND_TEXTS.key, sends }))
+    })
+  }, [])
+  const elsewhere = useContractElsewhere(chain, isOwnWallet(props.own, transfer.to) ? null : transfer.to)
+  if (held && review)
+    return (
+      <TeamResult
+        env={app.env}
+        chain={chain}
+        home={props.back}
+        own={props.own}
+        review={review}
+        hash={props.hash}
+        start={(step) => (held === 'sign' ? act.sign : act.send)(props.hash, step)}
+        standing={() => act.standing(tx, props.hash)}
+        handIn={(step) => act.send(props.hash, step)}
+        recheck={act.recheck}
+        onRefused={() => {
+          setHeld(null)
+          props.onAgain()
+        }}
+      />
+    )
+  // a warning stands: the hold says "anyway", in the danger tone, as Send's does
+  const warned = !!review && needsHold(review.check, review.listed.length > 0)
+  const rowName = props.name ? { name: props.name.name, kind: props.name.from === 'account' ? 'own' : props.name.from } : null
+  // with that name over the address, the recipient checks don't say again that it is known
+  const notesCheck = review?.check && rowName ? { ...review.check, known: undefined } : (review?.check ?? null)
+  return (
+    <Screen title={SEND_TEXTS.titleOf(transfer.unit)} back={props.back} testid="send" data={{ token: transfer.token ?? 'native' }}>
+      <OwnAccountsContext.Provider value={props.own}>
+        {!review ? (
+          <>
+            <Progress step={load.step} started={load.started} />
+            <ErrorLine error={load.error} />
+          </>
+        ) : (
+          <Panel title={SEND_TEXTS.check} testid="send-review" class="send-review">
+            <ReviewSummary review={review} chain={chain} network={shownName(chain)} name={rowName} toWallet={isOwnWallet(props.own, review.to)} elsewhere={elsewhere} />
+            {review.listed.length > 0 && <ListWarning hits={review.listed} onAllowed={(h) => setReview({ ...review, listed: review.listed.filter((x) => x !== h) })} />}
+            <RecipientNotes check={notesCheck} away={review.checkAway ?? null} what={review.token ? 'tokens' : 'ETH'} listed={review.listed.length > 0} />
+            <ReviewFee review={review} chain={chain} quotes={quotes} wallet={false} />
+            {props.children}
+            <div class="t-small" data-testid="tx-signatures">
+              <p data-testid="tx-verified">{RESULT_TEXTS.signaturesNote(props.have, props.of)}</p>
+              {props.signatures}
+            </div>
+            <ReviewFolds>
+              <ReviewDetails review={review}>
+                <dt>{TX_TEXTS.hash}</dt>
+                <dd>
+                  <code data-testid="tx-hash" style={{ overflowWrap: 'anywhere' }}>
+                    {props.hash}
+                  </code>
+                </dd>
+              </ReviewDetails>
+            </ReviewFolds>
+            {props.hold && (
+              <ScreenFoot testid="send-foot">
+                {props.hold === 'sign' ? (
+                  <HoldButton label={holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} testid="hold-send" look={SEND_HOLD} onDone={() => setHeld('sign')} />
+                ) : (
+                  <HoldButton label={TX_TEXTS.send} tone={warned ? 'danger' : undefined} testid="hold-hand-in" look={SEND_HOLD} onDone={() => setHeld('send')} />
+                )}
+              </ScreenFoot>
+            )}
+          </Panel>
+        )}
+      </OwnAccountsContext.Provider>
+    </Screen>
+  )
+}
+
 /** `home`: the network of the account's Home it was opened from, where that is another (an Activity
  * row on another network, #195): its back step goes there. `act`: the host's Sign and Send. */
 export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?: number; act?: TxActions }) {
@@ -117,6 +285,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
   // read again after this browser signs or hands it in
   const [k, setK] = useState(0)
   const action = useAction()
+  const own = useJoinedOwn()
   // the names the member's records give a party (Activity's): own accounts, the address book
   const partyNames = usePartyNames(props.chain, [])
   const nameOf = (a: Address) => partyNames(a, props.chain)
@@ -178,9 +347,40 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
   const waits = !props.act || standing?.phase === 'signatures' || standing?.phase === 'ready'
   const shown = hashOk && decoding && t && rec
   const ens = (a: Address) => reads?.ctx.names[a.toLowerCase()]
+  const back = `/safe/${props.home ?? props.chain}/${props.safe}`
+  // a plain transfer where the host signs: Send's review, or the payment's result screen once it is
+  // on its way; anything else, and a vote the host refuses, keep this review's own look
+  const transfer = props.act && shown && col && standing && own && !refused ? sendable(t, decoding.decoded, decoding.warnings, tokens) : null
+  if (transfer && props.act && t && rec && col && standing && own) {
+    const act = props.act
+    const again = () => setK((n) => n + 1)
+    if (standing.phase !== 'signatures' && standing.phase !== 'ready')
+      return <TeamResult env={app.env} chain={props.chain} home={back} own={own} review={transfer} hash={props.hash} standing={() => act.standing(t, props.hash)} handIn={(step) => act.send(props.hash, step)} recheck={act.recheck} />
+    return (
+      <TransferReview
+        chain={props.chain}
+        safe={props.safe}
+        hash={props.hash}
+        tx={t}
+        transfer={transfer}
+        have={col.sigs.length}
+        of={col.threshold}
+        hold={canSign ? 'sign' : canSend ? 'send' : null}
+        act={act}
+        back={back}
+        own={own}
+        name={nameOf(transfer.to)}
+        signatures={views && <SignatureLines views={views} name={(a) => nameOf(a)?.name} />}
+        onAgain={again}
+      >
+        <FieldsDiffer other={rec.otherFields} panel />
+        <QueuesAway away={away} shared={col.threshold > 1} />
+      </TransferReview>
+    )
+  }
 
   return (
-    <Screen title={shown ? txTitle(decoding.decoded, tokens, (a) => nameOf(a)?.name ?? ens(a)) : TX_TEXTS.title} back={`/safe/${props.home ?? props.chain}/${props.safe}`}>
+    <Screen title={shown ? txTitle(decoding.decoded, tokens, (a) => nameOf(a)?.name ?? ens(a)) : TX_TEXTS.title} back={back}>
       {(loadError || rec?.dataDropped || hashOk === false) && <code>{props.hash}</code>}
       {loadError && <p class="error">{loadError}</p>}
       {rec?.dataDropped && <p class="error">Missing transaction data.</p>}
@@ -212,25 +412,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
       )}
       <QueuesAway away={away} shared={(col?.threshold ?? 1) > 1} />
       {hashOk && col && <p data-testid="tx-verified">{TX_TEXTS.verified(col.sigs.length, col.threshold)}</p>}
-      {hashOk &&
-        views?.map((v, i) => {
-          const name = signerName(v, (a) => nameOf(a)?.name)
-          const who = name ? <strong>{name}</strong> : isAddress(v.shown) ? <PicAddr value={v.shown} /> : <code>{v.shown}</code>
-          return (
-            <p key={i} data-testid="tx-signature" data-verdict={v.verdict} data-address={v.shown}>
-              {v.verdict === 'counts' ? (
-                <>
-                  {TX_TEXTS.signedBy} {who}
-                </>
-              ) : (
-                <>
-                  {who} · {TX_TEXTS.uncounted[v.verdict]}
-                </>
-              )}
-              {v.forged && ' · Invalid signature attributed to an owner'}
-            </p>
-          )
-        })}
+      {hashOk && views && <SignatureLines views={views} name={(a) => nameOf(a)?.name} />}
       {hashOk && words && (
         <p role="status" data-testid="tx-standing" data-phase={standing?.phase}>
           {words}

@@ -53,6 +53,12 @@ import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
 import { usdOf } from '../src/lib/prices'
 import { joinedOwn, needsHold } from '../src/lib/recipients'
 import { SENT_WAIT_MS, catalogPort } from '../src/play/catalog-send'
+// a shared Safe's send beside the wallet's (Q300): imported apart, as the lines above
+import { STEP_MS, standInActs } from '../src/play/catalog-send'
+import { listingHash } from '../src/lib/flows'
+import { queuesFor, transaction } from '../src/lib/queues'
+import { decode, fromService, mostPaid } from '../src/lib/safe'
+import { sendable } from '../src/screens/transaction'
 import { LOOKS_LIKE_BOB } from '../src/play/states'
 import { sendRoute } from '../src/screens/send'
 // Send's fee options, a design option: imported apart, as the lines above
@@ -753,7 +759,27 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
   it('send-review-team: the team Safe’s transfer at the nonce after its two waiting', async () => {
     const { port } = await portOf('send-review-team', SAFE)
     const r = await port.review({ to: BOB, amount: '0.01', token: null, max: false, balance: parseEther('1.42') }, step)
-    expect([r.nonce, r.fee?.total, r.less]).toEqual([5, 220_000_000_000_000n, false])
+    // 2 of 3: the hold only signs ("Hold to sign"), as the wallet's for a shared Safe (Q248)
+    expect([r.nonce, r.fee?.total, r.less, r.sends]).toEqual([5, 220_000_000_000_000n, false, false])
+  })
+
+  it('team-cosign-review: the proposer’s 0.01 ETH to Bob with the relayer’s refund, 1 of 2, reviewed as Send’s review; the stand-in hold completes it and runs to Paid, signing and sending nothing', async () => {
+    const { env, w } = await seeded('team-cosign-review')
+    const hash = STATES.find((x) => x.id === 'team-cosign-review')!.route.split('/tx/')[1] as `0x${string}`
+    const t = fromService((await transaction(await queuesFor(env.db, CHAIN), hash, listingHash(env.core, CHAIN, SAFE))).value)
+    const d = decode(t, SAFE)
+    expect(sendable(t, d.decoded, d.warnings, {})).toEqual({ to: BOB, amount: parseEther('0.01'), decimals: 18, unit: 'ETH' })
+    expect(mostPaid(t)).toBe(220_000_000_000_000n)
+    const acts = standInActs(env, CHAIN, SAFE, undefined)
+    expect(acts.refusal(t)).toBeNull()
+    expect(await acts.standing(t, hash)).toEqual({ phase: 'signatures', have: 1, of: 2 })
+    await acts.sign(hash, () => {})
+    expect(await acts.standing(t, hash)).toEqual({ phase: 'sending' })
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 2 * STEP_MS)
+    expect(await acts.standing(t, hash)).toMatchObject({ phase: 'paid' })
+    vi.restoreAllMocks()
+    expect(w.relayer.handIns.length).toBe(0)
   })
 
   it('send-review-arbitrum, the same on Base, and send-contract-elsewhere going on: the review through the relayer stand-in on that network, your wallet standing there at nonce 0; the hold’s stand-in hands nothing in', async () => {
