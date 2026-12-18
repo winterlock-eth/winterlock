@@ -637,8 +637,8 @@ export function selectWhole(e: MouseEvent) {
 }
 
 /** A copy of a selection inside an address's blocks gives its characters alone: the blocks are a
- * grid's cells, between which a browser copies a line break (AddrBlocks' `whole`). A selection
- * reaching past the blocks copies as the browser copies it. */
+ * grid's cells, between which a browser copies a line break (#329). A selection reaching past the
+ * blocks copies as the browser copies it. */
 export function copyBare(e: ClipboardEvent) {
   const blocks = e.currentTarget as Node
   const s = window.getSelection()
@@ -650,9 +650,9 @@ export function copyBare(e: ClipboardEvent) {
 
 /** An address whole, where the member acts on it (design/components.css, "Addresses"): DM Mono in
  * blocks of four, five a line, the first and last eight characters after 0x stressed. Its text is
- * the address itself. `whole` (Receive, with the copy icon beside it): a double- or triple-click
- * selects the whole address, and a copy by hand gives its characters alone (selectWhole,
- * copyBare); only the icon copies by itself. */
+ * the address itself, and a copy by hand gives its characters without line breaks (copyBare,
+ * #329). `whole` (Receive, with the copy icon beside it): a double- or triple-click selects the
+ * whole address (selectWhole); only the icon copies by itself. */
 export function AddrBlocks(props: { value: string; testid?: string; whole?: boolean }) {
   const groups = addressGroups(props.value)
   return (
@@ -662,7 +662,7 @@ export function AddrBlocks(props: { value: string; testid?: string; whole?: bool
       data-value={props.value}
       data-select={props.whole ? 'whole' : undefined}
       onMouseDown={props.whole ? selectWhole : undefined}
-      onCopy={props.whole ? copyBare : undefined}
+      onCopy={copyBare}
     >
       {groups.map((g, i) => (
         <span key={g.at} class={g.bold ? 'addr-blocks__group addr-blocks__group--end' : 'addr-blocks__group'}>

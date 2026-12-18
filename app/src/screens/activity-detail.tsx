@@ -33,7 +33,7 @@ import { ctxFor, short } from '../lib/chain'
 import { type Quotes, quotesFor, usdOf, usdText } from '../lib/prices'
 import { type BookEntry, type Known, type LookAlike, TEXTS as CHECK_TEXTS, addressGroups, bookName, howAlike, saveToBook } from '../lib/recipients'
 import { soloSafe } from '../lib/solo'
-import { AddrPic, ErrorLine, Glyph, HoldButton, NetworkMark, Screen, ShortAddr, icon, useCopy } from '../ui'
+import { AddrPic, ErrorLine, Glyph, HoldButton, NetworkMark, Screen, ShortAddr, copyBare, icon, useCopy } from '../ui'
 import { Art, TEXTS as ACTIVITY_TEXTS, amountText, iconOf, titleOf, usePartyNames } from './activity'
 import { BOOK_TEXTS, BookNaming, Compare } from './recipients'
 import { knownLabel } from './token'
@@ -508,7 +508,8 @@ function Party(props: { address: Address; name: PartyName | null; book?: (Detail
   const offered = !!b && !naming
   const copy = (
     <CopyValue text={props.address} label={DETAIL_TEXTS.copyAddress} testid="activity-detail-copy-address">
-      <span class="addr-blocks">
+      {/* a copy by hand without line breaks between the blocks (#329) */}
+      <span class="addr-blocks" onCopy={copyBare}>
         {addressGroups(props.address).map((g, i) => (
           <span key={g.at} class={g.bold ? 'addr-blocks__group addr-blocks__group--end' : 'addr-blocks__group'}>
             {i === 0 && <span class="addr-blocks__prefix">0x</span>}

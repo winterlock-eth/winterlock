@@ -4,7 +4,7 @@
 // network "Send only on Sepolia."; the wallet on every network the build uses, a team Safe only
 // where it was seen standing (lib/account-networks.ts, networksOf). The screens are called as
 // functions and their trees walked, the screen's frame, the code and Copy left out. Then an address
-// in blocks rendered in a page (test/mini-dom.ts), selected and copied by hand: its characters alone.
+// in blocks rendered in a page (test/mini-dom.ts) and copied by hand (#329): its characters alone.
 
 import { readFileSync } from 'node:fs'
 import { IDBFactory } from 'fake-indexeddb'
@@ -188,7 +188,7 @@ describe('the design copy', () => {
   })
 })
 
-describe('Receive’s address selected and copied whole (AddrBlocks’ `whole`; design/components.css, 31)', () => {
+describe('an address in blocks copies whole (#329; AddrBlocks, design/components.css, 31)', () => {
   let doc: MiniDocument
   beforeEach(() => {
     doc = new MiniDocument()
@@ -235,9 +235,28 @@ describe('Receive’s address selected and copied whole (AddrBlocks’ `whole`; 
   }
   const show = (node: VNode<any>) => render(h(Fragment, null, h('p', { id: 'before' }, 'To'), node), doc.body as never)
 
-  it('elsewhere, as before: nothing marked, no handlers', () => {
-    const p = AddrBlocks({ value: WALLET }) as unknown as Node
-    expect([p.props['data-select'], p.props.onMouseDown, p.props.onCopy]).toEqual([undefined, undefined, undefined])
+  it('every address in blocks: a copy of some of its blocks gives their characters without line breaks, of all of them the address', () => {
+    show(h(AddrBlocks, { value: WALLET }))
+    const blocks = doc.querySelector('.addr-blocks')!
+    expect(blocks.getAttribute('data-select')).toBeNull()
+    const groups = doc.querySelectorAll('.addr-blocks__group')
+    expect(groups).toHaveLength(10)
+    const sel = selecting()
+    // from the second character of the second block to the third of the fourth
+    const [a, b] = [texts(groups[1])[0], texts(groups[3])[0]]
+    sel.between(a, 1, b, 3)
+    expect(copy(a.parentNode!)).toBe(WALLET.slice(7, 17))
+    // all of it, by a drag over it
+    const all = texts(blocks)
+    sel.between(all[0], 0, all[all.length - 1], all[all.length - 1].data.length)
+    expect(copy(all[0].parentNode!)).toBe(WALLET)
+    // a double-click selects one block, as the browser does
+    const down = new DomEvent('mousedown', { bubbles: true, cancelable: true, detail: 2 })
+    groups[4].dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(false)
+    // a selection reaching past the address copies as the browser copies it
+    sel.between(texts(doc.querySelector('#before')!)[0], 0, b, 3)
+    expect(copy(a.parentNode!)).toBeNull()
   })
 
   it('Receive’s (`whole`): a double- or triple-click on a block selects the whole address, which copies whole; a single click leaves the browser’s own', () => {
