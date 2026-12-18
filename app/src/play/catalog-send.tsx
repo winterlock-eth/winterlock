@@ -249,7 +249,8 @@ export function StandInWaiting(props: { chain: number; safe: Address }) {
 /** What follows the stand-in signature of `review` on `chain` (screens/send-result.tsx): the
  * stand-in run, its steps as standInSteps gives them for the setting send:standIn, with a stand-in
  * transaction hash and block, and the way to its details (`details`, the route of the stand-in
- * Safe transaction hash's), but after a failure, where nothing was sent. The recipient's name from
+ * Safe transaction hash's) once Paid, as the wallet's own (screens/flat-send.tsx, FlatResult); none
+ * after a failure, where nothing was sent. The recipient's name from
  * the address book, else from the person's own accounts. "Try again" after a failure runs it again,
  * to Paid, on a screen drawn anew, so the blocks start again too. Nothing until the settings are
  * read. */
@@ -293,7 +294,7 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
       signatures={{ have: 1, of: set.of }}
       still={!!set.standIn.still}
       home={props.home}
-      details={phase === 'failed' || phase === 'signatures' ? undefined : props.details}
+      details={phase === 'paid' ? props.details : undefined}
       onAgain={() => {
         setPhase('sending')
         setRun((n) => n + 1)

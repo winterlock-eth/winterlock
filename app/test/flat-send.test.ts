@@ -154,12 +154,14 @@ describe('where the payment stands after the hold', () => {
     expect(await standing(env as never, CHAIN, SAFE, HASH)).toEqual({ phase: 'pending', hash: null, pending: HASH })
   })
 
-  it('paid or failed as recorded, where the last outcome is its own; else nothing of it was kept', async () => {
+  it('paid or failed as recorded, where the last outcome is its own, listed in Activity where it ran on chain; else nothing of it was kept', async () => {
     F.lastFlatOutcome.mockResolvedValueOnce({ status: 'paid', hash: HASH, transaction: `0x${'ee'.repeat(32)}` })
-    expect(await standing(env as never, CHAIN, SAFE, HASH)).toEqual({ phase: 'paid', hash: `0x${'ee'.repeat(32)}` })
+    expect(await standing(env as never, CHAIN, SAFE, HASH)).toEqual({ phase: 'paid', hash: `0x${'ee'.repeat(32)}`, listed: true })
+    F.lastFlatOutcome.mockResolvedValueOnce({ status: 'failed', hash: HASH, transaction: `0x${'ee'.repeat(32)}` })
+    expect(await standing(env as never, CHAIN, SAFE, HASH)).toEqual({ phase: 'failed', hash: `0x${'ee'.repeat(32)}`, why: descriptions.failed, listed: true })
     F.lastFlatOutcome.mockResolvedValueOnce({ status: 'superseded', hash: HASH })
     // in the words of johba's last transfer
-    expect(await standing(env as never, CHAIN, SAFE, HASH)).toMatchObject({ phase: 'failed', why: descriptions.superseded })
+    expect(await standing(env as never, CHAIN, SAFE, HASH)).toMatchObject({ phase: 'failed', why: descriptions.superseded, listed: false })
     F.lastFlatOutcome.mockResolvedValueOnce({ status: 'retired', hash: HASH })
     expect(await standing(env as never, CHAIN, SAFE, HASH)).toMatchObject({ phase: 'failed', why: 'The signing keys were retired. This payment can no longer execute.' })
     F.lastFlatOutcome.mockResolvedValueOnce({ status: 'paid', hash: `0x${'01'.repeat(32)}` })

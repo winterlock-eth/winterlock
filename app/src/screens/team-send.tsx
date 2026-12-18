@@ -3,7 +3,7 @@
 // Safe's next free nonce, quoted with no signers named (lib/team-send.ts); the hold proposes it:
 // this browser's vote, sealed, posted to the relayer's queue. Then our result screen follows it:
 // Waiting for signatures with its count, Sending once the signer who completed it handed it in, in
-// its block, Paid; Failed where another transaction used its nonce. A post whose answer was lost
+// its block, Paid, and its details once Paid; Failed where another transaction used its nonce. A post whose answer was lost
 // goes again from there as the same bytes. A queued transaction's Sign and Send, on its review
 // (transaction.tsx), are the same library's (teamActions), and after their hold the same result
 // screen follows it (TeamResult), as the wallet's own payment's does (Q300).
@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, type Hex, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { shownName } from '../lib/account-networks'
+import { detailPage } from '../lib/activity'
 import { exactUnits } from '../lib/amounts'
 import type { FlatAccount } from '../lib/flat-owner'
 import { connectFlat } from '../lib/flat-owner'
@@ -122,7 +123,9 @@ function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?:
  * was signed ends Failed with its words. Try again leads back: after any failure where it leads to
  * a new payment (`onAgain`, the proposer's form), after that refusal alone where it leads back to
  * the review (`onRefused`). A post that failed is held to send again, as the same bytes; a fully
- * signed one nobody handed in is held to hand in (`handIn`). */
+ * signed one nobody handed in is held to hand in (`handIn`). Once Paid, Transaction details opens
+ * `details`: the wallet records a paid one once its block is final, and its Activity lists it
+ * (lib/team-send.ts, recordPaid). */
 export function TeamResult(props: {
   env: Env
   chain: number
@@ -130,6 +133,8 @@ export function TeamResult(props: {
   own: OwnAccounts
   review: Pick<SendReview, 'to' | 'amount' | 'decimals' | 'unit' | 'sends'>
   hash: Hex
+  /** the route of its details, as a row of Activity opens them (lib/activity.ts, detailPage) */
+  details?: string
   start?: (step: Step) => Promise<unknown>
   standing: () => Promise<TeamStanding>
   handIn: (step: Step) => Promise<unknown>
@@ -206,6 +211,7 @@ export function TeamResult(props: {
       signatures={at.signatures}
       behind={at.behind}
       home={props.home}
+      details={at.phase === 'paid' ? props.details : undefined}
       busy={act.busy}
       onCheck={posted && at.phase === 'included' ? () => void act.run(follow) : undefined}
       onResend={!posted && act.error ? () => void post(true) : at.ready ? () => void handIn() : undefined}
@@ -238,6 +244,7 @@ export function TeamSend(props: { wallet: FlatAccount; chain: number; safe: Addr
         own={own}
         review={sent.review}
         hash={proposal.hash}
+        details={detailPage(props.chain, props.safe, props.chain, proposal.hash)}
         start={async (step) => {
           await proposeTeam(env, await connectFlat(), proposal, step)
           forgetWaits(env.db)

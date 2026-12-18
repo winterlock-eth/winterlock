@@ -21,7 +21,7 @@ import type { Hex } from '../lib/db'
 import { type Collected, type Step, collect, listingHash, safeTxHash } from '../lib/flows'
 import { type Away, queuesFor, transaction } from '../lib/queues'
 import { type SignatureView, signatureView } from '../lib/queue-view'
-import type { PartyName } from '../lib/activity'
+import { type PartyName, detailPage } from '../lib/activity'
 import { type Decoded, type SafeTx, allowedTokensOf, decode, fromService, mostPaid, tokensOf } from '../lib/safe'
 import { soloSafe } from '../lib/solo'
 import { shortAddress } from '../lib/wallet-view'
@@ -166,7 +166,8 @@ function SignatureLines(props: { views: SignatureView[]; name: (a: Address) => s
  * adds: the queue's own lines (`children`) and its signatures, `have` of `of`. The hold (`hold`):
  * "Hold to sign", or "Hold to sign and send" where this browser's signature completes it (Q248);
  * "Hold to send" to hand in one fully signed. After the hold, the payment's result screen
- * (TeamResult); after a refusal, its Try again leads back here, read afresh (`onAgain`). */
+ * (TeamResult), Transaction details opening `details` once Paid; after a refusal, its Try again
+ * leads back here, read afresh (`onAgain`). */
 function TransferReview(props: {
   chain: number
   safe: Address
@@ -178,6 +179,7 @@ function TransferReview(props: {
   hold: 'sign' | 'send' | null
   act: TxActions
   back: string
+  details: string
   own: OwnAccounts
   name: PartyName | null
   signatures: ComponentChildren
@@ -210,6 +212,7 @@ function TransferReview(props: {
         own={props.own}
         review={review}
         hash={props.hash}
+        details={props.details}
         start={(step) => (held === 'sign' ? act.sign : act.send)(props.hash, step)}
         standing={() => act.standing(tx, props.hash)}
         handIn={(step) => act.send(props.hash, step)}
@@ -348,6 +351,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
   const shown = hashOk && decoding && t && rec
   const ens = (a: Address) => reads?.ctx.names[a.toLowerCase()]
   const back = `/safe/${props.home ?? props.chain}/${props.safe}`
+  const details = detailPage(props.home ?? props.chain, props.safe, props.chain, props.hash)
   // a plain transfer where the host signs: Send's review, or the payment's result screen once it is
   // on its way; anything else, and a vote the host refuses, keep this review's own look
   const transfer = props.act && shown && col && standing && own && !refused ? sendable(t, decoding.decoded, decoding.warnings, tokens) : null
@@ -355,7 +359,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
     const act = props.act
     const again = () => setK((n) => n + 1)
     if (standing.phase !== 'signatures' && standing.phase !== 'ready')
-      return <TeamResult env={app.env} chain={props.chain} home={back} own={own} review={transfer} hash={props.hash} standing={() => act.standing(t, props.hash)} handIn={(step) => act.send(props.hash, step)} recheck={act.recheck} />
+      return <TeamResult env={app.env} chain={props.chain} home={back} own={own} review={transfer} hash={props.hash} details={details} standing={() => act.standing(t, props.hash)} handIn={(step) => act.send(props.hash, step)} recheck={act.recheck} />
     return (
       <TransferReview
         chain={props.chain}
@@ -368,6 +372,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
         hold={canSign ? 'sign' : canSend ? 'send' : null}
         act={act}
         back={back}
+        details={details}
         own={own}
         name={nameOf(transfer.to)}
         signatures={views && <SignatureLines views={views} name={(a) => nameOf(a)?.name} />}
