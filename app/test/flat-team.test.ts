@@ -11,8 +11,9 @@ import {
   FACTORY_ABI, type Local, OWNER_ABI, TEAM_ROW, connectFlat, grantTeamKey, readFlat, readJoin, replaceFlatDevice, setupFlat, stored,
   teamState, teamVote,
 } from '../src/lib/flat-owner'
-import type { Core } from '../src/lib/keylog'
-import { type SafeTx, execCalldata, pack, parseSignature, safeTx } from '../src/lib/safe'
+import { type Core, Refused } from '../src/lib/keylog'
+import { type SafeTx, batchTx, cancelTx, execCalldata, pack, parseSignature, safeTx } from '../src/lib/safe'
+import { TEAM_TEXTS } from '../src/lib/team-send'
 import { DEFAULT_HANDLER, SENTINEL, SLOTS } from '../src/lib/safe-settings'
 import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
 import { directCore, freshDb, randAddress, wasm } from './flat-helpers'
@@ -151,6 +152,28 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     expect(await client.getBalance({ address: to })).toBe(paid + 3n)
     expect(await teamState(a.env, local, team)).toMatchObject({ nonce: 1n, balance: 7n, registration: granted.registration })
     await expect(teamVote(a.env, local, team, tx)).rejects.toThrow('nonce changed')
+  })
+
+  it('refuses a call to the Safe itself, a delegatecall and a batch directly in teamVote, signing nothing; a cancel passes', async () => {
+    const before = await kinds(a.env.db)
+    const SELF = parseAbi(['function addOwnerWithThreshold(address owner, uint256 threshold)', 'function setGuard(address guard)'])
+    const addOwner = encodeFunctionData({ abi: SELF, functionName: 'addOwnerWithThreshold', args: [randAddress(), 1n] })
+    const setGuard = encodeFunctionData({ abi: SELF, functionName: 'setGuard', args: [to] })
+    const refusedTxs: [SafeTx, string][] = [
+      [safeTx({ to: team, data: addOwner, nonce: 1n }), TEAM_TEXTS.selfCall('addOwnerWithThreshold')],
+      [safeTx({ to: team, data: setGuard, nonce: 1n }), TEAM_TEXTS.selfCall('setGuard')],
+      [safeTx({ to, value: 0n, data: '0x12345678', operation: 1, nonce: 1n }), TEAM_TEXTS.notCall],
+      [batchTx([{ to, value: 1n, data: '0x' }, { to, value: 2n, data: '0x' }], 1n), TEAM_TEXTS.notCall],
+    ]
+    for (const [bad, expected] of refusedTxs) {
+      const err = await teamVote(a.env, local, team, bad).catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(Refused)
+      expect((err as Error).message).toBe(expected)
+    }
+    expect(await kinds(a.env.db)).toEqual(before)
+    const cancel = cancelTx(team, 1n)
+    const vc = await teamVote(a.env, local, team, cancel)
+    await check(cancel, vc.signature, 1n, 2n)
   })
 
   it('refuses a Safe without this signer and the wallet’s own Safe', async () => {

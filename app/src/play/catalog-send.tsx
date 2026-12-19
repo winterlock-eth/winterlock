@@ -61,9 +61,11 @@ export const TEXTS = {
 export const SENT_WAIT_MS = 1000
 
 /** The play page's setting for the stand-in run after the signature: where it ends, Paid where
- * none is set, and `still`, the blocks' end frame at once, as with reduced motion. */
+ * none is set, and `still`, the blocks' end frame at once, as with reduced motion; `behind`, the
+ * Safe's nonce whose transaction goes first while a shared Safe's is sending (standInActs), as the
+ * relayer holds it. */
 export const STAND_IN_KEY = 'send:standIn'
-export type StandIn = { end?: 'paid' | 'sending' | 'failed'; still?: boolean }
+export type StandIn = { end?: 'paid' | 'sending' | 'failed'; still?: boolean; behind?: number }
 
 /** How long each step of the stand-in run stands before the next. */
 export const STEP_MS = 1500
@@ -347,9 +349,10 @@ const held = new Map<string, { at: number; completes: boolean }>()
 /** The stand-in Sign and Send for the team Safe `safe`'s queued transactions on `chain`: nothing is
  * signed and nothing is sent. Before the hold, where it stands is the queue's count (flows.ts,
  * collect); after it, a signature that completes the threshold, or a hand-in, runs as Send's
- * stand-in run does (standInSteps, the setting send:standIn), and one that doesn't waits with one
- * more signature. A call to the Safe itself is refused as the wallet refuses it (teamSelfCall). */
-export function standInActs(env: Env, chain: number, safe: Address, end: StandIn['end']): TxActions {
+ * stand-in run does (standInSteps, the setting send:standIn), its Sending held behind the Safe's
+ * nonce `behind` where one is given, and one that doesn't waits with one more signature. A call to
+ * the Safe itself is refused as the wallet refuses it (teamSelfCall). */
+export function standInActs(env: Env, chain: number, safe: Address, end: StandIn['end'], behind?: number): TxActions {
   const run = async (hash: Hex, step: (label: string) => void, send: boolean) => {
     step(TEXTS.sending)
     const c = await collect(env, chain, safe, hash)
@@ -372,13 +375,19 @@ export function standInActs(env: Env, chain: number, safe: Address, end: StandIn
       if (phase === 'included') return { phase, block: STAND_IN_BLOCK, transaction }
       if (phase === 'paid') return { phase, transaction }
       if (phase === 'failed') return { phase, why: TEAM_TEXTS.failed }
-      return { phase: 'sending' }
+      return behind === undefined ? { phase: 'sending' } : { phase: 'sending', behind: BigInt(behind) }
     },
   }
 }
 
+/** A state's own Sign and Send on a queued transaction's review, where it sets one: what the
+ * stand-in run doesn't show, a transaction handed in before the review opens, a vote whose answer
+ * is lost (play/states.ts). */
+export const TX_ACTS: { act: TxActions | null } = { act: null }
+
 /** A queued transaction's review in the catalog (screens/transaction.tsx): read-only, or with the
- * stand-in Sign and Send where the setting team:standIn is set. Nothing until it is read. */
+ * stand-in Sign and Send where the setting team:standIn is set, or a state's own (TX_ACTS). Nothing
+ * until it is read. */
 export function CatalogTx(props: { chain: number; safe: Address; hash: Hex; home?: number }) {
   const app = useApp()
   const [acts, setActs] = useState<TxActions | null | undefined>(undefined)
@@ -386,7 +395,7 @@ export function CatalogTx(props: { chain: number; safe: Address; hash: Hex; home
     void (async () => {
       const on = await setting<boolean>(app.env.db, TEAM_STAND_IN_KEY).catch(() => undefined)
       const standIn = (await setting<StandIn>(app.env.db, STAND_IN_KEY).catch(() => undefined)) ?? {}
-      setActs(on ? standInActs(app.env, props.chain, props.safe, standIn.end) : null)
+      setActs(TX_ACTS.act ?? (on ? standInActs(app.env, props.chain, props.safe, standIn.end, standIn.behind) : null))
     })()
   }, [])
   if (acts === undefined) return null
