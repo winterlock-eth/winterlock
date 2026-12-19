@@ -155,6 +155,9 @@ export function TeamResult(props: {
     },
     [],
   )
+  /** Whether `s` means the transaction is already past posting (handed in, in a block, paid, or
+   * its nonce used on chain). */
+  const onItsWay = (s: TeamStanding) => s.phase !== 'signatures' && s.phase !== 'ready'
   const follow = async () => {
     const s = await props.standing()
     if (live.current) setAt(shown(s))
@@ -162,6 +165,15 @@ export function TeamResult(props: {
   /** the hold's run; `said`: its steps shown, where it is held again on this screen */
   const post = (said: boolean) =>
     act.run(async (step) => {
+      if (said) {
+        const s = await props.standing().catch(() => null)
+        if (!live.current) return
+        if (s && onItsWay(s)) {
+          setPosted(true)
+          setAt(shown(s))
+          return
+        }
+      }
       try {
         await props.start!(said ? step : () => {})
       } catch (e) {
@@ -190,13 +202,29 @@ export function TeamResult(props: {
     if (props.start) void post(false)
     else void follow().catch((e: unknown) => live.current && act.setError(short(e)))
   }, [])
-  const recheck = useRef(follow)
-  recheck.current = follow
+  const recheck = useRef<(active: () => boolean) => Promise<void>>(async () => {})
+  recheck.current = async (active) => {
+    const s = await props.standing()
+    if (!active()) return
+    if (posted) {
+      if (onItsWay(s)) act.setError(null)
+      setAt(shown(s))
+    } else if (onItsWay(s)) {
+      setPosted(true)
+      act.setError(null)
+      setAt(shown(s))
+    }
+  }
+  const lost = !posted && !!act.error
   useEffect(() => {
-    if (!posted || at.phase === 'paid' || at.phase === 'failed') return
-    const timer = setInterval(() => void recheck.current().catch(() => {}), props.recheck ?? RECHECK_MS)
-    return () => clearInterval(timer)
-  }, [posted, at.phase])
+    if ((!posted && !lost) || at.phase === 'paid' || at.phase === 'failed') return
+    let active = true
+    const timer = setInterval(() => void recheck.current(() => active && live.current).catch(() => {}), props.recheck ?? RECHECK_MS)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [posted, lost, at.phase, props.recheck])
   return (
     <SendResult
       phase={at.phase}
