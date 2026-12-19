@@ -151,11 +151,13 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
       did = { kind: 'sent', amount: l && { ...l, token: d.token, value: d.amount }, party: d.to }
     } else if (d.kind === 'cancel') did = { kind: 'other', change: 'rejection', amount: null, party: null }
     else did = { kind: 'call', amount: r.tx.value > 0n ? eth(r.tx.value) : null, party: r.tx.to }
-    // the relayer's fee, paid in ETH from the Safe in the same transaction
-    const fee = ok && s.refund && /^\d+$/.test(s.refund) ? BigInt(s.refund) : 0n
+    // the relayer's fee, paid from the Safe in the same transaction (Safe 1.4.1 pays on ExecutionFailure too)
+    const fee = s.refund && /^\d+$/.test(s.refund) ? BigInt(s.refund) : 0n
+    const gasToken = BigInt(r.tx.gasToken) === 0n ? null : getAddress(r.tx.gasToken)
+    const paid = fee > 0n ? (gasToken ? await label(gasToken).then((l) => l && { ...l, token: gasToken, value: fee }) : eth(fee)) : null
     const entry: ActivityEntry = {
       id: s.hash, ...did, at: await timeOf(receipt.blockNumber), hash: receipt.transactionHash as Hex, explorer: null, ok,
-      ...(fee > 0n ? { moved: [{ ...eth(fee), way: 'out' as const }] } : {}),
+      ...(paid ? { moved: [{ ...paid, way: 'out' as const }] } : {}),
     }
     return { entry, block: receipt.blockNumber, index: receipt.transactionIndex, log: Number.MAX_SAFE_INTEGER }
   }

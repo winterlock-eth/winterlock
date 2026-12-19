@@ -85,7 +85,8 @@ export interface ActivityEntry {
   /** what was sent or received, where there is an amount */
   amount: ActivityAmount | null
   /** in a transaction of the Safe's own, what else moved in and out of the Safe (the tokens a swap
-   * got back): each token's net, the payments out first; none where its call failed */
+   * got back, or the relayer's fee, which Safe 1.4.1 pays on ExecutionFailure too): each token's
+   * net, the payments out first */
   moved?: ActivityMove[]
   /** in a transaction of the Safe's own that succeeded, the swap its transfers show (swapOf) */
   swap?: ActivitySwap

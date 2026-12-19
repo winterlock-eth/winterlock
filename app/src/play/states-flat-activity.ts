@@ -36,7 +36,7 @@ export function flatSample(now = Date.now()): FlatActivity {
     hash: fixed(`${label} transaction`),
     explorer: null,
     ok,
-    ...(ok ? { moved: [{ ...eth(fee), way: 'out' as const }] } : {}),
+    ...(parseEther(fee) > 0n ? { moved: [{ ...eth(fee), way: 'out' as const }] } : {}),
   })
   const got = (label: string, amount: ActivityAmount, log: number, hoursAgo: number): ActivityEntry => {
     const hash = fixed(`${label} transaction`)
@@ -46,7 +46,7 @@ export function flatSample(now = Date.now()): FlatActivity {
     entries: [
       paid('to Bob', { kind: 'sent', amount: eth('0.0005'), party: BOB }, 0.5, '0.000041'),
       paid('to Carol', { kind: 'sent', amount: usdc('1'), party: CAROL }, 1.5, '0.000063'),
-      paid('a site’s call', { kind: 'call', amount: null, party: SITE_CONTRACT }, 2, '0', false),
+      paid('a site’s call', { kind: 'call', amount: null, party: SITE_CONTRACT }, 2, '0.000031', false),
       got('first USDC', usdc('2'), 7, 26),
       got('first ETH', eth('0.0025'), 3, 26.1),
     ],
@@ -85,7 +85,7 @@ const details = (id: string) => `${HOME}/activity/tx/${encodeURIComponent(id)}`
 export const FLAT_ACTIVITY_STATES: State[] = [
   {
     id: 'flat-activity',
-    label: 'The flat wallet’s Activity on Sepolia, ours over what the wallet reads (#336): 0.0005 ETH to Bob and 1 USDC to Carol, each “+1” for the relayer’s fee in ETH; a site’s call that failed; yesterday the first balances, 2 USDC and 0.0025 ETH from the relayer’s setup account. The filter’s funnel at the end of “Today” (two tokens moved: ETH and USDC; one network, so no network in it); under the list, the wallet’s line on the blocks its transfers in are read from. Every row opens its details',
+    label: 'The flat wallet’s Activity on Sepolia, ours over what the wallet reads (#336): 0.0005 ETH to Bob and 1 USDC to Carol, each “+1” for the relayer’s fee in ETH; a site’s call that failed, still “+1” for the relayer’s fee; yesterday the first balances, 2 USDC and 0.0025 ETH from the relayer’s setup account. The filter’s funnel at the end of “Today” (two tokens moved: ETH and USDC; one network, so no network in it); under the list, the wallet’s line on the blocks its transfers in are read from. Every row opens its details',
     route: `${HOME}/activity`,
     seed: wallet(sample),
   },

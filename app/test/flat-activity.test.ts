@@ -31,6 +31,7 @@ const { route } = await import('../src/screens/router')
 const { NO_FILTER, detailPage } = await import('../src/lib/activity')
 const { TEXTS: FLAT_TEXTS } = await import('../src/screens/flat-home')
 const { TEXTS, filterChoices, menuTokens } = await import('../src/screens/activity')
+const { flatSample } = await import('../src/play/states-flat-activity')
 const { openDb } = await import('../src/lib/db')
 
 const CHAIN = 11155111
@@ -161,5 +162,34 @@ describe('the flat wallet’s Activity', () => {
     await wallet(detailPage(CHAIN, OTHER, CHAIN, SAFE_TX), db)
     expect(F.readFlatActivity.mock.calls.at(-1)?.slice(1)).toEqual([LOCAL, OTHER])
     expect(one('activity-detail-missing')?.textContent).toContain(SHELL_TEXTS.missing)
+  })
+
+  it('a failed payment still shows the relayer’s fee leaving on its row, in its details and in the play sample', async () => {
+    const FAILED_CALL = { id: `0x${'11'.repeat(32)}` as const, kind: 'call', amount: null, party: TO, at: NOW - 30_000, hash: TX, explorer: null, ok: false, moved: [{ ...eth(31n * 10n ** 12n), way: 'out' }] }
+    const FAILED_SEND = { id: `0x${'22'.repeat(32)}` as const, kind: 'sent', amount: { value: 1_000_000n, decimals: 6, symbol: 'USDC', token: USDC }, party: TO, at: NOW - 40_000, hash: TX, explorer: null, ok: false, moved: [{ ...eth(31n * 10n ** 12n), way: 'out' }] }
+    F.readFlatActivity.mockResolvedValue({ entries: [FAILED_CALL, FAILED_SEND], complete: true, blocks: 10_000n })
+    const db = await wallet(`${HOME}/activity`)
+    const rows = all('activity-row')
+    // both rows show Failed and only the fee that actually left (not the failed USDC send)
+    for (const row of rows) {
+      expect(row.querySelector('[data-testid="activity-failed"]')?.textContent).toBe(TEXTS.failed)
+      const count = row.querySelector('[data-testid="activity-count"]')
+      expect(count?.getAttribute('data-n')).toBe('1')
+      expect(count?.getAttribute('title')).toBe('−0.000031 ETH')
+      expect(count?.textContent).toContain('sent 0.000031 ETH')
+    }
+    // opening the failed row's details shows the fee leaving too
+    const href = rows[0].getAttribute('href')!
+    await act(() => render(null, root as never))
+    await wallet(href.slice(1), db)
+    expect(one('activity-detail')?.getAttribute('data-ok')).toBe('false')
+    expect(all('activity-detail-failed')).toHaveLength(2)
+    const leg = one('activity-detail-moved')?.querySelector('[data-testid="activity-detail-leg"]')
+    expect(leg?.getAttribute('data-way')).toBe('out')
+    expect(leg?.getAttribute('data-value')).toBe('31000000000000')
+    expect(leg?.textContent).toBe('−0.000031 ETH')
+    // the play sample's failed call carries its relayer fee too
+    const failedSample = flatSample().entries.find((e) => !e.ok)
+    expect(failedSample?.moved).toEqual([{ value: 31_000_000_000_000n, decimals: 18, symbol: 'ETH', token: null, way: 'out' }])
   })
 })

@@ -752,6 +752,8 @@ export interface RowModel {
   title: string
   /** what moved, each amount with its way; a swap in their place */
   amounts: Shown[]
+  /** what moved in the transaction beside its own call, including a relayer's fee paid on failure */
+  moved?: Shown[]
   swap: ActivitySwap | null
   party: Address | null
   ok: boolean
@@ -769,11 +771,13 @@ export interface RowModel {
  * own transaction what else moved in and out of it; a swap in their place. */
 export function pastRow(e: ActivityEntry): RowModel {
   const out = e.kind === 'sent' || e.kind === 'call'
+  const moved = (e.moved ?? []).map((m) => ({ a: m, out: m.way === 'out', signed: true }))
   return {
     key: e.id,
     kind: e.kind,
     title: titleOf(e),
-    amounts: [...(e.amount ? [{ a: e.amount, out, signed: true }] : []), ...(e.moved ?? []).map((m) => ({ a: m, out: m.way === 'out', signed: true }))],
+    amounts: [...(e.amount ? [{ a: e.amount, out, signed: true }] : []), ...moved],
+    ...(moved.length ? { moved } : {}),
     swap: e.swap ?? null,
     party: e.party,
     ok: e.ok,
@@ -865,17 +869,32 @@ export function Row(props: { r: RowModel; chain: number; you?: Address; name?: P
   )
 }
 
-/** What a row's first line holds at its end: on a failed transaction "Failed", as nothing moved; on
- * a swap what left, after its minus as any amount that left; else its first amount, and where more
- * moved, how many more ("+2"), each of them for a screen reader and on hover. */
+/** How many more amounts moved in the transaction ("+1"), each of them for a screen reader and on hover. */
+function Count(props: { rest: Shown[] }) {
+  if (!props.rest.length) return null
+  return (
+    <span class="activity-row__count" data-testid="activity-count" data-n={props.rest.length} title={props.rest.map((s) => amountText(s)).join(', ')}>
+      <span aria-hidden="true">{TEXTS.moved(props.rest.length)}</span>
+      <span class="sr-only">, {props.rest.map((s) => `${s.out ? TEXTS.way.out : TEXTS.way.in} ${exactOf(s.a)}`).join(', ')}</span>
+    </span>
+  )
+}
+
+/** What a row's first line holds at its end: on a failed transaction "Failed", with what still left
+ * (such as the relayer's fee) beside it; on a swap what left, after its minus as any amount that
+ * left; else its first amount, and where more moved, how many more ("+2"), each of them for a
+ * screen reader and on hover. */
 function Lead(props: { r: RowModel }) {
   const { r } = props
   if (!r.ok)
     return (
-      <span class="state-mark state-mark--danger" data-testid="activity-failed">
-        <Glyph id="state-no" />
-        {TEXTS.failed}
-      </span>
+      <>
+        <span class="state-mark state-mark--danger" data-testid="activity-failed">
+          <Glyph id="state-no" />
+          {TEXTS.failed}
+        </span>
+        <Count rest={r.moved ?? []} />
+      </>
     )
   const first: Shown | null = r.swap ? { a: r.swap.out, out: true, signed: true } : (r.amounts[0] ?? null)
   if (!first) return null
@@ -885,12 +904,7 @@ function Lead(props: { r: RowModel }) {
   return (
     <>
       <Amount s={first} fit={fit} titled={titled} />
-      {!!rest.length && (
-        <span class="activity-row__count" data-testid="activity-count" data-n={rest.length} title={rest.map((s) => amountText(s)).join(', ')}>
-          <span aria-hidden="true">{TEXTS.moved(rest.length)}</span>
-          <span class="sr-only">, {rest.map((s) => `${s.out ? TEXTS.way.out : TEXTS.way.in} ${exactOf(s.a)}`).join(', ')}</span>
-        </span>
-      )}
+      <Count rest={rest} />
     </>
   )
 }
