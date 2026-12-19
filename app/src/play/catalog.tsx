@@ -14,6 +14,9 @@ import { RefusedBar } from '../screens/dapp-refused'
 import { VaultGate } from '../screens/lock'
 import { OwnersScreen } from '../screens/owners'
 import { type Routes, route } from '../screens/router'
+import { Welcome } from '../screens/onboarding'
+import { Intro, introAt } from '../screens/side-doors'
+import { ReadyOver } from '../screens/ready-over'
 import { TokenScreen, routeNetwork } from '../screens/token'
 import { SiteBar } from '../screens/site-bar'
 import { OwnWaitingContext } from '../screens/safe-home'
@@ -23,6 +26,8 @@ import { standInCore } from './core'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
 import { JOIN_GRANT, JOIN_SAMPLE } from './states-join'
 import { TEAM, TEAM_SIGNERS } from './states-team'
+import { DOORS, READY_OVER } from './states-welcome'
+import { CHAIN, WALLET } from './world'
 
 export function Catalog({ db }: { db: IDBDatabase }) {
   const [env] = useState(() => ({ db, core: standInCore() }))
@@ -102,5 +107,32 @@ const CATALOG: Routes = {
 
 /** The catalog's screen at `path` (screens/router.tsx). */
 export function page(path: string, device: SafeAccount | null) {
-  return route(path, device, CATALOG)
+  return welcomeOption(path, device) ?? route(path, device, CATALOG)
+}
+
+/** The welcome's side doors and the screens built before for its paths, on the play page
+ * (play/states-welcome.ts): /welcome/doors, the welcome with them; /setup/start/wallet and
+ * /setup/start/safe, round 3's intro each door opened; and Home with the panel over it after
+ * creating (screens/ready-over.tsx), while a home-ready- state has it and until it is closed or Home left.
+ * Once the doors are in use, / with no wallet in the browser is the welcome with them: the routes
+ * those screens go back to, as the wallet has them, are / (DOORS). */
+function welcomeOption(path: string, device: SafeAccount | null) {
+  const p = path.split('/').filter(Boolean)
+  if (p[0] === 'welcome' && p[1] === 'doors') {
+    DOORS.on = true
+    return <Welcome doors />
+  }
+  // Back to the welcome, from the doors' paths: the one with the doors (play/states-welcome.ts)
+  if (!p.length && !device && DOORS.on) return <Welcome doors />
+  const intro = introAt(path)
+  if (intro) return <Intro key={intro} kind={intro} />
+  if (p.length) READY_OVER.at = null
+  if (READY_OVER.at && device) {
+    return (
+      <ReadyOver at={READY_OVER.at} receive={`/safe/${CHAIN}/${WALLET}/receive`} onClose={() => (READY_OVER.at = null)}>
+        {route(path, device, CATALOG)}
+      </ReadyOver>
+    )
+  }
+  return null
 }

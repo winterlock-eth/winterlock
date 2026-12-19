@@ -61,6 +61,8 @@ import { SECURITY_STATES } from './states-security'
 import { JOIN_STATES } from './states-join'
 // The shared Safe: its signers with their kinds (Q235, decided A), stand-ins until the wallet reads them (S4)
 import { TEAM_LOOK_STATES } from './states-team'
+// The welcome's side doors and what each path ends on (Max, 18 Dec): apart, as the lines above
+import { WELCOME_STATES } from './states-welcome'
 // A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
 import { contractSignature } from '../lib/safe'
 // A shared Safe's review: a call to itself, handed in behind an earlier one, a vote's answer lost (Q300): apart, as the lines above
@@ -982,6 +984,7 @@ async function lostVote(db: IDBDatabase, w: World) {
 
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
+  ...WELCOME_STATES,
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
   // setup's recovery words, 24 by default and 12 to choose (#279), down each column, and their check of three words (#274)
   { id: 'words-24', label: 'Recovery words: 24 sample words numbered down each column, 01–08, 09–16 and 17–24, under the lead and its warning, “Write them down in order. Never tell anyone, not even us.”, “Never tell anyone” underlined; “Use 12 words instead” under them, then “I wrote them down”; fits 320 × 600 and 360 × 600 px, a step larger at 360, nothing scrolls', route: '/words/24' },

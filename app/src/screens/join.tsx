@@ -435,7 +435,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
     <Screen title={name.trim() || MENU.team} back="/join" steps={refused || (read && !signer) ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '' }}>
       <AddrBlocks value={safe} testid="join-address" />
       <p class="net-line t-small" data-testid="join-on">
-        <NetworkMarks chains={chains} />
+        <NetworkMarks chains={chains} firstOnTop />
         {T.on(chains)}
       </p>
       {refused && <Refused why={refused} />}

@@ -603,7 +603,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={false} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
-      {aview?.toCreate && <p>This sample Safe has not been deployed.</p>}
       {state && !isOwner && (
         <Panel title="Ask your team to add you" tone="warn" testid="not-owner">
           <p>

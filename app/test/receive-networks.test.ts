@@ -87,6 +87,8 @@ describe('Receive’s networks', () => {
     // the networks first, then the code, then the address
     const [section] = find(tree, classed('receive'))
     expect((kids(section) as Node[]).map((k) => k.props.class)).toEqual(['note note--pending receive__network', 'receive__poster', 'receive__address'])
+    // the code alone on the night ground: no bands of colour under it (Q289)
+    expect((kids(find(tree, classed('receive__poster'))[0]) as Node[]).map((k) => k.type)).toEqual([Qr])
   })
 
   it('the move step’s fold: the networks it can receive on now, before it exists', () => {
@@ -135,6 +137,10 @@ describe('the design copy', () => {
     expect(rule('.receive__networks')).toMatch(/gap: 0 var\(--space-3\)/)
     expect(rule('.receive__networks > li')).toMatch(/white-space: nowrap/)
     expect(rule('.receive__networks > li')).toMatch(/gap: var\(--space-2\)/)
+  })
+
+  it('no bands of colour under the code (Q289)', () => {
+    expect(CSS).not.toContain('.receive__strata')
   })
 
   it('one network: its logo at the picture’s size on the name’s line', () => {

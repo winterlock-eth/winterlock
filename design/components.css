@@ -49,7 +49,7 @@
     40. Address pictures: a picture beside an address, drawn from it, and the cue of a signer that
         signs with hash-based keys (extension)
     41. The intro pictures (V-43): what a setup does, before its password (extension)
-    42. Receive: the networks first, the code on the alpenglow strata (extension)
+    42. Receive: the networks first, the code on the night ground (extension)
     43. Networks: a mainnet's logo, a test network's mark, in a line of text (extension)
     44. Menus: a short list of actions from a button, the screen bar's and a row's (extension)
     45. The version line: the build's version, to copy (extension)
@@ -71,6 +71,8 @@
         from the moment it is sent to its end (V-44), and the way to its details (extension)
     54. Security: the bar menu's Security list in groups, a network's row in a change's progress,
         and the recovery words typed in (extension)
+    56. The panel over Home after a setup: Home dimmed under the account menu's scrim, the small
+        turning mark and the path's own end (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -3403,6 +3405,14 @@ html:has(.screen-bar--sticky) {
   width: min(100%, var(--qr-size-small));
 }
 
+/* The middle stage (18 Dec), --qr-size-medium, 200 px: a step under the full stage, where Receive's
+   option D shows the code over the address and its copy icon (42; Max: "make the QR code also
+   smaller a bit").
+   <div class="qr-frame qr-frame--medium"> … </div> */
+.qr-frame--medium .qr-frame__stage {
+  width: min(100%, var(--qr-size-medium));
+}
+
 .qr-frame__stage > .bands {
   width: 100%;
 }
@@ -4114,8 +4124,10 @@ html:has(.screen-bar--sticky) {
    link in the label size, semibold, as a link on its own line does (24), and one underline runs
    under its words and the disclosure's chevron after them together, the chevron drawn by
    .disclosure__link in place of the summary's. Closed it points down; open, it turns to point up
-   and the choices show below; with reduced motion it turns at once. The summary stays a 44 px
-   target, as wide as its words.
+   and the choices show below; with reduced motion it turns at once. Opening moves nothing above
+   the link: where the choices run past the screen's foot, the screen scrolls just enough to show
+   them, smoothly, at once with reduced motion (18 Dec, Q289). The summary stays a 44 px target, as
+   wide as its words.
    <details class="disclosure disclosure--link">
      <summary class="disclosure__summary"><span class="disclosure__link">More options</span></summary>
      <div class="disclosure__body">…</div>
@@ -4767,8 +4779,9 @@ html:has(.screen-bar--sticky) {
    toggle names the account on two lines (13 Dec; there were three where the network, a note and
    the address shared the second): its name with the row chevron right after it
    (.switcher__line), the chevron turned down while the menu is open (aria-expanded); under it the
-   networks' logos (43; stacked, .net-marks, 49: every network the account is on, on its home; the
-   one a screen acts on, elsewhere) and the short address (31), on one line that never wraps
+   networks' logos (43; stacked, .net-marks, 49: every network the account is on, on its home,
+   Ethereum first and on top, then Base, then Arbitrum One, .net-marks--first-on-top, Max, 18 Dec;
+   the one a screen acts on, elsewhere) and the short address (31), on one line that never wraps
    (.switcher__meta). The networks' names are said for a screen reader (.sr-only) and in the
    logos' tip, not shown; no note joins them (13 Dec): the person's wallet reads the same before
    its first transfer out creates it, as it can receive already. The toggle's two lines stood a
@@ -6242,6 +6255,52 @@ html:has(.screen-bar--sticky) {
 .named__addr {
   font-size: var(--text-small);
   line-height: var(--leading-small);
+}
+
+/* An address whole with its copy icon beside it (18 Dec; Max's note on Neon's Receive options:
+   "have the copy icon there on the side of the address"; built for him to see on Receive's options
+   D and E, 42): .addr-copy-row holds the address, its blocks or the blocks beside their picture
+   (.addr-pic-row, 40), then the copy icon (addr-copy) as an icon button (.menu-button, 44;
+   .addr-copy), named "Copy address" for a screen reader and in its tip. The icon's edge stands on the content's
+   edge, the rest of its 44 px target in the screen's side space, as the bar's menu control's does.
+   A tap copies the address whole; copied, the check (state-yes) in the amber text for 1.6 s, as a
+   Copy button's "Copied" (3), and "Copied" said in a polite live region. Where the two don't fit
+   on one line, the icon goes under the address at the row's end: the blocks at the body size
+   beside their picture take 287 px and the icon 34 px more, so at 360 px (328 px of row) it stands
+   beside them, in Chrome's 320 px side panel (288 px) under them. The blocks alone keep it beside
+   them at both: at the lead size at 360 px (317 px with the icon), at the body's at 320 (277 px).
+   The address on this row is selected whole (data-select="whole" on .addr-blocks): a double-click
+   or a triple-click on any of its blocks selects all of it, never the one block a double-click
+   takes, so a copy by hand takes the whole address; a drag still selects any part. A copy of a selection
+   inside it copies its characters alone, as the blocks are a grid's cells, between which a browser
+   copies a line break. Only the icon copies by itself: the address is no button.
+   <div class="addr-copy-row">
+     <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="addr-blocks" data-select="whole">…</p></div>
+     <button class="menu-button addr-copy" type="button" aria-label="Copy address" title="Copy address"><svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="icons.svg#addr-copy"/></svg></button>
+     <span class="sr-only" aria-live="polite"></span></div>
+   Copied: <button class="menu-button addr-copy is-done" …><svg …><use href="icons.svg#state-yes"/></svg></button>
+   Contrast on night (#141929): the icon --ink-on-dark, 15.3:1; copied, the check --text-amber
+   (--state-amber-text-dark), 12.1:1, as the switcher's (27). */
+.addr-copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-width: 0;
+}
+
+.addr-copy-row > :first-child {
+  flex: 1 0 auto;
+}
+
+.addr-copy-row > .addr-copy {
+  margin-inline-end: calc((var(--space-5) - var(--target)) / 2);
+}
+
+/* (over the icon button's hover colour, 44, while the pointer is still on it) */
+.menu-button.addr-copy.is-done {
+  color: var(--text-amber);
 }
 
 /* =============================================================================================
@@ -8748,13 +8807,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
        with its real logo and name".)
      the poster (.receive__poster): the code on the QR frame's white stage (13), --qr-size, or the
        small stage where the code shares a step's screen with its words and button (the last
-       setup step, "Move your funds in"), standing on the alpenglow strata (.receive__strata, with
-       .stratum--bleed): three flat bands edge to edge behind the stage's foot, sky, dusk over sky
-       (--scene-duo-mid) and dusk, a third of --space-10 each, as tall in all as Home's horizon
-       (30), so the stage's foot rests on the dusk band's lower edge, with the night's grain over
-       them. Home's horizon flattened, as the strata of the site: hard stops, no blend; --horizon,
-       the one gradient, stays Home's. Outside the stage, so the code keeps its white quiet zone
-       and a camera reads it as before. Decoration: aria-hidden.
+       setup step, "Move your funds in"), on the night ground alone. Its strata, three bands of
+       the alpenglow behind the stage's foot, are gone (Max, 18 Dec, Q289: "the colours on the
+       bottom of the QR codes read like a flag"): no colour under the code.
      the address (.receive__address): whole, in blocks (31) at the lead size, the account's 32 px
        picture beside it (.addr-pic-row, 40), the same picture as in the switcher; its two blocks at
        each end in the main ink, medium, the rest muted. Where the blocks at the lead size and the
@@ -8774,9 +8829,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    mark; the stage --qr-bg 17.5:1 on night, the code --qr-fg 15.1:1 on it (13); the stage's edge
    --rule-field 4.7:1 on night; the address's ends 15.3:1, the rest and 0x --ink-muted-night
    6.2:1; the picture's ring --rule-field 4.7:1; Copy --state-amber 8.3:1, its word --state-amber-ink
-   7.3:1 on it (a secondary Copy: --ink-on-dark 15.3:1). The strata are decoration: on night sky
-   2.35, dusk over sky 4.70 and dusk 9.91:1, each band 2.0:1 from the next; the stage on them
-   7.45, 3.72 and 1.76:1, its edge 2.02, 1.01 and 2.09:1, its shape held by the night above them.
+   7.3:1 on it (a secondary Copy: --ink-on-dark 15.3:1).
    <section class="receive" aria-label="Your Winterlock Wallet’s address">
      <div class="note note--pending receive__network">
        <p class="receive__network-name"><span class="net-mark net-mark--sepolia" aria-hidden="true" title="Sepolia"></span>Sepolia</p>
@@ -8784,7 +8837,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
      </div>
      <div class="receive__poster">
        <div class="qr-frame"><div class="qr-frame__inner"><div class="qr-frame__stage"><svg class="qr-frame__svg" …>…</svg></div></div></div>
-       <div class="receive__strata stratum--bleed" aria-hidden="true"></div>
      </div>
      <div class="receive__address">
        <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="addr-blocks">…</p></div>
@@ -8792,6 +8844,48 @@ a.activity-row:is(:focus-visible, .is-focus) {
      </div>
    </section>
    The last setup step: .qr-frame--small in the poster, and btn--secondary on Copy.
+   Two options, as built for Max to see (18 Dec; his notes on Neon's three options,
+   explorations/receive-neon/: "make a version of A that reuses the send structure of the address
+   display. also have the copy icon there on the side of the address", "make the QR code also
+   smaller a bit", and of C, "long names will be cut off on the side. use the networks display
+   component from B"; the play page's receive-d and receive-e; Receive as it is stays as above):
+     D (.receive--d, Neon's A): the code on the middle stage (13, --qr-size-medium), centred; under
+       it the address as Send shows a recipient's, whole in blocks at the body size beside its 32
+       px picture (.addr-pic-row, 40), and its copy icon beside it (.addr-copy-row, 31), the one
+       thing on the screen that copies by itself, the address selected whole on a double-click;
+       then the networks in one line at the small size, muted and centred, their names in the
+       main ink, each whole on its line (.receive__names-line, .receive__names-name): "Same
+       address works on Ethereum, Arbitrum One and Base. Send only on these networks.", on one
+       network "Send only on Sepolia.". No Copy button.
+     E (.receive--e, Neon's C with B's networks): the code on the small stage (13) beside the
+       account (.receive__head): its 32 px picture, its name in the display face at --text-h3, on
+       as many lines as it needs, and "Scan to send here, or copy the address below." at the small
+       size, muted (.receive__who); then a key-value list (.kv, 11): "Address", the address whole
+       in blocks with its copy icon beside it (.addr-copy-row, 31), at the lead size where the list
+       is 20.5rem or wider and the body's under it, so the icon stays beside it at 320 px;
+       "Networks", B's row: each network's logo in grey, 16 px, and its name at the label size,
+       medium, in the main ink, in one row that wraps, a name never broken (.receive__networks
+       .receive__networks--quiet, 49: "Arbitrum One" whole at 320 px), then "Same address. Send
+       only on these networks." at the small size, muted; and Copy address, the primary, in the screen's
+       foot (3, 9).
+     Both name the networks in muted words under the code, which the rules above keep off Receive
+     (the network first, in the pending note): options for Max to compare, not yet decided.
+   <section class="receive receive--d" aria-label="Your Winterlock Wallet’s address">
+     <div class="receive__poster"><div class="qr-frame qr-frame--medium">…</div></div>
+     <div class="addr-copy-row"><div class="addr-pic-row">…<p class="addr-blocks" data-select="whole">…</p></div><button class="menu-button addr-copy" …>…</button></div>
+     <p class="receive__names-line">Same address works on <span class="receive__names-name">Ethereum</span>, … Send only on these networks.</p>
+   </section>
+   <section class="receive receive--e" aria-label="Your Winterlock Wallet’s address">
+     <div class="receive__head"><div class="qr-frame qr-frame--small">…</div>
+       <div class="receive__who"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="receive__who-name">Winterlock Wallet</p><p class="t-small t-muted">Scan to send here, or copy the address below.</p></div></div>
+     <dl class="kv"><div class="kv__row"><dt>Address</dt><dd><div class="addr-copy-row"><p class="addr-blocks" data-select="whole">…</p><button class="menu-button addr-copy" …>…</button></div></dd></div>
+       <div class="kv__row"><dt>Networks</dt><dd><ul class="receive__networks receive__networks--quiet" role="list"><li><img class="net-logo" …>Ethereum</li>…</ul>
+         <p class="t-small t-muted">Same address. Send only on these networks.</p></dd></div></dl>
+   </section>
+   <div class="screen-foot"><button class="btn btn--primary" type="button"><span class="btn__labels"><span data-s="rest">Copy address</span><span data-s="done">Copied</span></span></button></div>
+   Contrast on night (#141929): D's line and E's words --text-muted (--ink-muted-night) 6.2:1, the
+   names and E's networks --text-main (--ink-on-dark) 15.3:1; the grey logos are decoration beside
+   their names.
    ============================================================================================= */
 
 .receive {
@@ -8836,33 +8930,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
   color: var(--text-violet);
 }
 
-.receive__poster {
-  position: relative;
-  isolation: isolate;
-}
-
-/* The strata behind the stage's foot: three flat bands, hard stops. Not the first child, so
-   .stratum--bleed takes only the body's padding at each side. */
-.receive__strata {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  z-index: -1;
-  height: var(--space-10);
-  background: linear-gradient(to bottom, var(--stratum-sky) 0 calc(100% / 3), var(--scene-duo-mid) calc(100% / 3) calc(200% / 3), var(--stratum-dusk) calc(200% / 3) 100%);
-  pointer-events: none;
-}
-
-.receive__strata::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: var(--grain);
-  background-size: var(--grain-size);
-  opacity: var(--grain-opacity-dark);
-  pointer-events: none;
-}
-
 .receive__address {
   container-type: inline-size;
   display: flex;
@@ -8879,6 +8946,79 @@ a.activity-row:is(:focus-visible, .is-focus) {
 /* The blocks at the lead size beside the 32 px picture need 327 px. */
 @container (width < 20.5rem) {
   .receive__address .addr-blocks {
+    font-size: var(--text-body);
+  }
+}
+
+/* Option D (as built for Max to see): the code, the address with its copy icon, the networks'
+   line centred under them. */
+.receive__names-line {
+  max-width: var(--tip-max);
+  margin: 0 auto;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* A name stays whole on its line ("Arbitrum One"). */
+.receive__names-name {
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+/* Option E (as built for Max to see): the small code beside the account, then the list. */
+.receive--e {
+  gap: var(--space-3);
+}
+
+.receive__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.receive__head > .qr-frame {
+  width: var(--qr-size-small);
+}
+
+.receive__who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.receive__who > p {
+  margin: 0;
+}
+
+.receive__who-name {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
+  overflow-wrap: anywhere;
+}
+
+.receive--e .kv dd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.receive--e .kv .addr-blocks {
+  font-size: var(--text-lead);
+}
+
+/* The blocks at the lead size and the icon need 317 px. */
+@container (width < 20.5rem) {
+  .receive--e .kv .addr-blocks {
     font-size: var(--text-body);
   }
 }
@@ -10177,6 +10317,13 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    (.sr-only, "Ethereum, Arbitrum One and Base · "). The account menu is a row an address
    (Q63), its networks' logos on its second line; the wallet one row; renaming or hiding a Safe
    names or hides it on each network the person has it on.
+   In the account bar, the switcher's second line on top of every screen (27), the stack leads
+   with Ethereum (Max, 18 Dec: "show Ethereum as the top network, then base, then arbitrum.
+   currently base sits above all"): .net-marks--first-on-top, Ethereum first and on top, then Base,
+   then Arbitrum One, each a third under the one before it; in the testnet build the same, Sepolia,
+   then Base Sepolia, then Arbitrum Sepolia; any other network after them, in the build's order.
+   Its tip names them in that order. Everywhere else (the account menu's rows, Activity's
+   lines, adding a Safe) the logos keep the build's order, each over the one before.
    A token row's network (.token-row__art, .token-row__net): each row is one token on one
    network, so its page and Send from it need no second choice; the same token on two networks is
    two rows, never one (Q62). The logo stands in a box of --logo-size (as .token-head__mark, 47),
@@ -10270,6 +10417,28 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   margin-inline-start: calc(var(--net-mark) / -3);
 }
 
+/* The account bar's stack (27): the first on top, each under the one before it. A build has three
+   networks at most. */
+.net-marks--first-on-top {
+  isolation: isolate;
+}
+
+.net-marks--first-on-top > :is(.net-logo, .net-mark) {
+  position: relative;
+}
+
+.net-marks--first-on-top > :nth-child(1) {
+  z-index: 3;
+}
+
+.net-marks--first-on-top > :nth-child(2) {
+  z-index: 2;
+}
+
+.net-marks--first-on-top > :nth-child(3) {
+  z-index: 1;
+}
+
 /* The logo's box, as the token page's (47): a logo's coin overhangs it, a disc fills it. */
 .token-row__art {
   position: relative;
@@ -10308,6 +10477,24 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   line-height: var(--leading-h3);
   color: var(--heading-color);
   white-space: nowrap;
+}
+
+/* Receive's option E (42, as built for Max to see): B's row of networks, each logo in grey beside
+   its name at the label size, medium, in the main ink; the row wraps, a name never broken. */
+.receive__networks--quiet {
+  gap: var(--space-1) var(--space-4);
+}
+
+.receive__networks--quiet > li {
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+}
+
+.receive__networks--quiet :is(.net-logo, .net-mark) {
+  filter: grayscale(1);
 }
 
 .tx-summary__network {
@@ -12407,11 +12594,12 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    to do the same.
    A Safe that can't be added says so in a danger note (1) above the check's threshold, so it
    shows without scrolling: one line and "Why?", a term (1) whose tip says why and what to do.
-   Four cases: "Can't add: this Safe has a module." (an add-on that can move funds without its
-   signers), "… has a guard.", "… has its own handler." (it could accept a signature the person
-   never made) and "… is older than Safe 1.4." ("Safe 1.4." held together by a no-break space, so
-   "1.4." never wraps alone at 320 px). Then no name, no step bar and no way on; the check's own
-   note on a module is left out, as the line says it.
+   One case for each reason the wallet's check gives (johba's review of #310, 18 Dec): "Can't add:
+   this Safe has a module." (an add-on that can move funds without its signers), "… has a guard.",
+   "… has a module guard.", "… has no fallback handler.", "Can't add: the wallet doesn't sign with
+   this Safe's handler yet." and "Can't add: the wallet doesn't sign for this Safe's version yet."
+   (any Safe but 1.4.1 L2 behind the pinned proxy). Then no name, no step bar and no way on; the
+   check's own note on a module is left out, as the line says it.
    This browser's key for this Safe, "A key for this Safe" (Max, 17 Dec, Q228: C of the three
    looks built for Q218): one sentence, "This browser makes a new payment key that signs for this
    Safe alone.", its payment key a term (the glossary's tip), then what the key can and can't do,
@@ -12469,4 +12657,123 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* =============================================================================================
+   56. The panel over Home after a setup (extension, 18 Dec; for Max to see; Max's note on Q266:
+   "after creating. make a more "on top" look of "home" like a modal on top. with the same
+   background dark as the "open address dropdown". there is a small winterlock mark spinner and a
+   smaller text. also depending on each flow a different screen and text."; Q276): Home comes up
+   as the wallet is made, dimmed under the account menu's scrim (--scrim-night, 27) from the
+   window's top to its foot, the bar included, and over it, in the middle, a panel: the night with
+   its grain inside the field's edge, as the account menu is on night (27), the screen's side space
+   (--screen-side) from the window's edges and at most the side panel's width (--panel-narrow).
+   In it, centred: the turning mark (V-42) small, at --mark-ready, its characters at
+   --mark-ready-char; the words under it, the first line in the display face at --text-h3, what
+   comes next under it in the body face at the small size; then the way on, full width.
+   While the wallet is made, "Creating your wallet…" alone, no button. Then the path's own end:
+   "Your wallet is ready." and Done; after a side door, the next step in a line and its button, the
+   primary, with Later under it (.btn--quiet). The words are a polite live region, so the change
+   is said. The panel is a dialog (role="dialog", aria-modal, named by its words); Home under it is
+   inert until it closes: Done, Later and Escape close it and put focus back on Home, the primary
+   of a side door goes on to its screen. A tap on the scrim reaches nothing and closes nothing: the
+   panel says what comes next, so it waits for a choice (the account menu closes on a tap, 27).
+   Contrast on night (#141929): the words --ink-on-dark, 15.3:1; the panel's edge --rule-field,
+   4.7:1, and 5.3:1 on the scrim's #090B12; the buttons as everywhere (3).
+   <div class="ready-over">
+     <div class="ready-over__panel" role="dialog" aria-modal="true" aria-labelledby="ready-words" tabindex="-1">
+       <div class="hero-mark ready-over__mark" data-v="V-42"></div>
+       <div class="ready-over__words" id="ready-words" aria-live="polite">
+         <p class="ready-over__title">Your wallet is ready.</p>
+         <p class="ready-over__line">Next, send your coins here from your other wallet.</p>
+       </div>
+       <div class="ready-over__go">
+         <a class="btn btn--primary" href="…">Show my address</a>
+         <button class="btn btn--quiet" type="button">Later</button>
+       </div>
+     </div>
+   </div>
+   ============================================================================================= */
+
+/* The scrim over the whole window, over the screen bar, which sticks at z-index 5 (9). */
+.ready-over {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--screen-side);
+  background: var(--scrim-night);
+}
+
+.ready-over__panel {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--panel-narrow);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-4) var(--space-4);
+  background: var(--surface);
+  color: var(--text-main);
+  border: var(--rule-w) solid var(--field-edge);
+  text-align: center;
+}
+
+.stratum--night .ready-over__panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  opacity: var(--grain-opacity-dark);
+  pointer-events: none;
+}
+
+/* The panel holds focus only while nothing in it takes it (while the wallet is made). */
+.ready-over__panel:focus {
+  outline: none;
+}
+
+.ready-over__mark {
+  --turn-char: var(--mark-ready-char);
+  flex: none;
+  width: var(--mark-ready);
+}
+
+/* Balanced, so a centred line never ends on one word alone. */
+.ready-over__words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  text-wrap: balance;
+}
+
+.ready-over__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
+}
+
+.ready-over__line {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.ready-over__go {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-2);
 }

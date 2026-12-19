@@ -114,8 +114,9 @@ export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
 }
 
 /** An account's two lines: its name, with `tags` beside it and, where `chevron` (the toggle), the
- * chevron right after it and `after` after the chevron; then its networks' logos and its short
- * address, the networks said for a screen reader. `title`: the name's class. `copy` (the toggle):
+ * chevron right after it and `after` after the chevron; then its networks' logos, Ethereum first
+ * and on top as in the bar (NetworkMarks' `firstOnTop`; Max, Q301), and its short address, the
+ * networks said for a screen reader in the build's order. `title`: the name's class. `copy` (the toggle):
  * the second line is the address's copy, a button of its own (CopyAddress), so here the networks
  * and the short address are said for a screen reader only, and the toggle reads as before. */
 export function Who(props: { lines: Lines; address: Address; title: string; chevron?: boolean; tags?: ComponentChildren; after?: ComponentChildren; copy?: boolean }) {
@@ -134,7 +135,7 @@ export function Who(props: { lines: Lines; address: Address; title: string; chev
         </span>
       ) : (
         <span class="switcher__meta">
-          <NetworkMarks chains={props.lines.chains} />
+          <NetworkMarks chains={props.lines.chains} firstOnTop />
           <span class="sr-only">{props.lines.said}</span>
           <span>
             <ShortAddr value={props.address} />
@@ -148,12 +149,13 @@ export function Who(props: { lines: Lines; address: Address; title: string; chev
 /** The toggle's second line as its copy (design/components.css, 27): one button named "Copy
  * address" over the networks' logos on `chains`, the short address and the copy icon, so a tap
  * anywhere on them copies the whole address and one highlight covers them; `done`, the check in
- * the icon's place and "Copied" said in a polite live region. */
+ * the icon's place and "Copied" said in a polite live region. The logos stack in the bar's order,
+ * Ethereum first and on top, then Base, then Arbitrum One (NetworkMarks' `firstOnTop`; Max, 18 Dec). */
 export function CopyAddress(props: { address: Address; chains: number[]; done: boolean; copy: () => void }) {
   return (
     <>
       <button type="button" class={`switcher__meta switcher__copy${props.done ? ' is-done' : ''}`} aria-label={TEXTS.copy} title={TEXTS.copy} data-testid="switcher-copy" data-value={props.address} onClick={props.copy}>
-        <NetworkMarks chains={props.chains} />
+        <NetworkMarks chains={props.chains} firstOnTop />
         <span data-testid="switcher-address">
           <ShortAddr value={props.address} />
         </span>
