@@ -29,6 +29,7 @@ const { TeamResult, teamActions } = await import('../src/screens/team-send')
 const { holdLabel } = await import('../src/screens/send')
 const { TxScreen, sendable } = await import('../src/screens/transaction')
 const { AppContext } = await import('../src/app')
+const { WalletContext } = await import('../src/wallet-context')
 const { batchTx, cancelTx, decode, safeTx, toService } = await import('../src/lib/safe')
 const { Refused } = await import('../src/lib/keylog')
 const { POST_TEXTS, postConfirmation, postProposal } = await import('../src/lib/queues')
@@ -293,6 +294,40 @@ describe('the review of a shared Safe’s queued transaction before Hold to sign
           expect(holdSign, c.name).not.toBeNull()
         }
       }
+    } finally {
+      db.close()
+    }
+  })
+})
+
+describe('opening a shared Safe’s queued transaction', () => {
+  it('shows no review of its own while its reads run, then Send’s review at once', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    try {
+      await settings(db, w)
+      const env2 = { db, core: w.core }
+      let release = () => {}
+      const gate = new Promise<void>((r) => (release = r))
+      const base = teamActions(env2, PLAY_CHAIN, PLAY_SAFE, PLAY_OWNER)
+      const act2 = { ...base, standing: async (): Promise<TeamStanding> => (await gate, { phase: 'signatures', have: 1, of: 2 }) }
+      const app = { env: env2, safeAccount: { owner: PLAY_OWNER }, route: '', go: () => {}, back: () => {}, notify: () => {} }
+      const tx = safeTx({ to: TO, value: 10n ** 16n, data: '0x', operation: 0, nonce: 5n })
+      const hash = safeTxHashOf(PLAY_CHAIN, PLAY_SAFE, tx)
+      const sig = await PROPOSER.sign({ hash })
+      const res = await w.relayer.queue.propose(PLAY_SAFE, { ...toService(tx), contractTransactionHash: hash, sender: PROPOSER.address, signature: sig })
+      expect(res.status).toBeLessThan(300)
+      await act(() => render(h(WalletContext.Provider, { value: { env: env2 } as never }, h(AppContext.Provider, { value: app as never }, h(TxScreen, { chain: PLAY_CHAIN, safe: PLAY_SAFE, hash, act: act2 }))), root as never))
+      for (let i = 0; i < 15; i++) {
+        await settle()
+        expect(root.querySelector('[data-testid="tx-hash"]'), 'the generic review before the reads end').toBeNull()
+      }
+      expect(root.querySelector('[data-testid="tx-opening"]')).not.toBeNull()
+      release()
+      for (let i = 0; i < 15; i++) await settle()
+      expect(root.querySelector('[data-testid="tx-opening"]')).toBeNull()
+      expect(root.querySelector('[data-testid="send"]')).not.toBeNull()
     } finally {
       db.close()
     }
