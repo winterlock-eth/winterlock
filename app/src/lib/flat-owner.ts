@@ -1,7 +1,7 @@
 // Flat v1 wallet for a fresh local Safe. A reusable scoped credential can sign
 // transactions and messages. The manager grants credentials and retires whole groups.
 import {
-  type Address, BaseError, type Hex, ResourceNotFoundRpcError, type TransactionReceipt, bytesToHex, createWalletClient,
+  type Address, type Hex, type TransactionReceipt, bytesToHex, createWalletClient,
   encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes,
   type Transport, http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
   zeroAddress, zeroHash,
@@ -131,29 +131,47 @@ export interface TeamAccount {
 
 const stepNone = (_label: string) => {}
 
-/** A read at a block the endpoint's node doesn't have yet (a load-balanced endpoint whose node is
- * a block behind) answers -32001 "Requested resource not found", or on some endpoints -32000 naming
- * the block ("unsupported block number", "header not found"). */
+const LAG_TEXT = /block(?:\s+#?(?:0x[0-9a-f]+|\d+))?\s+not found|unsupported block number|unknown block|future block|block(?:\s+number)?\s+(?:is\s+)?(?:out of range|in the future)|beyond (?:current )?(?:head|latest) block/i
+
+/** Whether `e` (or a cause in its chain) says the endpoint's node doesn't have the requested
+ * block yet: -32001 ("Requested resource not found", "block not found"), or -32000 with a
+ * block-behind message (e.g. Arbitrum Sepolia's "unsupported block number"). Pruned history,
+ * range-limit and gas-limit errors are not lag. */
 export function lagging(e: unknown): boolean {
-  const code = (e as { code?: number } | undefined)?.code
-  const text = String((e as { details?: string } | undefined)?.details ?? (e as Error | undefined)?.message ?? '')
-  return code === -32001 || (code === -32000 && /block|header/i.test(text))
+  if (isHistoryUnavailable(e)) return false
+  let cur: unknown = e
+  for (let i = 0; cur && i < 8; i++, cur = (cur as { cause?: unknown }).cause) {
+    const code = (cur as { code?: unknown }).code
+    const text = String((cur as { details?: unknown }).details || (cur as { message?: unknown }).message || '')
+    if (code === -32001) return true
+    if (code === -32000 && LAG_TEXT.test(text)) return true
+  }
+  return false
 }
 
-const SENDS = new Set(['eth_sendRawTransaction', 'eth_sendTransaction'])
+const READS = new Set([
+  'eth_call', 'eth_getCode', 'eth_getBalance', 'eth_getStorageAt', 'eth_getTransactionCount',
+  'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_getBlockByNumber', 'eth_getBlockByHash',
+  'eth_getLogs', 'eth_blockNumber', 'eth_chainId',
+])
 
-/** An endpoint whose reads that meet a lagging node are asked again, `tries` times `everyMs` apart
- * (about 30 s); a send is never asked again. */
+// Active `whenShown` loops per transport `request` function so `patientHttp` doesn't nest its
+// own lag-retry loop inside `whenShown`'s.
+const outerRetries = new WeakMap<object, number>()
+
+/** An endpoint whose read-only calls that meet a lagging node are asked again, `tries` times
+ * `everyMs` apart (about 30 s); anything outside the read allow-list is never asked again. */
 export function patientHttp(url: string, retryCount: number, tries = 15, everyMs = 2_000): Transport {
   const base = http(url, { retryCount, fetchOptions: { redirect: 'error' } })
   return (args) => {
     const t = base(args)
     const request = (async (req: { method: string; params?: unknown }, options?: unknown) => {
+      const max = (outerRetries.get(request) ?? 0) > 0 ? 1 : tries
       for (let i = 1; ; i++) {
         try {
           return await (t.request as (r: unknown, o?: unknown) => Promise<unknown>)(req, options)
         } catch (e) {
-          if (SENDS.has(req.method) || !lagging(e) || i >= tries) throw e
+          if (!READS.has(req.method) || !lagging(e) || i >= max) throw e
           await new Promise((r) => setTimeout(r, everyMs))
         }
       }
@@ -233,8 +251,8 @@ export async function checkedCode(local: Local, address: Address, expected: stri
  * spreads reads across nodes, and one a block behind the relayer's doesn't show a contract the
  * relayer just deployed. */
 export class NotShownError extends Error {
-  constructor(chain: number) {
-    super(`${shownName(chain)}’s endpoint doesn’t show the wallet’s contract yet. Try again in a moment.`)
+  constructor(chain: number, options?: ErrorOptions) {
+    super(`${shownName(chain)}’s endpoint doesn’t show the wallet’s contract yet. Try again in a moment.`, options)
   }
 }
 
@@ -244,17 +262,33 @@ export const SHOWN_TRIES = 15
 export const SHOWN_WAIT_MS = 2_000
 
 /** `read` again on a test network while its endpoint doesn't show the wallet's contracts yet: no
- * code at the block read (NotShownError), or no such block on the node that answered (-32001)
- * after another gave its number. The last refusal stands. */
-export async function whenShown<T>(local: Pick<Local, 'testnet'>, read: () => Promise<T>): Promise<T> {
-  for (let tries = 1; ; tries++) {
-    try {
-      return await read()
-    } catch (e) {
-      const behind = e instanceof NotShownError || (e instanceof BaseError && !!e.walk(c => c instanceof ResourceNotFoundRpcError))
-      if (!local.testnet || !behind || tries >= SHOWN_TRIES) throw e
+ * code at the block read (NotShownError), or a lagging node (lagging: -32001, or -32000 naming a
+ * block behind head such as Arbitrum Sepolia's "unsupported block number"). While this loop runs,
+ * `patientHttp` does not nest its own lag retries. After `SHOWN_TRIES` tries, a persistent lag
+ * error ends in NotShownError. */
+export async function whenShown<T>(
+  local: Pick<Local, 'chain' | 'testnet'> & { client?: { request?: unknown } },
+  read: () => Promise<T>,
+): Promise<T> {
+  const req = typeof local.client?.request === 'function' ? local.client.request : undefined
+  if (req) outerRetries.set(req, (outerRetries.get(req) ?? 0) + 1)
+  try {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await read()
+      } catch (e) {
+        const behind = e instanceof NotShownError || lagging(e)
+        if (!local.testnet || !behind) throw e
+        if (tries >= SHOWN_TRIES) throw e instanceof NotShownError ? e : new NotShownError(local.chain, { cause: e })
+      }
+      await new Promise(r => setTimeout(r, SHOWN_WAIT_MS))
     }
-    await new Promise(r => setTimeout(r, SHOWN_WAIT_MS))
+  } finally {
+    if (req) {
+      const next = (outerRetries.get(req) ?? 1) - 1
+      if (next > 0) outerRetries.set(req, next)
+      else outerRetries.delete(req)
+    }
   }
 }
 
@@ -262,8 +296,8 @@ export async function whenShown<T>(local: Pick<Local, 'testnet'>, read: () => Pr
  * latest block). */
 export async function checkedMember(local: Local, owner: Address, manager: Hex, blockNumber?: bigint) {
   const code = await local.client.getCode({ address: owner, blockNumber })
-  if (!code) throw new NotShownError(local.chain)
-  if (keccak256(code) !== keccak256(flatMemberRuntime(manager))) throw new Error(`Unexpected flat contract code at ${owner}.`)
+  if (!code && local.testnet) throw new NotShownError(local.chain)
+  if (!code || keccak256(code) !== keccak256(flatMemberRuntime(manager))) throw new Error(`Unexpected flat contract code at ${owner}.`)
 }
 
 /** Safe's v1.4.1 code the wallet expects on `chain`: the canonical release on a test network, the
@@ -370,7 +404,7 @@ async function checkSafeSetup(local: Local, safe: Address, blockNumber: bigint, 
     client.getCode({ address: safe, blockNumber }),
     client.getStorageAt({ address: safe, slot: '0x0', blockNumber }),
   ])
-  if (!code && !team) throw new NotShownError(local.chain)
+  if (!code && !team && local.testnet) throw new NotShownError(local.chain)
   if (!code || keccak256(code) !== pins.SafeProxy || !slot || BigInt(slot) !== BigInt(SAFE_141.singletonL2))
     throw new Error(team ? 'The wallet doesn’t sign for this Safe’s version.' : `The ${local.testnet ? '' : 'local '}Safe proxy or singleton changed.`)
   const [guard, handler, [modules, next]] = await Promise.all([
