@@ -32,7 +32,7 @@ import { type Held, type Sorted, readLabel, sortedHoldings } from '../lib/held-t
 import { isIn } from '../lib/hidden-tokens'
 import { quotesFor } from '../lib/prices'
 import { addressBook } from '../lib/recipient-book'
-import { type OwnAccounts, checkRecipient } from '../lib/recipients'
+import { type OwnAccounts, checkRecipient, isOwnWallet } from '../lib/recipients'
 import { chainOffer } from '../lib/relayer'
 import { SAFE_ABI, mostPaid } from '../lib/safe'
 import { quoteTransfer } from '../lib/safe-quote'
@@ -155,10 +155,10 @@ export function catalogPort(env: Env, at: { chain: number; safe: Address; homeCh
       const listed = await listHits(env.db, { addresses: [got.transfer.to, ...(got.transfer.token ? [got.transfer.token] : [])] })
       const tx = got.quoted.tx
       // the wallet's own check of a fee in ETH (lib/flat-relay.ts, quoteFlat): what it sends and the
-      // most the fee takes, over the Safe's ETH, refused in LOW_ETH's words
+      // most the fee takes, over the Safe's ETH, refused in LOW_ETH's words, a shared Safe's its own
       if (got.quoted.quote.currency === 'ETH') {
         const eth = await ctx.client.getBalance({ address: safe })
-        if (tx.value + mostPaid(tx) > eth) throw new LowEth(eth, tx.value, mostPaid(tx))
+        if (tx.value + mostPaid(tx) > eth) throw new LowEth(eth, tx.value, mostPaid(tx), !isOwnWallet(at.own, safe))
       }
       // a Safe that needs more signatures than this browser's: the hold only signs
       const threshold = await ctx.client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'getThreshold' }).catch(() => 1n)

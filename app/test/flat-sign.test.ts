@@ -206,12 +206,12 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     expect(await waitsForYou(a.env, a.owner, CHAIN, team)).toBe(0)
   })
 
-  it('where the ETH doesn’t cover what a payment sends and the fee, the relayer refuses its quote and the review says so in LOW_ETH’s words (Q323): the shared Safe’s and the wallet’s own', async () => {
+  it('where the ETH doesn’t cover what a payment sends and the fee, the relayer refuses its quote and the review says so in LOW_ETH’s words (Q323): the shared Safe’s in its own (Q329), and the wallet’s own', async () => {
     const local = await connectFlat()
     const held = await client.getBalance({ address: team })
     const shared = await reviewTeamTransfer(a.env, local, team, to, exactUnits(held, 18)).catch((e) => e)
     expect(shared).toBeInstanceOf(LowEth)
-    expect(shared.message).toBe(`${LOW_ETH.said} It holds ${exactUnits(held, 18)} ETH, and this transaction sends ${exactUnits(held, 18)} ETH.`)
+    expect(shared.message).toBe(`${LOW_ETH.shared} It holds ${exactUnits(held, 18)} ETH, and this transaction sends ${exactUnits(held, 18)} ETH.`)
     const own = await readFlat(a.env, local)
     expect(own.balance).toBeGreaterThan(0n)
     const mine = await reviewTransfer(a.env.db, local, own, to, exactUnits(own.balance, 18)).catch((e) => e)

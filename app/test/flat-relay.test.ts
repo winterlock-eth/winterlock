@@ -102,6 +102,25 @@ it('refuses in LOW_ETH’s words where the Safe’s ETH doesn’t cover what it 
   }
 })
 
+it('refuses a shared Safe’s in its own words, as it pays its own fee (Q329)', async () => {
+  // a team Safe's quote: the threshold's signers, no wallet's owner among them
+  const team = { owners: [{ address: address(7), kind: 'key' as const }, { address: address(8), kind: 'key' as const }], threshold: 2n }
+  const shared = { ...quote, signers: [address(7), address(8)] }
+  respond(terms)
+  respond(shared)
+  const over = await quoteFlat(chainId, { ...wallet, balance: 65000n }, tx, team).catch(e => e)
+  expect(over).toBeInstanceOf(LowEth)
+  expect(over.message).toBe(`${LOW_ETH.shared} It holds 0.000000000000065 ETH, and this transaction sends 0.00000000000000025 ETH; the fee is up to 0.000001 ETH.`)
+  expect(LOW_ETH.shared).toBe('This Safe needs more ETH to pay the fee for this transaction.')
+  respond(terms)
+  fetch.mockResolvedValueOnce(Response.json({ error: 'the Safe holds too little ETH to pay for this transaction and what it sends' }, { status: 400 }))
+  const refused = await quoteFlat(chainId, wallet, tx, team).catch(e => e)
+  expect(refused).toBeInstanceOf(LowEth)
+  expect(refused.message).toBe(`${LOW_ETH.shared} It holds 0.0000000000001 ETH, and this transaction sends 0.00000000000000025 ETH.`)
+  // the wallet's own, in the wallet's words
+  expect(new LowEth(1n, 0n).message).toBe('Your wallet needs more ETH to pay the fee for this transaction. It holds 0.000000000000000001 ETH.')
+})
+
 it('rejects a replaced or failed transaction and never retries via another endpoint', async () => {
   respond(terms)
   respond(quote)

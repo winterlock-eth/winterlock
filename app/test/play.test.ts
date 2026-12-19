@@ -643,6 +643,8 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-review-team': pick(SAFE),
     // the review refused where the ETH doesn't cover the payment and the fee (Q323)
     'send-review-low-eth': pick(WALLET),
+    // the same from the team Safe, in the Safe's words (Q329)
+    'send-review-team-low-eth': pick(SAFE),
     // Send's fee options, a design option (play/catalog-fees.ts)
     'send-fees': pick(WALLET),
     'send-fees-high-tip': pick(WALLET),
@@ -774,6 +776,15 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     await expect(port.review(ask, step)).rejects.toThrow(new LowEth(parseEther('0.0025'), parseEther('0.0024'), 220_000_000_000_000n).message)
     expect(new LowEth(parseEther('0.0025'), parseEther('0.0024'), 220_000_000_000_000n).message).toBe('Your wallet needs more ETH to pay the fee for this transaction. It holds 0.0025 ETH, and this transaction sends 0.0024 ETH; the fee is up to 0.00022 ETH.')
     expect(STATES.find((x) => x.id === 'send-review-low-eth')!.label).toContain(`“${new LowEth(parseEther('0.0025'), parseEther('0.0024'), 220_000_000_000_000n).message}”`)
+    expect((await port.review({ ...ask, amount: '0.002' }, step)).amount).toBe(parseEther('0.002'))
+  })
+
+  it('send-review-team-low-eth: 0.0024 ETH from the team Safe’s 0.0025 ETH, the stand-in’s fee over what is left: refused in the Safe’s words, as it pays its own fee (Q329); 0.002 ETH goes', async () => {
+    const { port } = await portOf('send-review-team-low-eth', SAFE)
+    const ask = { to: BOB, amount: '0.0024', token: null, max: false, balance: parseEther('0.0025') }
+    const said = 'This Safe needs more ETH to pay the fee for this transaction. It holds 0.0025 ETH, and this transaction sends 0.0024 ETH; the fee is up to 0.00022 ETH.'
+    await expect(port.review(ask, step)).rejects.toThrow(said)
+    expect(STATES.find((x) => x.id === 'send-review-team-low-eth')!.label).toContain(`“${said}”`)
     expect((await port.review({ ...ask, amount: '0.002' }, step)).amount).toBe(parseEther('0.002'))
   })
 
