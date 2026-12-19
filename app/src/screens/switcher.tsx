@@ -178,13 +178,17 @@ function AddressCopy(props: { address: Address; chains: number[] }) {
 
 /** The member's list of Safes, kept current: a rename shows at once on the screens already open
  * (#145). Until it is read, the switcher's last read (lastRead), so a screen made anew shows at
- * once; null where there is none. */
+ * once; null while unread, or an empty list if reading fails. */
 export function useJoinedSafes(): JoinedSafe[] | null {
   const app = useApp()
   const [list, setList] = useState<JoinedSafe[] | null>(() => lastRead.get(app.env.db)?.list ?? null)
   useEffect(() => {
     let live = true
-    const read = () => joinedSafes(app.env.db).then((l) => live && setList(l), () => {})
+    const read = () =>
+      joinedSafes(app.env.db).then(
+        (l) => live && setList(l),
+        () => live && setList((had) => had ?? []),
+      )
     void read()
     const stop = watchSafes(read)
     return () => {
