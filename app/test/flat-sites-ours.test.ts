@@ -100,6 +100,12 @@ describe('a site’s request in the flat wallet', () => {
     expect(q('site-bar-title')?.textContent).toBe('Choose a wallet')
     expect(all('site-bar-choice')).toHaveLength(1)
     expect(q('site-bar-choice')?.getAttribute('data-value')).toBe(SAFE)
+    // the steps in a ruled panel, its parts apart, as the release's request has them (dapp-ask.tsx,
+    // SiteConnectAsk; Max, 19 Dec: "give a bit more space between 'Choose a wallet', the wallet and
+    // the buttons"): the title, the wallet's row and the buttons, each a part of the panel
+    const steps = q('dapp-connect-steps')!
+    expect([steps.tagName, steps.getAttribute('class')]).toEqual(['SECTION', 'panel'])
+    expect(steps.children.map((c) => c.getAttribute('data-testid') ?? c.getAttribute('class'))).toEqual(['site-bar-title', 'site-bar-choice', 'site-bar__actions'])
     // the guard of a request that appeared by itself, as the release's (dapp-ask.tsx, AskGuard)
     expect(q('dapp-guard')?.getAttribute('data-guard')).toBe('on')
     await tap('site-bar-next')

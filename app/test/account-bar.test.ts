@@ -23,7 +23,7 @@ vi.mock('preact/hooks', async (orig) => ({
   useContext: (c: unknown) => (H.contexts.has(c) ? H.contexts.get(c) : null),
 }))
 
-import { HeaderAlerts, HeaderExtra, InBar, Screen, SiteSlot } from '../src/ui'
+import { HeaderAlerts, HeaderExtra, HeaderSheet, InBar, Screen, SiteSlot } from '../src/ui'
 
 type Node = { type: unknown; props: Record<string, unknown> & { children?: unknown; class?: string } }
 const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
@@ -38,12 +38,14 @@ const SAFE = '0x00000000000000000000000000000000000000a1'
 const switcher = { type: 'switcher-stand-in', props: {} }
 const siteBar = { type: 'site-bar-stand-in', props: {} }
 const alerts = { type: 'alerts-stand-in', props: {} }
+const sheet = { type: 'sheet-stand-in', props: {} }
 
 /** A screen at a route, with the switcher, the alerts and the site bar given, or none (the local
  * wallet's screens); its main element's parts. */
-function screen(hash: string, props: Partial<Parameters<typeof Screen>[0]>, given = true) {
+function screen(hash: string, props: Partial<Parameters<typeof Screen>[0]>, given = true, over?: unknown) {
   vi.stubGlobal('location', { hash })
   H.contexts = new Map<unknown, unknown>(given ? [[HeaderExtra, switcher], [HeaderAlerts, alerts], [SiteSlot, { bar: siteBar }]] : [])
+  if (over) H.contexts.set(HeaderSheet, over)
   const tree = Screen({ title: 'Activity', children: 'body', ...props })
   const [main] = all(tree, (n) => n.type === 'main')
   const [bar] = all(main, classed('screen-bar'))
@@ -119,6 +121,23 @@ describe('the account bar on top, the title and back under it (Q162)', () => {
       expect(text(h1(s.row)[0])).toBe('Activity')
       expect(all(s.main, (n) => n === (switcher as unknown))).toHaveLength(0)
     }
+  })
+})
+
+describe('what opens over the screen from the bar’s row (HeaderSheet; components.css, 57)', () => {
+  it('stands in the row after the bar’s menu, as the switcher’s menu hangs from the row, on every screen; the bar’s own parts stay as they are', () => {
+    for (const hash of [`#/safe/1/${SAFE}/activity`, '#/settings']) {
+      const s = screen(hash, { back: '/' }, true, sheet)
+      expect((s.inRow.at(-2)!.type as { name: string }).name, hash).toBe('BarMenu')
+      expect(s.inRow.at(-1), hash).toBe(sheet)
+      expect(kids(s.bar), hash).toEqual([s.row, alerts, s.head])
+    }
+    const home = screen('#/', { title: 'Home', switcher: true }, true, sheet)
+    expect(home.inRow.at(-1)).toBe(sheet)
+    expect(kids(home.bar)).toEqual([home.row, alerts])
+    // the local wallet's screens, without the switcher
+    const local = screen('#/flat', { back: '/' }, false, sheet)
+    expect(local.inRow.at(-1)).toBe(sheet)
   })
 })
 

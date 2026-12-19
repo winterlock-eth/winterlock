@@ -44,7 +44,7 @@ const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'num
 describe('the bar sticks (Max: “make the top bar with the address frozen”)', () => {
   it('on every screen: a note unsticks it only outside a dialog, and the Feedback dialog in the bar’s menu holds its note inside the dialog', () => {
     expect(rule('.screen-bar--sticky')).toMatch(/position: sticky;\s+top: 0;/)
-    expect(rule('.screen-bar--sticky:has(.note:not(dialog .note))')).toContain('position: relative;')
+    expect(rule('.screen-bar--sticky:has(.note:not(dialog .note, .bar-sheet .note))')).toContain('position: relative;')
     // the rule that matched every bar from 14 Dec, through the dialog's note, is gone
     expect(css).not.toContain('\n.screen-bar--sticky:has(.note) {')
     const dialog = expand(FeedbackDialog({ dialog: { current: null } }))

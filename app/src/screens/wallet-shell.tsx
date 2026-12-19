@@ -24,7 +24,7 @@ import { recordRecipient } from '../lib/recipient-book'
 import { decode, safeTx } from '../lib/safe'
 import { addSafe } from '../lib/safe-list'
 import { sendWaiting } from '../lib/send-routes'
-import { HeaderAlerts, HeaderExtra, Screen, SiteSlot } from '../ui'
+import { HeaderAlerts, HeaderExtra, HeaderSheet, Screen, SiteSlot } from '../ui'
 import { useWallet } from '../wallet-context'
 import { ActivityDetail } from './activity-detail'
 import { FlatActivity, FlatToken } from './flat-home'
@@ -44,9 +44,11 @@ export interface ShellWallet {
   pending?: PendingTransfer
   /** johba's pending screen (wallet-send.tsx) */
   send: VNode
-  /** johba's site bar (FlatSiteBar), on Home, and a site's request (FlatSiteAsk), on every screen */
+  /** johba's site bar (FlatSiteBar), on Home; a site's request over every screen from its bar's row
+   * (`sheet`), and under the row what stays once it closed (`asks`; flat-sites.tsx, useFlatSiteAsk) */
   siteBar: ComponentChildren
   asks: ComponentChildren
+  sheet?: ComponentChildren
   /** the last payment's outcome (TransferResult), on Home */
   outcome?: ComponentChildren
   /** how many site requests have ended in the wallet (sent, paid or refused after the hold): Home
@@ -141,9 +143,10 @@ export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' |
 const NO_WALLET: Routes = { full: false, send: () => null, activity: () => null, token: () => null }
 
 /** The wallet's screen at `path`. `wallet`: none on Settings, which opens before the wallet is read
- * (browser-wallet.tsx). `reload`: read the wallet again, keeping the screen. `asks`: on Settings, a
- * site's request (FlatSiteAsk) where the listener runs over the wallet shown. */
-export function WalletShell(props: { path: string; wallet: ShellWallet | null; reload: () => void; asks?: ComponentChildren }) {
+ * (browser-wallet.tsx). `reload`: read the wallet again, keeping the screen. `sheet` and `asks`: on
+ * Settings, a site's request and what stays of it (useFlatSiteAsk) where the listener runs over the
+ * wallet shown. */
+export function WalletShell(props: { path: string; wallet: ShellWallet | null; reload: () => void; asks?: ComponentChildren; sheet?: ComponentChildren }) {
   const { env } = useWallet()
   const w = props.wallet
   const owner = w?.account.owner
@@ -194,7 +197,7 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
     )
   return (
     <ReadAgainContext.Provider value={(w?.ended ?? 0) + recorded}>
-      <ShellView app={app} path={props.path} wallet={w} asks={props.asks} />
+      <ShellView app={app} path={props.path} wallet={w} asks={props.asks} sheet={props.sheet} />
     </ReadAgainContext.Provider>
   )
 }
@@ -203,13 +206,14 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
 const NO_WAITS = async () => new Map<string, number>()
 
 /** The router under the app's context (`app`, the wallet's owner its account), the switcher in
- * the screen bar, a site's request under it (the wallet's, else `asks`), on Home the site bar and
+ * the screen bar, a site's request over the screen from its row and what stays of it under the row
+ * (the wallet's, else `sheet` and `asks`), on Home the site bar and
  * the last payment's outcome, the payment that waits for Home's block (OwnWaitingContext), and the
  * switcher's count badge from the wallet's own count of its team Safes (WaitsForYouContext: one
  * reader while the wallet and its network stay, walletWaits). Review on Home opens one transaction
  * that waits in the queue on the wallet's network, where its screen is routed, and the waiting
  * screen on the others (TxPagesContext). */
-export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null; asks?: ComponentChildren }) {
+export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null; asks?: ComponentChildren; sheet?: ComponentChildren }) {
   const w = props.wallet
   const pending = w?.pending
   // a new reader with each wallet read, so Home reads it again
@@ -218,13 +222,15 @@ export function ShellView(props: { app: AppState; path: string; wallet: ShellWal
     <AppContext.Provider value={props.app}>
       <HeaderExtra.Provider value={<SafeSwitch />}>
         <HeaderAlerts.Provider value={w ? w.asks : props.asks}>
-          <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
-            <OwnWaitingContext.Provider value={waiting}>
-              <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : NO_WAITS}>
-                <TxPagesContext.Provider value={w?.chain ?? null}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w, props.app.env) : NO_WALLET)}</TxPagesContext.Provider>
-              </WaitsForYouContext.Provider>
-            </OwnWaitingContext.Provider>
-          </SiteSlot.Provider>
+          <HeaderSheet.Provider value={w ? w.sheet : props.sheet}>
+            <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
+              <OwnWaitingContext.Provider value={waiting}>
+                <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : NO_WAITS}>
+                  <TxPagesContext.Provider value={w?.chain ?? null}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w, props.app.env) : NO_WALLET)}</TxPagesContext.Provider>
+                </WaitsForYouContext.Provider>
+              </OwnWaitingContext.Provider>
+            </SiteSlot.Provider>
+          </HeaderSheet.Provider>
         </HeaderAlerts.Provider>
       </HeaderExtra.Provider>
     </AppContext.Provider>
