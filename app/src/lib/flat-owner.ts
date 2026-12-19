@@ -3,7 +3,7 @@
 import {
   type Address, BaseError, type Hex, ResourceNotFoundRpcError, type TransactionReceipt, bytesToHex, createWalletClient,
   encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes,
-  http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
+  type Transport, http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
   zeroAddress, zeroHash,
 } from 'viem'
 import { hasVerifiedQuorum } from './signing-quorum'
@@ -131,8 +131,39 @@ export interface TeamAccount {
 
 const stepNone = (_label: string) => {}
 
+/** A read at a block the endpoint's node doesn't have yet (a load-balanced endpoint whose node is
+ * a block behind) answers -32001 "Requested resource not found", or on some endpoints -32000 naming
+ * the block ("unsupported block number", "header not found"). */
+export function lagging(e: unknown): boolean {
+  const code = (e as { code?: number } | undefined)?.code
+  const text = String((e as { details?: string } | undefined)?.details ?? (e as Error | undefined)?.message ?? '')
+  return code === -32001 || (code === -32000 && /block|header/i.test(text))
+}
+
+const SENDS = new Set(['eth_sendRawTransaction', 'eth_sendTransaction'])
+
+/** An endpoint whose reads that meet a lagging node are asked again, `tries` times `everyMs` apart
+ * (about 30 s); a send is never asked again. */
+export function patientHttp(url: string, retryCount: number, tries = 15, everyMs = 2_000): Transport {
+  const base = http(url, { retryCount, fetchOptions: { redirect: 'error' } })
+  return (args) => {
+    const t = base(args)
+    const request = (async (req: { method: string; params?: unknown }, options?: unknown) => {
+      for (let i = 1; ; i++) {
+        try {
+          return await (t.request as (r: unknown, o?: unknown) => Promise<unknown>)(req, options)
+        } catch (e) {
+          if (SENDS.has(req.method) || !lagging(e) || i >= tries) throw e
+          await new Promise((r) => setTimeout(r, everyMs))
+        }
+      }
+    }) as typeof t.request
+    return { ...t, request }
+  }
+}
+
 const clientFor = (url: string, pollingInterval: number, retryCount: number) =>
-  createWalletClient({ transport: http(url, { retryCount, fetchOptions: { redirect: 'error' } }), pollingInterval, cacheTime: 0 }).extend(publicActions)
+  createWalletClient({ transport: patientHttp(url, retryCount), pollingInterval, cacheTime: 0 }).extend(publicActions)
 
 let network: number | undefined
 
