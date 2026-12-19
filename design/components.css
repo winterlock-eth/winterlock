@@ -13254,3 +13254,456 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
     margin-inline: calc(var(--screen-side-wide) * -1);
   }
 }
+
+
+/* =============================================================================================
+   58. Unified transaction and message review (Option D, 19 Dec): one review layout for Wallet
+   and Safe Send, and for site requests (swap, send, approve, no estimate, warning, batch and
+   message). Site requests open as their own opaque screen (.bar-sheet--full) with the site's
+   icon/host on the left and the network on the right (.tx-site-bar); the transaction summary
+   reuses the Send dusk band (.tx-band, --tint-dusk) edge to edge, paired with a compact
+   structured receipt below (.tx-receipt: Wallet/Network, Fee, Total at most, inline Details ▸).
+   Messages drop the outer dusk box and use a smaller headline (.tx-msg).
+   All values come from tokens.css. Contrast on night (#141929) and --tint-dusk (#292938):
+   --ink-on-dark 15.3:1 / 12.6:1, --ink-muted-night 6.1:1 / 5.1:1, --state-amber-text-dark
+   12.1:1 / 10.0:1, --state-danger-text-dark 11.5:1 / 9.5:1.
+   ============================================================================================= */
+
+.bar-sheet.bar-sheet--full {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text-main);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.bar-sheet--full .bar-sheet__body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0;
+}
+
+.bar-sheet--full .bar-sheet__body > .ask-guard {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot {
+  margin-top: auto;
+  margin-inline: 0;
+}
+
+.bar-sheet--full .bar-sheet__body > .ask-guard > .screen-foot {
+  position: sticky;
+  bottom: 0;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot > .btn {
+  padding-inline: var(--space-3);
+  white-space: nowrap;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot--stack {
+  flex-wrap: wrap;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot--stack > .btn {
+  flex: 1 1 100%;
+}
+
+.tx-site-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--target);
+  padding: var(--space-2) var(--screen-side) var(--space-1);
+}
+
+.tx-site-bar__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tx-site-bar__disc {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: 50%;
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--rule-field);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-on-dark);
+  overflow: hidden;
+}
+
+.tx-site-bar__disc img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.tx-site-bar__host {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-on-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tx-site-bar__net {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  color: var(--ink-muted-night);
+  white-space: nowrap;
+}
+
+.tx-site-bar__net img {
+  width: var(--net-mark);
+  height: var(--net-mark);
+  display: block;
+}
+
+.tx-review {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--screen-side) var(--space-3);
+}
+
+.tx-band {
+  margin-inline: calc(var(--screen-side) * -1);
+  padding: var(--space-3) var(--screen-side);
+  background: var(--tint-dusk);
+  border-block: var(--rule-w) solid var(--rule-night);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tx-band__verb {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-tight);
+  color: var(--ink-muted-night);
+}
+
+.tx-band__poster {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tx-band__fig {
+  font-family: var(--font-display);
+  font-size: var(--text-display-floor);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  color: var(--ink-on-dark);
+  overflow-wrap: anywhere;
+}
+
+.tx-band__fig--xl {
+  font-size: var(--text-poster-long);
+}
+
+.tx-band__fig--in {
+  color: var(--state-amber-text-dark);
+}
+
+.tx-band__fig--danger {
+  color: var(--state-danger-text-dark);
+}
+
+.tx-band__unit {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-medium);
+  color: var(--ink-muted-night);
+  margin-left: var(--space-1);
+}
+
+.tx-band__fig--in .tx-band__unit {
+  color: var(--state-amber-text-dark);
+}
+
+.tx-band__fig--danger .tx-band__unit {
+  color: var(--state-danger-text-dark);
+}
+
+.tx-band__fn {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+  color: var(--ink-on-dark);
+  overflow-wrap: anywhere;
+}
+
+.tx-band__party {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.tx-band__party-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tx-band__party-name {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--ink-on-dark);
+}
+
+.tx-tok-mark {
+  flex: none;
+  width: var(--picture-lg);
+  height: var(--picture-lg);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.tx-tok-mark--eth {
+  background: var(--logo-disc-night);
+}
+
+.tx-tok-mark--eth img {
+  width: 62%;
+  height: 62%;
+  display: block;
+}
+
+.tx-tok-mark--logo img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.tx-tok-mark--letter {
+  background: var(--stratum-sky);
+  border: var(--rule-w) solid var(--rule-field);
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-on-dark);
+}
+
+.tx-tok-mark--danger {
+  background: var(--state-danger);
+  border-color: var(--state-danger-text-dark);
+}
+
+.tx-warn-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: var(--rule-w-strong) solid var(--state-violet);
+  background: var(--tint-surface);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--state-violet-text-dark);
+}
+
+.tx-warn-bar--danger {
+  border-inline-start-color: var(--state-danger-night);
+  color: var(--state-danger-text-dark);
+}
+
+.tx-warn-bar p {
+  margin: 0;
+}
+
+.tx-warn-bar strong {
+  font-weight: var(--weight-semibold);
+}
+
+.tx-cap-note {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--state-danger-text-dark);
+}
+
+.tx-receipt {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  border-top: var(--rule-w) solid var(--rule-night);
+  padding-top: var(--space-2);
+}
+
+.tx-receipt__kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: 3px;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.tx-receipt__kv--strong {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+}
+
+.tx-receipt__k {
+  color: var(--ink-muted-night);
+  flex: none;
+}
+
+.tx-receipt__v {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-on-dark);
+  min-width: 0;
+  text-align: right;
+}
+
+.tx-receipt__v img {
+  width: var(--net-mark);
+  height: var(--net-mark);
+  display: block;
+  flex: none;
+}
+
+.tx-receipt .disclosure {
+  margin-top: var(--space-1);
+}
+
+.tx-receipt .disclosure__summary {
+  min-height: var(--space-8);
+  padding-block: var(--space-1);
+  font-size: var(--text-small);
+  color: var(--ink-muted-night);
+}
+
+.tx-receipt .disclosure__summary:hover {
+  color: var(--ink-on-dark);
+}
+
+.tx-receipt .disclosure__body {
+  padding-top: var(--space-2);
+  border-top: var(--rule-w) solid var(--rule-night);
+}
+
+/* Message / signature review: no outer dusk box, smaller headline (Option D, 5d445e7). */
+.tx-msg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.tx-msg__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--ink-on-dark);
+  overflow-wrap: anywhere;
+}
+
+.tx-msg__meaning {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--ink-muted-on-dark);
+}
+
+.tx-msg__body {
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--rule-night);
+  border-radius: var(--radius);
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--ink-on-dark);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.tx-msg__hash {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--text-small);
+}
+
+.tx-msg__hash-label {
+  color: var(--ink-muted-night);
+}
+
+.tx-msg__hash-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--ink-muted-on-dark);
+  overflow-wrap: anywhere;
+}
+
+/* Keep the Wallet/Safe Send review dusk band and receipt aligned with Option D. */
+.send-review .review-summary {
+  padding-block: var(--space-3);
+  gap: var(--space-2);
+}
+
+.send-review .review-summary .tx-band__poster {
+  gap: var(--space-2);
+}
+
+.send-review .tx-receipt {
+  margin-top: var(--space-2);
+}
+
+.send-review .tx-receipt .low-gas {
+  margin-block: var(--space-1);
+}
+
+.send-review .review-folds {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: var(--space-1);
+}

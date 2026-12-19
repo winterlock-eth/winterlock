@@ -241,22 +241,24 @@ function TransferReview(props: {
             <ReviewSummary review={review} chain={chain} network={shownName(chain)} name={rowName} toWallet={isOwnWallet(props.own, review.to)} elsewhere={elsewhere} />
             {review.listed.length > 0 && <ListWarning hits={review.listed} onAllowed={(h) => setReview({ ...review, listed: review.listed.filter((x) => x !== h) })} />}
             <RecipientNotes check={notesCheck} away={review.checkAway ?? null} what={review.token ? 'tokens' : 'ETH'} listed={review.listed.length > 0} />
-            <ReviewFee review={review} chain={chain} quotes={quotes} wallet={false} />
-            {props.children}
-            <div class="t-small" data-testid="tx-signatures">
-              <p data-testid="tx-verified">{RESULT_TEXTS.signaturesNote(props.have, props.of)}</p>
-              {props.signatures}
+            <div class="tx-receipt">
+              <ReviewFee review={review} chain={chain} quotes={quotes} wallet={false} />
+              {props.children}
+              <div class="t-small" data-testid="tx-signatures">
+                <p data-testid="tx-verified">{RESULT_TEXTS.signaturesNote(props.have, props.of)}</p>
+                {props.signatures}
+              </div>
+              <ReviewFolds>
+                <ReviewDetails review={review}>
+                  <dt>{TX_TEXTS.hash}</dt>
+                  <dd>
+                    <code data-testid="tx-hash" style={{ overflowWrap: 'anywhere' }}>
+                      {props.hash}
+                    </code>
+                  </dd>
+                </ReviewDetails>
+              </ReviewFolds>
             </div>
-            <ReviewFolds>
-              <ReviewDetails review={review}>
-                <dt>{TX_TEXTS.hash}</dt>
-                <dd>
-                  <code data-testid="tx-hash" style={{ overflowWrap: 'anywhere' }}>
-                    {props.hash}
-                  </code>
-                </dd>
-              </ReviewDetails>
-            </ReviewFolds>
             {props.hold && (
               <ScreenFoot testid="send-foot">
                 {props.hold === 'sign' ? (
