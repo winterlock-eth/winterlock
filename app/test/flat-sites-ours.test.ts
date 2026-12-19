@@ -3,8 +3,9 @@
 // no choice of another; a site's request is our request inline: the title, the site as the bar shows
 // it (SiteHead), then the bar's steps to connect (FlowPanel), a message to sign, or a transaction
 // being checked; a refused transaction is the refused bar's note (dapp-refused.tsx, RefusedNote)
-// with its reason open. The wallet's own approve and reject stay underneath. Rendered into a small
-// DOM (test/mini-dom.ts).
+// with its reason open; Connected sites is the release's list's rows and words, each site with its
+// Disconnect. The wallet's own approve and reject stay underneath. Rendered into a small DOM
+// (test/mini-dom.ts).
 
 import { IDBFactory } from 'fake-indexeddb'
 import { h, render } from 'preact'
@@ -20,7 +21,7 @@ import { seenTokens } from '../src/lib/held-tokens'
 import { ERC20_ABI, safeTx } from '../src/lib/safe'
 import { soloSafe } from '../src/lib/solo'
 import { FlatReader } from '../src/screens/flat-site-review'
-import { FlatSiteAsk, FlatSiteBar } from '../src/screens/flat-sites'
+import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar } from '../src/screens/flat-sites'
 import { HOLD_MS } from '../src/ui'
 import { WalletContext } from '../src/wallet-context'
 import { ChainStandIn, revert } from './chain-stand-in'
@@ -98,6 +99,29 @@ describe('the flat wallet’s site bar', () => {
     await act(() => render(null, root as never))
     await show(h(FlatSiteBar, { connection: undefined }))
     expect(q('site-bar')).toBeNull()
+  })
+})
+
+describe('the flat wallet’s Connected sites', () => {
+  it('each site connected, “<origin> sees your wallet” and its Disconnect, as the release’s list says it; from another Safe’s home, the wallet’s address after; “None yet” while none is', async () => {
+    const off: string[] = []
+    const site = (origin: string) => ({ origin, chain: 31337, safe: SAFE, owner: OWNER, disconnect: () => void off.push(origin) })
+    const connected = [site(SITE), site('http://127.0.0.1:5300')]
+    await show(h(FlatConnectedSites, { connected, here: { chain: 31337, safe: SAFE } }))
+    const rows = all('dapp-site')
+    expect(rows.map((r) => r.getAttribute('data-origin'))).toEqual([SITE, 'http://127.0.0.1:5300'])
+    expect(rows.map((r) => r.textContent)).toEqual([`${SITE} sees your wallet Disconnect`, 'http://127.0.0.1:5300 sees your wallet Disconnect'])
+    expect(all('dapp-move')).toHaveLength(0)
+    await act(() => (rows[1].querySelector('[data-testid="dapp-disconnect"]') as MiniElement).click())
+    expect(off).toEqual(['http://127.0.0.1:5300'])
+    expect(q('dapp-sites-none')).toBeNull()
+    await act(() => render(null, root as never))
+    // from a team Safe's home: the wallet's Safe, its address after "your wallet"
+    await show(h(FlatConnectedSites, { connected: [site(SITE)], here: { chain: 31337, safe: getAddress('0x5afe00000000000000000000000000000000beef') } }))
+    expect(q('dapp-site')?.textContent).toContain(`${SITE} sees your wallet 0x`)
+    await act(() => render(null, root as never))
+    await show(h(FlatConnectedSites, { connected: [], here: { chain: 31337, safe: SAFE } }))
+    expect([q('dapp-sites-none')?.textContent, all('dapp-site')]).toEqual(['None yet', []])
   })
 })
 

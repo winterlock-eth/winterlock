@@ -321,8 +321,9 @@ async function walletAlone(db: IDBDatabase, w: World) {
 export const LOW_ETH_SAMPLE = { balance: parseEther('0.0025'), value: parseEther('0.002'), fee: parseEther('0.000713') }
 
 /** A site's request over the wallet's screen from its bar's row, as the wallet opens it there
- * (screens/flat-sites.tsx, useFlatSiteAsk; play/catalog.tsx): null where no state set one. */
-export const SITE_ASK: { ask: FlatAsk | null; connection?: FlatConnection } = { ask: null }
+ * (screens/flat-sites.tsx, useFlatSiteAsk; play/catalog.tsx): null where no state set one.
+ * `connected`: the flat wallet's Connected sites (FlatConnectedSites), where a state set them. */
+export const SITE_ASK: { ask: FlatAsk | null; connection?: FlatConnection; connected?: FlatConnection[] } = { ask: null }
 
 /** The tester page's Swap as a site asks for it (specs tester-flow.md, 5): from the wallet, 0.01
  * ETH for USDC through Uniswap's SwapRouter02 on Sepolia (exactInputSingle, WETH to USDC at the
@@ -355,6 +356,12 @@ const flatAsk = (want: 'connect' | 'tx' | 'message' | 'connected') => async (db:
   else if (want === 'tx') SITE_ASK.ask = { ...base, tx: SWAP_TX }
   else if (want === 'message') SITE_ASK.ask = { ...base, message: { method: 'personal_sign', hash: hashMessage(SIGN_IN), body: SIGN_IN, permit: false } }
   else SITE_ASK.ask = base
+}
+
+/** The wallet alone, the flat wallet's Connected sites listing `origins`, each seeing the wallet. */
+const flatSites = (origins: string[]) => async (db: IDBDatabase, w: World) => {
+  await walletAlone(db, w)
+  SITE_ASK.connected = origins.map((origin) => ({ origin, chain: CHAIN, safe: WALLET, owner: OWNER, disconnect: () => {} }))
 }
 
 /** Once Home shows the wallet's balance (its screen settled, so the bar keeps what a tap opens), a tap. */
@@ -1585,6 +1592,8 @@ export const STATES: State[] = [
   { id: 'flat-site-connect-send', label: 'The flat wallet: a site asks to connect while Send’s list shows, over Send from the screen bar’s row as on Home, Send dimmed under it, its back control and title too; the request as on Home', route: `/safe/${CHAIN}/${WALLET}/send`, seed: flatAsk('connect') },
   { id: 'flat-site-bar', label: 'The flat wallet’s site bar on Home, app.example.org connected: our bar (screens/site-bar.tsx), its letter disc, its host, the dusk mark, then Details and Disconnect; no Connect while none is connected, as the flat wallet connects a site on its own request only', route: '/', seed: flatAsk('connected') },
   { id: 'flat-site-bar-details', label: 'The flat wallet’s site bar, Details: the account the site sees, your Winterlock Wallet on its network, a line with no chevron, as the wallet has the one account', route: '/', seed: flatAsk('connected'), then: homeTap('site-bar-expand') },
+  { id: 'flat-sites', label: 'The flat wallet’s Connected sites, from the menu on Home (local build, tester build): “https://app.example.org sees your wallet” and Disconnect, which ends the connection and tells the site; no WalletConnect, as the flat wallet has none', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([SITE]) },
+  { id: 'flat-sites-none', label: 'The flat wallet’s Connected sites with none connected: “None yet”, as the test networks’ build always shows it (its extension gives sites no provider)', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([]) },
 ]
 
 const safe = `/safe/${CHAIN}/${SAFE}`

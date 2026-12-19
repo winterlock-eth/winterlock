@@ -17,10 +17,10 @@ import { termsText } from '../lib/flat-refusals'
 import { flatRelayerTerms } from '../lib/flat-relay'
 import type { FlatOutcome } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
-import { Addr, ErrorLine, HeaderAlerts, HeaderSheet, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
+import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
-import { FlatSiteBar, useFlatSiteAsk, useFlatSites } from './flat-sites'
+import { FlatConnectedSites, FlatSiteBar, useFlatSiteAsk, useFlatSites } from './flat-sites'
 import { hasLocalWallet } from './intro'
 import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
@@ -250,7 +250,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     // reviewed Safe under the panel
     if (testnets) return under(
       <WalletShell path={standIn ? '/' : path} reload={() => reload(true)} wallet={{
-        account: wallet, chain, pending, send: walletSend, asks: alerts, sheet, ended,
+        account: wallet, chain, pending, send: walletSend, asks: alerts, sheet, ended, connected: sites.connected,
         siteBar: <FlatSiteBar connection={sites.connection} />, outcome: outcome && <TransferResult result={outcome} />,
       }} />
     )
@@ -262,8 +262,16 @@ export default function BrowserWallet({ path }: { path: string }) {
     )
     if (path === `${home}/activity`) return withAlerts(<FlatActivity wallet={wallet} chain={chain} />)
     if (path.startsWith(`${home}/token/`)) return withAlerts(<FlatToken wallet={wallet} chain={chain} token={path.slice(`${home}/token/`.length)} network={network} />)
+    // Connected sites, from the bar's menu on Home: the sites connected to this wallet, each with its
+    // Disconnect (screens/flat-sites.tsx), as our Home's menu opens them on the test networks
+    if (path === `${home}/sites`) return withAlerts(
+      <Screen title={BAR_TEXTS.sites} back="/" testid="home-sites">
+        <FlatConnectedSites connected={sites.connected} here={{ chain, safe: wallet.safe }} />
+      </Screen>
+    )
+    const menu = { label: BAR_TEXTS.thisWallet, actions: [{ label: BAR_TEXTS.sites, href: `#${home}/sites`, testid: 'menu-sites' }] }
     return withAlerts(under(
-      <Screen title="Winterlock Wallet" testid="safe">
+      <Screen title="Winterlock Wallet" testid="safe" menu={menu}>
         <FlatSiteBar connection={sites.connection} />
         <FlatHome wallet={wallet} chain={chain} network={network} />
         {outcome && <TransferResult result={outcome} />}

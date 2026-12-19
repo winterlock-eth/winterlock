@@ -31,7 +31,7 @@ import { WalletConnectPanel } from './walletconnect'
 export interface Routes {
   /** the catalog: every screen, also those the wallet doesn't have yet (the welcome, the recovery
    * words, a site's request, Security's samples, a Safe's check, a transaction, a batch, Connected
-   * sites); the wallet: false */
+   * sites but where the wallet lists its own); the wallet: false */
   full: boolean
   /** Send, its list or its form on a token: `rest`, the route after /send */
   send(chain: number, safe: Address, rest: string[]): VNode | null
@@ -41,6 +41,9 @@ export interface Routes {
   token(chain: number, safe: Address, token: string, on: number | undefined): VNode | null
   /** a Safe's signers and threshold, where there is a screen for them */
   owners?(chain: number, safe: Address): VNode
+  /** Connected sites' list, where the wallet has one (screens/flat-sites.tsx), and in the catalog
+   * where it gives the wallet's; else the catalog's is the extension's sites and WalletConnect's dapps */
+  sites?(chain: number, safe: Address): VNode | null
   /** a queued transaction's review, in the wallet, and in the catalog where it gives its own (else
    * the catalog has it on every Safe, read-only): `hash`, its SafeTx hash; `home`, the network of
    * the Home it was opened from, where that is another */
@@ -103,12 +106,12 @@ function SafeHome(props: { chain: number; safe: `0x${string}` }) {
 }
 
 /** Connected sites, from the bar's menu on a Safe's home: the sites connected through the
- * extension, then the dapps through WalletConnect. */
-function SitesScreen(props: { chain: number; safe: `0x${string}` }) {
+ * extension, then the dapps through WalletConnect; in the wallet, its own `list` (Routes.sites). */
+function SitesScreen(props: { chain: number; safe: `0x${string}`; list?: VNode | null }) {
   return (
     <Screen title={BAR_TEXTS.sites} back={`/safe/${props.chain}/${props.safe}`} testid="home-sites">
-      <ConnectedSites here={{ chain: props.chain, safe: props.safe }} untitled />
-      <WalletConnectPanel />
+      {props.list ?? <ConnectedSites here={{ chain: props.chain, safe: props.safe }} untitled />}
+      {!props.list && <WalletConnectPanel />}
     </Screen>
   )
 }
@@ -135,7 +138,7 @@ function safePage(p: string[], routes: Routes): VNode | null {
   // the waiting screen; after it, home/{chain ID}: the network of the Home whose Review opened it
   if (p[3] === 'waiting') return <SafeScreen key={`${chain}/${safe}/waiting`} chain={chain} safe={safe} view="waiting" home={p[4] === 'home' ? routeNetwork(p[5]) : undefined} />
   if (p[3] === 'details') return <SafeScreen key={`${chain}/${safe}/details`} chain={chain} safe={safe} view="details" />
-  if (full && p[3] === 'sites') return <SitesScreen key={`${chain}/${safe}/sites`} chain={chain} safe={safe} />
+  if (p[3] === 'sites' && (full || routes.sites)) return <SitesScreen key={`${chain}/${safe}/sites`} chain={chain} safe={safe} list={routes.sites?.(chain, safe)} />
   if (p[3] !== undefined && !full) return null
   return <SafeHome key={`${chain}/${safe}`} chain={chain} safe={safe} />
 }

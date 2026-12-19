@@ -35,7 +35,8 @@ import { WalletOwners } from '../src/screens/wallet-team'
 import { JoinPage } from '../src/screens/join'
 import { TeamSend } from '../src/screens/team-send'
 import { TxScreen } from '../src/screens/transaction'
-import { HeaderAlerts, HeaderExtra, HeaderSheet, SiteSlot } from '../src/ui'
+import { HeaderAlerts, HeaderExtra, HeaderSheet, Screen, SiteSlot } from '../src/ui'
+import { type FlatConnection, FlatConnectedSites } from '../src/screens/flat-sites'
 import { freshDb } from './flat-helpers'
 
 const CHAIN = 11155111
@@ -254,8 +255,24 @@ describe('an existing wallet', () => {
     expect([activity.type, activity.props.chain, (activity.props.wallet as FlatAccount).safe]).toEqual([FlatActivity, CHAIN, OTHER])
   })
 
+  it('Connected sites: the sites connected to the wallet, as the site listener holds them, each with its Disconnect; from a team Safe’s home, the wallet’s Safe with its address; no WalletConnect (flat-sites.tsx)', () => {
+    const disconnect = vi.fn()
+    const connected: FlatConnection[] = [{ origin: 'https://try.example', chain: CHAIN, safe: SAFE, owner: OWNER, disconnect }]
+    const screen = call(shell(`${HOME}/sites`, { connected }).screen)
+    expect([screen.type, screen.props.title, screen.props.back, screen.props.testid]).toEqual([Screen, 'Connected sites', HOME, 'home-sites'])
+    // the list alone: WalletConnect's dapps would ask the release's queue, which this wallet doesn't show
+    const body = [screen.props.children].flat().filter(Boolean) as El[]
+    expect(body.map((c) => [c.type, c.props.connected, c.props.here])).toEqual([[FlatConnectedSites, connected, { chain: CHAIN, safe: SAFE }]])
+    // from a team Safe's home, the same list, the Safe it opened from as `here`
+    const team = ([call(shell(`/safe/${CHAIN}/${OTHER}/sites`, { connected }).screen).props.children].flat() as El[])[0]
+    expect([team.type, team.props.connected, team.props.here]).toEqual([FlatConnectedSites, connected, { chain: CHAIN, safe: OTHER }])
+    // none while the listener holds none, and where nothing listens (the test networks' build)
+    const none = ([call(shell(`${HOME}/sites`).screen).props.children].flat() as El[])[0]
+    expect([none.type, none.props.connected]).toEqual([FlatConnectedSites, []])
+  })
+
   it('opens Home for another Safe’s pages and for what isn’t wired yet', () => {
-    for (const path of [`/safe/84532/${OTHER}/activity`, `/safe/84532/${OTHER}/send`, `/safe/${CHAIN}/${OTHER}/send/waiting`, `/safe/84532/${SAFE}/token/native`, `/safe/84532/${OTHER}/tx/${TX_HASH}`, `${HOME}/sites`, `${HOME}/batch`, '/words', '/dapp'])
+    for (const path of [`/safe/84532/${OTHER}/activity`, `/safe/84532/${OTHER}/send`, `/safe/${CHAIN}/${OTHER}/send/waiting`, `/safe/84532/${SAFE}/token/native`, `/safe/84532/${OTHER}/tx/${TX_HASH}`, `${HOME}/batch`, '/words', '/dapp'])
       expect(shell(path).screen.type, path).toBe(Home)
   })
 
@@ -328,13 +345,13 @@ describe('the routes the test networks’ wallet takes', () => {
   const local = { DEV: true, VITE_FLAT_RPC: 'http://127.0.0.1:8545' }
 
   it('our screens’ routes on the test networks; the local chain’s as before', () => {
-    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/token/native`, `${HOME}/owners`, `${HOME}/tx/${TX_HASH}`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`, `/join/${SAFE}`])
+    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/token/native`, `${HOME}/owners`, `${HOME}/sites`, `/safe/84532/${OTHER}/sites`, `${HOME}/tx/${TX_HASH}`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`, `/join/${SAFE}`])
       expect(walletRoute(path, testnets, true), path).toBe('ordinary')
-    for (const path of ['/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, '/join/0xab', `/join/${SAFE}/key`, '/words', `${HOME}/sites`, `${HOME}/tx/0xab`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24'])
+    for (const path of ['/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, '/join/0xab', `/join/${SAFE}/key`, '/words', `${HOME}/sites/x`, `/safe/1/${SAFE}/sites`, `${HOME}/tx/0xab`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24'])
       expect(walletRoute(path, testnets, true), path).toBeNull()
-    for (const path of [`/safe/31337/${SAFE}`, `/safe/31337/${SAFE}/details`, '/settings/lock', '/security'])
+    for (const path of [`/safe/31337/${SAFE}`, `/safe/31337/${SAFE}/details`, `${HOME}/sites`, '/settings/lock', '/security'])
       expect(walletRoute(path, local, true), path).toBeNull()
-    expect(walletRoute(`/safe/31337/${SAFE}/receive`, local, true)).toBe('ordinary')
+    for (const path of [`/safe/31337/${SAFE}/receive`, `/safe/31337/${SAFE}/sites`]) expect(walletRoute(path, local, true), path).toBe('ordinary')
   })
 
   it('the welcome’s doors in both: the intros and the setups they and More options start (Q290, Q298)', () => {
