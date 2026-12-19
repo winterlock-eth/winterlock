@@ -15,7 +15,7 @@ export function exposingCount(byType: Record<string, number>): number {
   return EXPOSING_TYPES.reduce((n, t) => n + (byType[t] ?? 0), 0)
 }
 
-/** A nested Safe counts for its parent by its own verdict. */
+/** Map a child verdict only after validating the parent-to-child signature interface. */
 export function nestedClass(kind: VerdictKind): OwnerClass {
   switch (kind) {
     case 'exposed':
@@ -47,7 +47,7 @@ export function classify(facts: OwnerFacts): OwnerClass {
       // unconfigured, it can't sign for this Safe until a Safe transaction configures a key
       return facts.configured ? 'exposed' : 'unknown'
     case 'safe':
-      return nestedClass(facts.report.verdict.kind)
+      return facts.validation?.status === 'supported' ? nestedClass(facts.report.verdict.kind) : 'unknown'
     case 'cycle':
     case 'not-read':
     case 'contract':

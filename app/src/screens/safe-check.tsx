@@ -383,6 +383,20 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
       <h2 class="safe-check__verdict" data-verdict={w.verdict.kind} data-testid="safe-check-verdict">
         <span class="safe-check__label">{TEXTS.label}</span> <Term tip={w.verdict.tip}>{w.verdict.title}</Term>
       </h2>
+      {result.actions && (
+        <div data-testid="safe-check-actions">
+          <p>The verdict covers the owner threshold. Approval paths vary by action. No transaction was simulated.</p>
+          <ul>
+            {result.actions.map(action => (
+              <li key={action.action} data-action={action.action} data-state={action.state}>
+                <strong>{action.name}</strong> · {action.label}
+                {action.approval !== 'unknown' && action.unresolved.length > 0 && ' · Other routes unresolved'}
+                {action.state !== 'unavailable' && <div>Without new classical signatures · {action.withoutClassical}</div>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {replace && props.act && (
         <div class="safe-check__way">
           <button type="button" class="btn btn--primary safe-check__replace" data-testid="safe-check-replace" onClick={() => props.act!.replace(replace.first, replace.among)}>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { changesFor, classify, nestedClass, rotationOf, rotationStreak, verdictOf } from '../src/lib/model'
 import type { OwnerClass, OwnerFacts, SafeReport, SignedTransaction, SigningHistory, Verdict } from '../src/lib/types'
 
-const nested = (kind: Verdict['kind']) => ({ kind: 'safe', report: { verdict: { kind } } as SafeReport }) as OwnerFacts
+const nested = (kind: Verdict['kind']) => ({ kind: 'safe', validation: { status: 'supported' }, report: { verdict: { kind } } as SafeReport }) as OwnerFacts
 
 describe('owner classes', () => {
   const cases: [string, OwnerFacts, OwnerClass][] = [
@@ -22,6 +22,7 @@ describe('owner classes', () => {
     ['a passkey signer', { kind: 'passkey', factoryVersion: '0.2.1', x: 1n, y: 2n }, 'exposed'],
     ['the shared passkey signer, set up', { kind: 'passkey-shared', configured: true, x: 1n, y: 2n }, 'exposed'],
     ['the shared passkey signer, not set up', { kind: 'passkey-shared', configured: false, x: 0n, y: 0n }, 'unknown'],
+    ['a Safe without validation evidence', { kind: 'safe', report: { verdict: { kind: 'protected' } } as SafeReport }, 'unknown'],
     ['an exposed Safe', nested('exposed'), 'exposed'],
     ['a Safe exposed as owners sign', nested('exposed-as-owners-sign'), 'not-known'],
     ['a protected Safe', nested('protected'), 'hash-based'],

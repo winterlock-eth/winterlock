@@ -175,10 +175,10 @@
         <div class="stack">
           <h3 class="how-h">The four answers for a Safe</h3>
           <dl class="defs sigdefs verdicts-grid">
-            <div><dt><span data-signal="known"></span>Exposed</dt><dd>At least as many owners as the threshold are exposed. An attacker able to derive private keys from public keys could move funds without anyone signing.</dd></div>
+            <div><dt><span data-signal="known"></span>Exposed</dt><dd>At least as many owners as the threshold are exposed. An attacker able to derive private keys from public keys could reach the owner threshold. Guards and policies may still restrict payments.</dd></div>
             <div><dt><span data-signal="caution"></span>Exposed as owners sign</dt><dd>Fewer than the threshold are exposed, but the owners that sign with elliptic-curve keys can reach it. Each signature exposes a key.</dd></div>
             <div><dt><span data-signal="clear"></span>Protected by hash-based owners</dt><dd>The elliptic-curve and unclassified owners are fewer than the threshold, and no module is enabled. Every set of signatures that reaches the threshold includes a hash-based owner.</dd></div>
-            <div><dt><span data-signal="caution"></span>Can’t tell</dt><dd>Owners the check can’t classify could make the difference, a module is enabled, or the contract isn’t made of Safe’s official contracts.</dd></div>
+            <div><dt><span data-signal="caution"></span>Can’t tell</dt><dd>Owners the check can’t classify could make the difference, a module is enabled, or the Safe’s code could not be verified.</dd></div>
           </dl>
           <p class="hint">For any other account, the answer is its signer’s state: a key account is its own signer.</p>
         </div>
