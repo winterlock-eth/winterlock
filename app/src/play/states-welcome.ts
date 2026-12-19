@@ -75,8 +75,8 @@ export const WELCOME_STATES: State[] = [
       more.click()
     },
   },
-  { id: 'intro-wallet', label: 'I have a wallet: round 3’s intro before the password (wallet-screens-3 ed99eb5f, intro-wallet), the wallet’s picture (V-43), its line on the new wallet, then “First, create your Winterlock wallet here.” (Q275) before “Then send your funds into it from your other wallet.” (Q289), and Create wallet at the foot', route: '/setup/start/wallet', seed: doors },
-  { id: 'intro-safe', label: 'I have a Safe: round 3’s intro before the password (wallet-screens-3 ed99eb5f, intro-safe), your Winterlock signer joining the Safe (V-43) and its two lines, then “First, create your Winterlock wallet here.” and Create wallet at the foot (Q275)', route: '/setup/start/safe', seed: doors },
+  { id: 'intro-wallet', label: 'I have a wallet: round 3’s intro before the password (wallet-screens-3 ed99eb5f, intro-wallet), the wallet’s picture (V-43, A3 since 18 Dec: your wallet and the new one, its turning mark, linked by Send), its line on the new wallet, then “First, create your Winterlock wallet here.” (Q275) before “Then send your funds into it from your other wallet.” (Q289), and Create wallet at the foot', route: '/setup/start/wallet', seed: doors },
+  { id: 'intro-safe', label: 'I have a Safe: round 3’s intro before the password (wallet-screens-3 ed99eb5f, intro-safe), your Winterlock signer joining the Safe (V-43, A3 since 18 Dec: the signers’ bands and a place for one more, the chip rising to it) and its two lines, then “First, create your Winterlock wallet here.” and Create wallet at the foot (Q275)', route: '/setup/start/safe', seed: doors },
   // the panel over Home after creating (Q276), each path's end its own
   { id: 'home-ready-creating', label: 'After the password: Home of the new wallet dimmed under the account menu’s scrim, and over it a panel with the small turning mark and “Creating your wallet…”, no button', route: '/', seed: madeNow('creating') },
   { id: 'home-ready-create', label: 'Its end after “Create a new wallet”: “Your wallet is ready.” and Done; Done or Escape closes it, focus back on Home', route: '/', seed: madeNow('create') },

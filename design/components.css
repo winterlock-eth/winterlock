@@ -6917,71 +6917,128 @@ html:has(.screen-bar--sticky) {
 }
 
 /* =============================================================================================
-   36. Lock (extension, 13 Dec, A · Night summit): the locked screen, for each of its reasons. A
-   title, why it locked in one short line, one field, one primary Unlock and "Forgot your
-   password?" as a link, with Feedback beside it, over the turning # mark (V-42) at poster size
-   rising from the panel's foot. Nothing else: no screen bar (the screen shows nothing of the
-   owner, so the title stands in the body), no switcher; Feedback, which a screen bar holds in its
-   menu (44), stands in the body as the extension's own button, its icon and its word.
-   The screen (.lock, on the extension's .screen, which is at least as tall as the panel) crops the
-   mark: its box, --mark-lock (400 px), is wider than the side panel and centred, with
-   --mark-lock-below (120 px) of it under the foot, so the mark rises from the foot and is cropped
-   by it, and by both sides, as it turns, behind the words. The body (.lock__body) keeps clear of
-   the mark: under its last line it leaves the box's height over the foot less the box's top
-   eighth, which the mark (three quarters of its box) doesn't reach, so a body that grows, with the
-   fold open or a site's request waiting, makes the screen longer and takes the mark down with the
-   foot, never over the words.
-   The title (.lock__title) in the display face at --text-h1-floor; the reason (.lock__reason) muted
-   at the label size, a term whose tip says what being locked means; a site's request that waits, a
-   pending note (.note--pending, 1). The field (.lock__field: its label over the input) at
-   --action-disc, 56 px, its "#" for each hidden character (base.css, the mask font) at
-   --text-h2-floor, 24 px, so the characters are the picture as they are typed. Unlock is the view's
-   one primary button, as tall, across the column. "Forgot your password?" is the disclosure's link
-   variant (18), muted, its way out folded under it; it and Feedback, the ways out, share one row
-   under Unlock, centred (.lock__ways); open, the fold takes the row's width, its summary centred
-   over its body, and Feedback goes under it. The mark is decoration (aria-hidden, kit.js); with
-   reduced motion it is one still frame (turn.js).
+   36. Lock (extension; 13 Dec, A · Night summit; 2A6 since 18 Dec, for either way: #114, Q320):
+   the locked screen. One way to unlock, chosen at the setup, a passkey or a password, never both,
+   and Lock shows only the one chosen, in the same screen. Nothing of the owner: no screen bar, no
+   switcher, no menu, no account, no reason line.
+   - A quiet top strip (.lock__top), owner-free: the # mark at --mark-size-sm (.screen-bar__mark,
+     9) and "Winterlock" on the left, "Locked" muted on the right (.lock__status). No rule under
+     it, no back control.
+   - A tinted band edge to edge (.lock__band, a .stratum--bleed: --tint-surface, a hairline above
+     and below) holding "Welcome back" (.lock__welcome, the display face at --text-h2-floor,
+     centred) and the way to unlock, under it:
+     - the passkey's button (.lock__passkey): a 72 px square of amber (.lock__disc, a
+       .btn.btn--primary at --space-10, --radius) with lock-biometric at --picture-lg, and
+       "Unlock" under it (.lock__passkey-word), "Waiting…" while the browser's passkey prompt is
+       open. The button is named for the passkey ("Unlock wallet with Touch ID"); it never starts
+       by itself. Its light pass is B-1's: once on hover and keyboard focus, again and again while
+       it waits (aria-busy="true", aria-disabled="true"), at rest with reduced motion;
+     - or the password's form (.lock__form), across the band, its words at the start: the field
+       (.lock__field: "Your password" over the input) at --action-disc, 56 px, its "#" for each
+       hidden character (base.css, the mask font) at --text-h2-floor, 24 px, so the characters are
+       the picture as they are typed (4), then Unlock, the view's one primary button, as tall,
+       across the band (.lock__unlock).
+     A failure at the small size in the danger text (.lock__error): under the passkey's button, or
+     under the password's field, which is then marked invalid (4).
+   - A site's request that waits, the pending note (1), under the band, over the ways out.
+   - The ways out (.lock__ways), one row, centred: "Can't unlock?", the disclosure's link variant
+     on a button (18, .disclosure__button, muted), beside Feedback, which a screen bar holds in its
+     menu (44) and which stands here as the extension's own button, its icon and its word. What
+     "Can't unlock?" opens (.lock__fold) stands under the row, never in it, so neither it nor
+     Feedback moves when it opens or closes; its delete is held (3). While it is open the turning
+     mark goes and the body keeps --space-5 under it; closed, the mark is back.
+   - The turning # mark (V-42) at poster size, rising from the panel's foot: its box, --mark-lock
+     (400 px), wider than the side panel and centred, with --mark-lock-below (120 px) of it under
+     the foot, so the mark rises from the foot and is cropped by it, and by both sides, as it
+     turns. It stands in the room the body leaves (.lock__room) and keeps clear of the body: its
+     whole reach comes to about its box's top sixteenth, and the room's top is where the body
+     ends. Where a failure's line, a site's request or the unlock's working step makes the body
+     longer, the mark goes down under the foot with the room's top, so the screen keeps the
+     panel's height and doesn't scroll (Q320); only a body taller than the panel makes it longer.
+     The mark is decoration (aria-hidden, kit.js); with reduced motion it is one still frame
+     (turn.js).
    Its words stand the screen's side space from the panel's edges, as every screen's (14 Dec,
-   --screen-side: 16 px, as Lock had them before the other screens; --screen-side-wide, 20 px,
-   from 28rem).
-   It fits 360 × 600 px without scrolling (14 Dec, winterlock#140): 36 px over the title, the title
-   34.6, the reason 19.6 a line, the form's 20 px margin, the label 19.6 over the field's 56,
-   Unlock 56, the ways out 44, the body's 8 px gaps, the label's 4 and the form's 12, and the 230
-   px kept clear of the mark: 556 px with a one-line reason, 575 with two ("It locked when the
-   browser restarted or Winterlock was updated."). The ways out share a row for that: one under the
-   other they took 52 px more, 608 and 627. In Chrome's 320 px side panel the title takes two lines
-   (296 px in a column of 288), so under 21rem the body starts --space-6 from the top: 578 px with
-   a one-line reason, 598 with two. A site's request that waits, or the fold open, makes the screen
-   longer, as above.
-   Contrast on night (#141929): the title --ink-on-dark, 15.3:1, and what is typed, 13.9:1 on the
-   field; the reason, the label and the link --ink-muted-night, 6.2:1; the field's edge
-   --rule-field, 4.7:1 on night and 4.3:1 on the field; Unlock --state-amber, 8.3:1, its words
-   --state-amber-ink, 7.3:1; the focus ring --state-violet-text-dark, 12.0:1. The mark: its bars and
-   strokes --ink-on-dark, 15.3:1, violet where they turn from the light, 3.3:1, its cell of light
-   amber, 8.3:1, and --state-amber-text in shade, 2.8:1.
+   --screen-side: 16 px; --screen-side-wide, 20 px, from 28rem).
+   Never a padlock or a shield for the passkey, never "WebAuthn" or "PRF" on the screen.
+   Measured at 320 and 360 × 600 px (18 Dec, Q320): closed, the body ends 321 px from the top with
+   the passkey's square and 349 with the password's form, and the mark's box stands at the foot
+   less 280 px; with the passkey's failure on two lines it ends at 374, with a site's request at 370
+   in 320 px (351 in 360), with "That password is wrong." at 380 and a site's request at 399 (380):
+   the mark's box stands 25 px over the body's end, under the foot, and nothing scrolls. Open,
+   without the mark: the passkey's fold ends at 570 (560) with a manager key's lead and its fold,
+   at 443 (451) where the wallet has no backup; the password's at 599 (588) and 471 (479). Over a
+   failure or a site's request, the fold with a manager key is taller than the panel and scrolls;
+   without a backup it fits.
+   Contrast on night (#141929); the band is --tint-surface over it, #1D2231, and a field on the
+   band #252A39: "Welcome back" --ink-on-dark, 14.0:1 on the band, and what is typed, 12.6:1 on the
+   field; "Locked" and the link --ink-muted-night, 6.2:1 on night, the field's label 5.6:1 on the
+   band; the field's edge --rule-field, 3.9:1 on the field; Unlock and the square --state-amber,
+   7.5:1 on the band, their words and icon --state-amber-ink, 7.3:1; a failure
+   --state-danger-text-dark, 10.4:1 on the band; the focus ring --state-violet-text-dark,
+   12.0:1. The mark: its bars and strokes --ink-on-dark, 15.3:1, violet where they turn from the
+   light, 3.3:1, its cell of light amber, 8.3:1, and --state-amber-text in shade, 2.8:1.
+   The setup's choice of the lock (.lock-choice, 1B): under this section's end.
    <main class="screen lock">
+     <div class="lock__top"><span class="lock__brand"><svg class="screen-bar__mark" …>…</svg>Winterlock</span><span class="lock__status">Locked</span></div>
      <div class="lock__body">
-       <h1 class="lock__title">Winterlock is locked</h1>
-       <p class="lock__reason"><span class="term"><button type="button" class="term__label" aria-describedby="…">It locked at 09:21 PM, after 1 hour without use.</button><span class="term__tip" role="tooltip" id="…">Nothing signs while Winterlock is locked.</span></span></p>
-       <form class="lock__form">
-         <label class="lock__field">Your password <input class="input lock__input" type="password" autocomplete="current-password"></label>
-         <button class="btn btn--primary lock__unlock" type="submit">Unlock</button>
-       </form>
+       <div class="stratum--bleed lock__band">
+         <h1 class="lock__welcome">Welcome back</h1>
+         the passkey's:
+         <button type="button" class="lock__passkey" aria-label="Unlock wallet with Touch ID">
+           <span class="btn btn--primary lock__disc" aria-hidden="true"><svg class="lock__disc-icon" focusable="false"><use href="icons.svg#lock-biometric"/></svg></span>
+           <span class="lock__passkey-word">Unlock</span>
+         </button>
+         or the password's:
+         <form class="lock__form">
+           <label class="lock__field">Your password <input class="input lock__input" type="password" autocomplete="current-password"></label>
+           <button class="btn btn--primary lock__unlock" type="submit">Unlock</button>
+         </form>
+       </div>
        <div class="lock__ways">
-         <details class="disclosure disclosure--link lock__forgot">
-           <summary class="disclosure__summary"><span class="disclosure__link">Forgot your password?</span></summary>
-           <div class="disclosure__body">…</div>
-         </details>
+         <button type="button" class="disclosure__button" aria-expanded="false" aria-controls="ID"><span class="disclosure__link">Can’t unlock?</span></button>
          <button type="button" class="feedback" aria-haspopup="dialog">…Feedback</button>
        </div>
+       <div class="lock__fold" id="ID" hidden>…the delete, held…</div>
      </div>
-     <div class="hero-mark lock__mark" data-v="V-42"></div>
+     <div class="lock__room"><div class="hero-mark lock__mark" data-v="V-42"></div></div>
    </main>
    ============================================================================================= */
 
 .lock {
   position: relative;
+  display: flex;
+  flex-direction: column;
   overflow: clip;
+}
+
+.lock__top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--screen-bar-h);
+  padding: var(--space-1) var(--screen-side);
+}
+
+.lock__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
+}
+
+.lock__status {
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  color: var(--text-muted);
 }
 
 .lock__body {
@@ -6989,39 +7046,106 @@ html:has(.screen-bar--sticky) {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-8) var(--screen-side) calc(var(--mark-lock) * 7 / 8 - var(--mark-lock-below));
+  gap: var(--space-3);
+  padding: var(--space-4) var(--screen-side) var(--space-3);
 }
 
 /* The screen's side space, as every screen's from 28rem (14 Dec; it kept 16 px at any width). */
 @container (min-width: 28rem) {
+  .lock__top,
   .lock__body {
     padding-inline: var(--screen-side-wide);
   }
 }
 
-.lock__title {
+.lock__band {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--screen-side) var(--space-4);
+  background: var(--tint-surface);
+  border-block: var(--rule-w) solid var(--rule);
+  text-align: center;
+}
+
+.lock__welcome {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--text-h1-floor);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-h1);
-  letter-spacing: var(--tracking-h1);
+  font-size: var(--text-h2-floor);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
   color: var(--heading-color);
 }
 
-.lock__reason {
-  margin: 0;
-  font-size: var(--text-label);
-  line-height: var(--leading-label);
-  color: var(--text-muted);
+.lock__passkey {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 
+.lock__passkey[aria-busy="true"] {
+  cursor: progress;
+}
+
+.lock__disc {
+  width: var(--space-10);
+  height: var(--space-10);
+  padding: 0;
+}
+
+.lock__disc-icon {
+  display: block;
+  width: var(--picture-lg);
+  height: var(--picture-lg);
+}
+
+.lock__passkey-word {
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+}
+
+.lock__passkey:not([aria-busy="true"]):is(:hover, .is-hover) .lock__disc {
+  background: var(--state-amber-hover);
+  border-color: var(--state-amber-hover);
+}
+
+/* B-1 on the square, from the whole button: once on hover and focus, again and again while it
+   waits; reduced motion keeps .btn's rule (nothing moves) and the band at rest while it waits. */
+.lock__passkey:not([aria-busy="true"]):is(:hover, :focus-visible, .is-hover, .is-focus) .lock__disc::before {
+  animation: light-pass var(--duration-light) var(--ease-light) 1 both;
+}
+
+.lock__passkey[aria-busy="true"] .lock__disc::before {
+  animation: light-pass calc(var(--duration-light) * 4) var(--ease-light) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lock__passkey[aria-busy="true"] .lock__disc::before {
+    transform: translateX(30%) skewX(var(--slant));
+  }
+}
+
+/* The password's form across the band, its words at the start, as a field's are (4). */
 .lock__form {
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-top: var(--space-5);
+  text-align: start;
 }
 
 .lock__field {
@@ -7045,6 +7169,14 @@ html:has(.screen-bar--sticky) {
   font-size: var(--text-body);
 }
 
+.lock__error {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-small);
+  color: var(--text-danger);
+}
+
 .lock__ways {
   display: flex;
   flex-wrap: wrap;
@@ -7053,10 +7185,34 @@ html:has(.screen-bar--sticky) {
   gap: var(--space-2) var(--space-3);
 }
 
-.lock__ways > .lock__forgot[open] {
-  flex-basis: 100%;
+.lock__ways > .disclosure__button {
+  color: var(--text-muted);
 }
 
+.lock__ways > .disclosure__button:is(:hover, .is-hover) {
+  color: var(--text-main);
+}
+
+/* The fold's parts 8 px apart, and the fold 8 px into the body's gap under the row, whose 44 px
+   already keep its words clear of the link (Q320: so the fold fits 320 × 600 px with the password's
+   lead too, a line longer than the passkey's where the wallet has a manager key). */
+.lock__fold {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.lock__fold[hidden] {
+  display: none;
+}
+
+.lock__fold > .btn {
+  width: 100%;
+}
+
+/* The password's first screen keeps "What it protects, and if you forget it" as a fold of the
+   disclosure's link variant (lock.tsx's CreatePassword): its summary centred and muted. */
 .lock__forgot > .disclosure__summary {
   margin-inline: auto;
   color: var(--text-muted);
@@ -7066,20 +7222,100 @@ html:has(.screen-bar--sticky) {
   color: var(--text-main);
 }
 
+/* The room the body leaves, to the panel's foot; the mark's box stands in it with
+   --mark-lock-below under the foot, or, where the room is shorter than the rest of the box, from
+   the room's top less the box's top sixteenth, which the mark doesn't reach, cropped by the foot. */
+.lock__room {
+  position: relative;
+  flex: 1 0 0;
+}
+
 .lock__mark.hero-mark {
   position: absolute;
-  bottom: calc(-1 * var(--mark-lock-below));
+  top: max(calc(var(--mark-lock) / -16), calc(100% - var(--mark-lock) + var(--mark-lock-below)));
   left: 50%;
   width: var(--mark-lock);
   transform: translateX(-50%);
   pointer-events: none;
 }
 
-/* Where the title takes two lines (296 px; the column is 288 in Chrome's 320 px side panel). */
+.lock:has(.lock__ways > .disclosure__button[aria-expanded="true"]) .lock__body {
+  padding-bottom: var(--space-5);
+}
+
+.lock:has(.lock__ways > .disclosure__button[aria-expanded="true"]) .lock__mark {
+  display: none;
+}
+
+/* In Chrome's 320 px side panel the fold's lead takes up to six lines and "Hold to delete" two: the
+   body keeps --space-3 under it, so the open fold fits 320 × 600 px too. */
 @container (width < 21rem) {
-  .lock__body {
-    padding-top: var(--space-6);
+  .lock:has(.lock__ways > .disclosure__button[aria-expanded="true"]) .lock__body {
+    padding-bottom: var(--space-3);
   }
+}
+
+/* ---- The setup's choice of the lock (18 Dec, #114; 1B of explorations/passkey-neon/, picked) -----
+   Where this browser can keep a passkey, the setup's first screen asks how to lock it, the passkey
+   first: lock-biometric at --space-9 (.lock-choice__glyph), "Unlock with a passkey" at
+   --text-h2-floor (.lock-choice__title) over one muted line, then "Use a passkey", the view's one
+   primary at --action-disc with the icon before its words, and "Use a password instead", a
+   secondary, one under the other (.lock-choice__actions). At the foot (.lock-choice__notes,
+   margin-top: auto) "One lock only." with how this browser is set up again once the passkey is
+   lost, and a quiet fold on a passkey that can't be used. In the screen's body, under its bar.
+   <div class="lock-choice">
+     <svg class="lock-choice__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#lock-biometric"/></svg>
+     <div class="lock-choice__head"><h2 class="lock-choice__title">Unlock with a passkey</h2><p class="t-muted">…</p></div>
+     <div class="lock-choice__actions"><button class="btn btn--primary">…Use a passkey</button><button class="btn btn--secondary">Use a password instead</button></div>
+     <div class="lock-choice__notes"><p class="t-muted t-small">One lock only. …</p><details class="disclosure">…</details></div>
+   </div> */
+.lock-choice {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-5);
+}
+
+.lock-choice__glyph {
+  display: block;
+  width: var(--space-9);
+  height: var(--space-9);
+  color: var(--heading-color);
+}
+
+.lock-choice__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lock-choice__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h2-floor);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
+  color: var(--heading-color);
+}
+
+.lock-choice__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lock-choice__actions > .btn--primary {
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
+}
+
+.lock-choice__notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: auto;
 }
 
 /* =============================================================================================
@@ -8630,162 +8866,271 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 /* =============================================================================================
-   41. The intro pictures (extension, 13 Dec; V-43, visuals/intro.js): what a setup does, drawn in
-   characters, on the short screen that the welcome's "I have a wallet" and "I have a Safe" open
-   before the password, so the person reads it first. Read top to bottom, in DM Mono, medium:
-     .intro-pic--wallet  one centred column with no words (14 Dec: "remove the text above the
-                         icons"; the titles "Your wallet now" and "Winterlock Wallet" stood over
-                         the icons that morning): a plain wallet, its outline, the fold along its
-                         top and its clasp on the right with a snap "o" (14 Dec, Max: "make the
-                         wallet less detailed, it looks weird"; it held two cards, a stitched seam
-                         along its top and its foot, and a snap "(o)"), so it reads as a wallet
-                         at a glance; a column of
-                         funds, "$" on a track of "·" with an arrowhead "v", running down to the #
-                         mark in characters, the middle stroke on the right its cell of light, amber.
-                         The two icons in the small characters, --text-glyph-fine, 7 px, a row
-                         8.4 px (Max, 14 Dec: "make the character of the ascii art smaller so our
-                         hash logo is still on brand and the wallet is a bit more detailed"): the
-                         wallet 30 by 8, 126 × 67 px, where it was 17 by 5 at 14 px, 143 × 84 px
-                         (the plain wallet keeps its size);
-                         the mark 30 by 14, 126 × 118 px, the brand mark's shape on a grid where a
-                         column is a unit of its 32 and a row two, its bars and strokes whole rows
-                         (where it was 16 by 8 at 14 px, 134 × 134 px, bars of "=" and strokes of
-                         "##" steeper than the brand's), near the size of the turning mark's
-                         characters (V-42): 6 px on the welcome, about 7 on Lock. The column of
-                         funds, the part that moves, keeps the mono size (--text-mono, 14 px, a row
-                         16.8 px), "the animation can stay that size": 4 rows, 67 px. 252 px tall,
-                         where it was 290 with its titles and 286 (17 rows) before them, and 126 px
-                         wide, where it was 255 with its labels beside.
-     .intro-pic--safe    a vault, 28 by 5, its walls double, a dial "(+)" and the word "Safe" on it
-                         (never Safe's logo, which is their trademark), with a row of three signers
-                         ("o" over "/|\") and a dotted place for one more over a door in its floor;
-                         under the door your Winterlock signer, its head the # in amber, an
-                         arrowhead "^" between, and "Your Winterlock signer" beside it, to its left,
-                         laid in the picture's empty cells, so the picture stays centred. At the
-                         mono size, 14 px: its moving part is the whole signer, on the vault's grid.
-                         8 rows, 235 px wide.
-   The motion, on the beat of the system's characters (0.34 s), each loop 24 beats, 8.16 s:
-     wallet  three "$" leave the wallet three rows apart and run down the column a row a beat; as
-             each reaches the mark its cell of light shows amber hex, new hex for each, until the
-             last has arrived (2.7 s); then the column rests, a "$" waiting under the wallet;
-     safe    the signer rests under the door 2 s, steps up through it into the empty place a row a
-             beat, stays there 4 s, and is back under the door.
-   No character changes more than 3 times a second, and only the characters that change are
-   touched. Off screen it pauses (WLV.loop). With reduced motion each is its still frame, the
-   picture complete: the wallet's column with a "$" under the wallet and its arrowhead; the signer
-   under the Safe's door, the arrowhead pointing up to its place. The box keeps its height (the
-   wallet's rows, the Safe's 8 rows) before the script draws in it, so nothing moves when it does.
-   Decoration: kit.js sets aria-hidden, the Safe's label included; the screen's lines say what it
-   shows, so the wallet's picture needs no words of its own: "Winterlock makes you a new wallet
-   that signs with hash-based keys." and "Then you send your funds into it from your wallet now."
-   (a screen reader never read the titles). Never a claim in the picture: the Safe's picture shows
-   a signer joining, not a Safe protected (the Safe check says later whether a key must be
-   replaced).
-   The intro screen (the extension's styles): the picture, then two or three short lines in "you"
-   and "your", then Next, the amber primary, alone in the screen's foot (28), which rests at the
-   panel's foot; no step bar, as the setup's steps start with the password. The wallet's picture
-   stands near the body's top, 28 px under the bar (--space-7, as far as the lines stand under it;
-   Max, 14 Dec: "make some air on top of the icons"), the body's own 16 px that morning (14 Dec:
-   "move it a bit up so there is more space under it for the text"), so the room the bar and the
-   foot leave stays under the lines; until then the picture and the lines stood in the middle of
-   that room, and the picture's top was 22 px under the bar at 360 × 600, 67 px at 360 × 690. The
-   Safe's picture, centred, and its lines stay in the middle of the room, its top already 104 px
-   under the bar at 360 × 600 (the body's 16 and half the 176 px left; 91 in Chrome's 320 px side
-   panel), so it takes no more. On both the lines stand 28 px under the picture (--space-7, the
-   intro's gap; Max, 14 Dec: "no leave it centered. but give on both more gap to the text
-   underneath"): the wallet's were 24 px under it (--space-6, that morning; 20 before), the Safe's
-   20 (the extension's body's gap, --space-5). The words 16 px
-   from the panel's edges (Max, 14 Dec: "a bit more space of the text left and right to the
-   edges", on the 4 and 8 px steps): the intro had them first, as Lock did; later that day every
-   screen took them, --screen-side (9, 28 and the extension's body), so the intro needs no rule of
-   its own. It fits 360 × 600 px without scrolling. The wallet about 579 px: the bar 53.5, 28,
-   the picture 252 ((22 × 7 + 4 × 14) × 1.2), 28, four lines (478 and 380 px of Atkinson
-   Hyperlegible Next at 16 px in 328 px take two each) of 25 px and 8 between, 107.8, 28, the foot
-   81.5; 567 with the picture 16 px under the bar, 559 with the 24 px gap, 588 with the titles.
-   The Safe about 424 px: 53.5, 16, the picture 134.4 (8 rows of 16.8), 28, three lines (486 and
-   308 px) 82.9, 28, 81.5; 408 with the 20 px gap. In Chrome's 320 px side panel the Safe's second
-   line wraps too: 449 px.
-   Contrast on night (#141929): the art --heading-color (--ink-on-dark), 15.3:1; the light, a "$",
-   the hex and the signer's # --state-amber, 8.3:1; the track, the arrowheads, the dotted place and
-   the Safe's label --text-muted (--ink-muted-night), 6.2:1.
+   41. The intro pictures (extension, 13 Dec; V-43, visuals/intro.js; A3 since 18 Dec, Neon's
+   direction picked from explorations/intro-neon/): what a setup does, on the short screen that the
+   welcome's "I have a wallet" and "I have a Safe" open before the password, so the person reads it
+   first. Flat hairline plates on --tint-surface, short words, and characters in DM Mono:
+     .intro-pic--wallet  two plates side by side (minmax(0, 1fr) auto minmax(0, 1fr)), linked by
+                         "Send" over a pulse of five characters, "·*··>" at the mono size. On the
+                         left, a hairline in --rule: your wallet in dotted characters (19 by 9 at
+                         --mark-panel-char, 6 px), "Your wallet" and "Stays untouched". On the right,
+                         its edge --field-edge and its top an amber bar (--rule-w-strong): the
+                         turning # mark (V-42) at --mark-ready, 72 px, its characters
+                         --mark-ready-char, 3 px, as on the panel over Home (56), "Winterlock" and
+                         "New wallet". The script mounts the mark once it is in the page.
+     .intro-pic--safe    a box, its edge --field-edge: "Safe" in the display face and "Signers"
+                         muted, over three signers' bands in characters at --text-glyph-fine, 7 px,
+                         "###%%**++=-:" shaded --ink-on-dark, --field-edge, --state-violet, leaning
+                         at the slant, and a dashed amber place for a fourth ("- - - - - -",
+                         "| · · · · |"). Under that place a pulse rising at --text-label, "^", "·",
+                         ":", from the chip at the picture's right: an amber bar on its start, the
+                         # mark at 16 px (the brand mark's paths, .mark__ink and .mark__light; never
+                         Safe's logo, their trademark) and its label, data-signer.
+   The words are the picture's own: "Your wallet", "Stays untouched", "Winterlock", "New wallet",
+   "Send", "Safe", "Signers", and the page's "Your Winterlock signer".
+   The motion, on the beat of the system's characters (0.34 s), each loop 20 beats, 6.8 s: the
+   "*" runs to the arrowhead, a cell a beat, then the track rests, the arrowhead amber; the ":"
+   rises to the "^" a row a beat, then rests the same way. No character changes more than 3 times a
+   second. Off screen it pauses (WLV.loop). With reduced motion each is its still frame ("·*··>",
+   and the ":" on the lowest row) and the mark its own (turn.js). The box keeps the drawn picture's
+   height before the script draws in it, so nothing moves when it does.
+   At 320 px (Chrome's side panel; a row of 18rem or less, 288 px) the plates and the box take
+   --space-2 at their sides, where they take --space-3 and --space-4 at 360 px, so "Stays
+   untouched" stays on one line and the bands, 62 cells of 4.2 px, 260 px, stay inside the box.
+   Decoration: kit.js sets aria-hidden, the words included; the screen's lines say what it shows.
+   Never a claim in the picture: the Safe's shows a signer joining, not a Safe protected (the Safe
+   check says later whether a key must be replaced).
+   Until 18 Dec (13 and 14 Dec, Max's notes): one centred column read top to bottom with no
+   words, a plain wallet, a column of "$" and the # mark in characters at 7 px; and the Safe a vault
+   with the word "Safe" on it, three signers and yours stepping up through its door, its label in
+   the picture's cells; a loop of 8.16 s.
+   The intro screen (the extension's styles): the picture, then the lines in "you" and "your",
+   then its button, the amber primary, alone in the screen's foot (28), which rests at the panel's
+   foot; no step bar, as the setup's steps start with the password. The wallet's picture 28 px
+   under the bar (--space-7; Max, 14 Dec: "make some air on top of the icons"), the Safe's, centred,
+   in the middle of the room the bar and the foot leave; on both the lines 28 px under the picture
+   (--space-7; Max, 14 Dec: "give on both more gap to the text underneath"), the words 16 px from
+   the panel's edges (--screen-side). Both fit 320 × 600 and 360 × 600 px without scrolling.
+   Contrast on night (#141929): the titles and "Safe" --heading-color (--ink-on-dark), 15.3:1; the
+   words under them, "Send", "Signers" --text-muted, 6.2:1; the chip's label --text-main; the
+   amber characters and bars --state-amber, 8.3:1. The rule's and the field edge's characters are
+   texture, as the hairlines they match.
    <div class="intro-pic intro-pic--wallet" data-v="V-43"></div>
    <div class="intro-pic intro-pic--safe" data-v="V-43" data-signer="Your Winterlock signer"></div>
-   What the script draws in it: an .intro-pic__art for each icon (on the wallet .intro-pic__wallet,
-   .intro-pic__flow, .intro-pic__mark), a <span> for each character, the light .g-a and muted .g-m;
-   on the Safe its label, <span class="intro-pic__label">, in a box of the art's cells beside the
-   signer, <span class="intro-pic__beside"><span class="intro-pic__label">…</span></span>.
+   What the script draws in it: on the wallet .intro-pic__plate (and --new) with __slot, __title
+   and __sub, the slot holding .intro-pic__art.intro-pic__glyph or the mark,
+   <div class="hero-mark intro-pic__mark" data-v="V-42">; between them .intro-pic__send with
+   __send-word and .intro-pic__art.intro-pic__pulse. On the Safe .intro-pic__box with __top
+   (__name, __role) and .intro-pic__art.intro-pic__bands; .intro-pic__under holding
+   .intro-pic__art.intro-pic__rise; and .intro-pic__chip with <svg class="intro-pic__chip-mark">.
+   The characters are <span>s in an ink: .g-i --ink-on-dark, .g-m muted, .g-r the rule, .g-f the
+   field's edge, .g-v violet, .g-a amber.
    ============================================================================================= */
 
 .intro-pic {
-  display: grid;
-  justify-content: center;
-  align-items: center;
-  font-family: var(--font-mono);
-  font-size: var(--text-mono);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
+  container-type: inline-size;
   color: var(--heading-color);
 }
 
-/* The wallet: one column, all centred, no words; its height the icons' 22 small rows and the
-   column's 4. */
+/* The wallet: two plates, "Send" between; its height the taller plate's, the new one with its
+   amber top. */
 .intro-pic--wallet {
-  grid-template-columns: max-content;
-  justify-items: center;
-  min-height: calc((22 * var(--text-glyph-fine) + 4 * var(--text-mono)) * var(--leading-tight));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(var(--rule-w-strong) + var(--rule-w) + 2 * var(--space-4) + var(--mark-ready) + 2 * var(--space-2) + (var(--text-label) + var(--text-small)) * var(--leading-tight));
 }
 
-/* The Safe: one picture, its label laid over the picture's empty cells beside the signer. */
+/* The Safe: its box, 8 px under it the pulse under the empty place, 4 px under that the chip at
+   the right; its height theirs. */
 .intro-pic--safe {
-  grid-template-columns: max-content;
-  min-height: calc(8em * var(--leading-tight));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: calc(4 * var(--rule-w) + 4 * var(--space-4) + 2 * var(--space-2) + 5 * var(--space-1) + (var(--text-body) + 6 * var(--text-glyph-fine)) * var(--leading-tight) + 3 * var(--text-label));
 }
 
 .intro-pic__art {
-  grid-column: 1;
-  justify-self: center;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
   white-space: pre;
+  color: var(--ink-on-dark);
 }
 
-/* The wallet's two icons in the small characters; the column of funds between them keeps the
-   box's mono size. */
-.intro-pic__wallet,
-.intro-pic__mark {
-  font-size: var(--text-glyph-fine);
-}
-
-.intro-pic--safe > .intro-pic__art {
-  grid-row: 1;
-}
-
-.intro-pic .g-a {
-  color: var(--state-amber);
+.intro-pic .g-i {
+  color: var(--ink-on-dark);
 }
 
 .intro-pic .g-m {
   color: var(--text-muted);
 }
 
-/* The Safe's label, beside its signer. */
-.intro-pic__label {
-  font-family: var(--font-sans);
+.intro-pic .g-r {
+  color: var(--rule);
+}
+
+.intro-pic .g-f {
+  color: var(--field-edge);
+}
+
+.intro-pic .g-v {
+  color: var(--state-violet);
+}
+
+.intro-pic .g-a {
+  color: var(--state-amber);
+}
+
+/* A plate: its picture over its title and the line under it, all centred. */
+.intro-pic__plate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: calc(var(--space-10) + var(--space-9));
+  padding: var(--space-4) var(--space-3);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--rule);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.intro-pic__plate--new {
+  border-color: var(--field-edge);
+  border-top: var(--rule-w-strong) solid var(--state-amber);
+}
+
+.intro-pic__slot {
+  display: grid;
+  place-items: center;
+  min-height: var(--mark-ready);
+}
+
+.intro-pic__glyph {
+  font-size: var(--mark-panel-char);
+}
+
+.intro-pic__mark {
+  --turn-char: var(--mark-ready-char);
+  width: var(--mark-ready);
+  height: var(--mark-ready);
+}
+
+.intro-pic__title {
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+}
+
+.intro-pic__sub,
+.intro-pic__send-word,
+.intro-pic__role {
   font-size: var(--text-small);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-small);
+  line-height: var(--leading-tight);
   color: var(--text-muted);
+}
+
+.intro-pic__send {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.intro-pic__send-word {
   white-space: nowrap;
 }
 
-/* In the art's own cells (its font, so 1ch is a cell and --leading-tight em a row): the 18 cells left of the
-   signer and its two rows, the label at their right end, a cell short of the signer. */
-.intro-pic__beside {
-  grid-area: 1 / 1;
-  align-self: end;
+.intro-pic__pulse {
+  font-size: var(--text-mono);
+}
+
+.intro-pic__box {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-1);
+  padding: var(--space-4);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--field-edge);
+  border-radius: var(--radius);
+}
+
+.intro-pic__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.intro-pic__name {
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+}
+
+.intro-pic__bands {
+  align-self: center;
+  padding-block: var(--space-1);
+  font-size: var(--text-glyph-fine);
+}
+
+/* Under the box, the bands' 62 cells in their font, centred as the bands are, so a column of it is
+   a column of theirs: the pulse in the empty place's columns, from cell 48 of its lowest row, 11
+   wide (intro.js, LEAD), centred under it. */
+.intro-pic__under {
+  display: grid;
+  grid-template-columns: 48ch 11ch;
+  align-self: center;
+  width: 62ch;
+  font-family: var(--font-mono);
+  font-size: var(--text-glyph-fine);
+}
+
+.intro-pic__rise {
+  grid-column: 2;
+  justify-self: center;
+  font-size: var(--text-label);
+  line-height: 1;
+}
+
+.intro-pic__chip {
+  display: inline-flex;
+  align-self: flex-end;
   align-items: center;
-  justify-content: flex-end;
-  width: 18ch;
-  height: calc(2em * var(--leading-tight));
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--field-edge);
+  border-inline-start: var(--rule-w-strong) solid var(--state-amber);
+  border-radius: var(--radius);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  color: var(--text-main);
+}
+
+.intro-pic__chip-mark {
+  display: block;
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+/* Chrome's 320 px side panel: less room at the plates' and the box's sides (above). */
+@container (width <= 18rem) {
+  .intro-pic__plate,
+  .intro-pic__box {
+    padding-inline: var(--space-2);
+  }
 }
 
 /* =============================================================================================

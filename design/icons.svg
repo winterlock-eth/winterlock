@@ -133,4 +133,13 @@
     <path d="M2 12C4.5 7.5 8 5.5 12 5.5S19.5 7.5 22 12C19.5 16.5 16 18.5 12 18.5S4.5 16.5 2 12Z" fill="none" stroke="currentColor" stroke-width="2"/>
     <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/>
   </symbol>
+
+  <!-- Unlock with a passkey (extension, 18 Dec; components.css, 36; 1B and 2A6 of explorations/passkey-neon/): four
+       scan corners around three ridges of a fingerprint, the passkey's own unlock (Touch ID, Face ID, Windows Hello, a
+       phone's fingerprint or face). On the passkey lock's square button over "Unlock", over the setup's "Unlock with a
+       passkey" and before "Use a passkey". Never a padlock or a shield. -->
+  <symbol id="lock-biometric" viewBox="0 0 24 24">
+    <path d="M2 7V2h5M17 2h5v5M22 17v5h-5M7 22H2v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <path d="M5.5 14.5V11.5a6.5 6.5 0 0 1 13 0v1.5M8.75 17.5V11.5a3.25 3.25 0 0 1 6.5 0v3M12 11.5V18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter"/>
+  </symbol>
 </svg>

@@ -63,6 +63,8 @@ import { JOIN_STATES } from './states-join'
 import { TEAM_LOOK_STATES } from './states-team'
 // The welcome's side doors and what each path ends on (Max, 18 Dec): apart, as the lines above
 import { WELCOME_STATES } from './states-welcome'
+// Unlocking with a passkey, 1B and 2A6 (#114): apart, as the lines above
+import { PASSKEY_STATES } from './states-passkey'
 // A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
 import { contractSignature } from '../lib/safe'
 // A shared Safe's review: a call to itself, handed in behind an earlier one, a vote's answer lost (Q300): apart, as the lines above
@@ -1168,6 +1170,8 @@ export const STATES: State[] = [
   ...SECURITY_STATES,
   ...JOIN_STATES,
   ...TEAM_LOOK_STATES,
+  // Unlocking with a passkey (play/states-passkey.ts): the setup's choice (1B) and the passkey's lock (2A6)
+  ...PASSKEY_STATES,
   {
     id: 'activity-detail-book-contract',
     label: 'A transaction’s details, the site’s call that failed: its contract, which nothing names, offered for the address book (A); an entry saved from here is tagged “Contract”',
@@ -1349,7 +1353,7 @@ export const STATES: State[] = [
   { id: 'join-add-cant-tell', label: 'Check a Safe with an unrecognized implementation', route: `/safe/${CHAIN}/${NOT_LISTED.unofficial}/check`, seed: sampleSigner },
   {
     id: 'locked',
-    label: 'Locked: the password asked again',
+    label: 'Locked, the password the lock (2A6 as the passkey’s, Q320): the top strip, the # mark and “Winterlock”, “Locked” muted; the tinted band, “Welcome back”, “Your password” and Unlock; “Can’t unlock?” beside Feedback; the turning mark under them. No reason line',
     route: '/',
     seed: async (db, w) => {
       await home(db, w)
@@ -1358,7 +1362,7 @@ export const STATES: State[] = [
   },
   {
     id: 'locked-idle',
-    label: 'Locked after you were away: the auto-lock',
+    label: 'Locked by the auto-lock: the same lock as Locked, as Lock says no reason (Q320)',
     route: '/',
     seed: async (db, w) => {
       await home(db, w)
@@ -1367,7 +1371,7 @@ export const STATES: State[] = [
   },
   {
     id: 'locked-restart',
-    label: 'Locked after the browser restarted: no reason kept',
+    label: 'Locked after the browser restarted: the same lock as Locked, as Lock says no reason (Q320)',
     route: '/',
     seed: async (db, w) => {
       await home(db, w)
