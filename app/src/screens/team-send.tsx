@@ -13,7 +13,6 @@ import { type Address, type Hex, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { shownName } from '../lib/account-networks'
 import { detailPage } from '../lib/activity'
-import { exactUnits } from '../lib/amounts'
 import type { FlatAccount } from '../lib/flat-owner'
 import { connectFlat } from '../lib/flat-owner'
 import { listedToken } from '../lib/flat-tokens'
@@ -23,12 +22,11 @@ import { Refused } from '../lib/keylog'
 import { quotesFor } from '../lib/prices'
 import { addressBook } from '../lib/recipient-book'
 import type { OwnAccounts } from '../lib/recipients'
-import { TEXTS as MAX_TEXTS } from '../lib/send-max'
 import type { SendPort, SendReview } from '../lib/send-port'
 import { sendList, sendPick } from '../lib/send-routes'
 import { type TeamProposal, type TeamStanding, proposeTeam, reviewTeamTransfer, sendTeam, signTeam, teamSelfCall, teamStanding } from '../lib/team-send'
 import { ErrorLine, Progress, useAction } from '../ui'
-import { TEXTS as FLAT_TEXTS, keyOf, noRoom, safeRows, safeToken, sendReviewOf, withChecks } from './flat-send'
+import { TEXTS as FLAT_TEXTS, keyOf, maxEth, safeRows, safeToken, sendReviewOf, withChecks } from './flat-send'
 import { Send, sendRoute } from './send'
 import { type ResultPhase, SendResult } from './send-result'
 import { useJoinedOwn } from './switcher'
@@ -56,16 +54,8 @@ export function teamPort(env: Env, at: { wallet: FlatAccount; chain: number; saf
     if (token !== null && !listed) throw new Error(FLAT_TEXTS.unlisted)
     const review = (text: string) => reviewTeamTransfer(env, local, safe, to, text, listed)
     if (!max || listed) return { p: await review(amount), less: false }
-    // Max of ETH: the relayer's fee, in ETH, comes out of it; asked again where it rose meanwhile
     const balance = await local.client.getBalance({ address: safe })
-    for (let i = 0; i < 2; i++) {
-      const fee = (await review(exactUnits(1n, 18)).catch(noRoom)).quote.total
-      const left = balance - fee
-      if (left <= 0n) throw new Error(MAX_TEXTS.noRoom('ETH'))
-      const p = await review(exactUnits(left, 18))
-      if (left + p.quote.total <= balance) return { p, less: true }
-    }
-    throw new Error(MAX_TEXTS.moved)
+    return { p: await maxEth(balance, review), less: true }
   }
   return {
     chain,
