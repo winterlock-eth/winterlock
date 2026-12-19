@@ -44,6 +44,9 @@ export interface SendReview extends Transfer {
   /** which key signs it, in the host's words, under the review's Details; none where the host
    * doesn't say */
   key?: string
+  /** false where the hold only signs it, and others' signatures must follow before it is sent (a
+   * team Safe's proposal under its threshold); the hold signs and sends it where unsaid */
+  sends?: boolean
 }
 
 /** Where Send's screens lead, as the host routes them. */

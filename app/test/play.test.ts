@@ -54,6 +54,17 @@ import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
 import { usdOf } from '../src/lib/prices'
 import { joinedOwn, needsHold } from '../src/lib/recipients'
 import { SENT_WAIT_MS, catalogPort } from '../src/play/catalog-send'
+// a shared Safe's send beside the wallet's (Q300): imported apart, as the lines above
+import { STEP_MS, TEAM_STAND_IN_KEY, TX_ACTS, standInActs } from '../src/play/catalog-send'
+import { ADD_OWNER_HASH } from '../src/play/states'
+import { POST_TEXTS } from '../src/lib/queues'
+import { Refused } from '../src/lib/keylog'
+import { RESULT_TEXTS } from '../src/screens/send-result'
+import { setting } from '../src/lib/db'
+import { listingHash } from '../src/lib/flows'
+import { queuesFor, transaction } from '../src/lib/queues'
+import { decode, fromService, mostPaid } from '../src/lib/safe'
+import { sendable } from '../src/screens/transaction'
 import { LOOKS_LIKE_BOB } from '../src/play/states'
 import { sendRoute } from '../src/screens/send'
 // Send's fee options, a design option: imported apart, as the lines above
@@ -654,6 +665,8 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-sending-blocks': pick(WALLET),
     'send-failed-blocks': pick(WALLET),
     'send-paid-blocks-still': pick(WALLET),
+    // after a co-signer's hold on a shared Safe's payment, held behind the Safe's earlier transaction
+    'send-sending-behind': STATES.find((x) => x.id === 'team-cosign-review')!.route,
   }
 
   it('each Send state on its route: the lists with nothing to do, every form with its steps', () => {
@@ -663,7 +676,7 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
       expect(s.route, id).toBe(route)
       expect(!!s.then, id).toBe(!route.endsWith('/send'))
       // the catalog's route to Send (play/catalog.tsx): the list, or the form on ETH
-      expect(sendRoute(route.split('/').filter(Boolean).slice(4)).token, id).toBe(route.endsWith('/send') ? undefined : null)
+      if (route.includes('/send')) expect(sendRoute(route.split('/').filter(Boolean).slice(4)).token, id).toBe(route.endsWith('/send') ? undefined : null)
     }
   })
 
@@ -765,7 +778,61 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
   it('send-review-team: the team Safe’s transfer at the nonce after its two waiting', async () => {
     const { port } = await portOf('send-review-team', SAFE)
     const r = await port.review({ to: BOB, amount: '0.01', token: null, max: false, balance: parseEther('1.42') }, step)
-    expect([r.nonce, r.fee?.total, r.less]).toEqual([5, 220_000_000_000_000n, false])
+    // 2 of 3: the hold only signs ("Hold to sign"), as the wallet's for a shared Safe (Q248)
+    expect([r.nonce, r.fee?.total, r.less, r.sends]).toEqual([5, 220_000_000_000_000n, false, false])
+  })
+
+  it('team-cosign-review: the proposer’s 0.01 ETH to Bob with the relayer’s refund, 1 of 2, reviewed as Send’s review; the stand-in hold completes it and runs to Paid, signing and sending nothing', async () => {
+    const { env, w } = await seeded('team-cosign-review')
+    const hash = STATES.find((x) => x.id === 'team-cosign-review')!.route.split('/tx/')[1] as `0x${string}`
+    const t = fromService((await transaction(await queuesFor(env.db, CHAIN), hash, listingHash(env.core, CHAIN, SAFE))).value)
+    const d = decode(t, SAFE)
+    expect(sendable(t, d.decoded, d.warnings, {})).toEqual({ to: BOB, amount: parseEther('0.01'), decimals: 18, unit: 'ETH' })
+    expect(mostPaid(t)).toBe(220_000_000_000_000n)
+    const acts = standInActs(env, CHAIN, SAFE, undefined)
+    expect(acts.refusal(t)).toBeNull()
+    expect(await acts.standing(t, hash)).toEqual({ phase: 'signatures', have: 1, of: 2 })
+    await acts.sign(hash, () => {})
+    expect(await acts.standing(t, hash)).toEqual({ phase: 'sending' })
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 2 * STEP_MS)
+    expect(await acts.standing(t, hash)).toMatchObject({ phase: 'paid' })
+    vi.restoreAllMocks()
+    expect(w.relayer.handIns.length).toBe(0)
+  })
+
+  it('send-sending-behind: after the co-signer’s stand-in hold on the proposer’s 0.01 ETH to Bob (team-cosign-review), it is sending behind the Safe’s transaction at nonce 3', async () => {
+    const { env } = await seeded('send-sending-behind')
+    const hash = STATES.find((x) => x.id === 'send-sending-behind')!.route.split('/tx/')[1] as `0x${string}`
+    const t = fromService((await transaction(await queuesFor(env.db, CHAIN), hash, listingHash(env.core, CHAIN, SAFE))).value)
+    const acts = standInActs(env, CHAIN, SAFE, 'sending', 3)
+    await acts.sign(hash, () => {})
+    expect(await acts.standing(t, hash)).toEqual({ phase: 'sending', behind: 3n })
+    expect(STATES.find((x) => x.id === 'send-sending-behind')!.label).toContain(RESULT_TEXTS.sendingBehind(3n))
+  })
+
+  it('sign-self-call: the team Safe’s addOwnerWithThreshold at nonce 5, 1 of 2; the stand-in review refuses it as the wallet does', async () => {
+    const { env } = await seeded('sign-self-call')
+    expect(await setting(env.db, TEAM_STAND_IN_KEY)).toBe(true)
+    const t = fromService((await transaction(await queuesFor(env.db, CHAIN), ADD_OWNER_HASH, listingHash(env.core, CHAIN, SAFE))).value)
+    const acts = standInActs(env, CHAIN, SAFE, undefined)
+    expect(acts.refusal(t)).toMatch(/^Winterlock doesn’t sign this\. It calls the Safe itself \(addOwnerWithThreshold\)\. /)
+    expect(await acts.standing(t, ADD_OWNER_HASH)).toEqual({ phase: 'signatures', have: 1, of: 2 })
+  })
+
+  it('sign-behind and sign-lost: the review’s own Sign and Send, handed in behind nonce 3; a vote whose answer is lost, in the queue’s words', async () => {
+    try {
+      await seeded('sign-behind')
+      expect(await TX_ACTS.act!.standing({} as never, WAITING_USDC_HASH)).toEqual({ phase: 'sending', behind: 3n })
+      expect(STATES.find((x) => x.id === 'sign-behind')!.label).toContain(RESULT_TEXTS.sendingBehind(3n))
+      await seeded('sign-lost')
+      const err = await TX_ACTS.act!.sign(WAITING_HASH, () => {}).catch((e: unknown) => e)
+      expect(err).not.toBeInstanceOf(Refused)
+      expect((err as Error).message).toContain(POST_TEXTS.lost)
+      expect(STATES.find((x) => x.id === 'sign-lost')!.label).toContain(POST_TEXTS.lost)
+    } finally {
+      TX_ACTS.act = null
+    }
   })
 
   it('send-review-arbitrum, the same on Base, and send-contract-elsewhere going on: the review through the relayer stand-in on that network, your wallet standing there at nonce 0; the hold’s stand-in hands nothing in', async () => {

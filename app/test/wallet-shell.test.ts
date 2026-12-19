@@ -33,6 +33,7 @@ import { SafeSwitch, WaitsForYouContext } from '../src/screens/switcher'
 import { type ShellWallet, ShellView, ownWaiting, walletRoutes } from '../src/screens/wallet-shell'
 import { WalletOwners } from '../src/screens/wallet-team'
 import { JoinPage } from '../src/screens/join'
+import { TeamSend } from '../src/screens/team-send'
 import { TxScreen } from '../src/screens/transaction'
 import { HeaderAlerts, HeaderExtra, SiteSlot } from '../src/ui'
 import { freshDb } from './flat-helpers'
@@ -228,13 +229,23 @@ describe('an existing wallet', () => {
     expect([owners.type, owners.props.chain, owners.props.safe, owners.props.wallet]).toEqual([WalletOwners, CHAIN, OTHER, account])
   })
 
-  it('a team Safe’s queued transaction on the wallet’s network: its review (screens/transaction.tsx)', () => {
+  it('a team Safe’s queued transaction on the wallet’s network: its review (screens/transaction.tsx), with Sign and Send', () => {
     const tx = shell(`/safe/${CHAIN}/${OTHER}/tx/${TX_HASH}`).screen
     expect([tx.type, tx.props.chain, tx.props.safe, tx.props.hash, tx.key]).toEqual([TxScreen, CHAIN, OTHER, TX_HASH, `${CHAIN}/${OTHER}/${TX_HASH}`])
+    expect(Object.keys(tx.props.act ?? {}).sort()).toEqual(['refusal', 'send', 'sign', 'standing'])
+  })
+
+  it('a team Safe’s Send through the team port, whether the wallet’s own payment waits or not; its Activity', () => {
+    for (const pending of [undefined, PENDING]) {
+      const send = shell(`/safe/${CHAIN}/${OTHER}/send`, { pending }).screen
+      expect([send.type, send.props.chain, send.props.safe, send.props.wallet]).toEqual([TeamSend, CHAIN, OTHER, account])
+    }
+    const activity = shell(`/safe/${CHAIN}/${OTHER}/activity`).screen
+    expect([activity.type, activity.props.chain, (activity.props.wallet as FlatAccount).safe]).toEqual([FlatActivity, CHAIN, OTHER])
   })
 
   it('opens Home for another Safe’s pages and for what isn’t wired yet', () => {
-    for (const path of [`/safe/${CHAIN}/${OTHER}/activity`, `/safe/${CHAIN}/${OTHER}/send`, `/safe/${CHAIN}/${OTHER}/send/waiting`, `/safe/84532/${SAFE}/token/native`, `/safe/84532/${OTHER}/tx/${TX_HASH}`, `${HOME}/sites`, `${HOME}/batch`, '/words', '/dapp'])
+    for (const path of [`/safe/84532/${OTHER}/activity`, `/safe/84532/${OTHER}/send`, `/safe/${CHAIN}/${OTHER}/send/waiting`, `/safe/84532/${SAFE}/token/native`, `/safe/84532/${OTHER}/tx/${TX_HASH}`, `${HOME}/sites`, `${HOME}/batch`, '/words', '/dapp'])
       expect(shell(path).screen.type, path).toBe(Home)
   })
 

@@ -63,9 +63,17 @@ export async function waitsForYou(env: Env, owner: Address, chain: number, safe:
 const WAITS_KEPT_MS = 30_000
 
 type WaitsReader = (db: IDBDatabase) => Promise<ReadonlyMap<string, number>>
+type KeptCounts = WeakMap<IDBDatabase, { at: number; counts: Promise<ReadonlyMap<string, number>> }>
 
-/** The last reader walletWaits made: the same one while the wallet and its network stay. */
-let lastReader: { env: Env; key: string; read: WaitsReader } | null = null
+/** The last reader walletWaits made, with its counts: the same one while the wallet and its network
+ * stay. */
+let lastReader: { env: Env; key: string; read: WaitsReader; kept: KeptCounts } | null = null
+
+/** Reads the switcher's counts afresh at its next ask: after this browser signed or proposed, so
+ * its count doesn't lag for WAITS_KEPT_MS. */
+export function forgetWaits(db: IDBDatabase) {
+  lastReader?.kept.delete(db)
+}
 
 /** The switcher's count badge in the wallet (switcher.tsx, WaitsForYouContext), by waitingKey: what
  * waits for the wallet's signer in each team Safe it lists on its network, not hidden from the list
@@ -76,7 +84,7 @@ let lastReader: { env: Env; key: string; read: WaitsReader } | null = null
 export function walletWaits(env: Env, wallet: Wallet, chain: number): WaitsReader {
   const key = `${chain}:${wallet.owner}:${wallet.safe}`.toLowerCase()
   if (lastReader?.env === env && lastReader.key === key) return lastReader.read
-  const kept = new WeakMap<IDBDatabase, { at: number; counts: Promise<ReadonlyMap<string, number>> }>()
+  const kept: KeptCounts = new WeakMap()
   const read: WaitsReader = async (db) => {
     const last = kept.get(db)
     if (last && Date.now() - last.at < WAITS_KEPT_MS) return last.counts
@@ -88,7 +96,7 @@ export function walletWaits(env: Env, wallet: Wallet, chain: number): WaitsReade
     kept.set(db, { at: Date.now(), counts })
     return counts
   }
-  lastReader = { env, key, read }
+  lastReader = { env, key, read, kept }
   return read
 }
 

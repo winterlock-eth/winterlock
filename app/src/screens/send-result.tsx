@@ -8,7 +8,8 @@
 // while it waits and their end frame shows at once. The blocks are drawn at two sizes, the full
 // grid and half of it (paid-art-short), and the panel's height shows one: on a short panel the
 // smaller, so the screen fits without scrolling. The line under the state keeps its room in every
-// phase, so nothing under it moves.
+// phase, so nothing under it moves. A team Safe's payment waits for signatures first: "Waiting for
+// signatures", with its count.
 //
 // Props only: the host reads the payment, checks its receipt and sends it again; this screen reads
 // nothing and writes nothing. Its test ids are the flat wallet's pending screen's
@@ -30,8 +31,13 @@ import { PosterFigure } from './safe-home'
 export const RESULT_TEXTS = {
   title: 'Payment',
   to: 'to',
+  /** a team Safe's payment, before it has the signatures it needs, as the waiting screen counts them */
+  signatures: 'Waiting for signatures',
+  signaturesNote: (have: number, of: number) => `${have} of ${of} signatures`,
   sending: 'Sending',
   sendingNote: 'Usually in a block within a minute.',
+  /** a team Safe's payment the relayer holds behind the Safe's earlier transaction at `nonce` */
+  sendingBehind: (nonce: bigint) => `Waits for the Safe’s transaction at nonce ${nonce} to go first.`,
   inBlock: (block: bigint) => `In block ${block.toLocaleString('en-US')}`,
   inBlockNote: 'Usually final within 15 minutes.',
   paid: 'Paid',
@@ -47,9 +53,9 @@ export const RESULT_TEXTS = {
   details: 'Transaction details',
 }
 
-/** Where the payment stands: sent and waiting for a block, in a block not final yet, paid, or
- * failed. */
-export type ResultPhase = 'sending' | 'included' | 'paid' | 'failed'
+/** Where the payment stands: a team Safe's waiting for signatures, sent and waiting for a block,
+ * in a block not final yet, paid, or failed. */
+export type ResultPhase = 'signatures' | 'sending' | 'included' | 'paid' | 'failed'
 
 export interface SendResultProps {
   phase: ResultPhase
@@ -66,6 +72,10 @@ export interface SendResultProps {
   block?: bigint
   /** a failure's words, where the host knows why */
   why?: string
+  /** while it waits for signatures: those that count, of the threshold */
+  signatures?: { have: number; of: number }
+  /** while it is sending: the Safe's nonce, where it waits behind that earlier transaction */
+  behind?: bigint
   /** the blocks still while it waits and their end frame at once, as with reduced motion */
   still?: boolean
   /** the account's Home */
@@ -86,7 +96,7 @@ export interface SendResultProps {
 
 export function SendResult(props: SendResultProps) {
   const { phase, chain, hash } = props
-  const waiting = phase === 'sending' || phase === 'included'
+  const waiting = phase === 'signatures' || phase === 'sending' || phase === 'included'
   const explorer = hash ? CHAINS.find((c) => c.id === chain)?.explorer : undefined
   const url = explorer ? `${explorer}/tx/${hash}` : null
   const named = explorerName(url)
@@ -166,8 +176,10 @@ export function SendResult(props: SendResultProps) {
 function State(props: SendResultProps) {
   const { phase } = props
   const [testid, mark, glyph, words, note] =
-    phase === 'sending'
-      ? (['pending-kind', 'pending', 'state-part', RESULT_TEXTS.sending, RESULT_TEXTS.sendingNote] as const)
+    phase === 'signatures'
+      ? (['pending-signatures', 'pending', 'state-part', RESULT_TEXTS.signatures, props.signatures ? RESULT_TEXTS.signaturesNote(props.signatures.have, props.signatures.of) : ''] as const)
+      : phase === 'sending'
+      ? (['pending-kind', 'pending', 'state-part', RESULT_TEXTS.sending, props.behind !== undefined ? RESULT_TEXTS.sendingBehind(props.behind) : RESULT_TEXTS.sendingNote] as const)
       : phase === 'included'
         ? (['pending-included', 'pending', 'state-part', RESULT_TEXTS.inBlock(props.block ?? 0n), RESULT_TEXTS.inBlockNote] as const)
         : phase === 'paid'

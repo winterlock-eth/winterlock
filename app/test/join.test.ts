@@ -233,11 +233,14 @@ describe('joining a Safe you sign for', () => {
     const hold = find(s, (n) => n.type === HoldButton)[0]
     expect(hold.props.label).toBe('Hold to add the key')
     expect(hold.props.tone).toBeUndefined()
+    // two networks listed: one transaction each
+    expect(text(s)).toContain(T.oneEach)
   })
 
   it('sends one transaction a network, then ends with what waits for your signature and the Safe to open', () => {
     const sending = screenOf(joinRoute(CHAIN, SAFE, 'sending'))
     expect(find(sending, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['sent', 'done'])
+    expect(text(sending)).toContain(T.oneEach)
     const done = screenOf(joinRoute(CHAIN, SAFE, 'done'))
     expect(done.props.title).toBe('You can sign for this Safe')
     expect(find(done, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['done', 'done'])
@@ -589,6 +592,12 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     expect(find(s, testid('join-foot'))).toHaveLength(0)
   })
 
+  it('one network listed: no word of one transaction per network', () => {
+    const review = walletScreen(joinRoute(CHAIN, SAFE, 'review'))
+    expect(find(review, testid('join-net'))).toHaveLength(1)
+    expect(text(review)).not.toContain(T.oneEach)
+  })
+
   const withGrant = (route: string, grant: JoinPort['grant']) => expand(JoinPage({ p: route.split('/').filter(Boolean), owner: OWNER, port: { ...port, grant } })) as Node
 
   it('signs nothing as /sending opens without the hold in this page (a reload, another window, a visit): Try again goes back to the hold', () => {
@@ -619,7 +628,9 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     // the screen follows the hold's grant, its step as it was: no grant of its own, no Try again
     now.effects = true
     const s = withGrant(joinRoute(CHAIN, SAFE, 'sending'), grant)
-    expect(text(find(s, testid('join-sending'))[0])).toBe(T.oneEach)
+    // one network: no word of one transaction per network
+    expect(find(s, testid('join-sending'))).toHaveLength(0)
+    expect(text(s)).not.toContain(T.oneEach)
     expect(find(s, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['sent'])
     expect(find(s, testid('join-again'))).toHaveLength(0)
     expect(now.set).toContainEqual({ label: 'Granting payment rights for this Safe', done: undefined, total: undefined })
