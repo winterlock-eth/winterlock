@@ -82,5 +82,5 @@ export const WELCOME_STATES: State[] = [
   { id: 'home-ready-create', label: 'Its end after “Create a new wallet”: “Your wallet is ready.” and Done; Done or Escape closes it, focus back on Home', route: '/', seed: madeNow('create') },
   { id: 'home-ready-wallet', label: 'Its end after “I have a wallet”: “Your wallet is ready. Next, send your coins here from your other wallet.”, Show my address (Receive) and Later', route: '/', seed: madeNow('wallet') },
   { id: 'home-ready-safe', label: 'Its end after “I have a Safe”: “Your wallet is ready. Next, add your Safe to sign for it here.”, Add your Safe (Add a Safe) and Later', route: '/', seed: madeNow('safe') },
-  { id: 'home-ready-more', label: 'Its end after More options, the phone or the board (pending Q285): “Your wallet is ready. Your manager key is in this browser for now. You can move it to a phone or the board later in Security.” and Done', route: '/', seed: madeNow('more') },
+  { id: 'home-ready-more', label: 'Its end after More options, the phone or the board (pending Q285): “Your wallet is ready. Your keys stay encrypted in this browser. You can manage lock settings in Security.” and Done', route: '/', seed: madeNow('more') },
 ]
