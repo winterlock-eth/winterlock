@@ -33,7 +33,7 @@ import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { type OwnAccounts, joinedOwn } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { waitingForYou } from '../lib/waiting-badge'
-import { AddrBlocks, AddrPic, Chevron, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, go, icon, useCopy } from '../ui'
+import { AddrBlocks, AddrPic, Chevron, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, icon, useCopy } from '../ui'
 import { NameField, hasName, useMissing } from './name-field'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
@@ -320,19 +320,12 @@ export function SafeSwitch() {
     return () => document.removeEventListener('click', close)
   }, [open])
   // what the open menu and its scrim cover, inert while it is open: the rest of the screen bar under
-  // its row (the head, a site's request) and the screen under the bar, so neither focus nor a screen
-  // reader's cursor reaches them (Screen, ui.tsx; the bar's own menu, in the row, stays)
+  // its row (the head) and the screen under the bar, so neither focus nor a screen reader's cursor
+  // reaches them (Screen, ui.tsx; coverUnder; the bar's own menu, in the row, stays)
   useEffect(() => {
     if (!open) return
     const row = root.current?.closest('.screen-bar__row')
-    const bar = row?.parentElement
-    const screen = bar?.parentElement
-    if (!row || !bar || !screen) return
-    const covered = [...bar.children, ...screen.children].filter((el): el is HTMLElement => el !== row && el !== bar && !(el as HTMLElement).inert)
-    for (const el of covered) el.inert = true
-    return () => {
-      for (const el of covered) el.inert = false
-    }
+    return row ? coverUnder(row) : undefined
   }, [open])
   // focus where a change left it, once the list shows it
   useEffect(() => {

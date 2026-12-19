@@ -6,7 +6,7 @@ import { AppContext } from '../app'
 import { type SafeAccount, getSafeAccount } from '../lib/db'
 import { startDapps } from '../lib/dapp-ext'
 import { startSiteHere } from '../lib/site-here'
-import { HeaderAlerts, HeaderExtra, ScreenDb, SiteSlot } from '../ui'
+import { BarSheet, HeaderAlerts, HeaderExtra, HeaderSheet, ScreenDb, SiteSlot } from '../ui'
 import { ActivityScreen, activityRoute } from '../screens/activity'
 import { ActivityDetail } from '../screens/activity-detail'
 import { AskBar } from '../screens/dapp-ask'
@@ -18,7 +18,9 @@ import { Welcome } from '../screens/onboarding'
 import { Intro, introAt } from '../screens/side-doors'
 import { ReadyOver } from '../screens/ready-over'
 import { TokenScreen, routeNetwork } from '../screens/token'
-import { FlatSiteAsk } from '../screens/flat-sites'
+import { ctxFor } from '../lib/chain'
+import { FlatReader } from '../screens/flat-site-review'
+import { FlatSiteAsk, FlatSiteBar, flatAskTitle } from '../screens/flat-sites'
 import { SiteBar } from '../screens/site-bar'
 import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
@@ -29,7 +31,7 @@ import { SITE_ASK } from './states'
 import { JOIN_GRANT, JOIN_SAMPLE } from './states-join'
 import { TEAM, TEAM_SIGNERS } from './states-team'
 import { DOORS, READY_OVER } from './states-welcome'
-import { CHAIN, WALLET } from './world'
+import { CHAIN, OWNER, WALLET } from './world'
 
 export function Catalog({ db }: { db: IDBDatabase }) {
   const [env] = useState(() => ({ db, core: standInCore() }))
@@ -67,12 +69,14 @@ export function Catalog({ db }: { db: IDBDatabase }) {
           {device ? (
             <VaultGate path={path}>
               <HeaderExtra.Provider value={<SafeSwitch />}>
-                {/* a site's request on the wallet's screen, where a state set one (siteAsk) */}
-                <HeaderAlerts.Provider value={siteAsk() ?? <><AskBar /><RefusedBar /></>}>
-                  <SiteSlot.Provider value={{ bar: <SiteBar /> }}>
-                    {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx) */}
-                    <OwnWaitingContext.Provider value={standInWaiting}>{page(path, device)}</OwnWaitingContext.Provider>
-                  </SiteSlot.Provider>
+                {/* a site's request over the wallet's screen, where a state set one (siteAsk) */}
+                <HeaderAlerts.Provider value={SITE_ASK.ask ? null : <><AskBar /><RefusedBar /></>}>
+                  <HeaderSheet.Provider value={siteAsk(db)}>
+                    <SiteSlot.Provider value={{ bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
+                      {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx) */}
+                      <OwnWaitingContext.Provider value={standInWaiting}>{page(path, device)}</OwnWaitingContext.Provider>
+                    </SiteSlot.Provider>
+                  </HeaderSheet.Provider>
                 </HeaderAlerts.Provider>
               </HeaderExtra.Provider>
             </VaultGate>
@@ -108,16 +112,21 @@ const CATALOG: Routes = {
   },
 }
 
-/** A site's request under the screen bar, as the wallet puts it there (screens/browser-wallet.tsx,
- * alerts), where a state set one (play/states.ts, SITE_ASK). */
-function siteAsk() {
+/** A site's request over the screen from its bar's row, as the wallet opens it there
+ * (screens/flat-sites.tsx, useFlatSiteAsk), where a state set one (play/states.ts, SITE_ASK); a
+ * transaction's balance changes run on the sample chain. The flat wallet's site bar takes the
+ * release's place where a state connected a site to it (SITE_ASK.connection). */
+function siteAsk(db: IDBDatabase) {
   const ask = SITE_ASK.ask
   if (!ask) return null
-  const wallet = { owner: WALLET, safe: WALLET, nonce: 0n, balance: 0n, registration: '0x' as const }
+  const wallet = { owner: OWNER, safe: WALLET, nonce: 0n, balance: 0n, registration: '0x' as const }
+  const full = !ask.refused && ((!!ask.tx && ask.tx !== 'checking') || !!ask.message)
   return (
-    <div style={{ padding: 'var(--space-4) var(--screen-side)' }}>
-      <FlatSiteAsk ask={ask} offline={false} wallet={wallet} />
-    </div>
+    <BarSheet label={flatAskTitle(ask)} onEscape={ask.reject} full={full} testid="flat-site-sheet">
+      <FlatReader.Provider value={() => ctxFor(db, CHAIN)}>
+        <FlatSiteAsk ask={ask} offline={false} wallet={wallet} sheet />
+      </FlatReader.Provider>
+    </BarSheet>
   )
 }
 

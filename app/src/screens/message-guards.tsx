@@ -120,23 +120,23 @@ export function RefusedMessage(props: { a: Ask; account: ComponentChildren; chil
  * (the largest numbers, or more than the token's total supply: #89), the hold a secondary button
  * beside a first Reject on both (#94 point 5); otherwise Sign. A permit's Sign waits, disabled, until its tokens'
  * supplies are read (`reads`): whether it is unlimited in practice isn't known before. */
-export function MessageButtons(props: { a: Ask; reads: PermitReads; onSign: () => void }) {
+export function MessageButtons(props: { a: Ask; reads: PermitReads; onSign: () => void; onReject?: () => void; disabled?: boolean; class?: string }) {
   const w = props.a.want as MessageWant
   if (w.check?.refused) return null
   const permit = w.view.typed?.permit
   const hold = w.check?.hashLike ? 'hash' : permit && permitUnlimited(permit, suppliesIn(props.reads.tokens)) ? 'unlimited' : undefined
   const waiting = !hold && !!permit && !props.reads.settled
   return (
-    <div class="actions row" data-testid="dapp-buttons" data-hold={hold} data-waiting={waiting ? 'supply' : undefined}>
+    <div class={props.class ?? 'actions row'} data-testid="dapp-buttons" data-hold={hold} data-waiting={waiting ? 'supply' : undefined}>
       {hold ? (
-        <HoldButton label={TEXTS.hold} testid="dapp-sign-hold" tone="secondary" onDone={props.onSign} />
+        <HoldButton key={props.a.id} label={TEXTS.hold} testid="dapp-sign-hold" tone="secondary" disabled={props.disabled} onDone={props.onSign} />
       ) : (
-        <button class="btn btn--primary" type="button" data-testid="dapp-sign" disabled={waiting} onClick={props.onSign}>
+        <button class="btn btn--primary" type="button" data-testid="dapp-sign" disabled={waiting || props.disabled} onClick={props.onSign}>
           Sign
         </button>
       )}
       {/* past the warning of 32 bytes or an unlimited permit, Reject is the first button */}
-      <button type="button" class={hold ? 'btn btn--primary' : 'btn btn--secondary'} data-testid="dapp-reject" onClick={() => reject(props.a)}>
+      <button type="button" class={hold ? 'btn btn--primary' : 'btn btn--secondary'} data-testid="dapp-reject" disabled={props.disabled} onClick={props.onReject ?? (() => reject(props.a))}>
         Reject
       </button>
     </div>
