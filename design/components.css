@@ -79,6 +79,19 @@
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
 
+/* No focus ring or focus look for a mouse or a touch (Max, 19 Dec: it feels like a bug); a keyboard
+   user keeps them. The app sets data-input="keys" on the root at a Tab or an arrow key and
+   "pointer" at a press (input-mode.ts); without it, as on the site, a press is assumed. What a
+   screen moves focus to without a tab stop is never ringed. */
+:root:not([data-input="keys"]) :focus-visible,
+:root:not([data-input="keys"]) .is-focus {
+  outline: none;
+}
+
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
 /* =============================================================================================
    1. Page structure
    ============================================================================================= */
@@ -1245,7 +1258,7 @@
   background: var(--light-pass-primary);
 }
 
-.btn:not(:disabled, [aria-disabled="true"], [aria-busy="true"], .is-done):is(:hover, :focus-visible, .is-hover, .is-focus)::before {
+.btn:not(:disabled, [aria-disabled="true"], [aria-busy="true"], .is-done):is(:hover, :focus-visible:is(:root[data-input="keys"] *), .is-hover, .is-focus)::before {
   animation: light-pass var(--duration-light) var(--ease-light) 1 both;
 }
 
@@ -5038,7 +5051,7 @@ html:has(.screen-bar--sticky) {
 }
 
 /* Hovered or focused, one tint over the logos, the address and the icon. */
-.switcher__copy:is(:hover, :focus-visible, :active, .is-hover, .is-focus, .is-pressed) {
+.switcher__copy:is(:hover, :focus-visible:is(:root[data-input="keys"] *), :active, .is-hover, .is-focus, .is-pressed) {
   background: var(--tint-hover);
   color: var(--text-main);
 }
@@ -5686,7 +5699,7 @@ html:has(.screen-bar--sticky) {
   background: var(--light-pass-primary);
 }
 
-.wallet-action:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible, .is-hover, .is-focus) .wallet-action__disc::before {
+.wallet-action:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible:is(:root[data-input="keys"] *), .is-hover, .is-focus) .wallet-action__disc::before {
   animation: light-pass var(--duration-light) var(--ease-light) 1 both;
 }
 
@@ -7136,7 +7149,7 @@ html:has(.screen-bar--sticky) {
 
 /* B-1 on the square, from the whole button: once on hover and focus, again and again while it
    waits; reduced motion keeps .btn's rule (nothing moves) and the band at rest while it waits. */
-.lock__passkey:not([aria-busy="true"]):is(:hover, :focus-visible, .is-hover, .is-focus) .lock__disc::before {
+.lock__passkey:not([aria-busy="true"]):is(:hover, :focus-visible:is(:root[data-input="keys"] *), .is-hover, .is-focus) .lock__disc::before {
   animation: light-pass var(--duration-light) var(--ease-light) 1 both;
 }
 
@@ -13209,7 +13222,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    </header>
    ============================================================================================= */
 
-/* The sheet holds focus only while nothing in it takes it. */
+/* Focus targets a screen moves focus to (tabindex -1, never tabbed to): no ring (Max, 19 Dec). */
+.site-bar__title:focus,
 .bar-sheet:focus {
   outline: none;
 }
@@ -13221,5 +13235,22 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 @container (min-width: 28rem) {
   .bar-sheet__body {
     padding-inline: var(--screen-side-wide);
+  }
+}
+
+/* A tall request's buttons (a transaction, a message) are the body's last child, a foot stuck to
+   the sheet's bottom while the request scrolls (Max, Q340); it runs edge to edge, out of the body's
+   side space (inside the guard, display: contents); the body keeps no padding below it, so the foot sticks to the sheet's edge. */
+.bar-sheet__body:has(.screen-foot) {
+  padding-bottom: 0;
+}
+
+.bar-sheet__body .screen-foot {
+  margin-inline: calc(var(--screen-side) * -1);
+}
+
+@container (min-width: 28rem) {
+  .bar-sheet__body .screen-foot {
+    margin-inline: calc(var(--screen-side-wide) * -1);
   }
 }

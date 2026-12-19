@@ -8,6 +8,7 @@
 // 19 Dec). Connected sites, from the bar's menu, in the release's list's rows and words
 // (dapp-ask.tsx, ConnectedSites). The wallet's own checks, signing and payment stay underneath
 // (flatDapps, flatMessage, flatPayment).
+import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, isAddressEqual } from 'viem'
 import { AppContext, type AppState } from '../app'
@@ -237,7 +238,7 @@ const OFFLINE = 'Could not connect the local wallet to this panel. Reopen it to 
  * and sends it. A refused transaction is the refused bar's note, its reason open, as the member can
  * act on it. Outside the app's screens (the local build's Home), the request's own app state: the
  * wallet's owner, its database. `act`: the approval's, where it should outlast the request (useFlatSiteAsk). */
-export function FlatSiteAsk({ ask, offline, wallet, ...props }: FlatSiteState & { wallet: FlatAccount; act?: ReturnType<typeof useAction> }) {
+export function FlatSiteAsk({ ask, offline, wallet, ...props }: FlatSiteState & { wallet: FlatAccount; act?: ReturnType<typeof useAction>; sheet?: boolean }) {
   const mine = useAction()
   const act = props.act ?? mine
   const at = useRef<HTMLDivElement>(null)
@@ -262,40 +263,41 @@ export function FlatSiteAsk({ ask, offline, wallet, ...props }: FlatSiteState & 
   const reject = (primary = false) => (
     <button type="button" class={`btn ${primary ? 'btn--primary' : 'btn--secondary'}`} disabled={act.busy} onClick={ask.reject} data-testid="dapp-reject">Reject</button>
   )
+  // The buttons of a transaction or a message stand in the sheet's foot (components.css, 57: the
+  // body's last child, stuck to the sheet's foot while the request above scrolls); elsewhere under it.
+  const buttons = (children: ComponentChildren, hold?: string) => props.sheet
+    ? <div class="screen-foot stratum--night stratum--grain" data-testid="dapp-buttons" data-hold={hold}>{children}</div>
+    : <div class="actions row" data-testid="dapp-buttons" data-hold={hold}>{children}</div>
   // a panel (ui.tsx, Panel) of its own, so in a sheet it is the body's first, with no rule (styles.css)
   return (
     <AppContext.Provider value={own}>
-      <div ref={at} class="panel" data-testid="flat-site" data-kind={kind} data-origin={ask.origin}>
-        <h2 class="panel__title">{flatAskTitle(ask)}</h2>
-        <div class="stack stack--sm" data-testid="dapp-origin" data-origin={ask.origin}>
-          <SiteHead origin={ask.origin} />
-        </div>
-        <AskGuard key={ask.id} id={ask.id} guarded>
+      <AskGuard key={ask.id} id={ask.id} guarded>
+        <div ref={at} class="panel" data-testid="flat-site" data-kind={kind} data-origin={ask.origin}>
+          <h2 class="panel__title">{flatAskTitle(ask)}</h2>
+          <div class="stack stack--sm" data-testid="dapp-origin" data-origin={ask.origin}>
+            <SiteHead origin={ask.origin} />
+          </div>
           {kind === 'connect' && <FlatConnect ask={ask} wallet={wallet} busy={act.busy} onGrant={approve} />}
           {tx === 'checking' && <>
             <p class="t-muted" data-testid="flat-site-checking">{REVIEW.checking}</p>
             <div class="actions row">{reject()}</div>
           </>}
-          {tx && tx !== 'checking' && <>
-            <SiteTxReview origin={ask.origin} chain={ask.chain} tx={tx} onState={setEstimate} />
-            <div class="actions row" data-testid="dapp-buttons">
-              <HoldButton key={ask.id} disabled={act.busy} testid="flat-site-approve" label={signLabel('Hold to sign and send', estimate)} onDone={approve} />
-              {reject()}
-            </div>
-          </>}
-          {message && <>
-            <FlatMessage ask={ask} message={message} wallet={wallet} />
-            <div class="actions row" data-testid="dapp-buttons" data-hold={message.permit ? 'permit' : undefined}>
-              {message.permit
-                ? <HoldButton key={ask.id} disabled={act.busy} testid="dapp-sign-hold" tone="secondary" label={GUARD.hold} onDone={approve} />
-                : <button type="button" class="btn btn--primary" disabled={act.busy} data-testid="dapp-sign" onClick={approve}>Sign</button>}
-              {reject(message.permit)}
-            </div>
-          </>}
-        </AskGuard>
-        <Progress step={act.step} started={act.started} />
-        <ErrorLine error={act.error} />
-      </div>
+          {tx && tx !== 'checking' && <SiteTxReview origin={ask.origin} chain={ask.chain} tx={tx} onState={setEstimate} />}
+          {message && <FlatMessage ask={ask} message={message} wallet={wallet} />}
+          <Progress step={act.step} started={act.started} />
+          <ErrorLine error={act.error} />
+        </div>
+        {tx && tx !== 'checking' && buttons(<>
+          <HoldButton key={ask.id} disabled={act.busy} testid="flat-site-approve" label={signLabel('Hold to sign and send', estimate)} onDone={approve} />
+          {reject()}
+        </>)}
+        {message && buttons(<>
+          {message.permit
+            ? <HoldButton key={ask.id} disabled={act.busy} testid="dapp-sign-hold" tone="secondary" label={GUARD.hold} onDone={approve} />
+            : <button type="button" class="btn btn--primary" disabled={act.busy} data-testid="dapp-sign" onClick={approve}>Sign</button>}
+          {reject(message.permit)}
+        </>, message.permit ? 'permit' : undefined)}
+      </AskGuard>
     </AppContext.Provider>
   )
 }
@@ -311,7 +313,7 @@ export function useFlatSiteAsk({ ask, offline }: Pick<FlatSiteState, 'ask' | 'of
   const stage = stageOf(ask)
   const sheet = wallet && ask && (
     <BarSheet label={flatAskTitle(ask)} onEscape={ask.reject} at={stage} testid="flat-site-sheet">
-      <FlatSiteAsk ask={ask} offline={false} wallet={wallet} act={act} />
+      <FlatSiteAsk ask={ask} offline={false} wallet={wallet} act={act} sheet />
     </BarSheet>
   )
   const line = offline ? <p class="error">{OFFLINE}</p> : act.error && <ErrorLine error={act.error} />

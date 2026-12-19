@@ -122,7 +122,7 @@ function siteAsk(db: IDBDatabase) {
   return (
     <BarSheet label={flatAskTitle(ask)} onEscape={ask.reject} testid="flat-site-sheet">
       <FlatReader.Provider value={() => ctxFor(db, CHAIN)}>
-        <FlatSiteAsk ask={ask} offline={false} wallet={wallet} />
+        <FlatSiteAsk ask={ask} offline={false} wallet={wallet} sheet />
       </FlatReader.Provider>
     </BarSheet>
   )
