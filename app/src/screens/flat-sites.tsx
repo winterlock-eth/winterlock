@@ -21,6 +21,7 @@ import { activeSite, activeTabId, startSiteHere, watchActiveSite } from '../lib/
 import { type EstimateState } from '../lib/balance-changes'
 import { type FlatAsk, flatDapps } from '../lib/flat-dapps'
 import { type FlatAccount, connectFlat } from '../lib/flat-owner'
+import { STILL_PENDING } from '../lib/flat-relay'
 import { loadSuffixes, suffixesNow } from '../lib/site-name'
 import { BarSheet, ErrorLine, HoldButton, Panel, Progress, ShortAddr, type StepState } from '../ui'
 import { usePermitReads } from './approvals'
@@ -232,7 +233,8 @@ function useAskAction(askId: number | undefined) {
     try {
       return await f((label, p) => patch(id, { step: { label, done: p?.done, total: p?.total } }))
     } catch (e) {
-      patch(id, { error: short(e) })
+      // a payment still pending is shown by the wallet where pending payments show, not as an error
+      patch(id, { error: short(e) === STILL_PENDING ? null : short(e) })
       return undefined
     } finally {
       patch(id, { busy: false, step: null })
@@ -240,7 +242,8 @@ function useAskAction(askId: number | undefined) {
   }
   const current = askId !== undefined ? (byId[askId] ?? IDLE) : IDLE
   const outlasting = askId === undefined && latest.current !== undefined ? (byId[latest.current]?.error ?? null) : null
-  return { current, outlasting, run }
+  const dismiss = () => { if (latest.current !== undefined) patch(latest.current, { error: null }) }
+  return { current, outlasting, run, dismiss }
 }
 
 function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatAccount; act: ReturnType<typeof useAskAction>; sheet?: boolean }) {
@@ -357,7 +360,12 @@ export function useFlatSiteAsk({ ask, offline }: Pick<FlatSiteState, 'ask' | 'of
     </BarSheet>
   )
   const line = offline ? <p class="error">{OFFLINE}</p> : act.outlasting && <ErrorLine error={act.outlasting} />
-  const alerts = wallet && line && <div style={{ padding: 'var(--space-4) var(--screen-side)' }}>{line}</div>
+  const alerts = wallet && line && (
+    <div style={{ padding: 'var(--space-4) var(--screen-side)' }}>
+      {line}
+      {!offline && <button type="button" class="btn btn--secondary" onClick={act.dismiss} data-testid="alert-dismiss">Dismiss</button>}
+    </div>
+  )
   return { sheet: sheet || null, alerts: alerts || null }
 }
 

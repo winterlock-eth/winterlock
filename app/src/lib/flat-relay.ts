@@ -293,6 +293,10 @@ type Included = { hash: Hex; payment: bigint }
 
 /** On recovery look up the exact SafeTx first. The caller can find an
  * already mined transaction, or authorize resubmission on a confirmed 404. */
+/** What the relayed payment's wait ends with when the relayer has not included it by the deadline. The
+ * payment stays pending in the wallet (Home's waiting row), so no screen pins this as an error. */
+export const STILL_PENDING = 'The transaction is still pending. Check the Safe before trying again.'
+
 export async function deliverFlat(quote: RelayIdentity, tx: SafeTx, signatures: Hex,
   recover?: (missing: boolean) => Promise<Included | undefined>) {
   const { safe, chain: chainId, hash, url } = quote
@@ -322,7 +326,7 @@ export async function deliverFlat(quote: RelayIdentity, tx: SafeTx, signatures: 
       return { hash: rec.txHash, payment: uint(rec.payment) }
     }
     if (rec.status !== 'waiting' && rec.status !== 'sent') throw new Error('Unknown relayer status.')
-    if (Date.now() >= deadline) throw new Error('The transaction is still pending. Check the Safe before trying again.')
+    if (Date.now() >= deadline) throw new Error(STILL_PENDING)
     await new Promise(resolve => setTimeout(resolve, 500))
     rec = await request<RelayedView>(url, `/transactions/${hash}`, undefined, 15_000, chainId)
   }
