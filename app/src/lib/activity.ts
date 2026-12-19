@@ -166,7 +166,7 @@ export async function readActivity(db: IDBDatabase, chainId: number, safe: Addre
   if (missing.length) entries = parse(await chainDetails(db, chainId, missing))
   // newest first, as the service orders them; the same moment keeps the service's order
   entries.sort((a, b) => b.at - a.at)
-  for (const e of entries) listed.set(listedKey(chainId, safe, e.id), e)
+  keepListed(chainId, safe, entries)
   return { status: 'ok', entries, next: nextOffset(page.next, offset, limit) }
 }
 
@@ -719,16 +719,26 @@ export function mergeHistory(nets: NetHistory[], f: ActivityFilter): { entries: 
 
 // --- a transaction's details (screens/activity-detail.tsx) ---
 
-/** The entries read this session (readActivity), by network, Safe and id, so a row's details open
- * on what its list read, with no request of their own. */
+/** The entries read this session (readActivity, or another Activity reader via keepListed), by
+ * network, Safe and id, so a row's details open on what its list read, with no read of their own. */
 const listed = new Map<string, ActivityEntry>()
 const listedKey = (chain: number, safe: Address, id: string) => `${chain}:${safe.toLowerCase()}:${id}`
+
+/** Keeps the entries a list read this session for `safe` on `chain` (listedEntry, entryOf). */
+export function keepListed(chain: number, safe: Address, entries: readonly ActivityEntry[]): void {
+  for (const e of entries) listed.set(listedKey(chain, safe, e.id), e)
+}
+
+/** The entry `id` of `safe` on `chain` as a list read it this session, or null. */
+export function listedEntry(chain: number, safe: Address, id: string): ActivityEntry | null {
+  return listed.get(listedKey(chain, safe, id)) ?? null
+}
 
 /** The entry `id` of `safe` on `chain`: as a list read it this session; else, where the details open
  * afresh (a reload), from the first page of its Activity there, the request Activity makes; null
  * where that page doesn't hold it or can't be read. */
 export async function entryOf(db: IDBDatabase, chain: number, safe: Address, id: string): Promise<ActivityEntry | null> {
-  const kept = listed.get(listedKey(chain, safe, id))
+  const kept = listedEntry(chain, safe, id)
   if (kept) return kept
   const p = await readActivity(db, chain, safe)
   return p.status === 'ok' ? (p.entries.find((e) => e.id === id) ?? null) : null

@@ -14,10 +14,10 @@
 
 import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
+import { type Address, isAddress, isAddressEqual } from 'viem'
 import { AppContext, type AppState } from '../app'
 import { flatNetwork } from '../lib/account-networks'
-import type { ActivityEntry, NetHistory } from '../lib/activity'
+import { type NetHistory, keepListed, listedEntry } from '../lib/activity'
 import { short } from '../lib/chain'
 import { type FlatActivity, readFlatActivity } from '../lib/flat-home'
 import { flatNetworkName, flatRpcUrl } from '../lib/flat-networks'
@@ -98,12 +98,6 @@ export const SHELL_TEXTS = {
   missing: 'This transaction isn’t in this account’s Activity now.',
 }
 
-/** The entries Activity read this session, by network, Safe and id (flatHistory), so a row's details
- * open on what its list read, with no read of their own, as Safe's service's do (lib/activity.ts,
- * entryOf). */
-const listed = new Map<string, ActivityEntry>()
-const listedKey = (chain: number, safe: Address, id: string) => `${chain}:${getAddress(safe)}:${id}`
-
 /** A read of `safe`'s Activity as johba's gives it: his, on the wallet's connection; on the play
  * page, a state's sample (play/states-flat-activity.ts). */
 export type FlatList = (db: IDBDatabase, safe: Address) => Promise<FlatActivity>
@@ -111,14 +105,14 @@ const readList: FlatList = (db, safe) => connectFlat().then((local) => readFlatA
 
 /** `safe`'s History on the wallet's network `chain`, as Activity reads it (screens/activity.tsx,
  * `read`): johba's read (lib/flat-home.ts, readFlatActivity), the whole of it at once; where the
- * transfers in weren't read from the wallet's first block, his line that says from how many blocks
- * back; where it failed, why, in its own words. */
+ * transfers in weren't read from the wallet's first block or the chain's start, his line that says
+ * from how many blocks back; where it failed, why, in its own words. */
 export const flatHistory =
   (chain: number, safe: Address, list: FlatList = readList) =>
   async (db: IDBDatabase): Promise<NetHistory> => {
     try {
       const l = await list(db, safe)
-      for (const e of l.entries) listed.set(listedKey(chain, safe, e.id), e)
+      keepListed(chain, safe, l.entries)
       return { chain, entries: l.entries, next: null, stop: null, ...(l.complete ? {} : { note: FLAT_TEXTS.range(l.blocks) }) }
     } catch (e) {
       return { chain, entries: [], next: null, stop: { status: 'failed', reason: 'said', text: short(e) } }
@@ -131,7 +125,7 @@ export const flatHistory =
  * wallet records it; a transfer in, by its transaction's hash and its log's index. */
 export function FlatDetail(props: { chain: number; safe: Address; id: string; list?: FlatList }) {
   const { chain, safe, id } = props
-  const read = async (db: IDBDatabase) => listed.get(listedKey(chain, safe, id)) ?? (await (props.list ?? readList)(db, safe)).entries.find((e) => e.id === id) ?? null
+  const read = async (db: IDBDatabase) => listedEntry(chain, safe, id) ?? (await (props.list ?? readList)(db, safe)).entries.find((e) => e.id === id) ?? null
   return <ActivityDetail chain={chain} safe={safe} on={chain} id={id} read={read} missing={SHELL_TEXTS.missing} />
 }
 

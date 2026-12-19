@@ -28,7 +28,7 @@ vi.mock('../src/lib/flat-home', async (orig) => ({
 const { AppContext } = await import('../src/app')
 const { walletRoutes, SHELL_TEXTS } = await import('../src/screens/wallet-shell')
 const { route } = await import('../src/screens/router')
-const { NO_FILTER, detailPage } = await import('../src/lib/activity')
+const { NO_FILTER, detailPage, entryOf } = await import('../src/lib/activity')
 const { TEXTS: FLAT_TEXTS } = await import('../src/screens/flat-home')
 const { TEXTS, filterChoices, menuTokens } = await import('../src/screens/activity')
 const { flatSample } = await import('../src/play/states-flat-activity')
@@ -148,6 +148,8 @@ describe('the flat wallet’s Activity', () => {
   it('a row’s details open on the entry the list read, with no read of their own; one it didn’t list, as the wallet reads it', async () => {
     F.readFlatActivity.mockResolvedValue({ entries: [SENT, GOT_USDC], complete: true, blocks: 10_000n })
     const db = await wallet(`${HOME}/activity`)
+    // shares lib/activity.ts's single session cache with entryOf
+    expect(await entryOf(db, CHAIN, SAFE, GOT_USDC.id)).toBe(GOT_USDC)
     const href = all('activity-row')[1].getAttribute('href')!
     await act(() => render(null, root as never))
     await wallet(href.slice(1), db)
