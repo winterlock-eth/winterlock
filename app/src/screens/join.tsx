@@ -759,6 +759,9 @@ export function JoinPage(props: { p: string[]; owner: string; port: JoinPort }) 
   const [, at, address, step, why] = props.p
   const { port } = props
   if (at === 'scan' && port.scanned) return <ScanScreen chain={port.chain} scanned={port.scanned} />
+  // a Safe's address alone (/join/<Safe>; the tester page's Add your Safe): its own screen on the
+  // port's network, checked as an address typed under Add by address
+  if (at && !address && isAddress(at)) return <SafeScreen chain={port.chain} safe={getAddress(at)} owner={getAddress(props.owner)} port={port} />
   if (!at || !address || !isAddress(address)) return <FindScreen port={port} />
   const chain = Number(at)
   const safe = getAddress(address)

@@ -342,7 +342,9 @@ export const POST_TEXTS = {
 /** A write to the relayer's queue, asked again while it says to wait, at most three times: its rate
  * limit (429), or busy (503, with Retry-After). After any other failure the queue is read: where it
  * holds the signature (`held`), the write was taken and only its answer was lost. Otherwise the flow
- * stops, saying what is known (POST_TEXTS). */
+ * stops, saying what is known (POST_TEXTS): Refused where the relayer explicitly refused it (4xx,
+ * 408 apart) and kept nothing, else ServiceError so callers know the relayer may have kept it and
+ * retry the same signature. */
 async function toRelayer(write: () => Promise<void>, held: () => Promise<boolean>, step: (label: string) => void): Promise<void> {
   for (let i = 0; ; i++) {
     try {
@@ -356,8 +358,9 @@ async function toRelayer(write: () => Promise<void>, held: () => Promise<boolean
         continue
       }
       if (await held().catch(() => false)) return
-      const refused = e instanceof ServiceError && e.status !== undefined && e.status < 500
-      throw new Refused(`${sentence(why(e))} ${refused ? POST_TEXTS.refused : POST_TEXTS.lost}`)
+      const refused = e instanceof ServiceError && e.status !== undefined && e.status >= 400 && e.status < 500 && e.status !== 408
+      if (refused) throw new Refused(`${sentence(why(e))} ${POST_TEXTS.refused}`)
+      throw new ServiceError(`${sentence(why(e))} ${POST_TEXTS.lost}`, e instanceof ServiceError ? e.status : undefined)
     }
   }
 }
