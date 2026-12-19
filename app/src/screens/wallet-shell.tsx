@@ -2,21 +2,24 @@
 // browser-wallet.tsx has read and checked the wallet, the router under the app's context, the
 // wallet's Safe as the browser's own (lib/solo.ts: its 1-of-1 Safe is "your Winterlock Wallet"),
 // the switcher in the screen bar, and johba's site bar and requests on Home. What the wallet does
-// its own way stays johba's: a pending payment (wallet-send.tsx), Activity and a token's page
-// (flat-home.tsx), and his setup flow before there is a wallet (browser-wallet.tsx). Send is ours on
-// his payment path (flat-send.tsx). A payment that waits shows on Home as what waits in a Safe's
+// its own way stays johba's: a pending payment (wallet-send.tsx), a token's page (flat-home.tsx),
+// and his setup flow before there is a wallet (browser-wallet.tsx). Send is ours on his payment path
+// (flat-send.tsx), and Activity ours over his read of it (activity.tsx; flatHistory): its filter, and
+// each row opening its details. A payment that waits shows on Home as what waits in a Safe's
 // queue does, and opens his pending screen; while it waits, every Send route of its Safe opens it,
 // as one payment blocks the next (#281). A team Safe's Send proposes through the relayer's queue
 // (team-send.tsx), and its queued transactions are signed and sent on their review; its own
 // payments don't wait for the wallet's. A transaction's details are ours (activity-detail.tsx), over
-// the entry his Activity reads, for Send's result screen to open (#333).
+// the entry Activity reads, for Send's result screen (#333) and Activity's rows (#336) to open.
 
 import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { type Address, isAddress, isAddressEqual } from 'viem'
+import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { AppContext, type AppState } from '../app'
 import { flatNetwork } from '../lib/account-networks'
-import { readFlatActivity } from '../lib/flat-home'
+import type { ActivityEntry, NetHistory } from '../lib/activity'
+import { short } from '../lib/chain'
+import { type FlatActivity, readFlatActivity } from '../lib/flat-home'
 import { flatNetworkName, flatRpcUrl } from '../lib/flat-networks'
 import { type FlatAccount, connectFlat, resolveFlatPayment } from '../lib/flat-owner'
 import type { Env } from '../lib/flows'
@@ -26,8 +29,9 @@ import { addSafe } from '../lib/safe-list'
 import { sendWaiting } from '../lib/send-routes'
 import { HeaderAlerts, HeaderExtra, Screen, SiteSlot } from '../ui'
 import { useWallet } from '../wallet-context'
+import { ActivityScreen, activityRoute } from './activity'
 import { ActivityDetail } from './activity-detail'
-import { FlatActivity, FlatToken } from './flat-home'
+import { TEXTS as FLAT_TEXTS, FlatToken } from './flat-home'
 import { FlatSend } from './flat-send'
 import { TeamSend, teamActions } from './team-send'
 import { type Routes, route, txScreen } from './router'
@@ -94,25 +98,50 @@ export const SHELL_TEXTS = {
   missing: 'This transaction isn’t in this account’s Activity now.',
 }
 
+/** The entries Activity read this session, by network, Safe and id (flatHistory), so a row's details
+ * open on what its list read, with no read of their own, as Safe's service's do (lib/activity.ts,
+ * entryOf). */
+const listed = new Map<string, ActivityEntry>()
+const listedKey = (chain: number, safe: Address, id: string) => `${chain}:${getAddress(safe)}:${id}`
+
+/** A read of `safe`'s Activity as johba's gives it: his, on the wallet's connection; on the play
+ * page, a state's sample (play/states-flat-activity.ts). */
+export type FlatList = (db: IDBDatabase, safe: Address) => Promise<FlatActivity>
+const readList: FlatList = (db, safe) => connectFlat().then((local) => readFlatActivity(db, local, safe))
+
+/** `safe`'s History on the wallet's network `chain`, as Activity reads it (screens/activity.tsx,
+ * `read`): johba's read (lib/flat-home.ts, readFlatActivity), the whole of it at once; where the
+ * transfers in weren't read from the wallet's first block, his line that says from how many blocks
+ * back; where it failed, why, in its own words. */
+export const flatHistory =
+  (chain: number, safe: Address, list: FlatList = readList) =>
+  async (db: IDBDatabase): Promise<NetHistory> => {
+    try {
+      const l = await list(db, safe)
+      for (const e of l.entries) listed.set(listedKey(chain, safe, e.id), e)
+      return { chain, entries: l.entries, next: null, stop: null, ...(l.complete ? {} : { note: FLAT_TEXTS.range(l.blocks) }) }
+    } catch (e) {
+      return { chain, entries: [], next: null, stop: { status: 'failed', reason: 'said', text: short(e) } }
+    }
+  }
+
 /** The details of entry `id` of `safe`'s Activity on `chain` (screens/activity-detail.tsx), as
- * johba's Activity reads it (lib/flat-home.ts, readFlatActivity): a payment of the wallet's, or of
- * a team Safe's through it, by its SafeTx hash, from the moment the wallet records it. */
-export function FlatDetail(props: { chain: number; safe: Address; id: string }) {
+ * Activity read it this session, else as johba's read gives it (lib/flat-home.ts, readFlatActivity):
+ * a payment of the wallet's, or of a team Safe's through it, by its SafeTx hash, from the moment the
+ * wallet records it; a transfer in, by its transaction's hash and its log's index. */
+export function FlatDetail(props: { chain: number; safe: Address; id: string; list?: FlatList }) {
   const { chain, safe, id } = props
-  const read = (db: IDBDatabase) =>
-    connectFlat()
-      .then((local) => readFlatActivity(db, local, safe))
-      .then((l) => l.entries.find((e) => e.id === id) ?? null)
+  const read = async (db: IDBDatabase) => listed.get(listedKey(chain, safe, id)) ?? (await (props.list ?? readList)(db, safe)).entries.find((e) => e.id === id) ?? null
   return <ActivityDetail chain={chain} safe={safe} on={chain} id={id} read={read} missing={SHELL_TEXTS.missing} />
 }
 
 /** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,
- * and his pending screen while a payment waits; his Activity and token pages, and a transaction's
- * details over his Activity's entry; Add a Safe and a Safe's signers on the wallet's port and reads
- * (wallet-team.tsx). A team Safe's on the wallet's network: Send through the team port
- * (team-send.tsx); a queued transaction, its approvals counted as the Safe counts them
- * (lib/confirmations.ts), signed and sent there (teamActions); Activity, with what it paid through
- * the wallet, and a transaction's details there. */
+ * and his pending screen while a payment waits; our Activity over his read of it, filtered as its
+ * route says (a token's), and a transaction's details over its entry; his token pages; Add a Safe
+ * and a Safe's signers on the wallet's port and reads (wallet-team.tsx). A team Safe's on the
+ * wallet's network: Send through the team port (team-send.tsx); a queued transaction, its approvals
+ * counted as the Safe counts them (lib/confirmations.ts), signed and sent there (teamActions);
+ * Activity, with what it paid through the wallet, and a transaction's details there. */
 export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' | 'pending'>, env?: Env): Routes {
   const mine = (chain: number, safe: string) => chain === w.chain && isAddressEqual(safe as `0x${string}`, w.account.safe)
   return {
@@ -123,11 +152,11 @@ export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' |
     },
     activity: (chain, safe, rest) => {
       if (chain !== w.chain) return null
-      const wallet = mine(chain, safe) ? w.account : { ...w.account, safe }
+      const at = mine(chain, safe) ? w.account.safe : safe
       return rest[0] === 'tx' && rest[1] ? (
-        <FlatDetail key={`${safe}/activity/tx/${rest[1]}`} chain={chain} safe={wallet.safe} id={decodeURIComponent(rest[1])} />
+        <FlatDetail key={`${safe}/activity/tx/${rest[1]}`} chain={chain} safe={at} id={decodeURIComponent(rest[1])} />
       ) : (
-        <FlatActivity key={safe} wallet={wallet} chain={chain} />
+        <ActivityScreen key={`${safe}/activity/${rest.join('/')}`} chain={chain} safe={at} filter={activityRoute(rest, chain)} read={flatHistory(chain, at)} />
       )
     },
     token: (chain, safe, token) => (mine(chain, safe) ? <FlatToken wallet={w.account} chain={chain} token={token} network={flatNetworkName(chain)} /> : null),

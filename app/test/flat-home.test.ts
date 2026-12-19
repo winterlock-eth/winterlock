@@ -134,6 +134,35 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('shows an ETH paym
     expect(both.entries.filter((e) => e.kind === 'sent').map((e) => e.amount?.symbol).sort()).toEqual(['ETH', 'TST'])
     expect(both.entries.filter((e) => e.kind === 'received').map((e) => e.amount?.symbol)).toEqual(['TST', 'ETH'])
 
+    // A failed call still pays the relayer's refund (Safe 1.4.1 ExecutionFailure), in ETH or a token
+    const failedEth = keccak256(toHex('a failed call')) as Hex
+    const failedToken = keccak256(toHex('a failed call with token fee')) as Hex
+    await writeStrict(db, 'settings', [
+      {
+        key: `flat-outcome.v1:${local.chain}:${safe}:${failedEth}:${registration}`,
+        value: {
+          saved: { hash: failedEth, safe, chain: local.chain, registration, safeTx: flatTxJson(safeTx({ to: RECIPIENT, data: '0x12345678', nonce: 2n, gasPrice: 1n })) },
+          summary: { status: 'failed', hash: failedEth, safe, nonce: '2', transaction: paid.transactionHash, refund: '31000000000000' },
+        },
+      },
+      {
+        key: `flat-outcome.v1:${local.chain}:${safe}:${failedToken}:${registration}`,
+        value: {
+          saved: { hash: failedToken, safe, chain: local.chain, registration, safeTx: flatTxJson(safeTx({ to: RECIPIENT, data: '0x12345678', nonce: 3n, gasPrice: 1n, gasToken: token })) },
+          summary: { status: 'failed', hash: failedToken, safe, nonce: '3', transaction: paid.transactionHash, refund: '500000' },
+        },
+      },
+    ])
+    const withFailed = await readFlatActivity(db, local, safe)
+    expect(withFailed.entries.find((e) => e.id === failedEth)).toMatchObject({
+      kind: 'call', party: RECIPIENT, ok: false,
+      moved: [{ value: 31_000_000_000_000n, decimals: 18, symbol: 'ETH', token: null, way: 'out' }],
+    })
+    expect(withFailed.entries.find((e) => e.id === failedToken)).toMatchObject({
+      kind: 'call', party: RECIPIENT, ok: false,
+      moved: [{ value: 500_000n, decimals: 6, symbol: 'TST', token, way: 'out' }],
+    })
+
     // a token the Safe was seen with (held-tokens.ts) is read too
     await noteTokens(db, local.chain, safe, [token])
     expect(await readFlatHoldings(db, local, safe)).toEqual([tst])

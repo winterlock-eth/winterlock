@@ -42,6 +42,7 @@ const ROWS: { name: string; r: RowModel; named?: boolean }[] = [
   { name: 'a long amount', r: pastRow(past({ kind: 'received', amount: frost('1234567890'), party: DAPP })) },
   { name: 'a call that moved nothing', r: pastRow(past({ kind: 'call', party: DAPP })) },
   { name: 'a failed call', r: pastRow(past({ kind: 'call', amount: ETH('0.01'), party: DAPP, ok: false })) },
+  { name: 'a failed call with a fee', r: pastRow(past({ kind: 'call', party: DAPP, ok: false, moved: [{ ...ETH('0.000031'), way: 'out' }] })) },
   { name: 'your signer added', r: pastRow(past({ kind: 'signers', change: 'add', party: YOU })) },
   { name: 'a swap of two coins', r: pastRow(past({ kind: 'call', party: DAPP, swap: { out: usdc('41.86'), in: weth('0.0278') } })) },
   { name: 'a swap from ETH', r: pastRow(past({ kind: 'call', party: DAPP, swap: { out: ETH('0.05'), in: usdc('160.12') } })) },
@@ -216,9 +217,13 @@ describe('Activity’s rows against the design copy', () => {
     const none = of('a call that moved nothing')
     expect([none.kind, none.amount, none.pic]).toEqual(['activity-call', '', false])
     expect(eye(none.party)).toEqual(['code'])
-    // a failed call: "Failed" where the amount stands
+    // a failed call: "Failed" where the amount stands; with a relayer fee, "+1" beside it
     const failed = of('a failed call')
     expect([failed.title, failed.amount, failed.pic]).toEqual(['Contract call', 'Failed', true])
+    const failedFee = of('a failed call with a fee')
+    expect([failedFee.title, failedFee.amount, failedFee.pic]).toEqual(['Contract call', 'Failed+1', true])
+    const feeCount = all(find(rowOf(byName['a failed call with a fee'].r), 'activity-row__amount')!).find((e) => e.props['data-testid'] === 'activity-count')!
+    expect([feeCount.props.title, text(feeCount)]).toEqual(['−0.000031 ETH', '+1, sent 0.000031 ETH'])
     // a signer change: no amount, the signer's picture in the art, its short address on the second line
     const signer = of('your signer added')
     expect([signer.kind, signer.title, signer.amount, signer.pic]).toEqual(['activity-signers', 'Signer added', '', false])
