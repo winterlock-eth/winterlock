@@ -73,6 +73,8 @@
         and the recovery words typed in (extension)
     56. The panel over Home after a setup: Home dimmed under the account menu's scrim, the small
         turning mark and the path's own end (extension)
+    57. A site's request over the screen: the account menu's sheet and scrim from the bar's row
+        (extension, the flat wallet)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -2509,7 +2511,8 @@ select.input:focus {
   z-index: 5;
 }
 
-.screen-bar--sticky:has(.note:not(dialog .note)) {
+/* A note in a dialog, or in a site's request over the screen (57), is none of the bar's. */
+.screen-bar--sticky:has(.note:not(dialog .note, .bar-sheet .note)) {
   position: relative;
 }
 
@@ -5058,6 +5061,8 @@ html:has(.screen-bar--sticky) {
   color: var(--text-amber);
 }
 
+/* The menu's layer, a site's request's too (57): one rule, so both open from the row alike. */
+.bar-sheet,
 .switcher__menu {
   position: absolute;
   inset-inline: 0;
@@ -5071,17 +5076,21 @@ html:has(.screen-bar--sticky) {
   color: var(--text-main);
 }
 
-/* The rows scroll, not the menu itself, so its grain on night covers it whole. */
+/* The rows scroll, not the menu itself, so its grain on night covers it whole; a request's body
+   too (57). */
+.bar-sheet__body,
 .switcher__menu > :is(.list, .switcher__rows) {
   min-height: 0;
   overflow-y: auto;
 }
 
+.stratum--night .bar-sheet,
 .stratum--night .switcher__menu {
   isolation: isolate;
   border: var(--rule-w) solid var(--field-edge);
 }
 
+.stratum--night .bar-sheet::before,
 .stratum--night .switcher__menu::before {
   content: "";
   position: absolute;
@@ -5098,7 +5107,9 @@ html:has(.screen-bar--sticky) {
    lies under the bar's row, from the row's foot to the panel's (the head, the body, the site bar),
    the menu as it is over it; the row, the account and the menu control, stays lit. Before the menu
    in the markup, so the menu stands over it at the same z-index. A tap on the scrim closes the
-   menu, and only that: nothing under it is reached. */
+   menu, and only that: nothing under it is reached. A site's request lies over the same scrim (57),
+   where a tap closes nothing. */
+.bar-sheet__scrim,
 .switcher__scrim {
   position: absolute;
   inset-inline: 0;
@@ -13161,4 +13172,54 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   flex-direction: column;
   align-self: stretch;
   gap: var(--space-2);
+}
+
+/* =============================================================================================
+   57. A site's request over the screen (the flat wallet, 19 Dec; for Max to see; Max's note on the
+   tester page's Connect: "When I click connect this screen looks off. It should have the same dark
+   background behaviour like the address picker from top."): where the wallet's screens show a
+   site's request (to connect, a transaction, a message, a refused transaction's note), it opens
+   as the account menu opens (27), on every screen: a sheet hanging from the screen bar's row,
+   as wide as the bar, the night with its grain inside the field's edge, and under it the menu's
+   scrim (--scrim-night) from the row's foot to the panel's, over the head, the site bar and the
+   body. One rule draws the menu and the sheet, one the scrims, so both open alike; no motion, as
+   the menu has none. The row stays lit, as under the menu, but nothing in it is reached while the
+   request is open: the switcher and the bar's menu are inert with all that lies under the scrim.
+   The request no longer stands in the bar's flow, so it never makes the bar taller (Q330), and a
+   note in it never unsticks the bar (9). Its body (.bar-sheet__body) has the screen's side space
+   and --space-4 above and below, and scrolls where the request is taller than the sheet (a
+   transaction's review with its balance changes), as the menu's rows scroll; the sheet is never
+   taller than the room the menu has. A dialog (role="dialog", aria-modal, named by the request's
+   title): focus moves into it as it opens (the step's title in the connect steps, else the
+   sheet), and goes back where it was once the request closes. Escape is Cancel (Reject,
+   Dismiss): it refuses the request, as the button does. A tap on the scrim reaches nothing and
+   closes nothing, as on the panel over Home (56): a site's request waits for an answer, and a
+   stray tap is none (the menu's scrim closes the menu, 27). The connect steps stand in a ruled
+   panel (.panel), their groups --space-3 apart, as the release's request shows them (48).
+   Contrast on night (#141929): the sheet's edge --rule-field, 4.7:1, and 5.3:1 on the scrim's
+   #090B12; its words as the request's on night.
+   <header class="screen-bar__row">
+     …the switcher, the bar's menu…
+     <div class="bar-sheet__scrim" aria-hidden="true"></div>
+     <div class="bar-sheet" role="dialog" aria-modal="true" aria-label="A site asks to connect" tabindex="-1">
+       <div class="bar-sheet__body">
+         <section class="panel"><h2 class="panel__title">A site asks to connect</h2>…</section>
+       </div>
+     </div>
+   </header>
+   ============================================================================================= */
+
+/* The sheet holds focus only while nothing in it takes it. */
+.bar-sheet:focus {
+  outline: none;
+}
+
+.bar-sheet__body {
+  padding: var(--space-4) var(--screen-side);
+}
+
+@container (min-width: 28rem) {
+  .bar-sheet__body {
+    padding-inline: var(--screen-side-wide);
+  }
 }

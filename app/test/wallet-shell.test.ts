@@ -35,7 +35,7 @@ import { WalletOwners } from '../src/screens/wallet-team'
 import { JoinPage } from '../src/screens/join'
 import { TeamSend } from '../src/screens/team-send'
 import { TxScreen } from '../src/screens/transaction'
-import { HeaderAlerts, HeaderExtra, Screen, SiteSlot } from '../src/ui'
+import { HeaderAlerts, HeaderExtra, HeaderSheet, Screen, SiteSlot } from '../src/ui'
 import { type FlatConnection, FlatConnectedSites } from '../src/screens/flat-sites'
 import { freshDb } from './flat-helpers'
 
@@ -54,16 +54,17 @@ const child = (n: El) => n.props.children as El
 
 /** The shell's tree for `path`: its providers' values, and the screen under them. */
 function shell(path: string, wallet: Partial<ShellWallet> | null = {}, reload = () => {}) {
-  const w: ShellWallet | null = wallet && { account, chain: CHAIN, send: h('main', { 'data-testid': 'johba-send' }) as VNode, siteBar: h('section', { 'data-testid': 'site-bar' }), asks: h('p', { 'data-testid': 'asks' }), ...wallet }
+  const w: ShellWallet | null = wallet && { account, chain: CHAIN, send: h('main', { 'data-testid': 'johba-send' }) as VNode, siteBar: h('section', { 'data-testid': 'site-bar' }), asks: h('p', { 'data-testid': 'asks' }), sheet: h('div', { 'data-testid': 'sheet' }), ...wallet }
   const app: AppState = { env: { db: {} as IDBDatabase, core: {} as never }, safeAccount: w && { owner: w.account.owner }, reload: async () => reload() }
   const top = ShellView({ app, path, wallet: w }) as El
   const extra = child(top)
   const alerts = child(extra)
-  const site = child(alerts)
+  const sheet = child(alerts)
+  const site = child(sheet)
   const own = child(site)
   const waits = child(own)
   const tx = child(waits)
-  return { w, top, extra, alerts, site, own, waits, tx, screen: child(tx) }
+  return { w, top, extra, alerts, sheet, site, own, waits, tx, screen: child(tx) }
 }
 
 const TO = getAddress('0x0000000000000000000000000000000000000b0b')
@@ -79,7 +80,7 @@ afterEach(() => {
 describe('an existing wallet', () => {
   it('opens our Home under the app’s context, its owner the account, with the switcher, the site bar and the last outcome', async () => {
     const reload = vi.fn()
-    const { top, extra, alerts, site, screen } = shell('/', { outcome: h('p', { 'data-testid': 'done' }) }, reload)
+    const { top, extra, alerts, sheet, site, screen } = shell('/', { outcome: h('p', { 'data-testid': 'done' }) }, reload)
     expect(top.type).toBe(AppContext.Provider)
     const app = top.props.value as AppState
     expect(app.safeAccount).toEqual({ owner: OWNER })
@@ -87,6 +88,8 @@ describe('an existing wallet', () => {
     expect(reload).toHaveBeenCalledOnce()
     expect([extra.type, (extra.props.value as El).type]).toEqual([HeaderExtra.Provider, SafeSwitch])
     expect([alerts.type, (alerts.props.value as El).props['data-testid']]).toEqual([HeaderAlerts.Provider, 'asks'])
+    // a site's request over each screen from its bar's row (flat-sites.tsx, useFlatSiteAsk)
+    expect([sheet.type, (sheet.props.value as El).props['data-testid']]).toEqual([HeaderSheet.Provider, 'sheet'])
     expect(site.type).toBe(SiteSlot.Provider)
     const bar = [(site.props.value as { bar: El }).bar.props.children].flat() as El[]
     expect(bar[0].props['data-testid']).toBe('site-bar')
@@ -106,7 +109,7 @@ describe('an existing wallet', () => {
     type Reader = (db: IDBDatabase) => Promise<ReadonlyMap<string, number>>
     const app: AppState = { env: { db: {} as IDBDatabase, core: {} as never }, safeAccount: { owner: OWNER }, reload: async () => {} }
     const w: ShellWallet = { account, chain: CHAIN, send: h('main', {}) as VNode, siteBar: null, asks: null }
-    const waitsOf = (wallet: ShellWallet | null) => child(child(child(child(child(ShellView({ app, path: '/', wallet }) as El))))).props.value as Reader
+    const waitsOf = (wallet: ShellWallet | null) => child(child(child(child(child(child(ShellView({ app, path: '/', wallet }) as El)))))).props.value as Reader
     const read = waitsOf(w)
     // each render, and a new read of the same wallet: the same reader
     expect(waitsOf({ ...w, account: { ...account } })).toBe(read)
@@ -275,33 +278,40 @@ describe('an existing wallet', () => {
 
 describe('before the wallet is read', () => {
   it('Settings opens with no account and no Safe’s slots', () => {
-    const { top, alerts, site, screen } = shell('/settings', null)
+    const { top, alerts, sheet, site, screen } = shell('/settings', null)
     expect((top.props.value as AppState).safeAccount).toBeNull()
-    expect([alerts.props.value, site.props.value]).toEqual([undefined, null])
+    expect([alerts.props.value, sheet.props.value, site.props.value]).toEqual([undefined, undefined, null])
     expect(screen.type).toBe(Settings)
   })
 
-  it('a site’s request shows under Settings’ bar at once, as on Home, where the listener runs over the wallet shown', () => {
+  it('a site’s request opens over Settings at once, as on Home, where the listener runs over the wallet shown', () => {
     const asks = h('p', { 'data-testid': 'asks' })
+    const sheet = h('div', { 'data-testid': 'sheet' })
     const app: AppState = { env: { db: {} as IDBDatabase, core: {} as never }, safeAccount: null, reload: async () => {} }
     for (const path of ['/settings', '/settings/networks']) {
-      const alerts = child(child(ShellView({ app, path, wallet: null, asks }) as El))
+      const alerts = child(child(ShellView({ app, path, wallet: null, asks, sheet }) as El))
       expect(alerts.type, path).toBe(HeaderAlerts.Provider)
       expect(alerts.props.value, path).toBe(asks)
+      expect(child(alerts).type, path).toBe(HeaderSheet.Provider)
+      expect(child(alerts).props.value, path).toBe(sheet)
     }
     // a read wallet's own request, whatever else is given
-    const top = ShellView({ app, path: HOME, wallet: { account, chain: CHAIN, send: h('main', {}) as VNode, siteBar: null, asks: h('p', { 'data-testid': 'own' }) }, asks }) as El
+    const top = ShellView({ app, path: HOME, wallet: { account, chain: CHAIN, send: h('main', {}) as VNode, siteBar: null, asks: h('p', { 'data-testid': 'own' }), sheet: h('div', { 'data-testid': 'own-sheet' }) }, asks, sheet }) as El
     expect((child(child(top)).props.value as El).props['data-testid']).toBe('own')
-    // the same request as Home's (FlatSiteAsk under the bar, at the screen's sides), given to
-    // Settings, around Security and the local wallet's other screens (browser-wallet.tsx); none
-    // before the wallet is shown. Settings' shell is its own, so the wallet's sets its network again
-    // before its screens read (WalletShell, ready)
+    expect((child(child(child(top))).props.value as El).props['data-testid']).toBe('own-sheet')
+    // the same request as Home's (useFlatSiteAsk: over the screen from the bar's row, and under the
+    // row what stays of it), given to Settings, around Security and the local wallet's other
+    // screens, Home and the pending screen too (browser-wallet.tsx); none before the wallet is
+    // shown. Settings' shell is its own, so the wallet's sets its network again before its screens
+    // read (WalletShell, ready)
     const src = readFileSync(new URL('../src/screens/browser-wallet.tsx', import.meta.url), 'utf8')
-    expect(src).toContain('const asks = shown && <FlatSiteAsk {...sites} wallet={shown.wallet} />')
-    expect(src).toContain("const alerts = asks && (sites.ask || sites.offline ? <div style={{ padding: 'var(--space-4) var(--screen-side)' }}>{asks}</div> : asks)")
-    expect(src).toContain('<WalletShell key="settings" path={path} wallet={null} reload={() => reload(true)} asks={alerts} />')
-    expect(src).toContain('account: wallet, chain, pending, send: walletSend, asks: alerts, ended,')
-    expect(src.match(/<FlatSiteAsk /g)).toHaveLength(1)
+    expect(src).toContain('const { sheet, alerts } = useFlatSiteAsk(sites, shown?.wallet)')
+    expect(src).toContain('<HeaderSheet.Provider value={sheet}>{screen}</HeaderSheet.Provider>')
+    expect(src).toContain('<WalletShell key="settings" path={path} wallet={null} reload={() => reload(true)} asks={alerts} sheet={sheet} />')
+    expect(src).toContain('account: wallet, chain, pending, send: walletSend, asks: alerts, sheet, ended,')
+    expect(src).toContain('if (pending || path === send) return withAlerts(walletSend)')
+    expect(src).toContain('return withAlerts(under(')
+    expect(src).not.toMatch(/<FlatSiteAsk |sites=\{/)
   })
 
   it('a new wallet gets johba’s setup: a fresh browser holds no wallet, and only a read wallet opens our screens', async () => {

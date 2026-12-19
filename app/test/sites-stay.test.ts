@@ -2,7 +2,7 @@
 // screen across its routes, Security's too (wallet.tsx), so preact keeps its state from one route to
 // the next; a route change reads the wallet again under the screen shown, and the site listener
 // (screens/flat-sites.tsx, useFlatSites) runs on. Only a Disconnect, a lock or a forget ends the
-// connection. A site's request that arrives on another screen shows there, under its bar. A small
+// connection. A site's request that arrives on another screen opens over it from its bar. A small
 // stand-in for preact's hooks runs the screen as preact does (switcher-steady.test.ts): state kept
 // between renders, one render a microtask after a change, effects after a render where their inputs
 // changed, each frame kept.
@@ -104,7 +104,7 @@ vi.mock('../src/lib/dapp-port', async (orig) => ({
 import type { VNode } from 'preact'
 import BrowserWallet from '../src/screens/browser-wallet'
 import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar } from '../src/screens/flat-sites'
-import { HeaderAlerts } from '../src/ui'
+import { HeaderAlerts, HeaderSheet } from '../src/ui'
 import { WalletContext } from '../src/wallet-context'
 
 type Node = { type: unknown; key?: unknown; props: Record<string, unknown> & { children?: unknown } }
@@ -115,7 +115,7 @@ const all = (n: unknown, ok: (n: Node) => boolean): Node[] => [...(isNode(n) && 
 const screenOf = (frame: unknown): string => {
   const [main] = all(frame, (n) => typeof n.props.testid === 'string')
   if (main) return String(main.props.testid)
-  const [screen] = all(frame, (n) => typeof n.type === 'function' && n.type !== HeaderAlerts.Provider)
+  const [screen] = all(frame, (n) => typeof n.type === 'function' && n.type !== HeaderAlerts.Provider && n.type !== HeaderSheet.Provider)
   return screen ? (screen.type as { name: string }).name : ''
 }
 
@@ -174,7 +174,7 @@ describe('a connected site on every screen of the wallet', () => {
     expect(wallet).not.toMatch(/<Security /)
   })
 
-  it('a route change never disconnects the site: the listener starts once and runs on Receive, Send, Activity, a token’s page and Settings; a request that arrives on Settings shows under its bar', async () => {
+  it('a route change never disconnects the site: the listener starts once and runs on Receive, Send, Activity, a token’s page and Settings; a request that arrives on Settings opens over it from its bar', async () => {
     H.contexts = new Map<unknown, unknown>([[WalletContext, { env: { db: {}, core: {} } }]])
     H.opened = 0
     H.closed = 0
@@ -209,22 +209,26 @@ describe('a connected site on every screen of the wallet', () => {
       expect(bar(), path).toBeUndefined()
     }
 
-    // a site's request while Settings shows: under its bar, the same review as Home's
+    // a site's request while Settings shows: over it from its bar, the same review as Home's
+    // (flat-sites.tsx, useFlatSiteAsk)
     const ask = { id: 1, origin: ORIGIN, chain: 31337 }
+    const sheetOf = (frame: unknown) => all(frame, (n) => n.type === HeaderSheet.Provider)[0]?.props.value
     H.display!(ask)
     await w.settled()
     const frame = w.last()
     expect(screenOf(frame)).toBe('settings')
     expect((frame as unknown as Node).type).toBe(HeaderAlerts.Provider)
-    const [review] = all((frame as unknown as Node).props.value, (n) => n.type === FlatSiteAsk)
+    const [review] = all(sheetOf(frame), (n) => n.type === FlatSiteAsk)
     expect(review.props.ask).toBe(ask)
-    // and on Receive, Activity and a token's page too
-    for (const path of [`${HOME}/receive`, `${HOME}/activity`, `${HOME}/token/native`]) {
+    // and on Home, the pending screen's route, Receive, Activity and a token's page too
+    for (const path of ['/', `${HOME}/send`, `${HOME}/receive`, `${HOME}/activity`, `${HOME}/token/native`]) {
       w.go(path)
       await w.settled()
       const shown = w.last() as unknown as Node
       expect(shown.type, path).toBe(HeaderAlerts.Provider)
-      expect(all(shown.props.value, (n) => n.type === FlatSiteAsk)[0]?.props.ask, path).toBe(ask)
+      expect(all(sheetOf(shown), (n) => n.type === FlatSiteAsk)[0]?.props.ask, path).toBe(ask)
+      // never in the screen's own body as well
+      expect(all(shown.props.children, (n) => n.type === FlatSiteAsk), path).toHaveLength(0)
     }
     expect([H.opened, H.closed]).toEqual([1, 0])
 

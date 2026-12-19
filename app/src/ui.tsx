@@ -29,6 +29,75 @@ export const HeaderExtra = createContext<ComponentChildren>(null)
  * requests refused. Never in the row, also where the switcher takes the title's place. */
 export const HeaderAlerts = createContext<ComponentChildren>(null)
 
+/** What the app lays over each screen from its bar's row, as the switcher lays its menu: a site's
+ * request in the flat wallet (BarSheet; screens/flat-sites.tsx). */
+export const HeaderSheet = createContext<ComponentChildren>(null)
+
+/** What a layer opened from the screen bar's `row` covers, made inert until the returned undo, so
+ * neither focus nor a screen reader's cursor reaches it: the rest of the bar under the row (the
+ * head, a note) and the screen under the bar (the site bar, the body); with `own`, the layer's own
+ * elements in the row, the row's other parts too (the switcher, the bar's menu). What was inert
+ * already stays so. The switcher's menu (screens/switcher.tsx) and BarSheet. */
+export function coverUnder(row: Element, own?: Element[]): () => void {
+  const bar = row.parentElement
+  const screen = bar?.parentElement
+  if (!bar || !screen) return () => {}
+  const parts = [...bar.children, ...screen.children, ...(own ? row.children : [])]
+  const covered = parts.filter((el): el is HTMLElement => el !== row && el !== bar && !own?.includes(el) && !(el as HTMLElement).inert)
+  for (const el of covered) el.inert = true
+  return () => {
+    for (const el of covered) el.inert = false
+  }
+}
+
+/** A sheet over the screen from the screen bar's row (HeaderSheet), as the switcher's menu opens
+ * (design/components.css, 27 and 57): the screen under the row dimmed under the menu's scrim, the
+ * sheet over it as wide as the bar, its body scrolling where it is taller than the room. Everything
+ * but the sheet is inert while it is open, the row's own parts too (coverUnder), so the only ways
+ * out are the sheet's own. A dialog named `label`: focus moves into it as it opens, where nothing
+ * in it took focus, and goes back where it was once it closes. Escape calls `onEscape`; a tap on
+ * the scrim reaches nothing and closes nothing. `at`: what it shows, its body back at its top when
+ * that changes. */
+export function BarSheet(props: { label: string; onEscape: () => void; at?: string; testid?: string; children: ComponentChildren }) {
+  const scrim = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const escape = useRef(props.onEscape)
+  escape.current = props.onEscape
+  // what had focus before the sheet, read as it first renders: a part of it may take focus first
+  const [before] = useState(() => document.activeElement as HTMLElement | null)
+  useEffect(() => {
+    const el = sheet.current!
+    const row = el.closest('.screen-bar__row')
+    const uncover = row ? coverUnder(row, [el, scrim.current!]) : () => {}
+    if (!el.contains(document.activeElement)) el.focus()
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      escape.current()
+    }
+    addEventListener('keydown', key)
+    return () => {
+      removeEventListener('keydown', key)
+      uncover()
+      before?.focus?.()
+    }
+  }, [])
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = 0
+  }, [props.at])
+  return (
+    <>
+      <div ref={scrim} class="bar-sheet__scrim" aria-hidden="true" data-testid="bar-sheet-scrim" />
+      <div ref={sheet} class="bar-sheet" role="dialog" aria-modal="true" aria-label={props.label} tabIndex={-1} data-testid={props.testid}>
+        <div ref={body} class="bar-sheet__body">
+          {props.children}
+        </div>
+      </div>
+    </>
+  )
+}
+
 /** What the app puts under the screen bar of an account's home, once the browser has an owner: the
  * site bar (screens/site-bar.tsx). */
 export const SiteSlot = createContext<{ bar: ComponentChildren } | null>(null)
@@ -149,12 +218,14 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
  * included (stuckPadding), so what takes focus scrolls into view under it. A flow's step bar is the
  * last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot, the step
  * bar alone. On the account's home alone, the site bar (SiteSlot) under the screen bar, before the
- * body, scrolling away under the bar. `switcher`: the account's home, with no head: its title is
+ * body, scrolling away under the bar. What the app lays over the screen (HeaderSheet) hangs from
+ * the bar's row, as the switcher's menu does. `switcher`: the account's home, with no head: its title is
  * there for screen readers only. `menu`: the bar's menu's first section, the account's (an
  * account's home only). `data`: data-* attributes for the screen's element, as tests read them. */
 export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
   const extra = useContext(HeaderExtra)
   const alerts = useContext(HeaderAlerts)
+  const sheet = useContext(HeaderSheet)
   const site = useContext(SiteSlot)
   const inBar = !!extra && (!!props.switcher || switcherShown(location.hash))
   /** the back control and the title under the bar's row: wherever the switcher is in it, but the home */
@@ -205,6 +276,8 @@ export function Screen(props: { title: string; back?: string; children: Componen
             title
           )}
           <BarMenu section={props.menu} />
+          {/* over the screen from the row, as the switcher's menu (BarSheet) */}
+          {sheet}
         </header>
         {alerts}
         {head && (

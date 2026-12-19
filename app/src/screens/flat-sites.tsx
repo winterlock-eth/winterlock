@@ -3,9 +3,11 @@
 // it (screens/dapp-ask.tsx): the site as the bar's row shows it (SiteHead), then the bar's steps to
 // connect (FlowPanel), a transaction's review (flat-site-review.tsx) or a message to sign, under the
 // guard against a press meant for what was there before (AskGuard); a refused transaction as the
-// release's refused bar says one (screens/dapp-refused.tsx, RefusedNote); Connected sites, from the
-// bar's menu, in the release's list's rows and words (dapp-ask.tsx, ConnectedSites). The wallet's own
-// checks, signing and payment stay underneath (flatDapps, flatMessage, flatPayment).
+// release's refused bar says one (screens/dapp-refused.tsx, RefusedNote). On each screen the request
+// opens over it from the screen bar's row, as the account menu does (useFlatSiteAsk, BarSheet; Max,
+// 19 Dec). Connected sites, from the bar's menu, in the release's list's rows and words
+// (dapp-ask.tsx, ConnectedSites). The wallet's own checks, signing and payment stay underneath
+// (flatDapps, flatMessage, flatPayment).
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, isAddressEqual } from 'viem'
 import { AppContext, type AppState } from '../app'
@@ -17,7 +19,7 @@ import { type EstimateState } from '../lib/balance-changes'
 import { type FlatAsk, flatDapps } from '../lib/flat-dapps'
 import { type FlatAccount, connectFlat } from '../lib/flat-owner'
 import { loadSuffixes, suffixesNow } from '../lib/site-name'
-import { ErrorLine, HoldButton, Panel, Progress, ShortAddr, useAction } from '../ui'
+import { BarSheet, ErrorLine, HoldButton, Panel, Progress, ShortAddr, useAction } from '../ui'
 import { signLabel } from './balance-changes'
 import { AskGuard, TEXTS as ASK } from './dapp-ask'
 import { RefusedNote, TEXTS as REFUSED } from './dapp-refused'
@@ -164,9 +166,11 @@ export function FlatConnectedSites({ connected, here }: { connected: FlatConnect
   )
 }
 
-/** A site's own request to connect, in the site bar's steps (FlowPanel): the wallet, its one
- * account as its row, with no radio; the network step skipped, as the wallet is on one; then what
- * the site gets and Connect. Cancel on each step refuses the request. */
+/** A site's own request to connect, in the site bar's steps (FlowPanel) in a ruled panel, its
+ * groups apart, as the release's request shows them (dapp-ask.tsx, SiteConnectAsk): the wallet, its
+ * one account as its row, with no radio, under "Choose a wallet" as the release's says it; the
+ * network step skipped, as the wallet is on one; then what the site gets and Connect. Cancel on each
+ * step refuses the request. */
 function FlatConnect({ ask, wallet, busy, onGrant }: { ask: FlatAsk; wallet: FlatAccount; busy: boolean; onGrant: () => void }) {
   const [step, setStep] = useState<Step>('wallet')
   const choice: BarChoice = { safe: wallet.safe, wallet: true, chains: [ask.chain] }
@@ -174,7 +178,7 @@ function FlatConnect({ ask, wallet, busy, onGrant }: { ask: FlatAsk; wallet: Fla
   // the step shown takes focus at its title, as in the bar
   useEffect(() => focusStep(), [step])
   return (
-    <div data-testid="dapp-connect-steps">
+    <Panel testid="dapp-connect-steps">
       <FlowPanel step={step} flow={flow} owner={wallet.owner} asked={null} on={{
         pick: NONE, pickChain: NONE,
         next: () => setStep(s => stepAfter(s, choice)),
@@ -182,7 +186,7 @@ function FlatConnect({ ask, wallet, busy, onGrant }: { ask: FlatAsk; wallet: Fla
         grant: onGrant,
         cancel: ask.reject,
       }} />
-    </div>
+    </Panel>
   )
 }
 
@@ -210,23 +214,40 @@ function FlatMessage({ ask, message, wallet }: { ask: FlatAsk; message: NonNulla
   )
 }
 
+/** What a site's request is: to connect, a transaction or a message. */
+const kindOf = (ask: FlatAsk) => (ask.tx ? 'tx' : ask.message ? 'message' : 'connect')
+
+/** Where a request stands: a new one, or its next stage, shows from its top. */
+const stageOf = (ask: FlatAsk | undefined) => ask && `${ask.id} ${ask.tx === 'checking' ? 'checking' : ask.refused ? 'refused' : 'review'}`
+
+/** A site's request's title: the request's (FlatSiteAsk), or the refused bar's note's. */
+export function flatAskTitle(ask: FlatAsk): string {
+  if (ask.refused) return REFUSED.title('site')
+  const kind = kindOf(ask)
+  return `A site ${kind === 'tx' ? 'asks for a transaction' : kind === 'message' ? 'asks for a signature' : 'asks to connect'}`
+}
+
+const OFFLINE = 'Could not connect the local wallet to this panel. Reopen it to try again.'
+
 /** The request a site is waiting on, for review in the panel; nothing when there is none. A new
- * request scrolls into view: the member asked for it on the page beside the panel. The release's
- * request screen, inline: its title, the site as the bar shows it, then the request. Connecting
- * takes the bar's steps and Connect; a message Sign, or past a permit's warning a hold, Reject the
- * first button then; a transaction the hold that signs and sends it. A refused transaction is the
- * refused bar's note, its reason open, as the member can act on it. Outside the app's screens (the
- * local build's Home), the request's own app state: the wallet's owner, its database. */
-export function FlatSiteAsk({ ask, offline, wallet }: FlatSiteState & { wallet: FlatAccount }) {
-  const act = useAction()
+ * request, inline, scrolls into view: the member asked for it on the page beside the panel; in a
+ * sheet (useFlatSiteAsk) it is in view already. The release's request screen: its title, the site as
+ * the bar shows it, then the request. Connecting takes the bar's steps and Connect; a message Sign,
+ * or past a permit's warning a hold, Reject the first button then; a transaction the hold that signs
+ * and sends it. A refused transaction is the refused bar's note, its reason open, as the member can
+ * act on it. Outside the app's screens (the local build's Home), the request's own app state: the
+ * wallet's owner, its database. `act`: the approval's, where it should outlast the request (useFlatSiteAsk). */
+export function FlatSiteAsk({ ask, offline, wallet, ...props }: FlatSiteState & { wallet: FlatAccount; act?: ReturnType<typeof useAction> }) {
+  const mine = useAction()
+  const act = props.act ?? mine
   const at = useRef<HTMLDivElement>(null)
   const { env } = useWallet()
   const app = useContext(AppContext)
   const own = useMemo<AppState>(() => app ?? { env, safeAccount: { owner: wallet.owner }, reload: async () => {} }, [app, env, wallet.owner])
   const [estimate, setEstimate] = useState<EstimateState>('running')
-  const stage = ask && `${ask.id} ${ask.tx === 'checking' ? 'checking' : ask.refused ? 'refused' : 'review'}`
-  useEffect(() => { if (stage) at.current?.scrollIntoView({ block: 'start' }) }, [stage])
-  if (offline) return <p class="error">Could not connect the local wallet to this panel. Reopen it to try again.</p>
+  const stage = stageOf(ask)
+  useEffect(() => { if (stage && !at.current?.closest('.bar-sheet')) at.current?.scrollIntoView({ block: 'start' }) }, [stage])
+  if (offline) return <p class="error">{OFFLINE}</p>
   if (!ask) return <ErrorLine error={act.error} />
   const { message, tx } = ask
   if (ask.refused) return (
@@ -236,48 +257,66 @@ export function FlatSiteAsk({ ask, offline, wallet }: FlatSiteState & { wallet: 
         data={{ origin: ask.origin, safe: wallet.safe, method: 'eth_sendTransaction' }} />
     </div>
   )
-  const kind = tx ? 'tx' : message ? 'message' : 'connect'
-  const what = kind === 'tx' ? 'asks for a transaction' : kind === 'message' ? 'asks for a signature' : 'asks to connect'
+  const kind = kindOf(ask)
   const approve = () => void act.run(ask.approve)
   const reject = (primary = false) => (
     <button type="button" class={`btn ${primary ? 'btn--primary' : 'btn--secondary'}`} disabled={act.busy} onClick={ask.reject} data-testid="dapp-reject">Reject</button>
   )
+  // a panel (ui.tsx, Panel) of its own, so in a sheet it is the body's first, with no rule (styles.css)
   return (
     <AppContext.Provider value={own}>
-      <div ref={at} data-testid="flat-site" data-kind={kind} data-origin={ask.origin}>
-        <Panel title={`A site ${what}`}>
-          <div class="stack stack--sm" data-testid="dapp-origin" data-origin={ask.origin}>
-            <SiteHead origin={ask.origin} />
-          </div>
-          <AskGuard key={ask.id} id={ask.id} guarded>
-            {kind === 'connect' && <FlatConnect ask={ask} wallet={wallet} busy={act.busy} onGrant={approve} />}
-            {tx === 'checking' && <>
-              <p class="t-muted" data-testid="flat-site-checking">{REVIEW.checking}</p>
-              <div class="actions row">{reject()}</div>
-            </>}
-            {tx && tx !== 'checking' && <>
-              <SiteTxReview origin={ask.origin} chain={ask.chain} tx={tx} onState={setEstimate} />
-              <div class="actions row" data-testid="dapp-buttons">
-                <HoldButton key={ask.id} disabled={act.busy} testid="flat-site-approve" label={signLabel('Hold to sign and send', estimate)} onDone={approve} />
-                {reject()}
-              </div>
-            </>}
-            {message && <>
-              <FlatMessage ask={ask} message={message} wallet={wallet} />
-              <div class="actions row" data-testid="dapp-buttons" data-hold={message.permit ? 'permit' : undefined}>
-                {message.permit
-                  ? <HoldButton key={ask.id} disabled={act.busy} testid="dapp-sign-hold" tone="secondary" label={GUARD.hold} onDone={approve} />
-                  : <button type="button" class="btn btn--primary" disabled={act.busy} data-testid="dapp-sign" onClick={approve}>Sign</button>}
-                {reject(message.permit)}
-              </div>
-            </>}
-          </AskGuard>
-          <Progress step={act.step} started={act.started} />
-          <ErrorLine error={act.error} />
-        </Panel>
+      <div ref={at} class="panel" data-testid="flat-site" data-kind={kind} data-origin={ask.origin}>
+        <h2 class="panel__title">{flatAskTitle(ask)}</h2>
+        <div class="stack stack--sm" data-testid="dapp-origin" data-origin={ask.origin}>
+          <SiteHead origin={ask.origin} />
+        </div>
+        <AskGuard key={ask.id} id={ask.id} guarded>
+          {kind === 'connect' && <FlatConnect ask={ask} wallet={wallet} busy={act.busy} onGrant={approve} />}
+          {tx === 'checking' && <>
+            <p class="t-muted" data-testid="flat-site-checking">{REVIEW.checking}</p>
+            <div class="actions row">{reject()}</div>
+          </>}
+          {tx && tx !== 'checking' && <>
+            <SiteTxReview origin={ask.origin} chain={ask.chain} tx={tx} onState={setEstimate} />
+            <div class="actions row" data-testid="dapp-buttons">
+              <HoldButton key={ask.id} disabled={act.busy} testid="flat-site-approve" label={signLabel('Hold to sign and send', estimate)} onDone={approve} />
+              {reject()}
+            </div>
+          </>}
+          {message && <>
+            <FlatMessage ask={ask} message={message} wallet={wallet} />
+            <div class="actions row" data-testid="dapp-buttons" data-hold={message.permit ? 'permit' : undefined}>
+              {message.permit
+                ? <HoldButton key={ask.id} disabled={act.busy} testid="dapp-sign-hold" tone="secondary" label={GUARD.hold} onDone={approve} />
+                : <button type="button" class="btn btn--primary" disabled={act.busy} data-testid="dapp-sign" onClick={approve}>Sign</button>}
+              {reject(message.permit)}
+            </div>
+          </>}
+        </AskGuard>
+        <Progress step={act.step} started={act.started} />
+        <ErrorLine error={act.error} />
       </div>
     </AppContext.Provider>
   )
+}
+
+/** A site's request as every screen of the flat wallet shows it (Screen, ui.tsx): over the screen
+ * from the screen bar's row, as the account menu opens (`sheet`, for HeaderSheet; BarSheet), named
+ * by its title, Escape its Cancel, Reject or Dismiss; under the row (`alerts`, for HeaderAlerts),
+ * what stays once it has closed: that the panel can't reach the wallet, or why an approval failed.
+ * One action for both, so an approval's error outlasts its request. Nothing before the wallet is
+ * shown (`wallet`). */
+export function useFlatSiteAsk({ ask, offline }: Pick<FlatSiteState, 'ask' | 'offline'>, wallet: FlatAccount | undefined) {
+  const act = useAction()
+  const stage = stageOf(ask)
+  const sheet = wallet && ask && (
+    <BarSheet label={flatAskTitle(ask)} onEscape={ask.reject} at={stage} testid="flat-site-sheet">
+      <FlatSiteAsk ask={ask} offline={false} wallet={wallet} act={act} />
+    </BarSheet>
+  )
+  const line = offline ? <p class="error">{OFFLINE}</p> : act.error && <ErrorLine error={act.error} />
+  const alerts = wallet && line && <div style={{ padding: 'var(--space-4) var(--screen-side)' }}>{line}</div>
+  return { sheet: sheet || null, alerts: alerts || null }
 }
 
 /** The listener, the connected site's bar and its requests in one place, for screens that show
