@@ -286,8 +286,8 @@ export function Screen(props: { title: string; back?: string; children: Componen
             {title}
           </div>
         )}
+        {siteIn && site!.bar}
       </div>
-      {siteIn && site!.bar}
       <div class="body">
         {props.children}
         {steps && feet === 0 && (
@@ -675,9 +675,11 @@ export function CopyButton(props: { text: string; testid?: string; label?: strin
 }
 
 /** An address with a Copy button: `full`, whole in blocks of four (AddrBlocks), where the member
- * acts on it; else cut short with both ends (ShortAddr). A picture alone says nothing about who can sign. */
-export function Addr(props: { value: string; label?: ComponentChildren; testid?: string; full?: boolean; picture?: boolean; verifiedQuorum?: boolean }) {
+ * acts on it; else cut short with both ends (ShortAddr). `iconCopy`: a compact copy icon beside the
+ * address instead of a Copy chip. A picture alone says nothing about who can sign. */
+export function Addr(props: { value: string; label?: ComponentChildren; testid?: string; full?: boolean; picture?: boolean; verifiedQuorum?: boolean; iconCopy?: boolean }) {
   const v = props.value
+  const [done, copy] = useCopy(v)
   return (
     <div class="addr">
       {props.label && <span class="addr__label">{props.label}</span>}
@@ -695,7 +697,20 @@ export function Addr(props: { value: string; label?: ComponentChildren; testid?:
             <ShortAddr value={v} />
           </span>
         )}
-        <CopyButton text={v} />
+        {props.iconCopy ? (
+          <>
+            <button type="button" class={`addr__copy--icon${done ? ' is-done' : ''}`} aria-label={done ? 'Copied' : 'Copy'} title={done ? 'Copied' : 'Copy'} onClick={copy}>
+              <svg aria-hidden="true" focusable="false">
+                <use href={icon(done ? 'state-yes' : 'addr-copy')} />
+              </svg>
+            </button>
+            <span class="sr-only" aria-live="polite">
+              {done ? 'Copied' : ''}
+            </span>
+          </>
+        ) : (
+          <CopyButton text={v} />
+        )}
       </div>
     </div>
   )
@@ -887,8 +902,8 @@ export function Progress(props: { step: StepState | null; started?: number; onCa
           {label}
           {pct !== undefined ? ` (${pct}%)` : '…'}
         </span>
+        {secs !== undefined && secs > 1 && <span class="progress__secs t-muted t-small">{secs} s</span>}
       </p>
-      {secs !== undefined && secs > 1 && <p class="t-muted t-small">{secs} s</p>}
       {props.onCancel && (
         <div class="actions row">
           <button type="button" class="btn btn--secondary" data-testid="cancel" onClick={props.onCancel}>
