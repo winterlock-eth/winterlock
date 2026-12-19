@@ -58,6 +58,8 @@ export interface TxActions {
 
 export const TX_TEXTS = {
   title: 'Transaction',
+  /** while its reads run, where the host signs */
+  opening: 'Opening…',
   /** the title of a transfer: what it sends and to whom */
   sendTitle: (amount: string, to: string) => `Send ${amount} to ${to}`,
   /** under Details */
@@ -355,6 +357,14 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
   // a plain transfer where the host signs: Send's review, or the payment's result screen once it is
   // on its way; anything else, and a vote the host refuses, keep this review's own look
   const transfer = props.act && shown && col && standing && own && !refused ? sendable(t, decoding.decoded, decoding.warnings, tokens) : null
+  // where the host signs, the review waits for its reads: until then neither this screen's own
+  // generic look nor anything else shows, so a payment opens straight on Send's review
+  if (props.act && !loadError && !rec?.dataDropped && hashOk !== false && !(shown && col && standing && own))
+    return (
+      <Screen title={TX_TEXTS.title} back={back}>
+        <p class="t-muted" data-testid="tx-opening">{TX_TEXTS.opening}</p>
+      </Screen>
+    )
   if (transfer && props.act && t && rec && col && standing && own) {
     const act = props.act
     const again = () => setK((n) => n + 1)
