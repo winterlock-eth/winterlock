@@ -1,7 +1,7 @@
 // Send's fee options (screens/send.tsx, FeeOptions and LowGasChoice; design/components.css, 50,
 // "Fee options"), as a host gives them for a review (lib/send-port.ts, SendPort.fees): the most
 // paid at each speed and its rough wait, a tip in steps that raises the priority fee, and where the
-// network has one, the low-gas window of the last days, a check box of its own under the fee. The
+// network has one, sending when gas is low, a check box of its own under the fee. The
 // review shows the choice in its fee line and "Total at most"; what is signed stays the host's
 // review.
 
@@ -13,21 +13,14 @@ export type FeeSpeed = 'low' | 'normal' | 'high'
 /** The speeds, slowest first, as the options list them. */
 export const SPEEDS: FeeSpeed[] = ['low', 'normal', 'high']
 
-/** When gas is low: the window the last `days` show, `gwei` the base fee it usually stays under
- * between `from` and `to` (hours, UTC); `inHours`, when a payment likely goes out; `total`, the
- * most paid then, in the review's fee coin. */
+/** When gas is low: `total`, the most paid then, in the review's fee coin. */
 export interface LowGas {
-  days: number
-  gwei: number
-  from: number
-  to: number
-  inHours: number
   total: bigint
 }
 
 /** A host's fee options for one review, each total in the review's fee coin: each speed's most
  * paid and its rough wait in seconds (`normal` is the review's own fee); a tip step, the priority
- * fee it adds in gwei and what it adds to the most paid, `most` steps at most; the low-gas window,
+ * fee it adds in gwei and what it adds to the most paid, `most` steps at most; when gas is low,
  * null where the network has none. */
 export interface SendFees {
   speeds: Record<FeeSpeed, { total: bigint; wait: number }>
@@ -68,7 +61,7 @@ export const FEE_TEXTS = {
   tipLess: 'Less tip',
   tipFee: 'Fee at most',
   lowGas: 'Send when gas is low',
-  lowGasNote: 'It waits, signed, until then. You can cancel it before it goes out.',
+  lowGasNote: 'It waits until gas is low, for up to 7 days. Cancelling costs a fee.',
 }
 
 /** A rough wait: "about 15 s", "about 1 min", "about 2 h". */
@@ -77,14 +70,6 @@ export function waitWords(seconds: number): string {
   if (seconds < 3600) return `about ${Math.round(seconds / 60)} min`
   return `about ${Math.round(seconds / 3600)} h`
 }
-
-const hour = (h: number) => `${String(h % 24).padStart(2, '0')}:00`
-
-/** The low-gas window in words: "Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC." */
-export const windowWords = (l: LowGas): string => `Over the last ${l.days} days, usually under ${l.gwei} gwei around ${hour(l.from)}–${hour(l.to)} UTC.`
-
-/** When a payment likely goes out: "Likely goes out in about 6 hours." */
-export const etaWords = (l: LowGas): string => `Likely goes out in about ${l.inHours} ${l.inHours === 1 ? 'hour' : 'hours'}.`
 
 /** The priority fee `tips` steps add, in gwei. */
 export const tipGwei = (fees: SendFees, tips: number): number => Number((fees.tip.gwei * tips).toFixed(3))

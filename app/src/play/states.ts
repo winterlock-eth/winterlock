@@ -56,6 +56,8 @@ import { putBookEntry } from '../lib/recipients'
 import { SECURITY_STATES } from './states-security'
 // Adding a Safe, from the switcher's menu (screens/join.tsx): apart, as the lines above
 import { JOIN_STATES } from './states-join'
+// The shared Safe: its signers with their kinds (Q235, decided A), stand-ins until the wallet reads them (S4)
+import { TEAM_LOOK_STATES } from './states-team'
 
 export interface State {
   id: string
@@ -166,6 +168,20 @@ async function manySafes(db: IDBDatabase, w: World) {
   for (const s of MORE_SAFES) await addSafe(db, CHAIN, s)
   await renameSafe(db, CHAIN, ALL_SIGN_SAFE, 'Treasury')
   await hideSafe(db, CHAIN, MORE_SAFES[2], true)
+}
+
+/** The account menu over a screen (Max, 17 Dec, Q239: the screen under it dimmed): the member's
+ * Safes with "Treasury" beside the team Safe, and the team Safe's history; `menuOver` opens the
+ * menu once the screen's first row (`row`) shows, so the screen under it is whole. */
+async function menuSafes(db: IDBDatabase, w: World) {
+  await home(db, w)
+  await addSafe(db, CHAIN, ALL_SIGN_SAFE)
+  await renameSafe(db, CHAIN, ALL_SIGN_SAFE, 'Treasury')
+  history(w)
+}
+const menuOver = (row: string) => async () => {
+  await shown(row)
+  await click('[data-testid="safe-switch"]')
 }
 
 /** What the extension's background counted for the toolbar icon (lib/waiting-badge.ts; it runs in
@@ -819,11 +835,11 @@ const reviewOnEthereum = async () => {
   await shown('[data-testid="fee-low-gas"]')
 }
 
-/** The same, "Send when gas is low" checked: its window, estimate and note under it. */
+/** The same, "Send when gas is low" checked: its sentence under it, the fee's figures marked. */
 const lowGasChecked = async () => {
   await reviewOnEthereum()
   await click('[data-testid="fee-low-gas"]')
-  await shown('[data-testid="fee-low-gas-note"]')
+  await shown('[data-testid="fee-low-gas-body"]')
 }
 
 /** Send's review as send-review seeds it and the play page's stand-in run `standIn` (play/catalog-
@@ -866,6 +882,8 @@ export const STATES: State[] = [
   { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
+  { id: 'menu-open', label: 'The account menu open on the team Safe’s Activity: it hangs from the account’s row over the back control and “Activity”, and everything under the row is dimmed, the head and the history (Q239); a tap on the dimmed screen closes the menu and reaches nothing under it', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: menuSafes, then: menuOver('[data-testid="activity-row"]') },
+  { id: 'menu-open-home', label: 'The account menu open on the team Safe’s Home, everything under the account’s row dimmed (Q239)', route: '/', seed: menuSafes, then: menuOver('[data-testid="token-row"]') },
   { id: 'waiting-top', label: 'What waits, on top: the team Safe’s Home, “Pending transactions” right after the round actions, “2 to sign” in the amber chip with Review and its chevron beside it, then its five tokens, the first 28 px under the chip (Q104); no badge on Activity, the block marks what waits', route: '/', seed: waitingHome() },
   { id: 'waiting-top-many', label: 'What waits on top, a Safe of eleven tokens: the block where it was, the eleven under it', route: '/', seed: waitingHome(true) },
   { id: 'waiting-none', label: 'Nothing waits: no block on Home, no badge on Activity, the switcher or the menu', route: '/', seed: nothingWaits },
@@ -904,14 +922,15 @@ export const STATES: State[] = [
   { id: 'send-name-expired', label: 'Send on Ethereum with old.eth in “To”, a name whose registration expired in 2023, its old records still answering: refused, “Expired name. Ask for their address.” (#260)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('old.eth') },
   { id: 'send-contract-elsewhere', label: 'Send on Arbitrum One with the team Safe’s address in “To”, a Safe on Ethereum never created on Arbitrum One: “A contract on Ethereum, but not on Arbitrum One. Funds sent may be lost.” under the address (#201)', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: toTeamSafe },
   { id: 'send-review', label: 'Send’s review from your wallet: on a dusk band, “Send 0.01 ETH to”, Bob’s picture with “Bob” (your address book) over his address, “on Sepolia”; “Fee ≤ 0.00022 ETH · $0.71” over “Total at most 0.01022 ETH” in bold; Details open upward: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, filled amber, a lighter slanted sweep crossing it while held 0.9 s (let go early, it drains back and says “Keep holding”), a stand-in here: after the hold, what follows the signature, “Sending”, “In block 21,345,678”, then “Paid” (the send-paid states)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
-  { id: 'send-review-ethereum', label: 'Send’s review on Ethereum as it opens, 320 × 600 without scrolling: the dusk band, Bob over his address; “Fee ≤ 0.00022 ETH · $0.71” over “Total at most 0.01022 ETH”; “Send when gas is low”, a check box on one line, unchecked (design option: the relayer doesn’t schedule yet, #290); “Fee options: Normal” and Details closed; “Hold to sign and send” and Change', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: reviewOnEthereum },
+  { id: 'send-review-ethereum', label: 'Send’s review on Ethereum as it opens, 320 × 600 without scrolling: the dusk band, Bob over his address; “Fee ≤ 0.00022 ETH · $0.71” over “Total at most 0.01022 ETH”; “Send when gas is low”, a check box on one line in the regular weight, unchecked (design option: the relayer doesn’t schedule yet, #290); click it, and the fee in ETH and its dollars each take an amber marker, drawn in and faded (Q229); “Fee options: Normal” and Details closed; “Hold to sign and send” and Change', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: reviewOnEthereum },
+  { id: 'send-review-low-gas', label: 'Send’s review on Ethereum, “Send when gas is low” checked (design option: the relayer doesn’t schedule yet, #290): under the box “It waits until gas is low, for up to 7 days. Cancelling costs a fee.”; “Fee ≤ 0.000088 ETH · $0.29” over “Total at most 0.010088 ETH”, the fee in ETH and its dollars each marked in amber as the box is checked (Q229); click the box again, and again, to see the marker as it unchecks and checks', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: lowGasChecked },
   { id: 'send-review-arbitrum', label: 'Send’s review on Arbitrum One from your wallet, quoted by the relayer there: 0.01 ETH to Bob (your address book); “Fee ≤ 0.00022 ETH · $0.71” over “Total at most 0.01022 ETH” in bold; no “Send when gas is low”, which is Ethereum’s alone; “Hold to sign and send”, a stand-in here: after the hold, “Sending”, “In block 21,345,678”, then “Paid”; its back step to your wallet’s Home on Ethereum', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: reviewTo(BOB) },
   { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold filled in the danger tone, “Hold to sign and send anyway”, a darker sweep crossing it while held', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
   { id: 'send-review-team', label: 'Send’s review from the team Safe: 0.01 ETH to Bob, the fee and “Total at most”; the hold a stand-in here', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
   // Send's fee options (Q153; design/components.css, 50, "Fee options"), a design option: the catalog's stand-in figures (play/catalog-fees.ts), and what is signed stays the review; the play page's chain standing in for Ethereum, or for Arbitrum One (nameSeed)
   { id: 'send-fees', label: 'Send’s fee options open, Normal (design option: the relayer doesn’t quote speeds yet, so the figures are stand-ins and nothing sends differently): your wallet on Ethereum, 0.01 ETH to Bob; after the fee and “Total at most”, the fold “Fee options: Normal” opened: Speed, Low about 5 min, Normal about 1 min, High about 15 s, each its fee in ETH and dollars; Tip, “−” and “+ tip”; the fold opens upward over the review, “Send when gas is low” under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen() },
   { id: 'send-fees-high-tip', label: 'Send’s fee options, High and two steps of tip (design option: the relayer doesn’t quote speeds yet): “+1 gwei to the priority fee” and the fee with the tip; the fee line, its dollars and “Total at most” follow; the fold’s summary “Fee options: High, +1 gwei tip”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen(['fee-speed-high', '[data-testid="fee-options"][data-choice="high"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="1"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="2"]']) },
-  { id: 'send-fees-low-gas', label: 'Send’s review on Ethereum, “Send when gas is low” checked (design option: the relayer doesn’t schedule yet, #290): under the box “Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.”, “Likely goes out in about 6 hours.” and “It waits, signed, until then. You can cancel it before it goes out.”; the fee line and “Total at most” the window’s fee; the fold’s summary “Fee options: When gas is low”, the tip off there', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: lowGasChecked },
+  { id: 'send-fees-low-gas', label: 'Send’s review on Ethereum, “Send when gas is low” checked (design option: the relayer doesn’t schedule yet, #290): under the box “It waits until gas is low, for up to 7 days. Cancelling costs a fee.”; the fee line and “Total at most” its fee, the fee’s two figures marked in amber; the fold’s summary “Fee options: When gas is low”, the tip off there', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: lowGasChecked },
   { id: 'send-fees-l2', label: 'Send’s fee options on Arbitrum One (design option: the relayer doesn’t quote speeds yet): 0.01 ETH to Bob, the speeds with shorter waits and the tip; no “Send when gas is low” under the fee', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: feesOpen() },
   // After signing (design/components.css, 53; Max, 16 Dec: “give it our look now … on-brand success animations … Give me options please”): the stand-in run after the hold, the picture once paid in four looks to compare (the blocks: “use a characters block … give me this as an extra option”)
   { id: 'send-paid-blocks', label: 'After signing: the review of 0.01 ETH to Bob held to the end; from “Sending” a block of hex in place of the bands, filling from the left in half a second, each character switching to another and back, about 3 s apart, through “In block 21,345,678”, each with its one line under it (“Usually in a block within a minute.”, “Usually final within 15 minutes.”); then “Paid”: the switching stops and the block resolves into the check in amber characters in about a second, the line’s room kept, so nothing under it moves; Back to Home, and under it Transaction details, the payment’s details as a row of Activity opens them', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed(), then: heldToPaid },
@@ -1019,6 +1038,7 @@ export const STATES: State[] = [
   // Security, from the bar's menu (design/components.css, 54): the list, This browser's lock, auto-lock and password, and every change to its end (play/states-security.ts)
   ...SECURITY_STATES,
   ...JOIN_STATES,
+  ...TEAM_LOOK_STATES,
   {
     id: 'activity-detail-book-contract',
     label: 'A transaction’s details, the site’s call that failed: its contract, which nothing names, offered for the address book (A); an entry saved from here is tagged “Contract”',
