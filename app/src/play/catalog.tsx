@@ -18,12 +18,14 @@ import { Welcome } from '../screens/onboarding'
 import { Intro, introAt } from '../screens/side-doors'
 import { ReadyOver } from '../screens/ready-over'
 import { TokenScreen, routeNetwork } from '../screens/token'
+import { FlatSiteAsk } from '../screens/flat-sites'
 import { SiteBar } from '../screens/site-bar'
 import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
+import { SITE_ASK } from './states'
 import { JOIN_GRANT, JOIN_SAMPLE } from './states-join'
 import { TEAM, TEAM_SIGNERS } from './states-team'
 import { DOORS, READY_OVER } from './states-welcome'
@@ -65,7 +67,8 @@ export function Catalog({ db }: { db: IDBDatabase }) {
           {device ? (
             <VaultGate path={path}>
               <HeaderExtra.Provider value={<SafeSwitch />}>
-                <HeaderAlerts.Provider value={<><AskBar /><RefusedBar /></>}>
+                {/* a site's request on the wallet's screen, where a state set one (siteAsk) */}
+                <HeaderAlerts.Provider value={siteAsk() ?? <><AskBar /><RefusedBar /></>}>
                   <SiteSlot.Provider value={{ bar: <SiteBar /> }}>
                     {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx) */}
                     <OwnWaitingContext.Provider value={standInWaiting}>{page(path, device)}</OwnWaitingContext.Provider>
@@ -103,6 +106,19 @@ const CATALOG: Routes = {
   get join() {
     return JOIN_GRANT.on ? { ...JOIN_SAMPLE, grant: async () => {} } : JOIN_SAMPLE
   },
+}
+
+/** A site's request under the screen bar, as the wallet puts it there (screens/browser-wallet.tsx,
+ * alerts), where a state set one (play/states.ts, SITE_ASK). */
+function siteAsk() {
+  const ask = SITE_ASK.ask
+  if (!ask) return null
+  const wallet = { owner: WALLET, safe: WALLET, nonce: 0n, balance: 0n, registration: '0x' as const }
+  return (
+    <div style={{ padding: 'var(--space-4) var(--screen-side)' }}>
+      <FlatSiteAsk ask={ask} offline={false} wallet={wallet} />
+    </div>
+  )
 }
 
 /** The catalog's screen at `path` (screens/router.tsx). */

@@ -3,7 +3,8 @@
 // Home does; the form reads the token's balance and label on its own network; the review is the
 // relayer stand-in's quote for the transfer (lib/safe-quote.ts, quoteTransfer), Max less the fee
 // where the fee comes out of the amount (lib/send-max.ts), with the recipient checks and the
-// warning lists' entries. Signing is a stand-in: nothing is signed and nothing is sent. After the
+// warning lists' entries, and the wallet's refusal where the Safe's ETH doesn't cover what it
+// sends and a fee in ETH (Q323). Signing is a stand-in: nothing is signed and nothing is sent. After the
 // hold the screen waits a moment, then shows what follows a signature (screens/send-result.tsx) on
 // a stand-in run: Sending, then in its block, then Paid, with the way to its details; the play
 // page's setting send:standIn may end it at Sending or at a failure, or show the blocks' end frame
@@ -22,6 +23,7 @@ import { TransferSummary } from '../screens/transfer-fields'
 import { type OwnWaiting } from '../screens/safe-home'
 import { HoldButton, Panel, Screen, go } from '../ui'
 import { networksOf, readCtx, shownName } from '../lib/account-networks'
+import { LowEth } from '../lib/flat-relay'
 import { detailPage } from '../lib/activity'
 import { putSetting, remove, setting } from '../lib/db'
 import { short } from '../lib/chain'
@@ -30,7 +32,7 @@ import { type Held, type Sorted, readLabel, sortedHoldings } from '../lib/held-t
 import { isIn } from '../lib/hidden-tokens'
 import { quotesFor } from '../lib/prices'
 import { addressBook } from '../lib/recipient-book'
-import { type OwnAccounts, checkRecipient } from '../lib/recipients'
+import { type OwnAccounts, checkRecipient, isOwnWallet } from '../lib/recipients'
 import { chainOffer } from '../lib/relayer'
 import { SAFE_ABI, mostPaid } from '../lib/safe'
 import { quoteTransfer } from '../lib/safe-quote'
@@ -154,6 +156,12 @@ export function catalogPort(env: Env, at: { chain: number; safe: Address; homeCh
       )
       const listed = await listHits(env.db, { addresses: [got.transfer.to, ...(got.transfer.token ? [got.transfer.token] : [])] })
       const tx = got.quoted.tx
+      // the wallet's own check of a fee in ETH (lib/flat-relay.ts, quoteFlat): what it sends and the
+      // most the fee takes, over the Safe's ETH, refused in LOW_ETH's words, a shared Safe's its own
+      if (got.quoted.quote.currency === 'ETH') {
+        const eth = await ctx.client.getBalance({ address: safe })
+        if (tx.value + mostPaid(tx) > eth) throw new LowEth(eth, tx.value, mostPaid(tx), !isOwnWallet(at.own, safe))
+      }
       // a Safe that needs more signatures than this browser's: the hold only signs
       const threshold = await ctx.client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'getThreshold' }).catch(() => 1n)
       return {

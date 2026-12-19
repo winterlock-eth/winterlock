@@ -18,6 +18,7 @@ import { exactUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
 import type { Env } from '../lib/flows'
 import { type FlatAccount, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNoPayment, requireReviewedAccount, resolveFlatPayment } from '../lib/flat-owner'
+import { LowEth } from '../lib/flat-relay'
 import { flatTokenBalances, listedToken } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
 import { quotesFor } from '../lib/prices'
@@ -43,6 +44,31 @@ export const TEXTS = {
   /** which key signs, under the review's Details */
   d6: 'A D6 one-time key',
   device: 'The reusable device key',
+}
+
+/** Max of ETH where the relayer's fee alone is more than the ETH: the relayer's refusal of the
+ * smallest amount (lib/flat-relay.ts, LowEth) in Max's words, as where its quote shows it. */
+const noRoom = (e: unknown): never => {
+  throw e instanceof LowEth ? new Error(MAX_TEXTS.noRoom('ETH')) : e
+}
+
+/** Max of ETH: the relayer's fee, in ETH, comes out of it, asked once more where the fee rose
+ * between the smallest amount and the rest (LowEth on the second review, or a quote past the
+ * balance). Where the fee alone is more than the ETH, the relayer refuses the smallest amount
+ * (LowEth) in Max's words, as where its quote leaves nothing. */
+export async function maxEth<T extends { quote?: { total: bigint } }>(balance: bigint, review: (text: string) => Promise<T>): Promise<T> {
+  for (let i = 0; i < 2; i++) {
+    const fee = (await review(exactUnits(1n, 18)).catch(noRoom)).quote?.total ?? 0n
+    const left = balance - fee
+    if (left <= 0n) throw new Error(MAX_TEXTS.noRoom('ETH'))
+    try {
+      const got = await review(exactUnits(left, 18))
+      if (left + (got.quote?.total ?? 0n) <= balance) return got
+    } catch (e) {
+      if (!(e instanceof LowEth)) throw e
+    }
+  }
+  throw new Error(MAX_TEXTS.moved)
 }
 
 /** A review's own key: the same transfer at the same nonce. */
@@ -113,15 +139,7 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
     if (token !== null && !listed) throw new Error(TEXTS.unlisted)
     const review = (text: string) => reviewTransfer(env.db, local, current, to, text, listed)
     if (!max || listed) return { fr: await review(amount), less: false }
-    // Max of ETH: the relayer's fee, in ETH, comes out of it; asked again where it rose meanwhile
-    for (let i = 0; i < 2; i++) {
-      const fee = (await review(exactUnits(1n, 18))).quote?.total ?? 0n
-      const left = current.balance - fee
-      if (left <= 0n) throw new Error(MAX_TEXTS.noRoom('ETH'))
-      const fr = await review(exactUnits(left, 18))
-      if (left + (fr.quote?.total ?? 0n) <= current.balance) return { fr, less: true }
-    }
-    throw new Error(MAX_TEXTS.moved)
+    return { fr: await maxEth(current.balance, review), less: true }
   }
   return {
     chain,

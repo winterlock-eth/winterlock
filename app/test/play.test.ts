@@ -69,6 +69,9 @@ import { LOOKS_LIKE_BOB } from '../src/play/states'
 import { sendRoute } from '../src/screens/send'
 // Send's fee options, a design option: imported apart, as the lines above
 import { catalogFees } from '../src/play/catalog-fees'
+// the wallet's "needs more ETH" (Q323): imported apart, as the lines above
+import { LowEth } from '../src/lib/flat-relay'
+import { LOW_ETH_SAMPLE, SITE_ASK } from '../src/play/states'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -655,6 +658,10 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-review-arbitrum': `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`,
     'send-review-warning': pick(WALLET),
     'send-review-team': pick(SAFE),
+    // the review refused where the ETH doesn't cover the payment and the fee (Q323)
+    'send-review-low-eth': pick(WALLET),
+    // the same from the team Safe, in the Safe's words (Q329)
+    'send-review-team-low-eth': pick(SAFE),
     // Send's fee options, a design option (play/catalog-fees.ts)
     'send-fees': pick(WALLET),
     'send-fees-high-tip': pick(WALLET),
@@ -780,6 +787,32 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     const r = await port.review({ to: BOB, amount: '0.01', token: null, max: false, balance: parseEther('1.42') }, step)
     // 2 of 3: the hold only signs ("Hold to sign"), as the wallet's for a shared Safe (Q248)
     expect([r.nonce, r.fee?.total, r.less, r.sends]).toEqual([5, 220_000_000_000_000n, false, false])
+  })
+
+  it('send-review-low-eth: 0.0024 ETH from the wallet’s 0.0025 ETH, the stand-in’s fee over what is left: refused in the wallet’s words (Q323); 0.002 ETH goes', async () => {
+    const { port } = await portOf('send-review-low-eth', WALLET)
+    const ask = { to: BOB, amount: '0.0024', token: null, max: false, balance: parseEther('0.0025') }
+    await expect(port.review(ask, step)).rejects.toThrow(new LowEth(parseEther('0.0025'), parseEther('0.0024'), 220_000_000_000_000n).message)
+    expect(new LowEth(parseEther('0.0025'), parseEther('0.0024'), 220_000_000_000_000n).message).toBe('Your wallet needs more ETH to pay the fee for this transaction. It holds 0.0025 ETH, and this transaction sends 0.0024 ETH; the fee is up to 0.00022 ETH.')
+    expect(STATES.find((x) => x.id === 'send-review-low-eth')!.label).toContain(`“${new LowEth(parseEther('0.0025'), parseEther('0.0024'), 220_000_000_000_000n).message}”`)
+    expect((await port.review({ ...ask, amount: '0.002' }, step)).amount).toBe(parseEther('0.002'))
+  })
+
+  it('send-review-team-low-eth: 0.0024 ETH from the team Safe’s 0.0025 ETH, the stand-in’s fee over what is left: refused in the Safe’s words, as it pays its own fee (Q329); 0.002 ETH goes', async () => {
+    const { port } = await portOf('send-review-team-low-eth', SAFE)
+    const ask = { to: BOB, amount: '0.0024', token: null, max: false, balance: parseEther('0.0025') }
+    const said = 'This Safe needs more ETH to pay the fee for this transaction. It holds 0.0025 ETH, and this transaction sends 0.0024 ETH; the fee is up to 0.00022 ETH.'
+    await expect(port.review(ask, step)).rejects.toThrow(said)
+    expect(STATES.find((x) => x.id === 'send-review-team-low-eth')!.label).toContain(`“${said}”`)
+    expect((await port.review({ ...ask, amount: '0.002' }, step)).amount).toBe(parseEther('0.002'))
+  })
+
+  it('site-low-eth: the wallet’s Home with the sample site’s transaction refused for its fee, the review’s words in the label (Q323)', async () => {
+    const { db } = await seeded('site-low-eth')
+    const ask = SITE_ASK.ask!
+    expect([ask.origin, ask.tx, ask.refused]).toEqual([SITE, undefined, 'Your wallet needs more ETH to pay the fee for this transaction. It holds 0.0025 ETH, and this transaction sends 0.002 ETH; the fee is up to 0.000713 ETH.'])
+    expect(STATES.find((x) => x.id === 'site-low-eth')!.label).toContain(`“${ask.refused}”`)
+    expect(await (await ctxFor(db, CHAIN)).client.getBalance({ address: WALLET })).toBe(LOW_ETH_SAMPLE.balance)
   })
 
   it('team-cosign-review: the proposer’s 0.01 ETH to Bob with the relayer’s refund, 1 of 2, reviewed as Send’s review; the stand-in hold completes it and runs to Paid, signing and sending nothing', async () => {

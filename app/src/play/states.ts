@@ -49,6 +49,8 @@ import { DAVE } from './world'
 // What follows the signature (screens/send-result.tsx): imported apart, as the lines above
 import type { Hex } from 'viem'
 import { LOW_GAS_KEY, STAND_IN_KEY, type StandIn } from './catalog-send'
+import { type FlatAsk, lowEth } from '../lib/flat-dapps'
+import { LOW_ETH } from '../lib/flat-relay'
 import { SITE_CONTRACT } from './world'
 import { putBookEntry } from '../lib/recipients'
 // A shared Safe's send beside the wallet's (Q300): apart, as the lines above
@@ -309,6 +311,30 @@ async function walletAlone(db: IDBDatabase, w: World) {
   await chooseSafe(db, CHAIN, WALLET)
 }
 
+/** A site's transaction the wallet refuses for its fee (lib/flat-dapps.ts, lowEth; Q323): the
+ * wallet holds 0.0025 ETH, a new wallet's first balance; the transaction sends 0.002 ETH; the
+ * relayer's quote says the fee is at most 0.000713 ETH. */
+export const LOW_ETH_SAMPLE = { balance: parseEther('0.0025'), value: parseEther('0.002'), fee: parseEther('0.000713') }
+
+/** A site's request on the wallet's screen, under the screen bar as the wallet shows it there
+ * (screens/flat-sites.tsx, FlatSiteAsk; play/catalog.tsx): null where no state set one. */
+export const SITE_ASK: { ask: FlatAsk | null } = { ask: null }
+
+/** The wallet alone on Home, holding LOW_ETH_SAMPLE's ETH, the sample site's transaction refused
+ * over it. */
+async function lowEthAsk(db: IDBDatabase, w: World) {
+  await walletAlone(db, w)
+  holds(w, WALLET, { eth: LOW_ETH_SAMPLE.balance, usdc: 0n, weth: 0n })
+  SITE_ASK.ask = {
+    id: 1,
+    origin: SITE,
+    chain: CHAIN,
+    refused: lowEth(LOW_ETH_SAMPLE.balance, LOW_ETH_SAMPLE.value, LOW_ETH_SAMPLE.fee).review,
+    approve: async () => {},
+    reject: () => {},
+  }
+}
+
 /** Home priced as on mainnet (world.ts, pricedAsMainnet): the member's own Winterlock Wallet alone
  * in the list, chosen, not created yet; it holds what the sample data gives it (0.3 ETH, 120 USDC
  * and 0.05 WETH), or nothing (`empty`). */
@@ -326,6 +352,18 @@ async function pricedWeek(db: IDBDatabase, w: World) {
   await walletHistory(db, w)
   await book(db)
   holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
+}
+
+/** The team Safe's Home (home) with the Safe down to 0.0025 ETH (Q329). */
+async function teamLowEth(db: IDBDatabase, w: World) {
+  await home(db, w)
+  holds(w, SAFE, { eth: parseEther('0.0025') })
+}
+
+/** The week's wallet (pricedWeek) down to 0.0025 ETH, a new wallet's first balance (Q323). */
+async function lowEthWeek(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  holds(w, WALLET, { eth: parseEther('0.0025') })
 }
 
 /** The same, with 250 USDT paid in from outside an hour ago (world.ts, usdtFromOutside): a token
@@ -844,6 +882,16 @@ const reviewTo = (to: Address, details = false) => async () => {
   if (details) fold.open = true
 }
 
+/** Send's form with `amount` ETH to Bob and Review pressed, until the review's refusal shows. */
+const refusedTo = (amount: string) => async () => {
+  await shown('[data-testid="send-balance"]')
+  await type('[data-testid="amount-input"]', amount)
+  await type('[data-testid="to-input"]', BOB)
+  await shown('[data-testid="to-address"]')
+  await click('[data-testid="review"]')
+  await shown('[data-testid="error"]')
+}
+
 /** Send's review of 0.01 ETH to Bob, its fee options opened (screens/send.tsx, FeeOptions), then
  * each tap in turn, and what it shows next waited for. */
 const feesOpen =
@@ -1045,6 +1093,8 @@ export const STATES: State[] = [
   { id: 'send-review-arbitrum', label: 'Send’s review on Arbitrum One from your wallet, quoted by the relayer there: 0.01 ETH to Bob (your address book); “Fee ≤ 0.00022 ETH · $0.71” over “Total at most 0.01022 ETH” in bold; no “Send when gas is low”, which is Ethereum’s alone; “Hold to sign and send”, a stand-in here: after the hold, “Sending”, “In block 21,345,678”, then “Paid”; its back step to your wallet’s Home on Ethereum', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: reviewTo(BOB) },
   { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold filled in the danger tone, “Hold to sign and send anyway”, a darker sweep crossing it while held', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
   { id: 'send-review-team', label: 'Send’s review from the team Safe, 2 of 3, as your wallet’s (send-review): 0.01 ETH to Bob, “Fee ≤” and “Total at most”, Details with “Signed with: This Safe’s payment key”; the hold “Hold to sign”, as your signature alone doesn’t send it (Q248), a stand-in here: after the hold, team-send-waiting', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
+  { id: 'send-review-low-eth', label: `Send from your wallet holding 0.0025 ETH, a new wallet’s first balance, 0.0024 ETH to Bob (Q323): Review refused under the form, “${LOW_ETH.said} It holds 0.0025 ETH, and this transaction sends 0.0024 ETH; the fee is up to 0.00022 ETH.”; where the relayer refuses the quote itself, the same without the fee; a token payment leaves out what it sends`, route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: lowEthWeek, then: refusedTo('0.0024') },
+  { id: 'send-review-team-low-eth', label: `Send from the team Safe holding 0.0025 ETH, 0.0024 ETH to Bob (Q329): Review refused under the form in the Safe’s words, as a shared Safe pays its own fee, the relayer refunded from its ETH: “${LOW_ETH.shared} It holds 0.0025 ETH, and this transaction sends 0.0024 ETH; the fee is up to 0.00022 ETH.”; your wallet’s Send and a site’s call keep “${LOW_ETH.said}”`, route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: teamLowEth, then: refusedTo('0.0024') },
   // Send's fee options (Q153; design/components.css, 50, "Fee options"), a design option: the catalog's stand-in figures (play/catalog-fees.ts), and what is signed stays the review; the play page's chain standing in for Ethereum, or for Arbitrum One (nameSeed)
   { id: 'send-fees', label: 'Send’s fee options open, Normal (design option: the relayer doesn’t quote speeds yet, so the figures are stand-ins and nothing sends differently): your wallet on Ethereum, 0.01 ETH to Bob; after the fee and “Total at most”, the fold “Fee options: Normal” opened: Speed, Low about 5 min, Normal about 1 min, High about 15 s, each its fee in ETH and dollars; Tip, “−” and “+ tip”; the fold opens upward over the review, “Send when gas is low” under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen() },
   { id: 'send-fees-high-tip', label: 'Send’s fee options, High and two steps of tip (design option: the relayer doesn’t quote speeds yet): “+1 gwei to the priority fee” and the fee with the tip; the fee line, its dollars and “Total at most” follow; the fold’s summary “Fee options: High, +1 gwei tip”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen(['fee-speed-high', '[data-testid="fee-options"][data-choice="high"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="1"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="2"]']) },
@@ -1478,6 +1528,7 @@ export const STATES: State[] = [
     seed: withSite,
     then: ask(SITE, 'eth_sendTransaction', [{ from: SAFE, to: SAFE, data: encodeFunctionData({ abi: parseAbi(['function enableModule(address module)']), functionName: 'enableModule', args: [PAYEE] }) }]),
   },
+  { id: 'site-low-eth', label: `A site’s transaction refused on your wallet’s Home, under the screen bar as the tester build shows it there (screens/flat-sites.tsx; Q323): “Transaction refused”, the site’s origin, then “${lowEth(LOW_ETH_SAMPLE.balance, LOW_ETH_SAMPLE.value, LOW_ETH_SAMPLE.fee).review}” and Dismiss; the site hears its first sentence alone`, route: '/', seed: lowEthAsk },
 ]
 
 const safe = `/safe/${CHAIN}/${SAFE}`

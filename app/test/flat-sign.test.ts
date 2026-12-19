@@ -6,7 +6,9 @@
 // no signers named; one signature short it waits. B's confirmation completes it, its answer lost:
 // found in the relayer's queue, it counts as posted and is handed in; it is paid, the refund too, and
 // Activity lists it. Two proposals at one nonce: the first to complete wins and the other shows as
-// replaced. The retries on the result screen and the review: a proposal whose answer was lost, posted
+// replaced. A payment of all of a Safe's ETH, the shared Safe's or the wallet's own, leaves nothing for
+// the fee: the relayer refuses its quote, and the review says so in the wallet's words (Q323). The
+// retries on the result screen and the review: a proposal whose answer was lost, posted
 // again as the same bytes; a confirmation that never left, which says the relayer may have kept it;
 // a hand-in that never reached the relayer, made by Send. One executed directly, without the relayer,
 // reads as paid. A vote on a call to the Safe itself (C's addOwnerWithThreshold of an ordinary key at
@@ -29,7 +31,10 @@ import { flatNetwork } from '../src/lib/account-networks'
 import { NETWORKS_STAND_IN } from '../src/lib/chain'
 import { type StatelessRecord, all, get } from '../src/lib/db'
 import { readFlatActivity } from '../src/lib/flat-home'
-import { FACTORY_ABI, connectFlat, selectFlatNetwork, setupFlat, teamState, teamVote } from '../src/lib/flat-owner'
+import { exactUnits } from '../src/lib/amounts'
+import { FACTORY_ABI, connectFlat, readFlat, selectFlatNetwork, setupFlat, teamState, teamVote } from '../src/lib/flat-owner'
+import { LOW_ETH, LowEth } from '../src/lib/flat-relay'
+import { reviewTransfer } from '../src/lib/flat-transfer'
 import { collect, safeTxHash } from '../src/lib/flows'
 import { type Core, Refused } from '../src/lib/keylog'
 import { POST_TEXTS, postProposal, queuesFor } from '../src/lib/queues'
@@ -200,6 +205,19 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     expect(await teamStanding(a.env, local, team, p.tx, first)).toEqual({ phase: 'signatures', have: 1, of: 2 })
     expect(await waitsForYou(b.env, b.owner, CHAIN, team)).toBe(1)
     expect(await waitsForYou(a.env, a.owner, CHAIN, team)).toBe(0)
+  })
+
+  it('where the ETH doesn’t cover what a payment sends and the fee, the relayer refuses its quote and the review says so in LOW_ETH’s words (Q323): the shared Safe’s in its own (Q329), and the wallet’s own', async () => {
+    const local = await connectFlat()
+    const held = await client.getBalance({ address: team })
+    const shared = await reviewTeamTransfer(a.env, local, team, to, exactUnits(held, 18)).catch((e) => e)
+    expect(shared).toBeInstanceOf(LowEth)
+    expect(shared.message).toBe(`${LOW_ETH.shared} It holds ${exactUnits(held, 18)} ETH, and this transaction sends ${exactUnits(held, 18)} ETH.`)
+    const own = await readFlat(a.env, local)
+    expect(own.balance).toBeGreaterThan(0n)
+    const mine = await reviewTransfer(a.env.db, local, own, to, exactUnits(own.balance, 18)).catch((e) => e)
+    expect(mine).toBeInstanceOf(LowEth)
+    expect(mine.message).toBe(`${LOW_ETH.said} It holds ${exactUnits(own.balance, 18)} ETH, and this transaction sends ${exactUnits(own.balance, 18)} ETH.`)
   })
 
   it('B’s confirmation completes it, its answer lost: found in the relayer’s queue, it counts as posted and is handed in; the key signed once, the bytes a retry would send', async () => {
