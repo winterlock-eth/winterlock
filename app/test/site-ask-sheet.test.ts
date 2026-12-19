@@ -19,6 +19,7 @@ import { GUARD_MS } from '../src/lib/click-guard'
 import { chooseSafe } from '../src/lib/current'
 import { openDb } from '../src/lib/db'
 import type { FlatAsk } from '../src/lib/flat-dapps'
+import { STILL_PENDING } from '../src/lib/flat-relay'
 import { addSafe } from '../src/lib/safe-list'
 import { soloSafe } from '../src/lib/solo'
 import { CHAIN, OWNER, SAFE, WALLET as PLAY_WALLET } from '../src/play/world'
@@ -237,7 +238,7 @@ describe('a site’s request as each screen of the flat wallet gets it (useFlatS
     await act(() => new Promise((r) => setTimeout(r, 0)))
     await show({ ask: undefined, offline: false })
     expect(q('flat-site-sheet')).toBeNull()
-    expect(q('alerts')!.textContent).toBe('This wallet is locked.')
+    expect(q('alerts')!.querySelector('[data-testid="error"]')!.textContent).toBe('This wallet is locked.')
     await show({ ask: undefined, offline: true })
     expect(q('alerts')!.textContent).toBe('Could not connect the local wallet to this panel. Reopen it to try again.')
     await show({ ask: ask({}), offline: false }, null)
@@ -270,6 +271,27 @@ describe('a site’s request as each screen of the flat wallet gets it (useFlatS
     expect(q('alerts')!.textContent).not.toContain('The Safe nonce changed.')
     // Once Request 2 closes without its own error, Request 1's stale error does not return.
     await show({ ask: undefined, offline: false })
+    expect(q('alerts')!.childNodes).toHaveLength(0)
+  })
+
+  const approveAndClose = async (error: string) => {
+    const message = ask({ message: { method: 'personal_sign', hash: `0x${'11'.repeat(32)}`, body: 'Hello', permit: false }, approve: async () => { throw new Error(error) } })
+    await show({ ask: message, offline: false })
+    await act(() => new Promise((r) => setTimeout(r, GUARD_MS + 50)))
+    await act(() => (q('dapp-sign') as MiniElement).click())
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    await show({ ask: undefined, offline: false })
+  }
+
+  it('a payment still pending after the wait pins nothing on the screens', async () => {
+    await approveAndClose(STILL_PENDING)
+    expect(q('alerts')!.childNodes).toHaveLength(0)
+  })
+
+  it('another pinned note can be dismissed', async () => {
+    await approveAndClose('This wallet is locked.')
+    expect(q('alerts')!.textContent).toContain('This wallet is locked.')
+    await act(() => (q('alert-dismiss') as MiniElement).click())
     expect(q('alerts')!.childNodes).toHaveLength(0)
   })
 })
