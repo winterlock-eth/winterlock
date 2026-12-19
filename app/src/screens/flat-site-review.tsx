@@ -357,7 +357,7 @@ export function SiteTxReview({
 
       {!review.known && d.kind !== 'eth' && d.kind !== 'erc20' && !isDanger && (
         <div class="tx-warn-bar">
-          <p>{TEXTS.newPayee}</p>
+          <p>First time calling <ShortAddr value={tx.to} />. Check Details if you don’t recognise this contract.</p>
         </div>
       )}
 

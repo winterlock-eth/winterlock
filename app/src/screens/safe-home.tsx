@@ -530,9 +530,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
             </button>
           )}
           <div class="actions row">
-            <button type="button" class="btn btn--primary" data-testid="new-transfer" onClick={() => go(`${here}/send`)}>
-              New transfer
-            </button>
             <button type="button" class="btn btn--secondary" data-testid="refresh" onClick={() => setK(k + 1)}>
               Refresh
             </button>

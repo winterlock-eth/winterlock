@@ -13707,3 +13707,63 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   padding-top: 0;
   margin-top: var(--space-1);
 }
+
+/* Connect request sheet spacing, inline progress seconds, icon copy button, and stacked pending foot (19 Dec). */
+.bar-sheet__body .panel .panel {
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+}
+
+.bar-sheet__body .site-bar__actions {
+  margin-top: var(--space-2);
+}
+
+.progress__secs {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  flex: none;
+}
+
+.addr__copy--icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-muted-night);
+  cursor: pointer;
+}
+
+.addr__copy--icon:hover {
+  background: var(--tint-hover);
+  color: var(--ink-on-dark);
+}
+
+.addr__copy--icon.is-done {
+  color: var(--state-amber-text-dark);
+}
+
+.addr__copy--icon svg {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.screen-foot--pending {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.screen-foot--pending > .btn:first-child {
+  grid-column: 1 / -1;
+}
+
+.screen-foot--pending > .btn {
+  width: 100%;
+  padding-inline: var(--space-3);
+  white-space: nowrap;
+}
