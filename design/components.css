@@ -13240,13 +13240,17 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 /* A tall request's buttons (a transaction, a message) are the body's last child, a foot stuck to
    the sheet's bottom while the request scrolls (Max, Q340); it runs edge to edge, out of the body's
-   side space, and the body's own padding below it is taken back. */
-.bar-sheet__body > .screen-foot {
-  margin: 0 calc(var(--screen-side) * -1) calc(var(--space-4) * -1);
+   side space (inside the guard, display: contents); the body keeps no padding below it, so the foot sticks to the sheet's edge. */
+.bar-sheet__body:has(.screen-foot) {
+  padding-bottom: 0;
+}
+
+.bar-sheet__body .screen-foot {
+  margin-inline: calc(var(--screen-side) * -1);
 }
 
 @container (min-width: 28rem) {
-  .bar-sheet__body > .screen-foot {
+  .bar-sheet__body .screen-foot {
     margin-inline: calc(var(--screen-side-wide) * -1);
   }
 }
