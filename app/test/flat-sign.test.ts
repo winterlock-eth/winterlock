@@ -30,10 +30,10 @@ import { NETWORKS_STAND_IN } from '../src/lib/chain'
 import { type StatelessRecord, all, get } from '../src/lib/db'
 import { readFlatActivity } from '../src/lib/flat-home'
 import { FACTORY_ABI, connectFlat, selectFlatNetwork, setupFlat, teamState, teamVote } from '../src/lib/flat-owner'
-import { collect } from '../src/lib/flows'
-import type { Core } from '../src/lib/keylog'
+import { collect, safeTxHash } from '../src/lib/flows'
+import { type Core, Refused } from '../src/lib/keylog'
 import { POST_TEXTS, postProposal, queuesFor } from '../src/lib/queues'
-import { SAFE_ABI, execCalldata, pack, safeTx } from '../src/lib/safe'
+import { SAFE_ABI, batchTx, execCalldata, pack, safeTx } from '../src/lib/safe'
 import { addSafe } from '../src/lib/safe-list'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
 import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
@@ -91,6 +91,7 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
   let a: Wallet
   let b: Wallet
   let c: Wallet
+  const cosigner = privateKeyToAccount(generatePrivateKey())
   let team: Address
   let fee: Address
   const to = getAddress(toHex(0xbeef, { size: 20 }))
@@ -162,7 +163,7 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     // their three signers, 2 of 3, from Safe's factory as a script makes it
     const [sender] = await client.getAddresses()
     const proxyCode = await client.readContract({ address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'proxyCreationCode' })
-    const made = { singleton: SAFE_141.singletonL2, owners: [a.owner, b.owner, c.owner], threshold: 2, fallbackHandler: SAFE_141.fallbackHandler, saltNonce: '12' }
+    const made = { singleton: SAFE_141.singletonL2, owners: [a.owner, b.owner, c.owner, cosigner.address], threshold: 2, fallbackHandler: SAFE_141.fallbackHandler, saltNonce: '12' }
     const sent = await client.sendTransaction({ chain: null, account: sender, to: SAFE_141.factory, data: encodeFunctionData({ abi: FACTORY_ABI, functionName: 'createProxyWithNonce', args: [made.singleton, initializer(made), 12n] }) })
     expect((await client.waitForTransactionReceipt({ hash: sent })).status).toBe('success')
     team = creationAddress(made, proxyCode)
@@ -276,7 +277,9 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     // the review's Hold to sign, its request lost on the way: nothing reached the relayer
     const byA = await signed(a)
     loseOnce(/\/confirmations\/$/, 'before')
-    await expect(signTeam(a.env, local, team, a.owner, p.hash, none)).rejects.toThrow(`The relayer’s queue didn’t answer (fetch failed). ${POST_TEXTS.lost}`)
+    const lostErr = await signTeam(a.env, local, team, a.owner, p.hash, none).catch((e: unknown) => e)
+    expect(lostErr).not.toBeInstanceOf(Refused)
+    expect((lostErr as Error).message).toBe(`The relayer’s queue didn’t answer (fetch failed). ${POST_TEXTS.lost}`)
     expect(await teamStanding(c.env, local, team, p.tx, p.hash)).toEqual({ phase: 'signatures', have: 1, of: 2 })
     // again: the same bytes reach it, and the hand-in never does
     loseOnce(/\/transactions$/, 'before')
@@ -302,31 +305,61 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     expect((await client.waitForTransactionReceipt({ hash: sent })).status).toBe('success')
     await finalize()
     expect(await teamStanding(c.env, local, team, p.tx, p.hash)).toEqual({ phase: 'paid', transaction: sent })
+    // once executed on chain, a relayer outage still resolves paid from the chain
+    const realFetch = globalThis.fetch
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.includes(`/transactions/${p.hash}`)) throw new TypeError('fetch failed')
+      return realFetch(input, init)
+    })
+    try {
+      expect(await teamStanding(c.env, local, team, p.tx, p.hash)).toEqual({ phase: 'paid', transaction: sent })
+    } finally {
+      spy.mockRestore()
+    }
   })
 
-  it('a vote on a call to the Safe itself is refused before B’s key signs: C’s addOwnerWithThreshold of an ordinary key at threshold 1, and a setGuard; a later payment handed in waits for that nonce', async () => {
+  it('a vote on a call to the Safe itself, a delegatecall or a batch is refused before B’s key signs; a later payment handed in waits for that nonce and rejects during a relayer outage', async () => {
     const local = await connectFlat()
     const nonce = await client.readContract({ address: team, abi: SAFE_ABI, functionName: 'nonce' })
     const SELF = parseAbi(['function addOwnerWithThreshold(address owner, uint256 threshold)', 'function setGuard(address guard)'])
     const calls = [
-      { what: 'addOwnerWithThreshold', data: encodeFunctionData({ abi: SELF, functionName: 'addOwnerWithThreshold', args: [privateKeyToAccount(generatePrivateKey()).address, 1n] }) },
-      { what: 'setGuard', data: encodeFunctionData({ abi: SELF, functionName: 'setGuard', args: [to] }) },
+      { tx: safeTx({ to: team, data: encodeFunctionData({ abi: SELF, functionName: 'addOwnerWithThreshold', args: [privateKeyToAccount(generatePrivateKey()).address, 1n] }), nonce }), why: TEAM_TEXTS.selfCall('addOwnerWithThreshold') },
+      { tx: safeTx({ to: team, data: encodeFunctionData({ abi: SELF, functionName: 'setGuard', args: [to] }), nonce }), why: TEAM_TEXTS.selfCall('setGuard') },
+      { tx: safeTx({ to, value: 0n, data: '0x12345678', operation: 1, nonce: nonce + 1n }), why: TEAM_TEXTS.notCall },
+      { tx: batchTx([{ to, value: 1n, data: '0x' }, { to, value: 2n, data: '0x' }], nonce + 1n), why: TEAM_TEXTS.notCall },
     ]
     const byB = await signed(b)
-    for (const { what, data } of calls) {
-      // C votes and posts it, as a co-signer's wallet without this check would
-      const tx = safeTx({ to: team, data, nonce })
-      const vote = await teamVote(c.env, local, team, tx)
-      await postProposal(await queuesFor(c.env.db, CHAIN), team, tx, vote.hash, c.owner, vote.signature, none)
-      await expect(signTeam(b.env, local, team, b.owner, vote.hash, none)).rejects.toThrow(TEAM_TEXTS.selfCall(what))
-      expect((await collect(a.env, CHAIN, team, vote.hash)).sigs.map((s) => s.owner)).toEqual([c.owner])
+    const byC = await signed(c)
+    for (const { tx, why } of calls) {
+      // teamVote itself refuses before signing
+      await expect(teamVote(c.env, local, team, tx)).rejects.toThrow(why)
+      // an ordinary co-signer proposes it, as a wallet without this check would
+      const hash = await safeTxHash(c.env.core, CHAIN, team, tx)
+      const sig = await cosigner.sign({ hash })
+      await postProposal(await queuesFor(c.env.db, CHAIN), team, tx, hash, cosigner.address, sig, none)
+      await expect(signTeam(b.env, local, team, b.owner, hash, none)).rejects.toThrow(why)
+      expect((await collect(a.env, CHAIN, team, hash)).sigs.map((s) => s.owner)).toEqual([cosigner.address])
     }
     expect(await signed(b)).toBe(byB)
-    // a payment at the next nonce, fully signed and handed in, waits behind them
+    expect(await signed(c)).toBe(byC)
+    // a payment at the next free nonce, fully signed and handed in, waits behind them
     const p = await reviewTeamTransfer(a.env, local, team, to, '0.005')
-    expect(p.tx.nonce).toBe(nonce + 1n)
+    expect(p.tx.nonce).toBe(nonce + 2n)
     await proposeTeam(a.env, local, p, none)
     expect((await signTeam(b.env, local, team, b.owner, p.hash, none)).handed?.status).toBe('waiting')
     expect(await teamStanding(a.env, local, team, p.tx, p.hash)).toEqual({ phase: 'sending', behind: nonce })
+    // during a relayer outage, teamStanding rejects rather than falling through to ready (duplicate hand-in)
+    const realFetch = globalThis.fetch
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.includes(`/transactions/${p.hash}`)) throw new TypeError('fetch failed')
+      return realFetch(input, init)
+    })
+    try {
+      await expect(teamStanding(a.env, local, team, p.tx, p.hash)).rejects.toThrow(/doesn’t answer/)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

@@ -104,6 +104,13 @@ describe('a shared Safe’s vote in the wallet', () => {
     expect(teamSelfCall(tx({ to: USDC, data: transfer }), SAFE)).toBeNull()
     expect(teamSelfCall(tx({ to: OTHER, value: 1n }), SAFE)).toBeNull()
   })
+
+  it('refuses delegatecalls and batches even without a call to the Safe itself', () => {
+    expect(teamSelfCall(tx({ to: OTHER, data: '0x12345678', operation: 1 }), SAFE)).toBe(TEAM_TEXTS.notCall)
+    expect(teamSelfCall(tx({ to: SAFE, operation: 1 }), SAFE)).toBe(TEAM_TEXTS.notCall)
+    expect(teamSelfCall(tx({ to: MULTISEND.address, data: '0x8d80ff0a', operation: 1 }), SAFE)).toBe(TEAM_TEXTS.notCall)
+    expect(teamSelfCall(batchTx([{ to: OTHER, value: 1n, data: '0x' }, { to: USDC, value: 0n, data: transfer }], 3n), SAFE)).toBe(TEAM_TEXTS.notCall)
+  })
 })
 
 describe('a delegatecall', () => {
