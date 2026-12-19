@@ -25,12 +25,13 @@ import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { historyFloor, logBlocks } from './flat-chain-params'
 import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock } from './flat-receipt'
 import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
-import { type Core, recordStatelessThen } from './keylog'
+import { type Core, Refused, recordStatelessThen } from './keylog'
 import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, readChainLogs } from './log-range'
 import { FLAT_TEAM_VOTE_PREFIX, type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
 import { MODULES_ABI, SENTINEL, SLOTS, type SetupRefusal, settingRefusal, slotAddress } from './safe-settings'
 import { SAFE_141, SAFE_141_CODE, initializer } from './solo'
+import { teamSelfCall } from './takeover'
 
 export const OWNER_ABI = parseAbi([
   'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
@@ -943,7 +944,8 @@ export function teamVote(env: Env, local: Local, safe: Address, tx: SafeTx) {
     const { state, team, ctx } = await readTeam(local, await stored(env.db), getAddress(safe))
     if (!ctx || !team?.key) throw new Error('This browser has no payment key for this Safe.')
     if (tx.nonce < state.nonce) throw new Error('The Safe nonce changed. Review the transaction again.')
-    if (tx.operation !== 0) throw new Error('A team Safe vote signs a call only.')
+    const refused = teamSelfCall(tx, state.safe)
+    if (refused) throw new Refused(refused)
     const payload = encodeForCore(tx)
     const hash = bytesToHex(await env.core.call<Uint8Array>('safeTxHash', { chain, safe: hexToBytes(state.safe), tx: payload }))
     const onchain = await client.readContract({

@@ -980,12 +980,6 @@ async function lostVote(db: IDBDatabase, w: World) {
   })
 }
 
-/** The transfer's review, its hold pressed and held to the end, then its failure shown. */
-async function heldToFailed() {
-  ;(await shown('[data-testid="hold-send"]:not([disabled])')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-  await shown('[data-testid="done"][data-status="failed"]')
-}
-
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
@@ -1068,7 +1062,7 @@ export const STATES: State[] = [
   // a shared Safe's review as the wallet signs it (screens/transaction.tsx), each of its sentences (Q300)
   { id: 'sign-self-call', label: 'A shared Safe’s queued call to itself, addOwnerWithThreshold, on its review: in the hold’s place, “Winterlock doesn’t sign this. It calls the Safe itself (addOwnerWithThreshold). …”', route: `/safe/${CHAIN}/${SAFE}/tx/${ADD_OWNER_HASH}`, seed: selfCall },
   { id: 'sign-behind', label: 'A shared Safe’s 500 USDC to Carol at nonce 4, opened once handed in, as after its hold: “Sending”, and under it “Waits for the Safe’s transaction at nonce 3 to go first.”', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_USDC_HASH}`, seed: handedInBehind },
-  { id: 'sign-lost', label: 'A shared Safe’s 0.25 ETH to Bob, its hold pressed and the relayer’s queue gone quiet (#323): “Failed”, its line ending “The relayer may have kept the signature all the same; trying again sends the same signature.”', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: lostVote, then: heldToFailed },
+  { id: 'sign-lost', label: 'A shared Safe’s 0.25 ETH to Bob, its hold pressed and the relayer’s queue gone quiet (#323): its error ending “The relayer may have kept the signature all the same; trying again sends the same signature.”, and “Hold to send it again”', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: lostVote, then: cosignHeldUntil('[data-testid="retry-payment"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here) tinted in our duotone, its host and the dusk mark, then Details and Disconnect, the exit (Q110, Q111); the bar 44 px tall, as with Connect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
