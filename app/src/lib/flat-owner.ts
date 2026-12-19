@@ -1,13 +1,14 @@
 // Flat v1 wallet for a fresh local Safe. A reusable scoped credential can sign
 // transactions and messages. The manager grants credentials and retires whole groups.
 import {
-  type Address, type Hex, type TransactionReceipt, bytesToHex, createWalletClient,
+  type Address, BaseError, type Hex, ResourceNotFoundRpcError, type TransactionReceipt, bytesToHex, createWalletClient,
   encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes,
   http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
   zeroAddress, zeroHash,
 } from 'viem'
 import { hasVerifiedQuorum } from './signing-quorum'
 import manifest from '../../../contracts/flat-owner.json'
+import { shownName } from './account-networks'
 import { assertWalletProfile, browserWallet } from './browser-profile'
 import { get, remove, setting, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
@@ -197,9 +198,41 @@ export async function checkedCode(local: Local, address: Address, expected: stri
   if (!code || keccak256(code) !== expected) throw new Error(`Unexpected flat contract code at ${address}.`)
 }
 
-/** The member created with this manager key, and no other contract. */
-export function checkedMember(local: Local, owner: Address, manager: Hex) {
-  return checkedCode(local, owner, keccak256(flatMemberRuntime(manager)))
+/** No code at the wallet's own contract, at the block read: not wrong code. A public endpoint
+ * spreads reads across nodes, and one a block behind the relayer's doesn't show a contract the
+ * relayer just deployed. */
+export class NotShownError extends Error {
+  constructor(chain: number) {
+    super(`${shownName(chain)}’s endpoint doesn’t show the wallet’s contract yet. Try again in a moment.`)
+  }
+}
+
+/** How often, and how far apart, a test network's wallet reads its contracts again while the
+ * endpoint doesn't show them: about 30 s in all. */
+export const SHOWN_TRIES = 15
+export const SHOWN_WAIT_MS = 2_000
+
+/** `read` again on a test network while its endpoint doesn't show the wallet's contracts yet: no
+ * code at the block read (NotShownError), or no such block on the node that answered (-32001)
+ * after another gave its number. The last refusal stands. */
+export async function whenShown<T>(local: Pick<Local, 'testnet'>, read: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await read()
+    } catch (e) {
+      const behind = e instanceof NotShownError || (e instanceof BaseError && !!e.walk(c => c instanceof ResourceNotFoundRpcError))
+      if (!local.testnet || !behind || tries >= SHOWN_TRIES) throw e
+    }
+    await new Promise(r => setTimeout(r, SHOWN_WAIT_MS))
+  }
+}
+
+/** The member created with this manager key, and no other contract, at `blockNumber` (else the
+ * latest block). */
+export async function checkedMember(local: Local, owner: Address, manager: Hex, blockNumber?: bigint) {
+  const code = await local.client.getCode({ address: owner, blockNumber })
+  if (!code) throw new NotShownError(local.chain)
+  if (keccak256(code) !== keccak256(flatMemberRuntime(manager))) throw new Error(`Unexpected flat contract code at ${owner}.`)
 }
 
 /** Safe's v1.4.1 code the wallet expects on `chain`: the canonical release on a test network, the
@@ -282,7 +315,7 @@ export function context(chain: number, owner: Address, plan: Hex, row: bigint, s
 
 export async function readMember(local: Local, owner: Address, manager: Hex, blockNumber: bigint) {
   const { client, chain } = local
-  await checkedMember(local, owner, manager)
+  await checkedMember(local, owner, manager, blockNumber)
   const member = { address: owner, abi: OWNER_ABI, blockNumber }
   const [plan, active, root, row] = await Promise.all([
     client.readContract({ ...member, functionName: 'planHash' }),
@@ -306,6 +339,7 @@ async function checkSafeSetup(local: Local, safe: Address, blockNumber: bigint, 
     client.getCode({ address: safe, blockNumber }),
     client.getStorageAt({ address: safe, slot: '0x0', blockNumber }),
   ])
+  if (!code && !team) throw new NotShownError(local.chain)
   if (!code || keccak256(code) !== pins.SafeProxy || !slot || BigInt(slot) !== BigInt(SAFE_141.singletonL2))
     throw new Error(team ? 'The wallet doesn’t sign for this Safe’s version.' : `The ${local.testnet ? '' : 'local '}Safe proxy or singleton changed.`)
   const [guard, handler, [modules, next]] = await Promise.all([
@@ -365,10 +399,14 @@ export async function readTeamSafe(local: Local, safe: Address, owner: Address, 
 async function live(local: Local, k: Keys, cosigner?: Address) {
   if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
   const { owner, safe } = await addresses(local, k.manager)
-  const blockNumber = await local.client.getBlockNumber()
-  const [{ row, plan }, wallet] = await Promise.all([
-    readMember(local, owner, k.manager, blockNumber), readSafe(local, safe, owner, blockNumber, cosigner),
-  ])
+  // The contracts exist, so a block without them is one the endpoint's node hadn't seen yet.
+  const { blockNumber, row, plan, wallet } = await whenShown(local, async () => {
+    const blockNumber = await local.client.getBlockNumber()
+    const [{ row, plan }, wallet] = await Promise.all([
+      readMember(local, owner, k.manager, blockNumber), readSafe(local, safe, owner, blockNumber, cosigner),
+    ])
+    return { blockNumber, row, plan, wallet }
+  })
   const state: FlatAccount = { owner, safe, ...wallet, registration: row.stamp }
   if (cosigner) state.cosigner = cosigner
   return { blockNumber, state, row, ctx: context(local.chain, owner, plan, DEVICE, row.stamp) }
@@ -1262,7 +1300,7 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
     }
     if (!run && nonce === intended) {
       step('Checking each signing registration')
-      await checkedMember(local, owner, k.manager)
+      await checkedMember(local, owner, k.manager, blockNumber)
       // A reorganization could restore a registration whose removal isn't final yet.
       const final = await finalBlock(client, local.chain)
       for (const approval of saved.original ? [saved, saved.original] : [saved]) {
