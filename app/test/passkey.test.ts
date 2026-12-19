@@ -365,7 +365,12 @@ describe('in a page', () => {
     const unlockSpy = vi.fn(inner.unlock)
     await use({ ...inner, unlock: unlockSpy })
     let release!: () => void
-    const unwatch = watchVaultDeletion(() => new Promise<void>((r) => (release = r)))
+    let hit!: () => void
+    const entered = new Promise<void>((r) => (hit = r))
+    const unwatch = watchVaultDeletion(() => {
+      hit()
+      return new Promise<void>((r) => (release = r))
+    })
     try {
       await show(db, Unlock)
       await act(() => q('forgot')!.click())
@@ -378,6 +383,7 @@ describe('in a page', () => {
       } finally {
         vi.useRealTimers()
       }
+      await entered
       await settle()
       expect(q('unlock-passkey')!.getAttribute('aria-disabled')).toBe('true')
       await act(() => q('unlock-passkey')!.click())
