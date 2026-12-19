@@ -1,6 +1,6 @@
 {
-  "name": "winterlock-exposure",
-  "version": "0.1.0",
+  "name": "@winterlock/exposure",
+  "version": "0.2.0",
   "private": true,
   "description": "How a Safe's owners would stand against an attacker who can derive private keys from public keys: a TypeScript library on viem, and a static lookup page.",
   "license": "MIT",
@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/lib/tsconfig.json",
     "test": "vitest run",
     "test:live": "EXPOSURE_LIVE=1 vitest run test/live.test.ts",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "test:runtimes": "EXPOSURE_LIVE=1 vitest run test/runtime.live.test.ts"
   },
   "dependencies": {
     "viem": "2.57.7"

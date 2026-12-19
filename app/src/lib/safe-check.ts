@@ -31,6 +31,7 @@ import {
   type OwnerClass,
   type OwnerReport,
   type SafeReport,
+  walletActions,
   changesFor,
   checkSafe,
   chainById as checkedChain,
@@ -128,6 +129,7 @@ export interface SafeSigners {
   /** in the Safe's order: their number is the number of signers */
   signers: Signer[]
   verdict: Verdict
+  actions?: ReturnType<typeof walletActions>
   /** null unless the signers that aren't quantum-safe (with those the check can't classify) can
    * reach the threshold */
   wayForward: WayForward | null
@@ -202,6 +204,7 @@ export async function checkSafeSigners(chain: number, safe: Address, deps: { db:
     threshold: report.threshold,
     signers: report.owners.map((o) => signerOf(o, you)),
     verdict: verdictOf(report),
+    actions: walletActions(report),
     wayForward: wayForwardOf(report, you),
     serviceHistory: historyOf(report, asked, you),
     modules: report.modules.length,

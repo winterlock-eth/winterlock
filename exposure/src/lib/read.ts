@@ -5,6 +5,10 @@
 // for a key looked up on its own, for the Safes it is an owner of.
 
 import { type Address, type Hex, type PublicClient, createPublicClient, custom, getAddress, isAddressEqual, keccak256, parseAbi, sliceHex } from 'viem'
+import { readApprovalState, type ActionQuery } from './approval-state'
+import { nestedValidation } from './approval'
+import { flatRows, inspectFlat } from './flat'
+import { inspectRuntimes, runtimeReader } from './runtime'
 import type { Token } from './chains'
 import { publishedKey } from './devkeys'
 import { PASSKEY_FACTORIES, PASSKEY_SHARED_SIGNER, PROXY_CODE_HASHES, SENTINEL, SLOTS, officialSingleton } from './known'
@@ -26,8 +30,10 @@ const PASSKEY_FACTORY_ABI = parseAbi(['function getSigner(uint256 x, uint256 y, 
 const SHARED_SIGNER_ABI = parseAbi(['function getConfiguration(address account) view returns ((uint256 x, uint256 y, uint176 verifiers) signer)'])
 
 const MODULES_PAGE = 10n
+const MODULE_LIMIT = 100
 
 export interface CheckOptions {
+  actionQuery?: ActionQuery
   /** A viem public client for the Safe's chain; JSON-RPC batching keeps the requests few. Only
    * its endpoint is used: the check makes its own client on it, with CCIP-Read off. */
   client: PublicClient
@@ -42,8 +48,14 @@ export interface CheckOptions {
   maxDepth?: number
   /** How many Safes to read in all, the looked-up one included. Default 10. */
   maxSafes?: number
+  /** Optional service budget. Reject oversized owner sets before fan-out. */
+  maxOwnersPerSafe?: number
+  /** Additional Winterlock row numbers to inspect at each matching member. */
+  flatRows?: readonly bigint[]
   /** Blocks behind the latest to read at, so that every node behind a load balancer has it. Default 2. */
   lag?: number
+  /** Pin a snapshot explicitly instead of applying lag. */
+  blockNumber?: bigint
   onProgress?: (step: string) => void
 }
 
@@ -59,17 +71,19 @@ export class CheckError extends Error {
 }
 
 interface Context {
+  actionQuery?: ActionQuery
   client: PublicClient
   chainId: number
   service: SafeService | null
   tokens: readonly Token[]
   maxDepth: number
   maxSafes: number
+  maxOwnersPerSafe: number
+  flatRows: bigint[]
+  flatBudget: number
   blockNumber: bigint
   safesRead: number
-  /** Safes read to the end; pending ones aren't shared, so that two Safes owning each other
-   * can't wait on each other. */
-  cache: Map<string, SafeReport>
+  readRuntime: ReturnType<typeof runtimeReader>
   progress: (step: string) => void
 }
 
@@ -119,18 +133,26 @@ async function contextFor(options: CheckOptions): Promise<Context> {
     throw new CheckError('rpc', `The RPC endpoint didn’t answer (${short(e)})`)
   }
   if (chainId !== options.chainId) throw new CheckError('wrong-chain', `The RPC endpoint is for chain ${chainId}, not ${options.chainId}`)
+  if (options.blockNumber !== undefined && (options.blockNumber < 0n || options.blockNumber > latest)) {
+    throw new CheckError('rpc', 'Requested block is outside the chain head')
+  }
   const lag = BigInt(Math.max(0, options.lag ?? 2))
   const service = options.service == null ? null : options.service instanceof SafeService ? options.service : new SafeService(options.service)
+  const blockNumber = options.blockNumber ?? (latest > lag ? latest - lag : latest)
   return {
     client,
+    actionQuery: options.actionQuery,
     chainId,
     service,
     tokens: options.tokens ?? [],
     maxDepth: options.maxDepth ?? 3,
     maxSafes: options.maxSafes ?? 10,
-    blockNumber: latest > lag ? latest - lag : latest,
+    maxOwnersPerSafe: options.maxOwnersPerSafe ?? Infinity,
+    flatRows: flatRows(options.flatRows),
+    flatBudget: 16,
+    blockNumber,
+    readRuntime: runtimeReader(client, blockNumber),
     safesRead: 0,
-    cache: new Map(),
     progress,
   }
 }
@@ -143,19 +165,14 @@ function short(e: unknown): string {
 const settled = <T>(p: Promise<T>) => p.then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }))
 
 function slotAddress(word: Hex | undefined): Address | null {
-  if (!word || /^0x0*$/.test(word)) return null
-  return getAddress(sliceHex(word.padEnd(66, '0') as Hex, 12, 32))
+  if (!word || !/^0x[0-9a-f]{64}$/i.test(word)) throw new CheckError('rpc', 'Invalid storage word')
+  const address = sliceHex(word, 12, 32)
+  return /^0x0{40}$/.test(address) ? null : getAddress(address)
 }
 
 async function readSafe(ctx: Context, address: Address, depth: number, path: readonly Address[]): Promise<SafeReport> {
-  const cached = ctx.cache.get(address.toLowerCase())
-  if (cached) return cached
-  const report = await readSafeOnce(ctx, address, depth, path)
-  ctx.cache.set(address.toLowerCase(), report)
-  return report
-}
-
-async function readSafeOnce(ctx: Context, address: Address, depth: number, path: readonly Address[]): Promise<SafeReport> {
+  // The same Safe can occur on different ancestry paths with different cycle
+  // and depth boundaries. Share code observations, never a path-dependent report.
   const { client, blockNumber } = ctx
   ctx.safesRead++
   ctx.progress(depth === 0 ? 'Reading the Safe' : `Reading the Safe ${address} that owns it`)
@@ -180,19 +197,45 @@ async function readSafeOnce(ctx: Context, address: Address, depth: number, path:
   // storage reads don't revert: a failure is the endpoint's, and a wrong blank would mislead
   for (const r of [slot0, guard, fallbackHandler, moduleGuard]) if (!r.ok) throw new CheckError('rpc', `The RPC endpoint didn’t answer (${short(r.error)})`)
 
-  const proxyVersion = PROXY_CODE_HASHES[keccak256(code.value)]
   const singletonAddress = slot0.ok ? slotAddress(slot0.value) : null
-  const singleton = singletonAddress ? officialSingleton(ctx.chainId, singletonAddress) : undefined
-  const official = { proxy: proxyVersion !== undefined, singleton: singleton !== undefined }
+  const handler = fallbackHandler.ok ? slotAddress(fallbackHandler.value) : null
+  const runtimes = await inspectRuntimes(ctx.chainId, ctx.readRuntime, address, keccak256(code.value), singletonAddress, handler)
+  const singleton = singletonAddress && runtimes.singleton?.status === 'matched' ? officialSingleton(ctx.chainId, singletonAddress) : undefined
+  const official = { proxy: runtimes.proxy.status === 'matched', singleton: singleton !== undefined }
   const limits: Limit[] = []
 
   let moduleList: Address[]
   let modulesComplete = true
   if (modules.ok) {
-    const [array, next] = modules.value
-    moduleList = [...array]
-    if (!isAddressEqual(next, SENTINEL) && !/^0x0{40}$/.test(next)) {
-      modulesComplete = false
+    moduleList = []
+    modulesComplete = false
+    const seen = new Set<string>()
+    let page = modules.value
+    pages: while (moduleList.length < MODULE_LIMIT) {
+      const [array, next] = page
+      if (array.length > Number(MODULES_PAGE)) break
+      for (const item of array) {
+        if (moduleList.length === MODULE_LIMIT) break pages
+        const key = item.toLowerCase()
+        if (seen.has(key) || isAddressEqual(item, SENTINEL) || /^0x0{40}$/.test(key)) break pages
+        seen.add(key)
+        moduleList.push(item)
+      }
+      if (isAddressEqual(next, SENTINEL)) {
+        modulesComplete = true
+        break
+      }
+      if (!array.length || moduleList.length >= MODULE_LIMIT || /^0x0{40}$/.test(next)) break
+      // The starting node is exclusive. Safe 1.3 returns the first unseen node
+      // in next, whereas 1.4.1+ returns the last seen node. Resume from the
+      // last item actually read so neither version skips a module.
+      const start = array[array.length - 1]
+      const more = await settled(client.readContract({ address, abi: SAFE_ABI, functionName: 'getModulesPaginated', args: [start, MODULES_PAGE], blockNumber }))
+      if (!more.ok) break
+      page = more.value
+    }
+    if (!modulesComplete) {
+      if (!moduleList.length) throw new CheckError('rpc', 'Invalid first page of modules')
       limits.push({ type: 'modules-page', safe: address, shown: moduleList.length })
     }
   } else if (singleton?.version === '1.0.0') {
@@ -207,8 +250,14 @@ async function readSafeOnce(ctx: Context, address: Address, depth: number, path:
     modulesComplete = false
   }
 
+  if ((owners.value as readonly Address[]).length > ctx.maxOwnersPerSafe) {
+    throw new CheckError('rpc', 'Owner set exceeds scan budget')
+  }
   const ownerList = (owners.value as readonly Address[]).map((o) => getAddress(o))
   const t = Number(threshold.value as bigint)
+  if (!Number.isSafeInteger(t) || t > ownerList.length || new Set(ownerList).size !== ownerList.length) {
+    throw new CheckError('not-a-safe', 'Inconsistent Safe owner list or threshold')
+  }
   ctx.progress(depth === 0 ? `Reading ${ownerList.length} owner${ownerList.length === 1 ? '' : 's'}` : `Reading the owners of ${address}`)
   const facts = await Promise.all(ownerList.map((o) => readOwner(ctx, address, o, depth, [...path, address], limits)))
 
@@ -238,6 +287,10 @@ async function readSafeOnce(ctx: Context, address: Address, depth: number, path:
     }
   }
 
+  const version = official.proxy && singleton ? singleton.version : null
+  for (const fact of facts) {
+    if (fact.kind === 'safe') fact.validation = nestedValidation(version, fact.report)
+  }
   const ownerReports: OwnerReport[] = ownerList.map((a, i) => ({ address: a, facts: facts[i], class: classify(facts[i]) }))
   const verdict = verdictOf({
     threshold: t,
@@ -245,12 +298,13 @@ async function readSafeOnce(ctx: Context, address: Address, depth: number, path:
     modules: moduleList.length,
     official: official.proxy && official.singleton,
   })
-  return {
+  const report: SafeReport = {
     chainId: ctx.chainId,
     address,
     block: blockNumber,
+    runtimes,
     singleton: singletonAddress ?? '0x0000000000000000000000000000000000000000',
-    version: official.proxy && singleton ? singleton.version : null,
+    version,
     l2: singleton?.l2 ?? false,
     official,
     threshold: t,
@@ -260,7 +314,7 @@ async function readSafeOnce(ctx: Context, address: Address, depth: number, path:
     modulesComplete,
     guard: guard.ok ? slotAddress(guard.value) : null,
     moduleGuard: moduleGuard.ok ? slotAddress(moduleGuard.value) : null,
-    fallbackHandler: fallbackHandler.ok ? slotAddress(fallbackHandler.value) : null,
+    fallbackHandler: handler,
     balances,
     verdict,
     rotation: rotationOf({ owners: ownerReports, history, official: official.proxy && official.singleton }),
@@ -269,6 +323,8 @@ async function readSafeOnce(ctx: Context, address: Address, depth: number, path:
     service,
     depth,
   }
+  if (depth === 0 && ctx.actionQuery) report.approvalState = await readApprovalState(client, report, ctx.actionQuery)
+  return report
 }
 
 async function readBalances(ctx: Context, address: Address): Promise<Balances | null> {
@@ -321,7 +377,7 @@ async function readOwner(ctx: Context, safe: Address, owner: Address, depth: num
       limits.push({ type: 'depth', safe, owner, maxDepth: ctx.maxDepth })
       return { kind: 'not-read', why: 'depth' }
     }
-    if (!ctx.cache.has(owner.toLowerCase()) && ctx.safesRead >= ctx.maxSafes) {
+    if (ctx.safesRead >= ctx.maxSafes) {
       limits.push({ type: 'safes-cap', safe, owner, maxSafes: ctx.maxSafes })
       return { kind: 'not-read', why: 'safes-cap' }
     }
@@ -331,7 +387,8 @@ async function readOwner(ctx: Context, safe: Address, owner: Address, depth: num
       if (!(e instanceof CheckError) || e.code !== 'not-a-safe') return { kind: 'unread', error: short(e) }
     }
   }
-  return { kind: 'contract', size: (c.length - 2) / 2, codeHash: keccak256(c) }
+  const flat = await inspectFlat(ctx, safe, owner, c)
+  return { kind: 'contract', size: (c.length - 2) / 2, codeHash: keccak256(c), ...(flat && { flat }) }
 }
 
 /** Safe's passkey signer: code that holds a factory's singleton as an immutable, whose

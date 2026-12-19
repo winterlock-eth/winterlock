@@ -61,6 +61,7 @@ import { type Ctx } from '../src/lib/chain'
 import { MULTICALL3, chainById } from '../src/lib/chains'
 import { MULTISEND, type SafeTx, execCalldata } from '../src/lib/safe'
 import { SLOTS } from '../src/lib/safe-settings'
+import { SAFE_RUNTIME } from '../../exposure/test/fake'
 import { PROXY_CREATION_CODE, SAFE_141 } from '../src/lib/solo'
 
 // --- the network: fetch, answered by stand-ins ---
@@ -309,7 +310,7 @@ export class ChainStandIn implements Endpoint {
         return encodeFunctionResult({ abi: FACTORY, functionName: 'proxyCreationCode', result: PROXY_CREATION_CODE })
       })
       this.setCode(SAFE_141.fallbackHandler, SOME_CODE)
-      this.setCode(SAFE_141.singletonL2, SOME_CODE)
+      this.setCode(SAFE_141.singletonL2, SAFE_RUNTIME.singletonL2141)
       this.setCode(MULTICALL3, SOME_CODE)
     }
   }

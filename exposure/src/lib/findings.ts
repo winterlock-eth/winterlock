@@ -74,6 +74,10 @@ function signerFindings(address: Address, facts: OwnerFacts, via: Address[], add
       if (!/^0x0{40}$/.test(facts.frameModule)) add('another-way-in', { address, via, way: 'frame-module' })
       break
     case 'safe':
+      if (facts.validation && facts.validation.status !== 'supported') {
+        add('another-way-in', { address, via, way: 'unknown-signer' })
+        break
+      }
       safeFindingsInto(facts.report, [...via, address], add)
       break
     case 'cycle':
