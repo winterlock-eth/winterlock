@@ -5,6 +5,7 @@
 import { type Address, type Hex, encodeAbiParameters, parseAbiParameters, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FLAT_NO_COPY, POST_TEXTS, type Queues, merge, postConfirmation, postProposal, queuesFor, roomAt, withData } from '../src/lib/queues'
+import { Refused } from '../src/lib/keylog'
 import { execCalldata, safeTx } from '../src/lib/safe'
 import { EXECUTION_FAILURE, EXECUTION_SUCCESS, SAFE_MULTISIG_TRANSACTION, keepCursor, scanSince } from '../src/lib/scan'
 import { Service, ServiceError, type ServiceTx } from '../src/lib/service'
@@ -256,7 +257,9 @@ describe('writes: the relayer’s queue first', () => {
       ],
       async () => {},
     )
-    await expect(postProposal(q, randAddress(), tx, hash, randAddress(), '0x01', () => {})).rejects.toThrow(/HTTP 409.*gave the signature to no one else/)
+    const err = await postProposal(q, randAddress(), tx, hash, randAddress(), '0x01', () => {}).catch((x: Error) => x)
+    expect(err).toBeInstanceOf(Refused)
+    expect((err as Error).message).toMatch(/HTTP 409.*gave the signature to no one else/)
     expect(calls).toEqual(['relayer'])
   })
 
@@ -276,13 +279,29 @@ describe('writes: the relayer’s queue first', () => {
 
   it('a lost answer the relayer’s queue doesn’t show: it may have kept the signature, and trying again sends the same; Safe’s service gets nothing', async () => {
     const owner = randAddress()
+    const serverErr = async () => {
+      throw new ServiceError('The relayer’s queue didn’t take the proposal: HTTP 500: boom', 500)
+    }
+    const timeout408 = async () => {
+      throw new ServiceError('The relayer’s queue didn’t take the proposal: HTTP 408: timeout', 408)
+    }
     // the queue holds another signature of this owner's, or doesn't answer
     for (const read of [listing([{ owner, signature: '0x02' }]), { transaction: lost } as unknown as Service]) {
       const { q, calls } = writers([lost], async () => {}, read)
       const e = (await postProposal(q, randAddress(), tx, hash, owner, '0x01', () => {}).catch((x: Error) => x)) as Error
+      expect(e).not.toBeInstanceOf(Refused)
+      expect(e).toBeInstanceOf(ServiceError)
       expect(e.message).toBe(`The relayer’s queue didn’t answer (fetch failed). ${POST_TEXTS.lost}`)
       expect(e.message).not.toContain(POST_TEXTS.refused)
       expect(calls).toEqual(['relayer'])
+    }
+    // postConfirmation, HTTP 500 and HTTP 408 also throw non-Refused so callers retry the same signature
+    for (const fail of [lost, serverErr, timeout408]) {
+      const { q } = writers([fail], async () => {}, { transaction: lost } as unknown as Service)
+      const e = (await postConfirmation(q, randAddress(), tx, hash, owner, '0x01', () => {}).catch((x: Error) => x)) as Error
+      expect(e).not.toBeInstanceOf(Refused)
+      expect(e).toBeInstanceOf(ServiceError)
+      expect(e.message).toContain(POST_TEXTS.lost)
     }
   })
 })

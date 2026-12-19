@@ -58,6 +58,7 @@ import { SENT_WAIT_MS, catalogPort } from '../src/play/catalog-send'
 import { STEP_MS, TEAM_STAND_IN_KEY, TX_ACTS, standInActs } from '../src/play/catalog-send'
 import { ADD_OWNER_HASH } from '../src/play/states'
 import { POST_TEXTS } from '../src/lib/queues'
+import { Refused } from '../src/lib/keylog'
 import { RESULT_TEXTS } from '../src/screens/send-result'
 import { setting } from '../src/lib/db'
 import { listingHash } from '../src/lib/flows'
@@ -825,7 +826,9 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
       expect(await TX_ACTS.act!.standing({} as never, WAITING_USDC_HASH)).toEqual({ phase: 'sending', behind: 3n })
       expect(STATES.find((x) => x.id === 'sign-behind')!.label).toContain(RESULT_TEXTS.sendingBehind(3n))
       await seeded('sign-lost')
-      await expect(TX_ACTS.act!.sign(WAITING_HASH, () => {})).rejects.toThrow(POST_TEXTS.lost)
+      const err = await TX_ACTS.act!.sign(WAITING_HASH, () => {}).catch((e: unknown) => e)
+      expect(err).not.toBeInstanceOf(Refused)
+      expect((err as Error).message).toContain(POST_TEXTS.lost)
       expect(STATES.find((x) => x.id === 'sign-lost')!.label).toContain(POST_TEXTS.lost)
     } finally {
       TX_ACTS.act = null
