@@ -122,8 +122,9 @@ function tokensOf(chain: number, d: Decoded): Tokens {
 
 /** A site's transaction: from your wallet, what it does, what it moves, and in a fold what it
  * costs and what the wallet changed or ignored. `onState`: where the balance changes' estimate
- * stands, for the signing hold's label (balance-changes.tsx, signLabel). */
-export function SiteTxReview({ origin, chain, tx: site, onState }: { origin: string; chain: number; tx: SiteTx; onState?: (s: EstimateState) => void }) {
+ * stands, for the signing hold's label (balance-changes.tsx, signLabel). `onTokens`: the ERC-20
+ * tokens the simulation saw move, to note only on approval. */
+export function SiteTxReview({ origin, chain, tx: site, onState, onTokens }: { origin: string; chain: number; tx: SiteTx; onState?: (s: EstimateState) => void; onTokens?: (tokens: Address[]) => void }) {
   const { review, tx, ignored } = site
   const { intent, wallet, quote } = review
   const d = decode(tx, wallet.safe).decoded
@@ -153,7 +154,7 @@ export function SiteTxReview({ origin, chain, tx: site, onState }: { origin: str
             <Addr label="Similar address" value={address} full />
           </div>
         ))}
-        <BalanceChanges chain={chain} safe={wallet.safe} tx={tx} relayer={!!quote} wallet onState={onState}
+        <BalanceChanges chain={chain} safe={wallet.safe} tx={tx} relayer={!!quote} wallet onState={onState} onTokens={onTokens}
           reader={{ ctx: read, network }} />
         <Listed origin={origin} d={d} />
         <details class="disclosure t-small" data-testid="flat-site-details">

@@ -9,15 +9,22 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
-import { getAddress } from 'viem'
+import { type Hex, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hashMessage, pad, toEventSelector, toHex } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GUARD_MS } from '../src/lib/click-guard'
 import { openDb } from '../src/lib/db'
-import type { FlatAsk } from '../src/lib/flat-dapps'
+import { typedMessage } from '../src/lib/dapp-message'
+import type { FlatAsk, SiteTx } from '../src/lib/flat-dapps'
+import { flatTokens, readFlatHoldings } from '../src/lib/flat-home'
+import { seenTokens } from '../src/lib/held-tokens'
+import { ERC20_ABI, safeTx } from '../src/lib/safe'
 import { soloSafe } from '../src/lib/solo'
+import { FlatReader } from '../src/screens/flat-site-review'
 import { FlatSiteAsk, FlatSiteBar } from '../src/screens/flat-sites'
+import { HOLD_MS } from '../src/ui'
 import { WalletContext } from '../src/wallet-context'
-import { MiniDocument, MiniElement, MiniNode } from './mini-dom'
+import { ChainStandIn, revert } from './chain-stand-in'
+import { DomEvent, MiniDocument, MiniElement, MiniNode } from './mini-dom'
 
 const OWNER = getAddress('0x1000000000000000000000000000000000000001')
 const SAFE = soloSafe(OWNER)
@@ -52,14 +59,19 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-async function show(node: ReturnType<typeof h<any>>) {
-  const db = await openDb(new IDBFactory())
+async function show(node: ReturnType<typeof h<any>>, db?: IDBDatabase) {
+  db ??= await openDb(new IDBFactory())
   root = doc.body.appendChild(doc.createElement('div'))
   await act(() => render(h(WalletContext.Provider, { value: { env: { db, core: {} as never } } }, node), root as never))
+  return db
 }
 const q = (id: string) => root.querySelector(`[data-testid="${id}"]`)
 const all = (id: string) => root.querySelectorAll(`[data-testid="${id}"]`)
 const tap = (id: string) => act(() => (q(id) as MiniElement).click())
+const hold = async (id: string) => {
+  await act(() => void (q(id) as MiniElement).dispatchEvent(new DomEvent('pointerdown', { bubbles: true })))
+  await act(() => new Promise((r) => setTimeout(r, HOLD_MS + 50)))
+}
 
 function ask(o: Partial<FlatAsk>): FlatAsk & { approved: number; rejected: number } {
   const a = { id: 1, origin: SITE, chain: 31337, approved: 0, rejected: 0, approve: async () => void a.approved++, reject: () => void a.rejected++, ...o }
@@ -121,24 +133,161 @@ describe('a site’s request in the flat wallet', () => {
     expect(a.rejected).toBe(1)
   })
 
-  it('a message: signed as your wallet, the message, the signature’s fold, Sign and Reject', async () => {
-    const a = ask({ message: { method: 'personal_sign', hash: '0x', body: 'Sign in to App Example.', permit: false } })
-    await show(h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET }))
+  it('a message: signed as your wallet, the message, its hash line, the signature’s fold, Sign and Reject in the sheet’s foot', async () => {
+    const hash = hashMessage('Sign in to App Example.')
+    const a = ask({ message: { method: 'personal_sign', hash, body: 'Sign in to App Example.', permit: false } })
+    await show(h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true }))
     expect(root.querySelector('.panel__title')?.textContent).toBe('A site asks for a signature')
     expect(root.querySelectorAll('.panel__title')[1]?.textContent).toBe('Sign as your wallet')
     expect(q('dapp-message')?.textContent).toBe('Sign in to App Example.')
+    expect(q('dapp-message-hash')?.getAttribute('data-value')).toBe(hash)
+    expect(root.textContent).toContain('Message hash')
     expect(q('dapp-signature-note')?.textContent).toContain('The site gets your wallet’s signature (EIP-1271)')
+    expect(q('dapp-buttons')?.getAttribute('class')).toContain('screen-foot')
     expect(all('dapp-sign')).toHaveLength(1)
     expect(all('dapp-sign-hold')).toHaveLength(0)
+    expect(q('dapp-reject')?.getAttribute('class')).toBe('btn btn--secondary')
+    await act(() => new Promise((r) => setTimeout(r, GUARD_MS + 50)))
+    await tap('dapp-sign')
+    expect(a.approved).toBe(1)
+    await tap('dapp-reject')
+    expect(a.rejected).toBe(1)
   })
 
-  it('a permit: held to sign, Reject the first button', async () => {
-    const a = ask({ message: { method: 'eth_signTypedData_v4', hash: '0x', body: '{}', permit: true } })
-    await show(h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET }))
-    expect(q('flat-site-permit')).not.toBeNull()
+  it('a guarded 32-byte hash: warning, hash line, held to sign with Reject primary in the sheet’s foot', async () => {
+    const hash = `0x${'ab'.repeat(32)}` as Hex
+    const a = ask({
+      message: {
+        method: 'personal_sign',
+        hash,
+        body: hash,
+        permit: false,
+        view: { hex: hash },
+        check: { hashLike: true },
+      },
+    })
+    await show(h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true }))
+    expect(q('dapp-hash-like')).not.toBeNull()
+    expect(q('dapp-message-hash')?.getAttribute('data-value')).toBe(hash)
+    expect(q('dapp-buttons')?.getAttribute('class')).toContain('screen-foot')
+    expect(q('dapp-buttons')?.getAttribute('data-hold')).toBe('hash')
     expect(all('dapp-sign')).toHaveLength(0)
     expect(all('dapp-sign-hold')).toHaveLength(1)
     expect(q('dapp-reject')?.getAttribute('class')).toBe('btn btn--primary')
+    await hold('dapp-sign-hold')
+    expect(a.approved).toBe(1)
+    await tap('dapp-reject')
+    expect(a.rejected).toBe(1)
+  })
+
+  it('an unlimited permit: PermitView, hash line, held to sign with Reject primary in the sheet’s foot', async () => {
+    const token = getAddress('0x000000000000000000000000000000000000beef')
+    const spender = getAddress('0x000000000000000000000000000000000000cafe')
+    const permitData = {
+      types: {
+        EIP712Domain: [
+          { name: 'name', type: 'string' },
+          { name: 'version', type: 'string' },
+          { name: 'chainId', type: 'uint256' },
+          { name: 'verifyingContract', type: 'address' },
+        ],
+        Permit: [
+          { name: 'owner', type: 'address' },
+          { name: 'spender', type: 'address' },
+          { name: 'value', type: 'uint256' },
+          { name: 'nonce', type: 'uint256' },
+          { name: 'deadline', type: 'uint256' },
+        ],
+      },
+      primaryType: 'Permit',
+      domain: { name: 'Mock', version: '1', chainId: 31337, verifyingContract: token },
+      message: { owner: SAFE, spender, value: (2n ** 256n - 1n).toString(), nonce: '0', deadline: '1893456000' },
+    }
+    const { hash, view } = typedMessage([SAFE, JSON.stringify(permitData)], SAFE, 31337)
+    const a = ask({
+      message: {
+        method: 'eth_signTypedData_v4',
+        hash,
+        body: JSON.stringify(permitData),
+        permit: true,
+        view,
+      },
+    })
+    await show(h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true }))
+    expect(q('permit')).not.toBeNull()
+    expect(q('permit-warning')).not.toBeNull()
+    expect(q('dapp-message-hash')?.getAttribute('data-value')).toBe(hash)
+    expect(q('dapp-buttons')?.getAttribute('class')).toContain('screen-foot')
+    expect(q('dapp-buttons')?.getAttribute('data-hold')).toBe('unlimited')
+    expect(all('dapp-sign')).toHaveLength(0)
+    expect(all('dapp-sign-hold')).toHaveLength(1)
+    expect(q('dapp-reject')?.getAttribute('class')).toBe('btn btn--primary')
+    await hold('dapp-sign-hold')
+    expect(a.approved).toBe(1)
+    await tap('dapp-reject')
+    expect(a.rejected).toBe(1)
+  })
+
+  it('a rejected site transaction simulation never adds its token to Home; an approved one does', async () => {
+    const airdrop = getAddress('0x00000000000000000000000000000000000a12d0')
+    const payee = getAddress('0x00000000000000000000000000000000000000b0')
+    const chain = new ChainStandIn()
+    chain.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0 })
+    chain.setContract(airdrop, (data) => {
+      const d = decodeFunctionData({ abi: ERC20_ABI, data })
+      const result = ({ balanceOf: 1_000_000n, symbol: 'USDC', decimals: 6 } as Record<string, unknown>)[d.functionName]
+      if (result === undefined) throw revert()
+      return encodeFunctionResult({ abi: ERC20_ABI, functionName: d.functionName, result } as never)
+    })
+    const transferTopic = toEventSelector('Transfer(address,address,uint256)')
+    chain.intercept((m) =>
+      m === 'eth_simulateV1'
+        ? [
+            {
+              calls: [
+                {
+                  status: '0x1',
+                  returnData: '0x0000000000000000000000000000000000000000000000000000000000000001',
+                  logs: [
+                    {
+                      address: airdrop,
+                      topics: [transferTopic, pad(SAFE, { size: 32 }), pad(payee, { size: 32 })],
+                      data: pad(toHex(500_000n), { size: 32 }),
+                    },
+                  ],
+                },
+              ],
+            },
+          ]
+        : undefined,
+    )
+    const callData = encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [payee, 500_000n] })
+    const tx = safeTx({ to: airdrop, data: callData, nonce: 0n })
+    const siteTx: SiteTx = {
+      review: { wallet: WALLET, intent: { kind: 'call', nonce: 0n, to: airdrop, value: 0n, data: callData }, tx, tree: undefined, quote: undefined, known: false, similar: [] },
+      tx,
+      ignored: [],
+    }
+    const reader = async () => chain.ctx()
+    const rejectedAsk = ask({ id: 10, chain: chain.id, tx: siteTx })
+    const db = await show(h(FlatReader.Provider, { value: reader }, h(FlatSiteAsk, { ask: rejectedAsk, offline: false, wallet: WALLET, sheet: true })))
+    for (let i = 0; i < 100 && q('balance-changes')?.getAttribute('data-state') !== 'ran'; i++) await act(() => new Promise((r) => setTimeout(r, 10)))
+    expect(q('balance-changes')?.getAttribute('data-state')).toBe('ran')
+    await tap('dapp-reject')
+    expect(rejectedAsk.rejected).toBe(1)
+    expect(await seenTokens(db, chain.id, SAFE)).not.toContain(airdrop)
+    expect(await flatTokens(db, chain.id, SAFE)).not.toContain(airdrop)
+    expect((await readFlatHoldings(db, { chain: chain.id, client: chain.ctx().client as never }, SAFE)).map((h) => h.token)).not.toContain(airdrop)
+
+    await act(() => render(null, root as never))
+    const approvedAsk = ask({ id: 11, chain: chain.id, tx: siteTx })
+    await show(h(FlatReader.Provider, { value: reader }, h(FlatSiteAsk, { ask: approvedAsk, offline: false, wallet: WALLET, sheet: true })), db)
+    for (let i = 0; i < 100 && q('balance-changes')?.getAttribute('data-state') !== 'ran'; i++) await act(() => new Promise((r) => setTimeout(r, 10)))
+    expect(q('balance-changes')?.getAttribute('data-state')).toBe('ran')
+    await hold('flat-site-approve')
+    expect(approvedAsk.approved).toBe(1)
+    expect(await seenTokens(db, chain.id, SAFE)).toContain(airdrop)
+    expect((await readFlatHoldings(db, { chain: chain.id, client: chain.ctx().client as never }, SAFE)).map((h) => h.token)).toContain(airdrop)
   })
 
   it('a transaction being checked: the title, the site’s head, the wallet’s words and Reject', async () => {

@@ -3,7 +3,8 @@
 // (flat-site-tx.ts says what it hears). Every request is bound to the page's origin and tab, and
 // each message or transaction gets its own review and hold in the side panel.
 import { type Hex, getTypesForEIP712Domain, toHex } from 'viem'
-import { checkTypedAccounts, personalBytes, personalMessage, typedMessage } from './dapp-message'
+import { WETH, movesOf, transfersOf } from './balance-changes'
+import { type MessageCheck, type MessageView, checkTypedAccounts, personalBytes, personalMessage, typedMessage } from './dapp-message'
 import { type DappListener, broadcast } from './dapp-port'
 import { CODE, RpcFail, USER_REJECTED, printable } from './dapp-rpc'
 import { checkedIntent, storeIntent } from './flat-intent'
@@ -14,6 +15,7 @@ import {
 import { LOW_ETH, LowEth, withFlatRefund } from './flat-relay'
 import { type SiteCall, FLAT_READS, SITE_TX, flatRead, parseSiteTx, siteIntent } from './flat-site-tx'
 import { type CallReview, reviewCall, reviewTokenCall } from './flat-transfer'
+import { noteTokens } from './held-tokens'
 import { quietRefusal, noteRejected } from './quiet'
 import { type SafeTx, mostPaid } from './safe'
 import { assertUnlocked } from './sealed'
@@ -23,6 +25,8 @@ type Message = {
   hash: Hex
   body: string
   permit: boolean
+  view?: MessageView
+  check?: MessageCheck
 }
 
 /** A site's transaction as the member reviews it: the wallet's own review of its intent (the
@@ -88,7 +92,7 @@ export function flatSiteMessage(wallet: Pick<FlatAccount, 'safe' | 'owner'>, cha
     const bytes = personalBytes(params, wallet.safe)
     if (!bytes.length || bytes.length === 32 || bytes.length > 2000)
       throw new RpcFail(CODE.params, 'Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.')
-    return { method, hash, body: view.text ?? view.hex!, permit: false }
+    return { method, hash, body: view.text ?? view.hex!, permit: false, view }
   }
   const { hash, view } = typedMessage(params, wallet.safe, chain)
   const data = view.typed!.data!
@@ -104,7 +108,7 @@ export function flatSiteMessage(wallet: Pick<FlatAccount, 'safe' | 'owner'>, cha
   if (check?.refused) throw new RpcFail(CODE.params, check.told ?? check.refused)
   const raw = JSON.stringify(data, null, 2)
   if (raw.length > 8000) throw new RpcFail(CODE.params, 'The typed request is too large to review.')
-  return { method, hash, body: raw.split('\n').map(line => printable(line, 8001)).join('\n'), permit: !!view.typed?.permit }
+  return { method, hash, body: raw.split('\n').map(line => printable(line, 8001)).join('\n'), permit: !!view.typed?.permit, view }
 }
 
 /** The wallet's checks of a site's call before the member sees it, as for its own payments: the
@@ -192,6 +196,8 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
             current.started = current.finishes = true
             try {
               const receipt = await flatPayment(env, local, tx.review.intent, step, tx.review.quote, tx.review.tree, tx.review.wallet)
+              const moved = movesOf(wallet.safe, transfersOf(receipt.logs, null, WETH[local.chain])).flatMap(m => (m.asset.kind === 'erc20' ? [m.asset.token] : []))
+              if (moved.length) await noteTokens(env.db, local.chain, wallet.safe, moved).catch(() => {})
               resolve(receipt.transactionHash)
             } catch (e) {
               reject(await signedRefusal(e, tx))
