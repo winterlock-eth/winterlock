@@ -25,11 +25,19 @@ vi.mock('../src/screens/send-result', async (orig) => ({
   },
 }))
 
-const { TeamResult } = await import('../src/screens/team-send')
+const { TeamResult, teamActions } = await import('../src/screens/team-send')
 const { holdLabel } = await import('../src/screens/send')
-const { sendable } = await import('../src/screens/transaction')
-const { decode, safeTx } = await import('../src/lib/safe')
+const { TxScreen, sendable } = await import('../src/screens/transaction')
+const { AppContext } = await import('../src/app')
+const { batchTx, cancelTx, decode, safeTx, toService } = await import('../src/lib/safe')
 const { Refused } = await import('../src/lib/keylog')
+const { POST_TEXTS, postConfirmation, postProposal } = await import('../src/lib/queues')
+const { ServiceError } = await import('../src/lib/service')
+const { TEAM_TEXTS } = await import('../src/lib/team-send')
+const { openDb } = await import('../src/lib/db')
+const { IDBFactory } = await import('fake-indexeddb')
+const { CHAIN: PLAY_CHAIN, OWNER: PLAY_OWNER, PROPOSER, SAFE: PLAY_SAFE, network, settings, standIns } = await import('../src/play/world')
+const { safeTxHashOf } = await import('./chain-stand-in')
 
 const CHAIN = 11155111
 const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
@@ -147,19 +155,77 @@ describe('the result after a hold on a team Safe’s transaction', () => {
     expect(last().onAgain).toBe(onAgain)
   })
 
-  it('a post that failed: its error, and the hold that sends the same vote again; fully signed and not handed in: the hold that hands it in', async () => {
-    let fail = true
-    const start = vi.fn(async () => {
-      if (fail) throw new Error('The relayer’s queue didn’t answer.')
-    })
-    await result({ start, standing: async () => ({ phase: 'signatures', have: 1, of: 2 }), sends: false })
-    expect(lines()[1].props.error).toBe('The relayer’s queue didn’t answer.')
+  it('a post that failed: real postProposal and postConfirmation lost answers stay waiting with an error and resend the same signature, never Failed with a new form; fully signed and not handed in: the hold that hands it in', async () => {
+    const OWNER = getAddress('0x0000000000000000000000000000000000000a11')
+    const SIG = '0x01ab' as const
+    const tx = safeTx({ to: TO, value: 10n ** 16n, nonce: 5n })
+    let lost = true
+    const sentSigs: string[] = []
+    const q = {
+      chainId: CHAIN,
+      relayerUrl: 'https://relayer.example',
+      relayer: {
+        read: {
+          transaction: async () => {
+            if (lost) throw new ServiceError('The relayer’s queue didn’t answer (fetch failed)')
+            return { safe: SAFE, nonce: 5, safeTxHash: HASH, isExecuted: false, confirmations: [{ owner: OWNER, signature: SIG }] }
+          },
+        } as never,
+        write: {
+          propose: async (_s: unknown, _t: unknown, _h: unknown, _o: unknown, sig: string) => {
+            sentSigs.push(sig)
+            if (lost) throw new ServiceError('The relayer’s queue didn’t answer (fetch failed)')
+          },
+          confirm: async (_h: unknown, sig: string) => {
+            sentSigs.push(sig)
+            if (lost) throw new ServiceError('The relayer’s queue didn’t answer (fetch failed)')
+          },
+        },
+      },
+      service: null,
+    }
+    const onAgain = vi.fn()
+    const start = vi.fn((step: (s: string) => void) => postProposal(q, SAFE, tx, HASH, OWNER, SIG, step))
+    await result({ start, standing: async () => ({ phase: 'signatures', have: 1, of: 2 }), sends: false, onAgain })
+    expect(last().phase).toBe('signatures')
+    expect(lines()[1].props.error).toBe(`The relayer’s queue didn’t answer (fetch failed). ${POST_TEXTS.lost}`)
     expect(last().onResend).toBeTypeOf('function')
-    fail = false
+    expect(onAgain).not.toHaveBeenCalled()
+    lost = false
     await act(async () => (last().onResend as () => void)())
-    for (let i = 0; i < 3; i++) await settle()
+    for (let i = 0; i < 5; i++) await settle()
     expect(start).toHaveBeenCalledTimes(2)
+    expect(sentSigs).toEqual([SIG, SIG])
     expect(last()).toMatchObject({ phase: 'signatures', signatures: { have: 1, of: 2 }, onResend: undefined })
+    expect(onAgain).not.toHaveBeenCalled()
+
+    // confirmation whose answer was lost: same error + resend, never Failed
+    lost = true
+    const onRefused = vi.fn()
+    const confirmStart = vi.fn((step: (s: string) => void) => postConfirmation(q, SAFE, tx, HASH, OWNER, SIG, step))
+    await result({ start: confirmStart, standing: async () => ({ phase: 'signatures', have: 1, of: 2 }), sends: false, onRefused })
+    expect(last().phase).toBe('signatures')
+    expect(lines()[1].props.error).toBe(`The relayer’s queue didn’t answer (fetch failed). ${POST_TEXTS.lost}`)
+    expect(last().onResend).toBeTypeOf('function')
+    expect(onRefused).not.toHaveBeenCalled()
+
+    // explicit 409 refusal by the relayer's queue (kept nothing): Failed with onAgain, no resend
+    const q409 = {
+      ...q,
+      relayer: {
+        read: { transaction: async () => ({ safe: SAFE, nonce: 5, safeTxHash: HASH, isExecuted: false, confirmations: [] }) } as never,
+        write: {
+          propose: async () => {
+            throw new ServiceError('The relayer’s queue didn’t take the proposal: HTTP 409: full', 409)
+          },
+          confirm: async () => {},
+        },
+      },
+    }
+    await result({ start: (step) => postProposal(q409, SAFE, tx, HASH, OWNER, SIG, step), standing: async () => ({ phase: 'signatures', have: 1, of: 2 }), sends: false, onAgain })
+    expect(last()).toMatchObject({ phase: 'failed', hash: null, onAgain, onResend: undefined })
+    expect(last().why).toContain(POST_TEXTS.refused)
+
     const handIn = await result({ start: async () => {}, standing: async () => ({ phase: 'ready', have: 2, of: 2 }), sends: true })
     expect(last()).toMatchObject({ phase: 'signatures', signatures: { have: 2, of: 2 } })
     await act(async () => (last().onResend as () => void)())
@@ -182,6 +248,53 @@ describe('Transaction details', () => {
     for (const s of at) {
       await result({ standing: async () => s, details: DETAILS })
       expect(last()).toMatchObject({ phase: s.phase, details: s.phase === 'paid' ? DETAILS : undefined })
+    }
+  })
+})
+
+describe('the review of a shared Safe’s queued transaction before Hold to sign', () => {
+  it('refuses a delegatecall and a batch before Hold to sign shows, and still offers Hold to sign for a cancel', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    try {
+      await settings(db, w)
+      const env2 = { db, core: w.core }
+      const base = teamActions(env2, PLAY_CHAIN, PLAY_SAFE, PLAY_OWNER)
+      const act2 = { ...base, standing: async (): Promise<TeamStanding> => ({ phase: 'signatures', have: 1, of: 2 }) }
+      const app = { env: env2, safeAccount: { owner: PLAY_OWNER }, route: '', go: () => {}, back: () => {}, notify: () => {} }
+      const cases = [
+        { name: 'delegatecall', tx: safeTx({ to: TO, value: 0n, data: '0x12345678', operation: 1, nonce: 5n }), refused: true },
+        { name: 'batch', tx: batchTx([{ to: TO, value: 1n, data: '0x' }, { to: TO, value: 2n, data: '0x' }], 6n), refused: true },
+        { name: 'cancel', tx: cancelTx(PLAY_SAFE, 7n), refused: false },
+      ]
+      for (const c of cases) {
+        const hash = safeTxHashOf(PLAY_CHAIN, PLAY_SAFE, c.tx)
+        const sig = await PROPOSER.sign({ hash })
+        const res = await w.relayer.queue.propose(PLAY_SAFE, { ...toService(c.tx), contractTransactionHash: hash, sender: PROPOSER.address, signature: sig })
+        expect(res.status, c.name).toBeLessThan(300)
+        await act(() => render(null, root as never))
+        await act(() =>
+          render(
+            h(AppContext.Provider, { value: app as never }, h(TxScreen, { chain: PLAY_CHAIN, safe: PLAY_SAFE, hash, act: act2 })),
+            root as never,
+          ),
+        )
+        for (let i = 0; i < 15; i++) await settle()
+        const refEl = root.querySelector('[data-testid="tx-refused"]')
+        const holdSign = root.querySelector('[data-testid="hold-sign"]')
+        const holdSend = root.querySelector('[data-testid="hold-send"]')
+        if (c.refused) {
+          expect(refEl?.textContent, c.name).toBe(TEAM_TEXTS.notCall)
+          expect(holdSign, c.name).toBeNull()
+          expect(holdSend, c.name).toBeNull()
+        } else {
+          expect(refEl, c.name).toBeNull()
+          expect(holdSign, c.name).not.toBeNull()
+        }
+      }
+    } finally {
+      db.close()
     }
   })
 })

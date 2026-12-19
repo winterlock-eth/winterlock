@@ -29,9 +29,11 @@ import { type Collected, type Env, type Step, collect, listingHash, nextNonce, s
 import { Refused } from './keylog'
 import { type Posted, postConfirmation, postProposal, queuesFor, transaction } from './queues'
 import { type RelayedView, handIn, relayerTerms, relayerUrl } from './relayer'
-import { SAFE_ABI, type SafeTx, batchCalls, fromService, pack } from './safe'
+import { SAFE_ABI, type SafeTx, fromService, pack } from './safe'
 import { relayed } from './safe-quote'
-import { SELF_WHY, refuseTakeover, selfCallRefusal } from './takeover'
+import { TEAM_NOT_CALL, TEAM_SELF_CALL, refuseTakeover, teamSelfCall } from './takeover'
+
+export { teamSelfCall }
 
 export const TEAM_TEXTS = {
   noKey: 'This browser has no payment key for this Safe. Add the Safe again to get one.',
@@ -44,17 +46,9 @@ export const TEAM_TEXTS = {
   replaced: 'A different transaction used this nonce. Check what executed before paying again.',
   failed: 'The payment failed and used the nonce. Check the fee before paying again.',
   /** a vote on a call to the Safe itself (teamSelfCall): `what`, the call as takeover.ts names it */
-  selfCall: (what: string) => `Winterlock doesn’t sign this. It calls the Safe itself (${what}). ${SELF_WHY} The wallet signs no such call for a shared Safe, only a cancel.`,
-}
-
-/** Why the wallet refuses to vote on `tx` of the team Safe `safe`, or null: a call to the Safe
- * itself, alone or in a batch, a cancel apart (takeover.ts, selfCallRefusal). The queue screens let
- * a change of signers or threshold through where the owners screen shows its checks first; a team
- * Safe's review doesn't show them, so here no such change passes. */
-export function teamSelfCall(tx: SafeTx, safe: Address): string | null {
-  const calls = tx.operation === 1 ? (batchCalls(tx) ?? []) : [tx]
-  const what = calls.map((c) => selfCallRefusal(c, safe, false)).find((w) => w !== null)
-  return what ? TEAM_TEXTS.selfCall(what) : null
+  selfCall: TEAM_SELF_CALL,
+  /** a vote on a delegatecall or a batch (teamSelfCall) */
+  notCall: TEAM_NOT_CALL,
 }
 
 /** A transfer from a team Safe as it will be proposed: its intent, the transaction with the
@@ -168,14 +162,21 @@ export type TeamStanding =
   | { phase: 'failed'; transaction?: Hex; why: string }
 
 /** Where `tx` (SafeTx hash `hash`) of the team Safe `safe` stands (TeamStanding): the relayer's
- * record of it (none where it has none or doesn't answer: safe-quote.ts, relayed), its execution
- * checked on the wallet's own RPC (flat-receipt.ts), the Safe's nonce, and its signatures as the
- * Safe counts them. Once its nonce is used, the Safe's execution at that nonce says whether it was
- * this transaction: one executed directly, or whose record the relayer no longer has, is paid all
- * the same. Paid once its block is final: recorded then for Activity. */
+ * record of it (none where it doesn't hold it; its error stands while the nonce is still open:
+ * safe-quote.ts, relayed), its execution checked on the wallet's own RPC (flat-receipt.ts), the
+ * Safe's nonce, and its signatures as the Safe counts them. Once its nonce is used, the Safe's
+ * execution at that nonce says whether it was this transaction: one executed directly, or whose
+ * record the relayer no longer has, is paid all the same. Paid once its block is final: recorded
+ * then for Activity. */
 export async function teamStanding(env: Env, local: Local, safe: Address, tx: SafeTx, hash: Hex): Promise<TeamStanding> {
   const { chain, client } = local
-  const rec = await relayed(env, hash)
+  let rec: RelayedView | null = null
+  let relayerError: unknown
+  try {
+    rec = await relayed(env, hash)
+  } catch (e) {
+    relayerError = e
+  }
   if (rec && (rec.id?.toLowerCase() !== hash.toLowerCase() || getAddress(rec.safe) !== getAddress(safe))) throw new Error(TEAM_TEXTS.other)
   const ran = async (run: Execution): Promise<TeamStanding> => {
     const transaction = run.receipt.transactionHash
@@ -202,6 +203,7 @@ export async function teamStanding(env: Env, local: Local, safe: Address, tx: Sa
     if (used.safeHash.toLowerCase() === hash.toLowerCase()) return ran(used)
     return { phase: 'failed', why: TEAM_TEXTS.replaced }
   }
+  if (relayerError !== undefined) throw relayerError
   const c = await collect(env, chain, safe, hash)
   const counts = { have: c.sigs.length, of: c.threshold }
   if (c.sigs.length < c.threshold) return { phase: 'signatures', ...counts }
