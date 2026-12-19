@@ -93,6 +93,13 @@ describe('an existing wallet', () => {
     expect(screen.type).toBe(Home)
   })
 
+  it('a team Safe’s Home has the site bar but not the wallet’s last outcome; the wallet’s own Home by its route has both', () => {
+    const outcome = { outcome: h('p', { 'data-testid': 'done' }) }
+    const bar = (path: string) => [((shell(path, outcome).site.props.value as { bar: El }).bar.props.children)].flat().filter(Boolean) as El[]
+    expect(bar(`/safe/${CHAIN}/${OTHER}`).map((n) => n.props['data-testid'])).toEqual(['site-bar'])
+    expect(bar(`/safe/${CHAIN}/${SAFE.toLowerCase()}`)).toHaveLength(2)
+  })
+
   it('the switcher’s count badge counts what waits for the wallet’s signer in its team Safes (wallet-team.tsx, walletWaits)', async () => {
     const { waits } = shell('/')
     expect(waits.type).toBe(WaitsForYouContext.Provider)
@@ -264,6 +271,29 @@ describe('before the wallet is read', () => {
     expect(screen.type).toBe(Settings)
   })
 
+  it('a site’s request shows under Settings’ bar at once, as on Home, where the listener runs over the wallet shown', () => {
+    const asks = h('p', { 'data-testid': 'asks' })
+    const app: AppState = { env: { db: {} as IDBDatabase, core: {} as never }, safeAccount: null, reload: async () => {} }
+    for (const path of ['/settings', '/settings/networks']) {
+      const alerts = child(child(ShellView({ app, path, wallet: null, asks }) as El))
+      expect(alerts.type, path).toBe(HeaderAlerts.Provider)
+      expect(alerts.props.value, path).toBe(asks)
+    }
+    // a read wallet's own request, whatever else is given
+    const top = ShellView({ app, path: HOME, wallet: { account, chain: CHAIN, send: h('main', {}) as VNode, siteBar: null, asks: h('p', { 'data-testid': 'own' }) }, asks }) as El
+    expect((child(child(top)).props.value as El).props['data-testid']).toBe('own')
+    // the same request as Home's (FlatSiteAsk under the bar, at the screen's sides), given to
+    // Settings, around Security and the local wallet's other screens (browser-wallet.tsx); none
+    // before the wallet is shown. Settings' shell is its own, so the wallet's sets its network again
+    // before its screens read (WalletShell, ready)
+    const src = readFileSync(new URL('../src/screens/browser-wallet.tsx', import.meta.url), 'utf8')
+    expect(src).toContain('const asks = shown && <FlatSiteAsk {...sites} wallet={shown.wallet} />')
+    expect(src).toContain("const alerts = asks && (sites.ask || sites.offline ? <div style={{ padding: 'var(--space-4) var(--screen-side)' }}>{asks}</div> : asks)")
+    expect(src).toContain('<WalletShell key="settings" path={path} wallet={null} reload={() => reload(true)} asks={alerts} />')
+    expect(src).toContain('account: wallet, chain, pending, send: walletSend, asks: alerts, ended,')
+    expect(src.match(/<FlatSiteAsk /g)).toHaveLength(1)
+  })
+
   it('a new wallet gets johba’s setup: a fresh browser holds no wallet, and only a read wallet opens our screens', async () => {
     const { db } = await freshDb()
     expect(await hasLocalWallet(db)).toBe(false)
@@ -278,7 +308,8 @@ describe('before the wallet is read', () => {
     expect(at("<WalletShell path={standIn ? '/' : path} reload")).toBeGreaterThan(at("if (view && 'wallet' in view) {"))
     expect(at('<HoldButton label="Hold to create wallet"')).toBeGreaterThan(at("<WalletShell path={standIn ? '/' : path} reload"))
     expect(src.match(/<WalletShell /g)).toHaveLength(2)
-    expect(at('<WalletShell path={path} wallet={null}')).toBeLessThan(at("if (view === 'welcome')"))
+    expect(at('<WalletShell key="settings" path={path} wallet={null}')).toBeGreaterThan(0)
+    expect(at('<WalletShell key="settings" path={path} wallet={null}')).toBeLessThan(at("if (view === 'welcome')"))
   })
 })
 

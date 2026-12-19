@@ -44,7 +44,7 @@ export interface ShellWallet {
   pending?: PendingTransfer
   /** johba's pending screen (wallet-send.tsx) */
   send: VNode
-  /** johba's site bar (FlatSiteBar), and a site's request (FlatSiteAsk), on Home */
+  /** johba's site bar (FlatSiteBar), on Home, and a site's request (FlatSiteAsk), on every screen */
   siteBar: ComponentChildren
   asks: ComponentChildren
   /** the last payment's outcome (TransferResult), on Home */
@@ -141,8 +141,9 @@ export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' |
 const NO_WALLET: Routes = { full: false, send: () => null, activity: () => null, token: () => null }
 
 /** The wallet's screen at `path`. `wallet`: none on Settings, which opens before the wallet is read
- * (browser-wallet.tsx). `reload`: read the wallet again, keeping the screen. */
-export function WalletShell(props: { path: string; wallet: ShellWallet | null; reload: () => void }) {
+ * (browser-wallet.tsx). `reload`: read the wallet again, keeping the screen. `asks`: on Settings, a
+ * site's request (FlatSiteAsk) where the listener runs over the wallet shown. */
+export function WalletShell(props: { path: string; wallet: ShellWallet | null; reload: () => void; asks?: ComponentChildren }) {
   const { env } = useWallet()
   const w = props.wallet
   const owner = w?.account.owner
@@ -193,7 +194,7 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
     )
   return (
     <ReadAgainContext.Provider value={(w?.ended ?? 0) + recorded}>
-      <ShellView app={app} path={props.path} wallet={w} />
+      <ShellView app={app} path={props.path} wallet={w} asks={props.asks} />
     </ReadAgainContext.Provider>
   )
 }
@@ -201,14 +202,21 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
 /** No wallet, nothing waits for its signer. */
 const NO_WAITS = async () => new Map<string, number>()
 
+/** Whether `path` is a route of another Safe than the wallet's own (a team Safe's), where the
+ * wallet's last payment's outcome isn't the Safe's. */
+const otherSafe = (path: string, w: ShellWallet) => {
+  const m = /^\/safe\/(\d+)\/(0x[0-9a-fA-F]{40})/.exec(path)
+  return !!m && (Number(m[1]) !== w.chain || m[2].toLowerCase() !== w.account.safe.toLowerCase())
+}
+
 /** The router under the app's context (`app`, the wallet's owner its account), the switcher in
- * the screen bar, a site's request under it, on Home the site bar and the last payment's outcome,
- * the payment that waits for Home's block (OwnWaitingContext), and the switcher's count badge from
- * the wallet's own count of its team Safes (WaitsForYouContext: one reader while the wallet and its
- * network stay, walletWaits). Review on Home opens one transaction that waits in the queue on the
- * wallet's network, where its screen is routed, and the waiting screen on the others
- * (TxPagesContext). */
-export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null }) {
+ * the screen bar, a site's request under it (the wallet's, else `asks`), on Home the site bar and,
+ * on the wallet's own Home, its last payment's outcome, the payment that waits for Home's block (OwnWaitingContext), and the
+ * switcher's count badge from the wallet's own count of its team Safes (WaitsForYouContext: one
+ * reader while the wallet and its network stay, walletWaits). Review on Home opens one transaction
+ * that waits in the queue on the wallet's network, where its screen is routed, and the waiting
+ * screen on the others (TxPagesContext). */
+export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null; asks?: ComponentChildren }) {
   const w = props.wallet
   const pending = w?.pending
   // a new reader with each wallet read, so Home reads it again
@@ -216,8 +224,8 @@ export function ShellView(props: { app: AppState; path: string; wallet: ShellWal
   return (
     <AppContext.Provider value={props.app}>
       <HeaderExtra.Provider value={<SafeSwitch />}>
-        <HeaderAlerts.Provider value={w?.asks}>
-          <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
+        <HeaderAlerts.Provider value={w ? w.asks : props.asks}>
+          <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && !otherSafe(props.path, w) && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
             <OwnWaitingContext.Provider value={waiting}>
               <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : NO_WAITS}>
                 <TxPagesContext.Provider value={w?.chain ?? null}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w, props.app.env) : NO_WALLET)}</TxPagesContext.Provider>
