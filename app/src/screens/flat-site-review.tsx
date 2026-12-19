@@ -1,36 +1,32 @@
-// A site's transaction as the member reviews it in the flat wallet's side panel (#271), in the
-// release's request screen (screens/dapp-ask.tsx and batch.tsx, CallsAsk): from your wallet, the
-// call on the dusk band as a transaction's summary (batch.tsx, CallView) with what the app reads of
-// it (lib/safe.ts's decoder, the bundled descriptions and selector names of lib/readable.ts), the
-// balance changes from a run of the Safe transaction on the wallet's chain (balance-changes.tsx,
-// BalanceChanges, with the flat wallet's own reader), the warning lists' entries for the site and
-// the addresses the call names, and the wallet's own facts in a fold. The wallet has checked the
-// call before this shows (lib/flat-dapps.ts): a listed target or fee address, a call that fails
-// from the Safe and one to what controls the Safe never get here.
+// A site's transaction in the unified Option D review layout (design/components.css, 58):
+// the Send dusk band (.tx-band) on top showing what leaves/arrives, who receives or is allowed, or
+// the call summary when no estimate is available; warnings only when present; and a compact
+// structured receipt below (.tx-receipt: Wallet, Fee, Total at most, inline Details dropdown with
+// the full decoded call, network, nonce, fee receiver, ignored fields, signing key and calldata).
 import { createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
 import { type Address, zeroAddress } from 'viem'
-import { exactUnits, feeCeiling } from '../lib/amounts'
+import { type Approval, amountKind, approvalUnlimited, moreThanHeld, suppliesIn } from '../lib/approvals'
+import { exactUnits, feeCeiling, roundUnits } from '../lib/amounts'
+import { type Estimate, type EstimateState, type TokenInfo, approvalsIn, estimate, hostOf, tokensMoved, txKey } from '../lib/balance-changes'
 import type { Ctx } from '../lib/chain'
 import type { SiteTx } from '../lib/flat-dapps'
 import { flatCtx } from '../lib/flat-home'
 import { flatNetworkName, isFlatTestnet } from '../lib/flat-networks'
 import { connectFlat } from '../lib/flat-owner'
 import { shownName } from '../lib/account-networks'
-import type { EstimateState } from '../lib/balance-changes'
 import { listedToken } from '../lib/flat-tokens'
 import { bundledSelectors } from '../lib/selectors'
 import { registry } from '../lib/erc7730'
 import { callKey, callNames, parts } from '../lib/readable'
 import { type Decoded, type SafeTx, decode } from '../lib/safe'
 import { type Hit, listHits, targetsOf } from '../lib/warning-lists'
-import { Addr, Amount, Panel, ShortAddr, summaryClass } from '../ui'
+import { Addr, AddrBlocks, AddrPic, Amount, ShortAddr } from '../ui'
 import { useWallet } from '../wallet-context'
 import type { Tokens } from './approvals'
-import { BalanceChanges } from './balance-changes'
-import { CallView, TEXTS as BATCH } from './batch'
-import { TEXTS as ASK } from './dapp-ask'
+import { CallView } from './batch'
 import { type Reads, ReadableBlock } from './readable'
+import { TxTokenMark } from './send'
 
 const eth = (value: bigint) => exactUnits(value, 18) + ' ETH'
 
@@ -42,9 +38,9 @@ export const TEXTS = {
   similar: 'This is a different address from one this browser knows. Check for a copying mistake.',
   tree: 'This transaction uses a D6 one-time key.',
   device: 'This transaction uses the reusable device key.',
-  /** the fold with the wallet's own facts of the transaction */
-  details: 'Transaction details',
+  details: 'Details',
   checking: 'Checking the transaction, the Safe and the fee…',
+  noEstimate: 'Could not estimate balance changes. Only sign if you trust this call.',
 }
 
 /** How the review reads the wallet's chain for its balance changes: the flat wallet's own
@@ -95,24 +91,6 @@ export function CallLine({ chain, d }: { chain: number; d: Decoded }) {
   return <p data-testid="flat-site-decoded" data-kind={d.kind}>Calls the contract at <ShortAddr value={d.kind === 'raw' ? d.to : zeroAddress} />.</p>
 }
 
-/** The warning lists' entries for the site and every address the call names. The wallet refuses
- * a listed target or fee address before review; these warn. */
-function Listed({ origin, d }: { origin: string; d: Decoded }) {
-  const { env } = useWallet()
-  const [hits, setHits] = useState<Hit[]>([])
-  const key = targetsOf(d).join(',')
-  useEffect(() => {
-    let live = true
-    listHits(env.db, { site: origin, addresses: targetsOf(d) }).then(h => { if (live) setHits(h) }, () => {})
-    return () => { live = false }
-  }, [origin, key])
-  return <>{hits.map(h => (
-    <p key={`${h.kind}${h.value}${h.list.name}`} class="error" data-testid="flat-site-listed" data-kind={h.kind} data-value={h.value}>
-      <code>{h.value}</code> is on the {h.list.name} warning list (this copy is from {h.list.date}).
-    </p>
-  ))}</>
-}
-
 /** The tokens of the wallet's list that the call names, for its summary (CallView). */
 function tokensOf(chain: number, d: Decoded): Tokens {
   const token = d.kind === 'erc20' || d.kind === 'allowance' ? d.token : null
@@ -120,59 +98,309 @@ function tokensOf(chain: number, d: Decoded): Tokens {
   return t ? { [token.toLowerCase()]: { symbol: t.symbol, decimals: t.decimals } } : {}
 }
 
-/** A site's transaction: from your wallet, what it does, what it moves, and in a fold what it
- * costs and what the wallet changed or ignored. `onState`: where the balance changes' estimate
- * stands, for the signing hold's label (balance-changes.tsx, signLabel). `onTokens`: the ERC-20
- * tokens the simulation saw move, to note only on approval. */
-export function SiteTxReview({ origin, chain, tx: site, onState, onTokens }: { origin: string; chain: number; tx: SiteTx; onState?: (s: EstimateState) => void; onTokens?: (tokens: Address[]) => void }) {
+type MoveView = { token: Address | null; symbol: string; decimals: number; amount: bigint; dir: 'out' | 'in' }
+
+function moveViewsOf(chain: number, est: Estimate): MoveView[] {
+  if (est.simulation.kind !== 'ran' || !est.simulation.success) return []
+  const out: MoveView[] = []
+  for (const m of est.simulation.moves) {
+    if (m.asset.kind !== 'eth' && m.asset.kind !== 'erc20') continue
+    const token = m.asset.kind === 'eth' ? null : m.asset.token
+    const info: TokenInfo = token ? (est.tokens[token.toLowerCase()] ?? {}) : { symbol: 'ETH', decimals: 18 }
+    const listed = token ? listedToken(chain, token) : undefined
+    const symbol = info.symbol ?? listed?.symbol ?? 'tokens'
+    const decimals = info.decimals ?? listed?.decimals ?? 18
+    if (m.out > 0n) out.push({ token, symbol, decimals, amount: m.out, dir: 'out' })
+    if (m.in > 0n) out.push({ token, symbol, decimals, amount: m.in, dir: 'in' })
+  }
+  return out
+}
+
+function approvalInfo(chain: number, a: Approval, est: Estimate | null) {
+  if (a.kind === 'all') {
+    return {
+      token: a.collection,
+      symbol: 'NFTs',
+      spender: a.operator,
+      unlimited: a.approved,
+      label: a.approved ? 'All items' : 'None (revoke)',
+      above: false,
+    }
+  }
+  const info = est?.tokens[a.token.toLowerCase()] ?? {}
+  const listed = listedToken(chain, a.token)
+  const symbol = info.symbol ?? listed?.symbol ?? 'tokens'
+  const decimals = info.decimals ?? listed?.decimals
+  const by = est ? approvalUnlimited(a, suppliesIn(est.tokens)) : (a.amount >= (1n << 255n) ? 'max' : undefined)
+  const unlimited = !!by
+  const label = unlimited ? 'Unlimited' : decimals !== undefined ? roundUnits(a.amount, decimals, 'up') : String(a.amount)
+  const above = est ? moreThanHeld(a.amount, amountKind(a), est.held[a.token.toLowerCase()], info.supply) : false
+  return { token: a.token, symbol, spender: a.spender, unlimited, label, above }
+}
+
+/** A site's transaction in Option D: dusk band with what moves/approves/calls, warnings only when
+ * present, and a compact receipt list below with inline Details. */
+export function SiteTxReview({
+  origin,
+  chain,
+  tx: site,
+  onState,
+  onTokens,
+  onWarned,
+}: {
+  origin: string
+  chain: number
+  tx: SiteTx
+  onState?: (s: EstimateState) => void
+  onTokens?: (tokens: Address[]) => void
+  onWarned?: (warned: boolean) => void
+}) {
+  const { env } = useWallet()
   const { review, tx, ignored } = site
   const { intent, wallet, quote } = review
   const d = decode(tx, wallet.safe).decoded
   const reads = useCallReads(chain, wallet.safe, tx)
   const network = flatShownName(chain)
   const read = useContext(FlatReader)
-  return (
-    <div data-testid="flat-site-tx" data-kind={intent.kind}>
-      <Panel title={`From ${ASK.wallet}`}>
-        <p class="t-small" data-testid="dapp-account">
-          <ShortAddr value={wallet.safe} /> on {network}
-        </p>
-        {/* what the call does leads, on the dusk band as a transaction's summary does (batch.tsx) */}
-        <div class={summaryClass(true)}>
-          <p data-testid="calls-summary">{BATCH.oneCall}</p>
-          <ol class="calls">
-            <li data-testid="ask-call">
-              <CallView call={{ to: tx.to, value: tx.value, data: tx.data }} safe={wallet.safe} tokens={tokensOf(chain, d)} reads={reads} />
-            </li>
-          </ol>
+
+  const key = txKey(chain, wallet.safe, tx)
+  const [est, setEst] = useState<Estimate | null>(null)
+  const [estError, setEstError] = useState<string | null>(null)
+  const [rpcHost, setRpcHost] = useState<string | null>(null)
+  const [hits, setHits] = useState<Hit[]>([])
+
+  useEffect(() => {
+    let live = true
+    setEst(null)
+    setEstError(null)
+    ;(async () => {
+      try {
+        const ctx = await read()
+        if (live) setRpcHost(hostOf(ctx.rpcUrl))
+        const e = await estimate(ctx, wallet.safe, tx, env.db)
+        if (live) setEst(e)
+      } catch (e) {
+        if (live) setEstError(e instanceof Error ? e.message : String(e))
+      }
+    })()
+    return () => { live = false }
+  }, [key])
+
+  const hitKey = targetsOf(d).join(',')
+  useEffect(() => {
+    let live = true
+    listHits(env.db, { site: origin, addresses: targetsOf(d) }).then(h => { if (live) setHits(h) }, () => {})
+    return () => { live = false }
+  }, [origin, hitKey])
+
+  const s = est?.simulation
+  const estState: EstimateState = estError ? 'error' : !s ? 'running' : s.kind === 'ran' ? (s.success ? 'ran' : 'fails') : s.kind
+  useEffect(() => onState?.(estState), [estState])
+  useEffect(() => onTokens?.(est ? tokensMoved(est) : []), [est])
+  useEffect(() => onWarned?.(hits.length > 0), [hits.length])
+
+  const moves = est ? moveViewsOf(chain, est) : []
+  const outs = moves.filter(m => m.dir === 'out')
+  const ins = moves.filter(m => m.dir === 'in')
+  const allowances = approvalsIn(tx)
+  const isDanger = hits.length > 0
+  const hasFee = !!quote
+  const totalEth = quote && (intent.kind === 'eth' || (tx.value > 0n)) ? tx.value + feeCeiling(quote.total, 18) : null
+  const noEstimate = estState === 'error' || estState === 'not-run' || estState === 'checked' || estState === 'fails'
+  const largeOutflows = est?.outflows.filter(o => o.share?.large) ?? []
+
+  const firstPart = reads?.found.parts[0]
+  const fnLabel = firstPart?.guesses[0]?.signature?.split('(')[0] ?? (d.kind === 'raw' ? `Call ${tx.data.slice(0, 10)}` : d.kind === 'eth' ? 'ETH transfer' : d.kind === 'erc20' ? 'Token transfer' : d.kind === 'allowance' ? 'approve' : 'approval')
+  const detailsTag = d.kind === 'batch' ? `${d.calls.length} calls` : `${fnLabel} · 1 call`
+  const approvalAttr = d.kind === 'allowance' ? 'approve' : d.kind === 'approval' ? d.approval.kind : undefined
+
+  let bandContent
+  if (d.kind === 'eth' || d.kind === 'erc20' || (intent.kind === 'eth' && ins.length === 0 && allowances.length === 0)) {
+    const token = d.kind === 'erc20' ? d.token : null
+    const listed = token ? listedToken(chain, token) : undefined
+    const symbol = token ? (est?.tokens[token.toLowerCase()]?.symbol ?? listed?.symbol ?? 'tokens') : 'ETH'
+    const decimals = token ? (est?.tokens[token.toLowerCase()]?.decimals ?? listed?.decimals ?? 18) : 18
+    const amount = d.kind === 'erc20' ? d.amount : tx.value
+    const to = d.kind === 'erc20' ? d.to : tx.to
+    bandContent = (
+      <>
+        <p class="tx-band__verb">Send</p>
+        <div class="tx-band__poster">
+          <TxTokenMark chain={chain} token={token} symbol={symbol} />
+          <span class="tx-band__fig tx-band__fig--xl">
+            {roundUnits(amount, decimals, 'up')}
+            <span class="tx-band__unit">{symbol}</span>
+          </span>
         </div>
-        <ReadableBlock reads={reads} />
-        {!review.known && <p class="t-small">{TEXTS.newPayee}</p>}
-        {review.similar.map(address => (
-          <div class="note note--pending" key={address} data-testid="look-alike">
-            <p>{TEXTS.similar}</p>
-            <Addr label="Similar address" value={address} full />
+        <p class="tx-band__verb">to</p>
+        <div class="tx-band__party">
+          <AddrPic address={to} size={32} />
+          <div class="tx-band__party-text">
+            {!review.known && <p class="tx-band__party-name">New address</p>}
+            <AddrBlocks value={to} />
           </div>
-        ))}
-        <BalanceChanges chain={chain} safe={wallet.safe} tx={tx} relayer={!!quote} wallet onState={onState} onTokens={onTokens}
-          reader={{ ctx: read, network }} />
-        <Listed origin={origin} d={d} />
+        </div>
+      </>
+    )
+  } else if (outs.length > 0 && ins.length > 0) {
+    const outM = outs[0]
+    const inM = ins[0]
+    const inUnlisted = inM.token !== null && !listedToken(chain, inM.token)
+    const verb1 = allowances.length > 0 ? 'Approve & swap' : isDanger ? 'Send' : 'Swap'
+    const verb2 = inUnlisted && isDanger ? 'for (unlisted look-alike)' : 'for about'
+    bandContent = (
+      <>
+        <p class="tx-band__verb">{verb1}</p>
+        <div class="tx-band__poster">
+          <TxTokenMark chain={chain} token={outM.token} symbol={outM.symbol} />
+          <span class="tx-band__fig">
+            {roundUnits(outM.amount, outM.decimals, 'up')}
+            <span class="tx-band__unit">{outM.symbol}</span>
+          </span>
+        </div>
+        <p class="tx-band__verb">{verb2}</p>
+        <div class="tx-band__poster">
+          <TxTokenMark chain={chain} token={inM.token} symbol={inM.symbol} danger={isDanger && inUnlisted} />
+          <span class={`tx-band__fig${isDanger && inUnlisted ? ' tx-band__fig--danger' : ' tx-band__fig--in'}`}>
+            {roundUnits(inM.amount, inM.decimals, 'down')}
+            <span class="tx-band__unit">{inM.symbol}</span>
+          </span>
+        </div>
+      </>
+    )
+  } else if (allowances.length > 0 && outs.length === 0) {
+    const ap = approvalInfo(chain, allowances[0], est)
+    bandContent = (
+      <>
+        <p class="tx-band__verb">Allow</p>
+        <div class="tx-band__poster">
+          <TxTokenMark chain={chain} token={ap.token} symbol={ap.symbol} />
+          <span class={`tx-band__fig${ap.unlimited ? ' tx-band__fig--danger' : ''}`}>
+            {ap.label}
+            <span class="tx-band__unit">{ap.symbol}</span>
+          </span>
+        </div>
+        <p class="tx-band__verb">to</p>
+        <div class="tx-band__party">
+          <AddrPic address={ap.spender} size={32} />
+          <div class="tx-band__party-text">
+            <p class="tx-band__party-name">Spender</p>
+            <span class="t-small t-muted"><ShortAddr value={ap.spender} /></span>
+          </div>
+        </div>
+      </>
+    )
+  } else {
+    bandContent = (
+      <>
+        <p class="tx-band__verb">
+          Call{tx.value > 0n ? ` · ${exactUnits(tx.value, 18)} ETH sent` : ' · 0 ETH sent'}
+        </p>
+        <p class="tx-band__fn">{fnLabel}</p>
+        <span class="t-small t-muted"><ShortAddr value={tx.to} /></span>
+      </>
+    )
+  }
+
+  const unlimitedAllowance = allowances.length > 0 && outs.length === 0 ? approvalInfo(chain, allowances[0], est) : null
+
+  return (
+    <div class="tx-review" data-testid="flat-site-tx" data-kind={intent.kind}>
+      <div class="tx-band" data-testid="tx-summary" data-approval={approvalAttr}>
+        {bandContent}
+      </div>
+
+      {unlimitedAllowance?.unlimited && (
+        <p class="tx-cap-note">
+          Unlimited lets <ShortAddr value={unlimitedAllowance.spender} /> spend any {unlimitedAllowance.symbol} in this wallet.
+        </p>
+      )}
+
+      {hits.map(h => (
+        <div key={`${h.kind}${h.value}${h.list.name}`} class="tx-warn-bar tx-warn-bar--danger" data-testid="flat-site-listed" data-kind={h.kind} data-value={h.value}>
+          <p><strong>Warning list match.</strong> <code>{h.value}</code> is on {h.list.name} ({h.list.date}).</p>
+        </div>
+      ))}
+
+      {review.similar.map(address => (
+        <div class="tx-warn-bar" key={address} data-testid="look-alike">
+          <p><strong>Similar address.</strong> {TEXTS.similar} <ShortAddr value={address} /></p>
+        </div>
+      ))}
+
+      {estState === 'running' && (
+        <p class="t-small t-muted" data-testid="balance-changes" data-state="running">Estimating balance changes…</p>
+      )}
+
+      {(estState === 'ran' || estState === 'used') && (
+        <span data-testid="balance-changes" data-state={estState} hidden />
+      )}
+
+      {noEstimate && (
+        <div class="tx-warn-bar" data-testid="balance-changes" data-state={estState}>
+          <p>
+            <strong>{estState === 'fails' ? 'Call would fail now.' : 'Could not estimate balance changes.'}</strong>{' '}
+            {estState === 'fails' && s?.kind === 'ran' && s.reason
+              ? s.reason
+              : estState === 'error'
+                ? `${rpcHost ?? 'The RPC'} didn’t answer. Only sign if you trust this call.`
+                : TEXTS.noEstimate}
+          </p>
+        </div>
+      )}
+
+      {largeOutflows.map(o => (
+        <div key={o.key} class="tx-warn-bar tx-warn-bar--danger" data-testid="large-outflow">
+          <p><strong>Large outflow:</strong> up to {o.share!.percent}% of what your wallet holds.</p>
+        </div>
+      ))}
+
+      {!review.known && d.kind !== 'eth' && d.kind !== 'erc20' && !isDanger && (
+        <div class="tx-warn-bar">
+          <p>{TEXTS.newPayee}</p>
+        </div>
+      )}
+
+      <div class="tx-receipt">
+        <div class="tx-receipt__kv">
+          <span class="tx-receipt__k">Wallet</span>
+          <span class="tx-receipt__v"><AddrPic address={wallet.safe} size={16} /><span>Winterlock Wallet</span></span>
+        </div>
+        <div class="tx-receipt__kv">
+          <span class="tx-receipt__k">Fee</span>
+          <span class="tx-receipt__v" data-testid="relayer-cost">
+            {hasFee ? <>≤ <Amount value={quote.total} decimals={18} unit="ETH" round="fee" /></> : 'No fee'}
+          </span>
+        </div>
+        {totalEth !== null && (
+          <div class="tx-receipt__kv tx-receipt__kv--strong">
+            <span class="tx-receipt__k">Total at most</span>
+            <span class="tx-receipt__v"><Amount value={totalEth} decimals={18} unit="ETH" round="exact" /></span>
+          </div>
+        )}
         <details class="disclosure t-small" data-testid="flat-site-details">
-          <summary class="disclosure__summary">{TEXTS.details}</summary>
-          <div class="disclosure__body">
-            <p>{network} · Safe nonce {String(tx.nonce)}</p>
+          <summary class="disclosure__summary">{TEXTS.details} · {detailsTag}</summary>
+          <div class="disclosure__body stack stack--sm">
+            <p class="t-small" data-testid="dapp-account">
+              <ShortAddr value={wallet.safe} /> on {network} · Safe nonce {String(tx.nonce)}
+            </p>
+            <CallView call={{ to: tx.to, value: tx.value, data: tx.data }} safe={wallet.safe} tokens={tokensOf(chain, d)} reads={reads} />
+            <ReadableBlock reads={reads} />
             <Addr label="From" value={wallet.safe} full />
-            {quote ? <>
-              <p data-testid="relayer-cost">Maximum fee <Amount value={quote.total} decimals={18} unit="ETH" round="fee" />.{intent.kind !== 'erc20' && <> Total at most <Amount value={tx.value + feeCeiling(quote.total, 18)} decimals={18} unit="ETH" round="exact" />.</>}</p>
+            {quote ? (
               <Addr label="Fee recipient" value={quote.receiver} full />
-            </> : <p data-testid="relayer-cost">{TEXTS.noFee}</p>}
-            <p data-testid="flat-site-ignored" data-fields={ignored.join(',')}>{TEXTS.ignored}{ignored.length > 0 && TEXTS.ignoredHere(ignored)}</p>
+            ) : (
+              <p>{TEXTS.noFee}</p>
+            )}
+            <p data-testid="flat-site-ignored" data-fields={ignored.join(',')}>
+              {TEXTS.ignored}{ignored.length > 0 && TEXTS.ignoredHere(ignored)}
+            </p>
             <p>{review.tree ? TEXTS.tree : TEXTS.device}</p>
             <p>Call data ({(tx.data.length - 2) / 2} bytes)</p>
-            <code data-testid="flat-site-data">{tx.data}</code>
+            <code data-testid="flat-site-data" style={{ overflowWrap: 'anywhere' }}>{tx.data}</code>
           </div>
         </details>
-      </Panel>
+      </div>
     </div>
   )
 }

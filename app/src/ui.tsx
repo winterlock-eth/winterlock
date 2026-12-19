@@ -58,7 +58,7 @@ export function coverUnder(row: Element, own?: Element[]): () => void {
  * in it took focus, and goes back where it was once it closes. Escape calls `onEscape`; a tap on
  * the scrim reaches nothing and closes nothing. `at`: what it shows, its body back at its top when
  * that changes. */
-export function BarSheet(props: { label: string; onEscape: () => void; at?: string; testid?: string; children: ComponentChildren }) {
+export function BarSheet(props: { label: string; onEscape: () => void; at?: string; testid?: string; full?: boolean; children: ComponentChildren }) {
   const scrim = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -88,8 +88,8 @@ export function BarSheet(props: { label: string; onEscape: () => void; at?: stri
   }, [props.at])
   return (
     <>
-      <div ref={scrim} class="bar-sheet__scrim" aria-hidden="true" data-testid="bar-sheet-scrim" />
-      <div ref={sheet} class="bar-sheet" role="dialog" aria-modal="true" aria-label={props.label} tabIndex={-1} data-testid={props.testid}>
+      <div ref={scrim} class="bar-sheet__scrim" aria-hidden="true" data-testid="bar-sheet-scrim" hidden={props.full} />
+      <div ref={sheet} class={`bar-sheet${props.full ? ' bar-sheet--full' : ''}`} role="dialog" aria-modal="true" aria-label={props.label} tabIndex={-1} data-testid={props.testid}>
         <div ref={body} class="bar-sheet__body">
           {props.children}
         </div>
