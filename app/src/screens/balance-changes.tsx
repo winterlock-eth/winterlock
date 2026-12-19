@@ -14,7 +14,6 @@ import { type Asset, type EstimateState, type Estimate, type TokenInfo, approval
 import { type Approval, TEXTS as APPROVAL_TEXTS, amountKind, approvalUnlimited, moreThanHeld, suppliesIn, when } from '../lib/approvals'
 import { type Ctx, ctxFor, short } from '../lib/chain'
 import { chainById } from '../lib/chains'
-import { noteTokens } from '../lib/held-tokens'
 import { type SafeTx, formatUnits } from '../lib/safe'
 import { Amount, ShortAddr, Term } from '../ui'
 
@@ -156,10 +155,12 @@ export function holdingName(a: Asset, tokens: Record<string, TokenInfo>): string
 /** `relayer`: the transaction's gas refund pays the relayer (its fee), which the list and the
  * warning name so. `wallet`: the member's own Safe, their Winterlock Wallet, which the lines call
  * "your wallet". `onState`: where the estimate stands, for the screen's signing button
- * (withoutEstimate). `reader`: the chain as a wallet reads its own, with the network's name, where
- * the build sets its endpoint (the flat wallet's: screens/flat-site-review.tsx), so none is chosen
- * in Settings; else the app's for `chain` (lib/chain.ts, ctxFor). */
-export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx; relayer?: boolean; wallet?: boolean; onState?: (s: EstimateState) => void; reader?: { ctx: () => Promise<Ctx>; network: string } }) {
+ * (withoutEstimate). `onTokens`: the ERC-20 tokens the estimate saw move, for the caller to note
+ * only once the transaction is approved. `reader`: the chain as a wallet reads its own, with the
+ * network's name, where the build sets its endpoint (the flat wallet's:
+ * screens/flat-site-review.tsx), so none is chosen in Settings; else the app's for `chain`
+ * (lib/chain.ts, ctxFor). */
+export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx; relayer?: boolean; wallet?: boolean; onState?: (s: EstimateState) => void; onTokens?: (tokens: Address[]) => void; reader?: { ctx: () => Promise<Ctx>; network: string } }) {
   const app = useContext(AppContext)
   const db = app?.env.db ?? null
   const key = txKey(props.chain, props.safe, props.tx)
@@ -178,8 +179,6 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
         if (live) setHost(hostOf(ctx.rpcUrl))
         const e = await estimate(ctx, props.safe, props.tx, db)
         if (live) setEst(e)
-        // the tokens it moves are tokens the Safe deals with: its screens show what it holds of them
-        if (db) noteTokens(db, props.chain, props.safe, tokensMoved(e)).catch(() => {})
       } catch (e) {
         if (live) setError(short(e))
       }
@@ -195,6 +194,7 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
   const amber = !!error || s?.kind === 'not-run' || s?.kind === 'checked' || (s?.kind === 'ran' && !s.success)
   const state = error ? 'error' : !s ? 'running' : s.kind === 'ran' ? (s.success ? 'ran' : 'fails') : s.kind
   useEffect(() => props.onState?.(state), [state])
+  useEffect(() => props.onTokens?.(est ? tokensMoved(est) : []), [est])
   // the endpoint can't run it, or didn't answer: another one can (Settings, Networks, which says
   // whether the endpoint in use can)
   const endpoint = s?.kind === 'checked' || (s?.kind === 'not-run' && !!s.endpoint)

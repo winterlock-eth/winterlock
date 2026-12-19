@@ -6,7 +6,7 @@ import { useSafeNames } from './switcher'
 // for sites quieted after the member rejected their requests (lib/quiet.ts).
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { type OpenBatch, addToBatch, batchCall, callsOf, noRoom, openBatch, openBatches, otherSites, watchBatches } from '../lib/batch'
@@ -14,6 +14,7 @@ import { ctxFor, safeState } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import { type Ask, type Site, asks, begin, lastAnswer, noteAnswer, reject, setAside, watchAsks } from '../lib/dapp-ext'
 import type { SafeAccount } from '../lib/db'
+import { noteTokens } from '../lib/held-tokens'
 import { QUIET, allowAgain, quietSites, watchQuiet } from '../lib/quiet'
 import { chainRefusals, dismissChainRefusal, watchChainRefusals } from '../lib/site-chains'
 import { type Call, allowedTokensOf, decode, safeTx, tokensOf } from '../lib/safe'
@@ -139,7 +140,7 @@ export const TEXTS = {
  * calls go in the Safe's batch, and the site waits for the batch. Another site's calls in the batch
  * make it an explicit step, with a warning, held to go on. `calls`: the calls as the screen shows
  * them (a changed approval amount, screens/approvals.tsx, goes in). */
-export function useAddToBatch(a: Ask, calls: Call[]) {
+export function useAddToBatch(a: Ask, calls: Call[], moved?: { current: Address[] }) {
   const app = useApp()
   const site = a.site as Site
   const tick = useBatchTick()
@@ -172,6 +173,7 @@ export function useAddToBatch(a: Ask, calls: Call[]) {
         },
         { tabId: a.tabId, done: a.done, fail: a.fail },
       )
+      if (moved?.current.length) await noteTokens(app.env.db, site.chain, site.safe, moved.current).catch(() => {})
       // the panel says it went in the batch (lib/dapp-ext.ts, #79)
       noteAnswer(a, { kind: 'batched', calls: callsOf((await openBatch(app.env.db, site.chain, site.safe)).items).length })
       setAside(a)
@@ -248,7 +250,8 @@ export function CallsAsk(props: { a: Ask; dev: SafeAccount }) {
   const name = useSafeNames()(site.chain, site.safe)
   const batch = batchCall(calls)
   const reads = useReadable(site.chain, site.safe, safeTx({ ...batch, nonce: 0n }))
-  const adding = useAddToBatch(a, calls)
+  const moved = useRef<Address[]>([])
+  const adding = useAddToBatch(a, calls, moved)
   // the Safe's nonce, to run the calls at (screens/balance-changes.tsx); null: no Safe there yet
   const [nonce, setNonce] = useState<bigint | null | undefined>(undefined)
   useEffect(() => {
@@ -282,7 +285,7 @@ export function CallsAsk(props: { a: Ask; dev: SafeAccount }) {
         </ol>
       </div>
       <ReadableBlock reads={reads} />
-      {typeof nonce === 'bigint' && <BalanceChanges chain={site.chain} safe={site.safe} tx={safeTx({ ...batch, nonce })} wallet={wallet} />}
+      {typeof nonce === 'bigint' && <BalanceChanges chain={site.chain} safe={site.safe} tx={safeTx({ ...batch, nonce })} wallet={wallet} onTokens={(tokens) => { moved.current = tokens }} />}
       {nonce === null && (
         <p class="t-muted t-small" data-testid="calls-estimate-later">
           {TEXTS.estimateLater(chainById(site.chain).name)}

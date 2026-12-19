@@ -19,8 +19,8 @@ import { GUARD_MS, ignored, lastPointerDown } from '../lib/click-guard'
 import { ext } from '../lib/extension'
 import { type Call, decode, safeTx } from '../lib/safe'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
-import { AddrPic, Chevron, ErrorLine, Explorer, Panel, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
-import { PermitFacts, usePermitReads } from './approvals'
+import { Addr, AddrPic, Chevron, ErrorLine, Explorer, Panel, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
+import { PermitFacts, type PermitReads, usePermitReads } from './approvals'
 import { MessageNotes, RefusedMessage, TEXTS as GUARD_TEXTS, asksOrRefused } from './message-guards'
 import { TypedMessage } from './typed-message'
 import { Describe, useTokens } from './safe-shared'
@@ -496,18 +496,21 @@ function SiteConnectAsk(props: { a: Ask; dev: SafeAccount }) {
   )
 }
 
-function MessageAsk(props: { a: Ask; dev: SafeAccount }) {
+export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; network?: string; reads?: PermitReads; note?: ComponentChildren }) {
   const { a, dev } = props
   const site = a.site as Site
   const w = a.want as Extract<Ask['want'], { kind: 'message' }>
-  const wallet = isSoloSafe(site.safe, getAddress(dev.owner))
+  const wallet = props.wallet ?? isSoloSafe(site.safe, getAddress(dev.owner))
   const name = useSafeNames()(site.chain, site.safe)
+  const label = wallet ? TEXTS.wallet : safeLabel(site.safe, getAddress(dev.owner), name)
+  const network = props.network ?? chainById(site.chain).name
   // a permit's tokens and what the Safe holds of them: whether it is unlimited in practice (#89)
-  const reads = usePermitReads(site.chain, site.safe, w.view.typed?.permit)
+  const ownReads = usePermitReads(site.chain, site.safe, props.reads ? undefined : w.view.typed?.permit)
+  const reads = props.reads ?? ownReads
   // the account, short (#81): its whole address on hover
   const account = (
     <p class="t-small" data-testid="dapp-account">
-      <ShortAddr value={site.safe} /> on {chainById(site.chain).name}
+      <ShortAddr value={site.safe} /> on {network}
     </p>
   )
   // what the site asks to sign; `open`: a refused request's, itself in a fold, has no fold of its own
@@ -538,7 +541,7 @@ function MessageAsk(props: { a: Ask; dev: SafeAccount }) {
         a={a}
         account={
           <p class="t-small" data-testid="dapp-account">
-            {GUARD_TEXTS.askedOf(safeLabel(site.safe, getAddress(dev.owner), name))} <ShortAddr value={site.safe} /> on {chainById(site.chain).name}
+            {GUARD_TEXTS.askedOf(label)} <ShortAddr value={site.safe} /> on {network}
           </p>
         }
       >
@@ -547,15 +550,17 @@ function MessageAsk(props: { a: Ask; dev: SafeAccount }) {
     )
 
   return (
-    <Panel title={`Sign as ${safeLabel(site.safe, getAddress(dev.owner), name)}`}>
+    <Panel title={`Sign as ${label}`}>
       {account}
       {message(false)}
+      <Addr value={w.hash} label="Message hash" testid="dapp-message-hash" />
       <MessageNotes a={a} />
       {/* one line in view, the rest folded; a permit's facts too (#92 point 3, #94 point 3) */}
       <details class="disclosure t-small" data-testid="dapp-signature-note">
         <summary class="disclosure__summary">{TEXTS.signature(a.via ? 'dapp' : 'site', wallet)}</summary>
         <div class="disclosure__body t-muted">
           {w.view.typed?.permit && <PermitFacts permit={w.view.typed.permit} reads={reads} />}
+          {props.note}
         </div>
       </details>
     </Panel>

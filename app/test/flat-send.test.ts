@@ -11,10 +11,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FlatAccount } from '../src/lib/flat-owner'
 import type { TransferReview } from '../src/lib/flat-transfer'
 import type { OwnAccounts } from '../src/lib/recipients'
+import type { TeamProposal } from '../src/lib/team-send'
 
 const F = vi.hoisted(() => ({
   flatPayment: vi.fn(),
   reviewTransfer: vi.fn(),
+  reviewTeamTransfer: vi.fn(),
   requireNoPayment: vi.fn(),
   readPendingFlat: vi.fn(),
   lastFlatOutcome: vi.fn(),
@@ -33,11 +35,13 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   lastFlatOutcome: F.lastFlatOutcome,
 }))
 vi.mock('../src/lib/flat-transfer', async (orig) => ({ ...(await orig<typeof import('../src/lib/flat-transfer')>()), reviewTransfer: F.reviewTransfer }))
+vi.mock('../src/lib/team-send', async (orig) => ({ ...(await orig<typeof import('../src/lib/team-send')>()), reviewTeamTransfer: F.reviewTeamTransfer }))
 vi.mock('../src/lib/recipients', async (orig) => ({ ...(await orig<typeof import('../src/lib/recipients')>()), checkRecipient: F.checkRecipient }))
 vi.mock('../src/lib/warning-lists', async (orig) => ({ ...(await orig<typeof import('../src/lib/warning-lists')>()), listHits: F.listHits }))
 vi.mock('../src/lib/account-networks', async (orig) => ({ ...(await orig<typeof import('../src/lib/account-networks')>()), readCtx: async () => ({}) }))
 
 const { TEXTS, flatPort, standing } = await import('../src/screens/flat-send')
+const { teamPort } = await import('../src/screens/team-send')
 const { LowEth } = await import('../src/lib/flat-relay')
 const { TEXTS: MAX_TEXTS } = await import('../src/lib/send-max')
 const { CHECKING, descriptions } = await import('../src/screens/wallet-send')
@@ -62,13 +66,21 @@ const quote = (total: bigint) => ({ url: 'http://relayer', chain: CHAIN, safe: S
 const flatReview = (intent: TransferReview['intent'], total = 50_000n, tree?: FlatAccount['tree']) =>
   ({ wallet: WALLET, intent, tx: {} as never, tree, quote: quote(total), known: true, similar: [] }) as unknown as TransferReview
 
+const teamProposal = (intent: TransferReview['intent'], total = 50_000n) =>
+  ({ chain: CHAIN, safe: SAFE, owner: WALLET.owner, intent, tx: {} as never, hash: HASH, quote: quote(total), threshold: 2 }) as unknown as TeamProposal
+
 function port(sent = vi.fn()) {
   const reviews = new Map<string, TransferReview>()
   return { p: flatPort(env as never, { wallet: WALLET, chain: CHAIN, own }, reviews, sent), reviews, sent }
 }
 
+function team(sent = vi.fn()) {
+  const reviews = new Map<string, TeamProposal>()
+  return { p: teamPort(env as never, { wallet: WALLET, chain: CHAIN, safe: SAFE, own }, reviews, sent), reviews, sent }
+}
+
 beforeEach(() => {
-  for (const f of [F.flatPayment, F.reviewTransfer, F.requireNoPayment, F.readPendingFlat, F.lastFlatOutcome, F.checkRecipient, F.listHits]) f.mockReset()
+  for (const f of [F.flatPayment, F.reviewTransfer, F.reviewTeamTransfer, F.requireNoPayment, F.readPendingFlat, F.lastFlatOutcome, F.checkRecipient, F.listHits]) f.mockReset()
   F.checkRecipient.mockResolvedValue(CHECK)
   F.listHits.mockResolvedValue([])
   F.balance = parseEther('0.01')
@@ -102,6 +114,64 @@ describe('the flat port', () => {
     const r = await port().p.review({ to: TO, amount: '0.01', token: null, max: true, balance: F.balance }, () => {})
     expect(F.reviewTransfer.mock.calls.map((c) => c[4])).toEqual(['0.000000000000000001', '0.009'])
     expect([r.amount, r.less]).toEqual([parseEther('0.009'), true])
+  })
+
+  it('Max of ETH where the fee rises between the 1-wei quote and the rest: asks again on LowEth, gives up in Max’s words where it rises twice, and a shared Safe’s Max does the same', async () => {
+    const ask = { to: TO, amount: '0.01', token: null, max: true, balance: F.balance }
+    const eth = (value: bigint) => ({ kind: 'eth' as const, nonce: 4n, to: TO, value })
+    // fee rises from 0.001 to 0.002 between the probe and the rest, then settles at 0.002
+    F.reviewTransfer
+      .mockResolvedValueOnce(flatReview(eth(1n), parseEther('0.001')))
+      .mockRejectedValueOnce(new LowEth(F.balance, parseEther('0.009'), parseEther('0.002')))
+      .mockResolvedValueOnce(flatReview(eth(1n), parseEther('0.002')))
+      .mockResolvedValueOnce(flatReview(eth(parseEther('0.008')), parseEther('0.002')))
+    const r = await port().p.review(ask, () => {})
+    expect(F.reviewTransfer.mock.calls.map((c) => c[4])).toEqual(['0.000000000000000001', '0.009', '0.000000000000000001', '0.008'])
+    expect([r.amount, r.less, r.fee?.total]).toEqual([parseEther('0.008'), true, parseEther('0.002')])
+
+    // fee rises twice: bounded retries end in Max's own words
+    F.reviewTransfer.mockReset()
+    F.reviewTransfer
+      .mockResolvedValueOnce(flatReview(eth(1n), parseEther('0.001')))
+      .mockRejectedValueOnce(new LowEth(F.balance, parseEther('0.009'), parseEther('0.002')))
+      .mockResolvedValueOnce(flatReview(eth(1n), parseEther('0.002')))
+      .mockRejectedValueOnce(new LowEth(F.balance, parseEther('0.008')))
+    await expect(port().p.review(ask, () => {})).rejects.toThrow(MAX_TEXTS.moved)
+    expect(F.reviewTransfer.mock.calls.map((c) => c[4])).toEqual(['0.000000000000000001', '0.009', '0.000000000000000001', '0.008'])
+
+    // fee rises past the entire balance before the retry
+    F.reviewTransfer.mockReset()
+    F.reviewTransfer
+      .mockResolvedValueOnce(flatReview(eth(1n), parseEther('0.001')))
+      .mockRejectedValueOnce(new LowEth(F.balance, parseEther('0.009'), parseEther('0.012')))
+      .mockRejectedValueOnce(new LowEth(F.balance, 1n, parseEther('0.012')))
+    await expect(port().p.review(ask, () => {})).rejects.toThrow(MAX_TEXTS.noRoom('ETH'))
+
+    // a non-LowEth refusal on the second review is kept without retrying
+    F.reviewTransfer.mockReset()
+    F.reviewTransfer
+      .mockResolvedValueOnce(flatReview(eth(1n), parseEther('0.001')))
+      .mockRejectedValueOnce(new Error('The relayer is down.'))
+    await expect(port().p.review(ask, () => {})).rejects.toThrow('The relayer is down.')
+    expect(F.reviewTransfer).toHaveBeenCalledTimes(2)
+
+    // shared Safe's Max: same retry and cap on LowEth
+    F.reviewTeamTransfer
+      .mockResolvedValueOnce(teamProposal(eth(1n), parseEther('0.001')))
+      .mockRejectedValueOnce(new LowEth(F.balance, parseEther('0.009'), parseEther('0.002'), true))
+      .mockResolvedValueOnce(teamProposal(eth(1n), parseEther('0.002')))
+      .mockResolvedValueOnce(teamProposal(eth(parseEther('0.008')), parseEther('0.002')))
+    const tr = await team().p.review(ask, () => {})
+    expect(F.reviewTeamTransfer.mock.calls.map((c) => c[4])).toEqual(['0.000000000000000001', '0.009', '0.000000000000000001', '0.008'])
+    expect([tr.amount, tr.less, tr.fee?.total]).toEqual([parseEther('0.008'), true, parseEther('0.002')])
+
+    F.reviewTeamTransfer.mockReset()
+    F.reviewTeamTransfer
+      .mockResolvedValueOnce(teamProposal(eth(1n), parseEther('0.001')))
+      .mockRejectedValueOnce(new LowEth(F.balance, parseEther('0.009'), parseEther('0.002'), true))
+      .mockResolvedValueOnce(teamProposal(eth(1n), parseEther('0.002')))
+      .mockRejectedValueOnce(new LowEth(F.balance, parseEther('0.008'), parseEther('0.003'), true))
+    await expect(team().p.review(ask, () => {})).rejects.toThrow(MAX_TEXTS.moved)
   })
 
   it('each refusal keeps its words: johba’s review, a payment that waits, a token not listed', async () => {

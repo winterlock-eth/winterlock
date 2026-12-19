@@ -243,4 +243,33 @@ describe('a site’s request as each screen of the flat wallet gets it (useFlatS
     await show({ ask: ask({}), offline: false }, null)
     expect([q('alerts')!.childNodes.length, q('over')!.childNodes.length]).toEqual([0, 0])
   })
+
+  it('a failed request’s error never bleeds into the next request’s sheet or outlasts it', async () => {
+    const failed = ask({
+      id: 1,
+      message: { method: 'personal_sign', hash: `0x${'11'.repeat(32)}`, body: 'First', permit: false },
+      approve: async () => {
+        throw new Error('The Safe nonce changed. Review the transaction again.')
+      },
+    })
+    await show({ ask: failed, offline: false })
+    await act(() => new Promise((r) => setTimeout(r, GUARD_MS + 50)))
+    await act(() => (q('dapp-sign') as MiniElement).click())
+    await act(() => new Promise((r) => setTimeout(r, 0)))
+    // Request 1 closes: its error outlasts it under the bar's row.
+    await show({ ask: undefined, offline: false })
+    expect(q('alerts')!.textContent).toContain('The Safe nonce changed.')
+    // Request 2 arrives: Request 1's error must not appear in Request 2's sheet or alerts.
+    const next = ask({
+      id: 2,
+      message: { method: 'personal_sign', hash: `0x${'22'.repeat(32)}`, body: 'Second', permit: false },
+    })
+    await show({ ask: next, offline: false })
+    expect(q('flat-site-sheet')?.querySelector('[data-testid="error"]')).toBeNull()
+    expect(q('flat-site-sheet')?.textContent).not.toContain('The Safe nonce changed.')
+    expect(q('alerts')!.textContent).not.toContain('The Safe nonce changed.')
+    // Once Request 2 closes without its own error, Request 1's stale error does not return.
+    await show({ ask: undefined, offline: false })
+    expect(q('alerts')!.childNodes).toHaveLength(0)
+  })
 })

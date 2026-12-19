@@ -28,7 +28,7 @@ import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
 import { SITE_ASK } from './states'
-import { JOIN_SAMPLE } from './states-join'
+import { JOIN_GRANT, JOIN_SAMPLE } from './states-join'
 import { TEAM, TEAM_SIGNERS } from './states-team'
 import { DOORS, READY_OVER } from './states-welcome'
 import { CHAIN, OWNER, WALLET } from './world'
@@ -108,7 +108,10 @@ const CATALOG: Routes = {
   sites: (chain, safe) => (SITE_ASK.connected ? <FlatConnectedSites connected={SITE_ASK.connected} here={{ chain, safe }} /> : null),
   // a queued transaction's review, its Sign and Send stand-ins where the play page sets them
   tx: (chain, safe, hash, home) => <CatalogTx key={`${chain}/${safe}/${hash}`} chain={chain} safe={safe} hash={hash} home={home} />,
-  join: JOIN_SAMPLE,
+  // the sample; with the wallet's grant where a state asks for it (play/states-join.ts, JOIN_GRANT)
+  get join() {
+    return JOIN_GRANT.on ? { ...JOIN_SAMPLE, grant: async () => {} } : JOIN_SAMPLE
+  },
 }
 
 /** A site's request over the screen from its bar's row, as the wallet opens it there

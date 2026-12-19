@@ -24,7 +24,7 @@ const mail = {
 
 it('decodes both parameter orders, refuses raw hashes, old methods, wrong accounts and truncated reviews', () => {
   const personal = (params: unknown[]) => flatSiteMessage(sample, CHAIN, 'personal_sign', params)
-  const expected = { method: 'personal_sign', hash: hashMessage('hello'), body: 'hello', permit: false }
+  const expected = { method: 'personal_sign', hash: hashMessage('hello'), body: 'hello', permit: false, view: { text: 'hello' } }
   expect(personal([sample.safe, toHex('hello')])).toEqual(expected)
   expect(personal(['hello', sample.safe])).toEqual(expected)
   expect(() => personal([zeroHash, sample.safe])).toThrow('32-byte')
