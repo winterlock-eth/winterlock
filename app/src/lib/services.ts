@@ -84,7 +84,7 @@ export const SERVICES: OutsideService[] = [
       'It quotes its fee, and sends your Safes’ transactions to the chain.',
       'For that it gets your Safes’ and your Winterlock signer’s addresses, and the transactions you approve with their signatures, and keeps them in its queue, so that co-signers can confirm.',
       'The app also asks it for your Safes’ pending transactions when it reads their queues.',
-      'When you click “Ask the relayer” under Find your Safes, it gets your Winterlock signer’s address and answers with the Safes it knows for it.',
+      'When you open Add a Safe, it gets your Winterlock signer’s address and answers with the Safes it knows for it.',
     ],
     defaultKeeps: [
       'It keeps these records while the service runs, and its backups keep a copy for 14 days; most of its queue can be read by anyone, and what it sends is public on the chain.',

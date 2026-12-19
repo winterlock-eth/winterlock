@@ -26,6 +26,8 @@ describe('outside services', () => {
     const names = [...leaves.matchAll(/<li><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/'/g, '’').replace(/\.$/, ''))
     // in the page's own order, by the names Settings gives them: every service in the list, and no other
     expect([...names].sort()).toEqual(SERVICES.map((s) => s.name).sort())
+    // every network's default RPC host (mainnets and test networks) is named on the page
+    for (const c of CHAINS) expect(leaves).toContain(new URL(c.defaultRpc).host)
     // the wallet sends sites no requests, so they stand under a heading of their own
     expect(page).toContain(`<h3 id="h-sites">${CONNECTED_SITES.name}</h3>`)
     expect(page).toContain('Your keys, your recovery words and your password stay on your devices.')
