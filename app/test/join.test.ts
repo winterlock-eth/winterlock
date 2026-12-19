@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TEXTS as MENU } from '../src/lib/account-menu'
 import { page } from '../src/play/catalog'
-import { JOIN_SAMPLE, JOIN_STATES } from '../src/play/states-join'
+import { JOIN_GRANT, JOIN_SAMPLE, JOIN_STATES } from '../src/play/states-join'
 import { STATES } from '../src/play/states'
 import { CHAIN, NOT_LISTED, OWNER, SAFE } from '../src/play/world'
 import { KEY_TIPS } from '../src/screens/key-terms'
@@ -140,6 +140,21 @@ describe('joining a Safe you sign for', () => {
     expect(text(use)).toBe('Use this Safe here')
     expect(use.props.disabled).toBe(true)
     expect(use.props['aria-describedby']).toBeUndefined()
+  })
+
+  it('opens at a Safe’s address alone (/join/<Safe>, the tester page’s Add your Safe) on the port’s network, checked as one typed; anything else, Add a Safe', () => {
+    const at = screenOf(`/join/${SAFE}`)
+    const typed = screenOf(joinRoute(JOIN_SAMPLE.chain, SAFE))
+    expect([at.type, at.props.title, at.props.back, at.props.data]).toEqual([typed.type, typed.props.title, '/join', typed.props.data])
+    expect(find(at, (n) => n.type === AddrBlocks)[0].props.value).toBe(SAFE)
+    expect(find(at, (n) => n.type === SafeCheck)[0].props).toMatchObject({ chain: JOIN_SAMPLE.chain, safe: SAFE, you: OWNER })
+    // its steps go on its network's routes, as from a typed address
+    expect(find(screenOf(`/join/${SAFE.toLowerCase()}`), (n) => n.type === SafeCheck)[0].props.safe).toBe(SAFE)
+    // a mixed-case address that isn't its checksum, as the field refuses one
+    const i = SAFE.slice(2).search(/[a-fA-F]/) + 2
+    const miscased = SAFE.slice(0, i) + (SAFE[i] === SAFE[i].toLowerCase() ? SAFE[i].toUpperCase() : SAFE[i].toLowerCase()) + SAFE.slice(i + 1)
+    for (const route of ['/join/0x12', `/join/${SAFE.slice(0, -1)}`, `/join/${miscased}`])
+      expect(find(screenOf(route), testid('join-safe-input')), route).toHaveLength(1)
   })
 
   it('once the check has read, asks for a name over it; Use this Safe here, enabled, marks it missing when tapped without one (Q243)', () => {
@@ -472,6 +487,7 @@ describe('the play states', () => {
       'join-key',
       'join-review',
       'join-sending',
+      'join-sending-unheld',
       'join-done',
       'join-home',
       'join-switched',
@@ -490,6 +506,22 @@ describe('the play states', () => {
     expect(JOIN_STATES.find((s) => s.id === 'join-ask')!.route).toBe(joinRoute(CHAIN, NOT_LISTED.threeKeys, 'ask'))
     expect(JOIN_STATES.find((s) => s.id === 'join-refused')!.route).toBe(joinRoute(CHAIN, SAFE, 'refused'))
     expect(JOIN_STATES.find((s) => s.id === 'join-refused-guard')!.route).toBe(joinRoute(CHAIN, SAFE, 'refused/guard'))
+  })
+
+  it('give Add a Safe the wallet’s grant where the state asks for it, so /sending opened without the hold finds none', () => {
+    const sending = joinRoute(CHAIN, SAFE, 'sending')
+    expect(JOIN_STATES.find((s) => s.id === 'join-sending-unheld')!.route).toBe(sending)
+    JOIN_GRANT.on = false
+    const sample = page(sending, { owner: OWNER } as never) as Node
+    expect(sample.type).toBe(JoinPage)
+    expect((sample.props.port as JoinPort).grant).toBeUndefined()
+    JOIN_GRANT.on = true
+    const granted = page(sending, { owner: OWNER } as never) as Node
+    expect((granted.props.port as JoinPort).grant).toBeTypeOf('function')
+    // the screen it opens: the sentence and the way back to the review, nothing granted
+    const s = expand(JoinPage(granted.props as never)) as Node
+    expect(text(find(s, testid('join-sending'))[0])).toBe(T.unheld)
+    JOIN_GRANT.on = false
   })
 })
 

@@ -38,11 +38,12 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
     // form on a token and the payment that waits (screens/flat-send.tsx); Activity, filtered to a
     // token, and an entry's details, by its id as Activity writes it (lib/activity.ts, detailPage:
     // a hash, and a transfer in's log index after an encoded ":"); the welcome's doors: the
-    // intros and the setups they and More options start (screens/side-doors.tsx)
+    // intros and the setups they and More options start (screens/side-doors.tsx); Add a Safe at an
+    // address alone, on the wallet's network (screens/join.tsx)
     return ['/', '/settings', '/install', '/setup/start/create', '/security', '/security/lock', '/security/password'].includes(path) ||
       /^\/settings\/[a-z-]+$/.test(path) || DOORS.test(path) ||
       /^\/safe\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(send(\/waiting|\/(pick|token)\/(native|0x[\da-fA-F]{40}))?|receive|activity(\/(native|0x[\da-fA-F]{40}|tx\/0x[\da-fA-F]{64}(%3A\d+)?))?|details|waiting|owners|tx\/0x[\da-fA-F]{64}|token\/(native|0x[\da-fA-F]{40})))?$/.test(path) ||
-      /^\/join(\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(key|review|sending|done|ask))?)?$/.test(path) ? 'ordinary' : null
+      /^\/join(\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(key|review|sending|done|ask))?|\/0x[\da-fA-F]{40})?$/.test(path) ? 'ordinary' : null
   }
   if (env.VITE_FLAT_GUARDIAN_MODE === '1') return !ordinary && path === '/flat/guardian' ? 'guardian' : null
   if (!loopback(env.VITE_FLAT_RPC) || (env.VITE_FLAT_RELAYER && !loopback(env.VITE_FLAT_RELAYER))) return null

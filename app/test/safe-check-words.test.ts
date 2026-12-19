@@ -279,6 +279,56 @@ describe('your own Winterlock signer, and other signers without code', () => {
   })
 })
 
+describe('another person’s Winterlock signer, as the wallet’s read labels it (Max, Q246)', () => {
+  const contract = (address: Address): Signer => ({ address, kind: 'contract', quantumSafe: null })
+  const W3 = at(0xa3)
+  const X = at(0xc1)
+  const labels = (...a: Address[]) => Object.fromEntries(a.map((x) => [x.toLowerCase(), { kind: 'winterlock' as const }]))
+
+  it('shown as a Winterlock signer, never marked “To replace”; with no other signer to replace, no way forward and no word of one', () => {
+    const r = answer({
+      signers: [contract(W1), contract(W2), contract(W3)],
+      verdict: { kind: 'cannot-tell', reasons: ['unknown-owners'] },
+      wayForward: { replace: { count: 1, candidates: [W2, W3], choice: null }, raiseThreshold: null },
+    })
+    // unlabelled, as before: both may be the one
+    expect(checkWords(r, { you: W1 }).signers.map((s) => s.toReplace)).toEqual([false, true, true])
+    const w = checkWords(r, { you: W1, kinds: labels(W1, W2, W3) })
+    expect(w.signers.map((s) => [s.line.text, s.toReplace])).toEqual([
+      ['Winterlock signer', false],
+      ['Winterlock signer', false],
+      ['Winterlock signer', false],
+    ])
+    expect(w.way).toBeNull()
+    expect(w.verdict).toEqual(checkWords(answer({ ...r, wayForward: null })).verdict)
+    expect(w.verdict.tip).not.toMatch(/To replace/)
+    keepsTheRules(w)
+  })
+
+  it('the way forward among the others: the keys alone are marked, and named keys', () => {
+    const r = answer({
+      threshold: 2,
+      signers: [contract(W1), contract(W2), key(K1, sent(3)), key(K2, sent(1))],
+      wayForward: { replace: { count: 1, candidates: [K1, K2, W2], choice: null }, raiseThreshold: null },
+    })
+    expect(checkWords(r, { you: W1 }).way?.replace.text).toBe('Replace a signer with a hash-based signer')
+    const w = checkWords(r, { you: W1, kinds: labels(W1, W2) })
+    expect(w.signers.map((s) => s.toReplace)).toEqual([false, false, true, true])
+    expect(w.way?.replace).toMatchObject({ text: 'Replace a key with a hash-based signer', keys: true, among: [K1, K2], marked: [K1, K2] })
+    expect(w.verdict.tip).toMatch(/Replacing one of the keys marked “To replace” with a verified hash-based signer means one must sign; adding one alone doesn’t\.$/)
+    keepsTheRules(w)
+  })
+
+  it('its choice stands where it names none of them; the others are the choice where they’re as many as it needs; too few, none', () => {
+    const r = (count: number, candidates: Address[], choice: Address[] | null) =>
+      answer({ signers: [contract(W1), contract(W2), key(K1, sent(1)), contract(X)], wayForward: { replace: { count, candidates, choice }, raiseThreshold: null } })
+    const kinds = labels(W1, W2)
+    expect(checkWords(r(1, [K1, X, W2], [K1]), { you: W1, kinds }).way?.replace.marked).toEqual([K1])
+    expect(checkWords(r(2, [K1, X, W2], null), { you: W1, kinds }).way?.replace).toMatchObject({ among: [K1, X], marked: [K1, X], key: null })
+    expect(checkWords(r(3, [K1, X, W2], [K1, X, W2]), { you: W1, kinds }).way).toBeNull()
+  })
+})
+
 describe('a signer the check can’t tell', () => {
   it('an unclassified contract or a standard owner with unknown verification: never protected, “can’t tell”', () => {
     const w = checkWords(

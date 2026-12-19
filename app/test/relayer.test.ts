@@ -3,11 +3,13 @@
 // the queues, the background's watch list) goes on without them, and a failed read isn't kept.
 
 import { type Address, getAddress } from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CHAINS } from '../src/lib/chains'
 import { putSetting } from '../src/lib/db'
 import { queuesAt } from '../src/lib/queues'
 import {
+  RelayerError,
   type RelayerTerms,
   askQuote,
   cachedTerms,
@@ -17,8 +19,14 @@ import {
   relayedStatus,
   relayerTerms,
 } from '../src/lib/relayer'
+import { relayed, toJson } from '../src/lib/safe-quote'
+import { safeTx, toService } from '../src/lib/safe'
+import { teamStanding } from '../src/lib/team-send'
 import { watchList } from '../src/lib/waiting-badge'
+import { ChainStandIn, safeTxHashOf, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
+import { QueueStandIn, RelayerStandIn } from './queue-stand-in'
+import { directCore } from './flat-helpers'
 
 const CHAIN = CHAINS[0].id
 const USDC = getAddress('0x00000000000000000000000000000000000005dc')
@@ -174,5 +182,61 @@ describe('the relayer’s terms, with a time limit (#204)', () => {
     expect(f.mock.calls.map(([, init]) => init.signal)).toEqual(made.map((x) => x.c.signal))
     fire()
     await Promise.all(asked.map((p) => expect(p).rejects.toThrow(noAnswer(url))))
+  })
+})
+
+describe('relayed() distinguishes 404 from outages so callers never treat an unreachable relayer as not handed in', () => {
+  const HASH = '0x0000000000000000000000000000000000000000000000000000000000000001' as const
+
+  it('returns null only on 404, returns the view on 200, and throws on network failure or 5xx', async () => {
+    const url = freshUrl()
+    const { db } = await freshDb()
+    await putRelayerUrl(db, url)
+    const env = { db, core: {} as never }
+    const view = {
+      id: HASH,
+      chainId: CHAIN,
+      safe: SAFE,
+      nonce: '0',
+      status: 'waiting' as const,
+      currency: 'ETH' as const,
+      safeTx: { to: SAFE, value: '0', data: '0x' as const, operation: 0, safeTxGas: '0', baseGas: '0', gasPrice: '0', gasToken: SAFE, refundReceiver: SAFE, nonce: '0' },
+    }
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(view), { status: 200, headers: { 'content-type': 'application/json' } }))
+    expect(await relayed(env, HASH)).toEqual(view)
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'no such transaction here' }), { status: 404, headers: { 'content-type': 'application/json' } }))
+    expect(await relayed(env, HASH)).toBeNull()
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'busy' }), { status: 503, headers: { 'content-type': 'application/json' } }))
+    await expect(relayed(env, HASH)).rejects.toThrow(RelayerError)
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('fetch failed')
+    })
+    await expect(relayed(env, HASH)).rejects.toThrow(noAnswer(url))
+  })
+
+  it('teamStanding rejects during a relayer outage while the nonce is open, instead of falling through to ready (duplicate hand-in)', async () => {
+    const k1 = privateKeyToAccount(generatePrivateKey())
+    const k2 = privateKeyToAccount(generatePrivateKey())
+    const chain = new ChainStandIn({ chainId: CHAIN })
+    chain.addSafe({ address: SAFE, owners: [k1.address, k2.address], threshold: 2, nonce: 0 })
+    const relayer = new RelayerStandIn({ chain })
+    const service = new QueueStandIn({ kind: 'service', base: CHAINS[0].service!, chain })
+    const tx = safeTx({ to: k1.address, value: 1n, nonce: 0n })
+    const hash = safeTxHashOf(CHAIN, SAFE, tx)
+    const s1 = await k1.sign({ hash })
+    const s2 = await k2.sign({ hash })
+    await service.propose(SAFE, { ...toService(tx), contractTransactionHash: hash, sender: k1.address, signature: s1 })
+    await service.confirm(hash, { signature: s2 })
+    // handed in to the relayer, then the relayer suffers an outage while Safe's service still lists both signatures
+    relayer.handIns.push({ chainId: CHAIN, safe: SAFE, safeTx: toJson(tx), signatures: '0x' })
+    const { db } = await freshDb()
+    await putRelayerUrl(db, relayer.url)
+    await putSetting(db, `rpc:${CHAIN}`, chain.rpcUrl)
+    const env = { db, core: directCore() }
+    const local = { chain: CHAIN, client: chain.ctx().client } as never
+    stubNetwork(chain, relayer, service)
+    expect(await teamStanding(env, local, SAFE, tx, hash)).toEqual({ phase: 'sending' })
+    relayer.down = true
+    await expect(teamStanding(env, local, SAFE, tx, hash)).rejects.toThrow(noAnswer(relayer.url))
   })
 })

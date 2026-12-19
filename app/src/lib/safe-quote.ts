@@ -3,7 +3,7 @@ import { type Ctx, ctxFor, safeState } from './chain'
 import type { Hex } from './db'
 import { type Env, type Transfer, nextNonce, safeTxHash } from './flows'
 import { Refused } from './keylog'
-import { type Quote, type RelayedView, type RelayerTerms, type SafeTxJson, askQuote, relayedStatus, relayerTerms, relayerUrl } from './relayer'
+import { type Quote, type RelayedView, RelayerError, type RelayerTerms, type SafeTxJson, askQuote, relayedStatus, relayerTerms, relayerUrl } from './relayer'
 import { amountAttrs } from './amounts'
 import { ERC20_ABI, type SafeTx, fmtFee, fromService, mostPaid } from './safe'
 import { chainById } from './chains'
@@ -99,11 +99,12 @@ export function cancelSignable(ctx: Ctx, safe: Address, terms: () => Promise<Rel
     }
   }
 }
-/** The relayer's view of a transaction it was handed, if it was. */
+/** The relayer's view of a transaction it was handed, or null when the relayer doesn't hold it (404). */
 export async function relayed(env: Env, hash: Hex): Promise<RelayedView | null> {
   try {
     return await relayedStatus(await relayerUrl(env.db), hash)
-  } catch {
-    return null
+  } catch (e) {
+    if (e instanceof RelayerError && e.status === 404) return null
+    throw e
   }
 }
