@@ -227,6 +227,7 @@ export function WalletSend(props: Props) {
           <Terms {...props} nonce={pending.nonce} value={cancelling ? 0n : pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />
           <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" iconCopy />
           {pending.original && <Addr value={pending.original.hash} label="Original Safe transaction hash" testid="pending-original-hash" iconCopy />}
+          {open && <p class="t-small t-muted" data-testid="pending-resend-note">Holding resend submits the same signed transaction again without a new signature.</p>}
           {status}
         </Panel>
         {open && !cancelling && cancel && (
@@ -239,15 +240,17 @@ export function WalletSend(props: Props) {
             <HoldButton label="Hold to sign the cancellation" disabled={act.busy} testid="hold-cancel" onDone={sendCancel} />
           </Panel>
         )}
-        <div class={`screen-foot stratum--night stratum--grain${open ? ' screen-foot--pending' : ''}`} data-testid="pending-foot">
-          {open && (
-            <HoldButton label="Hold to resend" disabled={act.busy} testid="retry-payment" onDone={() => check(true)} />
-          )}
-          <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
-          {open && !cancelling && !cancel && (
-            <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="review-cancel" onClick={reviewCancel}>Cancel tx</button>
-          )}
-        </div>
+        {!cancel && (
+          <div class={`screen-foot stratum--night stratum--grain${open ? ' screen-foot--pending' : ''}`} data-testid="pending-foot">
+            {open && (
+              <HoldButton label="Hold to resend" disabled={act.busy} testid="retry-payment" onDone={() => check(true)} />
+            )}
+            <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
+            {open && !cancelling && (
+              <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="review-cancel" onClick={reviewCancel}>Cancel tx</button>
+            )}
+          </div>
+        )}
       </Screen>
     )
   }

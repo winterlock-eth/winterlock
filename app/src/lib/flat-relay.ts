@@ -4,7 +4,7 @@
 // happened in plain words (flat-refusals.ts), and a refusal's Retry-After holds back the same
 // request until then: nothing here repeats a write or asks for a signature by itself.
 import { type Address, type Hex, getAddress, zeroAddress } from 'viem'
-import { exactUnits, feeCeiling } from './amounts'
+import { exactUnits, feeUnits } from './amounts'
 import type { FlatAccount, TeamAccount } from './flat-owner'
 import { endpointProblem, flatNetworkName, flatTestnets } from './flat-networks'
 import { type Refusal, type RelayerTerms, refusalText } from './flat-refusals'
@@ -39,12 +39,12 @@ const eth = (value: bigint) => `${exactUnits(value, 18)} ETH`
 /** Where the Safe's ETH doesn't cover what a transaction sends and the relayer's fee (Q323): `said`,
  * or `shared` where a shared Safe pays its own fee (Q329), then what it holds, what the transaction
  * sends and, where the relayer's quote gave it, the most the fee takes, rounded up as a fee shows
- * (feeCeiling: "up to 0.000001 ETH" below that). */
+ * (feeUnits, "up to 0.000001 ETH" below that). */
 export const LOW_ETH = {
   said: 'Your wallet needs more ETH to pay the fee for this transaction.',
   shared: 'This Safe needs more ETH to pay the fee for this transaction.',
   amounts: (balance: bigint, value: bigint, fee?: bigint) =>
-    `It holds ${eth(balance)}${value ? `, and this transaction sends ${eth(value)}` : ''}${fee === undefined ? '' : `; the fee is up to ${eth(feeCeiling(fee, 18))}`}.`,
+    `It holds ${eth(balance)}${value ? `, and this transaction sends ${eth(value)}` : ''}${fee === undefined ? '' : `; the fee is up to ${feeUnits(fee, 18).replace(/^less than /, '')} ETH`}.`,
 }
 
 /** LOW_ETH in full, as quoteFlat refuses: the Safe's `balance`, what the transaction sends
@@ -56,10 +56,18 @@ export class LowEth extends Error {
   }
 }
 
+/** Matches the relayer's quote refusal where the Safe's balance doesn't cover what the
+ * transaction sends and the fee (`ethOnly`: ETH alone, as quoteFlat checks; otherwise ETH, USDC,
+ * or USDC or ETH, as send-max checks; the relayer's quote.ts). */
+export function isLowBalanceRefusal(said: string, ethOnly = false): boolean {
+  const m = /^the Safe holds too little (USDC or ETH|ETH|USDC) to pay for this transaction and what it sends\.?$/i.exec(said)
+  return !!m && (!ethOnly || m[1].toUpperCase() === 'ETH')
+}
+
 /** The relayer's refusal of a quote where the Safe's ETH doesn't cover what the transaction sends
  * and the fee: 400 with no code, in these words alone (the relayer's quote.ts). */
 export const relayerLowEth = (e: unknown) => e instanceof RelayError && e.status === 400 && !e.code &&
-  /^the Safe holds too little ETH to pay for this transaction and what it sends\.?$/i.test(e.said ?? '')
+  isLowBalanceRefusal(e.said ?? '', true)
 
 /** Requests the relayer asked to wait for (Retry-After), by kind: until then they aren't sent. */
 const held = new Map<string, RelayError>()

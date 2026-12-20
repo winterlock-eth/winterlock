@@ -23,7 +23,7 @@ export const OVER_TEXTS = {
     wallet: { line: 'Next, send your coins here from your other wallet.', go: 'Show my address' },
     safe: { line: 'Next, add your Safe to sign for it here.', go: 'Add your Safe' },
     // pending Max's Q285
-    more: { line: 'Your manager key is in this browser for now. You can move it to a phone or the board later in Security.', go: 'Done' },
+    more: { line: 'Your keys stay encrypted in this browser. You can manage lock settings in Security.', go: 'Done' },
   },
 } as const
 

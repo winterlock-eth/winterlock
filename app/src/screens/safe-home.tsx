@@ -447,7 +447,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // entryClass, entryMark; Q148, Q157)
   if (props.view === 'waiting')
     return (
-      <Screen title="Waiting for signatures" back={`/safe/${props.home ?? props.chain}/${props.safe}`} testid="waiting">
+      <Screen title={TEXTS.pendingHead} back={`/safe/${props.home ?? props.chain}/${props.safe}`} testid="waiting">
         {loadError && <p class="error">{loadError}</p>}
         <section class="panel" data-testid="queue">
           {items === null && !loadError && <p class="t-muted">Reading the queues…</p>}

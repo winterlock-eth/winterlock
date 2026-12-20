@@ -20,7 +20,7 @@ import { ReadyOver } from '../screens/ready-over'
 import { TokenScreen, routeNetwork } from '../screens/token'
 import { ctxFor } from '../lib/chain'
 import { FlatReader } from '../screens/flat-site-review'
-import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar, flatAskTitle } from '../screens/flat-sites'
+import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar, flatAskTitle, isFullSiteAsk } from '../screens/flat-sites'
 import { SiteBar } from '../screens/site-bar'
 import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
@@ -122,7 +122,7 @@ function siteAsk(db: IDBDatabase) {
   const ask = SITE_ASK.ask
   if (!ask) return null
   const wallet = { owner: OWNER, safe: WALLET, nonce: 0n, balance: 0n, registration: '0x' as const }
-  const full = !ask.refused && ((!!ask.tx && ask.tx !== 'checking') || !!ask.message)
+  const full = isFullSiteAsk(ask)
   return (
     <BarSheet label={flatAskTitle(ask)} onEscape={ask.reject} full={full} testid="flat-site-sheet">
       <FlatReader.Provider value={() => ctxFor(db, CHAIN)}>

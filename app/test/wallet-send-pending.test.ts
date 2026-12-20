@@ -145,6 +145,16 @@ describe('the pending screen, its transaction on chain', () => {
     expect(text(one(tree, 'pending-kind'))).toBe('This payment may still execute. Check its receipt before sending again.')
     expect(one(tree, 'pending-included')).toBeUndefined()
   })
+
+  it('while the nonce is still open, states that holding resend submits the same signed transaction without a new signature', () => {
+    hooks.effects.length = 0
+    const openWallet = { safe: SAFE, owner: SAFE, nonce: 0n, balance: parseEther('0.0025') } as never
+    const tree = expand(WalletSend({ wallet: openWallet, chain: 84532, pending: pending(), reopen: vi.fn() }))
+    expect(text(one(tree, 'pending-resend-note'))).toBe('Holding resend submits the same signed transaction again without a new signature.')
+    expect(text(one(tree, 'retry-payment'))).toContain('Hold to resend')
+    expect(text(one(tree, 'check-receipt'))).toBe('Check receipt')
+    expect(text(one(tree, 'review-cancel'))).toBe('Cancel tx')
+  })
 })
 
 describe('fees', () => {

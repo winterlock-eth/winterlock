@@ -430,24 +430,6 @@ export function ReviewFee(props: { review: SendReview; chain: number; quotes: Qu
  * warning stands (`warned`). */
 export const holdLabel = (sends: boolean | undefined, warned: boolean) => (sends === false ? (warned ? TEXTS.holdSignAnyway : TEXTS.holdSign) : warned ? TEXTS.holdAnyway : TEXTS.hold)
 
-/** A 32 px token mark for transaction reviews (Option D): its logo, on a disc for coins without
- * their own circular mark (ETH, DAI, USDT), or its first letter where no logo is bundled. */
-export function TxTokenMark(props: { chain: number; token: Address | null; symbol: string; danger?: boolean }) {
-  const logo = tokenLogo(props.chain, props.token)
-  if (logo) {
-    return (
-      <span class={`tx-tok-mark${logo.disc ? ' tx-tok-mark--eth' : ' tx-tok-mark--logo'}`} aria-hidden="true">
-        <img src={logo.src} alt="" />
-      </span>
-    )
-  }
-  return (
-    <span class={`tx-tok-mark tx-tok-mark--letter${props.danger ? ' tx-tok-mark--danger' : ''}`} aria-hidden="true">
-      {(props.symbol || '?').slice(0, 1).toUpperCase()}
-    </span>
-  )
-}
-
 /** The review's summary on its dusk band: "Send 0.01 ETH to", the recipient's picture with `name`
  * over its address, never in its place, and under it where a typed name came from (`source`) and
  * the warning of a contract on another network (`elsewhere`, #201); the network; "Max, less the
@@ -462,7 +444,7 @@ export function ReviewSummary(props: { review: SendReview; chain: number; networ
     <div class="tx-summary tx-summary--lead review-summary stratum--bleed" data-testid="review-summary">
       <p class="tx-band__verb">Send</p>
       <div class="tx-band__poster">
-        <TxTokenMark chain={chain} token={review.token ?? null} symbol={review.unit} />
+        <TokenMark symbol={review.unit} logo={tokenLogo(chain, review.token ?? null)} />
         <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} />
       </div>
       <p class="tx-band__verb">to</p>

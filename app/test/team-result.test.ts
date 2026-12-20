@@ -26,10 +26,13 @@ vi.mock('../src/screens/send-result', async (orig) => ({
 }))
 
 const { TeamResult, teamActions } = await import('../src/screens/team-send')
+const { useJoinedOwn } = await import('../src/screens/switcher')
 const { holdLabel } = await import('../src/screens/send')
 const { TxScreen, sendable } = await import('../src/screens/transaction')
 const { AppContext } = await import('../src/app')
+const { WalletContext } = await import('../src/wallet-context')
 const { batchTx, cancelTx, decode, safeTx, toService } = await import('../src/lib/safe')
+const { soloSafe } = await import('../src/lib/solo')
 const { Refused } = await import('../src/lib/keylog')
 const { POST_TEXTS, postConfirmation, postProposal } = await import('../src/lib/queues')
 const { ServiceError } = await import('../src/lib/service')
@@ -106,12 +109,12 @@ const lines = () => last().children as { props: { step?: unknown; error?: string
 
 /** The result after a hold whose run is `start` (none: already on its way), where it stands read by
  * `standing`; `sends`: the hold sends it. */
-async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; details?: string; onAgain?: () => void; onRefused?: () => void }) {
+async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; details?: string; recheck?: number; onAgain?: () => void; onRefused?: () => void }) {
   const handIn = vi.fn(async () => {})
   const review = { to: TO, amount: 10n ** 16n, decimals: 18, unit: 'ETH', sends: o.sends }
   // a screen of its own each time, as after each hold
   await act(() => render(null, root as never))
-  await act(() => render(h(TeamResult, { env: env as never, chain: CHAIN, home: `/safe/${CHAIN}/${SAFE}`, own, review, hash: HASH, details: o.details, start: o.start, standing: o.standing, handIn, onAgain: o.onAgain, onRefused: o.onRefused }), root as never))
+  await act(() => render(h(TeamResult, { env: env as never, chain: CHAIN, home: `/safe/${CHAIN}/${SAFE}`, own, review, hash: HASH, details: o.details, start: o.start, standing: o.standing, handIn, recheck: o.recheck, onAgain: o.onAgain, onRefused: o.onRefused }), root as never))
   for (let i = 0; i < 5; i++) await settle()
   return handIn
 }
@@ -232,6 +235,83 @@ describe('the result after a hold on a team Safe’s transaction', () => {
     expect(handIn).toHaveBeenCalledTimes(1)
   })
 
+  it('a lost post whose transaction executes on chain learns Paid or Replaced on its interval or before resending, without calling start again', async () => {
+    const DETAILS = `/safe/${CHAIN}/${SAFE}/activity/tx/${HASH}`
+    const lostErr = new ServiceError(`The relayer’s queue didn’t answer (fetch failed). ${POST_TEXTS.lost}`)
+    const nonceChanged = new Error('The Safe nonce changed. Review the transaction again.')
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      // 1) Interval re-check: stays waiting while still collecting signatures, then learns Paid once executed on chain
+      let current: TeamStanding = { phase: 'signatures', have: 1, of: 2 }
+      const start1 = vi.fn(async () => {
+        if (start1.mock.calls.length === 1) throw lostErr
+        throw nonceChanged
+      })
+      const standing1 = vi.fn(async () => current)
+      await result({ start: start1, standing: standing1, sends: false, details: DETAILS, recheck: 100 })
+      expect(last().phase).toBe('signatures')
+      expect(lines()[1].props.error).toContain(POST_TEXTS.lost)
+      expect(last().onResend).toBeTypeOf('function')
+      await act(async () => {
+        vi.advanceTimersByTime(100)
+      })
+      for (let i = 0; i < 5; i++) await settle()
+      expect(standing1).toHaveBeenCalledTimes(1)
+      expect(last().phase).toBe('signatures')
+      expect(lines()[1].props.error).toContain(POST_TEXTS.lost)
+      expect(last().onResend).toBeTypeOf('function')
+      // Co-signer signs and executes the transaction on chain (in a block, then final)
+      current = { phase: 'included', block: 7n, transaction: TX }
+      await act(async () => {
+        vi.advanceTimersByTime(100)
+      })
+      for (let i = 0; i < 5; i++) await settle()
+      expect(last()).toMatchObject({ phase: 'included', hash: TX, block: 7n, onResend: undefined })
+      expect(last().onCheck).toBeTypeOf('function')
+      expect(lines()[1].props.error).toBeNull()
+      current = { phase: 'paid', transaction: TX }
+      await act(async () => {
+        vi.advanceTimersByTime(100)
+      })
+      for (let i = 0; i < 5; i++) await settle()
+      expect(last()).toMatchObject({ phase: 'paid', hash: TX, details: DETAILS, onResend: undefined })
+      expect(lines()[1].props.error).toBeNull()
+      expect(start1).toHaveBeenCalledTimes(1)
+
+      // 2) Resend clicked before the interval fires after tx is already Paid on chain: resolves to Paid without calling start
+      const start2 = vi.fn(async () => {
+        if (start2.mock.calls.length === 1) throw lostErr
+        throw nonceChanged
+      })
+      const standing2 = vi.fn(async (): Promise<TeamStanding> => ({ phase: 'paid', transaction: TX }))
+      await result({ start: start2, standing: standing2, sends: false, details: DETAILS, recheck: 60_000 })
+      expect(last().phase).toBe('signatures')
+      expect(last().onResend).toBeTypeOf('function')
+      await act(async () => (last().onResend as () => void)())
+      for (let i = 0; i < 5; i++) await settle()
+      expect(start2).toHaveBeenCalledTimes(1)
+      expect(standing2).toHaveBeenCalledTimes(1)
+      expect(last()).toMatchObject({ phase: 'paid', hash: TX, details: DETAILS, onResend: undefined })
+      expect(lines()[1].props.error).toBeNull()
+
+      // 3) Resend clicked after a different transaction replaced the nonce on chain: resolves to Failed/Replaced without calling start
+      const start3 = vi.fn(async () => {
+        if (start3.mock.calls.length === 1) throw lostErr
+        throw nonceChanged
+      })
+      const standing3 = vi.fn(async (): Promise<TeamStanding> => ({ phase: 'failed', why: TEAM_TEXTS.replaced }))
+      await result({ start: start3, standing: standing3, sends: false, recheck: 60_000 })
+      expect(last().onResend).toBeTypeOf('function')
+      await act(async () => (last().onResend as () => void)())
+      for (let i = 0; i < 5; i++) await settle()
+      expect(start3).toHaveBeenCalledTimes(1)
+      expect(last()).toMatchObject({ phase: 'failed', hash: null, why: TEAM_TEXTS.replaced, onResend: undefined })
+      expect(lines()[1].props.error).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('already on its way: followed at once, nothing run', async () => {
     const standing = vi.fn(async (): Promise<TeamStanding> => ({ phase: 'paid', transaction: TX }))
     await result({ standing })
@@ -293,6 +373,93 @@ describe('the review of a shared Safe’s queued transaction before Hold to sign
           expect(holdSign, c.name).not.toBeNull()
         }
       }
+    } finally {
+      db.close()
+    }
+  })
+})
+
+describe('opening a shared Safe’s queued transaction', () => {
+  it('shows no review of its own while its reads run, then Send’s review at once', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    try {
+      await settings(db, w)
+      const env2 = { db, core: w.core }
+      let release = () => {}
+      const gate = new Promise<void>((r) => (release = r))
+      const base = teamActions(env2, PLAY_CHAIN, PLAY_SAFE, PLAY_OWNER)
+      const act2 = { ...base, standing: async (): Promise<TeamStanding> => (await gate, { phase: 'signatures', have: 1, of: 2 }) }
+      const app = { env: env2, safeAccount: { owner: PLAY_OWNER }, route: '', go: () => {}, back: () => {}, notify: () => {} }
+      const tx = safeTx({ to: TO, value: 10n ** 16n, data: '0x', operation: 0, nonce: 5n })
+      const hash = safeTxHashOf(PLAY_CHAIN, PLAY_SAFE, tx)
+      const sig = await PROPOSER.sign({ hash })
+      const res = await w.relayer.queue.propose(PLAY_SAFE, { ...toService(tx), contractTransactionHash: hash, sender: PROPOSER.address, signature: sig })
+      expect(res.status).toBeLessThan(300)
+      await act(() => render(h(WalletContext.Provider, { value: { env: env2 } as never }, h(AppContext.Provider, { value: app as never }, h(TxScreen, { chain: PLAY_CHAIN, safe: PLAY_SAFE, hash, act: act2 }))), root as never))
+      for (let i = 0; i < 15; i++) {
+        await settle()
+        expect(root.querySelector('[data-testid="tx-hash"]'), 'the generic review before the reads end').toBeNull()
+      }
+      expect(root.querySelector('[data-testid="tx-opening"]')).not.toBeNull()
+      release()
+      for (let i = 0; i < 15; i++) await settle()
+      expect(root.querySelector('[data-testid="tx-opening"]')).toBeNull()
+      expect(root.querySelector('[data-testid="send"]')).not.toBeNull()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('still opens when reading joinedSafes fails instead of staying stuck on Opening…', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    try {
+      await settings(db, w)
+      // Simulate an IndexedDB failure specifically when reading joinedSafes
+      const origTx = db.transaction.bind(db)
+      vi.spyOn(db, 'transaction').mockImplementation(((stores: string | Iterable<string>, mode?: IDBTransactionMode, opts?: IDBTransactionOptions) => {
+        const tx = origTx(stores, mode, opts)
+        const origStore = tx.objectStore.bind(tx)
+        tx.objectStore = ((name: string) => {
+          const store = origStore(name)
+          if (name !== 'settings') return store
+          const origGet = store.get.bind(store)
+          store.get = ((key: IDBValidKey) => {
+            if (key === 'joinedSafes') throw new Error('db read failed')
+            return origGet(key)
+          }) as typeof store.get
+          return store
+        }) as typeof tx.objectStore
+        return tx
+      }) as typeof db.transaction)
+      const env2 = { db, core: w.core }
+      const app = { env: env2, safeAccount: { owner: PLAY_OWNER }, route: '', go: () => {}, back: () => {}, notify: () => {} }
+      // Direct check on useJoinedOwn: falls back to empty accounts instead of staying null
+      let seenOwn: ReturnType<typeof useJoinedOwn> = null
+      function Probe() {
+        seenOwn = useJoinedOwn()
+        return null
+      }
+      await act(() => render(h(AppContext.Provider, { value: app as never }, h(Probe, {})), root as never))
+      for (let i = 0; i < 10; i++) await settle()
+      expect(seenOwn).toEqual({ wallet: soloSafe(PLAY_OWNER), signer: PLAY_OWNER, accounts: [] })
+
+      // TxScreen finishes opening into Send's review rather than hanging on "Opening…"
+      const base = teamActions(env2, PLAY_CHAIN, PLAY_SAFE, PLAY_OWNER)
+      const act2 = { ...base, standing: async (): Promise<TeamStanding> => ({ phase: 'signatures', have: 1, of: 2 }) }
+      const tx = safeTx({ to: TO, value: 10n ** 16n, data: '0x', operation: 0, nonce: 5n })
+      const hash = safeTxHashOf(PLAY_CHAIN, PLAY_SAFE, tx)
+      const sig = await PROPOSER.sign({ hash })
+      const res = await w.relayer.queue.propose(PLAY_SAFE, { ...toService(tx), contractTransactionHash: hash, sender: PROPOSER.address, signature: sig })
+      expect(res.status).toBeLessThan(300)
+      await act(() => render(null, root as never))
+      await act(() => render(h(WalletContext.Provider, { value: { env: env2 } as never }, h(AppContext.Provider, { value: app as never }, h(TxScreen, { chain: PLAY_CHAIN, safe: PLAY_SAFE, hash, act: act2 }))), root as never))
+      for (let i = 0; i < 15; i++) await settle()
+      expect(root.querySelector('[data-testid="tx-opening"]')).toBeNull()
+      expect(root.querySelector('[data-testid="send"]')).not.toBeNull()
     } finally {
       db.close()
     }

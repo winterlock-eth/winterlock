@@ -101,7 +101,7 @@ export function amountText(a: Asset, amount: bigint, tokens: Record<string, Toke
 /** An allowance the transaction's own calls set, as a line of the list (#80): who may take what;
  * unlimited at the largest numbers or above the token's total supply, and a line where it is more
  * than the Safe holds now (`held`, #89). `it`: "your wallet" or "the Safe". */
-function AllowanceLine(props: { a: Approval; tokens: Record<string, TokenInfo>; held: Record<string, bigint>; it: string }) {
+export function AllowanceLine(props: { a: Approval; tokens: Record<string, TokenInfo>; held: Record<string, bigint>; it: string }) {
   const { a } = props
   if (a.kind === 'all') {
     const [before, after] = a.approved ? TEXTS.allowsAll : TEXTS.withdrawsAll
@@ -152,6 +152,33 @@ export function holdingName(a: Asset, tokens: Record<string, TokenInfo>): string
   return `token #${a.id} of ${t.symbol ?? shortAddress(a.token)}`
 }
 
+/** A large outflow or fee warning's heading and sentence, shared by BalanceChanges and SiteTxReview. */
+export function outflowText(o: Estimate['outflows'][number], tokens: Record<string, TokenInfo>, it: string, relayer?: boolean): { head: string; body: string } {
+  const asset = holdingName(o.asset, tokens)
+  const pct = o.share!.percent
+  const fee = relayer ? 'the relayer’s fee' : 'the gas refund'
+  if (o.feeOnly) {
+    return {
+      head: relayer ? 'Large fee:' : 'Large gas refund:',
+      body: relayer
+        ? pct === 100
+          ? `the relayer’s fee can take all of the ${asset} ${it} holds now.`
+          : `the relayer’s fee is up to ${pct}% of the ${asset} ${it} holds now.`
+        : pct === 100
+          ? `it can take all of the ${asset} ${it} holds now.`
+          : `it is up to ${pct}% of the ${asset} ${it} holds now.`,
+    }
+  }
+  return {
+    head: 'Large outflow:',
+    body: o.refund
+      ? pct === 100
+        ? `with ${fee}, it can send out all of the ${asset} ${it} holds now.`
+        : `with ${fee}, it sends out up to ${pct}% of the ${asset} ${it} holds now.`
+      : `it sends out ${pct === 100 ? 'all' : `${pct}%`} of the ${asset} ${it} holds now.`,
+  }
+}
+
 /** `relayer`: the transaction's gas refund pays the relayer (its fee), which the list and the
  * warning name so. `wallet`: the member's own Safe, their Winterlock Wallet, which the lines call
  * "your wallet". `onState`: where the estimate stands, for the screen's signing button
@@ -190,7 +217,6 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
 
   const s = est?.simulation
   const it = props.wallet ? 'your wallet' : 'the Safe'
-  const fee = props.relayer ? 'the relayer’s fee' : 'the gas refund'
   const amber = !!error || s?.kind === 'not-run' || s?.kind === 'checked' || (s?.kind === 'ran' && !s.success)
   const state = error ? 'error' : !s ? 'running' : s.kind === 'ran' ? (s.success ? 'ran' : 'fails') : s.kind
   useEffect(() => props.onState?.(state), [state])
@@ -344,31 +370,22 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
       )}
       {est?.outflows
         .filter((o) => o.share?.large)
-        .map((o) => (
-          <p
-            key={o.key}
-            class="error t-small"
-            data-testid="large-outflow"
-            data-asset={o.key}
-            data-percent={o.share!.percent}
-            data-refund={o.refund?.toString()}
-            data-fee-only={o.feeOnly ? 'yes' : undefined}
-          >
-            {o.feeOnly
-              ? props.relayer
-                ? o.share!.percent === 100
-                  ? `Large fee: the relayer’s fee can take all of the ${holdingName(o.asset, est.tokens)} ${it} holds now.`
-                  : `Large fee: the relayer’s fee is up to ${o.share!.percent}% of the ${holdingName(o.asset, est.tokens)} ${it} holds now.`
-                : o.share!.percent === 100
-                  ? `Large gas refund: it can take all of the ${holdingName(o.asset, est.tokens)} ${it} holds now.`
-                  : `Large gas refund: it is up to ${o.share!.percent}% of the ${holdingName(o.asset, est.tokens)} ${it} holds now.`
-              : o.refund
-                ? o.share!.percent === 100
-                  ? `Large outflow: with ${fee}, it can send out all of the ${holdingName(o.asset, est.tokens)} ${it} holds now.`
-                  : `Large outflow: with ${fee}, it sends out up to ${o.share!.percent}% of the ${holdingName(o.asset, est.tokens)} ${it} holds now.`
-                : `Large outflow: it sends out ${o.share!.percent === 100 ? 'all' : `${o.share!.percent}%`} of the ${holdingName(o.asset, est.tokens)} ${it} holds now.`}
-          </p>
-        ))}
+        .map((o) => {
+          const { head, body } = outflowText(o, est.tokens, it, props.relayer)
+          return (
+            <p
+              key={o.key}
+              class="error t-small"
+              data-testid="large-outflow"
+              data-asset={o.key}
+              data-percent={o.share!.percent}
+              data-refund={o.refund?.toString()}
+              data-fee-only={o.feeOnly ? 'yes' : undefined}
+            >
+              {head} {body}
+            </p>
+          )
+        })}
     </div>
   )
 }
