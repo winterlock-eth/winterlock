@@ -24,12 +24,12 @@ import { addressBook } from '../lib/recipient-book'
 import type { OwnAccounts } from '../lib/recipients'
 import type { SendPort, SendReview } from '../lib/send-port'
 import { sendList, sendPick } from '../lib/send-routes'
-import { type TeamProposal, type TeamStanding, proposeTeam, reviewTeamTransfer, sendTeam, signTeam, teamSelfCall, teamStanding } from '../lib/team-send'
-import { ErrorLine, Progress, useAction } from '../ui'
+import { RelayerStandingError, type TeamProposal, type TeamStanding, proposeTeam, reviewTeamTransfer, sendTeam, signTeam, teamSelfCall, teamStanding } from '../lib/team-send'
+import { ErrorLine, Progress, Screen, useAction } from '../ui'
 import { TEXTS as FLAT_TEXTS, keyOf, maxEth, safeRows, safeToken, sendReviewOf, withChecks } from './flat-send'
-import { Send, sendRoute } from './send'
+import { SEND_TEXTS, Send, sendRoute } from './send'
 import { type ResultPhase, SendResult } from './send-result'
-import { useJoinedOwn } from './switcher'
+import { useJoinedOwnState } from './switcher'
 import type { TxActions } from './transaction'
 import { CHECKING, RECHECK_MS } from './wallet-send'
 import { forgetWaits } from './wallet-team'
@@ -156,7 +156,12 @@ export function TeamResult(props: {
   const post = (said: boolean) =>
     act.run(async (step) => {
       if (said) {
-        const s = await props.standing().catch(() => null)
+        let s: TeamStanding | null = null
+        try {
+          s = await props.standing()
+        } catch (e) {
+          if (!(e instanceof RelayerStandingError)) throw e
+        }
         if (!live.current) return
         if (s && onItsWay(s)) {
           setPosted(true)
@@ -245,10 +250,19 @@ export function TeamResult(props: {
  * its list, or its form on a token, through the team port; after the hold, the result. */
 export function TeamSend(props: { wallet: FlatAccount; chain: number; safe: Address; rest: string[] }) {
   const app = useApp()
-  const own = useJoinedOwn()
+  const { own, error: ownError, retry: retryOwn } = useJoinedOwnState()
   const reviews = useRef(new Map<string, TeamProposal>()).current
   const [sent, setSent] = useState<Proposed | null>(null)
-  if (!own) return null
+  const home = `/safe/${props.chain}/${props.safe}`
+  if (!own)
+    return ownError ? (
+      <Screen title={SEND_TEXTS.title} back={home}>
+        <ErrorLine error={ownError} />
+        <button type="button" class="btn btn--secondary" data-testid="try-again" onClick={retryOwn}>
+          Try again
+        </button>
+      </Screen>
+    ) : null
   const route = sendRoute(props.rest)
   const port = teamPort(app.env, { wallet: props.wallet, chain: props.chain, safe: props.safe, own }, reviews, setSent)
   if (sent) {
