@@ -9,8 +9,8 @@
 // never unlocks. Lost, the passkey leaves this browser's keys closed for good: the way on is the
 // one a forgotten password has (screens/lock.tsx, "Can't unlock?") — deleting this browser's keys
 // and starting a new wallet in NO_BACKUP builds (lib/flat-networks.ts, flatBuild), or setting this
-// browser up again from the manager key where one exists. Settings does not switch between a
-// passkey and a password in this branch.
+// browser up again from the manager key where one exists. Settings currently does not offer a
+// switch between a passkey and a password.
 
 /** What this browser can do with a passkey here. `yes`: make one that keeps a secret (PRF) and
  * lock the keys with it; `no`: it can't keep the keys safe with one (no PRF), which Settings says;
@@ -40,15 +40,15 @@ export interface Passkey {
   /** makes a passkey and makes it the lock: its secret wraps the main key directly. At the setup,
    * where no vault is set yet: a new main key, wrapped by the passkey alone, as createVault makes
    * one under a password. The optional `password` parameter is reserved on the interface for a
-   * future switch from Settings (not wired in Settings on this branch). Null where the person
+   * future switch from Settings (not currently wired in Settings). Null where the person
    * closed the prompt: no error, and nothing changes. A passkey that gives no secret is refused
    * (PASSKEY_ERRORS.refused), and nothing is stored. */
   register(db: IDBDatabase, password?: string): Promise<PasskeyRecord | null>
   /** asks for the passkey and opens the vault with its secret, as the password's unlock does;
    * false where the person closed the prompt, which is no error */
   unlock(db: IDBDatabase): Promise<boolean>
-  /** reserved on the interface for a future switch back to a password from Settings (not wired in
-   * Settings on this branch): asks for the passkey first, then wraps the main key under `password`
+  /** reserved on the interface for a future switch back to a password from Settings (not currently
+   * wired in Settings): asks for the passkey first, then wraps the main key under `password`
    * before deleting the passkey's copy. False where the person closed the prompt: nothing changes. */
   remove(db: IDBDatabase, password: string): Promise<boolean>
 }

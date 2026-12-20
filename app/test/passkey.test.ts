@@ -395,8 +395,8 @@ describe('in a page', () => {
     }
   })
 
-  it('a failed passkey read never routes to a password form: shows retry and Can’t unlock?, and recovers on retry', async () => {
-    const db = await locked()
+  it('a failed passkey read on a passkey-only vault never routes to a password form: shows retry and Can’t unlock?, and recovers on retry', async () => {
+    const db = await openDb(new IDBFactory())
     let fail = true
     const inner = standInPasskey('with')
     await use({
@@ -408,17 +408,64 @@ describe('in a page', () => {
       },
     })
     await show(db, Unlock)
+    await vi.waitFor(async () => {
+      await settle()
+      expect(q('lock-retry')).not.toBeNull()
+    })
     expect(q('password')).toBeNull()
+    expect(q('unlock')).toBeNull()
     expect(q('unlock-passkey')).toBeNull()
     expect(q('error')!.textContent).toBe('passkey storage unavailable')
-    expect(q('lock-retry')).not.toBeNull()
     await act(() => q('forgot')!.click())
     expect(q('forgot-lead')!.textContent).not.toContain('your password')
     expect(q('forget-all')).not.toBeNull()
     fail = false
     await act(() => q('lock-retry')!.click())
-    await settle()
-    expect(q('unlock-passkey')).not.toBeNull()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(q('unlock-passkey')).not.toBeNull()
+    })
+  })
+
+  it('a failed passkey read on a password vault keeps the password field beside retry and unlocks the vault', async () => {
+    const db = await locked()
+    const inner = standInPasskey('without')
+    await use({
+      ...inner,
+      available: async () => 'yes',
+      registered: async () => {
+        throw new Error('passkey storage unavailable')
+      },
+    })
+    await show(db, Unlock)
+    await vi.waitFor(async () => {
+      await settle()
+      expect(q('lock-retry')).not.toBeNull()
+    })
+    expect(q('error')!.textContent).toBe('passkey storage unavailable')
+    expect(q('unlock-passkey')).toBeNull()
+    const field = q('password')! as MiniElement & { value: string }
+    expect(field).not.toBeNull()
+    expect(q('unlock')).not.toBeNull()
+    expect(doc.activeElement).toBe(field)
+    const type = async (v: string) => {
+      await act(() => {
+        field.value = v
+        field.dispatchEvent(new DomEvent('input', { bubbles: true }))
+      })
+    }
+    const submit = () => act(() => void doc.querySelector('.lock__form')!.dispatchEvent(new DomEvent('submit', { bubbles: true })))
+    await type('not the password')
+    await submit()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(doc.querySelector('.lock__form [data-testid="error"]')).not.toBeNull()
+    })
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(vaultView(db).status).toBe('locked')
+    await type(PASSWORD)
+    await submit()
+    await vi.waitFor(() => expect(vaultView(db).status).toBe('unlocked'))
   })
 
   it('in the two-chain wallet with a recovery guardian (/flat/chains), NO_BACKUP wording never claims deleting is the only way on', async () => {

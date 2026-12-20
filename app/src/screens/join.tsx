@@ -14,7 +14,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
-import { TEXTS as MENU, renameSafe } from '../lib/account-menu'
+import { COPY_TEXTS, TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { namesOf, shownName } from '../lib/account-networks'
 import { chooseSafe } from '../lib/current'
 import { checkSafeSigners } from '../lib/safe-check'
@@ -141,8 +141,8 @@ export const JOIN_TEXTS = {
   unheld: 'Adding the key starts with the hold on its review.',
   askLead: 'Send the Safe’s signers your signer address. Once one of them adds it, the Safe is under “Safes you sign for” here.',
   yourAddress: 'Your signer address',
-  copy: 'Copy address',
-  copied: 'Copied',
+  copy: COPY_TEXTS.copy,
+  copied: COPY_TEXTS.copied,
   askReading: 'Checking the Safe’s signers…',
   askFailed: 'What to ask couldn’t be worked out: its signers couldn’t be checked.',
 }
