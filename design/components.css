@@ -13292,6 +13292,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   flex-direction: column;
   min-height: 100%;
   padding: 0;
+  overflow: visible;
 }
 
 .bar-sheet--full .bar-sheet__body > .ask-guard {
@@ -13308,6 +13309,19 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 .bar-sheet--full .bar-sheet__body > .ask-guard > .screen-foot {
   position: sticky;
   bottom: 0;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot:not(.screen-foot--stack) {
+  flex-wrap: nowrap;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot:not(.screen-foot--stack) > .btn--primary {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot:not(.screen-foot--stack) > .btn--secondary {
+  flex: 0 0 auto;
 }
 
 .bar-sheet--full .bar-sheet__body .screen-foot > .btn {
