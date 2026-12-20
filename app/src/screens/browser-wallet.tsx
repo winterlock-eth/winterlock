@@ -1,7 +1,7 @@
 // The ordinary create and wallet routes for a single local browser device.
 // Reading a wallet never deploys, grants rights or completes a pending write.
 import type { VNode } from 'preact'
-import { Suspense, lazy } from 'preact/compat'
+import { lazy } from 'preact/compat'
 import { get } from '../lib/db'
 import { PHONE_PROFILE } from '../lib/sealed'
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -26,12 +26,12 @@ import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
 import { type ReadyAt, type ReadyPath, ReadyOver } from './ready-over'
 import { ReceiveAddress } from './receive-address'
+import Security from './security'
 import { Intro, introAt, setupAt } from './side-doors'
 import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
 import { WalletShell } from './wallet-shell'
 
 const PhoneWallet = lazy(() => import('./phone-wallet'))
-const Security = lazy(() => import('./security'))
 // `standIn`: Home for the Safe the review showed, not read, under the panel while the wallet is made
 type View = 'phone' | 'welcome' | 'choose' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome; standIn?: true }
 
@@ -213,7 +213,7 @@ export default function BrowserWallet({ path }: { path: string }) {
 
   if (path === '/install') return <Install />
   if (intro) return <Intro kind={intro} />
-  if (security) return withAlerts(<Suspense fallback={<p>Opening wallet…</p>}><Security path={path} /></Suspense>)
+  if (security) return withAlerts(<Security path={path} />)
   // on the test networks, our Settings (screens/wallet-shell.tsx); a shell of its own, so the
   // wallet's sets its network again before its screens read (WalletShell, ready)
   if (settings && testnets) return <WalletShell key="settings" path={path} wallet={null} reload={() => reload(true)} asks={alerts} />
