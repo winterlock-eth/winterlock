@@ -105,12 +105,18 @@ export const TEXTS = {
         : `Without ${YOUR[way]}, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.`
       : `Without ${YOUR[way]}, nobody can open this browser’s keys. To go on, delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.`,
   /** what "Can't unlock?" opens with when reading how this browser is locked failed */
-  readForgotLead: (guardian = false) =>
-    NO_BACKUP.on
-      ? guardian
-        ? 'Winterlock couldn’t read how this wallet is locked. Try again, or delete Winterlock’s keys here; if you enrolled a recovery guardian, you can reset the identity in a fresh profile with the guardian.'
-        : 'Winterlock couldn’t read how this wallet is locked, and this wallet has no backup. Try again, or delete it here and start a new wallet.'
-      : 'Winterlock couldn’t read how this wallet is locked. Try again, or delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.',
+  readForgotLead: (guardian = false, hasPassword = false) =>
+    hasPassword
+      ? NO_BACKUP.on
+        ? guardian
+          ? 'Winterlock couldn’t check for a passkey, but you can unlock with your password above. If you don’t have it, try again or delete Winterlock’s keys here; if you enrolled a recovery guardian, you can reset the identity in a fresh profile with the guardian.'
+          : 'Winterlock couldn’t check for a passkey, and this wallet has no backup. Unlock with your password above, try again, or delete it here and start a new wallet.'
+        : 'Winterlock couldn’t check for a passkey, but you can unlock with your password above. If you don’t have it, try again or delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.'
+      : NO_BACKUP.on
+        ? guardian
+          ? 'Winterlock couldn’t read how this wallet is locked. Try again, or delete Winterlock’s keys here; if you enrolled a recovery guardian, you can reset the identity in a fresh profile with the guardian.'
+          : 'Winterlock couldn’t read how this wallet is locked, and this wallet has no backup. Try again, or delete it here and start a new wallet.'
+        : 'Winterlock couldn’t read how this wallet is locked. Try again, or delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.',
   /** a fold under the lead where the wallet has a manager key */
   forgotMore: 'What is lost, and why',
   forgotDetails: (way: LockWay) => [
