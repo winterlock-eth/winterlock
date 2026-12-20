@@ -34,7 +34,7 @@ import { Amount, ErrorLine, HoldButton, Panel, PicAddr, Progress, Screen, Screen
 import { withChecks } from './flat-send'
 import { OwnAccountsContext, RecipientNotes, useContractElsewhere } from './recipients'
 import { ReviewDetails, ReviewFee, ReviewFolds, ReviewSummary, SEND_TEXTS, holdLabel } from './send'
-import { useJoinedOwn } from './switcher'
+import { useJoinedOwnState } from './switcher'
 import { TEAM_SEND_TEXTS, TeamResult } from './team-send'
 import { usePartyNames } from './activity'
 import type { Tokens } from './approvals'
@@ -292,7 +292,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
   // read again after this browser signs or hands it in
   const [k, setK] = useState(0)
   const action = useAction()
-  const own = useJoinedOwn()
+  const { own, error: ownError, retry: retryOwn } = useJoinedOwnState()
   // the names the member's records give a party (Activity's): own accounts, the address book
   const partyNames = usePartyNames(props.chain, [])
   const nameOf = (a: Address) => partyNames(a, props.chain)
@@ -361,6 +361,15 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
   const transfer = props.act && shown && col && standing && own && !refused ? sendable(t, decoding.decoded, decoding.warnings, tokens) : null
   // where the host signs, the review waits for its reads: until then neither this screen's own
   // generic look nor anything else shows, so a payment opens straight on Send's review
+  if (props.act && !loadError && !rec?.dataDropped && hashOk !== false && !own && ownError)
+    return (
+      <Screen title={TX_TEXTS.title} back={back}>
+        <ErrorLine error={ownError} />
+        <button type="button" class="btn btn--secondary" data-testid="try-again" onClick={retryOwn}>
+          Try again
+        </button>
+      </Screen>
+    )
   if (props.act && !loadError && !rec?.dataDropped && hashOk !== false && !(shown && col && standing && own))
     return (
       <Screen title={TX_TEXTS.title} back={back}>

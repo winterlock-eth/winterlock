@@ -27,7 +27,7 @@ import { useApp } from '../app'
 import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/safe-list'
 import { type Lines, type MenuRow, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown, waitsAmong, waitsIn } from '../lib/account-menu'
 import { accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/account-networks'
-import { ctxFor } from '../lib/chain'
+import { ctxFor, short } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { type OwnAccounts, joinedOwn } from '../lib/recipients'
@@ -168,36 +168,71 @@ function AddressCopy(props: { address: Address; chains: number[] }) {
   return <CopyAddress address={props.address} chains={props.chains} done={done} copy={copy} />
 }
 
+const safesRetry = new Set<(db: IDBDatabase) => void>()
+
 /** The member's list of Safes, kept current: a rename shows at once on the screens already open
  * (#145). Until it is read, the switcher's last read (lastRead), so a screen made anew shows at
- * once; null while unread, or an empty list if reading fails. */
-export function useJoinedSafes(): JoinedSafe[] | null {
+ * once; null while unread or after a read failure (never coerced to an empty list), with `error`
+ * set and `retry` to read again. */
+export function useJoinedSafesState(): { list: JoinedSafe[] | null; error: string | null; retry: () => void } {
   const app = useApp()
   const [list, setList] = useState<JoinedSafe[] | null>(() => lastRead.get(app.env.db)?.list ?? null)
+  const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let live = true
     const read = () =>
       joinedSafes(app.env.db).then(
-        (l) => live && setList(l),
-        () => live && setList((had) => had ?? []),
+        (l) => {
+          if (!live) return
+          setList(l)
+          setError(null)
+        },
+        (e: unknown) => {
+          if (!live) return
+          setError(short(e))
+        },
       )
+    const again = (db: IDBDatabase) => {
+      if (!live || db !== app.env.db) return
+      setError(null)
+      setAttempt((n) => n + 1)
+    }
     void read()
     const stop = watchSafes(read)
+    safesRetry.add(again)
     return () => {
       live = false
       stop()
+      safesRetry.delete(again)
     }
-  }, [])
-  return list
+  }, [app.env.db, attempt])
+  const retry = () => {
+    for (const again of [...safesRetry]) again(app.env.db)
+  }
+  return { list, error, retry }
 }
 
-/** The member's own accounts in the catalog, kept current (useJoinedSafes; lib/recipients.ts,
+/** The member's list of Safes, kept current (useJoinedSafesState): null while unread or if reading
+ * fails. */
+export function useJoinedSafes(): JoinedSafe[] | null {
+  return useJoinedSafesState().list
+}
+
+/** The member's own accounts in the catalog, kept current (useJoinedSafesState; lib/recipients.ts,
  * joinedOwn): what Send's address book and the name over "To" know there (screens/recipients.tsx,
- * OwnAccountsContext). null until the list is read. */
-export function useJoinedOwn(): OwnAccounts | null {
+ * OwnAccountsContext). `own` is null until the list is read or when reading fails (`error`,
+ * `retry`). */
+export function useJoinedOwnState(): { own: OwnAccounts | null; error: string | null; retry: () => void } {
   const app = useApp()
-  const joined = useJoinedSafes()
-  return joined && joinedOwn(app.safeAccount ? getAddress(app.safeAccount.owner) : null, joined)
+  const { list, error, retry } = useJoinedSafesState()
+  return { own: list && joinedOwn(app.safeAccount ? getAddress(app.safeAccount.owner) : null, list), error, retry }
+}
+
+/** The member's own accounts in the catalog, kept current (useJoinedOwnState): null while unread or
+ * if reading fails. */
+export function useJoinedOwn(): OwnAccounts | null {
+  return useJoinedOwnState().own
 }
 
 /** The names the member gave their Safes here (Rename), kept current (useJoinedSafes). Gives a

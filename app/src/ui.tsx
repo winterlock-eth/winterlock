@@ -5,7 +5,7 @@ import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 
 import qrcode from 'qrcode-generator'
 import { type Address, type Hex, keccak256 } from 'viem'
 import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from './feedback'
-import { explorerUrl, switcherShown } from './lib/account-menu'
+import { COPY_TEXTS, explorerUrl, switcherShown } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
 import { barOrder, namesOf, shownAs, shownName } from './lib/account-networks'
@@ -646,8 +646,7 @@ export const posterFigureClass = (amount: string) => (amount.length > POSTER_CHA
  * other, a summary in a list or nested in another, plain. */
 export const summaryClass = (lead?: boolean) => (lead ? 'tx-summary tx-summary--lead stratum stratum--dusk stratum--panel stratum--flush stratum--bleed' : 'tx-summary')
 
-/** Shared copy words: the default address-copy label and what a polite live region says once copied. */
-export const COPY_TEXTS = { copy: 'Copy address', copied: 'Copied' } as const
+export { COPY_TEXTS }
 
 /** Copies `text`; true for 1.6 s after it worked (the button's done state). */
 export function useCopy(text: string): [boolean, () => Promise<void>] {
