@@ -28,11 +28,11 @@ import { TEXTS as MAX_TEXTS } from '../lib/send-max'
 import type { ListRow, SendPort, SendReview } from '../lib/send-port'
 import { sendList, sendPick, sendWaiting } from '../lib/send-routes'
 import { listHits } from '../lib/warning-lists'
-import { ErrorLine, Progress, go, useAction } from '../ui'
+import { ErrorLine, Progress, Screen, go, useAction } from '../ui'
 import { tokenPage } from './safe-shared'
-import { Send, sendRoute } from './send'
+import { SEND_TEXTS, Send, sendRoute } from './send'
 import { type ResultPhase, SendResult } from './send-result'
-import { useJoinedOwn } from './switcher'
+import { useJoinedOwnState } from './switcher'
 import { knownLabel } from './token'
 import { CHECKING, RECHECK_MS, descriptions } from './wallet-send'
 
@@ -268,14 +268,22 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
  * after the hold, the result. Nothing while the person's own accounts are read. */
 export function FlatSend(props: { wallet: FlatAccount; chain: number; rest: string[] }) {
   const app = useApp()
-  const own = useJoinedOwn()
+  const { own, error: ownError, retry: retryOwn } = useJoinedOwnState()
   const reviews = useRef(new Map<string, TransferReview>()).current
   const [sent, setSent] = useState<Sent | null>(null)
-  if (!own) return null
   const route = sendRoute(props.rest)
-  const port = flatPort(app.env, { wallet: props.wallet, chain: props.chain, own }, reviews, setSent)
-  if (sent) return <FlatResult env={app.env} sent={sent} chain={props.chain} safe={props.wallet.safe} home={port.paths.home} own={own} onAgain={() => setSent(null)} />
   // a form opened from a token's page leads back to it; from the list, to the list
   const back = route.from === 'token' && route.token !== undefined ? tokenPage(props.chain, props.wallet.safe, route.token) : undefined
+  if (!own)
+    return ownError ? (
+      <Screen title={SEND_TEXTS.title} back={back ?? `/safe/${props.chain}/${props.wallet.safe}`}>
+        <ErrorLine error={ownError} />
+        <button type="button" class="btn btn--secondary" data-testid="try-again" onClick={retryOwn}>
+          Try again
+        </button>
+      </Screen>
+    ) : null
+  const port = flatPort(app.env, { wallet: props.wallet, chain: props.chain, own }, reviews, setSent)
+  if (sent) return <FlatResult env={app.env} sent={sent} chain={props.chain} safe={props.wallet.safe} home={port.paths.home} own={own} onAgain={() => setSent(null)} />
   return <Send port={port} token={route.token} back={back} />
 }
