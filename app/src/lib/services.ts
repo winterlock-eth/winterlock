@@ -72,7 +72,7 @@ export const SERVICES: OutsideService[] = [
       'When Settings opens, the endpoints of the chains you use also get one test call that carries nothing of yours, to see whether they can run a transaction ahead of time.',
       'When you click “Search the chain” under Find your Safes, the app searches past blocks through it for your Winterlock signer’s address.',
       `On main networks, by default it is a public node (${mainnetRpcs}); to use a node of your own, set its endpoint under Networks in Settings.`,
-      `Test-network builds have no Networks setting and read only the build’s endpoint (by default ${testnetRpcs}).`,
+      `Test-network builds show the build’s endpoint under Networks and can’t change it. By default it is ${testnetRpcs}.`,
     ],
     switchable: false,
     defaultOn: true,

@@ -33,10 +33,10 @@ describe('outside services', () => {
       expect(leaves).toContain(host)
       expect(rpcMore).toContain(host)
     }
-    // custom endpoints under Networks in Settings apply to main networks; test-network builds have no Networks setting
-    expect(leaves).toContain('On Ethereum, Arbitrum One and Base, to use a node of your own, set its endpoint under <b>Networks</b> in Settings; test-network builds have no <b>Networks</b> setting and read only the build’s endpoint.')
+    // custom endpoints under Networks in Settings apply to main networks; test-network builds show the build's endpoint as fixed
+    expect(leaves).toContain('On Ethereum, Arbitrum One and Base, to use a node of your own, set its endpoint under <b>Networks</b> in Settings; test-network builds show the build’s endpoint under <b>Networks</b> and can’t change it.')
     expect(rpcMore).toContain('On main networks, by default it is a public node')
-    expect(rpcMore).toContain('Test-network builds have no Networks setting and read only the build’s endpoint')
+    expect(rpcMore).toContain('Test-network builds show the build’s endpoint under Networks and can’t change it.')
     // the wallet sends sites no requests, so they stand under a heading of their own
     expect(page).toContain(`<h3 id="h-sites">${CONNECTED_SITES.name}</h3>`)
     expect(page).toContain('Your keys, your recovery words and your password stay on your devices.')
