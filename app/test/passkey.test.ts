@@ -9,6 +9,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { asks, enqueue, reject } from '../src/lib/dapp-ext'
 import { openDb } from '../src/lib/db'
 import { PASSKEY_ERRORS, type Passkey, offersPasskey, passkey, setPasskey } from '../src/lib/passkey'
 import { osOf } from '../src/lib/platform'
@@ -32,7 +33,7 @@ afterEach(() => {
 async function locked() {
   const db = await openDb(new IDBFactory())
   await createVault(db, PASSWORD, 1)
-  await lock(db, 'idle')
+  await lock(db)
   return db
 }
 
@@ -137,6 +138,7 @@ describe('the words', () => {
       ...TEXTS,
       lost: ['words', 'phone', 'board', 'manager', 'companion'].map((a) => TEXTS.lost(a as never)),
       forgotLead: [TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')],
+      readForgotLead: [false, true].flatMap((g) => [false, true].map((p) => TEXTS.readForgotLead(g, p))),
       forgotDetails: [TEXTS.forgotDetails('passkey'), TEXTS.forgotDetails('password')],
     })
     const manager = words()
@@ -415,7 +417,8 @@ describe('in a page', () => {
     expect(q('password')).toBeNull()
     expect(q('unlock')).toBeNull()
     expect(q('unlock-passkey')).toBeNull()
-    expect(q('error')!.textContent).toBe('passkey storage unavailable')
+    expect(q('lock-read-error')!.textContent).toBe('passkey storage unavailable')
+    expect(doc.querySelectorAll('[role="alert"]').map((el) => el.textContent)).toEqual(['passkey storage unavailable'])
     await act(() => q('forgot')!.click())
     expect(q('forgot-lead')!.textContent).not.toContain('your password')
     expect(q('forget-all')).not.toBeNull()
@@ -427,7 +430,7 @@ describe('in a page', () => {
     })
   })
 
-  it('a failed passkey read on a password vault keeps the password field beside retry and unlocks the vault', async () => {
+  it('a failed passkey read on a password vault keeps the password field beside retry, mentions it in Can’t unlock?, keeps a single alert on wrong password, and unlocks the vault', async () => {
     const db = await locked()
     const inner = standInPasskey('without')
     await use({
@@ -442,12 +445,15 @@ describe('in a page', () => {
       await settle()
       expect(q('lock-retry')).not.toBeNull()
     })
-    expect(q('error')!.textContent).toBe('passkey storage unavailable')
+    expect(q('lock-read-error')!.textContent).toBe('passkey storage unavailable')
+    expect(doc.querySelectorAll('[role="alert"]').map((el) => el.textContent)).toEqual(['passkey storage unavailable'])
     expect(q('unlock-passkey')).toBeNull()
     const field = q('password')! as MiniElement & { value: string }
     expect(field).not.toBeNull()
     expect(q('unlock')).not.toBeNull()
     expect(doc.activeElement).toBe(field)
+    await act(() => q('forgot')!.click())
+    expect(q('forgot-lead')!.textContent).toContain('your password above')
     const type = async (v: string) => {
       await act(() => {
         field.value = v
@@ -461,11 +467,40 @@ describe('in a page', () => {
       await settle()
       expect(doc.querySelector('.lock__form [data-testid="error"]')).not.toBeNull()
     })
+    expect(doc.querySelectorAll('[role="alert"]').map((el) => el.textContent)).toEqual(['That password is wrong.'])
+    expect(q('lock-read-error')!.getAttribute('role')).toBeNull()
     expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(field.getAttribute('aria-describedby')).toBe(q('error')!.getAttribute('id'))
     expect(vaultView(db).status).toBe('locked')
+    await act(() => q('lock-retry')!.click())
+    await vi.waitFor(async () => {
+      await settle()
+      expect(doc.querySelectorAll('[role="alert"]').map((el) => el.textContent)).toEqual(['passkey storage unavailable'])
+    })
+    expect(q('error')).toBeNull()
     await type(PASSWORD)
     await submit()
     await vi.waitFor(() => expect(vaultView(db).status).toBe('unlocked'))
+  })
+
+  it('the lock screen does not read dapp-ext’s queue on its own, and shows the waiting note only when given a waiting count', async () => {
+    const db = await locked()
+    await use(stub)
+    const pending = enqueue({ origin: 'https://app.uniswap.org', tabId: null }, null, { kind: 'connect' })
+    pending.catch(() => {})
+    try {
+      expect(asks()).toHaveLength(1)
+      await show(db, Unlock)
+      expect(q('unlock-waiting')).toBeNull()
+      await act(() => render(null, root as never))
+      await show(db, () => h(Unlock, { waiting: 1 }))
+      expect(q('unlock-waiting')!.textContent).toBe('A site is waiting for you. Unlock to see its request.')
+      await act(() => render(null, root as never))
+      await show(db, () => h(Unlock, { waiting: 2 }))
+      expect(q('unlock-waiting')!.textContent).toBe('2 requests are waiting for you. Unlock to see them.')
+    } finally {
+      for (const a of [...asks()]) reject(a)
+    }
   })
 
   it('in the two-chain wallet with a recovery guardian (/flat/chains), NO_BACKUP wording never claims deleting is the only way on', async () => {
@@ -485,6 +520,10 @@ describe('in a page', () => {
     await act(() => q('forgot')!.click())
     expect(q('forgot-lead')!.textContent).toContain('recovery guardian')
     expect(q('forgot-lead')!.textContent).not.toContain('it has no backup')
+    expect(TEXTS.readForgotLead(true, true)).toContain('your password above')
+    expect(TEXTS.readForgotLead(true, true)).toContain('recovery guardian')
+    expect(TEXTS.readForgotLead(false, true)).toContain('your password above')
+    expect(TEXTS.readForgotLead(false, true)).toContain('has no backup')
   })
 })
 

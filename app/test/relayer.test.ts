@@ -21,7 +21,8 @@ import {
 } from '../src/lib/relayer'
 import { relayed, toJson } from '../src/lib/safe-quote'
 import { safeTx, toService } from '../src/lib/safe'
-import { RelayerStandingError, teamStanding } from '../src/lib/team-send'
+import { ServiceError } from '../src/lib/service'
+import { RelayerStandingError, TEAM_TEXTS, teamStanding } from '../src/lib/team-send'
 import { watchList } from '../src/lib/waiting-badge'
 import { ChainStandIn, safeTxHashOf, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
@@ -266,5 +267,63 @@ describe('relayed() distinguishes 404 from outages so callers never treat an unr
     const unqueued = safeTx({ to: k2.address, value: 2n, nonce: 0n })
     const unqueuedHash = safeTxHashOf(CHAIN, SAFE, unqueued)
     expect(await teamStanding(env, local, SAFE, unqueued, unqueuedHash)).toEqual({ phase: 'signatures', have: 0, of: 2 })
+  })
+
+  it('teamStanding treats a failed Safe service lookup like not held while the relayer says 404 and the nonce is open, without bypassing moved-nonce or relayer-queue errors', async () => {
+    const k1 = privateKeyToAccount(generatePrivateKey())
+    const k2 = privateKeyToAccount(generatePrivateKey())
+    const chain = new ChainStandIn({ chainId: CHAIN })
+    chain.addSafe({ address: SAFE, owners: [k1.address, k2.address], threshold: 2, nonce: 0 })
+    const relayer = new RelayerStandIn({ chain })
+    const service = new QueueStandIn({ kind: 'service', base: CHAINS[0].service!, chain })
+    const tx = safeTx({ to: k2.address, value: 2n, nonce: 0n })
+    const hash = safeTxHashOf(CHAIN, SAFE, tx)
+    const { db } = await freshDb()
+    await putRelayerUrl(db, relayer.url)
+    await putSetting(db, `rpc:${CHAIN}`, chain.rpcUrl)
+    const env = { db, core: directCore() }
+    const local = { chain: CHAIN, client: chain.ctx().client } as never
+    stubNetwork(chain, relayer, service)
+
+    // Safe's service fails with 500 while the relayer's queue answers 404 and the nonce is open
+    service.failReads = 500
+    expect(await teamStanding(env, local, SAFE, tx, hash)).toEqual({ phase: 'signatures', have: 0, of: 2 })
+
+    // Same when Safe's service fails at the network layer (unreachable)
+    service.failReads = undefined
+    service.down = true
+    expect(await teamStanding(env, local, SAFE, tx, hash)).toEqual({ phase: 'signatures', have: 0, of: 2 })
+
+    // If the relayer's own queue fails (not just Safe's service), still throw instead of reporting 0 signatures
+    relayer.queue.failReads = 503
+    await expect(teamStanding(env, local, SAFE, tx, hash)).rejects.toThrow(ServiceError)
+    service.down = false
+    await expect(teamStanding(env, local, SAFE, tx, hash)).rejects.toThrow(ServiceError)
+
+    // Once another transaction consumes the nonce on chain, a service outage never bypasses the moved-nonce check
+    relayer.queue.failReads = undefined
+    service.failReads = 500
+    const replacement = safeTx({ to: k1.address, value: 3n, nonce: 0n })
+    const execHash = chain.execute(SAFE, replacement, '0x')
+    chain.intercept(async (method, params) => {
+      if (method !== 'eth_getTransactionReceipt' || params[0]?.toLowerCase() !== execHash.toLowerCase()) return undefined
+      const t = (await chain.request({ method: 'eth_getTransactionByHash', params: [execHash] })) as Record<string, unknown>
+      const logs = await chain.request({ method: 'eth_getLogs', params: [{ address: SAFE, fromBlock: t.blockNumber, toBlock: t.blockNumber }] })
+      return {
+        transactionHash: t.hash,
+        blockHash: t.blockHash,
+        blockNumber: t.blockNumber,
+        transactionIndex: '0x0',
+        from: t.from,
+        to: t.to,
+        status: '0x1',
+        gasUsed: '0x5208',
+        cumulativeGasUsed: '0x5208',
+        effectiveGasPrice: '0x1',
+        logsBloom: `0x${'00'.repeat(256)}`,
+        logs,
+      }
+    })
+    expect(await teamStanding(env, local, SAFE, tx, hash)).toEqual({ phase: 'failed', why: TEAM_TEXTS.replaced })
   })
 })

@@ -4,7 +4,6 @@ import type { ComponentChildren, RefObject } from 'preact'
 import { useEffect, useId, useRef, useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
 import { short } from '../lib/chain'
-import { asks, watchAsks } from '../lib/dapp-ext'
 import { offersPasskey, passkey } from '../lib/passkey'
 import { osOf } from '../lib/platform'
 import {
@@ -50,13 +49,6 @@ const TEXTS = {
   saved: 'Saved',
 }
 
-/** How many sites' requests wait while locked (lib/dapp-ext.ts), for the lock. */
-function useWaiting(): number {
-  const [, setN] = useState(0)
-  useEffect(() => watchAsks(() => setN((n) => n + 1)), [])
-  return asks().length
-}
-
 function useVault(db: IDBDatabase) {
   const [, setN] = useState(0)
   useEffect(() => watchVault(() => setN((n) => n + 1)), [])
@@ -76,7 +68,7 @@ const Bare = (props: { children: ComponentChildren }) => (
  * before a setup starts (after its intro, for the welcome's choices that have one), or while records
  * still hold keys in the clear and no password is set; the screens otherwise, once the app has read
  * this browser's record again. */
-export function VaultGate(props: { path: string; children: ComponentChildren }) {
+export function VaultGate(props: { path: string; waiting?: number; children: ComponentChildren }) {
   const app = useWallet()
   const v = useVault(app.env.db)
   // the status the app's record was last read for: with its seeds once unlocked, without them once
@@ -101,7 +93,7 @@ export function VaultGate(props: { path: string; children: ComponentChildren }) 
   if (v.status === 'locked')
     return (
       <Bare>
-        <Unlock path={props.path} />
+        <Unlock path={props.path} waiting={props.waiting} />
       </Bare>
     )
   if (v.plain)
@@ -133,7 +125,7 @@ function AutoLock() {
   useEffect(() => {
     const input = () => touch(db)
     const check = () => {
-      if (dueToLock(db)) lock(db, 'idle')
+      if (dueToLock(db)) lock(db)
     }
     addEventListener('pointerdown', input, true)
     addEventListener('keydown', input, true)
@@ -255,7 +247,7 @@ function useReadyFocus(ref: RefObject<HTMLElement>, on = true) {
 /** The locked screen (2A6, Q320), for the way chosen at the setup: where a passkey is this
  * browser's lock (screens/passkey.tsx), its square; else the password's field and Unlock, in the
  * same band. */
-export function Unlock(props: { path?: string } = {}) {
+export function Unlock(props: { path?: string; waiting?: number } = {}) {
   const app = useWallet()
   const db = app.env.db
   const [pw, setPw] = useState('')
@@ -309,9 +301,14 @@ export function Unlock(props: { path?: string } = {}) {
       <LockReadError
         error={way.error}
         retrying={way.busy}
-        retry={way.retry}
+        retry={() => {
+          act.setError(null)
+          way.retry()
+        }}
         busy={act.busy}
         guardian={guardian}
+        waiting={props.waiting}
+        hasPasswordError={!!act.error}
         startAgain={startAgain}
         password={way.hasPassword ? passwordForm : undefined}
       />
@@ -319,11 +316,11 @@ export function Unlock(props: { path?: string } = {}) {
   // where a passkey may be the lock, nothing until the way is read, so the password's field never
   // shows first; the stub offers none, and the password's lock shows at once
   if (reading) return null
-  if (face) return <PasskeyUnlock name={face.name} label={face.label} busy={act.busy} guardian={guardian} startAgain={startAgain} />
+  if (face) return <PasskeyUnlock name={face.name} label={face.label} busy={act.busy} guardian={guardian} waiting={props.waiting} startAgain={startAgain} />
   // the password's field and Unlock where the passkey's lock has its square; a wrong password under
   // the field, which is marked invalid
   return (
-    <LockScreen way="password" busy={act.busy} guardian={guardian} startAgain={startAgain}>
+    <LockScreen way="password" busy={act.busy} guardian={guardian} waiting={props.waiting} startAgain={startAgain}>
       {passwordForm}
     </LockScreen>
   )
@@ -332,11 +329,21 @@ export function Unlock(props: { path?: string } = {}) {
 /** Shown when reading how this browser is locked fails, so a passkey-only vault never falls back
  * to a dead-end password form. Offers retry and "Can't unlock?", and keeps the password form
  * beside retry where a password record exists. */
-function LockReadError(props: { error: string; retrying: boolean; retry: () => void; busy: boolean; guardian?: boolean; startAgain: () => void; password?: ComponentChildren }) {
+function LockReadError(props: {
+  error: string
+  retrying: boolean
+  retry: () => void
+  busy: boolean
+  guardian?: boolean
+  waiting?: number
+  hasPasswordError?: boolean
+  startAgain: () => void
+  password?: ComponentChildren
+}) {
   const busy = props.busy || props.retrying
   return (
-    <LockScreen way="unknown" busy={props.busy} guardian={props.guardian} startAgain={props.startAgain}>
-      <p class="lock__error" role="alert" data-testid="error">
+    <LockScreen way="unknown" busy={props.busy} guardian={props.guardian} hasPassword={!!props.password} waiting={props.waiting} startAgain={props.startAgain}>
+      <p class="lock__error" role={props.hasPasswordError ? undefined : 'alert'} data-testid="lock-read-error">
         {props.error}
       </p>
       <button type="button" class={`btn ${props.password ? 'btn--secondary' : 'btn--primary'} lock__unlock`} data-testid="lock-retry" disabled={busy} onClick={props.retry}>
@@ -350,7 +357,7 @@ function LockReadError(props: { error: string; retrying: boolean; retry: () => v
 /** The passkey's square (2A6): the 72 px amber square, "Unlock" under it, "Waiting…" while the
  * browser's prompt is open, named for what the passkey was made on, never started by itself (a
  * closed prompt is no error); a failure under it. `busy`: the shared delete action. */
-function PasskeyUnlock(props: { name: string | null; label: string; busy: boolean; guardian?: boolean; startAgain: () => void }) {
+function PasskeyUnlock(props: { name: string | null; label: string; busy: boolean; guardian?: boolean; waiting?: number; startAgain: () => void }) {
   const db = useWallet().env.db
   const act = useAction()
   const square = useRef<HTMLButtonElement>(null)
@@ -361,7 +368,7 @@ function PasskeyUnlock(props: { name: string | null; label: string; busy: boolea
     await act.run(async () => await passkey().unlock(db))
   }
   return (
-    <LockScreen way="passkey" busy={busy} guardian={props.guardian} startAgain={props.startAgain}>
+    <LockScreen way="passkey" busy={busy} guardian={props.guardian} waiting={props.waiting} startAgain={props.startAgain}>
       <button
         type="button"
         class="lock__passkey"
@@ -395,13 +402,21 @@ function PasskeyUnlock(props: { name: string | null; label: string; busy: boolea
 }
 
 /** Lock (2A6; design/components.css, 36), either way: an owner-free top strip, the # mark and
- * "Winterlock", "Locked"; a tinted band with "Welcome back" and `children`, the way to unlock; a
- * site's request that waits under the band; "Can't unlock?" beside Feedback, its fold under the
- * row, so neither moves: what is true of this wallet without its `way` (NO_BACKUP) and the delete,
- * held; the turning mark in the room the body leaves. `busy`: an action under way, which the delete
- * waits for. */
-function LockScreen(props: { way: LockWay | 'unknown'; busy: boolean; guardian?: boolean; startAgain: () => void; children: ComponentChildren }) {
-  const waiting = useWaiting()
+ * "Winterlock", "Locked"; a tinted band with "Welcome back" and `children`, the way to unlock;
+ * optional `waiting` requests under the band when the host runs a locked-state queue; "Can't
+ * unlock?" beside Feedback, its fold under the row, so neither moves: what is true of this wallet
+ * without its `way` (NO_BACKUP) and the delete, held; the turning mark in the room the body leaves.
+ * `busy`: an action under way, which the delete waits for. */
+function LockScreen(props: {
+  way: LockWay | 'unknown'
+  busy: boolean
+  guardian?: boolean
+  hasPassword?: boolean
+  waiting?: number
+  startAgain: () => void
+  children: ComponentChildren
+}) {
+  const waiting = props.waiting ?? 0
   const [open, setOpen] = useState(false)
   const fold = useId()
   return (
@@ -431,7 +446,7 @@ function LockScreen(props: { way: LockWay | 'unknown'; busy: boolean; guardian?:
         </div>
         <div class="lock__fold" id={fold} hidden={!open} data-testid="forgot-fold">
           <p class="t-small" data-testid="forgot-lead">
-            {props.way === 'unknown' ? PASSKEY.readForgotLead(props.guardian) : PASSKEY.forgotLead(props.way, props.guardian)}
+            {props.way === 'unknown' ? PASSKEY.readForgotLead(props.guardian, props.hasPassword) : PASSKEY.forgotLead(props.way, props.guardian)}
           </p>
           {!NO_BACKUP.on && props.way !== 'unknown' && (
             <details class="disclosure" data-testid="forgot-details">

@@ -25,6 +25,8 @@ vi.mock('../src/screens/send-result', async (orig) => ({
   },
 }))
 
+const { ActivityScreen } = await import('../src/screens/activity')
+const { ActivityDetail } = await import('../src/screens/activity-detail')
 const { TeamResult, TeamSend, teamActions } = await import('../src/screens/team-send')
 const { FlatSend } = await import('../src/screens/flat-send')
 const { useJoinedOwn, useJoinedOwnState, useJoinedSafes } = await import('../src/screens/switcher')
@@ -32,15 +34,16 @@ const { holdLabel } = await import('../src/screens/send')
 const { TxScreen, sendable } = await import('../src/screens/transaction')
 const { AppContext } = await import('../src/app')
 const { WalletContext } = await import('../src/wallet-context')
+const { forgetNames } = await import('../src/lib/ens')
 const { batchTx, cancelTx, decode, safeTx, toService } = await import('../src/lib/safe')
 const { addSafe } = await import('../src/lib/safe-list')
 const { Refused } = await import('../src/lib/keylog')
 const { POST_TEXTS, postConfirmation, postProposal } = await import('../src/lib/queues')
 const { ServiceError } = await import('../src/lib/service')
-const { RelayerStandingError, TEAM_TEXTS } = await import('../src/lib/team-send')
+const { RelayerStandingError, TEAM_TEXTS, teamStanding } = await import('../src/lib/team-send')
 const { openDb } = await import('../src/lib/db')
 const { IDBFactory } = await import('fake-indexeddb')
-const { CHAIN: PLAY_CHAIN, OWNER: PLAY_OWNER, PROPOSER, SAFE: PLAY_SAFE, network, settings, standIns } = await import('../src/play/world')
+const { CHAIN: PLAY_CHAIN, DAVE, OWNER: PLAY_OWNER, PROPOSER, SAFE: PLAY_SAFE, network, settings, standIns } = await import('../src/play/world')
 const { safeTxHashOf } = await import('./chain-stand-in')
 
 const CHAIN = 11155111
@@ -354,6 +357,41 @@ describe('the result after a hold on a team Safe’s transaction', () => {
     expect(lines()[1].props.error).toBeNull()
   })
 
+  it('resend proceeds when the relayer does not hold the proposal, the nonce is open, and Safe’s service returns 500', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    try {
+      await settings(db, w)
+      const env2 = { db, core: w.core }
+      const local = { chain: PLAY_CHAIN, client: w.chain.ctx().client } as never
+      const tx = safeTx({ to: TO, value: 10n ** 16n, nonce: 3n })
+      const hash = safeTxHashOf(PLAY_CHAIN, PLAY_SAFE, tx)
+      const sig = await PROPOSER.sign({ hash })
+      const lostErr = new ServiceError(`The relayer’s queue didn’t answer (fetch failed). ${POST_TEXTS.lost}`)
+      w.service.failReads = 500
+      const start = vi.fn(async () => {
+        if (start.mock.calls.length === 1) throw lostErr
+        await w.relayer.queue.propose(PLAY_SAFE, { ...toService(tx), contractTransactionHash: hash, sender: PROPOSER.address, signature: sig })
+      })
+      await result({
+        start,
+        standing: () => teamStanding(env2, local, PLAY_SAFE, tx, hash),
+        sends: false,
+        recheck: 60_000,
+      })
+      expect(last().phase).toBe('signatures')
+      expect(last().onResend).toBeTypeOf('function')
+      await act(async () => (last().onResend as () => void)())
+      for (let i = 0; i < 10; i++) await settle()
+      expect(start).toHaveBeenCalledTimes(2)
+      expect(last()).toMatchObject({ phase: 'signatures', signatures: { have: 1, of: 2 }, onResend: undefined })
+      expect(lines()[1].props.error).toBeNull()
+    } finally {
+      db.close()
+    }
+  })
+
   it('already on its way: followed at once, nothing run', async () => {
     const standing = vi.fn(async (): Promise<TeamStanding> => ({ phase: 'paid', transaction: TX }))
     await result({ standing })
@@ -548,6 +586,31 @@ describe('opening a shared Safe’s queued transaction', () => {
         for (let i = 0; i < 10; i++) await settle()
         expect(root.querySelector('[data-testid="send-list"]')).not.toBeNull()
       }
+
+      // Activity and Transaction (ActivityDetail) still resolve ENS names when joinedSafes read fails
+      failRead = true
+      forgetNames()
+      w.service.receive(PLAY_SAFE, { from: DAVE, value: 10n ** 16n, hash: TX, at: '2026-12-20T12:00:00Z' })
+      await act(() => render(null, root as never))
+      await act(() => render(h(AppContext.Provider, { value: app as never }, h(ActivityScreen, { chain: PLAY_CHAIN, safe: PLAY_SAFE })), root as never))
+      for (let i = 0; i < 15; i++) await settle()
+      const actName = root.querySelector('[data-testid="activity-name"]')
+      expect(actName?.textContent).toBe('dave.eth')
+      expect(actName?.getAttribute('data-from')).toBe('ens')
+
+      // ActivityDetail ("Transaction" screen) also resolves ENS names independently after a failed joinedSafes read
+      forgetNames()
+      await act(() => render(null, root as never))
+      await act(() =>
+        render(
+          h(AppContext.Provider, { value: app as never }, h(ActivityDetail, { chain: PLAY_CHAIN, safe: PLAY_SAFE, on: PLAY_CHAIN, id: `i${TX.slice(2)}` })),
+          root as never,
+        ),
+      )
+      for (let i = 0; i < 15; i++) await settle()
+      const detailName = root.querySelector('[data-testid="activity-detail-name"]')
+      expect(detailName?.textContent).toBe('dave.eth')
+      expect(detailName?.getAttribute('data-from')).toBe('ens')
     } finally {
       db.close()
     }
