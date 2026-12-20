@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { FLAT_CHAIN_PARAMS, historyFloor, logBlocks } from '../src/lib/flat-chain-params'
 import { confirmation, finalBlock } from '../src/lib/flat-receipt'
 import {
-  HistoryUnavailableError, LongReadError, MAX_HALVINGS, isHistoryUnavailable, isRangeError, readChainLogs, readLogRange,
+  HistoryUnavailableError, LongReadError, MAX_HALVINGS, isHistoryUnavailable, isPrunedHistory, isRangeError, readChainLogs, readLogRange,
 } from '../src/lib/log-range'
 
 const TRANSFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)')
@@ -141,9 +141,16 @@ describe('error kinds', () => {
       'pruned history unavailable: requested 12300000, earliest available 12335392',
       'historical state 0b51b401e4dc0c194a31176b2af90a06cef4d424f09a00aee4cc3ce748d3446e is not available',
       'missing trie node c767b9d18d9a11364e7a7096f6a9b7168fe4f09ecd0fa6a408a282d1aaef7be2 (path ) state 0xc767 is not available, not found',
-      'header not found',
-    ]) expect(isHistoryUnavailable(new Error(message)), message).toBe(true)
+    ]) {
+      expect(isHistoryUnavailable(new Error(message)), message).toBe(true)
+      expect(isPrunedHistory(new Error(message)), message).toBe(true)
+    }
+    expect(isHistoryUnavailable(new RpcFail(4444, 'header not found'))).toBe(true)
+    expect(isPrunedHistory(new RpcFail(4444, 'header not found'))).toBe(true)
+    expect(isHistoryUnavailable(new Error('header not found'))).toBe(true)
+    expect(isPrunedHistory(new Error('header not found'))).toBe(false)
     expect(isHistoryUnavailable(new Error('execution reverted'))).toBe(false)
+    expect(isPrunedHistory(new Error('execution reverted'))).toBe(false)
   })
 })
 

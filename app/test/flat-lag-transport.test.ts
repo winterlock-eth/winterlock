@@ -37,6 +37,13 @@ describe('reads that meet a lagging node are asked again', () => {
     expect(e.calls()).toBe(2)
   })
 
+  it('asks again on -32000 "header not found" (drpc, 1rpc, publicnode Arbitrum Sepolia)', async () => {
+    const e = endpoint(2, { code: -32000, message: 'header not found' })
+    const client = createPublicClient({ transport: patientHttp('http://rpc.test', 0, 5, 1) })
+    expect(await client.getCode({ address: '0x0000000000000000000000000000000000000001', blockNumber: 16n })).toBe('0x6001')
+    expect(e.calls()).toBe(3)
+  })
+
   it('gives up after its tries, and never asks a write or non-read method again', async () => {
     const reads = endpoint(99)
     const client = createPublicClient({ transport: patientHttp('http://rpc.test', 0, 3, 1) })
@@ -54,21 +61,29 @@ describe('reads that meet a lagging node are asked again', () => {
 
   it('knows a lagging answer from another error', () => {
     expect(lagging({ code: -32001 })).toBe(true)
+    expect(lagging({ code: -32001, details: 'header not found' })).toBe(true)
+    expect(lagging({ code: -32000, details: 'header not found' })).toBe(true)
     expect(lagging({ code: -32000, details: 'unsupported block number' })).toBe(true)
     expect(lagging({ code: -32000, details: 'block not found' })).toBe(true)
     expect(lagging({ code: -32000, details: 'unknown block' })).toBe(true)
     expect(lagging({ code: -32000, details: 'future block' })).toBe(true)
     expect(lagging({ code: -32000, details: 'block is out of range' })).toBe(true)
     expect(lagging(new Error('outer', { cause: new InvalidInputRpcError(new Error('unsupported block number')) }))).toBe(true)
+    expect(lagging(new Error('outer', { cause: new InvalidInputRpcError(new Error('header not found')) }))).toBe(true)
 
+    expect(lagging({ code: -32000, details: 'missing trie node c767b9d1 (path ) state 0xc767 is not available, not found' })).toBe(false)
+    expect(lagging({ code: -32001, details: 'missing trie node c767b9d1 (path )' })).toBe(false)
+    expect(lagging({ code: -32000, details: 'historical state 0b51b401 is not available' })).toBe(false)
+    expect(lagging({ code: -32001, details: 'historical state 0b51b401 is not available' })).toBe(false)
+    expect(lagging({ code: 4444, details: 'pruned history unavailable' })).toBe(false)
+    expect(lagging({ code: 4444, details: 'header not found' })).toBe(false)
     expect(lagging({ code: -32000, details: 'block range too large' })).toBe(false)
-    expect(lagging({ code: -32000, details: 'header not found' })).toBe(false)
     expect(lagging({ code: -32000, details: 'exceeds block gas limit' })).toBe(false)
     expect(lagging({ code: -32000, details: 'execution reverted' })).toBe(false)
     expect(lagging(new Error('boom'))).toBe(false)
   })
 
-  it('does not delay non-lag -32000 errors through patientHttp', async () => {
+  it('does not delay non-lag errors through patientHttp', async () => {
     const client = createPublicClient({ transport: patientHttp('http://rpc.test', 0, 5, 1) })
     const addr = '0x0000000000000000000000000000000000000001' as const
 
@@ -76,8 +91,16 @@ describe('reads that meet a lagging node are asked again', () => {
     await expect(client.getLogs({ address: addr, fromBlock: 0n, toBlock: 1000n })).rejects.toThrow(/block range too large/i)
     expect(range.calls()).toBe(1)
 
-    const pruned = endpoint(99, { code: -32000, message: 'header not found' })
-    await expect(client.getCode({ address: addr, blockNumber: 16n })).rejects.toThrow(/header not found/i)
+    const trie = endpoint(99, { code: -32000, message: 'missing trie node c767b9d1 (path ) state 0xc767 is not available, not found' })
+    await expect(client.getCode({ address: addr, blockNumber: 16n })).rejects.toThrow(/missing trie node/i)
+    expect(trie.calls()).toBe(1)
+
+    const hist = endpoint(99, { code: -32000, message: 'historical state 0b51b401 is not available' })
+    await expect(client.getCode({ address: addr, blockNumber: 16n })).rejects.toThrow(/historical state/i)
+    expect(hist.calls()).toBe(1)
+
+    const pruned = endpoint(99, { code: 4444, message: 'pruned history unavailable' })
+    await expect(client.getCode({ address: addr, blockNumber: 16n })).rejects.toThrow(/pruned history/i)
     expect(pruned.calls()).toBe(1)
 
     const gas = endpoint(99, { code: -32000, message: 'exceeds block gas limit' })

@@ -26,7 +26,7 @@ import { historyFloor, logBlocks } from './flat-chain-params'
 import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock } from './flat-receipt'
 import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, recordStatelessThen } from './keylog'
-import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, readChainLogs } from './log-range'
+import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, isPrunedHistory, readChainLogs } from './log-range'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
 import { MODULES_ABI, SENTINEL, SLOTS } from './safe-settings'
@@ -131,14 +131,15 @@ export interface TeamAccount {
 
 const stepNone = (_label: string) => {}
 
-const LAG_TEXT = /block(?:\s+#?(?:0x[0-9a-f]+|\d+))?\s+not found|unsupported block number|unknown block|future block|block(?:\s+number)?\s+(?:is\s+)?(?:out of range|in the future)|beyond (?:current )?(?:head|latest) block/i
+const LAG_TEXT = /header not found|block(?:\s+#?(?:0x[0-9a-f]+|\d+))?\s+not found|unsupported block number|unknown block|future block|block(?:\s+number)?\s+(?:is\s+)?(?:out of range|in the future)|beyond (?:current )?(?:head|latest) block/i
 
 /** Whether `e` (or a cause in its chain) says the endpoint's node doesn't have the requested
  * block yet: -32001 ("Requested resource not found", "block not found"), or -32000 with a
- * block-behind message (e.g. Arbitrum Sepolia's "unsupported block number"). Pruned history,
- * range-limit and gas-limit errors are not lag. */
+ * block-behind message (e.g. Arbitrum Sepolia's "unsupported block number", or "header not
+ * found" from drpc, 1rpc, or publicnode). Pruned history ("missing trie node", "historical
+ * state", 4444), range-limit and gas-limit errors are not lag. */
 export function lagging(e: unknown): boolean {
-  if (isHistoryUnavailable(e)) return false
+  if (isPrunedHistory(e)) return false
   let cur: unknown = e
   for (let i = 0; cur && i < 8; i++, cur = (cur as { cause?: unknown }).cause) {
     const code = (cur as { code?: unknown }).code
