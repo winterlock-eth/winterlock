@@ -2,7 +2,7 @@
 // not enable it. The privacy page describes the disabled package and the actual
 // connections used by the Chromium side panel separately.
 
-import { enabledChains } from './chains'
+import { CHAINS } from './chains'
 import { putSetting, setting } from './db'
 
 /** The extension’s privacy page. */
@@ -51,6 +51,10 @@ const host = (u: string) => {
   }
 }
 
+const rpcList = (chains: typeof CHAINS) => chains.map((c) => `${host(c.defaultRpc)} on ${c.name}`).join('; ')
+const mainnetRpcs = rpcList(CHAINS.filter((c) => c.mainnet))
+const testnetRpcs = rpcList(CHAINS.filter((c) => !c.mainnet))
+
 export const SERVICES: OutsideService[] = [
   {
     id: 'rpc',
@@ -67,9 +71,8 @@ export const SERVICES: OutsideService[] = [
       // public default, where the member chose another endpoint, only when asked too
       'When Settings opens, the endpoints of the chains you use also get one test call that carries nothing of yours, to see whether they can run a transaction ahead of time.',
       'When you click “Search the chain” under Find your Safes, the app searches past blocks through it for your Winterlock signer’s address.',
-      `By default it is a public node: ${enabledChains()
-        .map((c) => `${host(c.defaultRpc)} on ${c.name}`)
-        .join('; ')}.`,
+      `On main networks, by default it is a public node (${mainnetRpcs}); to use a node of your own, set its endpoint under Networks in Settings.`,
+      `Test-network builds have no Networks setting and read only the build’s endpoint (by default ${testnetRpcs}).`,
     ],
     switchable: false,
     defaultOn: true,
