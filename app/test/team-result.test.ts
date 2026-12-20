@@ -25,18 +25,19 @@ vi.mock('../src/screens/send-result', async (orig) => ({
   },
 }))
 
-const { TeamResult, teamActions } = await import('../src/screens/team-send')
-const { useJoinedOwn } = await import('../src/screens/switcher')
+const { TeamResult, TeamSend, teamActions } = await import('../src/screens/team-send')
+const { FlatSend } = await import('../src/screens/flat-send')
+const { useJoinedOwn, useJoinedOwnState, useJoinedSafes } = await import('../src/screens/switcher')
 const { holdLabel } = await import('../src/screens/send')
 const { TxScreen, sendable } = await import('../src/screens/transaction')
 const { AppContext } = await import('../src/app')
 const { WalletContext } = await import('../src/wallet-context')
 const { batchTx, cancelTx, decode, safeTx, toService } = await import('../src/lib/safe')
-const { soloSafe } = await import('../src/lib/solo')
+const { addSafe } = await import('../src/lib/safe-list')
 const { Refused } = await import('../src/lib/keylog')
 const { POST_TEXTS, postConfirmation, postProposal } = await import('../src/lib/queues')
 const { ServiceError } = await import('../src/lib/service')
-const { TEAM_TEXTS } = await import('../src/lib/team-send')
+const { RelayerStandingError, TEAM_TEXTS } = await import('../src/lib/team-send')
 const { openDb } = await import('../src/lib/db')
 const { IDBFactory } = await import('fake-indexeddb')
 const { CHAIN: PLAY_CHAIN, OWNER: PLAY_OWNER, PROPOSER, SAFE: PLAY_SAFE, network, settings, standIns } = await import('../src/play/world')
@@ -312,6 +313,47 @@ describe('the result after a hold on a team Safe’s transaction', () => {
     }
   })
 
+  it('a failed standing read before resend shows the read error without calling start; only RelayerStandingError proceeds to resend', async () => {
+    const lostErr = new ServiceError(`The relayer’s queue didn’t answer (fetch failed). ${POST_TEXTS.lost}`)
+    const rpcErr = new Error('The RPC no longer serves the Safe’s state at block 10.')
+
+    // Non-relayer RPC / history error: surface that read error and do NOT call start again
+    const start1 = vi.fn(async () => {
+      if (start1.mock.calls.length === 1) throw lostErr
+      throw new Error('The Safe nonce changed. Review the transaction again.')
+    })
+    const standing1 = vi.fn(async (): Promise<TeamStanding> => {
+      throw rpcErr
+    })
+    await result({ start: start1, standing: standing1, sends: false, recheck: 60_000 })
+    expect(last().onResend).toBeTypeOf('function')
+    await act(async () => (last().onResend as () => void)())
+    for (let i = 0; i < 5; i++) await settle()
+    expect(start1).toHaveBeenCalledTimes(1)
+    expect(standing1).toHaveBeenCalledTimes(1)
+    expect(lines()[1].props.error).toBe(rpcErr.message)
+    expect(last().onResend).toBeTypeOf('function')
+
+    // RelayerStandingError (only the relayer failed while the nonce is still open): DOES proceed to start
+    let standingCalls = 0
+    const start2 = vi.fn(async () => {
+      if (start2.mock.calls.length === 1) throw lostErr
+    })
+    const standing2 = vi.fn(async (): Promise<TeamStanding> => {
+      standingCalls++
+      if (standingCalls === 1) throw new RelayerStandingError(new Error('The relayer didn’t answer.'))
+      return { phase: 'signatures', have: 1, of: 2 }
+    })
+    await result({ start: start2, standing: standing2, sends: false, recheck: 60_000 })
+    expect(last().onResend).toBeTypeOf('function')
+    await act(async () => (last().onResend as () => void)())
+    for (let i = 0; i < 5; i++) await settle()
+    expect(start2).toHaveBeenCalledTimes(2)
+    expect(standing2).toHaveBeenCalledTimes(2)
+    expect(last()).toMatchObject({ phase: 'signatures', signatures: { have: 1, of: 2 }, onResend: undefined })
+    expect(lines()[1].props.error).toBeNull()
+  })
+
   it('already on its way: followed at once, nothing run', async () => {
     const standing = vi.fn(async (): Promise<TeamStanding> => ({ phase: 'paid', transaction: TX }))
     await result({ standing })
@@ -412,13 +454,15 @@ describe('opening a shared Safe’s queued transaction', () => {
     }
   })
 
-  it('still opens when reading joinedSafes fails instead of staying stuck on Opening…', async () => {
+  it('surfaces a joinedSafes read error with Try again instead of silently returning [] or staying stuck on Opening…', async () => {
     const w = standIns()
     network(w)
     const db = await openDb(new IDBFactory())
     try {
       await settings(db, w)
-      // Simulate an IndexedDB failure specifically when reading joinedSafes
+      await addSafe(db, PLAY_CHAIN, PLAY_SAFE)
+      // Simulate a toggleable IndexedDB failure specifically when reading joinedSafes
+      let failRead = true
       const origTx = db.transaction.bind(db)
       vi.spyOn(db, 'transaction').mockImplementation(((stores: string | Iterable<string>, mode?: IDBTransactionMode, opts?: IDBTransactionOptions) => {
         const tx = origTx(stores, mode, opts)
@@ -428,7 +472,7 @@ describe('opening a shared Safe’s queued transaction', () => {
           if (name !== 'settings') return store
           const origGet = store.get.bind(store)
           store.get = ((key: IDBValidKey) => {
-            if (key === 'joinedSafes') throw new Error('db read failed')
+            if (failRead && key === 'joinedSafes') throw new Error('db read failed')
             return origGet(key)
           }) as typeof store.get
           return store
@@ -437,17 +481,33 @@ describe('opening a shared Safe’s queued transaction', () => {
       }) as typeof db.transaction)
       const env2 = { db, core: w.core }
       const app = { env: env2, safeAccount: { owner: PLAY_OWNER }, route: '', go: () => {}, back: () => {}, notify: () => {} }
-      // Direct check on useJoinedOwn: falls back to empty accounts instead of staying null
-      let seenOwn: ReturnType<typeof useJoinedOwn> = null
+
+      // useJoinedSafes / useJoinedOwn never silently turn a read error into []
+      const seen: {
+        safes: ReturnType<typeof useJoinedSafes>
+        own: ReturnType<typeof useJoinedOwn>
+        state: ReturnType<typeof useJoinedOwnState> | null
+      } = { safes: [], own: null, state: null }
       function Probe() {
-        seenOwn = useJoinedOwn()
+        seen.safes = useJoinedSafes()
+        seen.own = useJoinedOwn()
+        seen.state = useJoinedOwnState()
         return null
       }
       await act(() => render(h(AppContext.Provider, { value: app as never }, h(Probe, {})), root as never))
       for (let i = 0; i < 10; i++) await settle()
-      expect(seenOwn).toEqual({ wallet: soloSafe(PLAY_OWNER), signer: PLAY_OWNER, accounts: [] })
+      expect(seen.safes).toBeNull()
+      expect(seen.own).toBeNull()
+      expect(seen.state).toMatchObject({ own: null, error: 'db read failed' })
+      failRead = false
+      await act(() => seen.state!.retry())
+      for (let i = 0; i < 10; i++) await settle()
+      expect(seen.safes?.some((s) => s.safe.toLowerCase() === PLAY_SAFE.toLowerCase())).toBe(true)
+      expect(seen.own?.accounts.some((a) => a.address.toLowerCase() === PLAY_SAFE.toLowerCase())).toBe(true)
+      expect(seen.state!.error).toBeNull()
 
-      // TxScreen finishes opening into Send's review rather than hanging on "Opening…"
+      // TxScreen shows the read error + Try again (never stuck on Opening…, never silently opening with [])
+      failRead = true
       const base = teamActions(env2, PLAY_CHAIN, PLAY_SAFE, PLAY_OWNER)
       const act2 = { ...base, standing: async (): Promise<TeamStanding> => ({ phase: 'signatures', have: 1, of: 2 }) }
       const tx = safeTx({ to: TO, value: 10n ** 16n, data: '0x', operation: 0, nonce: 5n })
@@ -459,7 +519,35 @@ describe('opening a shared Safe’s queued transaction', () => {
       await act(() => render(h(WalletContext.Provider, { value: { env: env2 } as never }, h(AppContext.Provider, { value: app as never }, h(TxScreen, { chain: PLAY_CHAIN, safe: PLAY_SAFE, hash, act: act2 }))), root as never))
       for (let i = 0; i < 15; i++) await settle()
       expect(root.querySelector('[data-testid="tx-opening"]')).toBeNull()
+      expect(root.querySelector('[data-testid="send"]')).toBeNull()
+      expect(root.querySelector('[data-testid="error"]')?.textContent).toBe('db read failed')
+      const txRetry = root.querySelector('[data-testid="try-again"]')
+      expect(txRetry).not.toBeNull()
+      failRead = false
+      await act(() => txRetry!.click())
+      for (let i = 0; i < 15; i++) await settle()
+      expect(root.querySelector('[data-testid="error"]')).toBeNull()
       expect(root.querySelector('[data-testid="send"]')).not.toBeNull()
+
+      // FlatSend and TeamSend also surface the error + Try again rather than silently opening Send without own accounts
+      const wallet = { owner: PLAY_OWNER, safe: PLAY_SAFE, nonce: 0n, balance: 0n, registration: '0x01' as const }
+      for (const node of [
+        h(FlatSend, { wallet, chain: PLAY_CHAIN, rest: [] }),
+        h(TeamSend, { wallet, chain: PLAY_CHAIN, safe: PLAY_SAFE, rest: [] }),
+      ]) {
+        failRead = true
+        await act(() => render(null, root as never))
+        await act(() => render(h(WalletContext.Provider, { value: { env: env2 } as never }, h(AppContext.Provider, { value: app as never }, node)), root as never))
+        for (let i = 0; i < 10; i++) await settle()
+        expect(root.querySelector('[data-testid="send-list"]')).toBeNull()
+        expect(root.querySelector('[data-testid="error"]')?.textContent).toBe('db read failed')
+        const btn = root.querySelector('[data-testid="try-again"]')
+        expect(btn).not.toBeNull()
+        failRead = false
+        await act(() => btn!.click())
+        for (let i = 0; i < 10; i++) await settle()
+        expect(root.querySelector('[data-testid="send-list"]')).not.toBeNull()
+      }
     } finally {
       db.close()
     }

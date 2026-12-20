@@ -21,7 +21,7 @@ import {
 } from '../src/lib/relayer'
 import { relayed, toJson } from '../src/lib/safe-quote'
 import { safeTx, toService } from '../src/lib/safe'
-import { teamStanding } from '../src/lib/team-send'
+import { RelayerStandingError, teamStanding } from '../src/lib/team-send'
 import { watchList } from '../src/lib/waiting-badge'
 import { ChainStandIn, safeTxHashOf, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
@@ -237,6 +237,34 @@ describe('relayed() distinguishes 404 from outages so callers never treat an unr
     stubNetwork(chain, relayer, service)
     expect(await teamStanding(env, local, SAFE, tx, hash)).toEqual({ phase: 'sending' })
     relayer.down = true
-    await expect(teamStanding(env, local, SAFE, tx, hash)).rejects.toThrow(noAnswer(relayer.url))
+    const relayerErr = await teamStanding(env, local, SAFE, tx, hash).catch((e: unknown) => e)
+    expect(relayerErr).toBeInstanceOf(RelayerStandingError)
+    expect((relayerErr as RelayerStandingError).message).toBe(noAnswer(relayer.url))
+    expect((relayerErr as RelayerStandingError).cause).toBeInstanceOf(Error)
+
+    // when the nonce advanced while the relayer is down and the RPC lacks historical state, throw a
+    // plain (non-RelayerStandingError) chain/history error rather than RelayerStandingError
+    chain.addSafe({ address: SAFE, owners: [k1.address, k2.address], threshold: 2, nonce: 1 })
+    const prunedClient = Object.create(chain.ctx().client, {
+      getBlockNumber: { value: async () => 10n },
+      readContract: {
+        value: async (args: { functionName: string; blockNumber?: bigint }) => {
+          if (args.blockNumber !== undefined) throw new Error('missing trie node')
+          return chain.ctx().client.readContract(args as never)
+        },
+      },
+    })
+    const prunedErr = await teamStanding(env, { chain: CHAIN, client: prunedClient } as never, SAFE, tx, hash).catch((e: unknown) => e)
+    expect(prunedErr).toBeInstanceOf(Error)
+    expect(prunedErr).not.toBeInstanceOf(RelayerStandingError)
+    expect((prunedErr as Error).message).toContain('history')
+
+    // when the relayer is back up, the nonce is still open, and a lost proposal never reached any
+    // queue (404), report 0 signatures so a resend can proceed instead of failing on 404
+    relayer.down = false
+    chain.addSafe({ address: SAFE, owners: [k1.address, k2.address], threshold: 2, nonce: 0 })
+    const unqueued = safeTx({ to: k2.address, value: 2n, nonce: 0n })
+    const unqueuedHash = safeTxHashOf(CHAIN, SAFE, unqueued)
+    expect(await teamStanding(env, local, SAFE, unqueued, unqueuedHash)).toEqual({ phase: 'signatures', have: 0, of: 2 })
   })
 })
