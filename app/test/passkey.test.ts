@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDb } from '../src/lib/db'
 import { PASSKEY_ERRORS, type Passkey, offersPasskey, passkey, setPasskey } from '../src/lib/passkey'
 import { osOf } from '../src/lib/platform'
-import { createVault, lock, vaultView } from '../src/lib/vault'
+import { createVault, lock, vaultView, watchVaultDeletion } from '../src/lib/vault'
 import { type PasskeyAnswers, type PasskeyDevice, standInPasskey } from '../src/play/passkey'
 import { PASSKEY_STATES } from '../src/play/states-passkey'
 import { STATES } from '../src/play/states'
@@ -357,6 +357,87 @@ describe('in a page', () => {
     await show(db, () => h(CreatePassword, { path: '/setup/start/create' }))
     expect(q('lock-choice')).toBeNull()
     expect(q('vault-create')).not.toBeNull()
+  })
+
+  it('the passkey’s square does nothing while deleting keys is under way', async () => {
+    const db = await locked()
+    const inner = standInPasskey('with')
+    const unlockSpy = vi.fn(inner.unlock)
+    await use({ ...inner, unlock: unlockSpy })
+    let release!: () => void
+    let hit!: () => void
+    const entered = new Promise<void>((r) => (hit = r))
+    const unwatch = watchVaultDeletion(() => {
+      hit()
+      return new Promise<void>((r) => (release = r))
+    })
+    try {
+      await show(db, Unlock)
+      await act(() => q('forgot')!.click())
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        await act(() => void q('forget-all')!.dispatchEvent(new DomEvent('pointerdown', { bubbles: true })))
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1500)
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+      await entered
+      await settle()
+      expect(q('unlock-passkey')!.getAttribute('aria-disabled')).toBe('true')
+      await act(() => q('unlock-passkey')!.click())
+      expect(unlockSpy).not.toHaveBeenCalled()
+      release()
+      await settle()
+    } finally {
+      unwatch()
+    }
+  })
+
+  it('a failed passkey read never routes to a password form: shows retry and Can’t unlock?, and recovers on retry', async () => {
+    const db = await locked()
+    let fail = true
+    const inner = standInPasskey('with')
+    await use({
+      ...inner,
+      available: async () => (fail ? 'yes' : inner.available()),
+      registered: async (d) => {
+        if (fail) throw new Error('passkey storage unavailable')
+        return inner.registered(d)
+      },
+    })
+    await show(db, Unlock)
+    expect(q('password')).toBeNull()
+    expect(q('unlock-passkey')).toBeNull()
+    expect(q('error')!.textContent).toBe('passkey storage unavailable')
+    expect(q('lock-retry')).not.toBeNull()
+    await act(() => q('forgot')!.click())
+    expect(q('forgot-lead')!.textContent).not.toContain('your password')
+    expect(q('forget-all')).not.toBeNull()
+    fail = false
+    await act(() => q('lock-retry')!.click())
+    await settle()
+    expect(q('unlock-passkey')).not.toBeNull()
+  })
+
+  it('in the two-chain wallet with a recovery guardian (/flat/chains), NO_BACKUP wording never claims deleting is the only way on', async () => {
+    NO_BACKUP.on = true
+    let db = await openDb(new IDBFactory())
+    await use(standInPasskey('without'))
+    await show(db, () => h(CreatePassword, { path: '/flat/chains' }))
+    expect(q('lock-choice-lost')!.textContent).toContain('recovery guardian')
+    expect(q('lock-choice-lost')!.textContent).not.toContain('the only way on is to delete it')
+    await act(() => q('lock-choice-password')!.click())
+    expect(q('password-forget-note')!.textContent).toContain('recovery guardian')
+    await act(() => render(null, root as never))
+
+    db = await locked()
+    await use(stub)
+    await show(db, () => h(Unlock, { path: '/flat/chains' }))
+    await act(() => q('forgot')!.click())
+    expect(q('forgot-lead')!.textContent).toContain('recovery guardian')
+    expect(q('forgot-lead')!.textContent).not.toContain('it has no backup')
   })
 })
 
