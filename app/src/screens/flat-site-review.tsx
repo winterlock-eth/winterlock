@@ -592,7 +592,7 @@ export function SiteTxReview({
             <ShortAddr value={d.change.owner} />
           ) : d.change.kind === 'swap' ? (
             <>
-              <ShortAddr value={d.change.oldOwner} /> → <ShortAddr value={d.change.newOwner} />
+              <ShortAddr value={d.change.oldOwner} /> with <ShortAddr value={d.change.newOwner} />
             </>
           ) : (
             <ShortAddr value={wallet.safe} />
