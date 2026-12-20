@@ -266,7 +266,7 @@ export function Unlock(props: { path?: string } = {}) {
   const field = useRef<HTMLInputElement>(null)
   const guardian = hasGuardianOption(props.path)
   const reading = way.can === null && !way.error && offersPasskey()
-  useReadyFocus(field, !way.error && !reading && !face)
+  useReadyFocus(field, !reading && !face && (!way.error || way.hasPassword))
   async function submit(e: Event) {
     e.preventDefault()
     if (await act.run(async (step) => (step('Unlocking'), await unlock(db, pw), true))) setPw('')
@@ -277,7 +277,45 @@ export function Unlock(props: { path?: string } = {}) {
       go('/')
     })
   }
-  if (way.error) return <LockReadError error={way.error} retrying={way.busy} retry={way.retry} busy={act.busy} guardian={guardian} startAgain={startAgain} />
+  const passwordForm = (
+    <form class="lock__form" onSubmit={submit}>
+      <label class="lock__field">
+        Your password
+        <input
+          class="input lock__input"
+          type="password"
+          data-testid="password"
+          autocomplete="current-password"
+          ref={field}
+          value={pw}
+          aria-invalid={act.error ? 'true' : undefined}
+          aria-describedby={act.error ? wrong : undefined}
+          onInput={(e) => setPw((e.target as HTMLInputElement).value)}
+        />
+      </label>
+      {act.error && (
+        <p class="lock__error" id={wrong} role="alert" data-testid="error">
+          {act.error}
+        </p>
+      )}
+      <Progress step={act.step} started={act.started} />
+      <button class="btn btn--primary lock__unlock" type="submit" data-testid="unlock" disabled={act.busy || !pw}>
+        Unlock
+      </button>
+    </form>
+  )
+  if (way.error)
+    return (
+      <LockReadError
+        error={way.error}
+        retrying={way.busy}
+        retry={way.retry}
+        busy={act.busy}
+        guardian={guardian}
+        startAgain={startAgain}
+        password={way.hasPassword ? passwordForm : undefined}
+      />
+    )
   // where a passkey may be the lock, nothing until the way is read, so the password's field never
   // shows first; the stub offers none, and the password's lock shows at once
   if (reading) return null
@@ -286,47 +324,25 @@ export function Unlock(props: { path?: string } = {}) {
   // the field, which is marked invalid
   return (
     <LockScreen way="password" busy={act.busy} guardian={guardian} startAgain={startAgain}>
-      <form class="lock__form" onSubmit={submit}>
-        <label class="lock__field">
-          Your password
-          <input
-            class="input lock__input"
-            type="password"
-            data-testid="password"
-            autocomplete="current-password"
-            ref={field}
-            value={pw}
-            aria-invalid={act.error ? 'true' : undefined}
-            aria-describedby={act.error ? wrong : undefined}
-            onInput={(e) => setPw((e.target as HTMLInputElement).value)}
-          />
-        </label>
-        {act.error && (
-          <p class="lock__error" id={wrong} role="alert" data-testid="error">
-            {act.error}
-          </p>
-        )}
-        <Progress step={act.step} started={act.started} />
-        <button class="btn btn--primary lock__unlock" type="submit" data-testid="unlock" disabled={act.busy || !pw}>
-          Unlock
-        </button>
-      </form>
+      {passwordForm}
     </LockScreen>
   )
 }
 
 /** Shown when reading how this browser is locked fails, so a passkey-only vault never falls back
- * to a dead-end password form. Offers retry and "Can't unlock?". */
-function LockReadError(props: { error: string; retrying: boolean; retry: () => void; busy: boolean; guardian?: boolean; startAgain: () => void }) {
+ * to a dead-end password form. Offers retry and "Can't unlock?", and keeps the password form
+ * beside retry where a password record exists. */
+function LockReadError(props: { error: string; retrying: boolean; retry: () => void; busy: boolean; guardian?: boolean; startAgain: () => void; password?: ComponentChildren }) {
   const busy = props.busy || props.retrying
   return (
     <LockScreen way="unknown" busy={props.busy} guardian={props.guardian} startAgain={props.startAgain}>
       <p class="lock__error" role="alert" data-testid="error">
         {props.error}
       </p>
-      <button type="button" class="btn btn--primary lock__unlock" data-testid="lock-retry" disabled={busy} onClick={props.retry}>
+      <button type="button" class={`btn ${props.password ? 'btn--secondary' : 'btn--primary'} lock__unlock`} data-testid="lock-retry" disabled={busy} onClick={props.retry}>
         {props.retrying ? 'Checking…' : 'Try again'}
       </button>
+      {props.password}
     </LockScreen>
   )
 }
