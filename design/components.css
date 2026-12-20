@@ -8471,9 +8471,14 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 .activity__reading {
   display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: var(--space-3);
+  min-height: 12rem;
   margin: 0;
+  text-align: center;
   color: var(--text-muted);
 }
 
@@ -12171,10 +12176,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   border-top: 0;
 }
 
-/* The row's ground over the count 8 px, under it 12 (Q135): the chip 12 px under the heading's
-   line, as Activity's rows under a day's heading. */
+/* Equal 8 px top and bottom hover space around the pending count row. */
 .pending-block .list-row {
-  padding-block-start: var(--space-2);
+  padding-block: var(--space-2);
   border-radius: var(--radius);
 }
 

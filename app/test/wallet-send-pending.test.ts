@@ -155,11 +155,49 @@ describe('the pending screen, its transaction on chain', () => {
     expect(text(one(tree, 'check-receipt'))).toBe('Check receipt')
     expect(text(one(tree, 'review-cancel'))).toBe('Cancel tx')
   })
+
+  it('uses copy icons instead of text Copy buttons on Pending transfer and TransferResult, and supports dismissing Last transfer', () => {
+    const hasClass = (cls: string) => (n: Node) => String(n.props.class ?? '').split(' ').includes(cls)
+    const callPending: PendingTransfer = {
+      ...pending(),
+      intent: { kind: 'call', to: TO, value: 0n, data: '0x12345678', nonce: 0n },
+      original: { hash: `0x${'ef'.repeat(32)}` as Hex, to: TO, value: 0n, intent: { kind: 'call', to: TO, value: 0n, data: '0x12345678', nonce: 0n } },
+    } as never
+    const { tree, close } = open(callPending)
+    close()
+    // Calls, From, Fee recipient, Safe transaction hash, Original Safe transaction hash
+    expect(find(tree, hasClass('addr__copy'))).toHaveLength(0)
+    expect(find(tree, hasClass('addr__copy--icon'))).toHaveLength(5)
+
+    const result = {
+      status: 'paid' as const,
+      hash: HASH,
+      safe: SAFE,
+      nonce: '0',
+      transaction: `0x${'cd'.repeat(32)}` as Hex,
+      refund: '362617541707497',
+      payment: { kind: 'eth' as const, to: TO as Address, value: String(parseEther('0.0001')) },
+    }
+    const withoutDismiss = expand(TransferResult({ result }))
+    expect(find(withoutDismiss, hasClass('addr__copy'))).toHaveLength(0)
+    // Paid to, Transaction hash, Safe transaction hash
+    expect(find(withoutDismiss, hasClass('addr__copy--icon'))).toHaveLength(3)
+    expect(one(withoutDismiss, 'result-dismiss')).toBeUndefined()
+
+    const onDismiss = vi.fn()
+    const withDismiss = expand(TransferResult({ result, onDismiss }))
+    const closeBtn = one(withDismiss, 'result-dismiss')
+    expect(closeBtn).toBeDefined()
+    expect(text(closeBtn)).toBe('Close')
+    expect(closeBtn.props.class).toBe('btn btn--secondary')
+    ;(closeBtn.props.onClick as () => void)()
+    expect(onDismiss).toHaveBeenCalledOnce()
+  })
 })
 
 describe('fees', () => {
-  // the amounts (ui.tsx, Amount): a data-value and a title; an address in blocks has no title
-  const amount = (n: unknown) => find(n, (x) => typeof x.props['data-value'] === 'string' && typeof x.props.title === 'string')
+  // the amounts (ui.tsx, Amount): a span with data-value and a title; an address in blocks has no title
+  const amount = (n: unknown) => find(n, (x) => x.type === 'span' && typeof x.props['data-value'] === 'string' && typeof x.props.title === 'string')
   it('show a few digits, rounded up, exact in their title, while the amount paid stays exact', () => {
     const { tree, close } = open(pending({ transaction: HASH, block: 5n, status: 'paid' }))
     close()
