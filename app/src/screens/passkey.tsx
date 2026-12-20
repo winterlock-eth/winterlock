@@ -11,6 +11,7 @@ import { short } from '../lib/chain'
 import { flatBuild } from '../lib/flat-networks'
 import { type Availability, type PasskeyRecord, passkey } from '../lib/passkey'
 import type { Os } from '../lib/platform'
+import { vaultRecord } from '../lib/vault'
 import { ErrorLine, Progress, Screen, icon, useAction } from '../ui'
 import { setupAt } from './side-doors'
 
@@ -128,14 +129,23 @@ export function lockFace(os: Os, rec: PasskeyRecord | null): { name: string | nu
 
 /** The way this browser's keys are locked, once read: `can`, what this browser can do with a
  * passkey (null while it reads); `rec`, the passkey where it is the lock, else null (the password);
- * `error`, set when reading the passkey failed so the lock never falls back to a password form;
- * `busy` and `retry` to try reading again. */
-export function useLockWay(db: IDBDatabase): { can: Availability | null; rec: PasskeyRecord | null; error: string | null; busy: boolean; retry: () => void } {
+ * `error`, set when reading the passkey failed; `hasPassword`, whether a password record exists
+ * so a password vault can still unlock beside retry while a passkey-only vault never falls back
+ * to a dead-end password form; `busy` and `retry` to try reading again. */
+export function useLockWay(db: IDBDatabase): {
+  can: Availability | null
+  rec: PasskeyRecord | null
+  error: string | null
+  hasPassword: boolean
+  busy: boolean
+  retry: () => void
+} {
   const [attempt, setAttempt] = useState(0)
-  const [way, setWay] = useState<{ can: Availability | null; rec: PasskeyRecord | null; error: string | null; busy: boolean }>({
+  const [way, setWay] = useState<{ can: Availability | null; rec: PasskeyRecord | null; error: string | null; hasPassword: boolean; busy: boolean }>({
     can: null,
     rec: null,
     error: null,
+    hasPassword: false,
     busy: true,
   })
   useEffect(() => {
@@ -143,8 +153,15 @@ export function useLockWay(db: IDBDatabase): { can: Availability | null; rec: Pa
     setWay((w) => ({ ...w, busy: true }))
     const p = passkey()
     Promise.all([p.available(), p.registered(db)]).then(
-      ([can, rec]) => gone || setWay({ can, rec, error: null, busy: false }),
-      (e) => gone || setWay({ can: null, rec: null, error: short(e) || 'Couldn’t check how this wallet is locked.', busy: false }),
+      ([can, rec]) => gone || setWay({ can, rec, error: null, hasPassword: false, busy: false }),
+      async (e) => {
+        const error = short(e) || 'Couldn’t check how this wallet is locked.'
+        const hasPassword = await vaultRecord(db).then(
+          (r) => !!r,
+          () => false,
+        )
+        if (!gone) setWay({ can: null, rec: null, error, hasPassword, busy: false })
+      },
     )
     return () => {
       gone = true

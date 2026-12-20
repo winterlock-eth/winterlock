@@ -31,6 +31,7 @@ import { type Posted, postConfirmation, postProposal, queuesFor, transaction } f
 import { type RelayedView, handIn, relayerTerms, relayerUrl } from './relayer'
 import { SAFE_ABI, type SafeTx, fromService, pack } from './safe'
 import { relayed } from './safe-quote'
+import { ServiceError } from './service'
 import { TEAM_NOT_CALL, TEAM_SELF_CALL, refuseTakeover, teamSelfCall } from './takeover'
 
 export { teamSelfCall }
@@ -149,6 +150,15 @@ export async function sendTeam(env: Env, chain: number, safe: Address, hash: Hex
   return handInTeam(env, chain, safe, tx, hash, await collect(env, chain, safe, hash), step)
 }
 
+/** The relayer failed while the transaction's nonce is still open on chain: the chain read
+ * succeeded and the nonce is unused, so a retry of a lost post can still proceed. */
+export class RelayerStandingError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    this.name = 'RelayerStandingError'
+  }
+}
+
 /** Where a team Safe's transaction stands: waiting for signatures (`have` of `of` that count);
  * fully signed but not handed in (`ready`; `why`, the relayer's refusal where it refused it); handed
  * in (`behind`: the Safe's nonce, where it waits at the relayer behind that earlier transaction); in
@@ -203,8 +213,17 @@ export async function teamStanding(env: Env, local: Local, safe: Address, tx: Sa
     if (used.safeHash.toLowerCase() === hash.toLowerCase()) return ran(used)
     return { phase: 'failed', why: TEAM_TEXTS.replaced }
   }
-  if (relayerError !== undefined) throw relayerError
-  const c = await collect(env, chain, safe, hash)
+  if (relayerError !== undefined) throw new RelayerStandingError(relayerError)
+  let c: Collected
+  try {
+    c = await collect(env, chain, safe, hash)
+  } catch (e) {
+    if (e instanceof ServiceError && e.status === 404) {
+      const threshold = Number(await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'getThreshold' }))
+      return { phase: 'signatures', have: 0, of: threshold }
+    }
+    throw e
+  }
   const counts = { have: c.sigs.length, of: c.threshold }
   if (c.sigs.length < c.threshold) return { phase: 'signatures', ...counts }
   return { phase: 'ready', ...counts, ...(rec?.status === 'refused' ? { why: rec.reason || TEAM_TEXTS.refused } : {}) }

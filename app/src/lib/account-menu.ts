@@ -15,6 +15,9 @@ import { isSoloSafe } from './solo'
 import { waitingKey } from './waiting-badge'
 import { accountName } from './wallet-view'
 
+/** Shared copy words: the default address-copy label and what a polite live region says once copied. */
+export const COPY_TEXTS = { copy: 'Copy address', copied: 'Copied' } as const
+
 /** The switcher's words, in one place for the wording read. */
 export const TEXTS = {
   /** the member's own wallet, and a team Safe, whose short address is the line under its name */
@@ -33,12 +36,12 @@ export const TEXTS = {
   options: (name: string) => `Options for ${name}`,
   /** a Safe's own menu */
   rename: 'Rename',
-  copy: 'Copy address',
+  copy: COPY_TEXTS.copy,
   explorer: 'View on the explorer',
   hide: 'Hide from this list',
   show: 'Show again',
   /** said once the address is copied */
-  copied: 'Copied',
+  copied: COPY_TEXTS.copied,
   /** the rename form */
   name: 'Name',
   save: 'Save',
