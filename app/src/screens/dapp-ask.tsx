@@ -496,6 +496,60 @@ function SiteConnectAsk(props: { a: Ask; dev: SafeAccount }) {
   )
 }
 
+/** What a site asks to sign: plain text, raw hex bytes, or structured typed data (TypedMessage).
+ * Shared by MessageAsk and the flat wallet's FlatMessageReview. */
+export function MessageBody(props: {
+  view: Extract<Ask['want'], { kind: 'message' }>['view']
+  chain: number
+  safe: Address
+  wallet: boolean
+  who: 'site' | 'dapp'
+  reads: PermitReads
+  open: boolean
+  textClass?: string
+  hexClass?: string
+}) {
+  const { view } = props
+  return (
+    <>
+      {view.text !== undefined && (
+        <pre class={props.textClass ?? 'sign-msg__body'} data-testid="dapp-message">
+          {view.text}
+        </pre>
+      )}
+      {view.hex && (
+        <p class={props.hexClass} data-testid="dapp-message">
+          Bytes that aren’t text: <code>{view.hex}</code>
+        </p>
+      )}
+      {view.typed && (
+        <div data-testid="dapp-message">
+          <TypedMessage typed={view.typed} chain={props.chain} safe={props.safe} wallet={props.wallet} who={props.who} reads={props.reads} open={props.open} />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** A message's signature-note fold (EIP-1271 + permit facts), shared by MessageAsk and FlatMessageReview. */
+export function MessageNoteFold(props: {
+  summary: ComponentChildren
+  permit?: NonNullable<Extract<Ask['want'], { kind: 'message' }>['view']['typed']>['permit']
+  reads: PermitReads
+  bodyClass?: string
+  children?: ComponentChildren
+}) {
+  return (
+    <details class="disclosure t-small" data-testid="dapp-signature-note">
+      <summary class="disclosure__summary">{props.summary}</summary>
+      <div class={props.bodyClass ?? 'disclosure__body t-muted'}>
+        {props.permit && <PermitFacts permit={props.permit} reads={props.reads} />}
+        {props.children}
+      </div>
+    </details>
+  )
+}
+
 export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; network?: string; reads?: PermitReads; note?: ComponentChildren }) {
   const { a, dev } = props
   const site = a.site as Site
@@ -515,23 +569,7 @@ export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; 
   )
   // what the site asks to sign; `open`: a refused request's, itself in a fold, has no fold of its own
   const message = (open: boolean) => (
-    <>
-      {w.view.text !== undefined && (
-        <pre class="sign-msg__body" data-testid="dapp-message">
-          {w.view.text}
-        </pre>
-      )}
-      {w.view.hex && (
-        <p data-testid="dapp-message">
-          Bytes that aren’t text: <code>{w.view.hex}</code>
-        </p>
-      )}
-      {w.view.typed && (
-        <div data-testid="dapp-message">
-          <TypedMessage typed={w.view.typed} chain={site.chain} safe={site.safe} wallet={wallet} who={a.via ? 'dapp' : 'site'} reads={reads} open={open} />
-        </div>
-      )}
-    </>
+    <MessageBody view={w.view} chain={site.chain} safe={site.safe} wallet={wallet} who={a.via ? 'dapp' : 'site'} reads={reads} open={open} />
   )
 
   // a refused request opens as a refusal: the reason and Close first, the request folded (#81)
@@ -556,13 +594,9 @@ export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; 
       <Addr value={w.hash} label="Message hash" testid="dapp-message-hash" />
       <MessageNotes a={a} />
       {/* one line in view, the rest folded; a permit's facts too (#92 point 3, #94 point 3) */}
-      <details class="disclosure t-small" data-testid="dapp-signature-note">
-        <summary class="disclosure__summary">{TEXTS.signature(a.via ? 'dapp' : 'site', wallet)}</summary>
-        <div class="disclosure__body t-muted">
-          {w.view.typed?.permit && <PermitFacts permit={w.view.typed.permit} reads={reads} />}
-          {props.note}
-        </div>
-      </details>
+      <MessageNoteFold summary={TEXTS.signature(a.via ? 'dapp' : 'site', wallet)} permit={w.view.typed?.permit} reads={reads}>
+        {props.note}
+      </MessageNoteFold>
     </Panel>
   )
 }

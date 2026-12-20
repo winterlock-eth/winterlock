@@ -691,7 +691,7 @@ export function CopyIcon(props: {
         onClick={props.copy}
       >
         {props.children}
-        <svg class={props.iconClass} aria-hidden="true" focusable="false">
+        <svg class={props.iconClass || undefined} aria-hidden="true" focusable="false">
           <use href={icon(props.done ? 'state-yes' : 'addr-copy')} />
         </svg>
       </button>
@@ -741,7 +741,6 @@ export function CopyButton(props: { text: string; testid?: string; label?: strin
  * address instead of a Copy chip. A picture alone says nothing about who can sign. */
 export function Addr(props: { value: string; label?: ComponentChildren; testid?: string; full?: boolean; picture?: boolean; verifiedQuorum?: boolean; iconCopy?: boolean }) {
   const v = props.value
-  const [done, copy] = useCopy(v)
   return (
     <div class="addr">
       {props.label && <span class="addr__label">{props.label}</span>}
@@ -759,20 +758,7 @@ export function Addr(props: { value: string; label?: ComponentChildren; testid?:
             <ShortAddr value={v} />
           </span>
         )}
-        {props.iconCopy ? (
-          <>
-            <button type="button" class={`addr__copy--icon${done ? ' is-done' : ''}`} aria-label={done ? 'Copied' : 'Copy'} title={done ? 'Copied' : 'Copy'} onClick={copy}>
-              <svg aria-hidden="true" focusable="false">
-                <use href={icon(done ? 'state-yes' : 'addr-copy')} />
-              </svg>
-            </button>
-            <span class="sr-only" aria-live="polite">
-              {done ? 'Copied' : ''}
-            </span>
-          </>
-        ) : (
-          <CopyButton text={v} />
-        )}
+        {props.iconCopy ? <CopyIconButton text={v} class="addr__copy--icon" iconClass="" label="Copy" /> : <CopyButton text={v} />}
       </div>
     </div>
   )

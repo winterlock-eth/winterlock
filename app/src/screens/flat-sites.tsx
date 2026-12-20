@@ -23,13 +23,12 @@ import { type FlatAccount, connectFlat } from '../lib/flat-owner'
 import { STILL_PENDING } from '../lib/flat-relay'
 import { loadSuffixes, suffixesNow } from '../lib/site-name'
 import { AddrPic, BarSheet, ErrorLine, HoldButton, NetworkMark, Panel, Progress, ShortAddr, type StepState } from '../ui'
-import { PermitFacts, usePermitReads } from './approvals'
+import { usePermitReads } from './approvals'
 import { signLabel } from './balance-changes'
-import { AskGuard, TEXTS as ASK_TEXTS } from './dapp-ask'
+import { AskGuard, MessageBody, MessageNoteFold, TEXTS as ASK_TEXTS } from './dapp-ask'
 import { RefusedNote, TEXTS as REFUSED } from './dapp-refused'
 import { MessageButtons, MessageNotes, RefusedMessage, TEXTS as GUARD_TEXTS } from './message-guards'
-import { TypedMessage } from './typed-message'
-import { type BarActions, type BarChoice, type Flow, type Open, type Step, FlowPanel, SiteBarView, SiteHead, askIcon, barAccount, barSite, focusStep, hostOf, ownAccount, stepAfter, stepBefore, useHostFit } from './site-bar'
+import { type BarActions, type BarChoice, type Flow, type Open, type Step, FlowPanel, SiteBarView, SiteHead, askIcon, barAccount, barSite, focusStep, ownAccount, stepAfter, stepBefore, useHostFit } from './site-bar'
 import { FlatReader, SiteTxReview, TEXTS as REVIEW, flatShownName } from './flat-site-review'
 
 /** The page connected in the active tab, with its own Disconnect, for the site bar: the wallet's
@@ -168,6 +167,12 @@ const kindOf = (ask: FlatAsk) => (ask.tx ? 'tx' : ask.message ? 'message' : 'con
 /** Where a request stands: a new one, or its next stage, shows from its top. */
 const stageOf = (ask: FlatAsk | undefined) => ask && `${ask.id} ${ask.tx === 'checking' ? 'checking' : ask.refused ? 'refused' : 'review'}`
 
+/** Whether a site's request opens in the full-screen Option D review sheet: transactions past
+ * checking and non-refused messages. Shared by FlatSiteBody, useFlatSiteAsk and play/catalog. */
+export function isFullSiteAsk(ask: FlatAsk | undefined): boolean {
+  return !!ask && !ask.refused && ((!!ask.tx && ask.tx !== 'checking') || (!!ask.message && !ask.message.check?.refused))
+}
+
 /** A site's request's title: the request's (FlatSiteAsk), or the refused bar's note's. */
 export function flatAskTitle(ask: FlatAsk): string {
   if (ask.refused) return REFUSED.title('site')
@@ -213,21 +218,13 @@ function useAskAction(askId: number | undefined) {
   return { current, outlasting, run, dismiss }
 }
 
-/** Compact Option D top bar for separate site request screens: site disc/icon + host on the left,
- * network mark + name on the right. */
+/** Compact Option D top bar for separate site request screens: SiteHead (icon + domain-safe
+ * host) on the left, network mark + name on the right. */
 function TxSiteBar({ origin, chain }: { origin: string; chain: number }) {
-  const [broken, setBroken] = useState(false)
-  const icon = askIcon(origin)
-  const host = hostOf(origin)
   const network = flatShownName(chain)
   return (
     <div class="tx-site-bar" data-testid="dapp-origin" data-origin={origin}>
-      <div class="tx-site-bar__who">
-        <span class="tx-site-bar__disc" aria-hidden="true">
-          {icon && !broken ? <img src={icon} alt="" onError={() => setBroken(true)} /> : (host || '?').slice(0, 1).toUpperCase()}
-        </span>
-        <span class="tx-site-bar__host">{host}</span>
-      </div>
+      <SiteHead origin={origin} />
       <span class="tx-site-bar__net">
         <NetworkMark chain={chain} />
         <span>{network}</span>
@@ -236,35 +233,31 @@ function TxSiteBar({ origin, chain }: { origin: string; chain: number }) {
   )
 }
 
-/** Option D message / signature review: no outer dusk box, smaller headline, muted meaning line,
- * message box, hash below, and a compact receipt row with Details (EIP-1271 note + permit facts). */
+/** Option D message / signature review built on dapp-ask's shared MessageBody, MessageNoteFold,
+ * RefusedMessage and MessageNotes: plain non-spoofable title, meaning line only where true (never
+ * contradicting 32-byte hash or raw hex warnings), message body, hash below, and a compact receipt
+ * row naming the Safe address with Details. */
 function FlatMessageReview({ ask, msgAsk, wallet, reads }: { ask: FlatAsk; msgAsk: Ask; wallet: FlatAccount; reads: ReturnType<typeof usePermitReads> }) {
   const w = msgAsk.want as Extract<Ask['want'], { kind: 'message' }>
-  const host = hostOf(ask.origin)
   const network = flatShownName(ask.chain)
-  const isSignIn = w.view.text !== undefined && /sign in/i.test(w.view.text)
-  const title = w.view.typed ? `Sign request from ${host}` : isSignIn ? `Sign in to ${host}` : 'Sign a message'
+  const title = w.view.typed ? 'Sign typed data' : 'Sign a message'
   const meaning = w.view.typed
     ? 'Check the fields below before signing. No transaction is sent right now.'
-    : 'Proves this wallet belongs to you. No funds move and no fee is paid.'
+    : w.view.text !== undefined && !w.check?.hashLike
+      ? 'No funds move and no fee is paid.'
+      : null
   const body = (open: boolean) => (
-    <>
-      {w.view.text !== undefined && (
-        <pre class="tx-msg__body" data-testid="dapp-message">
-          {w.view.text}
-        </pre>
-      )}
-      {w.view.hex && (
-        <p class="t-small" data-testid="dapp-message">
-          Bytes that aren’t text: <code>{w.view.hex}</code>
-        </p>
-      )}
-      {w.view.typed && (
-        <div data-testid="dapp-message">
-          <TypedMessage typed={w.view.typed} chain={ask.chain} safe={wallet.safe} wallet who="site" reads={reads} open={open} />
-        </div>
-      )}
-    </>
+    <MessageBody
+      view={w.view}
+      chain={ask.chain}
+      safe={wallet.safe}
+      wallet
+      who="site"
+      reads={reads}
+      open={open}
+      textClass="tx-msg__body"
+      hexClass="t-small"
+    />
   )
   if (w.check?.refused) {
     return (
@@ -286,7 +279,7 @@ function FlatMessageReview({ ask, msgAsk, wallet, reads }: { ask: FlatAsk; msgAs
     <div class="tx-review" data-testid="flat-site-message">
       <div class="tx-msg">
         <h2 class="tx-msg__title">{title}</h2>
-        <p class="tx-msg__meaning">{meaning}</p>
+        {meaning && <p class="tx-msg__meaning">{meaning}</p>}
         {body(false)}
         <div class="tx-msg__hash">
           <span class="tx-msg__hash-label">Message hash</span>
@@ -297,17 +290,21 @@ function FlatMessageReview({ ask, msgAsk, wallet, reads }: { ask: FlatAsk; msgAs
       <div class="tx-receipt">
         <div class="tx-receipt__kv">
           <span class="tx-receipt__k">Wallet</span>
-          <span class="tx-receipt__v"><AddrPic address={wallet.safe} size={16} /><span>Winterlock Wallet</span></span>
+          <span class="tx-receipt__v">
+            <AddrPic address={wallet.safe} size={16} />
+            <span>Winterlock Wallet · <ShortAddr value={wallet.safe} /></span>
+          </span>
         </div>
-        <details class="disclosure t-small" data-testid="dapp-signature-note">
-          <summary class="disclosure__summary">Details · {w.method}</summary>
-          <div class="disclosure__body t-muted stack stack--sm">
-            <p>{ASK_TEXTS.signature('site', true)}</p>
-            <p data-testid="dapp-account">{network}</p>
-            {w.view.typed?.permit && <PermitFacts permit={w.view.typed.permit} reads={reads} />}
-            {MESSAGE_NOTE}
-          </div>
-        </details>
+        <MessageNoteFold
+          summary={`Details · ${w.method}`}
+          permit={w.view.typed?.permit}
+          reads={reads}
+          bodyClass="disclosure__body t-muted stack stack--sm"
+        >
+          <p>{ASK_TEXTS.signature('site', true)}</p>
+          <p data-testid="dapp-account"><ShortAddr value={wallet.safe} /> on {network}</p>
+          {MESSAGE_NOTE}
+        </MessageNoteFold>
       </div>
     </div>
   )
@@ -358,7 +355,7 @@ function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatA
   const reject = (cls = 'btn btn--secondary') => (
     <button type="button" class={cls} disabled={req.busy} onClick={ask.reject} data-testid="dapp-reject">Reject</button>
   )
-  const isFullScreen = (!!tx && tx !== 'checking') || (!!msgAsk && !message?.check?.refused)
+  const isFullScreen = isFullSiteAsk(ask)
   const foot = sheet
     ? `screen-foot stratum--night stratum--grain${warned ? ' screen-foot--stack' : ''}`
     : 'actions row'
@@ -458,7 +455,7 @@ export function FlatSiteAsk({ ask, offline, wallet, ...props }: FlatSiteState & 
 export function useFlatSiteAsk({ ask, offline }: Pick<FlatSiteState, 'ask' | 'offline'>, wallet: FlatAccount | undefined) {
   const act = useAskAction(ask?.id)
   const stage = stageOf(ask)
-  const full = !!ask && !ask.refused && ((!!ask.tx && ask.tx !== 'checking') || (!!ask.message && !ask.message.check?.refused))
+  const full = isFullSiteAsk(ask)
   const sheet = wallet && ask && (
     <BarSheet label={flatAskTitle(ask)} onEscape={ask.reject} at={stage} full={full} testid="flat-site-sheet">
       <FlatSiteAsk ask={ask} offline={false} wallet={wallet} act={act} sheet />

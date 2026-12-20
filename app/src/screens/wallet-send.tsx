@@ -227,6 +227,7 @@ export function WalletSend(props: Props) {
           <Terms {...props} nonce={pending.nonce} value={cancelling ? 0n : pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />
           <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" iconCopy />
           {pending.original && <Addr value={pending.original.hash} label="Original Safe transaction hash" testid="pending-original-hash" iconCopy />}
+          {open && <p class="t-small t-muted" data-testid="pending-resend-note">Holding resend submits the same signed transaction again without a new signature.</p>}
           {status}
         </Panel>
         {open && !cancelling && cancel && (
