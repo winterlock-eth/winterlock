@@ -39,7 +39,7 @@ const locked = (device: PasskeyDevice, answers?: PasskeyAnswers) => async (db: I
   await sampleAccount(db)
   await safes(db)
   seedPasskey(device, answers)
-  await lock(db, 'idle')
+  await lock(db)
 }
 
 /** The password's lock by the auto-lock, on the stub, which offers no passkey. */
@@ -48,7 +48,7 @@ const lockedPassword = async (db: IDBDatabase, w: World) => {
   await settings(db, w)
   await sampleAccount(db)
   await safes(db)
-  await lock(db, 'idle')
+  await lock(db)
 }
 
 /** The flat wallet's: no backup. */

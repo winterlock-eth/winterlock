@@ -154,7 +154,7 @@ async function ask<T>(q: Queues, f: (s: Service) => Promise<T>): Promise<{ got: 
   const got: { source: Source; value: T }[] = []
   const away: Away[] = q.relayer ? [] : [{ source: 'relayer', error: `The relayer at ${q.relayerUrl} keeps no queue on ${chainById(q.chainId).name}.` }]
   settled.forEach((r, i) => (r.status === 'fulfilled' ? got.push({ source: asked[i].source, value: r.value }) : away.push({ source: asked[i].source, error: why(r.reason) })))
-  if (!got.length) throw new ServiceError(away.map((a) => sentence(a.error)).join(' '))
+  if (!got.length) throw new ServiceError(away.map((a) => sentence(a.error)).join(' '), undefined, undefined, away.map((a) => a.source))
   return { got, away }
 }
 
@@ -304,7 +304,7 @@ export async function transaction(q: Queues, hash: Hex, hashOf?: FieldsHash): Pr
   )
   const held = got.filter((g) => g.value) as { source: Source; value: ServiceTx }[]
   if (!held.length) {
-    if (away.length) throw new ServiceError(`No queue that answers holds ${hash}. ${away.map((a) => sentence(a.error)).join(' ')}`)
+    if (away.length) throw new ServiceError(`No queue that answers holds ${hash}. ${away.map((a) => sentence(a.error)).join(' ')}`, undefined, undefined, away.map((a) => a.source))
     throw new ServiceError(`Neither the relayer’s queue nor ${SAFE_SERVICE} holds ${hash}.`, 404)
   }
   return { value: (await mergeWith(held.map((g) => ({ source: g.source, txs: [g.value] })), hashOf))[0], away }
