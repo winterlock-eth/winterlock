@@ -1366,7 +1366,7 @@ export const STATES: State[] = [
     route: '/',
     seed: async (db, w) => {
       await home(db, w)
-      await lock(db, 'idle')
+      await lock(db)
     },
   },
   {
@@ -1376,7 +1376,7 @@ export const STATES: State[] = [
     seed: async (db, w) => {
       await home(db, w)
       await lock(db)
-      // the browser session ended: storage.session is empty, so the lock has no reason
+      // the browser session ended: storage.session is empty
       await (globalThis as any).chrome.storage.session.remove(null)
     },
   },
