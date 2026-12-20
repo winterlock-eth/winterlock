@@ -104,7 +104,7 @@ async function until(ready: () => boolean, label: string) {
 async function mount(path: string) {
   await act(() =>
     render(
-      h(WalletContext.Provider, { value: { env: { db, core: {} as never } } }, h(BrowserWallet, { key: path, path })),
+      h(WalletContext.Provider, { value: { env: { db, core: {} as never } } }, h(BrowserWallet, { path })),
       root as never,
     ),
   )
@@ -199,7 +199,7 @@ describe('createUnder and the welcome doors', () => {
     await until(() => location.hash === '/', 'navigation to /')
     expect(F.managerEnd).toHaveBeenCalledTimes(endsBefore + 1)
 
-    // Remounting on / (as wallet.tsx does with key={path}) carries ReadyOver in 'creating' until readFlat settles.
+    // Moving to / (keeping BrowserWallet mounted as wallet.tsx does) carries ReadyOver in 'creating' until readFlat settles.
     await mount('/')
     expect(q('ready-over')?.getAttribute('data-at')).toBe('creating')
     expect(q('wallet-shell')?.getAttribute('data-safe')).toBe(SAFE)
