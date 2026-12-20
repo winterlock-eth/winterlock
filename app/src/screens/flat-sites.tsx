@@ -15,19 +15,18 @@ import { short } from '../lib/chain'
 import type { Ask } from '../lib/dapp-ext'
 import { listenDapps } from '../lib/dapp-port'
 import { inPanel } from '../lib/extension'
-import { noteTokens } from '../lib/held-tokens'
 import { activeSite, activeTabId, startSiteHere, watchActiveSite } from '../lib/site-here'
 import { type EstimateState } from '../lib/balance-changes'
 import { type FlatAsk, flatDapps } from '../lib/flat-dapps'
 import { type FlatAccount, connectFlat } from '../lib/flat-owner'
 import { STILL_PENDING } from '../lib/flat-relay'
 import { loadSuffixes, suffixesNow } from '../lib/site-name'
-import { AddrPic, BarSheet, ErrorLine, HoldButton, NetworkMark, Panel, Progress, ShortAddr, type StepState } from '../ui'
+import { BarSheet, ErrorLine, HoldButton, NetworkMark, Panel, Progress, type StepState } from '../ui'
 import { usePermitReads } from './approvals'
 import { signLabel } from './balance-changes'
-import { AskGuard, MessageBody, MessageNoteFold, TEXTS as ASK_TEXTS } from './dapp-ask'
+import { AskGuard, MessageAsk } from './dapp-ask'
 import { RefusedNote, TEXTS as REFUSED } from './dapp-refused'
-import { MessageButtons, MessageNotes, RefusedMessage, TEXTS as GUARD_TEXTS } from './message-guards'
+import { MessageButtons } from './message-guards'
 import { type BarActions, type BarChoice, type Flow, type Open, type Step, FlowPanel, SiteBarView, SiteHead, askIcon, barAccount, barSite, focusStep, ownAccount, stepAfter, stepBefore, useHostFit } from './site-bar'
 import { FlatReader, SiteTxReview, TEXTS as REVIEW, flatShownName } from './flat-site-review'
 
@@ -233,88 +232,9 @@ function TxSiteBar({ origin, chain }: { origin: string; chain: number }) {
   )
 }
 
-/** Option D message / signature review built on dapp-ask's shared MessageBody, MessageNoteFold,
- * RefusedMessage and MessageNotes: plain non-spoofable title, meaning line only where true (never
- * contradicting 32-byte hash or raw hex warnings), message body, hash below, and a compact receipt
- * row naming the Safe address with Details. */
-function FlatMessageReview({ ask, msgAsk, wallet, reads }: { ask: FlatAsk; msgAsk: Ask; wallet: FlatAccount; reads: ReturnType<typeof usePermitReads> }) {
-  const w = msgAsk.want as Extract<Ask['want'], { kind: 'message' }>
-  const network = flatShownName(ask.chain)
-  const title = w.view.typed ? 'Sign typed data' : 'Sign a message'
-  const meaning = w.view.typed
-    ? 'Check the fields below before signing. No transaction is sent right now.'
-    : w.view.text !== undefined && !w.check?.hashLike
-      ? 'No funds move and no fee is paid.'
-      : null
-  const body = (open: boolean) => (
-    <MessageBody
-      view={w.view}
-      chain={ask.chain}
-      safe={wallet.safe}
-      wallet
-      who="site"
-      reads={reads}
-      open={open}
-      textClass="tx-msg__body"
-      hexClass="t-small"
-    />
-  )
-  if (w.check?.refused) {
-    return (
-      <div class="tx-review">
-        <RefusedMessage
-          a={msgAsk}
-          account={
-            <p class="t-small" data-testid="dapp-account">
-              {GUARD_TEXTS.askedOf(ASK_TEXTS.wallet)} <ShortAddr value={wallet.safe} /> on {network}
-            </p>
-          }
-        >
-          {body(true)}
-        </RefusedMessage>
-      </div>
-    )
-  }
-  return (
-    <div class="tx-review" data-testid="flat-site-message">
-      <div class="tx-msg">
-        <h2 class="tx-msg__title">{title}</h2>
-        {meaning && <p class="tx-msg__meaning">{meaning}</p>}
-        {body(false)}
-        <div class="tx-msg__hash">
-          <span class="tx-msg__hash-label">Message hash</span>
-          <span class="tx-msg__hash-value" data-testid="dapp-message-hash" data-value={w.hash}>{w.hash}</span>
-        </div>
-        <MessageNotes a={msgAsk} />
-      </div>
-      <div class="tx-receipt">
-        <div class="tx-receipt__kv">
-          <span class="tx-receipt__k">Wallet</span>
-          <span class="tx-receipt__v">
-            <AddrPic address={wallet.safe} size={16} />
-            <span>Winterlock Wallet · <ShortAddr value={wallet.safe} /></span>
-          </span>
-        </div>
-        <MessageNoteFold
-          summary={`Details · ${w.method}`}
-          permit={w.view.typed?.permit}
-          reads={reads}
-          bodyClass="disclosure__body t-muted stack stack--sm"
-        >
-          <p>{ASK_TEXTS.signature('site', true)}</p>
-          <p data-testid="dapp-account"><ShortAddr value={wallet.safe} /> on {network}</p>
-          {MESSAGE_NOTE}
-        </MessageNoteFold>
-      </div>
-    </div>
-  )
-}
-
 function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatAccount; act: ReturnType<typeof useAskAction>; sheet?: boolean }) {
-  const { env } = useWallet()
   const read = useContext(FlatReader)
   const at = useRef<HTMLDivElement>(null)
-  const moved = useRef<Address[]>([])
   const [estimate, setEstimate] = useState<EstimateState>('running')
   const [warned, setWarned] = useState(false)
   const stage = stageOf(ask)
@@ -347,11 +267,7 @@ function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatA
   )
   const req = act.current
   const kind = kindOf(ask)
-  const approve = () => void act.run(ask.id, async (step) => {
-    const tokens = ask.tx ? moved.current : []
-    await ask.approve(step)
-    if (tokens.length) await noteTokens(env.db, ask.chain, wallet.safe, tokens).catch(() => {})
-  })
+  const approve = () => void act.run(ask.id, step => ask.approve(step))
   const reject = (cls = 'btn btn--secondary') => (
     <button type="button" class={cls} disabled={req.busy} onClick={ask.reject} data-testid="dapp-reject">Reject</button>
   )
@@ -371,11 +287,10 @@ function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatA
               chain={ask.chain}
               tx={tx}
               onState={setEstimate}
-              onTokens={tokens => { moved.current = tokens }}
               onWarned={setWarned}
             />
           )}
-          {msgAsk && <FlatMessageReview ask={ask} msgAsk={msgAsk} wallet={wallet} reads={permitReads} />}
+          {msgAsk && <MessageAsk a={msgAsk} dev={{ owner: wallet.owner }} wallet network={flatShownName(ask.chain)} reads={permitReads} note={MESSAGE_NOTE} flat />}
           {(req.step || req.error) && (
             <div style={{ padding: '0 var(--screen-side) var(--space-2)' }}>
               <Progress step={req.step} started={req.started} />
@@ -415,7 +330,7 @@ function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatA
           <p class="t-muted" data-testid="flat-site-checking">{REVIEW.checking}</p>
           <div class="actions row">{reject()}</div>
         </>}
-        {msgAsk && <FlatMessageReview ask={ask} msgAsk={msgAsk} wallet={wallet} reads={permitReads} />}
+        {msgAsk && <MessageAsk a={msgAsk} dev={{ owner: wallet.owner }} wallet network={flatShownName(ask.chain)} reads={permitReads} note={MESSAGE_NOTE} flat />}
         <Progress step={req.step} started={req.started} />
         <ErrorLine error={req.error} />
       </div>

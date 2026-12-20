@@ -166,11 +166,10 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
     }
   }, [env, w?.chain, w?.account.safe])
   const app = useMemo<AppState>(() => ({ env, safeAccount: owner ? { owner } : null, reload: async () => props.reload() }), [env, owner])
-  // a pending payment whose block is included or whose Safe nonce already advanced on chain is
-  // checked automatically (read-only) at once and every RECHECK_MS, as its pending screen does
-  // where that shows: once recorded the wallet is read again, and Home with it, so an
-  // already-executed payment doesn't stay stuck under "Pending" when reopened later (#324)
-  const pending = w?.pending && (w.pending.included || w.account.nonce > w.pending.nonce) ? w.pending : undefined
+  // a payment that waits for its block to be final, checked by itself at once and every RECHECK_MS,
+  // as its pending screen does where that shows: once recorded the wallet is read again, and Home
+  // with it, so its "1 waiting" clears (#324)
+  const pending = w?.pending?.included ? w.pending : undefined
   const p = props.path.split('/').filter(Boolean)
   const onPending = !!w && p[0] === 'safe' && Number(p[1]) === w.chain && isAddress(p[2] ?? '') && isAddressEqual(p[2] as Address, w.account.safe) && p[3] === 'send'
   const [recorded, setRecorded] = useState(0)

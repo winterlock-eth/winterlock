@@ -19,7 +19,7 @@ import { GUARD_MS, ignored, lastPointerDown } from '../lib/click-guard'
 import { ext } from '../lib/extension'
 import { type Call, decode, safeTx } from '../lib/safe'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
-import { Addr, AddrPic, Chevron, ErrorLine, Explorer, Panel, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrPic, Chevron, ErrorLine, Explorer, Panel, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
 import { PermitFacts, type PermitReads, usePermitReads } from './approvals'
 import { MessageNotes, RefusedMessage, TEXTS as GUARD_TEXTS, asksOrRefused } from './message-guards'
 import { TypedMessage } from './typed-message'
@@ -550,7 +550,7 @@ export function MessageNoteFold(props: {
   )
 }
 
-export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; network?: string; reads?: PermitReads; note?: ComponentChildren }) {
+export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; network?: string; reads?: PermitReads; note?: ComponentChildren; flat?: boolean }) {
   const { a, dev } = props
   const site = a.site as Site
   const w = a.want as Extract<Ask['want'], { kind: 'message' }>
@@ -558,6 +558,7 @@ export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; 
   const name = useSafeNames()(site.chain, site.safe)
   const label = wallet ? TEXTS.wallet : safeLabel(site.safe, getAddress(dev.owner), name)
   const network = props.network ?? chainById(site.chain).name
+  const who = a.via ? 'dapp' : 'site'
   // a permit's tokens and what the Safe holds of them: whether it is unlimited in practice (#89)
   const ownReads = usePermitReads(site.chain, site.safe, props.reads ? undefined : w.view.typed?.permit)
   const reads = props.reads ?? ownReads
@@ -569,12 +570,22 @@ export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; 
   )
   // what the site asks to sign; `open`: a refused request's, itself in a fold, has no fold of its own
   const message = (open: boolean) => (
-    <MessageBody view={w.view} chain={site.chain} safe={site.safe} wallet={wallet} who={a.via ? 'dapp' : 'site'} reads={reads} open={open} />
+    <MessageBody
+      view={w.view}
+      chain={site.chain}
+      safe={site.safe}
+      wallet={wallet}
+      who={who}
+      reads={reads}
+      open={open}
+      textClass={props.flat ? 'tx-msg__body' : undefined}
+      hexClass={props.flat ? 't-small' : undefined}
+    />
   )
 
   // a refused request opens as a refusal: the reason and Close first, the request folded (#81)
-  if (w.check?.refused)
-    return (
+  if (w.check?.refused) {
+    const refused = (
       <RefusedMessage
         a={a}
         account={
@@ -586,15 +597,56 @@ export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; 
         {message(true)}
       </RefusedMessage>
     )
+    return props.flat ? <div class="tx-review">{refused}</div> : refused
+  }
+
+  if (props.flat) {
+    const title = w.view.typed ? 'Sign typed data' : 'Sign a message'
+    const meaning = w.view.typed ? 'Check the fields below before signing. No transaction is sent right now.' : null
+    return (
+      <div class="tx-review" data-testid="flat-site-message">
+        <div class="tx-msg">
+          <h2 class="tx-msg__title">{title}</h2>
+          {meaning && <p class="tx-msg__meaning">{meaning}</p>}
+          {message(false)}
+          <div class="tx-msg__hash">
+            <span class="tx-msg__hash-label">Message hash</span>
+            <span class="tx-msg__hash-value" data-testid="dapp-message-hash" data-value={w.hash}>
+              {w.hash}
+            </span>
+          </div>
+          <MessageNotes a={a} />
+        </div>
+        <div class="tx-receipt">
+          <div class="tx-receipt__kv">
+            <span class="tx-receipt__k">Wallet</span>
+            <span class="tx-receipt__v">
+              <AddrPic address={site.safe} size={16} />
+              <span>Winterlock Wallet · <ShortAddr value={site.safe} /></span>
+            </span>
+          </div>
+          <MessageNoteFold
+            summary={`Details · ${w.method}`}
+            permit={w.view.typed?.permit}
+            reads={reads}
+            bodyClass="disclosure__body t-muted stack stack--sm"
+          >
+            <p>{TEXTS.signature(who, wallet)}</p>
+            {account}
+            {props.note}
+          </MessageNoteFold>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <Panel title={`Sign as ${label}`}>
       {account}
       {message(false)}
-      <Addr value={w.hash} label="Message hash" testid="dapp-message-hash" />
       <MessageNotes a={a} />
       {/* one line in view, the rest folded; a permit's facts too (#92 point 3, #94 point 3) */}
-      <MessageNoteFold summary={TEXTS.signature(a.via ? 'dapp' : 'site', wallet)} permit={w.view.typed?.permit} reads={reads}>
+      <MessageNoteFold summary={TEXTS.signature(who, wallet)} permit={w.view.typed?.permit} reads={reads}>
         {props.note}
       </MessageNoteFold>
     </Panel>

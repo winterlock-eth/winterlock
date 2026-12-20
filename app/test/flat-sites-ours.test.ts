@@ -14,15 +14,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PERMIT2 } from '../src/lib/approvals'
 import { ETH_LOG_SIMULATE } from '../src/lib/balance-changes'
 import { GUARD_MS } from '../src/lib/click-guard'
-import { openDb } from '../src/lib/db'
+import { openDb, putSetting } from '../src/lib/db'
 import { typedMessage } from '../src/lib/dapp-message'
 import type { FlatAsk, SiteTx } from '../src/lib/flat-dapps'
 import { flatTokens, readFlatHoldings } from '../src/lib/flat-home'
 import { LOCAL_TEST_TOKEN as TST } from '../src/lib/flat-tokens'
 import { seenTokens } from '../src/lib/held-tokens'
-import { ERC20_ABI, MAX_UINT256, batchTx, safeTx } from '../src/lib/safe'
+import { putBookEntry } from '../src/lib/recipient-book'
+import { ERC20_ABI, MAX_UINT256, batchTx, execCalldata, safeTx } from '../src/lib/safe'
 import { soloSafe } from '../src/lib/solo'
-import { FlatReader } from '../src/screens/flat-site-review'
+import { AppContext } from '../src/app'
+import { MessageAsk } from '../src/screens/dapp-ask'
+import { FlatReader, TEXTS as REVIEW_TEXTS } from '../src/screens/flat-site-review'
 import { FlatSiteAsk, FlatSiteBar, isFullSiteAsk } from '../src/screens/flat-sites'
 import { Addr, HOLD_MS } from '../src/ui'
 import { WalletContext } from '../src/wallet-context'
@@ -136,13 +139,14 @@ describe('a site’s request in the flat wallet', () => {
     expect(a.rejected).toBe(1)
   })
 
-  it('a message: plain non-spoofable title, honest meaning line, Safe address in Wallet row, SiteHead origin, hash line, Sign and Reject in the sheet’s foot', async () => {
+  it('a message: plain non-spoofable title, no false "No funds move" claim, Safe address in Wallet row, SiteHead origin, hash line, Sign and Reject in the sheet’s foot', async () => {
     const hash = hashMessage('Sign in to App Example.')
     const a = ask({ message: { method: 'personal_sign', hash, body: 'Sign in to App Example.', permit: false } })
     await show(h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true }))
-    // never spoofed by /sign in/i in arbitrary message text
+    // never spoofed by /sign in/i in arbitrary message text, and never claims "No funds move" on plain text
     expect(root.querySelector('.tx-msg__title')?.textContent).toBe('Sign a message')
-    expect(root.querySelector('.tx-msg__meaning')?.textContent).toBe('No funds move and no fee is paid.')
+    expect(root.querySelector('.tx-msg__meaning')).toBeNull()
+    expect(root.textContent).not.toContain('No funds move')
     expect(root.textContent).not.toContain('Proves this wallet belongs to you')
     expect(q('dapp-origin')?.getAttribute('data-origin')).toBe('https://app.example.org')
     expect(q('dapp-origin')?.querySelector('[data-testid="site-head"]')).not.toBeNull()
@@ -160,6 +164,31 @@ describe('a site’s request in the flat wallet', () => {
     expect(a.approved).toBe(1)
     await tap('dapp-reject')
     expect(a.rejected).toBe(1)
+  })
+
+  it('release MessageAsk stays unchanged (no hash row when flat is not set)', async () => {
+    const hash = hashMessage('Hello release')
+    const db = await openDb(new IDBFactory())
+    root = doc.body.appendChild(doc.createElement('div'))
+    const msgAsk = {
+      id: 99,
+      origin: SITE,
+      tabId: null,
+      site: { origin: SITE, chain: 11155111, safe: SAFE, at: 0 },
+      want: { kind: 'message' as const, method: 'personal_sign' as const, hash, view: { text: 'Hello release' } },
+      started: false,
+      done() {},
+      fail() {},
+    }
+    await act(() =>
+      render(
+        h(AppContext.Provider, { value: { env: { db, core: {} as never }, safeAccount: { owner: OWNER }, reload: async () => {} } }, h(MessageAsk, { a: msgAsk, dev: { owner: OWNER } })),
+        root as never,
+      ),
+    )
+    expect(root.querySelector('.panel__title')?.textContent).toBe('Sign as your wallet')
+    expect(q('dapp-message')?.textContent).toBe('Hello release')
+    expect(q('dapp-message-hash')).toBeNull()
   })
 
   it('a guarded 32-byte hash: warning without false reassuring meaning line, hash line, held to sign with Reject primary in the sheet’s foot', async () => {
@@ -259,7 +288,7 @@ describe('a site’s request in the flat wallet', () => {
     expect(a.rejected).toBe(1)
   })
 
-  it('a rejected site transaction simulation never adds its token to Home; an approved one does', async () => {
+  it('FlatSiteAsk never writes simulated tokens to Home on reject or approve (flat-dapps records from receipt.logs alone)', async () => {
     const airdrop = getAddress('0x00000000000000000000000000000000000a12d0')
     const payee = getAddress('0x00000000000000000000000000000000000000b0')
     const chain = new ChainStandIn()
@@ -317,8 +346,8 @@ describe('a site’s request in the flat wallet', () => {
     expect(q('balance-changes')?.getAttribute('data-state')).toBe('ran')
     await hold('flat-site-approve')
     expect(approvedAsk.approved).toBe(1)
-    expect(await seenTokens(db, chain.id, SAFE)).toContain(airdrop)
-    expect((await readFlatHoldings(db, { chain: chain.id, client: chain.ctx().client as never }, SAFE)).map((h) => h.token)).toContain(airdrop)
+    // flat-sites.tsx does not duplicate noteTokens; flat-dapps.ts owns noting tokens from actual receipt.logs
+    expect(await seenTokens(db, chain.id, SAFE)).not.toContain(airdrop)
   })
 
   it('a transaction being checked: the title, the site’s head, the wallet’s words and Reject', async () => {
@@ -589,7 +618,7 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     await waitState('ran')
     expect(q('tx-summary')!.textContent).toContain('Lower allowance by')
     expect(q('tx-summary')!.textContent).toContain('1 TOK')
-    expect(q('tx-summary')!.textContent).toContain(`token ${shortAddr(tok)}`)
+    expect(q('tx-summary')!.textContent).toContain(`token ${shortAddr(tok)}, not on the wallet’s list`)
     expect(q('tx-summary')!.textContent).not.toContain('Allow ')
     expect(all('balance-change-allowance')).toHaveLength(1)
     expect(q('balance-change-above-held')).toBeNull()
@@ -602,7 +631,7 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     await waitState('ran')
     expect(q('tx-summary')!.textContent).toContain('Allow through Permit2')
     expect(q('tx-summary')!.textContent).toContain('until 2030-01-01 00:00 UTC')
-    expect(q('tx-summary')!.textContent).toContain(`token ${shortAddr(tok)}`)
+    expect(q('tx-summary')!.textContent).toContain(`token ${shortAddr(tok)}, not on the wallet’s list`)
     expect(q('balance-change-above-held')?.textContent).toContain('More than your wallet holds now')
     expect(all('balance-change-allowance')).toHaveLength(1)
 
@@ -632,24 +661,270 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     await waitState('ran')
     expect(q('balance-changes-allowances')).not.toBeNull()
     expect(all('balance-change-allowance')).toHaveLength(2)
-    expect(q('balance-changes-allowances')!.textContent).toContain(shortAddr(tok))
+    expect(q('balance-changes-allowances')!.textContent).toContain(`${shortAddr(tok)}, not on the wallet’s list`)
     expect(q('balance-changes-allowances')!.textContent).toContain(shortAddr(col))
   })
 
-  it('unlisted ERC-20 with RPC down shows raw units (never invents 18 decimals) and omits wrong "New address"', async () => {
+  it('unlisted ERC-20 with RPC down shows raw units (never invents 18 decimals), "not on the wallet’s list", and checks recipient against env.db', async () => {
     const unlisted = getAddress('0x000000000000000000000000000000000000f00d')
     const payee = getAddress('0x4444444444444444444444444444444444444444')
     const data = encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [payee, 1_500_000n] })
     const tx = safeTx({ to: unlisted, data, nonce: 0n })
     const a = ask({ id: 29, chain: 31337, tx: makeSiteTx(tx, { known: false }) })
-    await show(h(FlatReader.Provider, { value: async () => { throw new Error('rpc down') } }, h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true })))
+    const db = await show(h(FlatReader.Provider, { value: async () => { throw new Error('rpc down') } }, h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true })))
     await waitState('error')
 
     const summary = q('tx-summary')!.textContent
     expect(summary).toContain('1500000 units of the token')
     expect(summary).not.toContain('0.0000000000015')
-    expect(summary).toContain(`token ${shortAddr(unlisted)}`)
-    expect(summary).not.toContain('New address')
+    expect(summary).toContain(`token ${shortAddr(unlisted)}, not on the wallet’s list`)
+    expect(summary).toContain('New address')
+    expect(q('unlisted-token')?.textContent).toContain('not on the wallet’s list')
+    expect(q('unlisted-token')?.textContent).toContain('new address')
+    expect(q('new-payee')?.textContent).toBe(REVIEW_TEXTS.newPayee)
+
+    // When the recipient IS in the address book, "New address" for recipient disappears while unlisted token warning remains
+    await putBookEntry(db, payee, 'Alice')
+    await act(() => render(null, root as never))
+    await show(h(FlatReader.Provider, { value: async () => { throw new Error('rpc down') } }, h(FlatSiteAsk, { ask: ask({ id: 290, chain: 31337, tx: makeSiteTx(tx, { known: false }) }), offline: false, wallet: WALLET, sheet: true })), db)
+    await waitState('error')
+    for (let i = 0; i < 50 && q('new-payee') !== null; i++) await act(() => new Promise((r) => setTimeout(r, 10)))
+    expect(q('tx-summary')!.textContent).not.toContain('New address')
+    expect(q('new-payee')).toBeNull()
+    expect(q('unlisted-token')?.textContent).toContain('not on the wallet’s list')
+  })
+
+  it('site ETH send (intent.kind === "call", data "0x") to unseen address shows both "New address" label and TEXTS.newPayee warning bar', async () => {
+    const payee = getAddress('0x4444444444444444444444444444444444444444')
+    const tx = safeTx({ to: payee, value: parseEther('0.1'), data: '0x', nonce: 0n })
+    const chain = new ChainStandIn()
+    chain.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0, balance: parseEther('1') })
+    chain.intercept((m) => (m === 'eth_simulateV1' ? [{ calls: [{ status: '0x1', returnData: OK_BOOL, logs: [] }] }] : undefined))
+    const a = ask({
+      id: 35,
+      chain: chain.id,
+      tx: makeSiteTx(tx, { intent: { kind: 'call', nonce: 0n, to: payee, value: parseEther('0.1'), data: '0x' }, known: false }),
+    })
+    await show(h(FlatReader.Provider, { value: async () => chain.ctx() }, h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+
+    expect(q('tx-summary')!.textContent).toContain('0.1 ETH')
+    expect(q('tx-summary')!.textContent).toContain('New address')
+    expect(q('new-payee')?.textContent).toBe(REVIEW_TEXTS.newPayee)
+  })
+
+  it('unlisted ERC-20 spoofing symbol "USDC" shows "not on the wallet’s list", exact amount 1.234567, and new-address cues for token and recipient', async () => {
+    const fakeUsdc = getAddress('0x000000000000000000000000000000000000fa4e')
+    const payee = getAddress('0x4444444444444444444444444444444444444444')
+    const chain = new ChainStandIn()
+    chain.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0 })
+    chain.setContract(fakeUsdc, (data) => {
+      const d = decodeFunctionData({ abi: ERC20_ABI, data })
+      const res = ({ balanceOf: 5_000_000n, symbol: 'USDC', decimals: 6 } as Record<string, unknown>)[d.functionName]
+      if (res === undefined) throw revert()
+      return encodeFunctionResult({ abi: ERC20_ABI, functionName: d.functionName, result: res } as never)
+    })
+    chain.intercept((m) =>
+      m === 'eth_simulateV1'
+        ? [{ calls: [{ status: '0x1', returnData: OK_BOOL, logs: [{ address: fakeUsdc, topics: [TRANSFER_TOPIC, pad(SAFE, { size: 32 }), pad(payee, { size: 32 })], data: pad(toHex(1_234_567n), { size: 32 }) }] }] }]
+        : undefined,
+    )
+    const data = encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [payee, 1_234_567n] })
+    const tx = safeTx({ to: fakeUsdc, data, nonce: 0n })
+    const a = ask({ id: 36, chain: 31337, tx: makeSiteTx(tx, { known: false }) })
+    await show(h(FlatReader.Provider, { value: async () => ({ ...chain.ctx(), chain: { ...chain.ctx().chain, id: 31337 } }) }, h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+
+    const summary = q('tx-summary')!.textContent
+    expect(summary).toContain('1.234567 USDC')
+    expect(summary).toContain(`token ${shortAddr(fakeUsdc)}, not on the wallet’s list`)
+    expect(summary).toContain('New address')
+    expect(q('unlisted-token')?.textContent).toContain('not on the wallet’s list')
+    expect(q('unlisted-token')?.textContent).toContain('new address')
+    expect(q('new-payee')?.textContent).toBe(REVIEW_TEXTS.newPayee)
+  })
+
+  it('exact amounts: listed 1.234567 TST transfer renders literally 1.234567 (not 1.23457) with exact title and data-value', async () => {
+    const payee = getAddress('0x4444444444444444444444444444444444444444')
+    const chain = new ChainStandIn()
+    chain.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0 })
+    chain.setContract(TST.address, (data) => {
+      const d = decodeFunctionData({ abi: ERC20_ABI, data })
+      const res = ({ balanceOf: 10_000_000n, symbol: 'TST', decimals: 6 } as Record<string, unknown>)[d.functionName]
+      if (res === undefined) throw revert()
+      return encodeFunctionResult({ abi: ERC20_ABI, functionName: d.functionName, result: res } as never)
+    })
+    chain.intercept((m) =>
+      m === 'eth_simulateV1'
+        ? [{ calls: [{ status: '0x1', returnData: OK_BOOL, logs: [{ address: TST.address, topics: [TRANSFER_TOPIC, pad(SAFE, { size: 32 }), pad(payee, { size: 32 })], data: pad(toHex(1_234_567n), { size: 32 }) }] }] }]
+        : undefined,
+    )
+    const data = encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [payee, 1_234_567n] })
+    const tx = safeTx({ to: TST.address, data, nonce: 0n })
+    const a = ask({
+      id: 37,
+      chain: 31337,
+      tx: makeSiteTx(tx, { intent: { kind: 'erc20', nonce: 0n, token: TST, to: payee, amount: 1_234_567n }, known: true }),
+    })
+    await show(h(FlatReader.Provider, { value: async () => ({ ...chain.ctx(), chain: { ...chain.ctx().chain, id: 31337 } }) }, h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+
+    const summary = q('tx-summary')!
+    expect(summary.textContent).toContain('1.234567 TST')
+    expect(summary.textContent).not.toContain('1.23457')
+    const amt = summary.querySelector('[data-value="1234567"]')
+    expect(amt?.getAttribute('title')).toBe('1.234567 TST')
+    expect(q('flat-site-exact-moves')?.textContent).toContain('1.234567 TST')
+  })
+
+  it('zero-move simulation shows visible "This moves no ETH or tokens." and "Balance changes" heading with "Estimated on the chain as it is now" tip', async () => {
+    const target = getAddress('0x000000000000000000000000000000000000d00d')
+    const tx = safeTx({ to: target, data: '0x12345678', nonce: 0n })
+    const chain = new ChainStandIn()
+    chain.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0 })
+    chain.intercept((m) => (m === 'eth_simulateV1' ? [{ calls: [{ status: '0x1', returnData: OK_BOOL, logs: [] }] }] : undefined))
+    await show(h(FlatReader.Provider, { value: async () => chain.ctx() }, h(FlatSiteAsk, { ask: ask({ id: 38, chain: chain.id, tx: makeSiteTx(tx) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+
+    const none = q('balance-changes-none')!
+    expect(none).not.toBeNull()
+    expect(none.getAttribute('hidden')).toBeNull()
+    expect(none.textContent).toBe('This moves no ETH or tokens.')
+    const how = q('balance-changes-how')!
+    expect(how).not.toBeNull()
+    expect(how.textContent).toContain('Balance changes')
+    expect(how.textContent).toContain('Estimated on the chain as it is now')
+  })
+
+  it('shows raw call chip + full target, inner execTransaction, verified ERC-7730 fields, and swap/receive contract target OUTSIDE closed Details', async () => {
+    const unknown = getAddress('0x000000000000000000000000000000000000d00d')
+    const claimer = getAddress('0x000000000000000000000000000000000000c1a1')
+    const reward = getAddress('0x000000000000000000000000000000000000ae01')
+    const otherSafe = getAddress('0x5Afe00000000000000000000000000000000bEEf')
+    const payee = getAddress('0x4444444444444444444444444444444444444444')
+    const sepoliaWeth = getAddress('0xfff9976782d46cc05630d1f6ebab18b2324d6b14')
+    const mkChain = (logs: any[] = []) => {
+      const c = new ChainStandIn()
+      c.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0, balance: parseEther('2') })
+      c.setContract(reward, (data) => {
+        const d = decodeFunctionData({ abi: ERC20_ABI, data })
+        const res = ({ balanceOf: 0n, symbol: 'RWD', decimals: 6 } as Record<string, unknown>)[d.functionName]
+        if (res === undefined) throw revert()
+        return encodeFunctionResult({ abi: ERC20_ABI, functionName: d.functionName, result: res } as never)
+      })
+      c.intercept((m) => (m === 'eth_simulateV1' ? [{ calls: [{ status: '0x1', returnData: OK_BOOL, logs }] }] : undefined))
+      return c
+    }
+
+    // 1) Raw call + receive band target
+    const rChain = mkChain([{ address: reward, topics: [TRANSFER_TOPIC, pad(claimer, { size: 32 }), pad(SAFE, { size: 32 })], data: pad(toHex(2_000_000n), { size: 32 }) }])
+    const rTx = safeTx({ to: claimer, data: '0x12345678', nonce: 0n })
+    await show(h(FlatReader.Provider, { value: async () => rChain.ctx() }, h(FlatSiteAsk, { ask: ask({ id: 39, chain: rChain.id, tx: makeSiteTx(rTx) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+    // Receive band names contract target
+    expect(q('tx-summary')!.textContent).toContain('Receive')
+    expect(q('tx-summary')!.textContent).toContain(`via${shortAddr(claimer)}`)
+    // Raw call chip + CallLine + full target visible outside closed Details
+    const callBox = q('flat-site-call')!
+    expect(callBox).not.toBeNull()
+    expect(q('flat-site-details')!.querySelector('[data-testid="flat-site-call"]')).toBeNull()
+    expect(callBox.textContent).toContain('raw call')
+    expect(callBox.querySelector('[data-testid="flat-site-decoded"]')).not.toBeNull()
+    expect(callBox.querySelector('[data-testid="flat-site-target"]')?.getAttribute('data-value')).toBe(claimer)
+
+    // 2) execTransaction: decoded inner tx visible outside Details
+    await act(() => render(null, root as never))
+    const inner = safeTx({ to: payee, value: parseEther('0.25'), nonce: 0n })
+    const execTx = safeTx({ to: otherSafe, data: execCalldata(inner, '0x'), nonce: 0n })
+    const eChain = mkChain()
+    await show(h(FlatReader.Provider, { value: async () => eChain.ctx() }, h(FlatSiteAsk, { ask: ask({ id: 40, chain: eChain.id, tx: makeSiteTx(execTx) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+    const executed = q('tx-executed')!
+    expect(executed).not.toBeNull()
+    expect(q('flat-site-details')!.querySelector('[data-testid="tx-executed"]')).toBeNull()
+    expect(executed.textContent).toContain('0.25 ETH')
+    expect(executed.textContent.replace(/\s+/g, '')).toContain(payee)
+
+    // 3) Verified ERC-7730 registry reading (Sepolia WETH deposit) visible outside Details
+    await act(() => render(null, root as never))
+    const depData = encodeFunctionData({ abi: parseAbi(['function deposit() payable']), functionName: 'deposit' })
+    const wTx = safeTx({ to: sepoliaWeth, value: parseEther('0.05'), data: depData, nonce: 0n })
+    const wChain = mkChain([
+      { address: ETH_LOG_SIMULATE, topics: [TRANSFER_TOPIC, pad(SAFE, { size: 32 }), pad(sepoliaWeth, { size: 32 })], data: pad(toHex(parseEther('0.05')), { size: 32 }) },
+      { address: sepoliaWeth, topics: [TRANSFER_TOPIC, pad(unknown, { size: 32 }), pad(SAFE, { size: 32 })], data: pad(toHex(parseEther('0.05')), { size: 32 }) },
+    ])
+    await show(h(FlatReader.Provider, { value: async () => wChain.ctx() }, h(FlatSiteAsk, { ask: ask({ id: 41, chain: 11155111, tx: makeSiteTx(wTx) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+    for (let i = 0; i < 100 && !q('readable-reading'); i++) await act(() => new Promise((r) => setTimeout(r, 10)))
+    // Swap band names contract target
+    expect(q('tx-summary')!.textContent).toContain('Swap')
+    expect(q('tx-summary')!.textContent).toContain(`via${shortAddr(sepoliaWeth)}`)
+    // Verified ERC-7730 fields & attribution outside closed Details
+    expect(q('readable-reading')).not.toBeNull()
+    expect(q('readable-intent')?.textContent).toBe('Wrap')
+    expect(q('readable-value')?.textContent).toContain('0.05 ETH')
+    expect(q('readable-source')).not.toBeNull()
+    expect(q('flat-site-details')!.querySelector('[data-testid="readable-reading"]')).toBeNull()
+    expect(q('flat-site-call')!.textContent).not.toContain('raw call')
+  })
+
+  it('warning-list hit on router/site with an unlisted incoming token keeps "Swap" and never says "(unlisted look-alike)"', async () => {
+    vi.stubGlobal('fetch', async (u: unknown) => (String(u).includes('phishdestroy') ? new Response('') : Promise.reject(new Error('offline'))))
+    const router = getAddress('0x00000000000000000000000000000000000bad01')
+    const unlistedOut = getAddress('0x0000000000000000000000000000000000009999')
+    const chain = new ChainStandIn()
+    chain.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0, balance: parseEther('5') })
+    chain.setContract(unlistedOut, (data) => {
+      const d = decodeFunctionData({ abi: ERC20_ABI, data })
+      const res = ({ balanceOf: 0n, symbol: 'NEW', decimals: 6 } as Record<string, unknown>)[d.functionName]
+      if (res === undefined) throw revert()
+      return encodeFunctionResult({ abi: ERC20_ABI, functionName: d.functionName, result: res } as never)
+    })
+    chain.intercept((m) =>
+      m === 'eth_simulateV1'
+        ? [
+            {
+              calls: [
+                {
+                  status: '0x1',
+                  returnData: OK_BOOL,
+                  logs: [
+                    { address: ETH_LOG_SIMULATE, topics: [TRANSFER_TOPIC, pad(SAFE, { size: 32 }), pad(router, { size: 32 })], data: pad(toHex(parseEther('0.2')), { size: 32 }) },
+                    { address: unlistedOut, topics: [TRANSFER_TOPIC, pad(router, { size: 32 }), pad(SAFE, { size: 32 })], data: pad(toHex(5_000_000n), { size: 32 }) },
+                  ],
+                },
+              ],
+            },
+          ]
+        : undefined,
+    )
+    const db = await openDb(new IDBFactory())
+    await putSetting(db, 'warnlist:updated', [{ name: 'TestList', date: '2026-12-20', domains: ['app.example.org'], addresses: [router] }])
+    const tx = safeTx({ to: router, value: parseEther('0.2'), data: '0x12345678', nonce: 0n })
+    await show(h(FlatReader.Provider, { value: async () => chain.ctx() }, h(FlatSiteAsk, { ask: ask({ id: 42, chain: chain.id, tx: makeSiteTx(tx) }), offline: false, wallet: WALLET, sheet: true })), db)
+    await waitState('ran')
+    for (let i = 0; i < 100 && all('flat-site-listed').length === 0; i++) await act(() => new Promise((r) => setTimeout(r, 10)))
+
+    expect(all('flat-site-listed').length).toBeGreaterThanOrEqual(1)
+    const summary = q('tx-summary')!
+    expect(summary.textContent).toContain('Swap')
+    expect(summary.textContent).toContain('for about')
+    expect(summary.textContent).not.toContain('(unlisted look-alike)')
+    expect(summary.textContent).toContain(`token ${shortAddr(unlistedOut)}, not on the wallet’s list`)
+    // Incoming token is NOT itself on the warning list, so its row is NOT styled as danger
+    const inRow = all('balance-change').find((el) => el.getAttribute('data-dir') === 'in')!
+    expect(inRow.querySelector('.tx-band__fig--danger')).toBeNull()
+
+    // When THAT token's own address IS on the warning list, its row gets danger styling while verb stays "Swap"
+    await putSetting(db, 'warnlist:updated', [{ name: 'TestList', date: '2026-12-20', domains: [], addresses: [unlistedOut] }])
+    await act(() => render(null, root as never))
+    await show(h(FlatReader.Provider, { value: async () => chain.ctx() }, h(FlatSiteAsk, { ask: ask({ id: 43, chain: chain.id, tx: makeSiteTx(tx) }), offline: false, wallet: WALLET, sheet: true })), db)
+    await waitState('ran')
+    for (let i = 0; i < 100 && all('flat-site-listed').length === 0; i++) await act(() => new Promise((r) => setTimeout(r, 10)))
+    expect(q('tx-summary')!.textContent).toContain('Swap')
+    expect(q('tx-summary')!.textContent).not.toContain('(unlisted look-alike)')
+    const dangerRow = all('balance-change').find((el) => el.getAttribute('data-dir') === 'in')!
+    expect(dangerRow.querySelector('.tx-band__fig--danger')).not.toBeNull()
   })
 
   it('look-alike warning renders full Addr blocks rather than shortened address', async () => {

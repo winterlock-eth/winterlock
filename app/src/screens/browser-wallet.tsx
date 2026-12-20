@@ -2,7 +2,7 @@
 // Reading a wallet never deploys, grants rights or completes a pending write.
 import type { VNode } from 'preact'
 import { lazy } from 'preact/compat'
-import { get, putSetting, setting } from '../lib/db'
+import { get } from '../lib/db'
 import { PHONE_PROFILE } from '../lib/sealed'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
@@ -36,7 +36,6 @@ const PhoneWallet = lazy(() => import('./phone-wallet'))
 type View = 'phone' | 'welcome' | 'choose' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome; standIn?: true }
 
 const testnets = flatTestnets()
-const dismissedOutcomeKey = (chain: number, safe: string) => `flat-outcome-dismissed.v1:${chain}:${safe.toLowerCase()}`
 
 /** The reviewed Safe as Home shows it before it is read: nothing in it yet. */
 const reviewed = (review: Enrollment): FlatAccount => ({ owner: review.owner, safe: review.safe, nonce: 0n, balance: 0n, registration: '0x' })
@@ -175,9 +174,7 @@ export default function BrowserWallet({ path }: { path: string }) {
         const pending = await readPendingFlat(env, local)
         if (pending && !resolvable(pending, wallet))
           throw new Error('Resolve the pending operation in its original wallet.')
-        const rawOutcome = pending ? undefined : await lastFlatOutcome(env.db, local.chain, wallet.safe)
-        const dismissed = rawOutcome ? await setting<string>(env.db, dismissedOutcomeKey(local.chain, wallet.safe)).catch(() => undefined) : undefined
-        const outcome = rawOutcome && dismissed !== rawOutcome.hash ? rawOutcome : undefined
+        const outcome = pending ? undefined : await lastFlatOutcome(env.db, local.chain, wallet.safe)
         if (active) {
           setView({ wallet, chain: local.chain, pending, outcome })
           // the wallet made under the panel, read: the path's end, and Home's reads again under it
@@ -196,10 +193,6 @@ export default function BrowserWallet({ path }: { path: string }) {
     return () => { active = false }
   }, [env, path, refresh, picked])
   const reload = (soft: boolean) => setRefresh(r => ({ n: r.n + 1, soft }))
-  function dismissOutcome(chain: number, safe: string, hash: string) {
-    setView(cur => (cur && typeof cur === 'object' && 'wallet' in cur && cur.outcome?.hash === hash ? { ...cur, outcome: undefined } : cur))
-    void putSetting(env.db, dismissedOutcomeKey(chain, safe), hash).catch(() => {})
-  }
   // Sites reach every screen over the wallet shown, and their requests show on each: a site stays
   // connected until a Disconnect, a lock or a forget. The test networks' build has no provider for
   // sites (scripts/build-extension.mjs), so nothing listens there.
@@ -258,8 +251,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     if (testnets) return under(
       <WalletShell path={standIn ? '/' : path} reload={() => reload(true)} wallet={{
         account: wallet, chain, pending, send: walletSend, asks: alerts, sheet, ended,
-        siteBar: <FlatSiteBar connection={sites.connection} />,
-        outcome: outcome && <TransferResult result={outcome} onDismiss={() => dismissOutcome(chain, wallet.safe, outcome.hash)} />,
+        siteBar: <FlatSiteBar connection={sites.connection} />, outcome: outcome && <TransferResult result={outcome} />,
       }} />
     )
     if (pending || path === send) return withAlerts(walletSend)
@@ -274,7 +266,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       <Screen title="Winterlock Wallet" testid="safe">
         <FlatSiteBar connection={sites.connection} />
         <FlatHome wallet={wallet} chain={chain} network={network} />
-        {outcome && <TransferResult result={outcome} onDismiss={() => dismissOutcome(chain, wallet.safe, outcome.hash)} />}
+        {outcome && <TransferResult result={outcome} />}
         <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
         <p class="t-small">No backup. Deleting your browser data loses this wallet.</p>
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>
