@@ -7,9 +7,10 @@
 // is set. Signing stays with the hash-based keys. A passkey that gives no PRF secret is refused,
 // and nothing falls back to a check without a secret: a "user verified" answer carries none, so it
 // never unlocks. Lost, the passkey leaves this browser's keys closed for good: the way on is the
-// one a forgotten password has, this browser set up again from the manager key (screens/lock.tsx,
-// "Can't unlock?"). Settings switches from one way to the other, the new lock set before the old
-// one goes.
+// one a forgotten password has (screens/lock.tsx, "Can't unlock?") — deleting this browser's keys
+// and starting a new wallet in NO_BACKUP builds (lib/flat-networks.ts, flatBuild), or setting this
+// browser up again from the manager key where one exists. Settings does not switch between a
+// passkey and a password in this branch.
 
 /** What this browser can do with a passkey here. `yes`: make one that keeps a secret (PRF) and
  * lock the keys with it; `no`: it can't keep the keys safe with one (no PRF), which Settings says;
@@ -38,20 +39,17 @@ export interface Passkey {
   registered(db: IDBDatabase): Promise<PasskeyRecord | null>
   /** makes a passkey and makes it the lock: its secret wraps the main key directly. At the setup,
    * where no vault is set yet: a new main key, wrapped by the passkey alone, as createVault makes
-   * one under a password. From Settings, while unlocked, a switch from the password: `password`
-   * checked first, then the main key wrapped by the passkey, opened again and compared, and only
-   * then the password's record deleted. Null where the person closed the prompt: no error, and
-   * nothing changes. A passkey that gives no secret is refused (PASSKEY_ERRORS.refused), and
-   * nothing is stored. */
+   * one under a password. The optional `password` parameter is reserved on the interface for a
+   * future switch from Settings (not wired in Settings on this branch). Null where the person
+   * closed the prompt: no error, and nothing changes. A passkey that gives no secret is refused
+   * (PASSKEY_ERRORS.refused), and nothing is stored. */
   register(db: IDBDatabase, password?: string): Promise<PasskeyRecord | null>
   /** asks for the passkey and opens the vault with its secret, as the password's unlock does;
    * false where the person closed the prompt, which is no error */
   unlock(db: IDBDatabase): Promise<boolean>
-  /** switches to a password, from Settings while unlocked: asks for the passkey first, so that
-   * whoever uses an unlocked browser can't put a lock of their own on it; then `password` wraps the
-   * main key (the password's record, as createVault writes it), and only then the passkey's copy is
-   * deleted. The passkey itself stays where it was saved. False where the person closed the
-   * prompt: nothing changes. */
+  /** reserved on the interface for a future switch back to a password from Settings (not wired in
+   * Settings on this branch): asks for the passkey first, then wraps the main key under `password`
+   * before deleting the passkey's copy. False where the person closed the prompt: nothing changes. */
   remove(db: IDBDatabase, password: string): Promise<boolean>
 }
 

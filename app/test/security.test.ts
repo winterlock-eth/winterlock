@@ -57,7 +57,7 @@ describe('the bar’s menu', () => {
     // routes, in its one screen across routes, so a connected site stays connected (browser-wallet.tsx)
     const wallet = readFileSync(new URL('../src/screens/browser-wallet.tsx', import.meta.url), 'utf8')
     expect(wallet).toContain("const security = path === '/security' || path.startsWith('/security/')")
-    expect(wallet).toMatch(/if \(intro\) return <Intro kind=\{intro\} \/>\n {2}if \(security\) return withAlerts\(<Suspense fallback=\{<p>Opening wallet…<\/p>\}><Security path=\{path\} \/><\/Suspense>\)\n/)
+    expect(wallet).toMatch(/if \(intro\) return <Intro kind=\{intro\} \/>\n {2}if \(security\) return withAlerts\(<Security path=\{path\} \/>\)\n/)
   })
 })
 
