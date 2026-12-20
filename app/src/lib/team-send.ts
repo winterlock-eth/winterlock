@@ -218,7 +218,9 @@ export async function teamStanding(env: Env, local: Local, safe: Address, tx: Sa
   try {
     c = await collect(env, chain, safe, hash)
   } catch (e) {
-    if (e instanceof ServiceError && e.status === 404) {
+    // not held at the relayer's queue while the nonce is open, whether Safe's service also
+    // answered 404 or failed to answer at all
+    if (e instanceof ServiceError && (e.status === 404 || (!!e.away?.length && e.away.every((s) => s === 'service')))) {
       const threshold = Number(await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'getThreshold' }))
       return { phase: 'signatures', have: 0, of: threshold }
     }

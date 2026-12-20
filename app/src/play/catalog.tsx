@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { AppContext } from '../app'
 import { type SafeAccount, getSafeAccount } from '../lib/db'
-import { startDapps } from '../lib/dapp-ext'
+import { asks, startDapps, watchAsks } from '../lib/dapp-ext'
 import { startSiteHere } from '../lib/site-here'
 import { HeaderAlerts, HeaderExtra, ScreenDb, SiteSlot } from '../ui'
 import { ActivityScreen, activityRoute } from '../screens/activity'
@@ -33,10 +33,18 @@ import { DOORS, READY_OVER } from './states-welcome'
 import { FLAT_LIST } from './states-flat-activity'
 import { CHAIN, WALLET } from './world'
 
+/** How many sites' requests wait in the catalog's stand-in queue while locked. */
+function useCatalogWaiting(): number {
+  const [, setN] = useState(0)
+  useEffect(() => watchAsks(() => setN((n) => n + 1)), [])
+  return asks().length
+}
+
 export function Catalog({ db }: { db: IDBDatabase }) {
   const [env] = useState(() => ({ db, core: standInCore() }))
   const [device, setDevice] = useState<SafeAccount | null>()
   const [path, setPath] = useState(location.hash.slice(1))
+  const waiting = useCatalogWaiting()
   const reload = async () => setDevice((await getSafeAccount(db)) ?? null)
   useEffect(() => {
     void reload()
@@ -67,7 +75,7 @@ export function Catalog({ db }: { db: IDBDatabase }) {
       <WalletContext.Provider value={{ env }}>
         <ScreenDb.Provider value={db}>
           {device ? (
-            <VaultGate path={path}>
+            <VaultGate path={path} waiting={waiting}>
               <HeaderExtra.Provider value={<SafeSwitch />}>
                 {/* a site's request on the wallet's screen, where a state set one (siteAsk) */}
                 <HeaderAlerts.Provider value={siteAsk() ?? <><AskBar /><RefusedBar /></>}>

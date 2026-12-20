@@ -68,7 +68,7 @@ import { soloSafe } from '../lib/solo'
 import { tokenLogo } from '../lib/token-logos'
 import { AddrPic, Glyph, NetworkMark, NetworkMarks, Screen, ShortAddr, icon } from '../ui'
 import { TokenMark } from './safe-shared'
-import { useJoinedSafes } from './switcher'
+import { useJoinedSafesState } from './switcher'
 import { knownLabel, routeNetwork, routeToken } from './token'
 
 /** The sentences of this screen, in one place for the wording read. */
@@ -711,7 +711,7 @@ export function FilterView(props: {
 export function usePartyNames(chain: number, entries: { party: Address | null }[]): (party: Address, on: number) => PartyName | null {
   const app = useApp()
   const owner = app.safeAccount?.owner
-  const safes = useJoinedSafes()
+  const { list: safes, error: safesError } = useJoinedSafesState()
   const [book, setBook] = useState<Map<string, string> | null>(null)
   const [ens, setEns] = useState<Map<string, string | null>>(new Map())
   useEffect(() => {
@@ -729,8 +729,9 @@ export function usePartyNames(chain: number, entries: { party: Address | null }[
   }, [safes, owner])
   const parties = [...new Set(entries.flatMap((e) => (e.party ? [e.party] : [])))]
   const key = parties.join()
+  const safesReady = safes !== null || safesError !== null
   useEffect(() => {
-    if (!book || !safes || !parties.length || !ENS_RESOLVER[chain]) return
+    if (!book || !safesReady || !parties.length || !ENS_RESOLVER[chain]) return
     let live = true
     ctxFor(app.env.db, chain)
       .then((ctx) => partyEnsNames(ctx, parties, accountsOn(chain), book))
@@ -741,7 +742,7 @@ export function usePartyNames(chain: number, entries: { party: Address | null }[
     return () => {
       live = false
     }
-  }, [key, book, accountsOn])
+  }, [key, book, accountsOn, safesReady])
   return (party, on) => partyName(party, accountsOn(on), book ?? new Map(), ens)
 }
 
