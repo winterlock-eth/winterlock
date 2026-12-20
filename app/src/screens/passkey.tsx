@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
+import { short } from '../lib/chain'
 import { flatBuild } from '../lib/flat-networks'
 import { type Availability, type PasskeyRecord, passkey } from '../lib/passkey'
 import type { Os } from '../lib/platform'
@@ -47,6 +48,9 @@ export function setupPlace(path: string): ManagerPlace {
  * flat wallet turn this on (play/states-passkey.ts). */
 export const NO_BACKUP = { on: flatBuild() }
 
+/** Whether this route or build offers an independent recovery guardian (`screens/flat-chains.tsx`). */
+export const hasGuardianOption = (path?: string): boolean => path === '/flat/chains' || !!import.meta.env.VITE_FLAT_SECOND_RPC
+
 /** The way this browser's keys are locked, chosen at the setup. */
 export type LockWay = 'passkey' | 'password'
 const YOUR: Record<LockWay, string> = { passkey: 'your passkey', password: 'your password' }
@@ -70,10 +74,12 @@ export const TEXTS = {
   making: 'Setting up your passkey',
   oneLock: 'One lock only.',
   /** the trade-off in one line: without a password, a lost passkey means the setup again, or, where
-   * the wallet has no backup, a new wallet */
-  lost: (a: ManagerPlace) =>
+   * the wallet has no backup, a new wallet (unless a recovery guardian is offered) */
+  lost: (a: ManagerPlace, guardian = false) =>
     NO_BACKUP.on
-      ? 'If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.'
+      ? guardian
+        ? 'If you lose it, this browser’s keys can’t be opened again. If you enrolled a recovery guardian, delete Winterlock’s keys here or open a fresh profile and reset with the guardian; otherwise start a new wallet.'
+        : 'If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.'
       : a === 'companion'
         ? 'If you lose it, pair your phone with this browser again.'
         : `If you lose it, set this browser up again ${AGAIN[a]}.`,
@@ -89,12 +95,21 @@ export const TEXTS = {
   asking: 'Waiting for your passkey',
   stuck: 'Can’t unlock?',
   /** what "Can't unlock?" opens with, for the way chosen: where the wallet has no backup
-   * (NO_BACKUP), that it can't be opened again and the one way on; else how the manager key sets
-   * this browser up again */
-  forgotLead: (way: LockWay) =>
+   * (NO_BACKUP), that it can't be opened again and the one way on (or recovery guardian where
+   * offered); else how the manager key sets this browser up again */
+  forgotLead: (way: LockWay, guardian = false) =>
     NO_BACKUP.on
-      ? `Without ${YOUR[way]}, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.`
+      ? guardian
+        ? `Without ${YOUR[way]}, this browser’s keys can’t be opened again. If you enrolled a recovery guardian, delete Winterlock’s keys here or open a fresh profile and reset with the guardian; otherwise the only way on is to start a new wallet.`
+        : `Without ${YOUR[way]}, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.`
       : `Without ${YOUR[way]}, nobody can open this browser’s keys. To go on, delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.`,
+  /** what "Can't unlock?" opens with when reading how this browser is locked failed */
+  readForgotLead: (guardian = false) =>
+    NO_BACKUP.on
+      ? guardian
+        ? 'Winterlock couldn’t read how this wallet is locked. Try again, or delete Winterlock’s keys here; if you enrolled a recovery guardian, you can reset the identity in a fresh profile with the guardian.'
+        : 'Winterlock couldn’t read how this wallet is locked, and this wallet has no backup. Try again, or delete it here and start a new wallet.'
+      : 'Winterlock couldn’t read how this wallet is locked. Try again, or delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.',
   /** a fold under the lead where the wallet has a manager key */
   forgotMore: 'What is lost, and why',
   forgotDetails: (way: LockWay) => [
@@ -112,21 +127,30 @@ export function lockFace(os: Os, rec: PasskeyRecord | null): { name: string | nu
 }
 
 /** The way this browser's keys are locked, once read: `can`, what this browser can do with a
- * passkey (null while it reads); `rec`, the passkey where it is the lock, else null (the password). */
-export function useLockWay(db: IDBDatabase): { can: Availability | null; rec: PasskeyRecord | null } {
-  const [way, setWay] = useState<{ can: Availability | null; rec: PasskeyRecord | null }>({ can: null, rec: null })
+ * passkey (null while it reads); `rec`, the passkey where it is the lock, else null (the password);
+ * `error`, set when reading the passkey failed so the lock never falls back to a password form;
+ * `busy` and `retry` to try reading again. */
+export function useLockWay(db: IDBDatabase): { can: Availability | null; rec: PasskeyRecord | null; error: string | null; busy: boolean; retry: () => void } {
+  const [attempt, setAttempt] = useState(0)
+  const [way, setWay] = useState<{ can: Availability | null; rec: PasskeyRecord | null; error: string | null; busy: boolean }>({
+    can: null,
+    rec: null,
+    error: null,
+    busy: true,
+  })
   useEffect(() => {
     let gone = false
+    setWay((w) => ({ ...w, busy: true }))
     const p = passkey()
     Promise.all([p.available(), p.registered(db)]).then(
-      ([can, rec]) => gone || setWay({ can, rec }),
-      () => gone || setWay({ can: 'hidden', rec: null }),
+      ([can, rec]) => gone || setWay({ can, rec, error: null, busy: false }),
+      (e) => gone || setWay({ can: null, rec: null, error: short(e) || 'Couldn’t check how this wallet is locked.', busy: false }),
     )
     return () => {
       gone = true
     }
-  }, [db])
-  return way
+  }, [db, attempt])
+  return { ...way, retry: () => setAttempt((n) => n + 1) }
 }
 
 /** The setup's first screen where this browser can keep a passkey (1B, design/components.css, 36,
@@ -139,6 +163,7 @@ export function LockChoice(props: { path: string; onPassword: () => void }) {
   const db = useWallet().env.db
   const act = useAction()
   const place = setupPlace(props.path)
+  const guardian = hasGuardianOption(props.path)
   async function viaPasskey() {
     await act.run(async (step) => (step(TEXTS.making), await passkey().register(db)))
   }
@@ -167,7 +192,7 @@ export function LockChoice(props: { path: string; onPassword: () => void }) {
         <Progress step={act.step} started={act.started} />
         <div class="lock-choice__notes">
           <p class="t-muted t-small" data-testid="lock-choice-lost" data-place={place}>
-            {TEXTS.oneLock} {TEXTS.lost(place)}
+            {TEXTS.oneLock} {TEXTS.lost(place, guardian)}
           </p>
           <details class="disclosure" data-testid="lock-choice-cant">
             <summary class="disclosure__summary">{TEXTS.cantLabel}</summary>

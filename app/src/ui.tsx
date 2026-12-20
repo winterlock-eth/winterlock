@@ -371,7 +371,7 @@ function BarMenu(props: { section?: MenuSection }) {
     <span class="menu-anchor">
       <Menu label={BAR_TEXTS.menu} icon="nav-menu-2" open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} foot={<VersionButton menu {...version} />} testid="bar-menu" buttonTestid="bar-menu-button" />
       <span class="sr-only" aria-live="polite">
-        {version.done ? 'Copied' : ''}
+        {version.done ? COPY_TEXTS.copied : ''}
       </span>
       <FeedbackDialog dialog={dialog} />
     </span>
@@ -402,7 +402,7 @@ export function VersionButton(props: { line: string; done: boolean; copy: () => 
     >
       <span class="btn__labels">
         <span data-s="rest">{props.menu ? props.line : buildShort(buildEnv())}</span>
-        <span data-s="done">Copied</span>
+        <span data-s="done">{COPY_TEXTS.copied}</span>
       </span>
     </button>
   )
@@ -415,7 +415,7 @@ export function VersionLine() {
     <>
       <VersionButton {...version} />
       <span class="sr-only" aria-live="polite">
-        {version.done ? 'Copied' : ''}
+        {version.done ? COPY_TEXTS.copied : ''}
       </span>
     </>
   )
@@ -646,6 +646,9 @@ export const posterFigureClass = (amount: string) => (amount.length > POSTER_CHA
  * other, a summary in a list or nested in another, plain. */
 export const summaryClass = (lead?: boolean) => (lead ? 'tx-summary tx-summary--lead stratum stratum--dusk stratum--panel stratum--flush stratum--bleed' : 'tx-summary')
 
+/** Shared copy words: the default address-copy label and what a polite live region says once copied. */
+export const COPY_TEXTS = { copy: 'Copy address', copied: 'Copied' } as const
+
 /** Copies `text`; true for 1.6 s after it worked (the button's done state). */
 export function useCopy(text: string): [boolean, () => Promise<void>] {
   const [done, setDone] = useState(false)
@@ -661,6 +664,59 @@ export function useCopy(text: string): [boolean, () => Promise<void>] {
   return [done, copy]
 }
 
+/** A copy-icon button's markup, shared across screens that copy with an icon (`CopyIconButton`,
+ * `CopyAddress`): static `aria-label` (so `"Copied"` is announced once, in the single polite live
+ * region), optional `children` before the icon, and the caller's `class` and `iconClass`. */
+export function CopyIcon(props: {
+  text: string
+  done: boolean
+  copy: () => void
+  class: string
+  iconClass: string
+  testid?: string
+  label?: string
+  ariaLabel?: string
+  children?: ComponentChildren
+}) {
+  const label = props.label ?? COPY_TEXTS.copy
+  return (
+    <>
+      <button
+        type="button"
+        class={`${props.class}${props.done ? ' is-done' : ''}`}
+        aria-label={props.ariaLabel ?? label}
+        title={label}
+        data-testid={props.testid}
+        data-value={props.text}
+        onClick={props.copy}
+      >
+        {props.children}
+        <svg class={props.iconClass} aria-hidden="true" focusable="false">
+          <use href={icon(props.done ? 'state-yes' : 'addr-copy')} />
+        </svg>
+      </button>
+      <span class="sr-only" aria-live="polite">
+        {props.done ? COPY_TEXTS.copied : ''}
+      </span>
+    </>
+  )
+}
+
+/** A copy-icon button with its own `useCopy` state (`CopyIcon`), for callers that don't lift the
+ * state out for hook-free tests. */
+export function CopyIconButton(props: {
+  text: string
+  class: string
+  iconClass: string
+  testid?: string
+  label?: string
+  ariaLabel?: string
+  children?: ComponentChildren
+}) {
+  const [done, copy] = useCopy(props.text)
+  return <CopyIcon {...props} done={done} copy={copy} />
+}
+
 /** A Copy button with its done state, said in a polite live region. `primary`: the amber primary,
  * where copying is the screen's one action (Receive). */
 export function CopyButton(props: { text: string; testid?: string; label?: string; primary?: boolean }) {
@@ -670,11 +726,11 @@ export function CopyButton(props: { text: string; testid?: string; label?: strin
       <button type="button" class={`btn ${props.primary ? 'btn--primary' : 'btn--secondary'} addr__copy${done ? ' is-done' : ''}`} data-testid={props.testid} onClick={copy}>
         <span class="btn__labels">
           <span data-s="rest">{props.label ?? 'Copy'}</span>
-          <span data-s="done">Copied</span>
+          <span data-s="done">{COPY_TEXTS.copied}</span>
         </span>
       </button>
       <span class="sr-only" aria-live="polite">
-        {done ? 'Copied' : ''}
+        {done ? COPY_TEXTS.copied : ''}
       </span>
     </>
   )

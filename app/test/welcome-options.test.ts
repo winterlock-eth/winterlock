@@ -203,7 +203,7 @@ describe('the panel over Home, in a page', () => {
       create: ['Your wallet is ready.', ['Done']],
       wallet: ['Your wallet is ready.Next, send your coins here from your other wallet.', ['Show my address', 'Later']],
       safe: ['Your wallet is ready.Next, add your Safe to sign for it here.', ['Add your Safe', 'Later']],
-      more: ['Your wallet is ready.Your manager key is in this browser for now. You can move it to a phone or the board later in Security.', ['Done']],
+      more: ['Your wallet is ready.Your keys stay encrypted in this browser. You can manage lock settings in Security.', ['Done']],
     }
     for (const [at, [words, ways]] of Object.entries(want)) {
       await show(at as ReadyAt)

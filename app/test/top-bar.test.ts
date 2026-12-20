@@ -123,6 +123,7 @@ describe('the address line one copy target (“make the clickable part of the co
     expect(rest.said).toBe('')
     const done = at(true)
     expect(done.button.props.class).toBe('switcher__meta switcher__copy is-done')
+    expect(done.button.props['aria-label']).toBe('Copy address')
     expect(String(done.use.props.href)).toMatch(/#state-yes$/)
     expect(text(done.parts[1])).toBe(short)
     expect(done.said).toBe('Copied')

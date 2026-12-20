@@ -33,7 +33,7 @@ import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { type OwnAccounts, joinedOwn } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { waitingForYou } from '../lib/waiting-badge'
-import { AddrBlocks, AddrPic, Chevron, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, icon, useCopy } from '../ui'
+import { AddrBlocks, AddrPic, Chevron, CopyIcon, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, useCopy } from '../ui'
 import { NameField, hasName, useMissing } from './name-field'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
@@ -153,20 +153,12 @@ export function Who(props: { lines: Lines; address: Address; title: string; chev
  * Ethereum first and on top, then Base, then Arbitrum One (NetworkMarks' `firstOnTop`; Max, 18 Dec). */
 export function CopyAddress(props: { address: Address; chains: number[]; done: boolean; copy: () => void }) {
   return (
-    <>
-      <button type="button" class={`switcher__meta switcher__copy${props.done ? ' is-done' : ''}`} aria-label={TEXTS.copy} title={TEXTS.copy} data-testid="switcher-copy" data-value={props.address} onClick={props.copy}>
-        <NetworkMarks chains={props.chains} firstOnTop />
-        <span data-testid="switcher-address">
-          <ShortAddr value={props.address} />
-        </span>
-        <svg class="switcher__copy-icon" aria-hidden="true" focusable="false">
-          <use href={icon(props.done ? 'state-yes' : 'addr-copy')} />
-        </svg>
-      </button>
-      <span class="sr-only" aria-live="polite">
-        {props.done ? TEXTS.copied : ''}
+    <CopyIcon text={props.address} done={props.done} copy={props.copy} class="switcher__meta switcher__copy" iconClass="switcher__copy-icon" testid="switcher-copy">
+      <NetworkMarks chains={props.chains} firstOnTop />
+      <span data-testid="switcher-address">
+        <ShortAddr value={props.address} />
       </span>
-    </>
+    </CopyIcon>
   )
 }
 
@@ -178,13 +170,17 @@ function AddressCopy(props: { address: Address; chains: number[] }) {
 
 /** The member's list of Safes, kept current: a rename shows at once on the screens already open
  * (#145). Until it is read, the switcher's last read (lastRead), so a screen made anew shows at
- * once; null where there is none. */
+ * once; null while unread, or an empty list if reading fails. */
 export function useJoinedSafes(): JoinedSafe[] | null {
   const app = useApp()
   const [list, setList] = useState<JoinedSafe[] | null>(() => lastRead.get(app.env.db)?.list ?? null)
   useEffect(() => {
     let live = true
-    const read = () => joinedSafes(app.env.db).then((l) => live && setList(l), () => {})
+    const read = () =>
+      joinedSafes(app.env.db).then(
+        (l) => live && setList(l),
+        () => live && setList((had) => had ?? []),
+      )
     void read()
     const stop = watchSafes(read)
     return () => {

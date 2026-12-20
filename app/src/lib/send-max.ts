@@ -9,6 +9,7 @@
 // gas price moved), which the relayer refuses or quotes past the balance. Any other token goes
 // whole: the relayer never takes its fee in it.
 
+import { isLowBalanceRefusal } from './flat-relay'
 import type { Transfer } from './flows'
 import { Refused } from './keylog'
 import { RelayerError } from './relayer'
@@ -26,8 +27,9 @@ export interface Priced {
 // Only a declined balance check justifies changing the amount. Preserve transport,
 // validation and account errors for the review screen. The relayer currently sends text.
 function insufficientBalance(e: unknown): boolean {
-  return e instanceof RelayerError && e.status >= 400 && e.status < 500 &&
-    /^The relayer: the Safe holds too little (?:USDC or ETH|ETH|USDC) to pay for this transaction and what it sends[.]?$/i.test(e.message)
+  if (!(e instanceof RelayerError) || e.status < 400 || e.status >= 500) return false
+  const said = /^The relayer: (.*)$/i.exec(e.message)?.[1]
+  return !!said && isLowBalanceRefusal(said)
 }
 
 /** A transfer of all of `balance`, as `t` asks it, quoted through `ask` (in `currency` where it
