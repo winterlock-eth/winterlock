@@ -116,11 +116,29 @@ export function RefusedBar() {
 
 /** One refused request, as the bar shows it: the title, which site asked what of which account and
  * that nothing was signed (`asked`), the reason in a fold (`why`: its kind, data-why, and its
- * words), open at first where the member can do something about it (`open`), and Dismiss. `data`:
- * the note's data-* attributes, as tests read them. */
+ * words), or right under the title where the member can do something about it (`open`), and
+ * Dismiss. `data`: the note's data-* attributes, as tests read them. */
 export function RefusedNote(props: { who: Who; asked: ComponentChildren; askedTip?: string; why: [string, string]; open?: boolean; data: Record<string, string | number | undefined>; onDismiss: () => void }) {
   const data = Object.fromEntries(Object.entries(props.data).map(([k, v]) => [`data-${k}`, v]))
   const [whyKind, whyText] = props.why
+  if (props.open) {
+    return (
+      <div class="note note--danger" data-testid="dapp-refused" {...data}>
+        <p class="note__title">{TEXTS.title(props.who)}</p>
+        <p data-testid="dapp-refused-why" data-why={whyKind}>
+          {whyText}
+        </p>
+        <p class="t-small t-muted" data-testid="dapp-refused-asked" title={props.askedTip}>
+          {props.asked}
+        </p>
+        <div class="actions row">
+          <button type="button" class="btn btn--secondary" data-testid="dapp-refused-dismiss" onClick={props.onDismiss}>
+            {TEXTS.dismiss}
+          </button>
+        </div>
+      </div>
+    )
+  }
   return (
     <div class="note note--danger" data-testid="dapp-refused" {...data}>
       <p class="note__title">{TEXTS.title(props.who)}</p>
@@ -129,7 +147,7 @@ export function RefusedNote(props: { who: Who; asked: ComponentChildren; askedTi
       </p>
       {/* the reason folded, closed at first: each refusal its own; Dismiss beside it */}
       <div class="row">
-        <details class="disclosure" data-testid="dapp-refused-fold" open={props.open}>
+        <details class="disclosure" data-testid="dapp-refused-fold">
           <summary class="disclosure__summary">{TEXTS.whyFold}</summary>
           <div class="disclosure__body">
             <p class="t-small" data-testid="dapp-refused-why" data-why={whyKind}>

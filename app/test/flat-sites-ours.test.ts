@@ -394,14 +394,22 @@ describe('a site’s request in the flat wallet', () => {
     expect(a.rejected).toBe(1)
   })
 
-  it('refused: the refused bar’s note, which site asked what, the wallet’s reason open, Dismiss', async () => {
+  it('refused: the refused bar’s note, the wallet’s reason right on top without a fold, then which site asked what, and Dismiss', async () => {
     const reason = 'Your wallet needs more ETH to pay the fee for this transaction. It holds 0.0025 ETH, and this transaction sends 0.002 ETH.'
     const a = ask({ refused: reason })
     await show(h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET }))
-    expect(q('dapp-refused')?.textContent).toContain('Winterlock refused a site’s request without asking you')
-    expect(q('dapp-refused-asked')?.textContent).toBe(`${SITE} asked your Winterlock Wallet for a transaction. Nothing was signed.`)
-    expect(q('dapp-refused-fold')?.getAttribute('open')).not.toBeNull()
+    const note = q('dapp-refused')!
+    expect(note.textContent).toContain('Winterlock refused a site’s request without asking you')
+    expect(q('dapp-refused-fold')).toBeNull()
     expect(q('dapp-refused-why')?.textContent).toBe(reason)
+    expect(q('dapp-refused-why')?.getAttribute('data-why')).toBe('wallet')
+    expect(q('dapp-refused-asked')?.textContent).toBe(`${SITE} asked your Winterlock Wallet for a transaction. Nothing was signed.`)
+    expect(note.children.map((c) => c.getAttribute('data-testid') ?? c.getAttribute('class'))).toEqual([
+      'note__title',
+      'dapp-refused-why',
+      'dapp-refused-asked',
+      'actions row',
+    ])
     await tap('dapp-refused-dismiss')
     expect(a.rejected).toBe(1)
   })

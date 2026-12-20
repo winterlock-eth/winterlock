@@ -63,9 +63,9 @@ function Terms({ wallet, chain, nonce, value, total, receiver, token }: Pick<Pro
   return (
     <>
       <p data-testid="send-network">{flatNetworkName(chain)} · Safe nonce {String(nonce)}</p>
-      <Addr label="From" value={wallet.safe} full />
+      <Addr label="From" value={wallet.safe} full iconCopy />
       <p data-testid="relayer-cost">Maximum fee <Fee value={total} />.{!token && <> Total at most <Amount value={value + feeCeiling(total, 18)} decimals={18} unit="ETH" round="exact" />.</>}</p>
-      {receiver && receiver !== zeroAddress && <Addr label="Fee recipient" value={receiver} full />}
+      {receiver && receiver !== zeroAddress && <Addr label="Fee recipient" value={receiver} full iconCopy />}
     </>
   )
 }
@@ -75,7 +75,7 @@ function PendingSummary({ chain, safe, intent, to, value }: { chain: number; saf
   if (intent.kind !== 'call') return <TransferSummary {...sent(intent, to, value)} />
   return (
     <div data-testid="pending-call">
-      <Addr label="Calls" value={intent.to} full testid="pending-call-to" />
+      <Addr label="Calls" value={intent.to} full testid="pending-call-to" iconCopy />
       <CallLine chain={chain} d={decode(safeTx({ to: intent.to, value: intent.value, data: intent.data, nonce: intent.nonce }), safe).decoded} />
       <p>Sends {eth(intent.value)} with the call · {(intent.data.length - 2) / 2} bytes of call data</p>
       <details class="disclosure">
@@ -310,15 +310,20 @@ export const descriptions = {
   superseded: 'A different transaction used this nonce. Check what executed before paying again.',
 }
 
-export function TransferResult({ result }: { result: FlatOutcome }) {
+export function TransferResult({ result, onDismiss }: { result: FlatOutcome; onDismiss?: () => void }) {
   return (
     <Panel title="Last transfer" testid="send-result">
       <p data-testid="done" data-status={result.status} data-hash={result.transaction}>{descriptions[result.status]}</p>
-      {result.status === 'paid' && result.payment && <Addr value={result.payment.to} testid="paid-to" full
+      {result.status === 'paid' && result.payment && <Addr value={result.payment.to} testid="paid-to" full iconCopy
         label={result.payment.kind === 'call' ? 'Called' : `Paid ${units(BigInt(result.payment.value), result.payment.token)} to`} />}
       <p>Safe nonce {result.nonce}{result.refund != null && <> · Fee <Fee value={BigInt(result.refund)} /></>}</p>
-      {result.transaction && <Addr value={result.transaction} label="Transaction hash" />}
-      <Addr value={result.hash} label="Safe transaction hash" />
+      {result.transaction && <Addr value={result.transaction} label="Transaction hash" iconCopy />}
+      <Addr value={result.hash} label="Safe transaction hash" iconCopy />
+      {onDismiss && (
+        <div class="actions row">
+          <button type="button" class="btn btn--secondary" data-testid="result-dismiss" onClick={onDismiss}>Close</button>
+        </div>
+      )}
     </Panel>
   )
 }
