@@ -36,6 +36,7 @@ import { JoinPage } from '../src/screens/join'
 import { TeamSend } from '../src/screens/team-send'
 import { TxScreen } from '../src/screens/transaction'
 import { HeaderAlerts, HeaderExtra, HeaderSheet, Screen, SiteSlot } from '../src/ui'
+import { ConnectedSiteRow, ConnectedSitesNone } from '../src/screens/dapp-ask'
 import { type FlatConnection, FlatConnectedSites } from '../src/screens/flat-sites'
 import { freshDb } from './flat-helpers'
 
@@ -265,12 +266,21 @@ describe('an existing wallet', () => {
     // the list alone: WalletConnect's dapps would ask the release's queue, which this wallet doesn't show
     const body = [screen.props.children].flat().filter(Boolean) as El[]
     expect(body.map((c) => [c.type, c.props.connected, c.props.here])).toEqual([[FlatConnectedSites, connected, { chain: CHAIN, safe: SAFE }]])
-    // from a team Safe's home, the same list, the Safe it opened from as `here`
+    // shared row: same Safe omits safe address; Disconnect calls the connection's handler
+    const ownRows = [call(body[0]).props.children].flat() as El[]
+    expect(ownRows).toHaveLength(1)
+    expect([ownRows[0].type, ownRows[0].props.origin, ownRows[0].props.sees, ownRows[0].props.safe, ownRows[0].props.onMove]).toEqual([ConnectedSiteRow, 'https://try.example', 'your wallet', undefined, undefined])
+    ;(ownRows[0].props.onDisconnect as () => void)()
+    expect(disconnect).toHaveBeenCalledOnce()
+    // from a team Safe's home, the same list, the Safe it opened from as `here`, so the shared row shows the wallet's Safe address
     const team = ([call(shell(`/safe/${CHAIN}/${OTHER}/sites`, { connected }).screen).props.children].flat() as El[])[0]
     expect([team.type, team.props.connected, team.props.here]).toEqual([FlatConnectedSites, connected, { chain: CHAIN, safe: OTHER }])
+    const teamRows = [call(team).props.children].flat() as El[]
+    expect([teamRows[0].type, teamRows[0].props.safe]).toEqual([ConnectedSiteRow, SAFE])
     // none while the listener holds none, and where nothing listens (the test networks' build)
     const none = ([call(shell(`${HOME}/sites`).screen).props.children].flat() as El[])[0]
     expect([none.type, none.props.connected]).toEqual([FlatConnectedSites, []])
+    expect(child(call(none)).type).toBe(ConnectedSitesNone)
   })
 
   it('opens Home for another Safe’s pages and for what isn’t wired yet', () => {

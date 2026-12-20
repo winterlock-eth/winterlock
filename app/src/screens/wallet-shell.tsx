@@ -50,7 +50,7 @@ export interface ShellWallet {
   siteBar: ComponentChildren
   asks: ComponentChildren
   sheet?: ComponentChildren
-  /** the sites connected to the wallet, for Connected sites (flat-sites.tsx, useFlatSites) */
+  /** the sites connected to the wallet in this window, for Connected sites (flat-sites.tsx, useFlatSites) */
   connected?: FlatConnection[]
   /** the last payment's outcome (TransferResult), on Home */
   outcome?: ComponentChildren
@@ -114,8 +114,9 @@ export function FlatDetail(props: { chain: number; safe: Address; id: string }) 
 /** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,
  * and his pending screen while a payment waits; his Activity and token pages, and a transaction's
  * details over his Activity's entry; Add a Safe and a Safe's signers on the wallet's port and reads
- * (wallet-team.tsx); Connected sites, the sites connected to the wallet's Safe, from any Safe's
- * home (flat-sites.tsx). A team Safe's on the wallet's network: Send through the team port
+ * (wallet-team.tsx); Connected sites, the sites connected to the wallet's Safe in this window,
+ * from any Safe's home (flat-sites.tsx). A team Safe's on the wallet's network: Send through the
+ * team port
  * (team-send.tsx); a queued transaction, its approvals counted as the Safe counts them
  * (lib/confirmations.ts), signed and sent there (teamActions); Activity, with what it paid through
  * the wallet, and a transaction's details there. */

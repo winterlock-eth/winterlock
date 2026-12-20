@@ -262,8 +262,9 @@ export default function BrowserWallet({ path }: { path: string }) {
     )
     if (path === `${home}/activity`) return withAlerts(<FlatActivity wallet={wallet} chain={chain} />)
     if (path.startsWith(`${home}/token/`)) return withAlerts(<FlatToken wallet={wallet} chain={chain} token={path.slice(`${home}/token/`.length)} network={network} />)
-    // Connected sites, from the bar's menu on Home: the sites connected to this wallet, each with its
-    // Disconnect (screens/flat-sites.tsx), as our Home's menu opens them on the test networks
+    // Connected sites, from the bar's menu on Home: the sites connected to this wallet in this
+    // window, each with its Disconnect (screens/flat-sites.tsx), as our Home's menu opens them on
+    // the test networks
     if (path === `${home}/sites`) return withAlerts(
       <Screen title={BAR_TEXTS.sites} back="/" testid="home-sites">
         <FlatConnectedSites connected={sites.connected} here={{ chain, safe: wallet.safe }} />

@@ -26,7 +26,7 @@ import { loadSuffixes, suffixesNow } from '../lib/site-name'
 import { AddrPic, BarSheet, ErrorLine, HoldButton, NetworkMark, Panel, Progress, ShortAddr, type StepState } from '../ui'
 import { usePermitReads } from './approvals'
 import { signLabel } from './balance-changes'
-import { AskGuard, MessageBody, MessageNoteFold, TEXTS as ASK_TEXTS } from './dapp-ask'
+import { AskGuard, ConnectedSiteRow, ConnectedSitesNone, MessageBody, MessageNoteFold, TEXTS as ASK_TEXTS } from './dapp-ask'
 import { RefusedNote, TEXTS as REFUSED } from './dapp-refused'
 import { MessageButtons, MessageNotes, RefusedMessage, TEXTS as GUARD_TEXTS } from './message-guards'
 import { type BarActions, type BarChoice, type Flow, type Open, type Step, FlowPanel, SiteBarView, SiteHead, askIcon, barAccount, barSite, focusStep, ownAccount, stepAfter, stepBefore, useHostFit } from './site-bar'
@@ -42,8 +42,8 @@ export type FlatSiteState = { ask?: FlatAsk; offline: boolean; connection?: Flat
  * accept a site identity from a pasted request or a window.postMessage event. The listener lasts
  * while the same Safe and device registration stay open: a new balance or nonce keeps the pages
  * connected. `settled`: a site's transaction was paid or is pending in the wallet. `connected`:
- * every site connected, in any tab, for Connected sites: one each, in the order they connected,
- * its Disconnect ending it in each of its tabs. */
+ * every site connected in this window's tabs, for Connected sites: one each, in the order they
+ * connected, its Disconnect ending it in each of its tabs in this window. */
 export function useFlatSites(wallet: FlatAccount | undefined, settled?: () => void): FlatSiteState & { connected: FlatConnection[] } {
   const { env } = useWallet()
   const [ask, setAsk] = useState<FlatAsk>()
@@ -146,25 +146,24 @@ export function FlatSiteBar({ connection }: Pick<FlatSiteState, 'connection'>) {
   return <SiteBarView site={barSite(connection.origin, account, suffixes)} icon={icon && icon !== broken ? icon : null} open={open} flow={null} owner={owner} on={on} fit={fit} />
 }
 
-/** Connected sites, from the bar's menu: each site connected to the wallet, in the release's rows
- * and words (dapp-ask.tsx, ConnectedSites), with its Disconnect, which ends the connection and tells
- * the site; "None yet" while none is. A site sees the wallet's own Safe alone: from another Safe's
- * home (`here`) its address follows, and there is no "Use this Safe". */
+/** Connected sites, from the bar's menu: each site connected to the wallet in this window, using
+ * the shared row (dapp-ask.tsx, ConnectedSiteRow), with its Disconnect, which ends the connection
+ * in this window's tabs and tells the site; "None yet" while none is. A site sees the wallet's own
+ * Safe alone: from another Safe's home (`here`) its address follows, and there is no "Use this Safe". */
 export function FlatConnectedSites({ connected, here }: { connected: FlatConnection[]; here: { chain: number; safe: Address } }) {
   return (
     <Panel>
       {connected.length === 0 ? (
-        <p class="t-muted t-small" data-testid="dapp-sites-none">None yet</p>
+        <ConnectedSitesNone />
       ) : (
         connected.map((c) => (
-          <p key={c.origin} class="t-small row" data-testid="dapp-site" data-origin={c.origin}>
-            <span>
-              <strong>{c.origin}</strong> sees {ASK_TEXTS.wallet}{!(c.chain === here.chain && isAddressEqual(c.safe, here.safe)) && <> <ShortAddr value={c.safe} /></>}
-            </span>{' '}
-            <button type="button" class="btn btn--secondary" data-testid="dapp-disconnect" onClick={c.disconnect}>
-              Disconnect
-            </button>
-          </p>
+          <ConnectedSiteRow
+            key={c.origin}
+            origin={c.origin}
+            sees={ASK_TEXTS.wallet}
+            safe={c.chain === here.chain && isAddressEqual(c.safe, here.safe) ? undefined : c.safe}
+            onDisconnect={c.disconnect}
+          />
         ))
       )}
     </Panel>

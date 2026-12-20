@@ -23,6 +23,7 @@ import { LOCAL_TEST_TOKEN as TST } from '../src/lib/flat-tokens'
 import { seenTokens } from '../src/lib/held-tokens'
 import { ERC20_ABI, MAX_UINT256, batchTx, safeTx } from '../src/lib/safe'
 import { soloSafe } from '../src/lib/solo'
+import { ConnectedSiteRow, ConnectedSitesNone } from '../src/screens/dapp-ask'
 import { FlatReader } from '../src/screens/flat-site-review'
 import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar, isFullSiteAsk } from '../src/screens/flat-sites'
 import { Addr, HOLD_MS } from '../src/ui'
@@ -113,18 +114,57 @@ describe('the flat wallet’s Connected sites', () => {
     await show(h(FlatConnectedSites, { connected, here: { chain: 31337, safe: SAFE } }))
     const rows = all('dapp-site')
     expect(rows.map((r) => r.getAttribute('data-origin'))).toEqual([SITE, 'http://127.0.0.1:5300'])
+    expect(rows.map((r) => r.getAttribute('class'))).toEqual(['t-small row', 't-small row'])
     expect(rows.map((r) => r.textContent)).toEqual([`${SITE} sees your wallet Disconnect`, 'http://127.0.0.1:5300 sees your wallet Disconnect'])
     expect(all('dapp-move')).toHaveLength(0)
     await act(() => (rows[1].querySelector('[data-testid="dapp-disconnect"]') as MiniElement).click())
     expect(off).toEqual(['http://127.0.0.1:5300'])
     expect(q('dapp-sites-none')).toBeNull()
     await act(() => render(null, root as never))
-    // from a team Safe's home: the wallet's Safe, its address after "your wallet"
+    // from a team Safe's home: the wallet's Safe, its short address after "your wallet"
+    const shortSafe = `${SAFE.slice(0, 8)}…${SAFE.slice(-6)}`
     await show(h(FlatConnectedSites, { connected: [site(SITE)], here: { chain: 31337, safe: getAddress('0x5afe00000000000000000000000000000000beef') } }))
-    expect(q('dapp-site')?.textContent).toContain(`${SITE} sees your wallet 0x`)
+    expect(q('dapp-site')?.textContent).toBe(`${SITE} sees your wallet ${shortSafe} Disconnect`)
+    expect(all('dapp-move')).toHaveLength(0)
+    await act(() => render(null, root as never))
+    // from the same Safe address on another chain: short address still shown
+    await show(h(FlatConnectedSites, { connected: [site(SITE)], here: { chain: 11155111, safe: SAFE } }))
+    expect(q('dapp-site')?.textContent).toBe(`${SITE} sees your wallet ${shortSafe} Disconnect`)
     await act(() => render(null, root as never))
     await show(h(FlatConnectedSites, { connected: [], here: { chain: 31337, safe: SAFE } }))
-    expect([q('dapp-sites-none')?.textContent, all('dapp-site')]).toEqual(['None yet', []])
+    expect([q('dapp-sites-none')?.textContent, q('dapp-sites-none')?.getAttribute('class'), all('dapp-site')]).toEqual(['None yet', 't-muted t-small', []])
+  })
+
+  it('shared ConnectedSiteRow and ConnectedSitesNone preserve classes, testids, optional note, ShortAddr, Use this Safe, Disconnect, and empty-state tip', async () => {
+    const moved = vi.fn()
+    const disconnected = vi.fn()
+    const shortSafe = `${SAFE.slice(0, 8)}…${SAFE.slice(-6)}`
+    await show(
+      h(ConnectedSiteRow, {
+        origin: SITE,
+        note: h('span', { 'data-testid': 'listed-note' }, ' Listed.'),
+        sees: 'Treasury',
+        safe: SAFE,
+        onMove: moved,
+        onDisconnect: disconnected,
+      }),
+    )
+    const row = q('dapp-site')!
+    expect(row.getAttribute('class')).toBe('t-small row')
+    expect(row.getAttribute('data-origin')).toBe(SITE)
+    expect(q('listed-note')?.textContent).toBe(' Listed.')
+    expect(row.textContent).toBe(`${SITE} Listed. sees Treasury ${shortSafe} Use this Safe Disconnect`)
+    await tap('dapp-move')
+    expect(moved).toHaveBeenCalledOnce()
+    await tap('dapp-disconnect')
+    expect(disconnected).toHaveBeenCalledOnce()
+
+    await act(() => render(null, root as never))
+    await show(h(ConnectedSitesNone, { tip: 'Connect from the site.' }))
+    const empty = q('dapp-sites-none')!
+    expect(empty.getAttribute('class')).toBe('t-muted t-small')
+    expect(empty.querySelector('.term__label')?.textContent).toBe('None yet')
+    expect(empty.querySelector('.term__tip')?.textContent).toBe('Connect from the site.')
   })
 })
 

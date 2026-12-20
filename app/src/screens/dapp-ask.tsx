@@ -615,6 +615,50 @@ function TxAsk(props: { a: Ask; dev: SafeAccount }) {
   )
 }
 
+/** One row in Connected sites, shared by ConnectedSites and the flat wallet's FlatConnectedSites. */
+export function ConnectedSiteRow(props: {
+  origin: string
+  note?: ComponentChildren
+  sees: string
+  safe?: Address
+  onMove?: () => void
+  onDisconnect: () => void
+}) {
+  return (
+    <p class="t-small row" data-testid="dapp-site" data-origin={props.origin}>
+      <span>
+        <strong>{props.origin}</strong>
+        {props.note} sees {props.sees}
+        {props.safe && (
+          <>
+            {' '}
+            <ShortAddr value={props.safe} />
+          </>
+        )}
+      </span>{' '}
+      {props.onMove && (
+        <>
+          <button type="button" class="btn btn--secondary" data-testid="dapp-move" onClick={props.onMove}>
+            Use this Safe
+          </button>{' '}
+        </>
+      )}
+      <button type="button" class="btn btn--secondary" data-testid="dapp-disconnect" onClick={props.onDisconnect}>
+        Disconnect
+      </button>
+    </p>
+  )
+}
+
+/** Empty state for Connected sites, shared by ConnectedSites and FlatConnectedSites. */
+export function ConnectedSitesNone(props: { tip?: string }) {
+  return (
+    <p class="t-muted t-small" data-testid="dapp-sites-none">
+      {props.tip ? <Term tip={props.tip}>None yet</Term> : 'None yet'}
+    </p>
+  )
+}
+
 export function ConnectedSites(props: { here?: { chain: number; safe: Address }; untitled?: boolean }) {
   const app = useApp()
   const [list, setList] = useState<Site[] | null>(null)
@@ -631,49 +675,33 @@ export function ConnectedSites(props: { here?: { chain: number; safe: Address };
   return (
     <Panel title={props.untitled ? undefined : 'Connected sites'}>
       {list.length === 0 ? (
-        <p class="t-muted t-small" data-testid="dapp-sites-none">
-          <Term tip="A site connects through Winterlock in its list of wallets, and asks here first.">None yet</Term>
-        </p>
+        <ConnectedSitesNone tip="A site connects through Winterlock in its list of wallets, and asks here first." />
       ) : (
-        list.map((s) => (
-          <p key={s.origin} class="t-small row" data-testid="dapp-site" data-origin={s.origin}>
-            <span>
-              <strong>{s.origin}</strong>
-              <ListedNote site={s.origin} />{' '}
-              {props.here && s.chain === props.here.chain && s.safe.toLowerCase() === props.here.safe.toLowerCase() ? (
-                `sees ${owner && isSoloSafe(s.safe, owner) ? TEXTS.wallet : 'this Safe'}`
-              ) : (
-                <>
-                  sees {owner && isSoloSafe(s.safe, owner) ? TEXTS.wallet : theSafe(names(s.chain, s.safe))} <ShortAddr value={s.safe} />
-                </>
-              )}
-            </span>{' '}
-            {props.here && !(s.chain === props.here.chain && s.safe.toLowerCase() === props.here.safe.toLowerCase()) && (
-              <button
-                type="button"
-                class="btn btn--secondary"
-                data-testid="dapp-move"
-                onClick={async () => {
-                  await moveSite(app.env.db, s.origin, props.here!.chain, props.here!.safe)
-                  setN((x) => x + 1)
-                }}
-              >
-                Use this Safe
-              </button>
-            )}{' '}
-            <button
-              type="button"
-              class="btn btn--secondary"
-              data-testid="dapp-disconnect"
-              onClick={async () => {
+        list.map((s) => {
+          const same = !!props.here && s.chain === props.here.chain && s.safe.toLowerCase() === props.here.safe.toLowerCase()
+          const wallet = !!owner && isSoloSafe(s.safe, owner)
+          return (
+            <ConnectedSiteRow
+              key={s.origin}
+              origin={s.origin}
+              note={<ListedNote site={s.origin} />}
+              sees={wallet ? TEXTS.wallet : same ? 'this Safe' : theSafe(names(s.chain, s.safe))}
+              safe={same ? undefined : s.safe}
+              onMove={
+                props.here && !same
+                  ? async () => {
+                      await moveSite(app.env.db, s.origin, props.here!.chain, props.here!.safe)
+                      setN((x) => x + 1)
+                    }
+                  : undefined
+              }
+              onDisconnect={async () => {
                 await disconnect(app.env.db, s.origin)
                 setN((x) => x + 1)
               }}
-            >
-              Disconnect
-            </button>
-          </p>
-        ))
+            />
+          )
+        })
       )}
     </Panel>
   )
