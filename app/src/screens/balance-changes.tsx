@@ -7,6 +7,7 @@
 // links to Settings' Networks, which says whether an endpoint can, and the screen's signing button
 // says it signs without an estimate (onState).
 
+import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
 import type { Address } from 'viem'
 import { AppContext } from '../app'
@@ -79,9 +80,51 @@ export function signLabel(label: string, s: EstimateState): string {
 
 const shortAddress = (a: string) => `${a.slice(0, 8)}…${a.slice(-6)}`
 
+/** Runs `estimate` once per quote (`txKey`) and tracks its state, RPC host and moved tokens.
+ * Shared by BalanceChanges and SiteTxReview. */
+export function useBalanceEstimate(
+  chain: number,
+  safe: Address,
+  tx: SafeTx,
+  db: IDBDatabase | null,
+  reader?: () => Promise<Ctx>,
+  onState?: (s: EstimateState) => void,
+  onTokens?: (tokens: Address[]) => void,
+) {
+  const key = txKey(chain, safe, tx)
+  const [est, setEst] = useState<Estimate | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [host, setHost] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    setEst(null)
+    setError(null)
+    ;(async () => {
+      try {
+        const ctx = reader ? await reader() : await ctxFor(db!, chain)
+        if (live) setHost(hostOf(ctx.rpcUrl))
+        const e = await estimate(ctx, safe, tx, db)
+        if (live) setEst(e)
+      } catch (e) {
+        if (live) setError(short(e))
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [key])
+
+  const s = est?.simulation
+  const state: EstimateState = error ? 'error' : !s ? 'running' : s.kind === 'ran' ? (s.success ? 'ran' : 'fails') : s.kind
+  useEffect(() => onState?.(state), [state])
+  useEffect(() => onTokens?.(est ? tokensMoved(est) : []), [est])
+  return { est, error, host, state }
+}
+
 /** An amount as the list shows it, rounded for reading (lib/amounts.ts), exact in its title and
  * data-value: ETH and ERC-20 tokens whose decimals are known; the rest as amountText says. */
-function AmountOf(props: { a: Asset; amount: bigint; tokens: Record<string, TokenInfo>; round: 'up' | 'down' | 'fee' }) {
+export function AmountOf(props: { a: Asset; amount: bigint; tokens: Record<string, TokenInfo>; round: 'up' | 'down' | 'fee' | 'exact' }) {
   const { a, amount } = props
   if (a.kind === 'eth') return <Amount value={amount} decimals={18} unit="ETH" round={props.round} />
   const t = props.tokens[a.token.toLowerCase()] ?? {}
@@ -98,43 +141,241 @@ export function amountText(a: Asset, amount: bigint, tokens: Record<string, Toke
   return `${amount} of token #${a.id}`
 }
 
+/** The "Balance changes" heading and its tip explaining how the estimate runs and what is listed.
+ * Shared by BalanceChanges and SiteTxReview. */
+export function BalanceChangesTitle(props: { behind?: boolean }) {
+  return (
+    <strong>
+      <Term
+        testid="balance-changes-how"
+        tip={
+          <>
+            {TEXTS.titleTip}
+            {props.behind ? TEXTS.howBehind : ''}{' '}
+            <span data-testid="balance-changes-listed">{TEXTS.howListed}</span>
+          </>
+        }
+      >
+        {BALANCE_CHANGES_TITLE}
+      </Term>
+    </strong>
+  )
+}
+
+/** Status messages for an estimate: running, error, used nonce, unsupported RPC, checked-only,
+ * call fails, and (when `none` is not false) zero-moves ran. `bar` wraps warnings in `.tx-warn-bar`
+ * for Option D's SiteTxReview; default keeps BalanceChanges' release layout unchanged. */
+export function EstimateStatusNote(props: {
+  state: EstimateState
+  est: Estimate | null
+  error: string | null
+  host: string | null
+  chainName: string
+  it: string
+  fixed?: boolean
+  hasFee?: boolean
+  feeTo?: 'relayer' | 'refund'
+  none?: boolean
+  bar?: boolean
+}) {
+  const { state, est, error, host, chainName, it, fixed, hasFee, feeTo, bar } = props
+  const s = est?.simulation
+  const endpoint = s?.kind === 'checked' || (s?.kind === 'not-run' && !!s.endpoint)
+  const toSettings = (
+    <a href="#/settings/networks" class="balance-settings" data-testid="balance-changes-settings">
+      {TEXTS.settings}
+    </a>
+  )
+  const wrap = (node: ComponentChildren) => (bar ? <div class="tx-warn-bar">{node}</div> : node)
+  return (
+    <>
+      {state === 'running' && <p class="t-muted t-small">Running it on the chain’s current state…</p>}
+      {error &&
+        wrap(
+          <p class={bar ? undefined : 't-small'} data-testid="balance-changes-not-run" data-endpoint="down">
+            {bar ? <strong>Could not estimate balance changes.</strong> : <span class="state-mark state-mark--chip state-mark--pending">{TEXTS.noEstimate}</span>}{' '}
+            {fixed || bar ? (
+              TEXTS.endpointDownFixed(chainName, host ?? 'the RPC')
+            ) : (
+              <>
+                {TEXTS.endpointDown(chainName, host ?? 'the RPC')}
+                {toSettings}.
+              </>
+            )}
+          </p>,
+        )}
+      {s?.kind === 'used' && wrap(<p class={bar ? undefined : 't-muted t-small'}>Not simulated: nonce {String(s.nonce)} is used already.</p>)}
+      {s?.kind === 'not-run' &&
+        !s.endpoint &&
+        wrap(
+          <p class={bar ? undefined : 't-small'} data-testid="balance-changes-not-run">
+            {bar ? <strong>Could not estimate balance changes.</strong> : <span class="state-mark state-mark--chip state-mark--pending">{TEXTS.noEstimate}</span>} At {est!.host}: {s.reason}. What it
+            would move isn’t known.
+          </p>,
+        )}
+      {endpoint &&
+        wrap(
+          <p class={bar ? undefined : 't-small'} data-testid="balance-changes-not-run" data-endpoint="no-methods" data-checked={s.kind === 'checked' ? (s.success ? 'passes' : 'fails') : undefined}>
+            {bar ? <strong>Could not estimate balance changes.</strong> : <span class="state-mark state-mark--chip state-mark--pending">{TEXTS.noEstimate}</span>}{' '}
+            <Term tip={TEXTS.endpoint(chainName, est!.host)}>{TEXTS.endpointShort}</Term>
+            {fixed || bar ? (
+              '.'
+            ) : (
+              <>
+                {TEXTS.chooseAnother}
+                {toSettings}.
+              </>
+            )}
+            {s.kind === 'checked' && (
+              <>
+                {' '}
+                {s.success ? (
+                  TEXTS.checkedOk(it)
+                ) : (
+                  <strong class={bar ? undefined : 'cautionline'} data-testid="balance-changes-fails">
+                    {TEXTS.checkedFails(it, s.reason)}
+                  </strong>
+                )}
+                {s.behind ? TEXTS.behindChecked : ''}
+              </>
+            )}
+          </p>,
+        )}
+      {s?.kind === 'ran' &&
+        !s.success &&
+        wrap(
+          <p class={bar ? undefined : 't-small cautionline'} data-testid="balance-changes-fails" data-fee={feeTo}>
+            {bar && (
+              <>
+                <strong>Call would fail now.</strong>{' '}
+              </>
+            )}
+            {TEXTS.fails(s.reason, !!hasFee)}
+          </p>,
+        )}
+      {props.none !== false && s?.kind === 'ran' && s.success && s.moves.length === 0 && (
+        <p class={bar ? 't-small t-muted' : 't-small'} data-testid="balance-changes-none" data-fee={bar ? undefined : feeTo}>
+          {TEXTS.none(bar ? false : !!hasFee)}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** Shared approval analysis (unlimited / supply / aboveHeld / verbs / expiry / amount / attrs)
+ * used by both AllowanceLine and SiteTxReview's single-approval band. */
+export function approvalDetails(a: Approval, tokens: Record<string, TokenInfo>, held: Record<string, bigint>) {
+  if (a.kind === 'all') {
+    return {
+      kind: 'all' as const,
+      target: a.collection,
+      spender: a.operator,
+      metaKind: 'collection' as const,
+      symbol: 'NFT',
+      by: undefined as 'max' | 'supply' | undefined,
+      unlimited: a.approved,
+      above: false,
+      expiry: null as string | null,
+      onTop: false,
+      revoke: !a.approved,
+      lineVerbs: a.approved ? TEXTS.allowsAll : TEXTS.withdrawsAll,
+      bandVerb: a.approved ? 'Allow' : 'Revoke',
+      partyVerb: a.approved ? 'to' : 'from',
+      partyRole: 'Operator',
+      lineAmount: null,
+      bandFigure: (
+        <>
+          Every item <span class="tx-band__unit">of collection</span>
+        </>
+      ),
+      attrs: {
+        'data-testid': 'balance-change-allowance',
+        'data-spender': a.operator,
+        'data-unlimited': a.approved ? 'yes' : 'no',
+      },
+    }
+  }
+  const t = tokens[a.token.toLowerCase()] ?? {}
+  const symbol = t.symbol ?? 'tokens'
+  const by = approvalUnlimited(a, suppliesIn(tokens))
+  const unlimited = !!by
+  const above = moreThanHeld(a.amount, amountKind(a), held[a.token.toLowerCase()], t.supply)
+  const revoke = a.kind === 'erc20' && a.how === 'approve' && a.amount === 0n
+  const decrease = a.kind === 'erc20' && a.how === 'decrease'
+  const increase = a.kind === 'erc20' && a.how === 'increase'
+  const expiry = a.kind === 'permit2' ? (a.expiration === 0n ? 'the end of the block that sets it' : when(a.expiration)) : null
+  const amountNode = t.decimals !== undefined ? <Amount value={a.amount} decimals={t.decimals} unit={symbol} round="up" /> : `${a.amount} units of the token`
+  const lineAmount = by === 'max' ? TEXTS.unlimited(symbol) : by === 'supply' ? TEXTS.practically(symbol) : amountNode
+  const bandFigure = revoke ? (
+    <span class="tx-band__unit">{symbol}</span>
+  ) : by === 'max' ? (
+    <>
+      Unlimited <span class="tx-band__unit">{symbol}</span>
+    </>
+  ) : by === 'supply' ? (
+    <>
+      Practically unlimited <span class="tx-band__unit">{symbol}</span>
+    </>
+  ) : t.decimals !== undefined ? (
+    amountNode
+  ) : (
+    <>
+      {String(a.amount)} <span class="tx-band__unit">units of the token</span>
+    </>
+  )
+  return {
+    kind: a.kind,
+    target: a.token,
+    spender: a.spender,
+    metaKind: 'token' as const,
+    symbol,
+    by,
+    unlimited,
+    above,
+    expiry,
+    onTop: increase,
+    revoke,
+    lineVerbs: a.kind === 'permit2' ? TEXTS.allowsPermit2 : decrease ? TEXTS.lowers : increase ? TEXTS.allowsMore : revoke ? TEXTS.revokes : TEXTS.allows,
+    bandVerb: a.kind === 'permit2' ? 'Allow through Permit2' : revoke ? 'Revoke' : decrease ? 'Lower allowance by' : increase ? 'Increase allowance by' : 'Allow',
+    partyVerb: revoke ? 'from' : decrease ? 'for' : 'to',
+    partyRole: 'Spender',
+    lineAmount,
+    bandFigure,
+    attrs: {
+      'data-testid': 'balance-change-allowance',
+      'data-spender': a.spender,
+      'data-token': a.token,
+      'data-amount': a.amount.toString(),
+      'data-unlimited': unlimited ? 'yes' : 'no',
+      'data-unlimited-by': by,
+    },
+  }
+}
+
 /** An allowance the transaction's own calls set, as a line of the list (#80): who may take what;
  * unlimited at the largest numbers or above the token's total supply, and a line where it is more
- * than the Safe holds now (`held`, #89). `it`: "your wallet" or "the Safe". */
-export function AllowanceLine(props: { a: Approval; tokens: Record<string, TokenInfo>; held: Record<string, bigint>; it: string }) {
+ * than the Safe holds now (`held`, #89). `it`: "your wallet" or "the Safe". `unlisted`: mark a
+ * token not on the flat wallet's list. */
+export function AllowanceLine(props: { a: Approval; tokens: Record<string, TokenInfo>; held: Record<string, bigint>; it: string; unlisted?: boolean }) {
   const { a } = props
-  if (a.kind === 'all') {
-    const [before, after] = a.approved ? TEXTS.allowsAll : TEXTS.withdrawsAll
+  const info = approvalDetails(a, props.tokens, props.held)
+  const [before, after] = info.lineVerbs
+  if (info.kind === 'all') {
     return (
-      <li data-testid="balance-change-allowance" data-spender={a.operator} data-unlimited={a.approved ? 'yes' : 'no'}>
-        {before} <ShortAddr value={a.operator} /> {after} <ShortAddr value={a.collection} />
+      <li {...info.attrs}>
+        {before} <ShortAddr value={info.spender} /> {after} <ShortAddr value={info.target} />
       </li>
     )
   }
-  const t = props.tokens[a.token.toLowerCase()] ?? {}
-  const symbol = t.symbol ?? 'tokens'
-  const by = approvalUnlimited(a, suppliesIn(props.tokens))
-  const unlimited = !!by
-  const above = moreThanHeld(a.amount, amountKind(a), props.held[a.token.toLowerCase()], t.supply)
-  const amount = by === 'max' ? (
-    TEXTS.unlimited(symbol)
-  ) : by === 'supply' ? (
-    TEXTS.practically(symbol)
-  ) : t.decimals !== undefined ? (
-    <Amount value={a.amount} decimals={t.decimals} unit={symbol} round="up" />
-  ) : (
-    `${a.amount} units of the token`
-  )
-  const [before, after] =
-    a.kind === 'permit2' ? TEXTS.allowsPermit2 : a.how === 'decrease' ? TEXTS.lowers : a.how === 'increase' ? TEXTS.allowsMore : a.amount === 0n ? TEXTS.revokes : TEXTS.allows
   return (
-    <li data-testid="balance-change-allowance" data-spender={a.spender} data-token={a.token} data-amount={a.amount.toString()} data-unlimited={unlimited ? 'yes' : 'no'} data-unlimited-by={by}>
-      {before} <ShortAddr value={a.spender} /> {after} <strong>{a.kind !== 'permit2' && a.how === 'approve' && a.amount === 0n ? symbol : amount}</strong>
-      {a.kind === 'permit2' && TEXTS.until(a.expiration === 0n ? 'the end of the block that sets it' : when(a.expiration))}{' '}
+    <li {...info.attrs}>
+      {before} <ShortAddr value={info.spender} /> {after} <strong>{info.revoke ? info.symbol : info.lineAmount}</strong>
+      {info.expiry && TEXTS.until(info.expiry)}{' '}
       <span class="t-muted">
-        ({TEXTS.token} <ShortAddr value={a.token} />)
+        ({TEXTS.token} <ShortAddr value={info.target} />
+        {props.unlisted ? ', not on the wallet’s list' : ''})
       </span>
-      {above && (
+      {info.above && (
         <span style={{ display: 'block' }} data-testid="balance-change-above-held">
           {APPROVAL_TEXTS.aboveHeld(props.it)}
         </span>
@@ -190,47 +431,13 @@ export function outflowText(o: Estimate['outflows'][number], tokens: Record<stri
 export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx; relayer?: boolean; wallet?: boolean; onState?: (s: EstimateState) => void; onTokens?: (tokens: Address[]) => void; reader?: { ctx: () => Promise<Ctx>; network: string } }) {
   const app = useContext(AppContext)
   const db = app?.env.db ?? null
-  const key = txKey(props.chain, props.safe, props.tx)
-  const [est, setEst] = useState<Estimate | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [host, setHost] = useState<string | null>(null)
-
-  // once per quote: the key changes only with the transaction's fields
-  useEffect(() => {
-    let live = true
-    setEst(null)
-    setError(null)
-    ;(async () => {
-      try {
-        const ctx = props.reader ? await props.reader.ctx() : await ctxFor(db!, props.chain)
-        if (live) setHost(hostOf(ctx.rpcUrl))
-        const e = await estimate(ctx, props.safe, props.tx, db)
-        if (live) setEst(e)
-      } catch (e) {
-        if (live) setError(short(e))
-      }
-    })()
-    return () => {
-      live = false
-    }
-  }, [key])
+  const { est, error, host, state } = useBalanceEstimate(props.chain, props.safe, props.tx, db, props.reader?.ctx, props.onState, props.onTokens)
 
   const s = est?.simulation
   const it = props.wallet ? 'your wallet' : 'the Safe'
   const amber = !!error || s?.kind === 'not-run' || s?.kind === 'checked' || (s?.kind === 'ran' && !s.success)
-  const state = error ? 'error' : !s ? 'running' : s.kind === 'ran' ? (s.success ? 'ran' : 'fails') : s.kind
-  useEffect(() => props.onState?.(state), [state])
-  useEffect(() => props.onTokens?.(est ? tokensMoved(est) : []), [est])
-  // the endpoint can't run it, or didn't answer: another one can (Settings, Networks, which says
-  // whether the endpoint in use can)
-  const endpoint = s?.kind === 'checked' || (s?.kind === 'not-run' && !!s.endpoint)
   const fixed = !!props.reader
   const chainName = props.reader ? props.reader.network : chainById(props.chain).name
-  const toSettings = (
-    <a href="#/settings/networks" class="balance-settings" data-testid="balance-changes-settings">
-      {TEXTS.settings}
-    </a>
-  )
   // the most the transaction pays for its sending: a line of the list (refundOf)
   const most = refundOf(props.tx)
   const refund = most && most.amount > 0n ? most : null
@@ -246,73 +453,20 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
       class={`note${amber ? ' note--pending' : ''}`}
     >
       <p>
-        <strong>
-          <Term
-            testid="balance-changes-how"
-            tip={
-              <>
-                {TEXTS.titleTip}
-                {s?.kind === 'ran' && s.behind ? TEXTS.howBehind : ''}{' '}
-                <span data-testid="balance-changes-listed">{TEXTS.howListed}</span>
-              </>
-            }
-          >
-            {BALANCE_CHANGES_TITLE}
-          </Term>
-        </strong>
+        <BalanceChangesTitle behind={s?.kind === 'ran' && !!s.behind} />
       </p>
-      {state === 'running' && <p class="t-muted t-small">Running it on the chain’s current state…</p>}
-      {error && (
-        <p class="t-small" data-testid="balance-changes-not-run" data-endpoint="down">
-          <span class="state-mark state-mark--chip state-mark--pending">{TEXTS.noEstimate}</span>{' '}
-          {fixed ? (
-            TEXTS.endpointDownFixed(chainName, host ?? 'the RPC')
-          ) : (
-            <>
-              {TEXTS.endpointDown(chainName, host ?? 'the RPC')}
-              {toSettings}.
-            </>
-          )}
-        </p>
-      )}
-      {s?.kind === 'used' && <p class="t-muted t-small">Not simulated: nonce {String(s.nonce)} is used already.</p>}
-      {s?.kind === 'not-run' && !s.endpoint && (
-        <p class="t-small" data-testid="balance-changes-not-run">
-          <span class="state-mark state-mark--chip state-mark--pending">{TEXTS.noEstimate}</span> At {est!.host}: {s.reason}. What it would move isn’t known.
-        </p>
-      )}
-      {endpoint && (
-        <p class="t-small" data-testid="balance-changes-not-run" data-endpoint="no-methods" data-checked={s.kind === 'checked' ? (s.success ? 'passes' : 'fails') : undefined}>
-          <span class="state-mark state-mark--chip state-mark--pending">{TEXTS.noEstimate}</span>{' '}
-          <Term tip={TEXTS.endpoint(chainName, est!.host)}>{TEXTS.endpointShort}</Term>
-          {fixed ? (
-            '.'
-          ) : (
-            <>
-              {TEXTS.chooseAnother}
-              {toSettings}.
-            </>
-          )}
-          {s.kind === 'checked' && (
-            <>
-              {' '}
-              {s.success ? (
-                TEXTS.checkedOk(it)
-              ) : (
-                <strong class="cautionline" data-testid="balance-changes-fails">
-                  {TEXTS.checkedFails(it, s.reason)}
-                </strong>
-              )}
-              {s.behind ? TEXTS.behindChecked : ''}
-            </>
-          )}
-        </p>
-      )}
-      {s?.kind === 'ran' && !s.success && (
-        <p class="t-small cautionline" data-testid="balance-changes-fails" data-fee={feeTo}>
-          {TEXTS.fails(s.reason, !!refund)}
-        </p>
-      )}
+      <EstimateStatusNote
+        state={state}
+        est={est}
+        error={error}
+        host={host}
+        chainName={chainName}
+        it={it}
+        fixed={fixed}
+        hasFee={!!refund}
+        feeTo={feeTo}
+        none={false}
+      />
       {s?.kind === 'ran' && (s.success ? s.moves.length > 0 || !!refund : !!refund) && (
         <ul class="moves" data-testid="balance-changes-list">
           {/* a call that fails moves nothing: only the fee's line */}

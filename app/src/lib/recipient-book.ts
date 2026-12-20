@@ -145,3 +145,18 @@ export function recordRecipient(db: IDBDatabase, chain: number, safe: Address, t
 export function sentTo(db: IDBDatabase): Promise<SentTo[]> {
   return prefixed<SentTo>(db, SENT)
 }
+
+/** Whether `target` is already known to this browser (own addresses, address book, or previous
+ * transfers), and any known addresses that look like it. */
+export async function checkKnownAddress(
+  db: IDBDatabase,
+  own: readonly Address[],
+  target: Address,
+): Promise<{ known: boolean; similar: Address[] }> {
+  const [book, sent] = await Promise.all([addressBook(db), sentTo(db)])
+  const addresses = new Set([...own.map(getAddress), ...book.map((e) => e.address), ...sent.map((e) => e.address)])
+  const to = getAddress(target)
+  const known = addresses.has(to)
+  const similar = known ? [] : [...addresses].filter((a) => lookAlike(to, a))
+  return { known, similar }
+}
