@@ -97,13 +97,13 @@ describe('the account bar on top, the title and back under it (Q162)', () => {
     expect(parts(s.head).map((n) => n.props.class)).toEqual(['screen-bar__heading'])
   })
 
-  it('the home unchanged: the title for screen readers, the switcher and the menu in the row, no head; the site bar after the bar, there alone (Q194)', () => {
+  it('the home: the title for screen readers, the switcher and the menu in the row, no head; the connected site bar pinned inside the sticky bar, there alone (Q194)', () => {
     const s = screen('#/', { title: 'Home', switcher: true })
     expect(s.inRow.map((n) => n.props.class ?? n.type)).toEqual(['sr-only', InBar.Provider, expect.anything()])
     expect(text(s.inRow[0])).toBe('Home')
     expect(s.head).toBeUndefined()
-    expect(kids(s.bar)).toEqual([s.row, alerts])
-    expect(s.parts.map((p) => p.props.class ?? p.type)).toEqual(['screen-bar screen-bar--sticky stratum--night stratum--grain', 'site-bar-stand-in', 'body'])
+    expect(parts(s.bar).map((n) => n.props?.class ?? n.type)).toEqual(['screen-bar__row', alerts.type, 'site-bar-stand-in'])
+    expect(s.parts.map((p) => p.props.class ?? p.type)).toEqual(['screen-bar screen-bar--sticky stratum--night stratum--grain', 'body'])
   })
 
   it('no switcher (the local wallet’s screens), a token’s page, a Safe’s check, a site’s request: the back control, the title and the menu in the bar, as before, no head', () => {
@@ -134,7 +134,7 @@ describe('what opens over the screen from the bar’s row (HeaderSheet; componen
     }
     const home = screen('#/', { title: 'Home', switcher: true }, true, sheet)
     expect(home.inRow.at(-1)).toBe(sheet)
-    expect(kids(home.bar)).toEqual([home.row, alerts])
+    expect(parts(home.bar).map((n) => n.props?.class ?? n.type)).toEqual(['screen-bar__row', alerts.type, 'site-bar-stand-in'])
     // the local wallet's screens, without the switcher
     const local = screen('#/flat', { back: '/' }, false, sheet)
     expect(local.inRow.at(-1)).toBe(sheet)

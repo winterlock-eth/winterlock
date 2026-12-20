@@ -8,7 +8,7 @@ import { useContext, useEffect, useState } from 'preact/hooks'
 import { type Address, zeroAddress } from 'viem'
 import { type Approval, amountKind, approvalUnlimited, moreThanHeld, suppliesIn } from '../lib/approvals'
 import { exactUnits, feeCeiling, roundUnits } from '../lib/amounts'
-import { type Estimate, type EstimateState, type TokenInfo, approvalsIn, estimate, hostOf, tokensMoved, txKey } from '../lib/balance-changes'
+import { type Estimate, type EstimateState, type TokenInfo, approvalsIn, assetKey, estimate, hostOf, tokensMoved, txKey } from '../lib/balance-changes'
 import type { Ctx } from '../lib/chain'
 import type { SiteTx } from '../lib/flat-dapps'
 import { flatCtx } from '../lib/flat-home'
@@ -98,7 +98,7 @@ function tokensOf(chain: number, d: Decoded): Tokens {
   return t ? { [token.toLowerCase()]: { symbol: t.symbol, decimals: t.decimals } } : {}
 }
 
-type MoveView = { token: Address | null; symbol: string; decimals: number; amount: bigint; dir: 'out' | 'in' }
+type MoveView = { key: string; token: Address | null; symbol: string; decimals: number | undefined; amount: bigint; dir: 'out' | 'in' }
 
 function moveViewsOf(chain: number, est: Estimate): MoveView[] {
   if (est.simulation.kind !== 'ran' || !est.simulation.success) return []
@@ -109,33 +109,44 @@ function moveViewsOf(chain: number, est: Estimate): MoveView[] {
     const info: TokenInfo = token ? (est.tokens[token.toLowerCase()] ?? {}) : { symbol: 'ETH', decimals: 18 }
     const listed = token ? listedToken(chain, token) : undefined
     const symbol = info.symbol ?? listed?.symbol ?? 'tokens'
-    const decimals = info.decimals ?? listed?.decimals ?? 18
-    if (m.out > 0n) out.push({ token, symbol, decimals, amount: m.out, dir: 'out' })
-    if (m.in > 0n) out.push({ token, symbol, decimals, amount: m.in, dir: 'in' })
+    const decimals = info.decimals ?? listed?.decimals
+    const key = assetKey(m.asset)
+    if (m.out > 0n) out.push({ key, token, symbol, decimals, amount: m.out, dir: 'out' })
+    if (m.in > 0n) out.push({ key, token, symbol, decimals, amount: m.in, dir: 'in' })
   }
   return out
+}
+
+function formatMoveAmount(amount: bigint, decimals: number | undefined, round: 'up' | 'down'): string {
+  return decimals !== undefined ? roundUnits(amount, decimals, round) : String(amount)
 }
 
 function approvalInfo(chain: number, a: Approval, est: Estimate | null) {
   if (a.kind === 'all') {
     return {
+      verb: a.approved ? 'Allow' : 'Revoke',
       token: a.collection,
       symbol: 'NFTs',
       spender: a.operator,
       unlimited: a.approved,
-      label: a.approved ? 'All items' : 'None (revoke)',
+      revoke: !a.approved,
+      label: a.approved ? 'All items' : 'All items',
       above: false,
+      amount: a.approved ? 1n : 0n,
     }
   }
   const info = est?.tokens[a.token.toLowerCase()] ?? {}
   const listed = listedToken(chain, a.token)
   const symbol = info.symbol ?? listed?.symbol ?? 'tokens'
   const decimals = info.decimals ?? listed?.decimals
-  const by = est ? approvalUnlimited(a, suppliesIn(est.tokens)) : (a.amount >= (1n << 255n) ? 'max' : undefined)
+  const revoke = a.kind !== 'permit2' && a.how === 'approve' && a.amount === 0n
+  const decrease = a.kind !== 'permit2' && a.how === 'decrease'
+  const by = !revoke && !decrease ? (est ? approvalUnlimited(a, suppliesIn(est.tokens)) : (a.amount >= (1n << 255n) ? 'max' : undefined)) : undefined
   const unlimited = !!by
-  const label = unlimited ? 'Unlimited' : decimals !== undefined ? roundUnits(a.amount, decimals, 'up') : String(a.amount)
-  const above = est ? moreThanHeld(a.amount, amountKind(a), est.held[a.token.toLowerCase()], info.supply) : false
-  return { token: a.token, symbol, spender: a.spender, unlimited, label, above }
+  const verb = revoke ? 'Revoke' : decrease ? 'Lower allowance by' : 'Allow'
+  const label = revoke ? '' : unlimited ? 'Unlimited' : decimals !== undefined ? roundUnits(a.amount, decimals, 'up') : String(a.amount)
+  const above = !revoke && !decrease && est ? moreThanHeld(a.amount, amountKind(a), est.held[a.token.toLowerCase()], info.supply) : false
+  return { verb, token: a.token, symbol, spender: a.spender, unlimited, revoke, label, above, amount: a.amount }
 }
 
 /** A site's transaction in Option D: dusk band with what moves/approves/calls, warnings only when
@@ -189,6 +200,7 @@ export function SiteTxReview({
   const hitKey = targetsOf(d).join(',')
   useEffect(() => {
     let live = true
+    setHits([])
     listHits(env.db, { site: origin, addresses: targetsOf(d) }).then(h => { if (live) setHits(h) }, () => {})
     return () => { live = false }
   }, [origin, hitKey])
@@ -202,10 +214,10 @@ export function SiteTxReview({
   const moves = est ? moveViewsOf(chain, est) : []
   const outs = moves.filter(m => m.dir === 'out')
   const ins = moves.filter(m => m.dir === 'in')
-  const allowances = approvalsIn(tx)
+  const allowances = !(s?.kind === 'ran' && !s.success) ? approvalsIn(tx) : []
   const isDanger = hits.length > 0
   const hasFee = !!quote
-  const totalEth = quote && (intent.kind === 'eth' || (tx.value > 0n)) ? tx.value + feeCeiling(quote.total, 18) : null
+  const totalEth = quote && (intent.kind === 'eth' || tx.value > 0n) ? tx.value + feeCeiling(quote.total, 18) : null
   const noEstimate = estState === 'error' || estState === 'not-run' || estState === 'checked' || estState === 'fails'
   const largeOutflows = est?.outflows.filter(o => o.share?.large) ?? []
 
@@ -214,65 +226,82 @@ export function SiteTxReview({
   const detailsTag = d.kind === 'batch' ? `${d.calls.length} calls` : `${fnLabel} · 1 call`
   const approvalAttr = d.kind === 'allowance' ? 'approve' : d.kind === 'approval' ? d.approval.kind : undefined
 
+  const renderMove = (m: MoveView, cls = '') => {
+    const unlisted = m.token !== null && !listedToken(chain, m.token)
+    const danger = isDanger && unlisted && m.dir === 'in'
+    return (
+      <div class="tx-band__poster" key={`${m.key}:${m.dir}`}>
+        <TxTokenMark chain={chain} token={m.token} symbol={m.symbol} danger={danger} />
+        <span class={`tx-band__fig${danger ? ' tx-band__fig--danger' : cls}`}>
+          {formatMoveAmount(m.amount, m.decimals, m.dir === 'out' ? 'up' : 'down')}
+          <span class="tx-band__unit">{m.decimals === undefined ? `units (${m.symbol})` : m.symbol}</span>
+        </span>
+      </div>
+    )
+  }
+
   let bandContent
   if (d.kind === 'eth' || d.kind === 'erc20' || (intent.kind === 'eth' && ins.length === 0 && allowances.length === 0)) {
     const token = d.kind === 'erc20' ? d.token : null
     const listed = token ? listedToken(chain, token) : undefined
     const symbol = token ? (est?.tokens[token.toLowerCase()]?.symbol ?? listed?.symbol ?? 'tokens') : 'ETH'
-    const decimals = token ? (est?.tokens[token.toLowerCase()]?.decimals ?? listed?.decimals ?? 18) : 18
+    const decimals = token ? (est?.tokens[token.toLowerCase()]?.decimals ?? listed?.decimals) : 18
     const amount = d.kind === 'erc20' ? d.amount : tx.value
     const to = d.kind === 'erc20' ? d.to : tx.to
+    const knownRecipient = intent.kind !== 'call' && review.known
     bandContent = (
       <>
         <p class="tx-band__verb">Send</p>
         <div class="tx-band__poster">
           <TxTokenMark chain={chain} token={token} symbol={symbol} />
           <span class="tx-band__fig tx-band__fig--xl">
-            {roundUnits(amount, decimals, 'up')}
-            <span class="tx-band__unit">{symbol}</span>
+            {formatMoveAmount(amount, decimals, 'up')}
+            <span class="tx-band__unit">{decimals === undefined ? `units (${symbol})` : symbol}</span>
           </span>
         </div>
         <p class="tx-band__verb">to</p>
         <div class="tx-band__party">
           <AddrPic address={to} size={32} />
           <div class="tx-band__party-text">
-            {!review.known && <p class="tx-band__party-name">New address</p>}
+            {intent.kind !== 'call' && !knownRecipient && <p class="tx-band__party-name">New address</p>}
             <AddrBlocks value={to} />
           </div>
         </div>
       </>
     )
   } else if (outs.length > 0 && ins.length > 0) {
-    const outM = outs[0]
-    const inM = ins[0]
-    const inUnlisted = inM.token !== null && !listedToken(chain, inM.token)
+    const anyInUnlisted = ins.some(m => m.token !== null && !listedToken(chain, m.token))
     const verb1 = allowances.length > 0 ? 'Approve & swap' : isDanger ? 'Send' : 'Swap'
-    const verb2 = inUnlisted && isDanger ? 'for (unlisted look-alike)' : 'for about'
+    const verb2 = anyInUnlisted && isDanger ? 'for (unlisted look-alike)' : 'for about'
     bandContent = (
       <>
         <p class="tx-band__verb">{verb1}</p>
-        <div class="tx-band__poster">
-          <TxTokenMark chain={chain} token={outM.token} symbol={outM.symbol} />
-          <span class="tx-band__fig">
-            {roundUnits(outM.amount, outM.decimals, 'up')}
-            <span class="tx-band__unit">{outM.symbol}</span>
-          </span>
-        </div>
+        {outs.map(m => renderMove(m))}
         <p class="tx-band__verb">{verb2}</p>
-        <div class="tx-band__poster">
-          <TxTokenMark chain={chain} token={inM.token} symbol={inM.symbol} danger={isDanger && inUnlisted} />
-          <span class={`tx-band__fig${isDanger && inUnlisted ? ' tx-band__fig--danger' : ' tx-band__fig--in'}`}>
-            {roundUnits(inM.amount, inM.decimals, 'down')}
-            <span class="tx-band__unit">{inM.symbol}</span>
-          </span>
-        </div>
+        {ins.map(m => renderMove(m, ' tx-band__fig--in'))}
       </>
     )
-  } else if (allowances.length > 0 && outs.length === 0) {
+  } else if (outs.length === 0 && ins.length > 0) {
+    bandContent = (
+      <>
+        <p class="tx-band__verb">Receive</p>
+        {ins.map(m => renderMove(m, ' tx-band__fig--in'))}
+      </>
+    )
+  } else if (outs.length > 0 && ins.length === 0) {
+    bandContent = (
+      <>
+        <p class="tx-band__verb">{allowances.length > 0 ? 'Approve & send' : 'Send'}</p>
+        {outs.map(m => renderMove(m))}
+        <p class="tx-band__verb">via</p>
+        <span class="t-small t-muted"><ShortAddr value={tx.to} /></span>
+      </>
+    )
+  } else if (allowances.length > 0) {
     const ap = approvalInfo(chain, allowances[0], est)
     bandContent = (
       <>
-        <p class="tx-band__verb">Allow</p>
+        <p class="tx-band__verb">{ap.verb}</p>
         <div class="tx-band__poster">
           <TxTokenMark chain={chain} token={ap.token} symbol={ap.symbol} />
           <span class={`tx-band__fig${ap.unlimited ? ' tx-band__fig--danger' : ''}`}>
@@ -280,7 +309,7 @@ export function SiteTxReview({
             <span class="tx-band__unit">{ap.symbol}</span>
           </span>
         </div>
-        <p class="tx-band__verb">to</p>
+        <p class="tx-band__verb">{ap.revoke ? 'from' : 'to'}</p>
         <div class="tx-band__party">
           <AddrPic address={ap.spender} size={32} />
           <div class="tx-band__party-text">
@@ -333,7 +362,14 @@ export function SiteTxReview({
       )}
 
       {(estState === 'ran' || estState === 'used') && (
-        <span data-testid="balance-changes" data-state={estState} hidden />
+        <span data-testid="balance-changes" data-state={estState} hidden>
+          {moves.map(m => (
+            <span key={`${m.key}:${m.dir}`} data-testid="balance-change" data-dir={m.dir} data-asset={m.key} data-amount={m.amount.toString()} />
+          ))}
+          {allowances.map((a, i) => (
+            <span key={i} data-testid="balance-change-allowance" data-amount={a.kind === 'all' ? (a.approved ? '1' : '0') : a.amount.toString()} />
+          ))}
+        </span>
       )}
 
       {noEstimate && (

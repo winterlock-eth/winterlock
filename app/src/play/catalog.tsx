@@ -120,7 +120,7 @@ function siteAsk(db: IDBDatabase) {
   const ask = SITE_ASK.ask
   if (!ask) return null
   const wallet = { owner: OWNER, safe: WALLET, nonce: 0n, balance: 0n, registration: '0x' as const }
-  const full = !ask.refused && ((!!ask.tx && ask.tx !== 'checking') || !!ask.message)
+  const full = !ask.refused && ((!!ask.tx && ask.tx !== 'checking') || (!!ask.message && !ask.message.check?.refused))
   return (
     <BarSheet label={flatAskTitle(ask)} onEscape={ask.reject} full={full} testid="flat-site-sheet">
       <FlatReader.Provider value={() => ctxFor(db, CHAIN)}>

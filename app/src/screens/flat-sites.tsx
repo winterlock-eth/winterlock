@@ -358,7 +358,7 @@ function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatA
   const reject = (cls = 'btn btn--secondary') => (
     <button type="button" class={cls} disabled={req.busy} onClick={ask.reject} data-testid="dapp-reject">Reject</button>
   )
-  const isFullScreen = (!!tx && tx !== 'checking') || !!msgAsk
+  const isFullScreen = (!!tx && tx !== 'checking') || (!!msgAsk && !message?.check?.refused)
   const foot = sheet
     ? `screen-foot stratum--night stratum--grain${warned ? ' screen-foot--stack' : ''}`
     : 'actions row'
@@ -379,8 +379,12 @@ function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatA
             />
           )}
           {msgAsk && <FlatMessageReview ask={ask} msgAsk={msgAsk} wallet={wallet} reads={permitReads} />}
-          <Progress step={req.step} started={req.started} />
-          <ErrorLine error={req.error} />
+          {(req.step || req.error) && (
+            <div style={{ padding: '0 var(--screen-side) var(--space-2)' }}>
+              <Progress step={req.step} started={req.started} />
+              <ErrorLine error={req.error} />
+            </div>
+          )}
         </div>
         {tx && tx !== 'checking' && (
           <div class={foot} data-testid="dapp-buttons">
@@ -414,6 +418,7 @@ function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatA
           <p class="t-muted" data-testid="flat-site-checking">{REVIEW.checking}</p>
           <div class="actions row">{reject()}</div>
         </>}
+        {msgAsk && <FlatMessageReview ask={ask} msgAsk={msgAsk} wallet={wallet} reads={permitReads} />}
         <Progress step={req.step} started={req.started} />
         <ErrorLine error={req.error} />
       </div>
@@ -453,7 +458,7 @@ export function FlatSiteAsk({ ask, offline, wallet, ...props }: FlatSiteState & 
 export function useFlatSiteAsk({ ask, offline }: Pick<FlatSiteState, 'ask' | 'offline'>, wallet: FlatAccount | undefined) {
   const act = useAskAction(ask?.id)
   const stage = stageOf(ask)
-  const full = !!ask && !ask.refused && ((!!ask.tx && ask.tx !== 'checking') || !!ask.message)
+  const full = !!ask && !ask.refused && ((!!ask.tx && ask.tx !== 'checking') || (!!ask.message && !ask.message.check?.refused))
   const sheet = wallet && ask && (
     <BarSheet label={flatAskTitle(ask)} onEscape={ask.reject} at={stage} full={full} testid="flat-site-sheet">
       <FlatSiteAsk ask={ask} offline={false} wallet={wallet} act={act} sheet />

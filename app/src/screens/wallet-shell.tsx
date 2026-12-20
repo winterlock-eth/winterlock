@@ -230,7 +230,7 @@ export function ShellView(props: { app: AppState; path: string; wallet: ShellWal
       <HeaderExtra.Provider value={<SafeSwitch />}>
         <HeaderAlerts.Provider value={w ? w.asks : props.asks}>
           <HeaderSheet.Provider value={w ? w.sheet : props.sheet}>
-            <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && !otherSafe(props.path, w) && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
+            <SiteSlot.Provider value={w ? { bar: w.siteBar, below: w.outcome && !otherSafe(props.path, w) ? <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div> : undefined } : null}>
               <OwnWaitingContext.Provider value={waiting}>
                 <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : NO_WAITS}>
                   <TxPagesContext.Provider value={w?.chain ?? null}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w, props.app.env) : NO_WALLET)}</TxPagesContext.Provider>

@@ -90,17 +90,19 @@ describe('an existing wallet', () => {
     // a site's request over each screen from its bar's row (flat-sites.tsx, useFlatSiteAsk)
     expect([sheet.type, (sheet.props.value as El).props['data-testid']]).toEqual([HeaderSheet.Provider, 'sheet'])
     expect(site.type).toBe(SiteSlot.Provider)
-    const bar = [(site.props.value as { bar: El }).bar.props.children].flat() as El[]
-    expect(bar[0].props['data-testid']).toBe('site-bar')
-    expect(child(bar[1]).props['data-testid']).toBe('done')
+    const slot = site.props.value as { bar: El; below?: El }
+    expect(slot.bar.props['data-testid']).toBe('site-bar')
+    expect(child(slot.below!).props['data-testid']).toBe('done')
     expect(screen.type).toBe(Home)
   })
 
   it('a team Safe’s Home has the site bar but not the wallet’s last outcome; the wallet’s own Home by its route has both', () => {
     const outcome = { outcome: h('p', { 'data-testid': 'done' }) }
-    const bar = (path: string) => [((shell(path, outcome).site.props.value as { bar: El }).bar.props.children)].flat().filter(Boolean) as El[]
-    expect(bar(`/safe/${CHAIN}/${OTHER}`).map((n) => n.props['data-testid'])).toEqual(['site-bar'])
-    expect(bar(`/safe/${CHAIN}/${SAFE.toLowerCase()}`)).toHaveLength(2)
+    const slot = (path: string) => shell(path, outcome).site.props.value as { bar: El; below?: El }
+    expect(slot(`/safe/${CHAIN}/${OTHER}`).bar.props['data-testid']).toBe('site-bar')
+    expect(slot(`/safe/${CHAIN}/${OTHER}`).below).toBeUndefined()
+    expect(slot(`/safe/${CHAIN}/${SAFE.toLowerCase()}`).bar.props['data-testid']).toBe('site-bar')
+    expect(slot(`/safe/${CHAIN}/${SAFE.toLowerCase()}`).below).toBeDefined()
   })
 
   it('the switcher’s count badge counts what waits for the wallet’s signer in its team Safes (wallet-team.tsx, walletWaits)', async () => {

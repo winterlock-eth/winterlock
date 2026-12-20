@@ -84,6 +84,10 @@ export function BarSheet(props: { label: string; onEscape: () => void; at?: stri
     }
   }, [])
   useEffect(() => {
+    if (sheet.current) {
+      sheet.current.scrollTop = 0
+      if (!sheet.current.contains(document.activeElement)) sheet.current.focus()
+    }
     if (body.current) body.current.scrollTop = 0
   }, [props.at])
   return (
@@ -99,8 +103,9 @@ export function BarSheet(props: { label: string; onEscape: () => void; at?: stri
 }
 
 /** What the app puts under the screen bar of an account's home, once the browser has an owner: the
- * site bar (screens/site-bar.tsx). */
-export const SiteSlot = createContext<{ bar: ComponentChildren } | null>(null)
+ * connected site bar (`bar`, pinned with the screen bar) and optional content below it (`below`,
+ * such as the last transfer's result, which scrolls with Home). */
+export const SiteSlot = createContext<{ bar: ComponentChildren; below?: ComponentChildren } | null>(null)
 
 /** Whether a screen shows the site bar (SiteSlot): an account's home (`home`) alone, where there is
  * one; every other screen shows none (design/components.css, 48). */
@@ -288,6 +293,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
         )}
         {siteIn && site!.bar}
       </div>
+      {siteIn && site!.below}
       <div class="body">
         {props.children}
         {steps && feet === 0 && (
