@@ -366,7 +366,7 @@ async function toRelayer(write: () => Promise<void>, held: () => Promise<boolean
 }
 
 /** Whether the relayer's queue holds `signature` of `signer` on the transaction `hash`. */
-const keepsSignature = (read: Service, hash: Hex, signer: Address, signature: Hex) => async () =>
+export const keepsSignature = (read: Service, hash: Hex, signer: Address, signature: Hex) => async () =>
   ((await read.transaction(hash)).confirmations ?? []).some((c) => lower(c.owner) === lower(signer) && lower(c.signature) === lower(signature))
 
 /** A copy for Safe's service: its refusal or silence is a note, not an error. Switched off, or on a

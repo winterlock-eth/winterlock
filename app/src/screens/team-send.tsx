@@ -24,7 +24,7 @@ import { addressBook } from '../lib/recipient-book'
 import type { OwnAccounts } from '../lib/recipients'
 import type { SendPort, SendReview } from '../lib/send-port'
 import { sendList, sendPick } from '../lib/send-routes'
-import { RelayerStandingError, type TeamProposal, type TeamStanding, proposeTeam, reviewTeamTransfer, sendTeam, signTeam, teamSelfCall, teamStanding } from '../lib/team-send'
+import { RelayerStandingError, type TeamProposal, type TeamStanding, proposeTeam, relayerHoldsVote, reviewTeamTransfer, sendTeam, signTeam, teamSelfCall, teamStanding } from '../lib/team-send'
 import { ErrorLine, Progress, Screen, useAction } from '../ui'
 import { TEXTS as FLAT_TEXTS, keyOf, maxEth, safeRows, safeToken, sendReviewOf, withChecks } from './flat-send'
 import { SEND_TEXTS, Send, sendRoute } from './send'
@@ -112,7 +112,8 @@ function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?:
  * ms (RECHECK_MS where unsaid). Check receipt while it is in its block. A refusal before anything
  * was signed ends Failed with its words. Try again leads back: after any failure where it leads to
  * a new payment (`onAgain`, the proposer's form), after that refusal alone where it leads back to
- * the review (`onRefused`). A post that failed is held to send again, as the same bytes; a fully
+ * the review (`onRefused`). A post that failed is held to send again, as the same bytes, unless the
+ * relayer's queue turns out to hold this browser's vote (`held`): then it counts as posted; a fully
  * signed one nobody handed in is held to hand in (`handIn`). Once Paid, Transaction details opens
  * `details`: the wallet records a paid one once its block is final, and its Activity lists it
  * (lib/team-send.ts, recordPaid). */
@@ -128,6 +129,7 @@ export function TeamResult(props: {
   start?: (step: Step) => Promise<unknown>
   standing: () => Promise<TeamStanding>
   handIn: (step: Step) => Promise<unknown>
+  held?: () => Promise<boolean>
   recheck?: number
   onAgain?: () => void
   onRefused?: () => void
@@ -204,7 +206,7 @@ export function TeamResult(props: {
     if (posted) {
       if (onItsWay(s)) act.setError(null)
       setAt(shown(s))
-    } else if (onItsWay(s)) {
+    } else if (onItsWay(s) || ((await props.held?.()) && active())) {
       setPosted(true)
       act.setError(null)
       setAt(shown(s))
@@ -283,6 +285,7 @@ export function TeamSend(props: { wallet: FlatAccount; chain: number; safe: Addr
         }}
         standing={async () => teamStanding(env, await connectFlat(), props.safe, proposal.tx, proposal.hash)}
         handIn={(step) => sendTeam(env, props.chain, props.safe, proposal.hash, step)}
+        held={() => relayerHoldsVote(env, props.chain, props.safe, proposal.owner, proposal.hash)}
         onAgain={() => setSent(null)}
       />
     )
@@ -303,6 +306,7 @@ export function teamActions(env: Env, chain: number, safe: Address, owner: Addre
       await sendTeam(env, chain, safe, hash, step)
       forgetWaits(env.db)
     },
+    held: (hash) => relayerHoldsVote(env, chain, safe, owner, hash),
     refusal: (tx) => teamSelfCall(tx, safe),
     standing: async (tx, hash) => teamStanding(env, await connectFlat(), safe, tx, hash),
   }
