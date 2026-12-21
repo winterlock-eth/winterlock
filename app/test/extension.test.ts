@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { NOT_LISTED, choosePort } from '../src/board/serial'
-import { PORT_CHOSEN, inPanel } from '../src/lib/extension'
+import { CAMERA_ALLOWED, PORT_CHOSEN, allowCameraInWindow, inPanel } from '../src/lib/extension'
 
 type Listener = (...a: any[]) => unknown
 const CP2102 = { usbVendorId: 0x10c4, usbProductId: 0xea60 }
@@ -105,5 +105,28 @@ describe('the extension’s side panel and its chooser window', () => {
     await choosePort()
     expect(asked).toBe(1)
     expect(x.created).toHaveLength(0)
+  })
+})
+
+describe('the extension’s side panel and its camera window', () => {
+  it('goes on once the camera is allowed there', async () => {
+    const x = fakeExtension({
+      inTab: false, ports: [],
+      then: (w) => {
+        expect(w.url).toBe('chrome-extension://test/index.html?allow-camera')
+        expect(w.send({ type: PORT_CHOSEN, info: CP2102 })).toBeUndefined()
+        expect(w.send({ type: CAMERA_ALLOWED })).toBe(true)
+        w.remove()
+      },
+    })
+    await allowCameraInWindow()
+    expect(x.created).toHaveLength(1)
+    expect(x.listeners()).toBe(0)
+  })
+
+  it('says so when the window closes first', async () => {
+    const x = fakeExtension({ inTab: false, ports: [], then: (w) => w.remove() })
+    await expect(allowCameraInWindow()).rejects.toThrow('closed before the camera was allowed')
+    expect(x.listeners()).toBe(0)
   })
 })

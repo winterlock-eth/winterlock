@@ -6,11 +6,13 @@ import { short } from './lib/chain'
 import { watchPointerDowns } from './lib/click-guard'
 import { PHONE_PROFILE } from './lib/sealed'
 import { get, openDb } from './lib/db'
+import { CAMERA_QUERY, inExtension } from './lib/extension'
 import { flatTestnets } from './lib/flat-networks'
 import type { Env } from './lib/flat-owner'
 import { activeProfile } from './lib/profiles'
 import { resumeVault } from './lib/vault'
 import type { WalletRoute } from './lib/wallet-route'
+import { AllowCamera } from './screens/allow-camera'
 import { VaultGate } from './screens/lock'
 import { Install, Welcome } from './screens/onboarding'
 import { Screen, ScreenDb } from './ui'
@@ -34,7 +36,12 @@ function page(mode: WalletRoute, path: string) {
   return <Welcome fixture />
 }
 
-export default function Wallet({ mode, path }: { mode: WalletRoute; path: string }) {
+export default function Wallet(props: { mode: WalletRoute; path: string }) {
+  // the side panel's camera window (lib/extension.ts) opens no wallet
+  return inExtension() && location.search === CAMERA_QUERY ? <AllowCamera /> : <Opened {...props} />
+}
+
+function Opened({ mode, path }: { mode: WalletRoute; path: string }) {
   const [env, setEnv] = useState<Env>()
   const [fatal, setFatal] = useState('')
   useEffect(() => watchPointerDowns(), [])
