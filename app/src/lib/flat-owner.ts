@@ -979,6 +979,15 @@ export function teamVote(env: Env, local: Local, safe: Address, tx: SafeTx) {
   })
 }
 
+/** This browser's sealed vote on the SafeTx `hash` of `safe` (teamVote), or null where it gave
+ * none. Only reads: nothing is signed. */
+export async function keptTeamVote(db: IDBDatabase, chain: number, safe: Address, hash: Hex): Promise<Hex | null> {
+  const raw = await get<{ key: string; sealed?: Sealed; value?: TeamVote }>(db, 'settings', `${FLAT_TEAM_VOTE_PREFIX}${chain}:${getAddress(safe)}:${hash.toLowerCase()}`)
+  if (!raw) return null
+  if (!raw.sealed || 'value' in raw) throw new Error('Invalid vote seal.')
+  return (await openRecord(db, 'settings', raw)).value?.signature ?? null
+}
+
 interface PendingPayment extends Held {
   safe: Address
   chain: number
