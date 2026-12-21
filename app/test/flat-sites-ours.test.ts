@@ -744,6 +744,42 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     expect(q('new-payee')?.textContent).toBe(REVIEW_TEXTS.newPayee)
   })
 
+  it('an unlisted ERC-20’s approve() and transfer() show the called contract’s full address in text, outside the closed Details', async () => {
+    const fakeUsdc = getAddress('0x000000000000000000000000000000000000a001')
+    const spender = getAddress('0x5555555555555555555555555555555555555555')
+    const payee = getAddress('0x4444444444444444444444444444444444444444')
+    const chain = new ChainStandIn()
+    chain.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0 })
+    chain.setContract(fakeUsdc, (data) => {
+      const d = decodeFunctionData({ abi: ERC20_ABI, data })
+      const res = ({ balanceOf: 5_000_000n, symbol: 'USDC', decimals: 6 } as Record<string, unknown>)[d.functionName]
+      if (res === undefined) throw revert()
+      return encodeFunctionResult({ abi: ERC20_ABI, functionName: d.functionName, result: res } as never)
+    })
+    chain.intercept((m) => (m === 'eth_simulateV1' ? [{ calls: [{ status: '0x1', returnData: OK_BOOL, logs: [] }] }] : undefined))
+    const read = async () => ({ ...chain.ctx(), chain: { ...chain.ctx().chain, id: 31337 } })
+    const shownInFull = () => {
+      const target = q('flat-site-target')!
+      expect(target).not.toBeNull()
+      expect(target.textContent).toBe(fakeUsdc)
+      expect(target.textContent).toHaveLength(42)
+      expect(q('flat-site-details')!.contains(target)).toBe(false)
+    }
+
+    const approve = encodeFunctionData({ abi: ERC20_ABI, functionName: 'approve', args: [spender, MAX_UINT256] })
+    await show(h(FlatReader.Provider, { value: read }, h(FlatSiteAsk, { ask: ask({ id: 44, chain: 31337, tx: makeSiteTx(safeTx({ to: fakeUsdc, data: approve, nonce: 0n })) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+    expect(q('tx-summary')?.getAttribute('data-approval')).toBe('approve')
+    shownInFull()
+
+    await act(() => render(null, root as never))
+    const transfer = encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [payee, 1_000_000n] })
+    await show(h(FlatReader.Provider, { value: read }, h(FlatSiteAsk, { ask: ask({ id: 45, chain: 31337, tx: makeSiteTx(safeTx({ to: fakeUsdc, data: transfer, nonce: 0n })) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+    expect(q('unlisted-token')).not.toBeNull()
+    shownInFull()
+  })
+
   it('exact amounts: listed 1.234567 TST transfer renders literally 1.234567 (not 1.23457) with exact title and data-value', async () => {
     const payee = getAddress('0x4444444444444444444444444444444444444444')
     const chain = new ChainStandIn()

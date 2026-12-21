@@ -570,6 +570,9 @@ export function SiteTxReview({
     d.kind === 'self' ||
     d.kind === 'owners' ||
     hasRegistryReading
+  // the called contract in full where the band names it short: an approval's token or operator
+  // contract, an unlisted token's (a hover title is no help on touch)
+  const showTarget = !showCallOutside && (d.kind === 'allowance' || d.kind === 'approval' || directUnlistedToken !== null)
 
   return (
     <div class="tx-review" data-testid="flat-site-tx" data-kind={intent.kind}>
@@ -618,6 +621,12 @@ export function SiteTxReview({
               <ReadableBlock reads={reads} />
             </>
           )}
+        </div>
+      )}
+
+      {showTarget && (
+        <div class="note t-small stack stack--sm">
+          <Addr label="Calls" value={tx.to} full testid="flat-site-target" />
         </div>
       )}
 
