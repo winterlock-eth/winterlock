@@ -11,7 +11,7 @@
 #   wallet/                    the wallet overview page
 #   hardware-wallet/           hardware status and storage tests
 #   security/                  the security overview page
-#   docs/                      Learn: the overview and glossary (copied from docs-site/)
+#   docs/                      Learn: the course, the seven findings and the glossary (copied from docs-site/)
 #   how-it-works/              how Winterlock works, step by step
 #   compare/                   how Winterlock compares with other post-quantum options
 #   about/                     who builds Winterlock, open standards and LeapDAO history

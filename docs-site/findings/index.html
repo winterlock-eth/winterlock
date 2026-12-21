@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How a public key becomes known · Learn · Winterlock</title>
+  <meta name="description" content="The seven findings our exposure check can show for an address, one line each: how a public key becomes known, and what the check can’t see.">
+  <meta property="og:title" content="How a public key becomes known · Winterlock">
+  <meta property="og:description" content="The seven findings our exposure check can show for an address, one line each: how a public key becomes known, and what the check can’t see.">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../../design/tokens.css">
+  <link rel="stylesheet" href="../../design/base.css">
+  <link rel="stylesheet" href="../../design/components.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="../../">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+          <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+        </svg>
+        <span>Winterlock</span>
+      </a>
+      <button type="button" class="site-header__toggle" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
+        <span class="site-header__lines" aria-hidden="true">
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+      <div class="site-header__menu" id="site-menu">
+        <nav class="site-nav" aria-label="Site">
+          <a href="../../check/">Check</a>
+          <a href="../../watch/">Watch</a>
+          <a href="../../research/">Research</a>
+          <a href="../" aria-current="page">Learn</a>
+          <a href="../../wallet/">Wallet</a>
+          <a href="../../about/">About</a>
+        </nav>
+        <div class="site-header__actions">
+          <a class="btn btn--secondary" href="#updates">Get updates</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="docs">
+    <aside class="docs__side" aria-label="Learn navigation">
+      <details class="docs__drawer">
+        <summary class="docs__toggle">In Learn</summary>
+        <nav class="docs__nav" aria-label="Learn">
+          <ul class="docs__list">
+            <li><a href="../">Overview</a></li>
+            <li><a href="../../how-it-works/#reveal">What a signature reveals</a></li>
+            <li><a href="./" aria-current="page">How a public key becomes known</a></li>
+            <li><a href="../../freeze-or-fork/">Freeze or fork</a></li>
+            <li><a href="../../freeze/">The freeze, step by step</a></li>
+            <li><a href="../glossary/">Glossary</a></li>
+          </ul>
+          <p class="docs__group">The wallet</p>
+          <ul class="docs__list">
+            <li><a href="../../how-it-works/">How it works</a></li>
+            <li><a href="../../security/">Security</a></li>
+            <li><a href="../../proof/">The proof</a></li>
+            <li><a href="../../extension/">The extension</a></li>
+            <li><a href="../../extension/privacy/">Extension privacy</a></li>
+            <li><a href="../../hardware-wallet/">Hardware wallet</a></li>
+            <li><a href="../../board/">The board</a></li>
+            <li><a href="../../signer/">Android</a></li>
+          </ul>
+        </nav>
+      </details>
+    </aside>
+
+    <main class="docs__main">
+      <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="page-title">
+        <div class="wrap stack">
+          <p class="t-label">Learn · Step 2</p>
+          <h1 id="page-title">How a public key becomes known</h1>
+          <p class="t-lead">An ordinary account’s address hides its public key until a signature shows it. Six of these pages each explain something our check can find, and what changes it. The seventh says what the check can’t see.</p>
+        </div>
+      </section>
+
+      <section class="stratum stratum--snow stratum--compact" aria-labelledby="h-findings">
+        <div class="wrap stack">
+          <h2 id="h-findings">The seven findings</h2>
+          <ul class="ruled-list">
+            <li><b><a href="../../check/findings/signed-on-chain.html">Signed on the chain</a></b>The key has sent a transaction, and its public key can be computed from it.</li>
+            <li><b><a href="../../check/findings/signed-in-public.html">Signed in public, off the chain</a></b>The key signed something that was published elsewhere. One readable signature is enough.</li>
+            <li><b><a href="../../check/findings/written-in.html">Written in at setup</a></b>A passkey signer’s public key is stored on the chain before it signs anything.</li>
+            <li><b><a href="../../check/findings/same-key.html">Same key elsewhere</a></b>One key signs for several accounts: known for one, known for all of them.</li>
+            <li><b><a href="../../check/findings/another-way-in.html">Another way in</a></b>Something besides the signers, such as a module, can act for the account.</li>
+            <li><b><a href="../../check/findings/private-key-known.html">Private key known</a></b>The private key itself is published, so anyone can sign with it.</li>
+            <li><b><a href="../../check/findings/cant-see.html">What the check can’t see</a></b>Some ways a public key becomes known leave nothing the check can read.</li>
+          </ul>
+          <a class="more-link" href="../../freeze-or-fork/">Next in the course: Freeze or fork<span aria-hidden="true"> →</span></a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="page-end stratum--dusk" data-v="V-17" aria-hidden="true"></div>
+
+  <footer class="stratum stratum--conifer stratum--grain site-footer">
+    <div class="wrap">
+      <div class="site-footer__grid">
+        <div class="stack stack--sm" id="updates">
+          <a class="brand" href="../../">
+            <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+              <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+            </svg>
+            <span>Winterlock</span>
+          </a>
+          <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and early access to the wallet.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          </div>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="../../compare/">Compare</a>
+          <a href="../../about/">About</a>
+          <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
+          <a href="../../hardware-wallet/">Hardware wallet</a>
+          <a href="../../board/">Board diagnostics</a>
+          <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
+          <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
+        </nav>
+        <div class="stack stack--sm" id="contact">
+          <p class="t-small">Managing a treasury or DAO? We can review your Safe and help plan your signer migration.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call</a>
+            <a class="btn btn--quiet" href="https://forum.safefoundation.org/t/post-quantum-owners-for-safe-hash-based-signers-winterlock/7165" rel="noopener noreferrer">Discuss on the Safe forum</a>
+          </div>
+        </div>
+      </div>
+      <div class="site-footer__base">
+        <p class="t-small t-muted">Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads nothing from other servers: no trackers, no external fonts or scripts.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../design/visuals/kit.js"></script>
+  <script src="../../design/visuals/mountain.js"></script>
+</body>
+</html>

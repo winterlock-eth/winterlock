@@ -140,8 +140,9 @@
           <ul class="docs__list">
             <li><a href="../">Overview</a></li>
             <li><a href="../../how-it-works/#reveal">What a signature reveals</a></li>
+            <li><a href="../findings/">How a public key becomes known</a></li>
             <li><a href="../../freeze-or-fork/">Freeze or fork</a></li>
-            <li><a href="../../freeze/">The freeze in detail</a></li>
+            <li><a href="../../freeze/">The freeze, step by step</a></li>
             <li><a href="./" aria-current="page">Glossary</a></li>
           </ul>
           <p class="docs__group">The wallet</p>
@@ -150,6 +151,7 @@
             <li><a href="../../security/">Security</a></li>
             <li><a href="../../proof/">The proof</a></li>
             <li><a href="../../extension/">The extension</a></li>
+            <li><a href="../../extension/privacy/">Extension privacy</a></li>
             <li><a href="../../hardware-wallet/">Hardware wallet</a></li>
             <li><a href="../../board/">The board</a></li>
             <li><a href="../../signer/">Android</a></li>
@@ -161,9 +163,9 @@
     <main class="docs__main">
       <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="page-title">
         <div class="wrap stack">
-          <p class="t-label">Learn · Glossary</p>
+          <p class="t-label">Learn</p>
           <h1 id="page-title">Glossary</h1>
-          <p class="t-lead">Key terms used in the wallet and documentation.</p>
+          <p class="t-lead">The words you’ll meet in the course, the research and the wallet, in plain English.</p>
           <nav class="cluster" aria-label="Glossary sections">
             <a class="btn btn--secondary" href="#upgrades">Upgrades and proposals</a>
             <a class="btn btn--secondary" href="#keys">Keys and signatures</a>
@@ -179,7 +181,7 @@
             <div class="gloss__item" id="fork">
               <dt class="gloss__term">The fork</dt>
               <dd class="gloss__def">
-                <p>A network rule change. Here we mean Hegotá, whose mainnet date remains open.</p>
+                <p>Hegotá: a planned Ethereum upgrade that could let accounts sign without elliptic curves. Its date is unconfirmed.</p>
                 <p class="gloss__links">
                   <a href="https://blog.ethereum.org/2026/12/08/pqai-2" rel="noopener noreferrer">The Foundation’s post</a>
                   <a href="../../freeze-or-fork/">Freeze or fork</a>
@@ -189,7 +191,7 @@
             <div class="gloss__item" id="pqai">
               <dt class="gloss__term">PQAI</dt>
               <dd class="gloss__def">
-                <p>Ethereum Foundation shorthand for post-quantum and post-AI security.</p>
+                <p>PQAI is the Ethereum Foundation’s term for post-quantum and post-AI security. Winterlock signers use hash-based keys, not elliptic-curve ones.</p>
               </dd>
             </div>
             <div class="gloss__item" id="hegota">
@@ -210,28 +212,52 @@
             <div class="gloss__item" id="frame-transactions">
               <dt class="gloss__term">Frame transactions (EIP-8141)</dt>
               <dd class="gloss__def">
-                <p>A proposal for accounts to choose their own transaction checks, including hash-based signatures.</p>
+                <p>Frame transactions (EIP-8141, a draft) let an account choose what counts as its signature, a hash-based one included. Scheduled for Hegotá.</p>
                 <p class="gloss__links">
                   <a href="https://eips.ethereum.org/EIPS/eip-8141" rel="noopener noreferrer">Read the draft</a>
+                </p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="floor">
+              <dt class="gloss__term">Floor (calldata floor)</dt>
+              <dd class="gloss__def">
+                <p>The least a transaction pays for the bytes it carries. It pays the floor whenever that’s more than its ordinary cost.</p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="aggregation">
+              <dt class="gloss__term">Aggregation (EIP-8288)</dt>
+              <dd class="gloss__def">
+                <p>One proof that many signatures are valid. The block carries the proof and leaves the signatures out. EIP-8288, a draft, proposes it.</p>
+                <p class="gloss__links">
+                  <a href="https://eips.ethereum.org/EIPS/eip-8288" rel="noopener noreferrer">Read the draft</a>
                 </p>
               </dd>
             </div>
             <div class="gloss__item" id="eip-8425">
               <dt class="gloss__term">EIP-8425 (the freeze)</dt>
               <dd class="gloss__def">
-                <p>Draft retirement of secp256k1 signatures with seed proofs for eligible accounts.</p>
+                <p>A draft emergency hard fork: elliptic-curve signatures stop, then accounts return with a recovery-phrase proof. Whether to freeze is disputed.</p>
                 <p class="gloss__links">
                   <a href="https://eips.ethereum.org/EIPS/eip-8425" rel="noopener noreferrer">Read the draft</a>
-                  <a href="../../freeze/">The freeze in detail</a>
+                  <a href="../../freeze/">The freeze, step by step</a>
                 </p>
               </dd>
             </div>
             <div class="gloss__item" id="eip-8298">
               <dt class="gloss__term">EIP-8298</dt>
               <dd class="gloss__def">
-                <p>A proposal for adopting wallet code at an existing address and retiring the old key.</p>
+                <p>A draft that lets an ordinary account adopt wallet code, keeping its address, balances and approvals. It can’t be undone; the old key retires.</p>
                 <p class="gloss__links">
                   <a href="https://eips.ethereum.org/EIPS/eip-8298" rel="noopener noreferrer">Read the draft</a>
+                </p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="eip-7702">
+              <dt class="gloss__term">EIP-7702 delegation</dt>
+              <dd class="gloss__def">
+                <p>It lets an ordinary account run a contract’s code. The account’s own key keeps working, and signing the delegation reveals its public key.</p>
+                <p class="gloss__links">
+                  <a href="https://eips.ethereum.org/EIPS/eip-7702" rel="noopener noreferrer">Read the EIP</a>
                 </p>
               </dd>
             </div>
@@ -243,6 +269,33 @@
         <div class="wrap stack">
           <h2 id="h-keys">Keys and signatures</h2>
           <dl class="gloss">
+            <div class="gloss__item" id="public-key">
+              <dt class="gloss__term">Public key</dt>
+              <dd class="gloss__def">
+                <p>The half of a key pair that checks signatures. An ordinary account’s address hides it until the account’s first signature reveals it.</p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="private-key">
+              <dt class="gloss__term">Private key</dt>
+              <dd class="gloss__def">
+                <p>The secret half of a key pair: whoever has it can sign. If elliptic curves broke, it could be computed from the public key.</p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="ordinary-account">
+              <dt class="gloss__term">
+                Ordinary account
+                <span class="gloss__alias">Also: EOA</span>
+              </dt>
+              <dd class="gloss__def">
+                <p>An address with no code: one key controls it (an EOA). A Winterlock signer not yet created on a chain has no code there either.</p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="passkey">
+              <dt class="gloss__term">Passkey</dt>
+              <dd class="gloss__def">
+                <p>A key that phones and browsers keep. It signs with an elliptic curve too, and an account that accepts one stores its public key on the chain.</p>
+              </dd>
+            </div>
             <div class="gloss__item" id="cryptographic-agility">
               <dt class="gloss__term">Cryptographic agility</dt>
               <dd class="gloss__def">
@@ -275,13 +328,13 @@
                 <span class="gloss__alias">Also: elliptic curves, elliptic-curve signature</span>
               </dt>
               <dd class="gloss__def">
-                <p>Ordinary Ethereum accounts use ECDSA. A published signature reveals the public key.</p>
+                <p>How Ethereum accounts sign today (ECDSA). Each signature reveals its public key; if elliptic curves broke, the private key could be computed from it.</p>
               </dd>
             </div>
             <div class="gloss__item" id="ecrecover">
               <dt class="gloss__term"><code>ecRecover</code></dt>
               <dd class="gloss__def">
-                <p>Ethereum’s built-in check for recovering a signer address from an ECDSA signature.</p>
+                <p>The EVM’s built-in function that finds the signer’s address from an elliptic-curve signature. Safe uses it to check signers that are keys.</p>
               </dd>
             </div>
             <div class="gloss__item" id="hash-based">
@@ -290,7 +343,7 @@
                 <span class="gloss__alias">Also: hash-based keys, signatures, signers</span>
               </dt>
               <dd class="gloss__def">
-                <p>Signatures built on hash functions. Winterlock uses keccak256.</p>
+                <p>Built on a hash function alone, with no elliptic curve, so breaking elliptic curves gives nothing to sign with. Winterlock’s keys use keccak.</p>
               </dd>
             </div>
             <div class="gloss__item" id="one-time-key">
@@ -299,7 +352,8 @@
                 <span class="gloss__alias">Also: WOTS, WOTS+, D6</span>
               </dt>
               <dd class="gloss__def">
-                <p>A key for signing one digest. Winterlock’s optional D6 tree reserves one leaf per digest. An exact retry uses the same leaf. Never restore a tree from a backup.</p>
+                <p>A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.</p>
+                <p>An exact retry uses the same key. Never restore a tree from a backup.</p>
               </dd>
             </div>
             <div class="gloss__item" id="merkle-tree">
@@ -308,7 +362,7 @@
                 <span class="gloss__alias">Also: Merkle path, Merkle levels, tree of one-time keys</span>
               </dt>
               <dd class="gloss__def">
-                <p>A single root commits to many keys. A path proves membership.</p>
+                <p>A tree of hashes whose root stands for many keys. A signature carries its key’s path to the root, so a Winterlock signer stores only the root.</p>
               </dd>
             </div>
             <div class="gloss__item" id="leansphincs">
@@ -317,13 +371,13 @@
                 <span class="gloss__alias">Related: SPHINCS+, SLH-DSA (FIPS 205)</span>
               </dt>
               <dd class="gloss__def">
-                <p>A hash-based scheme from the Ethereum Foundation. One key can sign many times.</p>
+                <p>The Ethereum Foundation’s hash-based scheme, of the SPHINCS family. Stateless: one key signs many times. Draft EIP-8141 proposes a verifier for it.</p>
               </dd>
             </div>
             <div class="gloss__item" id="leansphincs-f">
               <dt class="gloss__term"><code>leanSphincs-f</code></dt>
               <dd class="gloss__def">
-                <p>Winterlock’s reusable signature scheme. Its 4,660-byte signatures differ from leanSPHINCS.</p>
+                <p>A stateless hash-based scheme of the SPHINCS family, for Winterlock’s manager and payment keys: 4,660-byte signatures. Not EIP-8141’s leanSPHINCS.</p>
               </dd>
             </div>
             <div class="gloss__item" id="xmss">
@@ -332,13 +386,13 @@
                 <span class="gloss__alias">Also: leanXMSS</span>
               </dt>
               <dd class="gloss__def">
-                <p>A tree of one-time keys. The signer tracks used keys.</p>
+                <p>A stateful hash-based scheme: one-time keys in a Merkle tree, each used once. Ethereum’s validators are to move to a variant, leanXMSS.</p>
               </dd>
             </div>
             <div class="gloss__item" id="lattice">
               <dt class="gloss__term">Lattice (ML-DSA)</dt>
               <dd class="gloss__def">
-                <p>A signature family based on lattice problems. ML-DSA is standardized in FIPS 204.</p>
+                <p>Another post-quantum signature family, such as ML-DSA (FIPS 204). It rests on hard problems about lattices, not on a hash function alone.</p>
               </dd>
             </div>
             <div class="gloss__item" id="keccak">
@@ -347,7 +401,7 @@
                 <span class="gloss__alias">Also: <code>keccak256</code></span>
               </dt>
               <dd class="gloss__def">
-                <p>Ethereum’s keccak256 hash function.</p>
+                <p>Ethereum’s hash function, keccak256. Both kinds of Winterlock key are built on it alone, with no elliptic curve.</p>
               </dd>
             </div>
           </dl>
@@ -361,19 +415,32 @@
             <div class="gloss__item" id="safe">
               <dt class="gloss__term">Safe</dt>
               <dd class="gloss__def">
-                <p>A smart account where one or more signers approve transactions.</p>
+                <p>Safe is a smart-contract account whose signers approve its transactions; teams and DAOs use it for treasuries. Your Winterlock Wallet is a Safe too.</p>
               </dd>
             </div>
             <div class="gloss__item" id="signer">
               <dt class="gloss__term">Signer</dt>
               <dd class="gloss__def">
-                <p>One seat in a Safe. Safe contracts call this an owner. A Winterlock signer keeps that seat when you change devices.</p>
+                <p>A seat in a Safe that approves its transactions; Safe’s contracts call the same seat an owner. A Winterlock signer checks hash-based signatures.</p>
+                <p>It keeps its seat when you change devices.</p>
               </dd>
             </div>
             <div class="gloss__item" id="threshold">
               <dt class="gloss__term">Threshold</dt>
               <dd class="gloss__def">
-                <p>The number of signers needed to approve a transaction.</p>
+                <p>How many of a Safe’s signers must approve a transaction. A Winterlock signer counts as one, so with a threshold of 1 it can act alone.</p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="module">
+              <dt class="gloss__term">Module</dt>
+              <dd class="gloss__def">
+                <p>A contract that can run a Safe’s transactions without its signers’ signatures. Safe’s app lists a Safe’s modules in its settings.</p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="guard">
+              <dt class="gloss__term">Guard</dt>
+              <dd class="gloss__def">
+                <p>A contract that checks each of a Safe’s transactions and can block one. A watch reports when a Safe’s guard changes.</p>
               </dd>
             </div>
             <div class="gloss__item" id="erc-1271">
@@ -382,7 +449,7 @@
                 <span class="gloss__alias">Also: <code>isValidSignature</code></span>
               </dt>
               <dd class="gloss__def">
-                <p>A standard for contracts to check signatures using <code>isValidSignature</code>.</p>
+                <p>ERC-1271 lets a contract say whether a signature is valid for it, through <code>isValidSignature</code>. Safe asks contract signers, like Winterlock’s, this way.</p>
               </dd>
             </div>
             <div class="gloss__item" id="transaction-service">
@@ -391,25 +458,36 @@
                 <span class="gloss__alias">Also: the Transaction Service</span>
               </dt>
               <dd class="gloss__def">
-                <p>Safe’s service for sharing pending transactions and confirmations.</p>
+                <p>Safe’s off-chain service that collects signatures before a transaction runs.</p>
               </dd>
             </div>
             <div class="gloss__item" id="relayer">
               <dt class="gloss__term">Relayer</dt>
               <dd class="gloss__def">
-                <p>A service that submits a signed transaction and pays gas. The Safe can reimburse it.</p>
+                <p>A service that sends a signed transaction to the chain and pays its gas. The account it acts for can pay it back.</p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="recovery-words">
+              <dt class="gloss__term">Recovery words</dt>
+              <dd class="gloss__def">
+                <p>The 24 words, or 12 if you choose, that make your manager key. Both are at 128 bits today; only 24 are ready for a stronger key type.</p>
               </dd>
             </div>
             <div class="gloss__item" id="manager-key">
               <dt class="gloss__term">Manager key</dt>
               <dd class="gloss__def">
-                <p>A key with permission to change credentials and verifier profiles. The wallet uses a separate device key for payments.</p>
+                <p>The key that decides which devices can sign for your Winterlock signer. It comes from your recovery words and signs no payment itself.</p>
+                <p>It can also change verifier profiles.</p>
               </dd>
             </div>
-            <div class="gloss__item" id="device-key">
-              <dt class="gloss__term">Device key</dt>
-              <dd class="gloss__def">
-                <p>A reusable key with specific permissions. It can approve transactions or messages for a Safe when granted those rights.</p>
+            <div class="gloss__item" id="payment-key">
+              <dt class="gloss__term">
+                Payment key
+                <span class="gloss__alias">Also: device key</span>
+              </dt>
+              <dd class="gloss__def" id="device-key">
+                <p>A key a device makes for itself, never from your words. It signs for one Safe; your manager key adds or removes it.</p>
+                <p>It can approve transactions or messages for a Safe when granted those rights.</p>
               </dd>
             </div>
             <div class="gloss__item" id="flat-member">
@@ -427,7 +505,7 @@
                 <span class="gloss__alias">Also: Lean’s kernel</span>
               </dt>
               <dd class="gloss__def">
-                <p>Software that checks each step of a mathematical proof.</p>
+                <p>A proof assistant: software that checks every step of a proof, so a proof needs no trust in its writer. Its statements still need reading.</p>
               </dd>
             </div>
           </dl>
