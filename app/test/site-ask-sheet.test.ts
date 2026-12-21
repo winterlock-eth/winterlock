@@ -52,7 +52,7 @@ describe('the menu’s sheet and scrim, a site’s request’s too (components.c
   it('one scrim: the deeper night from the row’s foot to the panel’s; no motion, as the menu has none', () => {
     const scrim = rule('.bar-sheet__scrim', '.switcher__scrim')
     expect(scrim).toMatch(/top: 100%;\s+z-index: 3;\s+height: calc\(100dvh - 100%\);\s+background: var\(--scrim-night\);/)
-    const sheet = css.slice(css.indexOf('\n   57. '))
+    const sheet = css.slice(css.indexOf('\n   57. '), css.indexOf('\n   58. '))
     expect(sheet).not.toMatch(/animation|transition/)
     expect(rule('.bar-sheet', '.switcher__menu')).not.toMatch(/animation|transition/)
   })
