@@ -255,7 +255,7 @@ function Head(props: { entry: ActivityEntry; chain: number; usd: (a: ActivityAmo
   const first = e.swap ? e.swap.out : e.amount
   const out = !!e.swap || e.kind === 'sent' || e.kind === 'call'
   const v = first && props.usd(first)
-  const token = e.swap ? null : (e.amount ?? null)
+  const token = e.swap ? null : (e.amount ?? e.moved?.[0] ?? null)
   const party = e.swap ? null : e.party
   return (
     <section class="tx-head" aria-label={titleOf(e)} data-testid="activity-detail-head">
@@ -348,7 +348,7 @@ function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address) => PartyN
         <AmountText a={e.swap.in} out={false} />
       </Fact>,
     )
-  if (e.ok && !e.swap && e.moved?.length)
+  if (!e.swap && e.moved?.length)
     rows.push(
       <Fact key="moved" label={T.alsoMoved} testid="activity-detail-moved">
         <span class="tx-facts__lines">

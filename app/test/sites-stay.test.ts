@@ -2,7 +2,7 @@
 // screen across its routes, Security's too (wallet.tsx), so preact keeps its state from one route to
 // the next; a route change reads the wallet again under the screen shown, and the site listener
 // (screens/flat-sites.tsx, useFlatSites) runs on. Only a Disconnect, a lock or a forget ends the
-// connection. A site's request that arrives on another screen shows there, under its bar. A small
+// connection. A site's request that arrives on another screen opens over it from its bar. A small
 // stand-in for preact's hooks runs the screen as preact does (switcher-steady.test.ts): state kept
 // between renders, one render a microtask after a change, effects after a render where their inputs
 // changed, each frame kept.
@@ -21,6 +21,8 @@ const H = vi.hoisted(() => ({
   opened: 0,
   closed: 0,
   display: undefined as ((ask?: unknown) => void) | undefined,
+  /** the pages it disconnected: tab and origin */
+  disconnected: [] as [number, string][],
 }))
 
 vi.mock('preact/hooks', async (orig) => ({
@@ -86,7 +88,7 @@ vi.mock('../src/lib/flat-dapps', async (orig) => ({
   ...(await orig<typeof import('../src/lib/flat-dapps')>()),
   flatDapps: (_env: unknown, _local: unknown, _wallet: unknown, display: (ask?: unknown) => void) => {
     H.display = display
-    return { connected: () => true, disconnect: () => {} }
+    return { connected: () => true, connections: () => [{ tab: 7, origin: ORIGIN }], disconnect: (tab: number, origin: string) => void H.disconnected.push([tab, origin]) }
   },
 }))
 vi.mock('../src/lib/dapp-port', async (orig) => ({
@@ -101,8 +103,8 @@ vi.mock('../src/lib/dapp-port', async (orig) => ({
 
 import type { VNode } from 'preact'
 import BrowserWallet from '../src/screens/browser-wallet'
-import { FlatSiteAsk, FlatSiteBar } from '../src/screens/flat-sites'
-import { HeaderAlerts } from '../src/ui'
+import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar } from '../src/screens/flat-sites'
+import { HeaderAlerts, HeaderSheet } from '../src/ui'
 import { WalletContext } from '../src/wallet-context'
 
 type Node = { type: unknown; key?: unknown; props: Record<string, unknown> & { children?: unknown } }
@@ -113,7 +115,7 @@ const all = (n: unknown, ok: (n: Node) => boolean): Node[] => [...(isNode(n) && 
 const screenOf = (frame: unknown): string => {
   const [main] = all(frame, (n) => typeof n.props.testid === 'string')
   if (main) return String(main.props.testid)
-  const [screen] = all(frame, (n) => typeof n.type === 'function' && n.type !== HeaderAlerts.Provider)
+  const [screen] = all(frame, (n) => typeof n.type === 'function' && n.type !== HeaderAlerts.Provider && n.type !== HeaderSheet.Provider)
   return screen ? (screen.type as { name: string }).name : ''
 }
 
@@ -172,7 +174,7 @@ describe('a connected site on every screen of the wallet', () => {
     expect(wallet).not.toMatch(/<Security /)
   })
 
-  it('a route change never disconnects the site: the listener starts once and runs on Receive, Send, Activity, a token’s page and Settings; a request that arrives on Settings shows under its bar', async () => {
+  it('a route change never disconnects the site: the listener starts once and runs on Receive, Send, Activity, a token’s page and Settings; a request that arrives on Settings opens over it from its bar', async () => {
     H.contexts = new Map<unknown, unknown>([[WalletContext, { env: { db: {}, core: {} } }]])
     H.opened = 0
     H.closed = 0
@@ -207,27 +209,54 @@ describe('a connected site on every screen of the wallet', () => {
       expect(bar(), path).toBeUndefined()
     }
 
-    // a site's request while Settings shows: under its bar, the same review as Home's
+    // a site's request while Settings shows: over it from its bar, the same review as Home's
+    // (flat-sites.tsx, useFlatSiteAsk)
     const ask = { id: 1, origin: ORIGIN, chain: 31337 }
+    const sheetOf = (frame: unknown) => all(frame, (n) => n.type === HeaderSheet.Provider)[0]?.props.value
     H.display!(ask)
     await w.settled()
     const frame = w.last()
     expect(screenOf(frame)).toBe('settings')
     expect((frame as unknown as Node).type).toBe(HeaderAlerts.Provider)
-    const [review] = all((frame as unknown as Node).props.value, (n) => n.type === FlatSiteAsk)
+    const [review] = all(sheetOf(frame), (n) => n.type === FlatSiteAsk)
     expect(review.props.ask).toBe(ask)
-    // and on Receive, Activity and a token's page too
-    for (const path of [`${HOME}/receive`, `${HOME}/activity`, `${HOME}/token/native`]) {
+    // and on Home, the pending screen's route, Receive, Activity and a token's page too
+    for (const path of ['/', `${HOME}/send`, `${HOME}/receive`, `${HOME}/activity`, `${HOME}/token/native`]) {
       w.go(path)
       await w.settled()
       const shown = w.last() as unknown as Node
       expect(shown.type, path).toBe(HeaderAlerts.Provider)
-      expect(all(shown.props.value, (n) => n.type === FlatSiteAsk)[0]?.props.ask, path).toBe(ask)
+      expect(all(sheetOf(shown), (n) => n.type === FlatSiteAsk)[0]?.props.ask, path).toBe(ask)
+      // never in the screen's own body as well
+      expect(all(shown.props.children, (n) => n.type === FlatSiteAsk), path).toHaveLength(0)
     }
     expect([H.opened, H.closed]).toEqual([1, 0])
 
     // a lock takes the screen away (screens/lock.tsx, VaultGate), and the connection with it
     w.unmount()
     expect(H.closed).toBe(1)
+  })
+
+  it('the local build: Connected sites from Home’s menu, the site connected and its Disconnect, which ends the connection in its tab; the listener runs on', async () => {
+    H.contexts = new Map<unknown, unknown>([[WalletContext, { env: { db: {}, core: {} } }]])
+    H.opened = 0
+    H.closed = 0
+    H.disconnected = []
+    const w = mount('/')
+    await w.settled()
+    // Home's menu: "This wallet", Connected sites
+    const [home] = all(w.last(), (n) => n.props.testid === 'safe')
+    expect(home.props.menu).toEqual({ label: 'This wallet', actions: [{ label: 'Connected sites', href: `#${HOME}/sites`, testid: 'menu-sites' }] })
+    w.go(`${HOME}/sites`)
+    await w.settled()
+    const [screen] = all(w.last(), (n) => n.props.testid === 'home-sites')
+    expect([screen.props.title, screen.props.back]).toEqual(['Connected sites', '/'])
+    const [list] = all(screen, (n) => n.type === FlatConnectedSites)
+    const connected = list.props.connected as { origin: string; disconnect: () => void }[]
+    expect([connected.map((c) => c.origin), list.props.here]).toEqual([[ORIGIN], { chain: 31337, safe: SAFE }])
+    connected[0].disconnect()
+    expect(H.disconnected).toEqual([[7, ORIGIN]])
+    expect([H.opened, H.closed]).toEqual([1, 0])
+    w.unmount()
   })
 })

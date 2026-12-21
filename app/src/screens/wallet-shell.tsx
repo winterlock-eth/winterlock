@@ -2,22 +2,25 @@
 // browser-wallet.tsx has read and checked the wallet, the router under the app's context, the
 // wallet's Safe as the browser's own (lib/solo.ts: its 1-of-1 Safe is "your Winterlock Wallet"),
 // the switcher in the screen bar, and johba's site bar and requests on Home. What the wallet does
-// its own way stays johba's: a pending payment (wallet-send.tsx), Activity (flat-home.tsx), and his
-// setup flow before there is a wallet (browser-wallet.tsx). Send is ours on his payment path
-// (flat-send.tsx), and a token's page is ours (token.tsx, through flatTokenPage). A payment that
-// waits shows on Home as what waits in a Safe's queue does, and opens his pending screen; while it
-// waits, every Send route of its Safe opens it, as one payment blocks the next (#281). A team
-// Safe's Send proposes through the relayer's queue (team-send.tsx), and its queued transactions are
-// signed and sent on their review; its own payments don't wait for the wallet's. A transaction's
-// details are ours (activity-detail.tsx), over the entry his Activity reads, for Send's result
-// screen to open (#333).
+// its own way stays johba's: a pending payment (wallet-send.tsx) and his setup flow before there is
+// a wallet (browser-wallet.tsx). Send is ours on his payment path (flat-send.tsx), Activity ours
+// over his read of it (activity.tsx; flatHistory): its filter, and each row opening its details,
+// and a token's page is ours (token.tsx, through flatTokenPage). A payment that waits shows on Home
+// as what waits in a Safe's queue does, and opens his pending screen; while it waits, every Send
+// route of its Safe opens it, as one payment blocks the next (#281). A team Safe's Send proposes
+// through the relayer's queue (team-send.tsx), and its queued transactions are signed and sent on
+// their review; its own payments don't wait for the wallet's. A transaction's details are ours
+// (activity-detail.tsx), over the entry Activity reads, for Send's result screen (#333) and
+// Activity's rows (#336) to open.
 
 import type { ComponentChildren, VNode } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type Address, isAddress, isAddressEqual } from 'viem'
 import { AppContext, type AppState } from '../app'
 import { flatNetwork } from '../lib/account-networks'
-import { readFlatActivity } from '../lib/flat-home'
+import { type NetHistory, keepListed, listedEntry } from '../lib/activity'
+import { short } from '../lib/chain'
+import { type FlatActivity, readFlatActivity } from '../lib/flat-home'
 import { flatRpcUrl } from '../lib/flat-networks'
 import { type FlatAccount, connectFlat, resolveFlatPayment } from '../lib/flat-owner'
 import { listedToken } from '../lib/flat-tokens'
@@ -26,11 +29,13 @@ import { recordRecipient } from '../lib/recipient-book'
 import { decode, safeTx } from '../lib/safe'
 import { addSafe } from '../lib/safe-list'
 import { sendWaiting } from '../lib/send-routes'
-import { HeaderAlerts, HeaderExtra, Screen, SiteSlot } from '../ui'
+import { HeaderAlerts, HeaderExtra, HeaderSheet, Screen, SiteSlot } from '../ui'
 import { useWallet } from '../wallet-context'
+import { ActivityScreen, activityRoute } from './activity'
 import { ActivityDetail } from './activity-detail'
-import { FlatActivity } from './flat-home'
+import { TEXTS as FLAT_TEXTS } from './flat-home'
 import { FlatSend, TEXTS as FLAT_SEND_TEXTS } from './flat-send'
+import { type FlatConnection, FlatConnectedSites } from './flat-sites'
 import { TeamSend, teamActions } from './team-send'
 import { type Routes, route, txScreen } from './router'
 import { type OwnWaiting, OwnWaitingContext, ReadAgainContext, TxPagesContext } from './safe-home'
@@ -47,9 +52,13 @@ export interface ShellWallet {
   pending?: PendingTransfer
   /** johba's pending screen (wallet-send.tsx) */
   send: VNode
-  /** johba's site bar (FlatSiteBar), on Home, and a site's request (FlatSiteAsk), on every screen */
+  /** johba's site bar (FlatSiteBar), on Home; a site's request over every screen from its bar's row
+   * (`sheet`), and under the row what stays once it closed (`asks`; flat-sites.tsx, useFlatSiteAsk) */
   siteBar: ComponentChildren
   asks: ComponentChildren
+  sheet?: ComponentChildren
+  /** the sites connected to the wallet in this window, for Connected sites (flat-sites.tsx, useFlatSites) */
+  connected?: FlatConnection[]
   /** the last payment's outcome (TransferResult), on Home */
   outcome?: ComponentChildren
   /** how many site requests have ended in the wallet (sent, paid or refused after the hold): Home
@@ -97,36 +106,57 @@ export const SHELL_TEXTS = {
   missing: 'This transaction isn’t in this account’s Activity now.',
 }
 
+/** A read of `safe`'s Activity as johba's gives it: his, on the wallet's connection; on the play
+ * page, a state's sample (play/states-flat-activity.ts). */
+export type FlatList = (db: IDBDatabase, safe: Address) => Promise<FlatActivity>
+const readList: FlatList = (db, safe) => connectFlat().then((local) => readFlatActivity(db, local, safe))
+
+/** `safe`'s History on the wallet's network `chain`, as Activity reads it (screens/activity.tsx,
+ * `read`): johba's read (lib/flat-home.ts, readFlatActivity), the whole of it at once; where the
+ * transfers in weren't read from the wallet's first block or the chain's start, his line that says
+ * from how many blocks back; where it failed, why, in its own words. */
+export const flatHistory =
+  (chain: number, safe: Address, list: FlatList = readList) =>
+  async (db: IDBDatabase): Promise<NetHistory> => {
+    try {
+      const l = await list(db, safe)
+      keepListed(chain, safe, l.entries)
+      return { chain, entries: l.entries, next: null, stop: null, ...(l.complete ? {} : { note: FLAT_TEXTS.range(l.blocks) }) }
+    } catch (e) {
+      return { chain, entries: [], next: null, stop: { status: 'failed', reason: 'said', text: short(e) } }
+    }
+  }
+
 /** The details of entry `id` of `safe`'s Activity on `chain` (screens/activity-detail.tsx), as
- * johba's Activity reads it (lib/flat-home.ts, readFlatActivity): a payment of the wallet's, or of
- * a team Safe's through it, by its SafeTx hash, from the moment the wallet records it. */
-export function FlatDetail(props: { chain: number; safe: Address; id: string }) {
+ * Activity read it this session, else as johba's read gives it (lib/flat-home.ts, readFlatActivity):
+ * a payment of the wallet's, or of a team Safe's through it, by its SafeTx hash, from the moment the
+ * wallet records it; a transfer in, by its transaction's hash and its log's index. */
+export function FlatDetail(props: { chain: number; safe: Address; id: string; list?: FlatList }) {
   const { chain, safe, id } = props
-  const read = (db: IDBDatabase) =>
-    connectFlat()
-      .then((local) => readFlatActivity(db, local, safe))
-      .then((l) => l.entries.find((e) => e.id === id) ?? null)
+  const read = async (db: IDBDatabase) => listedEntry(chain, safe, id) ?? (await (props.list ?? readList)(db, safe)).entries.find((e) => e.id === id) ?? null
   return <ActivityDetail chain={chain} safe={safe} on={chain} id={id} read={read} missing={SHELL_TEXTS.missing} />
 }
 
 /** A token's page of the wallet's own Safe `safe` on `chain` (screens/token.tsx), keyed by the
  * network and the token, so a route to another token starts it afresh (#328). Send is on for ETH
  * and the listed tokens, which alone the wallet pays (lib/flat-tokens.ts), else off with why; the
- * foot's Activity is the wallet's own, which has no token filter. */
+ * foot's Activity is the wallet's own, filtered to the token (lib/activity.ts, activityPage). */
 export function flatTokenPage(chain: number, safe: Address, token: string) {
   const t = routeToken(token)
   const noSend = t && !listedToken(chain, t) ? FLAT_SEND_TEXTS.unlisted : null
-  return <TokenScreen key={`${chain}/${safe}/token/${token}`} chain={chain} safe={safe} token={token} noSend={noSend} activity={`/safe/${chain}/${safe}/activity`} />
+  return <TokenScreen key={`${chain}/${safe}/token/${token}`} chain={chain} safe={safe} token={token} noSend={noSend} />
 }
 
 /** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,
- * and his pending screen while a payment waits; our token's page (flatTokenPage); his Activity,
- * and a transaction's details over his Activity's entry; Add a Safe and a Safe's signers on the
- * wallet's port and reads (wallet-team.tsx). A team Safe's on the wallet's network: Send through
- * the team port (team-send.tsx); a queued transaction, its approvals counted as the Safe counts
- * them (lib/confirmations.ts), signed and sent there (teamActions); Activity, with what it paid
- * through the wallet, and a transaction's details there. */
-export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' | 'pending'>, env?: Env): Routes {
+ * and his pending screen while a payment waits; our Activity over his read of it, filtered as its
+ * route says (a token's), and a transaction's details over its entry; our token's page
+ * (flatTokenPage); Add a Safe and a Safe's signers on the wallet's port and reads (wallet-team.tsx);
+ * Connected sites, the sites connected to the wallet's Safe in this window, from any Safe's home
+ * (flat-sites.tsx). A team Safe's on the wallet's network: Send through the team port
+ * (team-send.tsx); a queued transaction, its approvals counted as the Safe counts them
+ * (lib/confirmations.ts), signed and sent there (teamActions); Activity, with what it paid through
+ * the wallet, and a transaction's details there. */
+export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' | 'pending' | 'connected'>, env?: Env): Routes {
   const mine = (chain: number, safe: string) => chain === w.chain && isAddressEqual(safe as `0x${string}`, w.account.safe)
   return {
     full: false,
@@ -136,15 +166,16 @@ export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' |
     },
     activity: (chain, safe, rest) => {
       if (chain !== w.chain) return null
-      const wallet = mine(chain, safe) ? w.account : { ...w.account, safe }
+      const at = mine(chain, safe) ? w.account.safe : safe
       return rest[0] === 'tx' && rest[1] ? (
-        <FlatDetail key={`${safe}/activity/tx/${rest[1]}`} chain={chain} safe={wallet.safe} id={decodeURIComponent(rest[1])} />
+        <FlatDetail key={`${safe}/activity/tx/${rest[1]}`} chain={chain} safe={at} id={decodeURIComponent(rest[1])} />
       ) : (
-        <FlatActivity key={safe} wallet={wallet} chain={chain} />
+        <ActivityScreen key={`${safe}/activity/${rest.join('/')}`} chain={chain} safe={at} filter={activityRoute(rest, chain)} read={flatHistory(chain, at)} />
       )
     },
     token: (chain, safe, token) => (mine(chain, safe) ? flatTokenPage(chain, w.account.safe, token) : null),
     owners: (chain, safe) => <WalletOwners key={`${chain}/${safe}/owners`} chain={chain} safe={safe} wallet={w.account} />,
+    sites: (chain, safe) => <FlatConnectedSites connected={w.connected ?? []} here={{ chain, safe }} />,
     tx: (chain, safe, hash, home) => (chain !== w.chain ? null : txScreen(chain, safe, hash, home, env && !mine(chain, safe) ? teamActions(env, chain, safe, w.account.owner) : undefined)),
     join: walletJoin(w.account, w.chain),
   }
@@ -154,9 +185,10 @@ export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' |
 const NO_WALLET: Routes = { full: false, send: () => null, activity: () => null, token: () => null }
 
 /** The wallet's screen at `path`. `wallet`: none on Settings, which opens before the wallet is read
- * (browser-wallet.tsx). `reload`: read the wallet again, keeping the screen. `asks`: on Settings, a
- * site's request (FlatSiteAsk) where the listener runs over the wallet shown. */
-export function WalletShell(props: { path: string; wallet: ShellWallet | null; reload: () => void; asks?: ComponentChildren }) {
+ * (browser-wallet.tsx). `reload`: read the wallet again, keeping the screen. `sheet` and `asks`: on
+ * Settings, a site's request and what stays of it (useFlatSiteAsk) where the listener runs over the
+ * wallet shown. */
+export function WalletShell(props: { path: string; wallet: ShellWallet | null; reload: () => void; asks?: ComponentChildren; sheet?: ComponentChildren }) {
   const { env } = useWallet()
   const w = props.wallet
   const owner = w?.account.owner
@@ -207,7 +239,7 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
     )
   return (
     <ReadAgainContext.Provider value={(w?.ended ?? 0) + recorded}>
-      <ShellView app={app} path={props.path} wallet={w} asks={props.asks} />
+      <ShellView app={app} path={props.path} wallet={w} asks={props.asks} sheet={props.sheet} />
     </ReadAgainContext.Provider>
   )
 }
@@ -223,13 +255,14 @@ const otherSafe = (path: string, w: ShellWallet) => {
 }
 
 /** The router under the app's context (`app`, the wallet's owner its account), the switcher in
- * the screen bar, a site's request under it (the wallet's, else `asks`), on Home the site bar and,
+ * the screen bar, a site's request over the screen from its row and what stays of it under the row
+ * (the wallet's, else `sheet` and `asks`), on Home the site bar and,
  * on the wallet's own Home, its last payment's outcome, the payment that waits for Home's block (OwnWaitingContext), and the
  * switcher's count badge from the wallet's own count of its team Safes (WaitsForYouContext: one
  * reader while the wallet and its network stay, walletWaits). Review on Home opens one transaction
  * that waits in the queue on the wallet's network, where its screen is routed, and the waiting
  * screen on the others (TxPagesContext). */
-export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null; asks?: ComponentChildren }) {
+export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null; asks?: ComponentChildren; sheet?: ComponentChildren }) {
   const w = props.wallet
   const pending = w?.pending
   // a new reader with each wallet read, so Home reads it again
@@ -238,13 +271,15 @@ export function ShellView(props: { app: AppState; path: string; wallet: ShellWal
     <AppContext.Provider value={props.app}>
       <HeaderExtra.Provider value={<SafeSwitch />}>
         <HeaderAlerts.Provider value={w ? w.asks : props.asks}>
-          <SiteSlot.Provider value={w ? { bar: <>{w.siteBar}{w.outcome && !otherSafe(props.path, w) && <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div>}</> } : null}>
-            <OwnWaitingContext.Provider value={waiting}>
-              <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : NO_WAITS}>
-                <TxPagesContext.Provider value={w?.chain ?? null}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w, props.app.env) : NO_WALLET)}</TxPagesContext.Provider>
-              </WaitsForYouContext.Provider>
-            </OwnWaitingContext.Provider>
-          </SiteSlot.Provider>
+          <HeaderSheet.Provider value={w ? w.sheet : props.sheet}>
+            <SiteSlot.Provider value={w ? { bar: w.siteBar, below: w.outcome && !otherSafe(props.path, w) ? <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}>{w.outcome}</div> : undefined } : null}>
+              <OwnWaitingContext.Provider value={waiting}>
+                <WaitsForYouContext.Provider value={w ? walletWaits(props.app.env, w.account, w.chain) : NO_WAITS}>
+                  <TxPagesContext.Provider value={w?.chain ?? null}>{route(props.path, props.app.safeAccount, w ? walletRoutes(w, props.app.env) : NO_WALLET)}</TxPagesContext.Provider>
+                </WaitsForYouContext.Provider>
+              </OwnWaitingContext.Provider>
+            </SiteSlot.Provider>
+          </HeaderSheet.Provider>
         </HeaderAlerts.Provider>
       </HeaderExtra.Provider>
     </AppContext.Provider>

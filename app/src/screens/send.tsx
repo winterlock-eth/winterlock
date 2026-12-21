@@ -442,9 +442,12 @@ export function ReviewSummary(props: { review: SendReview; chain: number; networ
   const reviewElsewhere = props.elsewhere
   return (
     <div class="tx-summary tx-summary--lead review-summary stratum--bleed" data-testid="review-summary">
-      <p class="tx-summary__poster">
-        Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} /> to
-      </p>
+      <p class="tx-band__verb">Send</p>
+      <div class="tx-band__poster">
+        <TokenMark symbol={review.unit} logo={tokenLogo(chain, review.token ?? null)} />
+        <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} />
+      </div>
+      <p class="tx-band__verb">to</p>
       {/* the name over the address (rowName), never in its place, and where a typed name came
           from under the address; the form's warning of a contract on another network under
           it (#201) */}
@@ -1022,20 +1025,22 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
             {/* a listing's warning first, then the recipient checks */}
             {review.listed.length > 0 && <ListWarning hits={review.listed} onAllowed={(h) => setReview({ ...review, listed: review.listed.filter((x) => x !== h) })} />}
             <RecipientNotes check={notesCheck} away={review.checkAway ?? null} what={review.token ? 'tokens' : 'ETH'} wallet={fromWallet} listed={review.listed.length > 0} name={reviewName?.ens} />
-            <ReviewFee review={review} chain={chain} quotes={quotes} wallet={fromWallet} most={fees ? feeFor(fees, feeChoice) : undefined} mark={feeMark} />
-            {low && (
-              <LowGasChoice
-                on={feeChoice.lowGas}
-                onChange={(on) => {
-                  setFeeChoice({ ...feeChoice, lowGas: on })
-                  setFeeMark((n) => n + 1)
-                }}
-              />
-            )}
-            <ReviewFolds>
-              {fees && review.fee && <FeeOptions fees={fees} coin={review.fee.coin} price={feePrice(review.fee.coin, chain, quotes)} choice={feeChoice} onChoice={setFeeChoice} />}
-              <ReviewDetails review={review} />
-            </ReviewFolds>
+            <div class="tx-receipt">
+              <ReviewFee review={review} chain={chain} quotes={quotes} wallet={fromWallet} most={fees ? feeFor(fees, feeChoice) : undefined} mark={feeMark} />
+              {low && (
+                <LowGasChoice
+                  on={feeChoice.lowGas}
+                  onChange={(on) => {
+                    setFeeChoice({ ...feeChoice, lowGas: on })
+                    setFeeMark((n) => n + 1)
+                  }}
+                />
+              )}
+              <ReviewFolds>
+                {fees && review.fee && <FeeOptions fees={fees} coin={review.fee.coin} price={feePrice(review.fee.coin, chain, quotes)} choice={feeChoice} onChoice={setFeeChoice} />}
+                <ReviewDetails review={review} />
+              </ReviewFolds>
+            </div>
             <ErrorLine error={act.error} />
             <ScreenFoot testid="send-foot">
               {busy ? (

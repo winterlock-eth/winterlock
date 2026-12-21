@@ -10,16 +10,16 @@
 // Activity: each settled payment record (flat-owner.ts, archive) is decoded from the signed
 // transaction it holds, so a token payment shows as one once the wallet records them. Transfers
 // into the Safe come from its SafeReceived events (ETH) and the Transfer events of the tokens above,
-// over the last ACTIVITY_BLOCKS blocks, and never from before the wallet's first block
-// (flat-owner.ts, flatHistoryStart), in requests within the chain's log cap (log-range.ts). A
-// transfer of nothing is left out, as address poisoning sends them.
+// over the last ACTIVITY_BLOCKS blocks, and for the wallet's own Safe never from before the wallet's
+// first block (flat-owner.ts, flatSafeHistoryStart), in requests within the chain's log cap
+// (log-range.ts). A transfer of nothing is left out, as address poisoning sends them.
 
 import { type Address, type Hex, type PublicClient, getAddress, isAddressEqual, parseAbiItem } from 'viem'
 import type { ActivityAmount, ActivityEntry } from './activity'
 import { tokenLabel } from './balance-changes'
 import type { Ctx } from './chain'
 import { all } from './db'
-import { type Local, flatHistoryStart } from './flat-owner'
+import { type Local, flatSafeHistoryStart } from './flat-owner'
 import type { FlatOutcome } from './flat-receipt'
 import { listedTokens } from './flat-tokens'
 import { type Held, heldTokens, knownTokens, mergeSeen, seenTokens } from './held-tokens'
@@ -98,7 +98,7 @@ export async function readFlatToken(local: FlatReader, safe: Address, token: Add
 export interface FlatActivity {
   /** newest first */
   entries: ActivityEntry[]
-  /** whether the transfers in were read from the wallet's first block (or the chain's), not only the last `blocks` */
+  /** whether the transfers in were read from the wallet's first block (for its own Safe) or the chain's start, not only the last `blocks` */
   complete: boolean
   blocks: bigint
 }
@@ -112,12 +112,15 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
   const ctx = flatCtx(local)
   safe = getAddress(safe)
   const records = await flatRecords(db, chain, safe)
-  const tokens = await flatTokens(db, chain, safe, options.listed, records)
+  const [tokens, latest, floor] = await Promise.all([
+    flatTokens(db, chain, safe, options.listed, records),
+    client.getBlockNumber(),
+    // Only the wallet's own Safe cannot predate the wallet's first block. Any other Safe (a team
+    // Safe) may be older, and while locked the wallet's keys are sealed: only the window is read.
+    flatSafeHistoryStart(db, local, safe).catch(() => undefined),
+  ])
   const blocks = options.blocks ?? ACTIVITY_BLOCKS
-  const latest = await client.getBlockNumber()
   const window = latest >= blocks ? latest - blocks + 1n : 0n
-  // Nothing of this Safe is older than the wallet's first block. Unknown, only the window is read.
-  const floor = await flatHistoryStart(db, chain).catch(() => undefined)
   const fromBlock = floor !== undefined && floor > window ? floor : window
   const logs = <T>(read: (range: { fromBlock: bigint; toBlock: bigint }) => Promise<readonly T[]>) =>
     readChainLogs(chain, read, { fromBlock, toBlock: latest, floor: floor ?? 0n })
@@ -151,11 +154,13 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
       did = { kind: 'sent', amount: l && { ...l, token: d.token, value: d.amount }, party: d.to }
     } else if (d.kind === 'cancel') did = { kind: 'other', change: 'rejection', amount: null, party: null }
     else did = { kind: 'call', amount: r.tx.value > 0n ? eth(r.tx.value) : null, party: r.tx.to }
-    // the relayer's fee, paid in ETH from the Safe in the same transaction
-    const fee = ok && s.refund && /^\d+$/.test(s.refund) ? BigInt(s.refund) : 0n
+    // the relayer's fee, paid from the Safe in the same transaction (Safe 1.4.1 pays on ExecutionFailure too)
+    const fee = s.refund && /^\d+$/.test(s.refund) ? BigInt(s.refund) : 0n
+    const gasToken = BigInt(r.tx.gasToken) === 0n ? null : getAddress(r.tx.gasToken)
+    const paid = fee > 0n ? (gasToken ? await label(gasToken).then((l) => l && { ...l, token: gasToken, value: fee }) : eth(fee)) : null
     const entry: ActivityEntry = {
       id: s.hash, ...did, at: await timeOf(receipt.blockNumber), hash: receipt.transactionHash as Hex, explorer: null, ok,
-      ...(fee > 0n ? { moved: [{ ...eth(fee), way: 'out' as const }] } : {}),
+      ...(paid ? { moved: [{ ...paid, way: 'out' as const }] } : {}),
     }
     return { entry, block: receipt.blockNumber, index: receipt.transactionIndex, log: Number.MAX_SAFE_INTEGER }
   }

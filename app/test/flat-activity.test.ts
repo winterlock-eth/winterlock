@@ -1,0 +1,197 @@
+// The flat wallet's Activity (screens/wallet-shell.tsx, flatHistory, over screens/activity.tsx),
+// rendered into a small DOM (test/mini-dom.ts) through the wallet's routes, johba's read of it
+// (lib/flat-home.ts, readFlatActivity) a stand-in: its rows by day, each a link to its details in the
+// wallet; the filter where more than one token moved, with no network in it; his line under the list
+// where the transfers in weren't read from the wallet's first block; where the read failed, its own
+// words and Try again; a token's Activity; and a row's details opened on the entry the list read,
+// with no read of their own.
+
+import { IDBFactory } from 'fake-indexeddb'
+import { h, render } from 'preact'
+import { act } from 'preact/test-utils'
+import { type Address, getAddress } from 'viem'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
+
+const F = vi.hoisted(() => ({ readFlatActivity: vi.fn() }))
+const LOCAL = vi.hoisted(() => ({ chain: 11155111 }))
+
+vi.mock('../src/lib/flat-owner', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/flat-owner')>()),
+  connectFlat: async () => LOCAL,
+}))
+vi.mock('../src/lib/flat-home', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/flat-home')>()),
+  readFlatActivity: F.readFlatActivity,
+}))
+
+const { AppContext } = await import('../src/app')
+const { walletRoutes, SHELL_TEXTS } = await import('../src/screens/wallet-shell')
+const { route } = await import('../src/screens/router')
+const { NO_FILTER, detailPage, entryOf } = await import('../src/lib/activity')
+const { TEXTS: FLAT_TEXTS } = await import('../src/screens/flat-home')
+const { TEXTS, filterChoices, menuTokens } = await import('../src/screens/activity')
+const { flatSample } = await import('../src/play/states-flat-activity')
+const { openDb } = await import('../src/lib/db')
+
+const CHAIN = 11155111
+const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
+const OWNER = getAddress('0x0000000000000000000000000000000000000a11')
+const TO = getAddress('0x0000000000000000000000000000000000000b0b')
+const FROM = getAddress('0x00000000000000000000000000000000000f00d5')
+const USDC = getAddress('0x1c7d4b196cb0c7b01d743fbc6116a902379c7238')
+const HOME = `/safe/${CHAIN}/${SAFE}`
+const SAFE_TX = `0x${'ab'.repeat(32)}` as const
+const TX = `0x${'cd'.repeat(32)}` as const
+const IN = `0x${'ef'.repeat(32)}` as const
+const NOW = Date.now()
+const eth = (value: bigint) => ({ value, decimals: 18, symbol: 'ETH', token: null })
+/** A payment of 0.001 ETH with the relayer's fee, 2 USDC in from the setup account, 0.0025 ETH in. */
+const SENT = { id: SAFE_TX, kind: 'sent', amount: eth(10n ** 15n), party: TO, at: NOW - 60_000, hash: TX, explorer: null, ok: true, moved: [{ ...eth(4n * 10n ** 13n), way: 'out' }] }
+const GOT_USDC = { id: `${IN}:7`, kind: 'received', amount: { value: 2_000_000n, decimals: 6, symbol: 'USDC', token: USDC }, party: FROM, at: NOW - 120_000, hash: IN, explorer: null, ok: true }
+const GOT_ETH = { id: `${IN}:3`, kind: 'received', amount: eth(25n * 10n ** 14n), party: FROM, at: NOW - 120_000, hash: IN, explorer: null, ok: true }
+
+let doc: MiniDocument
+let root: MiniElement
+beforeEach(() => {
+  doc = new MiniDocument()
+  const page = new MiniNode(null)
+  vi.stubGlobal('document', doc)
+  vi.stubGlobal('location', { hash: '' })
+  vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
+  vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
+  vi.stubGlobal('fetch', async () => {
+    throw new Error('offline')
+  })
+  root = doc.body.appendChild(doc.createElement('div'))
+  F.readFlatActivity.mockReset()
+})
+afterEach(async () => {
+  await act(() => render(null, root as never))
+  vi.unstubAllGlobals()
+})
+
+const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
+const all = (id: string) => doc.querySelectorAll(`[data-testid="${id}"]`)
+const one = (id: string) => doc.querySelector(`[data-testid="${id}"]`)
+
+/** The wallet's screen at `path`, on a fresh browser, once its reads came back. */
+async function wallet(path: string, db?: IDBDatabase) {
+  db ??= await openDb(new IDBFactory())
+  const app = { env: { db, core: {} as never }, safeAccount: { owner: OWNER }, reload: async () => {} }
+  const routes = walletRoutes({ account: { owner: OWNER, safe: SAFE } as never, chain: CHAIN, send: null as never })
+  await act(() => render(h(AppContext.Provider, { value: app as never }, route(path, { owner: OWNER } as never, routes)), root as never))
+  for (let i = 0; i < 30 && (one('activity-reading') || one('activity-detail-reading')); i++) await settle()
+  await settle()
+  return db
+}
+
+describe('the flat wallet’s Activity', () => {
+  it('its rows by day, each opening its details in the wallet; the filter for its two tokens, no network in it; the line on the blocks read', async () => {
+    F.readFlatActivity.mockResolvedValue({ entries: [SENT, GOT_USDC, GOT_ETH], complete: false, blocks: 10_000n })
+    await wallet(`${HOME}/activity`)
+    expect(F.readFlatActivity.mock.calls[0].slice(1)).toEqual([LOCAL, SAFE])
+    const rows = all('activity-row')
+    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['sent', 'received', 'received'])
+    // each a link to its details here, never the explorer in a new tab
+    expect(rows.map((r) => [r.tagName.toLowerCase(), r.getAttribute('href'), r.getAttribute('target')])).toEqual([
+      ['a', `#${detailPage(CHAIN, SAFE, CHAIN, SAFE_TX)}`, null],
+      ['a', `#${detailPage(CHAIN, SAFE, CHAIN, `${IN}:7`)}`, null],
+      ['a', `#${detailPage(CHAIN, SAFE, CHAIN, `${IN}:3`)}`, null],
+    ])
+    expect(rows[1].getAttribute('href')).toBe(`#${HOME}/activity/tx/${IN}%3A7`)
+    // the payment's fee as what else left: "+1"
+    expect(rows[0].querySelector('[data-testid="activity-count"]')?.getAttribute('data-n')).toBe('1')
+    // the filter, at the end of the first day's line: ETH and USDC moved; one network, no group for it
+    expect(one('activity-filter-button')?.getAttribute('aria-label')).toBe(TEXTS.filterName(TEXTS.filterAll))
+    expect(one('activity-list')?.getAttribute('data-chains')).toBe(String(CHAIN))
+    const choices = filterChoices([CHAIN], menuTokens([SENT, GOT_USDC, GOT_ETH].map((e) => ({ ...e, chain: CHAIN })) as never, [CHAIN], NO_FILTER), NO_FILTER)
+    expect([choices.network, choices.token.map((c) => c.key)]).toEqual([[], ['all', `${CHAIN}:eth`, `${CHAIN}:${USDC}`]])
+    expect(one('activity-range')?.textContent).toBe(FLAT_TEXTS.range(10_000n))
+    // one read, the whole of it: nothing more to read
+    expect(one('activity-more')).toBeNull()
+  })
+
+  it('filtered to a token, as a token’s page opens it: its rows alone, the funnel marked', async () => {
+    F.readFlatActivity.mockResolvedValue({ entries: [SENT, GOT_USDC, GOT_ETH], complete: true, blocks: 10_000n })
+    await wallet(`${HOME}/activity/${USDC}`)
+    expect(all('activity-row').map((r) => r.getAttribute('href'))).toEqual([`#${HOME}/activity/tx/${IN}%3A7`])
+    expect(one('activity-filter-button')?.getAttribute('data-filtered')).toBe('true')
+    // read from the wallet's first block: no line on the blocks read
+    expect(one('activity-range')).toBeNull()
+  })
+
+  it('one token alone: no filter; nothing yet: “Nothing yet”', async () => {
+    F.readFlatActivity.mockResolvedValue({ entries: [SENT], complete: true, blocks: 10_000n })
+    await wallet(`${HOME}/activity`)
+    expect(all('activity-row')).toHaveLength(1)
+    expect(one('activity-filter')).toBeNull()
+    await act(() => render(null, root as never))
+    F.readFlatActivity.mockResolvedValue({ entries: [], complete: false, blocks: 10_000n })
+    await wallet(`${HOME}/activity`)
+    expect(one('activity-empty')?.textContent).toBe(TEXTS.empty)
+    expect(one('activity-range')?.textContent).toBe(FLAT_TEXTS.range(10_000n))
+  })
+
+  it('where the read failed: its words, never Safe’s service’s, and Try again reads it again', async () => {
+    F.readFlatActivity.mockRejectedValueOnce(new Error('HTTP request failed.\nURL: https://rpc.example'))
+    F.readFlatActivity.mockResolvedValueOnce({ entries: [GOT_ETH], complete: true, blocks: 10_000n })
+    await wallet(`${HOME}/activity`)
+    expect(one('activity-error')?.textContent).toBe('HTTP request failed.')
+    expect(doc.body.textContent).not.toContain('Safe’s Transaction Service')
+    await act(() => one('activity-again')!.click())
+    for (let i = 0; i < 10 && !one('activity-row'); i++) await settle()
+    expect(all('activity-row')).toHaveLength(1)
+    expect(one('activity-error')).toBeNull()
+  })
+
+  it('a row’s details open on the entry the list read, with no read of their own; one it didn’t list, as the wallet reads it', async () => {
+    F.readFlatActivity.mockResolvedValue({ entries: [SENT, GOT_USDC], complete: true, blocks: 10_000n })
+    const db = await wallet(`${HOME}/activity`)
+    // shares lib/activity.ts's single session cache with entryOf
+    expect(await entryOf(db, CHAIN, SAFE, GOT_USDC.id)).toBe(GOT_USDC)
+    const href = all('activity-row')[1].getAttribute('href')!
+    await act(() => render(null, root as never))
+    await wallet(href.slice(1), db)
+    expect(F.readFlatActivity).toHaveBeenCalledTimes(1)
+    const shown = one('activity-detail')
+    expect(shown?.getAttribute('data-kind')).toBe('received')
+    expect(one('activity-detail-amount')?.getAttribute('data-value')).toBe('2000000')
+    await act(() => render(null, root as never))
+    // an entry the list didn't read: the wallet reads it; not there, the wallet's words
+    const OTHER: Address = getAddress('0x7ea0000000000000000000000000000000007ea0')
+    F.readFlatActivity.mockResolvedValue({ entries: [], complete: true, blocks: 10_000n })
+    await wallet(detailPage(CHAIN, OTHER, CHAIN, SAFE_TX), db)
+    expect(F.readFlatActivity.mock.calls.at(-1)?.slice(1)).toEqual([LOCAL, OTHER])
+    expect(one('activity-detail-missing')?.textContent).toContain(SHELL_TEXTS.missing)
+  })
+
+  it('a failed payment still shows the relayer’s fee leaving on its row, in its details and in the play sample', async () => {
+    const FAILED_CALL = { id: `0x${'11'.repeat(32)}` as const, kind: 'call', amount: null, party: TO, at: NOW - 30_000, hash: TX, explorer: null, ok: false, moved: [{ ...eth(31n * 10n ** 12n), way: 'out' }] }
+    const FAILED_SEND = { id: `0x${'22'.repeat(32)}` as const, kind: 'sent', amount: { value: 1_000_000n, decimals: 6, symbol: 'USDC', token: USDC }, party: TO, at: NOW - 40_000, hash: TX, explorer: null, ok: false, moved: [{ ...eth(31n * 10n ** 12n), way: 'out' }] }
+    F.readFlatActivity.mockResolvedValue({ entries: [FAILED_CALL, FAILED_SEND], complete: true, blocks: 10_000n })
+    const db = await wallet(`${HOME}/activity`)
+    const rows = all('activity-row')
+    // both rows show Failed and only the fee that actually left (not the failed USDC send)
+    for (const row of rows) {
+      expect(row.querySelector('[data-testid="activity-failed"]')?.textContent).toBe(TEXTS.failed)
+      const count = row.querySelector('[data-testid="activity-count"]')
+      expect(count?.getAttribute('data-n')).toBe('1')
+      expect(count?.getAttribute('title')).toBe('−0.000031 ETH')
+      expect(count?.textContent).toContain('sent 0.000031 ETH')
+    }
+    // opening the failed row's details shows the fee leaving too
+    const href = rows[0].getAttribute('href')!
+    await act(() => render(null, root as never))
+    await wallet(href.slice(1), db)
+    expect(one('activity-detail')?.getAttribute('data-ok')).toBe('false')
+    expect(all('activity-detail-failed')).toHaveLength(2)
+    const leg = one('activity-detail-moved')?.querySelector('[data-testid="activity-detail-leg"]')
+    expect(leg?.getAttribute('data-way')).toBe('out')
+    expect(leg?.getAttribute('data-value')).toBe('31000000000000')
+    expect(leg?.textContent).toBe('−0.000031 ETH')
+    // the play sample's failed call carries its relayer fee too
+    const failedSample = flatSample().entries.find((e) => !e.ok)
+    expect(failedSample?.moved).toEqual([{ value: 31_000_000_000_000n, decimals: 18, symbol: 'ETH', token: null, way: 'out' }])
+  })
+})

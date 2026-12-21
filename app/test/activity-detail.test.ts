@@ -254,12 +254,15 @@ describe('the view', () => {
     expect(text(one(t, 'activity-detail-sender'))).toContain('Sent by')
   })
 
-  it('a failed call: Failed with why, in the head and the status, nothing moved', () => {
+  it('a failed call: Failed with why, in the head and the status, nothing moved; a relayer fee paid on failure still shows', () => {
     const t = view({ entry: { ...SENT, kind: 'call', ok: false } })
     expect(byId(t, 'activity-detail-failed')).toHaveLength(2)
     expect(text(one(t, 'activity-detail-why'))).toBe(DETAIL_TEXTS.failedWhy)
     expect(byId(t, 'activity-detail-amount')).toEqual([])
+    expect(byId(t, 'activity-detail-moved')).toEqual([])
     expect(text(one(t, 'activity-detail-party')).startsWith('ContractBob')).toBe(true)
+    const withFee = view({ entry: { ...SENT, kind: 'call', amount: null, ok: false, moved: [{ value: parseEther('0.000031'), decimals: 18, symbol: 'ETH', token: null, way: 'out' }] } })
+    expect(text(one(withFee, 'activity-detail-moved'))).toBe('Also moved−0.000031 ETH')
   })
 
   it('by kind: a swap’s two legs, a signer added and its threshold, what else moved, a batch’s count', () => {
