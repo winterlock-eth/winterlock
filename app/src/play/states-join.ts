@@ -2,13 +2,16 @@
 // order a member meets them: the switcher's "Add a Safe"; the Safes you sign for and by address; a
 // scanned code; the Safe and its check; this browser's key for it; its review, sending and end; then
 // Home on the Safe and the switcher naming it. Then a Safe you aren't a signer of: watch it, or ask
-// to be added. Each starts from the sample's password and records with your wallet alone in the
-// list, the team Safe's two transfers waiting at the relayer.
+// to be added; then a Safe that can't be added, each reason: as the play page's route names it, or
+// as read from the chain (screens/join.tsx, setupRefusal). Each starts from the sample's password
+// and records with your wallet alone in the list, the team Safe's two transfers waiting at the
+// relayer.
 
+import { type Address, getAddress, keccak256, slice, toBytes } from 'viem'
 import { chooseSafe } from '../lib/current'
-import { putSetting } from '../lib/db'
+import { DEFAULT_HANDLER } from '../lib/safe-settings'
 import { addSafe } from '../lib/safe-list'
-import { KEY_LOOK_KEY, type JoinSample, type KeyLook, joinRoute } from '../screens/join'
+import { type JoinSample, joinRoute } from '../screens/join'
 import type { State } from './states'
 import { ALL_SIGN_SAFE, CHAIN, NOT_LISTED, SAFE, WALLET, type World, password, sampleAccount, settings, waiting } from './world'
 
@@ -38,10 +41,30 @@ async function seed(db: IDBDatabase, w: World) {
   await waiting(w)
 }
 
-/** The same, "A key for this Safe" in the look `look` (Q218). */
-const keySeed = (look: KeyLook) => async (db: IDBDatabase, w: World) => {
+/** Add a Safe with the wallet's grant (screens/wallet-team.tsx, walletJoin), as a state sets it:
+ * /sending opened without the hold finds none (play/catalog.tsx, join). */
+export const JOIN_GRANT = { on: false }
+
+/** The same, Add a Safe with the wallet's grant (JOIN_GRANT), none started. */
+async function withGrant(db: IDBDatabase, w: World) {
+  JOIN_GRANT.on = true
   await seed(db, w)
-  await putSetting(db, KEY_LOOK_KEY, look)
+}
+
+/** A module, enabled on the team Safe for the refusal's state. */
+const MODULE = getAddress(slice(keccak256(toBytes('winterlock play: team safe module')), 12))
+
+/** The same, the team Safe with a module on the chain, so its check says so too. */
+async function withModule(db: IDBDatabase, w: World) {
+  w.chain.safe(SAFE).modules = [MODULE]
+  await seed(db, w)
+}
+
+/** The same, the team Safe with a module guard on the chain (Safe 1.5.0's slot), no fallback
+ * handler, or Safe's 1.3.0 handler, so its screen reads why it can't be added. */
+const withSetup = (set: { moduleGuard?: Address; fallbackHandler?: Address }) => async (db: IDBDatabase, w: World) => {
+  Object.assign(w.chain.safe(SAFE), set)
+  await seed(db, w)
 }
 
 /** The same once the team Safe is joined: in the list beside your wallet, chosen. */
@@ -51,19 +74,34 @@ async function joined(db: IDBDatabase, w: World) {
   await chooseSafe(db, CHAIN, SAFE)
 }
 
-/** Clicks the first element `selector` finds, once there is one. */
-async function click(selector: string) {
+/** The first element `selector` finds, once there is one. */
+async function shown(selector: string): Promise<HTMLElement> {
   for (let i = 0; i < 300; i++) {
     const el = document.querySelector<HTMLElement>(selector)
-    if (el) return el.click()
+    if (el) return el
     await new Promise((r) => setTimeout(r, 50))
   }
   throw new Error(`play: ${selector} never showed`)
 }
 
-const openMenu = () => click('[data-testid="safe-switch"]')
+const openMenu = async () => (await shown('[data-testid="safe-switch"]')).click()
+
+/** Taps "Use this Safe here" once the name's field shows, after the check, with no name typed. */
+async function useUnnamed() {
+  await shown('[data-testid="join-name"]')
+  ;(await shown('[data-testid="join-use"]')).click()
+}
+
+/** Types the Safe's name once its field shows, after the check, as a person does. */
+async function typeName() {
+  const el = (await shown('[data-testid="join-name"]')) as HTMLInputElement
+  el.value = 'Treasury'
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}
 const team = (step?: string) => joinRoute(CHAIN, SAFE, step)
 const outside = (step?: string) => joinRoute(CHAIN, NOT_LISTED.threeKeys, step)
+/** The team Safe refused for `why`, a module where none is given (screens/join.tsx, routeRefusal). */
+const refused = (why?: string) => team(`refused${why ? `/${why}` : ''}`)
 
 export const JOIN_STATES: State[] = [
   { id: 'join-menu', label: 'Adding a Safe, 1: the account menu from your wallet, “Add a Safe” its last row, after the Safes', route: '/', seed, then: openMenu },
@@ -75,28 +113,24 @@ export const JOIN_STATES: State[] = [
   },
   { id: 'join-scan', label: 'Adding a Safe, by its QR code: the camera’s stage while it looks, “Looking for a code”; the team Safe after 5 s', route: '/join/scan', seed },
   {
-    id: 'join-safe',
-    label: 'Adding a Safe, 3: the team Safe, its address in blocks, “On Sepolia and Base Sepolia”, a name for you, its check (2 of 3, you marked); “Use this Safe here”, step 1 of 3',
+    id: 'join-name-empty',
+    label: 'Adding a Safe, 3: the team Safe, its address in blocks, “On Sepolia and Base Sepolia”, its check (2 of 3, you marked); once it has read, “Name” over the check, empty; “Use this Safe here” goes on only with a name, step 1 of 3',
     route: team(),
     seed,
   },
   {
+    id: 'join-name-missing',
+    label: 'Adding a Safe, 3: the same after a tap on “Use this Safe here” with no name (Q243): at the top, the field’s edge red, “Enter Name” in red, focus in it, after one shake (tap Use again to see it); typing a name takes the red away',
+    route: team(),
+    seed,
+    then: useUnnamed,
+  },
+  { id: 'join-name-filled', label: 'Adding a Safe, 3: the same, named “Treasury”, the title too; “Use this Safe here” goes on', route: team(), seed, then: typeName },
+  {
     id: 'join-key',
-    label: 'Adding a Safe, 4, A: this browser’s key for this Safe in one sentence, a new payment key that signs for this Safe alone; “What can this key do?” folds its facts away (setting join:keyLook a); step 2 of 3',
+    label: 'Adding a Safe, 4: this browser’s key for this Safe in one sentence, a new payment key that signs for this Safe alone, then a line each: ✓ “This key can sign this Safe’s transactions.”, ✗ “This key can’t sign for your wallet or any other Safe.”; step 2 of 3',
     route: team('key'),
-    seed: keySeed('a'),
-  },
-  {
-    id: 'join-key-b',
-    label: 'Adding a Safe, 4, B: a picture of the key on a ring under the Safe, then the one sentence (setting join:keyLook b); step 2 of 3',
-    route: team('key'),
-    seed: keySeed('b'),
-  },
-  {
-    id: 'join-key-c',
-    label: 'Adding a Safe, 4, C: the one sentence, then what the key can and can’t do, a line each (setting join:keyLook c); step 2 of 3',
-    route: team('key'),
-    seed: keySeed('c'),
+    seed,
   },
   {
     id: 'join-review',
@@ -105,12 +139,18 @@ export const JOIN_STATES: State[] = [
     seed,
   },
   { id: 'join-sending', label: 'Adding a Safe, 6: one transaction per network, Sepolia sent, Base Sepolia done; the end after 5 s', route: team('sending'), seed },
+  {
+    id: 'join-sending-unheld',
+    label: 'Adding a Safe, 6, as the wallet has it (its grant, screens/join.tsx), opened without the hold (a reload, another window): “Adding the key starts with the hold on its review.” and the way back to the review; nothing runs',
+    route: team('sending'),
+    seed: withGrant,
+  },
   { id: 'join-done', label: 'Adding a Safe, 7: “You can sign for this Safe”, both networks done, “2 transactions wait for your signature.”; Open the Safe', route: team('done'), seed },
   { id: 'join-home', label: 'Adding a Safe, 8: Home on the joined Safe, the switcher naming it, its block “2 to sign”', route: `/safe/${CHAIN}/${SAFE}`, seed: joined },
   { id: 'join-switched', label: 'Adding a Safe, 9: the account menu, your wallet, then the joined Safe under Safes, open, its 2 to sign', route: '/', seed: joined, then: openMenu },
   {
     id: 'join-not-signer',
-    label: 'Adding a Safe you aren’t a signer of: a 2 of 3 Safe of three keys, its check with no “You”; “You’re not one of its signers.”, watch it or ask to be added',
+    label: 'Adding a Safe you aren’t a signer of: a 2 of 3 Safe of three keys, its check with no “You”; “You’re not one of its signers.” and “Name”; ask to be added, or watch it once it has a name (Q242)',
     route: outside(),
     seed,
   },
@@ -119,5 +159,22 @@ export const JOIN_STATES: State[] = [
     label: 'Asking to be added: your signer address in blocks to send, what to ask its signers (to replace a key with it, as its check finds), Copy address and Watch this Safe',
     route: outside('ask'),
     seed,
+  },
+  {
+    id: 'join-refused',
+    label: 'A Safe that can’t be added: the team Safe with a module; once its check has read, above its 2 of 3, “Can’t add: this Safe has a module.” and “Why?”, its tip; no name, no step bar, nothing to go on with',
+    route: refused(),
+    seed: withModule,
+  },
+  { id: 'join-refused-guard', label: 'A Safe that can’t be added: “…has a guard.” (the guard a stand-in, not on the chain)', route: refused('guard'), seed },
+  { id: 'join-refused-handler', label: 'A Safe that can’t be added: “…has its own handler.” (a stand-in, not on the chain)', route: refused('handler'), seed },
+  { id: 'join-refused-version', label: 'A Safe that can’t be added: “Can’t add: the wallet doesn’t sign for this Safe’s version yet.” (a stand-in: the chain’s is 1.4.1)', route: refused('version'), seed },
+  { id: 'join-refused-module-guard', label: 'A Safe that can’t be added: “…has a module guard.”, read from the chain (the team Safe with one)', route: team(), seed: withSetup({ moduleGuard: MODULE }) },
+  { id: 'join-refused-no-handler', label: 'A Safe that can’t be added: “…has no fallback handler.”, read from the chain (the team Safe with none)', route: team(), seed: withSetup({ fallbackHandler: '0x0000000000000000000000000000000000000000' }) },
+  {
+    id: 'join-refused-handler-version',
+    label: 'A Safe that can’t be added: “Can’t add: the wallet doesn’t sign with this Safe’s handler yet.”, read from the chain (the team Safe on Safe’s 1.3.0 handler)',
+    route: team(),
+    seed: withSetup({ fallbackHandler: DEFAULT_HANDLER['1.3.0'].address }),
   },
 ]

@@ -163,6 +163,27 @@ export function selfCallWords(what: string): string | null {
 /** Why a dapp's call to the Safe itself is refused, and where the member makes such a change. */
 export const DAPP_SELF = 'Winterlock signs no such call for a site or dapp: signers and threshold change on the Safe’s Signers screen, and modules, guards and the fallback handler are put back on the Safe’s screen.'
 
+/** A shared Safe's vote on a call to the Safe itself (teamSelfCall): `what`, the call as named above. */
+export const TEAM_SELF_CALL = (what: string) =>
+  `Winterlock doesn’t sign this. It calls the Safe itself (${what}). ${SELF_WHY} The wallet signs no such call for a shared Safe, only a cancel.`
+
+/** A shared Safe's vote on a delegatecall or a batch (operation ≠ 0): teamVote signs plain calls only. */
+export const TEAM_NOT_CALL =
+  'Winterlock doesn’t sign this. The wallet signs only plain calls for a shared Safe, not a delegatecall or a batch.'
+
+/** Why the wallet refuses to vote on `tx` of the team Safe `safe`, or null: a call to the Safe
+ * itself, alone or in a batch, a cancel apart (selfCallRefusal), or any delegatecall or batch
+ * (operation ≠ 0). The queue screens let a change of signers or threshold through where the owners
+ * screen shows its checks first; a team Safe's review doesn't show them, so here no such change
+ * passes. */
+export function teamSelfCall(tx: SafeTx, safe: Address): string | null {
+  const calls = tx.operation === 1 ? (batchCalls(tx) ?? []) : [tx]
+  const what = calls.map((c) => selfCallRefusal(c, safe, false)).find((w) => w !== null)
+  if (what) return TEAM_SELF_CALL(what)
+  if (tx.operation !== 0) return TEAM_NOT_CALL
+  return null
+}
+
 /**
  * Why Winterlock doesn't sign a transaction for `safe`, or null: everything but the code at
  * MultiSendCallOnly's address, which `refuseTakeover` reads. `terms`: the relayer's, read only when

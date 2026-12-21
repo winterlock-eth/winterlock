@@ -5,10 +5,10 @@ import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 
 import qrcode from 'qrcode-generator'
 import { type Address, type Hex, keccak256 } from 'viem'
 import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from './feedback'
-import { explorerUrl, switcherShown } from './lib/account-menu'
+import { COPY_TEXTS, explorerUrl, switcherShown } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
-import { namesOf, shownAs, shownName } from './lib/account-networks'
+import { barOrder, namesOf, shownAs, shownName } from './lib/account-networks'
 import { netMarkOf } from './lib/chains'
 import { networkLogo } from './lib/site-chains'
 import { addressGroups } from './lib/recipient-book'
@@ -29,9 +29,83 @@ export const HeaderExtra = createContext<ComponentChildren>(null)
  * requests refused. Never in the row, also where the switcher takes the title's place. */
 export const HeaderAlerts = createContext<ComponentChildren>(null)
 
+/** What the app lays over each screen from its bar's row, as the switcher lays its menu: a site's
+ * request in the flat wallet (BarSheet; screens/flat-sites.tsx). */
+export const HeaderSheet = createContext<ComponentChildren>(null)
+
+/** What a layer opened from the screen bar's `row` covers, made inert until the returned undo, so
+ * neither focus nor a screen reader's cursor reaches it: the rest of the bar under the row (the
+ * head, a note) and the screen under the bar (the site bar, the body); with `own`, the layer's own
+ * elements in the row, the row's other parts too (the switcher, the bar's menu). What was inert
+ * already stays so. The switcher's menu (screens/switcher.tsx) and BarSheet. */
+export function coverUnder(row: Element, own?: Element[]): () => void {
+  const bar = row.parentElement
+  const screen = bar?.parentElement
+  if (!bar || !screen) return () => {}
+  const parts = [...bar.children, ...screen.children, ...(own ? row.children : [])]
+  const covered = parts.filter((el): el is HTMLElement => el !== row && el !== bar && !own?.includes(el) && !(el as HTMLElement).inert)
+  for (const el of covered) el.inert = true
+  return () => {
+    for (const el of covered) el.inert = false
+  }
+}
+
+/** A sheet over the screen from the screen bar's row (HeaderSheet), as the switcher's menu opens
+ * (design/components.css, 27 and 57): the screen under the row dimmed under the menu's scrim, the
+ * sheet over it as wide as the bar, its body scrolling where it is taller than the room. Everything
+ * but the sheet is inert while it is open, the row's own parts too (coverUnder), so the only ways
+ * out are the sheet's own. A dialog named `label`: focus moves into it as it opens, where nothing
+ * in it took focus, and goes back where it was once it closes. Escape calls `onEscape`; a tap on
+ * the scrim reaches nothing and closes nothing. `at`: what it shows, its body back at its top when
+ * that changes. */
+export function BarSheet(props: { label: string; onEscape: () => void; at?: string; testid?: string; full?: boolean; children: ComponentChildren }) {
+  const scrim = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const escape = useRef(props.onEscape)
+  escape.current = props.onEscape
+  // what had focus before the sheet, read as it first renders: a part of it may take focus first
+  const [before] = useState(() => document.activeElement as HTMLElement | null)
+  useEffect(() => {
+    const el = sheet.current!
+    const row = el.closest('.screen-bar__row')
+    const uncover = row ? coverUnder(row, [el, scrim.current!]) : () => {}
+    if (!el.contains(document.activeElement)) el.focus()
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      escape.current()
+    }
+    addEventListener('keydown', key)
+    return () => {
+      removeEventListener('keydown', key)
+      uncover()
+      before?.focus?.()
+    }
+  }, [])
+  useEffect(() => {
+    if (sheet.current) {
+      sheet.current.scrollTop = 0
+      if (!sheet.current.contains(document.activeElement)) sheet.current.focus()
+    }
+    if (body.current) body.current.scrollTop = 0
+  }, [props.at])
+  return (
+    <>
+      <div ref={scrim} class="bar-sheet__scrim" aria-hidden="true" data-testid="bar-sheet-scrim" hidden={props.full} />
+      <div ref={sheet} class={`bar-sheet${props.full ? ' bar-sheet--full' : ''}`} role="dialog" aria-modal="true" aria-label={props.label} tabIndex={-1} data-testid={props.testid}>
+        <div ref={body} class="bar-sheet__body">
+          {props.children}
+        </div>
+      </div>
+    </>
+  )
+}
+
 /** What the app puts under the screen bar of an account's home, once the browser has an owner: the
- * site bar (screens/site-bar.tsx). */
-export const SiteSlot = createContext<{ bar: ComponentChildren } | null>(null)
+ * connected site bar (`bar`, pinned with the screen bar) and optional content below it (`below`,
+ * such as the last transfer's result, which scrolls with Home). */
+export const SiteSlot = createContext<{ bar: ComponentChildren; below?: ComponentChildren } | null>(null)
 
 /** Whether a screen shows the site bar (SiteSlot): an account's home (`home`) alone, where there is
  * one; every other screen shows none (design/components.css, 48). */
@@ -149,12 +223,14 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
  * included (stuckPadding), so what takes focus scrolls into view under it. A flow's step bar is the
  * last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot, the step
  * bar alone. On the account's home alone, the site bar (SiteSlot) under the screen bar, before the
- * body, scrolling away under the bar. `switcher`: the account's home, with no head: its title is
+ * body, scrolling away under the bar. What the app lays over the screen (HeaderSheet) hangs from
+ * the bar's row, as the switcher's menu does. `switcher`: the account's home, with no head: its title is
  * there for screen readers only. `menu`: the bar's menu's first section, the account's (an
  * account's home only). `data`: data-* attributes for the screen's element, as tests read them. */
 export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
   const extra = useContext(HeaderExtra)
   const alerts = useContext(HeaderAlerts)
+  const sheet = useContext(HeaderSheet)
   const site = useContext(SiteSlot)
   const inBar = !!extra && (!!props.switcher || switcherShown(location.hash))
   /** the back control and the title under the bar's row: wherever the switcher is in it, but the home */
@@ -205,6 +281,8 @@ export function Screen(props: { title: string; back?: string; children: Componen
             title
           )}
           <BarMenu section={props.menu} />
+          {/* over the screen from the row, as the switcher's menu (BarSheet) */}
+          {sheet}
         </header>
         {alerts}
         {head && (
@@ -213,8 +291,9 @@ export function Screen(props: { title: string; back?: string; children: Componen
             {title}
           </div>
         )}
+        {siteIn && site!.bar}
       </div>
-      {siteIn && site!.bar}
+      {siteIn && site!.below}
       <div class="body">
         {props.children}
         {steps && feet === 0 && (
@@ -292,7 +371,7 @@ function BarMenu(props: { section?: MenuSection }) {
     <span class="menu-anchor">
       <Menu label={BAR_TEXTS.menu} icon="nav-menu-2" open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} foot={<VersionButton menu {...version} />} testid="bar-menu" buttonTestid="bar-menu-button" />
       <span class="sr-only" aria-live="polite">
-        {version.done ? 'Copied' : ''}
+        {version.done ? COPY_TEXTS.copied : ''}
       </span>
       <FeedbackDialog dialog={dialog} />
     </span>
@@ -323,7 +402,7 @@ export function VersionButton(props: { line: string; done: boolean; copy: () => 
     >
       <span class="btn__labels">
         <span data-s="rest">{props.menu ? props.line : buildShort(buildEnv())}</span>
-        <span data-s="done">Copied</span>
+        <span data-s="done">{COPY_TEXTS.copied}</span>
       </span>
     </button>
   )
@@ -336,7 +415,7 @@ export function VersionLine() {
     <>
       <VersionButton {...version} />
       <span class="sr-only" aria-live="polite">
-        {version.done ? 'Copied' : ''}
+        {version.done ? COPY_TEXTS.copied : ''}
       </span>
     </>
   )
@@ -514,12 +593,16 @@ export function NetworkMark(props: { chain: number; size?: 16 | 24; class?: stri
 
 /** The networks an account is on, in their order, each logo a third over the one before
  * (design/components.css, 49, .net-marks): decoration, their names in its tip; the words for a
- * screen reader stand beside it. One network stands alone (NetworkMark). */
-export function NetworkMarks(props: { chains: number[] }) {
+ * screen reader stand beside it. One network stands alone (NetworkMark). `firstOnTop` (a stack
+ * beside an address, .net-marks--first-on-top; Max, Q301): in the account bar's order, Ethereum
+ * first and on top, then Base, then Arbitrum One (barOrder), each logo a third under the one
+ * before, its tip in that order. */
+export function NetworkMarks(props: { chains: number[]; firstOnTop?: boolean }) {
   if (props.chains.length < 2) return props.chains.length ? <NetworkMark chain={props.chains[0]} /> : null
+  const chains = props.firstOnTop ? barOrder(props.chains) : props.chains
   return (
-    <span class="net-marks" aria-hidden="true" title={namesOf(props.chains)} data-testid="net-marks" data-chains={props.chains.map(shownAs).join(' ')}>
-      {props.chains.map((c) => (
+    <span class={props.firstOnTop ? 'net-marks net-marks--first-on-top' : 'net-marks'} aria-hidden="true" title={namesOf(chains)} data-testid="net-marks" data-chains={chains.map(shownAs).join(' ')}>
+      {chains.map((c) => (
         <NetworkMark key={c} chain={c} />
       ))}
     </span>
@@ -563,6 +646,8 @@ export const posterFigureClass = (amount: string) => (amount.length > POSTER_CHA
  * other, a summary in a list or nested in another, plain. */
 export const summaryClass = (lead?: boolean) => (lead ? 'tx-summary tx-summary--lead stratum stratum--dusk stratum--panel stratum--flush stratum--bleed' : 'tx-summary')
 
+export { COPY_TEXTS }
+
 /** Copies `text`; true for 1.6 s after it worked (the button's done state). */
 export function useCopy(text: string): [boolean, () => Promise<void>] {
   const [done, setDone] = useState(false)
@@ -578,6 +663,59 @@ export function useCopy(text: string): [boolean, () => Promise<void>] {
   return [done, copy]
 }
 
+/** A copy-icon button's markup, shared across screens that copy with an icon (`CopyIconButton`,
+ * `CopyAddress`): static `aria-label` (so `"Copied"` is announced once, in the single polite live
+ * region), optional `children` before the icon, and the caller's `class` and `iconClass`. */
+export function CopyIcon(props: {
+  text: string
+  done: boolean
+  copy: () => void
+  class: string
+  iconClass: string
+  testid?: string
+  label?: string
+  ariaLabel?: string
+  children?: ComponentChildren
+}) {
+  const label = props.label ?? COPY_TEXTS.copy
+  return (
+    <>
+      <button
+        type="button"
+        class={`${props.class}${props.done ? ' is-done' : ''}`}
+        aria-label={props.ariaLabel ?? label}
+        title={label}
+        data-testid={props.testid}
+        data-value={props.text}
+        onClick={props.copy}
+      >
+        {props.children}
+        <svg class={props.iconClass || undefined} aria-hidden="true" focusable="false">
+          <use href={icon(props.done ? 'state-yes' : 'addr-copy')} />
+        </svg>
+      </button>
+      <span class="sr-only" aria-live="polite">
+        {props.done ? COPY_TEXTS.copied : ''}
+      </span>
+    </>
+  )
+}
+
+/** A copy-icon button with its own `useCopy` state (`CopyIcon`), for callers that don't lift the
+ * state out for hook-free tests. */
+export function CopyIconButton(props: {
+  text: string
+  class: string
+  iconClass: string
+  testid?: string
+  label?: string
+  ariaLabel?: string
+  children?: ComponentChildren
+}) {
+  const [done, copy] = useCopy(props.text)
+  return <CopyIcon {...props} done={done} copy={copy} />
+}
+
 /** A Copy button with its done state, said in a polite live region. `primary`: the amber primary,
  * where copying is the screen's one action (Receive). */
 export function CopyButton(props: { text: string; testid?: string; label?: string; primary?: boolean }) {
@@ -587,19 +725,20 @@ export function CopyButton(props: { text: string; testid?: string; label?: strin
       <button type="button" class={`btn ${props.primary ? 'btn--primary' : 'btn--secondary'} addr__copy${done ? ' is-done' : ''}`} data-testid={props.testid} onClick={copy}>
         <span class="btn__labels">
           <span data-s="rest">{props.label ?? 'Copy'}</span>
-          <span data-s="done">Copied</span>
+          <span data-s="done">{COPY_TEXTS.copied}</span>
         </span>
       </button>
       <span class="sr-only" aria-live="polite">
-        {done ? 'Copied' : ''}
+        {done ? COPY_TEXTS.copied : ''}
       </span>
     </>
   )
 }
 
 /** An address with a Copy button: `full`, whole in blocks of four (AddrBlocks), where the member
- * acts on it; else cut short with both ends (ShortAddr). A picture alone says nothing about who can sign. */
-export function Addr(props: { value: string; label?: ComponentChildren; testid?: string; full?: boolean; picture?: boolean; verifiedQuorum?: boolean }) {
+ * acts on it; else cut short with both ends (ShortAddr). `iconCopy`: a compact copy icon beside the
+ * address instead of a Copy chip. A picture alone says nothing about who can sign. */
+export function Addr(props: { value: string; label?: ComponentChildren; testid?: string; full?: boolean; picture?: boolean; verifiedQuorum?: boolean; iconCopy?: boolean }) {
   const v = props.value
   return (
     <div class="addr">
@@ -618,19 +757,48 @@ export function Addr(props: { value: string; label?: ComponentChildren; testid?:
             <ShortAddr value={v} />
           </span>
         )}
-        <CopyButton text={v} />
+        {props.iconCopy ? <CopyIconButton text={v} class="addr__copy--icon" iconClass="" label="Copy" /> : <CopyButton text={v} />}
       </div>
     </div>
   )
 }
 
+/** A double- or triple-click on an address's blocks selects all of them, never the one block a
+ * double-click takes (AddrBlocks' `whole`). */
+export function selectWhole(e: MouseEvent) {
+  if (e.detail < 2) return
+  e.preventDefault()
+  window.getSelection()?.selectAllChildren(e.currentTarget as Node)
+}
+
+/** A copy of a selection inside an address's blocks gives its characters alone: the blocks are a
+ * grid's cells, between which a browser copies a line break (#329). A selection reaching past the
+ * blocks copies as the browser copies it. */
+export function copyBare(e: ClipboardEvent) {
+  const blocks = e.currentTarget as Node
+  const s = window.getSelection()
+  const r = s && s.rangeCount ? s.getRangeAt(0) : null
+  if (!r || !e.clipboardData || !blocks.contains(r.startContainer) || !blocks.contains(r.endContainer)) return
+  e.clipboardData.setData('text/plain', r.toString())
+  e.preventDefault()
+}
+
 /** An address whole, where the member acts on it (design/components.css, "Addresses"): DM Mono in
  * blocks of four, five a line, the first and last eight characters after 0x stressed. Its text is
- * the address itself. */
-export function AddrBlocks(props: { value: string; testid?: string }) {
+ * the address itself, and a copy by hand gives its characters without line breaks (copyBare,
+ * #329). `whole` (Receive, with the copy icon beside it): a double- or triple-click selects the
+ * whole address (selectWhole); only the icon copies by itself. */
+export function AddrBlocks(props: { value: string; testid?: string; whole?: boolean }) {
   const groups = addressGroups(props.value)
   return (
-    <p class="addr-blocks" data-testid={props.testid} data-value={props.value}>
+    <p
+      class="addr-blocks"
+      data-testid={props.testid}
+      data-value={props.value}
+      data-select={props.whole ? 'whole' : undefined}
+      onMouseDown={props.whole ? selectWhole : undefined}
+      onCopy={copyBare}
+    >
       {groups.map((g, i) => (
         <span key={g.at} class={g.bold ? 'addr-blocks__group addr-blocks__group--end' : 'addr-blocks__group'}>
           {i === 0 && <span class="addr-blocks__prefix">0x</span>}
@@ -728,8 +896,9 @@ export function Switch(props: { checked: boolean; onChange: (on: boolean) => voi
 }
 
 /** A QR code on the QR frame's white stage, in the frame's ink. `small`: the small stage, where the
- * code shares a step's screen with its words and button (design/components.css, "QR frame"). */
-export function Qr(props: { text: string; alphanumeric?: boolean; label?: string; children?: ComponentChildren; small?: boolean }) {
+ * code shares a step's screen with its words and button; `medium`: the middle stage, a step under
+ * the full one, Receive's (design/components.css, "QR frame"). */
+export function Qr(props: { text: string; alphanumeric?: boolean; label?: string; children?: ComponentChildren; small?: boolean; medium?: boolean }) {
   const q = qrcode(0, 'M')
   q.addData(props.text, props.alphanumeric ? 'Alphanumeric' : 'Byte')
   q.make()
@@ -737,7 +906,7 @@ export function Qr(props: { text: string; alphanumeric?: boolean; label?: string
   const cells: string[] = []
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) cells.push(`M${c + 4} ${r + 4}h1v1h-1z`)
   return (
-    <div class={props.small ? 'qr-frame qr-frame--small' : 'qr-frame'}>
+    <div class={props.small ? 'qr-frame qr-frame--small' : props.medium ? 'qr-frame qr-frame--medium' : 'qr-frame'}>
       <div class="qr-frame__inner">
         <div class="qr-frame__stage">
           <svg class="qr-frame__svg" viewBox={`0 0 ${n + 8} ${n + 8}`} role="img" aria-label={props.label ?? props.text} shape-rendering="crispEdges">
@@ -780,8 +949,8 @@ export function Progress(props: { step: StepState | null; started?: number; onCa
           {label}
           {pct !== undefined ? ` (${pct}%)` : '…'}
         </span>
+        {secs !== undefined && secs > 1 && <span class="progress__secs t-muted t-small">{secs} s</span>}
       </p>
-      {secs !== undefined && secs > 1 && <p class="t-muted t-small">{secs} s</p>}
       {props.onCancel && (
         <div class="actions row">
           <button type="button" class="btn btn--secondary" data-testid="cancel" onClick={props.onCancel}>

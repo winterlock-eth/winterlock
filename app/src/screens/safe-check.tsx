@@ -14,17 +14,20 @@ import { type Address, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { CHAINS } from '../lib/chains'
 import { TEXTS as RPC_TEXTS } from '../lib/rpc-errors'
-import { type SafeSigners, SafeCheckError, type ServiceHistory, type Signer, type Verdict, checkSafeSigners, signsHashBased } from '../lib/safe-check'
+import { type SafeSigners, SafeCheckError, type ServiceHistory, type Signer, type Verdict, type WayForward, checkSafeSigners, signsHashBased } from '../lib/safe-check'
 import { AddrPic, Glyph, ShortAddr, Term } from '../ui'
+import type { SignerKinds } from './owners'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const chainName = (id: number) => CHAINS.find((c) => c.id === id)?.name ?? `chain ${id}`
 
 /** Never "never signed": the end of the tip of an address with no signature seen. */
 const OFF_CHAIN = '“Not seen” isn’t “never signed”: it may have signed on another network, for another Safe, or off chain, as a sign-in or a permit, which leaves no trace.'
-/** The start of the tip of a key with no transaction: an address with no code may be a Winterlock
- * signer not created on this chain yet, as Signers and threshold says too (lib/owners.ts). */
-const noCode = (chain: string) => `No code on ${chain}: an ordinary key, or a Winterlock signer not created here yet.`
+/** What an address with no code may be: a Winterlock signer not created on this chain yet, as
+ * Signers and threshold says too (lib/owners.ts; screens/owners.tsx, a signer's row). */
+export const NO_CODE = 'an ordinary key, or a Winterlock signer not created here yet'
+/** The start of the tip of a key with no transaction. */
+const noCode = (chain: string) => `No code on ${chain}: ${NO_CODE}.`
 /** What the protected verdict covers, and no more. */
 const SCOPE = 'The check covers who can sign for this Safe, nothing more.'
 /** The chip on each signer the way forward would replace. */
@@ -73,6 +76,8 @@ export const TEXTS = {
     unknown: { text: 'Another Safe · can’t tell', tip: 'The check can’t tell how its own signers sign.' },
   },
   contract: { text: 'Contract · can’t tell', tip: 'A contract the check doesn’t recognise: how it signs depends on its code.' },
+  /** a contract the wallet recognises as a Winterlock signer by its code: a label, never a check */
+  winterlock: { text: 'Winterlock signer', tip: 'The wallet recognises a Winterlock signer by its code. That’s a label: the check can’t tell how it signs.' },
   unread: { text: 'Signer · not checked', tip: 'Your RPC endpoint didn’t answer for this signer.' },
   /** the verdict's title, and its tip */
   protected: 'A hash-based signer must sign',
@@ -166,7 +171,7 @@ export interface CheckWords {
   warning: string | null
 }
 
-function signerWords(s: Signer, r: SafeSigners, chain: string, you?: Address): Omit<SignerWords, 'toReplace'> {
+function signerWords(s: Signer, r: SafeSigners, chain: string, you?: Address, kinds?: SignerKinds): Omit<SignerWords, 'toReplace'> {
   const own = !!you && isAddressEqual(s.address, you)
   const out = (state: MarkState, line: Words) => ({ address: s.address, you: own, state, line })
   // protected only where the library classes it hash-based
@@ -190,7 +195,7 @@ function signerWords(s: Signer, r: SafeSigners, chain: string, you?: Address): O
           return out('unknown', TEXTS.safe.unknown)
       }
     case 'contract':
-      return out('unknown', TEXTS.contract)
+      return out('unknown', kinds?.[s.address.toLowerCase()]?.kind === 'winterlock' ? TEXTS.winterlock : TEXTS.contract)
     case 'unknown':
       return out('unknown', TEXTS.unread)
     case 'key': {
@@ -206,9 +211,21 @@ function signerWords(s: Signer, r: SafeSigners, chain: string, you?: Address): O
   }
 }
 
+/** The way forward without the signers `labelled` (Max, Q246): among the others, none where they're
+ * too few. Its choice stands where it names none of them; else the others are the choice only where
+ * they're as many as it needs. */
+function amongOthers(w: WayForward, labelled: (a: Address) => boolean): WayForward | null {
+  const { count, candidates, choice } = w.replace
+  const others = candidates.filter((a) => !labelled(a))
+  if (others.length === candidates.length) return w
+  if (others.length < count) return null
+  return { ...w, replace: { count, candidates: others, choice: choice && !choice.some(labelled) ? choice : others.length === count ? others : null } }
+}
+
 /** The check's result in words: each signer's line, the verdict and the way forward. `you`: the
- * member's Winterlock signer, named "You". */
-export function checkWords(r: SafeSigners, opts: { you?: Address } = {}): CheckWords {
+ * member's Winterlock signer, named "You". `kinds`: what the wallet's read labels each signer; a
+ * Winterlock signer, another person's too, is never marked "To replace" (Max, Q246). */
+export function checkWords(r: SafeSigners, opts: { you?: Address; kinds?: SignerKinds } = {}): CheckWords {
   const chain = chainName(r.chain)
   const n = r.signers.length
   const t = r.threshold
@@ -231,7 +248,7 @@ export function checkWords(r: SafeSigners, opts: { you?: Address } = {}): CheckW
     verdict = { kind: v.kind, title, tip: tips.join(' ') }
   }
   const modulesNamed = v.kind === 'cannot-tell' && v.reasons[0] === 'modules'
-  const w = r.wayForward
+  const w = r.wayForward && amongOthers(r.wayForward, (a) => opts.kinds?.[a.toLowerCase()]?.kind === 'winterlock')
   let way: CheckWords['way'] = null
   if (w) {
     const { count, candidates, choice } = w.replace
@@ -248,7 +265,7 @@ export function checkWords(r: SafeSigners, opts: { you?: Address } = {}): CheckW
   const marked = way?.replace.marked ?? []
   return {
     needs: TEXTS.needs(n),
-    signers: r.signers.map((s) => ({ ...signerWords(s, r, chain, opts.you), toReplace: marked.some((a) => isAddressEqual(a, s.address)) })),
+    signers: r.signers.map((s) => ({ ...signerWords(s, r, chain, opts.you, opts.kinds), toReplace: marked.some((a) => isAddressEqual(a, s.address)) })),
     verdict,
     way,
     warning: r.modules > 0 && !modulesNamed ? TEXTS.modulesToo(r.modules) : null,
@@ -292,8 +309,10 @@ export type CheckState = { kind: 'reading' } | { kind: 'read'; result: SafeSigne
  * other signers' to make and the screen's own call to action the way on, the verdict's tip saying
  * it (design/components.css, 37). `onRead`: called with each result the check has read, so the
  * screen it is on reads the chain and Safe's service once. `onState`: called as each read starts,
- * is read or fails, for a screen whose words wait on the check. */
-export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void; onState?: (s: CheckState) => void }) {
+ * is read or fails, for a screen whose words wait on the check. `modulesSaid`: the screen says the
+ * Safe has a module itself (joining's refusal), so the note under the verdict is left out. `kinds`:
+ * what the wallet's own read says each signer is, a label for a contract the check can't tell. */
+export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void; onState?: (s: CheckState) => void; modulesSaid?: boolean; kinds?: SignerKinds }) {
   const { env } = useApp()
   const [result, setResult] = useState<SafeSigners | null>(null)
   const [failure, setFailure] = useState<{ e: unknown } | null>(null)
@@ -349,7 +368,7 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
         </p>
       </section>
     )
-  const w = checkWords(result, { you: props.you })
+  const w = checkWords(result, { you: props.you, kinds: props.kinds })
   const replace = w.way?.replace
   const raise = w.way?.raise
   return (
@@ -395,7 +414,7 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
           )}
         </div>
       )}
-      {w.warning && (
+      {w.warning && !props.modulesSaid && (
         <div class="note note--pending" data-testid="safe-check-modules">
           <p>{w.warning}</p>
         </div>

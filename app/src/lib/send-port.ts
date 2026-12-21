@@ -7,7 +7,7 @@ import type { Address } from 'viem'
 import type { Step, Transfer } from './flows'
 import type { Quotes } from './prices'
 import type { OwnAccounts, RecipientCheck } from './recipients'
-import type { SendFees } from './send-fees'
+import type { FeeChoice, SendFees } from './send-fees'
 import type { FeeCoin } from './send-max'
 import type { Hit } from './warning-lists'
 
@@ -44,6 +44,9 @@ export interface SendReview extends Transfer {
   /** which key signs it, in the host's words, under the review's Details; none where the host
    * doesn't say */
   key?: string
+  /** false where the hold only signs it, and others' signatures must follow before it is sent (a
+   * team Safe's proposal under its threshold); the hold signs and sends it where unsaid */
+  sends?: boolean
 }
 
 /** Where Send's screens lead, as the host routes them. */
@@ -85,6 +88,7 @@ export interface SendPort {
    * where the network has one, the low-gas window; none, or null, where the host gives none, and
    * the review shows no options. The review shows the choice; what is signed stays the review. */
   fees?(review: SendReview): Promise<SendFees | null>
-  /** signs and sends the review; none where the host can't sign (the catalog) */
-  sign?(review: SendReview, step: Step): Promise<void>
+  /** signs and sends the review; none where the host can't sign. `choice`: what the fee options
+   * were set to, where the host gave them */
+  sign?(review: SendReview, step: Step, choice?: FeeChoice): Promise<void>
 }

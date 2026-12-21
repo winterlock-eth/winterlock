@@ -6,14 +6,14 @@
 import { getAddress } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
-import { NORMAL, type SendFees, choiceWords, etaWords, feeFor, lowGasOn, tipGwei, waitWords, windowWords } from '../src/lib/send-fees'
+import { FEE_TEXTS, NORMAL, type SendFees, choiceWords, feeFor, lowGasOn, tipGwei, waitWords } from '../src/lib/send-fees'
 import type { SendReview } from '../src/lib/send-port'
 import { catalogFees } from '../src/play/catalog-fees'
 
 const FEES: SendFees = {
   speeds: { low: { total: 60n, wait: 300 }, normal: { total: 100n, wait: 60 }, high: { total: 150n, wait: 15 } },
   tip: { gwei: 0.1, total: 20n, most: 4 },
-  lowGas: { days: 7, gwei: 4, from: 3, to: 6, inHours: 6, total: 40n },
+  lowGas: { total: 40n },
 }
 
 afterEach(() => {
@@ -21,22 +21,21 @@ afterEach(() => {
 })
 
 describe('the fee options', () => {
-  it('the most paid: the speed’s, each tip step on it; when gas is low the window’s, whatever the speed and tip', () => {
+  it('the most paid: the speed’s, each tip step on it; when gas is low its own, whatever the speed and tip', () => {
     expect(NORMAL).toEqual({ speed: 'normal', tips: 0, lowGas: false })
     expect(feeFor(FEES, NORMAL)).toBe(100n)
     expect(feeFor(FEES, { speed: 'high', tips: 0, lowGas: false })).toBe(150n)
     expect(feeFor(FEES, { speed: 'low', tips: 3, lowGas: false })).toBe(120n)
     expect(feeFor(FEES, { speed: 'high', tips: 3, lowGas: true })).toBe(40n)
-    // no window: the speed and tip again
+    // no option to wait: the speed and tip again
     expect(feeFor({ ...FEES, lowGas: null }, { speed: 'normal', tips: 0, lowGas: true })).toBe(100n)
   })
 
-  it('in words: the waits, the window, the estimate and the choice', () => {
+  it('in words: the waits, sending when gas is low and the choice', () => {
     expect([15, 60, 300, 7200].map(waitWords)).toEqual(['about 15 s', 'about 1 min', 'about 5 min', 'about 2 h'])
-    expect(windowWords(FEES.lowGas!)).toBe('Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.')
-    expect(windowWords({ ...FEES.lowGas!, from: 22, to: 25 })).toBe('Over the last 7 days, usually under 4 gwei around 22:00–01:00 UTC.')
-    expect(etaWords(FEES.lowGas!)).toBe('Likely goes out in about 6 hours.')
-    expect(etaWords({ ...FEES.lowGas!, inHours: 1 })).toBe('Likely goes out in about 1 hour.')
+    // its note in place of the window, the estimate and the note (Q229): the relayer stops trying
+    // after 7 days, but the signed payment has no end date until a cancellation uses its nonce
+    expect([FEE_TEXTS.lowGas, FEE_TEXTS.lowGasNote]).toEqual(['Send when gas is low', 'It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.'])
     // 0.1 gwei three times, never 0.30000000000000004
     expect(tipGwei(FEES, 3)).toBe(0.3)
     expect(choiceWords(FEES, NORMAL)).toBe('Normal')
@@ -67,11 +66,11 @@ describe('the play page’s stand-in options', () => {
     listed: [],
   })
 
-  it('Normal the review’s own fee; Low, High, the tip and the low-gas window shares of it; the window on Ethereum alone', async () => {
+  it('Normal the review’s own fee; Low, High, the tip and the fee when gas is low shares of it; when gas is low on Ethereum alone', async () => {
     const eth = (await catalogFees(1, review(1000n)))!
     expect(eth.speeds).toEqual({ low: { total: 600n, wait: 300 }, normal: { total: 1000n, wait: 60 }, high: { total: 1500n, wait: 15 } })
     expect(eth.tip).toEqual({ gwei: 0.5, total: 200n, most: 4 })
-    expect(eth.lowGas).toEqual({ days: 7, gwei: 4, from: 3, to: 6, inHours: 6, total: 400n })
+    expect(eth.lowGas).toEqual({ total: 400n })
     const arb = (await catalogFees(42161, review(1000n)))!
     expect(arb.lowGas).toBeNull()
     expect(arb.speeds.normal).toEqual({ total: 1000n, wait: 10 })

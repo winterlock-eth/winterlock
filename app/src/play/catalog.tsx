@@ -2,42 +2,49 @@
 // seeded fake records and the non-signing stand-in core. It has no boot
 // path in main.tsx, and no wallet or worker credentials.
 import { useEffect, useState } from 'preact/hooks'
-import { AppContext, useApp } from '../app'
+import { AppContext } from '../app'
 import { type SafeAccount, getSafeAccount } from '../lib/db'
-import { type Chosen, currentSafe } from '../lib/current'
-import { startDapps } from '../lib/dapp-ext'
-import { joinedSafes } from '../lib/safe-list'
+import { asks, startDapps, watchAsks } from '../lib/dapp-ext'
 import { startSiteHere } from '../lib/site-here'
-import { BAR_TEXTS, HeaderAlerts, HeaderExtra, Screen, ScreenDb, SiteSlot } from '../ui'
+import { BarSheet, HeaderAlerts, HeaderExtra, HeaderSheet, ScreenDb, SiteSlot } from '../ui'
 import { ActivityScreen, activityRoute } from '../screens/activity'
 import { ActivityDetail } from '../screens/activity-detail'
-import { BatchScreen } from '../screens/batch'
-import { AskBar, ConnectedSites, DappAskScreen } from '../screens/dapp-ask'
+import { AskBar } from '../screens/dapp-ask'
 import { RefusedBar } from '../screens/dapp-refused'
 import { VaultGate } from '../screens/lock'
-import { Welcome } from '../screens/onboarding'
 import { OwnersScreen } from '../screens/owners'
-import { Receive } from '../screens/receive'
-import { WordsPage } from '../screens/recovery-words'
-import { JoinPage } from '../screens/join'
-import { InspectSafe } from '../screens/safe-ask'
-import { SafeScreen } from '../screens/safe-home'
+import { type Routes, route } from '../screens/router'
+import { Welcome } from '../screens/onboarding'
+import { Intro, introAt } from '../screens/side-doors'
+import { ReadyOver } from '../screens/ready-over'
 import { TokenScreen, routeNetwork } from '../screens/token'
+import { ctxFor } from '../lib/chain'
+import { FlatReader } from '../screens/flat-site-review'
+import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar, flatAskTitle, isFullSiteAsk } from '../screens/flat-sites'
 import { SiteBar } from '../screens/site-bar'
-import { Settings } from '../screens/settings'
-import { SecurityPage } from '../screens/security'
+import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
-import { TxScreen } from '../screens/transaction'
-import { WalletConnectPanel } from '../screens/walletconnect'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
-import { CatalogSend } from './catalog-send'
-import { JOIN_SAMPLE } from './states-join'
+import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
+import { SITE_ASK } from './states'
+import { JOIN_GRANT, JOIN_SAMPLE } from './states-join'
+import { TEAM, TEAM_SIGNERS } from './states-team'
+import { DOORS, READY_OVER } from './states-welcome'
+import { CHAIN, OWNER, WALLET } from './world'
+
+/** How many sites' requests wait in the catalog's stand-in queue while locked. */
+function useCatalogWaiting(): number {
+  const [, setN] = useState(0)
+  useEffect(() => watchAsks(() => setN((n) => n + 1)), [])
+  return asks().length
+}
 
 export function Catalog({ db }: { db: IDBDatabase }) {
   const [env] = useState(() => ({ db, core: standInCore() }))
   const [device, setDevice] = useState<SafeAccount | null>()
   const [path, setPath] = useState(location.hash.slice(1))
+  const waiting = useCatalogWaiting()
   const reload = async () => setDevice((await getSafeAccount(db)) ?? null)
   useEffect(() => {
     void reload()
@@ -68,10 +75,16 @@ export function Catalog({ db }: { db: IDBDatabase }) {
       <WalletContext.Provider value={{ env }}>
         <ScreenDb.Provider value={db}>
           {device ? (
-            <VaultGate path={path}>
+            <VaultGate path={path} waiting={waiting}>
               <HeaderExtra.Provider value={<SafeSwitch />}>
-                <HeaderAlerts.Provider value={<><AskBar /><RefusedBar /></>}>
-                  <SiteSlot.Provider value={{ bar: <SiteBar /> }}>{page(path, device)}</SiteSlot.Provider>
+                {/* a site's request over the wallet's screen, where a state set one (siteAsk) */}
+                <HeaderAlerts.Provider value={SITE_ASK.ask ? null : <><AskBar /><RefusedBar /></>}>
+                  <HeaderSheet.Provider value={siteAsk(db)}>
+                    <SiteSlot.Provider value={{ bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
+                      {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx) */}
+                      <OwnWaitingContext.Provider value={standInWaiting}>{page(path, device)}</OwnWaitingContext.Provider>
+                    </SiteSlot.Provider>
+                  </HeaderSheet.Provider>
                 </HeaderAlerts.Provider>
               </HeaderExtra.Provider>
             </VaultGate>
@@ -82,79 +95,79 @@ export function Catalog({ db }: { db: IDBDatabase }) {
   )
 }
 
-export function page(path: string, device: SafeAccount | null) {
-  const p = path.split('/').filter(Boolean)
-  if (!device && !p.length) return <Welcome fixture />
-  if (p[0] === 'flat') return <Screen title="Local wallet"><p>Open the local app to create a wallet.</p></Screen>
-  // Settings' Password and lock opens Security's screens, which go back to Settings
-  if (p[0] === 'settings' && (p[1] === 'lock' || p[1] === 'password')) return <SecurityPage key={path} p={p} />
-  if (p[0] === 'settings') return <Settings at={p[1]} />
-  // Security, from the bar's menu: every group and change, with sample data (screens/security.tsx)
-  if (p[0] === 'security') return <SecurityPage key={path} p={p} />
-  // setup's recovery words and their check, before there is a wallet (screens/recovery-words.tsx)
-  if (p[0] === 'words') return <WordsPage key={path} p={p} />
-  if (device && p[0] === 'dapp') return <DappAskScreen />
-  // Add a Safe, from the switcher's menu: found or by address, then this browser's key for it (screens/join.tsx)
-  if (device && p[0] === 'join') return <JoinPage key={path} p={p} owner={device.owner} sample={JOIN_SAMPLE} />
-  if (device && p[0] === 'safe' && p[1] && p[2] && p[3] === 'check') {
-    return <InspectSafe key={path} safe={p[2]} chain={p[1]} owner={device.owner} />
-  }
-  if (device && p[0] === 'safe' && p[1] && p[2]) return safePage(p)
-  if (device && !p.length) return <Home />
-  return <Screen title="Design preview"><p>This screen has been retired.</p></Screen>
+/** What the catalog puts where the wallet puts its own (screens/router.tsx): Send through the
+ * catalog's port, Activity and a token's page over Safe's service and the sample chain, a Team
+ * Safe's signers with each one's kind, and Add a Safe's sample. */
+const CATALOG: Routes = {
+  full: true,
+  // Send's list, or its form on a token, through the catalog's own port (play/catalog-send.tsx)
+  send: (chain, safe, rest) => <CatalogSend key={['safe', chain, safe, 'send', ...rest].join('/')} chain={chain} safe={safe} rest={rest} />,
+  // Activity, from a token's page filtered to that token on its network (screens/activity.tsx, activityRoute)
+  activity: (chain, safe, rest) =>
+    rest[0] === 'tx' && rest[1] ? (
+      <ActivityDetail key={['safe', chain, safe, 'activity', ...rest].join('/')} chain={chain} safe={safe} on={routeNetwork(rest[2]) ?? chain} id={decodeURIComponent(rest[1])} />
+    ) : (
+      <ActivityScreen key={`${chain}/${safe}/activity/${rest.join('/')}`} chain={chain} safe={safe} filter={activityRoute(rest, chain)} />
+    ),
+  token: (chain, safe, token, on) => <TokenScreen key={`${chain}/${safe}/token/${[token, ...(on === undefined ? [] : [on])].join('/')}`} chain={chain} safe={safe} token={token} on={on} />,
+  // the Team Safe's with each signer's kind, the play page's stand-ins (play/states-team.ts)
+  owners: (chain, safe) => <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} kinds={safe.toLowerCase() === TEAM.toLowerCase() ? TEAM_SIGNERS : undefined} />,
+  // the flat wallet's Connected sites where a state set them (play/states.ts, SITE_ASK.connected); else the release's
+  sites: (chain, safe) => (SITE_ASK.connected ? <FlatConnectedSites connected={SITE_ASK.connected} here={{ chain, safe }} /> : null),
+  // a queued transaction's review, its Sign and Send stand-ins where the play page sets them
+  tx: (chain, safe, hash, home) => <CatalogTx key={`${chain}/${safe}/${hash}`} chain={chain} safe={safe} hash={hash} home={home} />,
+  // the sample; with the wallet's grant where a state asks for it (play/states-join.ts, JOIN_GRANT)
+  get join() {
+    return JOIN_GRANT.on ? { ...JOIN_SAMPLE, grant: async () => {} } : JOIN_SAMPLE
+  },
 }
 
-/** The home: the chosen Safe (lib/current.ts), or the owner's screen while there is none. */
-function Home() {
-  const app = useApp()
-  const [chosen, setChosen] = useState<Chosen | null | undefined>(undefined)
-  useEffect(() => {
-    joinedSafes(app.env.db)
-      .then((l) => currentSafe(app.env.db, l))
-      .then(setChosen, () => setChosen(null))
-  }, [])
-  if (chosen === undefined)
-    return (
-      <Screen title="Winterlock">
-        <p class="t-muted">Opening…</p>
-      </Screen>
-    )
-  return chosen ? <SafeHome chain={chosen.chain} safe={chosen.safe} /> : <Screen title="Design preview"><p>No sample Safe.</p></Screen>
-}
-
-/** A Safe's home, started afresh for another Safe. */
-function SafeHome(props: { chain: number; safe: `0x${string}` }) {
-  return <SafeScreen key={`${props.chain}/${props.safe}`} chain={props.chain} safe={props.safe} />
-}
-
-/** Connected sites, from the bar's menu on a Safe's home: the sites connected through the
- * extension, then the dapps through WalletConnect. */
-function SitesScreen(props: { chain: number; safe: `0x${string}` }) {
+/** A site's request over the screen from its bar's row, as the wallet opens it there
+ * (screens/flat-sites.tsx, useFlatSiteAsk), where a state set one (play/states.ts, SITE_ASK); a
+ * transaction's balance changes run on the sample chain. The flat wallet's site bar takes the
+ * release's place where a state connected a site to it (SITE_ASK.connection). */
+function siteAsk(db: IDBDatabase) {
+  const ask = SITE_ASK.ask
+  if (!ask) return null
+  const wallet = { owner: OWNER, safe: WALLET, nonce: 0n, balance: 0n, registration: '0x' as const }
+  const full = isFullSiteAsk(ask)
   return (
-    <Screen title={BAR_TEXTS.sites} back={`/safe/${props.chain}/${props.safe}`} testid="home-sites">
-      <ConnectedSites here={{ chain: props.chain, safe: props.safe }} untitled />
-      <WalletConnectPanel />
-    </Screen>
+    <BarSheet label={flatAskTitle(ask)} onEscape={ask.reject} full={full} testid="flat-site-sheet">
+      <FlatReader.Provider value={() => ctxFor(db, CHAIN)}>
+        <FlatSiteAsk ask={ask} offline={false} wallet={wallet} sheet />
+      </FlatReader.Provider>
+    </BarSheet>
   )
 }
 
-function safePage(p: string[]) {
-  const chain = Number(p[1])
-  const safe = p[2] as `0x${string}`
-  // keyed, so going from one transaction or Safe to another starts the screen afresh
-  if (p[3] === 'tx' && p[4]) return <TxScreen key={`${chain}/${safe}/${p[4]}`} chain={chain} safe={safe} hash={p[4] as `0x${string}`} home={p[5] === 'home' ? routeNetwork(p[6]) : undefined} />
-  if (p[3] === 'token' && p[4]) return <TokenScreen key={`${chain}/${safe}/token/${p.slice(4).join('/')}`} chain={chain} safe={safe} token={p[4]} on={routeNetwork(p[5])} />
-  // Send's list, or its form on a token, through the catalog's own port (play/catalog-send.tsx)
-  if (p[3] === 'send') return <CatalogSend key={p.join('/')} chain={chain} safe={safe} rest={p.slice(4)} />
-  if (p[3] === 'owners') return <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} />
-  if (p[3] === 'batch') return <BatchScreen key={`${chain}/${safe}/batch`} chain={chain} safe={safe} />
-  // Activity, from a token's page filtered to that token on its network (screens/activity.tsx, activityRoute)
-  if (p[3] === 'activity' && p[4] === 'tx' && p[5]) return <ActivityDetail key={p.join('/')} chain={chain} safe={safe} on={routeNetwork(p[6]) ?? chain} id={decodeURIComponent(p[5])} />
-  if (p[3] === 'activity') return <ActivityScreen key={`${chain}/${safe}/activity/${p.slice(4).join('/')}`} chain={chain} safe={safe} filter={activityRoute(p.slice(4), chain)} />
-  if (p[3] === 'receive') return <Receive key={`${chain}/${safe}/receive/${p[4] ?? ''}`} chain={chain} safe={safe} move={p[4] === 'move'} />
-  // the waiting screen; after it, home/{chain ID}: the network of the Home whose Review opened it
-  if (p[3] === 'waiting') return <SafeScreen key={`${chain}/${safe}/waiting`} chain={chain} safe={safe} view="waiting" home={p[4] === 'home' ? routeNetwork(p[5]) : undefined} />
-  if (p[3] === 'details') return <SafeScreen key={`${chain}/${safe}/details`} chain={chain} safe={safe} view="details" />
-  if (p[3] === 'sites') return <SitesScreen key={`${chain}/${safe}/sites`} chain={chain} safe={safe} />
-  return <SafeHome key={`${chain}/${safe}`} chain={chain} safe={safe} />
+/** The catalog's screen at `path` (screens/router.tsx). */
+export function page(path: string, device: SafeAccount | null) {
+  return welcomeOption(path, device) ?? route(path, device, CATALOG)
+}
+
+/** The welcome's side doors and the screens built before for its paths, on the play page
+ * (play/states-welcome.ts): /welcome/doors, the welcome with them; /setup/start/wallet and
+ * /setup/start/safe, round 3's intro each door opened; and Home with the panel over it after
+ * creating (screens/ready-over.tsx), while a home-ready- state has it and until it is closed or Home left.
+ * Once the doors are in use, / with no wallet in the browser is the welcome with them: the routes
+ * those screens go back to, as the wallet has them, are / (DOORS). */
+function welcomeOption(path: string, device: SafeAccount | null) {
+  const p = path.split('/').filter(Boolean)
+  if (p[0] === 'welcome' && p[1] === 'doors') {
+    DOORS.on = true
+    return <Welcome doors />
+  }
+  // Back to the welcome, from the doors' paths: the one with the doors (play/states-welcome.ts)
+  if (!p.length && !device && DOORS.on) return <Welcome doors />
+  const intro = introAt(path)
+  if (intro) return <Intro key={intro} kind={intro} />
+  if (p.length) READY_OVER.at = null
+  if (READY_OVER.at && device) {
+    return (
+      <ReadyOver at={READY_OVER.at} receive={`/safe/${CHAIN}/${WALLET}/receive`} onClose={() => (READY_OVER.at = null)}>
+        {route(path, device, CATALOG)}
+      </ReadyOver>
+    )
+  }
+  return null
 }

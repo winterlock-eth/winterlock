@@ -37,6 +37,8 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
 
 import { cancelPendingFlat, flatPayment, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
 import { FlatWaitingError } from '../src/lib/flat-receipt'
+import { recordRecipient } from '../src/lib/recipient-book'
+import { checkWaiting } from '../src/screens/wallet-shell'
 import { type PendingTransfer, RECHECK_MS, TransferResult, WalletSend, includedText } from '../src/screens/wallet-send'
 import { Screen } from '../src/ui'
 
@@ -164,5 +166,28 @@ describe('fees', () => {
     expect(text(done)).toContain('Safe nonce 0 · Fee 0.000363 ETH')
     expect(amount(done).map((n) => n.props)).toMatchObject([{ 'data-value': '362617541707497', title: '0.000362617541707497 ETH' }])
     expect(text(done)).toContain('Paid 0.0001 ETH to')
+  })
+})
+
+describe('Home, while a payment waits for its block to be final (#324)', () => {
+  const included = { transaction: `0x${'cd'.repeat(32)}` as Hex, block: 72269714n, status: 'paid' as const }
+  const w = { chain: 84532, account: wallet }
+
+  it('checks its receipt as Check receipt does: not done while the block isn’t final, nor where the check fails', async () => {
+    vi.mocked(resolveFlatPayment).mockRejectedValueOnce(FlatWaitingError.at(72269714n)).mockRejectedValueOnce(new Error('The RPC answered inconsistently.'))
+    expect(await checkWaiting(ENV as never, w, pending(included))).toBe(false)
+    expect(await checkWaiting(ENV as never, w, pending(included))).toBe(false)
+    expect(vi.mocked(resolveFlatPayment).mock.calls.map((c) => c.slice(0, 3))).toEqual([[ENV, LOCAL, HASH], [ENV, LOCAL, HASH]])
+    expect(resumeFlatPayment).not.toHaveBeenCalled()
+  })
+
+  it('done once recorded, a paid transfer’s recipient learnt as Send learns it; a site’s call’s isn’t', async () => {
+    vi.mocked(recordRecipient).mockClear()
+    vi.mocked(resolveFlatPayment).mockResolvedValue({ status: 'paid', hash: HASH, safe: SAFE, nonce: '0', transaction: included.transaction, refund: String(FEE) })
+    expect(await checkWaiting(ENV as never, w, pending(included))).toBe(true)
+    expect(vi.mocked(recordRecipient).mock.calls).toEqual([[ENV.db, 84532, SAFE, TO]])
+    const call = { ...pending(included), intent: { kind: 'call', to: TO, value: 0n, data: '0x', nonce: 0n } } as never
+    expect(await checkWaiting(ENV as never, w, call)).toBe(true)
+    expect(recordRecipient).toHaveBeenCalledOnce()
   })
 })
