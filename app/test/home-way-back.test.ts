@@ -23,6 +23,7 @@ vi.mock('../src/screens/safe-home', async (orig) => ({
 }))
 
 const { Home } = await import('../src/screens/router')
+const { WaitsForYouContext } = await import('../src/screens/switcher')
 
 const OWNER = getAddress('0x00000000000000000000000000000000000000a1')
 const OTHER = getAddress('0x00000000000000000000000000000000000000b2')
@@ -79,6 +80,21 @@ describe('Home on the way back through “/”', () => {
     expect(lastKnown(chosenKey(db, OWNER))).toEqual({ chain: CHAIN, safe: SAFE })
     // Settings → Home: back="/" mounts Home afresh
     expect(firstFrame(db)).toBe(SAFE)
+    await settle()
+    expect(shown()).toBe(SAFE)
+  })
+
+  it('a count over the network, as the wallet reads its team Safes’, never holds the first open', async () => {
+    const db = await member()
+    // a relayer that doesn't answer
+    const count = () => new Promise<ReadonlyMap<string, number>>(() => {})
+    act(() =>
+      render(
+        h(AppContext.Provider, { value: { env: { db }, safeAccount: { owner: OWNER }, reload: async () => {} } as never }, h(WaitsForYouContext.Provider, { value: count }, h(Home, null))),
+        root as never,
+      ),
+    )
+    expect(shown()).toBe('Opening…')
     await settle()
     expect(shown()).toBe(SAFE)
   })

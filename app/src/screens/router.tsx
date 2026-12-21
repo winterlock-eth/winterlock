@@ -12,6 +12,7 @@ import { type Chosen, currentSafe } from '../lib/current'
 import { chosenKey, keepKnown, knownKey, lastKnown } from '../lib/last-known'
 import type { Hex, SafeAccount } from '../lib/db'
 import { joinedSafes } from '../lib/safe-list'
+import { waitingForYou } from '../lib/waiting-badge'
 import { BAR_TEXTS, Screen } from '../ui'
 import { BatchScreen } from './batch'
 import { ConnectedSites, DappAskScreen } from './dapp-ask'
@@ -101,10 +102,12 @@ export function Home() {
       .then((l) => currentSafe(db, l))
       .then(async (chosen) => {
         // the first open: "Opening…" stays until what waits is read too (the badge's count and the
-        // wallet's own), local reads, so Home's first frame places its pending block where it stays
+        // wallet's own payment), so Home's first frame places its pending block where it stays: local
+        // reads only. The wallet counts its team Safes over the network (wallet-team.tsx,
+        // walletWaits), which never holds Home; that count comes in after, as it always did
         if (chosen && cold)
           await Promise.all([
-            readWaitsNow(db, readWaits),
+            readWaits === waitingForYou ? readWaitsNow(db, readWaits) : undefined,
             readOwn(db).then((l) => keepKnown(knownKey('own', chosen.chain, chosen.safe, owner), l.filter((w) => w.chain === chosen.chain && isAddressEqual(w.safe, chosen.safe)))),
           ]).catch(() => {})
         return chosen
