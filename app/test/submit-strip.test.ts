@@ -280,6 +280,17 @@ describe('a site’s transaction', () => {
     expect(row()!.querySelector('.submit-strip__words')!.textContent).toBe('Still pending · Open')
   })
 
+  it('any failure after the save, even with no payment to read (locked, or the wallet forgotten): the page hears it is pending', async () => {
+    pay.run = async (step) => {
+      step(PAYMENT_SAVED)
+      throw new Error('No matching pending payment.')
+    }
+    const s = await reviewing()
+    await expect(s.ask.approve()).rejects.toThrow('No matching')
+    await flush()
+    expect(s.heard()).toMatchObject({ code: -32000, message: expect.stringMatching(/outcome is pending/) })
+  })
+
   it('a refusal before anything is saved: the sheet stays on the request until it ends, as before, and no strip', async () => {
     const failing = gate()
     pay.run = async (step) => {
