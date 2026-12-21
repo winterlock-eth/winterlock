@@ -1,6 +1,6 @@
 # Signer requests and replies
 
-**Agreed in outline on 2026-12-21, not implemented yet.** Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
+**Agreed on 2026-12-21.** The phone's parser exists (`android/rust/src/request.rs`). The app and the extension don't use it yet. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
 
 The extension sends the phone one request with the full contents of what it wants signed. The phone rebuilds every digest from those contents, shows them, and signs only after approval. A request never carries a digest, an ABI body or an operation number from the contract.
 
@@ -84,7 +84,7 @@ The proof is raw. The extension builds the Safe's signature around it from the r
 
 The phone hashes a message first, as EIP-191 or EIP-712 defines. That 32-byte hash is the content of the `SafeMessage` it signs.
 
-Typed data must list `EIP712Domain` in `types`. Large integers are decimal strings. The extension normalises the site's JSON, hashes the normalised form and sends exactly that.
+Typed data must list `EIP712Domain` in `types`. Large integers are decimal strings. The extension normalises the site's JSON, hashes the normalised form and sends exactly that. It also hashes the site's original and refuses the request if the two differ.
 
 ### Reply
 
@@ -105,10 +105,10 @@ For a shared Safe, the phone says that this is one approval and that it can't se
 ## Rules for transactions
 
 - Only plain calls. Delegatecalls and batches are refused until the extension supports them with its own checks.
-- A call to the Safe itself passes only as a cancellation. A call to the owner or the zero address is refused, and so is an ETH payment of 0.
+- A call to the Safe itself passes only as a cancellation. A call to the owner or the zero address is refused, and so is a call with neither value nor data.
 - A token transfer of 0 is refused, and so is one to the zero address, the Safe, the owner or the token.
 - `transfer(address,uint256)` to a token on the phone's list shows the token and amount. Any other calldata is shown as a contract call, with target, value, selector and full data, and needs a second approval.
-- The refund is always shown with its receiver and highest expected amount. The refund is in ETH with a gas price of 1, or there is none. One without a receiver is refused, because the Safe would pay whoever submits.
+- The refund is always shown with its receiver and highest expected amount. The refund is in ETH with a gas price of 1, or there is none. One without a receiver is refused, because the Safe would pay whoever submits. This also applies to a shared Safe's proposal made elsewhere, so the extension explains the refusal before it shows a code.
 - Changes to Safe owners, the threshold, modules, guards and the fallback handler are calls to the Safe, so they are refused.
 
 ## Rules for messages

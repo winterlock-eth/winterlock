@@ -12,6 +12,8 @@ uniffi::setup_scaffolding!();
 #[cfg(not(target_os = "android"))]
 pub mod companion_message;
 pub mod companion_transfer;
+pub mod request;
+pub mod typed_data;
 pub use companion_transfer::TransferReview;
 #[cfg(any(not(target_os = "android"), feature = "flat-prototype"))]
 pub use companion_transfer::flat_review;
