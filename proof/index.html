@@ -18,8 +18,8 @@
       display: none !important;
     }
 
-    html {
-      scroll-padding-top: var(--space-6);
+    :root:has(.site-header) {
+      scroll-padding-top: calc(var(--site-header-h) + var(--space-6));
     }
 
     .proof-head {
@@ -397,7 +397,7 @@
           <a href="../docs/" aria-current="page">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../extension/">Browser extension</a>
+          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
         </div>
       </div>
     </div>
@@ -704,7 +704,7 @@ python3 formal/flat-owner/check-proxy.py --implementation</code></pre>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
-          <a href="../board/">Board firmware</a>
+          <a href="../board/">Board diagnostics</a>
           <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>

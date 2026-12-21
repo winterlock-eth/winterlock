@@ -35,7 +35,7 @@ import { knownLabel, routeNetwork, routeToken } from './token'
 import { ListWarning } from './warning-lists'
 
 /** Send's words, in one place. */
-const TEXTS = {
+export const SEND_TEXTS = {
   /** the list's title, and the form's with the token it sends */
   title: 'Send',
   titleOf: (unit: string) => `Send ${unit}`,
@@ -73,9 +73,14 @@ const TEXTS = {
   /** the sign control, and where the host can't sign */
   hold: 'Hold to sign and send',
   holdAnyway: 'Hold to sign and send anyway',
+  /** where the hold signs alone: a team Safe's proposal that waits for other signatures */
+  holdSign: 'Hold to sign',
+  holdSignAnyway: 'Hold to sign anyway',
   signElsewhere: 'Sign in the wallet',
   change: 'Change',
 }
+
+const TEXTS = SEND_TEXTS
 
 /** A fee coin's decimals. */
 const FEE_DECIMALS: Record<FeeCoin, number> = { ETH: 18, USDC: 6 }
@@ -420,10 +425,98 @@ export function ReviewFee(props: { review: SendReview; chain: number; quotes: Qu
   )
 }
 
+/** The hold's words on a review: "Hold to sign and send", or "Hold to sign" where it only signs
+ * (`sends` false: a team Safe's transaction others must still sign); "anyway" after either where a
+ * warning stands (`warned`). */
+export const holdLabel = (sends: boolean | undefined, warned: boolean) => (sends === false ? (warned ? TEXTS.holdSignAnyway : TEXTS.holdSign) : warned ? TEXTS.holdAnyway : TEXTS.hold)
+
+/** The review's summary on its dusk band: "Send 0.01 ETH to", the recipient's picture with `name`
+ * over its address, never in its place, and under it where a typed name came from (`source`) and
+ * the warning of a contract on another network (`elsewhere`, #201); the network; "Max, less the
+ * fee." and the token's contract where they apply. `toWallet`: sent to the person's own Winterlock
+ * Wallet, whose picture takes the badge. */
+export function ReviewSummary(props: { review: SendReview; chain: number; network: string; name: { name: string; kind: string } | null; source?: Pick<NameShown, 'from' | 'line'> | null; toWallet: boolean; elsewhere: number[] }) {
+  const { review, chain, toWallet } = props
+  const rowName = props.name
+  const reviewName = props.source
+  const reviewElsewhere = props.elsewhere
+  return (
+    <div class="tx-summary tx-summary--lead review-summary stratum--bleed" data-testid="review-summary">
+      <p class="tx-band__verb">Send</p>
+      <div class="tx-band__poster">
+        <TokenMark symbol={review.unit} logo={tokenLogo(chain, review.token ?? null)} />
+        <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} />
+      </div>
+      <p class="tx-band__verb">to</p>
+      {/* the name over the address (rowName), never in its place, and where a typed name came
+          from under the address; the form's warning of a contract on another network under
+          it (#201) */}
+      <div class="addr-pic-row">
+        <AddrPic address={review.to} size={32} hash={toWallet} />
+        {rowName || reviewElsewhere.length ? (
+          <div class="to-recipient__main">
+            {rowName && (
+              <p class="to-recipient__name" data-testid="review-name" data-kind={rowName.kind}>
+                {rowName.name}
+              </p>
+            )}
+            <AddrBlocks value={review.to} />
+            {reviewName && (
+              <p class="t-small t-muted" data-testid="review-name-source" data-from={reviewName.from}>
+                {reviewName.line}
+              </p>
+            )}
+            <ContractElsewhere chain={chain} on={reviewElsewhere} testid="review-elsewhere" />
+          </div>
+        ) : (
+          <AddrBlocks value={review.to} />
+        )}
+        {toWallet && <span class="sr-only">{HASH_WORDS}</span>}
+      </div>
+      <ReviewNetwork chain={chain} name={props.network} />
+      {review.less && (
+        <p class="t-small" data-testid="send-max-less">
+          {TEXTS.maxLess}
+        </p>
+      )}
+      {review.token && (
+        <p class="t-small">
+          Token contract <ShortAddr value={review.token} />
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Under the review's Details: the nonce, the exact amount, who the fee pays and which key signs;
+ * then what the host adds (`children`). */
+export function ReviewDetails(props: { review: SendReview; children?: ComponentChildren }) {
+  const { review } = props
+  return (
+    <TxDetails nonce={BigInt(review.nonce)} amount={{ value: review.amount, decimals: review.decimals, unit: review.unit }}>
+      {review.fee && review.fee.receiver !== zeroAddress && (
+        <>
+          <dt>{TEXTS.feeTo}</dt>
+          <dd>
+            <AddrBlocks value={review.fee.receiver} testid="fee-receiver" />
+          </dd>
+        </>
+      )}
+      {review.key && (
+        <>
+          <dt>{TEXTS.key}</dt>
+          <dd data-testid="signing-key">{review.key}</dd>
+        </>
+      )}
+      {props.children}
+    </TxDetails>
+  )
+}
+
 /** Keeps the review's folds (Fee options, Details) on one row and opening upward over the review
  * so the hold button stays in view. Opening one closes the other; Escape or a tap outside closes
  * the open fold. */
-function ReviewFolds(props: { children: ComponentChildren }) {
+export function ReviewFolds(props: { children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const wrap = ref.current
@@ -928,80 +1021,26 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
           </form>
         ) : (
           <Panel title={TEXTS.check} testid="send-review" class="send-review">
-            <div class="tx-summary tx-summary--lead review-summary stratum--bleed" data-testid="review-summary">
-              <p class="tx-summary__poster">
-                Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} /> to
-              </p>
-              {/* the name over the address (rowName), never in its place, and where a typed name came
-                  from under the address; the form's warning of a contract on another network under
-                  it (#201) */}
-              <div class="addr-pic-row">
-                <AddrPic address={review.to} size={32} hash={toWallet} />
-                {rowName || reviewElsewhere.length ? (
-                  <div class="to-recipient__main">
-                    {rowName && (
-                      <p class="to-recipient__name" data-testid="review-name" data-kind={rowName.kind}>
-                        {rowName.name}
-                      </p>
-                    )}
-                    <AddrBlocks value={review.to} />
-                    {reviewName && (
-                      <p class="t-small t-muted" data-testid="review-name-source" data-from={reviewName.from}>
-                        {reviewName.line}
-                      </p>
-                    )}
-                    <ContractElsewhere chain={chain} on={reviewElsewhere} testid="review-elsewhere" />
-                  </div>
-                ) : (
-                  <AddrBlocks value={review.to} />
-                )}
-                {toWallet && <span class="sr-only">{HASH_WORDS}</span>}
-              </div>
-              <ReviewNetwork chain={chain} name={port.network} />
-              {review.less && (
-                <p class="t-small" data-testid="send-max-less">
-                  {TEXTS.maxLess}
-                </p>
-              )}
-              {review.token && (
-                <p class="t-small">
-                  Token contract <ShortAddr value={review.token} />
-                </p>
-              )}
-            </div>
+            <ReviewSummary review={review} chain={chain} network={port.network} name={rowName} source={reviewName} toWallet={toWallet} elsewhere={reviewElsewhere} />
             {/* a listing's warning first, then the recipient checks */}
             {review.listed.length > 0 && <ListWarning hits={review.listed} onAllowed={(h) => setReview({ ...review, listed: review.listed.filter((x) => x !== h) })} />}
             <RecipientNotes check={notesCheck} away={review.checkAway ?? null} what={review.token ? 'tokens' : 'ETH'} wallet={fromWallet} listed={review.listed.length > 0} name={reviewName?.ens} />
-            <ReviewFee review={review} chain={chain} quotes={quotes} wallet={fromWallet} most={fees ? feeFor(fees, feeChoice) : undefined} mark={feeMark} />
-            {low && (
-              <LowGasChoice
-                on={feeChoice.lowGas}
-                onChange={(on) => {
-                  setFeeChoice({ ...feeChoice, lowGas: on })
-                  setFeeMark((n) => n + 1)
-                }}
-              />
-            )}
-            <ReviewFolds>
-              {fees && review.fee && <FeeOptions fees={fees} coin={review.fee.coin} price={feePrice(review.fee.coin, chain, quotes)} choice={feeChoice} onChoice={setFeeChoice} />}
-              {/* the nonce, the exact amount, who the fee pays and which key signs, under Details */}
-              <TxDetails nonce={BigInt(review.nonce)} amount={{ value: review.amount, decimals: review.decimals, unit: review.unit }}>
-                {review.fee && review.fee.receiver !== zeroAddress && (
-                  <>
-                    <dt>{TEXTS.feeTo}</dt>
-                    <dd>
-                      <AddrBlocks value={review.fee.receiver} testid="fee-receiver" />
-                    </dd>
-                  </>
-                )}
-                {review.key && (
-                  <>
-                    <dt>{TEXTS.key}</dt>
-                    <dd data-testid="signing-key">{review.key}</dd>
-                  </>
-                )}
-              </TxDetails>
-            </ReviewFolds>
+            <div class="tx-receipt">
+              <ReviewFee review={review} chain={chain} quotes={quotes} wallet={fromWallet} most={fees ? feeFor(fees, feeChoice) : undefined} mark={feeMark} />
+              {low && (
+                <LowGasChoice
+                  on={feeChoice.lowGas}
+                  onChange={(on) => {
+                    setFeeChoice({ ...feeChoice, lowGas: on })
+                    setFeeMark((n) => n + 1)
+                  }}
+                />
+              )}
+              <ReviewFolds>
+                {fees && review.fee && <FeeOptions fees={fees} coin={review.fee.coin} price={feePrice(review.fee.coin, chain, quotes)} choice={feeChoice} onChoice={setFeeChoice} />}
+                <ReviewDetails review={review} />
+              </ReviewFolds>
+            </div>
             <ErrorLine error={act.error} />
             <ScreenFoot testid="send-foot">
               {busy ? (
@@ -1009,7 +1048,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
               ) : (
                 <>
                   {/* after a failed signature, Change leads back to a fresh review */}
-                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : warned ? TEXTS.holdAnyway : TEXTS.hold} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
+                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
                   <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
                     {TEXTS.change}
                   </button>

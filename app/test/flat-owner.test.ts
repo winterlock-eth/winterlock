@@ -1,13 +1,17 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { type Hex, getAddress, keccak256, parseAbi, toHex, zeroHash } from 'viem'
-import { expect, it } from 'vitest'
+import { type Address, type Hex, InvalidInputRpcError, ResourceNotFoundRpcError, getAddress, keccak256, parseAbi, toHex, zeroHash } from 'viem'
+import { afterEach, expect, it, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
-import { flatMember } from '../src/lib/flat-address'
+import { flatMember, flatMemberRuntime } from '../src/lib/flat-address'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
+import { browserWallet } from '../src/lib/browser-profile'
 import { type StatelessRecord, all, get } from '../src/lib/db'
-import { OWNER_ABI, connectFlat, flatMessage, flatPayment, readFlat, replaceFlatDevice, setupFlat } from '../src/lib/flat-owner'
+import {
+  type Local, OWNER_ABI, SHOWN_TRIES, SHOWN_WAIT_MS, checkedMember, connectFlat, flatMessage, flatPayment, readFlat,
+  readSafe, replaceFlatDevice, setupFlat, whenShown,
+} from '../src/lib/flat-owner'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, batchCalls, multiSendData, safeTx } from '../src/lib/safe'
 import { lock, unlock } from '../src/lib/vault'
@@ -24,6 +28,77 @@ it('predicts the frozen CREATE2 member fixture and refuses invalid keys', () => 
 
 it('only connects the test sponsor to loopback', async () => {
   await expect(connectFlat('https://example.com')).rejects.toThrow('local Anvil')
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+/** A network's endpoint whose nodes answer the member's code in turn: `answers`, then the last
+ * again; each read observes the next block first, as live() does. */
+function endpoint(answers: (Hex | undefined | Error)[], testnet = true, chain = testnet ? 11155111 : 31337) {
+  const { material, address } = manifest.member.example
+  let block = 100n
+  const getCode = vi.fn(async (_: { address: Address; blockNumber?: bigint }) => {
+    const answer = answers.length > 1 ? answers.shift() : answers[0]
+    if (answer instanceof Error) throw answer
+    return answer
+  })
+  const local = { chain, testnet, client: { getCode, getBlockNumber: async () => block++ } } as unknown as Local
+  const read = () => whenShown(local, async () => checkedMember(local, getAddress(address), material as Hex, await local.client.getBlockNumber()))
+  return { getCode, read }
+}
+
+it('reads the wallet’s contract again, at a newer block, until a test network’s endpoint shows it', async () => {
+  vi.useFakeTimers()
+  const behind = new ResourceNotFoundRpcError(new Error('block not found: 0x66'))
+  const code = flatMemberRuntime(manifest.member.example.material as Hex)
+  const { getCode, read } = endpoint([undefined, behind, undefined, code])
+  const done = read()
+  await vi.advanceTimersByTimeAsync(3 * SHOWN_WAIT_MS)
+  await expect(done).resolves.toBeUndefined()
+  expect(getCode.mock.calls.map(([a]) => a.blockNumber)).toEqual([100n, 101n, 102n, 103n])
+})
+
+it('handles Arbitrum Sepolia’s -32000 "unsupported block number" in whenShown', async () => {
+  vi.useFakeTimers()
+  const arbLag = () => new InvalidInputRpcError(new Error('unsupported block number'))
+  const code = flatMemberRuntime(manifest.member.example.material as Hex)
+  const recovers = endpoint([arbLag(), undefined, code], true, 421614)
+  const ok = recovers.read()
+  await vi.advanceTimersByTimeAsync(2 * SHOWN_WAIT_MS)
+  await expect(ok).resolves.toBeUndefined()
+  expect(recovers.getCode.mock.calls.map(([a]) => a.blockNumber)).toEqual([100n, 101n, 102n])
+
+  const stuck = endpoint([arbLag()], true, 421614)
+  const refused = expect(stuck.read()).rejects.toThrow('Arbitrum Sepolia’s endpoint doesn’t show the wallet’s contract yet. Try again in a moment.')
+  await vi.advanceTimersByTimeAsync((SHOWN_TRIES - 1) * SHOWN_WAIT_MS)
+  await refused
+  expect(stuck.getCode).toHaveBeenCalledTimes(SHOWN_TRIES)
+})
+
+it('refuses wrong code at once, and says so when the endpoint never shows the contract', async () => {
+  vi.useFakeTimers()
+  const other = endpoint([flatMemberRuntime(keccak256(toHex('another manager')))])
+  await expect(other.read()).rejects.toThrow(`Unexpected flat contract code at ${manifest.member.example.address}.`)
+  expect(other.getCode).toHaveBeenCalledTimes(1)
+  const never = endpoint([undefined])
+  const refused = expect(never.read()).rejects.toThrow('Sepolia’s endpoint doesn’t show the wallet’s contract yet. Try again in a moment.')
+  await vi.advanceTimersByTimeAsync(SHOWN_TRIES * SHOWN_WAIT_MS)
+  await refused
+  expect(never.getCode).toHaveBeenCalledTimes(SHOWN_TRIES)
+  // a local chain's node is the relayer's own: no code there is never a lag
+  const local = endpoint([undefined], false)
+  await expect(local.read()).rejects.toThrow(`Unexpected flat contract code at ${manifest.member.example.address}.`)
+  expect(local.getCode).toHaveBeenCalledTimes(1)
+  if (browserWallet) {
+    const getCode = vi.fn(async () => undefined)
+    const getStorageAt = vi.fn(async () => zeroHash)
+    const localSafe = { chain: 31337, testnet: false, client: { getCode, getStorageAt } } as unknown as Local
+    await expect(readSafe(localSafe, getAddress('0x0000000000000000000000000000000000000002'), getAddress(manifest.member.example.address), 100n))
+      .rejects.toThrow('The local Safe proxy or singleton changed.')
+    expect(getCode).toHaveBeenCalledTimes(1)
+  }
 })
 
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))

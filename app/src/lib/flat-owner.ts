@@ -3,12 +3,14 @@
 import {
   type Address, type Hex, type TransactionReceipt, bytesToHex, createWalletClient,
   encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes,
-  http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
+  type Transport, http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
   zeroAddress, zeroHash,
 } from 'viem'
 import { hasVerifiedQuorum } from './signing-quorum'
 import manifest from '../../../contracts/flat-owner.json'
+import { shownName } from './account-networks'
 import { assertWalletProfile, browserWallet } from './browser-profile'
+import { isMemberCode } from './chain'
 import { get, remove, setting, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatMemberRuntime, flatWallet } from './flat-address'
@@ -24,12 +26,13 @@ import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { historyFloor, logBlocks } from './flat-chain-params'
 import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock } from './flat-receipt'
 import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
-import { type Core, recordStatelessThen } from './keylog'
-import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, readChainLogs } from './log-range'
-import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
+import { type Core, Refused, recordStatelessThen } from './keylog'
+import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, isPrunedHistory, readChainLogs } from './log-range'
+import { FLAT_TEAM_VOTE_PREFIX, type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
 import { MODULES_ABI, SENTINEL, SLOTS, type SetupRefusal, settingRefusal, slotAddress } from './safe-settings'
 import { SAFE_141, SAFE_141_CODE, initializer } from './solo'
+import { teamSelfCall } from './takeover'
 
 export const OWNER_ABI = parseAbi([
   'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
@@ -130,8 +133,58 @@ export interface TeamAccount {
 
 const stepNone = (_label: string) => {}
 
+const LAG_TEXT = /header not found|block(?:\s+#?(?:0x[0-9a-f]+|\d+))?\s+not found|unsupported block number|unknown block|future block|block(?:\s+number)?\s+(?:is\s+)?(?:out of range|in the future)|beyond (?:current )?(?:head|latest) block/i
+
+/** Whether `e` (or a cause in its chain) says the endpoint's node doesn't have the requested
+ * block yet: -32001 ("Requested resource not found", "block not found"), or -32000 with a
+ * block-behind message (e.g. Arbitrum Sepolia's "unsupported block number", or "header not
+ * found" from drpc, 1rpc, or publicnode). Pruned history ("missing trie node", "historical
+ * state", 4444), range-limit and gas-limit errors are not lag. */
+export function lagging(e: unknown): boolean {
+  if (isPrunedHistory(e)) return false
+  let cur: unknown = e
+  for (let i = 0; cur && i < 8; i++, cur = (cur as { cause?: unknown }).cause) {
+    const code = (cur as { code?: unknown }).code
+    const text = String((cur as { details?: unknown }).details || (cur as { message?: unknown }).message || '')
+    if (code === -32001) return true
+    if (code === -32000 && LAG_TEXT.test(text)) return true
+  }
+  return false
+}
+
+const READS = new Set([
+  'eth_call', 'eth_getCode', 'eth_getBalance', 'eth_getStorageAt', 'eth_getTransactionCount',
+  'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_getBlockByNumber', 'eth_getBlockByHash',
+  'eth_getLogs', 'eth_blockNumber', 'eth_chainId',
+])
+
+// Active `whenShown` loops per transport `request` function so `patientHttp` doesn't nest its
+// own lag-retry loop inside `whenShown`'s.
+const outerRetries = new WeakMap<object, number>()
+
+/** An endpoint whose read-only calls that meet a lagging node are asked again, `tries` times
+ * `everyMs` apart (about 30 s); anything outside the read allow-list is never asked again. */
+export function patientHttp(url: string, retryCount: number, tries = 15, everyMs = 2_000): Transport {
+  const base = http(url, { retryCount, fetchOptions: { redirect: 'error' } })
+  return (args) => {
+    const t = base(args)
+    const request = (async (req: { method: string; params?: unknown }, options?: unknown) => {
+      const max = (outerRetries.get(request) ?? 0) > 0 ? 1 : tries
+      for (let i = 1; ; i++) {
+        try {
+          return await (t.request as (r: unknown, o?: unknown) => Promise<unknown>)(req, options)
+        } catch (e) {
+          if (!READS.has(req.method) || !lagging(e) || i >= max) throw e
+          await new Promise((r) => setTimeout(r, everyMs))
+        }
+      }
+    }) as typeof t.request
+    return { ...t, request }
+  }
+}
+
 const clientFor = (url: string, pollingInterval: number, retryCount: number) =>
-  createWalletClient({ transport: http(url, { retryCount, fetchOptions: { redirect: 'error' } }), pollingInterval, cacheTime: 0 }).extend(publicActions)
+  createWalletClient({ transport: patientHttp(url, retryCount), pollingInterval, cacheTime: 0 }).extend(publicActions)
 
 let network: number | undefined
 
@@ -197,9 +250,57 @@ export async function checkedCode(local: Local, address: Address, expected: stri
   if (!code || keccak256(code) !== expected) throw new Error(`Unexpected flat contract code at ${address}.`)
 }
 
-/** The member created with this manager key, and no other contract. */
-export function checkedMember(local: Local, owner: Address, manager: Hex) {
-  return checkedCode(local, owner, keccak256(flatMemberRuntime(manager)))
+/** No code at the wallet's own contract, at the block read: not wrong code. A public endpoint
+ * spreads reads across nodes, and one a block behind the relayer's doesn't show a contract the
+ * relayer just deployed. */
+export class NotShownError extends Error {
+  constructor(chain: number, options?: ErrorOptions) {
+    super(`${shownName(chain)}’s endpoint doesn’t show the wallet’s contract yet. Try again in a moment.`, options)
+  }
+}
+
+/** How often, and how far apart, a test network's wallet reads its contracts again while the
+ * endpoint doesn't show them: about 30 s in all. */
+export const SHOWN_TRIES = 15
+export const SHOWN_WAIT_MS = 2_000
+
+/** `read` again on a test network while its endpoint doesn't show the wallet's contracts yet: no
+ * code at the block read (NotShownError), or a lagging node (lagging: -32001, or -32000 naming a
+ * block behind head such as Arbitrum Sepolia's "unsupported block number"). While this loop runs,
+ * `patientHttp` does not nest its own lag retries. After `SHOWN_TRIES` tries, a persistent lag
+ * error ends in NotShownError. */
+export async function whenShown<T>(
+  local: Pick<Local, 'chain' | 'testnet'> & { client?: { request?: unknown } },
+  read: () => Promise<T>,
+): Promise<T> {
+  const req = typeof local.client?.request === 'function' ? local.client.request : undefined
+  if (req) outerRetries.set(req, (outerRetries.get(req) ?? 0) + 1)
+  try {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await read()
+      } catch (e) {
+        const behind = e instanceof NotShownError || lagging(e)
+        if (!local.testnet || !behind) throw e
+        if (tries >= SHOWN_TRIES) throw e instanceof NotShownError ? e : new NotShownError(local.chain, { cause: e })
+      }
+      await new Promise(r => setTimeout(r, SHOWN_WAIT_MS))
+    }
+  } finally {
+    if (req) {
+      const next = (outerRetries.get(req) ?? 1) - 1
+      if (next > 0) outerRetries.set(req, next)
+      else outerRetries.delete(req)
+    }
+  }
+}
+
+/** The member created with this manager key, and no other contract, at `blockNumber` (else the
+ * latest block). */
+export async function checkedMember(local: Local, owner: Address, manager: Hex, blockNumber?: bigint) {
+  const code = await local.client.getCode({ address: owner, blockNumber })
+  if (!code && local.testnet) throw new NotShownError(local.chain)
+  if (!code || keccak256(code) !== keccak256(flatMemberRuntime(manager))) throw new Error(`Unexpected flat contract code at ${owner}.`)
 }
 
 /** Safe's v1.4.1 code the wallet expects on `chain`: the canonical release on a test network, the
@@ -282,7 +383,7 @@ export function context(chain: number, owner: Address, plan: Hex, row: bigint, s
 
 export async function readMember(local: Local, owner: Address, manager: Hex, blockNumber: bigint) {
   const { client, chain } = local
-  await checkedMember(local, owner, manager)
+  await checkedMember(local, owner, manager, blockNumber)
   const member = { address: owner, abi: OWNER_ABI, blockNumber }
   const [plan, active, root, row] = await Promise.all([
     client.readContract({ ...member, functionName: 'planHash' }),
@@ -316,6 +417,7 @@ async function checkSafeSetup(local: Local, safe: Address, blockNumber: bigint, 
     client.getCode({ address: safe, blockNumber }),
     client.getStorageAt({ address: safe, slot: '0x0', blockNumber }),
   ])
+  if (!code && !team && local.testnet) throw new NotShownError(local.chain)
   if (!code || keccak256(code) !== pins.SafeProxy || !slot || BigInt(slot) !== BigInt(SAFE_141.singletonL2))
     throw new SafeSetupError(team ? 'The wallet doesn’t sign for this Safe’s version.' : `The ${local.testnet ? '' : 'local '}Safe proxy or singleton changed.`, 'version')
   const [guard, handler, [modules, next]] = await Promise.all([
@@ -352,9 +454,7 @@ export async function readSafe(local: Local, safe: Address, owner: Address, bloc
 
 function ownerKind(code: Hex | undefined): TeamOwner['kind'] {
   if (!code || code === '0x') return 'key'
-  const prefix = manifest.member.runtimePrefix.toLowerCase()
-  const c = code.toLowerCase()
-  return c.length === prefix.length + 64 && c.startsWith(prefix) && !/^0*$/.test(c.slice(prefix.length)) ? 'winterlock' : 'contract'
+  return isMemberCode(code) ? 'winterlock' : 'contract'
 }
 
 /** A Safe's owners, each classified, its threshold, nonce and balance, at one block. */
@@ -412,10 +512,14 @@ export async function readJoin(local: Local, safe: Address, owner: Address): Pro
 async function live(local: Local, k: Keys, cosigner?: Address) {
   if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
   const { owner, safe } = await addresses(local, k.manager)
-  const blockNumber = await local.client.getBlockNumber()
-  const [{ row, plan }, wallet] = await Promise.all([
-    readMember(local, owner, k.manager, blockNumber), readSafe(local, safe, owner, blockNumber, cosigner),
-  ])
+  // The contracts exist, so a block without them is one the endpoint's node hadn't seen yet.
+  const { blockNumber, row, plan, wallet } = await whenShown(local, async () => {
+    const blockNumber = await local.client.getBlockNumber()
+    const [{ row, plan }, wallet] = await Promise.all([
+      readMember(local, owner, k.manager, blockNumber), readSafe(local, safe, owner, blockNumber, cosigner),
+    ])
+    return { blockNumber, row, plan, wallet }
+  })
   const state: FlatAccount = { owner, safe, ...wallet, registration: row.stamp }
   if (cosigner) state.cosigner = cosigner
   return { blockNumber, state, row, ctx: context(local.chain, owner, plan, DEVICE, row.stamp) }
@@ -841,6 +945,13 @@ export async function teamState(env: Env, local: Local, safe: Address) {
   return (await readTeam(local, await stored(env.db), getAddress(safe))).state
 }
 
+/** The registration of this browser's payment key for the team Safe `safe` on `chain`, as this
+ * browser keeps it, nothing read from the chain; null where it keeps none. */
+export async function teamRegistration(db: IDBDatabase, chain: number, safe: Address): Promise<Hex | null> {
+  const team = (await stored(db)).teams?.find(t => t.chain === chain && t.safe === getAddress(safe) && !t.retired)
+  return team?.registration ?? null
+}
+
 /** Grant this browser a payment key for a team Safe: a fresh key, rights TX only, scoped to the
  * Safe, at the next unused row from TEAM_ROW. The key and its expected registration are sealed
  * before the edit is sent, so a lost receipt resumes with the same key. Through the relayer where
@@ -922,17 +1033,23 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
   })
 }
 
+type TeamVote = { registration: Hex; signature: Hex }
+
 /** This browser's vote on a team Safe's transaction, with the Safe's payment key in its row's
  * context: a contract signature (v = 0), for the Safe's signatures or a queue's confirmation.
  * Nothing is sent. The Safe accepts it only while its nonce is the transaction's + 1, as during
- * execTransaction (FlatSafeOwner._validate). */
+ * execTransaction (FlatSafeOwner._validate). Sealed before it is returned, by chain, Safe and
+ * SafeTx hash: asked again for the same transaction with the same key, it gives the same bytes, so
+ * a post whose answer was lost sends them again (johba's nit 4 on #307). */
 export function teamVote(env: Env, local: Local, safe: Address, tx: SafeTx) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     const { client, chain } = local
+    assertUnlocked(env.db)
     const { state, team, ctx } = await readTeam(local, await stored(env.db), getAddress(safe))
     if (!ctx || !team?.key) throw new Error('This browser has no payment key for this Safe.')
     if (tx.nonce < state.nonce) throw new Error('The Safe nonce changed. Review the transaction again.')
-    if (tx.operation !== 0) throw new Error('A team Safe vote signs a call only.')
+    const refused = teamSelfCall(tx, state.safe)
+    if (refused) throw new Refused(refused)
     const payload = encodeForCore(tx)
     const hash = bytesToHex(await env.core.call<Uint8Array>('safeTxHash', { chain, safe: hexToBytes(state.safe), tx: payload }))
     const onchain = await client.readContract({
@@ -940,9 +1057,29 @@ export function teamVote(env: Env, local: Local, safe: Address, tx: SafeTx) {
       args: [tx.to, tx.value, tx.data, tx.operation, tx.safeTxGas, tx.baseGas, tx.gasPrice, tx.gasToken, tx.refundReceiver, tx.nonce],
     })
     if (hash !== onchain) throw new Error('The Safe disagrees with the transaction hash.')
+    const key = `${FLAT_TEAM_VOTE_PREFIX}${chain}:${state.safe}:${hash}`
+    const raw = await get<{ key: string; sealed?: Sealed; value?: TeamVote }>(env.db, 'settings', key)
+    if (raw) {
+      if (!raw.sealed || 'value' in raw) throw new Error('Invalid vote seal.')
+      const kept = (await openRecord(env.db, 'settings', raw)).value
+      // a key granted again signs anew: the old key's vote no longer counts
+      if (kept?.registration === team.registration) return { hash, signature: kept.signature }
+    }
     const envelope = await vote(env, team.key, chain, state.safe, ctx, false, payload)
-    return { hash, signature: contractSignature(state.owner, envelope) }
+    const signature = contractSignature(state.owner, envelope)
+    const value: TeamVote = { registration: team.registration, signature }
+    await writeStrict(env.db, 'settings', [{ key, value }])
+    return { hash, signature }
   })
+}
+
+/** This browser's sealed vote on the SafeTx `hash` of `safe` (teamVote), or null where it gave
+ * none. Only reads: nothing is signed. */
+export async function keptTeamVote(db: IDBDatabase, chain: number, safe: Address, hash: Hex): Promise<Hex | null> {
+  const raw = await get<{ key: string; sealed?: Sealed; value?: TeamVote }>(db, 'settings', `${FLAT_TEAM_VOTE_PREFIX}${chain}:${getAddress(safe)}:${hash.toLowerCase()}`)
+  if (!raw) return null
+  if (!raw.sealed || 'value' in raw) throw new Error('Invalid vote seal.')
+  return (await openRecord(db, 'settings', raw)).value?.signature ?? null
 }
 
 interface PendingPayment extends Held {
@@ -1330,7 +1467,7 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
     }
     if (!run && nonce === intended) {
       step('Checking each signing registration')
-      await checkedMember(local, owner, k.manager)
+      await checkedMember(local, owner, k.manager, blockNumber)
       // A reorganization could restore a registration whose removal isn't final yet.
       const final = await finalBlock(client, local.chain)
       for (const approval of saved.original ? [saved, saved.original] : [saved]) {

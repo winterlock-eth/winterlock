@@ -18,9 +18,10 @@ import type { SafeAccount } from '../src/lib/db'
 import { soloSafe } from '../src/lib/solo'
 import { ConnectedSites } from '../src/screens/dapp-ask'
 import { SafeScreen } from '../src/screens/safe-home'
-import { Who } from '../src/screens/switcher'
+import { CopyAddress, Who } from '../src/screens/switcher'
+import { NETWORKS_STAND_IN, barOrder } from '../src/lib/account-networks'
 import { WalletConnectPanel } from '../src/screens/walletconnect'
-import { BAR_TEXTS, Screen, barActions, homeSection } from '../src/ui'
+import { BAR_TEXTS, NetworkMarks, Screen, barActions, homeSection } from '../src/ui'
 import { freshDb, randAddress } from './helpers'
 
 const SEPOLIA = 11155111
@@ -310,18 +311,52 @@ describe('the indicator on top (#195)', () => {
     expect(actsOn(`#/safe/1/${safe}/activity`)).toBeNull()
   })
 
-  it('the account’s second line: each network’s logo, a third over the one before, their names in its tip and for a screen reader', () => {
+  it('the account’s second line: each network’s logo, a third under the one before, Ethereum first and on top (Q301), their names in its tip in that order and for a screen reader in the build’s', () => {
     const tree = expand(Who({ lines: accountLines({ chain: 1, safe: wallet }, owner, [1, 42161, 8453]), address: wallet, title: 'switcher__name' }))
     const [meta] = find(tree, 'switcher__meta')
     const [stack] = find(meta, 'net-marks')
     const props = stack.props as Record<string, unknown>
-    expect([props['aria-hidden'], props.title]).toEqual(['true', 'Ethereum, Arbitrum One and Base'])
+    expect([props['aria-hidden'], props.class, props.title]).toEqual(['true', 'net-marks net-marks--first-on-top', 'Ethereum, Base and Arbitrum One'])
     const logos = kids(stack) as Node[]
-    expect(logos.map((l) => [l.type, l.props.class, (l.props as { src?: string }).src])).toEqual([1, 42161, 8453].map((c) => ['img', 'net-logo', networkLogo(c)]))
+    expect(logos.map((l) => [l.type, l.props.class, (l.props as { src?: string }).src])).toEqual([1, 8453, 42161].map((c) => ['img', 'net-logo', networkLogo(c)]))
     expect(text(meta)).toBe(`Ethereum, Arbitrum One and Base · ${wallet.slice(0, 8)}…${wallet.slice(-6)}`)
     // the rule: each a third over the one before, ringed in the ground
     expect(rule('.net-marks > :is(.net-logo, .net-mark) + :is(.net-logo, .net-mark)')).toContain('margin-inline-start: calc(var(--net-mark) / -3);')
     expect(rule('.net-marks > :is(.net-logo, .net-mark)')).toContain('box-shadow: 0 0 0 var(--rule-w) var(--surface);')
+  })
+
+  it('the bar’s stack (Max, 18 Dec): Ethereum first and on top, then Base, then Arbitrum One, its tip in that order; the menu’s rows the same (Q301)', () => {
+    const tree = expand(CopyAddress({ address: wallet, chains: [1, 42161, 8453], done: false, copy: () => {} }))
+    const [stack] = find(tree, 'net-marks')
+    const props = stack.props as Record<string, unknown>
+    expect([props.class, props.title, props['data-chains']]).toEqual(['net-marks net-marks--first-on-top', 'Ethereum, Base and Arbitrum One', '1 8453 42161'])
+    expect((kids(stack) as Node[]).map((l) => (l.props as { src?: string }).src)).toEqual([1, 8453, 42161].map(networkLogo))
+    // the first on top, each under the one before it, in the design copy
+    expect(rule('.net-marks--first-on-top > :nth-child(1)')).toContain('z-index: 3;')
+    expect(rule('.net-marks--first-on-top > :nth-child(2)')).toContain('z-index: 2;')
+    expect(rule('.net-marks--first-on-top > :nth-child(3)')).toContain('z-index: 1;')
+    expect(rule('.net-marks--first-on-top')).toContain('isolation: isolate;')
+    // a menu row (Who without the copy) the same, beside its address (Max, Q301: "the three network
+    // icons displayed next to the address")
+    const row = find(expand(Who({ lines: accountLines({ chain: 1, safe: wallet }, owner, [1, 42161, 8453]), address: wallet, title: 'switcher__name' })), 'net-marks')[0]
+    expect([row.props.class, (row.props as Record<string, unknown>).title]).toEqual(['net-marks net-marks--first-on-top', 'Ethereum, Base and Arbitrum One'])
+    // a stack beside no address (Activity's line) keeps the order given, each over the one before
+    const away = find(expand(NetworkMarks({ chains: [1, 42161, 8453] })), 'net-marks')[0]
+    expect([away.props.class, (away.props as Record<string, unknown>).title]).toEqual(['net-marks', 'Ethereum, Arbitrum One and Base'])
+  })
+
+  it('the bar’s order: Ethereum, Base, Arbitrum One, each test network as the one it tests, as each shows; any other after them in the order given', () => {
+    expect(barOrder([1, 42161, 8453])).toEqual([1, 8453, 42161])
+    expect(barOrder([SEPOLIA, 421614, 84532])).toEqual([SEPOLIA, 84532, 421614])
+    expect(barOrder([42161, 1])).toEqual([1, 42161])
+    expect(barOrder([31337, 42161, 1])).toEqual([1, 42161, 31337])
+    // the play page's stand-in: its chain shows as Ethereum
+    NETWORKS_STAND_IN.splice(0, NETWORKS_STAND_IN.length, { chain: 31337, as: 1 }, { chain: 42161, as: 42161 }, { chain: 8453, as: 8453 })
+    try {
+      expect(barOrder([31337, 42161, 8453])).toEqual([31337, 8453, 42161])
+    } finally {
+      NETWORKS_STAND_IN.length = 0
+    }
   })
 
   it('a test network, which has no logo, keeps its mark; one network alone stands without the stack', () => {

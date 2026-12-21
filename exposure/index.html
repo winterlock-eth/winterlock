@@ -34,7 +34,7 @@
           <a href="../docs/">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--secondary" href="../extension/">Browser extension</a>
+          <a class="btn btn--secondary" href="../wallet/">Get the wallet</a>
         </div>
       </div>
     </div>
@@ -144,6 +144,8 @@
 
     <section class="stratum stratum--snow result-band" id="result" aria-live="polite" aria-busy="false"></section>
 
+    <div class="breaker breaker--grain check-breaker" data-v="V-31" aria-hidden="true"></div>
+
     <section class="stratum stratum--snow how-band" id="how" aria-labelledby="how-title">
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
@@ -228,7 +230,7 @@
                 </div>
                 <div class="stack stack--sm">
                   <h3>Where this comes from</h3>
-                  <p>This check is part of Winterlock. It reads public accounts without asking you to connect a <a href="../wallet/">wallet</a>. An exposure result cannot verify a deployment or rule out other ways to compromise a signer.</p>
+                  <p>This check is part of <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">Winterlock</a>, which gives a Safe signers whose signatures rest on hash functions instead of elliptic curves.</p>
                   <p>The check’s code is a small open library that other Safe tools can use, and this page is its static front end.</p>
                 </div>
               </div>
@@ -277,6 +279,7 @@
 
   <noscript><p class="wrap noscript-note">This check needs JavaScript: it reads the chain from your browser.</p></noscript>
   <script type="module" src="../design/visuals/kit.js"></script>
+  <script type="module" src="../design/visuals/snowfield.js"></script>
   <script type="module" src="../design/visuals/mountain.js"></script>
   <script type="module" src="./src/page/main.ts"></script>
 </body>

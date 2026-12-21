@@ -166,6 +166,7 @@ export async function checkSafeSigners(chain: number, safe: Address, deps: { db:
   // the endpoint's first failure that isn't a revert: the library keeps only its words, and the
   // screens say a failure by its reason
   let failure: unknown
+  // the network as the app reads it: in the flat wallet its own RPC, else the member's (rpcUrlFor)
   const own = monotonicClient(await rpcUrlFor(db, chain))
   const request = async (args: { method: string; params?: unknown }) => {
     try {

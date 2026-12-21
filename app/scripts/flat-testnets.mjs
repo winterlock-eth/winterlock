@@ -252,7 +252,10 @@ try {
   // Nothing funds the Safe but the relayer's first ETH.
   assert.equal(await client.getBalance({ address: safe }), 0n)
   await hold('wallet-confirm')
-  await panel.until(el('safe') + ' !== null', 'wallet home', 90_000)
+  // the panel over Home ends on "Your wallet is ready." once the wallet is read (screens/ready-over.tsx)
+  await panel.until(el('ready-over-done') + ' !== null', 'wallet ready', 90_000)
+  await panel.click('ready-over-done')
+  await panel.until(el('safe') + ' !== null && ' + el('ready-over') + ' === null', 'wallet home')
   const [setup] = sent('/flat/setup')
   assert.equal(setup.status, 200, JSON.stringify(setup.json))
   assert.equal(setup.json.safe, safe)

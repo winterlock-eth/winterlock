@@ -3,7 +3,8 @@
 // (flat-site-tx.ts says what it hears). Every request is bound to the page's origin and tab, and
 // each message or transaction gets its own review and hold in the side panel.
 import { type Hex, getTypesForEIP712Domain, toHex } from 'viem'
-import { checkTypedAccounts, personalBytes, personalMessage, typedMessage } from './dapp-message'
+import { WETH, movesOf, transfersOf } from './balance-changes'
+import { type MessageCheck, type MessageView, checkTypedAccounts, personalBytes, personalMessage, typedMessage } from './dapp-message'
 import { type DappListener, broadcast } from './dapp-port'
 import { CODE, RpcFail, USER_REJECTED, printable } from './dapp-rpc'
 import { checkedIntent, storeIntent } from './flat-intent'
@@ -11,9 +12,10 @@ import {
   type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, flatMessage, flatPayment, readFlat, readPendingFlat,
   requireNoPayment, requireReviewedAccount,
 } from './flat-owner'
-import { withFlatRefund } from './flat-relay'
+import { LOW_ETH, LowEth, withFlatRefund } from './flat-relay'
 import { type SiteCall, FLAT_READS, SITE_TX, flatRead, parseSiteTx, siteIntent } from './flat-site-tx'
 import { type CallReview, reviewCall, reviewTokenCall } from './flat-transfer'
+import { noteTokens } from './held-tokens'
 import { quietRefusal, noteRejected } from './quiet'
 import { type SafeTx, mostPaid } from './safe'
 import { assertUnlocked } from './sealed'
@@ -23,6 +25,8 @@ type Message = {
   hash: Hex
   body: string
   permit: boolean
+  view?: MessageView
+  check?: MessageCheck
 }
 
 /** A site's transaction as the member reviews it: the wallet's own review of its intent (the
@@ -43,7 +47,8 @@ export interface FlatAsk {
   message?: Message
   /** a transaction: 'checking' until the wallet's checks are done */
   tx?: SiteTx | 'checking'
-  /** why the wallet refused the site's last transaction; the site has heard it already */
+  /** why the wallet refused the site's last transaction; the site has heard it already, or its
+   * first sentence (LOW_ETH) */
   refused?: string
   approve(step?: Step): Promise<void>
   reject(): void
@@ -54,6 +59,19 @@ const closed = () => new RpcFail(4900, 'The local wallet is no longer connected.
 const busy = () => new RpcFail(SITE_TX.busy, 'A signed payment from this Safe is pending in the wallet. Resolve it there before sending another transaction.')
 const MESSAGES = new Set(['personal_sign', 'eth_signTypedData_v4'])
 const stepNone: Step = () => {}
+
+/** A refusal the page hears in its message, and the review in its own words (`review`). */
+class Refusal extends RpcFail {
+  constructor(message: string, readonly review: string) {
+    super(SITE_TX.refused, message)
+  }
+}
+
+/** Where the wallet's ETH doesn't cover a site's transaction and the relayer's fee (lib/flat-relay.ts,
+ * LowEth): the page hears LOW_ETH's first sentence; the review says too what the wallet holds
+ * (`balance`), what the transaction sends (`value`) and, where a quote said it, the most the fee
+ * takes. */
+export const lowEth = (balance: bigint, value: bigint, fee?: bigint) => new Refusal(LOW_ETH.said, new LowEth(balance, value, fee).message)
 
 /** The wallet's own refusals (a plain Error, written for the member) reach the page with their
  * words; an RPC, relayer or network failure as a generic refusal. */
@@ -74,7 +92,7 @@ export function flatSiteMessage(wallet: Pick<FlatAccount, 'safe' | 'owner'>, cha
     const bytes = personalBytes(params, wallet.safe)
     if (!bytes.length || bytes.length === 32 || bytes.length > 2000)
       throw new RpcFail(CODE.params, 'Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.')
-    return { method, hash, body: view.text ?? view.hex!, permit: false }
+    return { method, hash, body: view.text ?? view.hex!, permit: false, view }
   }
   const { hash, view } = typedMessage(params, wallet.safe, chain)
   const data = view.typed!.data!
@@ -90,7 +108,7 @@ export function flatSiteMessage(wallet: Pick<FlatAccount, 'safe' | 'owner'>, cha
   if (check?.refused) throw new RpcFail(CODE.params, check.told ?? check.refused)
   const raw = JSON.stringify(data, null, 2)
   if (raw.length > 8000) throw new RpcFail(CODE.params, 'The typed request is too large to review.')
-  return { method, hash, body: raw.split('\n').map(line => printable(line, 8001)).join('\n'), permit: !!view.typed?.permit }
+  return { method, hash, body: raw.split('\n').map(line => printable(line, 8001)).join('\n'), permit: !!view.typed?.permit, view }
 }
 
 /** The wallet's checks of a site's call before the member sees it, as for its own payments: the
@@ -108,19 +126,20 @@ async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: S
   }
   if (intent.kind === 'call' && intent.value > current.balance)
     throw new RpcFail(SITE_TX.refused, 'The Safe’s balance does not cover the value of this transaction.')
-  const review = intent.kind === 'erc20'
-    ? await reviewTokenCall(env.db, local, current, intent.token, intent.to, intent.amount)
-    : await reviewCall(env.db, local, current, { to: intent.to, value: intent.value, data: intent.data })
+  const review = await (intent.kind === 'erc20'
+    ? reviewTokenCall(env.db, local, current, intent.token, intent.to, intent.amount)
+    : reviewCall(env.db, local, current, { to: intent.to, value: intent.value, data: intent.data })
+  ).catch(e => { throw e instanceof LowEth ? lowEth(e.balance, e.value, e.fee) : e })
   const tx = review.quote ? withFlatRefund(review.tx, review.quote) : review.tx
-  if (tx.value + mostPaid(tx) > current.balance)
-    throw new RpcFail(SITE_TX.refused, 'The Safe’s balance does not cover the value and the fee of this transaction.')
+  if (tx.value + mostPaid(tx) > current.balance) throw lowEth(current.balance, tx.value, mostPaid(tx))
   return { review, tx, ignored: call.ignored }
 }
 
 /** The site bar's view of the connections: which page is connected in a tab, and its own
- * Disconnect. */
+ * Disconnect; for Connected sites, every page connected to this listener, each with its tab. */
 export interface FlatListener extends DappListener {
   connected(tab: number, origin: string): boolean
+  connections(): { tab: number; origin: string }[]
   disconnect(tab: number, origin: string): void
 }
 
@@ -178,6 +197,8 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
             current.started = current.finishes = true
             try {
               const receipt = await flatPayment(env, local, tx.review.intent, step, tx.review.quote, tx.review.tree, tx.review.wallet)
+              const moved = movesOf(wallet.safe, transfersOf(receipt.logs, null, WETH[local.chain])).flatMap(m => (m.asset.kind === 'erc20' ? [m.asset.token] : []))
+              if (moved.length) await noteTokens(env.db, local.chain, wallet.safe, moved).catch(() => {})
               resolve(receipt.transactionHash)
             } catch (e) {
               reject(await signedRefusal(e, tx))
@@ -193,7 +214,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
         if (pending !== current) return
         const error = refusal(e)
         pending = undefined
-        show({ ...base, refused: error.message, reject: () => { if (shown === id) show() }, async approve() {} })
+        show({ ...base, refused: error instanceof Refusal ? error.review : error.message, reject: () => { if (shown === id) show() }, async approve() {} })
         reject(error)
       })
     })
@@ -260,6 +281,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
 
   return {
     connected: (tab, origin) => connections.get(tab) === origin,
+    connections: () => [...connections].map(([tab, origin]) => ({ tab, origin })),
     disconnect(tab, origin) {
       if (connections.get(tab) !== origin) return
       drop(tab)

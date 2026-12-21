@@ -131,6 +131,8 @@ describe('joining a Safe you sign for', () => {
     expect(s.props.title).toBe('Safe')
     expect(find(s, (n) => n.type === AddrBlocks)[0].props.value).toBe(SAFE)
     expect(text(find(s, testid('join-on'))[0])).toBe('On Sepolia and Base Sepolia')
+    // its logos under the address stack as the bar's, Ethereum first and on top (Max, Q301)
+    expect(find(find(s, testid('join-on'))[0], (n) => n.type === NetworkMarks).map((n) => n.props.firstOnTop)).toEqual([true])
     expect(find(s, testid('join-name'))).toHaveLength(0)
     const check = find(s, (n) => n.type === SafeCheck)[0]
     expect(check.props).toMatchObject({ chain: CHAIN, safe: SAFE, you: OWNER, modulesSaid: false })
@@ -233,11 +235,14 @@ describe('joining a Safe you sign for', () => {
     const hold = find(s, (n) => n.type === HoldButton)[0]
     expect(hold.props.label).toBe('Hold to add the key')
     expect(hold.props.tone).toBeUndefined()
+    // two networks listed: one transaction each
+    expect(text(s)).toContain(T.oneEach)
   })
 
   it('sends one transaction a network, then ends with what waits for your signature and the Safe to open', () => {
     const sending = screenOf(joinRoute(CHAIN, SAFE, 'sending'))
     expect(find(sending, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['sent', 'done'])
+    expect(text(sending)).toContain(T.oneEach)
     const done = screenOf(joinRoute(CHAIN, SAFE, 'done'))
     expect(done.props.title).toBe('You can sign for this Safe')
     expect(find(done, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['done', 'done'])
@@ -589,6 +594,12 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     expect(find(s, testid('join-foot'))).toHaveLength(0)
   })
 
+  it('one network listed: no word of one transaction per network', () => {
+    const review = walletScreen(joinRoute(CHAIN, SAFE, 'review'))
+    expect(find(review, testid('join-net'))).toHaveLength(1)
+    expect(text(review)).not.toContain(T.oneEach)
+  })
+
   const withGrant = (route: string, grant: JoinPort['grant']) => expand(JoinPage({ p: route.split('/').filter(Boolean), owner: OWNER, port: { ...port, grant } })) as Node
 
   it('signs nothing as /sending opens without the hold in this page (a reload, another window, a visit): Try again goes back to the hold', () => {
@@ -619,7 +630,9 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     // the screen follows the hold's grant, its step as it was: no grant of its own, no Try again
     now.effects = true
     const s = withGrant(joinRoute(CHAIN, SAFE, 'sending'), grant)
-    expect(text(find(s, testid('join-sending'))[0])).toBe(T.oneEach)
+    // one network: no word of one transaction per network
+    expect(find(s, testid('join-sending'))).toHaveLength(0)
+    expect(text(s)).not.toContain(T.oneEach)
     expect(find(s, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['sent'])
     expect(find(s, testid('join-again'))).toHaveLength(0)
     expect(now.set).toContainEqual({ label: 'Granting payment rights for this Safe', done: undefined, total: undefined })
@@ -640,5 +653,19 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     const done = walletScreen(joinRoute(CHAIN, SAFE, 'done'))
     expect(find(done, testid('join-waits'))).toHaveLength(0)
     expect(find(done, testid('join-open'))).toHaveLength(1)
+  })
+
+  it('ends with what waits for your signature as the wallet counts it (its port’s waits)', async () => {
+    const asked: unknown[] = []
+    const counting: JoinPort = { ...port, waits: async (_env, chain, safe) => (asked.push([chain, safe]), 1) }
+    now.effects = true
+    expand(JoinPage({ p: joinRoute(CHAIN, SAFE, 'done').split('/').filter(Boolean), owner: OWNER, port: counting }))
+    await Promise.resolve()
+    expect(asked).toEqual([[CHAIN, SAFE]])
+    expect(now.set).toEqual([1])
+    now.effects = false
+    now.own = 1
+    const done = expand(JoinPage({ p: joinRoute(CHAIN, SAFE, 'done').split('/').filter(Boolean), owner: OWNER, port: counting })) as Node
+    expect(text(find(done, testid('join-waits'))[0])).toBe('1 transaction waits for your signature.')
   })
 })

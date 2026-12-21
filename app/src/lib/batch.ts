@@ -387,7 +387,7 @@ export async function callsStatusOf(env: Env, origin: string, site: Pick<Site, '
   const ctx = await ctxFor(env.db, rec.chain)
   const q = await queuesFor(env.db, rec.chain)
   return statusOf(rec, id, {
-    relayer: (h) => relayed(env, h),
+    relayer: (h) => relayed(env, h).catch(() => null),
     safeNonce: async () => Number(await ctx.client.readContract({ address: rec.safe, abi: SAFE_ABI, functionName: 'nonce' })),
     serviceTx: async (h) => {
       try {

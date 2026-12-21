@@ -14,7 +14,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
-import { TEXTS as MENU, renameSafe } from '../lib/account-menu'
+import { COPY_TEXTS, TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { namesOf, shownName } from '../lib/account-networks'
 import { chooseSafe } from '../lib/current'
 import { checkSafeSigners } from '../lib/safe-check'
@@ -31,8 +31,8 @@ import { type CheckState, SafeCheck } from './safe-check'
 import { Who, useJoinedSafes } from './switcher'
 
 /** A Safe the relayer lists with the member's Winterlock signer: where it is read, the networks it
- * is on, its threshold and signers, and how many of its transactions wait for the member (none
- * given until the wallet counts them, S5). */
+ * is on, its threshold and signers, and how many of its transactions wait for the member (the
+ * catalog's sample; the wallet counts them on Adding a Safe's end, JoinPort.waits). */
 export interface FoundSafe {
   chain: number
   safe: Address
@@ -74,6 +74,8 @@ export interface JoinPort {
   read?(env: Env, chain: number, safe: Address): Promise<JoinRead>
   /** this browser's payment key for the Safe, sent and in place; `step`, what it does now */
   grant?(env: Env, chain: number, safe: Address, step: (label: string) => void): Promise<void>
+  /** how many of the Safe's transactions wait for the member's signature, counted as Home counts them */
+  waits?(env: Env, chain: number, safe: Address): Promise<number>
 }
 
 /** Every sentence of these screens, in one place. */
@@ -139,8 +141,8 @@ export const JOIN_TEXTS = {
   unheld: 'Adding the key starts with the hold on its review.',
   askLead: 'Send the Safe’s signers your signer address. Once one of them adds it, the Safe is under “Safes you sign for” here.',
   yourAddress: 'Your signer address',
-  copy: 'Copy address',
-  copied: 'Copied',
+  copy: COPY_TEXTS.copy,
+  copied: COPY_TEXTS.copied,
   askReading: 'Checking the Safe’s signers…',
   askFailed: 'What to ask couldn’t be worked out: its signers couldn’t be checked.',
 }
@@ -433,7 +435,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
     <Screen title={name.trim() || MENU.team} back="/join" steps={refused || (read && !signer) ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '' }}>
       <AddrBlocks value={safe} testid="join-address" />
       <p class="net-line t-small" data-testid="join-on">
-        <NetworkMarks chains={chains} />
+        <NetworkMarks chains={chains} firstOnTop />
         {T.on(chains)}
       </p>
       {refused && <Refused why={refused} />}
@@ -541,7 +543,7 @@ function ReviewScreen(props: { chain: number; safe: Address; port: JoinPort }) {
       {facts(T.changes, 'join-review', tip)}
       {netList(chains)}
       {facts([T.fee, T.signed], 'join-pays', tip)}
-      <p class="t-small t-muted">{T.oneEach}</p>
+      {chains.length > 1 && <p class="t-small t-muted">{T.oneEach}</p>}
       <ScreenFoot testid="join-foot">
         <HoldButton
           label={T.hold}
@@ -565,10 +567,11 @@ function SendingScreen(props: { chain: number; safe: Address; port: JoinPort }) 
 
 function StandInSending(props: { chain: number; safe: Address; port: JoinPort }) {
   useStandIn(joinRoute(props.chain, props.safe, 'done'))
+  const chains = chainsOf(props.port, props.chain, props.safe)
   return (
     <Screen title={JOIN_TEXTS.sending} testid="join-step" data={{ step: 'sending' }}>
-      <p>{JOIN_TEXTS.oneEach}</p>
-      {netList(chainsOf(props.port, props.chain, props.safe), (i) => (i === 0 ? 'sent' : 'done'))}
+      {chains.length > 1 && <p>{JOIN_TEXTS.oneEach}</p>}
+      {netList(chains, (i) => (i === 0 ? 'sent' : 'done'))}
     </Screen>
   )
 }
@@ -622,7 +625,7 @@ function GrantScreen(props: { chain: number; safe: Address }) {
   }, [])
   return (
     <Screen title={JOIN_TEXTS.sending} testid="join-step" data={{ step: 'sending' }}>
-      <p data-testid="join-sending">{g ? JOIN_TEXTS.oneEach : JOIN_TEXTS.unheld}</p>
+      {!g && <p data-testid="join-sending">{JOIN_TEXTS.unheld}</p>}
       {netList([chain], g && !act.error ? () => 'sent' : undefined)}
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
@@ -640,11 +643,25 @@ function GrantScreen(props: { chain: number; safe: Address }) {
 /** The end: the key in place on each network, what waits for the member's signature, and the Safe
  * to open. */
 function DoneScreen(props: { chain: number; safe: Address; port: JoinPort }) {
-  const db = useApp().env.db
+  const { env } = useApp()
+  const db = env.db
   const T = JOIN_TEXTS
   const chains = chainsOf(props.port, props.chain, props.safe)
-  // what waits, where the port knows it: the catalog's sample (the wallet's count comes with S5)
-  const waits = props.port.found ? (props.port.found.find((f) => isAddressEqual(f.safe, props.safe))?.waits ?? 0) : undefined
+  // what waits, where the port knows it: the catalog's sample, or the wallet's count once read (none
+  // where its read fails)
+  const [counted, setCounted] = useState<number | undefined>(undefined)
+  useEffect(() => {
+    if (!props.port.waits) return
+    let live = true
+    props.port.waits(env, props.chain, props.safe).then(
+      (n) => live && setCounted(n),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [props.chain, props.safe])
+  const waits = props.port.found ? (props.port.found.find((f) => isAddressEqual(f.safe, props.safe))?.waits ?? 0) : counted
   return (
     <Screen title={T.doneTitle} testid="join-step" data={{ step: 'done' }}>
       <p data-testid="join-done">{T.doneLead(chains)}</p>

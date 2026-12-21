@@ -1,16 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { type Address, type Hex, encodeAbiParameters, encodeFunctionData, getAddress, keccak256, padHex, parseAbi, parseAbiParameters, toHex, zeroHash } from 'viem'
+import { type Address, type Hex, bytesToHex, encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes, keccak256, padHex, parseAbi, parseAbiParameters, toHex, zeroHash } from 'viem'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
-import { safeTxData } from '../src/lib/confirmations'
+import { type Ctx, safeState } from '../src/lib/chain'
+import type { ChainConfig } from '../src/lib/chains'
+import { type Listed, checkConfirmations, safeTxData } from '../src/lib/confirmations'
 import { type StatelessRecord, all, get } from '../src/lib/db'
 import {
   FACTORY_ABI, type Local, OWNER_ABI, TEAM_ROW, connectFlat, grantTeamKey, readFlat, readJoin, replaceFlatDevice, setupFlat, stored,
   teamState, teamVote,
 } from '../src/lib/flat-owner'
-import type { Core } from '../src/lib/keylog'
-import { type SafeTx, execCalldata, pack, parseSignature, safeTx } from '../src/lib/safe'
+import { type Core, Refused } from '../src/lib/keylog'
+import { type SafeTx, batchTx, cancelTx, execCalldata, pack, parseSignature, safeTx } from '../src/lib/safe'
+import { TEAM_TEXTS } from '../src/lib/team-send'
 import { DEFAULT_HANDLER, SENTINEL, SLOTS } from '../src/lib/safe-settings'
 import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
 import { directCore, freshDb, randAddress, wasm } from './flat-helpers'
@@ -151,6 +154,28 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     await expect(teamVote(a.env, local, team, tx)).rejects.toThrow('nonce changed')
   })
 
+  it('refuses a call to the Safe itself, a delegatecall and a batch directly in teamVote, signing nothing; a cancel passes', async () => {
+    const before = await kinds(a.env.db)
+    const SELF = parseAbi(['function addOwnerWithThreshold(address owner, uint256 threshold)', 'function setGuard(address guard)'])
+    const addOwner = encodeFunctionData({ abi: SELF, functionName: 'addOwnerWithThreshold', args: [randAddress(), 1n] })
+    const setGuard = encodeFunctionData({ abi: SELF, functionName: 'setGuard', args: [to] })
+    const refusedTxs: [SafeTx, string][] = [
+      [safeTx({ to: team, data: addOwner, nonce: 1n }), TEAM_TEXTS.selfCall('addOwnerWithThreshold')],
+      [safeTx({ to: team, data: setGuard, nonce: 1n }), TEAM_TEXTS.selfCall('setGuard')],
+      [safeTx({ to, value: 0n, data: '0x12345678', operation: 1, nonce: 1n }), TEAM_TEXTS.notCall],
+      [batchTx([{ to, value: 1n, data: '0x' }, { to, value: 2n, data: '0x' }], 1n), TEAM_TEXTS.notCall],
+    ]
+    for (const [bad, expected] of refusedTxs) {
+      const err = await teamVote(a.env, local, team, bad).catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(Refused)
+      expect((err as Error).message).toBe(expected)
+    }
+    expect(await kinds(a.env.db)).toEqual(before)
+    const cancel = cancelTx(team, 1n)
+    const vc = await teamVote(a.env, local, team, cancel)
+    await check(cancel, vc.signature, 1n, 2n)
+  })
+
   it('refuses a Safe without this signer and the wallet’s own Safe', async () => {
     const other = await create([b.owner, chain.token], 1, 2n)
     expect((await teamState(b.env, local, other)).owners).toEqual([{ address: b.owner, kind: 'winterlock' }, { address: chain.token, kind: 'contract' }])
@@ -247,5 +272,40 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     expect((await rowOf(a.owner, TEAM_ROW + 1n)).stamp).toBe(regranted.registration)
     const again = await teamVote(a.env, local, team, next)
     await check(next, again.signature, 1n, 2n)
+  })
+
+  it('counts each vote as the Safe counts it in execTransaction; a forged one, one for another nonce or transaction and one at a used nonce count nowhere', async () => {
+    const ctx: Ctx = { chain: { id: local.chain } as ChainConfig, rpcUrl: chain.url, client: local.client as unknown as Ctx['client'] }
+    const counted = async (t: SafeTx, listed: Listed[]) => {
+      const hash = keccak256(safeTxData(local.chain, team, t))
+      const block = await client.getBlockNumber({ cacheTime: 0 })
+      return checkConfirmations(ctx, team, t, hash, hash, await safeState(ctx, team, block), listed, block)
+    }
+    const listed = (signature: Hex): Listed => ({ owner: parseSignature(signature).owner, signature })
+    const va = (await teamVote(a.env, local, team, next)).signature
+    const vb = (await teamVote(b.env, local, team, next)).signature
+    const now = await counted(next, [listed(va), listed(vb), listed(va)])
+    expect(now.list.map(x => [x.counts, x.why])).toEqual([[true, undefined], [true, undefined], [false, 'duplicate']])
+    expect(now.sigs.map(x => x.owner).sort()).toEqual([a.owner, b.owner].sort())
+    // a vote at a later nonce counts as the Safe will count it at its turn
+    const later = safeTx({ to, value: 2n, nonce: 2n })
+    const vl = (await teamVote(b.env, local, team, later)).signature
+    expect((await counted(later, [listed(vl)])).sigs).toHaveLength(1)
+    // a byte of the proof changed; the same transfer at the next nonce; another transfer
+    const forged = hexToBytes(va)
+    forged[97 + 416 + 100] ^= 1
+    const sameAtNext = (await teamVote(a.env, local, team, safeTx({ to, value: 1n, nonce: 2n }))).signature
+    const refused = await counted(next, [listed(bytesToHex(forged)), listed(sameAtNext), listed(vl)])
+    expect(refused.list.map(x => [x.counts, x.why])).toEqual([[false, 'invalid'], [false, 'invalid'], [false, 'invalid']])
+    expect(refused.sigs).toEqual([])
+    // what was counted is what the Safe takes: it executes with the two votes counted
+    const paid = await client.getBalance({ address: to })
+    await local.send(team, execCalldata(next, pack(now.sigs)))
+    expect(await client.getBalance({ address: to })).toBe(paid + 1n)
+    // then its nonce is used: its votes count no more
+    const used = await counted(next, [listed(va), listed(vb)])
+    expect(used.list.map(x => [x.counts, x.why])).toEqual([[false, 'invalid'], [false, 'invalid']])
+    // and the later one is next in turn
+    expect((await counted(later, [listed(vl)])).sigs).toHaveLength(1)
   })
 })

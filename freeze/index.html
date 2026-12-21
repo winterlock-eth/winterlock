@@ -286,7 +286,7 @@
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         position: sticky;
-        top: 0;
+        top: var(--site-header-h);
         z-index: 2;
         margin-top: var(--space-5);
         padding-block: var(--space-3);
@@ -452,7 +452,7 @@
           <a href="../docs/" aria-current="page">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../extension/">Browser extension</a>
+          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
         </div>
       </div>
     </div>
@@ -612,11 +612,11 @@
           <div class="row">
             <div class="lane">
               <h3 class="lane__title"><span>Safe or smart account with hash-based signers only</span></h3>
-              <p>Assume approvals use only hash-based checks in contract code.</p>
+              <p>Winterlock signers verify approvals using hash functions.</p>
             </div>
             <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Nothing to compute</span><span class="say">Elliptic-curve keys give nothing to sign with.</span></div>
             <div class="cell"><span class="at">Step 02 · The chain keeps running</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Nothing to compute</span><span class="say">The same.</span></div>
-            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Contract checks</span><span class="say">An ECDSA sender would be blocked. A compatible sender must pay gas.</span></div>
+            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Signatures verified</span><span class="say">The current relayer would stop. A compatible sender must pay gas.</span></div>
             <div class="cell"><span class="at">Step 04 · The queue</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>No seed proof</span><span class="say">The signers remain usable for approvals.</span></div>
             <button class="toggle" type="button" aria-expanded="false" data-more="What happens, step by step" data-less="Show less">What happens, step by step</button>
           </div>
@@ -647,7 +647,7 @@
               <li>In these examples an EIP-7702 delegation can leave other ways to spend in place. Recovery depends on the original seed, key derivation path and account code. Read the draft’s eligibility rules before drawing conclusions about an individual address.</li>
               <li>The <a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/flat/FlatSafe.t.sol">Safe integration tests</a> cover contract approvals. They cannot establish delivery under a future freeze. See <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">remaining gaps</a>.</li>
               <li>For examples of passkeys in contract code see <a href="https://github.com/coinbase/smart-wallet/blob/main/src/MultiOwnable.sol">Coinbase Smart Wallet</a> and <a href="https://github.com/safe-global/safe-modules/blob/main/modules/passkey/contracts/SafeWebAuthnSignerFactory.sol">Safe’s passkey signer</a>.</li>
-              <li>The Safe recovery scenario assumes enough owners regain control of their addresses and can submit approvals. Winterlock does not provide a seed-proof recovery service.</li>
+              <li>The Safe recovery scenario assumes enough signers regain control of their addresses and can submit approvals. Winterlock does not provide a seed-proof recovery service.</li>
             </ol>
           </div>
         </details>
