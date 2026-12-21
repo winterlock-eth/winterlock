@@ -112,20 +112,29 @@ pub mod erc8499 {
             self.key_root(phrase_root_12(seed)?)
         }
 
-        /// A 12-word seed's leanSphincs-f key under its recorded derivation.
+        /// A 24-word seed's leanSphincs-f key under its recorded derivation.
         /// This fixes key identity independently of the owner's signing protocol.
+        pub fn phrase_key(self, seed: &[u8; 32]) -> Result<leansphincs_f::Key, Error> {
+            manager_key(self.phrase_root(seed)?)
+        }
+
+        /// The same for a 12-word seed. The two lengths never share a key: their words, and so
+        /// their PBKDF2 inputs, differ.
         pub fn phrase_key_12(self, seed: &[u8; 16]) -> Result<leansphincs_f::Key, Error> {
-            let mut root = self.phrase_root_12(seed)?;
-            let key = stateless_f_key(&root);
-            root.fill(0);
-            core::hint::black_box(&mut root);
-            key
+            manager_key(self.phrase_root_12(seed)?)
         }
 
         /// Shared input to this device's stateless key and all of its tree secret seeds.
         pub fn device_root(self, random: &[u8; 32]) -> Result<Root, Error> {
             self.key_root(device_root(random))
         }
+    }
+
+    fn manager_key(mut root: Root) -> Result<leansphincs_f::Key, Error> {
+        let key = stateless_f_key(&root);
+        root.fill(0);
+        core::hint::black_box(&mut root);
+        key
     }
 
     /// The root of a recovery phrase from its seed (the phrase's BIP-39 entropy): PBKDF2 over

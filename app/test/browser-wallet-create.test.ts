@@ -292,8 +292,8 @@ describe('Last transfer dismissal', () => {
     })
     expect(q('send-result')).toBeNull()
     const key = `flat-outcome-dismissed.v1:${CHAIN}:${SAFE.toLowerCase()}`
-    for (let i = 0; i < 60 && (await setting<string>(db, key)) !== OUTCOME_1.hash; i++) await settle()
-    expect(await setting<string>(db, key)).toBe(OUTCOME_1.hash)
+    for (let i = 0; i < 60 && !(await setting<string>(db, key)); i++) await settle()
+    expect(await setting<string>(db, key)).toBe(`${OUTCOME_1.hash}:paid:${OUTCOME_1.transaction}`)
 
     // Reloading Home keeps the dismissed transfer hidden.
     await act(() => render(null, root as never))
@@ -307,5 +307,39 @@ describe('Last transfer dismissal', () => {
     await mount('/')
     await until(() => q('send-result') !== null, 'new Last transfer')
     expect(q('done')?.getAttribute('data-hash')).toBe(OUTCOME_2.transaction)
+  })
+
+  /** Home opened afresh with `outcome` as the last one, `saved` as what a Close saved before. */
+  async function homeWith(outcome: FlatOutcome, saved?: string) {
+    await writeStrict(db, 'settings', [
+      { key: 'flat-owner.v1', value: { chain: CHAIN } },
+      ...(saved ? [{ key: `flat-outcome-dismissed.v1:${CHAIN}:${SAFE.toLowerCase()}`, value: saved }] : []),
+    ])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    F.lastFlatOutcome.mockResolvedValue(outcome)
+    await mount('/')
+    await until(() => q('send-result') !== null, 'Last transfer')
+  }
+
+  it('shows the same payment’s later outcome, under the same hash, after an earlier one was closed; a bare hash saved before hides nothing', async () => {
+    const failed: FlatOutcome = { ...OUTCOME_1, status: 'failed', transaction: `0x${'55'.repeat(32)}` }
+    await homeWith(failed, `${OUTCOME_1.hash}:paid:${OUTCOME_1.transaction}`)
+    expect(q('done')?.getAttribute('data-status')).toBe('failed')
+    await act(() => render(null, root as never))
+    await homeWith(failed, failed.hash)
+    expect(q('done')?.getAttribute('data-status')).toBe('failed')
+  })
+
+  it('has no Close where Activity doesn’t list the outcome: superseded and retired keep their only notice', async () => {
+    await homeWith({ ...OUTCOME_1, status: 'superseded' })
+    expect(q('result-dismiss')).toBeNull()
+    await act(() => render(null, root as never))
+    await homeWith({ ...OUTCOME_1, status: 'retired', transaction: undefined })
+    expect(q('done')?.getAttribute('data-status')).toBe('retired')
+    expect(q('result-dismiss')).toBeNull()
+    await act(() => render(null, root as never))
+    await homeWith({ ...OUTCOME_1, status: 'failed' })
+    expect(q('result-dismiss')).not.toBeNull()
   })
 })
