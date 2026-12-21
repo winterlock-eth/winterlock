@@ -106,7 +106,7 @@ const IN: ActivityEntry = {
   explorer: `https://etherscan.io/tx/${label('in tx')}`,
   ok: true,
 }
-const CALL: ActivityEntry = { ...IN, id: label('call'), kind: 'call', amount: null, party: SITE, ok: false, safeTx: { nonce: 2, hash: label('call'), signed: [], threshold: 2, refund: { token: null } } }
+const CALL: ActivityEntry = { ...IN, id: label('call'), kind: 'call', amount: null, party: SITE, ok: false, safeTx: { nonce: 2, hash: label('call'), signed: [], threshold: 2, refund: { token: null, label: { symbol: 'ETH', decimals: 18 } } } }
 
 /** The details as ActivityDetail shows them, the address book in `db`: its entries saved on the
  * screen named first (namedWith), the names Activity gives (`names`). */

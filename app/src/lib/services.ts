@@ -2,7 +2,7 @@
 // not enable it. The privacy page describes the disabled package and the actual
 // connections used by the Chromium side panel separately.
 
-import { enabledChains } from './chains'
+import { CHAINS } from './chains'
 import { putSetting, setting } from './db'
 
 /** The extension’s privacy page. */
@@ -51,6 +51,10 @@ const host = (u: string) => {
   }
 }
 
+const rpcList = (chains: typeof CHAINS) => chains.map((c) => `${host(c.defaultRpc)} on ${c.name}`).join('; ')
+const mainnetRpcs = rpcList(CHAINS.filter((c) => c.mainnet))
+const testnetRpcs = rpcList(CHAINS.filter((c) => !c.mainnet))
+
 export const SERVICES: OutsideService[] = [
   {
     id: 'rpc',
@@ -67,9 +71,8 @@ export const SERVICES: OutsideService[] = [
       // public default, where the member chose another endpoint, only when asked too
       'When Settings opens, the endpoints of the chains you use also get one test call that carries nothing of yours, to see whether they can run a transaction ahead of time.',
       'When you click “Search the chain” under Find your Safes, the app searches past blocks through it for your Winterlock signer’s address.',
-      `By default it is a public node: ${enabledChains()
-        .map((c) => `${host(c.defaultRpc)} on ${c.name}`)
-        .join('; ')}.`,
+      `On main networks, by default it is a public node (${mainnetRpcs}); to use a node of your own, set its endpoint under Networks in Settings.`,
+      `Test-network builds show the build’s endpoint under Networks and can’t change it. By default it is ${testnetRpcs}.`,
     ],
     switchable: false,
     defaultOn: true,
@@ -84,7 +87,7 @@ export const SERVICES: OutsideService[] = [
       'It quotes its fee, and sends your Safes’ transactions to the chain.',
       'For that it gets your Safes’ and your Winterlock signer’s addresses, and the transactions you approve with their signatures, and keeps them in its queue, so that co-signers can confirm.',
       'The app also asks it for your Safes’ pending transactions when it reads their queues.',
-      'When you click “Ask the relayer” under Find your Safes, it gets your Winterlock signer’s address and answers with the Safes it knows for it.',
+      'When you open Add a Safe, it gets your Winterlock signer’s address and answers with the Safes it knows for it.',
     ],
     defaultKeeps: [
       'It keeps these records while the service runs, and its backups keep a copy for 14 days; most of its queue can be read by anyone, and what it sends is public on the chain.',

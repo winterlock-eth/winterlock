@@ -72,6 +72,8 @@ import { TEAM_LOOK_STATES } from './states-team'
 import { WELCOME_STATES } from './states-welcome'
 // Unlocking with a passkey, 1B and 2A6 (#114): apart, as the lines above
 import { PASSKEY_STATES } from './states-passkey'
+// The flat wallet's Activity, ours over what the wallet reads (#336): apart, as the lines above
+import { FLAT_ACTIVITY_STATES } from './states-flat-activity'
 // A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
 import { contractSignature } from '../lib/safe'
 // A shared Safe's review: a call to itself, handed in behind an earlier one, a vote's answer lost (Q300): apart, as the lines above
@@ -409,6 +411,27 @@ async function pricedWeek(db: IDBDatabase, w: World) {
   await walletHistory(db, w)
   await book(db)
   holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
+}
+
+/** The flat wallet's token page in place of the catalog's, where a state set it (play/catalog.tsx;
+ * screens/wallet-shell.tsx, flatTokenPage): Send on for what the wallet pays, its own Activity. */
+export const FLAT_TOKEN = { on: false }
+
+/** The week's wallet (pricedWeek) as the tester build shows it: Sepolia as Ethereum (lib/tester.ts,
+ * as flatNetwork shows it), priced as on mainnet, and the flat wallet's token page. */
+async function flatTesterWeek(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  NETWORKS_STAND_IN.splice(0, NETWORKS_STAND_IN.length, { chain: CHAIN, as: 1 })
+  FLAT_TOKEN.on = true
+}
+
+/** The week's wallet as the test networks' build shows it: on Sepolia, no prices (world.ts,
+ * standIns), 0.42 ETH, 320 USDC and 1,500 FROST; the flat wallet's token page. */
+async function flatTestnetWeek(db: IDBDatabase, w: World) {
+  await walletAlone(db, w)
+  await walletCreated(db, w)
+  holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
+  FLAT_TOKEN.on = true
 }
 
 /** The team Safe's Home (home) with the Safe down to 0.0025 ETH (Q329). */
@@ -1101,7 +1124,7 @@ export const STATES: State[] = [
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 to sign', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign, each in its own amber-tinted box with the dot (Q148)', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
-  { id: 'queue-unchecked', label: 'Waiting for signatures on the shared Safe, the 0.25 ETH to Bob with a signer’s contract signature the RPC endpoint couldn’t check: “The queue lists a signature for it that your RPC endpoint couldn’t check.”', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: unchecked },
+  { id: 'queue-unchecked', label: 'Pending transactions on the shared Safe, the 0.25 ETH to Bob with a signer’s contract signature the RPC endpoint couldn’t check: “The queue lists a signature for it that your RPC endpoint couldn’t check.”', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: unchecked },
   { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
@@ -1157,7 +1180,7 @@ export const STATES: State[] = [
   { id: 'send-fees-high-tip', label: 'Send’s fee options, High and two steps of tip (design option: the relayer doesn’t quote speeds yet): “+1 gwei to the priority fee” and the fee with the tip; the fee line, its dollars and “Total at most” follow; the fold’s summary “Fee options: High, +1 gwei tip”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen(['fee-speed-high', '[data-testid="fee-options"][data-choice="high"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="1"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="2"]']) },
   { id: 'send-fees-low-gas', label: 'Send’s review on Ethereum, “Send when gas is low” checked (design option: the relayer doesn’t schedule yet, #290): under the box “It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.”; the fee line and “Total at most” its fee, the fee’s two figures marked in amber; the fold’s summary “Fee options: When gas is low”, the tip off there', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: lowGasChecked },
   { id: 'low-gas-waiting-home', label: 'A payment sent when gas is low waits (Q243; design option: the relayer doesn’t schedule yet, #290): your wallet’s Home on Ethereum shows it as a Safe shows what waits, “Pending transactions” and “1 waiting” in the pending chip; Review goes straight to it, as only one waits (with more, to the list); the same rule on a Safe’s block', route: `/safe/${CHAIN}/${WALLET}`, seed: lowGasWaiting },
-  { id: 'low-gas-waiting', label: 'The payment sent when gas is low on its own screen, a stand-in of the wallet’s pending screen (Q243): “Pending transfer”, back to Home; “Already signed”, “It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.”, 0.01 ETH to Bob; Review cancellation, then “Hold to sign the cancellation”, which takes it away and goes Home', route: `/safe/${CHAIN}/${WALLET}/send/waiting`, seed: lowGasWaiting },
+  { id: 'low-gas-waiting', label: 'The payment sent when gas is low on its own screen, a stand-in of the wallet’s pending screen (Q243): “Pending transfer”, back to Home; “Already signed”, “It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.”, 0.01 ETH to Bob; Cancel tx, then “Hold to sign the cancellation”, which takes it away and goes Home', route: `/safe/${CHAIN}/${WALLET}/send/waiting`, seed: lowGasWaiting },
   { id: 'send-fees-l2', label: 'Send’s fee options on Arbitrum One (design option: the relayer doesn’t quote speeds yet): 0.01 ETH to Bob, the speeds with shorter waits and the tip; no “Send when gas is low” under the fee', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: feesOpen() },
   // After signing (design/components.css, 53; Max, 16 Dec: “give it our look now … on-brand success animations … Give me options please”): the stand-in run after the hold, the picture once paid in four looks to compare (the blocks: “use a characters block … give me this as an extra option”)
   { id: 'send-paid-blocks', label: 'After signing: the review of 0.01 ETH to Bob held to the end; from “Sending” a block of hex in place of the bands, filling from the left in half a second, each character switching to another and back, about 3 s apart, through “In block 21,345,678”, each with its one line under it (“Usually in a block within a minute.”, “Usually final within 15 minutes.”); then “Paid”: the switching stops and the block resolves into the check in amber characters in about a second, the line’s room kept, so nothing under it moves; Back to Home, and under it Transaction details, the payment’s details as a row of Activity opens them', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed(), then: heldToPaid },
@@ -1246,6 +1269,18 @@ export const STATES: State[] = [
     seed: pricedShib,
   },
   { id: 'token-hidden', label: 'A token’s page: the 250 USDT, hidden: “Hidden from Home and your balance.” over “Show this token”', route: `/safe/${CHAIN}/${WALLET}/token/${USDT}`, seed: usdtHidden },
+  {
+    id: 'flat-token-usdc',
+    label: 'The flat wallet’s token page, ours, as the tester build shows it (Q325, #328): your 320 USDC on Ethereum, priced as on mainnet; its value, the price with its change and the range, the price over the range on the token’s band, read by hover, drag or the arrow keys (Q142); Send on, to Send’s form on USDC; Receive; the network and the contract; at the foot Activity, the wallet’s own, which has no token filter, and Hide this token',
+    route: `/safe/${CHAIN}/${WALLET}/token/${USDC}/${CHAIN}`,
+    seed: flatTesterWeek,
+  },
+  {
+    id: 'flat-token-unlisted',
+    label: 'The flat wallet’s token page as the test networks’ build shows it: 1,500 FROST on Sepolia, a token the wallet doesn’t list: “Test tokens have no price.”, no chart; Send off with Send’s own line, “This wallet sends ETH and its listed tokens only.”; Receive, the network and the contract, Activity and Hide this token',
+    route: `/safe/${CHAIN}/${WALLET}/token/${FROST}/${CHAIN}`,
+    seed: flatTestnetWeek,
+  },
   {
     id: 'token-spam',
     label: 'A token’s page: “Visit claim-xyz.com”, a symbol the app doesn’t show, so titled “tokens”; under “Other tokens” on Home as it looks like spam, and “Show this token”',
@@ -1364,7 +1399,7 @@ export const STATES: State[] = [
   },
   {
     id: 'pending-a-networks-review',
-    label: 'What Review opens from pending-a-networks: the team Safe’s waiting screen on Arbitrum One, its three payments to Carol each in its own amber-tinted box with the dot, 1 of 2 signatures each; its back step to the Home on Ethereum that Review was on',
+    label: 'What Review opens from pending-a-networks: the team Safe’s waiting screen on Arbitrum One, its three payments to Carol, her name from your address book before her picture and short address, each in its own amber-tinted box with the dot, 1 of 2 signatures each; its back step to the Home on Ethereum that Review was on',
     route: `/safe/42161/${SAFE}/waiting/home/${CHAIN}`,
     seed: waitsOnTwo,
   },
@@ -1427,6 +1462,7 @@ export const STATES: State[] = [
     seed: acrossNetworks(),
     then: filterThenOpen('42161'),
   },
+  ...FLAT_ACTIVITY_STATES,
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'safe-check', label: 'Check the team Safe’s signers, 2 of 3', route: `/safe/${CHAIN}/${SAFE}/check`, seed: sampleSigner },
   { id: 'safe-check-unknown', label: 'The check cannot classify one of three required signers', route: `/safe/${CHAIN}/${ALL_SIGN_SAFE}/check`, seed: sampleSigner },
@@ -1604,7 +1640,7 @@ const safe = `/safe/${CHAIN}/${SAFE}`
 export const SCREENS: [string, string][] = [
   ['Home', '/'],
   ['Team Safe', safe],
-  ['Waiting for signatures', `${safe}/waiting`],
+  ['Pending transactions', `${safe}/waiting`],
   ['The waiting transfer', `${safe}/tx/${WAITING_HASH}`],
   ['Receive', `${safe}/receive`],
   ['Activity', `${safe}/activity`],

@@ -7,7 +7,8 @@
 // What it reads: the entry as Activity's list read it this session (lib/activity.ts, entryOf; read
 // afresh only where the screen opens on its own, a reload); the prices Home and Activity keep
 // (lib/prices.ts, quotesFor), for the values in dollars, today's; the names Activity gives the
-// parties (usePartyNames: the person's accounts, their address book, ENS names already read); and
+// parties (usePartyNames: the person's accounts and Winterlock signer, their address book, ENS names
+// already read); and
 // one request of its own, for a multisig transaction alone: the chain's receipt of the transaction,
 // for its fee and who sent it (lib/activity.ts, readFee). A transfer in or out of the Safe in
 // another's transaction, or a module's, cost the Safe nothing: its sender paid, and nothing is read.
@@ -34,7 +35,7 @@ import { type Quotes, quotesFor, usdOf, usdText } from '../lib/prices'
 import { type BookEntry, type Known, type LookAlike, TEXTS as CHECK_TEXTS, addressGroups, bookName, howAlike, saveToBook } from '../lib/recipients'
 import { soloSafe } from '../lib/solo'
 import { AddrPic, COPY_TEXTS, CopyIconButton, ErrorLine, Glyph, HoldButton, NetworkMark, Screen, ShortAddr, copyBare, icon } from '../ui'
-import { Art, TEXTS as ACTIVITY_TEXTS, amountText, iconOf, titleOf, usePartyNames } from './activity'
+import { Art, Away, TEXTS as ACTIVITY_TEXTS, activityBack, amountText, iconOf, titleOf, usePartyNames } from './activity'
 import { BOOK_TEXTS, BookNaming, Compare } from './recipients'
 import { knownLabel } from './token'
 
@@ -113,12 +114,17 @@ export interface DetailBook {
 
 /** The details of entry `id` of `safe` on network `on`, from Activity on `chain`: the way back leads
  * there. `read`: where another Activity lists it, its reader of the entry, and `missing` its words
- * where the entry isn't there; else Safe's service's (entryOf). */
+ * where the entry isn't there; else Safe's service's (entryOf). Where the read failed, why, and Try
+ * again, as Activity says it. */
 export function ActivityDetail(props: { chain: number; safe: Address; on: number; id: string; read?: (db: IDBDatabase) => Promise<ActivityEntry | null>; missing?: string }) {
   const app = useApp()
   const { on, safe } = props
   // undefined while it is read; null where it can't be found
   const [entry, setEntry] = useState<ActivityEntry | null | undefined>(undefined)
+  // why it couldn't be read, kept while it is read again; the reads asked for
+  const [error, setError] = useState<string | null>(null)
+  const [k, setK] = useState(0)
+  const [reading, setReading] = useState(true)
   const [quotes, setQuotes] = useState<Quotes | null>(null)
   // a multisig transaction's fee: undefined while its receipt is read, null where it couldn't be
   const [fee, setFee] = useState<FeePaid | null | undefined>(undefined)
@@ -130,28 +136,44 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
   useEffect(() => {
     let live = true
     quotesFor(app.env.db, on).then((q) => live && setQuotes(q), () => {})
+    return () => {
+      live = false
+    }
+  }, [])
+  useEffect(() => {
+    let live = true
+    setReading(true)
     const read = props.read ?? ((db: IDBDatabase) => entryOf(db, on, safe, props.id))
     read(app.env.db).then(
       (e) => {
         if (!live) return
+        setReading(false)
+        setError(null)
         setEntry(e)
         if (e?.safeTx)
           ctxFor(app.env.db, on)
             .then((ctx) => readFee(ctx, e.hash, safe, e.safeTx!.hash))
             .then((f) => live && setFee(f), () => live && setFee(null))
       },
-      () => live && setEntry(null),
+      (e) => {
+        if (!live) return
+        setReading(false)
+        setError(short(e))
+      },
     )
     return () => {
       live = false
     }
-  }, [])
+  }, [k])
 
-  const back = `/safe/${props.chain}/${safe}/activity`
+  // to the list as Activity kept it, where a row of it opened these details (screens/activity.tsx, Kept)
+  const back = activityBack(props.chain, safe, on, props.id)
   if (!entry)
     return (
       <Screen title={DETAIL_TEXTS.title} back={back} testid="activity-detail">
-        {entry === undefined ? (
+        {error !== null ? (
+          <Away testid="activity-detail-away" lines={[{ chain: on, text: error, error: true }]} again={() => setK((n) => n + 1)} busy={reading} />
+        ) : entry === undefined ? (
           <p class="t-muted" role="status" data-testid="activity-detail-reading">
             {DETAIL_TEXTS.reading}…
           </p>
@@ -255,7 +277,7 @@ function Head(props: { entry: ActivityEntry; chain: number; usd: (a: ActivityAmo
   const first = e.swap ? e.swap.out : e.amount
   const out = !!e.swap || e.kind === 'sent' || e.kind === 'call'
   const v = first && props.usd(first)
-  const token = e.swap ? null : (e.amount ?? null)
+  const token = e.swap ? null : (e.amount ?? e.moved?.[0] ?? null)
   const party = e.swap ? null : e.party
   return (
     <section class="tx-head" aria-label={titleOf(e)} data-testid="activity-detail-head">
@@ -348,11 +370,13 @@ function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address) => PartyN
         <AmountText a={e.swap.in} out={false} />
       </Fact>,
     )
-  if (e.ok && !e.swap && e.moved?.length)
+  // a failed call's fee isn't what it moved: its status says the fee was paid (failedWhy)
+  const moved = (e.moved ?? []).filter((m) => e.ok || !m.fee)
+  if (!e.swap && moved.length)
     rows.push(
       <Fact key="moved" label={T.alsoMoved} testid="activity-detail-moved">
         <span class="tx-facts__lines">
-          {e.moved.map((m) => (
+          {moved.map((m) => (
             <AmountText key={`${m.token}:${m.way}`} a={m} out={m.way === 'out'} />
           ))}
         </span>
@@ -603,9 +627,10 @@ function Fee(props: { entry: ActivityEntry; fee: FeePaid | null | undefined; cha
   if (!t) return note(DETAIL_TEXTS.feeSender)
   if (props.fee === undefined) return note(DETAIL_TEXTS.feeReading)
   const f = props.fee
-  // a refund in the transaction's gas token; the sender's fee in the network's own coin, ETH on every
+  // a refund in the transaction's gas token, its symbol and decimals as Activity read them, else as
+  // the app knows them without asking; the sender's fee in the network's own coin, ETH on every
   // network here
-  const coin = f && f.refund > 0n ? (t.refund ? knownLabel(props.chain, t.refund.token) : null) : { symbol: 'ETH', decimals: 18 }
+  const coin = f && f.refund > 0n ? (t.refund ? (t.refund.label ?? knownLabel(props.chain, t.refund.token)) : null) : { symbol: 'ETH', decimals: 18 }
   if (!f || !coin) return note(DETAIL_TEXTS.feeUnread)
   const refund = f.refund > 0n
   const a: ActivityAmount = { value: refund ? f.refund : f.network, decimals: coin.decimals, symbol: coin.symbol, token: refund ? (t.refund?.token ?? null) : null }

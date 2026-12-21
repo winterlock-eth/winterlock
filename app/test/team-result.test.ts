@@ -533,6 +533,29 @@ describe('opening a shared Safe’s queued transaction', () => {
     }
   })
 
+  it('a transfer to the member’s own signer contract: the recipient checks still say what the address is, beside its name “You”, as Send’s review does', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    try {
+      await settings(db, w)
+      const env2 = { db, core: w.core }
+      const base = teamActions(env2, PLAY_CHAIN, PLAY_SAFE, PLAY_OWNER)
+      const act2 = { ...base, standing: async (): Promise<TeamStanding> => ({ phase: 'signatures', have: 1, of: 2 }) }
+      const app = { env: env2, safeAccount: { owner: PLAY_OWNER }, route: '', go: () => {}, back: () => {}, notify: () => {} }
+      const tx = safeTx({ to: PLAY_OWNER, value: 10n ** 16n, data: '0x', operation: 0, nonce: 5n })
+      const hash = safeTxHashOf(PLAY_CHAIN, PLAY_SAFE, tx)
+      const sig = await PROPOSER.sign({ hash })
+      const res = await w.relayer.queue.propose(PLAY_SAFE, { ...toService(tx), contractTransactionHash: hash, sender: PROPOSER.address, signature: sig })
+      expect(res.status).toBeLessThan(300)
+      await act(() => render(h(WalletContext.Provider, { value: { env: env2 } as never }, h(AppContext.Provider, { value: app as never }, h(TxScreen, { chain: PLAY_CHAIN, safe: PLAY_SAFE, hash, act: act2 }))), root as never))
+      for (let i = 0; i < 40 && !root.querySelector('[data-testid="recipient-checks"]'); i++) await settle()
+      expect(root.querySelector('[data-testid="recipient-known"]')?.textContent).toBe('This address is your Winterlock signer contract.')
+    } finally {
+      db.close()
+    }
+  })
+
   it('surfaces a joinedSafes read error with Try again instead of silently returning [] or staying stuck on Opening…', async () => {
     const w = standIns()
     network(w)
