@@ -8,11 +8,16 @@
 import { type Address, type Hex, getAddress, parseEther } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const hooks = vi.hoisted(() => ({ effects: [] as (() => void | (() => void))[] }))
+// `seed`: a state's value in place of its first one, by the order of the screen's useState calls
+// (`n` counts them), as after a click the test can't make
+const hooks = vi.hoisted(() => ({ effects: [] as (() => void | (() => void))[], n: 0, seed: new Map<number, unknown>() }))
 const { ENV, LOCAL } = vi.hoisted(() => ({ ENV: { db: {} as IDBDatabase, core: {} }, LOCAL: { chain: 84532 } }))
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
-  useState: (v: unknown) => [typeof v === 'function' ? (v as () => unknown)() : v, () => {}],
+  useState: (v: unknown) => {
+    const i = hooks.n++
+    return [hooks.seed.has(i) ? hooks.seed.get(i) : typeof v === 'function' ? (v as () => unknown)() : v, () => {}]
+  },
   useEffect: (f: () => void | (() => void)) => { hooks.effects.push(f) },
   useLayoutEffect: () => {},
   useRef: (v: unknown) => ({ current: v }),
@@ -70,6 +75,7 @@ const one = (tree: unknown, id: string) => find(tree, (n) => n.props['data-testi
 /** The pending screen drawn once: its tree, and its own effects started (their cleanups kept). */
 function open(p: PendingTransfer, reopen = vi.fn()) {
   hooks.effects.length = 0
+  hooks.n = 0
   const out = WalletSend({ wallet, chain: 84532, pending: p, reopen })
   const effects = hooks.effects.splice(0)
   const tree = expand(out)
@@ -77,9 +83,21 @@ function open(p: PendingTransfer, reopen = vi.fn()) {
   return { tree, reopen, close: () => cleanups.forEach((c) => c()) }
 }
 
+/** The pending screen with its nonce still open: what it shows, its effects left unstarted. */
+const openWallet = { safe: SAFE, owner: SAFE, nonce: 0n, balance: parseEther('0.0025') } as never
+function openAt(p: PendingTransfer) {
+  hooks.effects.length = 0
+  hooks.n = 0
+  return expand(WalletSend({ wallet: openWallet, chain: 84532, pending: p, reopen: vi.fn() }))
+}
+/** The order of the cancellation under review among the screen's states: after useAction's five,
+ * the screen's to, amount and review (wallet-send.tsx, WalletSend). */
+const CANCEL_STATE = 8
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.mocked(resolveFlatPayment).mockReset()
+  hooks.seed.clear()
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -146,14 +164,40 @@ describe('the pending screen, its transaction on chain', () => {
     expect(one(tree, 'pending-included')).toBeUndefined()
   })
 
-  it('while the nonce is still open, states that holding resend submits the same signed transaction without a new signature', () => {
-    hooks.effects.length = 0
-    const openWallet = { safe: SAFE, owner: SAFE, nonce: 0n, balance: parseEther('0.0025') } as never
-    const tree = expand(WalletSend({ wallet: openWallet, chain: 84532, pending: pending(), reopen: vi.fn() }))
-    expect(text(one(tree, 'pending-resend-note'))).toBe('Holding resend submits the same signed transaction again without a new signature.')
-    expect(text(one(tree, 'retry-payment'))).toContain('Hold to resend')
-    expect(text(one(tree, 'check-receipt'))).toBe('Check receipt')
-    expect(text(one(tree, 'review-cancel'))).toBe('Cancel tx')
+  it('while the nonce is still open, the pinned foot holds Hold to resend, Check receipt and Cancel tx', () => {
+    const tree = openAt(pending())
+    const foot = one(tree, 'pending-foot')
+    expect(String(foot.props.class).split(' ')).toContain('screen-foot--pending')
+    expect(text(one(foot, 'retry-payment'))).toContain('Hold to resend')
+    expect(text(one(foot, 'check-receipt'))).toBe('Check receipt')
+    expect(text(one(foot, 'review-cancel'))).toBe('Cancel tx')
+  })
+
+  it('says what holding resend submits again, in the words the release uses for each kind: payment, transaction or cancellation', () => {
+    const note = (p: PendingTransfer) => text(one(openAt(p), 'pending-resend-note'))
+    const call = { kind: 'call' as const, to: TO, value: 0n, data: '0x12345678' as Hex, nonce: 0n }
+    const token = { kind: 'erc20' as const, token: { address: TO, symbol: 'TST', decimals: 6 }, to: TO, amount: 1n, nonce: 0n }
+    const cancellation = { ...pending(), intent: { kind: 'cancel', nonce: 0n }, to: SAFE, value: 0n, original: { hash: `0x${'ef'.repeat(32)}`, to: TO, value: parseEther('0.0001'), intent: pending().intent } } as never
+    expect(note(pending())).toBe('Holding resend submits the same signed payment again without a new signature.')
+    expect(note({ ...pending(), intent: token } as never)).toBe('Holding resend submits the same signed payment again without a new signature.')
+    expect(note({ ...pending(), intent: call } as never)).toBe('Holding resend submits the same signed transaction again without a new signature.')
+    expect(note(cancellation)).toBe('Holding resend submits the same signed cancellation again without a new signature.')
+    // the nonce used: nothing to resend, and no note
+    expect(one(open(pending()).tree, 'pending-resend-note')).toBeUndefined()
+  })
+
+  it('keeps Check receipt in the foot while the cancellation is reviewed; only Cancel tx steps aside', () => {
+    hooks.seed.set(CANCEL_STATE, { wallet: { ...(openWallet as object), nonce: 0n }, quote: { total: FEE, receiver: TO } })
+    const tree = openAt(pending())
+    const review = one(tree, 'cancel-review')
+    expect(review).toBeDefined()
+    // the cancellation fee's recipient, with the copy icon as the other addresses
+    expect(find(review, (n) => String(n.props.class ?? '').split(' ').includes('addr__copy--icon'))).toHaveLength(1)
+    const foot = one(tree, 'pending-foot')
+    expect(foot).toBeDefined()
+    expect(text(one(foot, 'check-receipt'))).toBe('Check receipt')
+    expect(one(foot, 'retry-payment')).toBeDefined()
+    expect(one(tree, 'review-cancel')).toBeUndefined()
   })
 
   it('uses copy icons instead of text Copy buttons on Pending transfer and TransferResult, and supports dismissing Last transfer', () => {
