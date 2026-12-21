@@ -348,11 +348,13 @@ function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address) => PartyN
         <AmountText a={e.swap.in} out={false} />
       </Fact>,
     )
-  if (!e.swap && e.moved?.length)
+  // a failed call's fee isn't what it moved: its status says the fee was paid (failedWhy)
+  const moved = (e.moved ?? []).filter((m) => e.ok || !m.fee)
+  if (!e.swap && moved.length)
     rows.push(
       <Fact key="moved" label={T.alsoMoved} testid="activity-detail-moved">
         <span class="tx-facts__lines">
-          {e.moved.map((m) => (
+          {moved.map((m) => (
             <AmountText key={`${m.token}:${m.way}`} a={m} out={m.way === 'out'} />
           ))}
         </span>

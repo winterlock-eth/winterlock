@@ -36,7 +36,7 @@ export function flatSample(now = Date.now()): FlatActivity {
     hash: fixed(`${label} transaction`),
     explorer: null,
     ok,
-    ...(parseEther(fee) > 0n ? { moved: [{ ...eth(fee), way: 'out' as const }] } : {}),
+    ...(parseEther(fee) > 0n ? { moved: [{ ...eth(fee), way: 'out' as const, fee: true as const }] } : {}),
   })
   const got = (label: string, amount: ActivityAmount, log: number, hoursAgo: number): ActivityEntry => {
     const hash = fixed(`${label} transaction`)

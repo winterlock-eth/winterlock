@@ -65,6 +65,8 @@ export interface ActivityAmount {
 /** An amount that moved in or out of the Safe in its own transaction, beside the one its call makes. */
 export interface ActivityMove extends ActivityAmount {
   way: 'in' | 'out'
+  /** the relayer's fee: a failed transaction's details already say that it was paid */
+  fee?: true
 }
 
 /** A swap: in one transaction of the Safe's own, one token left it and one other came in (swapOf). */

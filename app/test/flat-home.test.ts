@@ -156,11 +156,11 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('shows an ETH paym
     const withFailed = await readFlatActivity(db, local, safe)
     expect(withFailed.entries.find((e) => e.id === failedEth)).toMatchObject({
       kind: 'call', party: RECIPIENT, ok: false,
-      moved: [{ value: 31_000_000_000_000n, decimals: 18, symbol: 'ETH', token: null, way: 'out' }],
+      moved: [{ value: 31_000_000_000_000n, decimals: 18, symbol: 'ETH', token: null, way: 'out', fee: true }],
     })
     expect(withFailed.entries.find((e) => e.id === failedToken)).toMatchObject({
       kind: 'call', party: RECIPIENT, ok: false,
-      moved: [{ value: 500_000n, decimals: 6, symbol: 'TST', token, way: 'out' }],
+      moved: [{ value: 500_000n, decimals: 6, symbol: 'TST', token, way: 'out', fee: true }],
     })
 
     // a token the Safe was seen with (held-tokens.ts) is read too
