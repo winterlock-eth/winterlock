@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import type { Hex } from 'viem'
+import type * as AdminWasm from '../wasm/admin.js'
+import { adminWasm } from '../lib/admin'
+import { short } from '../lib/chain'
 import { Refused } from '../lib/keylog'
-import { type PhoneAsk, exchanges } from '../lib/signer-exchange'
-import type { SignerReply } from '../lib/signer-request'
+import { type PhoneAsk, PhoneCancelled, exchanges } from '../lib/signer-exchange'
+import { type SignerReply, readSetupCode } from '../lib/signer-request'
 import { ErrorLine, Panel, Qr } from '../ui'
 import { CodeReader } from './reader'
 
@@ -27,7 +31,7 @@ export function SignerExchange(props: { db: IDBDatabase }) {
           pending = null
           setScan(null)
           if (reply) resolve(reply)
-          else reject(new Refused('Phone request cancelled. Nothing submitted.'))
+          else reject(new PhoneCancelled())
         },
       }
       setScan(pending)
@@ -83,6 +87,44 @@ function PhoneScan({ scan }: { scan: Scan }) {
       </div>
     </dialog>
   )
+}
+
+/** Reads the phone's setup code: `onRead` gets its manager's public key. */
+export function SetupCodeReader({ onRead }: { onRead: (manager: Hex) => void }) {
+  const wasm = useRef<typeof AdminWasm>()
+  const answer = useRef<AdminWasm.Answer>()
+  const [progress, setProgress] = useState('')
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    adminWasm().then(m => {
+      if (!live) return
+      wasm.current = m
+      answer.current = new m.Answer()
+      setReady(true)
+    }, e => { if (live) setError(short(e)) })
+    return () => {
+      live = false
+      answer.current?.free()
+      answer.current = undefined
+    }
+  }, [])
+  function take(text: string) {
+    const { have, of, done } = JSON.parse(answer.current!.take(text))
+    setProgress(`${have} of ${of} parts`)
+    if (!done) return false
+    const bytes = answer.current!.bytes()
+    // the next code starts afresh, should this one be another kind
+    answer.current!.free()
+    answer.current = new wasm.current!.Answer()
+    onRead(readSetupCode(bytes))
+    return true
+  }
+  return <>
+    {ready && <CodeReader what="its setup code" onText={take} progress={progress} testid="signer-setup-reader" />}
+    <ErrorLine error={error} />
+  </>
 }
 
 /** The request's codes, one after another without an end. */

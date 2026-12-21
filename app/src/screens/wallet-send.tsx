@@ -5,11 +5,11 @@ import { exactUnits, feeCeiling } from '../lib/amounts'
 import type { FlatIntent } from '../lib/flat-intent'
 import { flatNetworkName } from '../lib/flat-networks'
 import {
-  type FlatAccount, cancelPendingFlat, connectFlat, flatPayment, readFlat, readPendingFlat, requireNoPayment,
+  type FlatAccount, cancelPendingFlat, checkPhoneVote, connectFlat, flatPayment, readFlat, readPendingFlat, requireNoPayment,
   requireReviewedAccount, resolveFlatPayment, resumeFlatPayment,
 } from '../lib/flat-owner'
 import { type FlatOutcome, FlatWaitingError } from '../lib/flat-receipt'
-import { type FlatQuote, quoteFlat } from '../lib/flat-relay'
+import { type FlatQuote, quoteFlat, withFlatRefund } from '../lib/flat-relay'
 import { cancelTx, decode, safeTx } from '../lib/safe'
 import { type FlatToken, flatTokenBalances } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
@@ -185,7 +185,9 @@ export function WalletSend(props: Props) {
       const current = await readFlat(env, local)
       requireReviewedAccount(wallet, current)
       if (current.nonce !== pending.nonce) throw new Error('The nonce is used already. Check the receipt.')
-      const quote = await quoteFlat(local.chain, current, cancelTx(current.safe, pending.nonce))
+      const tx = cancelTx(current.safe, pending.nonce)
+      const quote = await quoteFlat(local.chain, current, tx)
+      await checkPhoneVote(env.db, local.chain, current, quote ? withFlatRefund(tx, quote) : tx)
       setCancel({ wallet: current, quote, tree: treeAt(current, pending.nonce) })
     })
   }
@@ -239,7 +241,7 @@ export function WalletSend(props: Props) {
             <p>Send 0 ETH from the Safe to itself at Safe nonce {String(pending.nonce)}. It works only if it executes before the signed transaction above. It cannot undo one that executed.</p>
             <p data-testid="cancel-fee">{cancel.quote ? <>Maximum fee <Fee value={cancel.quote.total} />.</> : 'Anvil pays for execution. No fee is charged.'}</p>
             {cancel.quote && <Addr label="Fee recipient" value={cancel.quote.receiver} full />}
-            <p class="t-small">{cancel.tree ? 'The cancellation uses this nonce’s reserved D6 cancellation key.' : 'The cancellation uses the reusable device key.'}</p>
+            <p class="t-small">{cancel.tree ? 'The cancellation uses this nonce’s reserved D6 cancellation key.' : cancel.wallet.holder ? 'The cancellation uses the payment key on your phone.' : 'The cancellation uses the reusable device key.'}</p>
             <button type="button" class="btn btn--secondary" disabled={act.busy} onClick={() => setCancel(undefined)}>Keep the transaction</button>
             <HoldButton label="Hold to sign the cancellation" disabled={act.busy} testid="hold-cancel" onDone={sendCancel} />
           </Panel>
@@ -282,7 +284,7 @@ export function WalletSend(props: Props) {
             </div>
           ))}
           <Terms {...props} nonce={review.tx.nonce} value={review.tx.value} total={review.quote?.total ?? 0n} receiver={review.quote?.receiver} token={review.intent.kind === 'erc20'} />
-          <p class="t-small">{review.tree ? 'This payment uses a D6 one-time key.' : 'This payment uses the reusable device key.'}</p>
+          <p class="t-small">{review.tree ? 'This payment uses a D6 one-time key.' : review.wallet.holder ? 'This payment uses the payment key on your phone.' : 'This payment uses the reusable device key.'}</p>
           {status}
           <ScreenFoot testid="send-foot">
             <button type="button" class="btn btn--secondary" disabled={act.busy} data-testid="edit-payment" onClick={() => { act.setError(null); setReview(undefined) }}>Edit</button>

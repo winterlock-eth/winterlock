@@ -52,11 +52,14 @@ export function introAt(path: string): IntroKind | null {
 /** The intro's two ways out: Back to the welcome, Create wallet on to the password and then the setup. */
 export const introWays = (kind: IntroKind) => ({ back: '/', next: `/setup/start/${kind}/next` })
 
+/** Where a wallet whose keys the offline phone holds starts: More options' phone. */
+export const PHONE_SETUP = '/setup/device/phone'
+
 /** The setup a route starts, by the path it came from, kept by the route through the password and
  * the review: the welcome's "Create a new wallet" at /setup/start/create, the intros' Create wallet
  * at /setup/start/wallet/next and /setup/start/safe/next, and More options' phone and board at
- * /setup/device/phone and /setup/device/board, which make the wallet in this browser too (Max,
- * Q285); null on any other route. */
+ * /setup/device/phone and /setup/device/board (Max, Q285): the board's makes the wallet in this
+ * browser too, the phone's reads the phone's setup code first; null on any other route. */
 export function setupAt(path: string): ReadyPath | null {
   if (path === '/setup/start/create') return 'create'
   const p = path.split('/').filter(Boolean)

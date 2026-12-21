@@ -21,6 +21,8 @@ import { WalletContext } from './wallet-context'
 import '../../design/visuals/intro.js'
 
 const BrowserWallet = lazy(() => import('./screens/browser-wallet'))
+// the offline phone's request over the wallet's screens; another route cancels it, as does a lock
+const PhoneExchange = lazy(() => import('./screens/signer-exchange').then(m => ({ default: m.SignerExchange })))
 const FlatWallet = lazy(() => import('./screens/flat-wallet'))
 const FlatChains = lazy(() => import('./screens/flat-chains'))
 const FlatGuardian = lazy(() => import('./screens/flat-guardian'))
@@ -74,6 +76,7 @@ function Opened({ mode, path }: { mode: WalletRoute; path: string }) {
         <div class="dock-pages">
           <VaultGate path={path}>
             <Suspense fallback={<p>Opening wallet…</p>}>{page(mode, path)}</Suspense>
+            {mode === 'ordinary' && <Suspense fallback={null}><PhoneExchange key={path} db={env.db} /></Suspense>}
           </VaultGate>
         </div>
       </ScreenDb.Provider>

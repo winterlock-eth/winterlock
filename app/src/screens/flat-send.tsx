@@ -44,6 +44,7 @@ export const TEXTS = {
   /** which key signs, under the review's Details */
   d6: 'A D6 one-time key',
   device: 'The reusable device key',
+  phone: 'The payment key on your phone',
 }
 
 /** Max of ETH where the relayer's fee alone is more than the ETH: the relayer's refusal of the
@@ -76,11 +77,11 @@ export const keyOf = (r: Pick<SendReview, 'to' | 'token' | 'amount' | 'nonce'>) 
 
 /** What johba's review signs, as a review of ours: the transfer, its nonce, the relayer's fee in
  * ETH, `less` where the fee came out of Max. The checks are added after. */
-export function sendReviewOf(fr: Pick<TransferReview, 'intent' | 'quote' | 'tree'>, less: boolean): Omit<SendReview, 'check' | 'listed'> {
+export function sendReviewOf(fr: Pick<TransferReview, 'intent' | 'quote' | 'tree'> & { wallet?: Pick<FlatAccount, 'holder'> }, less: boolean): Omit<SendReview, 'check' | 'listed'> {
   const { intent, quote } = fr
   if (intent.kind !== 'eth' && intent.kind !== 'erc20') throw new Error(TEXTS.again)
   const fee = quote ? { total: quote.total, coin: 'ETH' as const, receiver: quote.receiver } : null
-  const at = { nonce: Number(intent.nonce), fee, less, key: fr.tree ? TEXTS.d6 : TEXTS.device }
+  const at = { nonce: Number(intent.nonce), fee, less, key: fr.tree ? TEXTS.d6 : fr.wallet?.holder ? TEXTS.phone : TEXTS.device }
   return intent.kind === 'eth'
     ? { to: intent.to, amount: intent.value, decimals: 18, unit: 'ETH', ...at }
     : { to: intent.to, token: intent.token.address, amount: intent.amount, decimals: intent.token.decimals, unit: intent.token.symbol, ...at }

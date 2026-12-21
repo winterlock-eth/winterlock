@@ -28,7 +28,7 @@ test.beforeAll(async () => {
   test.setTimeout(900_000) // the first build of the phone's core
   mkdirSync(dir, { recursive: true })
   phone = mkdtempSync(join(dir, 'phone-'))
-  execFileSync('cargo', ['build', '--locked', '--quiet', '--release', '-p', 'winterlock-admin-tool', '--example', 'signer_phone'], { cwd: root, stdio: 'inherit' })
+  execFileSync('cargo', ['build', '--locked', '--quiet', '--release', '-p', 'winterlock-admin-tool', '--example', 'signer_phone', '--features', 'winterlock-admin/flat-prototype'], { cwd: root, stdio: 'inherit' })
   chain = await startFlatLocal()
   process.env.VITE_FLAT_RPC = chain.url
   server = await createServer({ mode: 'development', server: { host: '127.0.0.1', port: 0 } })

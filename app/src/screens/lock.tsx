@@ -28,6 +28,7 @@ import {
 } from '../lib/vault'
 import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Mark, Panel, Progress, Screen, SiteSlot, Term, TurningMark, go, icon, useAction } from '../ui'
 import { passwordFirst } from './intro'
+import { PHONE_SETUP } from './side-doors'
 import { LockChoice, type LockWay, NO_BACKUP, TEXTS as PASSKEY, hasGuardianOption, lockFace, useLockWay } from './passkey'
 import { Feedback } from '../feedback'
 
@@ -210,7 +211,8 @@ export function CreatePassword(props: { path?: string }) {
           <p class="t-muted t-small">You unlock after the browser restarts, the extension updates or the wallet locks from inactivity.</p>
           <div class="spaced" data-testid="password-forget-note">
             <p>
-              {NO_BACKUP.on && hasGuardianOption(props.path)
+              {props.path === PHONE_SETUP ? 'Your keys stay on your phone. If you lose this password, read its setup code again in a new browser profile.'
+                : NO_BACKUP.on && hasGuardianOption(props.path)
                 ? 'This browser’s keys have no backup. Unless you enroll a recovery guardian, losing the password loses this wallet.'
                 : 'This browser wallet has no backup. Losing the password loses its keys.'}
             </p>
