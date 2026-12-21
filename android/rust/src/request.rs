@@ -588,7 +588,7 @@ fn vote(kind: u8, r: &mut Reader<'_>, place: &Place) -> Result<Body> {
     let safe = r.fixed()?;
     let site = r.text()?.to_owned();
     if site.len() > MAX_SITE {
-        return Err(DAMAGED);
+        return Err("The site's name is too long.");
     }
     place.check_scope(row, &safe)?;
     if kind != 0x10 && row != DEVICE {

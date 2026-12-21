@@ -9,7 +9,11 @@ use winterlock_core::{
     keccak::keccak256,
 };
 
-const MAX_SHOWN: usize = 8_000;
+/// UTF-16 units of the message as pretty-printed JSON, the count JavaScript gives.
+const MAX_PRETTY: usize = 8_000;
+/// Bytes of every path, type and value, before escaping, so the extension can count the same.
+const MAX_SHOWN: usize = 16_000;
+/// Arrays and structs around a value, not counting the message itself.
 const MAX_DEPTH: usize = 32;
 
 type Refusal = &'static str;
@@ -185,9 +189,10 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    fn line(&mut self, path: &str, kind: &str, value: String) -> Result<(), Refusal> {
-        self.shown += path.len() + kind.len() + value.len();
-        if self.shown > 2 * MAX_SHOWN {
+    /// `size` is the value's length before escaping.
+    fn line(&mut self, path: &str, kind: &str, value: String, size: usize) -> Result<(), Refusal> {
+        self.shown += path.len() + kind.len() + size;
+        if self.shown > MAX_SHOWN {
             return Err("This typed message is too long to review on the phone.");
         }
         self.lines.push(Line { path: path.into(), kind: kind.into(), value });
@@ -204,7 +209,7 @@ impl Walk<'_> {
                 return Err(UNREADABLE);
             }
             if items.is_empty() {
-                self.line(path, kind, "[]".into())?;
+                self.line(path, kind, "[]".into(), 2)?;
             }
             let mut words = Vec::with_capacity(32 * items.len());
             for (i, item) in items.iter().enumerate() {
@@ -247,7 +252,8 @@ impl Walk<'_> {
                 }
             }
         };
-        self.line(path, kind, shown)?;
+        let size = v.as_str().filter(|_| kind == "string").map_or(shown.len(), str::len);
+        self.line(path, kind, shown, size)?;
         Ok(word)
     }
 
@@ -281,7 +287,7 @@ pub fn review(json: &[u8], chain: u64, accounts: &[Address]) -> Result<Reviewed,
     }
     let (domain, message) = (get("domain")?, get("message")?);
     let pretty = serde_json::to_string_pretty(message).map_err(|_| UNREADABLE)?;
-    if pretty.encode_utf16().count() > MAX_SHOWN {
+    if pretty.encode_utf16().count() > MAX_PRETTY {
         return Err("This typed message is too long to review on the phone.");
     }
     let fields = types.get("EIP712Domain").ok_or(UNREADABLE)?;
