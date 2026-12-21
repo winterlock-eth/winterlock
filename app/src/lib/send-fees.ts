@@ -61,7 +61,7 @@ export const FEE_TEXTS = {
   tipLess: 'Less tip',
   tipFee: 'Fee at most',
   lowGas: 'Send when gas is low',
-  lowGasNote: 'It waits until gas is low, for up to 7 days. Cancelling costs a fee.',
+  lowGasNote: 'It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.',
 }
 
 /** A rough wait: "about 15 s", "about 1 min", "about 2 h". */

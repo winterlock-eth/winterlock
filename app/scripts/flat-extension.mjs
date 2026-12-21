@@ -57,7 +57,7 @@ try {
   if (ordinary) {
     const value = id => panel.eval(el(id) + '.dataset.value')
     await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
-    const badge = id => panel.eval(el(id) + ".closest('.addr, .receive__address').querySelector('.addr-pic__cue') !== null")
+    const badge = id => panel.eval(el(id) + ".closest('.addr, .addr-copy-row').querySelector('.addr-pic__cue') !== null")
     safe = await value('wallet-safe')
     assert.equal(await badge('wallet-safe'), false)
     const owner = await value('wallet-owner')
@@ -70,7 +70,10 @@ try {
     assert.equal(await value('wallet-owner'), owner)
     assert.equal(await client.getBlockNumber(), before)
     await panel.eval(el('wallet-confirm') + ".dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))", true)
-    await panel.until(el('safe') + ' !== null', 'wallet home', 90_000)
+    // the panel over Home ends on "Your wallet is ready." once the wallet is read (screens/ready-over.tsx)
+    await panel.until(el('ready-over-done') + ' !== null', 'wallet ready', 90_000)
+    await panel.click('ready-over-done')
+    await panel.until(el('safe') + ' !== null && ' + el('ready-over') + ' === null', 'wallet home')
     assert.equal(await badge('wallet-safe'), true)
     const deployed = await client.getBlockNumber()
     assert.deepEqual(await client.readContract({
@@ -114,18 +117,25 @@ try {
     await panel.until(el('flat-safe') + ' !== null', 'local Safe', 90_000)
     safe = await panel.eval(el('flat-safe') + '.dataset.value')
   }
-  async function approve() {
-    await panel.until(el('flat-origin') + ' !== null', 'request')
-    assert.equal(await panel.eval(el('flat-origin') + '.textContent'), url)
-    await panel.eval(el('flat-site-approve') + ".dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))", true)
-    await panel.until(el('flat-site') + ' === null', 'approval')
+  async function connect() {
+    await panel.until(el('dapp-origin') + ' !== null', 'connection request')
+    assert.equal(await panel.eval(el('dapp-origin') + '.dataset.origin'), url)
+    await panel.click('site-bar-next')
+    await panel.click('site-bar-grant')
+    await panel.until(el('flat-site') + ' === null', 'connection approval')
+  }
+  async function sign() {
+    await panel.until(el('dapp-origin') + ' !== null', 'signature request')
+    assert.equal(await panel.eval(el('dapp-origin') + '.dataset.origin'), url)
+    await panel.click('dapp-sign')
+    await panel.until(el('flat-site') + ' === null', 'signature approval')
   }
   await visit()
   await expect.poll(() => request('eth_chainId')).toBe('0x7a69')
   assert.deepEqual(await request('eth_accounts'), [])
   assert.equal(await request('personal_sign', ['test', safe]), 4100)
   const joinSite = request('eth_requestAccounts')
-  await approve()
+  await connect()
   assert.deepEqual(await joinSite, [safe])
   await panel.until(el('site-bar') + ' !== null', 'connected tab')
   assert.equal(await panel.eval(el('site-bar') + '.dataset.origin'), url)
@@ -142,10 +152,11 @@ try {
   assert.deepEqual(await request('eth_accounts'), [])
   assert.equal(await request('personal_sign', ['test', safe]), 4100)
   const reconnect = request('eth_requestAccounts')
-  await approve()
+  await connect()
   assert.deepEqual(await reconnect, [safe])
   const no = request('personal_sign', ['Reject me', safe])
-  await panel.click('flat-site-reject')
+  await panel.click('dapp-reject')
+  await panel.until(el('flat-site') + ' === null', 'rejection')
   assert.equal(await no, 4001)
   const data = {
     types: { Mail: [{ name: 'text', type: 'string' }] },
@@ -157,8 +168,9 @@ try {
     ['eth_signTypedData_v4', [safe, JSON.stringify(data)], data.message.text, hashTypedData(data)],
   ]) {
     const signature = request(method, params)
-    await panel.until(`${el('flat-site-message')}?.textContent.includes(${JSON.stringify(body)})`, 'message')
-    await approve()
+    await panel.until(`${el('dapp-message')}?.textContent.includes(${JSON.stringify(body)})`, 'message')
+    assert.equal(await panel.eval(el('dapp-message-hash') + '.dataset.value'), hash)
+    await sign()
     const magic = await client.readContract({
       address: safe, abi: parseAbi(['function isValidSignature(bytes32,bytes) view returns (bytes4)']),
       functionName: 'isValidSignature', args: [hash, await signature],

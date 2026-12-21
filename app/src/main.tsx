@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { browserWallet } from './lib/browser-profile'
 import { walletRoute } from './lib/wallet-route'
+import { trackInput } from './lib/input-mode'
 import './styles.css'
 import '../../design/visuals/kit.js'
 import '../../design/visuals/turn.js'
@@ -54,4 +55,5 @@ function App() {
   )
 }
 
+trackInput()
 render(<App />, document.getElementById('app')!)

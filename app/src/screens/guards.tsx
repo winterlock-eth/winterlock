@@ -11,14 +11,14 @@ import { Refused } from '../lib/keylog'
 import { relayerTerms, relayerUrl } from '../lib/relayer'
 import { chainTrouble } from '../lib/rpc-errors'
 import type { SafeTx } from '../lib/safe'
-import { type SafeSettings, MODULES_PAGE, allDefault, defaultHandler, readSafeSettings } from '../lib/safe-settings'
+import { type SafeSettings, type SettingKind, MODULES_PAGE, allDefault, defaultHandler, readSafeSettings, settingKinds } from '../lib/safe-settings'
 import type { UndoAsk } from '../lib/safe-undo'
 import { isSoloSafe } from '../lib/solo'
 import { RULE_FOLD, SIGNED_SELF_CALLS, refuseTakeover, splitRule } from '../lib/takeover'
 import { Panel } from '../ui'
 import { Names, UndoButton, UndoPanel } from './safe-undo'
 
-const TEXTS = {
+export const TEXTS = {
   /** before the reason a read of them failed (rpc-errors.ts: a sentence of its own) */
   unread: (whose: string) => `${whose} modules, guard and fallback handler couldn’t be read.`,
   /** the heading over what isn't the default, a sentence for each kind there is: `wallet`, the
@@ -30,20 +30,7 @@ const TEXTS = {
     'module-guard': () => 'A module guard checks each transaction a module makes and can block it.',
     handler: (wallet: boolean) => `A fallback handler that isn’t Safe’s default decides what counts as signed by ${wallet ? 'your wallet' : 'this Safe'}.`,
     'no-handler': (wallet: boolean) => `Sites can’t check the signatures of ${wallet ? 'your wallet' : 'this Safe'}: it has no fallback handler.`,
-  },
-}
-
-type Kind = keyof typeof TEXTS.heading
-
-/** The kinds of setting that aren't the default, in the list's order. */
-function kindsOf(s: SafeSettings): Kind[] {
-  const k: Kind[] = []
-  if (s.modules.length) k.push('module')
-  if (s.guard) k.push('guard')
-  if (s.moduleGuard) k.push('module-guard')
-  if (!s.fallbackHandler) k.push('no-handler')
-  else if (!defaultHandler(s.fallbackHandler)) k.push('handler')
-  return k
+  } satisfies Record<SettingKind, (wallet: boolean) => string>,
 }
 
 /**
@@ -202,8 +189,8 @@ export function SafeSettingsView(props: { chain: number; safe: Address; read: Se
   ) : (
     <div data-testid="safe-settings" data-state="other">
       <p class="t-small">
-        <strong data-testid="settings-heading" data-kinds={kindsOf(s!).join(' ')}>
-          {kindsOf(s!)
+        <strong data-testid="settings-heading" data-kinds={settingKinds(s!).join(' ')}>
+          {settingKinds(s!)
             .map((k) => TEXTS.heading[k](wallet))
             .join(' ')}
         </strong>{' '}

@@ -4,9 +4,9 @@
 import { useEffect, useState } from 'preact/hooks'
 import { AppContext } from '../app'
 import { type SafeAccount, getSafeAccount } from '../lib/db'
-import { startDapps } from '../lib/dapp-ext'
+import { asks, startDapps, watchAsks } from '../lib/dapp-ext'
 import { startSiteHere } from '../lib/site-here'
-import { HeaderAlerts, HeaderExtra, ScreenDb, SiteSlot } from '../ui'
+import { BarSheet, HeaderAlerts, HeaderExtra, HeaderSheet, ScreenDb, SiteSlot } from '../ui'
 import { ActivityScreen, activityRoute } from '../screens/activity'
 import { ActivityDetail } from '../screens/activity-detail'
 import { AskBar } from '../screens/dapp-ask'
@@ -14,19 +14,37 @@ import { RefusedBar } from '../screens/dapp-refused'
 import { VaultGate } from '../screens/lock'
 import { OwnersScreen } from '../screens/owners'
 import { type Routes, route } from '../screens/router'
+import { Welcome } from '../screens/onboarding'
+import { Intro, introAt } from '../screens/side-doors'
+import { ReadyOver } from '../screens/ready-over'
 import { TokenScreen, routeNetwork } from '../screens/token'
+import { ctxFor } from '../lib/chain'
+import { FlatReader } from '../screens/flat-site-review'
+import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar, flatAskTitle, isFullSiteAsk } from '../screens/flat-sites'
 import { SiteBar } from '../screens/site-bar'
+import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
-import { CatalogSend } from './catalog-send'
-import { JOIN_SAMPLE } from './states-join'
+import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
+import { SITE_ASK } from './states'
+import { JOIN_GRANT, JOIN_SAMPLE } from './states-join'
 import { TEAM, TEAM_SIGNERS } from './states-team'
+import { DOORS, READY_OVER } from './states-welcome'
+import { CHAIN, OWNER, WALLET } from './world'
+
+/** How many sites' requests wait in the catalog's stand-in queue while locked. */
+function useCatalogWaiting(): number {
+  const [, setN] = useState(0)
+  useEffect(() => watchAsks(() => setN((n) => n + 1)), [])
+  return asks().length
+}
 
 export function Catalog({ db }: { db: IDBDatabase }) {
   const [env] = useState(() => ({ db, core: standInCore() }))
   const [device, setDevice] = useState<SafeAccount | null>()
   const [path, setPath] = useState(location.hash.slice(1))
+  const waiting = useCatalogWaiting()
   const reload = async () => setDevice((await getSafeAccount(db)) ?? null)
   useEffect(() => {
     void reload()
@@ -57,10 +75,16 @@ export function Catalog({ db }: { db: IDBDatabase }) {
       <WalletContext.Provider value={{ env }}>
         <ScreenDb.Provider value={db}>
           {device ? (
-            <VaultGate path={path}>
+            <VaultGate path={path} waiting={waiting}>
               <HeaderExtra.Provider value={<SafeSwitch />}>
-                <HeaderAlerts.Provider value={<><AskBar /><RefusedBar /></>}>
-                  <SiteSlot.Provider value={{ bar: <SiteBar /> }}>{page(path, device)}</SiteSlot.Provider>
+                {/* a site's request over the wallet's screen, where a state set one (siteAsk) */}
+                <HeaderAlerts.Provider value={SITE_ASK.ask ? null : <><AskBar /><RefusedBar /></>}>
+                  <HeaderSheet.Provider value={siteAsk(db)}>
+                    <SiteSlot.Provider value={{ bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
+                      {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx) */}
+                      <OwnWaitingContext.Provider value={standInWaiting}>{page(path, device)}</OwnWaitingContext.Provider>
+                    </SiteSlot.Provider>
+                  </HeaderSheet.Provider>
                 </HeaderAlerts.Provider>
               </HeaderExtra.Provider>
             </VaultGate>
@@ -88,10 +112,62 @@ const CATALOG: Routes = {
   token: (chain, safe, token, on) => <TokenScreen key={`${chain}/${safe}/token/${[token, ...(on === undefined ? [] : [on])].join('/')}`} chain={chain} safe={safe} token={token} on={on} />,
   // the Team Safe's with each signer's kind, the play page's stand-ins (play/states-team.ts)
   owners: (chain, safe) => <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} kinds={safe.toLowerCase() === TEAM.toLowerCase() ? TEAM_SIGNERS : undefined} />,
-  join: JOIN_SAMPLE,
+  // the flat wallet's Connected sites where a state set them (play/states.ts, SITE_ASK.connected); else the release's
+  sites: (chain, safe) => (SITE_ASK.connected ? <FlatConnectedSites connected={SITE_ASK.connected} here={{ chain, safe }} /> : null),
+  // a queued transaction's review, its Sign and Send stand-ins where the play page sets them
+  tx: (chain, safe, hash, home) => <CatalogTx key={`${chain}/${safe}/${hash}`} chain={chain} safe={safe} hash={hash} home={home} />,
+  // the sample; with the wallet's grant where a state asks for it (play/states-join.ts, JOIN_GRANT)
+  get join() {
+    return JOIN_GRANT.on ? { ...JOIN_SAMPLE, grant: async () => {} } : JOIN_SAMPLE
+  },
+}
+
+/** A site's request over the screen from its bar's row, as the wallet opens it there
+ * (screens/flat-sites.tsx, useFlatSiteAsk), where a state set one (play/states.ts, SITE_ASK); a
+ * transaction's balance changes run on the sample chain. The flat wallet's site bar takes the
+ * release's place where a state connected a site to it (SITE_ASK.connection). */
+function siteAsk(db: IDBDatabase) {
+  const ask = SITE_ASK.ask
+  if (!ask) return null
+  const wallet = { owner: OWNER, safe: WALLET, nonce: 0n, balance: 0n, registration: '0x' as const }
+  const full = isFullSiteAsk(ask)
+  return (
+    <BarSheet label={flatAskTitle(ask)} onEscape={ask.reject} full={full} testid="flat-site-sheet">
+      <FlatReader.Provider value={() => ctxFor(db, CHAIN)}>
+        <FlatSiteAsk ask={ask} offline={false} wallet={wallet} sheet />
+      </FlatReader.Provider>
+    </BarSheet>
+  )
 }
 
 /** The catalog's screen at `path` (screens/router.tsx). */
 export function page(path: string, device: SafeAccount | null) {
-  return route(path, device, CATALOG)
+  return welcomeOption(path, device) ?? route(path, device, CATALOG)
+}
+
+/** The welcome's side doors and the screens built before for its paths, on the play page
+ * (play/states-welcome.ts): /welcome/doors, the welcome with them; /setup/start/wallet and
+ * /setup/start/safe, round 3's intro each door opened; and Home with the panel over it after
+ * creating (screens/ready-over.tsx), while a home-ready- state has it and until it is closed or Home left.
+ * Once the doors are in use, / with no wallet in the browser is the welcome with them: the routes
+ * those screens go back to, as the wallet has them, are / (DOORS). */
+function welcomeOption(path: string, device: SafeAccount | null) {
+  const p = path.split('/').filter(Boolean)
+  if (p[0] === 'welcome' && p[1] === 'doors') {
+    DOORS.on = true
+    return <Welcome doors />
+  }
+  // Back to the welcome, from the doors' paths: the one with the doors (play/states-welcome.ts)
+  if (!p.length && !device && DOORS.on) return <Welcome doors />
+  const intro = introAt(path)
+  if (intro) return <Intro key={intro} kind={intro} />
+  if (p.length) READY_OVER.at = null
+  if (READY_OVER.at && device) {
+    return (
+      <ReadyOver at={READY_OVER.at} receive={`/safe/${CHAIN}/${WALLET}/receive`} onClose={() => (READY_OVER.at = null)}>
+        {route(path, device, CATALOG)}
+      </ReadyOver>
+    )
+  }
+  return null
 }

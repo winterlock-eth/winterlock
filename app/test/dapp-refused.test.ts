@@ -65,7 +65,7 @@ describe('a refused request’s note in the screen bar (#117)', () => {
 
   it('unsticks the bar while it holds a note, so the note scrolls away with the screen; a note inside a dialog is none of the bar’s', () => {
     expect(ruleIn(css, '.screen-bar--sticky')).toContain('position: sticky;')
-    expect(ruleIn(css, '.screen-bar--sticky:has(.note:not(dialog .note))')).toContain('position: relative;')
+    expect(ruleIn(css, '.screen-bar--sticky:has(.note:not(dialog .note, .bar-sheet .note))')).toContain('position: relative;')
     // the refused request's note stands in the bar itself, in no dialog
     expect(read('../src/screens/dapp-refused.tsx')).not.toContain('<dialog')
   })

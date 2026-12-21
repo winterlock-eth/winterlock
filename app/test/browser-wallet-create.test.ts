@@ -1,0 +1,260 @@
+// BrowserWallet's creation under the panel over Home (screens/browser-wallet.tsx, createUnder):
+// rendered in a small DOM (test/mini-dom.ts) with the flat-owner calls, the manager worker, the
+// relayer's terms and WalletShell as stand-ins, and a fresh IndexedDB vault:
+//   - each welcome door (/setup/start/create, /setup/start/wallet/next, /setup/start/safe/next,
+//     /setup/device/phone, /setup/device/board) reaches confirmEnrollment and carries ReadyOver
+//     over the reviewed Safe to /, then ends on its own ReadyAt once readFlat finishes;
+//   - a failed creation drops the panel back to the review with its error, ends the manager
+//     session, and leaves Hold ready to run again and succeed.
+
+import { h, render } from 'preact'
+import { act } from 'preact/test-utils'
+import { getAddress, parseEther } from 'viem'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { writeStrict } from '../src/lib/db'
+import type { Enrollment, FlatAccount } from '../src/lib/flat-owner'
+import { HOLD_MS } from '../src/ui'
+import { freshDb } from './flat-helpers'
+import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
+
+const F = vi.hoisted(() => ({
+  connectFlat: vi.fn(),
+  prepareEnrollment: vi.fn(),
+  confirmEnrollment: vi.fn(),
+  stored: vi.fn(),
+  readFlat: vi.fn(),
+  readPendingFlat: vi.fn(),
+  lastFlatOutcome: vi.fn(),
+  selectFlatNetwork: vi.fn(),
+  flatRelayerTerms: vi.fn(),
+  managerEnd: vi.fn(),
+  shells: [] as { path: string; wallet: { account: FlatAccount; chain: number } | null }[],
+}))
+
+vi.stubEnv('DEV', true)
+vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+
+vi.mock('../src/core/flat-manager-client', () => ({
+  flatManagerSession: () => ({ call: vi.fn(), end: F.managerEnd }),
+}))
+vi.mock('../src/lib/flat-relay', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/flat-relay')>()),
+  flatRelayerTerms: F.flatRelayerTerms,
+}))
+vi.mock('../src/lib/flat-owner', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/flat-owner')>()),
+  connectFlat: F.connectFlat,
+  prepareEnrollment: F.prepareEnrollment,
+  confirmEnrollment: F.confirmEnrollment,
+  stored: F.stored,
+  readFlat: F.readFlat,
+  readPendingFlat: F.readPendingFlat,
+  lastFlatOutcome: F.lastFlatOutcome,
+  selectFlatNetwork: F.selectFlatNetwork,
+}))
+vi.mock('../src/screens/wallet-shell', async (orig) => ({
+  ...(await orig<typeof import('../src/screens/wallet-shell')>()),
+  WalletShell: (p: { path: string; wallet: { account: FlatAccount; chain: number } | null }) => {
+    F.shells.push(p)
+    return h(
+      'main',
+      { 'data-testid': 'wallet-shell', 'data-path': p.path, 'data-safe': p.wallet?.account.safe ?? '' },
+      h('button', { type: 'button', 'data-testid': 'home-first' }, 'Account'),
+    )
+  },
+}))
+
+const { WalletContext } = await import('../src/wallet-context')
+const { default: BrowserWallet } = await import('../src/screens/browser-wallet')
+
+const CHAIN = 84532
+const OWNER = getAddress('0x0000000000000000000000000000000000000a11')
+const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
+const DEVICE = '0x1234' as const
+const REVIEW: Enrollment = { chain: CHAIN, owner: OWNER, safe: SAFE, device: DEVICE }
+const ACCOUNT: FlatAccount = { owner: OWNER, safe: SAFE, nonce: 1n, balance: parseEther('0.05'), registration: '0x01' }
+const LOCAL = { chain: CHAIN, client: {} as never, send: {} as never }
+
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  let reject!: (e: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+let doc: MiniDocument
+let root: MiniElement
+let location: { hash: string; protocol: string }
+let db: IDBDatabase
+
+const q = (id: string) => doc.querySelector(`[data-testid="${id}"]`)
+const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
+
+async function until(ready: () => boolean, label: string) {
+  for (let i = 0; i < 60; i++) {
+    if (ready()) return
+    await settle()
+  }
+  throw new Error(`timed out waiting for ${label}`)
+}
+
+async function mount(path: string) {
+  await act(() =>
+    render(
+      h(WalletContext.Provider, { value: { env: { db, core: {} as never } } }, h(BrowserWallet, { path })),
+      root as never,
+    ),
+  )
+  await settle()
+}
+
+async function holdConfirm() {
+  const btn = q('wallet-confirm')
+  expect(btn, 'Hold button').not.toBeNull()
+  vi.useFakeTimers()
+  try {
+    await act(async () => {
+      btn!.dispatchEvent(new DomEvent('pointerdown', { bubbles: true }))
+      await vi.advanceTimersByTimeAsync(HOLD_MS)
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
+/** Walks from a setup route through network choice to the review screen. */
+async function reachReview(path: string) {
+  await mount(path)
+  await until(() => q('network-continue') !== null, `network choice on ${path}`)
+  await act(() => {
+    q('network-continue')!.click()
+  })
+  await until(() => q('wallet-confirm') !== null, `review on ${path}`)
+  expect(q('wallet-safe')!.textContent).toContain(SAFE)
+}
+
+beforeEach(async () => {
+  doc = new MiniDocument()
+  const page = new MiniNode(null)
+  location = { hash: '', protocol: 'https:' }
+  vi.stubGlobal('document', doc)
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('location', location)
+  vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
+  vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
+  root = doc.body.appendChild(doc.createElement('div'))
+  F.shells.length = 0
+  for (const fn of [F.connectFlat, F.prepareEnrollment, F.confirmEnrollment, F.stored, F.readFlat, F.readPendingFlat, F.lastFlatOutcome, F.selectFlatNetwork, F.flatRelayerTerms, F.managerEnd])
+    fn.mockReset()
+  F.connectFlat.mockResolvedValue(LOCAL)
+  F.prepareEnrollment.mockResolvedValue(REVIEW)
+  F.flatRelayerTerms.mockResolvedValue({ served: true, setups: { perDay: 10, leftToday: 10, resetsAt: '2026-12-20T00:00:00Z' } })
+  F.readPendingFlat.mockResolvedValue(undefined)
+  F.lastFlatOutcome.mockResolvedValue(undefined)
+  ;({ db } = await freshDb())
+})
+
+afterEach(async () => {
+  vi.useRealTimers()
+  await act(() => render(null, root as never))
+  db.close()
+  vi.unstubAllGlobals()
+})
+
+describe('createUnder and the welcome doors', () => {
+  it.each([
+    ['/setup/start/create', 'create'],
+    ['/setup/start/wallet/next', 'wallet'],
+    ['/setup/start/safe/next', 'safe'],
+    ['/setup/device/phone', 'more'],
+    ['/setup/device/board', 'more'],
+  ] as const)('%s reaches confirmEnrollment and carries ReadyOver (%s) to /', async (path, wantEnd) => {
+    const enroll = deferred<FlatAccount>()
+    F.confirmEnrollment.mockImplementation(async (env, _manager, _local, review) => {
+      const account = await enroll.promise
+      await writeStrict(env.db, 'settings', [{ key: 'flat-owner.v1', value: { chain: review.chain } }])
+      return account
+    })
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    const read = deferred<FlatAccount>()
+    F.readFlat.mockReturnValue(read.promise)
+
+    await reachReview(path)
+    location.hash = `#${path}`
+    const endsBefore = F.managerEnd.mock.calls.length
+    await holdConfirm()
+
+    // While confirmEnrollment runs on the setup route: ReadyOver shows 'creating' over the reviewed Safe's Home.
+    await until(() => F.confirmEnrollment.mock.calls.length === 1, 'confirmEnrollment call')
+    expect(q('ready-over')?.getAttribute('data-at')).toBe('creating')
+    expect(q('wallet-shell')?.getAttribute('data-path')).toBe('/')
+    expect(q('wallet-shell')?.getAttribute('data-safe')).toBe(SAFE)
+    expect(F.confirmEnrollment.mock.calls[0][3]).toEqual(REVIEW)
+
+    // Creation finishes: manager session closes and the route moves to /.
+    enroll.resolve(ACCOUNT)
+    await until(() => location.hash === '/', 'navigation to /')
+    expect(F.managerEnd).toHaveBeenCalledTimes(endsBefore + 1)
+
+    // Moving to / (keeping BrowserWallet mounted as wallet.tsx does) carries ReadyOver in 'creating' until readFlat settles.
+    await mount('/')
+    expect(q('ready-over')?.getAttribute('data-at')).toBe('creating')
+    expect(q('wallet-shell')?.getAttribute('data-safe')).toBe(SAFE)
+
+    read.resolve(ACCOUNT)
+    await until(() => q('ready-over')?.getAttribute('data-at') === wantEnd, `ReadyOver end ${wantEnd}`)
+    expect(F.shells.at(-1)?.wallet?.account).toEqual(ACCOUNT)
+
+    // A fresh visit to / does not replay the carried panel.
+    await act(() => render(null, root as never))
+    await mount('/')
+    await until(() => F.readFlat.mock.calls.length === 2, 'second readFlat on /')
+    expect(q('ready-over')).toBeNull()
+  })
+
+  it('returns to the review on a failed creation with Hold able to run again', async () => {
+    const first = deferred<FlatAccount>()
+    const second = deferred<FlatAccount>()
+    F.confirmEnrollment
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(async (env, _manager, _local, review) => {
+        const account = await second.promise
+        await writeStrict(env.db, 'settings', [{ key: 'flat-owner.v1', value: { chain: review.chain } }])
+        return account
+      })
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+
+    await reachReview('/setup/start/create')
+    location.hash = '#/setup/start/create'
+    const endsBefore = F.managerEnd.mock.calls.length
+    await holdConfirm()
+    await until(() => F.confirmEnrollment.mock.calls.length === 1, 'first confirmEnrollment')
+    expect(q('ready-over')?.getAttribute('data-at')).toBe('creating')
+
+    first.reject(new Error('relayer unavailable'))
+    await until(() => q('wallet-confirm') !== null && q('error') !== null, 'return to review after error')
+
+    expect(F.managerEnd).toHaveBeenCalledTimes(endsBefore + 1)
+    expect(q('ready-over')).toBeNull()
+    expect(q('wallet-safe')!.textContent).toContain(SAFE)
+    expect(q('error')?.textContent).toBe('relayer unavailable')
+    expect(location.hash).toBe('#/setup/start/create')
+    expect(q('wallet-confirm')?.hasAttribute('disabled')).toBe(false)
+
+    // Hold runs again after the failure and completes the creation.
+    await holdConfirm()
+    await until(() => F.confirmEnrollment.mock.calls.length === 2, 'second confirmEnrollment')
+    expect(q('ready-over')?.getAttribute('data-at')).toBe('creating')
+
+    second.resolve(ACCOUNT)
+    await until(() => location.hash === '/', 'navigation to / after retry')
+    expect(F.managerEnd).toHaveBeenCalledTimes(endsBefore + 2)
+
+    await mount('/')
+    await until(() => q('ready-over')?.getAttribute('data-at') === 'create', 'ReadyOver end create')
+  })
+})

@@ -64,8 +64,8 @@ body {
   text-decoration: underline;
 }
 
-/* Where a screen has no screen bar: on Lock, muted beside "Forgot your password?", as that link
-   is, in the row of the ways out (components.css, "Lock"). */
+/* Where a screen has no screen bar: on Lock, muted beside "Can't unlock?", as that link is, in the
+   row of the ways out (components.css, "Lock"). */
 .lock__ways > .feedback {
   color: var(--text-muted);
 }
@@ -136,8 +136,11 @@ body {
 }
 
 /* The body's first part draws no rule of its own: the screen bar's rule is right above it. One
-   that opens with a band edge to edge keeps its room under the rule (below). */
+   that opens with a band edge to edge keeps its room under the rule (below). Nor does a sheet's
+   first part over the screen (ui.tsx, BarSheet): the sheet's edge is right above it. */
 .body > .panel:first-child:not(:has(> .stratum--bleed:first-child)),
+.bar-sheet__body > .panel:first-child,
+.bar-sheet__body > .ask-guard > .panel:first-child,
 .body > .word-grid:first-child > .word-grid__list {
   padding-top: 0;
   border-top: 0;
@@ -396,16 +399,25 @@ textarea.input {
   margin-inline: auto;
 }
 
+/* Open, its choices further from the links under them (Max, 18 Dec, on Q289): room under them
+   in the fold itself, which shows at once, as a margin set on opening would ease in with reduced
+   motion (design/base.css) and so measure short as the screen scrolls to them (onboarding.tsx). */
+.welcome__more > .disclosure__body {
+  padding-bottom: var(--space-6);
+}
+
 .welcome__links {
   text-align: center;
 }
 
 /* The links, then right under them the version in short (components.css, 45), the screen's last
-   line, --space-1 over the panel's foot. */
+   line, --space-1 over the panel's foot: they rest there, the door stays under the claim (Max,
+   18 Dec). */
 .welcome__foot {
   display: flex;
   flex-direction: column;
   align-items: center;
+  margin-top: auto;
 }
 
 /* ---- The intro before the password (screens/intro.tsx): the picture (components.css, 41), the
@@ -428,6 +440,12 @@ textarea.input {
 
 .body:has(> .intro-pic) {
   gap: var(--space-7);
+}
+
+/* The foot at least --space-4 under the lines, not --space-7, so the wallet's three lines (Q275)
+   fit 360 × 600 px; where there is room it still rests at the panel's foot. */
+.intro__lines {
+  margin-bottom: calc(var(--space-4) - var(--space-7));
 }
 
 /* The wallet's picture as far under the bar as its lines stand under it (14 Dec: "make some air on
@@ -843,6 +861,12 @@ code.grouped .group {
 .ask-guard[aria-disabled='true'] .btn:not(.btn--hold, [data-testid='dapp-reject'], [data-testid='dapp-close']) {
   opacity: var(--disabled-opacity);
   cursor: default;
+}
+
+/* Home under the panel after a setup (screens/ready-over.tsx; components.css, 56): the wrapper
+   that holds it inert lays nothing out itself. */
+.ready-under {
+  display: contents;
 }
 
 /* ---- The offline phone's request and its reply (screens/companion.tsx), over any screen ------ */

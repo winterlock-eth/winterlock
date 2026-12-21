@@ -390,6 +390,14 @@ describe('Send’s review', () => {
     expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign and send anyway', tone: 'danger', look: SEND_HOLD })
   })
 
+  it('a review the hold signs alone (a team Safe’s proposal under its threshold): “Hold to sign”, and “anyway” after a warning', async () => {
+    await reviewed({ review: { sends: false } })
+    expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign', look: SEND_HOLD })
+    const alike = { address: getAddress('0x2222222222222222222222222222222222222223'), kind: 'sent' as const, label: 'an earlier recipient', lead: 39, trail: 0, differ: 1 }
+    await reviewed({ review: { sends: false, check: check({ to: TO, lookAlikes: [alike] }) } })
+    expect(hold('hold-send')).toMatchObject({ label: 'Hold to sign anyway', tone: 'danger' })
+  })
+
   it('a host that can’t sign: the hold off, saying where to sign', async () => {
     const { s } = await reviewed({ sign: null })
     expect(hold('hold-send')).toMatchObject({ label: 'Sign in the wallet', disabled: true })
@@ -575,9 +583,10 @@ describe('Send’s fee options (a design option)', () => {
     await s.act((t) => click(t, 'fee-tip-more'))
     await s.act((t) => pick(t, 'fee-low-gas'))
     expect(one(s.tree, 'fee-low-gas').props.checked).toBe(true)
-    // one sentence in place of the window, the estimate and the note (Q229)
+    // its note in place of the window, the estimate and the note (Q229): the relayer stops trying
+    // after 7 days, but the signed payment has no end date until a cancellation uses its nonce
     const body = one(s.tree, 'fee-low-gas-body')
-    expect([body.type, body.props.class, text(body)]).toEqual(['p', 'fee-low-gas__body', 'It waits until gas is low, for up to 7 days. Cancelling costs a fee.'])
+    expect([body.type, body.props.class, text(body)]).toEqual(['p', 'fee-low-gas__body', 'It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.'])
     // the window's fee, no tip; the fold says so, no speed chosen and the tip off there
     expect(feeShown(s.tree)).toBe('100000000000000')
     expect(text(one(s.tree, 'send-total'))).toBe('Total at most 0.1001 ETH')

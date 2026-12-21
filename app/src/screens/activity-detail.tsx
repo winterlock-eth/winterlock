@@ -33,7 +33,7 @@ import { ctxFor, short } from '../lib/chain'
 import { type Quotes, quotesFor, usdOf, usdText } from '../lib/prices'
 import { type BookEntry, type Known, type LookAlike, TEXTS as CHECK_TEXTS, addressGroups, bookName, howAlike, saveToBook } from '../lib/recipients'
 import { soloSafe } from '../lib/solo'
-import { AddrPic, ErrorLine, Glyph, HoldButton, NetworkMark, Screen, ShortAddr, icon, useCopy } from '../ui'
+import { AddrPic, COPY_TEXTS, CopyIconButton, ErrorLine, Glyph, HoldButton, NetworkMark, Screen, ShortAddr, copyBare, icon } from '../ui'
 import { Art, TEXTS as ACTIVITY_TEXTS, amountText, iconOf, titleOf, usePartyNames } from './activity'
 import { BOOK_TEXTS, BookNaming, Compare } from './recipients'
 import { knownLabel } from './token'
@@ -75,9 +75,8 @@ export const DETAIL_TEXTS = {
   feeRelayer: 'Paid by this account to the relayer',
   feeSender: 'Paid by the sender',
   hash: 'Transaction hash',
-  copyAddress: 'Copy address',
+  copyAddress: COPY_TEXTS.copy,
   copyHash: 'Copy hash',
-  copied: 'Copied',
   view: (name: string) => `View on ${name}`,
   viewAny: 'View on the explorer',
   newTab: ' (opens in a new tab)',
@@ -113,8 +112,9 @@ export interface DetailBook {
 }
 
 /** The details of entry `id` of `safe` on network `on`, from Activity on `chain`: the way back leads
- * there. */
-export function ActivityDetail(props: { chain: number; safe: Address; on: number; id: string }) {
+ * there. `read`: where another Activity lists it, its reader of the entry, and `missing` its words
+ * where the entry isn't there; else Safe's service's (entryOf). */
+export function ActivityDetail(props: { chain: number; safe: Address; on: number; id: string; read?: (db: IDBDatabase) => Promise<ActivityEntry | null>; missing?: string }) {
   const app = useApp()
   const { on, safe } = props
   // undefined while it is read; null where it can't be found
@@ -130,7 +130,8 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
   useEffect(() => {
     let live = true
     quotesFor(app.env.db, on).then((q) => live && setQuotes(q), () => {})
-    entryOf(app.env.db, on, safe, props.id).then(
+    const read = props.read ?? ((db: IDBDatabase) => entryOf(db, on, safe, props.id))
+    read(app.env.db).then(
       (e) => {
         if (!live) return
         setEntry(e)
@@ -156,7 +157,7 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
           </p>
         ) : (
           <div class="stack stack--sm" data-testid="activity-detail-missing">
-            <p>{DETAIL_TEXTS.missing}</p>
+            <p>{props.missing ?? DETAIL_TEXTS.missing}</p>
             <a href={`#${back}`}>{DETAIL_TEXTS.toActivity}</a>
           </div>
         )}
@@ -508,7 +509,8 @@ function Party(props: { address: Address; name: PartyName | null; book?: (Detail
   const offered = !!b && !naming
   const copy = (
     <CopyValue text={props.address} label={DETAIL_TEXTS.copyAddress} testid="activity-detail-copy-address">
-      <span class="addr-blocks">
+      {/* a copy by hand without line breaks between the blocks (#329) */}
+      <span class="addr-blocks" onCopy={copyBare}>
         {addressGroups(props.address).map((g, i) => (
           <span key={g.at} class={g.bold ? 'addr-blocks__group addr-blocks__group--end' : 'addr-blocks__group'}>
             {i === 0 && <span class="addr-blocks__prefix">0x</span>}
@@ -568,19 +570,10 @@ function Party(props: { address: Address; name: PartyName | null; book?: (Detail
  * anywhere on it copies `text` whole; copied, the check in amber in the icon's place and "Copied"
  * said. */
 export function CopyValue(props: { text: string; label: string; testid: string; children: ComponentChildren }) {
-  const [done, copy] = useCopy(props.text)
   return (
-    <>
-      <button type="button" class={`tx-copy${done ? ' is-done' : ''}`} aria-label={`${props.label}: ${props.text}`} title={props.label} data-testid={props.testid} data-value={props.text} onClick={copy}>
-        {props.children}
-        <svg class="tx-copy__icon" aria-hidden="true" focusable="false">
-          <use href={icon(done ? 'state-yes' : 'addr-copy')} />
-        </svg>
-      </button>
-      <span class="sr-only" aria-live="polite">
-        {done ? DETAIL_TEXTS.copied : ''}
-      </span>
-    </>
+    <CopyIconButton text={props.text} class="tx-copy" iconClass="tx-copy__icon" testid={props.testid} label={props.label} ariaLabel={`${props.label}: ${props.text}`}>
+      {props.children}
+    </CopyIconButton>
   )
 }
 

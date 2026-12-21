@@ -46,7 +46,7 @@ export class FlatWaitingError extends Error {
 function stateGone(block: bigint, nonce: bigint, e: unknown): never {
   if (!isHistoryUnavailable(e)) throw e
   throw new HistoryUnavailableError(`This RPC no longer serves the Safe's history at block ${block}, which finding the transaction that used nonce ${nonce} needs. ` +
-    'The approval is still pending. Check again with an RPC that keeps the chain\'s history (an archive node).', { cause: e })
+    'Check again with an RPC that keeps the chain\'s history (an archive node).', { cause: e })
 }
 
 export interface Execution {
@@ -87,14 +87,14 @@ export async function executionOf(local: Pick<Local, 'client'>, safe: Address, n
 
 /** The transaction that used `nonce`, from the first block whose state shows it used, searched
  * from `start` (a block where the nonce was still open) to `latest`. Needs the Safe's state at
- * past blocks: an RPC without it leaves the approval pending (HistoryUnavailableError). */
+ * past blocks: an RPC without it throws HistoryUnavailableError. */
 export async function consumedNonce(local: Local, safe: Address, nonce: bigint, start: bigint, latest: bigint) {
   const { client } = local
   const at = (blockNumber: bigint) => client.readContract({
     address: safe, abi: SAFE_ABI, functionName: 'nonce', blockNumber,
   }).catch(e => stateGone(blockNumber, nonce, e))
   if (latest <= start || await at(start) !== nonce || await at(latest) <= nonce)
-    throw new Error('Cannot verify the original Safe nonce. The approval is still pending.')
+    throw new Error(`Cannot verify the Safe's history for nonce ${nonce}. Check again.`)
   let low = start
   let high = latest
   while (low + 1n < high) {
@@ -102,7 +102,7 @@ export async function consumedNonce(local: Local, safe: Address, nonce: bigint, 
     if (await at(mid) <= nonce) low = mid
     else high = mid
   }
-  if (await at(low) !== nonce) throw new Error('Inconsistent Safe history. The approval is still pending.')
+  if (await at(low) !== nonce) throw new Error(`Inconsistent Safe history for nonce ${nonce}. Check again.`)
   const block = await client.getBlock({ blockNumber: high })
   const logs = await client.getLogs({ address: safe, blockHash: block.hash }).catch(e => stateGone(high, nonce, e))
   const events = parseEventLogs({ abi: SAFE_ABI, eventName: ['ExecutionSuccess', 'ExecutionFailure'], logs, strict: true })
@@ -118,7 +118,7 @@ export async function consumedNonce(local: Local, safe: Address, nonce: bigint, 
     matches.push(run)
   }
   if (matches.length !== 1 || (await client.getBlock({ blockNumber: high })).hash !== block.hash)
-    throw new Error('No unique direct execution at this Safe nonce. The approval is still pending.')
+    throw new Error(`No unique direct execution at Safe nonce ${nonce}. Check what executed on chain before paying again.`)
   return matches[0]
 }
 

@@ -1,7 +1,9 @@
 // What can take a Safe over (lib/takeover.ts), refused before a key signs: a call to the Safe
 // itself (but a cancel, and from the queue a change of owners or a setting put back, which
 // safe-undo.test.ts covers), a delegatecall to anything but
-// MultiSendCallOnly v1.4.1 with its code checked and its calls under the same rule, and a gas refund
+// MultiSendCallOnly v1.4.1 with its code checked and its calls under the same rule, and a gas refund.
+// A shared Safe's vote in the wallet (team-send.ts, teamSelfCall) signs no call to the Safe itself
+// but a cancel: no change of signers or threshold, nor a setting put back.
 import { type Address, type Hex, encodeFunctionData, parseAbi, zeroAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import type { Ctx } from '../src/lib/chain'
@@ -11,6 +13,7 @@ import { ownerChangeData } from '../src/lib/owner-calls'
 import type { RelayerTerms } from '../src/lib/relayer'
 import { ERC20_ABI, MULTISEND, type SafeTx, batchTx, cancelTx, safeTx } from '../src/lib/safe'
 import { SELF_RULE, SIGNED_SELF_CALLS, refundTerms, refuseTakeover, selfCallRefusal, selfCallWords, splitRule, takeoverRefusal } from '../src/lib/takeover'
+import { TEAM_TEXTS, teamSelfCall } from '../src/lib/team-send'
 import { ChainStandIn, MULTISEND_CODE } from './chain-stand-in'
 
 const SAFE = '0x7e3ad4Cd7d0f546c22aA19635066cfA859fD12c1' as Address
@@ -70,6 +73,43 @@ describe('a call to the Safe itself', () => {
       expect(takeoverRefusal(tx({ to: SAFE, data }), SAFE, 'queue', null)).toBeNull()
     }
     expect(takeoverRefusal(cancelTx(SAFE, 3n), SAFE, 'queue', null)).toBeNull()
+  })
+})
+
+describe('a shared Safe’s vote in the wallet', () => {
+  const UNDO = parseAbi(['function disableModule(address prevModule, address module)'])
+  it('refuses every call to the Safe itself, signer changes and settings put back included, alone or in a batch; a cancel and a transfer pass', () => {
+    const calls: [Hex, string][] = [
+      [addOwner, 'addOwnerWithThreshold'],
+      [ownerChangeData([OWNER, STRANGER], { kind: 'remove', owner: STRANGER, threshold: 1 }), 'removeOwner'],
+      [ownerChangeData([OWNER], { kind: 'swap', oldOwner: OWNER, newOwner: STRANGER }), 'swapOwner'],
+      [ownerChangeData([OWNER], { kind: 'threshold', threshold: 1 }), 'changeThreshold'],
+      [enableModule, 'enableModule'],
+      [encodeFunctionData({ abi: UNDO, functionName: 'disableModule', args: ['0x0000000000000000000000000000000000000001', STRANGER] }), 'disableModule'],
+      [setGuard, 'setGuard'],
+      [encodeFunctionData({ abi: SELF, functionName: 'setGuard', args: [zeroAddress] }), 'setGuard'],
+      [encodeFunctionData({ abi: SELF, functionName: 'setModuleGuard', args: [STRANGER] }), 'setModuleGuard'],
+      [setHandler, 'setFallbackHandler'],
+      [setup, 'setup'],
+    ]
+    for (const [data, what] of calls) {
+      expect(teamSelfCall(tx({ to: SAFE, data }), SAFE)).toBe(TEAM_TEXTS.selfCall(what))
+      expect(teamSelfCall(batchTx([{ to: OTHER, value: 1n, data: '0x' }, { to: SAFE, value: 0n, data }], 3n), SAFE)).toBe(TEAM_TEXTS.selfCall(what))
+    }
+    expect(teamSelfCall(tx({ to: SAFE, value: 1n }), SAFE)).toBe(TEAM_TEXTS.selfCall('with ETH and no data'))
+    expect(TEAM_TEXTS.selfCall('addOwnerWithThreshold')).toBe(
+      'Winterlock doesn’t sign this. It calls the Safe itself (addOwnerWithThreshold). A call to the Safe itself can enable a module, set a guard or a fallback handler, or add a signer. The wallet signs no such call for a shared Safe, only a cancel.',
+    )
+    expect(teamSelfCall(cancelTx(SAFE, 3n), SAFE)).toBeNull()
+    expect(teamSelfCall(tx({ to: USDC, data: transfer }), SAFE)).toBeNull()
+    expect(teamSelfCall(tx({ to: OTHER, value: 1n }), SAFE)).toBeNull()
+  })
+
+  it('refuses delegatecalls and batches even without a call to the Safe itself', () => {
+    expect(teamSelfCall(tx({ to: OTHER, data: '0x12345678', operation: 1 }), SAFE)).toBe(TEAM_TEXTS.notCall)
+    expect(teamSelfCall(tx({ to: SAFE, operation: 1 }), SAFE)).toBe(TEAM_TEXTS.notCall)
+    expect(teamSelfCall(tx({ to: MULTISEND.address, data: '0x8d80ff0a', operation: 1 }), SAFE)).toBe(TEAM_TEXTS.notCall)
+    expect(teamSelfCall(batchTx([{ to: OTHER, value: 1n, data: '0x' }, { to: USDC, value: 0n, data: transfer }], 3n), SAFE)).toBe(TEAM_TEXTS.notCall)
   })
 })
 

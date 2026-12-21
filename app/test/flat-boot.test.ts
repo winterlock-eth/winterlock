@@ -16,7 +16,8 @@ it('keeps production, missing endpoints and retired setup links closed', () => {
       expect(walletRoute(path, { ...local, VITE_FLAT_RELAYER: 'http://user@127.0.0.1' }, ordinary)).toBeNull()
     }
   }
-  for (const path of ['/owner', '/slot/1', '/setup/start/safe', '/setup/key', '/setup/words', '/setup/pair', '/join', '/dapp', '/admin-key/move']) {
+  // (the welcome's doors open /setup/start/safe again: test/wallet-shell.test.ts)
+  for (const path of ['/owner', '/slot/1', '/setup/key', '/setup/words', '/setup/pair', '/join', '/dapp', '/admin-key/move']) {
     expect(walletRoute(path, local, true)).toBeNull()
     expect(walletRoute(path, local, false)).toBeNull()
   }
@@ -35,14 +36,14 @@ it('requires explicit, separate entry points for the wallet and guardian', () =>
   expect(walletRoute('/flat/guardian', { DEV: true, VITE_FLAT_GUARDIAN_MODE: '1' }, false)).toBe('guardian')
 })
 
-it('opens the local Safe’s token pages and Activity in the wallet, and no other Safe screen', () => {
+it('opens the local Safe’s token pages, Activity and Connected sites in the wallet, and no other Safe screen', () => {
   const safe = `/safe/31337/0x${'aB'.repeat(20)}`
-  for (const tail of ['send', 'receive', 'activity', 'token/native', `token/0x${'cD'.repeat(20)}`]) {
+  for (const tail of ['send', 'receive', 'activity', 'sites', 'token/native', `token/0x${'cD'.repeat(20)}`]) {
     expect(walletRoute(`${safe}/${tail}`, local, true)).toBe('ordinary')
     expect(walletRoute(`${safe}/${tail}`, local, false)).toBeNull()
     expect(walletRoute(`${safe}/${tail}`, { ...local, DEV: false }, true)).toBeNull()
   }
-  for (const tail of ['', 'token', 'token/', 'token/0x12', 'token/eth', 'token/native/x', 'activity/', 'tx/0x00', 'owners', 'waiting', 'details', 'sites', 'batch'])
+  for (const tail of ['', 'token', 'token/', 'token/0x12', 'token/eth', 'token/native/x', 'activity/', 'tx/0x00', 'owners', 'waiting', 'details', 'sites/', 'sites/x', 'batch'])
     expect(walletRoute(`${safe}/${tail}`, local, true)).toBeNull()
   expect(walletRoute(`/safe/11155111/0x${'ab'.repeat(20)}/activity`, local, true)).toBeNull()
 })

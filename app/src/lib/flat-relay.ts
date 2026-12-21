@@ -4,7 +4,8 @@
 // happened in plain words (flat-refusals.ts), and a refusal's Retry-After holds back the same
 // request until then: nothing here repeats a write or asks for a signature by itself.
 import { type Address, type Hex, getAddress, zeroAddress } from 'viem'
-import type { FlatAccount } from './flat-owner'
+import { exactUnits, feeUnits } from './amounts'
+import type { FlatAccount, TeamAccount } from './flat-owner'
 import { endpointProblem, flatNetworkName, flatTestnets } from './flat-networks'
 import { type Refusal, type RelayerTerms, refusalText } from './flat-refusals'
 import type { Quote, RelayedView, RelayerTerms as Terms, SafeTxJson } from './relayer'
@@ -28,14 +29,51 @@ export function flatRelayUrl(config: string | undefined = import.meta.env.VITE_F
   return u.origin
 }
 
+/** `said`: the relayer's own words, where it gave any. */
 export class RelayError extends Error {
-  constructor(readonly status: number, message: string, readonly code?: string, readonly retryAt?: number) { super(message) }
+  constructor(readonly status: number, message: string, readonly code?: string, readonly retryAt?: number, readonly said?: string) { super(message) }
 }
+
+const eth = (value: bigint) => `${exactUnits(value, 18)} ETH`
+
+/** Where the Safe's ETH doesn't cover what a transaction sends and the relayer's fee (Q323): `said`,
+ * or `shared` where a shared Safe pays its own fee (Q329), then what it holds, what the transaction
+ * sends and, where the relayer's quote gave it, the most the fee takes, rounded up as a fee shows
+ * (feeUnits, "up to 0.000001 ETH" below that). */
+export const LOW_ETH = {
+  said: 'Your wallet needs more ETH to pay the fee for this transaction.',
+  shared: 'This Safe needs more ETH to pay the fee for this transaction.',
+  amounts: (balance: bigint, value: bigint, fee?: bigint) =>
+    `It holds ${eth(balance)}${value ? `, and this transaction sends ${eth(value)}` : ''}${fee === undefined ? '' : `; the fee is up to ${feeUnits(fee, 18).replace(/^less than /, '')} ETH`}.`,
+}
+
+/** LOW_ETH in full, as quoteFlat refuses: the Safe's `balance`, what the transaction sends
+ * (`value`), and the most the fee takes where a quote said it (`fee`); in the shared Safe's words
+ * where `shared`. */
+export class LowEth extends Error {
+  constructor(readonly balance: bigint, readonly value: bigint, readonly fee?: bigint, readonly shared = false) {
+    super(`${shared ? LOW_ETH.shared : LOW_ETH.said} ${LOW_ETH.amounts(balance, value, fee)}`)
+  }
+}
+
+/** Matches the relayer's quote refusal where the Safe's balance doesn't cover what the
+ * transaction sends and the fee (`ethOnly`: ETH alone, as quoteFlat checks; otherwise ETH, USDC,
+ * or USDC or ETH, as send-max checks; the relayer's quote.ts). */
+export function isLowBalanceRefusal(said: string, ethOnly = false): boolean {
+  const m = /^the Safe holds too little (USDC or ETH|ETH|USDC) to pay for this transaction and what it sends\.?$/i.exec(said)
+  return !!m && (!ethOnly || m[1].toUpperCase() === 'ETH')
+}
+
+/** The relayer's refusal of a quote where the Safe's ETH doesn't cover what the transaction sends
+ * and the fee: 400 with no code, in these words alone (the relayer's quote.ts). */
+export const relayerLowEth = (e: unknown) => e instanceof RelayError && e.status === 400 && !e.code &&
+  isLowBalanceRefusal(e.said ?? '', true)
 
 /** Requests the relayer asked to wait for (Retry-After), by kind: until then they aren't sent. */
 const held = new Map<string, RelayError>()
+// a team Safe's key grant counts against the same day's setups as a setup (relayer: POST /flat/grant)
 const holdKey = (path: string, post: boolean, chain?: number) =>
-  `${post ? 'POST' : 'GET'} ${path.startsWith('/transactions/') ? '/transactions/' : path} ${chain ?? ''}`
+  `${post ? 'POST' : 'GET'} ${path.startsWith('/transactions/') ? '/transactions/' : path === '/flat/grant' ? '/flat/setup' : path} ${chain ?? ''}`
 
 /** Throws the refusal the relayer gave for this kind of request if its Retry-After hasn't passed. */
 export function heldRefusal(path: string, post: boolean, chain?: number) {
@@ -73,7 +111,7 @@ async function request<T>(url: string, path: string, body?: unknown, timeout = 1
   })
   if (!testnets) {
     const json = await response.json()
-    if (!response.ok) throw new RelayError(response.status, `The local relayer refused the request. ${json.error ?? response.status}`)
+    if (!response.ok) throw new RelayError(response.status, `The local relayer refused the request. ${json.error ?? response.status}`, undefined, undefined, typeof json.error === 'string' ? json.error : undefined)
     return json
   }
   const json = await response.json().catch(() => undefined)
@@ -85,7 +123,7 @@ async function request<T>(url: string, path: string, body?: unknown, timeout = 1
   }
   refusal.retryAfter = retryAfterOf(response.headers.get('retry-after'), response.status, refusal.code, extra)
   const retryAt = refusal.retryAfter !== undefined ? Date.now() + refusal.retryAfter * 1000 : undefined
-  const failure = new RelayError(response.status, refusalText(refusal, network === undefined ? 'this network' : flatNetworkName(network)), refusal.code, retryAt)
+  const failure = new RelayError(response.status, refusalText(refusal, network === undefined ? 'this network' : flatNetworkName(network)), refusal.code, retryAt, refusal.error)
   if (retryAt !== undefined) held.set(holdKey(path, body !== undefined, network), failure)
   throw failure
 }
@@ -157,6 +195,34 @@ export async function sponsorFlat(url: string, setup: FlatSetup | TreeSetup) {
   return result.txHash
 }
 
+/** A team Safe's payment key for an existing member (POST /flat/grant): the row it goes in, in
+ * decimal, the key's public key, and the proofs grantTeamKey signed for that row and key. The
+ * relayer builds the key's entry itself (leanSphincs-f, scoped to `safe`, transactions only). */
+export interface FlatGrant {
+  chainId: number
+  owner: Address
+  safe: Address
+  manager: Hex
+  row: string
+  device: Hex
+  deadline: string
+  grant: Hex
+  possession: Hex
+}
+
+/** Sends a team Safe's key grant through the relayer, sponsored as a setup. A null transaction hash
+ * means the row already holds this key. */
+export async function grantFlat(url: string, g: FlatGrant): Promise<Hex | null> {
+  if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+  const { chainId, owner, safe, manager, row, device, deadline, grant, possession } = g
+  const result = await request<Pick<FlatGrant, 'chainId' | 'owner' | 'safe' | 'row' | 'device'> & { txHash: Hex | null }>(url, '/flat/grant',
+    { chainId, owner, safe, manager, row, device, deadline, grant, possession }, 45_000)
+  if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.row !== row || result.device !== device ||
+      (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
+    throw new Error('The relayer returned a different grant.')
+  return result.txHash
+}
+
 function uint(n: string) {
   if (typeof n !== 'string' || !/^[1-9]\d{0,77}$/.test(n) || BigInt(n) >= 1n << 256n)
     throw new Error('Invalid relayer gas fields.')
@@ -193,7 +259,13 @@ export function withFlatRefund(tx: SafeTx, quote: FlatQuote): SafeTx {
   }
 }
 
-export async function quoteFlat(chain: number, wallet: FlatAccount, tx: SafeTx): Promise<FlatQuote | undefined> {
+/** The relayer's quote for `tx` from the wallet's Safe; from a team Safe (`team`, its owners and
+ * threshold) with no signers named, so the relayer counts the threshold's costliest set
+ * (relayer/src/quote.ts, signersFor). Where the Safe's ETH doesn't cover what `tx` sends and the
+ * fee, whether the relayer refuses the quote for it or the quote shows it, refused as LowEth, in
+ * the shared Safe's words from a team Safe. */
+export async function quoteFlat(chain: number, wallet: Pick<FlatAccount, 'safe' | 'owner' | 'registration' | 'balance'>, tx: SafeTx,
+  team?: Pick<TeamAccount, 'owners' | 'threshold'>): Promise<FlatQuote | undefined> {
   const url = flatRelayUrl()
   if (!url) return
   const { safe, owner, registration } = wallet
@@ -205,9 +277,13 @@ export async function quoteFlat(chain: number, wallet: FlatAccount, tx: SafeTx):
   const q = await request<Quote>(url, '/quote', {
     chainId: chain, safe, to: tx.to, value: tx.value.toString(), data: tx.data, operation: tx.operation,
     nonce: tx.nonce.toString(), currency: 'ETH',
-  })
+  }).catch((e: unknown) => { throw relayerLowEth(e) ? new LowEth(wallet.balance, tx.value, undefined, !!team) : e })
+  const signers = team
+    ? q.signers.length === Number(team.threshold) && new Set(q.signers).size === q.signers.length &&
+      q.signers.every(s => team.owners.some(o => o.address === s))
+    : q.signers.length === 1 && q.signers[0] === owner
   if (q.chainId !== chain || q.safe !== safe || q.currency !== 'ETH' || q.token !== null || q.decimals !== 18 ||
-      q.signers.length !== 1 || q.signers[0] !== owner || q.debt !== '0' || !/^0x[0-9a-f]{64}$/.test(q.safeTxHash))
+      !signers || q.debt !== '0' || !/^0x[0-9a-f]{64}$/.test(q.safeTxHash))
     throw new Error('The relayer quoted a different account or currency, or added setup debt.')
   const quote = {
     url, chain, safe, registration, hash: q.safeTxHash, receiver,
@@ -216,8 +292,7 @@ export async function quoteFlat(chain: number, wallet: FlatAccount, tx: SafeTx):
   const payment = withFlatRefund(tx, quote)
   if (!matches(payment, q.safeTx) || mostPaid(payment) !== quote.total)
     throw new Error('The relayer changed the payment or misreported the refund.')
-  if (tx.value + quote.total > wallet.balance)
-    throw new Error(flatTestnets() ? 'The Safe’s ETH doesn’t cover this payment and the relayer’s fee.' : 'Insufficient local Safe balance including the refund.')
+  if (tx.value + quote.total > wallet.balance) throw new LowEth(wallet.balance, tx.value, quote.total, !!team)
   return quote
 }
 
@@ -226,6 +301,10 @@ type Included = { hash: Hex; payment: bigint }
 
 /** On recovery look up the exact SafeTx first. The caller can find an
  * already mined transaction, or authorize resubmission on a confirmed 404. */
+/** What the relayed payment's wait ends with when the relayer has not included it by the deadline. The
+ * payment stays pending in the wallet (Home's waiting row), so no screen pins this as an error. */
+export const STILL_PENDING = 'The transaction is still pending. Check the Safe before trying again.'
+
 export async function deliverFlat(quote: RelayIdentity, tx: SafeTx, signatures: Hex,
   recover?: (missing: boolean) => Promise<Included | undefined>) {
   const { safe, chain: chainId, hash, url } = quote
@@ -255,7 +334,7 @@ export async function deliverFlat(quote: RelayIdentity, tx: SafeTx, signatures: 
       return { hash: rec.txHash, payment: uint(rec.payment) }
     }
     if (rec.status !== 'waiting' && rec.status !== 'sent') throw new Error('Unknown relayer status.')
-    if (Date.now() >= deadline) throw new Error('The transaction is still pending. Check the Safe before trying again.')
+    if (Date.now() >= deadline) throw new Error(STILL_PENDING)
     await new Promise(resolve => setTimeout(resolve, 500))
     rec = await request<RelayedView>(url, `/transactions/${hash}`, undefined, 15_000, chainId)
   }

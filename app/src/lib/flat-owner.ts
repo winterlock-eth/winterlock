@@ -9,6 +9,7 @@ import {
 import { hasVerifiedQuorum } from './signing-quorum'
 import manifest from '../../../contracts/flat-owner.json'
 import { assertWalletProfile, browserWallet } from './browser-profile'
+import { isMemberCode } from './chain'
 import { get, remove, setting, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatMemberRuntime, flatWallet } from './flat-address'
@@ -23,13 +24,14 @@ import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { historyFloor, logBlocks } from './flat-chain-params'
 import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock } from './flat-receipt'
-import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
-import { type Core, recordStatelessThen } from './keylog'
+import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
+import { type Core, Refused, recordStatelessThen } from './keylog'
 import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, readChainLogs } from './log-range'
-import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
+import { FLAT_TEAM_VOTE_PREFIX, type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
-import { MODULES_ABI, SENTINEL, SLOTS } from './safe-settings'
+import { MODULES_ABI, SENTINEL, SLOTS, type SetupRefusal, settingRefusal, slotAddress } from './safe-settings'
 import { SAFE_141, SAFE_141_CODE, initializer } from './solo'
+import { teamSelfCall } from './takeover'
 
 export const OWNER_ABI = parseAbi([
   'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
@@ -296,8 +298,18 @@ export async function readMember(local: Local, owner: Address, manager: Hex, blo
   return { member, row, plan }
 }
 
+/** A Safe checkSafeSetup refused: its message, and `reason`, why (lib/safe-settings.ts, SetupRefusal),
+ * for a screen that says it in its own words. */
+export class SafeSetupError extends Error {
+  constructor(message: string, readonly reason: SetupRefusal) {
+    super(message)
+  }
+}
+
 /** The pinned Safe proxy and singleton (Safe v1.4.1 L2), no guard, no module, the canonical fallback handler.
- * A team Safe was never set up by this wallet, so its refusals say what the wallet doesn't sign for. */
+ * A team Safe was never set up by this wallet, so its refusals say what the wallet doesn't sign for.
+ * Each refusal is a SafeSetupError, its reason the first that applies (lib/safe-settings.ts,
+ * settingRefusal), or `guard` or `handler` for a word with more than an address in it. */
 async function checkSafeSetup(local: Local, safe: Address, blockNumber: bigint, team = false) {
   const { client } = local
   const pins = safePins(local.chain)
@@ -307,16 +319,19 @@ async function checkSafeSetup(local: Local, safe: Address, blockNumber: bigint, 
     client.getStorageAt({ address: safe, slot: '0x0', blockNumber }),
   ])
   if (!code || keccak256(code) !== pins.SafeProxy || !slot || BigInt(slot) !== BigInt(SAFE_141.singletonL2))
-    throw new Error(team ? 'The wallet doesn’t sign for this Safe’s version.' : `The ${local.testnet ? '' : 'local '}Safe proxy or singleton changed.`)
+    throw new SafeSetupError(team ? 'The wallet doesn’t sign for this Safe’s version.' : `The ${local.testnet ? '' : 'local '}Safe proxy or singleton changed.`, 'version')
   const [guard, handler, [modules, next]] = await Promise.all([
     client.getStorageAt({ address: safe, slot: SLOTS.guard, blockNumber }),
     client.getStorageAt({ address: safe, slot: SLOTS.fallbackHandler, blockNumber }),
     client.readContract({ address: safe, abi: MODULES_ABI, functionName: 'getModulesPaginated', args: [SENTINEL, 1n], blockNumber }),
   ])
   if (!guard || BigInt(guard) !== 0n || !handler || BigInt(handler) !== BigInt(SAFE_141.fallbackHandler) ||
-      modules.length || next !== SENTINEL) throw new Error(team
-    ? 'This Safe has a module, a guard or its own handler, which the wallet doesn’t sign for.'
-    : 'The local Safe guard, modules or fallback handler changed.')
+      modules.length || next !== SENTINEL) {
+    const reason = settingRefusal({ modules: [...modules], moreModules: next !== SENTINEL, guard: slotAddress(guard), moduleGuard: null, fallbackHandler: slotAddress(handler) })
+    throw new SafeSetupError(team
+      ? 'This Safe has a module, a guard or its own handler, which the wallet doesn’t sign for.'
+      : 'The local Safe guard, modules or fallback handler changed.', reason ?? (!guard || BigInt(guard) !== 0n ? 'guard' : 'handler'))
+  }
 }
 
 export async function readSafe(local: Local, safe: Address, owner: Address, blockNumber: bigint, cosigner?: Address) {
@@ -339,16 +354,12 @@ export async function readSafe(local: Local, safe: Address, owner: Address, bloc
 
 function ownerKind(code: Hex | undefined): TeamOwner['kind'] {
   if (!code || code === '0x') return 'key'
-  const prefix = manifest.member.runtimePrefix.toLowerCase()
-  const c = code.toLowerCase()
-  return c.length === prefix.length + 64 && c.startsWith(prefix) && !/^0*$/.test(c.slice(prefix.length)) ? 'winterlock' : 'contract'
+  return isMemberCode(code) ? 'winterlock' : 'contract'
 }
 
-/** A team Safe: the pinned setup always (checkSafeSetup), any threshold, `owner` among its owners,
- * and each owner classified. */
-export async function readTeamSafe(local: Local, safe: Address, owner: Address, blockNumber: bigint) {
+/** A Safe's owners, each classified, its threshold, nonce and balance, at one block. */
+async function teamOwners(local: Local, safe: Address, blockNumber: bigint) {
   const { client } = local
-  await checkSafeSetup(local, safe, blockNumber, true)
   const wallet = { address: safe, abi: SAFE_ABI, blockNumber }
   const [owners, threshold, nonce, balance] = await Promise.all([
     client.readContract({ ...wallet, functionName: 'getOwners' }),
@@ -356,10 +367,46 @@ export async function readTeamSafe(local: Local, safe: Address, owner: Address, 
     client.readContract({ ...wallet, functionName: 'nonce' }),
     client.getBalance({ address: safe, blockNumber }),
   ])
-  if (!owners.includes(owner)) throw new Error('This wallet’s signer isn’t an owner of this Safe.')
   const kinds = await Promise.all(owners.map(async address =>
     ({ address, kind: ownerKind(await client.getCode({ address, blockNumber })) })))
   return { owners: kinds, threshold, nonce, balance }
+}
+
+/** A team Safe: the pinned setup always (checkSafeSetup), any threshold, `owner` among its owners,
+ * and each owner classified. */
+export async function readTeamSafe(local: Local, safe: Address, owner: Address, blockNumber: bigint) {
+  await checkSafeSetup(local, safe, blockNumber, true)
+  const read = await teamOwners(local, safe, blockNumber)
+  if (!read.owners.some(o => o.address === owner)) throw new Error('This wallet’s signer isn’t an owner of this Safe.')
+  return read
+}
+
+const VERSION_ABI = parseAbi(['function VERSION() view returns (string)'])
+
+/** A Safe as Adding a Safe reads it, at the latest block, before any key is made: why the wallet
+ * doesn't sign for it (`refused`, checkSafeSetup's SafeSetupError reason: lib/safe-settings.ts,
+ * SetupRefusal), else its owners, each classified (a label: a Winterlock signer is recognised by
+ * its code alone), its threshold, and whether `owner` is one of them. An address with no Safe, or
+ * one that doesn't answer as a Safe does, throws. */
+export async function readJoin(local: Local, safe: Address, owner: Address): Promise<{ refused?: SetupRefusal; owners?: TeamOwner[]; threshold?: number; signer: boolean }> {
+  const { client } = local
+  const blockNumber = await client.getBlockNumber()
+  const code = await client.getCode({ address: safe, blockNumber })
+  if (!code || code === '0x') throw new Error('There’s no Safe at this address on this network.')
+  const refused = await checkSafeSetup(local, safe, blockNumber, true).then(
+    () => undefined,
+    (e) => {
+      if (e instanceof SafeSetupError) return e.reason
+      throw e
+    },
+  )
+  if (refused === 'version') {
+    await client.readContract({ address: safe, abi: VERSION_ABI, functionName: 'VERSION', blockNumber })
+      .catch(() => { throw new Error('This address doesn’t answer as a Safe does.') })
+    return { refused, signer: false }
+  }
+  const { owners, threshold } = await teamOwners(local, safe, blockNumber)
+  return { ...refused ? { refused } : {}, owners, threshold: Number(threshold), signer: owners.some(o => o.address === owner) }
 }
 
 async function live(local: Local, k: Keys, cosigner?: Address) {
@@ -794,14 +841,23 @@ export async function teamState(env: Env, local: Local, safe: Address) {
   return (await readTeam(local, await stored(env.db), getAddress(safe))).state
 }
 
+/** The registration of this browser's payment key for the team Safe `safe` on `chain`, as this
+ * browser keeps it, nothing read from the chain; null where it keeps none. */
+export async function teamRegistration(db: IDBDatabase, chain: number, safe: Address): Promise<Hex | null> {
+  const team = (await stored(db)).teams?.find(t => t.chain === chain && t.safe === getAddress(safe) && !t.retired)
+  return team?.registration ?? null
+}
+
 /** Grant this browser a payment key for a team Safe: a fresh key, rights TX only, scoped to the
  * Safe, at the next unused row from TEAM_ROW. The key and its expected registration are sealed
- * before the edit is sent, so a lost receipt resumes with the same key. Direct local sends only. */
+ * before the edit is sent, so a lost receipt resumes with the same key. Through the relayer where
+ * there is one (POST /flat/grant, sponsored as a setup; on the test networks always), else by a
+ * direct local send. */
 export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Address, step = stepNone) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     const { db, core } = env
-    const { client, chain } = local
-    if (local.relayer || flatRelayUrl() || local.testnet) throw new Error('Team Safe keys are granted on a local chain only.')
+    const { client, chain, relayer } = local
+    if (relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
     let k = await stored(db)
     const { state, member, team, row: live, blockNumber } = await readTeam(local, k, getAddress(safe))
     if (state.registration) return state
@@ -842,10 +898,29 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
           : manager.call<Uint8Array>('flatSignGrant', { ...intent, records }),
       ))
     }
+    // A refusal whose Retry-After hasn't passed refuses again before any key signs.
+    if (relayer && local.testnet) heldRefusal('/flat/grant', true, chain)
     step('Granting payment rights for this Safe')
     const grant = await proof(false)
     const possession = await proof(true)
-    await local.send(owner, encodeFunctionData({
+    if (relayer) {
+      step(local.testnet ? 'Requesting the sponsored grant from the relayer' : 'Requesting the sponsored grant from the local relayer')
+      const hash = await grantFlat(relayer, {
+        chainId: chain, owner, safe: state.safe, manager: k.manager, row: entry.row, device: key.publicKey,
+        deadline: String(deadline), grant, possession,
+      })
+      if (hash) {
+        // A public RPC can trail the relayer's node by a block or two.
+        const receipt = local.testnet
+          ? await client.waitForTransactionReceipt({ hash, timeout: 60_000 })
+          : await client.getTransactionReceipt({ hash })
+        if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.to?.toLowerCase() !== MULTISEND.address.toLowerCase())
+          throw new Error('Unexpected sponsored grant receipt.')
+        const events = parseEventLogs({ abi: OWNER_ABI, eventName: 'Written', logs: receipt.logs })
+        if (!events.some(l => getAddress(l.address) === owner && l.args.row === row && l.args.stamp === entry.registration))
+          throw new Error('No matching payment key registration receipt.')
+      }
+    } else await local.send(owner, encodeFunctionData({
       abi: OWNER_ABI, functionName: 'edit', args: [0n, row, next, { deadline, proof: grant }, possession, 0n],
     }))
     const granted = (await readTeam(local, await stored(db), state.safe)).state
@@ -854,17 +929,23 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
   })
 }
 
+type TeamVote = { registration: Hex; signature: Hex }
+
 /** This browser's vote on a team Safe's transaction, with the Safe's payment key in its row's
  * context: a contract signature (v = 0), for the Safe's signatures or a queue's confirmation.
  * Nothing is sent. The Safe accepts it only while its nonce is the transaction's + 1, as during
- * execTransaction (FlatSafeOwner._validate). */
+ * execTransaction (FlatSafeOwner._validate). Sealed before it is returned, by chain, Safe and
+ * SafeTx hash: asked again for the same transaction with the same key, it gives the same bytes, so
+ * a post whose answer was lost sends them again (johba's nit 4 on #307). */
 export function teamVote(env: Env, local: Local, safe: Address, tx: SafeTx) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     const { client, chain } = local
+    assertUnlocked(env.db)
     const { state, team, ctx } = await readTeam(local, await stored(env.db), getAddress(safe))
     if (!ctx || !team?.key) throw new Error('This browser has no payment key for this Safe.')
     if (tx.nonce < state.nonce) throw new Error('The Safe nonce changed. Review the transaction again.')
-    if (tx.operation !== 0) throw new Error('A team Safe vote signs a call only.')
+    const refused = teamSelfCall(tx, state.safe)
+    if (refused) throw new Refused(refused)
     const payload = encodeForCore(tx)
     const hash = bytesToHex(await env.core.call<Uint8Array>('safeTxHash', { chain, safe: hexToBytes(state.safe), tx: payload }))
     const onchain = await client.readContract({
@@ -872,9 +953,29 @@ export function teamVote(env: Env, local: Local, safe: Address, tx: SafeTx) {
       args: [tx.to, tx.value, tx.data, tx.operation, tx.safeTxGas, tx.baseGas, tx.gasPrice, tx.gasToken, tx.refundReceiver, tx.nonce],
     })
     if (hash !== onchain) throw new Error('The Safe disagrees with the transaction hash.')
+    const key = `${FLAT_TEAM_VOTE_PREFIX}${chain}:${state.safe}:${hash}`
+    const raw = await get<{ key: string; sealed?: Sealed; value?: TeamVote }>(env.db, 'settings', key)
+    if (raw) {
+      if (!raw.sealed || 'value' in raw) throw new Error('Invalid vote seal.')
+      const kept = (await openRecord(env.db, 'settings', raw)).value
+      // a key granted again signs anew: the old key's vote no longer counts
+      if (kept?.registration === team.registration) return { hash, signature: kept.signature }
+    }
     const envelope = await vote(env, team.key, chain, state.safe, ctx, false, payload)
-    return { hash, signature: contractSignature(state.owner, envelope) }
+    const signature = contractSignature(state.owner, envelope)
+    const value: TeamVote = { registration: team.registration, signature }
+    await writeStrict(env.db, 'settings', [{ key, value }])
+    return { hash, signature }
   })
+}
+
+/** This browser's sealed vote on the SafeTx `hash` of `safe` (teamVote), or null where it gave
+ * none. Only reads: nothing is signed. */
+export async function keptTeamVote(db: IDBDatabase, chain: number, safe: Address, hash: Hex): Promise<Hex | null> {
+  const raw = await get<{ key: string; sealed?: Sealed; value?: TeamVote }>(db, 'settings', `${FLAT_TEAM_VOTE_PREFIX}${chain}:${getAddress(safe)}:${hash.toLowerCase()}`)
+  if (!raw) return null
+  if (!raw.sealed || 'value' in raw) throw new Error('Invalid vote seal.')
+  return (await openRecord(db, 'settings', raw)).value?.signature ?? null
 }
 
 interface PendingPayment extends Held {

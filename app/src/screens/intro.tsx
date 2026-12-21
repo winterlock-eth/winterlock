@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
+import { setupAt } from './side-doors'
 
 /** Only a development server with a configured local relayer changes the
  * welcome screen. The explicit /flat route still works for direct local tests. */
@@ -27,5 +28,7 @@ export function useLocalWallet(db: IDBDatabase) {
   return status
 }
 
+/** The routes that ask for the password first: the setups, the welcome's doors' too (side-doors.tsx,
+ * setupAt; browser-wallet.tsx), Android Signer's pairing and the local wallet's. */
 export const passwordFirst = (path: string) => import.meta.env.DEV &&
-  ['/setup/start/create', '/setup/start/phone', '/flat', '/flat/chains', '/flat/guardian'].includes(path)
+  (['/setup/start/create', '/setup/start/phone', '/flat', '/flat/chains', '/flat/guardian'].includes(path) || setupAt(path) !== null)

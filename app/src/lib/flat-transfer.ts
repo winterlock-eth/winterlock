@@ -9,7 +9,7 @@ import {
 } from './flat-intent'
 import { quoteFlat } from './flat-relay'
 import type { FlatToken } from './flat-tokens'
-import { addressBook, lookAlike, sentTo } from './recipient-book'
+import { checkKnownAddress } from './recipient-book'
 import { parseUnits } from './safe'
 
 export { checkTransferTarget }
@@ -47,14 +47,11 @@ async function review(db: IDBDatabase, local: Local, wallet: FlatAccount, intent
   const tx = intentTx(intent, wallet.safe)
   await checkIntentTarget(db, local, wallet, intent)
   await checkIntentLive(local, wallet, intent)
-  const [quote, book, sent] = await Promise.all([
-    quoteFlat(local.chain, wallet, tx), addressBook(db), sentTo(db),
+  const to = intent.kind === 'cancel' ? wallet.safe : intent.to
+  const [quote, { known, similar }] = await Promise.all([
+    quoteFlat(local.chain, wallet, tx), checkKnownAddress(db, [wallet.safe, wallet.owner], to),
   ])
   if (quote) await checkIntentTarget(db, local, wallet, intent, quote.receiver)
-  const to = intent.kind === 'cancel' ? wallet.safe : intent.to
-  const addresses = new Set([wallet.safe, wallet.owner, ...book.map(e => e.address), ...sent.map(e => e.address)])
-  const known = addresses.has(to)
-  const similar = known ? [] : [...addresses].filter(a => lookAlike(to, a))
   return { wallet, intent, tx, tree, quote, known, similar }
 }
 
