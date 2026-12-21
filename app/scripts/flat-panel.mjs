@@ -55,3 +55,25 @@ export async function openSidePanel(profile, out) {
 
 /** The selector for a test ID, as an expression in the panel. */
 export const el = id => `document.querySelector('[data-testid="${id}"]')`
+
+/** Setup's recovery words in the panel: 24 shown first, 12 on request; written down, then three
+ * picked from memory. Gives the words. */
+export async function writeWords(panel, count = 24) {
+  const words = n => panel.until(`${el('words-screen')}?.dataset.count === '${n}'`, `${n} recovery words`, 90_000)
+  await words(24)
+  if (count !== 24) {
+    await panel.click('word-swap')
+    await words(count)
+  }
+  const shown = await panel.eval(`[...document.querySelectorAll('.word-grid__word')].map(w => w.textContent)`)
+  if (shown.length !== count) throw new Error(`${shown.length} recovery words shown, not ${count}`)
+  await panel.click('words-written')
+  let last = 0
+  for (let i = 0; i < 3; i++) {
+    const at = `Number(${el('word-check')}?.dataset.position ?? 0)`
+    await panel.until(`${at} > ${last}`, 'the next word to check')
+    last = await panel.eval(at)
+    await panel.eval(`[...document.querySelectorAll('[data-testid="check-choice"]')].find(c => c.value === ${JSON.stringify(shown[last - 1])}).click()`, true)
+  }
+  return shown
+}

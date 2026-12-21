@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { hashMessage, hashTypedData, keccak256, parseAbi, parseEther, toHex, zeroHash } from 'viem'
 import { startFlatLocal } from './flat-local.mjs'
-import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
+import { buildLocalExtension, el, openSidePanel, writeWords } from './flat-panel.mjs'
 import { exerciseSiteTransactions } from './flat-site-tx.mjs'
 import { exerciseWalletTransfer } from './flat-transfer.mjs'
 
@@ -56,6 +56,7 @@ try {
   let safe
   if (ordinary) {
     const value = id => panel.eval(el(id) + '.dataset.value')
+    await writeWords(panel)
     await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
     const badge = id => panel.eval(el(id) + ".closest('.addr, .addr-copy-row').querySelector('.addr-pic__cue') !== null")
     safe = await value('wallet-safe')

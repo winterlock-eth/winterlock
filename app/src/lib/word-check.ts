@@ -1,6 +1,6 @@
-// The check of a written copy of the 12 words: a few positions, each asking "Word #n" with four
-// choices, the right word and decoys drawn from the person's own other words, so that it checks the
-// order as well as the words.
+// The check of a written copy of the recovery words, 24 or 12: a few positions, each asking
+// "Word #n" with four choices, the right word and decoys drawn from the person's own other words,
+// so that it checks the order as well as the words.
 
 /** A whole number from 0 to n − 1, each equally likely. */
 export type Random = (n: number) => number

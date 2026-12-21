@@ -1,4 +1,4 @@
-// The check of the 12 words written down (lib/word-check.ts): three distinct positions, each with
+// The check of the recovery words written down (lib/word-check.ts): three distinct positions, each with
 // four distinct choices, the right word and three of the person's own other words, shuffled by the
 // randomness it is given.
 
@@ -39,9 +39,22 @@ function checkShape(words: string[], qs: ReturnType<typeof wordCheck>) {
 
 afterEach(() => vi.restoreAllMocks())
 
-describe('the check of the 12 words', () => {
+/** 24 words, one of them twice, as a phrase may. */
+const LONG = [...WORDS, 'able', 'marble', 'meadow', 'anchor', 'maple', 'together', 'pepper', 'velvet', 'thunder', 'echo', 'silver', 'winter']
+
+describe('the check of the recovery words', () => {
   it('asks three distinct positions, each with four distinct choices from the phrase', () => {
     for (let seed = 0; seed < 500; seed++) checkShape(WORDS, wordCheck(WORDS, seeded(seed)))
+  })
+
+  it('reaches all 24 positions of the longer phrase, with the same three questions of four choices', () => {
+    const positions = new Set<number>()
+    for (let seed = 0; seed < 1000; seed++) {
+      const qs = wordCheck(LONG, seeded(seed))
+      checkShape(LONG, qs)
+      for (const q of qs) positions.add(q.position)
+    }
+    expect(positions.size).toBe(24)
   })
 
   it('takes its decoys from the phrase, never the answer, when the phrase repeats a word', () => {

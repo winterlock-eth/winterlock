@@ -12,7 +12,7 @@ The separate design catalog (`npm run play`) uses synthetic Safe accounts and a 
 
 ## Flat owner on local Anvil
 
-The [flat v1 candidate](../formal/flat-owner/FREEZE.md) runs with fresh test keys on a local development chain. It creates a signer and a single-owner Safe. The manager grants a reusable device key permission to sign payments and messages for that Safe only. The existing vault encrypts both keys and the app records each signature digest before signing. These local keys have no recovery phrase.
+The [flat v1 candidate](../formal/flat-owner/FREEZE.md) runs with fresh test keys on a local development chain. It creates a signer and a single-owner Safe. The manager grants a reusable device key permission to sign payments and messages for that Safe only. The existing vault encrypts both keys and the app records each signature digest before signing. The ordinary wallet’s setup makes 24 [recovery words](src/screens/recovery-words.tsx) for the manager key, or 12 if you choose them, and checks three of them before it saves the keys. It cannot restore a wallet from the words yet.
 
 The [manager worker](src/core/flat-manager-worker.ts) opens one leanSphincs-f key with its recorded ERC-8499 derivation. It checks the public material on reopen and accepts only profile configuration, grants and group retirement. A failed reopen clears the old key. Device signatures and one-time trees stay with the device worker. [Address prediction](src/lib/flat-address.ts) uses the initial public manager key, the [pinned member template](../contracts/flat-owner.json) and the exact proxy creation code returned by the Safe factory. Rotating a manager does not change the initial member or Safe address.
 

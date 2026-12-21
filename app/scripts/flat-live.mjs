@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createPublicClient, formatEther, formatUnits, getAddress, http, parseAbi, parseEther, parseEventLogs } from 'viem'
 import { chainById } from '../src/lib/chains.ts'
-import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
+import { buildLocalExtension, el, openSidePanel, writeWords } from './flat-panel.mjs'
 
 const CHAIN = 84532
 const { defaultRpc: RPC, explorer: EXPLORER, name: NETWORK } = chainById(CHAIN)
@@ -282,6 +282,7 @@ try {
 
   step = 'the setup review'
   await panel.click('network-continue')
+  await writeWords(panel)
   await either('wallet-confirm', 'the setup review', 180_000)
   await panel.until(`${el('setup-terms')}?.dataset.state === 'open'`, 'terms on the review', 60_000)
   const safe = getAddress(await value('wallet-safe'))

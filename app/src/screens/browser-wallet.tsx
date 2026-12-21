@@ -24,6 +24,7 @@ import { FlatConnectedSites, FlatSiteBar, useFlatSiteAsk, useFlatSites } from '.
 import { hasLocalWallet } from './intro'
 import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
+import { SetupWords, type WordCount, forgetWordsShown, noteWordsShown } from './recovery-words'
 import { type ReadyAt, type ReadyPath, ReadyOver } from './ready-over'
 import { ReceiveAddress } from './receive-address'
 import Security from './security'
@@ -33,9 +34,24 @@ import { WalletShell } from './wallet-shell'
 
 const PhoneWallet = lazy(() => import('./phone-wallet'))
 // `standIn`: Home for the Safe the review showed, not read, under the panel while the wallet is made
-type View = 'phone' | 'welcome' | 'choose' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome; standIn?: true }
+// `words`: a new manager's recovery words and their check, before its keys are made (#279)
+type View = 'phone' | 'welcome' | 'choose' | 'words' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome; standIn?: true }
 
 const testnets = flatTestnets()
+
+/** New recovery words from the manager worker, with the seed they encode (4/3 bytes a word). */
+async function newWords(n: WordCount) {
+  const seed = crypto.getRandomValues(new Uint8Array((n * 4) / 3))
+  const manager = flatManagerSession()
+  try {
+    return { seed, words: await manager.call<string[]>('flatManagerWords', { seed }) }
+  } catch (e) {
+    seed.fill(0)
+    throw e
+  } finally {
+    manager.end()
+  }
+}
 
 /** The reviewed Safe as Home shows it before it is read: nothing in it yet. */
 const reviewed = (review: Enrollment): FlatAccount => ({ owner: review.owner, safe: review.safe, nonce: 0n, balance: 0n, registration: '0x' })
@@ -116,6 +132,12 @@ export default function BrowserWallet({ path }: { path: string }) {
   const [refresh, setRefresh] = useState({ n: 0, soft: false })
   // On the test networks: the network chosen for a new wallet, on this screen.
   const [picked, setPicked] = useState<number>()
+  // The seed of the words written down and checked, until the keys made from it are saved.
+  const written = useRef<Uint8Array>()
+  useEffect(() => () => {
+    written.current?.fill(0)
+    written.current = undefined
+  }, [])
   // Settings opens without reading the wallet; on the test networks its parts too (screens/router.tsx)
   const settings = path === '/settings' || (testnets && path.startsWith('/settings/'))
   // Security, from the bar's menu: this browser's lock, auto-lock and password; over the wallet
@@ -159,10 +181,17 @@ export default function BrowserWallet({ path }: { path: string }) {
         }
         const local = await connectFlat()
         if (!active) return
+        if (!exists && !written.current) {
+          setView('words')
+          return
+        }
         if (!exists || keys?.enrolling) {
           const manager = flatManagerSession()
           try {
-            const review = await prepareEnrollment(env, manager, local, step)
+            const review = await prepareEnrollment(env, manager, local, step, written.current)
+            written.current?.fill(0)
+            written.current = undefined
+            await forgetWordsShown(env.db)
             if (active) setView({ review })
           } finally {
             manager.end()
@@ -231,6 +260,12 @@ export default function BrowserWallet({ path }: { path: string }) {
   if (view === 'phone') return <PhoneWallet />
   if (view === 'welcome') return <Welcome phone={!import.meta.env.VITE_FLAT_RELAYER && !testnets} doors />
   if (view === 'choose') return <ChooseNetwork onChoose={setPicked} />
+  if (view === 'words') return (
+    <SetupWords make={newWords} noteShown={() => noteWordsShown(env.db)} onDone={seed => {
+      written.current = seed
+      reload(false)
+    }} />
+  )
   if (view && 'wallet' in view) {
     const { wallet, chain, pending, outcome, standIn } = view
     function reopen() {
@@ -325,7 +360,7 @@ export default function BrowserWallet({ path }: { path: string }) {
         <p>This creates a Safe with one owner. This browser holds the manager key and a reusable device key that can sign transactions and messages for this Safe.</p>
         <Addr value={review.safe} label="Safe" testid="wallet-safe" full />
         <Addr value={review.owner} label="Winterlock owner" testid="wallet-owner" full />
-        <p>No backup. Losing the password or deleting this browser’s data loses access to this wallet.</p>
+        <p>No backup: this version can’t restore a wallet from its recovery words yet. Losing the password or deleting this browser’s data loses access to this wallet.</p>
         <HoldButton label="Hold to create wallet" testid="wallet-confirm" disabled={act.busy} onDone={confirm} />
       </>}
       <Progress step={act.step} started={act.started} />

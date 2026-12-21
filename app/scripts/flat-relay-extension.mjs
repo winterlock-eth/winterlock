@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { createPublicClient, formatEther, getAddress, http, parseAbi, parseEther, parseEventLogs, zeroHash } from 'viem'
 import { rowStampSlot } from './flat-local.mjs'
-import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
+import { buildLocalExtension, el, openSidePanel, writeWords } from './flat-panel.mjs'
 
 const { VITE_FLAT_RPC: rpc, VITE_FLAT_RELAYER: relayer, FLAT_TEST_SPONSOR, FLAT_TEST_SENDER, FLAT_TEST_RECEIVER } = process.env
 for (const url of [rpc, relayer]) assert.match(url ?? '', /^http:\/\/127\.0\.0\.1:[0-9]+$/)
@@ -160,6 +160,7 @@ try {
   await panel.until(el('password-new') + ' !== null', 'fresh vault')
   for (const id of ['password-new', 'password-again']) await set(id, PASSWORD)
   await panel.click('password-set')
+  await writeWords(panel)
   await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
   const safe = getAddress(await value('wallet-safe'))
   const owner = getAddress(await value('wallet-owner'))

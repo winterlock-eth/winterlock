@@ -5,16 +5,21 @@
 //     /setup/device/phone, /setup/device/board) reaches confirmEnrollment and carries ReadyOver
 //     over the reviewed Safe to /, then ends on its own ReadyAt once readFlat finishes;
 //   - a failed creation drops the panel back to the review with its error, ends the manager
-//     session, and leaves Hold ready to run again and succeed.
+//     session, and leaves Hold ready to run again and succeed;
+//   - before the review, the recovery words (#279): 24 made first, 12 on request, their check, and
+//     the seed of the words written down given to prepareEnrollment; the manager worker's words
+//     come from the core here.
 
 import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { getAddress, parseEther } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { writeStrict } from '../src/lib/db'
+import { all, writeStrict } from '../src/lib/db'
 import type { Enrollment, FlatAccount } from '../src/lib/flat-owner'
 import { HOLD_MS } from '../src/ui'
-import { freshDb } from './flat-helpers'
+import { flatManagerOps } from '../src/core/ops'
+import { WORD_TEXTS } from '../src/screens/recovery-words'
+import { freshDb, wasm } from './flat-helpers'
 import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
 const F = vi.hoisted(() => ({
@@ -28,6 +33,7 @@ const F = vi.hoisted(() => ({
   selectFlatNetwork: vi.fn(),
   flatRelayerTerms: vi.fn(),
   managerEnd: vi.fn(),
+  managerCall: vi.fn(),
   shells: [] as { path: string; wallet: { account: FlatAccount; chain: number } | null }[],
 }))
 
@@ -35,7 +41,7 @@ vi.stubEnv('DEV', true)
 vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
 
 vi.mock('../src/core/flat-manager-client', () => ({
-  flatManagerSession: () => ({ call: vi.fn(), end: F.managerEnd }),
+  flatManagerSession: () => ({ call: F.managerCall, end: F.managerEnd }),
 }))
 vi.mock('../src/lib/flat-relay', async (orig) => ({
   ...(await orig<typeof import('../src/lib/flat-relay')>()),
@@ -125,13 +131,33 @@ async function holdConfirm() {
   }
 }
 
-/** Walks from a setup route through network choice to the review screen. */
-async function reachReview(path: string) {
+const shownWords = () => doc.querySelectorAll('.word-grid__word').map((w) => w.textContent)
+const click = (el: MiniElement | null) => act(() => { el!.click() })
+const count = () => q('words-screen')?.getAttribute('data-count')
+
+/** Answers the check's three questions, `words` in mind. */
+async function checkWords(words: string[]) {
+  for (let i = 1; i <= 3; i++) {
+    expect(q('word-check')!.textContent).toContain(`${i} of 3`)
+    const at = Number(q('word-check')!.getAttribute('data-position'))
+    await click(doc.querySelectorAll('[data-testid="check-choice"]').find((c) => c.textContent === words[at - 1])!)
+  }
+}
+
+/** Walks from a setup route through network choice to the recovery words. */
+async function reachWords(path: string) {
   await mount(path)
   await until(() => q('network-continue') !== null, `network choice on ${path}`)
-  await act(() => {
-    q('network-continue')!.click()
-  })
+  await click(q('network-continue'))
+  await until(() => q('words-screen') !== null, `recovery words on ${path}`)
+}
+
+/** Walks from a setup route through network choice and the words to the review screen. */
+async function reachReview(path: string) {
+  await reachWords(path)
+  const words = shownWords()
+  await click(q('words-written'))
+  await checkWords(words)
   await until(() => q('wallet-confirm') !== null, `review on ${path}`)
   expect(q('wallet-safe')!.textContent).toContain(SAFE)
 }
@@ -147,8 +173,9 @@ beforeEach(async () => {
   vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
   root = doc.body.appendChild(doc.createElement('div'))
   F.shells.length = 0
-  for (const fn of [F.connectFlat, F.prepareEnrollment, F.confirmEnrollment, F.stored, F.readFlat, F.readPendingFlat, F.lastFlatOutcome, F.selectFlatNetwork, F.flatRelayerTerms, F.managerEnd])
+  for (const fn of [F.connectFlat, F.prepareEnrollment, F.confirmEnrollment, F.stored, F.readFlat, F.readPendingFlat, F.lastFlatOutcome, F.selectFlatNetwork, F.flatRelayerTerms, F.managerEnd, F.managerCall])
     fn.mockReset()
+  F.managerCall.mockImplementation(async (op: string, args: never) => flatManagerOps(wasm)[op](args, () => {}))
   F.connectFlat.mockResolvedValue(LOCAL)
   F.prepareEnrollment.mockResolvedValue(REVIEW)
   F.flatRelayerTerms.mockResolvedValue({ served: true, setups: { perDay: 10, leftToday: 10, resetsAt: '2026-12-20T00:00:00Z' } })
@@ -256,5 +283,125 @@ describe('createUnder and the welcome doors', () => {
 
     await mount('/')
     await until(() => q('ready-over')?.getAttribute('data-at') === 'create', 'ReadyOver end create')
+  })
+})
+
+describe('the recovery words before the review (#279)', () => {
+  const CREATE = '/setup/start/create'
+  const seedOf = (words: string[]) => (words.length === 24 ? wasm.phrase_to_seed : wasm.phrase_12_to_seed)(words.join(' '))
+  /** the seed prepareEnrollment got, copied as it was at the call */
+  let given: Uint8Array | undefined
+  /** the vault's own record, there from the start (freshDb) */
+  let vaultKey: string
+  beforeEach(async () => {
+    vaultKey = (await all<{ key: string }>(db, 'settings'))[0].key
+    given = undefined
+    F.prepareEnrollment.mockImplementation(async (...a: unknown[]) => {
+      given = (a[4] as Uint8Array | undefined)?.slice()
+      return REVIEW
+    })
+  })
+
+  it('makes 24 words first, and only those; the seed written down reaches the enrollment and is then wiped', async () => {
+    await reachWords(CREATE)
+    expect(count()).toBe('24')
+    expect(F.managerCall.mock.calls.map(([op, a]) => [op, a.seed.length])).toEqual([['flatManagerWords', 32]])
+    expect(q('words-new')).toBeNull()
+    expect(q('word-hint')).toBeNull()
+    const words = shownWords()
+    expect(words).toHaveLength(24)
+    await click(q('words-written'))
+    expect(F.prepareEnrollment).not.toHaveBeenCalled()
+    await checkWords(words)
+    await until(() => q('wallet-confirm') !== null, 'review')
+    expect(given).toEqual(seedOf(words))
+    expect(F.prepareEnrollment.mock.calls[0][4]).toEqual(new Uint8Array(32))
+    expect(F.managerCall.mock.calls[0][1].seed).toEqual(new Uint8Array(32))
+  })
+
+  it('makes 12 on request, with the line on what they mean; back on 24 the same 24 show', async () => {
+    await reachWords(CREATE)
+    const long = shownWords()
+    await click(q('word-swap'))
+    await until(() => count() === '12', '12 words')
+    const short = shownWords()
+    expect(short).toHaveLength(12)
+    expect(q('word-hint')!.textContent).toBe(WORD_TEXTS.hint)
+    await click(q('word-swap'))
+    await until(() => count() === '24', '24 words')
+    expect(shownWords()).toEqual(long)
+    await click(q('word-swap'))
+    await until(() => count() === '12', '12 words again')
+    expect(shownWords()).toEqual(short)
+    expect(F.managerCall).toHaveBeenCalledTimes(2)
+    await click(q('words-written'))
+    await checkWords(short)
+    await until(() => q('wallet-confirm') !== null, 'review')
+    expect(given).toEqual(seedOf(short))
+    expect(given).toHaveLength(16)
+  })
+
+  it('stops at a wrong pick until the words show again, the same ones; no keys are made meanwhile', async () => {
+    await reachWords(CREATE)
+    const words = shownWords()
+    await click(q('words-written'))
+    const at = Number(q('word-check')!.getAttribute('data-position'))
+    await click(doc.querySelectorAll('[data-testid="check-choice"]').find((c) => c.textContent !== words[at - 1])!)
+    expect(q('error')!.textContent).toBe(WORD_TEXTS.wrong(at))
+    expect(q('word-check')!.hasAttribute('disabled')).toBe(true)
+    await click(q('check-show-again'))
+    expect(shownWords()).toEqual(words)
+    expect(q('words-new')).toBeNull()
+    expect(F.prepareEnrollment).not.toHaveBeenCalled()
+  })
+
+  it('words made after a reload say the ones before are no longer valid, and the browser keeps nothing of them (#118)', async () => {
+    await reachWords(CREATE)
+    const words = shownWords()
+    await act(() => render(null, root as never))
+    // the whole store but the vault's own record: a flag, and no word, seed or key
+    const kept = async () => (await all<{ key: string }>(db, 'settings')).filter((r) => r.key !== vaultKey)
+    expect(await kept()).toEqual([{ key: 'flat-words-shown', value: true }])
+    await reachWords(CREATE)
+    expect(shownWords()).not.toEqual(words)
+    expect(q('words-new')!.textContent).toBe(WORD_TEXTS.replaced)
+    // the keys made: the next setup starts without the note
+    const now = shownWords()
+    await click(q('words-written'))
+    await checkWords(now)
+    await until(() => q('wallet-confirm') !== null, 'review')
+    expect(await kept()).toEqual([])
+  })
+
+  it('a failed enrollment tries again with the same words; words that can’t be made say so', async () => {
+    F.prepareEnrollment.mockRejectedValueOnce(new Error('node unavailable'))
+    await reachWords(CREATE)
+    const words = shownWords()
+    await click(q('words-written'))
+    await checkWords(words)
+    await until(() => q('error') !== null, 'the error')
+    await click(doc.querySelectorAll('button').find((b) => b.textContent === 'Try again')!)
+    await until(() => q('wallet-confirm') !== null, 'review')
+    expect(given).toEqual(seedOf(words))
+
+    await act(() => render(null, root as never))
+    F.managerCall.mockRejectedValueOnce(new Error('No randomness here.'))
+    await mount(CREATE)
+    await until(() => q('network-continue') !== null, 'network choice')
+    await click(q('network-continue'))
+    await until(() => q('error') !== null, 'the failed make')
+    expect(q('words-screen')).toBeNull()
+    await click(doc.querySelectorAll('button').find((b) => b.textContent === 'Try again')!)
+    await until(() => count() === '24', '24 words')
+  })
+
+  it('a wallet whose keys are saved but not confirmed goes straight to its review, as before', async () => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: {} }])
+    vi.spyOn(await import('../src/lib/browser-profile'), 'assertWalletProfile').mockResolvedValue(undefined)
+    F.stored.mockResolvedValue({ chain: CHAIN, enrolling: true })
+    await mount(CREATE)
+    await until(() => q('wallet-confirm') !== null, 'review')
+    expect(F.managerCall).not.toHaveBeenCalled()
+    expect(given).toBeUndefined()
   })
 })

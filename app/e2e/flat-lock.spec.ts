@@ -41,6 +41,19 @@ test('resetting the password and auto-lock preserve the encrypted enrollment, wi
   await expect(page.getByText('The two passwords differ.')).toBeVisible()
   await by('password-again').fill(password)
   await by('password-set').click()
+  // 24 recovery words first; this wallet takes 12
+  await expect(by('words-screen')).toHaveAttribute('data-count', '24', { timeout: 90_000 })
+  await by('word-swap').click()
+  await expect(by('words-screen')).toHaveAttribute('data-count', '12')
+  await expect(by('word-hint')).toBeVisible()
+  const words = await page.locator('.word-grid__word').allTextContents()
+  expect(words).toHaveLength(12)
+  await by('words-written').click()
+  for (let i = 1; i <= 3; i++) {
+    await expect(by('word-check')).toContainText(`${i} of 3`)
+    const at = Number(await by('word-check').getAttribute('data-position'))
+    await page.locator(`[data-testid="check-choice"][value="${words[at - 1]}"]`).click()
+  }
   await expect(by('wallet-confirm')).toBeVisible({ timeout: 90_000 })
   const safe = await by('wallet-safe').getAttribute('data-value')
   expect(safe).toMatch(/^0x[0-9a-f]{40}$/i)

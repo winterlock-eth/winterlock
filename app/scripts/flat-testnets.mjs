@@ -29,7 +29,7 @@ import { createInterface } from 'node:readline'
 import { expect } from '@playwright/test'
 import { getAddress, parseAbi, parseEther, parseEventLogs, toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
+import { buildLocalExtension, el, openSidePanel, writeWords } from './flat-panel.mjs'
 import { startTestnetCopy } from './flat-testnet-local.mjs'
 
 const RELAYER_DIR = process.env.RELAYER_DIR
@@ -242,6 +242,7 @@ try {
   const terms = ['Setup is free: 1 of 1 left today on Base Sepolia.', 'A new wallet comes with 0.01 test ETH for fees and 2 test USDC (1 left today).']
   assert.deepEqual(await lines('setup-terms'), terms)
   await panel.click('network-continue')
+  await writeWords(panel)
   await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
   assert.equal(await text('setup-network'), 'Base Sepolia · Test funds only')
   await panel.until(`${el('setup-terms')}?.dataset.state === 'open'`, 'terms on the review')
@@ -360,6 +361,7 @@ try {
   const used = /^Today’s free setups on Base Sepolia are used up\. They reset at \d\d:\d\d your time\.$/
   assert.match(await text('setup-terms'), used)
   await panel.click('network-continue')
+  await writeWords(panel)
   await panel.until(el('wallet-confirm') + ' !== null', 'second review', 90_000)
   await panel.until(`${el('setup-terms')}?.dataset.state === 'closed'`, 'used-up terms on the review')
   await hold('wallet-confirm')
