@@ -1,15 +1,14 @@
 // A wallet whose keys the offline phone holds, in the extension's side panel on local Anvil: the
 // phone is the Rust core that ships in the signer app (android/testtool/examples/signer_phone.rs),
 // built for the local chain. Codes pass as text; flat-signer.spec.ts films them.
-import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { type Address, type Hex, encodeFunctionData, getAddress, hashMessage, parseAbi, parseEther } from 'viem'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { buildLocalExtension, el, openSidePanel } from '../scripts/flat-panel.mjs'
+import { phoneCore } from '../scripts/flat-phone-core.mjs'
 
-const root = join(import.meta.dirname, '../..')
 const PASSWORD = 'disposable local test'
 const TOKEN = parseAbi(['function approve(address,uint256) returns (bool)', 'function allowance(address,address) view returns (uint256)'])
 const SAFE = parseAbi(['function nonce() view returns (uint256)', 'function isValidSignature(bytes32,bytes) view returns (bytes4)'])
@@ -20,17 +19,6 @@ test('the phone sets the wallet up, pays, answers a site, cancels, and finishes 
   const results = join(import.meta.dirname, '../test-results')
   mkdirSync(results, { recursive: true })
   const dir = mkdtempSync(join(results, 'flat-phone-'))
-  const phone = join(dir, 'phone')
-  mkdirSync(phone)
-  execFileSync('cargo', ['build', '--locked', '--quiet', '--release', '-p', 'winterlock-admin-tool', '--example', 'signer_phone', '--features', 'winterlock-admin/flat-prototype'], { cwd: root, stdio: 'inherit' })
-  const run = (mode: string, input = '') => {
-    const { status, stdout, stderr } = spawnSync(join(root, 'target/release/examples/signer_phone'), [mode, phone], { input, encoding: 'utf8' })
-    expect(stderr).toBe('')
-    expect(status).toBe(0)
-    return stdout.trim().split('\n')
-  }
-  const admin = await import('../src/wasm/admin.js')
-  admin.initSync({ module: readFileSync(new URL('../src/wasm/admin_bg.wasm', import.meta.url)) })
   const { proc, url, client, account, token } = await startFlatLocal()
   let opened: Awaited<ReturnType<typeof openSidePanel>> | undefined
   try {
@@ -39,34 +27,10 @@ test('the phone sets the wallet up, pays, answers a site, cancels, and finishes 
     opened = await openSidePanel(join(dir, 'profile'), out)
     const { page, panel } = opened
     const fill = (selector: string, text: string) => panel.eval(`${selector}.value = ${JSON.stringify(text)}\n${selector}.dispatchEvent(new Event('input', { bubbles: true }))`)
-    const paste = async (reader: string, lines: string[]) => {
-      const inside = (id: string) => `document.querySelector('[data-testid="${reader}"] [data-testid="${id}"]')`
-      await panel.until(`${inside('reader-paste')} !== null`, reader)
-      await panel.eval(`${inside('reader-paste')}.closest('details').open = true`)
-      await fill(inside('reader-paste'), lines.join('\n'))
-      await panel.eval(`${inside('reader-paste-read')}.click()`, true)
-    }
+    const phone = await phoneCore(join(dir, 'phone'), () => panel)
     const hold = async (id: string) => {
       await panel.until(`${el(id)} && !${el(id)}.disabled`, id, 60_000)
       await panel.eval(el(id) + ".dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))", true)
-    }
-    /** Scan the open request until the phone has all of it. */
-    const scan = async () => {
-      const seen = new Set<string>()
-      const answer = new admin.Answer()
-      await panel.until(el('signer-request') + ' !== null', 'the request’s code', 90_000)
-      await expect.poll(async () => {
-        const text = await panel.eval<string>(el('signer-request') + '.dataset.value')
-        seen.add(text)
-        return JSON.parse(answer.take(text)).done
-      }, { intervals: [100], timeout: 60_000 }).toBe(true)
-      return { bytes: Buffer.from(answer.bytes()).toString('hex'), codes: [...seen] }
-    }
-    const approve = async () => {
-      const { bytes, codes } = await scan()
-      await paste('signer-reader', run('sign', codes.join('\n')))
-      await panel.until(el('signer-request') + ' === null', 'the reply', 60_000)
-      return bytes
     }
     const unlock = async () => {
       await panel.until(el('password') + ' !== null', 'locked')
@@ -81,11 +45,11 @@ test('the phone sets the wallet up, pays, answers a site, cancels, and finishes 
     await panel.until(el('password-new') + ' !== null', 'fresh vault')
     for (const id of ['password-new', 'password-again']) await fill(el(id), PASSWORD)
     await panel.click('password-set')
-    await paste('signer-setup-reader', run('setup'))
+    await phone.pair()
     await panel.until(el('wallet-confirm') + ' !== null', 'review', 60_000)
     const safe = await panel.eval<Address>(el('wallet-safe') + '.dataset.value')
     await hold('wallet-confirm')
-    const { bytes: first } = await scan()
+    const { bytes: first } = await phone.scan()
     await panel.eval('location.reload()')
     await panel.until(`${el('password')} !== null || ${el('wallet-confirm')} !== null`, 'reopened')
     if (await panel.eval(el('password') + ' !== null')) await unlock()
@@ -94,7 +58,7 @@ test('the phone sets the wallet up, pays, answers a site, cancels, and finishes 
     // Nothing asks by itself.
     expect(await panel.eval(el('signer-request') + ' === null')).toBe(true)
     await hold('wallet-confirm')
-    expect(await approve()).toBe(first)
+    expect(await phone.approve()).toBe(first)
     await panel.until(el('ready-over-done') + ' !== null', 'wallet ready', 90_000)
     await panel.click('ready-over-done')
     await panel.until(`${el('safe')} !== null && ${el('ready-over')} === null`, 'home')
@@ -114,7 +78,7 @@ test('the phone sets the wallet up, pays, answers a site, cancels, and finishes 
       await hold('hold-send')
     }
     await pay('0.1')
-    await approve()
+    await phone.approve()
     await panel.until(el('done') + '?.dataset.status === "paid"', 'receipt', 90_000)
     expect(await client.getBalance({ address: to })).toBe(parseEther('0.1'))
 
@@ -139,14 +103,14 @@ test('the phone sets the wallet up, pays, answers a site, cancels, and finishes 
     expect(await joined).toEqual([safe])
     const calling = ask('eth_sendTransaction', [{ from: safe, to: token, data: encodeFunctionData({ abi: TOKEN, functionName: 'approve', args: [to, 7n] }) }])
     await hold('flat-site-approve')
-    await approve()
+    await phone.approve()
     expect(await calling).toMatch(/^0x[0-9a-f]{64}$/)
     expect(await client.readContract({ address: token, abi: TOKEN, functionName: 'allowance', args: [safe, to] })).toBe(7n)
     const text = 'Sign in with the phone'
     const message = ask('personal_sign', [text, safe])
     await panel.until(el('dapp-sign') + ' !== null', 'message')
     await panel.click('dapp-sign')
-    await approve()
+    await phone.approve()
     expect(await client.readContract({ address: safe, abi: SAFE, functionName: 'isValidSignature', args: [hashMessage(text), await message as Hex] })).toBe('0x1626ba7e')
 
     // --- a payment whose delivery is lost, cancelled with the phone
@@ -161,11 +125,11 @@ test('the phone sets the wallet up, pays, answers a site, cancels, and finishes 
       }
     })()`)
     await pay('0.2')
-    await approve()
+    await phone.approve()
     await panel.until(el('review-cancel') + ' !== null', 'pending payment', 60_000)
     await panel.click('review-cancel')
     await hold('hold-cancel')
-    await approve()
+    await phone.approve()
     await panel.until(el('done') + '?.dataset.status === "cancelled"', 'cancellation', 90_000)
     expect(await client.getBalance({ address: to })).toBe(parseEther('0.1'))
     expect(await nonce(safe)).toBe(3n)

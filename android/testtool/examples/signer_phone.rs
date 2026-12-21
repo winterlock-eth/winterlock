@@ -2,7 +2,8 @@
 //! app's tests. It reads a request's codes and prints its reply's codes. Each call is a restart of
 //! the phone. The random test words lie in the clear beside the state: disposable wallets only.
 //!   signer_phone setup DIR   makes a wallet, prints its setup code
-//!   signer_phone sign DIR    a request's codes in, the reply's codes out, one a line
+//!   signer_phone sign DIR    a request's codes in, the reply's codes out, one a line; what the
+//!                            phone warned of is then in DIR/warnings
 use std::{env, fs, io, path::Path, process::exit, time::SystemTime};
 use winterlock_admin::wallet::{Manager, wallet_create, wallet_reserve, wallet_review, wallet_setup_code, wallet_sign};
 use winterlock_parts::{Collector, Sender};
@@ -43,6 +44,7 @@ fn run() -> Result<(), String> {
     let old = fs::read(&state).map_err(file)?;
     // the app's order: review, record, keep the record, then sign
     let review = wallet_review(old.clone(), request.clone(), now).map_err(|e| e.to_string())?;
+    fs::write(Path::new(dir).join("warnings"), review.warnings.join("\n")).map_err(file)?;
     let manager = if review.needs_words {
         Some(Manager::new(fs::read(words).map_err(file)?).map_err(|e| e.to_string())?)
     } else {

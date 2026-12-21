@@ -18,3 +18,7 @@ test('sponsored setup, payment, loss of a response and replay checks on loopback
 test('sponsored setup and payment in the extension side panel, with a restart while the payment is pending', () => {
   relayerCheck('extension')
 })
+
+test('sponsored setup, payments with a fee, a site’s transaction and a cancellation, signed by the offline phone’s core', () => {
+  relayerCheck('phone')
+})
