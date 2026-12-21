@@ -72,7 +72,7 @@ const view = (o: Partial<SendResultProps> = {}) =>
 
 const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
 /** The rules of section 53, from its head to the file's end. */
-const section = css.slice(css.indexOf('53. After signing (extension'))
+const section = css.slice(css.indexOf('53. After signing (extension'), css.indexOf('\n   54. '))
 const rule = (sel: string) => {
   const at = section.indexOf(`\n${sel} {`)
   expect(at, sel).toBeGreaterThan(0)
