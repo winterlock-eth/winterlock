@@ -16,11 +16,19 @@ describe('local wallet onboarding', () => {
     expect(localOnboarding()).toBe(true)
     expect(passwordFirst('/flat')).toBe(true)
     expect(passwordFirst('/setup/start/create')).toBe(true)
-    for (const path of ['/', '/settings', '/install', '/setup/start/safe', '/setup/device/phone', '/setup/key'])
+    for (const path of ['/', '/settings', '/install', '/setup/start/safe', '/setup/device', '/setup/key'])
       expect(passwordFirst(path)).toBe(false)
     vi.stubEnv('DEV', false)
     expect(localOnboarding()).toBe(false)
     expect(passwordFirst('/flat')).toBe(false)
+  })
+
+  it('asks for the password first on the routes that start a setup from the welcome’s doors, not on its intros', () => {
+    const doors = ['/setup/start/wallet/next', '/setup/start/safe/next', '/setup/device/phone', '/setup/device/board']
+    for (const path of ['/setup/start/create', ...doors]) expect(passwordFirst(path), path).toBe(true)
+    for (const path of ['/', '/setup/start/wallet', '/setup/start/safe', '/setup/device', '/setup/key']) expect(passwordFirst(path), path).toBe(false)
+    vi.stubEnv('DEV', false)
+    for (const path of doors) expect(passwordFirst(path), path).toBe(false)
   })
 
   it('distinguishes a password alone from an encrypted local wallet even after a restart', async () => {

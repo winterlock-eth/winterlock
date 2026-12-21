@@ -252,10 +252,10 @@ function relayerTrouble(e: unknown, chain: ChainConfig): string {
   return chainTrouble(e)
 }
 
-/** Way (r): the relayer named in Settings, per enabled chain. */
-export async function findByRelayer(env: { db: IDBDatabase }, owner: Address, step: Step): Promise<ChainResult[]> {
+/** Way (r): the relayer named in Settings, per enabled chain (or per chain of `chains`). */
+export async function findByRelayer(env: { db: IDBDatabase }, owner: Address, step: Step, chains: ChainConfig[] = enabledChains()): Promise<ChainResult[]> {
   const out: ChainResult[] = []
-  for (const chain of enabledChains()) {
+  for (const chain of chains) {
     try {
       step(`Asking the relayer for ${chain.name}`)
       const list = await relayerList(env.db, chain)
@@ -272,12 +272,12 @@ export async function findByRelayer(env: { db: IDBDatabase }, owner: Address, st
   return out
 }
 
-/** Way (a): Safe's service, per enabled chain it serves. Refused (ServiceOff) while it is switched
- * off. */
-export async function findByService(env: { db: IDBDatabase }, owner: Address, step: Step): Promise<ChainResult[]> {
+/** Way (a): Safe's service, per enabled chain it serves (or per chain of `chains` it serves).
+ * Refused (ServiceOff) while it is switched off. */
+export async function findByService(env: { db: IDBDatabase }, owner: Address, step: Step, chains: ChainConfig[] = serviceChains()): Promise<ChainResult[]> {
   await needService(env.db, SAFE_SERVICE_ID)
   const out: ChainResult[] = []
-  for (const chain of serviceChains()) {
+  for (const chain of chains.filter((c) => !!c.service)) {
     try {
       step(`Asking Safe’s Transaction Service for ${chain.name}`)
       const safes = await serviceSafes(env.db, serviceList(chain), owner)
@@ -308,10 +308,10 @@ async function timeCovered(ctx: Ctx, head: bigint, searches: Searched[]) {
   }
 }
 
-/** Way (b): the chain, over the member's RPC endpoint, per enabled chain. */
-export async function findOnChain(env: { db: IDBDatabase }, owner: Address, step: Step): Promise<ChainResult[]> {
+/** Way (b): the chain, over the member's RPC endpoint, per enabled chain (or per chain of `chains`). */
+export async function findOnChain(env: { db: IDBDatabase }, owner: Address, step: Step, chains: ChainConfig[] = enabledChains()): Promise<ChainResult[]> {
   const out: ChainResult[] = []
-  for (const chain of enabledChains()) {
+  for (const chain of chains) {
     try {
       const ctx = await ctxFor(env.db, chain.id)
       const head = await ctx.client.getBlockNumber({ cacheTime: 0 })

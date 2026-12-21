@@ -1,20 +1,20 @@
 // The screens' router, for the play page's catalog (play/catalog.tsx) and the flat wallet on the
 // test networks (screens/wallet-shell.tsx): a route's screen, given what each puts where they
 // differ (Routes). The catalog has every screen, on its sample data and stand-ins; the wallet has
-// Home, Receive, Settings, a Safe's Details and what waits, and johba's flat Send, Activity and
-// token pages, until the slices after it wire the rest.
+// Home, Receive, Settings, a Safe's Details, what waits and a queued transaction's review, and
+// johba's flat Send, Activity and token pages, until the slices after it wire the rest.
 
 import type { VNode } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Address } from 'viem'
 import { useApp } from '../app'
 import { type Chosen, currentSafe } from '../lib/current'
-import type { SafeAccount } from '../lib/db'
+import type { Hex, SafeAccount } from '../lib/db'
 import { joinedSafes } from '../lib/safe-list'
 import { BAR_TEXTS, Screen } from '../ui'
 import { BatchScreen } from './batch'
 import { ConnectedSites, DappAskScreen } from './dapp-ask'
-import { type JoinSample, JoinPage } from './join'
+import { type JoinPort, JoinPage } from './join'
 import { Welcome } from './onboarding'
 import { Receive } from './receive'
 import { WordsPage } from './recovery-words'
@@ -23,7 +23,7 @@ import { SafeScreen } from './safe-home'
 import { SecurityPage } from './security'
 import { Settings } from './settings'
 import { routeNetwork } from './token'
-import { TxScreen } from './transaction'
+import { type TxActions, TxScreen } from './transaction'
 import { WalletConnectPanel } from './walletconnect'
 
 /** What the catalog and the wallet each put on a route where they differ. A handler that gives
@@ -31,7 +31,7 @@ import { WalletConnectPanel } from './walletconnect'
 export interface Routes {
   /** the catalog: every screen, also those the wallet doesn't have yet (the welcome, the recovery
    * words, a site's request, Security's samples, a Safe's check, a transaction, a batch, Connected
-   * sites); the wallet: false */
+   * sites but where the wallet lists its own); the wallet: false */
   full: boolean
   /** Send, its list or its form on a token: `rest`, the route after /send */
   send(chain: number, safe: Address, rest: string[]): VNode | null
@@ -41,8 +41,16 @@ export interface Routes {
   token(chain: number, safe: Address, token: string, on: number | undefined): VNode | null
   /** a Safe's signers and threshold, where there is a screen for them */
   owners?(chain: number, safe: Address): VNode
-  /** Add a Safe's sample (play/states-join.ts), where Add a Safe is */
-  join?: JoinSample
+  /** Connected sites' list, where the wallet has one (screens/flat-sites.tsx), and in the catalog
+   * where it gives the wallet's; else the catalog's is the extension's sites and WalletConnect's dapps */
+  sites?(chain: number, safe: Address): VNode | null
+  /** a queued transaction's review, in the wallet, and in the catalog where it gives its own (else
+   * the catalog has it on every Safe, read-only): `hash`, its SafeTx hash; `home`, the network of
+   * the Home it was opened from, where that is another */
+  tx?(chain: number, safe: Address, hash: Hex, home: number | undefined): VNode | null
+  /** Add a Safe's port, where Add a Safe is: the catalog's sample (play/states-join.ts), the
+   * wallet's (screens/wallet-team.tsx) */
+  join?: JoinPort
   /** a route with no screen: the catalog says it is retired; the wallet opens Home */
   none?(): VNode
 }
@@ -65,7 +73,7 @@ export function route(path: string, device: SafeAccount | null, routes: Routes):
   if (full && p[0] === 'words') return <WordsPage key={path} p={p} />
   if (full && device && p[0] === 'dapp') return <DappAskScreen />
   // Add a Safe, from the switcher's menu: found or by address, then this browser's key for it (screens/join.tsx)
-  if (routes.join && device && p[0] === 'join') return <JoinPage key={path} p={p} owner={device.owner} sample={routes.join} />
+  if (routes.join && device && p[0] === 'join') return <JoinPage key={path} p={p} owner={device.owner} port={routes.join} />
   if (full && device && p[0] === 'safe' && p[1] && p[2] && p[3] === 'check') {
     return <InspectSafe key={path} safe={p[2]} chain={p[1]} owner={device.owner} />
   }
@@ -98,22 +106,29 @@ function SafeHome(props: { chain: number; safe: `0x${string}` }) {
 }
 
 /** Connected sites, from the bar's menu on a Safe's home: the sites connected through the
- * extension, then the dapps through WalletConnect. */
-function SitesScreen(props: { chain: number; safe: `0x${string}` }) {
+ * extension, then the dapps through WalletConnect; in the wallet, its own `list` (Routes.sites). */
+function SitesScreen(props: { chain: number; safe: `0x${string}`; list?: VNode | null }) {
   return (
     <Screen title={BAR_TEXTS.sites} back={`/safe/${props.chain}/${props.safe}`} testid="home-sites">
-      <ConnectedSites here={{ chain: props.chain, safe: props.safe }} untitled />
-      <WalletConnectPanel />
+      {props.list ?? <ConnectedSites here={{ chain: props.chain, safe: props.safe }} untitled />}
+      {!props.list && <WalletConnectPanel />}
     </Screen>
   )
 }
+
+/** A queued transaction's review, started afresh for another transaction or Safe; `act`, the
+ * host's Sign and Send where it signs. */
+export const txScreen = (chain: number, safe: Address, hash: Hex, home?: number, act?: TxActions) => <TxScreen key={`${chain}/${safe}/${hash}`} chain={chain} safe={safe} hash={hash} home={home} act={act} />
 
 function safePage(p: string[], routes: Routes): VNode | null {
   const chain = Number(p[1])
   const safe = p[2] as `0x${string}`
   const full = routes.full
   // keyed, so going from one transaction or Safe to another starts the screen afresh
-  if (full && p[3] === 'tx' && p[4]) return <TxScreen key={`${chain}/${safe}/${p[4]}`} chain={chain} safe={safe} hash={p[4] as `0x${string}`} home={p[5] === 'home' ? routeNetwork(p[6]) : undefined} />
+  if (p[3] === 'tx' && p[4]) {
+    const home = p[5] === 'home' ? routeNetwork(p[6]) : undefined
+    return routes.tx ? (routes.tx(chain, safe, p[4] as Hex, home) ?? null) : full ? txScreen(chain, safe, p[4] as Hex, home) : null
+  }
   if (p[3] === 'token' && p[4]) return routes.token(chain, safe, p[4], routeNetwork(p[5]))
   if (p[3] === 'send') return routes.send(chain, safe, p.slice(4))
   if (p[3] === 'owners') return routes.owners?.(chain, safe) ?? null
@@ -123,7 +138,7 @@ function safePage(p: string[], routes: Routes): VNode | null {
   // the waiting screen; after it, home/{chain ID}: the network of the Home whose Review opened it
   if (p[3] === 'waiting') return <SafeScreen key={`${chain}/${safe}/waiting`} chain={chain} safe={safe} view="waiting" home={p[4] === 'home' ? routeNetwork(p[5]) : undefined} />
   if (p[3] === 'details') return <SafeScreen key={`${chain}/${safe}/details`} chain={chain} safe={safe} view="details" />
-  if (full && p[3] === 'sites') return <SitesScreen key={`${chain}/${safe}/sites`} chain={chain} safe={safe} />
+  if (p[3] === 'sites' && (full || routes.sites)) return <SitesScreen key={`${chain}/${safe}/sites`} chain={chain} safe={safe} list={routes.sites?.(chain, safe)} />
   if (p[3] !== undefined && !full) return null
   return <SafeHome key={`${chain}/${safe}`} chain={chain} safe={safe} />
 }

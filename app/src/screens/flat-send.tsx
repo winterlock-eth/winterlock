@@ -18,6 +18,7 @@ import { exactUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
 import type { Env } from '../lib/flows'
 import { type FlatAccount, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNoPayment, requireReviewedAccount, resolveFlatPayment } from '../lib/flat-owner'
+import { LowEth } from '../lib/flat-relay'
 import { flatTokenBalances, listedToken } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
 import { quotesFor } from '../lib/prices'
@@ -28,11 +29,11 @@ import { TEXTS as MAX_TEXTS } from '../lib/send-max'
 import type { ListRow, SendPort, SendReview } from '../lib/send-port'
 import { sendList, sendPick, sendWaiting } from '../lib/send-routes'
 import { listHits } from '../lib/warning-lists'
-import { ErrorLine, Progress, go, useAction } from '../ui'
+import { ErrorLine, Progress, Screen, go, useAction } from '../ui'
 import { tokenPage } from './safe-shared'
-import { Send, sendRoute } from './send'
+import { SEND_TEXTS, Send, sendRoute } from './send'
 import { type ResultPhase, SendResult } from './send-result'
-import { useJoinedOwn } from './switcher'
+import { useJoinedOwnState } from './switcher'
 import { knownLabel } from './token'
 import { CHECKING, RECHECK_MS, descriptions } from './wallet-send'
 
@@ -45,12 +46,37 @@ export const TEXTS = {
   device: 'The reusable device key',
 }
 
+/** Max of ETH where the relayer's fee alone is more than the ETH: the relayer's refusal of the
+ * smallest amount (lib/flat-relay.ts, LowEth) in Max's words, as where its quote shows it. */
+const noRoom = (e: unknown): never => {
+  throw e instanceof LowEth ? new Error(MAX_TEXTS.noRoom('ETH')) : e
+}
+
+/** Max of ETH: the relayer's fee, in ETH, comes out of it, asked once more where the fee rose
+ * between the smallest amount and the rest (LowEth on the second review, or a quote past the
+ * balance). Where the fee alone is more than the ETH, the relayer refuses the smallest amount
+ * (LowEth) in Max's words, as where its quote leaves nothing. */
+export async function maxEth<T extends { quote?: { total: bigint } }>(balance: bigint, review: (text: string) => Promise<T>): Promise<T> {
+  for (let i = 0; i < 2; i++) {
+    const fee = (await review(exactUnits(1n, 18)).catch(noRoom)).quote?.total ?? 0n
+    const left = balance - fee
+    if (left <= 0n) throw new Error(MAX_TEXTS.noRoom('ETH'))
+    try {
+      const got = await review(exactUnits(left, 18))
+      if (left + (got.quote?.total ?? 0n) <= balance) return got
+    } catch (e) {
+      if (!(e instanceof LowEth)) throw e
+    }
+  }
+  throw new Error(MAX_TEXTS.moved)
+}
+
 /** A review's own key: the same transfer at the same nonce. */
-const keyOf = (r: Pick<SendReview, 'to' | 'token' | 'amount' | 'nonce'>) => `${getAddress(r.to)}:${r.token ? getAddress(r.token) : 'native'}:${r.amount}:${r.nonce}`
+export const keyOf = (r: Pick<SendReview, 'to' | 'token' | 'amount' | 'nonce'>) => `${getAddress(r.to)}:${r.token ? getAddress(r.token) : 'native'}:${r.amount}:${r.nonce}`
 
 /** What johba's review signs, as a review of ours: the transfer, its nonce, the relayer's fee in
  * ETH, `less` where the fee came out of Max. The checks are added after. */
-export function sendReviewOf(fr: TransferReview, less: boolean): Omit<SendReview, 'check' | 'listed'> {
+export function sendReviewOf(fr: Pick<TransferReview, 'intent' | 'quote' | 'tree'>, less: boolean): Omit<SendReview, 'check' | 'listed'> {
   const { intent, quote } = fr
   if (intent.kind !== 'eth' && intent.kind !== 'erc20') throw new Error(TEXTS.again)
   const fee = quote ? { total: quote.total, coin: 'ETH' as const, receiver: quote.receiver } : null
@@ -58,6 +84,39 @@ export function sendReviewOf(fr: TransferReview, less: boolean): Omit<SendReview
   return intent.kind === 'eth'
     ? { to: intent.to, amount: intent.value, decimals: 18, unit: 'ETH', ...at }
     : { to: intent.to, token: intent.token.address, amount: intent.amount, decimals: intent.token.decimals, unit: intent.token.symbol, ...at }
+}
+
+/** Send's list's rows for the Safe `safe` on `chain`: ETH, then the listed tokens it holds, the
+ * relayer's USDC among them (lib/flat-tokens.ts). */
+export async function safeRows(chain: number, safe: Address): Promise<ListRow[]> {
+  const local = await connectFlat()
+  const [eth, held] = await Promise.all([local.client.getBalance({ address: safe }), flatTokenBalances(local, safe)])
+  const tokens: ListRow[] = held.filter((t) => t.balance > 0n).map((t) => ({ chain, token: t.token.address, symbol: t.token.symbol, decimals: t.token.decimals, balance: t.balance }))
+  return [{ chain, token: null, symbol: 'ETH', decimals: 18, balance: eth }, ...tokens]
+}
+
+/** What the Safe `safe` holds of `t` (null: ETH), and its label: only the listed tokens can be paid. */
+export async function safeToken(chain: number, safe: Address, t: Address | null) {
+  const local = await connectFlat()
+  if (t === null) return { label: { symbol: 'ETH', decimals: 18 }, balance: await local.client.getBalance({ address: safe }) }
+  const listed = listedToken(chain, t)
+  if (!listed) return { label: knownLabel(chain, t) ?? {}, balance: null }
+  const balance = await local.client.readContract({ address: listed.address, abi: ERC20_ABI, functionName: 'balanceOf', args: [safe] })
+  return { label: { symbol: listed.symbol, decimals: listed.decimals }, balance }
+}
+
+/** A review with the recipient checks (lib/recipients.ts) and the warning lists' entries that
+ * name the recipient or the token. */
+export async function withChecks(env: Env, at: { chain: number; safe: Address; own: OwnAccounts }, base: Omit<SendReview, 'check' | 'listed'>): Promise<SendReview> {
+  const { chain, safe } = at
+  const token = base.token
+  const ctx = await readCtx(env.db, chain)
+  const checked = await checkRecipient(env, ctx, { chain, safe, own: at.own, to: base.to, token, tokens: token ? [token] : [] }).then(
+    (c) => ({ check: c, away: null }),
+    (e: unknown) => ({ check: null, away: short(e) }),
+  )
+  const listed = await listHits(env.db, { addresses: [base.to, ...(token ? [token] : [])] })
+  return { ...base, check: checked.check, ...(checked.away ? { checkAway: checked.away } : {}), listed }
 }
 
 /** A payment signed at the hold: its review, johba's, and the run of flatPayment that sends it. */
@@ -80,15 +139,7 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
     if (token !== null && !listed) throw new Error(TEXTS.unlisted)
     const review = (text: string) => reviewTransfer(env.db, local, current, to, text, listed)
     if (!max || listed) return { fr: await review(amount), less: false }
-    // Max of ETH: the relayer's fee, in ETH, comes out of it; asked again where it rose meanwhile
-    for (let i = 0; i < 2; i++) {
-      const fee = (await review(exactUnits(1n, 18))).quote?.total ?? 0n
-      const left = current.balance - fee
-      if (left <= 0n) throw new Error(MAX_TEXTS.noRoom('ETH'))
-      const fr = await review(exactUnits(left, 18))
-      if (left + (fr.quote?.total ?? 0n) <= current.balance) return { fr, less: true }
-    }
-    throw new Error(MAX_TEXTS.moved)
+    return { fr: await maxEth(current.balance, review), less: true }
   }
   return {
     chain,
@@ -100,34 +151,14 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
     paths: { home: `/safe/${chain}/${safe}`, list: sendList(chain, safe), pick: (c, t) => sendPick(c, safe, t, undefined, chain) },
     own: at.own,
     /** ETH, then the listed tokens it holds: the relayer's USDC among them */
-    async rows() {
-      const local = await connectFlat()
-      const [eth, held] = await Promise.all([local.client.getBalance({ address: safe }), flatTokenBalances(local, safe)])
-      const tokens: ListRow[] = held.filter((t) => t.balance > 0n).map((t) => ({ chain, token: t.token.address, symbol: t.token.symbol, decimals: t.token.decimals, balance: t.balance }))
-      return [{ chain, token: null, symbol: 'ETH', decimals: 18, balance: eth }, ...tokens]
-    },
-    async token(t) {
-      const local = await connectFlat()
-      if (t === null) return { label: { symbol: 'ETH', decimals: 18 }, balance: await local.client.getBalance({ address: safe }) }
-      const listed = listedToken(chain, t)
-      if (!listed) return { label: knownLabel(chain, t) ?? {}, balance: null }
-      const balance = await local.client.readContract({ address: listed.address, abi: ERC20_ABI, functionName: 'balanceOf', args: [safe] })
-      return { label: { symbol: listed.symbol, decimals: listed.decimals }, balance }
-    },
+    rows: () => safeRows(chain, safe),
+    token: (t) => safeToken(chain, safe, t),
     quotes: () => quotesFor(env.db, chain),
     async review(ask, step) {
       step(CHECKING)
       const { fr, less } = await flatReview(ask.to, ask.amount, ask.token, ask.max && ask.balance !== null)
       if (!fr.quote) throw new Error(TEXTS.noQuote)
-      const base = sendReviewOf(fr, less)
-      const token = base.token
-      const ctx = await readCtx(env.db, chain)
-      const checked = await checkRecipient(env, ctx, { chain, safe, own: at.own, to: base.to, token, tokens: token ? [token] : [] }).then(
-        (c) => ({ check: c, away: null }),
-        (e: unknown) => ({ check: null, away: short(e) }),
-      )
-      const listed = await listHits(env.db, { addresses: [base.to, ...(token ? [token] : [])] })
-      const r: SendReview = { ...base, check: checked.check, ...(checked.away ? { checkAway: checked.away } : {}), listed }
+      const r = await withChecks(env, { chain, safe, own: at.own }, sendReviewOf(fr, less))
       reviews.set(keyOf(r), fr)
       return r
     },
@@ -255,14 +286,22 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
  * after the hold, the result. Nothing while the person's own accounts are read. */
 export function FlatSend(props: { wallet: FlatAccount; chain: number; rest: string[] }) {
   const app = useApp()
-  const own = useJoinedOwn()
+  const { own, error: ownError, retry: retryOwn } = useJoinedOwnState()
   const reviews = useRef(new Map<string, TransferReview>()).current
   const [sent, setSent] = useState<Sent | null>(null)
-  if (!own) return null
   const route = sendRoute(props.rest)
-  const port = flatPort(app.env, { wallet: props.wallet, chain: props.chain, own }, reviews, setSent)
-  if (sent) return <FlatResult env={app.env} sent={sent} chain={props.chain} safe={props.wallet.safe} home={port.paths.home} own={own} onAgain={() => setSent(null)} />
   // a form opened from a token's page leads back to it; from the list, to the list
   const back = route.from === 'token' && route.token !== undefined ? tokenPage(props.chain, props.wallet.safe, route.token) : undefined
+  if (!own)
+    return ownError ? (
+      <Screen title={SEND_TEXTS.title} back={back ?? `/safe/${props.chain}/${props.wallet.safe}`}>
+        <ErrorLine error={ownError} />
+        <button type="button" class="btn btn--secondary" data-testid="try-again" onClick={retryOwn}>
+          Try again
+        </button>
+      </Screen>
+    ) : null
+  const port = flatPort(app.env, { wallet: props.wallet, chain: props.chain, own }, reviews, setSent)
+  if (sent) return <FlatResult env={app.env} sent={sent} chain={props.chain} safe={props.wallet.safe} home={port.paths.home} own={own} onAgain={() => setSent(null)} />
   return <Send port={port} token={route.token} back={back} />
 }

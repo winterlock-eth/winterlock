@@ -189,7 +189,7 @@ describe('Transaction details', () => {
     expect(last()).toMatchObject({ phase: 'failed', hash: null, details: undefined })
   })
 
-  /** The wallet's screen at `path` over its own Safe: its text, once read. */
+  /** The wallet's screen at `path`, once read. */
   async function wallet(path: string) {
     const db = await openDb(new IDBFactory())
     const app = { env: { db, core: {} as never }, safeAccount: { owner: OWNER }, reload: async () => {} }
@@ -211,6 +211,16 @@ describe('Transaction details', () => {
     F.readFlatActivity.mockResolvedValue({ entries: [], complete: true, blocks: 10_000n })
     const missing = await wallet(DETAILS)
     expect(missing?.querySelector('[data-testid="activity-detail-missing"]')?.textContent).toContain(SHELL_TEXTS.missing)
+  })
+
+  it('a team Safe’s payment through the wallet: its details, as that Safe’s Activity reads it', async () => {
+    const TEAM = getAddress('0x7ea0000000000000000000000000000000007ea0')
+    const paid = { id: HASH, kind: 'sent', amount: { value: 10n ** 16n, decimals: 18, symbol: 'ETH', token: null }, party: TO, at: Date.UTC(2026, 11, 18, 12), hash: TX, explorer: null, ok: true }
+    F.readFlatActivity.mockResolvedValue({ entries: [paid], complete: true, blocks: 10_000n })
+    const shown = await wallet(detailPage(CHAIN, TEAM, CHAIN, HASH))
+    expect(F.readFlatActivity.mock.calls[0].slice(1)).toEqual([LOCAL, TEAM])
+    expect(shown?.getAttribute('data-kind')).toBe('sent')
+    expect(shown?.querySelector('[data-testid="activity-detail-amount"]')?.getAttribute('data-value')).toBe(String(10n ** 16n))
   })
 })
 

@@ -15,24 +15,25 @@
 // over it (AddressCopy), so a tap there copies the address and never opens the menu. Nor on a
 // token's page: a detail of the account its home has chosen
 // (lib/account-menu.ts, switcherShown). Where something waits for the signer's signature in an
-// account, as the background counted it for the toolbar icon (lib/waiting-badge.ts), the count badge
-// says so (design/components.css, 51): on the toggle for the other accounts, in the menu on each
-// one's row and after "Show all". The menu ends with "Add a Safe" (screens/join.tsx).
+// account, as the background counted it for the toolbar icon (lib/waiting-badge.ts), or in the flat
+// wallet as the wallet counts it (WaitsForYouContext), the count badge says so
+// (design/components.css, 51): on the toggle for the other accounts, in the menu on each one's row
+// and after "Show all". The menu ends with "Add a Safe" (screens/join.tsx).
 
-import type { ComponentChildren } from 'preact'
+import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/safe-list'
 import { type Lines, type MenuRow, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown, waitsAmong, waitsIn } from '../lib/account-menu'
 import { accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/account-networks'
-import { ctxFor } from '../lib/chain'
+import { ctxFor, short } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { type OwnAccounts, joinedOwn } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { waitingForYou } from '../lib/waiting-badge'
-import { AddrBlocks, AddrPic, Chevron, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, go, icon, useCopy } from '../ui'
+import { AddrBlocks, AddrPic, Chevron, CopyIcon, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, useCopy } from '../ui'
 import { NameField, hasName, useMissing } from './name-field'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
@@ -77,11 +78,17 @@ export function WaitMark(props: { n: number; more?: string }) {
   )
 }
 
+/** Where the count badge's counts come from, by waitingKey: the extension's background
+ * (lib/waiting-badge.ts, waitingForYou), or the flat wallet's own count of its team Safes
+ * (screens/wallet-team.tsx, walletWaits). */
+export const WaitsForYouContext = createContext<(db: IDBDatabase) => Promise<ReadonlyMap<string, number>>>(waitingForYou)
+
 /** What waits for the signer's signature in each account, as the background last counted it
- * (lib/waiting-badge.ts, waitingForYou), read again when `again` changes and every WAITS_POLL_MS
- * while the page is in view. */
+ * (lib/waiting-badge.ts, waitingForYou) or the wallet counts it (WaitsForYouContext), read again
+ * when `again` changes and every WAITS_POLL_MS while the page is in view. */
 export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
   const app = useApp()
+  const read = useContext(WaitsForYouContext)
   const [counts, setCounts] = useState<ReadonlyMap<string, number>>(() => lastWaits.get(app.env.db) ?? new Map())
   const [tick, setTick] = useState(0)
   useEffect(() => {
@@ -92,7 +99,7 @@ export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
   }, [])
   useEffect(() => {
     let live = true
-    waitingForYou(app.env.db).then(
+    read(app.env.db).then(
       (c) => {
         lastWaits.set(app.env.db, c)
         if (live) setCounts(c)
@@ -107,8 +114,9 @@ export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
 }
 
 /** An account's two lines: its name, with `tags` beside it and, where `chevron` (the toggle), the
- * chevron right after it and `after` after the chevron; then its networks' logos and its short
- * address, the networks said for a screen reader. `title`: the name's class. `copy` (the toggle):
+ * chevron right after it and `after` after the chevron; then its networks' logos, Ethereum first
+ * and on top as in the bar (NetworkMarks' `firstOnTop`; Max, Q301), and its short address, the
+ * networks said for a screen reader in the build's order. `title`: the name's class. `copy` (the toggle):
  * the second line is the address's copy, a button of its own (CopyAddress), so here the networks
  * and the short address are said for a screen reader only, and the toggle reads as before. */
 export function Who(props: { lines: Lines; address: Address; title: string; chevron?: boolean; tags?: ComponentChildren; after?: ComponentChildren; copy?: boolean }) {
@@ -127,7 +135,7 @@ export function Who(props: { lines: Lines; address: Address; title: string; chev
         </span>
       ) : (
         <span class="switcher__meta">
-          <NetworkMarks chains={props.lines.chains} />
+          <NetworkMarks chains={props.lines.chains} firstOnTop />
           <span class="sr-only">{props.lines.said}</span>
           <span>
             <ShortAddr value={props.address} />
@@ -141,23 +149,16 @@ export function Who(props: { lines: Lines; address: Address; title: string; chev
 /** The toggle's second line as its copy (design/components.css, 27): one button named "Copy
  * address" over the networks' logos on `chains`, the short address and the copy icon, so a tap
  * anywhere on them copies the whole address and one highlight covers them; `done`, the check in
- * the icon's place and "Copied" said in a polite live region. */
+ * the icon's place and "Copied" said in a polite live region. The logos stack in the bar's order,
+ * Ethereum first and on top, then Base, then Arbitrum One (NetworkMarks' `firstOnTop`; Max, 18 Dec). */
 export function CopyAddress(props: { address: Address; chains: number[]; done: boolean; copy: () => void }) {
   return (
-    <>
-      <button type="button" class={`switcher__meta switcher__copy${props.done ? ' is-done' : ''}`} aria-label={TEXTS.copy} title={TEXTS.copy} data-testid="switcher-copy" data-value={props.address} onClick={props.copy}>
-        <NetworkMarks chains={props.chains} />
-        <span data-testid="switcher-address">
-          <ShortAddr value={props.address} />
-        </span>
-        <svg class="switcher__copy-icon" aria-hidden="true" focusable="false">
-          <use href={icon(props.done ? 'state-yes' : 'addr-copy')} />
-        </svg>
-      </button>
-      <span class="sr-only" aria-live="polite">
-        {props.done ? TEXTS.copied : ''}
+    <CopyIcon text={props.address} done={props.done} copy={props.copy} class="switcher__meta switcher__copy" iconClass="switcher__copy-icon" testid="switcher-copy">
+      <NetworkMarks chains={props.chains} firstOnTop />
+      <span data-testid="switcher-address">
+        <ShortAddr value={props.address} />
       </span>
-    </>
+    </CopyIcon>
   )
 }
 
@@ -167,32 +168,71 @@ function AddressCopy(props: { address: Address; chains: number[] }) {
   return <CopyAddress address={props.address} chains={props.chains} done={done} copy={copy} />
 }
 
+const safesRetry = new Set<(db: IDBDatabase) => void>()
+
 /** The member's list of Safes, kept current: a rename shows at once on the screens already open
  * (#145). Until it is read, the switcher's last read (lastRead), so a screen made anew shows at
- * once; null where there is none. */
-export function useJoinedSafes(): JoinedSafe[] | null {
+ * once; null while unread or after a read failure (never coerced to an empty list), with `error`
+ * set and `retry` to read again. */
+export function useJoinedSafesState(): { list: JoinedSafe[] | null; error: string | null; retry: () => void } {
   const app = useApp()
   const [list, setList] = useState<JoinedSafe[] | null>(() => lastRead.get(app.env.db)?.list ?? null)
+  const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let live = true
-    const read = () => joinedSafes(app.env.db).then((l) => live && setList(l), () => {})
+    const read = () =>
+      joinedSafes(app.env.db).then(
+        (l) => {
+          if (!live) return
+          setList(l)
+          setError(null)
+        },
+        (e: unknown) => {
+          if (!live) return
+          setError(short(e))
+        },
+      )
+    const again = (db: IDBDatabase) => {
+      if (!live || db !== app.env.db) return
+      setError(null)
+      setAttempt((n) => n + 1)
+    }
     void read()
     const stop = watchSafes(read)
+    safesRetry.add(again)
     return () => {
       live = false
       stop()
+      safesRetry.delete(again)
     }
-  }, [])
-  return list
+  }, [app.env.db, attempt])
+  const retry = () => {
+    for (const again of [...safesRetry]) again(app.env.db)
+  }
+  return { list, error, retry }
 }
 
-/** The member's own accounts in the catalog, kept current (useJoinedSafes; lib/recipients.ts,
+/** The member's list of Safes, kept current (useJoinedSafesState): null while unread or if reading
+ * fails. */
+export function useJoinedSafes(): JoinedSafe[] | null {
+  return useJoinedSafesState().list
+}
+
+/** The member's own accounts in the catalog, kept current (useJoinedSafesState; lib/recipients.ts,
  * joinedOwn): what Send's address book and the name over "To" know there (screens/recipients.tsx,
- * OwnAccountsContext). null until the list is read. */
-export function useJoinedOwn(): OwnAccounts | null {
+ * OwnAccountsContext). `own` is null until the list is read or when reading fails (`error`,
+ * `retry`). */
+export function useJoinedOwnState(): { own: OwnAccounts | null; error: string | null; retry: () => void } {
   const app = useApp()
-  const joined = useJoinedSafes()
-  return joined && joinedOwn(app.safeAccount ? getAddress(app.safeAccount.owner) : null, joined)
+  const { list, error, retry } = useJoinedSafesState()
+  return { own: list && joinedOwn(app.safeAccount ? getAddress(app.safeAccount.owner) : null, list), error, retry }
+}
+
+/** The member's own accounts in the catalog, kept current (useJoinedOwnState): null while unread or
+ * if reading fails. */
+export function useJoinedOwn(): OwnAccounts | null {
+  return useJoinedOwnState().own
 }
 
 /** The names the member gave their Safes here (Rename), kept current (useJoinedSafes). Gives a
@@ -311,19 +351,12 @@ export function SafeSwitch() {
     return () => document.removeEventListener('click', close)
   }, [open])
   // what the open menu and its scrim cover, inert while it is open: the rest of the screen bar under
-  // its row (the head, a site's request) and the screen under the bar, so neither focus nor a screen
-  // reader's cursor reaches them (Screen, ui.tsx; the bar's own menu, in the row, stays)
+  // its row (the head) and the screen under the bar, so neither focus nor a screen reader's cursor
+  // reaches them (Screen, ui.tsx; coverUnder; the bar's own menu, in the row, stays)
   useEffect(() => {
     if (!open) return
     const row = root.current?.closest('.screen-bar__row')
-    const bar = row?.parentElement
-    const screen = bar?.parentElement
-    if (!row || !bar || !screen) return
-    const covered = [...bar.children, ...screen.children].filter((el): el is HTMLElement => el !== row && el !== bar && !(el as HTMLElement).inert)
-    for (const el of covered) el.inert = true
-    return () => {
-      for (const el of covered) el.inert = false
-    }
+    return row ? coverUnder(row) : undefined
   }, [open])
   // focus where a change left it, once the list shows it
   useEffect(() => {

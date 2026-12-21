@@ -8,6 +8,7 @@
 import { type ComponentChildren, render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { openDb } from '../lib/db'
+import { trackInput } from '../lib/input-mode'
 import { type PlayBuild, TOOLBAR, installPanel } from './chrome'
 import { type Decisions, type Link, type Spot, MIN_WIDTH, decisionKey, parseDecisions, parseLink, spots, step, viewLabel } from './decisions'
 import { type Notes, type Where, byState, follow, noteKey, noteLabel, notesMd, screenKey, screenOf } from './notes'
@@ -432,6 +433,7 @@ function DecisionView(props: { decisions: Decisions; chosen: Spot | null; show: 
 const root = document.getElementById('app')!
 const query = new URLSearchParams(location.search)
 const asked = query.get('state')
+trackInput()
 if (asked === null) fetchDecisions().then((decisions) => render(<Bar decisions={decisions} link={parseLink(location.search, location.hash)} />, root))
 else
   frame(asked, query.get('ns')).catch((e) => {

@@ -44,7 +44,7 @@ const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'num
 describe('the bar sticks (Max: “make the top bar with the address frozen”)', () => {
   it('on every screen: a note unsticks it only outside a dialog, and the Feedback dialog in the bar’s menu holds its note inside the dialog', () => {
     expect(rule('.screen-bar--sticky')).toMatch(/position: sticky;\s+top: 0;/)
-    expect(rule('.screen-bar--sticky:has(.note:not(dialog .note))')).toContain('position: relative;')
+    expect(rule('.screen-bar--sticky:has(.note:not(dialog .note, .bar-sheet .note))')).toContain('position: relative;')
     // the rule that matched every bar from 14 Dec, through the dialog's note, is gone
     expect(css).not.toContain('\n.screen-bar--sticky:has(.note) {')
     const dialog = expand(FeedbackDialog({ dialog: { current: null } }))
@@ -123,6 +123,7 @@ describe('the address line one copy target (“make the clickable part of the co
     expect(rest.said).toBe('')
     const done = at(true)
     expect(done.button.props.class).toBe('switcher__meta switcher__copy is-done')
+    expect(done.button.props['aria-label']).toBe('Copy address')
     expect(String(done.use.props.href)).toMatch(/#state-yes$/)
     expect(text(done.parts[1])).toBe(short)
     expect(done.said).toBe('Copied')
@@ -154,7 +155,7 @@ describe('the address line one copy target (“make the clickable part of the co
     expect(rule('.switcher__toggle')).toContain('gap: var(--space-2);')
     expect(rule('.screen-bar > .switcher .switcher__copy')).toContain('margin-inline-start: calc(var(--screen-side) + var(--picture) + var(--space-1));')
     expect(css).toMatch(/\n {2}\.screen-bar > \.switcher \.switcher__copy \{\s+margin-inline-start: calc\(var\(--screen-side-wide\) \+ var\(--picture\) \+ var\(--space-1\)\);/)
-    const lit = rule('.switcher__copy:is(:hover, :focus-visible, :active, .is-hover, .is-focus, .is-pressed)')
+    const lit = rule('.switcher__copy:is(:hover, :focus-visible:is(:root[data-input="keys"] *), :active, .is-hover, .is-focus, .is-pressed)')
     expect(lit).toContain('background: var(--tint-hover);')
     expect(lit).toContain('color: var(--text-main);')
     // the address takes the button's ink, so the block brightens as one; at rest the line's muted ink

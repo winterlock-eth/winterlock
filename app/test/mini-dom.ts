@@ -326,7 +326,7 @@ export class MiniElement extends MiniNode {
 
 // The handler properties of a browser's elements: preact listens for `onClick` as `click` only where
 // `onclick` is one (lib: diff/props.js).
-for (const name of ['click', 'keydown', 'keyup', 'input', 'change', 'submit', 'focus', 'blur', 'pointerdown', 'pointerup', 'pointercancel', 'pointerleave', 'mousedown', 'toggle', 'load', 'error', 'scroll', 'contextmenu', 'animationend'])
+for (const name of ['click', 'keydown', 'keyup', 'input', 'change', 'submit', 'focus', 'blur', 'pointerdown', 'pointerup', 'pointercancel', 'pointerleave', 'mousedown', 'toggle', 'load', 'error', 'scroll', 'contextmenu', 'animationend', 'copy'])
   Object.defineProperty(MiniElement.prototype, `on${name}`, { value: null, writable: true })
 
 export class MiniDocument extends MiniNode {

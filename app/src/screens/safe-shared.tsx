@@ -6,7 +6,6 @@ import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
-import type { PartyName } from '../lib/activity'
 import { type ChainOffer, chainOffer } from '../lib/relayer'
 import { ctxFor } from '../lib/chain'
 import { chainById } from '../lib/chains'
@@ -15,6 +14,7 @@ import type { Away } from '../lib/queues'
 import { type SignatureView, countingOnlyAtRelayer } from '../lib/queue-view'
 import { type Decoded, type Decoding, NOT_DECODED } from '../lib/safe'
 import type { Source } from '../lib/service'
+import type { PartyName } from '../lib/activity'
 import { shortAddress } from '../lib/wallet-view'
 import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
@@ -196,9 +196,10 @@ export function DecodeWarnings(props: { d: Decoding; reads?: Reads | null; keep?
  * is the member's own, "your wallet" (#76, #80); where it isn't given, it is worked out here.
  * `warnings`: a batch's calls each say their own warnings under them, as a site's batch does; the
  * screen lists the rest (lib/readable.ts, notOfCalls; #87). `lead`: the summary at the top of a
- * signing screen, on dusk (summaryClass); what it nests stays plain. `names`: in a list, the name
- * over a transfer's recipient, as the screen names a party on its network (screens/activity.tsx,
- * usePartyNames; ListedTo). */
+ * signing screen, on dusk (summaryClass); what it nests stays plain. `names`: the name over a
+ * transfer's recipient, as the screen names a party on its network (screens/activity.tsx,
+ * usePartyNames): in a list before its picture and short address (ListedTo), where the screen reads
+ * its calls before its ENS name. */
 export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; reads?: Reads | null; wallet?: boolean; warnings?: boolean; lead?: boolean; names?: (a: Address) => PartyName | null }) {
   const app = useApp()
   const d = props.d
@@ -208,7 +209,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   if (d.kind === 'cancel') return <p>Cancel: an empty transaction that only uses up this nonce.</p>
   if (d.kind === 'eth')
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={props.lead} names={props.names}>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={props.lead} name={props.names?.(d.to)}>
         Send{' '}
         {props.lead ? (
           <PosterAmount value={d.value} decimals={18} unit="ETH" />
@@ -223,7 +224,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   if (d.kind === 'erc20') {
     const t = props.tokens[d.token.toLowerCase()]
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={!!t && props.lead} names={props.names}>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={!!t && props.lead} name={props.names?.(d.to)}>
         Send{' '}
         {t && props.lead ? (
           <PosterAmount value={d.amount} decimals={t.decimals} unit={t.symbol} />
@@ -511,15 +512,16 @@ export function FieldsDiffer(props: { other?: Source[]; panel?: boolean }) {
 
 /** A transfer's line and its recipient: on a screen that signs (one that reads the calls, `reads`),
  * the recipient whole in blocks with its ENS name over it; in a list, cut short, its name before
- * it (ListedTo; `names`, Describe's). `lead`: Describe's. `poster`: its amount is the poster figure
- * (PosterAmount), so its line puts each of its parts on a line of its own (.tx-summary__poster). */
-function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean; names?: (a: Address) => PartyName | null }) {
+ * it (ListedTo; `name`, what Describe's `names` gives it). `lead`: Describe's. `poster`: its amount
+ * is the poster figure (PosterAmount), so its line puts each of its parts on a line of its own
+ * (.tx-summary__poster). */
+function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean; name?: PartyName | null }) {
   const line = props.poster ? 'tx-summary__poster' : undefined
   if (!props.reads)
     return (
       <div class={summaryClass(props.lead)} data-testid="tx-summary">
         <p class={line}>
-          {props.children} <ListedTo to={props.to} name={props.names?.(props.to) ?? null} />
+          {props.children} <ListedTo to={props.to} name={props.name ?? null} />
         </p>
       </div>
     )
@@ -530,10 +532,17 @@ function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentC
       <div class="addr-pic-row" data-testid="tx-to" data-address={props.to}>
         <AddrPic address={props.to} size={32} />
         <div>
-          {ens && (
-            <p class="named__name">
-              <Term tip={TEXTS.ens}>{ens}</Term>
+          {/* the member's own name for it (Describe's `names`) before its ENS name */}
+          {props.name && props.name.from !== 'ens' ? (
+            <p class="named__name" data-testid="tx-to-name" data-from={props.name.from}>
+              {props.name.name}
             </p>
+          ) : (
+            ens && (
+              <p class="named__name">
+                <Term tip={TEXTS.ens}>{ens}</Term>
+              </p>
+            )
           )}
           <AddrBlocks value={props.to} />
         </div>
@@ -773,11 +782,11 @@ export function RowAmount(props: { value: bigint; decimals: number; unit: string
 /** A token's mark: its logo (lib/token-logos.ts; one with no coin of its own on a disc), or else
  * its letter on a ruled disc, so that Send stays the home's one bright thing. In a token row, and
  * on the token's page. */
-export function TokenMark(props: { symbol: string; logo: { src: string; disc: boolean } | null }) {
+export function TokenMark(props: { symbol: string; logo: { src: string; disc: boolean } | null; danger?: boolean }) {
   return props.logo ? (
     <img class={props.logo.disc ? 'token-row__logo token-row__logo--disc' : 'token-row__logo'} src={props.logo.src} width={props.logo.disc ? 48 : 64} height={props.logo.disc ? 48 : 64} alt="" />
   ) : (
-    <span class="token-row__mark" aria-hidden="true">
+    <span class={`token-row__mark${props.danger ? ' token-row__mark--danger' : ''}`} aria-hidden="true">
       {[...props.symbol][0] ?? '?'}
     </span>
   )

@@ -267,6 +267,23 @@ describe('no answer', () => {
   })
 })
 
+describe('the flat wallet’s network', () => {
+  afterEach(() => void vi.unstubAllEnvs())
+
+  it('reads the Safe through the wallet’s own RPC (VITE_FLAT_RPC_<chain id>, chain.ts’s rpcUrlFor), not the member’s setting', async () => {
+    const s = safe([key()], 1)
+    // the member's setting names an endpoint that is down; the wallet's own answers, as the chain
+    const own = 'https://flat-rpc.example'
+    stubNetwork(chain, service, { handles: (u) => u.replace(/\/$/, '') === own, handle: (_u, init) => chain.handle(chain.rpcUrl, init) })
+    vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+    vi.stubEnv(`VITE_FLAT_RPC_${chain.id}`, own)
+    await putSetting(db, `rpc:${chain.id}`, 'http://127.0.0.1:9/')
+    const r = await check(s)
+    expect(r.safe).toBe(s)
+    expect(r.threshold).toBe(1)
+  })
+})
+
 describe('the play page’s team Safe', () => {
   it('2 of 3: an unclassified contract, the proposer who has signed, the third owner not known to have', async () => {
     const w = standIns()

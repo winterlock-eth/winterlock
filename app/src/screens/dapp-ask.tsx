@@ -20,7 +20,7 @@ import { ext } from '../lib/extension'
 import { type Call, decode, safeTx } from '../lib/safe'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { AddrPic, Chevron, ErrorLine, Explorer, Panel, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
-import { PermitFacts, usePermitReads } from './approvals'
+import { PermitFacts, type PermitReads, usePermitReads } from './approvals'
 import { MessageNotes, RefusedMessage, TEXTS as GUARD_TEXTS, asksOrRefused } from './message-guards'
 import { TypedMessage } from './typed-message'
 import { Describe, useTokens } from './safe-shared'
@@ -211,9 +211,11 @@ const AT_ONCE = new Set(['dapp-reject', 'dapp-close'])
 /** Around a request's own screen (#90). A request that appeared by itself, not opened from the bar,
  * may have come up under the member's pointer: for GUARD_MS its acting buttons are greyed and
  * ignore a press, and a press begun before it appeared is ignored (lib/click-guard.ts). Reject,
- * Close and folds work at once; hold buttons act on their own press only. Nothing new is said. */
-function AskGuard(props: { id: number; children: ComponentChildren }) {
-  const [guarded] = useState(() => !openedFromBar(props.id))
+ * Close and folds work at once; hold buttons act on their own press only. Nothing new is said.
+ * `guarded`: whether it appeared by itself, where the request isn't the extension's queue's (the
+ * flat wallet's, screens/flat-sites.tsx, always does). */
+export function AskGuard(props: { id: number; guarded?: boolean; children: ComponentChildren }) {
+  const [guarded] = useState(() => props.guarded ?? !openedFromBar(props.id))
   const [shownAt] = useState(() => performance.now())
   const [on, setOn] = useState(guarded)
   useEffect(() => {
@@ -495,68 +497,161 @@ function SiteConnectAsk(props: { a: Ask; dev: SafeAccount }) {
   )
 }
 
-function MessageAsk(props: { a: Ask; dev: SafeAccount }) {
-  const { a, dev } = props
-  const site = a.site as Site
-  const w = a.want as Extract<Ask['want'], { kind: 'message' }>
-  const wallet = isSoloSafe(site.safe, getAddress(dev.owner))
-  const name = useSafeNames()(site.chain, site.safe)
-  // a permit's tokens and what the Safe holds of them: whether it is unlimited in practice (#89)
-  const reads = usePermitReads(site.chain, site.safe, w.view.typed?.permit)
-  // the account, short (#81): its whole address on hover
-  const account = (
-    <p class="t-small" data-testid="dapp-account">
-      <ShortAddr value={site.safe} /> on {chainById(site.chain).name}
-    </p>
-  )
-  // what the site asks to sign; `open`: a refused request's, itself in a fold, has no fold of its own
-  const message = (open: boolean) => (
+/** What a site asks to sign: plain text, raw hex bytes, or structured typed data (TypedMessage).
+ * Shared by MessageAsk and the flat wallet's FlatMessageReview. */
+export function MessageBody(props: {
+  view: Extract<Ask['want'], { kind: 'message' }>['view']
+  chain: number
+  safe: Address
+  wallet: boolean
+  who: 'site' | 'dapp'
+  reads: PermitReads
+  open: boolean
+  textClass?: string
+  hexClass?: string
+}) {
+  const { view } = props
+  return (
     <>
-      {w.view.text !== undefined && (
-        <pre class="sign-msg__body" data-testid="dapp-message">
-          {w.view.text}
+      {view.text !== undefined && (
+        <pre class={props.textClass ?? 'sign-msg__body'} data-testid="dapp-message">
+          {view.text}
         </pre>
       )}
-      {w.view.hex && (
-        <p data-testid="dapp-message">
-          Bytes that aren’t text: <code>{w.view.hex}</code>
+      {view.hex && (
+        <p class={props.hexClass} data-testid="dapp-message">
+          Bytes that aren’t text: <code>{view.hex}</code>
         </p>
       )}
-      {w.view.typed && (
+      {view.typed && (
         <div data-testid="dapp-message">
-          <TypedMessage typed={w.view.typed} chain={site.chain} safe={site.safe} wallet={wallet} who={a.via ? 'dapp' : 'site'} reads={reads} open={open} />
+          <TypedMessage typed={view.typed} chain={props.chain} safe={props.safe} wallet={props.wallet} who={props.who} reads={props.reads} open={props.open} />
         </div>
       )}
     </>
   )
+}
+
+/** A message's signature-note fold (EIP-1271 + permit facts), shared by MessageAsk and FlatMessageReview. */
+export function MessageNoteFold(props: {
+  summary: ComponentChildren
+  permit?: NonNullable<Extract<Ask['want'], { kind: 'message' }>['view']['typed']>['permit']
+  reads: PermitReads
+  bodyClass?: string
+  children?: ComponentChildren
+}) {
+  return (
+    <details class="disclosure t-small" data-testid="dapp-signature-note">
+      <summary class="disclosure__summary">{props.summary}</summary>
+      <div class={props.bodyClass ?? 'disclosure__body t-muted'}>
+        {props.permit && <PermitFacts permit={props.permit} reads={props.reads} />}
+        {props.children}
+      </div>
+    </details>
+  )
+}
+
+export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; network?: string; reads?: PermitReads; note?: ComponentChildren; flat?: boolean }) {
+  const { a, dev } = props
+  const site = a.site as Site
+  const w = a.want as Extract<Ask['want'], { kind: 'message' }>
+  const wallet = props.wallet ?? isSoloSafe(site.safe, getAddress(dev.owner))
+  const name = useSafeNames()(site.chain, site.safe)
+  const label = wallet ? TEXTS.wallet : safeLabel(site.safe, getAddress(dev.owner), name)
+  const network = props.network ?? chainById(site.chain).name
+  const who = a.via ? 'dapp' : 'site'
+  // a permit's tokens and what the Safe holds of them: whether it is unlimited in practice (#89)
+  const ownReads = usePermitReads(site.chain, site.safe, props.reads ? undefined : w.view.typed?.permit)
+  const reads = props.reads ?? ownReads
+  // the account, short (#81): its whole address on hover
+  const account = (
+    <p class="t-small" data-testid="dapp-account">
+      <ShortAddr value={site.safe} /> on {network}
+    </p>
+  )
+  // what the site asks to sign; `open`: a refused request's, itself in a fold, has no fold of its own
+  const message = (open: boolean) => (
+    <MessageBody
+      view={w.view}
+      chain={site.chain}
+      safe={site.safe}
+      wallet={wallet}
+      who={who}
+      reads={reads}
+      open={open}
+      textClass={props.flat ? 'tx-msg__body' : undefined}
+      hexClass={props.flat ? 't-small' : undefined}
+    />
+  )
 
   // a refused request opens as a refusal: the reason and Close first, the request folded (#81)
-  if (w.check?.refused)
-    return (
+  if (w.check?.refused) {
+    const refused = (
       <RefusedMessage
         a={a}
         account={
           <p class="t-small" data-testid="dapp-account">
-            {GUARD_TEXTS.askedOf(safeLabel(site.safe, getAddress(dev.owner), name))} <ShortAddr value={site.safe} /> on {chainById(site.chain).name}
+            {GUARD_TEXTS.askedOf(label)} <ShortAddr value={site.safe} /> on {network}
           </p>
         }
       >
         {message(true)}
       </RefusedMessage>
     )
+    return props.flat ? <div class="tx-review">{refused}</div> : refused
+  }
+
+  if (props.flat) {
+    const title = w.view.typed ? 'Sign typed data' : 'Sign a message'
+    const meaning = w.view.typed ? 'Check the fields below before signing. No transaction is sent right now.' : null
+    return (
+      <div class="tx-review" data-testid="flat-site-message">
+        <div class="tx-msg">
+          <h2 class="tx-msg__title">{title}</h2>
+          {meaning && <p class="tx-msg__meaning">{meaning}</p>}
+          {message(false)}
+          <div class="tx-msg__hash">
+            <span class="tx-msg__hash-label">Message hash</span>
+            <span class="tx-msg__hash-value" data-testid="dapp-message-hash" data-value={w.hash}>
+              {w.hash}
+            </span>
+          </div>
+          <MessageNotes a={a} />
+          {/* the caution in view, never folded */}
+          {props.note}
+        </div>
+        <div class="tx-receipt">
+          <div class="tx-receipt__kv">
+            <span class="tx-receipt__k">Wallet</span>
+            <span class="tx-receipt__v">
+              <AddrPic address={site.safe} size={16} />
+              <span>Winterlock Wallet · <ShortAddr value={site.safe} /></span>
+            </span>
+          </div>
+          {/* the EIP-1271 line in view as the fold's summary, as the release's */}
+          <MessageNoteFold
+            summary={TEXTS.signature(who, wallet)}
+            permit={w.view.typed?.permit}
+            reads={reads}
+            bodyClass="disclosure__body t-muted stack stack--sm"
+          >
+            <p>{w.method}</p>
+            {account}
+          </MessageNoteFold>
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <Panel title={`Sign as ${safeLabel(site.safe, getAddress(dev.owner), name)}`}>
+    <Panel title={`Sign as ${label}`}>
       {account}
       {message(false)}
       <MessageNotes a={a} />
       {/* one line in view, the rest folded; a permit's facts too (#92 point 3, #94 point 3) */}
-      <details class="disclosure t-small" data-testid="dapp-signature-note">
-        <summary class="disclosure__summary">{TEXTS.signature(a.via ? 'dapp' : 'site', wallet)}</summary>
-        <div class="disclosure__body t-muted">
-          {w.view.typed?.permit && <PermitFacts permit={w.view.typed.permit} reads={reads} />}
-        </div>
-      </details>
+      <MessageNoteFold summary={TEXTS.signature(who, wallet)} permit={w.view.typed?.permit} reads={reads}>
+        {props.note}
+      </MessageNoteFold>
     </Panel>
   )
 }
@@ -577,6 +672,50 @@ function TxAsk(props: { a: Ask; dev: SafeAccount }) {
   )
 }
 
+/** One row in Connected sites, shared by ConnectedSites and the flat wallet's FlatConnectedSites. */
+export function ConnectedSiteRow(props: {
+  origin: string
+  note?: ComponentChildren
+  sees: string
+  safe?: Address
+  onMove?: () => void
+  onDisconnect: () => void
+}) {
+  return (
+    <p class="t-small row" data-testid="dapp-site" data-origin={props.origin}>
+      <span>
+        <strong>{props.origin}</strong>
+        {props.note} sees {props.sees}
+        {props.safe && (
+          <>
+            {' '}
+            <ShortAddr value={props.safe} />
+          </>
+        )}
+      </span>{' '}
+      {props.onMove && (
+        <>
+          <button type="button" class="btn btn--secondary" data-testid="dapp-move" onClick={props.onMove}>
+            Use this Safe
+          </button>{' '}
+        </>
+      )}
+      <button type="button" class="btn btn--secondary" data-testid="dapp-disconnect" onClick={props.onDisconnect}>
+        Disconnect
+      </button>
+    </p>
+  )
+}
+
+/** Empty state for Connected sites, shared by ConnectedSites and FlatConnectedSites. */
+export function ConnectedSitesNone(props: { tip?: string }) {
+  return (
+    <p class="t-muted t-small" data-testid="dapp-sites-none">
+      {props.tip ? <Term tip={props.tip}>None yet</Term> : 'None yet'}
+    </p>
+  )
+}
+
 export function ConnectedSites(props: { here?: { chain: number; safe: Address }; untitled?: boolean }) {
   const app = useApp()
   const [list, setList] = useState<Site[] | null>(null)
@@ -593,49 +732,33 @@ export function ConnectedSites(props: { here?: { chain: number; safe: Address };
   return (
     <Panel title={props.untitled ? undefined : 'Connected sites'}>
       {list.length === 0 ? (
-        <p class="t-muted t-small" data-testid="dapp-sites-none">
-          <Term tip="A site connects through Winterlock in its list of wallets, and asks here first.">None yet</Term>
-        </p>
+        <ConnectedSitesNone tip="A site connects through Winterlock in its list of wallets, and asks here first." />
       ) : (
-        list.map((s) => (
-          <p key={s.origin} class="t-small row" data-testid="dapp-site" data-origin={s.origin}>
-            <span>
-              <strong>{s.origin}</strong>
-              <ListedNote site={s.origin} />{' '}
-              {props.here && s.chain === props.here.chain && s.safe.toLowerCase() === props.here.safe.toLowerCase() ? (
-                `sees ${owner && isSoloSafe(s.safe, owner) ? TEXTS.wallet : 'this Safe'}`
-              ) : (
-                <>
-                  sees {owner && isSoloSafe(s.safe, owner) ? TEXTS.wallet : theSafe(names(s.chain, s.safe))} <ShortAddr value={s.safe} />
-                </>
-              )}
-            </span>{' '}
-            {props.here && !(s.chain === props.here.chain && s.safe.toLowerCase() === props.here.safe.toLowerCase()) && (
-              <button
-                type="button"
-                class="btn btn--secondary"
-                data-testid="dapp-move"
-                onClick={async () => {
-                  await moveSite(app.env.db, s.origin, props.here!.chain, props.here!.safe)
-                  setN((x) => x + 1)
-                }}
-              >
-                Use this Safe
-              </button>
-            )}{' '}
-            <button
-              type="button"
-              class="btn btn--secondary"
-              data-testid="dapp-disconnect"
-              onClick={async () => {
+        list.map((s) => {
+          const same = !!props.here && s.chain === props.here.chain && s.safe.toLowerCase() === props.here.safe.toLowerCase()
+          const wallet = !!owner && isSoloSafe(s.safe, owner)
+          return (
+            <ConnectedSiteRow
+              key={s.origin}
+              origin={s.origin}
+              note={<ListedNote site={s.origin} />}
+              sees={wallet ? TEXTS.wallet : same ? 'this Safe' : theSafe(names(s.chain, s.safe))}
+              safe={same ? undefined : s.safe}
+              onMove={
+                props.here && !same
+                  ? async () => {
+                      await moveSite(app.env.db, s.origin, props.here!.chain, props.here!.safe)
+                      setN((x) => x + 1)
+                    }
+                  : undefined
+              }
+              onDisconnect={async () => {
                 await disconnect(app.env.db, s.origin)
                 setN((x) => x + 1)
               }}
-            >
-              Disconnect
-            </button>
-          </p>
-        ))
+            />
+          )
+        })
       )}
     </Panel>
   )

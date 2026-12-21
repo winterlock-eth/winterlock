@@ -16,7 +16,7 @@ import { page } from '../src/play/catalog'
 import { STATES } from '../src/play/states'
 import { historyRow } from '../src/screens/activity'
 import { ActivityDetail, DETAIL_TEXTS, DetailView } from '../src/screens/activity-detail'
-import { Screen, ScreenFoot } from '../src/ui'
+import { Screen, ScreenFoot, copyBare } from '../src/ui'
 import { ChainStandIn, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
 import { QueueStandIn, listing } from './queue-stand-in'
@@ -255,6 +255,8 @@ describe('the view', () => {
     const party = one(t, 'activity-detail-party')
     expect(text(party).startsWith('ToBob0x')).toBe(true)
     expect(one([party], 'activity-detail-copy-address').props['data-value']).toBe(BOB)
+    // a copy by hand of the address's blocks gives its characters without line breaks (#329)
+    expect(els(one([party], 'activity-detail-copy-address').kids).filter((e) => e.props.class === 'addr-blocks').map((e) => e.props.onCopy)).toEqual([copyBare])
     expect(one(t, 'activity-detail-copy-hash').props['data-value']).toBe(SENT.hash)
     const link = one(t, 'activity-detail-explorer')
     expect([text(link), link.props.href, link.props.target, link.props.rel]).toEqual(['View on Etherscan', SENT.explorer, '_blank', 'noreferrer noopener'])

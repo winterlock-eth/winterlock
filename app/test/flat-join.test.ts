@@ -1,0 +1,186 @@
+// Adding a Safe in the flat wallet on a test network (screens/wallet-team.tsx, the wallet's JoinPort),
+// end to end without a public network: a loopback Anvil with Sepolia's chain id and the code the
+// wallet pins there (flat-testnet-local.mjs), a relayer checkout's testnet mode on it (RELAYER_DIR,
+// flat-testnet-relayer.mjs: a relayer with POST /flat/grant), and a wallet set up through it. Its
+// signer is added to a Safe of two ordinary keys (addOwnerWithThreshold, 2 of 3); the wallet finds
+// the Safe by its AddedOwner log, reads it, gets its key through the relayer's sponsored grant, and
+// then the relayer lists the Safe by its signer too. Skipped unless RELAYER_DIR names a relayer
+// checkout with /flat/grant and the contracts are compiled.
+
+import { type ChildProcess, spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { type Address, type Hex, encodeFunctionData, getAddress, parseAbi, parseEther, toHex } from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { stageTestnet } from '../scripts/flat-testnet-local.mjs'
+import { flatManagerOps } from '../src/core/ops'
+import { flatNetwork } from '../src/lib/account-networks'
+import { NETWORKS_STAND_IN } from '../src/lib/chain'
+import { chainById } from '../src/lib/chains'
+import { findByRelayer } from '../src/lib/find-safes'
+import { FACTORY_ABI, TEAM_ROW, connectFlat, selectFlatNetwork, setupFlat, stored, teamState } from '../src/lib/flat-owner'
+import type { Core } from '../src/lib/keylog'
+import { execCalldata, safeTx } from '../src/lib/safe'
+import { addSafe, joinedSafes } from '../src/lib/safe-list'
+import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
+import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
+import { kindsOf, walletJoin } from '../src/screens/wallet-team'
+import { directCore, freshDb, wasm } from './flat-helpers'
+
+const CHAIN = 11155111
+const RELAYER_DIR = process.env.RELAYER_DIR
+const built = existsSync(new URL('../../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json', import.meta.url))
+const SAFE_ABI = parseAbi([
+  'function addOwnerWithThreshold(address owner, uint256 _threshold)',
+  'function getTransactionHash(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, uint256 _nonce) view returns (bytes32)',
+])
+
+async function freePort() {
+  const s = createServer().listen(0, '127.0.0.1')
+  await new Promise((r) => s.once('listening', r))
+  const { port } = s.address() as { port: number }
+  await new Promise((r) => s.close(r))
+  return port
+}
+
+/** A process's stdout until a line matches `ready`. */
+async function until(proc: ChildProcess, ready: RegExp, what: string) {
+  const lines = createInterface({ input: proc.stdout! })
+  for await (const line of lines) {
+    const m = ready.exec(line)
+    if (m) {
+      proc.stdout!.resume()
+      return m
+    }
+  }
+  throw new Error(`${what} stopped before it was ready`)
+}
+
+describe.skipIf(!RELAYER_DIR || !built)('Adding a Safe through the relayer on a copy of Sepolia', () => {
+  let anvil: ChildProcess
+  let relayer: ChildProcess
+  let dir: string
+  let rpc: string
+  let client: Awaited<ReturnType<typeof stageTestnet>>['client']
+  let env: { db: IDBDatabase; core: Core }
+  let manager: Core & { end(): void }
+  let wallet: { owner: Address; safe: Address }
+  let team: Address
+  const k1 = generatePrivateKey()
+  const k2 = privateKeyToAccount(generatePrivateKey()).address
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'flat-join-'))
+    // Anvil 1.10 runs a later hardfork than Sepolia's unless told (#313)
+    anvil = spawn(join(process.env.HOME!, '.foundry/bin/anvil'), ['--host', '127.0.0.1', '--port', '0', '--chain-id', String(CHAIN), '--hardfork', 'prague'], { stdio: ['ignore', 'pipe', 'inherit'] })
+    const [, at] = await until(anvil, /^Listening on (127\.0\.0\.1:\d+)/, 'Anvil')
+    rpc = `http://${at}`
+    const chain = await stageTestnet(rpc, CHAIN)
+    client = chain.client
+    const keys = { sender: generatePrivateKey(), setup: generatePrivateKey(), fee: getAddress(toHex(crypto.getRandomValues(new Uint8Array(20)))) }
+    for (const k of [keys.sender, keys.setup])
+      await client.transport.request({ method: 'anvil_setBalance', params: [privateKeyToAccount(k).address, toHex(parseEther('100'))] })
+    await chain.giveUsdc(privateKeyToAccount(keys.setup).address, 100_000_000n)
+    const port = await freePort()
+    relayer = spawn(process.execPath, ['scripts/flat-testnet-relayer.mjs'], {
+      stdio: ['ignore', 'pipe', 'inherit'],
+      env: {
+        ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('RELAYER_') && !k.startsWith('VITE_'))),
+        RELAYER_DIR, RELAYER_MODE: 'testnet', RELAYER_ENV_FILE: join(dir, 'no-env-file'), RELAYER_HOST: '127.0.0.1',
+        RELAYER_PORT: String(port), RELAYER_DB: join(dir, 'relayer.sqlite'), [`RELAYER_RPC_${CHAIN}`]: rpc,
+        RELAYER_SENDER_KEY: keys.sender, RELAYER_SETUP_KEY: keys.setup, RELAYER_FEE_ACCOUNT: keys.fee,
+        [`RELAYER_SETUPS_PER_DAY_${CHAIN}`]: '10', [`RELAYER_FIRST_BALANCES_PER_DAY_${CHAIN}`]: '10',
+        [`RELAYER_FIRST_ETH_WEI_${CHAIN}`]: String(parseEther('0.01')), [`RELAYER_FIRST_ETH_PER_DAY_${CHAIN}`]: '10',
+        ...chain.relayerEnv,
+      },
+    })
+    await until(relayer, /^relayer on http:\/\/127\.0\.0\.1:/, 'The relayer')
+    // the test networks' wallet on this copy, its relayer this one (flat-networks.ts, flat-relay.ts)
+    vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+    vi.stubEnv('VITE_FLAT_RELAYER', `http://127.0.0.1:${port}`)
+    vi.stubEnv(`VITE_FLAT_RPC_${CHAIN}`, rpc)
+    selectFlatNetwork(CHAIN)
+    // the screens' reads of the wallet's one network, as the shell gives them (wallet-shell.tsx)
+    flatNetwork(CHAIN, rpc)
+    const session = flatManagerOps(wasm)
+    manager = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as never, end: () => {} }
+    env = { db: (await freshDb()).db, core: directCore() }
+    // Safe's service would be asked on Sepolia: not from a test
+    await setServiceOn(env.db, SAFE_SERVICE_ID, false)
+    const set = await setupFlat(env, manager, await connectFlat())
+    wallet = { owner: set.owner, safe: set.safe }
+    await addSafe(env.db, CHAIN, wallet.safe, true)
+
+    // A Safe of two ordinary keys, 1 of 2, from Safe's factory as a script makes one; then k1 adds
+    // the wallet's signer, 2 of 3.
+    const [sender] = await client.getAddresses()
+    const proxyCode = await client.readContract({ address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'proxyCreationCode' })
+    const c = { singleton: SAFE_141.singletonL2, owners: [privateKeyToAccount(k1).address, k2], threshold: 1, fallbackHandler: SAFE_141.fallbackHandler, saltNonce: '7' }
+    const send = async (to: Address, data: Hex) => {
+      const hash = await client.sendTransaction({ chain: null, account: sender, to, data })
+      expect((await client.waitForTransactionReceipt({ hash })).status).toBe('success')
+    }
+    await send(SAFE_141.factory, encodeFunctionData({ abi: FACTORY_ABI, functionName: 'createProxyWithNonce', args: [c.singleton, initializer(c), 7n] }))
+    team = creationAddress(c, proxyCode)
+    const add = safeTx({ to: team, nonce: 0n, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'addOwnerWithThreshold', args: [wallet.owner, 2n] }) })
+    const hash = await client.readContract({
+      address: team, abi: SAFE_ABI, functionName: 'getTransactionHash',
+      args: [add.to, add.value, add.data, add.operation, add.safeTxGas, add.baseGas, add.gasPrice, add.gasToken, add.refundReceiver, add.nonce],
+    })
+    await send(team, execCalldata(add, await privateKeyToAccount(k1).sign({ hash })))
+  }, 240_000)
+
+  afterAll(async () => {
+    vi.unstubAllEnvs()
+    NETWORKS_STAND_IN.splice(0)
+    await manager?.call('forget').catch(() => {})
+    env?.db.close()
+    relayer?.kill()
+    anvil?.kill()
+    if (dir) rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('finds the Safe by its AddedOwner log, but not the wallet’s own', async () => {
+    const port = walletJoin(wallet, CHAIN, () => manager)
+    const steps: string[] = []
+    expect(await port.find!(env, (s) => steps.push(s))).toEqual([{ chain: CHAIN, safe: team, chains: [CHAIN], threshold: 2, signers: 3 }])
+    expect(steps).toContain('Asking the relayer for Sepolia')
+  })
+
+  it('reads it with the wallet’s checks: a signer, each signer’s kind a label', async () => {
+    const port = walletJoin(wallet, CHAIN, () => manager)
+    expect(await port.read!(env, CHAIN, team)).toEqual({
+      signer: true,
+      kinds: { [privateKeyToAccount(k1).address.toLowerCase()]: { kind: 'key' }, [k2.toLowerCase()]: { kind: 'key' }, [wallet.owner.toLowerCase()]: { kind: 'winterlock' } },
+    })
+    await expect(port.read!(env, 84532, team)).rejects.toThrow('works on Sepolia only')
+  })
+
+  it('gets this browser’s key for it through the relayer’s POST /flat/grant, in row DEVICE + 2', async () => {
+    const port = walletJoin(wallet, CHAIN, () => manager)
+    const steps: string[] = []
+    await port.grant!(env, CHAIN, team, (s) => steps.push(s))
+    expect(steps).toContain('Requesting the sponsored grant from the relayer')
+    const local = await connectFlat()
+    const st = await teamState(env, local, team)
+    expect(st.registration).toMatch(/^0x[0-9a-f]{64}$/)
+    expect((await stored(env.db)).teams).toEqual([expect.objectContaining({ chain: CHAIN, safe: team, row: String(TEAM_ROW), registration: st.registration })])
+    // its signers, as Signers and threshold shows them: the wallet's own marked
+    expect(kindsOf(st.owners, st.owner)[wallet.owner.toLowerCase()]).toEqual({ kind: 'winterlock', yours: true })
+    // granted again: nothing more is sent
+    await port.grant!(env, CHAIN, team, () => {})
+    expect((await teamState(env, local, team)).registration).toBe(st.registration)
+  })
+
+  it('then the relayer lists it by the wallet’s signer, and it is in the list beside the wallet', async () => {
+    const [r] = await findByRelayer(env, wallet.owner, () => {}, [chainById(CHAIN)])
+    expect(r.error).toBeUndefined()
+    expect(r.found.filter((f) => f.listed).map((f) => f.safe)).toContain(team)
+    await addSafe(env.db, CHAIN, team)
+    expect((await joinedSafes(env.db)).map((s) => s.safe)).toEqual([wallet.safe, team])
+  })
+})

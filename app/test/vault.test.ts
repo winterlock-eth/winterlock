@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { all, get, openDb, putSetting, setting, writeStrict } from '../src/lib/db'
 import { recordStatelessThen } from '../src/lib/keylog'
 import { LockedError } from '../src/lib/sealed'
-import { ITERATIONS, WrongPassword, autoLockOf, changePassword, checkNewPassword, createVault, deleteEverything, dueToLock, lock, lockedBy, newPasswordProblem, resumeVault, setAutoLock, touch, unlock, vaultRecord, vaultView } from '../src/lib/vault'
+import { ITERATIONS, WrongPassword, autoLockOf, changePassword, checkNewPassword, createVault, deleteEverything, dueToLock, lock, newPasswordProblem, resumeVault, setAutoLock, touch, unlock, vaultRecord, vaultView } from '../src/lib/vault'
 import { directCore, freshDb, rand, randAddress } from './helpers'
 
 const PW = 'a test password'
@@ -176,23 +176,6 @@ describe('locked', () => {
     expect(dueToLock(db, t0 + 10_000 * 60_000)).toBe(false)
   })
 
-  it('why it locked: the member’s lock or the auto-lock, with the time; a page that starts locked: a restart; an unlock forgets it', async () => {
-    const { factory, db } = await freshDb()
-    const t0 = Date.now()
-    await lock(db)
-    expect(lockedBy(db)).toEqual({ reason: 'now', at: expect.any(Number) })
-    expect(lockedBy(db).at).toBeGreaterThanOrEqual(t0)
-    await unlock(db, 'a test password')
-    await lock(db, 'idle')
-    expect(lockedBy(db)).toMatchObject({ reason: 'idle' })
-    // the web app keeps the key in page memory only: a new page is locked, by a restart
-    const again = await openDb(factory)
-    expect((await resumeVault(again)).status).toBe('locked')
-    expect(lockedBy(again)).toEqual({ reason: 'restart' })
-    await unlock(db, 'a test password')
-    expect(lockedBy(db)).toEqual({ reason: 'restart' })
-  })
-
   it('keeps D6 and stateless history after a forgotten password', async () => {
     const { db } = await freshDb()
     await putSetting(db, key, device())
@@ -273,21 +256,14 @@ describe('in the extension: the unlocked key in storage.session', () => {
     expect((await resumeVault(again)).status).toBe('unlocked')
     expect(await localKeys(again)).toEqual(dev)
 
-    // locked in one page: the key leaves storage.session, and the other page locks too; only why
-    // it locked stays there, a plain enum and a time
+    // locked in one page: the key leaves storage.session, and the other page locks too
     await lock(panel)
-    expect(session).toEqual({ 'winterlock-vault-locked:winterlock': { reason: 'now', at: expect.any(Number) } })
+    expect(session).toEqual({})
     await vi.waitFor(() => expect(vaultView(again).status).toBe('locked'))
-    expect(lockedBy(again)).toMatchObject({ reason: 'now' })
     expect((await localKeys(again))?.seed).toBeUndefined()
-    // a page opened while locked reads why
-    const third = await openDb(factory)
-    expect((await resumeVault(third)).status).toBe('locked')
-    expect(lockedBy(third)).toEqual(session['winterlock-vault-locked:winterlock'])
-    // unlocked in one page: the other follows, and why it locked is gone
+    // unlocked in one page: the other follows
     await unlock(panel, PW)
     await vi.waitFor(() => expect(vaultView(again).status).toBe('unlocked'))
-    expect(session['winterlock-vault-locked:winterlock']).toBeUndefined()
 
     // a new password: the kept key goes on working for pages that open now
     await changePassword(panel, PW, 'a new password')
@@ -298,18 +274,16 @@ describe('in the extension: the unlocked key in storage.session', () => {
     const late = await openDb(factory)
     expect((await resumeVault(late)).status).toBe('locked')
     expect(session['winterlock-vault:winterlock']).toBeUndefined()
-    expect(lockedBy(late)).toMatchObject({ reason: 'idle' })
-    expect(session['winterlock-vault-locked:winterlock']).toMatchObject({ reason: 'idle' })
-    // the browser restarted: storage.session is empty, and a page says so
-    for (const k of Object.keys(session)) delete session[k]
-    const restarted = await openDb(factory)
-    expect((await resumeVault(restarted)).status).toBe('locked')
-    expect(lockedBy(restarted)).toEqual({ reason: 'restart' })
 
     // a key kept for another password record (the profile started again) isn't taken
     await unlock(late, 'a new password')
     const kept = session['winterlock-vault:winterlock'] as { salt: string }
     session['winterlock-vault:winterlock'] = { ...kept, salt: `0x${'00'.repeat(16)}` }
+    expect((await resumeVault(await openDb(factory))).status).toBe('locked')
+
+    // the browser restarted: storage.session is empty, and a new page is locked
+    await unlock(late, 'a new password')
+    for (const k of Object.keys(session)) delete session[k]
     expect((await resumeVault(await openDb(factory))).status).toBe('locked')
   })
 
@@ -355,13 +329,6 @@ describe('in the extension: the unlocked key in storage.session', () => {
     expect(session['winterlock-vault-active:winterlock']).toBeUndefined()
     expect(session.other).toBe('kept')
     await vi.waitFor(() => expect(vaultView(panel).status).toBe('locked'))
-    // why: the auto-lock, which the open page reads too
-    expect(session['winterlock-vault-locked:winterlock']).toEqual({ reason: 'idle', at: expect.any(Number) })
-    await vi.waitFor(() => expect(lockedBy(panel)).toMatchObject({ reason: 'idle' }))
-    // an alarm while already locked (say, after "Lock now") doesn't change why
-    session['winterlock-vault-locked:winterlock'] = { reason: 'now', at: 1 }
-    await onAlarm!({ name: 'winterlock-lock:winterlock' })
-    expect(session['winterlock-vault-locked:winterlock']).toEqual({ reason: 'now', at: 1 })
   })
 
   it('only when the browser closes: no auto-lock', async () => {

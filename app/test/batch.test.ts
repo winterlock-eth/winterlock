@@ -31,11 +31,15 @@ import {
 } from '../src/lib/batch'
 import { CODE, EXECUTION_FAILURE, EXECUTION_SUCCESS, RpcFail } from '../src/lib/dapp'
 import { answer, answerSite, asks, connectSite, reject, rpcError, setAside } from '../src/lib/dapp-ext'
-import { type SafeAccount, type Hex, setting } from '../src/lib/db'
+import { type SafeAccount, type Hex, putSetting, setting } from '../src/lib/db'
 import type { Env } from '../src/lib/flows'
 import { LIMIT_EXCEEDED, QUIET, allowAgain, noteRejected, quietRefusal, quietSites } from '../src/lib/quiet'
+import { putRelayerUrl } from '../src/lib/relayer'
+import { CHAINS } from '../src/lib/chains'
 import { type Call, MULTISEND, batchCalls, safeTx } from '../src/lib/safe'
+import { ChainStandIn, safeTxHashOf, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
+import { QueueStandIn, RelayerStandIn, listing } from './queue-stand-in'
 
 const CHAIN = 11155111
 const SAFE = '0x7e3ad4Cd7d0f546c22aA19635066cfA859fD12c1' as Address
@@ -257,6 +261,61 @@ describe('EIP-5792', () => {
     expect(await statusOf(rec, 'mine', src({ safeNonce: async () => 5, executedAt: async () => [TX] }))).toEqual({ ...base, status: 400 })
     // proposed: executed by the owners, as a queue saw it
     expect(await statusOf(rec, HASH, src({ safeNonce: async () => 5, serviceTx: async () => ({ isExecuted: true, transactionHash: TX }) }))).toMatchObject({ id: HASH, status: 200 })
+  })
+
+  it('wallet_getCallsStatus falls back to the chain read during a relayer outage instead of failing', async () => {
+    const e = await env()
+    const chain = new ChainStandIn({ chainId: CHAIN })
+    chain.addSafe({ address: SAFE, owners: [DEV.owner], threshold: 1, nonce: 4 })
+    const relayer = new RelayerStandIn({ chain })
+    const service = new QueueStandIn({ kind: 'service', base: CHAINS.find((c) => c.id === CHAIN)!.service!, chain })
+    const batch = safeTx({ to: OTHER, value: 1n, nonce: 4n })
+    const hash = safeTxHashOf(CHAIN, SAFE, batch)
+    const it1 = await addToBatch(e.db, CHAIN, SAFE, item(SITE, [eth(1n)], { appId: 'abc' }))
+    await closeSigned(e.db, CHAIN, SAFE, [it1], { hash, nonce: 4, direct: true })
+    await putSetting(e.db, `rpc:${CHAIN}`, chain.rpcUrl)
+    await putRelayerUrl(e.db, relayer.url)
+    relayer.down = true
+    stubNetwork(chain, relayer, service)
+    try {
+      // Relayer unreachable (network failure), nonce still 4: falls back to chain read and reports pending (100)
+      expect(await callsStatusOf(e, SITE, { chain: CHAIN, safe: SAFE }, ['abc'])).toEqual({
+        version: '2.0.0',
+        id: 'abc',
+        chainId: toHex(CHAIN),
+        atomic: true,
+        status: 100,
+      })
+      // Relayer returns HTTP 503 and batch executed on chain (seen by Safe's service): reports executed (200)
+      relayer.down = false
+      relayer.handle = async () => new Response(JSON.stringify({ error: 'busy' }), { status: 503, headers: { 'content-type': 'application/json' } })
+      const txHash = chain.execute(SAFE, batch, '0x')
+      const origReq = chain.request.bind(chain)
+      chain.request = async (q) => {
+        if (q.method === 'eth_getTransactionReceipt' && q.params?.[0] === txHash) {
+          return {
+            transactionHash: txHash,
+            blockHash: HASH,
+            blockNumber: '0x10',
+            gasUsed: '0x5208',
+            status: '0x1',
+            logs: [{ address: SAFE, topics: [EXECUTION_SUCCESS, hash], data: pad('0x0', { size: 32 }) }],
+          }
+        }
+        return origReq(q)
+      }
+      service.put(listing(SAFE, batch, hash, { isExecuted: true, transactionHash: txHash }))
+      expect(await callsStatusOf(e, SITE, { chain: CHAIN, safe: SAFE }, ['abc'])).toMatchObject({
+        version: '2.0.0',
+        id: 'abc',
+        chainId: toHex(CHAIN),
+        atomic: true,
+        status: 200,
+        receipts: [{ transactionHash: txHash, status: '0x1' }],
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

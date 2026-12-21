@@ -180,7 +180,8 @@ textarea {
    placeholder, stays in the body face. The field stays type="password", so password managers,
    screen readers and the browser's own protections see no change. The mask font isn't the first
    available font (it has no space), so the baseline, the line and the caret's height stay the
-   body face's; each "#" is DM Mono's, 0.6 em wide. */
+   body face's; each "#" is DM Mono's at the body face's x-height, centred on the line, 0.425 em
+   wide (the mask font's own glyph, tools/make-mask-font.py). */
 input[type="password"] {
   font-family: var(--font-password);
 }

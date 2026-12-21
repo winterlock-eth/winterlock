@@ -10,24 +10,25 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TEXTS as MENU } from '../src/lib/account-menu'
 import { page } from '../src/play/catalog'
-import { JOIN_SAMPLE, JOIN_STATES } from '../src/play/states-join'
+import { JOIN_GRANT, JOIN_SAMPLE, JOIN_STATES } from '../src/play/states-join'
 import { STATES } from '../src/play/states'
 import { CHAIN, NOT_LISTED, OWNER, SAFE } from '../src/play/world'
 import { KEY_TIPS } from '../src/screens/key-terms'
 import { DEFAULT_HANDLER, type SafeSettings } from '../src/lib/safe-settings'
 import { SAFE_141, SAFE_141_CODE } from '../src/lib/solo'
 import { SafeSettingsView } from '../src/screens/guards'
-import { JOIN_TEXTS, JoinPage, joinRoute, routeRefusal } from '../src/screens/join'
+import { JOIN_TEXTS, type JoinPort, JoinPage, joinRoute, routeRefusal } from '../src/screens/join'
 import { SafeCheck } from '../src/screens/safe-check'
 import { RenameForm, Who } from '../src/screens/switcher'
 import { AddrBlocks, AddrPic, Chevron, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, Term } from '../src/ui'
 
-// `now`: the Safe's check as read, the name as typed and its field marked missing, in place of a
-// first render's; its version and settings as read (guards.tsx, useSafeSettings: undefined while
-// they read), and the reason their read failed; `set`, what the screen set since; `effects`,
-// whether effects run as rendered
+// `now`: the Safe's check as read, the port's own read (JoinRead, or { failed }), the name as typed
+// and its field marked missing, in place of a first render's; its version and settings as read
+// (guards.tsx, useSafeSettings: undefined while they read), and the reason their read failed;
+// `set`, what the screen set since; `effects`, whether effects run as rendered
 const now = vi.hoisted(() => ({
   check: undefined as unknown,
+  own: undefined as unknown,
   name: undefined as string | undefined,
   missing: undefined as boolean | undefined,
   settings: undefined as unknown,
@@ -39,7 +40,7 @@ vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
   useState: (v: unknown) => {
     const first = typeof v === 'function' ? (v as () => unknown)() : v
-    const shown = now.check && (first as { kind?: string } | null)?.kind === 'reading' ? now.check : now.name !== undefined && first === '' ? now.name : now.missing !== undefined && first === false ? now.missing : first
+    const shown = now.check && (first as { kind?: string } | null)?.kind === 'reading' ? now.check : now.name !== undefined && first === '' ? now.name : now.missing !== undefined && first === false ? now.missing : now.own !== undefined && first === undefined ? now.own : first
     return [shown, (x: unknown) => now.set.push(x)]
   },
   useEffect: (f: () => void) => {
@@ -52,6 +53,7 @@ const SETUP: SafeSettings = { codeHash: SAFE_141_CODE.SafeProxy, singleton: SAFE
 now.settings = SETUP
 afterEach(() => {
   now.check = undefined
+  now.own = undefined
   now.name = undefined
   now.missing = undefined
   now.settings = SETUP
@@ -75,7 +77,7 @@ const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat().f
 const find = (n: unknown, f: (x: Node) => boolean): Node[] => [...(isNode(n) && f(n) ? [n] : []), ...(Array.isArray(n) ? n : kids(n)).flatMap((x) => find(x, f))]
 const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(text).join('') : kids(n).map(text).join(''))
 const testid = (id: string) => (n: Node) => n.props['data-testid'] === id
-const screenOf = (route: string) => expand(JoinPage({ p: route.split('/').filter(Boolean), owner: OWNER, sample: JOIN_SAMPLE })) as Node
+const screenOf = (route: string) => expand(JoinPage({ p: route.split('/').filter(Boolean), owner: OWNER, port: JOIN_SAMPLE })) as Node
 const T = JOIN_TEXTS
 /** The check as read: you among its signers. */
 const READ = { kind: 'read', result: { signers: [{ address: OWNER }] } }
@@ -129,6 +131,8 @@ describe('joining a Safe you sign for', () => {
     expect(s.props.title).toBe('Safe')
     expect(find(s, (n) => n.type === AddrBlocks)[0].props.value).toBe(SAFE)
     expect(text(find(s, testid('join-on'))[0])).toBe('On Sepolia and Base Sepolia')
+    // its logos under the address stack as the bar's, Ethereum first and on top (Max, Q301)
+    expect(find(find(s, testid('join-on'))[0], (n) => n.type === NetworkMarks).map((n) => n.props.firstOnTop)).toEqual([true])
     expect(find(s, testid('join-name'))).toHaveLength(0)
     const check = find(s, (n) => n.type === SafeCheck)[0]
     expect(check.props).toMatchObject({ chain: CHAIN, safe: SAFE, you: OWNER, modulesSaid: false })
@@ -136,6 +140,21 @@ describe('joining a Safe you sign for', () => {
     expect(text(use)).toBe('Use this Safe here')
     expect(use.props.disabled).toBe(true)
     expect(use.props['aria-describedby']).toBeUndefined()
+  })
+
+  it('opens at a Safe’s address alone (/join/<Safe>, the tester page’s Add your Safe) on the port’s network, checked as one typed; anything else, Add a Safe', () => {
+    const at = screenOf(`/join/${SAFE}`)
+    const typed = screenOf(joinRoute(JOIN_SAMPLE.chain, SAFE))
+    expect([at.type, at.props.title, at.props.back, at.props.data]).toEqual([typed.type, typed.props.title, '/join', typed.props.data])
+    expect(find(at, (n) => n.type === AddrBlocks)[0].props.value).toBe(SAFE)
+    expect(find(at, (n) => n.type === SafeCheck)[0].props).toMatchObject({ chain: JOIN_SAMPLE.chain, safe: SAFE, you: OWNER })
+    // its steps go on its network's routes, as from a typed address
+    expect(find(screenOf(`/join/${SAFE.toLowerCase()}`), (n) => n.type === SafeCheck)[0].props.safe).toBe(SAFE)
+    // a mixed-case address that isn't its checksum, as the field refuses one
+    const i = SAFE.slice(2).search(/[a-fA-F]/) + 2
+    const miscased = SAFE.slice(0, i) + (SAFE[i] === SAFE[i].toLowerCase() ? SAFE[i].toUpperCase() : SAFE[i].toLowerCase()) + SAFE.slice(i + 1)
+    for (const route of ['/join/0x12', `/join/${SAFE.slice(0, -1)}`, `/join/${miscased}`])
+      expect(find(screenOf(route), testid('join-safe-input')), route).toHaveLength(1)
   })
 
   it('once the check has read, asks for a name over it; Use this Safe here, enabled, marks it missing when tapped without one (Q243)', () => {
@@ -216,11 +235,14 @@ describe('joining a Safe you sign for', () => {
     const hold = find(s, (n) => n.type === HoldButton)[0]
     expect(hold.props.label).toBe('Hold to add the key')
     expect(hold.props.tone).toBeUndefined()
+    // two networks listed: one transaction each
+    expect(text(s)).toContain(T.oneEach)
   })
 
   it('sends one transaction a network, then ends with what waits for your signature and the Safe to open', () => {
     const sending = screenOf(joinRoute(CHAIN, SAFE, 'sending'))
     expect(find(sending, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['sent', 'done'])
+    expect(text(sending)).toContain(T.oneEach)
     const done = screenOf(joinRoute(CHAIN, SAFE, 'done'))
     expect(done.props.title).toBe('You can sign for this Safe')
     expect(find(done, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['done', 'done'])
@@ -465,6 +487,7 @@ describe('the play states', () => {
       'join-key',
       'join-review',
       'join-sending',
+      'join-sending-unheld',
       'join-done',
       'join-home',
       'join-switched',
@@ -483,5 +506,166 @@ describe('the play states', () => {
     expect(JOIN_STATES.find((s) => s.id === 'join-ask')!.route).toBe(joinRoute(CHAIN, NOT_LISTED.threeKeys, 'ask'))
     expect(JOIN_STATES.find((s) => s.id === 'join-refused')!.route).toBe(joinRoute(CHAIN, SAFE, 'refused'))
     expect(JOIN_STATES.find((s) => s.id === 'join-refused-guard')!.route).toBe(joinRoute(CHAIN, SAFE, 'refused/guard'))
+  })
+
+  it('give Add a Safe the wallet’s grant where the state asks for it, so /sending opened without the hold finds none', () => {
+    const sending = joinRoute(CHAIN, SAFE, 'sending')
+    expect(JOIN_STATES.find((s) => s.id === 'join-sending-unheld')!.route).toBe(sending)
+    JOIN_GRANT.on = false
+    const sample = page(sending, { owner: OWNER } as never) as Node
+    expect(sample.type).toBe(JoinPage)
+    expect((sample.props.port as JoinPort).grant).toBeUndefined()
+    JOIN_GRANT.on = true
+    const granted = page(sending, { owner: OWNER } as never) as Node
+    expect((granted.props.port as JoinPort).grant).toBeTypeOf('function')
+    // the screen it opens: the sentence and the way back to the review, nothing granted
+    const s = expand(JoinPage(granted.props as never)) as Node
+    expect(text(find(s, testid('join-sending'))[0])).toBe(T.unheld)
+    JOIN_GRANT.on = false
+  })
+})
+
+describe('the wallet’s port (screens/wallet-team.tsx)', () => {
+  // the wallet's port: it finds, reads and grants; no fixed answers and no camera
+  const port: JoinPort = { chain: CHAIN, find: async () => [], read: async () => ({ signer: true, kinds: {} }), grant: async () => {} }
+  const walletScreen = (route: string) => expand(JoinPage({ p: route.split('/').filter(Boolean), owner: OWNER, port })) as Node
+  const KINDS = { [OWNER.toLowerCase()]: { kind: 'winterlock' as const } }
+
+  it('looks for the Safes you sign for while the port asks, with no Scan a QR code', () => {
+    const s = walletScreen('/join')
+    expect(find(s, (n) => n.type === Progress)[0].props.step).toEqual({ label: 'Looking for your Safes' })
+    expect(find(s, testid('join-found'))).toHaveLength(0)
+    expect(find(s, testid('join-scan'))).toHaveLength(0)
+    expect(find(s, testid('join-safe-input'))).toHaveLength(1)
+  })
+
+  it('decides by its own read, the check beside it: your signer’s kinds go to the check; a name, then Use this Safe here', () => {
+    // the check failed (a network it doesn't know): the wallet's read still decides
+    now.check = { kind: 'failed', retry: false }
+    now.own = { signer: true, kinds: KINDS }
+    const s = walletScreen(joinRoute(CHAIN, SAFE))
+    expect(s.props.steps).toMatchObject({ at: 0 })
+    expect(find(s, (n) => n.type === SafeCheck)[0].props.kinds).toBe(KINDS)
+    expect(find(s, testid('join-name'))).toHaveLength(1)
+    expect(find(s, testid('join-use'))[0].props.disabled).toBe(false)
+    expect(find(s, testid('join-refused'))).toHaveLength(0)
+  })
+
+  it('waits for its read: no name, Use this Safe here disabled', () => {
+    now.check = READ
+    const s = walletScreen(joinRoute(CHAIN, SAFE))
+    expect(find(s, testid('join-name'))).toHaveLength(0)
+    expect(find(s, testid('join-use'))[0].props.disabled).toBe(true)
+  })
+
+  it('says why it can’t be added as its read found it, whatever the route', () => {
+    now.own = { refused: 'guard', signer: true, kinds: KINDS }
+    for (const route of [joinRoute(CHAIN, SAFE), joinRoute(CHAIN, SAFE, 'refused/handler')]) {
+      const s = walletScreen(route)
+      expect(find(s, testid('join-refused'))[0].props['data-why']).toBe('guard')
+      expect(find(s, testid('join-foot'))).toHaveLength(0)
+    }
+  })
+
+  it('a Safe of another version (1.4.1 non-L2, 1.5.0, another proxy), as its read gives it: the refusal’s lines, no Watch or Ask', () => {
+    // readJoin's answer for any of them: the version, and no signers read
+    now.own = { refused: 'version', signer: false, kinds: {} }
+    const s = walletScreen(joinRoute(CHAIN, SAFE))
+    const refused = find(s, testid('join-refused'))[0]
+    expect(refused.props['data-why']).toBe('version')
+    expect(text(refused)).toBe(`${T.refused.version[0]} ${T.refusedWhy}`)
+    expect(find(refused, (n) => n.type === Term)[0].props.tip).toBe(T.refused.version[1])
+    expect(find(s, testid('join-not-signer'))).toHaveLength(0)
+    expect(find(s, testid('join-foot'))).toHaveLength(0)
+    expect(s.props.steps).toBeNull()
+  })
+
+  it('a Safe you aren’t a signer of, by its read: Ask to be added and Watch this Safe', () => {
+    now.own = { signer: false, kinds: {} }
+    const s = walletScreen(joinRoute(CHAIN, SAFE))
+    expect(find(s, testid('join-not-signer'))).toHaveLength(1)
+    expect(find(s, testid('join-ask'))).toHaveLength(1)
+  })
+
+  it('a read that failed says why, with no way on', () => {
+    now.own = { failed: 'There’s no Safe at this address on this network.' }
+    const s = walletScreen(joinRoute(CHAIN, SAFE))
+    expect(text(find(s, (n) => n.props.role === 'alert')[0])).toBe('There’s no Safe at this address on this network.')
+    expect(find(s, testid('join-foot'))).toHaveLength(0)
+  })
+
+  it('one network listed: no word of one transaction per network', () => {
+    const review = walletScreen(joinRoute(CHAIN, SAFE, 'review'))
+    expect(find(review, testid('join-net'))).toHaveLength(1)
+    expect(text(review)).not.toContain(T.oneEach)
+  })
+
+  const withGrant = (route: string, grant: JoinPort['grant']) => expand(JoinPage({ p: route.split('/').filter(Boolean), owner: OWNER, port: { ...port, grant } })) as Node
+
+  it('signs nothing as /sending opens without the hold in this page (a reload, another window, a visit): Try again goes back to the hold', () => {
+    const grant = vi.fn(async () => {})
+    now.effects = true
+    const s = withGrant(joinRoute(CHAIN, SAFE, 'sending'), grant)
+    expect(grant).not.toHaveBeenCalled()
+    expect(text(find(s, testid('join-sending'))[0])).toBe(T.unheld)
+    expect(find(s, testid('join-net')).map((n) => n.props['data-state'])).toEqual([undefined])
+    expect(find(s, (n) => n.type === Progress)[0].props.step).toBeNull()
+    expect(find(s, testid('join-again'))[0].props.href).toBe(`#${joinRoute(CHAIN, SAFE, 'review')}`)
+  })
+
+  it('grants from the hold, once while it runs; /sending shows it on its way; a failure says why, and only a hold starts it again', async () => {
+    vi.stubGlobal('location', { hash: '' })
+    let fail!: (e: Error) => void
+    const grant = vi.fn((_env: unknown, _chain: number, _safe: unknown, step: (label: string) => void) => {
+      step('Granting payment rights for this Safe')
+      return new Promise<void>((_, reject) => (fail = reject))
+    })
+    const hold = () => (find(withGrant(joinRoute(CHAIN, SAFE, 'review'), grant), (n) => n.type === HoldButton)[0].props.onDone as () => void)()
+    hold()
+    expect(grant).toHaveBeenCalledTimes(1)
+    expect(grant.mock.calls[0].slice(1, 3)).toEqual([CHAIN, SAFE])
+    expect(location.hash).toBe(joinRoute(CHAIN, SAFE, 'sending'))
+    hold()
+    expect(grant).toHaveBeenCalledTimes(1)
+    // the screen follows the hold's grant, its step as it was: no grant of its own, no Try again
+    now.effects = true
+    const s = withGrant(joinRoute(CHAIN, SAFE, 'sending'), grant)
+    // one network: no word of one transaction per network
+    expect(find(s, testid('join-sending'))).toHaveLength(0)
+    expect(text(s)).not.toContain(T.oneEach)
+    expect(find(s, testid('join-net')).map((n) => n.props['data-state'])).toEqual(['sent'])
+    expect(find(s, testid('join-again'))).toHaveLength(0)
+    expect(now.set).toContainEqual({ label: 'Granting payment rights for this Safe', done: undefined, total: undefined })
+    expect(grant).toHaveBeenCalledTimes(1)
+    fail(new Error('The relayer refused the grant.'))
+    await vi.waitFor(() => expect(now.set).toContain('The relayer refused the grant.'))
+    // opened again after it failed: still none of its own
+    withGrant(joinRoute(CHAIN, SAFE, 'sending'), grant)
+    await Promise.resolve()
+    expect(grant).toHaveBeenCalledTimes(1)
+    hold()
+    expect(grant).toHaveBeenCalledTimes(2)
+    fail(new Error('Again.'))
+    vi.unstubAllGlobals()
+  })
+
+  it('ends with no count of what waits until the wallet counts it', () => {
+    const done = walletScreen(joinRoute(CHAIN, SAFE, 'done'))
+    expect(find(done, testid('join-waits'))).toHaveLength(0)
+    expect(find(done, testid('join-open'))).toHaveLength(1)
+  })
+
+  it('ends with what waits for your signature as the wallet counts it (its port’s waits)', async () => {
+    const asked: unknown[] = []
+    const counting: JoinPort = { ...port, waits: async (_env, chain, safe) => (asked.push([chain, safe]), 1) }
+    now.effects = true
+    expand(JoinPage({ p: joinRoute(CHAIN, SAFE, 'done').split('/').filter(Boolean), owner: OWNER, port: counting }))
+    await Promise.resolve()
+    expect(asked).toEqual([[CHAIN, SAFE]])
+    expect(now.set).toEqual([1])
+    now.effects = false
+    now.own = 1
+    const done = expand(JoinPage({ p: joinRoute(CHAIN, SAFE, 'done').split('/').filter(Boolean), owner: OWNER, port: counting })) as Node
+    expect(text(find(done, testid('join-waits'))[0])).toBe('1 transaction waits for your signature.')
   })
 })

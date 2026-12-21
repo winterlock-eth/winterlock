@@ -17,7 +17,7 @@ import { type SafeAccount, type Hex, putSetting } from '../src/lib/db'
 import type { ChainResult, Found } from '../src/lib/find-safes'
 import { soloSafe } from '../src/lib/solo'
 import { BatchScreen, CallsAsk } from '../src/screens/batch'
-import { ConnectedSites, DappAskScreen } from '../src/screens/dapp-ask'
+import { ConnectedSiteRow, ConnectedSites, DappAskScreen } from '../src/screens/dapp-ask'
 import { FindSafes } from '../src/screens/find-safes'
 import { SafeScreen } from '../src/screens/safe-home'
 import { Addr } from '../src/ui'
@@ -244,7 +244,9 @@ describe('a site’s prompts', () => {
     const { db, safe } = await browser('Treasury')
     await putSetting(db, 'dappSites', [site(safe)])
     const panel = await draw(ConnectedSites, {})
-    const [row] = find(panel, (n) => n.props['data-testid'] === 'dapp-site')
+    const [item] = find(panel, (n) => n.type === ConnectedSiteRow)
+    const row = ConnectedSiteRow(item.props as never) as unknown as Node
+    expect(row.props['data-testid']).toBe('dapp-site')
     expect(text(find(row, (n) => n.type === 'span')[0])).toMatch(/sees Treasury $/)
     expect(find(row, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'ShortAddr')[0].props.value).toBe(safe)
   })

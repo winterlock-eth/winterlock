@@ -33,7 +33,7 @@ vi.mock('preact/hooks', async (orig) => ({
   useId: () => 'id',
   useContext: () => ({ safeAccount: { owner: at.owner }, env: {} }),
 }))
-vi.mock('../src/screens/switcher', async (orig) => ({ ...(await orig<typeof import('../src/screens/switcher')>()), useJoinedSafes: () => at.safes }))
+vi.mock('../src/screens/switcher', async (orig) => ({ ...(await orig<typeof import('../src/screens/switcher')>()), useJoinedSafesState: () => ({ list: at.safes, error: null, retry: () => {} }) }))
 
 const OWNER = getAddress(at.owner)
 const SAFE = addr('the team safe')

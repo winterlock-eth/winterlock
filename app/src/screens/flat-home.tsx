@@ -5,7 +5,6 @@
 // sign, signers and threshold, connected sites, WalletConnect, Safe settings or guards.
 // browser-wallet.tsx reads and checks the Safe before any of these screens opens.
 
-import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Address } from 'viem'
 import { type ActivityEntry, byDay } from '../lib/activity'
@@ -35,8 +34,8 @@ const homeOf = (chain: number, safe: Address) => `/safe/${chain}/${safe}`
 const unpriced = (chain: number) => !pricedTokens(chain).length
 
 /** The wallet's Home: reads what the Safe holds beyond its ETH, and the prices where the chain has
- * any; `children` (the site requests) stand under the round actions. */
-export function FlatHome(props: { wallet: FlatAccount; chain: number; network: string; children?: ComponentChildren }) {
+ * any. A site's request opens over it from the screen bar (screens/flat-sites.tsx). */
+export function FlatHome(props: { wallet: FlatAccount; chain: number; network: string }) {
   const { env } = useWallet()
   const { wallet, chain } = props
   const [held, setHeld] = useState<Held[]>([])
@@ -62,16 +61,14 @@ export function FlatHome(props: { wallet: FlatAccount; chain: number; network: s
     }
   }, [env, wallet])
   return (
-    <FlatHomeView chain={chain} safe={wallet.safe} eth={wallet.balance} held={held} read={read} quotes={quotes} network={props.network} error={error}>
-      {props.children}
-    </FlatHomeView>
+    <FlatHomeView chain={chain} safe={wallet.safe} eth={wallet.balance} held={held} read={read} quotes={quotes} network={props.network} error={error} />
   )
 }
 
 /** Home's balance and tokens: the poster (the total in dollars where the tokens have prices, else
  * the ETH), the flat horizon, Send, Receive and Activity, then each token, a link to its page.
  * `quotes` undefined while they are read, null where there are none. */
-export function FlatHomeView(props: { chain: number; safe: Address; eth: bigint; held: Held[]; read: boolean; quotes: Quotes | null | undefined; network: string; error?: string; children?: ComponentChildren }) {
+export function FlatHomeView(props: { chain: number; safe: Address; eth: bigint; held: Held[]; read: boolean; quotes: Quotes | null | undefined; network: string; error?: string }) {
   const { chain, safe, eth, held, quotes } = props
   const here = homeOf(chain, safe)
   const assets: Asset[] = [{ token: null, symbol: 'ETH', decimals: 18, balance: eth }, ...held]
@@ -94,7 +91,6 @@ export function FlatHomeView(props: { chain: number; safe: Address; eth: bigint;
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
         <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />
       </div>
-      {props.children}
       {props.error && <p class="error">{props.error}</p>}
       <TokenList chain={chain} safe={safe} eth={eth} usdc={null} usdcToken={null} held={held} read={props.read} quotes={quotes} />
     </>

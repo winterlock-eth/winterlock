@@ -40,13 +40,14 @@
   font-display: swap;
 }
 
-/* The mask: Alpenglow Mask, one glyph, DM Mono's "#", under the characters a browser draws for
-   each hidden character of a password field: U+2022 (Chromium, Safari on macOS, Firefox on macOS
-   and Android), U+25CF (Firefox on Windows and Linux, Safari on iOS), U+25E6 and U+25A0 (the
-   circle and square of -webkit-text-security), U+2731 and U+273A (GTK's next choices, for Firefox
-   on Linux). Only those, so a password field shows "#" for each hidden character and anything
-   else falls through to the fonts after it (--font-password, base.css). 720 bytes; a Modified
-   Version of DM Mono, under its licence, made by the design system's tools/make-mask-font.py. */
+/* The mask: Alpenglow Mask, one glyph, DM Mono's "#" at the body face's x-height and centred on its
+   line (18 Dec), under the characters a browser draws for each hidden character of a password
+   field: U+2022 (Chromium, Safari on macOS, Firefox on macOS and Android), U+25CF (Firefox on
+   Windows and Linux, Safari on iOS), U+25E6 and U+25A0 (the circle and square of
+   -webkit-text-security), U+2731 and U+273A (GTK's next choices, for Firefox on Linux). Only
+   those, so a password field shows "#" for each hidden character and anything else falls through
+   to the fonts after it (--font-password, base.css). 788 bytes; a Modified Version of DM Mono,
+   under its licence, made by the design system's tools/make-mask-font.py. */
 @font-face {
   font-family: 'Alpenglow Mask';
   src: url('../fonts/alpenglow-mask.woff2') format('woff2');
@@ -64,6 +65,8 @@
   --stratum-sky: #2E5590;
   --stratum-conifer: #1F3A2E;
   --stratum-night: color-mix(in srgb, var(--ink) 70%, black); /* #141929, the ink deepened toward black: the ground of every screen of the extension, with grain (.stratum--night, 13 Dec) */
+  --stratum-night-panel: color-mix(in srgb, var(--stratum-snow) 7%, var(--stratum-night)); /* #242837, a step lighter than night: the browser's side panel around the extension's window, where a page shows the wallet as it sits in a browser (the tester page; Max, 18 Dec) */
+  --stratum-night-page: color-mix(in srgb, var(--stratum-night) 50%, black); /* #0A0D15, half the night toward black: a page's ground around the browser's side panel, so page, panel and wallet read apart (the tester page; Max, 18 Dec) */
   --field: #FFFFFF;
 
   /* ---- Colour: inks ---- */
@@ -235,7 +238,7 @@
   --tip-max: 34ch; /* the widest a term's tip grows */
   --underline-offset: 0.2em;
   --text-glyph: 0.5625rem; /* 9 px: characters drawn as a small picture with CSS or SVG (the shot stack's touches), as the crossroads' road */
-  --text-glyph-fine: 0.4375rem; /* 7 px: the hex along the foot of the balance's line (.wallet-trend__ground), finer than its picture; the intro pictures' icons (V-43, components.css, 41), the wallet and the # mark, where a column is a unit of the brand mark's 32 at 134.4 px */
+  --text-glyph-fine: 0.4375rem; /* 7 px: the hex along the foot of the balance's line (.wallet-trend__ground), finer than its picture; the intro picture's signers' bands (V-43, components.css, 41) */
 
   /* ---- Space: a 4 px base ---- */
   --space-1: 4px;
@@ -266,7 +269,9 @@
   --mark-welcome: 15rem; /* 240 px: the turning mark on the welcome, centred (13 Dec) */
   --mark-lock: 25rem; /* 400 px: the turning mark on Lock, wider than the panel, rising from its foot and cropped by it as it turns (13 Dec) */
   --mark-lock-below: 7.5rem; /* 120 px of that box under the panel's bottom edge */
-  --mark-panel-char: 6px; /* its characters there: one size under the 7 px a box that small draws, so more of them fill it (12 Dec); turn.js reads it as --turn-char */
+  --mark-panel-char: 6px; /* its characters there: one size under the 7 px a box that small draws, so more of them fill it (12 Dec); turn.js reads it as --turn-char. Also the intro picture's wallet in dotted characters (V-43, components.css, 41) */
+  --mark-ready: 4.5rem; /* 72 px (18 Dec, Q276): the small turning mark in the panel over Home after a setup (components.css, 56), and on the intro picture's new wallet (V-43, 41) */
+  --mark-ready-char: 3px; /* its characters there: small, so the # still reads in a box that small; turn.js reads it as --turn-char */
   --picture-sm: var(--space-4); /* 16 px: an address picture in a line of text (components.css, 40): who proposed, a recipient in a list; it never takes the badge */
   --picture: var(--space-6); /* 24 px: an address picture in a row of its own: a signer's row (the Safe check, a Safe's signers, a signature, the signers after a change), the account in the switcher, a Safe a site may connect to, Activity's other party; and in a line of text an address that takes the cue, the badge (14 Dec) */
   --picture-lg: 2rem; /* 32 px: an address picture beside an address whole: a transfer's recipient, on its form and on the screen that signs it, Receive's address (components.css, 42) and the person's own Winterlock signer; no other token is 32 px */
@@ -289,6 +294,7 @@
   --screen-bar-h: 52px; /* compact sticky extension screen bar */
   --qr-size: 240px; /* QR code stage target size */
   --qr-size-small: 160px; /* 10rem (13 Dec): the small stage (.qr-frame--small), where the code shares a screen that must fit 360 × 600 px, as the last setup step's address; two thirds of the stage, about 3.5 px a module for an address */
+  --qr-size-medium: 200px; /* 12.5rem (18 Dec): the middle stage (.qr-frame--medium), a step under the full stage, where Receive's option D shows the code over the address and its copy icon (Max: "make the QR code also smaller a bit"); about 4.5 px a module for an address */
   --shot-h: 36rem; /* a side-panel screen in the shot stack (components.css, 33): the panel cropped to this height */
   --trend-w: 18.5rem; /* the widest the wallet home's balance line gets: 296 px, the side panel's 320 less its padding */
   --shot-zoom-narrow: 0.82; /* the shot stack's screens in its swipe row, on a phone: smaller, so the next one shows */
