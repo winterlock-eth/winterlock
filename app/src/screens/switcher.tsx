@@ -29,10 +29,11 @@ import { accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/acc
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
-import { NAME_MAX, type OwnAccounts, joinedOwn } from '../lib/recipients'
+import { type OwnAccounts, joinedOwn } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { waitingForYou } from '../lib/waiting-badge'
 import { AddrBlocks, AddrPic, Chevron, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, go, icon, useCopy } from '../ui'
+import { NameField, hasName, useMissing } from './name-field'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
  * aren't read again. */
@@ -301,7 +302,9 @@ export function SafeSwitch() {
   useEffect(() => {
     if (!open) return
     const close = (e: MouseEvent) => {
-      if (!(e.target as Element | null)?.closest?.('.switcher')) setOpen(false)
+      // the click's path as it was dispatched: a row it changed (Rename, into its form) has left
+      // the page by the time the click reaches the document
+      if (!e.composedPath().some((n) => (n as Element).classList?.contains('switcher'))) setOpen(false)
     }
     document.addEventListener('click', close)
     return () => document.removeEventListener('click', close)
@@ -511,6 +514,12 @@ export function SafeSwitch() {
           toggle.current?.focus()
         }
       }}
+      onFocusOut={(e) => {
+        // Tab past the switcher closes the menu, as the bar's menu closes: focus never lands on
+        // what the open menu covers, the head's back control under it
+        const to = e.relatedTarget as Node | null
+        if (open && to && !root.current?.contains(to)) setOpen(false)
+      }}
     >
       <button ref={toggle} type="button" class={`switcher__toggle${shown ? ' switcher__toggle--copy' : ''}`} data-testid="safe-switch" data-safe={chosen?.safe ?? ''} aria-expanded={open} onClick={() => setOpen(!open)}>
         {shown ? (
@@ -539,6 +548,19 @@ export function SafeSwitch() {
           </>
         )}
       </button>
+      {/* the screen under the bar's row dimmed while the menu is open (Max, 17 Dec, Q239;
+          design/components.css, 27): a tap on it closes the menu and reaches nothing under it */}
+      {open && (
+        <div
+          class="switcher__scrim"
+          aria-hidden="true"
+          data-testid="safe-menu-scrim"
+          onClick={() => {
+            setOpen(false)
+            toggle.current?.focus()
+          }}
+        />
+      )}
       {open && (
         <div class="switcher__menu" data-testid="safe-menu">
           <div class="switcher__rows">
@@ -594,15 +616,14 @@ export function SafeSwitch() {
   )
 }
 
-/** A Safe's new name, in its entry's place: Save keeps it (left empty, the Safe has its own name
- * back), Cancel or Escape keeps the old one; `done` gets the name, or null. */
-function RenameForm(props: { name: string; placeholder: string; done: (name: string | null) => void }) {
-  const id = useId()
+/** A Safe's new name, in its entry's place: Save keeps it (left empty, its field is marked missing,
+ * Q243), Cancel or Escape keeps the old one; `done` gets the name, or null. */
+export function RenameForm(props: { name: string; placeholder: string; done: (name: string | null) => void }) {
   const [name, setName] = useState(props.name)
-  const field = useRef<HTMLInputElement>(null)
+  const need = useMissing()
   useEffect(() => {
-    field.current?.focus()
-    field.current?.select()
+    need.input.current?.focus()
+    need.input.current?.select()
   }, [])
   return (
     <form
@@ -610,7 +631,9 @@ function RenameForm(props: { name: string; placeholder: string; done: (name: str
       data-testid="safe-rename-form"
       onSubmit={(e) => {
         e.preventDefault()
-        props.done(name)
+        // the field is in view, above Save: no scroll
+        if (hasName(name)) props.done(name)
+        else need.flag(false)
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -621,12 +644,7 @@ function RenameForm(props: { name: string; placeholder: string; done: (name: str
         }
       }}
     >
-      <div class="field">
-        <label class="field__label" for={id}>
-          {TEXTS.name}
-        </label>
-        <input ref={field} class="input" id={id} data-testid="safe-rename-input" maxLength={NAME_MAX} placeholder={props.placeholder} autocomplete="off" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-      </div>
+      <NameField label={TEXTS.name} placeholder={props.placeholder} value={name} onValue={setName} need={need} testid="safe-rename-input" />
       <div class="switcher__rename-actions">
         <button type="submit" class="btn btn--primary" data-testid="safe-rename-save">
           {TEXTS.save}
