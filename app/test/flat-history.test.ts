@@ -4,20 +4,22 @@
 // pending with a reason when the RPC has no old state.
 
 import { existsSync } from 'node:fs'
-import { type Hex, TransactionNotFoundError, parseAbi, parseEther } from 'viem'
+import { type Hex, TransactionNotFoundError, encodeFunctionData, parseAbi, parseEther } from 'viem'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { FLAT_CHAIN_PARAMS } from '../src/lib/flat-chain-params'
+import { ACTIVITY_BLOCKS, readFlatActivity } from '../src/lib/flat-home'
 import {
-  connectFlat, flatConfigurations, flatHistoryStart, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNoPayment,
+  FACTORY_ABI, connectFlat, flatConfigurations, flatHistoryStart, flatPayment, flatSafeHistoryStart, lastFlatOutcome, readFlat, readPendingFlat, requireNoPayment,
   resolveFlatPayment, resumeFlatPayment, retirePendingFlat, setupFlat, stored,
 } from '../src/lib/flat-owner'
 import { FlatWaitingError } from '../src/lib/flat-receipt'
 import type { Core } from '../src/lib/keylog'
 import { HistoryUnavailableError, LongReadError } from '../src/lib/log-range'
 import { safeTx } from '../src/lib/safe'
+import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
 import { directCore, freshDb, randAddress, wasm } from './flat-helpers'
 
 const localTest = it.skipIf(!existsSync('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json') && process.env.FLAT_OWNER_TESTS !== '1')
@@ -224,4 +226,56 @@ localTest('a retired approval is recorded only once the retirement is final', as
   await mine(3)
   expect(await check(hash)).toMatchObject({ status: 'retired', hash })
   expect(await pending()).toBeUndefined()
+}, 120_000)
+
+localTest('a team Safe older than the wallet reads the bounded window without the wallet’s floor, and marks it incomplete', async () => {
+  const { proc, url } = await startFlatLocal()
+  onTestFinished(() => { proc.kill() })
+  const { db } = await freshDb()
+  const env = { db, core: directCore() }
+  const session = flatManagerOps(wasm)
+  const manager: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
+  onTestFinished(async () => {
+    await manager.call('forget')
+    await env.core.call('forgetKeys')
+    db.close()
+    vi.restoreAllMocks()
+  })
+  const local = await connectFlat(url)
+  const { client } = local
+  // a team Safe created and funded before this wallet existed
+  const proxyCode = await client.readContract({ address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'proxyCreationCode' })
+  const made = { singleton: SAFE_141.singletonL2, owners: [randAddress()], threshold: 1, fallbackHandler: SAFE_141.fallbackHandler, saltNonce: '12' }
+  await local.send(SAFE_141.factory, encodeFunctionData({ abi: FACTORY_ABI, functionName: 'createProxyWithNonce', args: [made.singleton, initializer(made), 12n] }))
+  const team = creationAddress(made, proxyCode)
+  const earlier = await local.send(team, '0x', parseEther('0.2'))
+  // push the early transfer past the default 10,000-block window, then send another transfer that
+  // is still older than the member's wallet yet inside the window
+  await client.transport.request({ method: 'anvil_mine', params: [`0x${ACTIVITY_BLOCKS.toString(16)}`] })
+  const beforeWallet = await local.send(team, '0x', parseEther('0.3'))
+  await client.transport.request({ method: 'anvil_mine', params: ['0x1'] })
+  await setupFlat(env, manager, local)
+  const wallet = await readFlat(env, local)
+  const ownIn = await local.send(wallet.safe, '0x', parseEther('0.1'))
+  const since = BigInt((await stored(db)).since!)
+  expect(earlier.blockNumber).toBeLessThan(beforeWallet.blockNumber)
+  expect(beforeWallet.blockNumber).toBeLessThan(since)
+
+  expect(await flatSafeHistoryStart(db, local, wallet.safe)).toBe(since)
+  expect(await flatSafeHistoryStart(db, local, team)).toBeUndefined()
+
+  // team Safe: reads the last 10,000 blocks (finding the transfer before the wallet's first block)
+  // and counts as incomplete so Activity shows the "last 10,000 blocks" line
+  const teamActivity = await readFlatActivity(db, local, team)
+  expect(teamActivity).toMatchObject({ complete: false, blocks: ACTIVITY_BLOCKS })
+  expect(teamActivity.entries.map((e) => [e.kind, e.amount?.value, e.hash])).toEqual([
+    ['received', parseEther('0.3'), beforeWallet.transactionHash],
+  ])
+
+  // wallet's own Safe: still starts at its known first block and counts as complete
+  const ownActivity = await readFlatActivity(db, local, wallet.safe)
+  expect(ownActivity).toMatchObject({ complete: true, blocks: ACTIVITY_BLOCKS })
+  expect(ownActivity.entries.map((e) => [e.kind, e.amount?.value, e.hash])).toEqual([
+    ['received', parseEther('0.1'), ownIn.transactionHash],
+  ])
 }, 120_000)

@@ -66,6 +66,8 @@ export interface ActivityAmount {
 /** An amount that moved in or out of the Safe in its own transaction, beside the one its call makes. */
 export interface ActivityMove extends ActivityAmount {
   way: 'in' | 'out'
+  /** the relayer's fee: a failed transaction's details already say that it was paid */
+  fee?: true
 }
 
 /** A swap: in one transaction of the Safe's own, one token left it and one other came in (swapOf). */
@@ -86,7 +88,8 @@ export interface ActivityEntry {
   /** what was sent or received, where there is an amount */
   amount: ActivityAmount | null
   /** in a transaction of the Safe's own, what else moved in and out of the Safe (the tokens a swap
-   * got back): each token's net, the payments out first; none where its call failed */
+   * got back, or the relayer's fee, which Safe 1.4.1 pays on ExecutionFailure too): each token's
+   * net, the payments out first */
   moved?: ActivityMove[]
   /** in a transaction of the Safe's own that succeeded, the swap its transfers show (swapOf) */
   swap?: ActivitySwap
@@ -167,7 +170,7 @@ export async function readActivity(db: IDBDatabase, chainId: number, safe: Addre
   if (missing.length) entries = parse(await chainDetails(db, chainId, missing))
   // newest first, as the service orders them; the same moment keeps the service's order
   entries.sort((a, b) => b.at - a.at)
-  for (const e of entries) listed.set(listedKey(chainId, safe, e.id), e)
+  keepListed(chainId, safe, entries)
   return { status: 'ok', entries, next: nextOffset(page.next, offset, limit) }
 }
 
@@ -590,8 +593,9 @@ export function pendingWords(c: { toSign: number; waiting: number }): string {
 
 // --- across the account's networks (#195: all networks to see, one network to act) ---
 
-/** Why a network's page didn't come. */
-export type ActivityStop = Exclude<ActivityPage, { status: 'ok' }>
+/** Why a network's page didn't come: Safe's service's reasons, or where History is read elsewhere
+ * (the flat wallet's, screens/wallet-shell.tsx, flatHistory), its reader's own words (`said`). */
+export type ActivityStop = Exclude<ActivityPage, { status: 'ok' }> | { status: 'failed'; reason: 'said'; text: string }
 
 /** Something on a network. */
 export type OnNet<T> = T & { chain: number }
@@ -608,12 +612,14 @@ export async function activityNetworks(db: IDBDatabase, chain: number, safe: Add
 }
 
 /** One network's History as read so far: its entries, newest first; the offset of its next page,
- * or null after its last; why its last read didn't come, or null. */
+ * or null after its last; why its last read didn't come, or null; where its reader leaves something
+ * out, the line that says what (`note`, the flat wallet's: the blocks its transfers in are read from). */
 export interface NetHistory {
   chain: number
   entries: ActivityEntry[]
   next: number | null
   stop: ActivityStop | null
+  note?: string
 }
 
 /** A page of each network in `chains` (one request to Safe's Transaction Service a network): the
@@ -744,16 +750,26 @@ export function mergeHistory(nets: NetHistory[], f: ActivityFilter): { entries: 
 
 // --- a transaction's details (screens/activity-detail.tsx) ---
 
-/** The entries read this session (readActivity), by network, Safe and id, so a row's details open
- * on what its list read, with no request of their own. */
+/** The entries read this session (readActivity, or another Activity reader via keepListed), by
+ * network, Safe and id, so a row's details open on what its list read, with no read of their own. */
 const listed = new Map<string, ActivityEntry>()
 const listedKey = (chain: number, safe: Address, id: string) => `${chain}:${safe.toLowerCase()}:${id}`
+
+/** Keeps the entries a list read this session for `safe` on `chain` (listedEntry, entryOf). */
+export function keepListed(chain: number, safe: Address, entries: readonly ActivityEntry[]): void {
+  for (const e of entries) listed.set(listedKey(chain, safe, e.id), e)
+}
+
+/** The entry `id` of `safe` on `chain` as a list read it this session, or null. */
+export function listedEntry(chain: number, safe: Address, id: string): ActivityEntry | null {
+  return listed.get(listedKey(chain, safe, id)) ?? null
+}
 
 /** The entry `id` of `safe` on `chain`: as a list read it this session; else, where the details open
  * afresh (a reload), from the first page of its Activity there, the request Activity makes; null
  * where that page doesn't hold it or can't be read. */
 export async function entryOf(db: IDBDatabase, chain: number, safe: Address, id: string): Promise<ActivityEntry | null> {
-  const kept = listed.get(listedKey(chain, safe, id))
+  const kept = listedEntry(chain, safe, id)
   if (kept) return kept
   const p = await readActivity(db, chain, safe)
   return p.status === 'ok' ? (p.entries.find((e) => e.id === id) ?? null) : null
