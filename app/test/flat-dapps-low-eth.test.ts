@@ -12,7 +12,7 @@ const review = vi.hoisted(() => ({ fails: undefined as unknown }))
 vi.mock('../src/lib/sealed', async (real) => ({ ...(await real<object>()), assertUnlocked: () => {} }))
 vi.mock('../src/lib/flat-owner', async (real) => ({
   ...(await real<object>()),
-  requireNoPayment: async () => {},
+  requireNextPayment: async () => {},
   readFlat: async () => wallet,
 }))
 vi.mock('../src/lib/flat-transfer', async (real) => ({

@@ -9,8 +9,8 @@ import { type DappListener, broadcast } from './dapp-port'
 import { CODE, RpcFail, USER_REJECTED, printable } from './dapp-rpc'
 import { checkedIntent, storeIntent } from './flat-intent'
 import {
-  type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, flatMessage, flatPayment, readFlat, readPendingFlat,
-  requireNoPayment, requireReviewedAccount,
+  type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, TwoUnconfirmedError, flatMessage, flatPayment, readFlat, readPendingFlat,
+  requireNextPayment, requireReviewedAccount,
 } from './flat-owner'
 import { LOW_ETH, LowEth, withFlatRefund } from './flat-relay'
 import { type SiteCall, FLAT_READS, SITE_TX, flatRead, parseSiteTx, siteIntent } from './flat-site-tx'
@@ -113,11 +113,13 @@ export function flatSiteMessage(wallet: Pick<FlatAccount, 'safe' | 'owner'>, cha
 }
 
 /** The wallet's checks of a site's call before the member sees it, as for its own payments: the
- * Safe and its key as reviewed, no pending payment, the intent's own rules, the live checks, the
+ * Safe and its key as reviewed, no pending payment that blocks the next (requireNextPayment), the intent's own rules, the live checks, the
  * relayer's quote, and value plus fee within the balance. */
 async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: SiteCall): Promise<SiteTx> {
-  await requireNoPayment(env.db).catch(() => { throw busy() })
   const current = await readFlat(env, local)
+  await requireNextPayment(env, local, current.nonce).catch(e => {
+    throw e instanceof TwoUnconfirmedError ? new RpcFail(SITE_TX.busy, e.message) : busy()
+  })
   requireReviewedAccount(wallet, current)
   const intent = siteIntent(local.chain, current.safe, call, current.nonce)
   try {
@@ -229,7 +231,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
   /** What the page hears when approval fails: pending in the wallet once the wallet holds the
    * signed transaction, else why it refused. */
   async function signedRefusal(e: unknown, tx: SiteTx) {
-    const saved = await readPendingFlat(env, local).catch(() => undefined)
+    const saved = await readPendingFlat(env, local, tx.review.quote?.hash).catch(() => undefined)
     const ours = saved && saved.safe === tx.review.wallet.safe && saved.nonce === tx.tx.nonce &&
       JSON.stringify(storeIntent(saved.intent)) === JSON.stringify(storeIntent(tx.review.intent))
     if (ours) return new RpcFail(SITE_TX.pending, 'The wallet signed this transaction, and its outcome is pending. Check it in the wallet before sending it again.')

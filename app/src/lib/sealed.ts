@@ -90,7 +90,7 @@ export const FLAT_TEAM_VOTE_PREFIX = 'flat-team-vote.v1:'
 export function secretFields(store: string, rec: any): string[] {
   if (!rec || typeof rec !== 'object') return []
   if (store === 'settings') {
-    const local = rec.key === PHONE_PROFILE || rec.key === 'flat-chains.v1' || rec.key === 'flat-guardian.v1' || rec.key === 'flat-payment.v1' ||
+    const local = rec.key === PHONE_PROFILE || rec.key === 'flat-chains.v1' || rec.key === 'flat-guardian.v1' || rec.key === 'flat-payment.v1' || rec.key === 'flat-payment.v1:2' ||
       (typeof rec.key === 'string' && rec.key.startsWith('flat-outcome.v1:')) ||
       (typeof rec.key === 'string' && (rec.key.startsWith(FLAT_TREE_PREFIX) || rec.key.startsWith(FLAT_TEAM_VOTE_PREFIX)))
     return local || rec.key === 'flat-owner.v1' ? ['value'] : []
