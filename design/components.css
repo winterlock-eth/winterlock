@@ -13021,7 +13021,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    one of its signers.", 1); then the check (37): the threshold, the signers, the verdict.
    On this screen each signer the person's accounts or address book name shows the name before its
    short address, as the address book's rows show an entry (.safe-check__name, bold in the
-   display face; the short address after it in the muted text); the person's own signer is named
+   display face; the short address after it, as everywhere); the person's own signer is named
    "You" the same way, its line "Your Winterlock signer" where the wallet's read labels it so
    (still a label, never a check: its band stays the unknown's dashed outline, never amber). A
    signer nothing names offers Send's hint under its line (.safe-check__book, .to-hint, 50): the
@@ -13053,8 +13053,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    network, each with its state. The end says what waits for the person's signature (51), and
    opens the Safe's Home.
    Contrast on night (#141929): the heading --text-muted, as 54's; a signer's name --ink-on-dark,
-   15.3:1, the short address after it and the hint --ink-muted-night, 6.2:1 (the hint
-   --ink-on-dark on hover, 15.3:1).
+   15.3:1, the hint --ink-muted-night, 6.2:1 (--ink-on-dark on hover, 15.3:1).
    <section class="join"><div class="join__group"><h2 class="join__head">Safes you sign for</h2><ul class="list"><li><a class="list-row list-row--link" href="…"><span class="addr-pic">…</span><span class="list-row__main"><span class="switcher__line">…</span><span class="switcher__meta">…</span></span><span class="list-row__side">2 of 3<svg class="list-row__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span></a></li></ul></div>…</section> */
 .join {
   display: flex;
@@ -13092,16 +13091,12 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 }
 
 /* A signer's name on the Safe's screen (21 Dec, #372): before its short address in the row's
-   name line (37, .safe-check__who), "You" for the person's own; the address after a name muted,
-   as a list row's meta (11).
+   name line (37, .safe-check__who), "You" for the person's own; the short address after it as
+   everywhere (31), its ends in the text colour, so it stays readable to compare.
    <span class="safe-check__who"><span class="safe-check__name">Alice</span> <code class="addr-short">…</code></span> */
 .safe-check__name {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.safe-check__name ~ .addr-short {
-  color: var(--text-muted);
 }
 
 /* Naming a signer from its row: Send's hint, its naming step, a look-alike's warning and hold,
