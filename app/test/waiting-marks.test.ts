@@ -135,9 +135,9 @@ describe('the design copy', () => {
 
   it('less space under Home’s block (Q104): the tokens 8 px under its row’s tint, the chip 28 px over the first token’s logo, where 40 stood', () => {
     expect(rule('.pending-block + .token-list')).toContain('margin-block-start: calc(-1 * var(--space-3))')
-    // the block right before the tokens, which open with their list, or with their placeholders' while they are read
+    // the block right before the tokens, which open with their list, or with their placeholders' while they are read; between them only an error, or what couldn't be read again
     const home = readFileSync(new URL('../src/screens/safe-home.tsx', import.meta.url), 'utf8')
-    expect(home).toMatch(/\{waitingBlock\}\s*\{loadError && <p class="error">\{loadError\}<\/p>\}\s*\{\(!aview \|\| !heldRead\) && !loadError && <TokenRowsReading \/>\}\s*\{aview && heldRead && <TokenList /)
+    expect(home).toMatch(/\{waitingBlock\}\s*\{loadError && <p class="error">\{loadError\}<\/p>\}\s*<AwayLines[^]*?\/>\s*\{!aview && !loadError && <TokenRowsReading \/>\}\s*\{aview && <TokenList /)
     const shared = readFileSync(new URL('../src/screens/safe-shared.tsx', import.meta.url), 'utf8')
     expect(shared).toMatch(/return \(\s*<>\s*<ul class="list token-list" aria-label="Tokens"/)
     expect(shared).toMatch(/<ul class="list token-list" aria-hidden="true" data-testid="tokens-reading">/)

@@ -654,6 +654,7 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
     return [...held, ...atZero]
   }
   const empty = props.read && nets.every((n) => n.eth === 0n && !usdcShown(n) && !n.held.length)
+  const shown = nets.reduce((n, h) => n + (h.chain === props.chain || h.eth > 0n ? 1 : 0) + (usdcShown(h) ? 1 : 0) + h.held.length, 0)
   // what a row shows of the token's price: its value now and its change
   const priced = (chain: number, token: Address | null, symbol: string, decimals: number, balance: bigint) => {
     const p = q ? { usd: usdOf(chain, { token, symbol, decimals, balance }, q), change: dayChangeOf(chain, token, q) } : {}
@@ -697,6 +698,7 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
             {n.held.map((h) => row(n.chain, h, 'held-token'))}
           </Fragment>
         ))}
+        {!props.read && <RowPlaces n={Math.max(0, ROWS_HELD - shown)} />}
         {empty &&
           emptyRows(acting, props.usdcToken)
             .filter((t) => !isIn(props.hide ?? [], t.token))
@@ -745,8 +747,20 @@ export const marked = (n: number | undefined, children: ComponentChildren) =>
 export function TokenRowsReading() {
   return (
     <ul class="list token-list" aria-hidden="true" data-testid="tokens-reading">
-      {[0, 1, 2].map((i) => (
-        <li key={i}>
+      <RowPlaces n={ROWS_HELD} />
+    </ul>
+  )
+}
+
+/** The rows' places Home holds while its tokens are read. */
+const ROWS_HELD = 3
+
+/** `n` token rows not read yet (TokenRowsReading); under the rows read so far, those still to come. */
+function RowPlaces(props: { n: number }) {
+  return (
+    <>
+      {Array.from({ length: props.n }, (_, i) => (
+        <li key={`place-${i}`} aria-hidden="true" data-testid="row-place">
           <span class="list-row token-row">
             <span class="token-row__art">
               <span class="placeholder placeholder--disc" />
@@ -770,7 +784,7 @@ export function TokenRowsReading() {
           </span>
         </li>
       ))}
-    </ul>
+    </>
   )
 }
 

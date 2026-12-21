@@ -4,6 +4,7 @@
 // reaches. To add one, add an entry: world.ts has the sample data and the seeds.
 
 import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'viem'
+import { MULTICALL3 } from '../lib/chains'
 import { lock } from '../lib/vault'
 import { UNISWAP, activeTabAt, browserAllows, siteAsks } from './chrome'
 import { STAND_IN_NETWORKS } from '../lib/site-chains'
@@ -313,6 +314,18 @@ const backHome = (change: boolean) => async (w: World) => {
   READS.go()
 }
 
+/** Home of `safe` once read (`read` shows last), then Activity, then back to Home with every request to the chains `off`
+ * picks refused: what they last gave stays, marked as old. */
+const backHomeDown = (safe: Address, read: string, off: (w: World) => World['chain'][]) => async (w: World) => {
+  await shown('[data-testid="balance-change"]')
+  await shown(`[data-testid="${read}"]`)
+  location.hash = `#/safe/${CHAIN}/${safe}/activity`
+  await shown('[data-testid="activity"]')
+  for (const c of off(w)) c.intercept(() => Promise.reject(new Error('the stand-in is down')))
+  location.hash = `#/safe/${CHAIN}/${safe}`
+  await shown('[data-testid="balance-old"]')
+}
+
 /** The badge's team Safe on Home (badged), priced as on mainnet, holding `h`: its balance at the
  * poster, the long or the longer size (components.css, 30, "The steady line"). */
 const figureHome = (h?: Parameters<typeof holds>[2], priced = true) => async (db: IDBDatabase, w: World) => {
@@ -540,6 +553,15 @@ async function networksWallet(db: IDBDatabase, w: World) {
   standsOn(w, 'arb', WALLET)
   holdsOn(w, 'base', WALLET, { eth: parseEther('0.12'), weth: parseEther('0.8') })
   holdsOn(w, 'arb', WALLET, { eth: parseEther('0.25'), usdc: 1_000_000000n })
+}
+
+/** Every token's balance held back for good, on each of the three networks; the Safe's own state,
+ * its ETH with it, still answers on Home's. */
+function tokensHang(w: World) {
+  const never = () => new Promise<undefined>(() => {})
+  w.base.chain.intercept(never)
+  w.arb.chain.intercept(never)
+  w.chain.intercept((m, p) => (m === 'eth_call' && String(p[0]?.to).toLowerCase() === MULTICALL3.toLowerCase() && String(p[0]?.data).includes('70a08231') ? never() : undefined))
 }
 
 /** The same token on two networks (Q62): the week's wallet holds USDC beside its ETH, 320 on
@@ -1285,14 +1307,18 @@ export const STATES: State[] = [
   { id: 'home-eth-dust', label: 'Home in ETH, as on a test network: the wallet holds 1 wei, so the poster reads “< 0.00001 ETH”, the exact amount in its title', route: '/', seed: ethDust },
   { id: 'home-hidden', label: 'Home, priced as on mainnet: the 250 USDT from outside hidden on its page, under “Hidden tokens (1)”, the balance without it', route: '/', seed: usdtHidden },
   // Loading placeholders and the quiet refresh (design/components.css, 59; Max's pick of 21 Dec, Option A and the zero-jump construct)
-  { id: 'home-loading', label: 'Home’s first read, priced as on mainnet (59, Option A): nothing answers, so every slot holds its place: the “$” in its place and the figure two blocks, its line a muted block, the band flat and crossed by the light, Send, Receive and Activity faded, what waits with its count a placeholder chip (the badge counted 2 to sign), three token rows of placeholders', route: '/', seed: neverRead(async (db, w) => (await badged()(db, w), pricedAsMainnet())) },
+  { id: 'home-loading', label: 'Home’s first read, priced as on mainnet (59, Option A): nothing answers, so every slot holds its place: the “$” in its place and the figure two blocks, its line a muted block, the band flat and crossed by the light, Send, Receive and Activity ready to use, what waits with its count a placeholder chip (the badge counted 2 to sign), three token rows of placeholders', route: '/', seed: neverRead(async (db, w) => (await badged()(db, w), pricedAsMainnet())) },
   { id: 'home-refresh', label: 'Back on Home from Activity (59, the quiet refresh): the last-known balance, band, what waits and tokens at once, as content, never placeholders; the refresh line along the band’s top edge while they are read again; nothing answers, so the line stays', route: '/', seed: pricedBadged, then: backHome(false) },
   { id: 'home-refresh-marked', label: 'The same, the team Safe’s ETH up 0.3 meanwhile: 2 s on the reads come back, the line goes, and only the balance, its change and the ETH row’s amount and value take the amber marker, once', route: '/', seed: pricedBadged, then: backHome(true) },
+  { id: 'home-refresh-failed', label: 'Back on Home from Activity while the network doesn’t answer: the last-known balance stays, and the line under it says “Not up to date: read at” the time it was read, in the place of its change, so nothing above the tokens moves; the same on what waits; over the tokens which network couldn’t be read, and Try again', route: '/', seed: pricedBadged, then: backHomeDown(SAFE, 'pending-count', (w) => [w.chain]) },
+  { id: 'home-network-failed', label: 'Back on your wallet’s Home across three networks while Base alone doesn’t answer: its last amounts stay in the total and in its rows, the line under the total names Base and when it was read; Ethereum’s and Arbitrum One’s are current', route: '/', seed: networksWallet, then: backHomeDown(WALLET, 'held-usdc', (w) => [w.base.chain]) },
+  { id: 'home-network-hangs', label: 'Home’s first read across three networks while Base alone hangs: Ethereum’s and Arbitrum One’s rows show as they come; the total holds its place until every network has answered or given up, so it never shows a part as the whole', route: '/', seed: async (db, w) => (await networksWallet(db, w), void w.base.chain.intercept(() => new Promise(() => {}))) },
+  { id: 'home-tokens-hang', label: 'Home’s first read while every token read hangs: the ETH row as soon as its own read is in, two rows’ places held under it; Send, Receive and Activity ready to use', route: '/', seed: async (db, w) => (await networksWallet(db, w), tokensHang(w)) },
   { id: 'home-figure-poster', label: 'Home’s first read, a balance at the poster size, 72 px (0.1 ETH, “$” and three digits): the placeholders, then the figure on the same line, nothing under it moved', route: '/', seed: figureHome({ eth: parseEther('0.1'), usdc: 0n, weth: 0n }) },
   { id: 'home-figure-long', label: 'Home’s first read, a balance at the long size, 48 px: the figure at the foot of the poster size’s line (30, the steady line), the line under it and everything below where the placeholders stood', route: '/', seed: figureHome() },
   { id: 'home-figure-longer', label: 'Home’s first read, a balance at the longer size, 24 px, as a test network shows it, in ETH (123,456,789.5 ETH): the figure at the foot of the poster size’s line, nothing under it moved', route: '/', seed: figureHome({ eth: parseEther('123456789.5') }, false) },
   { id: 'home-back-settings', label: 'Home, then Settings, then back by Settings’ back control: the long balance and all of Home at once where they stood, read again behind the refresh line; never “Opening…”', route: '/', seed: figureHome(), then: backFromSettings },
-  { id: 'token-loading', label: 'A token’s page, its first read, priced as on mainnet (59): USDC’s logo as the route names it, the figure and its unit two blocks, its value and its price lines muted blocks, the token’s band flat and crossed by the light, Send and Receive faded; the page token-usdc shows once read, by its route with the network named', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}/${CHAIN}`, seed: neverRead(pricedWeek) },
+  { id: 'token-loading', label: 'A token’s page, its first read, priced as on mainnet (59): USDC’s logo as the route names it, the figure and its unit two blocks, its value and its price lines muted blocks, the token’s band flat and crossed by the light, Receive ready to use; the page token-usdc shows once read, by its route with the network named', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}/${CHAIN}`, seed: neverRead(pricedWeek) },
   { id: 'activity-loading', label: 'Activity’s first read (59): a day of four rows not read yet in the list’s place, the date, the art, the kind’s icon, the title, the amount, the picture, who and when each a placeholder, lit one row after another', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: neverRead(async (db, w) => (await home(db, w), history(w))) },
   { id: 'activity-loading-names', label: 'Activity read, an ENS name still read (59): the 1,500 FROST row with a muted block where dave.eth comes, the rest of the row in words, the row busy; the same on the site’s call that failed, its address looked up too; Carol, Bob and your Winterlock Wallet by name', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: namesHeld },
   { id: 'networks-home', label: 'Home across a build of mainnets’ three networks (#195): your wallet on Ethereum, Arbitrum One and Base, the dollar total over all three; each row the network’s logo on the token’s, its name in the logo’s tip and for a screen reader, never under the symbol, the symbol over its change (Max’s Q121, decided); the three logos stacked in the bar', route: '/', seed: networksWallet },

@@ -13,10 +13,11 @@ import { useApp } from '../app'
 import { paysRelayer } from '../lib/safe-quote'
 import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
-import { type SafeOn, buildNetworks, byStanding, keepSafeNetworks, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
+import { type SafeOn, buildNetworks, byStanding, keepSafeNetworks, namesOf, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
 import { chainOffer } from '../lib/relayer'
 import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, HeldApart, type Holdings, type Marker, TokenList, TokenRowsReading, holdsApart, marked } from './safe-shared'
+import { fromEndpoint } from '../lib/rpc-errors'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
@@ -34,7 +35,7 @@ import type { Tokens } from './approvals'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, NoSafeApp } from './l2'
 import { useSafeNames, useWaitsForYou } from './switcher'
-import { usePartyNames } from './activity'
+import { Away as AwayLines, usePartyNames } from './activity'
 import { waitsIn } from '../lib/account-menu'
 import { txPage } from '../lib/send-routes'
 import { activityShown, pendingGroups, pendingWords } from '../lib/activity'
@@ -95,6 +96,12 @@ const TEXTS = {
   review: 'Review',
   /** while the poster's values are read, said once for a screen reader (design/components.css, 59) */
   reading: 'Reading…',
+  /** in the place of the line under the balance, where a network it counts couldn't be read again and
+   * its last amounts still show (data-testid="balance-old"): `names`, those networks where others
+   * are current; `at`, when they were read (readAt), null where they were at different times */
+  old: (names: string | null, at: string | null) => `Not up to date${names ? `: ${names}` : ''}${at ? `${names ? '' : ':'} read ${at}` : ''}.`,
+  /** a line for those networks, over Try again (data-testid="home-away") */
+  oldFrom: (names: string, n: number, at: string) => `${names} couldn’t be read. ${n > 1 ? 'Their' : 'Its'} amounts are from ${at.replace(/^(at|on) /, '')}.`,
   /** on the waiting screen, on an entry that waits for this browser's signer: the dot's words for a
    * screen reader (Q148); on one that waits on the other signers, its chip (Q157) */
   yours: 'Your signature',
@@ -132,20 +139,45 @@ export const ReadAgainContext = createContext(0)
  * (screens/wallet-shell.tsx). */
 export const TxPagesContext = createContext<number | null>(null)
 
+/** What a network's read gave Home: the account's holdings there and the relayer's USDC; on another
+ * network than Home's, the Safe read standing there; and when. */
+interface NetRead {
+  chain: number
+  h: Sorted
+  usdcToken: Address | null
+  on: SafeOn | null
+  at: number
+}
+
+/** When something was last read, and whether reading it again failed since, so it may be old. */
+interface LastRead {
+  at: number
+  failed: boolean
+}
+const failedAgain = (r: LastRead | null) => r && { ...r, failed: true }
+
+/** When a value was read, for a line that says it is old: "at 14:05", or "on 20 Dec at 14:05". */
+export function readAt(at: number, now = Date.now()): string {
+  const d = new Date(at)
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date(now).toDateString() ? `at ${time}` : `on ${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} at ${time}`
+}
+
+const NO_HOLDINGS: Sorted = { main: [], hidden: [], other: [], choice: NO_CHOICE }
+
 /** What Home last read of a Safe on a network for a signer (lib/last-known.ts): shown at once on the
  * way back to it, and read again behind it (design/components.css, 59, the quiet refresh). */
 interface HomeKnown {
   aview: SafeView
+  viewRead: LastRead | null
   items: QueueItem[]
+  queueRead: LastRead | null
   hidden: Set<string>
   away: Away[]
   own: OwnWaiting[]
-  usdc: bigint | null
   usdcToken: Address | null
-  held: Sorted
-  others: Holdings[]
-  apart: Holdings[]
-  stands: { read: number[]; on: SafeOn[] } | null
+  reads: NetRead[]
+  unread: number[]
   quotes: Quotes | null
   range: Range | undefined
 }
@@ -174,6 +206,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [last] = useState(() => (homeView ? lastKnown<HomeKnown>(known) : undefined))
   const [aview, setAview] = useState<SafeView | null>(last?.aview ?? null)
   const [items, setItems] = useState<QueueItem[] | null>(last?.items ?? null)
+  const [viewRead, setViewRead] = useState<LastRead | null>(last?.viewRead ?? null)
+  const [queueRead, setQueueRead] = useState<LastRead | null>(last?.queueRead ?? null)
   // #88: the entries this browser hides (lib/queue-hidden.ts), and whether they are shown for now
   const [hidden, setHidden] = useState<Set<string> | null>(last?.hidden ?? null)
   const [showHidden, setShowHidden] = useState(false)
@@ -188,11 +222,13 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     return p.finally(() => setInFlight((n) => n - 1))
   }
   // each figure as it last showed, and how often it changed since (Marker): a figure that changes
-  // is marked once as it does, the rest stay still (design/components.css, 50 and 59)
+  // is marked once as it does, the rest stay still (design/components.css, 50 and 59); not on the
+  // first read, while each network's amounts come in
+  const firstRead = useRef(!last)
   const figures = useRef(new Map<string, { text: string; n: number }>())
   const mark: Marker = (key, text) => {
     const was = figures.current.get(key)
-    const n = was ? was.n + (was.text === text ? 0 : 1) : 0
+    const n = was ? was.n + (was.text === text || firstRead.current ? 0 : 1) : 0
     figures.current.set(key, { text, n })
     return n
   }
@@ -266,21 +302,29 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       live = false
     }
   }, [])
-  const [usdc, setUsdc] = useState<bigint | null>(last?.usdc ?? null)
-  // the other tokens it is known to hold (lib/held-tokens.ts), read again with the rest: those in
-  // its list, those hidden and those that look like spam (lib/hidden-tokens.ts, #171)
-  const [held, setHeld] = useState<Sorted>(last?.held ?? { main: [], hidden: [], other: [], choice: NO_CHOICE })
-  // what it holds on the other networks it is on (lib/account-networks.ts, #195), read with this
-  // network's: the wallet on each the build uses, a team Safe on each where it stands
-  const [others, setOthers] = useState<Holdings[]>(last?.others ?? [])
-  // what a team Safe's address holds on the others, where no Safe stands (#200), from the same read:
-  // listed apart, never counted
-  const [apart, setApart] = useState<Holdings[]>(last?.apart ?? [])
-  // a team Safe on the other networks read (`read`): where it stands, with its signers (`on`); null
-  // until read, and for the wallet
-  const [stands, setStands] = useState<{ read: number[]; on: SafeOn[] } | null>(last?.stands ?? null)
+  // what each network last gave (NetRead), shown as each comes, Home's own and the others it is on
+  // (lib/account-networks.ts, #195): its other tokens (lib/held-tokens.ts), those in its list, those
+  // hidden and those that look like spam (lib/hidden-tokens.ts, #171); and the networks that couldn't
+  // be read since: what they last gave stays, and Home says it is old
+  const [reads, setReads] = useState<NetRead[]>(last?.reads ?? [])
+  const [unread, setUnread] = useState<number[]>(last?.unread ?? [])
+  const wallet = isSoloSafe(props.safe, getAddress(account.owner))
+  const ownRead = reads.find((r) => r.chain === props.chain)
+  const held = ownRead?.h ?? NO_HOLDINGS
+  const usdc = ownRead?.h.usdc ?? null
+  const holdings = (r: NetRead): Holdings => ({ chain: r.chain, eth: r.h.eth ?? 0n, usdc: r.h.usdc ?? null, usdcToken: r.usdcToken, held: r.h.main, other: r.h.other, hidden: r.h.hidden, hide: r.h.choice.hidden })
+  // the wallet on each network the build uses, a team Safe on each where it stands (#195); what a
+  // team Safe's address holds where none stands listed apart, never counted (#200)
+  const there = byStanding(buildNetworks().flatMap((n) => reads.filter((r) => r.chain === n && n !== props.chain)), wallet, (r) => holdsApart(holdings(r)))
+  const others = there.on.map(holdings)
+  const apart = there.apart.map(holdings)
   // whether they have been read once: the balance in dollars waits for them, so it doesn't change as they come in
   const [heldRead, setHeldRead] = useState(!!last)
+  useEffect(() => {
+    firstRead.current = !heldRead
+  }, [heldRead])
+  // how often every network's read has ended
+  const [ended, setEnded] = useState(0)
   // the prices (lib/prices.ts): undefined while they are read, null where there are none
   const [quotes, setQuotes] = useState<Quotes | null | undefined>(last ? last.quotes : pricedTokens(props.chain).length ? undefined : null)
   // the range the change and the ridge are over (#178), kept per browser: undefined while it is read
@@ -291,38 +335,34 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   useEffect(() => {
     if (offer === undefined) return
     let live = true
-    const wallet = isSoloSafe(props.safe, getAddress(account.owner))
     void tracked((async () => {
       // one read on each network (#195): the known tokens include those the chain prices
       // (lib/held-tokens.ts, knownTokensIn); the relayer's USDC there is read in the same call, and
       // shown on its own; on another network, a team Safe's threshold and signers in the same read
       // (lib/account-networks.ts, safeReads), and its balances there wherever it stands or not: where
-      // none stands they are listed apart (byStanding, #200). A network that doesn't answer isn't shown.
+      // none stands they are listed apart (byStanding, #200). Each shows as it comes. A network that
+      // doesn't answer keeps what it last gave (`unread`); one that never answered isn't shown.
       const nets = [props.chain, ...buildNetworks().filter((c) => c !== props.chain)]
-      const read = await Promise.all(
+      await Promise.all(
         nets.map(async (chain) => {
           try {
             const ctx = await readCtx(app.env.db, chain)
             const usdcToken = chain === props.chain ? (offer?.usdc ?? null) : await chainOffer(app.env.db, chain).then((o) => o.usdc, () => null)
             const also = !wallet && chain !== props.chain ? safeReads(ctx, props.safe) : []
             const h = await sortedHoldings(app.env.db, ctx, props.safe, [], usdcToken, also)
-            return { chain, h, usdcToken, on: also.length ? safeOn(chain, h.also ?? []) : null }
+            // an endpoint that is down gives no ETH and no tokens, not an error (balancesOf)
+            const none = !h.usdc && !h.main.length && !h.other.length && !h.hidden.length
+            if (h.eth == null && (none || reads.some((r) => r.chain === chain))) throw new Error('not read')
+            if (!live) return
+            setReads((had) => [...had.filter((r) => r.chain !== chain), { chain, h, usdcToken, on: also.length ? safeOn(chain, h.also ?? []) : null, at: Date.now() }])
+            setUnread((had) => had.filter((n) => n !== chain))
           } catch {
-            return null
+            if (live) setUnread((had) => [...had.filter((n) => n !== chain), chain])
           }
         }),
       )
       if (!live) return
-      const here = read[0]
-      if (here) {
-        setHeld(here.h)
-        if (here.h.usdc !== undefined) setUsdc(here.h.usdc)
-      }
-      const holdings = (r: NonNullable<(typeof read)[number]>): Holdings => ({ chain: r.chain, eth: r.h.eth ?? 0n, usdc: r.h.usdc ?? null, usdcToken: r.usdcToken, held: r.h.main, other: r.h.other, hidden: r.h.hidden, hide: r.h.choice.hidden })
-      const there = byStanding(read.slice(1), wallet, (r) => holdsApart(holdings(r)))
-      setOthers(there.on.map(holdings))
-      setApart(there.apart.map(holdings))
-      if (!wallet) setStands({ read: read.slice(1).flatMap((r) => (r ? [r.chain] : [])), on: read.flatMap((r) => (r?.on ? [r.on] : [])) })
+      setEnded((n) => n + 1)
       setHeldRead(true)
     })())
     return () => {
@@ -362,25 +402,34 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     let live = true
     setLoadError(null)
     void tracked((async () => {
+      let viewed = false
       try {
         const av = await safeView(app.env, account, props.chain, props.safe)
         if (!live) return
+        viewed = true
         setAview(av)
+        setViewRead({ at: Date.now(), failed: false })
         // a Safe still to be created has nothing at Safe's service
         if (av.toCreate) {
           setItems([])
+          setQueueRead({ at: Date.now(), failed: false })
           return
         }
         const q = await queue(app.env, account, props.chain, props.safe, av.state.nonce)
         if (!live) return
         setItems(q.items)
         setAway(q.away)
+        setQueueRead({ at: Date.now(), failed: false })
         const ds = q.items.map((it) => it.decoding.decoded)
         want(ds.flatMap(tokensOf), ds.flatMap(allowedTokensOf))
         // the tokens its queue deals with (lib/held-tokens.ts)
         noteTokens(app.env.db, props.chain, props.safe, q.items.flatMap((it) => tokensOf(it.decoding.decoded))).catch(() => {})
       } catch (e) {
-        if (live) setLoadError(short(e))
+        if (!live) return
+        if (!viewed) setViewRead(failedAgain)
+        setQueueRead(failedAgain)
+        // an endpoint's failure over a balance shown: Home says it is old instead (`old`)
+        if (viewed || !aview || !homeView || !fromEndpoint(e)) setLoadError(short(e))
       }
     })())
     return () => {
@@ -391,8 +440,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // what Home read, kept for the way back to it (HomeKnown), once all of it is read
   useEffect(() => {
     if (!homeView || !aview || !items || !hidden || !heldRead || quotes === undefined) return
-    keepKnown<HomeKnown>(known, { aview, items, hidden, away, own, usdc, usdcToken, held, others, apart, stands, quotes, range })
-  }, [aview, items, hidden, away, own, usdc, usdcToken, held, others, apart, stands, heldRead, quotes, range])
+    keepKnown<HomeKnown>(known, { aview, viewRead, items, queueRead, hidden, away, own, usdcToken, reads, unread, quotes, range })
+  }, [aview, viewRead, items, queueRead, hidden, away, own, usdcToken, reads, unread, heldRead, quotes, range])
 
   // a Safe still to be created: read again every 15 seconds, so that funds sent to it show
   useEffect(() => {
@@ -405,14 +454,13 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const isOwner = aview?.isOwner
   // a team Safe on each network it stands on, this one's from its state (lib/account-networks.ts):
   // kept for the switcher's row; where its signers differ, the warning under the tokens (Q63)
-  const on: SafeOn[] = state && stands ? [{ chain: props.chain, threshold: state.threshold, owners: state.owners }, ...stands.on] : []
+  const on: SafeOn[] = state && !wallet && heldRead ? [{ chain: props.chain, threshold: state.threshold, owners: state.owners }, ...there.on.flatMap((r) => (r.on ? [r.on] : []))] : []
   const differ = on.length > 1 && signersDiffer(on)
   useEffect(() => {
-    if (!stands || !state) return
-    keepSafeNetworks(app.env.db, props.safe, [props.chain, ...stands.read], on).catch(() => {})
-  }, [stands, state])
-  // the member's own 1-of-1 Safe (lib/solo.ts) is their Winterlock Wallet
-  const wallet = isSoloSafe(props.safe, getAddress(account.owner))
+    if (!ended || wallet || !state) return
+    const answered = [props.chain, ...reads.map((r) => r.chain).filter((n) => n !== props.chain && !unread.includes(n))]
+    keepSafeNetworks(app.env.db, props.safe, answered, on.filter((s) => answered.includes(s.chain))).catch(() => {})
+  }, [ended, state])
   // its short layout (lib/wallet-view.ts): an L2's long text goes under Details. While the Safe is
   // being read, a wallet counts as one of one.
   const plain = plainWallet(wallet, state ? state.threshold : 1)
@@ -618,6 +666,11 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                 </span>
               </span>
               {relayerAway && <span class="list-row__meta">The relayer’s queue doesn’t answer.</span>}
+              {queueRead?.failed && !!split && (
+                <span class="list-row__meta" data-testid="pending-old">
+                  {TEXTS.old(null, readAt(queueRead.at))}
+                </span>
+              )}
             </span>
           </a>
         </li>
@@ -631,7 +684,16 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // holds its place with a placeholder in it (design/components.css, 59), so nothing moves as it lands
   const ready = !!aview && quotes !== undefined && (!quotes || heldRead)
   const loading = !ready && !loadError
-  const reading = !aview && !loadError
+  // the networks whose last amounts show though reading them again failed: Home's own, its ETH read
+  // with the Safe's state and its tokens apart, and those listed with it; and when each was read
+  const homeOld = [...(aview && viewRead?.failed ? [viewRead.at] : []), ...(ownRead && unread.includes(props.chain) ? [ownRead.at] : [])]
+  const old = [
+    ...(aview && homeOld.length ? [{ chain: props.chain, at: Math.min(...homeOld) }] : []),
+    ...[...there.on, ...there.apart].filter((r) => unread.includes(r.chain)).map((r) => ({ chain: r.chain, at: r.at })),
+  ]
+  const oldCounted = old.filter((o) => !there.apart.some((r) => r.chain === o.chain))
+  const times = [...new Set(old.map((o) => readAt(o.at)))]
+  const oldTimes = [...new Set(oldCounted.map((o) => readAt(o.at)))]
   // read again behind values already shown, the last-known ones or a read before: the refresh line
   const refreshing = ready && inFlight > 0 && (!!last || k > 0)
   return (
@@ -646,7 +708,11 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         ) : (
           loading && <FigureReading dollars={quotes !== null} />
         )}
-        {noPrice ? (
+        {ready && oldCounted.length ? (
+          <p class="poster__sub" data-testid="balance-old">
+            {TEXTS.old(oldCounted.length <= there.on.length ? namesOf(oldCounted.map((o) => o.chain)) : null, oldTimes.length === 1 ? oldTimes[0] : null)}
+          </p>
+        ) : noPrice ? (
           <p class="poster__sub" data-testid="no-price">
             {TEXTS.testnet}
           </p>
@@ -664,14 +730,23 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </section>
       <Horizon points={ridge} range={range} loading={loading} refresh={refreshing} />
       <div class="wallet-actions wallet-actions--poster">
-        <RoundAction icon="send" label="Send" primary onClick={() => go(`${here}/send`)} reading={reading} testid="new-transfer" />
-        <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} reading={reading} testid="go-receive" />
-        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} reading={reading} testid="activity-action" />}
+        <RoundAction icon="send" label="Send" primary onClick={() => go(`${here}/send`)} testid="new-transfer" />
+        <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
+        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
       {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
-      {(!aview || !heldRead) && !loadError && <TokenRowsReading />}
-      {aview && heldRead && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={usdcToken} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} mark={mark} />}
+      <AwayLines
+        testid="home-away"
+        lines={times.map((t) => {
+          const chains = old.filter((o) => readAt(o.at) === t).map((o) => o.chain)
+          return { ...(chains.length === 1 ? { chain: chains[0] } : { chains }), text: TEXTS.oldFrom(namesOf(chains), chains.length, t), error: true }
+        })}
+        again={() => setK((n) => n + 1)}
+        busy={inFlight > 0}
+      />
+      {!aview && !loadError && <TokenRowsReading />}
+      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={usdcToken} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} mark={mark} />}
       {aview && <HeldApart apart={apart} quotes={quotes} />}
       {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={false} part="rest" />}

@@ -532,7 +532,8 @@ describe('while it reads, and with the price service off', () => {
     expect(find(head, byTestid('horizon'))).toHaveLength(1)
     const status = one(tree, 'token-status')
     expect([status.props.class, status.props.role, text(status)]).toEqual(['sr-only', 'status', 'Reading…'])
-    for (const id of ['token-send', 'token-receive']) expect(one(tree, id).props['aria-disabled'], id).toBe('true')
+    // Receive needs no read; Send waits only for its own (noSend)
+    for (const id of ['token-send', 'token-receive']) expect(one(tree, id).props['aria-disabled'], id).toBeUndefined()
     for (const id of ['token-amount', 'token-usd', 'token-price']) expect(find(tree, byTestid(id)), id).toEqual([])
   })
 

@@ -100,8 +100,8 @@ describe('Home while it is read', () => {
       const band = $('[data-testid="horizon"]')!
       expect(band.getAttribute('class')).toBe('horizon stratum--bleed horizon--loading')
       expect(band.getAttribute('aria-hidden')).toBe('true')
-      // the real actions, aria-disabled until the account is read
-      for (const id of ['new-transfer', 'go-receive']) expect($(`[data-testid="${id}"]`)!.getAttribute('aria-disabled'), id).toBe('true')
+      // the actions work while it is read
+      for (const id of ['new-transfer', 'go-receive']) expect($(`[data-testid="${id}"]`)!.getAttribute('aria-disabled'), id).toBeNull()
       // three token rows, a token row's own markup, a placeholder in each slot, no link
       const rows = $$('[data-testid="tokens-reading"] li')
       expect(rows).toHaveLength(3)
@@ -148,7 +148,7 @@ describe('Home while it is read', () => {
     await home(db, w)
     await until('[data-testid="balance-figure"]')
     await until('[data-testid="pending-count"]')
-    await until('[data-testid="token-row"]')
+    await until('[data-testid="held-usdc"]')
     expect($$('.placeholder').map((p) => `${p.parentElement?.getAttribute('class')} ${p.parentElement?.getAttribute('data-testid')}`)).toEqual([])
     expect($('section.poster')!.getAttribute('aria-busy')).toBeNull()
     expect($('[data-testid="poster-status"]')).toBeNull()
@@ -237,12 +237,12 @@ describe('Activity while it is read', () => {
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => gate.then(() => fetch(url, init)))
     return open
   }
-  /** The ENS names' reverse lookups held back until `open` is called. */
-  function holdNames(w: World) {
+  /** The ENS names' reverse lookups held back until `open` is called; `of`, that address's alone. */
+  function holdNames(w: World, of = '') {
     let open!: () => void
     const gate = new Promise<void>((r) => (open = r))
     const reverse = toFunctionSelector('reverse(bytes,uint256)')
-    const undo = w.chain.intercept((method, p) => (method === 'eth_call' && String(p[0]?.to).toLowerCase() === ENS_RESOLVER[CHAIN].toLowerCase() && String(p[0]?.data).startsWith(reverse) ? gate.then(() => undefined) : undefined))
+    const undo = w.chain.intercept((method, p) => (method === 'eth_call' && String(p[0]?.to).toLowerCase() === ENS_RESOLVER[CHAIN].toLowerCase() && String(p[0]?.data).startsWith(reverse) && String(p[0]?.data).toLowerCase().includes(of.slice(2).toLowerCase()) ? gate.then(() => undefined) : undefined))
     return () => {
       undo()
       open()
@@ -315,6 +315,24 @@ describe('Activity while it is read', () => {
     expect($('[data-testid="activity-name"]')!.textContent).toBe('dave.eth')
     expect($('[data-reading="true"]')).toBeNull()
     expect($('[data-testid="activity-row"][aria-busy="true"]')).toBeNull()
+  })
+
+  it('one name’s lookup hanging: the other parties show as theirs come', async () => {
+    forgetNames()
+    const { w, db } = await seeded()
+    const NOBODY = '0x00000000000000000000000000000000000f00d5'
+    for (const [from, hash] of [[DAVE, 'd2'], [NOBODY, 'd3']] as const) w.service.receive(SAFE, { from, value: parseEther('0.5'), hash: `0x${hash.repeat(32)}`, at: new Date().toISOString() })
+    const open = holdNames(w, DAVE)
+    const reading = (a: string) => $$('[data-testid="activity-party"]').find((p) => p.getAttribute('data-address')?.toLowerCase() === a.toLowerCase())?.getAttribute('data-reading')
+    try {
+      await activity(db, w)
+      await until(`[data-testid="activity-party"][data-address="${DAVE}"]`)
+      for (const end = Date.now() + 3_000; reading(NOBODY) === 'true' && Date.now() < end; ) await settle()
+      expect(reading(NOBODY)).not.toBe('true')
+      expect(reading(DAVE)).toBe('true')
+    } finally {
+      open()
+    }
   })
 })
 

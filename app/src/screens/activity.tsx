@@ -845,9 +845,10 @@ export function usePartyNames(chain: number, entries: { party: Address | null }[
     if (!book || !safesReady || !parties.length || !ENS_RESOLVER[chain]) return
     let live = true
     ctxFor(app.env.db, chain)
-      .then((ctx) => partyEnsNames(ctx, parties, accountsOn(chain), book))
+      // each name shows as its own lookup comes: one that hangs holds up no other
+      .then((ctx) => Promise.all(parties.map((p) => partyEnsNames(ctx, [p], accountsOn(chain), book).then((got) => live && setEns((had) => new Map([...had, ...got]))))))
       .then(
-        (got) => live && setEns((had) => new Map([...had, ...got])),
+        () => {},
         // no ENS read at all: no names, none still read
         () => live && setEns((had) => new Map([...parties.map((p) => [p.toLowerCase(), null] as const), ...had])),
       )

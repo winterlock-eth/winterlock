@@ -390,8 +390,8 @@ export function TokenView(props: {
         </section>
       )}
       <div class="wallet-actions wallet-actions--poster">
-        <RoundAction icon="send" label="Send" primary disabled={props.noSend !== null || !!props.error} reading={loading && !amountRead} href={`#${sendToken(chain, props.safe, token, props.chain)}`} testid="token-send" />
-        <RoundAction icon="receive" label="Receive" reading={loading && !amountRead} href={`#${here}/receive`} testid="token-receive" />
+        <RoundAction icon="send" label="Send" primary disabled={props.noSend !== null || !!props.error} href={`#${sendToken(chain, props.safe, token, props.chain)}`} testid="token-send" />
+        <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="token-receive" />
       </div>
       {props.noSend && (
         <p class="t-small t-muted" data-testid="token-send-why">
