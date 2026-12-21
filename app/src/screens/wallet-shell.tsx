@@ -18,9 +18,8 @@ import { AppContext, type AppState } from '../app'
 import { flatNetwork } from '../lib/account-networks'
 import { readFlatActivity } from '../lib/flat-home'
 import { flatNetworkName, flatRpcUrl } from '../lib/flat-networks'
-import { type FlatAccount, connectFlat, resolveFlatPayment } from '../lib/flat-owner'
+import { type FlatAccount, connectFlat } from '../lib/flat-owner'
 import type { Env } from '../lib/flows'
-import { recordRecipient } from '../lib/recipient-book'
 import { decode, safeTx } from '../lib/safe'
 import { addSafe } from '../lib/safe-list'
 import { sendWaiting } from '../lib/send-routes'
@@ -35,7 +34,7 @@ import { type Routes, route, txScreen } from './router'
 import { type OwnWaiting, OwnWaitingContext, ReadAgainContext, TxPagesContext } from './safe-home'
 import { SafeSwitch, WaitsForYouContext } from './switcher'
 import { SubmitStrip } from './submit-strip'
-import { type PendingTransfer, RECHECK_MS } from './wallet-send'
+import { type PendingTransfer, checkWaiting, keepChecking, maySettle } from './wallet-send'
 import { WalletOwners, walletJoin, walletWaits } from './wallet-team'
 
 /** The wallet as browser-wallet.tsx read and checked it, with johba's screens and slots for it. */
@@ -77,21 +76,6 @@ export function ownWaiting(w: Pick<ShellWallet, 'chain' | 'account'>, pending: P
       return { ...at, d: decode(safeTx({ to: intent.to, value: intent.value, data: intent.data, nonce: intent.nonce }), safe).decoded }
     case 'cancel':
       return { ...at, d: { kind: 'cancel' } }
-  }
-}
-
-/** Checks the payment that waits (`pending`) as the pending screen's Check receipt does
- * (wallet-send.tsx), without its steps: true once the wallet recorded its outcome, a paid transfer's
- * recipient learnt as Send learns it; false while its block isn't final, or the check failed. */
-export async function checkWaiting(env: Env, w: Pick<ShellWallet, 'chain' | 'account'>, pending: PendingTransfer): Promise<boolean> {
-  try {
-    const result = await resolveFlatPayment(env, await connectFlat(), pending.hash)
-    const { intent } = pending
-    if (result.status === 'paid' && !pending.original && (intent.kind === 'eth' || intent.kind === 'erc20'))
-      await recordRecipient(env.db, w.chain, w.account.safe, intent.kind === 'erc20' ? intent.to : pending.to).catch(() => {})
-    return true
-  } catch {
-    return false
   }
 }
 
@@ -174,28 +158,20 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
   }, [env, w?.chain, w?.account.safe])
   const app = useMemo<AppState>(() => ({ env, safeAccount: owner ? { owner } : null, reload: async () => props.reload() }), [env, owner])
   // a pending payment whose block is included or whose Safe nonce already advanced on chain is
-  // checked automatically (read-only) at once and every RECHECK_MS, as its pending screen does
-  // where that shows: once recorded the wallet is read again, and Home with it, so an
-  // already-executed payment doesn't stay stuck under "Pending" when reopened later (#324)
-  const pending = w?.pending && (w.pending.included || w.account.nonce > w.pending.nonce) ? w.pending : undefined
+  // checked automatically (read-only) at once and again (wallet-send.tsx, keepChecking), as its
+  // pending screen does where that shows, so one of the two runs: once recorded the wallet is read
+  // again, and Home with it, so an already-executed payment doesn't stay stuck under "Pending" when
+  // reopened later (#324)
+  const pending = w?.pending && maySettle(w.account, w.pending) ? w.pending : undefined
   const p = props.path.split('/').filter(Boolean)
   const onPending = !!w && p[0] === 'safe' && Number(p[1]) === w.chain && isAddress(p[2] ?? '') && isAddressEqual(p[2] as Address, w.account.safe) && p[3] === 'send'
   const [recorded, setRecorded] = useState(0)
   useEffect(() => {
     if (!w || !pending || onPending) return
-    let live = true
-    const check = () =>
-      checkWaiting(env, w, pending).then((done) => {
-        if (!live || !done) return
-        setRecorded((n) => n + 1)
-        props.reload()
-      })
-    void check()
-    const timer = setInterval(check, RECHECK_MS)
-    return () => {
-      live = false
-      clearInterval(timer)
-    }
+    return keepChecking(() => checkWaiting(env, w, pending), 0, () => {
+      setRecorded((n) => n + 1)
+      props.reload()
+    })
   }, [env, pending?.hash, onPending])
   if (!ready)
     return (

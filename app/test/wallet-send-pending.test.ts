@@ -9,8 +9,9 @@ import { type Address, type Hex, getAddress, parseEther } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // `seed`: a state's value in place of its first one, by the order of the screen's useState calls
-// (`n` counts them), as after a click the test can't make
-const hooks = vi.hoisted(() => ({ effects: [] as (() => void | (() => void))[], n: 0, seed: new Map<number, unknown>() }))
+// (`n` counts them), as after a click the test can't make; `refs`: the refs in the order made, for
+// an effect that needs its element
+const hooks = vi.hoisted(() => ({ effects: [] as (() => void | (() => void))[], n: 0, seed: new Map<number, unknown>(), refs: [] as { current: unknown }[] }))
 const { ENV, LOCAL } = vi.hoisted(() => ({ ENV: { db: {} as IDBDatabase, core: {} }, LOCAL: { chain: 84532 } }))
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
@@ -20,7 +21,11 @@ vi.mock('preact/hooks', async (orig) => ({
   },
   useEffect: (f: () => void | (() => void)) => { hooks.effects.push(f) },
   useLayoutEffect: () => {},
-  useRef: (v: unknown) => ({ current: v }),
+  useRef: (v: unknown) => {
+    const ref = { current: v }
+    hooks.refs.push(ref)
+    return ref
+  },
   useContext: () => undefined,
   useId: () => 'id',
 }))
@@ -40,13 +45,12 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   readPendingFlat: vi.fn(),
 }))
 
-import { PAYMENT_SAVED, cancelPendingFlat, flatPayment, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
+import { PAYMENT_SAVED, cancelPendingFlat, flatPayment, readPendingFlat, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
 import { FlatWaitingError } from '../src/lib/flat-receipt'
 import { recordRecipient } from '../src/lib/recipient-book'
 import { sendWaiting } from '../src/lib/send-routes'
-import { submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
-import { checkWaiting } from '../src/screens/wallet-shell'
-import { type PendingTransfer, RECHECK_MS, TransferResult, WalletSend, includedText } from '../src/screens/wallet-send'
+import { submit, submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
+import { type PendingTransfer, RECHECK_FAILURES, RECHECK_MS, TransferResult, WalletSend, checkWaiting, includedText, keepChecking } from '../src/screens/wallet-send'
 import { Screen } from '../src/ui'
 
 const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
@@ -75,10 +79,10 @@ const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'num
 const one = (tree: unknown, id: string) => find(tree, (n) => n.props['data-testid'] === id)[0]
 
 /** The pending screen drawn once: its tree, and its own effects started (their cleanups kept). */
-function open(p: PendingTransfer, reopen = vi.fn()) {
+function open(p: PendingTransfer, reopen = vi.fn(), at = wallet) {
   hooks.effects.length = 0
   hooks.n = 0
-  const out = WalletSend({ wallet, chain: 84532, pending: p, reopen })
+  const out = WalletSend({ wallet: at, chain: 84532, pending: p, reopen })
   const effects = hooks.effects.splice(0)
   const tree = expand(out)
   const cleanups = effects.map((f) => f()).filter((c): c is () => void => typeof c === 'function')
@@ -95,10 +99,12 @@ function openAt(p: PendingTransfer) {
 /** The order of the cancellation under review among the screen's states: after useAction's five,
  * the screen's to, amount and review (wallet-send.tsx, WalletSend). */
 const CANCEL_STATE = 8
+const REVIEW = { wallet: openWallet, quote: { total: FEE, receiver: TO } }
 
 beforeEach(() => {
   vi.useFakeTimers()
   vi.mocked(resolveFlatPayment).mockReset()
+  vi.mocked(readPendingFlat).mockReset().mockResolvedValue({ hash: HASH } as never)
   hooks.seed.clear()
 })
 afterEach(() => {
@@ -156,8 +162,25 @@ describe('the pending screen, its transaction on chain', () => {
     expect(resolveFlatPayment).toHaveBeenCalledTimes(2)
   })
 
+  it('checks by itself too once the Safe’s nonce has moved past the payment, its block not seen yet, on one timer', async () => {
+    vi.mocked(resolveFlatPayment).mockResolvedValueOnce({ status: 'superseded', hash: HASH, safe: SAFE, nonce: '0', transaction: included.transaction })
+    vi.mocked(recordRecipient).mockClear()
+    const { reopen, close } = open(pending())
+    await vi.advanceTimersByTimeAsync(RECHECK_MS)
+    expect(resolveFlatPayment).toHaveBeenCalledOnce()
+    // another transaction used the nonce: recorded, nobody paid, and the screen moves on
+    expect(reopen).toHaveBeenCalledOnce()
+    expect(recordRecipient).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(10 * RECHECK_MS)
+    close()
+    expect(resolveFlatPayment).toHaveBeenCalledOnce()
+    expect(resumeFlatPayment).not.toHaveBeenCalled()
+    expect(flatPayment).not.toHaveBeenCalled()
+    expect(cancelPendingFlat).not.toHaveBeenCalled()
+  })
+
   it('doesn’t check by itself while the transaction isn’t on chain', async () => {
-    const { tree, close } = open(pending())
+    const { tree, close } = open(pending(), vi.fn(), openWallet)
     await vi.advanceTimersByTimeAsync(10 * RECHECK_MS)
     close()
     expect(resolveFlatPayment).not.toHaveBeenCalled()
@@ -169,7 +192,8 @@ describe('the pending screen, its transaction on chain', () => {
   it('while the nonce is still open, the pinned foot holds Hold to resend, Check receipt and Cancel tx', () => {
     const tree = openAt(pending())
     const foot = one(tree, 'pending-foot')
-    expect(String(foot.props.class).split(' ')).toContain('screen-foot--pending')
+    expect(String(foot.props.class).split(' ')).toContain('screen-foot')
+    expect(find(foot, (n) => n.props.class === 'screen-foot--pending')).toHaveLength(1)
     expect(text(one(foot, 'retry-payment'))).toContain('Hold to resend')
     expect(text(one(foot, 'check-receipt'))).toBe('Check receipt')
     expect(text(one(foot, 'review-cancel'))).toBe('Cancel tx')
@@ -188,8 +212,53 @@ describe('the pending screen, its transaction on chain', () => {
     expect(one(open(pending()).tree, 'pending-resend-note')).toBeUndefined()
   })
 
-  it('keeps Check receipt in the foot while the cancellation is reviewed; only Cancel tx steps aside', () => {
-    hooks.seed.set(CANCEL_STATE, { wallet: { ...(openWallet as object), nonce: 0n }, quote: { total: FEE, receiver: TO } })
+  it('shows what a button did in the foot, above the buttons: the step while it runs, the error after', () => {
+    // useAction's first two states: the step and the error
+    hooks.seed.set(0, { label: 'Checking each signing registration' })
+    const running = openAt(pending())
+    expect(text(one(one(running, 'pending-foot'), 'progress'))).toBe('Checking each signing registration…')
+    expect(one(one(running, 'pending-panel'), 'progress')).toBeUndefined()
+    hooks.seed.clear()
+    hooks.seed.set(1, 'The nonce is still open. The signed transaction may execute.')
+    const failed = openAt(pending())
+    const foot = one(failed, 'pending-foot')
+    expect(text(one(foot, 'error'))).toBe('The nonce is still open. The signed transaction may execute.')
+    expect(one(one(failed, 'pending-panel'), 'error')).toBeUndefined()
+    // before the buttons, which stay where they are
+    expect(kids(foot).flat().findIndex((n) => isNode(n) && n.props['data-testid'] === 'error')).toBeLessThan(kids(foot).flat().findIndex((n) => isNode(n) && n.props.class === 'screen-foot--pending'))
+  })
+
+  it('brings the cancellation to review into view with the focus, and the foot’s height into the page’s scroll padding', () => {
+    hooks.seed.set(CANCEL_STATE, REVIEW)
+    hooks.effects.length = hooks.refs.length = hooks.n = 0
+    WalletSend({ wallet: openWallet, chain: 84532, pending: pending(), reopen: vi.fn() })
+    const effects = hooks.effects.splice(0)
+    const calls: unknown[] = []
+    // the screen's own refs: the review, then the foot's buttons
+    const [review, foot] = hooks.refs.slice(-2)
+    review.current = { focus: (o: unknown) => calls.push(['focus', o]), scrollIntoView: (o: unknown) => calls.push(['scroll', o]) }
+    foot.current = { parentElement: { offsetHeight: 145 } }
+    const style = { scrollPaddingBottom: '' }
+    vi.stubGlobal('document', { documentElement: { style } })
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private seen: () => void) {}
+      observe() { this.seen() }
+      disconnect() {}
+    })
+    try {
+      const cleanups = effects.map((f) => f())
+      // no smooth asked for by name: the page's own scrolling, which is at once with reduced motion
+      expect(calls).toEqual([['focus', { preventScroll: true }], ['scroll', { block: 'start' }]])
+      expect(style.scrollPaddingBottom).toBe('145px')
+      cleanups.forEach((c) => c?.())
+      expect(style.scrollPaddingBottom).toBe('')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('while a cancellation is reviewed, its hold is the only one, in the foot: no resend in reach; Check receipt stays, Cancel tx steps aside', () => {
+    hooks.seed.set(CANCEL_STATE, REVIEW)
     const tree = openAt(pending())
     const review = one(tree, 'cancel-review')
     expect(review).toBeDefined()
@@ -198,8 +267,12 @@ describe('the pending screen, its transaction on chain', () => {
     const foot = one(tree, 'pending-foot')
     expect(foot).toBeDefined()
     expect(text(one(foot, 'check-receipt'))).toBe('Check receipt')
-    expect(one(foot, 'retry-payment')).toBeDefined()
+    expect(text(one(foot, 'hold-cancel'))).toContain('Hold to sign the cancellation')
+    expect(one(tree, 'retry-payment')).toBeUndefined()
+    expect(one(tree, 'pending-resend-note')).toBeUndefined()
     expect(one(tree, 'review-cancel')).toBeUndefined()
+    // the way back to the payment, in the review
+    expect(text(review)).toContain('Keep the transaction')
   })
 
   it('uses copy icons instead of text Copy buttons on Pending transfer and TransferResult, and supports dismissing Last transfer', () => {
@@ -267,12 +340,40 @@ describe('Home, while a payment waits for its block to be final (#324)', () => {
   const included = { transaction: `0x${'cd'.repeat(32)}` as Hex, block: 72269714n, status: 'paid' as const }
   const w = { chain: 84532, account: wallet }
 
-  it('checks its receipt as Check receipt does: not done while the block isn’t final, nor where the check fails', async () => {
+  it('checks its receipt as Check receipt does: not done while the block isn’t final; a check that fails throws', async () => {
     vi.mocked(resolveFlatPayment).mockRejectedValueOnce(FlatWaitingError.at(72269714n)).mockRejectedValueOnce(new Error('The RPC answered inconsistently.'))
     expect(await checkWaiting(ENV as never, w, pending(included))).toBe(false)
-    expect(await checkWaiting(ENV as never, w, pending(included))).toBe(false)
+    await expect(checkWaiting(ENV as never, w, pending(included))).rejects.toThrow('The RPC answered inconsistently.')
     expect(vi.mocked(resolveFlatPayment).mock.calls.map((c) => c.slice(0, 3))).toEqual([[ENV, LOCAL, HASH], [ENV, LOCAL, HASH]])
     expect(resumeFlatPayment).not.toHaveBeenCalled()
+  })
+
+  it('done where the payment was recorded meanwhile, by another check or window', async () => {
+    vi.mocked(resolveFlatPayment).mockRejectedValue(new Error('Review the pending transaction again.'))
+    vi.mocked(readPendingFlat).mockResolvedValue(undefined)
+    expect(await checkWaiting(ENV as never, w, pending(included))).toBe(true)
+  })
+
+  it('checks every 20 s while the block isn’t final; after a failure waits twice as long each time, and stops after six in a row with the last error', async () => {
+    const at: number[] = []
+    const start = Date.now()
+    const answers: (boolean | Error)[] = [false, new Error('once'), false, false]
+    const check = vi.fn(async () => {
+      at.push((Date.now() - start) / 1000)
+      const a = answers.shift() ?? new Error('No history.')
+      if (a instanceof Error) throw a
+      return a
+    })
+    const [done, stopped] = [vi.fn(), vi.fn()]
+    const end = keepChecking(check, 0, done, stopped)
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+    end()
+    // at once, 20 s on; one failure, 40 s; not final again, and the count starts over: 20 s, 20 s,
+    // then six failures: 40, 80, 160, 320, 640 s apart
+    expect(at).toEqual([0, 20, 60, 80, 100, 140, 220, 380, 700, 1340])
+    expect(at.length - 4).toBe(RECHECK_FAILURES)
+    expect(stopped.mock.calls).toEqual([[new Error('No history.')]])
+    expect(done).not.toHaveBeenCalled()
   })
 
   it('done once recorded, a paid transfer’s recipient learnt as Send learns it; a site’s call’s isn’t', async () => {
@@ -327,16 +428,39 @@ describe('a cancellation, once signed (the submitting strip, #364)', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(reopen).toHaveBeenCalledOnce()
     expect(submitStrip()).toEqual({ kind: 'cancelling', late: false, delivering: true, href: sendWaiting(84532, SAFE) })
-    // Pending transfer, opened from the strip while it goes out: its resend, check and cancel wait
-    const again = reviewing()
+    // Pending transfer, opened from the strip while it goes out: its foot holds the resend, the
+    // check and the cancellation, each waiting for the delivery, and no review
     hooks.seed.clear()
-    expect(again.part('check-receipt').props.disabled).toBe(true)
-    expect(again.part('retry-payment').props.disabled).toBe(true)
+    const foot = () => one(openAt(pending()), 'pending-foot')
+    const disabled = () => ['retry-payment', 'check-receipt', 'review-cancel'].map((id) => one(foot(), id).props.disabled)
+    expect(disabled()).toEqual([true, true, true])
+    expect(one(foot(), 'hold-cancel')).toBeUndefined()
     delivered.open()
     await vi.advanceTimersByTimeAsync(0)
     expect(submitStrip()).toMatchObject({ kind: 'cancelling', delivering: false })
     // its end reads the wallet again (browser-wallet.tsx), and moves no screen by itself
     expect(reopen).toHaveBeenCalledOnce()
+    expect(disabled()).toEqual([false, false, false])
+  })
+
+  it('while the strip’s delivery runs, a cancellation under review can’t be signed, and Hold to resend isn’t on the screen', async () => {
+    const delivered = gate()
+    const out = submit('sending', 84532, SAFE, async (step) => {
+      step(PAYMENT_SAVED)
+      await delivered.shut
+    })
+    await out.saved
+    hooks.seed.set(CANCEL_STATE, REVIEW)
+    const during = openAt(pending())
+    expect(one(during, 'cancel-review')).toBeDefined()
+    expect(one(during, 'hold-cancel').props.disabled).toBe(true)
+    expect(one(during, 'check-receipt').props.disabled).toBe(true)
+    expect(one(during, 'retry-payment')).toBeUndefined()
+    delivered.open()
+    await out.done
+    const after = openAt(pending())
+    expect(one(after, 'hold-cancel').props.disabled).toBe(false)
+    expect(one(after, 'retry-payment')).toBeUndefined()
   })
 
   it('a cancellation that fails before it is saved stays on its review, with no strip', async () => {

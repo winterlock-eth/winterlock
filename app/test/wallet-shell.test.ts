@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const flatOwnerMocks = vi.hoisted(() => ({
   connectFlat: null as (() => Promise<unknown>) | null,
   resolveFlatPayment: null as ((...args: unknown[]) => Promise<unknown>) | null,
+  readPendingFlat: null as (() => Promise<unknown>) | null,
 }))
 vi.mock('../src/lib/flat-owner', async (orig) => {
   const mod = await orig<typeof import('../src/lib/flat-owner')>()
@@ -27,6 +28,8 @@ vi.mock('../src/lib/flat-owner', async (orig) => {
       flatOwnerMocks.resolveFlatPayment
         ? (flatOwnerMocks.resolveFlatPayment(...args) as ReturnType<typeof mod.resolveFlatPayment>)
         : mod.resolveFlatPayment(...args),
+    readPendingFlat: (...args: Parameters<typeof mod.readPendingFlat>) =>
+      flatOwnerMocks.readPendingFlat ? (flatOwnerMocks.readPendingFlat() as ReturnType<typeof mod.readPendingFlat>) : mod.readPendingFlat(...args),
   }
 })
 
@@ -45,7 +48,7 @@ import { Receive } from '../src/screens/receive'
 import { Home, route } from '../src/screens/router'
 import { OwnWaitingContext, SafeScreen, TxPagesContext, reviewPage } from '../src/screens/safe-home'
 import { FlatSend } from '../src/screens/flat-send'
-import type { PendingTransfer } from '../src/screens/wallet-send'
+import { type PendingTransfer, RECHECK_MS } from '../src/screens/wallet-send'
 import { SecurityPage } from '../src/screens/security'
 import { Settings } from '../src/screens/settings'
 import { SafeSwitch, WaitsForYouContext } from '../src/screens/switcher'
@@ -96,6 +99,7 @@ const PENDING = { safe: SAFE, cosigner: undefined, receiver: TO, to: TO, value: 
 afterEach(() => {
   flatOwnerMocks.connectFlat = null
   flatOwnerMocks.resolveFlatPayment = null
+  flatOwnerMocks.readPendingFlat = null
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   NETWORKS_STAND_IN.splice(0)
@@ -512,7 +516,7 @@ describe('the build’s networks in the wallet', () => {
 })
 
 describe('WalletShell auto-check for pending transfers', () => {
-  async function mountShell(wallet: ShellWallet, reload = vi.fn()) {
+  async function mountShell(wallet: ShellWallet, reload = vi.fn(), path = '/') {
     const doc = new MiniDocument()
     const page = new MiniNode(null)
     vi.stubGlobal('document', doc)
@@ -527,7 +531,7 @@ describe('WalletShell auto-check for pending transfers', () => {
     const env = { db, core: {} as never }
     await act(() =>
       render(
-        h(WalletContext.Provider, { value: { env } }, h(WalletShell, { path: '/', wallet, reload })),
+        h(WalletContext.Provider, { value: { env } }, h(WalletShell, { path, wallet, reload })),
         root as never,
       ),
     )
@@ -560,6 +564,55 @@ describe('WalletShell auto-check for pending transfers', () => {
       expect(resolve).toHaveBeenCalledTimes(1)
       expect(resolve.mock.calls[0].slice(0, 3)).toEqual([env, local, PENDING.hash])
       expect(reload).toHaveBeenCalledOnce()
+    } finally {
+      await unmount()
+    }
+  })
+
+  const settled = (): ShellWallet => ({
+    account: { ...account, nonce: 4n },
+    chain: CHAIN,
+    pending: { ...PENDING, nonce: 3n, included: undefined },
+    send: h('main', null) as VNode,
+    siteBar: null,
+    asks: null,
+  })
+
+  it('reads the wallet again where another transaction used the nonce (superseded)', async () => {
+    const resolve = vi.fn(async () => ({ status: 'superseded', hash: PENDING.hash, safe: SAFE, nonce: '3', transaction: TX_HASH }))
+    flatOwnerMocks.connectFlat = async () => ({ chain: CHAIN })
+    flatOwnerMocks.resolveFlatPayment = resolve
+    const { reload, unmount } = await mountShell(settled())
+    try {
+      expect(resolve).toHaveBeenCalledOnce()
+      expect(reload).toHaveBeenCalledOnce()
+    } finally {
+      await unmount()
+    }
+  })
+
+  it('stops after six reads that failed in a row, the wallet not read again; on the pending screen it leaves the check to that screen', async () => {
+    const resolve = vi.fn(async () => { throw new Error('No history.') })
+    flatOwnerMocks.connectFlat = async () => ({ chain: CHAIN })
+    flatOwnerMocks.resolveFlatPayment = resolve
+    flatOwnerMocks.readPendingFlat = async () => PENDING
+    const onScreen = await mountShell(settled(), vi.fn(), `/safe/${CHAIN}/${SAFE}/send`)
+    await onScreen.unmount()
+    expect(resolve).not.toHaveBeenCalled()
+    // the waits between checks end at once, so only their number is counted
+    const waits: number[] = []
+    const real = globalThis.setTimeout
+    vi.stubGlobal('setTimeout', (f: () => void, ms = 0, ...rest: unknown[]) => {
+      if (ms % (2 * RECHECK_MS)) return real(f, ms, ...rest)
+      waits.push(ms)
+      return real(f, 0)
+    })
+    const { reload, unmount } = await mountShell(settled())
+    try {
+      await act(() => new Promise((r) => real(r, 100)))
+      expect(resolve).toHaveBeenCalledTimes(6)
+      expect(waits).toEqual([2, 4, 8, 16, 32].map((n) => n * RECHECK_MS))
+      expect(reload).not.toHaveBeenCalled()
     } finally {
       await unmount()
     }
