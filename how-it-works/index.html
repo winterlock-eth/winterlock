@@ -341,12 +341,12 @@
           <div class="stack stack--sm">
             <h3>An ordinary account</h3>
             <p><span class="state-mark state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Public key known from its first signature on</span></p>
-            <p class="prose">It reuses that key forever, so if <span class="term"><button type="button" class="term__label" aria-describedby="term-elliptic-curve">elliptic curves</button><span class="term__tip" role="tooltip" id="term-elliptic-curve">Ordinary Ethereum accounts use ECDSA. A published signature reveals the public key.</span></span> broke, anyone could derive its private key.</p>
+            <p class="prose">It reuses that key forever, so if <span class="term"><button type="button" class="term__label" aria-describedby="term-elliptic-curve">elliptic curves</button><span class="term__tip" role="tooltip" id="term-elliptic-curve">How Ethereum accounts sign today (ECDSA). Each signature reveals its public key; if elliptic curves broke, the private key could be computed from it.</span></span> broke, anyone could derive its private key.</p>
           </div>
           <div class="stack stack--sm">
             <h3>A Winterlock D6 tree</h3>
             <p class="t-label">One key per payment digest</p>
-            <p>The optional <span class="term"><button type="button" class="term__label" aria-describedby="term-wots">WOTS</button><span class="term__tip" role="tooltip" id="term-wots">Each one-time key can sign only one message or transaction.</span></span> tree uses fresh keys for different approvals. The browser records each use before signing. An exact retry uses the same key.</p>
+            <p>The optional <span class="term"><button type="button" class="term__label" aria-describedby="term-one-time-key">WOTS</button><span class="term__tip" role="tooltip" id="term-one-time-key">A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.</span></span> tree uses fresh keys for different approvals. The browser records each use before signing. An exact retry uses the same key.</p>
           </div>
         </div>
       </div>
@@ -357,7 +357,7 @@
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
           <h2 id="h-owners">Which address is mine?</h2>
-          <p class="t-lead">Your Safe receives funds; your Winterlock signer is a separate contract (<span class="term"><button type="button" class="term__label" aria-describedby="term-erc-1271">ERC-1271</button><span class="term__tip" role="tooltip" id="term-erc-1271">A standard for contracts to check signatures using <code>isValidSignature</code>.</span></span>) that checks your signatures. Each Safe counts it once, no matter how many devices you authorize.</p>
+          <p class="t-lead">Your Safe receives funds; your Winterlock signer is a separate contract (<span class="term"><button type="button" class="term__label" aria-describedby="term-erc-1271">ERC-1271</button><span class="term__tip" role="tooltip" id="term-erc-1271">ERC-1271 lets a contract say whether a signature is valid for it, through <code>isValidSignature</code>. Safe asks contract signers, like Winterlock’s, this way.</span></span>) that checks your signatures. Each Safe counts it once, no matter how many devices you authorize.</p>
         </div>
         <ol class="step-list">
           <li>
