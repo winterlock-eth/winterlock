@@ -180,7 +180,7 @@ export function flatAskTitle(ask: FlatAsk): string {
 }
 
 const OFFLINE = 'Could not connect the local wallet to this panel. Reopen it to try again.'
-const MESSAGE_NOTE = <p>Anyone with this signature can check it against the Safe. Only approve a message you understand.</p>
+const MESSAGE_NOTE = <p class="t-small t-muted" data-testid="flat-site-message-note">Anyone with this signature can check it against the Safe. Only approve a message you understand.</p>
 
 type ReqAction = { busy: boolean; step: StepState | null; started?: number; error: string | null }
 const IDLE: ReqAction = { busy: false, step: null, error: null }

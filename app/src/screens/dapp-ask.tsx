@@ -616,6 +616,8 @@ export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; 
             </span>
           </div>
           <MessageNotes a={a} />
+          {/* the caution in view, never folded */}
+          {props.note}
         </div>
         <div class="tx-receipt">
           <div class="tx-receipt__kv">
@@ -625,15 +627,15 @@ export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; 
               <span>Winterlock Wallet · <ShortAddr value={site.safe} /></span>
             </span>
           </div>
+          {/* the EIP-1271 line in view as the fold's summary, as the release's */}
           <MessageNoteFold
-            summary={`Details · ${w.method}`}
+            summary={TEXTS.signature(who, wallet)}
             permit={w.view.typed?.permit}
             reads={reads}
             bodyClass="disclosure__body t-muted stack stack--sm"
           >
-            <p>{TEXTS.signature(who, wallet)}</p>
+            <p>{w.method}</p>
             {account}
-            {props.note}
           </MessageNoteFold>
         </div>
       </div>

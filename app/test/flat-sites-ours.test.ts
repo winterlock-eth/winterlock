@@ -74,6 +74,14 @@ async function show(node: ReturnType<typeof h<any>>, db?: IDBDatabase) {
 const q = (id: string) => root.querySelector(`[data-testid="${id}"]`)
 const all = (id: string) => root.querySelectorAll(`[data-testid="${id}"]`)
 const tap = (id: string) => act(() => (q(id) as MiniElement).click())
+/** Whether `el` shows with every fold closed: outside any closed <details>, or in its <summary>. */
+const shownFolded = (el: MiniElement) => {
+  for (let at: MiniElement | null = el; at; at = at.parentElement) {
+    if (at.localName === 'summary') at = at.parentElement!
+    else if (at.localName === 'details' && !at.hasAttribute('open')) return false
+  }
+  return true
+}
 const hold = async (id: string) => {
   await act(() => void (q(id) as MiniElement).dispatchEvent(new DomEvent('pointerdown', { bubbles: true })))
   await act(() => new Promise((r) => setTimeout(r, HOLD_MS + 50)))
@@ -139,7 +147,7 @@ describe('a site’s request in the flat wallet', () => {
     expect(a.rejected).toBe(1)
   })
 
-  it('a message: plain non-spoofable title, no false "No funds move" claim, Safe address in Wallet row, SiteHead origin, hash line, Sign and Reject in the sheet’s foot', async () => {
+  it('a message: plain non-spoofable title, no false "No funds move" claim, Safe address in Wallet row, SiteHead origin, hash line, the EIP-1271 line and the caution in view with the fold closed, Sign and Reject in the sheet’s foot', async () => {
     const hash = hashMessage('Sign in to App Example.')
     const a = ask({ message: { method: 'personal_sign', hash, body: 'Sign in to App Example.', permit: false } })
     await show(h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true }))
@@ -155,6 +163,15 @@ describe('a site’s request in the flat wallet', () => {
     expect(root.textContent).toContain('Message hash')
     expect(root.querySelector('.tx-receipt')?.textContent).toContain(`${SAFE.slice(0, 8)}…${SAFE.slice(-6)}`)
     expect(q('dapp-signature-note')?.textContent).toContain('The site gets your wallet’s signature (EIP-1271)')
+    // with the fold closed, its summary is the EIP-1271 line, and the caution shows outside it
+    expect(q('dapp-signature-note')!.hasAttribute('open')).toBe(false)
+    const summary = q('dapp-signature-note')!.querySelector('summary')!
+    expect(summary.textContent).toBe('The site gets your wallet’s signature (EIP-1271)')
+    expect(shownFolded(summary)).toBe(true)
+    const caution = q('flat-site-message-note')!
+    expect(caution.textContent).toBe('Anyone with this signature can check it against the Safe. Only approve a message you understand.')
+    expect(shownFolded(caution)).toBe(true)
+    expect(q('dapp-signature-note')!.contains(caution)).toBe(false)
     expect(q('dapp-buttons')?.getAttribute('class')).toContain('screen-foot')
     expect(all('dapp-sign')).toHaveLength(1)
     expect(all('dapp-sign-hold')).toHaveLength(0)
