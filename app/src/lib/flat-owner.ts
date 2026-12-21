@@ -3,7 +3,7 @@
 import {
   type Address, type Hex, type TransactionReceipt, bytesToHex, createWalletClient,
   encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes,
-  type Transport, http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
+  type Transport, http, isAddressEqual, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
   zeroAddress, zeroHash,
 } from 'viem'
 import { hasVerifiedQuorum } from './signing-quorum'
@@ -375,6 +375,16 @@ export async function flatHistoryStart(db: IDBDatabase, chain: number) {
   const k = await stored(db)
   if (k.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
   return walletFloor(k)
+}
+
+/** Where reads of `safe`'s history on `local`'s chain start: the wallet's first block
+ * (`flatHistoryStart`) when `safe` is the wallet's own Safe; undefined for any other Safe
+ * (a team Safe may predate this wallet). */
+export async function flatSafeHistoryStart(db: IDBDatabase, local: Pick<Local, 'chain' | 'client'>, safe: Address): Promise<bigint | undefined> {
+  const k = await stored(db)
+  if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
+  const code = await local.client.readContract({ address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'proxyCreationCode' })
+  return isAddressEqual(flatWallet(k.manager, code).safe, safe) ? walletFloor(k) : undefined
 }
 
 function deviceKey(k: Device) {
