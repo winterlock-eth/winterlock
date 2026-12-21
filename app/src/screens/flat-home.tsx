@@ -18,7 +18,7 @@ import { RoundAction, Screen } from '../ui'
 import { useWallet } from '../wallet-context'
 import { Row, TEXTS as ACTIVITY_TEXTS, pastRow } from './activity'
 import { DollarFigure, Horizon, PosterFigure } from './safe-home'
-import { TokenList, TokenMark } from './safe-shared'
+import { TokenList, TokenMark, TokenRowsReading } from './safe-shared'
 import { TEXTS as TOKEN_TEXTS, knownLabel, routeToken } from './token'
 
 /** The sentences this file adds, in one place for the wording read. */
@@ -92,7 +92,7 @@ export function FlatHomeView(props: { chain: number; safe: Address; eth: bigint;
         <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />
       </div>
       {props.error && <p class="error">{props.error}</p>}
-      <TokenList chain={chain} safe={safe} eth={eth} usdc={null} usdcToken={null} held={held} read={props.read} quotes={quotes} />
+      {props.read ? <TokenList chain={chain} safe={safe} eth={eth} usdc={null} usdcToken={null} held={held} read quotes={quotes} /> : <TokenRowsReading />}
     </>
   )
 }

@@ -849,8 +849,9 @@ export const ACTION_ICONS = { send: 'action-send', receive: 'action-receive', ac
 
 /** A round action of an account's home (design/components.css, "Wallet home"): its disc and icon
  * (ACTION_ICONS) over its word, on the night: the primary's disc amber, another's an outline. A link
- * with `href`, else a button. */
-export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: string; href?: string; onClick?: () => void; primary?: boolean; disabled?: boolean; testid?: string }) {
+ * with `href`, else a button. `reading`: while the account is read (design/components.css, 59), the
+ * same action, aria-disabled with the faded look, and a tap does nothing. */
+export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: string; href?: string; onClick?: () => void; primary?: boolean; disabled?: boolean; reading?: boolean; testid?: string }) {
   const cls = props.primary ? 'wallet-action wallet-action--primary' : 'wallet-action'
   const inner = (
     <>
@@ -862,12 +863,13 @@ export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: str
       {props.label}
     </>
   )
+  const reading = props.reading ? { 'aria-disabled': 'true' as const, onClick: (e: Event) => e.preventDefault() } : {}
   return props.href && !props.disabled ? (
-    <a class={cls} href={props.href} data-testid={props.testid}>
+    <a class={cls} href={props.href} data-testid={props.testid} {...reading}>
       {inner}
     </a>
   ) : (
-    <button type="button" class={cls} data-testid={props.testid} disabled={props.disabled} onClick={props.onClick}>
+    <button type="button" class={cls} data-testid={props.testid} disabled={props.disabled} onClick={props.onClick} {...reading}>
       {inner}
     </button>
   )

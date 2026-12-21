@@ -697,6 +697,42 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
   )
 }
 
+/** Home's token rows while the account's tokens are read (design/components.css, 59): three rows in
+ * the list's place, each a token row's own markup with a placeholder in each of its slots, the
+ * logo's a disc, so the rows read land where they stand; opening nothing, and hidden from a screen
+ * reader, as the poster's status says "Reading…". */
+export function TokenRowsReading() {
+  return (
+    <ul class="list token-list" aria-hidden="true" data-testid="tokens-reading">
+      {[0, 1, 2].map((i) => (
+        <li key={i}>
+          <span class="list-row token-row">
+            <span class="token-row__art">
+              <span class="placeholder placeholder--disc" />
+            </span>
+            <span class="list-row__main">
+              <span class="list-row__title">
+                <span class="placeholder" />
+              </span>
+              <span class="list-row__meta">
+                <span class="placeholder placeholder--muted" />
+              </span>
+            </span>
+            <span class="token-row__side">
+              <span class="token-row__amount">
+                <span class="placeholder" />
+              </span>
+              <span class="token-row__value">
+                <span class="placeholder placeholder--muted" />
+              </span>
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** The rows a network's holdings show apart (HeldApart), as Home's list shows them: its ETH where it
  * holds some, the relayer's USDC unless hidden, then the tokens in its list; none hidden, none that
  * looks like spam. */

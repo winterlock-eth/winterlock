@@ -16,7 +16,7 @@ import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
 import { type SafeOn, buildNetworks, byStanding, keepSafeNetworks, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
 import { chainOffer } from '../lib/relayer'
 import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
-import { Change, HeldApart, type Holdings, TokenList, holdsApart } from './safe-shared'
+import { Change, HeldApart, type Holdings, TokenList, TokenRowsReading, holdsApart } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
@@ -91,6 +91,8 @@ const TEXTS = {
    * "pending-block"): its heading, the count and the link to the list */
   pendingHead: 'Pending transactions',
   review: 'Review',
+  /** while the poster's values are read, said once for a screen reader (design/components.css, 59) */
+  reading: 'Reading…',
   /** on the waiting screen, on an entry that waits for this browser's signer: the dot's words for a
    * screen reader (Q148); on one that waits on the other signers, its chip (Q157) */
   yours: 'Your signature',
@@ -412,6 +414,11 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       .map((n) => ({ chain: n, toSign: waitsIn(waits, { chain: n, safe: props.safe }) })),
   )
   const pendingAll = pending + across.toSign - counts.toSign
+  // while the queue is read (design/components.css, 59): the block only where the screen knows
+  // something waits, a payment saved in this browser or what the count badge last counted for the
+  // signer on a network, its count a placeholder
+  const queueReading = !split && !loadError && !aview?.toCreate
+  const knownToWait = own.length > 0 || buildNetworks().some((n) => waitsIn(waits, { chain: n, safe: props.safe }) > 0)
 
   // its Details, on their own screen from the bar's menu, and in Home's page unseen
   const detailsId = plain ? 'wallet-details' : 'safe-details'
@@ -540,7 +547,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
 
   // what waits for signatures (design/components.css, 51), on top, after the round actions: a heading
   // over the count (PendingCount), then Review and its chevron
-  const waitingBlock = showWaiting(pendingAll, relayerAway) && (
+  const waitingBlock = (queueReading ? knownToWait || relayerAway : showWaiting(pendingAll, relayerAway)) && (
     <section class="pending-block" aria-labelledby={pendingId} data-testid="pending-block">
       <h2 class="pending-block__head" id={pendingId}>
         {TEXTS.pendingHead}
@@ -550,7 +557,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           <a class="list-row list-row--link" href={`#${reviewPage({ chain: props.chain, safe: props.safe, review: across.review, all: pendingAll, own, queued: split?.shown ?? [], txPages })}`} data-testid="go-waiting" data-count={pendingAll}>
             <span class="list-row__main">
               <span class="pending-block__line">
-                {pendingAll > 0 && <PendingCount toSign={across.toSign} waiting={across.waiting} />}
+                {queueReading ? <CountReading /> : pendingAll > 0 && <PendingCount toSign={across.toSign} waiting={across.waiting} />}
                 <span class="pending-block__review">
                   {TEXTS.review}
                   <Chevron />
@@ -566,36 +573,49 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // the home, as a wallet's: the balance as the poster over the horizon, its round actions, what
   // waits, the tokens, then only what needs doing; its rows in the bar's menu, its
   // address, threshold and modules on its Details screen
+  // the balance once it can be shown whole: until then, while nothing failed, every slot that is read
+  // holds its place with a placeholder in it (design/components.css, 59), so nothing moves as it lands
+  const ready = !!aview && quotes !== undefined && (!quotes || heldRead)
+  const loading = !ready && !loadError
+  const reading = !aview && !loadError
   return (
     <Screen title={safeName(wallet, props.safe, name)} testid="safe" switcher menu={menu}>
-      <section class="poster" aria-label="Balance">
-        {aview && quotes !== undefined && (!quotes || heldRead) ? (
+      <section class="poster" aria-label="Balance" aria-busy={loading ? 'true' : undefined}>
+        {ready ? (
           total ? (
             <DollarFigure usd={total.usd} left={total.left} />
           ) : (
             <PosterFigure value={ethAll} decimals={18} unit="ETH" testid="balance-figure" />
           )
         ) : (
-          !loadError && <p class="poster__loading">Reading…</p>
+          loading && <FigureReading dollars={quotes !== null} />
         )}
         {noPrice ? (
           <p class="poster__sub" data-testid="no-price">
             {TEXTS.testnet}
           </p>
+        ) : loading ? (
+          <SubReading />
         ) : (
           range &&
           (change !== null || ranged) && <ChangeLine change={change} range={range} choose={ranged ? chooseRange : undefined} />
         )}
+        {loading && (
+          <p class="sr-only" role="status" data-testid="poster-status">
+            {TEXTS.reading}
+          </p>
+        )}
       </section>
-      <Horizon points={ridge} range={range} />
+      <Horizon points={ridge} range={range} loading={loading} />
       <div class="wallet-actions wallet-actions--poster">
-        <RoundAction icon="send" label="Send" primary onClick={() => go(`${here}/send`)} testid="new-transfer" />
-        <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
-        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
+        <RoundAction icon="send" label="Send" primary onClick={() => go(`${here}/send`)} reading={reading} testid="new-transfer" />
+        <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} reading={reading} testid="go-receive" />
+        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} reading={reading} testid="activity-action" />}
       </div>
       {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
-      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} />}
+      {(!aview || !heldRead) && !loadError && <TokenRowsReading />}
+      {aview && heldRead && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} />}
       {aview && <HeldApart apart={apart} quotes={quotes} />}
       {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={false} part="rest" />}
@@ -695,17 +715,52 @@ export function DollarFigure(props: { usd: number; left: string[] }) {
   )
 }
 
+/** The poster's figure while it is read (design/components.css, 59): its line at the poster's size,
+ * with the "$" in its place and the dollars and the cents two blocks (`dollars`), else the amount
+ * and its unit at the unit's half size; hidden from a screen reader, which hears the status. */
+export function FigureReading(props: { dollars?: boolean }) {
+  return props.dollars ? (
+    <p class="poster__figure poster__figure--loading" aria-hidden="true" data-testid="figure-reading">
+      <span class="poster__sign">$</span>
+      <span class="placeholder" />
+      <span class="placeholder placeholder--muted poster__decimals" />
+    </p>
+  ) : (
+    <p class="poster__figure poster__figure--loading" aria-hidden="true" data-testid="figure-reading">
+      <span class="placeholder" /> <span class="placeholder placeholder--muted poster__unit" />
+    </p>
+  )
+}
+
+/** A line under the poster's figure while it is read (59): a muted block, `width` where the line
+ * is longer than the change's (a token's price line). */
+export function SubReading(props: { width?: string }) {
+  return (
+    <p class="poster__sub" aria-hidden="true" data-testid="sub-reading">
+      <span class="placeholder placeholder--muted" style={props.width ? { '--placeholder-w': props.width } : undefined} />
+    </p>
+  )
+}
+
 /** The horizon under the poster (design/components.css, 30): the alpenglow cut by the ridge, the
  * balance over the range (lib/prices.ts, ridgeShape: x in % of the line's box, y in % of the
  * band), the sky clipped to it and the ridge drawn as a line ending in a dot; flat, where the
  * gradient reaches dusk, with no line and no dot, where there are no `points`. The line draws in
  * again when the `range` changes. `token`: a token's price on its page, on the token's band in the
  * alpenglow's duotone (47). `label`: a drawn ridge's words, an image's name for a screen reader and
- * its tip, where the band's scale needs saying (47: "Range $0.9997 to $1.0001"). */
-export function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range; token?: boolean; label?: string }) {
+ * its tip, where the band's scale needs saying (47: "Range $0.9997 to $1.0001"). `loading`: while
+ * what it shows is read, the band flat at its height, its alpenglow crossed by the placeholders'
+ * light (59). */
+export function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range; token?: boolean; label?: string; loading?: boolean }) {
   const pts = props.points
   const r = props.range
   const cls = props.token ? 'horizon horizon--token stratum--bleed' : 'horizon stratum--bleed'
+  if (props.loading)
+    return (
+      <div class={`${cls} horizon--loading`} aria-hidden="true" data-testid="horizon" data-ridge="loading">
+        <div class="horizon__sky" />
+      </div>
+    )
   if (!pts)
     return (
       <div class={cls} data-testid="horizon" data-ridge="flat" data-range={r}>
@@ -830,6 +885,17 @@ export function PendingCount(props: { toSign: number; waiting: number }) {
       {props.toSign > 0 && <CountChip amber words={pendingWords({ toSign: props.toSign, waiting: 0 })} />}
       {props.toSign > 0 && props.waiting > 0 && ' '}
       {props.waiting > 0 && <CountChip words={pendingWords({ toSign: 0, waiting: props.waiting })} />}
+    </span>
+  )
+}
+
+/** The count on Home's block while the queue is read (design/components.css, 59): a chip of the
+ * pending chip's own box, a glyph's place and a block in it. */
+function CountReading() {
+  return (
+    <span class="state-mark state-mark--chip state-mark--placeholder" aria-hidden="true" data-testid="pending-reading">
+      <span class="placeholder placeholder--glyph state-mark__glyph" />
+      <span class="placeholder" />
     </span>
   )
 }

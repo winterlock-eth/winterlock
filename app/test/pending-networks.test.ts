@@ -63,22 +63,24 @@ describe('Home’s block', () => {
     waits.counts = new Map()
   })
 
-  /** Home before its own read is back: what the block shows from the badge's counts alone. */
+  /** Home before its own read is back: what the block shows from the badge's counts alone, its
+   * count a placeholder until the queue is read (design/components.css, 59). */
   const block = () => {
     const tree = (SafeScreen as (p: unknown) => VNode)({ chain: CHAIN, safe: SAFE })
     const [go] = find(tree, (n) => n.props['data-testid'] === 'go-waiting')
     const [count] = find(tree, (n) => n.type === PendingCount)
-    return go && { href: go.props.href, n: go.props['data-count'], count: count?.props }
+    const reading = find(tree, (n) => typeof n.type === 'function' && n.type.name === 'CountReading').length === 1
+    return go && { href: go.props.href, n: go.props['data-count'], count: count?.props, reading }
   }
 
-  it('shows what waits for you on the other networks, and Review leads to the one with the most', () => {
+  it('shows what waits for you on the other networks, its count a placeholder while the queue is read, and Review leads to the one with the most', () => {
     NETWORKS_STAND_IN.push({ chain: CHAIN, as: ETH }, { chain: ARB, as: ARB }, { chain: BASE, as: BASE })
     waits.counts = new Map([
       [waitingKey(ARB, SAFE), 1],
       [waitingKey(BASE, SAFE), 3],
       [waitingKey(BASE, ANOTHER), 7],
     ])
-    expect(block()).toEqual({ href: `#/safe/${BASE}/${SAFE}/waiting/home/${CHAIN}`, n: 4, count: { toSign: 4, waiting: 0 } })
+    expect(block()).toEqual({ href: `#/safe/${BASE}/${SAFE}/waiting/home/${CHAIN}`, n: 4, count: undefined, reading: true })
   })
 
   it('Review’s way back: another network’s waiting screen leads back to the Home it was opened from, and so do its transactions', () => {
@@ -93,10 +95,10 @@ describe('Home’s block', () => {
     expect(back(own.props)).toBe(`/safe/${CHAIN}/${SAFE}`)
   })
 
-  it('leaves the Home’s own network to Home’s read, and shows nothing where nothing waits', () => {
+  it('leaves the Home’s own network’s count to Home’s read, the block there as the badge last counted, and shows nothing where nothing waits', () => {
     NETWORKS_STAND_IN.push({ chain: CHAIN, as: ETH }, { chain: ARB, as: ARB })
     waits.counts = new Map([[waitingKey(CHAIN, SAFE), 4]])
-    expect(block()).toBeFalsy()
+    expect(block()).toEqual({ href: `#/safe/${CHAIN}/${SAFE}/waiting`, n: 0, count: undefined, reading: true })
     waits.counts = new Map()
     expect(block()).toBeFalsy()
   })
