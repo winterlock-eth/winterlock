@@ -19,7 +19,11 @@ const refused = fixture.refused as unknown as Vector[]
 const named = (name: string) => readRequest(accepted.find(v => v.name === name)!.request, KEY)
 
 describe('the shared vectors', () => {
-  it.each(accepted.map(v => [v.name, v] as const))('%s', async (_, v) => {
+  // The wallet's own limit counts the whole typed request, types and domain included, so it refuses
+  // this one before the phone's limit, which counts the message.
+  const WALLET = 'typed data, 8,000 characters'
+
+  it.each(accepted.filter(v => v.name !== WALLET).map(v => [v.name, v] as const))('%s', async (_, v) => {
     const request = signerRequest(readRequest(v.request, KEY), now)
     expect(request.bytes).toBe(v.request.toLowerCase())
     expect(request.hash).toBe(keccak256(v.request))
@@ -44,6 +48,7 @@ describe('the shared vectors', () => {
     expect(Object.fromEntries(refused.filter(v => ![...READER, ...MENDED].includes(v.name)).map(v => [v.name, why(v)]))).toMatchInlineSnapshot(`
       {
         "32-byte personal message": "Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.",
+        "a 201-byte site name": "This site’s name is too long for the phone.",
         "accept by another key": "Only the successor can accept.",
         "another Safe as the wallet's own": "That address isn’t this wallet’s own Safe.",
         "call to the owner": "Only a direct local ETH payment with optional relayer terms is supported.",
@@ -81,11 +86,27 @@ describe('the shared vectors', () => {
         "typed data of type SafeOp": "It is an operation of Safe’s 4337 module in the form of a message (SafeOp). If your wallet is a signer of another Safe, this signature could approve an operation of that Safe.",
         "typed data of type SafeTx": "It is a Safe transaction in the form of a message (SafeTx). If your wallet is a signer of another Safe, this signature could approve a transaction of that Safe. Winterlock signs transactions only as transactions.",
         "typed data without a chain": "The local wallet requires a chainId in the typed domain.",
+        "typed data, 16,001 bytes shown": "This typed message is too long to review on the phone.",
+        "typed data, 33 levels": "The phone can’t show this typed message, so it doesn’t sign it.",
+        "typed data, 8,001 characters": "The typed request is too large to review.",
         "unsigned domain value": "This message names its version without signing it. The phone doesn’t sign it.",
         "very long typed data": "The typed request is too large to review.",
         "zero-value call with no data": "This payment has no amount.",
       }
     `)
+  })
+
+  it('counts the message’s 8,000 characters as the phone does', () => {
+    const typed = (list: Vector[], name: string) => {
+      const { content } = readRequest(list.find(v => v.name === name)!.request, KEY) as VoteAsk
+      const data = JSON.parse((content as { params: string[] }).params[1])
+      return { data, form: () => phoneTypedData(data, hashTypedData(data)) }
+    }
+    const last = typed(accepted, WALLET)
+    expect(JSON.parse(last.form())).toEqual(last.data)
+    expect(typed(refused, 'typed data, 8,001 characters').form).toThrow('too long to review on the phone')
+    expect(() => signerRequest(readRequest(accepted.find(v => v.name === WALLET)!.request, KEY), now)).toThrow('too large to review')
+    expect([accepted.length, refused.length]).toEqual([30, 54])
   })
 
   it('names every vector it leaves to the phone’s reader', () => {
@@ -153,6 +174,33 @@ describe('typed data in the phone’s form', () => {
     expect(out.message.legs[0].id).toBe('0xaabbccdd')
     expect(out.message.unsigned).toBeUndefined()
     expect(hashTypedData(out)).toBe(hashTypedData(base as any))
+  })
+
+  it('counts nesting and shown bytes as the phone does', () => {
+    const only = (type: string, deep: unknown, types = {}) =>
+      ({ types: { Limit: [{ name: 'deep', type }], ...types }, primaryType: 'Limit', domain: base.domain, message: { deep } })
+    const wrap = (n: number) => Array(n).fill(0).reduce(v => [v], 1 as unknown)
+    const nested = (n: number) => only('uint8' + '[]'.repeat(n), wrap(n))
+    expect(form(nested(32)).message.deep).toEqual(wrap(32))
+    expect(() => form(nested(33))).toThrow('can’t show')
+    // a struct is a level too
+    const inside = (n: number) => only('Box', { v: wrap(n) }, { Box: [{ name: 'v', type: 'uint8' + '[]'.repeat(n) }] })
+    form(inside(31))
+    expect(() => form(inside(32))).toThrow('can’t show')
+    // an empty array is a line of its path, its type and two bytes: 'deep[0]' + 'uint8[]' + '[]'
+    const name = 'n'.repeat(120)
+    const empty = (last: number) => ({
+      types: { Limit: [{ name, type: 'uint8[][]' }, { name: 'text', type: 'string' }] }, primaryType: 'Limit', domain: base.domain,
+      message: { [name]: Array(100).fill([]), text: 'é' + 'a'.repeat(last) },
+    })
+    const used = 10 * (120 + 3 + 7 + 2) + 90 * (120 + 4 + 7 + 2) + 'textstring'.length + 2
+    form(empty(16_000 - used))
+    expect(() => form(empty(16_001 - used))).toThrow('too long')
+    // the domain has its own 16,000
+    const named = (n: number) => ({ ...empty(16_000 - used), domain: { ...base.domain, name: 'a'.repeat(n) } })
+    const rest = 'namestring'.length + 'chainIduint256'.length + '11155111'.length
+    form(named(16_000 - rest))
+    expect(() => form(named(16_001 - rest))).toThrow('too long')
   })
 
   it('refuses a hash other than the site’s', () => {

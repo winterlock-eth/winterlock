@@ -29,6 +29,9 @@ export const GUARDIAN_ROW = 2n << 64n
 const CLOCK_ALLOWANCE = 600n
 const MAX_SITE = 200
 const MAX_TYPED = 8_000
+/** Bytes of every path, type and value the phone shows, for the domain and the message each. */
+const MAX_SHOWN = 16_000
+/** Arrays and structs around a value, not counting the message itself. */
 const MAX_DEPTH = 32
 
 export type Profile = 'leanSphincsF' | 'leanSphincsOriginal' | 'd6'
@@ -345,6 +348,7 @@ function message({ chain, row, accounts = [] }: VoteAsk, { method, params }: Exc
 // --- typed data ---
 
 const UNREADABLE = 'The phone can’t show this typed message, so it doesn’t sign it.'
+const TOO_LONG = 'This typed message is too long to review on the phone.'
 const DOMAIN: Record<string, string> = { name: 'string', version: 'string', chainId: 'uint256', verifyingContract: 'address', salt: 'bytes32' }
 const ATOMIC = /^(string|bytes|address|bool|u?int(?:8|16|24|32|40|48|56|64|72|80|88|96|104|112|120|128|136|144|152|160|168|176|184|192|200|208|216|224|232|240|248|256)|bytes(?:[1-9]|[12]\d|3[0-2]))$/
 const IDENTIFIER = /^[A-Za-z_$][\w$]{0,127}$/
@@ -382,14 +386,26 @@ export function phoneTypedData(data: TypedData, hash: Hex): string {
   // a domain value the types leave out isn't signed: it must not look as if it were
   for (const [k, v] of Object.entries(data.domain)) if (v !== undefined && !types.EIP712Domain.some(f => f.name === k)) refuse(`This message names its ${k in DOMAIN ? k : 'domain'} without signing it. The phone doesn’t sign it.`)
 
-  const value = (kind: string, v: unknown, depth: number): unknown => {
+  let shown = 0
+  /** One line on the phone: a value, or an empty array. */
+  const line = (path: string, kind: string, shows: string) => {
+    shown += size(stringToHex(path + kind + shows))
+    if (shown > MAX_SHOWN) refuse(TOO_LONG)
+  }
+  const value = (path: string, kind: string, v: unknown, depth: number): unknown => {
     if (depth > MAX_DEPTH) refuse(UNREADABLE)
     const array = ARRAY.exec(kind)
     if (array) {
       if (!Array.isArray(v) || (array[2] && v.length !== Number(array[2]))) return refuse(UNREADABLE)
-      return v.map(x => value(array[1], x, depth + 1))
+      if (!v.length) line(path, kind, '[]')
+      return v.map((x, i) => value(`${path}[${i}]`, array[1], x, depth + 1))
     }
-    if (Object.hasOwn(types, kind)) return struct(kind, v, depth + 1)
+    if (Object.hasOwn(types, kind)) return struct(path, kind, v, depth + 1)
+    const out = atom(kind, v)
+    line(path, kind, String(out))
+    return out
+  }
+  const atom = (kind: string, v: unknown): unknown => {
     if (/^u?int/.test(kind)) return integer(kind, v)
     if (kind === 'bool') return typeof v === 'boolean' ? v : refuse(UNREADABLE)
     if (typeof v !== 'string') return refuse(UNREADABLE)
@@ -398,17 +414,19 @@ export function phoneTypedData(data: TypedData, hash: Hex): string {
     if (!isHex(v) || v.length % 2 || (kind !== 'bytes' && size(v) !== Number(kind.slice(5)))) return refuse(UNREADABLE)
     return v.toLowerCase()
   }
-  const struct = (name: string, v: unknown, depth: number): Record<string, unknown> => {
+  const struct = (path: string, name: string, v: unknown, depth: number): Record<string, unknown> => {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return refuse(UNREADABLE)
-    return Object.fromEntries(types[name].map(f => [f.name, value(f.type, Object.hasOwn(v, f.name) ? (v as Record<string, unknown>)[f.name] : undefined, depth)]))
+    return Object.fromEntries(types[name].map(f => [f.name, value(path ? `${path}.${f.name}` : f.name, f.type, Object.hasOwn(v, f.name) ? (v as Record<string, unknown>)[f.name] : undefined, depth)]))
   }
 
+  const domain = struct('', 'EIP712Domain', data.domain, 0)
+  shown = 0
   const json = JSON.stringify({
     types: Object.fromEntries(Object.entries(types).map(([name, fields]) => [name, fields.map(({ name, type }) => ({ name, type }))])),
-    primaryType, domain: struct('EIP712Domain', data.domain, 0), message: struct(primaryType, data.message, 0),
+    primaryType, domain, message: struct('', primaryType, data.message, 0),
   })
   const sent = JSON.parse(json)
-  if (JSON.stringify(sent.message, null, 2).length > MAX_TYPED) refuse('This typed message is too long to review on the phone.')
+  if (JSON.stringify(sent.message, null, 2).length > MAX_TYPED) refuse(TOO_LONG)
   if (hashTypedData(sent) !== hash) refuse('The phone would read a different message from the site’s.')
   return json
 }
