@@ -3,21 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Winterlock: a post-quantum wallet, built on Safe</title>
-  <meta name="description" content="A post-quantum Ethereum wallet built on Safe. Sign with hash-based keys, check your exposure and verify the signer’s rules in Lean.">
-  <meta property="og:title" content="Winterlock: a post-quantum wallet, built on Safe">
-  <meta property="og:description" content="A post-quantum Ethereum wallet built on Safe. Sign with hash-based keys, check your exposure and verify the signer’s rules in Lean.">
+  <title>Winterlock: post-quantum research, checks and a wallet for Ethereum</title>
+  <meta name="description" content="See which public keys your wallet or Safe has already revealed, watch a Safe for changes and read our research, free. And a post-quantum wallet, built on Safe.">
+  <meta property="og:title" content="Winterlock: post-quantum research, checks and a wallet for Ethereum">
+  <meta property="og:description" content="See which public keys your wallet or Safe has already revealed, watch a Safe for changes and read our research, free. And a post-quantum wallet, built on Safe.">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="design/tokens.css">
   <link rel="stylesheet" href="design/base.css">
   <link rel="stylesheet" href="design/components.css">
   <style>
-    /* Keep the screen-reader labels in the table’s own horizontal scroll area. */
-    .table-wrap {
-      position: relative;
-    }
-
     /* The home page's layout. Values come from tokens.css; the components from components.css. */
 
     /* Hero: one box (.hero-mark) for the turning mark (V-42), above the headline on narrow
@@ -67,6 +62,15 @@
 
     .home-crossroads .crossroads__title {
       margin-bottom: var(--space-8);
+    }
+
+    /* The links into Learn, under the crossroads' panels. */
+    .home-learn {
+      margin-top: var(--space-9);
+    }
+
+    .home-learn > nav {
+      column-gap: var(--space-6);
     }
 
     /* Narrow: the mark sits close under the header. */
@@ -142,13 +146,12 @@
     <section class="stratum stratum--snow stratum--flush stratum--grain home-hero" aria-labelledby="hero-title">
       <div class="wrap hero">
         <div class="stack hero__text" id="try">
-          <h1 id="hero-title" class="t-display">Your post-quantum wallet, built on Safe.</h1>
-          <p class="hero__sub">Be ready before <span class="term"><button type="button" class="term__label" aria-describedby="term-fork">the fork</button><span class="term__tip" id="term-fork">Hegotá: a planned Ethereum upgrade that could let accounts sign without elliptic curves. Its date is unconfirmed. <span class="term__links"><a href="https://ethereum.org/roadmap/hegota/" rel="noopener noreferrer">Hegotá on ethereum.org</a> · <a href="freeze-or-fork/">Freeze or fork</a></span></span></span>. Run a personal <span class="term"><button type="button" class="term__label" aria-describedby="term-pqai">PQAI</button><span class="term__tip" role="tooltip" id="term-pqai">PQAI is the Ethereum Foundation’s term for post-quantum and post-AI security. Winterlock signers use hash-based keys, not elliptic-curve ones.</span></span> wallet, or protect a shared <span class="term"><button type="button" class="term__label" aria-describedby="term-safe">Safe</button><span class="term__tip" role="tooltip" id="term-safe">Safe is a smart-contract account whose signers approve its transactions; teams and DAOs use it for treasuries. Your Winterlock Wallet is a Safe too.</span></span> — signed with hash functions.</p>
+          <h1 id="hero-title" class="t-display">Every signature reveals a public key. See which of yours already have.</h1>
+          <p class="hero__sub">Free, in your browser, nothing to connect.</p>
           <div class="cluster">
-            <a class="btn btn--primary" href="wallet/">Get the wallet</a>
+            <a class="btn btn--primary" href="#check">Check an address</a>
             <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
           </div>
-          <p class="t-small t-muted"><a href="security/#proved">Verified in Lean</a></p>
         </div>
         <div class="hero-mark" data-v="V-42" aria-hidden="true"></div>
       </div>
@@ -184,6 +187,59 @@
         </div>
       </div>
     </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="study-title">
+      <div class="wrap stack stack--lg">
+        <h2 id="study-title">How many Safes already show enough keys?</h2>
+        <figure class="sourced-figure">
+          <p class="sourced-figure__number">50 <span class="sourced-figure__of">of</span> 149</p>
+          <figcaption class="sourced-figure__text">
+            <p class="sourced-figure__claim">Safes in our public study had public-key evidence for enough owner positions to reach their threshold.</p>
+            <p>The other 99 can’t be presumed safe: they were below the threshold or unresolved. The study counts direct owners; it doesn’t show that a payment can execute.</p>
+            <p class="sourced-figure__source"><time datetime="2026-12-20">20 December 2026</time> · Ethereum block 26,670,705 · Gnosis block 49,884,403 · 150 Safes checked, 149 modeled · Source: <a href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Monitoring on exposure.winterlock.app</a></p>
+          </figcaption>
+        </figure>
+        <div class="stack stack--sm">
+          <div class="cluster">
+            <a class="btn btn--secondary" href="research/">Read the study</a>
+          </div>
+          <p class="t-small t-muted"><time datetime="2026-12-18">18 December 2026</time>: <a href="research/">ERC-8499</a>, the draft standard we co-wrote for post-quantum keys in wallets, was revised.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--sky stratum--grain" aria-labelledby="watch-title">
+      <div class="wrap stack stack--lg">
+        <div class="stack stack--sm">
+          <h2 id="watch-title">Know when a Safe’s exposure changes</h2>
+          <p class="t-lead prose">A watch checks your Safe again and again, on Ethereum and Gnosis. It’s free.</p>
+        </div>
+        <ol class="step-list step-list--across">
+          <li>
+            <h3>Assess the Safe</h3>
+            <p>Enter its address in a team assessment, which reads its signers, assets and authority.</p>
+          </li>
+          <li>
+            <h3>Choose “Watch this Safe”</h3>
+            <p>Agree to repeated checks. The first is a full assessment.</p>
+          </li>
+          <li>
+            <h3>Read your watchlist</h3>
+            <p>New exposure, a changed guard, authority gained or lost: each shows there.</p>
+          </li>
+        </ol>
+        <div class="stack stack--sm">
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Watch a Safe</a>
+            <a class="more-link" href="watch/">What a watch checks, and its limits<span aria-hidden="true"> →</span></a>
+          </div>
+          <p class="t-small t-muted prose">It runs on exposure.winterlock.app. As a guest you can watch one Safe for a one-hour session; a named team, five Safes for 24 hours each (read 21 December 2026).</p>
+          <p class="t-small prose">Managing a treasury or DAO? <a href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call on cal.com</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="breaker" data-v="V-32" aria-hidden="true"></div>
 
     <section class="stratum stratum--snow stratum--grain home-crossroads" aria-labelledby="fork-title">
       <div class="wrap">
@@ -226,30 +282,66 @@
             </div>
           </div>
         </div>
+        <div class="stack stack--sm home-learn">
+          <h3 id="learn-title">Learn how it works, free</h3>
+          <nav class="cluster" aria-labelledby="learn-title">
+            <a class="more-link" href="how-it-works/#reveal">What a signature reveals<span aria-hidden="true"> →</span></a>
+            <a class="more-link" href="check/findings/signed-on-chain.html">How a public key gets on the chain<span aria-hidden="true"> →</span></a>
+            <a class="more-link" href="freeze/">The freeze in detail<span aria-hidden="true"> →</span></a>
+            <a class="more-link" href="docs/glossary/">Glossary<span aria-hidden="true"> →</span></a>
+            <a class="more-link" href="docs/">All of Learn<span aria-hidden="true"> →</span></a>
+          </nav>
+        </div>
       </div>
     </section>
 
-    <section class="stratum stratum--sky stratum--grain" aria-labelledby="reasons-title">
-      <div class="wrap">
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="updates-title">
+      <div class="wrap stack">
+        <div class="stack stack--sm">
+          <h2 id="updates-title">Get new research first</h2>
+          <p class="t-lead prose">New studies and checks, and early access to the wallet, on our Telegram channel.</p>
+        </div>
+        <div class="cluster">
+          <a class="btn btn--primary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow stratum--grain" aria-labelledby="wallet-title">
+      <div class="wrap stack stack--lg">
+        <div class="stack">
+          <div class="stack stack--sm">
+            <p class="t-label">Early access</p>
+            <h2 id="wallet-title">And a wallet: post-quantum, built on Safe</h2>
+            <p class="prose">Run your own wallet, or add a Winterlock signer to the Safe you share. Both sign with hash functions, not elliptic curves.</p>
+          </div>
+          <div class="stack stack--sm">
+            <div class="cluster">
+              <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Sign up for early access</a>
+              <a class="more-link" href="how-it-works/">How it works<span aria-hidden="true"> →</span></a>
+            </div>
+            <p class="t-small t-muted">You sign up by following our channel on Telegram.</p>
+          </div>
+        </div>
         <div class="questions">
-          <h2 id="reasons-title" class="t-h3">Why Winterlock</h2>
+          <h3 id="reasons-title">Why Winterlock</h3>
           <ul class="questions__list" aria-labelledby="reasons-title">
             <li class="questions__item">
-              <h3 class="questions__q">What if quantum computers crack today’s wallets?</h3>
+              <h4 class="questions__q">What if quantum computers crack today’s wallets?</h4>
               <div class="questions__a">
                 <p><strong>Built for that day:</strong> your wallet signs with <span class="term"><button type="button" class="term__label" aria-describedby="term-hash-based">hash-based keys</button><span class="term__tip" role="tooltip" id="term-hash-based">Built on a hash function alone, with no elliptic curve, so breaking elliptic curves gives nothing to sign with. Winterlock’s keys use keccak.</span></span>, designed to resist quantum computers. We wrote <a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a>, the proposed standard for deriving them from a recovery phrase.</p>
                 <a class="more-link" href="wallet/#h-inside">How it signs<span aria-hidden="true"> →</span></a>
               </div>
             </li>
             <li class="questions__item">
-              <h3 class="questions__q">Does my Safe have to move?</h3>
+              <h4 class="questions__q">Does my Safe have to move?</h4>
               <div class="questions__a">
                 <p><strong>No.</strong> It keeps its address and balances; only its signers change.</p>
                 <a class="more-link" href="wallet/#h-ways">Two ways in<span aria-hidden="true"> →</span></a>
               </div>
             </li>
             <li class="questions__item">
-              <h3 class="questions__q">Why trust new contracts?</h3>
+              <h4 class="questions__q">Why trust new contracts?</h4>
               <div class="questions__a">
                 <p><strong>Don’t.</strong> Lean checks the signer contract’s rules on its bytecode, under stated assumptions.</p>
                 <a class="more-link" href="security/#proved">Verify it yourself<span aria-hidden="true"> →</span></a>
@@ -257,72 +349,6 @@
             </li>
           </ul>
         </div>
-      </div>
-    </section>
-
-    <div class="breaker" data-v="V-32" aria-hidden="true"></div>
-
-    <section class="stratum stratum--snow" aria-labelledby="compare-title">
-      <div class="wrap stack">
-        <div class="stack stack--sm">
-          <h2 id="compare-title">How Winterlock compares</h2>
-          <p id="compare-note">Gas to send 0.01 ETH from a one-signer account on 11 December 2026. We haven’t measured Winterlock’s signer. <a href="https://github.com/winterlock-eth/winterlock/tree/main/docs/gas" rel="noopener noreferrer">How we measured</a>.</p>
-        </div>
-        <div class="table-wrap table-wrap--peek" role="region" aria-labelledby="compare-title" aria-describedby="compare-note" tabindex="0">
-          <table class="table" aria-labelledby="compare-title">
-            <thead>
-              <tr>
-                <th scope="col">Project</th>
-                <th scope="col"><span class="term"><button type="button" class="term__label" aria-describedby="tip-h-cost">Transaction cost</button><span class="term__tip" role="tooltip" id="tip-h-cost">Gas to send 0.01 ETH from a one-signer account (k: thousand, M: million), measured by us the same way for each. Not released: no code to measure.</span></span></th>
-                <th scope="col"><span class="term"><button type="button" class="term__label" aria-describedby="tip-h-status">Status</button><span class="term__tip" role="tooltip" id="tip-h-status">Where can you use it today? Mainnet or Testnet: it’s deployed there. Prototype code: code, no deployment. Announced: not usable yet.</span></span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr class="table__ref">
-                <th scope="row">A normal Safe, one ordinary key</th>
-                <td><svg class="table-bar" viewBox="0 0 1432607 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="66312" height="1"/></svg><span class="table-figure"><span class="term"><button type="button" class="term__label" aria-describedby="tip-safe-send">66k</button><span class="term__tip" role="tooltip" id="tip-safe-send">66,312 gas; its signer sends it.</span></span></span></td>
-                <td>Not a post-quantum option</td>
-              </tr>
-              <tr>
-                <th scope="row">Winterlock</th>
-                <td>Not measured</td>
-                <td class="table__best"><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="design/icons.svg#state-yes"/></svg>Mainnet</span><span class="sr-only"> Best in this column</span></td>
-              </tr>
-              <tr>
-                <th scope="row">PQ1</th>
-                <td class="table__best"><svg class="table-bar" viewBox="0 0 1432607 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="334816" height="1"/></svg><span class="table-figure"><span class="term"><button type="button" class="term__label" aria-describedby="tip-pq1-send">335k</button><span class="term__tip" role="tooltip" id="tip-pq1-send">334,816 gas: its own account (ERC-4337, not a Safe), sent by a bundler.</span></span></span><span class="sr-only"> Best in this column</span></td>
-                <td><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="design/icons.svg#state-part"/></svg>Announced</span></td>
-              </tr>
-              <tr>
-                <th scope="row">safu</th>
-                <td><svg class="table-bar" viewBox="0 0 1432607 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="336080" height="1"/></svg><span class="table-figure"><span class="term"><button type="button" class="term__label" aria-describedby="tip-safu-send">336k</button><span class="term__tip" role="tooltip" id="tip-safu-send">336,080 gas: a 1-of-1 Safu on its mainnet deployment, sent by an account with no role.</span></span></span></td>
-                <td class="table__best"><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="design/icons.svg#state-yes"/></svg>Mainnet</span><span class="sr-only"> Best in this column</span></td>
-              </tr>
-              <tr>
-                <th scope="row">Ethlabs</th>
-                <td><svg class="table-bar" viewBox="0 0 1432607 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="339850" height="1"/></svg><span class="table-figure"><span class="term"><button type="button" class="term__label" aria-describedby="tip-ethlabs-send">340k</button><span class="term__tip" role="tooltip" id="tip-ethlabs-send">339,850 gas: SimpleSphincsAccount (ERC-4337, not a Safe), sent by a bundler.</span></span></span></td>
-                <td><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="design/icons.svg#state-part"/></svg>Prototype code</span></td>
-              </tr>
-              <tr>
-                <th scope="row">ZKNox</th>
-                <td><svg class="table-bar" viewBox="0 0 1432607 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="1432607" height="1"/></svg><span class="table-figure"><span class="term"><button type="button" class="term__label" aria-describedby="tip-zknox-send">1.43M</button><span class="term__tip" role="tooltip" id="tip-zknox-send">1,432,607 gas: its single-user account (ERC-4337, ML-DSA-44), sent by a bundler.</span></span></span></td>
-                <td><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="design/icons.svg#state-part"/></svg>Testnet</span></td>
-              </tr>
-              <tr>
-                <th scope="row">Safe: leanSPHINCS signer adapter</th>
-                <td><span class="state-mark state-mark--chip state-mark--unknown"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="design/icons.svg#state-unknown"/></svg>Not released</span></td>
-                <td><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="design/icons.svg#state-part"/></svg>Announced</span></td>
-              </tr>
-              <tr>
-                <th scope="row">Ambire Ice</th>
-                <td><span class="state-mark state-mark--chip state-mark--unknown"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="design/icons.svg#state-unknown"/></svg>Not released</span></td>
-                <td><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="design/icons.svg#state-part"/></svg>Announced</span></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="table-best-legend"><span class="table-best-key" aria-hidden="true"></span>Best answer in its column, among the post-quantum options; none where the best is a no or not known.</p>
-        <a class="more-link" href="compare/">See the full comparison<span aria-hidden="true"> →</span></a>
       </div>
     </section>
   </main>
