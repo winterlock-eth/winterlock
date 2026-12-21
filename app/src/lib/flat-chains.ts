@@ -156,7 +156,7 @@ async function inspect(local: Local, w: Wallet) {
     if (proxy) throw new Error('The Safe has no deployed signing identity.')
     return { state: { stage: 'empty', block, f: 'absent', original: false } as Observation, safe, data, creation }
   }
-  await checkedMember(local, owner, w.manager)
+  await checkedMember(local, owner, w.manager, blockNumber)
   const at = { address: owner, abi: OWNER_ABI, blockNumber }
   const read = { ...at, abi }
   const row = (id: bigint) => client.readContract({ ...at, functionName: 'rowAt', args: [id] })
