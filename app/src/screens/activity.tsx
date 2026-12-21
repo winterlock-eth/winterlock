@@ -30,7 +30,7 @@
 // where it leaves something out.
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { namesOf, shownName } from '../lib/account-networks'
@@ -67,6 +67,7 @@ import { SAFE_SERVICE_ID } from '../lib/services'
 import { soloSafe } from '../lib/solo'
 import { tokenLogo } from '../lib/token-logos'
 import { AddrPic, Glyph, NetworkMark, NetworkMarks, Screen, ShortAddr, icon } from '../ui'
+import { ReadAgainContext } from './safe-home'
 import { TokenMark } from './safe-shared'
 import { useJoinedSafesState } from './switcher'
 import { knownLabel, routeNetwork, routeToken } from './token'
@@ -254,14 +255,24 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const [filter, setFilter] = useState<ActivityFilter>(props.filter ?? NO_FILTER)
   // set by a choice in the filter's menu, so the button takes focus back wherever it stands next
   const refocus = useRef(false)
+  // the reads started, so the last one's answer stands
+  const turns = useRef(0)
 
   /** A page of each network in `chains`: the first, or the next (readHistories). */
   async function readPages(chains: number[], had: NetHistory[]) {
     if (!chains.length) return
+    const turn = ++turns.current
     setReading(chains)
     const got = props.read ? [await props.read(app.env.db)] : await readHistories(app.env.db, props.safe, chains, had)
+    // a later read (the host's, below) answers for this one
+    if (turn !== turns.current) return
     setReading([])
-    setHistory((h) => (h ? h.map((n) => (chains.includes(n.chain) ? (got.find((g) => g.chain === n.chain) ?? n) : n)) : got))
+    // a host's read again that failed keeps the rows it had, its words under them
+    const next = (n: NetHistory) => {
+      const g = got.find((x) => x.chain === n.chain) ?? n
+      return props.read && g.stop && !g.entries.length ? { ...n, stop: g.stop } : g
+    }
+    setHistory((h) => (h ? h.map((n) => (chains.includes(n.chain) ? next(n) : n)) : got))
   }
 
   useEffect(() => {
@@ -278,6 +289,16 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
       live = false
     }
   }, [])
+
+  // the host read its wallet again (ReadAgainContext), as when a payment that waited was recorded:
+  // its History once more, the rows and the filter as they are until it comes
+  const again = useContext(ReadAgainContext)
+  const seen = useRef(again)
+  useEffect(() => {
+    if (seen.current === again) return
+    seen.current = again
+    if (props.read) readPages([props.chain], [])
+  }, [again])
 
   const order = nets ?? [props.chain]
   const several = order.length > 1
@@ -299,7 +320,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const failedFirst = stops.filter((n) => n.stop?.status === 'failed' && !n.entries.length)
   const failedLater = stops.filter((n) => n.stop?.status === 'failed' && n.entries.length)
   const line = (chain: number, text: string) => (several ? TEXTS.onNet(shownName(chain), text) : text)
-  const again = (failed: NetHistory[]) => () =>
+  const retry = (failed: NetHistory[]) => () =>
     readPages(
       failed.map((n) => n.chain),
       history ?? [],
@@ -311,12 +332,12 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
         ...failedFirst.map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true })),
         ...(unserved.length && unserved.length < stops.length ? [{ chains: unserved, text: TEXTS.unservedSome(namesOf(unserved)), error: false }] : []),
       ]}
-      again={failedFirst.length ? again(failedFirst) : null}
+      again={failedFirst.length ? retry(failedFirst) : null}
       busy={reading.length > 0}
     />
   )
   const shownIn = (n: NetHistory) => filter.chain === null || n.chain === filter.chain
-  const foot = <Away testid="activity-away-later" lines={failedLater.filter(shownIn).map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true }))} again={again(failedLater)} busy={reading.length > 0} />
+  const foot = <Away testid="activity-away-later" lines={failedLater.filter(shownIn).map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true }))} again={retry(failedLater)} busy={reading.length > 0} />
   // what a reader leaves out on a network shown, under the list (NetHistory, note)
   const notes = stops.filter((n) => n.note && shownIn(n))
   const answered = stops.every((n) => !n.stop || n.stop.status === 'unserved')

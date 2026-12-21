@@ -28,6 +28,7 @@ vi.mock('../src/lib/flat-home', async (orig) => ({
 const { AppContext } = await import('../src/app')
 const { walletRoutes, SHELL_TEXTS } = await import('../src/screens/wallet-shell')
 const { route } = await import('../src/screens/router')
+const { ReadAgainContext } = await import('../src/screens/safe-home')
 const { NO_FILTER, detailPage, entryOf } = await import('../src/lib/activity')
 const { TEXTS: FLAT_TEXTS } = await import('../src/screens/flat-home')
 const { TEXTS, filterChoices, menuTokens } = await import('../src/screens/activity')
@@ -75,15 +76,23 @@ const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
 const all = (id: string) => doc.querySelectorAll(`[data-testid="${id}"]`)
 const one = (id: string) => doc.querySelector(`[data-testid="${id}"]`)
 
-/** The wallet's screen at `path`, on a fresh browser, once its reads came back. */
-async function wallet(path: string, db?: IDBDatabase) {
+/** The wallet's screen at `path`, on a fresh browser, once its reads came back; `again`: the shell's
+ * count of the wallet read again (ReadAgainContext), raised on the screen already shown. */
+async function wallet(path: string, db?: IDBDatabase, again = 0) {
   db ??= await openDb(new IDBFactory())
-  const app = { env: { db, core: {} as never }, safeAccount: { owner: OWNER }, reload: async () => {} }
+  const app = appOn(db)
   const routes = walletRoutes({ account: { owner: OWNER, safe: SAFE } as never, chain: CHAIN, send: null as never })
-  await act(() => render(h(AppContext.Provider, { value: app as never }, route(path, { owner: OWNER } as never, routes)), root as never))
+  await act(() => render(h(AppContext.Provider, { value: app as never }, h(ReadAgainContext.Provider, { value: again }, route(path, { owner: OWNER } as never, routes))), root as never))
   for (let i = 0; i < 30 && (one('activity-reading') || one('activity-detail-reading')); i++) await settle()
   await settle()
   return db
+}
+
+const apps = new WeakMap<IDBDatabase, unknown>()
+/** The app's context over `db`, the same one each time, as the shell keeps it. */
+function appOn(db: IDBDatabase) {
+  if (!apps.has(db)) apps.set(db, { env: { db, core: {} as never }, safeAccount: { owner: OWNER }, reload: async () => {} })
+  return apps.get(db)
 }
 
 describe('the flat wallet’s Activity', () => {
@@ -143,6 +152,34 @@ describe('the flat wallet’s Activity', () => {
     for (let i = 0; i < 10 && !one('activity-row'); i++) await settle()
     expect(all('activity-row')).toHaveLength(1)
     expect(one('activity-error')).toBeNull()
+  })
+
+  it('the wallet read again, as when a payment that waited is recorded: Activity reads again, its rows and the filter kept meanwhile, and where that read fails', async () => {
+    F.readFlatActivity.mockResolvedValueOnce({ entries: [GOT_USDC, GOT_ETH], complete: true, blocks: 10_000n })
+    const db = await wallet(`${HOME}/activity/native`)
+    const kept = one('activity-row')
+    expect(all('activity-row').map((r) => r.getAttribute('href'))).toEqual([`#${HOME}/activity/tx/${IN}%3A3`])
+    let answer!: (l: unknown) => void
+    F.readFlatActivity.mockReturnValueOnce(new Promise((r) => (answer = r)))
+    await wallet(`${HOME}/activity/native`, db, 1)
+    expect(F.readFlatActivity).toHaveBeenCalledTimes(2)
+    // while it is read, the same row, no reading line in its place
+    expect(all('activity-row')).toEqual([kept])
+    expect(one('activity-reading')).toBeNull()
+    answer({ entries: [SENT, GOT_USDC, GOT_ETH], complete: true, blocks: 10_000n })
+    await settle()
+    await settle()
+    expect(all('activity-row').map((r) => r.getAttribute('data-kind'))).toEqual(['sent', 'received'])
+    expect(all('activity-row')[1]).toBe(kept)
+    expect(one('activity-filter-button')?.getAttribute('data-filtered')).toBe('true')
+    // the next one fails: the rows stay, its words under them
+    F.readFlatActivity.mockRejectedValueOnce(new Error('HTTP request failed.'))
+    await wallet(`${HOME}/activity/native`, db, 2)
+    expect(all('activity-row')).toHaveLength(2)
+    expect(one('activity-away-later')?.textContent).toContain('HTTP request failed.')
+    // the same count: no read
+    await wallet(`${HOME}/activity/native`, db, 2)
+    expect(F.readFlatActivity).toHaveBeenCalledTimes(3)
   })
 
   it('a row’s details open on the entry the list read, with no read of their own; one it didn’t list, as the wallet reads it', async () => {
