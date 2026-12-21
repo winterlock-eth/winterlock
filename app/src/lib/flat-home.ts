@@ -101,6 +101,9 @@ export interface FlatActivity {
   /** whether the transfers in were read from the wallet's first block (for its own Safe) or the chain's start, not only the last `blocks` */
   complete: boolean
   blocks: bigint
+  /** why a settled payment's receipt couldn't be read, where one couldn't: that payment isn't in
+   * `entries`, and the caller says so */
+  unread?: unknown
 }
 
 const eth = (value: bigint): ActivityAmount => ({ value, decimals: 18, symbol: 'ETH', token: null })
@@ -138,12 +141,13 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
     return times.get(blockNumber)!
   }
 
+  let unread: unknown
   type Placed = { entry: ActivityEntry; block: bigint; index: number; log: number }
   const own = async (r: FlatRecord): Promise<Placed | null> => {
     const s = r.summary
     // a payment superseded by another transaction, or retired unused, never ran from this wallet
     if (!s.transaction || !['paid', 'failed', 'cancelled'].includes(s.status)) return null
-    const receipt = await client.getTransactionReceipt({ hash: s.transaction }).catch(() => null)
+    const receipt = await client.getTransactionReceipt({ hash: s.transaction }).catch((e) => ((unread ??= e), null))
     if (!receipt) return null
     const ok = s.status !== 'failed'
     const d = decode(r.tx, safe).decoded
@@ -189,5 +193,5 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
     )),
   ]
   rows.sort((a, b) => b.entry.at - a.entry.at || Number(b.block - a.block) || b.index - a.index || b.log - a.log)
-  return { entries: rows.map((r) => r.entry), complete: fromBlock === (floor ?? 0n), blocks }
+  return { entries: rows.map((r) => r.entry), complete: fromBlock === (floor ?? 0n), blocks, ...(unread ? { unread } : {}) }
 }

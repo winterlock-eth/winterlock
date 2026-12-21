@@ -155,6 +155,25 @@ describe('the flat wallet’s Activity', () => {
     expect(one('activity-error')).toBeNull()
   })
 
+  it('where a payment’s receipt couldn’t be read: what was read, with why under it and Try again; never “Nothing yet”', async () => {
+    const unread = new Error('HTTP request failed.')
+    F.readFlatActivity.mockResolvedValueOnce({ entries: [GOT_ETH], complete: true, blocks: 10_000n, unread })
+    F.readFlatActivity.mockResolvedValueOnce({ entries: [SENT, GOT_ETH], complete: true, blocks: 10_000n })
+    await wallet(`${HOME}/activity`)
+    expect(all('activity-row')).toHaveLength(1)
+    expect(one('activity-away-later')?.textContent).toContain('HTTP request failed.')
+    await act(() => one('activity-again')!.click())
+    await settle()
+    await settle()
+    expect(all('activity-row')).toHaveLength(2)
+    expect(one('activity-error')).toBeNull()
+    await act(() => render(null, root as never))
+    F.readFlatActivity.mockResolvedValue({ entries: [], complete: true, blocks: 10_000n, unread })
+    await wallet(`${HOME}/activity`)
+    expect(one('activity-error')?.textContent).toBe('HTTP request failed.')
+    expect(one('activity-empty')).toBeNull()
+  })
+
   it('the wallet read again, as when a payment that waited is recorded: Activity reads again, its rows and the filter kept meanwhile, and where that read fails', async () => {
     F.readFlatActivity.mockResolvedValueOnce({ entries: [GOT_USDC, GOT_ETH], complete: true, blocks: 10_000n })
     const db = await wallet(`${HOME}/activity/native`)
@@ -181,6 +200,11 @@ describe('the flat wallet’s Activity', () => {
     // the same count: no read
     await wallet(`${HOME}/activity/native`, db, 2)
     expect(F.readFlatActivity).toHaveBeenCalledTimes(3)
+    // one that misses the payment's receipt keeps its row too
+    F.readFlatActivity.mockResolvedValueOnce({ entries: [GOT_USDC, GOT_ETH], complete: true, blocks: 10_000n, unread: new Error('HTTP request failed.') })
+    await wallet(`${HOME}/activity/native`, db, 3)
+    expect(all('activity-row').map((r) => r.getAttribute('data-kind'))).toEqual(['sent', 'received'])
+    expect(one('activity-away-later')?.textContent).toContain('HTTP request failed.')
   })
 
   it('a row’s details open on the entry the list read, with no read of their own; one it didn’t list, as the wallet reads it', async () => {

@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type Address, isAddress, isAddressEqual } from 'viem'
 import { AppContext, type AppState } from '../app'
 import { flatNetwork } from '../lib/account-networks'
-import { type NetHistory, keepListed, listedEntry } from '../lib/activity'
+import { type ActivityStop, type NetHistory, keepListed, listedEntry } from '../lib/activity'
 import { short } from '../lib/chain'
 import { type FlatActivity, readFlatActivity } from '../lib/flat-home'
 import { flatRpcUrl } from '../lib/flat-networks'
@@ -111,19 +111,21 @@ export const SHELL_TEXTS = {
 export type FlatList = (db: IDBDatabase, safe: Address) => Promise<FlatActivity>
 const readList: FlatList = (db, safe) => connectFlat().then((local) => readFlatActivity(db, local, safe))
 
+const said = (e: unknown): ActivityStop => ({ status: 'failed', reason: 'said', text: short(e) })
+
 /** `safe`'s History on the wallet's network `chain`, as Activity reads it (screens/activity.tsx,
  * `read`): johba's read (lib/flat-home.ts, readFlatActivity), the whole of it at once; where the
  * transfers in weren't read from the wallet's first block or the chain's start, his line that says
- * from how many blocks back; where it failed, why, in its own words. */
+ * from how many blocks back; where it failed, or a payment's receipt did, why, in its own words. */
 export const flatHistory =
   (chain: number, safe: Address, list: FlatList = readList) =>
   async (db: IDBDatabase): Promise<NetHistory> => {
     try {
       const l = await list(db, safe)
       keepListed(chain, safe, l.entries)
-      return { chain, entries: l.entries, next: null, stop: null, ...(l.complete ? {} : { note: FLAT_TEXTS.range(l.blocks) }) }
+      return { chain, entries: l.entries, next: null, stop: l.unread ? said(l.unread) : null, ...(l.complete ? {} : { note: FLAT_TEXTS.range(l.blocks) }) }
     } catch (e) {
-      return { chain, entries: [], next: null, stop: { status: 'failed', reason: 'said', text: short(e) } }
+      return { chain, entries: [], next: null, stop: said(e) }
     }
   }
 

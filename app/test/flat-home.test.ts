@@ -111,6 +111,12 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('shows an ETH paym
     expect(activity.entries[1]).toMatchObject({ hash: tokenIn.transactionHash, amount: { token, decimals: 6 } })
     const at = Number((await client.getBlock({ blockNumber: paid.blockNumber })).timestamp) * 1000
     expect(activity.entries[0].at).toBe(at)
+    expect(activity.unread).toBeUndefined()
+    // a payment whose receipt can't be read isn't left out in silence: the read says why
+    const cut = { ...local, client: { ...local.client, getTransactionReceipt: async () => { throw new Error('HTTP request failed.') } } }
+    const gap = await readFlatActivity(db, cut as never, safe, { listed: [token] })
+    expect(gap.entries.map((e) => e.kind)).toEqual(['received', 'received'])
+    expect(gap.unread).toEqual(new Error('HTTP request failed.'))
     // without the token listed, its transfer in isn't read
     expect((await readFlatActivity(db, local, safe)).entries.map((e) => e.amount?.symbol)).toEqual(['ETH', 'ETH'])
     // the transfers in are read over the last blocks only; the wallet's records stay

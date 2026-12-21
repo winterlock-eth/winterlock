@@ -267,10 +267,12 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
     // a later read (the host's, below) answers for this one
     if (turn !== turns.current) return
     setReading([])
-    // a host's read again that failed keeps the rows it had, its words under them
+    // a host's read again that failed, or read a part, keeps the rows it had, its words under them
     const next = (n: NetHistory) => {
       const g = got.find((x) => x.chain === n.chain) ?? n
-      return props.read && g.stop && !g.entries.length ? { ...n, stop: g.stop } : g
+      if (!props.read || !g.stop) return g
+      const ids = new Set(g.entries.map((e) => e.id))
+      return { ...n, ...g, entries: [...g.entries, ...n.entries.filter((e) => !ids.has(e.id))] }
     }
     setHistory((h) => (h ? h.map((n) => (chains.includes(n.chain) ? next(n) : n)) : got))
   }
