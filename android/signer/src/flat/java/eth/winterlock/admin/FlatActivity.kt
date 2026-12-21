@@ -460,8 +460,7 @@ class FlatActivity : ComponentActivity() {
 
     private fun sendReply(p: Page, reply: ByteArray, cold: Boolean) {
         val qr = QrView(this)
-        // The desktop takes raw audio. UR:BYTES wraps the envelope as a CBOR byte string.
-        val codes = QrParts(byteArrayOf(0x59, (reply.size shr 8).toByte(), reply.size.toByte()) + reply)
+        val codes = QrParts(reply)
         val audio = CompanionPlayback(p, reply, worker)
         if (cold) p.button("Scan next request", primary = false) { askCamera() }
         p.button(if (sensitive) "Forget the words and close" else "Done", primary = false) { home() }

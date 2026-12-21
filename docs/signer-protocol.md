@@ -22,7 +22,7 @@ The phone accepts Sepolia, Arbitrum Sepolia and Base Sepolia. A lab build also a
 
 ## Transport
 
-Requests go to the phone as an animated QR code: `ur:bytes`, 200-byte fragments, the existing fountain code. Replies return the same way, which needs a camera reader in the extension. Audio stays for single proofs: a replacement grant is about 14 KB, too long to play. A request is at most 24,576 bytes and is refused whole if longer. Both sides read this limit from the vectors file. There is one request per approval.
+Requests go to the phone as an animated QR code: `ur:bytes`, 200-byte fragments, the existing fountain code. The code carries the message as one CBOR byte string with the shortest header, and a reader refuses anything else. Replies return the same way, which needs a camera reader in the extension. Audio stays for single proofs: a replacement grant is about 14 KB, too long to play. A request is at most 24,576 bytes and is refused whole if longer. Both sides read this limit from the vectors file. There is one request per approval.
 
 Integers are big-endian. `text` is a `u16` length and UTF-8 bytes. `bytes` is a `u32` length and contents. A decoder must refuse trailing bytes, unknown kinds and nonzero reserved values.
 

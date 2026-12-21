@@ -1,19 +1,20 @@
-//! Offline input and QR helpers for Android diagnostics. Only the opt-in local
-//! laboratory build includes the separate, chain-31337 signing prototype.
+//! The offline signer app's Rust side: words, QR codes, and the wallet that reviews and signs the
+//! extension's requests (docs/signer-protocol.md). Only the opt-in local laboratory build includes
+//! the separate, chain-31337 signing prototype.
 
 use std::{
     fmt,
     sync::{Arc, Mutex},
 };
 use winterlock_core::{hex, phrase};
+use winterlock_parts::Sender;
 
 uniffi::setup_scaffolding!();
 
-#[cfg(not(target_os = "android"))]
-pub mod companion_message;
 pub mod companion_transfer;
 pub mod request;
 pub mod typed_data;
+pub mod wallet;
 pub use companion_transfer::TransferReview;
 #[cfg(any(not(target_os = "android"), feature = "flat-prototype"))]
 pub use companion_transfer::flat_review;
@@ -26,10 +27,6 @@ pub use flat_prototype::*;
 mod flat_manager;
 #[cfg(feature = "flat-prototype")]
 pub use flat_manager::*;
-
-/// Bytes of the payload in each part of an animated QR code: with the part's header and
-/// bytewords' two letters a byte, about 470 characters, a QR code of version 13 to 15.
-pub const FRAGMENT_BYTES: usize = 200;
 
 /// Why something was refused, in words for the screen.
 #[derive(Debug, uniffi::Error)]
@@ -161,37 +158,57 @@ pub fn diagnostic_code() -> String {
     ur::ur::encode(&sample, &ur::Type::Bytes).to_uppercase()
 }
 
-/// Multipart transport for an already encoded CBOR byte string. Codes carry
-/// no authority. The diagnostic activity never passes user data here.
+/// A message as an animated QR code. Codes carry no authority.
 #[derive(uniffi::Object)]
-pub struct QrParts {
-    encoder: Mutex<ur::Encoder<'static>>,
-}
+pub struct QrParts(Mutex<Sender>);
 
 #[uniffi::export]
 impl QrParts {
     #[uniffi::constructor]
-    pub fn new(cbor: Vec<u8>) -> Result<Arc<Self>, InputError> {
-        let encoder = ur::Encoder::new(&cbor, FRAGMENT_BYTES, "bytes")
-            .map_err(|e| InputError::Payload(e.to_string()))?;
-        Ok(Arc::new(Self {
-            encoder: Mutex::new(encoder),
-        }))
+    pub fn new(message: Vec<u8>) -> Result<Arc<Self>, InputError> {
+        let sender = Sender::new(&message).map_err(InputError::Payload)?;
+        Ok(Arc::new(Self(Mutex::new(sender))))
     }
 
     /// The number of fragments before fountain-code redundancy.
     pub fn fragments(&self) -> u32 {
-        self.encoder.lock().unwrap().fragment_count() as u32
+        self.0.lock().unwrap().parts() as u32
     }
 
     /// The next part's text, in capitals (a QR code's alphanumeric mode).
     pub fn next_part(&self) -> String {
-        self.encoder
-            .lock()
-            .unwrap()
-            .next_part()
-            .expect("a part of an encoder that was made")
-            .to_uppercase()
+        self.0.lock().unwrap().next_part().expect("a part of an encoder that was made")
+    }
+}
+
+/// How far an animated code has been read. `of` is 0 before the first part.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Progress {
+    pub have: u32,
+    pub of: u32,
+    pub done: bool,
+}
+
+/// Reads one code after another, in any order, until an animated code is whole.
+#[derive(Default, uniffi::Object)]
+pub struct Collector(Mutex<winterlock_parts::Collector>);
+
+#[uniffi::export]
+impl Collector {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::default()
+    }
+
+    /// Takes one code's text. Parts of another message start over with it.
+    pub fn take(&self, text: String) -> Result<Progress, InputError> {
+        let p = self.0.lock().unwrap().take(&text).map_err(InputError::Payload)?;
+        Ok(Progress { have: p.have as u32, of: p.of as u32, done: p.done })
+    }
+
+    /// The message, once every part is in.
+    pub fn message(&self) -> Option<Vec<u8>> {
+        self.0.lock().unwrap().message().ok().map(<[u8]>::to_vec)
     }
 }
 
@@ -319,22 +336,22 @@ mod tests {
         assert!(single_part(&text[..text.len() - 2], "bytes").is_err());
     }
 
+    /// winterlock-parts tests the transport itself. This covers the phone's wrapper.
     #[test]
     fn multipart_transport_tolerates_missed_frames() {
-        let mut sample = vec![0x59, 0x10, 0x00];
-        sample.extend((0..=255).cycle().take(4096));
+        let sample: Vec<u8> = (0..=255).cycle().take(4096).collect();
         let parts = QrParts::new(sample.clone()).unwrap();
-        let mut decoder = ur::Decoder::default();
+        let collector = Collector::new();
+        assert!(collector.take("UR:OTHER/AEAE".into()).is_err());
+        assert_eq!(collector.message(), None);
         for index in 0..parts.fragments() * 6 {
             let code = parts.next_part();
             assert!(single_part(&code, "bytes").is_err());
-            if index % 3 != 0 {
-                decoder.receive(&code.to_ascii_lowercase()).unwrap();
-                if decoder.complete() {
-                    break;
-                }
+            if index % 3 != 0 && collector.take(code).unwrap().done {
+                break;
             }
         }
-        assert_eq!(decoder.message().unwrap(), Some(sample));
+        assert_eq!(collector.message(), Some(sample));
+        assert!(QrParts::new(vec![0; request::MAX_BYTES + 1]).is_err());
     }
 }
