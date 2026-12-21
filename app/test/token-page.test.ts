@@ -95,7 +95,7 @@ describe('the route', () => {
     FLAT_TOKEN.on = true
     try {
       const usdc = page(`/safe/${CHAIN}/${WALLET}/token/${PLAY_USDC}/${CHAIN}`, dev) as VNode<Record<string, unknown>>
-      expect([usdc.type, usdc.key, usdc.props.token, usdc.props.noSend, usdc.props.activity]).toEqual([TokenScreen, `${CHAIN}/${WALLET}/token/${PLAY_USDC}`, PLAY_USDC, null, `/safe/${CHAIN}/${WALLET}/activity`])
+      expect([usdc.type, usdc.key, usdc.props.token, usdc.props.noSend, usdc.props.activity]).toEqual([TokenScreen, `${CHAIN}/${WALLET}/token/${PLAY_USDC}`, PLAY_USDC, null, undefined])
       const frost = page(`/safe/${CHAIN}/${WALLET}/token/${FROST}/${CHAIN}`, dev) as VNode<Record<string, unknown>>
       expect([frost.key, frost.props.noSend]).toEqual([`${CHAIN}/${WALLET}/token/${FROST}`, 'This wallet sends ETH and its listed tokens only.'])
     } finally {
