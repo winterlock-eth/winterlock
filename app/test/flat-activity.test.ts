@@ -228,6 +228,35 @@ describe('the flat wallet’s Activity', () => {
     expect(one('activity-detail-missing')?.textContent).toContain(SHELL_TEXTS.missing)
   })
 
+  it('details whose read failed: why and Try again, which reads them; that they aren’t in Activity only after a whole read without them', async () => {
+    const paid = detailPage(CHAIN, SAFE, CHAIN, `0x${'31'.repeat(32)}`)
+    const down = new Error('HTTP request failed.')
+    const missing = () => one('activity-detail-missing')?.textContent ?? null
+    F.readFlatActivity.mockRejectedValueOnce(down)
+    F.readFlatActivity.mockResolvedValueOnce({ entries: [{ ...SENT, id: `0x${'31'.repeat(32)}` }], complete: true, blocks: 10_000n })
+    await wallet(paid)
+    expect([one('activity-error')?.textContent, missing()]).toEqual(['HTTP request failed.', null])
+    await act(() => one('activity-again')!.click())
+    await settle()
+    expect([one('activity-detail')?.getAttribute('data-kind'), one('activity-error')]).toEqual(['sent', null])
+    // a payment's receipt that couldn't be read may be this one's
+    const other = `0x${'32'.repeat(32)}`
+    const cases: [string, object, string | null][] = [
+      [other, { complete: true, unread: down }, 'HTTP request failed.'],
+      [other, { complete: false }, null],
+      [`${other}:4`, { complete: false }, FLAT_TEXTS.range(10_000n)],
+      [`${other}:4`, { complete: true, unread: down }, null],
+    ]
+    for (const [id, read, said] of cases) {
+      await act(() => render(null, root as never))
+      F.readFlatActivity.mockResolvedValueOnce({ entries: [], blocks: 10_000n, ...read })
+      await wallet(detailPage(CHAIN, SAFE, CHAIN, id))
+      expect(one('activity-error')?.textContent ?? null).toBe(said)
+      if (said) expect(missing()).toBeNull()
+      else expect(missing()).toContain(SHELL_TEXTS.missing)
+    }
+  })
+
   it('a failed payment still shows the relayer’s fee leaving on its row and in the play sample; its details say it was paid, not that it moved', async () => {
     const FAILED_CALL = { id: `0x${'11'.repeat(32)}` as const, kind: 'call', amount: null, party: TO, at: NOW - 30_000, hash: TX, explorer: null, ok: false, moved: [{ ...eth(31n * 10n ** 12n), way: 'out', fee: true }] }
     const FAILED_SEND = { id: `0x${'22'.repeat(32)}` as const, kind: 'sent', amount: { value: 1_000_000n, decimals: 6, symbol: 'USDC', token: USDC }, party: TO, at: NOW - 40_000, hash: TX, explorer: null, ok: false, moved: [{ ...eth(31n * 10n ** 12n), way: 'out', fee: true }] }

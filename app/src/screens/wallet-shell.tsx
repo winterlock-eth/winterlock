@@ -132,10 +132,22 @@ export const flatHistory =
 /** The details of entry `id` of `safe`'s Activity on `chain` (screens/activity-detail.tsx), as
  * Activity read it this session, else as johba's read gives it (lib/flat-home.ts, readFlatActivity):
  * a payment of the wallet's, or of a team Safe's through it, by its SafeTx hash, from the moment the
- * wallet records it; a transfer in, by its transaction's hash and its log's index. */
+ * wallet records it; a transfer in, by its transaction's hash and its log's index. An entry isn't
+ * there only where the read that lacks it was whole: a payment's receipt that couldn't be read, or
+ * for a transfer in, the blocks not read, are said instead. */
 export function FlatDetail(props: { chain: number; safe: Address; id: string; list?: FlatList }) {
   const { chain, safe, id } = props
-  const read = async (db: IDBDatabase) => listedEntry(chain, safe, id) ?? (await (props.list ?? readList)(db, safe)).entries.find((e) => e.id === id) ?? null
+  const read = async (db: IDBDatabase) => {
+    const kept = listedEntry(chain, safe, id)
+    if (kept) return kept
+    const l = await (props.list ?? readList)(db, safe)
+    const entry = l.entries.find((e) => e.id === id)
+    if (entry) return entry
+    const transfer = id.includes(':')
+    if (l.unread && !transfer) throw l.unread
+    if (!l.complete && transfer) throw new Error(FLAT_TEXTS.range(l.blocks))
+    return null
+  }
   return <ActivityDetail chain={chain} safe={safe} on={chain} id={id} read={read} missing={SHELL_TEXTS.missing} />
 }
 
