@@ -131,7 +131,7 @@ async function load({ db, core }: Env, member: Core, action: Action, urls: reado
     return value
   }
   if (action !== 'setup') throw new Error('Set up the two-chain wallet first.')
-  const seed = crypto.getRandomValues(new Uint8Array(16))
+  const seed = crypto.getRandomValues(new Uint8Array(32))
   const manager = toHex(await member.call<Uint8Array>('openFlatManager', { seed, derivation: EVM }))
   const wallet: Wallet = {
     manager, seed: toHex(seed), owner: flatMember(manager).owner, goal: 'ready', seen: {},

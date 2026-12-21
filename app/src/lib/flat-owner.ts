@@ -522,12 +522,14 @@ async function newDevice(core: Core): Promise<Device> {
   return { deviceDerivation: EVM, publicKey: bytesToHex(device.publicKey), seed: bytesToHex(seed), keptLeaves: bytesToHex(device.keptLeaves) }
 }
 
-async function createKeys({ db, core }: Env, manager: Core, local: Local, step: typeof stepNone, review = false) {
+/** `chosen`: the seed of the words written down at setup, 32 bytes for 24 words or 16 for 12
+ * (#279); without one, a new seed of 32 bytes. */
+async function createKeys({ db, core }: Env, manager: Core, local: Local, step: typeof stepNone, review = false, chosen?: Uint8Array) {
   step('Creating and encrypting the manager and device keys')
   const { chain } = local
   // Read before the keys exist: no contract of theirs can be in a block at or under it.
   const since = String(await finalBlock(local.client, chain))
-  const managerSeed = crypto.getRandomValues(new Uint8Array(16))
+  const managerSeed = chosen ?? crypto.getRandomValues(new Uint8Array(32))
   const material = await manager.call<Uint8Array>('openFlatManager', { seed: managerSeed, derivation: EVM })
   const value: Keys = {
     ...(review ? { enrolling: true as const } : {}),
@@ -540,19 +542,26 @@ async function createKeys({ db, core }: Env, manager: Core, local: Local, step: 
 export type Enrollment = { chain: number; owner: Address; safe: Address; device: Hex }
 
 /** Prepare keys under the same lock as enrollment, without any chain write.
- * A reload always reviews the same sealed identity, even after a lost reply. */
-export async function prepareEnrollment(env: Env, manager: Core, local: Local, step = stepNone): Promise<Enrollment> {
+ * A reload always reviews the same sealed identity, even after a lost reply.
+ * `seed`: the manager's, of the words written down (createKeys). Keys saved from
+ * another seed are refused, as those words don't manage them. */
+export async function prepareEnrollment(env: Env, manager: Core, local: Local, step = stepNone, seed?: Uint8Array): Promise<Enrollment> {
+  // The caller may wipe its own while this waits.
+  const chosen = seed && Uint8Array.from(seed)
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     await assertWalletProfile(env.db)
     assertUnlocked(env.db)
     if (!keyOf(env.db)) throw new Error('Unlock the wallet first.')
     await requireNoPayment(env.db)
-    const keys = await savedKeys(env.db) ?? await createKeys(env, manager, local, step, true)
+    const saved = await savedKeys(env.db)
+    if (saved && chosen && saved.managerSeed !== bytesToHex(chosen))
+      throw new Error('This browser already has a wallet made from other words. The words you just wrote down don’t manage it: cross them out, then reload.')
+    const keys = saved ?? await createKeys(env, manager, local, step, true, chosen)
     if (!keys.enrolling || keys.chain !== local.chain || keys.pending || keys.tree)
       throw new Error('This profile cannot start a new enrollment.')
     const { owner, safe } = await addresses(local, keys.manager)
     return { chain: local.chain, owner, safe, device: keys.publicKey }
-  })
+  }).finally(() => chosen?.fill(0))
 }
 
 export function confirmEnrollment(env: Env, manager: Core, local: Local, review: Enrollment, step = stepNone) {

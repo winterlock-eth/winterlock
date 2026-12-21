@@ -3,12 +3,14 @@ import { resolve } from 'node:path'
 import { type Hex, concatHex, encodeFunctionData, keccak256, parseAbi, size, toHex, zeroAddress, zeroHash } from 'viem'
 import { afterEach, expect, it, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
+import vectors from '../../core/tests/vectors/erc8499_versions.json'
 import { flatMember } from '../src/lib/flat-address'
 import { EMPTY_HEAD, flatBootstrap } from '../src/lib/flat-bootstrap'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
-import { type StatelessRecord, all, putSetting } from '../src/lib/db'
-import { DEVICE, confirmEnrollment, connectFlat, prepareEnrollment, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
+import { type StatelessRecord, all, putSetting, writeStrict } from '../src/lib/db'
+import { EVM } from '../src/lib/derivation'
+import { DEVICE, confirmEnrollment, connectFlat, flatPayment, prepareEnrollment, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
 import { sponsorFlat } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, multiSendData } from '../src/lib/safe'
@@ -202,6 +204,83 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('binds creation to
     await expect(prepareEnrollment(env, member, local)).rejects.toThrow('new enrollment')
     expect(await client.getBlockNumber({ cacheTime: 0 })).toBe(after)
     expect(await all(db, 'stateless')).toHaveLength(2)
+  } finally {
+    await member.call('forget')
+    await env.core.call('forgetKeys')
+    db.close()
+    proc.kill()
+  }
+}, 120_000)
+
+const PATHS = [[24, 32], [12, 16]] as const
+it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each(PATHS)('sets up, reopens and rotates a wallet whose manager comes from %i words', async (count, bytes) => {
+  const { proc, url } = await startFlatLocal()
+  const session = flatManagerOps(wasm)
+  const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
+  const { db } = await freshDb()
+  const env = { db, core: directCore() }
+  try {
+    const local = await connectFlat(url)
+    const seed = crypto.getRandomValues(new Uint8Array(bytes))
+    const words = await member.call<string[]>('flatManagerWords', { seed })
+    expect(words).toHaveLength(count)
+    const review = await prepareEnrollment(env, member, local, undefined, seed)
+    const saved = await stored(db)
+    expect(saved.managerSeed).toBe(toHex(seed))
+    expect(flatMember(saved.manager).owner).toBe(review.owner)
+    // The same words resume it. Other words don't manage these keys.
+    expect(await prepareEnrollment(env, member, local, undefined, seed)).toEqual(review)
+    await expect(prepareEnrollment(env, member, local, undefined, crypto.getRandomValues(new Uint8Array(bytes)))).rejects.toThrow('other words')
+    // The contracts accept its configuration, grant and group retirement.
+    const active = await confirmEnrollment(env, member, local, review)
+    expect(active.safe).toBe(review.safe)
+    expect(await setupFlat(env, member, local)).toEqual(active)
+    const replaced = await replaceFlatDevice(env, member, local, active)
+    expect(replaced.registration).not.toBe(active.registration)
+    expect((await stored(db)).managerSeed).toBe(toHex(seed))
+  } finally {
+    await member.call('forget')
+    await env.core.call('forgetKeys')
+    db.close()
+    proc.kill()
+  }
+}, 120_000)
+
+it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('opens a wallet saved with 12 words before 24 were offered: the same key and words, and it signs', async () => {
+  const { proc, url, client } = await startFlatLocal()
+  const session = flatManagerOps(wasm)
+  const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
+  const { db } = await freshDb()
+  const env = { db, core: directCore() }
+  try {
+    const local = await connectFlat(url)
+    // The record as setup saved it when every manager had 16 bytes; its key is the vectors', fixed
+    // before the core had a manager of 24 words.
+    const { key: manager, owner } = vectors.subroot.winterlock
+    const managerSeed = toHex(new Uint8Array(16))
+    const seed = crypto.getRandomValues(new Uint8Array(32))
+    const device = await env.core.call<{ publicKey: Uint8Array; keptLeaves: Uint8Array }>('newDeviceKey', { seed, derivation: EVM })
+    await writeStrict(db, 'settings', [{
+      key: 'flat-owner.v1',
+      value: {
+        manager, managerDerivation: EVM, managerSeed, chain: 31337, since: '0',
+        deviceDerivation: EVM, publicKey: toHex(device.publicKey), seed: toHex(seed), keptLeaves: toHex(device.keptLeaves),
+      },
+    }], 'add')
+    const before = await stored(db)
+    const wallet = await setupFlat(env, member, local)
+    expect(wallet.owner.toLowerCase()).toBe(owner)
+    expect(await readFlat(env, local)).toEqual(wallet)
+    expect(await stored(db)).toEqual(before)
+    expect(await member.call('flatManagerWords', { seed: new Uint8Array(16) })).toEqual([...Array(11).fill('abandon'), 'about'])
+    // Its device pays and its manager replaces the device.
+    await local.send(wallet.safe, '0x', 10n ** 18n)
+    const to = '0x000000000000000000000000000000000000bEEF'
+    await flatPayment(env, local, { kind: 'eth', nonce: 0n, to, value: 1n })
+    expect(await client.getBalance({ address: to })).toBe(1n)
+    const next = await replaceFlatDevice(env, member, local, await readFlat(env, local))
+    expect(next.owner).toBe(wallet.owner)
+    expect((await stored(db)).managerSeed).toBe(managerSeed)
   } finally {
     await member.call('forget')
     await env.core.call('forgetKeys')
