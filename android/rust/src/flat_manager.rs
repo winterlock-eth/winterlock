@@ -2,7 +2,7 @@
 //! digests are computed here. The caller must exclusively seal the pair under
 //! this manager's public key and compare readback before requesting signatures.
 //! The phone, not the request, sets the deadline both statements sign.
-use super::{InputError, checksummed, seed16};
+use super::{InputError, checksummed};
 use crate::flat_prototype::{CHAIN, HEIGHT, ROW, field, invalid};
 use winterlock_core::{
     U256,
@@ -44,14 +44,16 @@ fn member(public: &Word) -> Result<Address, InputError> {
 }
 
 fn manager_key(mut seed: Vec<u8>) -> Result<Key, InputError> {
-    let entropy = seed16(&seed);
+    let key = if let Ok(entropy) = seed.as_slice().try_into() {
+        Derivation::Evm.phrase_key(entropy).map_err(invalid)
+    } else if let Ok(entropy) = seed.as_slice().try_into() {
+        Derivation::Evm.phrase_key_12(entropy).map_err(invalid)
+    } else {
+        Err(invalid("A manager key comes from 24 or 12 words."))
+    };
     seed.fill(0);
     std::hint::black_box(&seed);
-    let mut entropy = entropy?;
-    let key = Derivation::Evm.phrase_key_12(&entropy);
-    entropy.fill(0);
-    std::hint::black_box(&entropy);
-    key.map_err(invalid)
+    key
 }
 
 #[uniffi::export]

@@ -51,30 +51,39 @@ fn words_err(e: phrase::PhraseError) -> InputError {
     InputError::Words(e.to_string())
 }
 
-fn seed16(seed: &[u8]) -> Result<[u8; 16], InputError> {
-    seed.try_into()
-        .map_err(|_| InputError::Words("a 12-word phrase holds 16 bytes".into()))
-}
+const LENGTHS: &str = "a recovery phrase has 24 or 12 words";
 
 // --- words ---
 
-/// The 12 words of 16 bytes of entropy.
+/// The 24 words of 32 bytes of entropy, or the 12 words of 16.
 #[uniffi::export]
 pub fn words_of_seed(seed: Vec<u8>) -> Result<Vec<String>, InputError> {
-    Ok(phrase::to_phrase_12(&seed16(&seed)?)
-        .iter()
-        .map(|w| w.to_string())
-        .collect())
+    let words = if let Ok(seed) = seed.as_slice().try_into() {
+        phrase::to_phrase(seed).to_vec()
+    } else if let Ok(seed) = seed.as_slice().try_into() {
+        phrase::to_phrase_12(seed).to_vec()
+    } else {
+        return Err(InputError::Words(LENGTHS.into()));
+    };
+    Ok(words.into_iter().map(String::from).collect())
 }
 
-/// The 16-byte seed of 12 words as typed (abbreviations of four letters or more, any case,
-/// numbering and punctuation), or what is wrong with them.
+/// The seed of 24 or 12 words as typed (abbreviations of four letters or more, any case,
+/// numbering and punctuation), or what is wrong with them. Words only, no hex form.
 #[uniffi::export]
 pub fn seed_of_words(text: String) -> Result<Vec<u8>, InputError> {
-    Ok(phrase::to_seed_12(&text).map_err(words_err)?.to_vec())
+    use phrase::PhraseError::WordCount;
+    match phrase::parse(&text) {
+        Ok(words) => Ok(phrase::from_words(&words).map_err(words_err)?.to_vec()),
+        Err(WordCount(phrase::WORDS_12)) => {
+            Ok(phrase::to_seed_12(&text).map_err(words_err)?.to_vec())
+        }
+        Err(WordCount(got)) => Err(InputError::Words(format!("{LENGTHS}; this has {got}"))),
+        Err(e) => Err(words_err(e)),
+    }
 }
 
-/// Whether `answer` is word `position` (1 to 12) of `words`, as typed: the backup check.
+/// Whether `answer` is word `position` (from 1) of `words`, as typed: the backup check.
 #[uniffi::export]
 pub fn word_matches(words: Vec<String>, position: u32, answer: String) -> bool {
     position >= 1
@@ -100,30 +109,30 @@ pub fn words_starting(prefix: String, limit: u32) -> Vec<String> {
         .collect()
 }
 
-/// The 16 bytes of a CompactSeedQR for 12 words: the code's byte-mode data itself.
+/// The bytes of a CompactSeedQR for 24 or 12 words: the code's byte-mode data itself.
 #[uniffi::export]
 pub fn seed_of_compact_seed_qr(data: Vec<u8>) -> Result<Vec<u8>, InputError> {
-    if data.len() != 16 {
+    if !matches!(data.len(), 16 | 32) {
         return Err(InputError::Words(format!(
-            "a CompactSeedQR of 12 words holds 16 bytes; this one holds {}",
+            "a CompactSeedQR holds 32 bytes for 24 words or 16 for 12; this one holds {}",
             data.len()
         )));
     }
     Ok(data)
 }
 
-/// The 16-byte seed of a standard SeedQR of 12 words: 48 digits, each word's number in the list
-/// in four.
+/// The seed of a standard SeedQR of 24 or 12 words: 96 or 48 digits, each word's number in the
+/// list in four.
 #[uniffi::export]
 pub fn seed_of_seed_qr(digits: String) -> Result<Vec<u8>, InputError> {
     let d = digits.trim();
-    if d.len() != 48 || !d.bytes().all(|b| b.is_ascii_digit()) {
+    if !matches!(d.len(), 48 | 96) || !d.bytes().all(|b| b.is_ascii_digit()) {
         return Err(InputError::Words(
-            "a SeedQR of 12 words holds 48 digits".into(),
+            "a SeedQR holds 96 digits for 24 words or 48 for 12".into(),
         ));
     }
     let list = phrase::wordlist();
-    let mut words = [""; phrase::WORDS_12];
+    let mut words = vec![""; d.len() / 4];
     for (i, w) in words.iter_mut().enumerate() {
         let n: usize = d[4 * i..4 * i + 4].parse().expect("four digits");
         *w = list.get(n).ok_or_else(|| {
@@ -133,7 +142,12 @@ pub fn seed_of_seed_qr(digits: String) -> Result<Vec<u8>, InputError> {
             ))
         })?;
     }
-    Ok(phrase::from_words_12(&words).map_err(words_err)?.to_vec())
+    if let Ok(words) = words.as_slice().try_into() {
+        Ok(phrase::from_words(words).map_err(words_err)?.to_vec())
+    } else {
+        let words = words.as_slice().try_into().expect("12 words");
+        Ok(phrase::from_words_12(words).map_err(words_err)?.to_vec())
+    }
 }
 
 /// A fixed public sample. The app can check the native bridge and display
@@ -234,7 +248,20 @@ mod tests {
                 .contains("12 words")
         );
         assert_eq!(words_starting("zo".into(), 5), vec!["zone", "zoo"]);
-        assert!(words_of_seed(vec![0; 32]).is_err());
+        let long = words_of_seed(vec![0x9e; 32]).unwrap();
+        assert_eq!(long.len(), 24);
+        assert_eq!(seed_of_words(long.join(" ")).unwrap(), vec![0x9e; 32]);
+        assert!(word_matches(long.clone(), 24, long[23].clone()));
+        // a changed word fails the checksum at either length, and nothing else is a phrase
+        for mut words in [words, long] {
+            words[0] = if words[0] == "zoo" { "abandon" } else { "zoo" }.into();
+            let swapped = seed_of_words(words.join(" "));
+            assert!(swapped.is_err() || swapped.unwrap() != vec![0x9e; words.len() * 4 / 3]);
+        }
+        for size in [0, 15, 17, 24, 31, 33] {
+            assert!(words_of_seed(vec![0; size]).is_err());
+        }
+        assert!(seed_of_words("9e".repeat(32)).is_err());
     }
 
     #[test]
@@ -247,9 +274,21 @@ mod tests {
         // the checksum still counts: "abandon" 12 times is no phrase
         assert!(seed_of_seed_qr("0000".repeat(12)).is_err());
         assert!(seed_of_seed_qr(format!("{}2048", "0000".repeat(11))).is_err());
+        // 24 words of zeros end in "art", number 102
+        assert_eq!(
+            seed_of_seed_qr(format!("{}0102", "0000".repeat(23))).unwrap(),
+            vec![0; 32]
+        );
         assert!(seed_of_seed_qr("0000".repeat(24)).is_err());
-        // a CompactSeedQR is the 16 bytes themselves
-        assert_eq!(seed_of_compact_seed_qr(vec![7; 16]).unwrap(), vec![7; 16]);
+        assert!(seed_of_seed_qr("0000".repeat(18)).is_err());
+        // a CompactSeedQR is the bytes themselves
+        for size in [16, 32] {
+            assert_eq!(
+                seed_of_compact_seed_qr(vec![7; size]).unwrap(),
+                vec![7; size]
+            );
+        }
+        assert!(seed_of_compact_seed_qr(vec![7; 24]).is_err());
     }
 
     #[test]
