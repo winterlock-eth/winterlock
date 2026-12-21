@@ -701,6 +701,14 @@
       if (e.detail && term.contains(document.activeElement)) document.activeElement.blur();
     }
   });
+  // Whether the last input was a key that moves focus or a press: focus rings and focus looks are
+  // drawn for the keys alone (the top of components.css), as the app's input-mode.ts does.
+  const setInput = (mode) => { document.documentElement.dataset.input = mode; };
+  document.addEventListener("keydown", (e) => {
+    if (/^(Tab|Arrow(Up|Down|Left|Right))$/.test(e.key)) setInput("keys");
+  }, true);
+  document.addEventListener("pointerdown", () => setInput("pointer"), true);
+
   document.addEventListener("pointerdown", (e) => {
     // A tap or click outside a term closes it.
     document.querySelectorAll(".term").forEach((term) => {
