@@ -19,18 +19,28 @@
   const HERE = 'winterlock:here'
   const WHERE = 'winterlock:where'
   const CLOSED = { code: 4900, message: 'Winterlock isn’t open: open it with Winterlock’s button in the toolbar, then try again.' }
+  // the panel had the transaction and closed: it may be signed and sent, so never asked again by itself
+  const LOST = { code: -32000, message: 'Winterlock closed before it answered. The transaction may have been signed and sent. Check it in Winterlock before sending it again.' }
+  const SENDS = ['eth_sendTransaction', 'wallet_sendCalls']
   let chainId = '__WINTERLOCK_CHAIN__'
   let wake = []
 
   const post = (m) => window.postMessage({ target: TO_PAGE, ...m }, location.origin)
 
-  /** The panel's answer, or null if no panel answered (none open in this window, or the extension reloaded). */
+  /** The panel's answer, or null if no panel answered (none open in this window, or the extension
+   * reloaded). For a transaction, LOST where a panel took the request and closed before its answer. */
   async function ask(method, params) {
+    let sent
     try {
-      const r = await api.runtime.sendMessage({ type: DAPP, method, params })
-      return r && typeof r === 'object' && ('result' in r || 'error' in r) ? r : null
+      sent = api.runtime.sendMessage({ type: DAPP, method, params })
     } catch {
       return null
+    }
+    try {
+      const r = await sent
+      return r && typeof r === 'object' && ('result' in r || 'error' in r) ? r : null
+    } catch (e) {
+      return SENDS.includes(method) && !/Receiving end does not exist/.test(e?.message) ? { error: LOST } : null
     }
   }
 

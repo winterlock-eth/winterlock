@@ -18,7 +18,7 @@ import { termsText } from '../lib/flat-refusals'
 import { flatRelayerTerms } from '../lib/flat-relay'
 import type { FlatOutcome } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
-import { onSubmitSettled, submitClock, submitSeen } from '../lib/submit-strip'
+import { onSubmitSettled, submitClock, submitSeen, submitStrip } from '../lib/submit-strip'
 import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HeaderStrip, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
@@ -135,7 +135,14 @@ export default function BrowserWallet({ path }: { path: string }) {
   useEffect(() => {
     const moved = last.current !== path
     last.current = path
-    if (path === '/install' || settings || security || intro) return
+    if (path === '/install' || settings || security || intro) {
+      // the wallet isn't read here; a strip whose delivery is over still learns whether its payment is
+      // pending. A read that fails (locked) leaves it.
+      const at = submitClock()
+      if (submitStrip()?.delivering === false)
+        void connectFlat().then(local => readPendingFlat(env, local)).then(pending => submitSeen(!!pending, at)).catch(() => {})
+      return
+    }
     let active = true
     const keep = moved && !!view && typeof view === 'object' && 'wallet' in view
     if (!refresh.soft && !keep) setView(undefined)

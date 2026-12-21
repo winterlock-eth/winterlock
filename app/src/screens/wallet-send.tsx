@@ -230,7 +230,8 @@ export function WalletSend(props: Props) {
       try {
         await flatPayment(env, local, review.intent, step, review.quote, review.tree, review.wallet)
       } catch (e) {
-        if (await readPendingFlat(env, local)) return reopen()
+        // a read that fails (locked) leaves the payment's own error
+        if (await readPendingFlat(env, local).catch(() => undefined)) return reopen()
         throw e
       }
       await paid(sent(review.intent, review.tx.to, review.tx.value).to)

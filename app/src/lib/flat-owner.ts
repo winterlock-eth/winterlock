@@ -28,7 +28,7 @@ import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consu
 import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, isPrunedHistory, readChainLogs } from './log-range'
-import { FLAT_TEAM_VOTE_PREFIX, type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
+import { FLAT_TEAM_VOTE_PREFIX, LockedError, type Sealed, assertUnlocked, isLocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
 import { MODULES_ABI, SENTINEL, SLOTS, type SetupRefusal, settingRefusal, slotAddress } from './safe-settings'
 import { SAFE_141, SAFE_141_CODE, initializer } from './solo'
@@ -1146,8 +1146,20 @@ export async function requireNoPayment(db: IDBDatabase) {
   if (await get(db, 'settings', PAYMENT)) throw new Error('Check the pending payment first.')
 }
 
+const LOCKED_SAVED = 'Winterlock is locked, and a signed payment may be pending. Unlock it with your password and check that payment before you pay again.'
+
+/** Runs `work` on a payment already saved. Where the wallet locks meanwhile, the error never says
+ * that nothing was signed (assertUnlocked): the payment stays saved, and may have been sent. */
+async function overSaved<T>(db: IDBDatabase, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (e) {
+    throw e instanceof LockedError && isLocked(db) ? new LockedError(LOCKED_SAVED) : e
+  }
+}
+
 async function pendingPayment(db: IDBDatabase, local: Local) {
-  assertUnlocked(db)
+  if (isLocked(db)) throw new LockedError(LOCKED_SAVED)
   if (!keyOf(db)) throw new Error('Unlock the wallet first.')
   const raw = await get<{ key: string; sealed?: Sealed; value?: PendingPayment }>(db, 'settings', PAYMENT)
   if (!raw) return
@@ -1406,7 +1418,8 @@ async function sendApproval(env: Env, local: Local, state: FlatAccount, approval
   }
   // Even eth_call would disclose the signed bytes. Seal before simulation.
   await writeStrict(env.db, 'settings', [{ key: PAYMENT, value }], original ? 'put' : 'add')
-  return finishPayment(env, local, step, false)
+  step(PAYMENT_SAVED)
+  return overSaved(env.db, () => finishPayment(env, local, step, false))
 }
 
 export async function simulatePayment(local: Local, safe: Address, data: Hex) {
@@ -1437,7 +1450,7 @@ function outcomeOf(saved: PendingPayment, receipt: TransactionReceipt, success: 
  * final on the chain (flat-chain-params.ts) before the record closes; until
  * then this throws FlatWaitingError and the record stays pending. */
 export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, step = stepNone): Promise<FlatOutcome> {
-  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => overSaved(env.db, async () => {
     let saved = await pendingPayment(env.db, local)
     if (!saved || saved.hash !== expected) throw new Error('Review the pending transaction again.')
     const k = await stored(env.db)
@@ -1512,13 +1525,13 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
     })
     if (!outcome) throw FlatWaitingError.at(winner.receipt.blockNumber)
     return outcome
-  })
+  }))
 }
 
 /** A retry never signs again. Confirm the original row, nonce and simulation
  * before re-disclosing bytes, even when the relayer has lost its record. */
 export async function resumeFlatPayment(env: Env, local: Local, step = stepNone, expected?: Hex): Promise<TransactionReceipt> {
-  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => finishPayment(env, local, step, true, expected))
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => overSaved(env.db, () => finishPayment(env, local, step, true, expected)))
 }
 
 /** The step of a new payment once its signed bytes are saved in this browser, before they are
@@ -1564,7 +1577,7 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
     assertUnlocked(env.db)
   }
 
-  step(resume ? 'Checking the saved payment' : PAYMENT_SAVED)
+  if (resume) step('Checking the saved payment')
   let included = !resume || !url ? await recover(true) : undefined
   if (!included) {
     step(url ? `Checking delivery through the ${local.testnet ? '' : 'local '}relayer` : 'Sending the simulated transaction')

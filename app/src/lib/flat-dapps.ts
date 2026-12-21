@@ -7,9 +7,9 @@ import { WETH, movesOf, transfersOf } from './balance-changes'
 import { type MessageCheck, type MessageView, checkTypedAccounts, personalBytes, personalMessage, typedMessage } from './dapp-message'
 import { type DappListener, broadcast } from './dapp-port'
 import { CODE, RpcFail, USER_REJECTED, printable } from './dapp-rpc'
-import { checkedIntent, storeIntent } from './flat-intent'
+import { checkedIntent } from './flat-intent'
 import {
-  type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, flatMessage, flatPayment, readFlat, readPendingFlat,
+  type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, flatMessage, flatPayment, readFlat,
   requireNoPayment, requireReviewedAccount,
 } from './flat-owner'
 import { LOW_ETH, LowEth, withFlatRefund } from './flat-relay'
@@ -18,7 +18,7 @@ import { type CallReview, reviewCall, reviewTokenCall } from './flat-transfer'
 import { noteTokens } from './held-tokens'
 import { quietRefusal, noteRejected } from './quiet'
 import { type SafeTx, mostPaid } from './safe'
-import { assertUnlocked } from './sealed'
+import { assertUnlocked, isLocked } from './sealed'
 import { submit } from './submit-strip'
 
 type Message = {
@@ -58,6 +58,9 @@ export interface FlatAsk {
 const rejected = () => new RpcFail(CODE.rejected, USER_REJECTED)
 const closed = () => new RpcFail(4900, 'The local wallet is no longer connected.')
 const busy = () => new RpcFail(SITE_TX.busy, 'A signed payment from this Safe is pending in the wallet. Resolve it there before sending another transaction.')
+/** What the page hears once its transaction is signed and saved, whatever fails after that: never a
+ * refusal, as the payment may have executed. It needs no read of the wallet, which may be locked. */
+const signed = () => new RpcFail(SITE_TX.pending, 'The wallet signed this transaction, and its outcome is pending. Check it in the wallet before sending it again.')
 const MESSAGES = new Set(['personal_sign', 'eth_signTypedData_v4'])
 const stepNone: Step = () => {}
 
@@ -198,7 +201,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
             current.started = current.finishes = true
             // Once the signed payment is saved in this browser, the sheet closes and the strip
             // says it goes out (submit-strip.ts); the delivery goes on here, and the page hears
-            // its outcome when it ends, as before.
+            // its outcome when it ends: the hash, or, however the delivery failed, that it is pending.
             const out = submit('sending', local.chain, wallet.safe, s => flatPayment(env, local, tx.review.intent, s, tx.review.quote, tx.review.tree, tx.review.wallet), step)
             out.saved.then(() => { if (pending === current && shown === id) show() }, () => {})
             try {
@@ -207,7 +210,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
               if (moved.length) await noteTokens(env.db, local.chain, wallet.safe, moved).catch(() => {})
               resolve(receipt.transactionHash)
             } catch (e) {
-              reject(await signedRefusal(e, tx))
+              reject(await out.saved.then(signed, () => refusal(e)))
               throw e
             } finally {
               if (pending === current) pending = undefined
@@ -224,16 +227,6 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
         reject(error)
       })
     })
-  }
-
-  /** What the page hears when approval fails: pending in the wallet once the wallet holds the
-   * signed transaction, else why it refused. */
-  async function signedRefusal(e: unknown, tx: SiteTx) {
-    const saved = await readPendingFlat(env, local).catch(() => undefined)
-    const ours = saved && saved.safe === tx.review.wallet.safe && saved.nonce === tx.tx.nonce &&
-      JSON.stringify(storeIntent(saved.intent)) === JSON.stringify(storeIntent(tx.review.intent))
-    if (ours) return new RpcFail(SITE_TX.pending, 'The wallet signed this transaction, and its outcome is pending. Check it in the wallet before sending it again.')
-    return refusal(e)
   }
 
   function ask(origin: string, tab: number, message: Message | undefined) {
@@ -257,6 +250,8 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
               return [wallet.safe]
             })
             if (pending !== current) return
+            if (message && isLocked(env.db))
+              throw new Error('Winterlock locked before the site got the signature. The site did not get it.')
             assertUnlocked(env.db)
             if (!message) {
               connections.set(tab, origin)

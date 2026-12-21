@@ -6,11 +6,12 @@ import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { RpcFail } from '../src/lib/dapp-rpc'
 import { type FlatAsk, type SiteTx, flatDapps } from '../src/lib/flat-dapps'
-import { type Local, connectFlat, lastFlatOutcome, readPendingFlat, resumeFlatPayment, setupFlat } from '../src/lib/flat-owner'
+import { type Local, PAYMENT_SAVED, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, resolveFlatPayment, resumeFlatPayment, setupFlat } from '../src/lib/flat-owner'
 import { FLAT_READS, IGNORED_FIELDS, flatRead, parseSiteTx, siteIntent } from '../src/lib/flat-site-tx'
 import { LOCAL_TEST_TOKEN as TST } from '../src/lib/flat-tokens'
 import type { Core } from '../src/lib/keylog'
-import { ERC20_ABI } from '../src/lib/safe'
+import { ERC20_ABI, safeTx } from '../src/lib/safe'
+import { dropKey, keyOf, setKey } from '../src/lib/sealed'
 import { directCore, freshDb, randAddress, wasm } from './flat-helpers'
 
 const CHAIN = 31337
@@ -234,6 +235,86 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('sends a site’s 
     expect(await readPendingFlat(env, local)).toBeUndefined()
     site.close()
     await expect(send('eth_accounts')).rejects.toMatchObject({ code: 4900 })
+  } finally {
+    proc.kill()
+  }
+}, 120_000)
+
+it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('the wallet locks once a payment is saved: the site hears it is pending, and nothing says it wasn’t signed', async () => {
+  vi.stubEnv('VITE_FLAT_RELAYER', '')
+  const { proc, url, client } = await startFlatLocal()
+  try {
+    const local = await connectFlat(url)
+    const session = flatManagerOps(wasm)
+    const manager: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
+    const { db } = await freshDb()
+    const env = { db, core: directCore() }
+    const wallet = await setupFlat(env, manager, local)
+    const { safe } = wallet
+    await local.send(TST.address, transfer(safe, FUNDS))
+    await local.send(safe, '0x', 1_000n)
+    const tokens = (holder: Address) => client.readContract({ address: TST.address, abi: ERC20_ABI, functionName: 'balanceOf', args: [holder] })
+    const key = keyOf(db)!
+    // "Lock now", or the auto-lock, while the payment is delivered: it is on chain by then
+    const locking = { ...local, send: (async (...a: Parameters<Local['send']>) => { const sent = await local.send(...a); dropKey(db); return sent }) as Local['send'] }
+    let ask: FlatAsk | undefined
+    const site = flatDapps(env, locking, wallet, request => { ask = request })
+    const send = (method: string, params: unknown[] = []) => site.answer('https://local.example', 7, method, params)
+    const join = send('eth_requestAccounts')
+    await ask!.approve()
+    await join
+    /** The site's token payment approved, `step` run on each of its steps; what the panel says. */
+    const pay = async (amount: bigint, step?: (label: string) => void) => {
+      const heard = send('eth_sendTransaction', [{ from: safe, to: TST.address, data: transfer(to, amount) }]).catch(e => site.error(e))
+      await vi.waitFor(() => expect(ask?.tx && ask.tx !== 'checking').toBe(true), 10_000)
+      const told = await ask!.approve(step).then(() => '', e => (e as Error).message)
+      return { heard: await heard, told }
+    }
+    const pending = { code: -32000, message: expect.stringContaining('outcome is pending') }
+
+    const paid = await pay(7n)
+    expect(await tokens(to)).toBe(7n)
+    expect(paid.heard).toEqual(pending)
+    expect(paid.told).toMatch(/signed payment/)
+    expect(paid.told).not.toMatch(/nothing was signed/i)
+    // Reading or checking the payment while locked doesn't say so either.
+    for (const read of [readPendingFlat(env, local), resumeFlatPayment(env, local), resolveFlatPayment(env, local, '0x')]) {
+      const e = await read.then(() => '', e => (e as Error).message)
+      expect(e).toMatch(/locked/)
+      expect(e).not.toMatch(/nothing was signed/i)
+    }
+    setKey(db, key)
+    const saved = (await readPendingFlat(env, local))!
+    expect(await resolveFlatPayment(env, local, saved.hash)).toMatchObject({ status: 'paid' })
+
+    // Locked right at the save, before anything is sent.
+    const early = await pay(9n, label => { if (label === PAYMENT_SAVED) dropKey(db) })
+    expect(early.heard).toEqual(pending)
+    expect(early.told).not.toMatch(/nothing was signed/i)
+    expect(await tokens(to)).toBe(7n)
+    setKey(db, key)
+    const held = (await readPendingFlat(env, local))!
+    expect(held).toMatchObject({ nonce: 1n })
+    await resumeFlatPayment(env, local, undefined, held.hash)
+    expect(await tokens(to)).toBe(16n)
+
+    // The wallet's own Send.
+    const current = await readFlat(env, local)
+    const own = await flatPayment(env, locking, safeTx({ to: randAddress(), value: 5n, nonce: current.nonce }), undefined, undefined, undefined, current)
+      .then(() => '', e => (e as Error).message)
+    expect(own).toMatch(/signed payment/)
+    expect(own).not.toMatch(/nothing was signed/i)
+    setKey(db, key)
+
+    // A message signed as the wallet locks: the site gets no signature, and the panel says that.
+    const core = env.core
+    env.core = { call: (async (...a: Parameters<Core['call']>) => { const r = await core.call(...a); if (a[0] === 'flatSignVote') dropKey(db); return r }) as Core['call'] }
+    const heard = send('personal_sign', [toHex('hello'), safe]).then(r => ({ result: r }), e => site.error(e))
+    const told = await ask!.approve().then(() => '', e => (e as Error).message)
+    expect(await heard).toMatchObject({ code: 4900 })
+    expect(told).toMatch(/did not get/)
+    expect(told).not.toMatch(/nothing was signed/i)
+    setKey(db, key)
   } finally {
     proc.kill()
   }
