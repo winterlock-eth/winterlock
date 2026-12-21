@@ -136,8 +136,11 @@ body {
 }
 
 /* The body's first part draws no rule of its own: the screen bar's rule is right above it. One
-   that opens with a band edge to edge keeps its room under the rule (below). */
+   that opens with a band edge to edge keeps its room under the rule (below). Nor does a sheet's
+   first part over the screen (ui.tsx, BarSheet): the sheet's edge is right above it. */
 .body > .panel:first-child:not(:has(> .stratum--bleed:first-child)),
+.bar-sheet__body > .panel:first-child,
+.bar-sheet__body > .ask-guard > .panel:first-child,
 .body > .word-grid:first-child > .word-grid__list {
   padding-top: 0;
   border-top: 0;

@@ -762,11 +762,11 @@ export function RowAmount(props: { value: bigint; decimals: number; unit: string
 /** A token's mark: its logo (lib/token-logos.ts; one with no coin of its own on a disc), or else
  * its letter on a ruled disc, so that Send stays the home's one bright thing. In a token row, and
  * on the token's page. */
-export function TokenMark(props: { symbol: string; logo: { src: string; disc: boolean } | null }) {
+export function TokenMark(props: { symbol: string; logo: { src: string; disc: boolean } | null; danger?: boolean }) {
   return props.logo ? (
     <img class={props.logo.disc ? 'token-row__logo token-row__logo--disc' : 'token-row__logo'} src={props.logo.src} width={props.logo.disc ? 48 : 64} height={props.logo.disc ? 48 : 64} alt="" />
   ) : (
-    <span class="token-row__mark" aria-hidden="true">
+    <span class={`token-row__mark${props.danger ? ' token-row__mark--danger' : ''}`} aria-hidden="true">
       {[...props.symbol][0] ?? '?'}
     </span>
   )

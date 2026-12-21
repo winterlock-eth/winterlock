@@ -17,10 +17,10 @@ import { termsText } from '../lib/flat-refusals'
 import { flatRelayerTerms } from '../lib/flat-relay'
 import type { FlatOutcome } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
-import { Addr, ErrorLine, HeaderAlerts, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
+import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
-import { FlatSiteAsk, FlatSiteBar, useFlatSites } from './flat-sites'
+import { FlatConnectedSites, FlatSiteBar, useFlatSiteAsk, useFlatSites } from './flat-sites'
 import { hasLocalWallet } from './intro'
 import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
@@ -205,18 +205,22 @@ export default function BrowserWallet({ path }: { path: string }) {
     setEnded(n => n + 1)
     reload(true)
   })
-  // a site's request under the screen bar, at the screen's sides, on every screen over the wallet
-  // shown; on Home and the pending screen in their bodies, as before
-  const asks = shown && <FlatSiteAsk {...sites} wallet={shown.wallet} />
-  const alerts = asks && (sites.ask || sites.offline ? <div style={{ padding: 'var(--space-4) var(--screen-side)' }}>{asks}</div> : asks)
-  const withAlerts = (screen: VNode) => <HeaderAlerts.Provider value={alerts}>{screen}</HeaderAlerts.Provider>
+  // a site's request over every screen over the wallet shown, Home and the pending screen too, from
+  // the screen bar's row as the account menu opens; under the row what stays once it has closed
+  // (screens/flat-sites.tsx, useFlatSiteAsk)
+  const { sheet, alerts } = useFlatSiteAsk(sites, shown?.wallet)
+  const withAlerts = (screen: VNode) => (
+    <HeaderAlerts.Provider value={alerts}>
+      <HeaderSheet.Provider value={sheet}>{screen}</HeaderSheet.Provider>
+    </HeaderAlerts.Provider>
+  )
 
   if (path === '/install') return <Install />
   if (intro) return <Intro kind={intro} />
   if (security) return withAlerts(<Security path={path} />)
   // on the test networks, our Settings (screens/wallet-shell.tsx); a shell of its own, so the
   // wallet's sets its network again before its screens read (WalletShell, ready)
-  if (settings && testnets) return <WalletShell key="settings" path={path} wallet={null} reload={() => reload(true)} asks={alerts} />
+  if (settings && testnets) return <WalletShell key="settings" path={path} wallet={null} reload={() => reload(true)} asks={alerts} sheet={sheet} />
   if (path === '/settings') return withAlerts(
     <Screen title="Settings" back="/" testid="settings">
       <LockSettings />
@@ -238,7 +242,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     const receive = `${home}/receive`
     const send = `${home}/send`
     // johba's pending screen afresh on each route, as when each route had a screen of its own
-    const walletSend = <WalletSend key={path} {...view} reopen={reopen} sites={pending && asks} back={testnets ? home : undefined} />
+    const walletSend = <WalletSend key={path} {...view} reopen={reopen} back={testnets ? home : undefined} />
     // Home under the panel after a setup (screens/ready-over.tsx), which stays once closed so Home
     // stays as it is
     const under = (screen: VNode) => over ? <ReadyOver at={over} receive={receive}>{screen}</ReadyOver> : screen
@@ -246,12 +250,11 @@ export default function BrowserWallet({ path }: { path: string }) {
     // reviewed Safe under the panel
     if (testnets) return under(
       <WalletShell path={standIn ? '/' : path} reload={() => reload(true)} wallet={{
-        account: wallet, chain, pending, send: walletSend, asks: alerts, ended,
+        account: wallet, chain, pending, send: walletSend, asks: alerts, sheet, ended, connected: sites.connected,
         siteBar: <FlatSiteBar connection={sites.connection} />, outcome: outcome && <TransferResult result={outcome} />,
       }} />
     )
-    if (pending) return walletSend
-    if (path === send) return withAlerts(walletSend)
+    if (pending || path === send) return withAlerts(walletSend)
     if (path === receive) return withAlerts(
       <Screen title="Receive" back="/" testid="receive">
         <ReceiveAddress safe={wallet.safe} label="Your Winterlock Wallet" name="Winterlock Wallet" network={network} hash={wallet.verifiedQuorum} />
@@ -259,18 +262,25 @@ export default function BrowserWallet({ path }: { path: string }) {
     )
     if (path === `${home}/activity`) return withAlerts(<FlatActivity wallet={wallet} chain={chain} />)
     if (path.startsWith(`${home}/token/`)) return withAlerts(<FlatToken wallet={wallet} chain={chain} token={path.slice(`${home}/token/`.length)} network={network} />)
-    return under(
-      <Screen title="Winterlock Wallet" testid="safe">
+    // Connected sites, from the bar's menu on Home: the sites connected to this wallet in this
+    // window, each with its Disconnect (screens/flat-sites.tsx), as our Home's menu opens them on
+    // the test networks
+    if (path === `${home}/sites`) return withAlerts(
+      <Screen title={BAR_TEXTS.sites} back="/" testid="home-sites">
+        <FlatConnectedSites connected={sites.connected} here={{ chain, safe: wallet.safe }} />
+      </Screen>
+    )
+    const menu = { label: BAR_TEXTS.thisWallet, actions: [{ label: BAR_TEXTS.sites, href: `#${home}/sites`, testid: 'menu-sites' }] }
+    return withAlerts(under(
+      <Screen title="Winterlock Wallet" testid="safe" menu={menu}>
         <FlatSiteBar connection={sites.connection} />
-        <FlatHome wallet={wallet} chain={chain} network={network}>
-          {asks}
-        </FlatHome>
+        <FlatHome wallet={wallet} chain={chain} network={network} />
         {outcome && <TransferResult result={outcome} />}
         <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
         <p class="t-small">No backup. Deleting your browser data loses this wallet.</p>
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>
       </Screen>
-    )
+    ))
   }
   const review = view?.review
   function confirm() {

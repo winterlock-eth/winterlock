@@ -3,6 +3,8 @@ import json
 import unittest
 from pathlib import Path
 
+from mnemonic import Mnemonic
+
 from winterlock_signer import erc8499, hbkd
 from winterlock_signer.keccak import keccak256 as keccak
 
@@ -42,7 +44,28 @@ def flat_examples(version, key):
     return result
 
 
+def member(key):
+    manifest = json.loads((VECTORS.parents[3] / "contracts/flat-owner.json").read_text())
+    init = bytes.fromhex(manifest["member"]["initCodePrefix"][2:] + key[2:])
+    return "0x" + keccak(b"\xff" + bytes.fromhex(manifest["deployer"][2:] + manifest["member"]["salt"][2:]) +
+                         keccak(init))[-20:].hex()
+
+
 class DerivationVersions(unittest.TestCase):
+    def test_manager_keys(self):
+        """Seeds from the words of 12 and 24, and the members of the keys that lsfk makes from them
+        (signer/tools/lsfk_vectors.py names it and its commit: `lsfk kat F_SEED 13 MESSAGE`)."""
+        for version, suite in json.loads(VECTORS.read_text()).items():
+            managers = suite["winterlock"]["managers"]
+            self.assertEqual([len(bytes.fromhex(m["entropy"][2:])) for m in managers], [16, 32, 32])
+            for m in managers:
+                with self.subTest(version=version, entropy=m["entropy"]):
+                    words = Mnemonic("english").to_mnemonic(bytes.fromhex(m["entropy"][2:])).split()
+                    root = evm(hbkd.root(hbkd.bip39_seed(words, "")), version)
+                    seed = hbkd.stateless_seed(root, "winterlock.eth/leanSPHINCS-f-keccak/b13", 32)
+                    self.assertEqual("0x" + seed.hex(), m["f_seed"])
+                    self.assertEqual(member(m["key"]), m["owner"])
+
     def test_published_seeds(self):
         for version, suite in json.loads(VECTORS.read_text()).items():
             with self.subTest(version=version):

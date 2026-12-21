@@ -24,7 +24,7 @@ const mail = {
 
 it('decodes both parameter orders, refuses raw hashes, old methods, wrong accounts and truncated reviews', () => {
   const personal = (params: unknown[]) => flatSiteMessage(sample, CHAIN, 'personal_sign', params)
-  const expected = { method: 'personal_sign', hash: hashMessage('hello'), body: 'hello', permit: false }
+  const expected = { method: 'personal_sign', hash: hashMessage('hello'), body: 'hello', permit: false, view: { text: 'hello' } }
   expect(personal([sample.safe, toHex('hello')])).toEqual(expected)
   expect(personal(['hello', sample.safe])).toEqual(expected)
   expect(() => personal([zeroHash, sample.safe])).toThrow('32-byte')
@@ -60,7 +60,9 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('pins each side-pa
     const wallet = await setupFlat(env, manager, local)
     const { safe } = wallet
     let ask: FlatAsk | undefined
-    const site = flatDapps(env, local, wallet, request => { ask = request })
+    // the connection's changes, which Connected sites and the site bar read again on (flat-sites.tsx)
+    let changes = 0
+    const site = flatDapps(env, local, wallet, request => { ask = request }, undefined, () => changes++)
     const send = (method: string, params: unknown[] = []) => site.answer(ORIGIN, 7, method, params)
     const sign = () => send('personal_sign', ['hello', safe])
     const messages = async () => (await all<StatelessRecord>(db, 'stateless')).filter(r => r.kind === 'message')
@@ -81,12 +83,15 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('pins each side-pa
     expect(await site.answer('https://other.example', 7, 'eth_accounts', [])).toEqual([])
     expect(site.connected(7, ORIGIN)).toBe(true)
     expect(site.connected(8, ORIGIN)).toBe(false)
+    expect([site.connections(), changes]).toEqual([[{ tab: 7, origin: ORIGIN }], 1])
     site.disconnect(8, ORIGIN)
     site.disconnect(7, 'https://other.example')
+    expect([site.connections(), changes]).toEqual([[{ tab: 7, origin: ORIGIN }], 1])
     expect(await send('eth_accounts')).toEqual([safe])
     const interrupted = sign()
     const oldReview = ask!
     site.disconnect(7, ORIGIN)
+    expect([site.connected(7, ORIGIN), site.connections(), changes]).toEqual([false, [], 2])
     await expect(interrupted).rejects.toMatchObject({ code: 4900 })
     await oldReview.approve()
     expect(await messages()).toHaveLength(0)

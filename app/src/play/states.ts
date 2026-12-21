@@ -49,7 +49,11 @@ import { DAVE } from './world'
 // What follows the signature (screens/send-result.tsx): imported apart, as the lines above
 import type { Hex } from 'viem'
 import { LOW_GAS_KEY, STAND_IN_KEY, type StandIn } from './catalog-send'
-import { type FlatAsk, lowEth } from '../lib/flat-dapps'
+import { type FlatAsk, type SiteTx, lowEth } from '../lib/flat-dapps'
+// the flat wallet's site requests in our design (screens/flat-sites.tsx): imported apart, as the lines above
+import { hashMessage } from 'viem'
+import { type FlatQuote, withFlatRefund } from '../lib/flat-relay'
+import type { FlatConnection } from '../screens/flat-sites'
 import { LOW_ETH } from '../lib/flat-relay'
 import { SITE_CONTRACT } from './world'
 import { putBookEntry } from '../lib/recipients'
@@ -318,9 +322,61 @@ async function walletAlone(db: IDBDatabase, w: World) {
  * relayer's quote says the fee is at most 0.000713 ETH. */
 export const LOW_ETH_SAMPLE = { balance: parseEther('0.0025'), value: parseEther('0.002'), fee: parseEther('0.000713') }
 
-/** A site's request on the wallet's screen, under the screen bar as the wallet shows it there
- * (screens/flat-sites.tsx, FlatSiteAsk; play/catalog.tsx): null where no state set one. */
-export const SITE_ASK: { ask: FlatAsk | null } = { ask: null }
+/** A site's request over the wallet's screen from its bar's row, as the wallet opens it there
+ * (screens/flat-sites.tsx, useFlatSiteAsk; play/catalog.tsx): null where no state set one.
+ * `connected`: the flat wallet's Connected sites (FlatConnectedSites), where a state set them. */
+export const SITE_ASK: { ask: FlatAsk | null; connection?: FlatConnection; connected?: FlatConnection[] } = { ask: null }
+
+/** The tester page's Swap as a site asks for it (specs tester-flow.md, 5): from the wallet, 0.01
+ * ETH for USDC through Uniswap's SwapRouter02 on Sepolia (exactInputSingle, WETH to USDC at the
+ * 0.05 % pool), at least 363.48 USDC back; the relayer's quote says the fee is at most 0.000713 ETH. */
+const SWAP_ROUTER: Address = '0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E'
+const SWAP_IN = parseEther('0.01')
+const SWAP_DATA = encodeFunctionData({
+  abi: parseAbi(['function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)']),
+  functionName: 'exactInputSingle',
+  args: [{ tokenIn: WETH, tokenOut: USDC, fee: 500, recipient: WALLET, amountIn: SWAP_IN, amountOutMinimum: 363_480_000n, sqrtPriceLimitX96: 0n }],
+})
+const FLAT_WALLET = { owner: OWNER, safe: WALLET, nonce: 0n, balance: parseEther('0.3'), registration: '0x' as const }
+const SWAP_QUOTE: FlatQuote = { url: '', chain: CHAIN, safe: WALLET, registration: '0x', hash: '0x', receiver: PAYEE, safeTxGas: 200_000n, baseGas: parseEther('0.000713') - 200_000n, total: parseEther('0.000713') }
+const SWAP_TX: SiteTx = (() => {
+  const intent = { kind: 'call' as const, nonce: 0n, to: SWAP_ROUTER, value: SWAP_IN, data: SWAP_DATA }
+  const tx = safeTx({ to: SWAP_ROUTER, value: SWAP_IN, data: SWAP_DATA, nonce: 0n })
+  return { review: { wallet: FLAT_WALLET, intent, tx, tree: undefined, quote: SWAP_QUOTE, known: false, similar: [] } as unknown as SiteTx['review'], tx: withFlatRefund(tx, SWAP_QUOTE), ignored: ['gas'] }
+})()
+
+/** A sign-in message (EIP-4361) the sample site asks the wallet to sign. */
+const SIGN_IN = `app.example.org wants you to sign in with your Ethereum account:\n${WALLET}\n\nSign in to App Example.\n\nURI: ${SITE}\nVersion: 1\nChain ID: ${CHAIN}\nNonce: 8f2c1a7d\nIssued At: 2026-12-18T09:00:00Z`
+
+/** The wallet alone on Home, the sample site's request to it in the flat wallet (lib/flat-dapps.ts,
+ * FlatAsk): to connect, the Swap's transaction, or a message; or, with `connected`, the site
+ * connected and no request (the site bar's). */
+const flatAsk = (want: 'connect' | 'tx' | 'message' | 'connected') => async (db: IDBDatabase, w: World) => {
+  await walletAlone(db, w)
+  const base = { id: 1, origin: SITE, chain: CHAIN, approve: async () => {}, reject: () => {} }
+  if (want === 'connected') SITE_ASK.connection = { origin: SITE, chain: CHAIN, safe: WALLET, owner: OWNER, disconnect: () => {} }
+  else if (want === 'tx') SITE_ASK.ask = { ...base, tx: SWAP_TX }
+  else if (want === 'message') SITE_ASK.ask = { ...base, message: { method: 'personal_sign', hash: hashMessage(SIGN_IN), body: SIGN_IN, permit: false } }
+  else SITE_ASK.ask = base
+}
+
+/** The wallet alone, the flat wallet's Connected sites listing `origins`, each seeing the wallet. */
+const flatSites = (origins: string[]) => async (db: IDBDatabase, w: World) => {
+  await walletAlone(db, w)
+  SITE_ASK.connected = origins.map((origin) => ({ origin, chain: CHAIN, safe: WALLET, owner: OWNER, disconnect: () => {} }))
+}
+
+/** Once Home shows the wallet's balance (its screen settled, so the bar keeps what a tap opens), a tap. */
+const homeTap = (testid: string) => async () => {
+  await shown('[data-testid="balance-figure"]')
+  await click(`[data-testid="${testid}"]`)
+}
+
+/** Past the guard of a request that appeared by itself (screens/dapp-ask.tsx, AskGuard), a tap. */
+const guardedTap = (testid: string) => async () => {
+  await shown('[data-testid="dapp-guard"][data-guard="off"]')
+  await click(`[data-testid="${testid}"]`)
+}
 
 /** The wallet alone on Home, holding LOW_ETH_SAMPLE's ETH, the sample site's transaction refused
  * over it. */
@@ -1531,7 +1587,16 @@ export const STATES: State[] = [
     seed: withSite,
     then: ask(SITE, 'eth_sendTransaction', [{ from: SAFE, to: SAFE, data: encodeFunctionData({ abi: parseAbi(['function enableModule(address module)']), functionName: 'enableModule', args: [PAYEE] }) }]),
   },
-  { id: 'site-low-eth', label: `A site’s transaction refused on your wallet’s Home, under the screen bar as the tester build shows it there (screens/flat-sites.tsx; Q323): “Transaction refused”, the site’s origin, then “${lowEth(LOW_ETH_SAMPLE.balance, LOW_ETH_SAMPLE.value, LOW_ETH_SAMPLE.fee).review}” and Dismiss; the site hears its first sentence alone`, route: '/', seed: lowEthAsk },
+  { id: 'site-low-eth', label: `A site’s transaction refused on your wallet’s Home, over it from the screen bar’s row, Home dimmed under the account menu’s scrim (screens/flat-sites.tsx; Q323), as the refused bar says one (dapp-refused.tsx): “Winterlock refused a site’s request without asking you”, “https://app.example.org asked your Winterlock Wallet for a transaction. Nothing was signed.”, then “Why it was refused” open: “${lowEth(LOW_ETH_SAMPLE.balance, LOW_ETH_SAMPLE.value, LOW_ETH_SAMPLE.fee).review}”, and Dismiss; the site hears its first sentence alone`, route: '/', seed: lowEthAsk },
+  { id: 'flat-site-connect', label: 'The flat wallet (local build, tester build): a site asks to connect, in our request’s look, over Home from the screen bar’s row as the account menu opens, Home dimmed under its scrim; Escape is Cancel, a tap on the dimmed Home does nothing (screens/flat-sites.tsx; Max, 19 Dec): “A site asks to connect”, app.example.org’s letter disc and host as the site bar shows them, then the bar’s first step in a ruled panel, its parts 12 px apart as the release’s: “Choose a wallet”, your Winterlock Wallet alone as its row; Next and Cancel, greyed for a moment as the request appeared by itself', route: '/', seed: flatAsk('connect') },
+  { id: 'flat-site-connect-gets', label: 'The flat wallet’s connect request, 2: the network skipped, as the wallet is on one; “What the site gets”, your Winterlock Wallet on its network, “Sees this account’s address and balances. Asks you before anything is signed or sent.”, then Connect, Back and Cancel', route: '/', seed: flatAsk('connect'), then: guardedTap('site-bar-next') },
+  { id: 'flat-site-tx', label: 'The flat wallet: the tester page’s Swap as a site asks for it, in our request’s look, over Home from the screen bar’s row, scrolling inside its sheet: “A site asks for a transaction”, the site’s head, “From your wallet”, the call on the dusk band (Uniswap’s exactInputSingle with 0.01 ETH), Balance changes on the sample chain, the relayer’s fee among them, and Transaction details folded (the network, the Safe’s nonce, the most the fee takes, the fields the wallet ignored, the call data); “Hold to sign and send” and Reject', route: '/', seed: flatAsk('tx') },
+  { id: 'flat-site-message', label: 'The flat wallet: a site asks to sign a sign-in message, in our request’s look, over Home from the screen bar’s row: “A site asks for a signature”, the site’s head, “Sign as your wallet”, the account on its network, the message, “The site gets your wallet’s signature (EIP-1271)” folded; Sign and Reject', route: '/', seed: flatAsk('message') },
+  { id: 'flat-site-connect-send', label: 'The flat wallet: a site asks to connect while Send’s list shows, over Send from the screen bar’s row as on Home, Send dimmed under it, its back control and title too; the request as on Home', route: `/safe/${CHAIN}/${WALLET}/send`, seed: flatAsk('connect') },
+  { id: 'flat-site-bar', label: 'The flat wallet’s site bar on Home, app.example.org connected: our bar (screens/site-bar.tsx), its letter disc, its host, the dusk mark, then Details and Disconnect; no Connect while none is connected, as the flat wallet connects a site on its own request only', route: '/', seed: flatAsk('connected') },
+  { id: 'flat-site-bar-details', label: 'The flat wallet’s site bar, Details: the account the site sees, your Winterlock Wallet on its network, a line with no chevron, as the wallet has the one account', route: '/', seed: flatAsk('connected'), then: homeTap('site-bar-expand') },
+  { id: 'flat-sites', label: 'The flat wallet’s Connected sites, from the menu on Home (local build, tester build): “https://app.example.org sees your wallet” and Disconnect, which ends the connection and tells the site; no WalletConnect, as the flat wallet has none', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([SITE]) },
+  { id: 'flat-sites-none', label: 'The flat wallet’s Connected sites with none connected: “None yet”, as the test networks’ build always shows it (its extension gives sites no provider)', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([]) },
 ]
 
 const safe = `/safe/${CHAIN}/${SAFE}`
