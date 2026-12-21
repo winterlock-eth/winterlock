@@ -2,12 +2,12 @@ package eth.winterlock.admin
 
 import eth.winterlock.admin.core.TransferReview
 
-/** Inactive transfer display helper. Its caller must separately authenticate and
+/** Shows a payment or call. Its caller must separately authenticate and
  * display the network, Safe and request digest from the same immutable review. */
 internal fun Page.transferDetails(tx: TransferReview) {
     title(when {
         tx.cancel -> "Cancel at nonce ${tx.nonce}"
-        tx.amountUsdc != null -> "Send ${tx.amountUsdc} test USDC"
+        tx.tokenAmount != null -> "Send ${tx.tokenAmount} test ${tx.tokenSymbol}"
         tx.tokenUnits != null -> "Review an unverified token call"
         tx.rawCall -> "Review a contract call"
         else -> "Send ${tx.amountEth} test ETH"
@@ -28,8 +28,8 @@ private fun Page.callDetails(tx: TransferReview) {
     })
     mono(addressText(tx.target))
     tx.tokenUnits?.let { units ->
-        if (tx.amountUsdc != null) {
-            text("Sepolia USDC · 6 decimals · ${tx.amountUsdc} test USDC")
+        if (tx.tokenAmount != null) {
+            text("${tx.tokenAmount} test ${tx.tokenSymbol}")
             note("This address matches the phone's offline token list. Check the recipient.")
         } else {
             warn("These bytes match transfer(address,uint256). Another contract can use the same selector for a different action. Token identity and decimals are unknown.")
@@ -59,23 +59,16 @@ private fun Page.callDetails(tx: TransferReview) {
 }
 
 private fun Page.refundDetails(tx: TransferReview) {
-    val currency = if (tx.refundUsdc) "test USDC" else "test ETH"
-    val unit = if (tx.refundUsdc) "raw USDC units" else "wei"
-    heading("REFUND IN " + if (tx.refundUsdc) "SEPOLIA USDC" else "TEST ETH")
-    if (tx.refundUsdc) {
-        note("Gas token · 6 decimals")
-        mono(addressText(tx.gasToken))
+    if (tx.gasPrice == 0uL) {
+        text("No network fee.")
+        return
     }
-    mono("Call gas   ${tx.safeTxGas}\nBase gas   ${tx.baseGas}\nGas price  ${tx.gasPrice} $unit")
-    heading("REFUND RECEIVER")
+    heading("NETWORK FEE")
+    text("About ${tx.refundAtLimit} test ETH at most, paid from the Safe.")
+    mono("Call gas   ${tx.safeTxGas}\nBase gas   ${tx.baseGas}\nGas price  ${tx.gasPrice} wei")
+    heading("FEE RECEIVER")
     mono(addressText(tx.receiver))
-    if (tx.gasPrice > 0uL) {
-        text("Base refund at the signed price is ${tx.baseRefund} $currency. Including the call gas limit gives ${tx.refundAtLimit} $currency.")
-        mono("${tx.refundUnits} $unit", 15f)
-        warn("Actual gas use and overhead can change the refund. A failed transfer can still cost a refund. Check the gas price, token and receiver.")
-    } else {
-        text("No gas refund.")
-    }
+    warn("The final fee can differ. A failed payment can still cost a fee.")
 }
 
 /** A separate explicit decision for a call whose effects this phone cannot determine. */

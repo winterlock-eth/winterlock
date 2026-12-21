@@ -31,7 +31,7 @@ const setup = encodeFunctionData({
   abi: parseAbi(['function setup(address[],uint256,address,bytes,address,address,uint256,address)']),
   args: [[owner], 1n, zeroAddress, '0x', SAFE.handler, zeroAddress, 0n, zeroAddress],
 })
-const proxy = '0x' + readFileSync(here('../src/safe-proxy-creation.hex'), 'utf8').trim()
+const proxy = /PROXY_CREATION_CODE: Hex = '(0x[0-9a-f]+)'/.exec(readFileSync(here('../../../app/src/lib/solo.ts'), 'utf8'))[1]
 const safe = getContractAddress({
   opcode: 'CREATE2', from: SAFE.factory, bytecode: concatHex([proxy, padHex(SAFE.l2, { size: 32 })]),
   salt: keccak256(encodePacked(['bytes32', 'uint256'], [keccak256(setup), BigInt(tag('winterlock.solo-safe.v1'))])),

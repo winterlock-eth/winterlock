@@ -108,7 +108,6 @@ val buildRust by tasks.registering(Exec::class) {
     commandLine("./build-rust.sh")
     if (flatPrototype) args("--flat-prototype")
     inputs.property("flatPrototype", flatPrototype)
-    if (flatPrototype) inputs.file("../../contracts/flat-owner.json")
     environment("ANDROID_HOME", android.sdkDirectory.path)
     inputs.files(
         fileTree("../rust") { exclude("target") },
@@ -121,6 +120,10 @@ val buildRust by tasks.registering(Exec::class) {
         "../release/toolchain.json",
         "../build-rust.sh",
         "../rust/fixtures",
+        fileTree("../testtool/parts/src"),
+        "../testtool/parts/Cargo.toml",
+        "../../contracts/flat-owner.json",
+        "../../contracts/flat-tokens.json",
         "../rust/uniffi.toml",
     )
     outputs.dir(layout.buildDirectory.dir("rust"))

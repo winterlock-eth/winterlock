@@ -1460,6 +1460,7 @@ dependencies = [
  "uniffi",
  "ur",
  "winterlock-core",
+ "winterlock-parts",
 ]
 
 [[package]]

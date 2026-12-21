@@ -30,11 +30,6 @@ const DEPLOYER: Address = h20("4e59b44847b379578588920cA78FbF26c0B4956C");
 const SALT: Word = h32("810ebd654e6438d559a8c4ea2546fdc404b6982523aede8db34466b18120ee2e");
 const PREFIX_HASH: Word = h32("45ef26bf78f91689d3e30c0ca164661fa4c04003b51e572de56bf8513d87fe91");
 const MANIFEST: &str = include_str!("../../../contracts/flat-owner.json");
-// Safe v1.4.1's canonical release (app/src/lib/solo.ts).
-const SAFE_FACTORY: Address = h20("4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67");
-const SAFE_L2: Address = h20("29fcB43b46531BcA003ddC8FCB67FFE91900C762");
-const SAFE_HANDLER: Address = h20("fd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99");
-const SAFE_PROXY: &str = include_str!("safe-proxy-creation.hex");
 
 pub type Refusal = &'static str;
 type Result<T> = core::result::Result<T, Refusal>;
@@ -243,26 +238,28 @@ pub fn member(genesis: &Word) -> Result<Address> {
     Ok(create2(&DEPLOYER, &SALT, &keccak256_parts(&[&prefix, genesis])))
 }
 
-/// The member's own 1-of-1 Safe with Safe's canonical v1.4.1 release (app/src/lib/solo.ts).
-pub fn own_safe(owner: &Address) -> Address {
-    let mut setup = vec![0xb6, 0x3e, 0x80, 0x0d];
-    let words = [
-        word_u64(0x100), // owners
-        word_u64(1),     // threshold
-        ZERO,
-        word_u64(0x140), // data
-        word_address(&SAFE_HANDLER),
-        ZERO,
-        ZERO,
-        ZERO,
-        word_u64(1),
-        word_address(owner),
-        ZERO,
-    ];
-    setup.extend_from_slice(words.as_flattened());
-    let salt = keccak256_parts(&[&keccak256(&setup), &keccak256(b"winterlock.solo-safe.v1")]);
-    let proxy = hex::decode(SAFE_PROXY.trim()).expect("pinned proxy code");
-    create2(&SAFE_FACTORY, &salt, &keccak256_parts(&[&proxy, &word_address(&SAFE_L2)]))
+/// The same SafeL2 1.4.1 factory, singleton, fallback and salt as app/src/lib/solo.ts.
+/// Derived offline, so a request cannot silently name another Safe.
+pub fn solo_safe(owner: &Address) -> Address {
+    const FACTORY: Address = h20("4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67");
+    const HANDLER: Address = h20("fd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99");
+    // keccak256(proxyCreationCode() || word_address(SAFE_141.singletonL2))
+    const INIT: Word = h32("e298282cefe913ab5d282047161268a8222e4bd4ed106300c547894bbefd31ee");
+    // Safe.setup([owner], 1, address(0), "", HANDLER, address(0), 0, address(0))
+    let setup = keccak256_parts(&[
+        &[0xb6, 0x3e, 0x80, 0x0d],
+        &word_u64(8 * 32),
+        &word_u64(1),
+        &[0; 32],
+        &word_u64(10 * 32),
+        &word_address(&HANDLER),
+        &[0; 32 * 3],
+        &word_u64(1),
+        &word_address(owner),
+        &[0; 32],
+    ]);
+    let salt = keccak256_parts(&[&setup, &keccak256(b"winterlock.solo-safe.v1")]);
+    create2(&FACTORY, &salt, &INIT)
 }
 
 impl Request {
@@ -283,7 +280,7 @@ impl Request {
         }
         let genesis = r.nonzero()?;
         let owner = member(&genesis)?;
-        let own_safe = (!local(chain)).then(|| own_safe(&owner));
+        let own_safe = (!local(chain)).then(|| solo_safe(&owner));
         let place = Place { chain, owner, own_safe };
         let body = match kind {
             0x01..=0x07 => management(kind, &mut r, &place, now)?,
@@ -630,7 +627,7 @@ pub fn token_transfer(tx: &SafeTx) -> Option<(Address, U256)> {
     Some((words[12..32].try_into().unwrap(), amount))
 }
 
-fn check_transaction(tx: &SafeTx, owner: &Address, safe: &Address) -> Result<()> {
+pub fn check_transaction(tx: &SafeTx, owner: &Address, safe: &Address) -> Result<()> {
     if tx.operation != Operation::Call {
         return Err("This would run another contract's code as the Safe. The phone never signs that.");
     }
