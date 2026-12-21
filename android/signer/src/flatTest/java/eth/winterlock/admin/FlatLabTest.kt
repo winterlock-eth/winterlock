@@ -22,7 +22,7 @@ class FlatLabTest {
     private val ring = TestRing()
     private val managerRing = TestRing()
     private val managerDir = File(dir, "manager").apply { mkdir() }
-    private val seed = ByteArray(16).apply { java.security.SecureRandom().nextBytes(this) }
+    private val seed = ByteArray(32).apply { java.security.SecureRandom().nextBytes(this) }
     private var clock: Long? = null // Unix seconds; the lab uses the system clock
     private fun reopen() = FlatSession(CompanionStore(dir, ring) {}, CompanionStore(managerDir, managerRing) {}) {
         clock?.times(1000) ?: System.currentTimeMillis()
