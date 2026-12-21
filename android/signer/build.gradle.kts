@@ -27,7 +27,11 @@ android {
         // A separate installation for invited testers, outside both release signing histories.
         val preview = providers.gradleProperty("testerPreview").orNull == "true"
         require(!preview || companion) { "A tester preview requires -PcompanionPhone=true" }
-        manifestPlaceholders["signerActivity"] = if (flatPrototype) "eth.winterlock.admin.FlatActivity" else "eth.winterlock.admin.MainActivity"
+        manifestPlaceholders["signerActivity"] = when {
+            flatPrototype -> "eth.winterlock.admin.FlatActivity"
+            companion -> "eth.winterlock.admin.SignerActivity"
+            else -> "eth.winterlock.admin.MainActivity"
+        }
         applicationId = when {
             flatPrototype -> "eth.winterlock.admin.flatlab"
             preview -> "eth.winterlock.admin.testnet.preview"
