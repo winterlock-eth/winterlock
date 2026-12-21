@@ -71,6 +71,8 @@ import { TEAM_LOOK_STATES } from './states-team'
 import { WELCOME_STATES } from './states-welcome'
 // Unlocking with a passkey, 1B and 2A6 (#114): apart, as the lines above
 import { PASSKEY_STATES } from './states-passkey'
+// The flat wallet's Activity, ours over what the wallet reads (#336): apart, as the lines above
+import { FLAT_ACTIVITY_STATES } from './states-flat-activity'
 // A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
 import { contractSignature } from '../lib/safe'
 // A shared Safe's review: a call to itself, handed in behind an earlier one, a vote's answer lost (Q300): apart, as the lines above
@@ -408,6 +410,27 @@ async function pricedWeek(db: IDBDatabase, w: World) {
   await walletHistory(db, w)
   await book(db)
   holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
+}
+
+/** The flat wallet's token page in place of the catalog's, where a state set it (play/catalog.tsx;
+ * screens/wallet-shell.tsx, flatTokenPage): Send on for what the wallet pays, its own Activity. */
+export const FLAT_TOKEN = { on: false }
+
+/** The week's wallet (pricedWeek) as the tester build shows it: Sepolia as Ethereum (lib/tester.ts,
+ * as flatNetwork shows it), priced as on mainnet, and the flat wallet's token page. */
+async function flatTesterWeek(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  NETWORKS_STAND_IN.splice(0, NETWORKS_STAND_IN.length, { chain: CHAIN, as: 1 })
+  FLAT_TOKEN.on = true
+}
+
+/** The week's wallet as the test networks' build shows it: on Sepolia, no prices (world.ts,
+ * standIns), 0.42 ETH, 320 USDC and 1,500 FROST; the flat wallet's token page. */
+async function flatTestnetWeek(db: IDBDatabase, w: World) {
+  await walletAlone(db, w)
+  await walletCreated(db, w)
+  holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
+  FLAT_TOKEN.on = true
 }
 
 /** The team Safe's Home (home) with the Safe down to 0.0025 ETH (Q329). */
@@ -1246,6 +1269,18 @@ export const STATES: State[] = [
   },
   { id: 'token-hidden', label: 'A token’s page: the 250 USDT, hidden: “Hidden from Home and your balance.” over “Show this token”', route: `/safe/${CHAIN}/${WALLET}/token/${USDT}`, seed: usdtHidden },
   {
+    id: 'flat-token-usdc',
+    label: 'The flat wallet’s token page, ours, as the tester build shows it (Q325, #328): your 320 USDC on Ethereum, priced as on mainnet; its value, the price with its change and the range, the price over the range on the token’s band, read by hover, drag or the arrow keys (Q142); Send on, to Send’s form on USDC; Receive; the network and the contract; at the foot Activity, the wallet’s own, which has no token filter, and Hide this token',
+    route: `/safe/${CHAIN}/${WALLET}/token/${USDC}/${CHAIN}`,
+    seed: flatTesterWeek,
+  },
+  {
+    id: 'flat-token-unlisted',
+    label: 'The flat wallet’s token page as the test networks’ build shows it: 1,500 FROST on Sepolia, a token the wallet doesn’t list: “Test tokens have no price.”, no chart; Send off with Send’s own line, “This wallet sends ETH and its listed tokens only.”; Receive, the network and the contract, Activity and Hide this token',
+    route: `/safe/${CHAIN}/${WALLET}/token/${FROST}/${CHAIN}`,
+    seed: flatTestnetWeek,
+  },
+  {
     id: 'token-spam',
     label: 'A token’s page: “Visit claim-xyz.com”, a symbol the app doesn’t show, so titled “tokens”; under “Other tokens” on Home as it looks like spam, and “Show this token”',
     route: `/safe/${CHAIN}/${WALLET}/token/${SPAM.visit}`,
@@ -1425,6 +1460,7 @@ export const STATES: State[] = [
     seed: acrossNetworks(),
     then: filterThenOpen('42161'),
   },
+  ...FLAT_ACTIVITY_STATES,
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'safe-check', label: 'Check the team Safe’s signers, 2 of 3', route: `/safe/${CHAIN}/${SAFE}/check`, seed: sampleSigner },
   { id: 'safe-check-unknown', label: 'The check cannot classify one of three required signers', route: `/safe/${CHAIN}/${ALL_SIGN_SAFE}/check`, seed: sampleSigner },
