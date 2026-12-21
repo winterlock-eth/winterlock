@@ -1,20 +1,23 @@
 // Loading placeholders (design/components.css, 59; Max's pick of 21 Dec, Option A and the zero-jump
-// construct): while Home's values are read, each slot holds its place with a placeholder inside the
-// real component's element, the poster busy and "Reading…" said once; once read, the content in
-// the same elements and no placeholder left. Home is rendered into a page (test/mini-dom.ts) over
-// the play page's stand-ins (src/play/world.ts), its chain held back to keep it reading.
+// construct): while Home's or Activity's values are read, each slot holds its place with a
+// placeholder inside the real component's element, the region busy and "Reading…" said once; once
+// read, the content in the same elements and no placeholder left. The screens are rendered into a
+// page (test/mini-dom.ts) over the play page's stand-ins (src/play/world.ts), their chain held back
+// to keep them reading.
 
 import { readFileSync } from 'node:fs'
 import { IDBFactory } from 'fake-indexeddb'
 import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
-import { parseEther } from 'viem'
+import { type Address, parseEther, toFunctionSelector } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext } from '../src/app'
 import { openDb } from '../src/lib/db'
+import { ENS_RESOLVER, forgetNames } from '../src/lib/ens'
 import { forgetKnown, knownKey, lastKnown } from '../src/lib/last-known'
 import { STATES } from '../src/play/states'
-import { ALL_SIGN_SAFE, CHAIN, OWNER, SAFE, WAITING, type World, network, standIns } from '../src/play/world'
+import { ALL_SIGN_SAFE, CHAIN, DAVE, OWNER, SAFE, WAITING, type World, network, standIns } from '../src/play/world'
+import { ActivityScreen } from '../src/screens/activity'
 import { type OwnWaiting, OwnWaitingContext, SafeScreen } from '../src/screens/safe-home'
 import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
@@ -70,7 +73,7 @@ async function home(db: IDBDatabase, w: World, safe = SAFE, own: OwnWaiting[] = 
 
 /** Settles until `selector` shows, as the screen's reads come back. */
 async function until(selector: string) {
-  for (let i = 0; i < 200 && !$(selector); i++) await settle()
+  for (const end = Date.now() + 10_000; !$(selector) && Date.now() < end; ) await settle()
   expect($(selector), selector).not.toBeNull()
 }
 
@@ -190,7 +193,7 @@ describe('Home on the way back (stale-while-revalidate)', () => {
     } finally {
       open()
     }
-    for (let i = 0; i < 200 && $('[data-testid="refresh-line"]'); i++) await settle()
+    for (const end = Date.now() + 10_000; $('[data-testid="refresh-line"]') && Date.now() < end; ) await settle()
     expect($('[data-testid="refresh-line"]')).toBeNull()
     expect(figure()).not.toBe(before)
     expect(figure()).toContain('2')
@@ -221,6 +224,96 @@ describe('Home on the way back (stale-while-revalidate)', () => {
     } finally {
       open()
     }
+  })
+})
+
+describe('Activity while it is read', () => {
+  /** Every request to the stand-ins held back until `open` is called. */
+  function holdAll() {
+    let open!: () => void
+    const gate = new Promise<void>((r) => (open = r))
+    const fetch = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => gate.then(() => fetch(url, init)))
+    return open
+  }
+  /** The ENS names' reverse lookups held back until `open` is called. */
+  function holdNames(w: World) {
+    let open!: () => void
+    const gate = new Promise<void>((r) => (open = r))
+    const reverse = toFunctionSelector('reverse(bytes,uint256)')
+    const undo = w.chain.intercept((method, p) => (method === 'eth_call' && String(p[0]?.to).toLowerCase() === ENS_RESOLVER[CHAIN].toLowerCase() && String(p[0]?.data).startsWith(reverse) ? gate.then(() => undefined) : undefined))
+    return () => {
+      undo()
+      open()
+    }
+  }
+  async function activity(db: IDBDatabase, w: World) {
+    const app = { env: { db, core: w.core }, safeAccount: { owner: OWNER }, reload: async () => {} }
+    await act(() => render(h(AppContext.Provider, { value: app as never }, h(ActivityScreen, { chain: CHAIN, safe: SAFE as Address })), root as never))
+  }
+
+  it('first read: a day of rows not read yet in the list’s place, a placeholder in each slot, the list busy and “Reading your activity…” said once; then the rows in the same elements', async () => {
+    const { w, db } = await seeded()
+    w.service.receive(SAFE, { from: DAVE, value: parseEther('0.5'), hash: `0x${'d1'.repeat(32)}`, at: new Date().toISOString() })
+    const open = holdAll()
+    try {
+      await activity(db, w)
+      for (let i = 0; i < 5; i++) await settle()
+      expect($('[data-testid="activity-list"]')!.getAttribute('aria-busy')).toBe('true')
+      const day = $('[data-testid="activity-reading"]')!
+      expect(day.getAttribute('class')).toBe('activity__day')
+      expect(day.querySelector('.activity__date')!.getAttribute('aria-hidden')).toBe('true')
+      expect(day.querySelector('.activity__date .placeholder')!.getAttribute('class')).toBe('placeholder placeholder--muted')
+      expect(day.querySelector('.activity__rows')!.getAttribute('aria-hidden')).toBe('true')
+      const rows = $$('[data-testid="row-reading"]')
+      expect(rows).toHaveLength(4)
+      expect(rows[0].getAttribute('class')).toBe('activity-row')
+      expect(rows[0].tagName.toLowerCase()).toBe('span')
+      const slot = (c: string) => rows[0].querySelector(`.${c} .placeholder`)?.getAttribute('class')
+      expect(['activity-art', 'activity-row__kind', 'activity-row__title', 'activity-amount__figure', 'activity-row__pic', 'activity-row__who', 'activity-row__end'].map(slot)).toEqual([
+        'placeholder placeholder--disc',
+        'placeholder placeholder--glyph placeholder--muted activity-row__icon',
+        'placeholder',
+        'placeholder',
+        'placeholder placeholder--pic placeholder--muted',
+        'placeholder placeholder--muted',
+        'placeholder placeholder--muted',
+      ])
+      const status = day.querySelector('[role="status"]')!
+      expect([status.getAttribute('class'), status.textContent]).toEqual(['sr-only', 'Reading your activity…'])
+      expect($('[data-testid="activity-reading"] a')).toBeNull()
+    } finally {
+      open()
+    }
+    await until('[data-testid="activity-name"]')
+    expect($('[data-testid="activity-reading"]')).toBeNull()
+    expect($$('.placeholder')).toEqual([])
+    expect($('[data-testid="activity-list"]')!.getAttribute('aria-busy')).toBeNull()
+  })
+
+  it('an ENS name still read: a muted block in who’s place on a row that shows the rest, the row busy; then the name', async () => {
+    forgetNames()
+    const { w, db } = await seeded()
+    w.service.receive(SAFE, { from: DAVE, value: parseEther('0.5'), hash: `0x${'d2'.repeat(32)}`, at: new Date().toISOString() })
+    const open = holdNames(w)
+    try {
+      await activity(db, w)
+      await until(`[data-testid="activity-party"][data-address="${DAVE}"]`)
+      const who = $(`[data-testid="activity-party"][data-address="${DAVE}"]`)!
+      expect(who.getAttribute('data-reading')).toBe('true')
+      expect(who.getAttribute('class')).toBe('activity-row__who')
+      expect(who.querySelectorAll('.placeholder').map((p) => [p.getAttribute('class'), p.getAttribute('aria-hidden')])).toEqual([['placeholder placeholder--muted', 'true']])
+      const row = who.closest('[data-testid="activity-row"]')!
+      expect(row.getAttribute('aria-busy')).toBe('true')
+      expect(row.querySelector('.activity-row__title')!.textContent).toBe('Received')
+      expect(row.querySelector('time')).not.toBeNull()
+    } finally {
+      open()
+    }
+    await until('[data-testid="activity-name"]')
+    expect($('[data-testid="activity-name"]')!.textContent).toBe('dave.eth')
+    expect($('[data-reading="true"]')).toBeNull()
+    expect($('[data-testid="activity-row"][aria-busy="true"]')).toBeNull()
   })
 })
 

@@ -16,7 +16,7 @@ import { type Asset, type Quotes, coinOf, pricedTokens, quotesFor, totalOf, usdO
 import { tokenLogo } from '../lib/token-logos'
 import { RoundAction, Screen } from '../ui'
 import { useWallet } from '../wallet-context'
-import { Row, TEXTS as ACTIVITY_TEXTS, pastRow } from './activity'
+import { ActivityReading, Row, TEXTS as ACTIVITY_TEXTS, pastRow } from './activity'
 import { DollarFigure, FigureReading, Horizon, PosterFigure } from './safe-home'
 import { TokenList, TokenMark, TokenRowsReading } from './safe-shared'
 import { TEXTS as TOKEN_TEXTS, knownLabel, routeToken } from './token'
@@ -220,7 +220,8 @@ export function FlatActivity(props: { wallet: FlatAccount; chain: number }) {
 }
 
 /** Activity's list, newest first and by day, in the redesign's rows (activity.tsx, Row); while it
- * is read, the signer bands; where it couldn't be read, why, and a way to ask again. */
+ * is read, a day of rows not read yet in the list's place (ActivityReading); where it couldn't be
+ * read, why, and a way to ask again. */
 export function FlatActivityView(props: { chain: number; list: FlatActivityData | null; error: string; again: () => void; now?: number }) {
   const { list } = props
   const entries: ActivityEntry[] = list?.entries ?? []
@@ -236,14 +237,9 @@ export function FlatActivityView(props: { chain: number; list: FlatActivityData 
           </button>
         </div>
       ) : !list ? (
-        <p class="activity__reading" role="status" data-testid="activity-reading">
-          <span class="bands bands--small bands--loading" aria-hidden="true">
-            {Array.from({ length: 5 }, (_, i) => (
-              <span key={i} class="band" />
-            ))}
-          </span>
-          <span>{ACTIVITY_TEXTS.reading}…</span>
-        </p>
+        <section class="activity" aria-label={ACTIVITY_TEXTS.title} aria-busy="true">
+          <ActivityReading />
+        </section>
       ) : !entries.length ? (
         <p class="activity__empty" data-testid="activity-empty">
           {ACTIVITY_TEXTS.empty}
