@@ -6,7 +6,7 @@ import { AppContext } from '../app'
 import { type SafeAccount, getSafeAccount } from '../lib/db'
 import { asks, startDapps, watchAsks } from '../lib/dapp-ext'
 import { startSiteHere } from '../lib/site-here'
-import { BarSheet, HeaderAlerts, HeaderExtra, HeaderSheet, ScreenDb, SiteSlot } from '../ui'
+import { BarSheet, HeaderAlerts, HeaderExtra, HeaderSheet, HeaderStrip, ScreenDb, SiteSlot } from '../ui'
 import { ActivityScreen, activityRoute } from '../screens/activity'
 import { ActivityDetail } from '../screens/activity-detail'
 import { AskBar } from '../screens/dapp-ask'
@@ -24,6 +24,7 @@ import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar, flatAskTitle, isFullSiteA
 import { SiteBar } from '../screens/site-bar'
 import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
+import { SubmitStrip } from '../screens/submit-strip'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
@@ -81,8 +82,11 @@ export function Catalog({ db }: { db: IDBDatabase }) {
                 <HeaderAlerts.Provider value={SITE_ASK.ask ? null : <><AskBar /><RefusedBar /></>}>
                   <HeaderSheet.Provider value={siteAsk(db)}>
                     <SiteSlot.Provider value={{ bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
-                      {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx) */}
-                      <OwnWaitingContext.Provider value={standInWaiting}>{page(path, device)}</OwnWaitingContext.Provider>
+                      {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx); the
+                          submitting strip, where a state set one (play/states-strip.ts) */}
+                      <HeaderStrip.Provider value={<SubmitStrip />}>
+                        <OwnWaitingContext.Provider value={standInWaiting}>{page(path, device)}</OwnWaitingContext.Provider>
+                      </HeaderStrip.Provider>
                     </SiteSlot.Provider>
                   </HeaderSheet.Provider>
                 </HeaderAlerts.Provider>
