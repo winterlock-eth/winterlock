@@ -3,7 +3,8 @@ import { accountName, theSafe } from '../lib/wallet-view'
 // transaction, a message. The first waiting request is shown; the panel comes here when one
 // arrives and goes back once none is left. Plus the list of connected sites, on the home. A dapp
 // through WalletConnect (lib/walletconnect.ts) asks the same way; its name and URL are its own word.
-// A site's own request to connect shows the site as the site bar does and the bar's steps (#261).
+// Every request shows the site as the site bar does (#282); a site's own request to connect takes
+// the bar's steps too (#261).
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
@@ -150,44 +151,8 @@ export function DappAskScreen() {
           </div>
         </details>
       )}
-      {/* who asks, first: a site asking to connect as the site bar shows it, its icon and its host (#261) */}
-      {a.want.kind === 'connect' && !a.via ? (
-        <div class="stack stack--sm" data-testid="dapp-origin" data-origin={a.origin}>
-          <SiteHead origin={a.origin} />
-          {list.length > 1 && <p class="origin-row__meta">{list.length - 1} more waiting after this one.</p>}
-        </div>
-      ) : (
-        // any other: its letter on a disc beside its name (design/components.css, "Who asks")
-        <Panel>
-          <div class="origin-row">
-            <span class="origin-row__disc" aria-hidden="true">
-              {initial(a.via ? a.via.name : a.origin)}
-            </span>
-            <div class="origin-row__who">
-              {a.via ? (
-                <>
-                  <p>
-                    From <strong class="origin-row__host" data-testid="dapp-origin">{a.via.name}</strong> through WalletConnect
-                  </p>
-                  {a.via.url && (
-                    <p class="origin-row__meta">
-                      <code data-testid="dapp-url">{a.via.url}</code>
-                    </p>
-                  )}
-                  <p class="origin-row__meta" data-testid="dapp-claim">
-                    Its name and address are what it says of itself: nothing checks them.
-                  </p>
-                </>
-              ) : (
-                <p>
-                  From <strong class="origin-row__host" data-testid="dapp-origin">{a.origin}</strong>
-                </p>
-              )}
-              {list.length > 1 && <p class="origin-row__meta">{list.length - 1} more waiting after this one.</p>}
-            </div>
-          </div>
-        </Panel>
-      )}
+      <AskHead a={a} more={list.length - 1} />
+
       <AskGuard key={a.id} id={a.id}>
         <AskListGate key={a.id} a={a}>
           {a.want.kind === 'connect' ? (
@@ -202,6 +167,44 @@ export function DappAskScreen() {
         </AskListGate>
       </AskGuard>
     </Screen>
+  )
+}
+
+/** Who asks, first on every request's screen (#261, #282): a site as the site bar's row shows it,
+ * its icon and its host (SiteHead); a dapp through WalletConnect in the same row, its letter on the
+ * disc and its name, both its own word, so never an icon the browser has for the address it gives;
+ * under it that address and that nothing checks either. `more`: the requests after this one. */
+export function AskHead(props: { a: Ask; more: number }) {
+  const { a, more } = props
+  return (
+    <div class="stack stack--sm" data-testid="dapp-origin" data-origin={a.origin}>
+      {a.via ? (
+        <>
+          <p class="site-bar__site" data-testid="dapp-head">
+            <span class="site-icon site-icon--letter" aria-hidden="true">
+              {initial(a.via.name)}
+            </span>
+            <span class="site-bar__host" data-testid="dapp-name">
+              {a.via.name}
+            </span>
+          </p>
+          <div>
+            <p class="origin-row__meta">Through WalletConnect</p>
+            {a.via.url && (
+              <p class="origin-row__meta">
+                <code data-testid="dapp-url">{a.via.url}</code>
+              </p>
+            )}
+            <p class="origin-row__meta" data-testid="dapp-claim">
+              Its name and address are what it says of itself: nothing checks them.
+            </p>
+          </div>
+        </>
+      ) : (
+        <SiteHead origin={a.origin} />
+      )}
+      {more > 0 && <p class="origin-row__meta">{more} more waiting after this one.</p>}
+    </div>
   )
 }
 
