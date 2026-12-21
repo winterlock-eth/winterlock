@@ -12,6 +12,19 @@ import { type SignerReply, type SignerRequest, checkReply, readReply } from './s
 type Exchange = (ask: PhoneAsk) => Promise<SignerReply>
 export const exchanges = new WeakMap<IDBDatabase, Exchange>()
 
+/** The user closed the exchange, or left its screen. */
+export class PhoneCancelled extends Refused {
+  constructor() { super('Phone request cancelled. Nothing submitted.') }
+}
+
+/** Held in every window of this browser while a code shows. */
+const ASKING = 'winterlock-phone-ask'
+
+/** Refuse a signature another window would keep waiting for as long as its phone request is open. */
+export async function refuseWhilePhoneAsks() {
+  if ((await navigator.locks.query()).held?.some(l => l.name === ASKING)) throw new Refused('Finish the open phone request first.')
+}
+
 export interface CodeProgress { have: number; of: number; done: boolean }
 
 /** A request as its codes, and the reply as far as it is in. */
@@ -74,7 +87,7 @@ export async function askPhone(env: { db: IDBDatabase; core: Core }, request: Si
   const ask = new PhoneAsk(await adminWasm(), env.core, request)
   try {
     assertUnlocked(env.db)
-    const reply = await exchange(ask)
+    const reply = await navigator.locks.request(ASKING, () => exchange(ask))
     assertUnlocked(env.db)
     return reply
   } finally {

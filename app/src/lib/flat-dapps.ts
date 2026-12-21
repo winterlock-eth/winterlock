@@ -10,7 +10,7 @@ import { CODE, RpcFail, USER_REJECTED, printable } from './dapp-rpc'
 import { checkedIntent, storeIntent } from './flat-intent'
 import {
   type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, flatMessage, flatPayment, readFlat, readPendingFlat,
-  requireNoPayment, requireReviewedAccount,
+  checkPhoneVote, requireNoPayment, requireReviewedAccount,
 } from './flat-owner'
 import { LOW_ETH, LowEth, withFlatRefund } from './flat-relay'
 import { type SiteCall, FLAT_READS, SITE_TX, flatRead, parseSiteTx, siteIntent } from './flat-site-tx'
@@ -18,6 +18,7 @@ import { type CallReview, reviewCall, reviewTokenCall } from './flat-transfer'
 import { noteTokens } from './held-tokens'
 import { quietRefusal, noteRejected } from './quiet'
 import { type SafeTx, mostPaid } from './safe'
+import { PhoneCancelled, refuseWhilePhoneAsks } from './signer-exchange'
 import { assertUnlocked } from './sealed'
 
 type Message = {
@@ -76,6 +77,7 @@ export const lowEth = (balance: bigint, value: bigint, fee?: bigint) => new Refu
 /** The wallet's own refusals (a plain Error, written for the member) reach the page with their
  * words; an RPC, relayer or network failure as a generic refusal. */
 function refusal(e: unknown, code: number = SITE_TX.refused) {
+  if (e instanceof PhoneCancelled) return rejected()
   if (e instanceof RpcFail) return e
   return new RpcFail(code, e instanceof Error && e.constructor === Error ? e.message : 'The wallet could not check this transaction. See the wallet for details.')
 }
@@ -114,7 +116,7 @@ export function flatSiteMessage(wallet: Pick<FlatAccount, 'safe' | 'owner'>, cha
 /** The wallet's checks of a site's call before the member sees it, as for its own payments: the
  * Safe and its key as reviewed, no pending payment, the intent's own rules, the live checks, the
  * relayer's quote, and value plus fee within the balance. */
-async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: SiteCall): Promise<SiteTx> {
+async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: SiteCall, site: string): Promise<SiteTx> {
   await requireNoPayment(env.db).catch(() => { throw busy() })
   const current = await readFlat(env, local)
   requireReviewedAccount(wallet, current)
@@ -127,8 +129,8 @@ async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: S
   if (intent.kind === 'call' && intent.value > current.balance)
     throw new RpcFail(SITE_TX.refused, 'The Safe’s balance does not cover the value of this transaction.')
   const review = await (intent.kind === 'erc20'
-    ? reviewTokenCall(env.db, local, current, intent.token, intent.to, intent.amount)
-    : reviewCall(env.db, local, current, { to: intent.to, value: intent.value, data: intent.data })
+    ? reviewTokenCall(env.db, local, current, intent.token, intent.to, intent.amount, site)
+    : reviewCall(env.db, local, current, { to: intent.to, value: intent.value, data: intent.data }, site)
   ).catch(e => { throw e instanceof LowEth ? lowEth(e.balance, e.value, e.fee) : e })
   const tx = review.quote ? withFlatRefund(review.tx, review.quote) : review.tx
   if (tx.value + mostPaid(tx) > current.balance) throw lowEth(current.balance, tx.value, mostPaid(tx))
@@ -188,7 +190,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
         current.cancel(rejected())
       }
       show({ ...base, tx: 'checking', reject: reject_, async approve() {} })
-      reviewSiteTx(env, local, wallet, call).then(tx => {
+      reviewSiteTx(env, local, wallet, call, origin).then(tx => {
         if (pending !== current) return
         show({
           ...base, tx, reject: reject_,
@@ -196,7 +198,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
             if (current.started || pending !== current || connections.get(tab) !== origin) return
             current.started = current.finishes = true
             try {
-              const receipt = await flatPayment(env, local, tx.review.intent, step, tx.review.quote, tx.review.tree, tx.review.wallet)
+              const receipt = await flatPayment(env, local, tx.review.intent, step, tx.review.quote, tx.review.tree, tx.review.wallet, origin)
               const moved = movesOf(wallet.safe, transfersOf(receipt.logs, null, WETH[local.chain])).flatMap(m => (m.asset.kind === 'erc20' ? [m.asset.token] : []))
               if (moved.length) await noteTokens(env.db, local.chain, wallet.safe, moved).catch(() => {})
               resolve(receipt.transactionHash)
@@ -230,23 +232,25 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
     return refusal(e)
   }
 
-  function ask(origin: string, tab: number, message: Message | undefined) {
+  function ask(origin: string, tab: number, message?: Message, params: unknown[] = []) {
     return new Promise((resolve, reject) => {
       const current = reserve(origin, tab, reject)
       show({
         id: ++next, origin, chain: local.chain, message,
         reject() {
           if (current.started || pending !== current) return
-          noteRejected(origin)
-          current.cancel(rejected())
+          const refused = message?.check?.refused
+          if (!refused) noteRejected(origin)
+          current.cancel(refused ? new RpcFail(CODE.params, `Winterlock doesn’t sign this: ${refused}`) : rejected())
         },
         async approve() {
-          if (current.started || pending !== current) return
+          if (message && wallet.holder) await refuseWhilePhoneAsks()
+          if (current.started || pending !== current || message?.check?.refused) return
           current.started = true
           try {
             const result = await navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
               if (pending !== current) throw closed()
-              if (message) return flatMessage(env, local, message.hash, wallet)
+              if (message) return flatMessage(env, local, message.hash, wallet, { site: origin, content: { method: message.method, params } })
               requireReviewedAccount(wallet, await readFlat(env, local))
               return [wallet.safe]
             })
@@ -261,6 +265,11 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
             resolve(result)
             if (!message) broadcast()
           } catch (e) {
+            // The phone's request was closed: a rejection of this message, and the page stays connected.
+            if (e instanceof PhoneCancelled) {
+              current.cancel(rejected())
+              throw e
+            }
             if (pending === current && connections.delete(tab)) {
               changed()
               broadcast()
@@ -303,7 +312,10 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
       if (method === 'eth_requestAccounts') return ask(origin, tab, undefined)
       if (method === 'eth_sendTransaction') return transaction(origin, tab, params)
       if (FLAT_READS.has(method)) return flatRead(local.client.transport.url!, method, params)
-      return ask(origin, tab, flatSiteMessage(wallet, local.chain, method, params))
+      const message = flatSiteMessage(wallet, local.chain, method, params)
+      // What the phone doesn't sign opens as a refusal, with its reason.
+      if (wallet.holder) await checkPhoneVote(env.db, local.chain, wallet, { method: message.method, params: params as unknown[] }, origin).catch((e: Error) => { message.check = { refused: e.message } })
+      return ask(origin, tab, message, params as unknown[])
     },
     error(e) {
       // The page may hear parameter errors, never details of a stored key or RPC failure.
