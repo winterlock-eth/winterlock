@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import {
   type Address, type Hex, encodeAbiParameters, encodeFunctionData, getAddress, keccak256, parseAbi, parseAbiParameters, parseEther,
   parseEventLogs, toHex, zeroAddress, zeroHash,
@@ -22,6 +22,7 @@ import { ERC20_ABI, SAFE_ABI, cancelTx, execCalldata, fromService, safeTx } from
 import { SENTINEL, SLOTS, slotAddress } from '../src/lib/safe-settings'
 import { FALSE_TOKEN_ABI, FALSE_TOKEN_CODE } from './false-token'
 import { directCore, freshDb, randAddress, wasm } from './flat-helpers'
+import shared from '../../contracts/flat-tokens.json'
 
 const TST = LOCAL_TEST_TOKEN
 const address = (n: number) => getAddress(toHex(n, { size: 20 }))
@@ -46,6 +47,18 @@ it('lists the local test token on Anvil 31337 only, and only valid tokens once e
     expect(() => setFlatTokens(5, [{ ...TST, ...bad }])).toThrow()
   expect(() => setFlatTokens(5, [TST, { ...TST, address: TST.address.toLowerCase() as Address }])).toThrow('twice')
   expect(flatTokens(5)).toEqual([])
+})
+
+it('lists the same tokens as the signer phone (contracts/flat-tokens.json), the local one marked for its lab build', () => {
+  // the app's own chains too, read from its source: the map isn't exported
+  const listed = [...readFileSync('src/lib/flat-tokens.ts', 'utf8').matchAll(/^  (\d+): '0x/gm)].map(m => m[1])
+  expect(listed).toHaveLength(6)
+  const chains = new Set([...Object.keys(shared), ...listed, '31337', '31338'])
+  for (const chain of chains) {
+    const phone = (shared as Record<string, (FlatToken & { labOnly?: true })[]>)[chain] ?? []
+    expect(phone.map(({ labOnly, ...token }) => token), chain).toEqual(flatTokens(Number(chain)))
+    expect(phone.every(t => !!t.labOnly === (chain === '31337')), chain).toBe(true)
+  }
 })
 
 it('lists Circle’s native USDC alone on Ethereum, Arbitrum One and Base, at the address the prices use, and its test USDC on the test networks', () => {

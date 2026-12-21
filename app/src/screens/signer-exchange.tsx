@@ -45,15 +45,26 @@ function PhoneScan({ scan }: { scan: Scan }) {
   const [progress, setProgress] = useState('')
   const [error, setError] = useState<string | null>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
+  function refused(e: Error) {
+    setProgress('')
+    setError(e.message)
+  }
   function take(text: string) {
-    const { have, of, done } = scan.ask.take(text)
-    setError(null)
-    setProgress(done ? 'Checking the reply' : `${have} of ${of} parts`)
-    if (done) scan.ask.check().then(scan.finish, e => {
-      setProgress('')
-      setError((e as Error).message)
-    })
-    return done
+    try {
+      const { have, of, done } = scan.ask.take(text)
+      setProgress(done ? 'Checking the reply' : `${have} of ${of} parts`)
+      if (done) {
+        setError(null)
+        scan.ask.check().then(scan.finish, refused)
+      }
+      return done
+    } catch (e) {
+      // a whole reply that isn't this request's: said until another one is in, while the phone's
+      // code goes round again
+      if (!(e instanceof Refused)) throw e
+      refused(e)
+      return false
+    }
   }
   return (
     <dialog ref={dialog} onCancel={() => scan.finish()} class="companion-dialog" aria-label="Offline phone">

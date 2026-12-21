@@ -30,14 +30,18 @@ export class PhoneAsk {
     return this.code.next()
   }
 
-  /** Takes one scanned code. Throws for a code of another kind, and for a whole reply to another
-   * request; the next code then starts afresh. */
+  /** Takes one scanned code. Throws for a code of another kind, and a Refused for a whole reply that
+   * isn't to this request; the next code then starts afresh. */
   take(text: string): CodeProgress {
     const progress: CodeProgress = JSON.parse(this.answer.take(text))
     if (progress.done) {
       const bytes = this.answer.bytes()
       this.restart()
-      readReply(this.request, bytes)
+      try {
+        readReply(this.request, bytes)
+      } catch (e) {
+        throw new Refused((e as Error).message)
+      }
       this.reply = bytes
     }
     return progress

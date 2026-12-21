@@ -1,7 +1,8 @@
 // The offline signer phone, both ways, on the local chain's test page: the page's animated request
-// is collected as a phone would, a stand-in answers it, and Chromium's fake camera films the
-// animated reply for the page's reader.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+// is collected and signed by the phone's own core (android/testtool/examples/signer_phone.rs), and
+// Chromium's fake camera films the animated reply for the page's reader.
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Page, expect, test } from '@playwright/test'
 import { type ViteDevServer, createServer } from 'vite'
@@ -10,6 +11,7 @@ import { startFlatLocal } from '../scripts/flat-local.mjs'
 const dir = join(import.meta.dirname, '../test-results/signer-camera')
 const film = join(dir, `reply-${process.pid}.y4m`)
 test.use({
+  channel: 'chromium', // the headless shell has no camera
   permissions: ['camera'],
   launchOptions: { args: ['--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${film}`] },
 })
@@ -18,38 +20,31 @@ let chain: Awaited<ReturnType<typeof startFlatLocal>>
 let server: ViteDevServer
 let home: string
 let admin: typeof import('../src/wasm/admin.js')
-let phone: typeof import('../test/signer-phone')
-let request: typeof import('../src/lib/signer-request')
-let helpers: typeof import('../test/flat-helpers')
+let phone: string
+const root = join(import.meta.dirname, '../..')
+const run = (mode: string, input = '') => spawnSync(join(root, 'target/release/examples/signer_phone'), [mode, phone], { input, encoding: 'utf8' })
 
 test.beforeAll(async () => {
+  test.setTimeout(900_000) // the first build of the phone's core
   mkdirSync(dir, { recursive: true })
+  phone = mkdtempSync(join(dir, 'phone-'))
+  execFileSync('cargo', ['build', '--locked', '--quiet', '--release', '-p', 'winterlock-admin-tool', '--example', 'signer_phone'], { cwd: root, stdio: 'inherit' })
   chain = await startFlatLocal()
-  process.env.VITE_FLAT_WALLET = '1'
   process.env.VITE_FLAT_RPC = chain.url
   server = await createServer({ mode: 'development', server: { host: '127.0.0.1', port: 0 } })
   await server.listen()
   home = server.resolvedUrls!.local[0]
-  // through Vite, for the build's flags
-  admin = await server.ssrLoadModule('/src/wasm/admin.js') as typeof admin
+  admin = await import('../src/wasm/admin.js')
   admin.initSync({ module: readFileSync(new URL('../src/wasm/admin_bg.wasm', import.meta.url)) })
-  helpers = await server.ssrLoadModule('/test/flat-helpers.ts') as typeof helpers
-  phone = await server.ssrLoadModule('/test/signer-phone.ts') as typeof phone
-  request = await server.ssrLoadModule('/src/lib/signer-request.ts') as typeof request
 })
 
 test.afterAll(async () => {
-  delete process.env.VITE_FLAT_WALLET
   delete process.env.VITE_FLAT_RPC
   chain?.proc.kill()
   await server?.close()
   rmSync(film, { force: true })
+  rmSync(phone, { recursive: true, force: true })
 })
-
-function codes(message: Uint8Array, spare = 6): string[] {
-  const code = new admin.RequestCode(message)
-  return Array.from({ length: code.parts() + spare }, () => code.next())
-}
 
 /** The codes as a camera sees them (Y4M, 12 frames a second), each for 3 frames: the phone's 4 a second. */
 function filmCodes(texts: string[]) {
@@ -69,55 +64,69 @@ function filmCodes(texts: string[]) {
   writeFileSync(film, Buffer.concat(video))
 }
 
-/** Collects the page's animated request, and answers it. */
-async function answer(page: Page, key: ReturnType<typeof phone.testKey>): Promise<Uint8Array> {
+/** The page's animated request, until the phone's own reader has it all, and the phone's reply. */
+async function answer(page: Page): Promise<string[]> {
+  const seen = new Set<string>()
   const scanned = new admin.Answer()
   const shown = page.getByTestId('signer-request')
-  await expect.poll(async () => JSON.parse(scanned.take((await shown.getAttribute('data-value'))!)).done, { intervals: [100], timeout: 60_000 }).toBe(true)
-  const bytes = `0x${Buffer.from(scanned.bytes()).toString('hex')}` as const
-  const asked = request.signerRequest(phone.readRequest(bytes, key.public))
-  expect(asked.bytes).toBe(bytes)
-  return phone.phoneReply(helpers.directCore(), asked, [key])
+  await expect.poll(async () => {
+    const text = (await shown.getAttribute('data-value'))!
+    seen.add(text)
+    return JSON.parse(scanned.take(text)).done
+  }, { intervals: [100], timeout: 60_000 }).toBe(true)
+  const { status, stdout, stderr } = run('sign', [...seen].join('\n'))
+  expect(stderr).toBe('')
+  expect(status).toBe(0)
+  return stdout.trim().split('\n')
 }
 
-test('the page reads a filmed reply, refuses another request’s, and a cancel or a lock ends the request', async ({ page }) => {
+test.use({ actionTimeout: 45_000 })
+test('the phone’s core pairs and signs, the page films each reply, and a cancel or another route ends a request', async ({ page }) => {
   const by = (id: string) => page.getByTestId(id)
-  const paste = async (reader: string, text: string) => {
+  const paste = async (reader: string, lines: string[]) => {
     await by(reader).locator('summary').click()
-    await by(reader).getByTestId('reader-paste').fill(text)
+    await by(reader).getByTestId('reader-paste').fill(lines.join('\n'))
     await by(reader).getByTestId('reader-paste-read').click()
   }
-  const key = phone.testKey(helpers.wasm, 'leanSphincsF', 1)
+  const filmed = async (what: string, reply: string[], proofs: number) => {
+    filmCodes(reply)
+    await by('reader-camera').click()
+    await expect(by('reader-progress')).toBeVisible({ timeout: 60_000 })
+    await expect(by('signer-verified')).toHaveAttribute('data-what', what, { timeout: 120_000 })
+    expect((await by('signer-verified').getAttribute('data-value'))!.split(' ')).toHaveLength(proofs)
+    await expect(by('signer-request')).toHaveCount(0)
+  }
   await page.goto(home + '#/flat')
   await by('password-new').fill('a disposable test password')
   await by('password-again').fill('a disposable test password')
   await by('password-set').click()
 
   await by('signer-setup').click()
-  await paste('signer-setup-reader', codes(Buffer.from('574c5331' + key.public.slice(2), 'hex')).join('\n'))
-  await expect(by('signer-manager')).toHaveAttribute('data-value', key.public)
+  await paste('signer-setup-reader', run('setup').stdout.trim().split('\n'))
+  await expect(by('signer-manager')).toHaveAttribute('data-value', /^0x[\da-f]{64}$/)
 
-  await by('signer-ask').click()
-  const cancelled = await answer(page, key)
+  await by('signer-ask-pairing').click()
+  const cancelled = await answer(page)
   await by('signer-cancel').click()
   await expect(page.getByText('Phone request cancelled. Nothing submitted.')).toBeVisible()
   await expect(by('signer-request')).toHaveCount(0)
+  await expect(by('signer-ask-payment')).toHaveCount(0)
 
-  // a deadline is in seconds: the next request differs once the second has passed
+  // a grant with the new key's possession; the deadline makes it another request than the first
   await page.waitForTimeout(1_100)
-  await by('signer-ask').click()
-  const reply = await answer(page, key)
-  await paste('signer-reader', codes(cancelled).join('\n'))
-  await expect(by('reader-refused')).toContainText('different request')
+  await by('signer-ask-pairing').click()
+  const paired = await answer(page)
+  await paste('signer-reader', cancelled)
+  await expect(page.getByRole('dialog').getByTestId('error')).toContainText('different request')
   await expect(by('signer-verified')).toHaveCount(0)
+  await filmed('pairing', paired, 2)
 
-  filmCodes(codes(reply))
-  await by('reader-camera').click()
-  await expect(by('reader-progress')).toContainText('parts', { timeout: 60_000 })
-  await expect(by('signer-verified')).toHaveAttribute('data-value', /^0x[\da-f]{64}$/, { timeout: 120_000 })
-  await expect(by('signer-request')).toHaveCount(0)
+  for (const what of ['payment', 'message', 'typed']) {
+    await by(`signer-ask-${what}`).click()
+    await filmed(what, await answer(page), 1)
+  }
 
-  await by('signer-ask').click()
+  await by('signer-ask-payment').click()
   await expect(by('signer-request')).toBeVisible()
   await page.evaluate(() => { location.hash = '#/' })
   await expect(by('signer-request')).toHaveCount(0)
