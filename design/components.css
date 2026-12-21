@@ -4858,7 +4858,7 @@ html:has(.screen-bar--sticky) {
    from 28rem). Its rows scroll (.switcher__rows), in this
    order (13 Dec): the person's wallet, one row (15 Dec, Max's Q63: a row an address, its networks'
    logos stacked on its second line, Ethereum first and on top as in the bar, 49, Q301; one
-   Winterlock Wallet per signer, at the same address on every network); a rule (.switcher__rule); "Safes" (.switcher__label) and
+   Winterlock Wallet per signer, at the same address on every network); Check (63); a rule (.switcher__rule); "Safes" (.switcher__label) and
    the three Safes used last, the one at hand first; "Show all" (.switcher__all), a disclosure's
    button (aria-expanded; its chevron points down, up while open) over the others, the hidden
    ones last, each marked "Hidden" (.switcher__tag); "Add a Safe" (55); a rule; the person's
@@ -5882,7 +5882,8 @@ html:has(.screen-bar--sticky) {
    decimals, or a dollar figure's cents, are muted (.poster__decimals) where the whole part carries
    the amount; under 1 the decimals are the amount, so "0.3" stays whole in the heading ink. The
    figure keeps one line, never wrapped (below). While the balance is read, .poster__loading holds
-   the figure's line.
+   the figure's line. On Home and a token's head (.poster--steady) the line keeps the poster size's
+   height at every size (below, "The steady line").
    When the long size applies (15 Dec; Max's answer to Q65 and his note on Q68): Home's balance and
    a token's page step down twice, by the same 24 px each time: --text-poster, 72
    px, --text-poster-long, 48 px (.poster__figure--long), --text-poster-longer, 24 px
@@ -6044,6 +6045,28 @@ html:has(.screen-bar--sticky) {
 
 .poster__figure--longer > .poster__unit {
   font-size: calc(var(--text-poster-long) / 2);
+}
+
+/* The steady line (21 Dec; Max: no jump at all, 59): on Home's balance and a token's head
+   (.poster--steady) the figure's line keeps the poster size's height, --text-poster at
+   --leading-display, 74.88 px, whatever size the figure takes, while it is read (the placeholder's
+   own size), once read and while it is read again; so a long or a longer amount that lands, or one
+   that changes size on a read again, moves nothing under it. The smaller figure sits at the foot of
+   that line: the steps' difference in line height above it, so it stays as close over its line
+   (.poster__sub) as the poster size stands, and the room the smaller size leaves opens between the
+   bar and the figure. The line's height is set as well, the poster size's own, so the padding's
+   rounding never moves it by a fraction of a pixel. Not on a signing screen's poster line or a
+   result, where nothing is read. */
+.poster--steady > :is(.poster__figure--long, .poster__figure--longer) {
+  block-size: calc(var(--text-poster) * var(--leading-display));
+}
+
+.poster--steady > .poster__figure--long {
+  padding-block-start: calc((var(--text-poster) - var(--text-poster-long)) * var(--leading-display));
+}
+
+.poster--steady > .poster__figure--longer {
+  padding-block-start: calc((var(--text-poster) - var(--text-poster-longer)) * var(--leading-display));
 }
 
 /* On Home, a token's page and a signing screen's poster line (35) the figure keeps one line: the
@@ -13961,9 +13984,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
        decimals a muted block (1.25ch) --space-1 after it, one crisp two-part figure; the line
        --text-poster at --leading-display, 74.88 px. A token's head: the amount a block (2.5ch), a
        space and the unit a muted block at the unit's half size (.poster__unit, 2.25ch). The figure keeps the poster size
-       while it is read: an amount that then takes the long or the longer size (30) shortens its
-       line as it lands, the one height a placeholder can't know. It supersedes .poster__loading's
-       "Reading…" in sight; the words stay for a screen reader.
+       while it is read, and its line keeps that height once read (.poster--steady, 30, "The
+       steady line"): an amount that takes the long or the longer size sits at the line's foot, so
+       it lands 0.00 px too. It supersedes .poster__loading's "Reading…" in sight; the words stay
+       for a screen reader.
      Its line under it (.poster__sub): a muted block (14ch), 18.85 px; on a token's head the value
        and the price line each (the price line 26ch, set on the block).
      The horizon (.horizon--loading): the band flat as it stands with no series (30), --space-10,
@@ -14450,4 +14474,70 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: baseline;
   }
+}
+
+/* =============================================================================================
+   63. Check, from the account menu (extension, 21 Dec; issue #373 of the public repository; for
+   Max to see): "A check should be the second option in the address bar menu: checking addresses
+   and Safes, and give a path to Safe migration."
+   The menu's second row (27), right under the person's wallet and over the rule: the eye
+   (token-show) in the pictures' column, 24 px, in the row's muted ink, then "Check" and the
+   chevron. It isn't an account, so it has no picture and no second line.
+   The screen: one field for an address or a Safe (4, as Add a Safe's, 55), then on a screen of its
+   own the address in blocks beside its picture (.addr-pic-row, 40), its network (49), and what the
+   check says: a Safe's check as everywhere (37); for any other address the same heading
+   (.safe-check__verdict) with what the check found of it, led by the state's glyph (5), and why
+   in a sentence under it, not in a tip, as it is all there is to read. No switcher on these
+   screens, as on Add a Safe's.
+   The way to move a Safe (.migrate), under a Safe's check: a heading as 55's, then three steps,
+   numbered (21): the signer added, the Safe tried here, the old signers replaced. A step the chain
+   shows is done says so under its title ("Done", protected); the one to take next says "Next"
+   (pending) and has aria-current="step"; the rest say nothing. "Try it" is never "Done": the chain
+   doesn't show it. Each step's address is in blocks (31), its action a secondary button. A Safe the
+   wallet can't add has the refusal's note (55) in place of the steps.
+   <section class="migrate" aria-labelledby="m"><h2 class="join__head" id="m">Move this Safe to Winterlock</h2><ol class="step-list"><li aria-current="step"><div class="migrate__step"><h3 class="migrate__title">Add your Winterlock signer</h3><span class="state-mark state-mark--pending">…Next</span></div><p>…</p></li>…</ol></section>
+   ============================================================================================= */
+.switcher__icon {
+  display: block;
+  flex: none;
+  width: var(--picture);
+  height: var(--picture);
+  color: var(--text-muted);
+}
+
+.switcher__menu .list-row--link:has(> .switcher__icon) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.migrate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.migrate > .join__head {
+  padding-inline: 0;
+}
+
+.migrate__step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.migrate__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  letter-spacing: normal;
+  color: var(--heading-color);
+}
+
+/* What the check found of an address that isn't a Safe: the glyph beside its words. */
+.safe-check__verdict > .state-mark {
+  display: flex;
+  font: inherit;
 }

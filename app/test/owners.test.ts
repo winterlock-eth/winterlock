@@ -13,7 +13,7 @@ import { explainOwnerChange } from '../src/lib/owners'
 import { decode, safeTx } from '../src/lib/safe'
 import { checkSafeSigners } from '../src/lib/safe-check'
 import { CHAIN, OWNER, PROPOSER, SAFE as TEAM, THIRD_OWNER, network, settings, standIns } from '../src/play/world'
-import { type Form, canReview, checkActions, formCall } from '../src/screens/owners'
+import { type Form, KIND_WORDS, canReview, checkActions, formCall } from '../src/screens/owners'
 import { checkWords } from '../src/screens/safe-check'
 
 const a = (n: number) => getAddress(`0x${n.toString(16).padStart(40, '0')}`)
@@ -156,6 +156,10 @@ describe('the replace form, from the Safe check’s button to the review', () =>
 // Next, 13 px), where the small leading and 4 px left 14.5. Q104: a modifier, .list-row__main--tight,
 // on the rows whose words are an address over what it is, and on no other.
 describe('a signer’s row', () => {
+  it('says its kind as the wallet reads it: an address with no code may be a Winterlock signer not created here yet', () => {
+    expect(KIND_WORDS).toEqual({ winterlock: 'Winterlock signer', key: 'An ordinary key, or a Winterlock signer not created here yet', contract: 'Contract' })
+  })
+
   const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
   const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
   const rule = (sel: string) => css.split(`\n${sel} {`)[1]?.split('}')[0] ?? ''

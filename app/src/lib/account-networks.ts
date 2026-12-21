@@ -15,8 +15,8 @@
 //                                       and signers, as Home read them last
 
 import { type Address, decodeFunctionResult, encodeFunctionData, getAddress, isAddressEqual, parseAbi } from 'viem'
-import { type Ctx, NETWORKS_STAND_IN, ctxFor } from './chain'
-import { CHAINS, enabledChains } from './chains'
+import { type Ctx, NETWORKS_STAND_IN, ctxFor, monotonicClient } from './chain'
+import { CHAINS, chainById, enabledChains, safeUrl } from './chains'
 import { putSetting, setting } from './db'
 import type { Read } from './held-tokens'
 import { isSoloSafe } from './solo'
@@ -24,8 +24,35 @@ import { isSoloSafe } from './solo'
 /** The play page's stand-in for a build of mainnets, kept where ctxFor reads it (lib/chain.ts). */
 export { NETWORKS_STAND_IN }
 
-/** The networks the build uses, in its order (lib/chains.ts), or the play page's stand-in. */
+/** The networks the build uses, in its order (lib/chains.ts), or the play page's stand-in; in the
+ * flat wallet, its one network (flatNetwork). */
 export const buildNetworks = (): number[] => (NETWORKS_STAND_IN.length ? NETWORKS_STAND_IN.map((n) => n.chain) : enabledChains().map((c) => c.id))
+
+/** The flat wallet's one network for the screens (screens/wallet-shell.tsx): the build's networks
+ * are `chain` alone (johba: a wallet's keys stay on its network), read through the wallet's own
+ * RPC (`rpcUrl`: lib/flat-networks.ts, flatRpcUrl) in place of Settings' or the chain's default,
+ * once its chain id is checked, as ctxFor checks it. Given through the play page's stand-in
+ * (NETWORKS_STAND_IN), shown as itself. Returns the way to undo it. */
+export function flatNetwork(chain: number, rpcUrl: string): () => void {
+  let ctx: Promise<Ctx> | undefined
+  const read = async (): Promise<Ctx> => {
+    const client = monotonicClient(rpcUrl)
+    const got = await client.getChainId()
+    if (got !== chain) throw new Error(`The RPC at ${safeUrl(rpcUrl)} is chain ${got}, not ${chainById(chain).name}.`)
+    return { chain: chainById(chain), rpcUrl, client }
+  }
+  const entry = {
+    chain,
+    as: chain,
+    // a failed check is tried again on the next read
+    ctx: () => (ctx ??= read().catch((e) => ((ctx = undefined), Promise.reject(e)))),
+  }
+  NETWORKS_STAND_IN.splice(0, NETWORKS_STAND_IN.length, entry)
+  return () => {
+    const at = NETWORKS_STAND_IN.indexOf(entry)
+    if (at >= 0) NETWORKS_STAND_IN.splice(at, 1)
+  }
+}
 
 /** The network `chain` shows as: itself, or the one the play page's stand-in shows it as. */
 export const shownAs = (chain: number): number => NETWORKS_STAND_IN.find((n) => n.chain === chain)?.as ?? chain
@@ -39,6 +66,27 @@ export const shownName = (chain: number): string => CHAINS.find((c) => c.id === 
 export function namesOf(chains: number[], last: 'and' | 'or' = 'and'): string {
   const names = chains.map(shownName)
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`
+}
+
+/** The stack beside an address, first on top (design/components.css, 27 and 49; the account bar's
+ * since 18 Dec, every such stack since Max's Q301): Ethereum, then Base, then Arbitrum One (Max,
+ * 18 Dec: "show Ethereum as the top network, then base, then arbitrum"), each test network as the
+ * network it tests. */
+const BAR_STACK: readonly (readonly number[])[] = [
+  [1, 11155111],
+  [8453, 84532],
+  [42161, 421614],
+]
+
+/** `chains` in the account bar's order (BAR_STACK), as each shows (shownAs); any other after them,
+ * in the order given. Only the stacks of logos beside an address (ui.tsx, NetworkMarks'
+ * `firstOnTop`): the networks named in words keep the build's order. */
+export function barOrder(chains: number[]): number[] {
+  const rank = (c: number) => {
+    const at = BAR_STACK.findIndex((f) => f.includes(shownAs(c)))
+    return at < 0 ? BAR_STACK.length : at
+  }
+  return [...chains].sort((a, b) => rank(a) - rank(b))
 }
 
 /** The way to read `chain`: lib/chain.ts's ctxFor, which gives the play page's stand-in's too. */

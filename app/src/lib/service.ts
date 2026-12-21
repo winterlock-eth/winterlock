@@ -20,6 +20,8 @@ export class ServiceError extends Error {
     readonly status?: number,
     /** seconds to wait before asking again, when it named them (a rate limit) */
     readonly retryAfter?: number,
+    /** queues that didn't answer when a merged read failed (queues.ts) */
+    readonly away?: Source[],
   ) {
     super(message)
   }

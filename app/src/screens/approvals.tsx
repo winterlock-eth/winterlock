@@ -482,18 +482,23 @@ export async function readPermit(db: IDBDatabase | null, ctx: Ctx, safe: Address
   return { tokens, held }
 }
 
-/** A permit's reads (PermitReads), from the chain's RPC; none for a message that isn't a permit. */
-export function usePermitReads(chain: number, safe: Address, p: Permit | undefined): PermitReads {
+/** A permit's reads (PermitReads), from the chain's RPC (or `reader` where the build sets its
+ * endpoint); none for a message that isn't a permit. */
+export function usePermitReads(chain: number, safe: Address, p: Permit | undefined, reader?: () => Promise<Ctx>): PermitReads {
   const app = useApp()
   const [reads, setReads] = useState<PermitReads>({ tokens: {}, held: {}, settled: !p })
   const key = p ? permitTokens(p).join() : ''
   useEffect(() => {
-    if (!p) return
+    if (!p) {
+      setReads({ tokens: {}, held: {}, settled: true })
+      return
+    }
     let live = true
+    setReads({ tokens: {}, held: {}, settled: false })
     ;(async () => {
       let got: Omit<PermitReads, 'settled'> = { tokens: {}, held: {} }
       try {
-        got = await readPermit(app.env.db, await ctxFor(app.env.db, chain), safe, p)
+        got = await readPermit(app.env.db, reader ? await reader() : await ctxFor(app.env.db, chain), safe, p)
       } catch {
         /* shown raw, and unlimited only at the largest numbers */
       }

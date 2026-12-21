@@ -58,15 +58,29 @@ export function isRangeError(e: unknown): boolean {
   return !RATE.test(text) && RANGE.test(text)
 }
 
-const GONE = new RegExp([
+const PRUNED = new RegExp([
   'pruned', 'historical state', 'missing trie node', 'state (is )?not available', 'state [^|]*unavailable',
-  'header not found', 'history (is )?(unavailable|expired|not available)', 'state histor', 'world state',
+  'history (is )?(unavailable|expired|not available)', 'state histor', 'world state',
   'archive node',
 ].join('|'), 'i')
 
+function hasCode(e: unknown, wanted: number): boolean {
+  let x: unknown = e
+  for (let i = 0; x && typeof x === 'object' && i < 8; i++, x = (x as { cause?: unknown }).cause) {
+    if ((x as { code?: unknown }).code === wanted) return true
+  }
+  return false
+}
+
+/** Whether the RPC specifically said old state or history was pruned (excluding "header not found",
+ * which lagging nodes also return for a block just past their head). */
+export function isPrunedHistory(e: unknown): boolean {
+  return e instanceof HistoryUnavailableError || hasCode(e, 4444) || PRUNED.test(errorText(e))
+}
+
 /** Whether the RPC refused a read because it no longer keeps that block's logs or state. */
 export function isHistoryUnavailable(e: unknown): boolean {
-  return e instanceof HistoryUnavailableError || GONE.test(errorText(e))
+  return isPrunedHistory(e) || /header not found/i.test(errorText(e))
 }
 
 /** Reads [max(fromBlock, floor), toBlock] with `read`, in chain order. */

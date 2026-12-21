@@ -5,9 +5,9 @@
 import { type Hex, createPublicClient, custom, numberToHex, parseAbiItem, toHex } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
 import { FLAT_CHAIN_PARAMS, historyFloor, logBlocks } from '../src/lib/flat-chain-params'
-import { confirmation, finalBlock } from '../src/lib/flat-receipt'
+import { confirmation, consumedNonce, finalBlock } from '../src/lib/flat-receipt'
 import {
-  HistoryUnavailableError, LongReadError, MAX_HALVINGS, isHistoryUnavailable, isRangeError, readChainLogs, readLogRange,
+  HistoryUnavailableError, LongReadError, MAX_HALVINGS, isHistoryUnavailable, isPrunedHistory, isRangeError, readChainLogs, readLogRange,
 } from '../src/lib/log-range'
 
 const TRANSFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)')
@@ -141,9 +141,16 @@ describe('error kinds', () => {
       'pruned history unavailable: requested 12300000, earliest available 12335392',
       'historical state 0b51b401e4dc0c194a31176b2af90a06cef4d424f09a00aee4cc3ce748d3446e is not available',
       'missing trie node c767b9d18d9a11364e7a7096f6a9b7168fe4f09ecd0fa6a408a282d1aaef7be2 (path ) state 0xc767 is not available, not found',
-      'header not found',
-    ]) expect(isHistoryUnavailable(new Error(message)), message).toBe(true)
+    ]) {
+      expect(isHistoryUnavailable(new Error(message)), message).toBe(true)
+      expect(isPrunedHistory(new Error(message)), message).toBe(true)
+    }
+    expect(isHistoryUnavailable(new RpcFail(4444, 'header not found'))).toBe(true)
+    expect(isPrunedHistory(new RpcFail(4444, 'header not found'))).toBe(true)
+    expect(isHistoryUnavailable(new Error('header not found'))).toBe(true)
+    expect(isPrunedHistory(new Error('header not found'))).toBe(false)
     expect(isHistoryUnavailable(new Error('execution reverted'))).toBe(false)
+    expect(isPrunedHistory(new Error('execution reverted'))).toBe(false)
   })
 })
 
@@ -207,5 +214,60 @@ describe('finality', () => {
       expect(historyFloor(84532)).toBe(100n)
       expect(historyFloor(84532, 7n)).toBe(100n)
     } finally { FLAT_CHAIN_PARAMS[84532].deployBlock = recorded }
+  })
+})
+
+describe('consumedNonce error messages', () => {
+  const SAFE = '0x0000000000000000000000000000000000005afe' as const
+  const localWith = (overrides: Record<string, unknown>) =>
+    ({
+      chain: 11155111,
+      client: {
+        readContract: async () => 0n,
+        getBlock: async ({ blockNumber }: { blockNumber: bigint }) => ({ number: blockNumber, hash: word(blockNumber) }),
+        getLogs: async () => [],
+        ...overrides,
+      },
+    }) as never
+
+  it('never claims an approval is still pending across its four failure paths', async () => {
+    // 1) Pruned/missing history -> HistoryUnavailableError naming archive node
+    const gone = localWith({
+      readContract: async () => {
+        throw new Error('missing trie node 0x1234 is not available')
+      },
+    })
+    const err1 = await consumedNonce(gone, SAFE, 3n, 10n, 20n).catch((e: unknown) => e)
+    expect(err1).toBeInstanceOf(HistoryUnavailableError)
+    expect((err1 as Error).message).toContain('archive node')
+    expect((err1 as Error).message).not.toMatch(/approval is still pending/i)
+
+    // 2) Invalid range / original nonce mismatch
+    const badRange = localWith({ readContract: async () => 4n })
+    const err2 = await consumedNonce(badRange, SAFE, 3n, 10n, 20n).catch((e: unknown) => e)
+    expect((err2 as Error).message).toContain('nonce 3')
+    expect((err2 as Error).message).not.toMatch(/approval is still pending/i)
+
+    // 3) Inconsistent Safe history between binary search and final verification of low
+    let calls = 0
+    const inconsistent = localWith({
+      readContract: async ({ blockNumber }: { blockNumber: bigint }) => {
+        calls++
+        if (blockNumber === 10n) return calls === 1 ? 3n : 4n
+        return 4n
+      },
+    })
+    const err3 = await consumedNonce(inconsistent, SAFE, 3n, 10n, 11n).catch((e: unknown) => e)
+    expect((err3 as Error).message).toContain('Inconsistent Safe history')
+    expect((err3 as Error).message).not.toMatch(/approval is still pending/i)
+
+    // 4) No unique direct execution in the block where the nonce changed
+    const noDirect = localWith({
+      readContract: async ({ blockNumber }: { blockNumber: bigint }) => (blockNumber <= 10n ? 3n : 4n),
+      getLogs: async () => [],
+    })
+    const err4 = await consumedNonce(noDirect, SAFE, 3n, 10n, 11n).catch((e: unknown) => e)
+    expect((err4 as Error).message).toContain('unique direct')
+    expect((err4 as Error).message).not.toMatch(/approval is still pending/i)
   })
 })

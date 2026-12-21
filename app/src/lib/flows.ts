@@ -3,7 +3,7 @@
 import { type Address, getAddress, hexToBytes, isAddress, keccak256, toHex } from 'viem'
 import { readCtx } from './account-networks'
 import { chainById } from './chains'
-import { type Ctx, ctxFor, isOwnerContract, isValidSignature, safeState } from './chain'
+import { type Ctx, type SafeState, ctxFor, isOwnerContract, isValidSignature, safeState } from './chain'
 import { type CheckedConfirmation, checkConfirmations } from './confirmations'
 import { type HeldRecord, type Hex, get, writeStrict } from './db'
 import { type Core, Refused } from './keylog'
@@ -67,6 +67,8 @@ export interface Queued {
   items: QueueItem[]
   /** the queues that didn't answer */
   away: Away[]
+  /** the Safe as the checks read it on chain */
+  state: SafeState
 }
 
 export async function safeTxHash(core: Core, chainId: number, safe: Address, tx: SafeTx): Promise<Hex> {
@@ -124,7 +126,7 @@ export async function queue(env: Env, dev: { owner: Hex } | null, chainId: numbe
   const listed = out.filter((x): x is QueueItem => !!x)
   // the toolbar icon's count (lib/waiting-badge.ts), from a read that covers the Safe's nonce on
   if (fromNonce <= st.nonce) noteRead(env.db, chainId, safe, st.nonce, st.owners, listed.map((i) => i.service), st.threshold)
-  return { items: listed, away }
+  return { items: listed, away, state: st }
 }
 
 /** A batch delegatecalls MultiSendCallOnly: its code on this chain must be Safe v1.4.1's
@@ -257,7 +259,7 @@ export async function collect(env: Env, chainId: number, safe: Address, hash: He
   const verdicts = new Map<string, boolean>()
   const refused: Address[] = []
   for (const x of c.list) {
-    if (!x.data || x.why === 'wrong-hash' || x.why === 'unreadable') continue
+    if (!x.data || x.why === 'wrong-hash' || x.why === 'unchecked' || x.why === 'unreadable') continue
     verdicts.set(toHex(x.data).toLowerCase(), x.counts || x.why === 'duplicate')
     if (!x.counts && x.why !== 'duplicate' && x.signer) refused.push(x.signer)
   }

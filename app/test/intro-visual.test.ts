@@ -11,12 +11,13 @@ it('asks for a password only on supported development setup routes', () => {
 
 const signerLabel = 'Your Winterlock signer'
 
-// The picture (V-43), read from the design system's copy (design/): intro.js run on a stand-in of
-// the page, its box's CSS and the tokens it sizes by, and where the intro sets it and its side space
-// in src/styles.css.
+// The picture (V-43; A3 since 18 Dec), read from the design system's copy (design/): intro.js run on
+// a stand-in of the page, its box's CSS and the tokens it sizes by, and where the intro sets it in
+// src/styles.css.
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const tokens = read('../../design/tokens.css')
 const css = read('../../design/components.css')
+const kit = read('../../design/visuals/kit.js')
 
 /** A CSS rule of `text`, its declarations. */
 const ruleIn = (text: string, selector: string) => {
@@ -35,15 +36,19 @@ function px(name: string): number {
 }
 /** A unitless token: a leading. */
 const unitless = (name: string) => Number(tokens.match(new RegExp(`\\n\\s*${name}: ([\\d.]+);`))![1])
-/** The wallet's picture's height: its icons' 22 small rows and the column's 4 mono rows. */
-const pictureHeight = () => (22 * px('--text-glyph-fine') + 4 * px('--text-mono')) * unitless('--leading-tight')
+/** A calc() of tokens, worked out: each var() its px, or its number for a leading. */
+const calc = (expr: string) =>
+  Function(`return ${expr.replace(/^calc/, '').replace(/var\((--[a-z0-9-]+)\)/g, (_, n: string) => String(n.startsWith('--leading') ? unitless(n) : px(n)))}`)() as number
+const minHeight = (selector: string) => calc(ruleIn(css, selector).match(/min-height: (calc\(.*\));/)![1])
 
-/** An element of the stand-in page: its class, its text, its children. */
+/** An element of the stand-in page: its class, its text, its children, its attributes. */
 class Box {
   className = ''
   dataset: Record<string, string> = {}
+  attrs: Record<string, string> = {}
   children: Box[] = []
   text = ''
+  constructor(public tag = '') {}
   classList = { contains: (c: string) => this.className.split(' ').includes(c) }
   appendChild(c: Box) {
     this.children.push(c)
@@ -52,6 +57,9 @@ class Box {
   append(...cs: Box[]) {
     this.children.push(...cs)
   }
+  setAttribute(name: string, value: string) {
+    this.attrs[name] = value
+  }
   set textContent(t: string) {
     this.text = t
     this.children = []
@@ -59,155 +67,199 @@ class Box {
   get textContent(): string {
     return this.children.length ? this.children.map((c) => c.textContent).join('') : this.text
   }
+  /** Every element under it, in order. */
+  all(): Box[] {
+    return this.children.flatMap((c) => [c, ...c.all()])
+  }
+  find(cls: string) {
+    return this.all().filter((c) => (c.className || c.attrs.class || '').split(' ').includes(cls))
+  }
 }
 
-/** The picture drawn into a box of `kind`: its parts at beat `beat` of the loop, each a class and
- * its rows, the light's cells marked by `g-a`. */
-function drawn(kind: 'wallet' | 'safe', beat = 0) {
+/** The picture drawn into a box of `kind`, and its frame at beat `beat` of the loop (with reduced
+ * motion, the still frame): the box, what the frame returned, and the times kit.js's mountAll ran. */
+function drawn(kind: 'wallet' | 'safe', opts: { beat?: number; reduced?: boolean; kit?: boolean } = {}) {
   const got: { mount?: (el: Box) => void; frame?: (t: number) => unknown } = {}
-  const WLV = { register: (_: string, fn: (el: Box) => void) => (got.mount = fn), reduced: () => false, loop: (_: Box, fn: (t: number) => unknown) => (got.frame = fn) }
+  const mounted: Box[] = []
+  const WLV = {
+    register: (_: string, fn: (el: Box) => void) => (got.mount = fn),
+    reduced: () => !!opts.reduced,
+    loop: (_: Box, fn: (t: number) => unknown) => (got.frame = fn),
+    ...(opts.kit !== false && { mountAll: (root: Box) => mounted.push(root) }),
+  }
   const document = {
-    createElement: () => new Box(),
-    createTextNode: (t: string) => Object.assign(new Box(), { text: t }),
+    createElement: (tag: string) => new Box(tag),
+    createElementNS: (_: string, tag: string) => new Box(tag),
+    createTextNode: (t: string) => Object.assign(new Box('#text'), { text: t }),
   }
   new Function('window', 'document', read('../../design/visuals/intro.js'))({ WLV }, document)
-  const box = new Box()
+  const box = new Box('div')
   box.className = `intro-pic intro-pic--${kind}`
   box.dataset = kind === 'safe' ? { signer: signerLabel } : {}
   got.mount!(box)
-  got.frame!(beat * 0.34 + 0.01)
-  return box.children.map((c) => ({
-    cls: c.className,
-    rows: c.textContent.split('\n'),
-    lit: c.children.filter((s) => s.className === 'g-a').length,
-  }))
+  const next = got.frame!((opts.beat ?? 0) * 0.34 + 0.01)
+  return { box, next, mounted }
 }
 
-describe('the intro’s picture (V-43)', () => {
-  it('draws the wallet with no words, its icons in one centred column', () => {
-    const parts = drawn('wallet')
-    expect(parts.map((p) => p.cls)).toEqual(['intro-pic__art intro-pic__wallet', 'intro-pic__art intro-pic__flow', 'intro-pic__art intro-pic__mark'])
-    expect(parts.flatMap((p) => p.rows).join('')).not.toMatch(/[A-Za-z]{2}/)
-    const wallet = ruleIn(css, '.intro-pic--wallet')
-    expect(wallet).toContain('grid-template-columns: max-content;')
-    expect(wallet).toContain('justify-items: center;')
-    expect(ruleIn(css, '.intro-pic__label')).not.toContain('grid-column')
+/** A pulse's cells: each character and its ink. */
+const cells = (art: Box) => art.children.filter((c) => c.tag === 'span').map((s) => [s.text, s.className])
+
+describe('the intro’s picture (V-43), A3', () => {
+  it('draws the wallet: your wallet and the new one on two plates, linked by Send', () => {
+    const { box } = drawn('wallet')
+    expect(box.children.map((c) => c.className)).toEqual(['intro-pic__plate', 'intro-pic__send', 'intro-pic__plate intro-pic__plate--new'])
+    const [from, send, to] = box.children
+    expect([...from.find('intro-pic__title'), ...from.find('intro-pic__sub')].map((c) => c.textContent)).toEqual(['Your wallet', 'Stays untouched'])
+    expect([...to.find('intro-pic__title'), ...to.find('intro-pic__sub')].map((c) => c.textContent)).toEqual(['Winterlock', 'New wallet'])
+    expect(send.find('intro-pic__send-word')[0].textContent).toBe('Send')
+    // your wallet in dotted characters, 19 by 9, framed in dots
+    const glyph = from.find('intro-pic__glyph')[0].textContent.split('\n')
+    expect(glyph).toHaveLength(9)
+    expect(new Set(glyph.map((r) => r.length))).toEqual(new Set([19]))
+    expect(glyph[0]).toBe('· · · · · · · · · ·')
+    expect(glyph.at(-1)).toBe(glyph[0])
+    // the new wallet: the turning mark (V-42) small, as on the panel over Home
+    const mark = to.find('intro-pic__mark')[0]
+    expect(mark.className).toBe('hero-mark intro-pic__mark')
+    expect(mark.dataset.v).toBe('V-42')
+    const markRule = ruleIn(css, '.intro-pic__mark')
+    expect(markRule).toContain('--turn-char: var(--mark-ready-char);')
+    expect(markRule).toContain('width: var(--mark-ready);')
+    expect([px('--mark-ready'), px('--mark-ready-char')]).toEqual([72, 3])
+    expect(ruleIn(css, '.intro-pic--wallet')).toContain('grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);')
+    expect(ruleIn(css, '.intro-pic__plate--new')).toContain('border-top: var(--rule-w-strong) solid var(--state-amber);')
+  })
+
+  it('mounts the turning mark it draws once it is in the page, and draws without kit.js’s mountAll', () => {
+    const { box, mounted } = drawn('wallet')
+    expect(mounted).toEqual([box])
+    expect(drawn('safe').mounted).toEqual([])
+    const bare = drawn('wallet', { kit: false })
+    expect(bare.box.find('intro-pic__mark')).toHaveLength(1)
+  })
+
+  it('draws the Safe: Safe and Signers over three signers’ bands and a dashed place for a fourth, never Safe’s logo', () => {
+    const { box } = drawn('safe')
+    expect(box.children.map((c) => c.className)).toEqual(['intro-pic__box', 'intro-pic__under', 'intro-pic__chip'])
+    expect([...box.find('intro-pic__name'), ...box.find('intro-pic__role')].map((c) => c.textContent)).toEqual(['Safe', 'Signers'])
+    const bandsBox = box.find('intro-pic__bands')[0]
+    const bands = bandsBox.textContent.split('\n')
+    expect(bands).toHaveLength(6)
+    expect(Math.max(...bands.map((r) => r.length))).toBe(62)
+    for (const [r, row] of bands.entries()) {
+      // three bands, shaded snow to violet, leaning as the slant does
+      expect(row.match(/#{2,3}%{2,3}\*\*\+\+=-:/g), row).toHaveLength(3)
+      if (r) expect(row.indexOf('#')).toBeLessThanOrEqual(bands[r - 1].indexOf('#'))
+    }
+    expect(bands[0].indexOf('#') - bands[5].indexOf('#')).toBe(3)
+    expect(bands[0].trimEnd().endsWith('- - - - - -')).toBe(true)
+    expect(bands[1].trimEnd().endsWith('| · · · · |')).toBe(true)
+    expect(new Set(bandsBox.children.map((c) => c.className).filter(Boolean))).toEqual(new Set(['g-i', 'g-f', 'g-v', 'g-a', 'g-r']))
+    // the chip: the brand mark's own paths, from kit.js, and the page's label
+    const chip = box.children[2]
+    expect(chip.textContent).toBe(signerLabel)
+    const svg = chip.find('intro-pic__chip-mark')[0]
+    expect(svg.tag).toBe('svg')
+    expect(svg.attrs.viewBox).toBe('0 0 32 32')
+    const path = (name: string) => kit.match(new RegExp(`const ${name} = "([^"]+)"`))![1]
+    expect(svg.children.map((p) => [p.attrs.class, p.attrs.d])).toEqual([
+      ['mark__ink', path('MARK_INK')],
+      ['mark__light', path('MARK_LIGHT')],
+    ])
+  })
+
+  it('rises from the chip under the empty place: the bands’ cells under the box, the pulse centred in the place’s lowest row', () => {
+    const { box } = drawn('safe')
+    const bands = box.find('intro-pic__bands')[0].textContent.split('\n')
+    const lowest = bands.at(-1)!
+    // the place's lowest row, 11 cells from cell 48 of the 62, as the CSS sets the columns under it
+    expect(lowest.indexOf('- - - - - -')).toBe(48)
+    const under = ruleIn(css, '.intro-pic__under')
+    expect(under).toContain('grid-template-columns: 48ch 11ch;')
+    expect(under).toContain('width: 62ch;')
+    expect(under).toContain('font-size: var(--text-glyph-fine);')
+    expect(ruleIn(css, '.intro-pic__bands')).toContain('font-size: var(--text-glyph-fine);')
+    expect(ruleIn(css, '.intro-pic__rise')).toMatch(/grid-column: 2;\n {2}justify-self: center;/)
+    expect(box.children[1].children.map((c) => c.className)).toEqual(['intro-pic__art intro-pic__rise'])
+    expect(ruleIn(css, '.intro-pic__chip')).toContain('align-self: flex-end;')
+  })
+
+  it('pulses on the 0.34 s beat, a loop of 20 beats, 6.8 s, and rests between; a cell changes at most once a beat', () => {
+    const send = (beat: number) => cells(drawn('wallet', { beat }).box.find('intro-pic__pulse')[0])
+    expect(send(0)).toEqual([['*', 'g-a'], ['·', 'g-m'], ['·', 'g-m'], ['·', 'g-m'], ['>', 'g-f']])
+    expect(send(3).map((c) => c[0]).join('')).toBe('···*>')
+    for (const beat of [4, 5, 19]) expect(send(beat), `beat ${beat}`).toEqual([['·', 'g-m'], ['·', 'g-m'], ['·', 'g-m'], ['·', 'g-m'], ['>', 'g-a']])
+    expect(send(20)).toEqual(send(0))
+    const rise = (beat: number) => cells(drawn('safe', { beat }).box.find('intro-pic__rise')[0])
+    expect(rise(0)).toEqual([['^', 'g-f'], ['·', 'g-m'], [':', 'g-a']])
+    expect(rise(1)).toEqual([['^', 'g-f'], [':', 'g-a'], ['·', 'g-m']])
+    for (const beat of [2, 3, 19]) expect(rise(beat), `beat ${beat}`).toEqual([['^', 'g-a'], ['·', 'g-m'], ['·', 'g-m']])
+    expect(rise(20)).toEqual(rise(0))
+    expect(20 * 0.34).toBeGreaterThanOrEqual(6)
+    // each frame sleeps until the next beat
+    for (const beat of [0, 7]) expect(drawn('wallet', { beat }).next).toBeCloseTo(0.33, 2)
+    expect(1 / 0.34).toBeLessThan(3)
+  })
+
+  it('stays on its still frame with reduced motion', () => {
+    const wallet = drawn('wallet', { reduced: true })
+    expect(wallet.next).toBe(false)
+    expect(cells(wallet.box.find('intro-pic__pulse')[0])).toEqual([['·', 'g-m'], ['*', 'g-a'], ['·', 'g-m'], ['·', 'g-m'], ['>', 'g-f']])
+    const safe = drawn('safe', { reduced: true })
+    expect(safe.next).toBe(false)
+    expect(cells(safe.box.find('intro-pic__rise')[0])).toEqual([['^', 'g-f'], ['·', 'g-m'], [':', 'g-a']])
   })
 
   it('is decoration a screen reader skips', () => {
-    // kit.js hides every visual it mounts, so the titles were never read either
-    expect(read('../../design/visuals/kit.js')).toMatch(/querySelectorAll\("\[data-v\]"\)\.forEach\(\(el\) => \{[^}]*el\.setAttribute\("aria-hidden", "true"\);/)
+    // kit.js hides every visual it mounts, the picture's words and the turning mark in it too
+    expect(kit).toMatch(/querySelectorAll\("\[data-v\]"\)\.forEach\(\(el\) => \{[^}]*el\.setAttribute\("aria-hidden", "true"\);/)
   })
 
-  it('draws its icons in the small characters, and the column of funds, which moves, at the mono size as before', () => {
-    expect(px('--text-glyph-fine')).toBe(7)
-    expect(px('--text-mono')).toBe(14)
-    expect(ruleIn(css, '.intro-pic')).toContain('font-size: var(--text-mono);')
-    expect(css).toMatch(/\n\.intro-pic__wallet,\n\.intro-pic__mark \{\n {2}font-size: var\(--text-glyph-fine\);/)
-    const [wallet, flow, mark] = drawn('wallet')
-    expect(flow.rows).toEqual(['$', '·', '·', 'v'])
-    expect(wallet.rows).toHaveLength(8)
-    expect(mark.rows).toHaveLength(14)
-    // the box keeps the drawn picture's height before the script draws: 22 small rows, 4 mono rows
-    expect(ruleIn(css, '.intro-pic--wallet')).toContain('min-height: calc((22 * var(--text-glyph-fine) + 4 * var(--text-mono)) * var(--leading-tight));')
-    expect(wallet.rows.length + mark.rows.length).toBe(22)
-    expect(pictureHeight()).toBeCloseTo(252)
+  it('takes its values from the tokens alone, and gives the plates and the box less side space at 320 px', () => {
+    const at = css.indexOf('\n.intro-pic {')
+    const section = css.slice(at, css.indexOf('/* ====', at))
+    // no colour and no length of its own: only var()s, cells (ch) of the characters, and the
+    // container's width
+    const values = section.replace(/\/\*[\s\S]*?\*\//g, '').replace('@container (width <= 18rem)', '')
+    expect(values).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\d(px|rem|em)\b/)
+    expect(section).toMatch(/@container \(width <= 18rem\) \{\n {2}\.intro-pic__plate,\n {2}\.intro-pic__box \{\n {4}padding-inline: var\(--space-2\);/)
+    // 18rem is Chrome's side panel less its sides: 320 - 2 × 16
+    expect(18 * 16).toBe(px('--panel-narrow') - 2 * px('--screen-side'))
+    expect(ruleIn(css, '.intro-pic')).toContain('container-type: inline-size;')
+    // the bands, 62 cells of DM Mono at 7 px, fit the box's room there with 8 px at its sides
+    expect(62 * 0.6 * px('--text-glyph-fine')).toBeLessThanOrEqual(18 * 16 - 2 * px('--rule-w') - 2 * px('--space-2'))
+    expect(62 * 0.6 * px('--text-glyph-fine')).toBeGreaterThan(18 * 16 - 2 * px('--rule-w') - 2 * px('--space-4'))
   })
 
-  it('draws a plain wallet: its outline, the fold along its top and its clasp with one snap, nothing more inside', () => {
-    const wallet = drawn('wallet')[0].rows
-    expect(new Set(wallet.map((r) => r.length))).toEqual(new Set([30]))
-    expect(wallet[0]).toBe('.' + '-'.repeat(28) + '.')
-    expect(wallet[1]).toBe('|' + '_'.repeat(28) + '|')
-    expect(wallet.at(-1)).toBe("'" + '-'.repeat(28) + "'")
-    // under the fold only the clasp's edges and its snap: no cards, no stitching
-    const inside = wallet.slice(2, -1).map((r) => r.slice(1, -1)).join('')
-    expect(inside.replace(/[ .'|o-]/g, '')).toBe('')
-    expect(inside.split('o')).toHaveLength(2)
-    expect(inside).not.toContain('. .')
-  })
-
-  it('draws the # mark in the brand mark’s shape: a column a unit of its 32, a row two, its bars two rows, its strokes at its lean', () => {
-    const mark = drawn('wallet')[2].rows
-    // 32 columns of the small characters are the 134.4 px the mark had in 16 at the mono size
-    expect(32 * 0.6 * px('--text-glyph-fine')).toBeCloseTo(16 * 0.6 * px('--text-mono'))
-    expect(new Set(mark.map((r) => r.length))).toEqual(new Set([30]))
-    // the bars, 4 of its units: two whole rows each, edge to edge; a blank row either side
-    for (const r of [3, 4, 9, 10]) expect(mark[r]).toBe('#'.repeat(30))
-    for (const r of [2, 5, 8, 11]) expect(mark[r].trim()).toBe('')
-    // the strokes: two in each of the other rows, leaning right as they go up, 0.331 across a unit
-    // up: the left strokes' first "#" from the top row to the last, 13 rows or 26 units apart
-    const first = (r: number) => mark[r].indexOf('#')
-    for (const r of [0, 1, 6, 7, 12, 13]) expect(mark[r].match(/#+/g)).toHaveLength(2)
-    for (const [a, b] of [[0, 1], [1, 6], [6, 7], [7, 12], [12, 13]]) expect(first(b)).toBeLessThan(first(a))
-    expect(first(0) - first(13)).toBeGreaterThanOrEqual(Math.floor(0.331 * 26))
-    expect(first(0) - first(13)).toBeLessThanOrEqual(Math.ceil(0.331 * 26))
-  })
-
-  it('lights the middle stroke on the right with hex as the funds arrive, and nothing else', () => {
-    const still = drawn('wallet', 0)[2]
-    const lit = drawn('wallet', 3)[2]
-    expect(still.lit).toBe(11)
-    expect(lit.lit).toBe(11)
-    const changed = still.rows.flatMap((row, r) => [...row].flatMap((ch, c) => (ch === lit.rows[r][c] ? [] : [[r, c]])))
-    expect(changed.length).toBeGreaterThan(0)
-    // the right stroke of rows 6 and 7 starts after the row's last space
-    const right = (row: string) => row.trimEnd().lastIndexOf(' ') + 1
-    for (const [r, c] of changed) {
-      expect([6, 7]).toContain(r)
-      expect(c).toBeGreaterThanOrEqual(right(still.rows[r]))
-      expect(lit.rows[r][c]).toMatch(/[0-9a-f]/)
-    }
-  })
-
-  it('keeps the Safe’s picture at the mono size, its label laid in it beside the signer', () => {
-    const parts = drawn('safe')
-    expect(parts.map((p) => p.cls)).toEqual(['intro-pic__art', 'intro-pic__beside'])
-    expect(parts[1].rows).toEqual([signerLabel])
-    expect(parts[0].rows).toHaveLength(8)
-    expect(ruleIn(css, '.intro-pic--safe')).toContain('min-height: calc(8em * var(--leading-tight));')
-  })
-
-  it('stands the wallet’s picture 28 px under the bar, the Safe’s in the middle, the lines 28 px under either, and fits 360 × 600', () => {
+  it('keeps the drawn picture’s height before the script draws, and both intros fit 320 × 600 and 360 × 600', () => {
+    // the wallet: the new plate, its amber top, the mark, the title and the line under it
+    const plate = px('--rule-w-strong') + px('--rule-w') + 2 * px('--space-4') + px('--mark-ready') + 2 * px('--space-2') + (px('--text-label') + px('--text-small')) * unitless('--leading-tight')
+    expect(minHeight('.intro-pic--wallet')).toBeCloseTo(plate)
+    expect(plate).toBeCloseTo(156.9)
+    // the Safe: its box (the top row and 6 rows of bands), the pulse's 3 rows, the chip
+    const safeBox = 2 * px('--rule-w') + 3 * px('--space-4') + 2 * px('--space-1') + (px('--text-body') + 6 * px('--text-glyph-fine')) * unitless('--leading-tight')
+    const chip = 2 * px('--rule-w') + 2 * px('--space-2') + px('--space-4')
+    const safe = safeBox + px('--space-1') + px('--space-1') + 3 * px('--text-label') + px('--space-1') + chip
+    expect(minHeight('.intro-pic--safe')).toBeCloseTo(safe)
+    expect(safe).toBeCloseTo(217.6)
     const styles = read('../src/styles.css')
     // the foot at the panel's foot; only the Safe's picture takes room above it
     expect(styles).toMatch(/\n\.body > \.intro-pic--safe:first-child,\n\.intro__lines \+ \.screen-foot \{\n {2}margin-top: auto;\n\}/)
-    expect(styles).not.toMatch(/\.intro-pic(--wallet)?:first-child/)
-    // one gap for both intros, a step up from the wallet's 24 px and the Safe's 20 (the body's)
     expect(ruleIn(styles, '.body:has(> .intro-pic)')).toContain('gap: var(--space-7);')
-    expect(px('--space-7')).toBe(28)
-    expect(px('--space-7')).toBeGreaterThan(px('--space-6'))
-    expect(ruleIn(styles, '.body')).toContain('gap: var(--space-5);')
-    // air over the wallet's picture: the body's top as far as the lines stand under the picture,
-    // where it was the body's 16 px; its own rule sets that alone
-    const wallet = ruleIn(styles, '.body:has(> .intro-pic--wallet)')
-    expect(wallet).toContain('padding-top: var(--space-7);')
-    expect(wallet).not.toMatch(/gap|padding:|padding-inline|margin/)
-    expect(ruleIn(styles, '.body')).toContain('padding: var(--space-4) var(--screen-side);')
-    expect(px('--space-7')).toBeGreaterThan(px('--space-4'))
-    // top to bottom: the bar, the body's top, the picture, the gap, the lines 8 px apart, the gap,
-    // the foot with Next
+    expect(ruleIn(styles, '.body:has(> .intro-pic--wallet)')).toContain('padding-top: var(--space-7);')
+    expect(styles).toMatch(/\n\.intro__lines \{\n {2}margin-bottom: calc\(var\(--space-4\) - var\(--space-7\)\);\n\}/)
+    // top to bottom: the bar, the body's top, the picture, the gap, three lines 8 px apart in `rows`
+    // rows, at least 16 px, the foot with Create wallet
     const bar = px('--screen-bar-h') + px('--rule-w')
-    const lines = (n: number) => n * px('--text-body') * unitless('--leading-body') + px('--space-2')
+    const lines = (rows: number) => rows * px('--text-body') * unitless('--leading-body') + 2 * px('--space-2')
     const foot = px('--rule-w') + 2 * px('--space-3') + px('--action-disc')
-    const height = (top: number, picture: number, n: number) => bar + top + picture + px('--space-7') + lines(n) + px('--space-7') + foot
-    // the wallet's four lines (478 and 380 px of Atkinson Hyperlegible Next at 16 px, in 328 px at
-    // 360 and 288 in Chrome's 320 px side panel): 567 px with the picture 16 px under the bar, 559
-    // with the 24 px gap
-    expect(height(px('--space-7'), pictureHeight(), 4)).toBeCloseTo(578.84, 1)
-    expect(height(px('--space-4'), pictureHeight(), 4)).toBeCloseTo(566.84, 1)
-    // the Safe's 8 rows of 16.8 px and three lines (486 and 308 px) at 360, four at 320: 408 px with
-    // the 20 px gap
-    const safe = 8 * px('--text-mono') * unitless('--leading-tight')
-    expect(height(px('--space-4'), safe, 3)).toBeCloseTo(424.28, 1)
-    expect(height(px('--space-4'), safe, 4)).toBeCloseTo(449.24, 1)
-    for (const h of [height(px('--space-7'), pictureHeight(), 4), height(px('--space-4'), safe, 3), height(px('--space-4'), safe, 4)]) expect(h).toBeLessThanOrEqual(600)
-    // the Safe's picture, centred in the room left at 360 × 600, already stands far more than 28 px
-    // under the bar: the body's 16 and half the room (its foot takes the other half)
-    const safeTop = (n: number) => px('--space-4') + (600 - height(px('--space-4'), safe, n)) / 2
-    expect(safeTop(3)).toBeCloseTo(103.86, 1)
-    expect(safeTop(4)).toBeCloseTo(91.38, 1)
-    expect(safeTop(4)).toBeGreaterThan(px('--space-7'))
+    const height = (top: number, picture: number, rows: number) => bar + top + picture + px('--space-7') + lines(rows) + px('--space-4') + foot
+    // the rows as Chrome sets the lines in 288 px (320) and 328 px (360): the wallet's 2, 1, 2 at
+    // both; the Safe's 2, 2, 1 and 2, 1, 1
+    expect(height(px('--space-7'), plate, 5)).toBeCloseTo(504.7, 1)
+    expect(height(px('--space-4'), safe, 5)).toBeCloseTo(553.4, 1)
+    expect(height(px('--space-4'), safe, 4)).toBeCloseTo(528.4, 1)
+    for (const h of [height(px('--space-7'), plate, 5), height(px('--space-4'), safe, 5), height(px('--space-4'), safe, 4)]) expect(h).toBeLessThanOrEqual(600)
   })
 
   it('sets the intro’s words 16 px from the panel’s edges, a step of 4 and 8 px, as every screen’s, with no rule of its own', () => {

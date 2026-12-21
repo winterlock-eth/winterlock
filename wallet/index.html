@@ -330,7 +330,7 @@ gets <span class="g-a">====</span>
                 <span class="w2__name">This browser</span>
                 <span class="w2__meta">the extension in Chrome or Firefox</span>
               </button></h3>
-              <p class="w2__say" id="w2-say-browser">The extension signs with its payment key, or an optional one-time key. Sites find it in your browser, and nothing they ask is signed without you.</p>
+              <p class="w2__say" id="w2-say-browser">The extension signs with its device key, or a one-time key for payments a tree covers. Sites find it in your browser, and nothing they ask is signed without you.</p>
             </div>
             <div class="w2__link w2__link--sign"><span class="w2__line" aria-hidden="true"><span class="w2-beam"></span></span><span class="w2__link-text">signs each transfer</span></div>
             <div class="w2__node">
@@ -352,7 +352,7 @@ gets <span class="g-a">====</span>
         <h2 id="h-transfer">How a transfer works</h2>
         <ol class="step-list step-list--across">
           <li><p><strong>Review.</strong> Check the recipient, amount and maximum fee.</p></li>
-          <li><p><strong>Sign.</strong> The browser uses its payment key, or a <span class="term"><button type="button" class="term__label" aria-describedby="term-one-time-key">one-time key</button><span class="term__tip" role="tooltip" id="term-one-time-key">A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.</span></span> if you’ve enabled one-time keys.</p></li>
+          <li><p><strong>Sign.</strong> The browser uses its device key, or a <span class="term"><button type="button" class="term__label" aria-describedby="term-one-time-key">one-time key</button><span class="term__tip" role="tooltip" id="term-one-time-key">A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.</span></span> if a tree covers the payment.</p></li>
           <li><p><strong>Send.</strong> The relayer pays gas. Your Safe checks the signature and repays the relayer in ETH.</p></li>
         </ol>
         <a class="more-link" href="../how-it-works/#size">See signature sizes and gas<span aria-hidden="true"> →</span></a>

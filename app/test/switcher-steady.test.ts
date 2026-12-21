@@ -60,7 +60,8 @@ import { chooseSafe } from '../src/lib/current'
 import { enabledChains } from '../src/lib/chains'
 import { openDb } from '../src/lib/db'
 import { addSafe } from '../src/lib/safe-list'
-import { SafeSwitch, Who } from '../src/screens/switcher'
+import { waitingForYou } from '../src/lib/waiting-badge'
+import { SafeSwitch, WaitsForYouContext, Who } from '../src/screens/switcher'
 import { AddrPic, InBar, Mark } from '../src/ui'
 
 const OWNER = getAddress('0x00000000000000000000000000000000000000a1')
@@ -133,6 +134,8 @@ async function member(owner = OWNER) {
   H.contexts = new Map<unknown, unknown>([
     [AppContext, { env: { db }, safeAccount: { owner }, reload: async () => {} }],
     [InBar, true],
+    // the count badge's source with no provider, its default: the background's count
+    [WaitsForYouContext, waitingForYou],
   ])
   return db
 }
