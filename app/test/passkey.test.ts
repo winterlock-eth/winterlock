@@ -430,6 +430,38 @@ describe('in a page', () => {
     })
   })
 
+  it('a failed held delete leaves the read error its alert on a passkey-only vault', async () => {
+    const db = await openDb(new IDBFactory())
+    await use({
+      ...standInPasskey('with'),
+      available: async () => 'yes',
+      registered: async () => {
+        throw new Error('passkey storage unavailable')
+      },
+    })
+    await show(db, Unlock)
+    await vi.waitFor(async () => {
+      await settle()
+      expect(q('lock-retry')).not.toBeNull()
+    })
+    await act(() => q('forgot')!.click())
+    const wipe = vi.spyOn(db, 'transaction').mockImplementation(() => {
+      throw new Error('delete failed')
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await act(() => void q('forget-all')!.dispatchEvent(new DomEvent('pointerdown', { bubbles: true })))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1500)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+    await settle()
+    expect(wipe).toHaveBeenCalled()
+    expect(q('lock-read-error')!.getAttribute('role')).toBe('alert')
+  })
+
   it('a failed passkey read on a password vault keeps the password field beside retry, mentions it in Can’t unlock?, keeps a single alert on wrong password, and unlocks the vault', async () => {
     const db = await locked()
     const inner = standInPasskey('without')
