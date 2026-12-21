@@ -68,6 +68,8 @@ vi.mock('../src/screens/wallet-shell', async (orig) => ({
 
 const { WalletContext } = await import('../src/wallet-context')
 const { default: BrowserWallet } = await import('../src/screens/browser-wallet')
+const { submit, submitStrip } = await import('../src/lib/submit-strip')
+const { PAYMENT_SAVED } = await import('../src/lib/flat-owner')
 
 const CHAIN = 84532
 const OWNER = getAddress('0x0000000000000000000000000000000000000a11')
@@ -258,6 +260,23 @@ describe('createUnder and the welcome doors', () => {
 
     await mount('/')
     await until(() => q('ready-over')?.getAttribute('data-at') === 'create', 'ReadyOver end create')
+  })
+})
+
+describe('the submitting strip (#364)', () => {
+  it('says a payment is still pending until it is in a block, not until that block is final', async () => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    const pending = { safe: SAFE, to: SAFE, receiver: SAFE, value: 1n, nonce: 0n, total: 1n, hash: `0x${'11'.repeat(32)}`, intent: { kind: 'eth', nonce: 0n, to: SAFE, value: 1n } }
+    await submit('sending', CHAIN, SAFE, async (step) => step(PAYMENT_SAVED)).done
+    F.readPendingFlat.mockResolvedValue(pending)
+    await mount('/')
+    await until(() => !!submitStrip()?.late, 'the strip late')
+    await act(() => render(null, root as never))
+    F.readPendingFlat.mockResolvedValue({ ...pending, included: { transaction: `0x${'22'.repeat(32)}`, block: 7n, status: 'paid' } })
+    await mount('/')
+    await until(() => submitStrip() === null, 'the strip gone')
   })
 })
 

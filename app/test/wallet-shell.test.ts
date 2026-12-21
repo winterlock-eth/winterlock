@@ -67,7 +67,7 @@ const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
 const OTHER = getAddress('0x5afe00000000000000000000000000000000beef')
 const TOKEN = getAddress('0x1c7d4b196cb0c7b01d743fbc6116a902379c7238')
 const HOME = `/safe/${CHAIN}/${SAFE}`
-const TX_HASH = `0x${'ab'.repeat(32)}`
+const TX_HASH = `0x${'ab'.repeat(32)}` as const
 const account: FlatAccount = { owner: OWNER, safe: SAFE, nonce: 3n, balance: parseEther('0.01'), registration: '0x01' }
 
 type El = VNode<Record<string, unknown>>
@@ -218,6 +218,22 @@ describe('an existing wallet', () => {
     const read = own.props.value as (db: IDBDatabase) => Promise<unknown[]>
     expect(await read({} as IDBDatabase)).toEqual([{ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'eth', to: TO, value: 10n ** 15n }, href: `${HOME}/send/waiting` }])
     expect(await (shell('/').own.props.value as typeof read)({} as IDBDatabase)).toEqual([])
+  })
+
+  it('a payment in a block, the Safe’s nonce past it: Send opens for the next one, its own screen still there; two saved, or a nonce not past it: the pending screen (#364)', async () => {
+    const included = { transaction: TX_HASH, block: 7n, status: 'paid' as const }
+    const past = { ...account, nonce: 4n }
+    const at = (path: string, more: Partial<ShellWallet>) => {
+      const { w, screen } = shell(path, more)
+      return screen === w!.send ? 'pending' : screen.type
+    }
+    const one = { ...PENDING, included }
+    expect(at(`${HOME}/send`, { pending: one, account: past })).toBe(FlatSend)
+    expect(at(`${HOME}/send/waiting`, { pending: one, account: past })).toBe('pending')
+    expect(at(`${HOME}/send`, { pending: one, account: { ...account, nonce: 3n } })).toBe('pending')
+    const next = { ...PENDING, nonce: 4n, other: one }
+    expect(at(`${HOME}/send`, { pending: next, account: past })).toBe('pending')
+    expect(at(`${HOME}/send`, { pending: { ...next, included }, account: { ...account, nonce: 5n } })).toBe('pending')
   })
 
   it('a token payment that waits shows its token; a cancellation, the payment it cancels', () => {
@@ -559,6 +575,22 @@ describe('WalletShell auto-check for pending transfers', () => {
     try {
       expect(resolve).toHaveBeenCalledTimes(1)
       expect(resolve.mock.calls[0].slice(0, 3)).toEqual([env, local, PENDING.hash])
+      expect(reload).toHaveBeenCalledOnce()
+    } finally {
+      await unmount()
+    }
+  })
+
+  it('checks an earlier payment in a block by itself while a later one waits (#364)', async () => {
+    const EARLIER = `0x${'cd'.repeat(32)}` as const
+    const resolve = vi.fn(async () => ({ status: 'paid', hash: EARLIER, safe: SAFE, nonce: '3', transaction: TX_HASH }))
+    flatOwnerMocks.connectFlat = async () => ({ chain: CHAIN })
+    flatOwnerMocks.resolveFlatPayment = resolve
+    const other = { ...PENDING, hash: EARLIER, included: { transaction: TX_HASH, block: 7n, status: 'paid' as const } }
+    const w: ShellWallet = { account: { ...account, nonce: 4n }, chain: CHAIN, pending: { ...PENDING, nonce: 4n, other }, send: h('main', null) as VNode, siteBar: null, asks: null }
+    const { reload, unmount } = await mountShell(w)
+    try {
+      expect(resolve.mock.calls.map((c: unknown[]) => c[2])).toEqual([EARLIER])
       expect(reload).toHaveBeenCalledOnce()
     } finally {
       await unmount()

@@ -40,13 +40,13 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   readPendingFlat: vi.fn(),
 }))
 
-import { PAYMENT_SAVED, cancelPendingFlat, flatPayment, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
+import { PAYMENT_SAVED, cancelPendingFlat, flatPayment, readPendingFlat, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
 import { FlatWaitingError } from '../src/lib/flat-receipt'
 import { recordRecipient } from '../src/lib/recipient-book'
 import { sendWaiting } from '../src/lib/send-routes'
 import { submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
 import { checkWaiting } from '../src/screens/wallet-shell'
-import { type PendingTransfer, RECHECK_MS, TransferResult, WalletSend, includedText } from '../src/screens/wallet-send'
+import { type PendingTransfer, RECHECK_MS, TransferResult, WalletSend, includedText, otherText } from '../src/screens/wallet-send'
 import { Screen } from '../src/ui'
 
 const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
@@ -263,16 +263,32 @@ describe('fees', () => {
   })
 })
 
+describe('the second signed payment, on the pending screen (#364)', () => {
+  it('in a block: what it did, by its nonce, and the wait; behind one a reorganization dropped: still signed, and after it', () => {
+    const at = { ...pending(), nonce: 4n }
+    expect(otherText({ ...at, included: { transaction: HASH, block: 7n, status: 'paid' } })).toBe('Safe nonce 4: Paid in block 7. Waiting for the network to confirm it, usually within 15 minutes.')
+    expect(otherText(at)).toBe('Your payment at Safe nonce 4 stays signed. It can execute only after this one.')
+  })
+})
+
 describe('Home, while a payment waits for its block to be final (#324)', () => {
   const included = { transaction: `0x${'cd'.repeat(32)}` as Hex, block: 72269714n, status: 'paid' as const }
   const w = { chain: 84532, account: wallet }
 
   it('checks its receipt as Check receipt does: not done while the block isn’t final, nor where the check fails', async () => {
     vi.mocked(resolveFlatPayment).mockRejectedValueOnce(FlatWaitingError.at(72269714n)).mockRejectedValueOnce(new Error('The RPC answered inconsistently.'))
+    vi.mocked(readPendingFlat).mockResolvedValue(pending(included))
     expect(await checkWaiting(ENV as never, w, pending(included))).toBe(false)
     expect(await checkWaiting(ENV as never, w, pending(included))).toBe(false)
     expect(vi.mocked(resolveFlatPayment).mock.calls.map((c) => c.slice(0, 3))).toEqual([[ENV, LOCAL, HASH], [ENV, LOCAL, HASH]])
     expect(resumeFlatPayment).not.toHaveBeenCalled()
+  })
+
+  it('the wallet is read again where the check found the payment in a block, or gone from it in a reorganization (#364)', async () => {
+    vi.mocked(resolveFlatPayment).mockRejectedValueOnce(FlatWaitingError.at(72269714n)).mockRejectedValueOnce(new Error('The transaction left the chain in a reorganization.'))
+    vi.mocked(readPendingFlat).mockResolvedValueOnce(pending(included)).mockResolvedValueOnce(pending())
+    expect(await checkWaiting(ENV as never, w, pending())).toBe(true)
+    expect(await checkWaiting(ENV as never, w, pending(included))).toBe(true)
   })
 
   it('done once recorded, a paid transfer’s recipient learnt as Send learns it; a site’s call’s isn’t', async () => {

@@ -52,6 +52,14 @@ export function includedText(kind: FlatIntent['kind'], included: NonNullable<Pen
   return `${did}. Waiting for the network to confirm it, usually within 15 minutes.`
 }
 
+/** The second signed payment, on the pending screen of the first or the next: in a block, as
+ * includedText; else the later one, once a reorganization took the earlier one's block away. */
+export function otherText(other: NonNullable<PendingTransfer['other']>) {
+  const { intent } = other.original ?? other
+  return other.included ? `Safe nonce ${other.nonce}: ${includedText(intent.kind, other.included)}`
+    : `Your payment at Safe nonce ${other.nonce} stays signed. It can execute only after this one.`
+}
+
 /** What a transfer sends, as its summary shows it: ETH, or a listed token to its recipient. */
 function sent(intent: FlatIntent, to: Address, value: bigint) {
   return intent.kind === 'erc20'
@@ -119,6 +127,8 @@ export function WalletSend(props: Props) {
   const recheck = useRef(() => {})
   recheck.current = () => check(false, true)
   const waiting = !!pending?.included
+  // a cancellation's review is of the payment shown
+  useEffect(() => setCancel(undefined), [pending?.hash])
   useEffect(() => {
     if (!waiting) return
     const timer = setInterval(() => recheck.current(), RECHECK_MS)
@@ -189,6 +199,7 @@ export function WalletSend(props: Props) {
       const local = await connectFlat()
       const current = await readFlat(env, local)
       requireReviewedAccount(wallet, current)
+      if (current.nonce < pending.nonce) throw new Error('The chain moved backwards. The transaction is still pending.')
       if (current.nonce !== pending.nonce) throw new Error('The nonce is used already. Check the receipt.')
       const quote = await quoteFlat(local.chain, current, cancelTx(current.safe, pending.nonce))
       setCancel({ wallet: current, quote, tree: treeAt(current, pending.nonce) })
@@ -234,6 +245,7 @@ export function WalletSend(props: Props) {
             : <p data-testid="pending-kind" data-kind={pending.intent.kind}>{cancelling
               ? 'You signed a cancellation of this transaction. Either can still execute at this nonce, not both. Check the receipt before paying again.'
               : `This ${pending.intent.kind === 'call' ? 'transaction' : 'payment'} may still execute. Check its receipt before sending again.`}</p>}
+          {pending.other && <p class="t-small" data-testid="pending-other" data-nonce={String(pending.other.nonce)}>{otherText(pending.other)}</p>}
           <PendingSummary chain={chain} safe={wallet.safe} intent={shown.intent} to={shown.to} value={shown.value} />
           <Terms {...props} nonce={pending.nonce} value={cancelling ? 0n : pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />
           <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" iconCopy />

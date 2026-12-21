@@ -184,7 +184,8 @@ export default function BrowserWallet({ path }: { path: string }) {
         const outcome = rawOutcome && dismissed !== rawOutcome.hash ? rawOutcome : undefined
         if (active) {
           setView({ wallet, chain: local.chain, pending, outcome })
-          submitSeen(!!pending, asked)
+          // one in a block already went out, though its outcome waits to be final
+          submitSeen(!!pending && !pending.included, asked)
           // the wallet made under the panel, read: the path's end, and Home's reads again under it
           const end = made.current
           if (end) {

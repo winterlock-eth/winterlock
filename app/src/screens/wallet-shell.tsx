@@ -5,8 +5,9 @@
 // its own way stays johba's: a pending payment (wallet-send.tsx), Activity and a token's page
 // (flat-home.tsx), and his setup flow before there is a wallet (browser-wallet.tsx). Send is ours on
 // his payment path (flat-send.tsx). A payment that waits shows on Home as what waits in a Safe's
-// queue does, and opens his pending screen; while it waits, every Send route of its Safe opens it,
-// as one payment blocks the next (#281). A team Safe's Send proposes through the relayer's queue
+// queue does, and opens his pending screen; until it is in a block, every Send route of its Safe
+// opens it, as one payment blocks the next (#281, #364: flat-owner.ts, blocksNext).
+// A team Safe's Send proposes through the relayer's queue
 // (team-send.tsx), and its queued transactions are signed and sent on their review; its own
 // payments don't wait for the wallet's. A transaction's details are ours (activity-detail.tsx), over
 // the entry his Activity reads, for Send's result screen to open (#333).
@@ -18,7 +19,7 @@ import { AppContext, type AppState } from '../app'
 import { flatNetwork } from '../lib/account-networks'
 import { readFlatActivity } from '../lib/flat-home'
 import { flatNetworkName, flatRpcUrl } from '../lib/flat-networks'
-import { type FlatAccount, connectFlat, resolveFlatPayment } from '../lib/flat-owner'
+import { type FlatAccount, blocksNext, connectFlat, readPendingFlat, resolveFlatPayment } from '../lib/flat-owner'
 import type { Env } from '../lib/flows'
 import { recordRecipient } from '../lib/recipient-book'
 import { decode, safeTx } from '../lib/safe'
@@ -82,16 +83,20 @@ export function ownWaiting(w: Pick<ShellWallet, 'chain' | 'account'>, pending: P
 
 /** Checks the payment that waits (`pending`) as the pending screen's Check receipt does
  * (wallet-send.tsx), without its steps: true once the wallet recorded its outcome, a paid transfer's
- * recipient learnt as Send learns it; false while its block isn't final, or the check failed. */
+ * recipient learnt as Send learns it, or where the check found its transaction in a block or gone
+ * from it; false while its block isn't final, or the check failed. */
 export async function checkWaiting(env: Env, w: Pick<ShellWallet, 'chain' | 'account'>, pending: PendingTransfer): Promise<boolean> {
+  const local = await connectFlat().catch(() => undefined)
+  if (!local) return false
   try {
-    const result = await resolveFlatPayment(env, await connectFlat(), pending.hash)
+    const result = await resolveFlatPayment(env, local, pending.hash)
     const { intent } = pending
     if (result.status === 'paid' && !pending.original && (intent.kind === 'eth' || intent.kind === 'erc20'))
       await recordRecipient(env.db, w.chain, w.account.safe, intent.kind === 'erc20' ? intent.to : pending.to).catch(() => {})
     return true
   } catch {
-    return false
+    // recorded by another check meanwhile, or its block came or went
+    return readPendingFlat(env, local, pending.hash).then((now) => !now || !now.included !== !pending.included, () => false)
   }
 }
 
@@ -113,7 +118,8 @@ export function FlatDetail(props: { chain: number; safe: Address; id: string }) 
 }
 
 /** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,
- * and his pending screen while a payment waits; his Activity and token pages, and a transaction's
+ * and his pending screen while a payment blocks the next (blocksNext);
+ * his Activity and token pages, and a transaction's
  * details over his Activity's entry; Add a Safe and a Safe's signers on the wallet's port and reads
  * (wallet-team.tsx); Connected sites, the sites connected to the wallet's Safe in this window,
  * from any Safe's home (flat-sites.tsx). A team Safe's on the wallet's network: Send through the
@@ -126,7 +132,7 @@ export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' |
   return {
     full: false,
     send: (chain, safe, rest) => {
-      if (mine(chain, safe)) return w.pending ? w.send : rest[0] === 'waiting' ? null : <FlatSend key={['send', ...rest].join('/')} wallet={w.account} chain={chain} rest={rest} />
+      if (mine(chain, safe)) return w.pending && (rest[0] === 'waiting' || blocksNext(w.pending, w.account.nonce)) ? w.send : rest[0] === 'waiting' ? null : <FlatSend key={['send', ...rest].join('/')} wallet={w.account} chain={chain} rest={rest} />
       return chain === w.chain && rest[0] !== 'waiting' ? <TeamSend key={[safe, 'send', ...rest].join('/')} wallet={w.account} chain={chain} safe={safe} rest={rest} /> : null
     },
     activity: (chain, safe, rest) => {
@@ -177,12 +183,14 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
   // checked automatically (read-only) at once and every RECHECK_MS, as its pending screen does
   // where that shows: once recorded the wallet is read again, and Home with it, so an
   // already-executed payment doesn't stay stuck under "Pending" when reopened later (#324)
-  const pending = w?.pending && (w.pending.included || w.account.nonce > w.pending.nonce) ? w.pending : undefined
+  // an earlier payment in a block, beside a later one that waits, is checked here on every screen
+  const earlier = w?.pending?.other?.included ? w.pending.other : undefined
+  const pending = earlier ?? (w?.pending && (w.pending.included || w.account.nonce > w.pending.nonce) ? w.pending : undefined)
   const p = props.path.split('/').filter(Boolean)
   const onPending = !!w && p[0] === 'safe' && Number(p[1]) === w.chain && isAddress(p[2] ?? '') && isAddressEqual(p[2] as Address, w.account.safe) && p[3] === 'send'
   const [recorded, setRecorded] = useState(0)
   useEffect(() => {
-    if (!w || !pending || onPending) return
+    if (!w || !pending || (onPending && !earlier)) return
     let live = true
     const check = () =>
       checkWaiting(env, w, pending).then((done) => {
@@ -196,7 +204,7 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
       live = false
       clearInterval(timer)
     }
-  }, [env, pending?.hash, onPending])
+  }, [env, pending?.hash, !pending?.included, onPending])
   if (!ready)
     return (
       <Screen title="Winterlock Wallet">
@@ -235,7 +243,7 @@ export function ShellView(props: { app: AppState; path: string; wallet: ShellWal
   const w = props.wallet
   const pending = w?.pending
   // a new reader with each wallet read, so Home reads it again
-  const waiting = async () => (w && pending ? [ownWaiting(w, pending)] : [])
+  const waiting = async () => (w && pending ? [pending, ...(pending.other ? [pending.other] : [])].map((p) => ownWaiting(w, p)) : [])
   return (
     <AppContext.Provider value={props.app}>
       <HeaderExtra.Provider value={<SafeSwitch />}>
