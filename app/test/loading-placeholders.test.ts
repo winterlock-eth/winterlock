@@ -12,8 +12,9 @@ import { parseEther } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext } from '../src/app'
 import { openDb } from '../src/lib/db'
+import { forgetKnown, knownKey, lastKnown } from '../src/lib/last-known'
 import { STATES } from '../src/play/states'
-import { CHAIN, OWNER, SAFE, WAITING, type World, network, standIns } from '../src/play/world'
+import { ALL_SIGN_SAFE, CHAIN, OWNER, SAFE, WAITING, type World, network, standIns } from '../src/play/world'
 import { type OwnWaiting, OwnWaitingContext, SafeScreen } from '../src/screens/safe-home'
 import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
@@ -29,6 +30,7 @@ beforeEach(() => {
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
   vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
   root = doc.body.appendChild(doc.createElement('div'))
+  forgetKnown()
 })
 afterEach(async () => {
   await act(() => render(null, root as never))
@@ -152,6 +154,73 @@ describe('Home while it is read', () => {
     expect($('[data-testid="tokens-reading"]')).toBeNull()
     expect($$('[data-testid="token-row"]').length).toBeGreaterThan(0)
     expect($('[data-testid="pending-reading"]')).toBeNull()
+  })
+})
+
+describe('Home on the way back (stale-while-revalidate)', () => {
+  it('shows the last-known values at once, reads them again behind the refresh line, and marks only the figures that changed', async () => {
+    const { w, db } = await seeded()
+    await home(db, w)
+    await until('[data-testid="pending-count"]')
+    await until('[data-testid="held-usdc"]')
+    const figure = () => $('[data-testid="balance-figure"]')!.textContent
+    const before = figure()
+    const usdc = $('[data-testid="held-usdc"]')!.textContent
+    expect($$('[data-testid="mark-updated"]')).toEqual([])
+    // away from Home (Send, Activity, a token, Settings), the Safe's ETH changing meanwhile
+    await act(() => render(null, root as never))
+    w.chain.setBalance(SAFE, parseEther('2'))
+    const open = holdChain(w)
+    try {
+      await home(db, w)
+      // its first frame: the values as last read, as content, never a placeholder or "Reading…"
+      expect(figure()).toBe(before)
+      expect($('[data-testid="held-usdc"]')!.textContent).toBe(usdc)
+      expect($$('.placeholder')).toEqual([])
+      expect($('[data-testid="poster-status"]')).toBeNull()
+      expect($('section.poster')!.getAttribute('aria-busy')).toBeNull()
+      expect($('[data-testid="pending-count"]')).not.toBeNull()
+      for (const id of ['new-transfer', 'go-receive']) expect($(`[data-testid="${id}"]`)!.getAttribute('aria-disabled'), id).toBeNull()
+      // the refresh line along the horizon's top edge, its first child
+      const band = $('[data-testid="horizon"]')!
+      const first = band.childNodes[0] as MiniElement
+      expect(first.getAttribute('class')).toBe('refresh-line')
+      expect(first.getAttribute('aria-hidden')).toBe('true')
+      expect($$('[data-testid="mark-updated"]')).toEqual([])
+    } finally {
+      open()
+    }
+    for (let i = 0; i < 200 && $('[data-testid="refresh-line"]'); i++) await settle()
+    expect($('[data-testid="refresh-line"]')).toBeNull()
+    expect(figure()).not.toBe(before)
+    expect(figure()).toContain('2')
+    // the balance and the ETH row's amount changed and are marked; USDC's didn't and isn't
+    expect($('[data-testid="balance-figure"] [data-testid="mark-updated"]')).not.toBeNull()
+    expect($('[data-testid="mark-updated"] [data-testid="held-eth"]')).not.toBeNull()
+    expect($('[data-testid="mark-updated"] [data-testid="held-usdc"]')).toBeNull()
+    expect($('[data-testid="held-usdc"]')!.textContent).toBe(usdc)
+  })
+
+  it('never shows another Safe’s, network’s or signer’s values: each its own entry, and a Safe not read yet starts with placeholders', async () => {
+    const { w, db } = await seeded()
+    await home(db, w)
+    await until('[data-testid="held-usdc"]')
+    await act(() => render(null, root as never))
+    expect(lastKnown(knownKey('home', CHAIN, SAFE, OWNER))).toBeDefined()
+    expect(lastKnown(knownKey('home', CHAIN, SAFE.toLowerCase(), OWNER.toLowerCase()))).toBeDefined()
+    expect(lastKnown(knownKey('home', CHAIN, ALL_SIGN_SAFE, OWNER))).toBeUndefined()
+    expect(lastKnown(knownKey('home', 42161, SAFE, OWNER))).toBeUndefined()
+    expect(lastKnown(knownKey('home', CHAIN, SAFE, ALL_SIGN_SAFE))).toBeUndefined()
+    const open = holdChain(w)
+    try {
+      await home(db, w, ALL_SIGN_SAFE)
+      expect($('[data-testid="figure-reading"]')).not.toBeNull()
+      expect($('[data-testid="balance-figure"]')).toBeNull()
+      expect($('[data-testid="tokens-reading"]')).not.toBeNull()
+      expect($('[data-testid="refresh-line"]')).toBeNull()
+    } finally {
+      open()
+    }
   })
 })
 

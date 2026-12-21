@@ -16,7 +16,7 @@ import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
 import { type SafeOn, buildNetworks, byStanding, keepSafeNetworks, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
 import { chainOffer } from '../lib/relayer'
 import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
-import { Change, HeldApart, type Holdings, TokenList, TokenRowsReading, holdsApart } from './safe-shared'
+import { Change, HeldApart, type Holdings, type Marker, TokenList, TokenRowsReading, holdsApart, marked } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
@@ -37,6 +37,7 @@ import { useSafeNames, useWaitsForYou } from './switcher'
 import { waitsIn } from '../lib/account-menu'
 import { txPage } from '../lib/send-routes'
 import { activityShown, pendingGroups, pendingWords } from '../lib/activity'
+import { keepKnown, knownKey, lastKnown } from '../lib/last-known'
 
 /** Each range's words, on the range's button and after the change (#178). */
 const RANGE_WORDS: Record<Range, string> = { '24h': '24h', '1w': '1W', '1m': '1M' }
@@ -130,6 +131,24 @@ export const ReadAgainContext = createContext(0)
  * (screens/wallet-shell.tsx). */
 export const TxPagesContext = createContext<number | null>(null)
 
+/** What Home last read of a Safe on a network for a signer (lib/last-known.ts): shown at once on the
+ * way back to it, and read again behind it (design/components.css, 59, the quiet refresh). */
+interface HomeKnown {
+  aview: SafeView
+  items: QueueItem[]
+  hidden: Set<string>
+  away: Away[]
+  own: OwnWaiting[]
+  usdc: bigint | null
+  usdcToken: Address | null
+  held: Sorted
+  others: Holdings[]
+  apart: Holdings[]
+  stands: { read: number[]; on: SafeOn[] } | null
+  quotes: Quotes | null
+  range: Range | undefined
+}
+
 /** A Safe's screen, at the top of the app: the home shows the chosen Safe here, and opening a Safe
  * chooses it (lib/current.ts). `view`: what waits for signatures, or its Details, on a screen of
  * its own. `home`: on the waiting screen, the network of the Home whose Review opened it, where that
@@ -142,14 +161,35 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   }, [])
   // the name the member gave it in the switcher, in its title and address label (#145)
   const name = useSafeNames()(props.chain, props.safe)
-  const [aview, setAview] = useState<SafeView | null>(null)
-  const [items, setItems] = useState<QueueItem[] | null>(null)
+  // Home's last-known values of this Safe on this network for this signer, where it read them
+  // before in this page (HomeKnown): shown at once, as content, and read again behind them
+  const homeView = !props.view || props.view === 'home'
+  const known = knownKey('home', props.chain, props.safe, account.owner)
+  const [last] = useState(() => (homeView ? lastKnown<HomeKnown>(known) : undefined))
+  const [aview, setAview] = useState<SafeView | null>(last?.aview ?? null)
+  const [items, setItems] = useState<QueueItem[] | null>(last?.items ?? null)
   // #88: the entries this browser hides (lib/queue-hidden.ts), and whether they are shown for now
-  const [hidden, setHidden] = useState<Set<string> | null>(null)
+  const [hidden, setHidden] = useState<Set<string> | null>(last?.hidden ?? null)
   const [showHidden, setShowHidden] = useState(false)
-  const [away, setAway] = useState<Away[]>([])
+  const [away, setAway] = useState<Away[]>(last?.away ?? [])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
+  // the reads under way whose values the screen shows: while any is, over values already shown, the
+  // refresh line along the horizon's top edge (design/components.css, 59)
+  const [inFlight, setInFlight] = useState(0)
+  function tracked<T>(p: Promise<T>): Promise<T> {
+    setInFlight((n) => n + 1)
+    return p.finally(() => setInFlight((n) => n - 1))
+  }
+  // each figure as it last showed, and how often it changed since (Marker): a figure that changes
+  // is marked once as it does, the rest stay still (design/components.css, 50 and 59)
+  const figures = useRef(new Map<string, { text: string; n: number }>())
+  const mark: Marker = (key, text) => {
+    const was = figures.current.get(key)
+    const n = was ? was.n + (was.text === text ? 0 : 1) : 0
+    figures.current.set(key, { text, n })
+    return n
+  }
   // the host's count (ReadAgainContext): each rise after the first read is one more read
   const again = useContext(ReadAgainContext)
   const seen = useRef(again)
@@ -164,7 +204,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const waits = useWaitsForYou(k)
   // what waits outside its queue (OwnWaiting), read again with the rest
   const readOwn = useContext(OwnWaitingContext)
-  const [own, setOwn] = useState<OwnWaiting[]>([])
+  const [own, setOwn] = useState<OwnWaiting[]>(last?.own ?? [])
   const txOn = useContext(TxPagesContext)
   const txPages = txOn === null || txOn === props.chain
   useEffect(() => {
@@ -202,6 +242,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const c = chainById(props.chain)
   // the relayer's offer on this chain (its USDC, free setups, a first balance), and the Safe's USDC
   const offer = useChainOffer(props.chain)
+  // its USDC as Home last read it, until the offer is read again
+  const usdcToken = offer === undefined ? (last?.usdcToken ?? null) : (offer?.usdc ?? null)
   // whether Safe's app serves this chain: the lines about what it doesn't show are left out where not
   const service = useSafeService(props.chain)
   // the relayer's fee account: whether a fully signed entry can go through the relayer (#70)
@@ -218,25 +260,25 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       live = false
     }
   }, [])
-  const [usdc, setUsdc] = useState<bigint | null>(null)
+  const [usdc, setUsdc] = useState<bigint | null>(last?.usdc ?? null)
   // the other tokens it is known to hold (lib/held-tokens.ts), read again with the rest: those in
   // its list, those hidden and those that look like spam (lib/hidden-tokens.ts, #171)
-  const [held, setHeld] = useState<Sorted>({ main: [], hidden: [], other: [], choice: NO_CHOICE })
+  const [held, setHeld] = useState<Sorted>(last?.held ?? { main: [], hidden: [], other: [], choice: NO_CHOICE })
   // what it holds on the other networks it is on (lib/account-networks.ts, #195), read with this
   // network's: the wallet on each the build uses, a team Safe on each where it stands
-  const [others, setOthers] = useState<Holdings[]>([])
+  const [others, setOthers] = useState<Holdings[]>(last?.others ?? [])
   // what a team Safe's address holds on the others, where no Safe stands (#200), from the same read:
   // listed apart, never counted
-  const [apart, setApart] = useState<Holdings[]>([])
+  const [apart, setApart] = useState<Holdings[]>(last?.apart ?? [])
   // a team Safe on the other networks read (`read`): where it stands, with its signers (`on`); null
   // until read, and for the wallet
-  const [stands, setStands] = useState<{ read: number[]; on: SafeOn[] } | null>(null)
+  const [stands, setStands] = useState<{ read: number[]; on: SafeOn[] } | null>(last?.stands ?? null)
   // whether they have been read once: the balance in dollars waits for them, so it doesn't change as they come in
-  const [heldRead, setHeldRead] = useState(false)
+  const [heldRead, setHeldRead] = useState(!!last)
   // the prices (lib/prices.ts): undefined while they are read, null where there are none
-  const [quotes, setQuotes] = useState<Quotes | null | undefined>(pricedTokens(props.chain).length ? undefined : null)
+  const [quotes, setQuotes] = useState<Quotes | null | undefined>(last ? last.quotes : pricedTokens(props.chain).length ? undefined : null)
   // the range the change and the ridge are over (#178), kept per browser: undefined while it is read
-  const [range, setRange] = useState<Range | undefined>(undefined)
+  const [range, setRange] = useState<Range | undefined>(last?.range)
   // its modules, guard and fallback handler, read again with the rest
   const settings = useSafeSettings(props.chain, props.safe, k)
 
@@ -244,7 +286,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     if (offer === undefined) return
     let live = true
     const wallet = isSoloSafe(props.safe, getAddress(account.owner))
-    ;(async () => {
+    void tracked((async () => {
       // one read on each network (#195): the known tokens include those the chain prices
       // (lib/held-tokens.ts, knownTokensIn); the relayer's USDC there is read in the same call, and
       // shown on its own; on another network, a team Safe's threshold and signers in the same read
@@ -276,7 +318,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       setApart(there.apart.map(holdings))
       if (!wallet) setStands({ read: read.slice(1).flatMap((r) => (r ? [r.chain] : [])), on: read.flatMap((r) => (r?.on ? [r.on] : [])) })
       setHeldRead(true)
-    })()
+    })())
     return () => {
       live = false
     }
@@ -301,7 +343,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
 
   useEffect(() => {
     let live = true
-    quotesFor(app.env.db, props.chain).then(
+    tracked(quotesFor(app.env.db, props.chain)).then(
       (q) => live && setQuotes(q),
       () => live && setQuotes(null),
     )
@@ -313,7 +355,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   useEffect(() => {
     let live = true
     setLoadError(null)
-    ;(async () => {
+    void tracked((async () => {
       try {
         const av = await safeView(app.env, account, props.chain, props.safe)
         if (!live) return
@@ -334,11 +376,17 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       } catch (e) {
         if (live) setLoadError(short(e))
       }
-    })()
+    })())
     return () => {
       live = false
     }
   }, [k])
+
+  // what Home read, kept for the way back to it (HomeKnown), once all of it is read
+  useEffect(() => {
+    if (!homeView || !aview || !items || !hidden || !heldRead || quotes === undefined) return
+    keepKnown<HomeKnown>(known, { aview, items, hidden, away, own, usdc, usdcToken, held, others, apart, stands, quotes, range })
+  }, [aview, items, hidden, away, own, usdc, usdcToken, held, others, apart, stands, heldRead, quotes, range])
 
   // a Safe still to be created: read again every 15 seconds, so that funds sent to it show
   useEffect(() => {
@@ -379,7 +427,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // dollars, its change, its 30 days; the tokens hidden and those that look like spam left out (#171)
   const assets = aview
     ? [
-        ...countedAssets(aview.balance, usdc, offer?.usdc ?? null, held.main, held.choice),
+        ...countedAssets(aview.balance, usdc, usdcToken, held.main, held.choice),
         ...others.flatMap((n) => countedAssets(n.eth, n.usdc, n.usdcToken, n.held, { hidden: [...(n.hide ?? [])], shown: [] }).map((a) => ({ ...a, chain: n.chain }))),
       ]
     : []
@@ -578,14 +626,16 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const ready = !!aview && quotes !== undefined && (!quotes || heldRead)
   const loading = !ready && !loadError
   const reading = !aview && !loadError
+  // read again behind values already shown, the last-known ones or a read before: the refresh line
+  const refreshing = ready && inFlight > 0 && (!!last || k > 0)
   return (
     <Screen title={safeName(wallet, props.safe, name)} testid="safe" switcher menu={menu}>
       <section class="poster" aria-label="Balance" aria-busy={loading ? 'true' : undefined}>
         {ready ? (
           total ? (
-            <DollarFigure usd={total.usd} left={total.left} />
+            <DollarFigure usd={total.usd} left={total.left} mark={mark('balance', `$${usdText(total.usd)}`)} />
           ) : (
-            <PosterFigure value={ethAll} decimals={18} unit="ETH" testid="balance-figure" />
+            <PosterFigure value={ethAll} decimals={18} unit="ETH" testid="balance-figure" mark={mark('balance', `${ethAll}`)} />
           )
         ) : (
           loading && <FigureReading dollars={quotes !== null} />
@@ -598,7 +648,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           <SubReading />
         ) : (
           range &&
-          (change !== null || ranged) && <ChangeLine change={change} range={range} choose={ranged ? chooseRange : undefined} />
+          (change !== null || ranged) && <ChangeLine change={change} range={range} choose={ranged ? chooseRange : undefined} mark={change !== null ? mark(`change:${range}`, changeText(change).text) : 0} />
         )}
         {loading && (
           <p class="sr-only" role="status" data-testid="poster-status">
@@ -606,7 +656,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           </p>
         )}
       </section>
-      <Horizon points={ridge} range={range} loading={loading} />
+      <Horizon points={ridge} range={range} loading={loading} refresh={refreshing} />
       <div class="wallet-actions wallet-actions--poster">
         <RoundAction icon="send" label="Send" primary onClick={() => go(`${here}/send`)} reading={reading} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} reading={reading} testid="go-receive" />
@@ -615,7 +665,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
       {(!aview || !heldRead) && !loadError && <TokenRowsReading />}
-      {aview && heldRead && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} />}
+      {aview && heldRead && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={usdcToken} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} mark={mark} />}
       {aview && <HeldApart apart={apart} quotes={quotes} />}
       {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={false} part="rest" />}
@@ -677,8 +727,8 @@ function said(figure: ComponentChildren, rounded: boolean, exact: string) {
  * past that in compact notation from a billion ("1.23B SHIB"), a symbol too long cut. Below
  * 0.00001 it shows "< 0.00001" (#199). Exact in its title, and where the figure isn't exact, a
  * screen reader reads the exact amount in its place. Home's balance in ETH, and the amount held on
- * a token's page. */
-export function PosterFigure(props: { value: bigint; decimals: number; unit: string; testid: string }) {
+ * a token's page. `mark`: how often it changed as it showed (safe-shared.tsx, marked). */
+export function PosterFigure(props: { value: bigint; decimals: number; unit: string; testid: string; mark?: number }) {
   const attrs = amountAttrs(props.value, props.decimals, props.unit)
   const fit = amountFigure(props.value, props.decimals, props.unit)
   const figure = (
@@ -688,7 +738,7 @@ export function PosterFigure(props: { value: bigint; decimals: number; unit: str
   )
   return (
     <p class={fit.cls} data-testid={props.testid} {...attrs}>
-      {said(figure, fit.rounded, attrs.title)}
+      {said(marked(props.mark, figure), fit.rounded, attrs.title)}
     </p>
   )
 }
@@ -698,8 +748,8 @@ export function PosterFigure(props: { value: bigint; decimals: number; unit: str
  * amount; from $1,000,000 up no cents, and on one line as an amount held is ("$1.23B" past the
  * smallest size's room). Where the figure isn't exact, the exact one in its title and for a screen
  * reader. No tip (Max, 14 Dec): the tokens it leaves out are in data-left, and each says it has no
- * price on its page. */
-export function DollarFigure(props: { usd: number; left: string[] }) {
+ * price on its page. `mark`: how often it changed as it showed (safe-shared.tsx, marked). */
+export function DollarFigure(props: { usd: number; left: string[]; mark?: number }) {
   const exact = usdText(props.usd)
   const fit = usdFigure(props.usd, exact)
   const figure = (
@@ -710,7 +760,7 @@ export function DollarFigure(props: { usd: number; left: string[] }) {
   )
   return (
     <p class={fit.cls} data-testid="balance-figure" data-usd={props.usd.toFixed(2)} data-left={props.left.join(' ') || undefined} title={fit.rounded ? `$${exact}` : undefined}>
-      {said(figure, fit.rounded, `$${exact}`)}
+      {said(marked(props.mark, figure), fit.rounded, `$${exact}`)}
     </p>
   )
 }
@@ -750,8 +800,9 @@ export function SubReading(props: { width?: string }) {
  * alpenglow's duotone (47). `label`: a drawn ridge's words, an image's name for a screen reader and
  * its tip, where the band's scale needs saying (47: "Range $0.9997 to $1.0001"). `loading`: while
  * what it shows is read, the band flat at its height, its alpenglow crossed by the placeholders'
- * light (59). */
-export function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range; token?: boolean; label?: string; loading?: boolean }) {
+ * light (59); `refresh`: while what it shows is read again behind it, the refresh line along its top
+ * edge, out of the flow. */
+export function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range; token?: boolean; label?: string; loading?: boolean; refresh?: boolean }) {
   const pts = props.points
   const r = props.range
   const cls = props.token ? 'horizon horizon--token stratum--bleed' : 'horizon stratum--bleed'
@@ -761,9 +812,11 @@ export function Horizon(props: { points: { x: number; y: number }[] | null; rang
         <div class="horizon__sky" />
       </div>
     )
+  const line = props.refresh && <span class="refresh-line" aria-hidden="true" data-testid="refresh-line" />
   if (!pts)
     return (
       <div class={cls} data-testid="horizon" data-ridge="flat" data-range={r}>
+        {line}
         <div class="horizon__sky" aria-hidden="true" />
       </div>
     )
@@ -772,6 +825,7 @@ export function Horizon(props: { points: { x: number; y: number }[] | null; rang
   const sky = ['0 0', '100% 0', `100% ${end.y}%`, `calc(100% - var(--space-6)) ${end.y}%`, ...pts.slice(0, -1).reverse().map((p) => `${at(p.x)} ${p.y}%`)].join(', ')
   return (
     <div class={cls} data-testid="horizon" data-ridge="drawn" data-points={pts.length} data-range={r} role={props.label ? 'img' : undefined} aria-label={props.label} title={props.label}>
+      {line}
       <div class="horizon__sky" aria-hidden="true" style={{ clipPath: `polygon(${sky})` }} />
       <div class="horizon__line" aria-hidden="true" key={r}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
@@ -790,9 +844,9 @@ export function Horizon(props: { points: { x: number; y: number }[] | null; rang
  * over `range`, no tip, and with `choose` the range to choose there, in the change's words,
  * underlined, a button that steps to the next (RangeCycle); without `choose`, the range's words
  * after the change. `change` null: the range alone. */
-export function ChangeLine(props: { change: number | null; range: Range; choose?: (r: Range) => void }) {
+export function ChangeLine(props: { change: number | null; range: Range; choose?: (r: Range) => void; mark?: number }) {
   const { change, range, choose } = props
-  const figure = change !== null && <Change pct={change} testid="balance-change" after={choose ? undefined : TEXTS.changeAfter(range)} />
+  const figure = change !== null && marked(props.mark, <Change pct={change} testid="balance-change" after={choose ? undefined : TEXTS.changeAfter(range)} />)
   if (!choose)
     return (
       <p class="poster__sub" data-range={range}>

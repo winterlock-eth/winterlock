@@ -617,8 +617,9 @@ export interface Holdings {
  * holds none of that the app names without a read (lib/hidden-tokens.ts, namedTokens) follow at 0,
  * so a token hidden from a row at 0 keeps its row to "Show this token". `hide`: every token the
  * member hid on this account, held or not: out of the list and of the rows at 0. The list's
- * data-wei and data-usdc are the network Home acts on. */
-export function TokenList(props: Holdings & { safe: Address; read: boolean; quotes?: Quotes | null; others?: Holdings[] }) {
+ * data-wei and data-usdc are the network Home acts on. `mark`: Home's count of each row's amount and
+ * value changing as they show (Marker), so a figure that changed is marked. */
+export function TokenList(props: Holdings & { safe: Address; read: boolean; quotes?: Quotes | null; others?: Holdings[]; mark?: Marker }) {
   const q = props.quotes ?? null
   const nets: Holdings[] = [props, ...(props.others ?? [])]
   const usdcHidden = (n: Holdings) => !!n.usdc && !!n.usdcToken && isIn(n.hide ?? [], n.usdcToken)
@@ -634,8 +635,12 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
   }
   const empty = props.read && nets.every((n) => n.eth === 0n && !usdcShown(n) && !n.held.length)
   // what a row shows of the token's price: its value now and its change
-  const priced = (chain: number, token: Address | null, symbol: string, decimals: number, balance: bigint) =>
-    q ? { usd: usdOf(chain, { token, symbol, decimals, balance }, q), change: dayChangeOf(chain, token, q) } : {}
+  const priced = (chain: number, token: Address | null, symbol: string, decimals: number, balance: bigint) => {
+    const p = q ? { usd: usdOf(chain, { token, symbol, decimals, balance }, q), change: dayChangeOf(chain, token, q) } : {}
+    const m = props.mark
+    const at = `${chain}:${token ?? 'eth'}`
+    return m ? { ...p, marks: { amount: m(`${at}:amount`, rowUnits(balance, decimals)), value: p.usd != null ? m(`${at}:value`, usdText(p.usd)) : 0 } } : p
+  }
   const page = (chain: number, token: Address | null) => `#${tokenPage(props.chain, props.safe, token, chain)}`
   const row = (chain: number, h: Held, testid: string) => (
     <TokenRow key={`${chain}:${h.token}`} chain={chain} symbol={h.symbol} logo={tokenLogo(chain, h.token)} href={page(chain, h.token)} testid={testid} token={h.token} {...priced(chain, h.token, h.symbol, h.decimals, h.balance)}>
@@ -696,6 +701,22 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
     </>
   )
 }
+
+/** How often the figure shown under `key` changed while it showed, given its words now (`text`): 0
+ * where it never did, so it isn't marked (design/components.css, 50 and 59: .mark-updated, once
+ * as it changes). Home keeps the count (screens/safe-home.tsx). */
+export type Marker = (key: string, text: string) => number
+
+/** `children` under the amber marker (.mark-updated) where `n` counts a change, a new one with each,
+ * so it plays once each time; as they are where none. */
+export const marked = (n: number | undefined, children: ComponentChildren) =>
+  n ? (
+    <span class="mark-updated" key={n} data-testid="mark-updated">
+      {children}
+    </span>
+  ) : (
+    children
+  )
 
 /** Home's token rows while the account's tokens are read (design/components.css, 59): three rows in
  * the list's place, each a token row's own markup with a placeholder in each of its slots, the
@@ -816,7 +837,7 @@ export function TokenMark(props: { symbol: string; logo: { src: string; disc: bo
  * Q121: "as the icon on the token is already giving enough info"): the network's logo on the
  * token's (.token-row__art, .token-row__net), its name in the logo's tip and said for a screen
  * reader after the symbol, never written under it. Home's rows and Send's list alike. */
-export function TokenRow(props: { symbol: string; logo: { src: string; disc: boolean } | null; href?: string; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null; chain?: number }) {
+export function TokenRow(props: { symbol: string; logo: { src: string; disc: boolean } | null; href?: string; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null; chain?: number; marks?: { amount: number; value: number } }) {
   const change = props.change != null && <Change pct={props.change} class="list-row__meta" testid="token-change" />
   const inner = (
     <>
@@ -838,10 +859,10 @@ export function TokenRow(props: { symbol: string; logo: { src: string; disc: boo
         {change}
       </span>
       <span class="token-row__side">
-        <span class="token-row__amount">{props.children}</span>
+        <span class="token-row__amount">{marked(props.marks?.amount, props.children)}</span>
         {props.usd != null && (
           <span class="token-row__value" data-testid="token-value" data-usd={props.usd.toFixed(2)}>
-            ${usdText(props.usd)}
+            {marked(props.marks?.value, `$${usdText(props.usd)}`)}
           </span>
         )}
       </span>
