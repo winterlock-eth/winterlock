@@ -4851,7 +4851,7 @@ html:has(.screen-bar--sticky) {
    from 28rem). Its rows scroll (.switcher__rows), in this
    order (13 Dec): the person's wallet, one row (15 Dec, Max's Q63: a row an address, its networks'
    logos stacked on its second line, Ethereum first and on top as in the bar, 49, Q301; one
-   Winterlock Wallet per signer, at the same address on every network); a rule (.switcher__rule); "Safes" (.switcher__label) and
+   Winterlock Wallet per signer, at the same address on every network); Check (63); a rule (.switcher__rule); "Safes" (.switcher__label) and
    the three Safes used last, the one at hand first; "Show all" (.switcher__all), a disclosure's
    button (aria-expanded; its chevron points down, up while open) over the others, the hidden
    ones last, each marked "Hidden" (.switcher__tag); "Add a Safe" (55); a rule; the person's
@@ -14360,4 +14360,70 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 /* On night the native box unticked is a dark one, not a white square. */
 .stratum--night .check-field > input {
   color-scheme: dark;
+}
+
+/* =============================================================================================
+   63. Check, from the account menu (extension, 21 Dec; issue #373 of the public repository; for
+   Max to see): "A check should be the second option in the address bar menu: checking addresses
+   and Safes, and give a path to Safe migration."
+   The menu's second row (27), right under the person's wallet and over the rule: the eye
+   (token-show) in the pictures' column, 24 px, in the row's muted ink, then "Check" and the
+   chevron. It isn't an account, so it has no picture and no second line.
+   The screen: one field for an address or a Safe (4, as Add a Safe's, 55), then on a screen of its
+   own the address in blocks beside its picture (.addr-pic-row, 40), its network (49), and what the
+   check says: a Safe's check as everywhere (37); for any other address the same heading
+   (.safe-check__verdict) with what the check found of it, led by the state's glyph (5), and why
+   in a sentence under it, not in a tip, as it is all there is to read. No switcher on these
+   screens, as on Add a Safe's.
+   The way to move a Safe (.migrate), under a Safe's check: a heading as 55's, then three steps,
+   numbered (21): the signer added, the Safe tried here, the old signers replaced. A step the chain
+   shows is done says so under its title ("Done", protected); the one to take next says "Next"
+   (pending) and has aria-current="step"; the rest say nothing. "Try it" is never "Done": the chain
+   doesn't show it. Each step's address is in blocks (31), its action a secondary button. A Safe the
+   wallet can't add has the refusal's note (55) in place of the steps.
+   <section class="migrate" aria-labelledby="m"><h2 class="join__head" id="m">Move this Safe to Winterlock</h2><ol class="step-list"><li aria-current="step"><div class="migrate__step"><h3 class="migrate__title">Add your Winterlock signer</h3><span class="state-mark state-mark--pending">…Next</span></div><p>…</p></li>…</ol></section>
+   ============================================================================================= */
+.switcher__icon {
+  display: block;
+  flex: none;
+  width: var(--picture);
+  height: var(--picture);
+  color: var(--text-muted);
+}
+
+.switcher__menu .list-row--link:has(> .switcher__icon) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.migrate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.migrate > .join__head {
+  padding-inline: 0;
+}
+
+.migrate__step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.migrate__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  letter-spacing: normal;
+  color: var(--heading-color);
+}
+
+/* What the check found of an address that isn't a Safe: the glyph beside its words. */
+.safe-check__verdict > .state-mark {
+  display: flex;
+  font: inherit;
 }
