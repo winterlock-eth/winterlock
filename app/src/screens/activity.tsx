@@ -257,6 +257,9 @@ interface Kept {
   filter: ActivityFilter
   scroll: number
   opened: { on: number; id: string }
+  /** where the host reads History (`read`): its count (ReadAgainContext) that `history` answers;
+   * another by the way back, and it is read again under what was kept */
+  again?: number
 }
 let kept: Kept | null = null
 
@@ -358,7 +361,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   // the host read its wallet again (ReadAgainContext), as when a payment that waited was recorded:
   // its History once more, the rows and the filter as they are until it comes
   const again = useContext(ReadAgainContext)
-  const seen = useRef(again)
+  const seen = useRef(back && props.read ? back.again : again)
   useEffect(() => {
     if (seen.current === again) return
     seen.current = again
@@ -378,7 +381,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && nameOf(r.party, chain)} />
   // as a row opens its details: what the way back finds (Kept)
   const keep = (e: OnNet<ActivityEntry>) =>
-    history && keepActivity({ chain: props.chain, safe: props.safe, nets: order, history, filter, scroll: scroller()?.scrollTop ?? 0, opened: { on: e.chain, id: e.id } })
+    history && keepActivity({ chain: props.chain, safe: props.safe, nets: order, history, filter, scroll: scroller()?.scrollTop ?? 0, opened: { on: e.chain, id: e.id }, again: props.read && !reading.length ? seen.current : undefined })
 
   // what didn't come: the service off (every network), networks it doesn't run on, networks whose
   // first page or a later one didn't come

@@ -113,7 +113,7 @@ const CATALOG: Routes = {
       rest[0] === 'tx' && rest[1] ? (
         <FlatDetail key={['safe', chain, safe, 'activity', ...rest].join('/')} chain={chain} safe={safe} id={decodeURIComponent(rest[1])} list={FLAT_LIST.read} />
       ) : (
-        <ActivityScreen key={`${chain}/${safe}/activity/${rest.join('/')}`} chain={chain} safe={safe} filter={activityRoute(rest, chain)} read={flatHistory(chain, safe, FLAT_LIST.read)} />
+        <ActivityScreen key={`${chain}/${safe}/activity/${rest.join('/')}`} chain={chain} safe={safe} filter={activityRoute(rest, chain)} back={rest[0] === BACK} read={flatHistory(chain, safe, FLAT_LIST.read)} />
       )
     ) : rest[0] === 'tx' && rest[1] ? (
       <ActivityDetail key={['safe', chain, safe, 'activity', ...rest].join('/')} chain={chain} safe={safe} on={routeNetwork(rest[2]) ?? chain} id={decodeURIComponent(rest[1])} />

@@ -35,6 +35,7 @@ const { DETAIL_TEXTS } = await import('../src/screens/activity-detail')
 const { TEXTS, filterChoices, menuTokens } = await import('../src/screens/activity')
 const { flatSample } = await import('../src/play/states-flat-activity')
 const { openDb } = await import('../src/lib/db')
+const { walletRoute } = await import('../src/lib/wallet-route')
 
 const CHAIN = 11155111
 const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
@@ -226,6 +227,32 @@ describe('the flat wallet’s Activity', () => {
     await wallet(detailPage(CHAIN, OTHER, CHAIN, SAFE_TX), db)
     expect(F.readFlatActivity.mock.calls.at(-1)?.slice(1)).toEqual([LOCAL, OTHER])
     expect(one('activity-detail-missing')?.textContent).toContain(SHELL_TEXTS.missing)
+  })
+
+  it('back from a row’s details: the list as it was, on a route the wallet takes, with no read; read again under it where the wallet was read again meanwhile', async () => {
+    F.readFlatActivity.mockResolvedValueOnce({ entries: [GOT_USDC, GOT_ETH], complete: true, blocks: 10_000n })
+    const db = await wallet(`${HOME}/activity/native`)
+    /** Opens the last row's details as a click on it does, then gives their way back. */
+    const there = async (again: number) => {
+      const row = all('activity-row').at(-1)!
+      const href = row.getAttribute('href')!
+      await act(() => row.click())
+      await wallet(href.slice(1), db, again)
+      expect(one('activity-detail')?.getAttribute('data-kind')).toBe('received')
+      const back = doc.querySelectorAll('a').map((a) => a.getAttribute('href')).find((h) => h?.endsWith('/activity/back'))
+      expect(back).toBe(`#${HOME}/activity/back`)
+      expect(walletRoute(back!.slice(1), { DEV: true, VITE_FLAT_NETWORKS: 'testnets' }, true)).toBe('ordinary')
+      return back!.slice(1)
+    }
+    await wallet(await there(0), db, 0)
+    expect(all('activity-row').map((r) => r.getAttribute('data-kind'))).toEqual(['received'])
+    expect(one('activity-filter-button')?.getAttribute('data-filtered')).toBe('true')
+    expect(F.readFlatActivity).toHaveBeenCalledTimes(1)
+    // a payment recorded while the details show
+    F.readFlatActivity.mockResolvedValueOnce({ entries: [SENT, GOT_USDC, GOT_ETH], complete: true, blocks: 10_000n })
+    await wallet(await there(1), db, 1)
+    expect(F.readFlatActivity).toHaveBeenCalledTimes(2)
+    expect(all('activity-row').map((r) => r.getAttribute('data-kind'))).toEqual(['sent', 'received'])
   })
 
   it('details whose read failed: why and Try again, which reads them; that they aren’t in Activity only after a whole read without them', async () => {

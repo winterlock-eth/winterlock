@@ -206,6 +206,9 @@ describe('an existing wallet', () => {
     expect(usdc.props.filter).toEqual({ chain: CHAIN, token: { chain: CHAIN, token: TOKEN } })
     expect(shell(`${HOME}/activity/native`).screen.props.filter).toEqual({ chain: CHAIN, token: { chain: CHAIN, token: null } })
     expect(usdc.key).not.toBe(activity.key)
+    // the details' way back to the list a row left, no other route's
+    expect([shell(`${HOME}/activity/back`).screen.props.back, activity.props.back, usdc.props.back]).toEqual([true, false, false])
+    expect(shell(`${HOME}/activity/back`).screen.props.filter).toEqual(NO_FILTER)
     // a row's details, by its id as the row writes it: a payment's SafeTx hash, a transfer in's hash and log index
     const sent = shell(`${HOME}/activity/tx/${TX_HASH}`).screen
     expect([sent.type, sent.props.chain, sent.props.safe, sent.props.id]).toEqual([FlatDetail, CHAIN, SAFE, TX_HASH])
@@ -418,9 +421,9 @@ describe('the routes the test networks’ wallet takes', () => {
   const local = { DEV: true, VITE_FLAT_RPC: 'http://127.0.0.1:8545' }
 
   it('our screens’ routes on the test networks; the local chain’s as before', () => {
-    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/activity/native`, `${HOME}/activity/${TOKEN}`, `${HOME}/activity/tx/${TX_HASH}`, `${HOME}/activity/tx/${TX_HASH}%3A7`, `${HOME}/token/native`, `${HOME}/owners`, `${HOME}/tx/${TX_HASH}`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`, `/join/${SAFE}`, `${HOME}/sites`, `/safe/84532/${OTHER}/sites`])
+    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/activity/back`, `${HOME}/activity/native`, `${HOME}/activity/${TOKEN}`, `${HOME}/activity/tx/${TX_HASH}`, `${HOME}/activity/tx/${TX_HASH}%3A7`, `${HOME}/token/native`, `${HOME}/owners`, `${HOME}/tx/${TX_HASH}`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`, `/join/${SAFE}`, `${HOME}/sites`, `/safe/84532/${OTHER}/sites`])
       expect(walletRoute(path, testnets, true), path).toBe('ordinary')
-    for (const path of ['/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, '/join/0xab', `/join/${SAFE}/key`, '/words', `${HOME}/tx/0xab`, `${HOME}/activity/usdc`, `${HOME}/activity/native/84532`, `${HOME}/activity/tx`, `${HOME}/activity/tx/0xab`, `${HOME}/activity/tx/${TX_HASH}%3A`, `${HOME}/activity/tx/${TX_HASH}/84532`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24', `${HOME}/sites/x`, `/safe/1/${SAFE}/sites`])
+    for (const path of ['/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, '/join/0xab', `/join/${SAFE}/key`, '/words', `${HOME}/tx/0xab`, `${HOME}/activity/usdc`, `${HOME}/activity/back/native`, `${HOME}/activity/native/84532`, `${HOME}/activity/tx`, `${HOME}/activity/tx/0xab`, `${HOME}/activity/tx/${TX_HASH}%3A`, `${HOME}/activity/tx/${TX_HASH}/84532`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24', `${HOME}/sites/x`, `/safe/1/${SAFE}/sites`])
       expect(walletRoute(path, testnets, true), path).toBeNull()
     for (const path of [`/safe/31337/${SAFE}`, `/safe/31337/${SAFE}/details`, `${HOME}/sites`, '/settings/lock', '/security'])
       expect(walletRoute(path, local, true), path).toBeNull()

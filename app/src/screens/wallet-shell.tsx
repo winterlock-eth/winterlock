@@ -30,7 +30,7 @@ import { addSafe } from '../lib/safe-list'
 import { sendWaiting } from '../lib/send-routes'
 import { HeaderAlerts, HeaderExtra, HeaderSheet, Screen, SiteSlot } from '../ui'
 import { useWallet } from '../wallet-context'
-import { ActivityScreen, activityRoute } from './activity'
+import { ActivityScreen, BACK, activityRoute } from './activity'
 import { ActivityDetail } from './activity-detail'
 import { TEXTS as FLAT_TEXTS } from './flat-home'
 import { FlatSend, TEXTS as FLAT_SEND_TEXTS } from './flat-send'
@@ -169,7 +169,7 @@ export function walletRoutes(w: Pick<ShellWallet, 'account' | 'chain' | 'send' |
       return rest[0] === 'tx' && rest[1] ? (
         <FlatDetail key={`${safe}/activity/tx/${rest[1]}`} chain={chain} safe={at} id={decodeURIComponent(rest[1])} />
       ) : (
-        <ActivityScreen key={`${safe}/activity/${rest.join('/')}`} chain={chain} safe={at} filter={activityRoute(rest, chain)} read={flatHistory(chain, at)} />
+        <ActivityScreen key={`${safe}/activity/${rest.join('/')}`} chain={chain} safe={at} filter={activityRoute(rest, chain)} back={rest[0] === BACK} read={flatHistory(chain, at)} />
       )
     },
     token: (chain, safe, token) => (mine(chain, safe) ? flatTokenPage(chain, w.account.safe, token) : null),
