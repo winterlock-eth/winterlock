@@ -7,7 +7,7 @@ import { type SafeAccount, getSafeAccount } from '../lib/db'
 import { asks, startDapps, watchAsks } from '../lib/dapp-ext'
 import { startSiteHere } from '../lib/site-here'
 import { BarSheet, HeaderAlerts, HeaderExtra, HeaderSheet, ScreenDb, SiteSlot } from '../ui'
-import { ActivityScreen, activityRoute } from '../screens/activity'
+import { ActivityScreen, BACK, activityRoute } from '../screens/activity'
 import { ActivityDetail } from '../screens/activity-detail'
 import { AskBar } from '../screens/dapp-ask'
 import { RefusedBar } from '../screens/dapp-refused'
@@ -105,8 +105,9 @@ const CATALOG: Routes = {
   // Send's list, or its form on a token, through the catalog's own port (play/catalog-send.tsx)
   send: (chain, safe, rest) => <CatalogSend key={['safe', chain, safe, 'send', ...rest].join('/')} chain={chain} safe={safe} rest={rest} />,
   // Activity, from a token's page filtered to that token on its network (screens/activity.tsx,
-  // activityRoute); the flat wallet's, where a state set its read (play/states-flat-activity.ts),
-  // through the wallet's own reader and details (screens/wallet-shell.tsx)
+  // activityRoute), and from a row's details back to the list it kept (BACK); the flat wallet's,
+  // where a state set its read (play/states-flat-activity.ts), through the wallet's own reader and
+  // details (screens/wallet-shell.tsx)
   activity: (chain, safe, rest) =>
     FLAT_LIST.read ? (
       rest[0] === 'tx' && rest[1] ? (
@@ -117,7 +118,7 @@ const CATALOG: Routes = {
     ) : rest[0] === 'tx' && rest[1] ? (
       <ActivityDetail key={['safe', chain, safe, 'activity', ...rest].join('/')} chain={chain} safe={safe} on={routeNetwork(rest[2]) ?? chain} id={decodeURIComponent(rest[1])} />
     ) : (
-      <ActivityScreen key={`${chain}/${safe}/activity/${rest.join('/')}`} chain={chain} safe={safe} filter={activityRoute(rest, chain)} />
+      <ActivityScreen key={`${chain}/${safe}/activity/${rest.join('/')}`} chain={chain} safe={safe} filter={activityRoute(rest, chain)} back={rest[0] === BACK} />
     ),
   // the flat wallet's page where a state set it (play/states.ts, FLAT_TOKEN)
   token: (chain, safe, token, on) => FLAT_TOKEN.on ? flatTokenPage(chain, safe, token) : <TokenScreen key={`${chain}/${safe}/token/${[token, ...(on === undefined ? [] : [on])].join('/')}`} chain={chain} safe={safe} token={token} on={on} />,
