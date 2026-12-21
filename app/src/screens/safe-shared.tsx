@@ -197,8 +197,9 @@ export function DecodeWarnings(props: { d: Decoding; reads?: Reads | null; keep?
  * `warnings`: a batch's calls each say their own warnings under them, as a site's batch does; the
  * screen lists the rest (lib/readable.ts, notOfCalls; #87). `lead`: the summary at the top of a
  * signing screen, on dusk (summaryClass); what it nests stays plain. `names`: the name over a
- * transfer's recipient where the screen reads its calls, from the member's own records (screens/
- * activity.tsx, usePartyNames) before its ENS name. */
+ * transfer's recipient, as the screen names a party on its network (screens/activity.tsx,
+ * usePartyNames): in a list before its picture and short address (ListedTo), where the screen reads
+ * its calls before its ENS name. */
 export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; reads?: Reads | null; wallet?: boolean; warnings?: boolean; lead?: boolean; names?: (a: Address) => PartyName | null }) {
   const app = useApp()
   const d = props.d
@@ -511,19 +512,20 @@ export function FieldsDiffer(props: { other?: Source[]; panel?: boolean }) {
 
 /** A transfer's line and its recipient: on a screen that signs (one that reads the calls, `reads`),
  * the recipient whole in blocks with its ENS name over it; in a list, cut short, its name before
- * it. `lead`: Describe's. `poster`: its amount is the poster figure (PosterAmount), so its line puts
- * each of its parts on a line of its own (.tx-summary__poster). */
+ * it (ListedTo; `name`, what Describe's `names` gives it). `lead`: Describe's. `poster`: its amount
+ * is the poster figure (PosterAmount), so its line puts each of its parts on a line of its own
+ * (.tx-summary__poster). */
 function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean; name?: PartyName | null }) {
-  const ens = props.reads?.ctx.names[props.to.toLowerCase()]
   const line = props.poster ? 'tx-summary__poster' : undefined
   if (!props.reads)
     return (
       <div class={summaryClass(props.lead)} data-testid="tx-summary">
         <p class={line}>
-          {props.children} {ens && <strong>{ens}</strong>} <PicAddr value={props.to} />
+          {props.children} <ListedTo to={props.to} name={props.name ?? null} />
         </p>
       </div>
     )
+  const ens = props.reads.ctx.names[props.to.toLowerCase()]
   return (
     <div class={summaryClass(props.lead)} data-testid="tx-summary">
       <p class={line}>{props.children}</p>
@@ -546,6 +548,24 @@ function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentC
         </div>
       </div>
     </div>
+  )
+}
+
+/** A recipient in a list (SendTo without reads, as on the waiting screen; #283): its name before its
+ * picture and short address, as the screen names it on its network (`name`; Describe's `names`):
+ * one of the member's own accounts there or their Winterlock signer, else their address book's
+ * name; the picture and address alone where nothing names it. */
+function ListedTo(props: { to: Address; name: PartyName | null }) {
+  const name = props.name
+  return (
+    <>
+      {name && (
+        <strong data-testid="tx-to-name" data-from={name.from}>
+          {name.name}
+        </strong>
+      )}{' '}
+      <PicAddr value={props.to} />
+    </>
   )
 }
 

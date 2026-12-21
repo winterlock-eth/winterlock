@@ -5,7 +5,7 @@
 // answers.
 
 import { type Address, HttpRequestError, getAddress } from 'viem'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { addSafe } from '../src/lib/safe-list'
 import type { Ctx } from '../src/lib/chain'
 import { chainById } from '../src/lib/chains'
@@ -329,6 +329,23 @@ describe('ETH that the recipient doesn’t take', () => {
     await expect(refuseEthNotTaken(ctx, safe, amount, 'insufficient funds for gas * price + value', Promise.resolve(contract))).rejects.toThrow(
       'A test run of this transfer failed: the balance isn’t enough for it.',
     )
+  })
+
+  it('the endpoint’s failure: try again, and set another endpoint only where Settings can change it', async () => {
+    const { ctx } = chain({}, { [lower(safe)]: amount })
+    const failed = () => refuseEthNotTaken(ctx, safe, amount, 'HTTP request failed. Status: 429', Promise.resolve(contract))
+    vi.stubEnv('VITE_FLAT_NETWORKS', '')
+    try {
+      await expect(failed()).rejects.toThrow(
+        new Error('A test run of this transfer didn’t finish: your RPC endpoint didn’t answer as asked. Try again, or set another endpoint in Settings, then Networks.'),
+      )
+      // the test networks' build sets each network's RPC (lib/chain.ts, rpcUrlFor)
+      vi.stubEnv('DEV', true)
+      vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+      await expect(failed()).rejects.toThrow(new Error('A test run of this transfer didn’t finish: your RPC endpoint didn’t answer as asked. Try again.'))
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('goes on when the failure may be the Safe’s balance, the recipient has no code, the call didn’t fail, or the recipient check failed', async () => {
