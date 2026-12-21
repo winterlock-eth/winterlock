@@ -18,8 +18,8 @@ import {
 import { type PhoneKeys, noManager, voteEnvelope } from '../src/lib/flat-phone'
 import { LOCAL_TEST_TOKEN as TST } from '../src/lib/flat-tokens'
 import { reviewCall, reviewTransfer } from '../src/lib/flat-transfer'
-import { ERC20_ABI, SAFE_ABI, encodeForCore, safeTx } from '../src/lib/safe'
-import { PhoneCancelled, exchanges } from '../src/lib/signer-exchange'
+import { ERC20_ABI, SAFE_ABI, contractSignature, encodeForCore, execCalldata, safeTx } from '../src/lib/safe'
+import { type PhoneAsk, PhoneCancelled, exchanges } from '../src/lib/signer-exchange'
 import { checkReply } from '../src/lib/signer-request'
 import { lock, unlock } from '../src/lib/vault'
 import { PHONE_ALONE, walletJoin } from '../src/screens/wallet-team'
@@ -55,8 +55,9 @@ async function browser() {
 }
 /** The phone beside `env`'s browser. It keeps every request it saw; `instead` replaces one answer. */
 function phone(env: Env, key = pays) {
-  const at = { seen: [] as Hex[], instead: undefined as undefined | (() => unknown) }
-  exchanges.set(env.db, async ({ request }) => {
+  const at = { seen: [] as Hex[], ask: undefined as PhoneAsk | undefined, instead: undefined as undefined | (() => unknown) }
+  exchanges.set(env.db, async ask => {
+    const { request } = at.ask = ask
     at.seen.push(request.bytes)
     const { instead } = at
     at.instead = undefined
@@ -119,7 +120,7 @@ it('refuses to add a shared Safe, before it asks anyone', async () => {
 
 anvil('sets up, pays, cancels and signs messages with the phone, on the direct path', async () => {
   vi.stubEnv('VITE_FLAT_RELAYER', '')
-  const { proc, url, client } = await startFlatLocal()
+  const { proc, url, client, account } = await startFlatLocal()
   try {
     vi.stubEnv('VITE_FLAT_RPC', url)
     const local = await connectFlat(url)
@@ -185,10 +186,47 @@ anvil('sets up, pays, cancels and signs messages with the phone, on the direct p
     expect(at.seen.at(-1)).toBe(at.seen.at(-2))
     expect(await client.getBalance({ address: to })).toBe(5n)
 
+    // Closed after the phone may have signed, then another amount at the same nonce.
+    const chainNonce = () => client.readContract({ address: wallet.safe, abi: SAFE_ABI, functionName: 'nonce' })
+    const unread = { kind: 'eth', nonce: 1n, to, value: 3n } as const
+    const changed = { ...unread, value: 4n }
+    let old!: { bytes: Uint8Array; proof: Hex; tx: ReturnType<typeof safeTx> }
+    at.instead = async () => {
+      const { request, another } = at.ask!
+      expect(another).toBe(false)
+      const bytes = await phoneReply(core, request, [pays])
+      old = { bytes, proof: (await checkReply(core, request, bytes)).proofs[0].proof, tx: safeTx({ to, value: 3n, data: '0x', nonce: 1n }) }
+      cancel()
+    }
+    await expect(flatPayment(env, local, unread)).rejects.toThrow(PhoneCancelled)
+    // Nothing keeps the signature the phone may have given, though the Safe would take it now.
+    expect(await readPendingFlat(env, local)).toBeUndefined()
+    const replay = { to: wallet.safe, data: execCalldata(old.tx, contractSignature(wallet.owner, voteEnvelope(old.tx, old.proof))), account }
+    expect((await client.call(replay)).data).toBe(toHex(1n, { size: 32 }))
+    // The same review again is the same request, which the phone signs without a warning.
+    at.instead = () => { expect(at.ask!.another).toBe(false); cancel() }
+    await expect(flatPayment(env, local, unread)).rejects.toThrow(PhoneCancelled)
+    expect(at.seen.at(-1)).toBe(at.seen.at(-2))
+    at.instead = async () => {
+      const ask = at.ask!
+      expect(ask.another).toBe(true)
+      const codes = new admin.RequestCode(old.bytes)
+      expect(() => { while (!ask.take(codes.next()).done) { /* the next code */ } }).toThrow('different request')
+      // Nor does the old proof hold under the new request's name.
+      const forged = old.bytes.slice()
+      forged.set(hexToBytes(ask.request.hash), 5)
+      await expect(checkReply(core, ask.request, forged)).rejects.toThrow('doesn’t hold')
+    }
+    await flatPayment(env, local, changed)
+    expect(await client.getBalance({ address: to })).toBe(9n)
+    expect(await chainNonce()).toBe(2n)
+    // The nonce is used: the older signature can't execute any more.
+    await expect(client.call(replay)).rejects.toThrow()
+
     // A listed token.
     const token = await reviewTransfer(env.db, local, await readFlat(env, local), to, formatUnits(7n, TST.decimals), TST)
     expect(token.wallet.holder).toBe('phone')
-    await flatPayment(env, local, { kind: 'erc20', nonce: 1n, token: TST, to, amount: 7n })
+    await flatPayment(env, local, { kind: 'erc20', nonce: 2n, token: TST, to, amount: 7n })
     // What the phone refuses is refused by the review, before any code.
     const before = at.seen.length
     await expect(reviewCall(env.db, local, await readFlat(env, local), { to, value: 0n, data: `0x12345678${'00'.repeat(24_600)}` })).rejects.toThrow('too large')
@@ -198,19 +236,19 @@ anvil('sets up, pays, cancels and signs messages with the phone, on the direct p
     // The Safe's nonce moved while the phone signed: signed and on record, but not submitted. It
     // goes out, without the phone, only once every check holds again.
     const nonce = (n: bigint) => client.request({ method: 'anvil_setStorageAt' as any, params: [wallet.safe, toHex(5n, { size: 32 }), toHex(n, { size: 32 })] as any })
-    at.instead = () => nonce(3n)
-    await expect(flatPayment(env, local, { kind: 'eth', nonce: 2n, to, value: 1n })).rejects.toThrow()
-    expect(await client.getBalance({ address: to })).toBe(5n)
-    await nonce(2n)
+    at.instead = () => nonce(4n)
+    await expect(flatPayment(env, local, { kind: 'eth', nonce: 3n, to, value: 1n })).rejects.toThrow()
+    expect(await client.getBalance({ address: to })).toBe(9n)
+    await nonce(3n)
     const stale = (await readPendingFlat(env, local))!
-    expect(stale).toMatchObject({ nonce: 2n })
+    expect(stale).toMatchObject({ nonce: 3n })
     const asks = at.seen.length
     await resumeFlatPayment(env, local, undefined, stale.hash)
-    expect(await client.getBalance({ address: to })).toBe(6n)
+    expect(await client.getBalance({ address: to })).toBe(10n)
     expect(at.seen).toHaveLength(asks)
 
     // Locked while the phone signed: nothing is kept or submitted.
-    const three = { kind: 'eth', nonce: 3n, to, value: 1n } as const
+    const three = { kind: 'eth', nonce: 4n, to, value: 1n } as const
     at.instead = () => lock(env.db)
     await expect(flatPayment(env, local, three)).rejects.toThrow()
     await unlock(env.db, TEST_PASSWORD)
@@ -220,12 +258,14 @@ anvil('sets up, pays, cancels and signs messages with the phone, on the direct p
     const lost = { ...local, send: async () => { throw new Error('lost before delivery') } } as Local
     await expect(flatPayment(env, lost, three)).rejects.toThrow('lost before delivery')
     const pending = (await readPendingFlat(env, local))!
-    expect(pending).toMatchObject({ nonce: 3n })
+    expect(pending).toMatchObject({ nonce: 4n })
     const count = at.seen.length
+    // The phone signed the payment, so its warning is expected.
+    at.instead = () => { expect(at.ask!.another).toBe(true) }
     await cancelPendingFlat(env, local, pending.hash)
     expect(at.seen).toHaveLength(count + 1)
-    expect(await client.readContract({ address: wallet.safe, abi: SAFE_ABI, functionName: 'nonce' })).toBe(4n)
-    expect(await client.getBalance({ address: to })).toBe(6n)
+    expect(await client.readContract({ address: wallet.safe, abi: SAFE_ABI, functionName: 'nonce' })).toBe(5n)
+    expect(await client.getBalance({ address: to })).toBe(10n)
 
     // Sites: messages with the site's name, a rejection in the dialog, a refusal on the review.
     let ask: FlatAsk | undefined

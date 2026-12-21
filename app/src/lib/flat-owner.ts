@@ -999,10 +999,10 @@ export async function checkPhoneVote(db: IDBDatabase, chain: number, wallet: Fla
 /** A vote for the wallet's own Safe, by whoever holds its key: this browser, or the phone, which
  * signs the full `content` and never a hash. */
 async function ownVote(env: Env, k: Saved, chain: number, state: FlatAccount, ctx: Uint8Array, message: boolean, payload: Uint8Array,
-  content?: VoteAsk['content'], site?: string) {
+  content?: VoteAsk['content'], site?: string, cancels?: boolean) {
   if (k.holder !== 'phone') return vote(env, k, chain, state.safe, ctx, message, payload)
   if (!content) throw new Refused('The phone signs only a message it can show.')
-  return phoneVote(env, k, { chain, ...state }, content, { ctx, safe: hexToBytes(state.safe), message, payload }, site)
+  return phoneVote(env, k, { chain, ...state }, content, { ctx, safe: hexToBytes(state.safe), message, payload }, site, cancels)
 }
 
 async function vote(env: Env, k: Device, chain: number, safe: Address, ctx: Uint8Array, message: boolean, payload: Uint8Array) {
@@ -1481,7 +1481,7 @@ async function approvePayment(env: Env, local: Local, input: FlatIntent | SafeTx
       await validateTree(local, k, tree, nonce, issuer)
     })
     envelope = signed.data
-  } else envelope = await ownVote(env, k, chain, state, ctx, false, payload, tx, site)
+  } else envelope = await ownVote(env, k, chain, state, ctx, false, payload, tx, site, !!original)
   const signatures = co ? pack([
     { owner, contract: true, data: envelope },
     { owner: co.owner, contract: false, data: hexToBytes(co.signature) },

@@ -12,6 +12,9 @@ import { CodeReader } from './reader'
 /** How long each code shows, as on the phone. */
 const CODE_MS = 250
 
+/** Over a transaction's code when another one at its nonce was shown before, a cancellation's too. */
+export const ANOTHER = 'Your phone may say that you already approved something else with this payment number, because an earlier request here used the same one.'
+
 interface Scan {
   ask: PhoneAsk
   finish(reply?: SignerReply): void
@@ -75,6 +78,7 @@ function PhoneScan({ scan }: { scan: Scan }) {
       <div class="body">
         <Panel title="Sign on the phone">
           <p>Scan this code with the offline phone. Check the request there, then scan its reply here.</p>
+          {scan.ask.another && <p data-testid="signer-another">{ANOTHER}</p>}
           <RequestCode ask={scan.ask} />
         </Panel>
         <CodeReader what="the phone’s reply" onText={take} progress={progress} testid="signer-reader" />

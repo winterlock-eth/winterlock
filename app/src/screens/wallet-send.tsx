@@ -12,6 +12,7 @@ import {
 import { type FlatOutcome, FlatWaitingError } from '../lib/flat-receipt'
 import { type FlatQuote, quoteFlat, withFlatRefund } from '../lib/flat-relay'
 import { cancelTx, decode, safeTx } from '../lib/safe'
+import { PHONE_CLOSED, PhoneCancelled } from '../lib/signer-exchange'
 import { type FlatToken, flatTokenBalances } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
 import type { Env } from '../lib/flows'
@@ -269,13 +270,15 @@ export function WalletSend(props: Props) {
       try {
         await cancelPendingFlat(env, local, pending.hash, step, cancel.quote, cancel.tree)
       } catch (e) {
+        // The phone's request was closed: the same review can ask again.
+        if (e instanceof PhoneCancelled) throw e
         // A signed cancellation that is pending now shows as such.
         const now = await readPendingFlat(env, local).catch(() => undefined)
+        setCancel(undefined)
         if (now && now.hash !== pending.hash) return reopen()
         throw e
-      } finally {
-        setCancel(undefined)
       }
+      setCancel(undefined)
       reopen()
     })
   }
@@ -372,7 +375,7 @@ export function WalletSend(props: Props) {
           {status}
           <ScreenFoot testid="send-foot">
             <button type="button" class="btn btn--secondary" disabled={act.busy} data-testid="edit-payment" onClick={() => { act.setError(null); setReview(undefined) }}>Edit</button>
-            {!act.error && <HoldButton label="Hold to sign and send" testid="hold-send" disabled={act.busy} onDone={send} />}
+            {(!act.error || act.error === PHONE_CLOSED) && <HoldButton label="Hold to sign and send" testid="hold-send" disabled={act.busy} onDone={send} />}
           </ScreenFoot>
         </Panel>
       )}

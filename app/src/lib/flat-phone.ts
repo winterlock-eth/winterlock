@@ -90,15 +90,16 @@ export function phoneVoteRequest(k: PhoneKeys, { chain, owner, safe, registratio
 }
 
 /** The phone's vote as the Safe's inner contract signature, as the core gives one for a browser's
- * key. `intent` is what the core would sign; `hash`, a message's. Refused before a code shows if the
- * request says anything else. */
+ * key. `intent` is what the core would sign, and a request that says anything else is refused before
+ * its code shows. `cancels`: it takes the nonce of a payment that was signed already. */
 export async function phoneVote(env: Env, k: PhoneKeys, at: At, content: VoteAsk['content'],
-  intent: { ctx: Uint8Array; safe: Uint8Array; message: boolean; payload: Uint8Array }, site?: string): Promise<Uint8Array> {
+  intent: { ctx: Uint8Array; safe: Uint8Array; message: boolean; payload: Uint8Array }, site?: string, cancels = false): Promise<Uint8Array> {
   const request = phoneVoteRequest(k, at, content, site)
   const [statement] = await signerStatements(env.core, request)
   if (statement.digest !== bytesToHex(await env.core.call<Uint8Array>('flatVoteDigest', intent)))
     throw new Error('The phone would sign something else than this review.')
-  const { proofs: [{ proof }] } = await askPhone(env, request)
+  const { proofs: [{ proof }] } = await askPhone(env, request, 'method' in content ? undefined
+    : { at: `${at.chain}:${at.safe}:${content.nonce}`, cancels })
   assertUnlocked(env.db)
   return voteEnvelope('method' in content ? bytesToHex(intent.payload) : content, proof)
 }
