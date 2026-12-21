@@ -25,6 +25,7 @@ vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
   useState: (v: unknown) => [typeof v === 'function' ? (v as () => unknown)() : v, () => {}],
   useEffect: () => {},
+  useLayoutEffect: () => {},
   useMemo: (f: () => unknown) => f(),
   useRef: (v: unknown) => ({ current: v }),
   useId: () => 'id',
@@ -159,7 +160,7 @@ describe('the bar on Send’s list', () => {
 })
 
 describe('Send from a Safe’s Home, now that the play page has Send', () => {
-  it('Home’s Send and the waiting screen’s New transfer are enabled and open Send on the Home’s network', () => {
+  it('Home’s Send is enabled and opens Send on the Home’s network', () => {
     const at = { hash: '' }
     vi.stubGlobal('location', at)
     try {
@@ -167,13 +168,15 @@ describe('Send from a Safe’s Home, now that the play page has Send', () => {
       expect(send.props.disabled).toBeFalsy()
       ;(send.props.onClick as () => void)()
       expect(at.hash).toBe(`/safe/1/${SAFE}/send`)
-      at.hash = ''
-      const button = one((SafeScreen as (p: unknown) => VNode)({ chain: ETH, safe: SAFE, view: 'waiting' }), 'new-transfer')
-      expect([button.type, button.props.disabled]).toEqual(['button', undefined])
-      ;(button.props.onClick as () => void)()
-      expect(at.hash).toBe(`/safe/1/${SAFE}/send`)
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('the waiting screen is titled Pending transactions and leaves a new transfer to Home’s Send', () => {
+    const waiting = expand((SafeScreen as (p: unknown) => VNode)({ chain: ETH, safe: SAFE, view: 'waiting' })) as Node
+    expect([waiting.props.testid, waiting.props.title]).toEqual(['waiting', 'Pending transactions'])
+    expect(one(waiting, 'new-transfer')).toBeUndefined()
+    expect(one(waiting, 'refresh')).toBeDefined()
   })
 })

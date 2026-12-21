@@ -2,12 +2,13 @@
 // Reading a wallet never deploys, grants rights or completes a pending write.
 import type { VNode } from 'preact'
 import { lazy } from 'preact/compat'
-import { get } from '../lib/db'
+import { get, putSetting, setting } from '../lib/db'
 import { PHONE_PROFILE } from '../lib/sealed'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
 import { flatManagerSession } from '../core/flat-manager-client'
 import { assertWalletProfile } from '../lib/browser-profile'
+import { inActivity } from '../lib/flat-home'
 import { DEFAULT_FLAT_TESTNET, FLAT_TESTNETS, flatNetworkName, flatTestnets } from '../lib/flat-networks'
 import {
   type Enrollment, type FlatAccount, confirmEnrollment, connectFlat,
@@ -36,6 +37,10 @@ const PhoneWallet = lazy(() => import('./phone-wallet'))
 type View = 'phone' | 'welcome' | 'choose' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome; standIn?: true }
 
 const testnets = flatTestnets()
+const dismissedOutcomeKey = (chain: number, safe: string) => `flat-outcome-dismissed.v1:${chain}:${safe.toLowerCase()}`
+/** The outcome a Close hides: this one alone. The same payment can be signed again at a nonce still
+ * open and end another way, under the same hash. A bare hash, as saved before, hides nothing. */
+const outcomeId = (o: FlatOutcome) => [o.hash, o.status, o.transaction ?? ''].join(':')
 
 /** The reviewed Safe as Home shows it before it is read: nothing in it yet. */
 const reviewed = (review: Enrollment): FlatAccount => ({ owner: review.owner, safe: review.safe, nonce: 0n, balance: 0n, registration: '0x' })
@@ -174,7 +179,9 @@ export default function BrowserWallet({ path }: { path: string }) {
         const pending = await readPendingFlat(env, local)
         if (pending && !resolvable(pending, wallet))
           throw new Error('Resolve the pending operation in its original wallet.')
-        const outcome = pending ? undefined : await lastFlatOutcome(env.db, local.chain, wallet.safe)
+        const rawOutcome = pending ? undefined : await lastFlatOutcome(env.db, local.chain, wallet.safe)
+        const dismissed = rawOutcome ? await setting<string>(env.db, dismissedOutcomeKey(local.chain, wallet.safe)).catch(() => undefined) : undefined
+        const outcome = rawOutcome && dismissed !== outcomeId(rawOutcome) ? rawOutcome : undefined
         if (active) {
           setView({ wallet, chain: local.chain, pending, outcome })
           // the wallet made under the panel, read: the path's end, and Home's reads again under it
@@ -193,6 +200,11 @@ export default function BrowserWallet({ path }: { path: string }) {
     return () => { active = false }
   }, [env, path, refresh, picked])
   const reload = (soft: boolean) => setRefresh(r => ({ n: r.n + 1, soft }))
+  /** Last transfer's Close, only for an outcome Activity lists: its notice stays there. */
+  const closing = (chain: number, safe: string, outcome: FlatOutcome) => !inActivity(outcome) ? undefined : () => {
+    setView(cur => (cur && typeof cur === 'object' && 'wallet' in cur && cur.outcome && outcomeId(cur.outcome) === outcomeId(outcome) ? { ...cur, outcome: undefined } : cur))
+    void putSetting(env.db, dismissedOutcomeKey(chain, safe), outcomeId(outcome)).catch(() => {})
+  }
   // Sites reach every screen over the wallet shown, and their requests show on each: a site stays
   // connected until a Disconnect, a lock or a forget. The test networks' build has no provider for
   // sites (scripts/build-extension.mjs), so nothing listens there.
@@ -251,7 +263,8 @@ export default function BrowserWallet({ path }: { path: string }) {
     if (testnets) return under(
       <WalletShell path={standIn ? '/' : path} reload={() => reload(true)} wallet={{
         account: wallet, chain, pending, send: walletSend, asks: alerts, sheet, ended, connected: sites.connected,
-        siteBar: <FlatSiteBar connection={sites.connection} />, outcome: outcome && <TransferResult result={outcome} />,
+        siteBar: <FlatSiteBar connection={sites.connection} />,
+        outcome: outcome && <TransferResult result={outcome} onDismiss={closing(chain, wallet.safe, outcome)} />,
       }} />
     )
     if (pending || path === send) return withAlerts(walletSend)
@@ -261,7 +274,8 @@ export default function BrowserWallet({ path }: { path: string }) {
       </Screen>
     )
     if (path === `${home}/activity`) return withAlerts(<FlatActivity wallet={wallet} chain={chain} />)
-    if (path.startsWith(`${home}/token/`)) return withAlerts(<FlatToken wallet={wallet} chain={chain} token={path.slice(`${home}/token/`.length)} network={network} />)
+    // keyed by the route, so another token's starts afresh (#328)
+    if (path.startsWith(`${home}/token/`)) return withAlerts(<FlatToken key={path} wallet={wallet} chain={chain} token={path.slice(`${home}/token/`.length)} network={network} />)
     // Connected sites, from the bar's menu on Home: the sites connected to this wallet in this
     // window, each with its Disconnect (screens/flat-sites.tsx), as our Home's menu opens them on
     // the test networks
@@ -275,7 +289,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       <Screen title="Winterlock Wallet" testid="safe" menu={menu}>
         <FlatSiteBar connection={sites.connection} />
         <FlatHome wallet={wallet} chain={chain} network={network} />
-        {outcome && <TransferResult result={outcome} />}
+        {outcome && <TransferResult result={outcome} onDismiss={closing(chain, wallet.safe, outcome)} />}
         <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
         <p class="t-small">No backup. Deleting your browser data loses this wallet.</p>
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>

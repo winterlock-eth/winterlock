@@ -1727,3 +1727,11 @@ footer:not(.site-footer) a {
     grid-template-rows: auto;
   }
 }
+
+/* The breaker between the result and how the check works is drawn by its script: with no script
+   it stays empty, so it doesn't show. */
+@media (scripting: none) {
+  .check-breaker {
+    display: none;
+  }
+}

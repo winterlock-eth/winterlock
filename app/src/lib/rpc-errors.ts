@@ -11,6 +11,7 @@
 
 import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError } from 'viem'
 import { short, stripUrls } from './chain'
+import { flatTestnets } from './flat-networks'
 
 /** Why an endpoint refused, as far as its words or its status say. */
 export type RpcReason = 'too-old' | 'range' | 'needs-address' | 'rate-limited' | 'unreachable' | 'other'
@@ -27,8 +28,10 @@ const REASON: Record<RpcReason, string> = {
 
 export const TEXTS = {
   reason: REASON,
-  /** an endpoint's refusal on a screen, and where to set another endpoint */
-  refused: (reason: RpcReason, host?: string) => `${host ? `The RPC endpoint at ${host}` : 'Your RPC endpoint'} ${REASON[reason]}. You can set another one in Settings → Networks.`,
+  /** an endpoint's refusal on a screen, and where to set another endpoint: not in the test networks'
+   * build, which sets each one's RPC (lib/chain.ts, rpcUrlFor) */
+  refused: (reason: RpcReason, host?: string) =>
+    `${host ? `The RPC endpoint at ${host}` : 'Your RPC endpoint'} ${REASON[reason]}.${flatTestnets() ? '' : ' You can set another one in Settings, then Networks.'}`,
 }
 
 /** The words in an error and its causes: viem keeps the endpoint's in `details`. */

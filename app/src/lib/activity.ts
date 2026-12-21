@@ -16,8 +16,8 @@
 // asks (balance-changes.ts, tokenLabels: the labels this browser keeps, the rest read, the tokens the
 // app knows in one call and each other token in a call of its own), once a session for each token,
 // however many rows name it.
-// The name over the other party (partyName) is the member's own: one of their accounts, their
-// address book, or the address's ENS name, read and checked in lib/ens.ts.
+// The name over the other party (partyName) is the member's own: one of their accounts or their
+// Winterlock signer, their address book, or the address's ENS name, read and checked in lib/ens.ts.
 //
 // A swap (swapOf) is read from the service's list of the transaction's transfers alone, never from
 // its call: where one token, ETH or an ERC-20, left the Safe and one other came in, and nothing else
@@ -35,7 +35,7 @@ import { type Address, getAddress, isAddress, isAddressEqual, isHex, keccak256, 
 import { roundUnits, rowUnits } from './amounts'
 import { tokenLabels } from './balance-changes'
 import { accountNetworks, keptSafeNetworks, readCtx } from './account-networks'
-import { joinedSafes } from './safe-list'
+import { type JoinedSafe, joinedSafes } from './safe-list'
 import type { Ctx } from './chain'
 import { type ChainConfig, chainById } from './chains'
 import { safeTxData } from './confirmations'
@@ -46,6 +46,7 @@ import { symbolOf } from './prices'
 import { type Decoded, type SafeTx, decode, fromService } from './safe'
 import { Service, ServiceError } from './service'
 import { SAFE_SERVICE_ID, serviceOn } from './services'
+import { soloSafe } from './solo'
 import { accountName } from './wallet-view'
 
 /** What an entry was: sent, received, a change of the Safe's signers or threshold, a call (a
@@ -65,6 +66,8 @@ export interface ActivityAmount {
 /** An amount that moved in or out of the Safe in its own transaction, beside the one its call makes. */
 export interface ActivityMove extends ActivityAmount {
   way: 'in' | 'out'
+  /** the relayer's fee: a failed transaction's details already say that it was paid */
+  fee?: true
 }
 
 /** A swap: in one transaction of the Safe's own, one token left it and one other came in (swapOf). */
@@ -85,7 +88,8 @@ export interface ActivityEntry {
   /** what was sent or received, where there is an amount */
   amount: ActivityAmount | null
   /** in a transaction of the Safe's own, what else moved in and out of the Safe (the tokens a swap
-   * got back): each token's net, the payments out first; none where its call failed */
+   * got back, or the relayer's fee, which Safe 1.4.1 pays on ExecutionFailure too): each token's
+   * net, the payments out first */
   moved?: ActivityMove[]
   /** in a transaction of the Safe's own that succeeded, the swap its transfers show (swapOf) */
   swap?: ActivitySwap
@@ -111,13 +115,14 @@ export interface ActivityEntry {
  * here from its fields (confirmations.ts, safeTxData), as the chain's ExecutionSuccess names it; the
  * signers whose confirmations the service lists, and the threshold it lists as needed then (the
  * service's record, as its transfers are); and where it paid back whoever sent it (a gas price above
- * 0), the token it paid in, null for ETH. */
+ * 0), the token it paid in, null for ETH, and its symbol and decimals, read as a row's token's are,
+ * null where neither the service nor the chain gives them. */
 export interface SafeTxFacts {
   nonce: number
   hash: Hex
   signed: Address[]
   threshold: number | null
-  refund: { token: Address | null } | null
+  refund: { token: Address | null; label: Details | null } | null
 }
 
 /** Why a page couldn't be read: the service didn't answer, it asked to wait (HTTP 429), it
@@ -165,7 +170,7 @@ export async function readActivity(db: IDBDatabase, chainId: number, safe: Addre
   if (missing.length) entries = parse(await chainDetails(db, chainId, missing))
   // newest first, as the service orders them; the same moment keeps the service's order
   entries.sort((a, b) => b.at - a.at)
-  for (const e of entries) listed.set(listedKey(chainId, safe, e.id), e)
+  keepListed(chainId, safe, entries)
   return { status: 'ok', entries, next: nextOffset(page.next, offset, limit) }
 }
 
@@ -290,25 +295,28 @@ function ownEntry(r: any, safe: Address, c: ChainConfig, known: Known): Activity
     ...did,
     ...(moved.length ? { moved } : {}),
     ...(swap ? { swap } : {}),
-    ...(multisig ? { safeTx: safeTxFacts(r, tx, safe, c.id) } : {}),
+    ...(multisig ? { safeTx: safeTxFacts(r, tx, safe, c.id, known) } : {}),
     ...(change && 'threshold' in change ? { threshold: change.threshold } : {}),
     ...(change?.kind === 'swap' ? { replaced: change.oldOwner } : {}),
   }
 }
 
-/** A multisig transaction's facts (SafeTxFacts): the signers its row's confirmations name, each once. */
-function safeTxFacts(r: any, tx: SafeTx, safe: Address, chainId: number): SafeTxFacts {
+/** A multisig transaction's facts (SafeTxFacts): the signers its row's confirmations name, each once;
+ * a refund's token's details as an ERC-20 transfer's are (whatItDid): the service's record of it
+ * among the transaction's transfers, else the chain's. */
+function safeTxFacts(r: any, tx: SafeTx, safe: Address, chainId: number, known: Known): SafeTxFacts {
   const signed: Address[] = []
   for (const c of Array.isArray(r.confirmations) ? r.confirmations : []) {
     const owner = address(c?.owner)
     if (owner && !signed.some((s) => isAddressEqual(s, owner))) signed.push(owner)
   }
+  const refundIn = (token: Address) => known(token, Array.isArray(r.transfers) ? r.transfers.find((x: any) => same(x?.tokenAddress, token))?.tokenInfo : undefined)
   return {
     nonce: Number(tx.nonce),
     hash: keccak256(safeTxData(chainId, safe, tx)),
     signed,
     threshold: Number.isSafeInteger(r.confirmationsRequired) && r.confirmationsRequired > 0 ? r.confirmationsRequired : null,
-    refund: tx.gasPrice > 0n ? { token: BigInt(tx.gasToken) === 0n ? null : tx.gasToken } : null,
+    refund: tx.gasPrice > 0n ? (BigInt(tx.gasToken) === 0n ? { token: null, label: { symbol: 'ETH', decimals: 18 } } : { token: tx.gasToken, label: refundIn(tx.gasToken) }) : null,
   }
 }
 
@@ -458,15 +466,39 @@ export interface PartyName {
   from: 'account' | 'book' | 'ens'
 }
 
+/** The name over the member's own Winterlock signer, wherever it is a party (partyName), as the
+ * Safe check names it and Home's "By you" says it: short enough for a row's second line at 320 px. */
+export const SIGNER_NAME = 'You'
+
+/** One of the member's own addresses as partyName names it: a Safe in their list (`name`, the one
+ * they gave it), their Winterlock Wallet (`solo`), or the Winterlock signer that signs for it
+ * (`signer`). */
+export interface OwnParty {
+  safe: string
+  solo?: boolean
+  name?: string
+  signer?: boolean
+}
+
+/** The member's own addresses on network `on`, on every network where null (partyName): the Safes
+ * in their list there, their Winterlock Wallet where the list doesn't hold it, and their Winterlock
+ * signer (`owner`, whose wallet it is), none of these two where they have none. */
+export function ownParties(safes: readonly JoinedSafe[], owner: Address | null, on: number | null): OwnParty[] {
+  const own = safes.filter((s) => on === null || s.chain === on)
+  if (!owner) return own
+  const wallet = soloSafe(owner)
+  return [...own, ...(own.some((s) => isAddressEqual(s.safe, wallet)) ? [] : [{ safe: wallet, solo: true }]), { safe: owner, signer: true }]
+}
+
 /** The name over a party's short address, from the member's own records first: one of their
- * accounts on the chain (`accounts`: the Safes in their list and their own Winterlock Wallet) by its
- * name as the switcher gives it (wallet-view.ts, accountName); else its name in their address book
- * (`book`, by address in lower case); else its ENS name (`ens`, by address in lower case, as
- * lib/ens.ts reads and checks it); null for none. */
-export function partyName(party: string, accounts: { safe: string; solo?: boolean; name?: string }[], book: ReadonlyMap<string, string>, ens: ReadonlyMap<string, string | null>): PartyName | null {
+ * accounts on the chain or their Winterlock signer (`accounts`, ownParties: a Safe by its name as
+ * the switcher gives it, wallet-view.ts, accountName; the signer as SIGNER_NAME); else its name in
+ * their address book (`book`, by address in lower case); else its ENS name (`ens`, by address in
+ * lower case, as lib/ens.ts reads and checks it); null for none. */
+export function partyName(party: string, accounts: readonly OwnParty[], book: ReadonlyMap<string, string>, ens: ReadonlyMap<string, string | null>): PartyName | null {
   const k = party.toLowerCase()
   const own = accounts.find((a) => a.safe.toLowerCase() === k)
-  if (own) return { name: accountName(!!own.solo, own.name), from: 'account' }
+  if (own) return { name: own.signer ? SIGNER_NAME : accountName(!!own.solo, own.name), from: 'account' }
   const b = book.get(k)
   if (b) return { name: b, from: 'book' }
   const e = ens.get(k)
@@ -561,8 +593,9 @@ export function pendingWords(c: { toSign: number; waiting: number }): string {
 
 // --- across the account's networks (#195: all networks to see, one network to act) ---
 
-/** Why a network's page didn't come. */
-export type ActivityStop = Exclude<ActivityPage, { status: 'ok' }>
+/** Why a network's page didn't come: Safe's service's reasons, or where History is read elsewhere
+ * (the flat wallet's, screens/wallet-shell.tsx, flatHistory), its reader's own words (`said`). */
+export type ActivityStop = Exclude<ActivityPage, { status: 'ok' }> | { status: 'failed'; reason: 'said'; text: string }
 
 /** Something on a network. */
 export type OnNet<T> = T & { chain: number }
@@ -579,12 +612,14 @@ export async function activityNetworks(db: IDBDatabase, chain: number, safe: Add
 }
 
 /** One network's History as read so far: its entries, newest first; the offset of its next page,
- * or null after its last; why its last read didn't come, or null. */
+ * or null after its last; why its last read didn't come, or null; where its reader leaves something
+ * out, the line that says what (`note`, the flat wallet's: the blocks its transfers in are read from). */
 export interface NetHistory {
   chain: number
   entries: ActivityEntry[]
   next: number | null
   stop: ActivityStop | null
+  note?: string
 }
 
 /** A page of each network in `chains` (one request to Safe's Transaction Service a network): the
@@ -715,16 +750,26 @@ export function mergeHistory(nets: NetHistory[], f: ActivityFilter): { entries: 
 
 // --- a transaction's details (screens/activity-detail.tsx) ---
 
-/** The entries read this session (readActivity), by network, Safe and id, so a row's details open
- * on what its list read, with no request of their own. */
+/** The entries read this session (readActivity, or another Activity reader via keepListed), by
+ * network, Safe and id, so a row's details open on what its list read, with no read of their own. */
 const listed = new Map<string, ActivityEntry>()
 const listedKey = (chain: number, safe: Address, id: string) => `${chain}:${safe.toLowerCase()}:${id}`
+
+/** Keeps the entries a list read this session for `safe` on `chain` (listedEntry, entryOf). */
+export function keepListed(chain: number, safe: Address, entries: readonly ActivityEntry[]): void {
+  for (const e of entries) listed.set(listedKey(chain, safe, e.id), e)
+}
+
+/** The entry `id` of `safe` on `chain` as a list read it this session, or null. */
+export function listedEntry(chain: number, safe: Address, id: string): ActivityEntry | null {
+  return listed.get(listedKey(chain, safe, id)) ?? null
+}
 
 /** The entry `id` of `safe` on `chain`: as a list read it this session; else, where the details open
  * afresh (a reload), from the first page of its Activity there, the request Activity makes; null
  * where that page doesn't hold it or can't be read. */
 export async function entryOf(db: IDBDatabase, chain: number, safe: Address, id: string): Promise<ActivityEntry | null> {
-  const kept = listed.get(listedKey(chain, safe, id))
+  const kept = listedEntry(chain, safe, id)
   if (kept) return kept
   const p = await readActivity(db, chain, safe)
   return p.status === 'ok' ? (p.entries.find((e) => e.id === id) ?? null) : null
