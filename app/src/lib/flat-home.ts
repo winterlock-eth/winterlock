@@ -37,6 +37,10 @@ const OUTCOME = 'flat-outcome.v1:'
 const SAFE_RECEIVED = parseAbiItem('event SafeReceived(address indexed sender, uint256 value)')
 const TRANSFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)')
 
+/** Whether Activity lists a settled payment. One superseded by another transaction, or retired
+ * unused, never ran from this wallet: Last transfer on Home is its only notice. */
+export const inActivity = (s: FlatOutcome): s is FlatOutcome & { transaction: Hex } => !!s.transaction && ['paid', 'failed', 'cancelled'].includes(s.status)
+
 /** What the readers need of the local connection (flat-owner.ts, connectFlat): reads only. */
 export type FlatReader = Pick<Local, 'chain' | 'client'>
 
@@ -145,8 +149,7 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
   type Placed = { entry: ActivityEntry; block: bigint; index: number; log: number }
   const own = async (r: FlatRecord): Promise<Placed | null> => {
     const s = r.summary
-    // a payment superseded by another transaction, or retired unused, never ran from this wallet
-    if (!s.transaction || !['paid', 'failed', 'cancelled'].includes(s.status)) return null
+    if (!inActivity(s)) return null
     const receipt = await client.getTransactionReceipt({ hash: s.transaction }).catch((e) => ((unread ??= e), null))
     if (!receipt) return null
     const ok = s.status !== 'failed'
