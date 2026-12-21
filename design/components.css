@@ -4489,7 +4489,9 @@ html:has(.screen-bar--sticky) {
 /* =============================================================================================
    22. Dated ledger and sources list.
    .ledger: a dated history (releases, what was proved when), oldest first, ruled rows; the date in
-   a column of its own where there's room, above its line on a phone.
+   a column of its own where there's room, above its line on a phone. An index of dated pieces
+   (the site's Research) is the same list newest first, each row a piece: its linked title (h3),
+   what it found, and its limit or where it leads in .t-small.t-muted. No class of its own.
    <ol class="ledger"><li class="ledger__row"><time class="ledger__date" datetime="2026-12-11">11 Dec
      2026</time><p class="ledger__text">…</p></li>…</ol>
    .sources-list: what a page rests on, numbered, at the page's end in a disclosure (18) titled
