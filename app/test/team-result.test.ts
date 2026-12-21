@@ -40,8 +40,9 @@ const { addSafe } = await import('../src/lib/safe-list')
 const { Refused } = await import('../src/lib/keylog')
 const { POST_TEXTS, postConfirmation, postProposal } = await import('../src/lib/queues')
 const { ServiceError } = await import('../src/lib/service')
-const { RelayerStandingError, TEAM_TEXTS, teamStanding } = await import('../src/lib/team-send')
-const { openDb } = await import('../src/lib/db')
+const { RelayerStandingError, TEAM_TEXTS, relayerHoldsVote, teamStanding } = await import('../src/lib/team-send')
+const { openDb, writeStrict } = await import('../src/lib/db')
+const { FLAT_TEAM_VOTE_PREFIX, setKey } = await import('../src/lib/sealed')
 const { IDBFactory } = await import('fake-indexeddb')
 const { CHAIN: PLAY_CHAIN, DAVE, OWNER: PLAY_OWNER, PROPOSER, SAFE: PLAY_SAFE, network, settings, standIns } = await import('../src/play/world')
 const { safeTxHashOf } = await import('./chain-stand-in')
@@ -113,12 +114,12 @@ const lines = () => last().children as { props: { step?: unknown; error?: string
 
 /** The result after a hold whose run is `start` (none: already on its way), where it stands read by
  * `standing`; `sends`: the hold sends it. */
-async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; details?: string; recheck?: number; onAgain?: () => void; onRefused?: () => void }) {
+async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; details?: string; recheck?: number; onAgain?: () => void; onRefused?: () => void; held?: () => Promise<boolean> }) {
   const handIn = vi.fn(async () => {})
   const review = { to: TO, amount: 10n ** 16n, decimals: 18, unit: 'ETH', sends: o.sends }
   // a screen of its own each time, as after each hold
   await act(() => render(null, root as never))
-  await act(() => render(h(TeamResult, { env: env as never, chain: CHAIN, home: `/safe/${CHAIN}/${SAFE}`, own, review, hash: HASH, details: o.details, start: o.start, standing: o.standing, handIn, recheck: o.recheck, onAgain: o.onAgain, onRefused: o.onRefused }), root as never))
+  await act(() => render(h(TeamResult, { env: env as never, chain: CHAIN, home: `/safe/${CHAIN}/${SAFE}`, own, review, hash: HASH, details: o.details, start: o.start, standing: o.standing, handIn, held: o.held, recheck: o.recheck, onAgain: o.onAgain, onRefused: o.onRefused }), root as never))
   for (let i = 0; i < 5; i++) await settle()
   return handIn
 }
@@ -388,6 +389,46 @@ describe('the result after a hold on a team Safe’s transaction', () => {
       expect(last()).toMatchObject({ phase: 'signatures', signatures: { have: 1, of: 2 }, onResend: undefined })
       expect(lines()[1].props.error).toBeNull()
     } finally {
+      db.close()
+    }
+  })
+
+  it('a lost post the relayer kept, Safe’s service down: the poll finds this browser’s signature and counts it posted, with no second post', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      await settings(db, w)
+      const env2 = { db, core: w.core }
+      const local = { chain: PLAY_CHAIN, client: w.chain.ctx().client } as never
+      const tx = safeTx({ to: TO, value: 10n ** 16n, nonce: 3n })
+      const hash = safeTxHashOf(PLAY_CHAIN, PLAY_SAFE, tx)
+      const signature = await PROPOSER.sign({ hash })
+      setKey(db, await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']))
+      await writeStrict(db, 'settings', [{ key: `${FLAT_TEAM_VOTE_PREFIX}${PLAY_CHAIN}:${PLAY_SAFE}:${hash}`, value: { registration: HASH, signature } }])
+      w.service.failReads = 500
+      const start = vi.fn(async () => {
+        await w.relayer.queue.propose(PLAY_SAFE, { ...toService(tx), contractTransactionHash: hash, sender: PROPOSER.address, signature })
+        throw new ServiceError(`The relayer’s queue didn’t answer (fetch failed). ${POST_TEXTS.lost}`)
+      })
+      await result({
+        start,
+        standing: () => teamStanding(env2, local, PLAY_SAFE, tx, hash),
+        held: () => relayerHoldsVote(env2, PLAY_CHAIN, PLAY_SAFE, PROPOSER.address, hash),
+        sends: false,
+        recheck: 100,
+      })
+      expect(last().onResend).toBeTypeOf('function')
+      await act(async () => {
+        vi.advanceTimersByTime(100)
+      })
+      for (let i = 0; i < 20; i++) await settle()
+      expect(last()).toMatchObject({ phase: 'signatures', signatures: { have: 1, of: 2 }, onResend: undefined })
+      expect(lines()[1].props.error).toBeNull()
+      expect(start).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
       db.close()
     }
   })

@@ -11,6 +11,7 @@ import {
   MIN_LENGTH,
   type PasswordProblem,
   type VaultStatus,
+  WrongPassword,
   autoLockOf,
   changePassword,
   checkNewPassword,
@@ -308,7 +309,7 @@ export function Unlock(props: { path?: string; waiting?: number } = {}) {
         busy={act.busy}
         guardian={guardian}
         waiting={props.waiting}
-        hasPasswordError={!!act.error}
+        hasPasswordError={act.error === new WrongPassword().message}
         startAgain={startAgain}
         password={way.hasPassword ? passwordForm : undefined}
       />

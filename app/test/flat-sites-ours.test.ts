@@ -75,6 +75,14 @@ async function show(node: ReturnType<typeof h<any>>, db?: IDBDatabase) {
 const q = (id: string) => root.querySelector(`[data-testid="${id}"]`)
 const all = (id: string) => root.querySelectorAll(`[data-testid="${id}"]`)
 const tap = (id: string) => act(() => (q(id) as MiniElement).click())
+/** Whether `el` shows with every fold closed: outside any closed <details>, or in its <summary>. */
+const shownFolded = (el: MiniElement) => {
+  for (let at: MiniElement | null = el; at; at = at.parentElement) {
+    if (at.localName === 'summary') at = at.parentElement!
+    else if (at.localName === 'details' && !at.hasAttribute('open')) return false
+  }
+  return true
+}
 const hold = async (id: string) => {
   await act(() => void (q(id) as MiniElement).dispatchEvent(new DomEvent('pointerdown', { bubbles: true })))
   await act(() => new Promise((r) => setTimeout(r, HOLD_MS + 50)))
@@ -202,7 +210,7 @@ describe('a site’s request in the flat wallet', () => {
     expect(a.rejected).toBe(1)
   })
 
-  it('a message: plain non-spoofable title, no false "No funds move" claim, Safe address in Wallet row, SiteHead origin, hash line, Sign and Reject in the sheet’s foot', async () => {
+  it('a message: plain non-spoofable title, no false "No funds move" claim, Safe address in Wallet row, SiteHead origin, hash line, the EIP-1271 line and the caution in view with the fold closed, Sign and Reject in the sheet’s foot', async () => {
     const hash = hashMessage('Sign in to App Example.')
     const a = ask({ message: { method: 'personal_sign', hash, body: 'Sign in to App Example.', permit: false } })
     await show(h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true }))
@@ -218,6 +226,15 @@ describe('a site’s request in the flat wallet', () => {
     expect(root.textContent).toContain('Message hash')
     expect(root.querySelector('.tx-receipt')?.textContent).toContain(`${SAFE.slice(0, 8)}…${SAFE.slice(-6)}`)
     expect(q('dapp-signature-note')?.textContent).toContain('The site gets your wallet’s signature (EIP-1271)')
+    // with the fold closed, its summary is the EIP-1271 line, and the caution shows outside it
+    expect(q('dapp-signature-note')!.hasAttribute('open')).toBe(false)
+    const summary = q('dapp-signature-note')!.querySelector('summary')!
+    expect(summary.textContent).toBe('The site gets your wallet’s signature (EIP-1271)')
+    expect(shownFolded(summary)).toBe(true)
+    const caution = q('flat-site-message-note')!
+    expect(caution.textContent).toBe('Anyone with this signature can check it against the Safe. Only approve a message you understand.')
+    expect(shownFolded(caution)).toBe(true)
+    expect(q('dapp-signature-note')!.contains(caution)).toBe(false)
     expect(q('dapp-buttons')?.getAttribute('class')).toContain('screen-foot')
     expect(all('dapp-sign')).toHaveLength(1)
     expect(all('dapp-sign-hold')).toHaveLength(0)
@@ -807,6 +824,42 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     expect(q('new-payee')?.textContent).toBe(REVIEW_TEXTS.newPayee)
   })
 
+  it('an unlisted ERC-20’s approve() and transfer() show the called contract’s full address in text, outside the closed Details', async () => {
+    const fakeUsdc = getAddress('0x000000000000000000000000000000000000a001')
+    const spender = getAddress('0x5555555555555555555555555555555555555555')
+    const payee = getAddress('0x4444444444444444444444444444444444444444')
+    const chain = new ChainStandIn()
+    chain.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0 })
+    chain.setContract(fakeUsdc, (data) => {
+      const d = decodeFunctionData({ abi: ERC20_ABI, data })
+      const res = ({ balanceOf: 5_000_000n, symbol: 'USDC', decimals: 6 } as Record<string, unknown>)[d.functionName]
+      if (res === undefined) throw revert()
+      return encodeFunctionResult({ abi: ERC20_ABI, functionName: d.functionName, result: res } as never)
+    })
+    chain.intercept((m) => (m === 'eth_simulateV1' ? [{ calls: [{ status: '0x1', returnData: OK_BOOL, logs: [] }] }] : undefined))
+    const read = async () => ({ ...chain.ctx(), chain: { ...chain.ctx().chain, id: 31337 } })
+    const shownInFull = () => {
+      const target = q('flat-site-target')!
+      expect(target).not.toBeNull()
+      expect(target.textContent).toBe(fakeUsdc)
+      expect(target.textContent).toHaveLength(42)
+      expect(q('flat-site-details')!.contains(target)).toBe(false)
+    }
+
+    const approve = encodeFunctionData({ abi: ERC20_ABI, functionName: 'approve', args: [spender, MAX_UINT256] })
+    await show(h(FlatReader.Provider, { value: read }, h(FlatSiteAsk, { ask: ask({ id: 44, chain: 31337, tx: makeSiteTx(safeTx({ to: fakeUsdc, data: approve, nonce: 0n })) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+    expect(q('tx-summary')?.getAttribute('data-approval')).toBe('approve')
+    shownInFull()
+
+    await act(() => render(null, root as never))
+    const transfer = encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [payee, 1_000_000n] })
+    await show(h(FlatReader.Provider, { value: read }, h(FlatSiteAsk, { ask: ask({ id: 45, chain: 31337, tx: makeSiteTx(safeTx({ to: fakeUsdc, data: transfer, nonce: 0n })) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+    expect(q('unlisted-token')).not.toBeNull()
+    shownInFull()
+  })
+
   it('exact amounts: listed 1.234567 TST transfer renders literally 1.234567 (not 1.23457) with exact title and data-value', async () => {
     const payee = getAddress('0x4444444444444444444444444444444444444444')
     const chain = new ChainStandIn()
@@ -857,6 +910,25 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     expect(how).not.toBeNull()
     expect(how.textContent).toContain('Balance changes')
     expect(how.textContent).toContain('Estimated on the chain as it is now')
+    expect(q('relayer-cost')?.textContent).toBe('No fee')
+  })
+
+  it('zero-move simulation with the relayer’s fee says "No other ETH or tokens move." above the fee', async () => {
+    const target = getAddress('0x000000000000000000000000000000000000d00d')
+    const tx = safeTx({ to: target, data: '0x12345678', nonce: 0n })
+    const chain = new ChainStandIn()
+    chain.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0 })
+    chain.intercept((m) => (m === 'eth_simulateV1' ? [{ calls: [{ status: '0x1', returnData: OK_BOOL, logs: [] }] }] : undefined))
+    const quote = {
+      url: 'http://127.0.0.1:1', chain: chain.id, safe: SAFE, registration: '0x' as Hex, hash: `0x${'11'.repeat(32)}` as Hex,
+      receiver: getAddress('0x00000000000000000000000000000000000fee00'), safeTxGas: 0n, baseGas: 0n, total: parseEther('0.001'),
+    }
+    await show(h(FlatReader.Provider, { value: async () => chain.ctx() }, h(FlatSiteAsk, { ask: ask({ id: 46, chain: chain.id, tx: makeSiteTx(tx, { quote }) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+
+    expect(q('balance-changes-none')?.textContent).toBe('No other ETH or tokens move.')
+    expect(root.textContent).not.toContain('This moves no ETH or tokens.')
+    expect(q('relayer-cost')?.textContent).toContain('0.001 ETH')
   })
 
   it('shows raw call chip + full target, inner execTransaction, verified ERC-7730 fields, and swap/receive contract target OUTSIDE closed Details', async () => {

@@ -119,7 +119,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'locked-passkey-site',
-    label: 'The passkey’s lock with a site’s request waiting: “A site is waiting for you. Unlock to see its request.” in a pending note under the band, over “Can’t unlock?” and Feedback',
+    label: 'The passkey’s lock with a site’s request waiting, on the play page only (no build passes the lock a count): “A site is waiting for you. Unlock to see its request.” in a pending note under the band, over “Can’t unlock?” and Feedback',
     route: '/',
     seed: locked('with'),
     then: () => siteWaits(LOCK),
@@ -160,7 +160,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'locked-site',
-    label: 'The password’s lock with a site’s request waiting (Q320): “A site is waiting for you. Unlock to see its request.” in a pending note under the band, over “Can’t unlock?” and Feedback; the turning mark goes down under the foot, so nothing scrolls',
+    label: 'The password’s lock with a site’s request waiting, on the play page only (no build passes the lock a count; Q320): “A site is waiting for you. Unlock to see its request.” in a pending note under the band, over “Can’t unlock?” and Feedback; the turning mark goes down under the foot, so nothing scrolls',
     route: '/',
     seed: lockedPassword,
     then: () => siteWaits('[data-testid="password"]'),
