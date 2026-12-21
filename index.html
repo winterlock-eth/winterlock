@@ -60,6 +60,15 @@
       width: auto;
     }
 
+    /* Extra breathing room above "Freeze or fork" and between its headline and the crossroads diagram. */
+    .home-crossroads {
+      padding-top: calc(var(--space-10) + var(--space-8));
+    }
+
+    .home-crossroads .crossroads__title {
+      margin-bottom: var(--space-8);
+    }
+
     /* Narrow: the mark sits close under the header. */
     @media (width < 56.25em) {
       .home-hero {
@@ -71,6 +80,14 @@
       .hero-mark {
         width: min(52vw, 13.5rem);
         max-width: 100%;
+      }
+
+      .home-crossroads {
+        padding-top: var(--space-10);
+      }
+
+      .home-crossroads .crossroads__title {
+        margin-bottom: var(--space-6);
       }
     }
 
@@ -107,10 +124,11 @@
       </button>
       <div class="site-header__menu" id="site-menu">
         <nav class="site-nav" aria-label="Main">
-          <a href="security/">Security</a>
           <a href="check/">Check</a>
-          <a href="docs/">Docs</a>
+          <a href="security/">Security</a>
           <a href="about/">About</a>
+          <a href="docs/">Docs</a>
+          <a href="compare/">Compare</a>
         </nav>
         <div class="site-header__actions">
           <a class="btn btn--secondary" href="wallet/">Get the wallet</a>
@@ -143,9 +161,8 @@
         </div>
         <form class="check-form" id="check-form" action="check/">
           <label class="field__label" for="safe">Wallet or Safe address, or a link from Safe’s app</label>
-          <span class="field__hint" id="check-hint">For example 0x…, eth:0x… or a link from app.safe.global.</span>
           <div class="check-form__row">
-            <input class="input input--mono" id="safe" name="safe" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…" aria-describedby="check-hint check-error">
+            <input class="input input--mono" id="safe" name="safe" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…, eth:0x… or a link from app.safe.global" aria-describedby="check-error">
             <label class="sr-only" for="network">Network, for an address without a prefix</label>
             <select class="input" id="network">
               <option value="eth">Ethereum</option>
@@ -167,7 +184,7 @@
       </div>
     </section>
 
-    <section class="stratum stratum--snow stratum--grain" aria-labelledby="fork-title">
+    <section class="stratum stratum--snow stratum--grain home-crossroads" aria-labelledby="fork-title">
       <div class="wrap">
         <div class="crossroads" data-reveal>
           <h2 id="fork-title" class="crossroads__title">Freeze or fork: both roads end at your Winterlock Wallet</h2>
@@ -234,7 +251,7 @@
               <h3 class="questions__q">Why trust new contracts?</h3>
               <div class="questions__a">
                 <p><strong>Don’t.</strong> Lean checks the signer contract’s rules on its bytecode, under stated assumptions.</p>
-                <a class="more-link" href="security/#check">Verify it yourself<span aria-hidden="true"> →</span></a>
+                <a class="more-link" href="security/#proved">Verify it yourself<span aria-hidden="true"> →</span></a>
               </div>
             </li>
           </ul>

@@ -202,6 +202,7 @@ function fromHash() {
   formError.hidden = true
   input.removeAttribute('aria-invalid')
   document.body.classList.add('showing')
+  setDrawer(null)
   input.value = `${p.chain.shortName}:${p.address}`
   select.value = p.chain.shortName
   showPeers()
@@ -226,6 +227,23 @@ $('rotation-kinds').replaceChildren(...explain.ROTATION_LEGEND.map((k) => h('div
 for (const c of CHAINS) select.append(h('option', { value: c.shortName }, c.testnet ? `${c.name} (testnet)` : c.name))
 select.value = CHAINS[0].shortName
 showPeers()
+
+const toggleSettings = $<HTMLButtonElement>('toggle-settings')
+const togglePresets = $<HTMLButtonElement>('toggle-presets')
+const panelSettings = $<HTMLElement>('settings')
+const panelPresets = $<HTMLElement>('presets')
+
+function setDrawer(which: 'settings' | 'presets' | null) {
+  const sOpen = which === 'settings'
+  const pOpen = which === 'presets'
+  toggleSettings.setAttribute('aria-expanded', String(sOpen))
+  panelSettings.hidden = !sOpen
+  togglePresets.setAttribute('aria-expanded', String(pOpen))
+  panelPresets.hidden = !pOpen
+}
+
+toggleSettings.addEventListener('click', () => setDrawer(panelSettings.hidden ? 'settings' : null))
+togglePresets.addEventListener('click', () => setDrawer(panelPresets.hidden ? 'presets' : null))
 
 select.addEventListener('change', () => {
   if (rpcInput.getAttribute('aria-invalid') === 'true') {

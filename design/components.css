@@ -1495,7 +1495,7 @@
 }
 
 .input::placeholder {
-  color: var(--ink-muted);
+  color: var(--rule-field);
 }
 
 .input:is(:focus, .is-focus) {
