@@ -71,6 +71,7 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   readFlat: async () => ({ owner: OWNER, safe: SAFE, nonce: 0n, balance: 0n, registration: '0x01' }),
   readPendingFlat: async () => undefined,
   lastFlatOutcome: async () => undefined,
+  flatNotices: async () => [],
 }))
 vi.mock('../src/screens/intro', async (orig) => ({ ...(await orig<typeof import('../src/screens/intro')>()), hasLocalWallet: async () => true }))
 vi.mock('../src/lib/browser-profile', async (orig) => ({ ...(await orig<typeof import('../src/lib/browser-profile')>()), assertWalletProfile: async () => {} }))

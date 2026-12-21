@@ -24,7 +24,7 @@ import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { historyFloor, logBlocks } from './flat-chain-params'
-import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock } from './flat-receipt'
+import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock, isNotice, outcomeId } from './flat-receipt'
 import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, isPrunedHistory, readChainLogs } from './log-range'
@@ -1086,6 +1086,14 @@ export async function keptTeamVote(db: IDBDatabase, chain: number, safe: Address
   return (await openRecord(db, 'settings', raw)).value?.signature ?? null
 }
 
+/** How many times the device group was retired, and the writes since: they only go up. */
+type GroupHead = { epoch: string; writes: string }
+
+async function deviceHead(local: Local, owner: Address, blockNumber: bigint): Promise<GroupHead> {
+  const { epoch, writes } = await local.client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'head', args: [1n], blockNumber })
+  return { epoch: String(epoch), writes: String(writes) }
+}
+
 interface PendingPayment extends Held {
   safe: Address
   chain: number
@@ -1096,6 +1104,8 @@ interface PendingPayment extends Held {
   block: string
   /** The block this approval was signed at, its registration live. Missing in older records. */
   signed?: string
+  /** The device group's head at that block (deviceHead). Missing in older records. */
+  head?: GroupHead
   original?: PendingPayment
   /** The transaction that used this nonce, seen before its block was final. */
   included?: Included
@@ -1114,6 +1124,7 @@ function withoutHint(pending: PendingPayment): PendingPayment {
 }
 
 const OUTCOME = 'flat-outcome.v1:'
+const NOTICES = 'flat-notices.v1:'
 
 function outcomeKey(chain: number, safe: Address, hash: Hex, registration: Hex) {
   return OUTCOME + chain + ':' + safe + ':' + hash + ':' + registration
@@ -1133,10 +1144,14 @@ async function archive(db: IDBDatabase, pending: PendingPayment, result: Pick<Fl
   }
   // Recording first leaves a safe retry if the browser dies before deletion.
   // Never drop a signed payment on the strength of a relay response alone.
-  await writeStrict(db, 'settings', [
+  await navigator.locks.request(NOTICES, async () => writeStrict(db, 'settings', [
     { key: outcomeKey(chain, safe, hash, saved.registration), value: { saved, summary } },
     { key: OUTCOME + chain + ':' + safe, value: summary },
-  ])
+    ...(isNotice(summary) ? [{
+      key: NOTICES + chain + ':' + safe,
+      value: [summary, ...(await flatNotices(db, chain, safe)).filter(o => outcomeId(o) !== outcomeId(summary))],
+    }] : []),
+  ]))
   await remove(db, 'settings', saved.slot ?? PAYMENT)
   return summary
 }
@@ -1146,6 +1161,23 @@ export async function lastFlatOutcome(db: IDBDatabase, chain: number, safe: Addr
   if (!raw) return
   if (!raw.sealed || 'value' in raw) throw new Error('Invalid payment history seal.')
   return (await openRecord(db, 'settings', raw)).value
+}
+
+/** The outcomes to tell the member of (isNotice) until each is closed, the latest first: a later
+ * payment's outcome replaces the last one (lastFlatOutcome), never these. */
+export async function flatNotices(db: IDBDatabase, chain: number, safe: Address): Promise<FlatOutcome[]> {
+  const raw = await get<{ key: string; sealed?: Sealed; value?: FlatOutcome[] }>(db, 'settings', NOTICES + chain + ':' + safe)
+  if (!raw) return []
+  if (!raw.sealed || 'value' in raw) throw new Error('Invalid payment history seal.')
+  return (await openRecord(db, 'settings', raw)).value ?? []
+}
+
+export function closeFlatNotice(db: IDBDatabase, chain: number, safe: Address, outcome: FlatOutcome) {
+  return navigator.locks.request(NOTICES, async () => {
+    const all = await flatNotices(db, chain, safe)
+    const left = all.filter(o => outcomeId(o) !== outcomeId(outcome))
+    if (left.length < all.length) await writeStrict(db, 'settings', [{ key: NOTICES + chain + ':' + safe, value: left }])
+  })
 }
 
 export async function requireNoPayment(db: IDBDatabase) {
@@ -1292,8 +1324,8 @@ async function recordFinal(env: Env, local: Local, saved: PendingPayment, run: P
  * A bare Safe transaction is an ETH payment or a cancellation (bareIntent). */
 export async function flatPayment(env: Env, local: Local, intent: FlatIntent | SafeTx, step = stepNone, quote?: FlatQuote, tree?: FlatTree, reviewed?: Hex | FlatAccount) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
-    const { state, approval, blockNumber } = await approvePayment(env, local, intent, step, quote, tree, { reviewed })
-    return sendApproval(env, local, state, approval, blockNumber, step)
+    const { state, approval, signed } = await approvePayment(env, local, intent, step, quote, tree, { reviewed })
+    return sendApproval(env, local, state, approval, signed, step)
   })
 }
 
@@ -1317,7 +1349,7 @@ export async function sendHeldFlatPayment(env: Env, local: Local, reviewed: Flat
         held.url !== local.relayer || held.url !== flatRelayUrl() || reviewed.registration !== state.registration ||
         state.held.value + state.held.total > state.balance) throw new Error('Review the held payment again.')
     await validateTree(local, k, reviewed.tree, state.nonce)
-    return sendApproval(env, local, state, held, blockNumber, step)
+    return sendApproval(env, local, state, held, { block: blockNumber, head: await deviceHead(local, state.owner, blockNumber) }, step)
   })
 }
 
@@ -1367,9 +1399,9 @@ export type FlatRequest = Awaited<ReturnType<typeof reviewFlatRequest>>
 
 export function sendFlatRequest(env: Env, local: Local, request: FlatRequest, step = stepNone) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
-    const { state, approval, blockNumber } = await approvePayment(env, local, request.tx, step, undefined, undefined,
+    const { state, approval, signed } = await approvePayment(env, local, request.tx, step, undefined, undefined,
       { reviewed: request.state.registration, request })
-    return sendApproval(env, local, state, approval, blockNumber, step)
+    return sendApproval(env, local, state, approval, signed, step)
   })
 }
 
@@ -1420,22 +1452,23 @@ async function approvePayment(env: Env, local: Local, input: FlatIntent | SafeTx
         request.state.registration !== registration || request.state.cosigner !== co?.owner) throw new Error('Review this payment request again.')
     if (co) await checkCoApproval(co, hash)
   }
+  const signed = { block: blockNumber, head: await deviceHead(local, owner, blockNumber) }
   step('Signing the payment')
   let envelope: Uint8Array
   if (tree) {
     const placement = { ...tree, safe, height: 2, ctx: await validateTree(local, k, tree, nonce) }
-    const signed = await signFlatTree(env, placement, tx, async (issuer, slot) => {
+    const leaf = await signFlatTree(env, placement, tx, async (issuer, slot) => {
       if (slot === 1 && !cancel) throw new Error('The second leaf is reserved for cancellation.')
       await validateTree(local, k, tree, nonce, issuer)
     })
-    envelope = signed.data
+    envelope = leaf.data
   } else envelope = await vote(env, k, chain, safe, ctx, false, payload)
   const signatures = co ? pack([
     { owner, contract: true, data: envelope },
     { owner: co.owner, contract: false, data: hexToBytes(co.signature) },
   ]) : contractSignature(owner, envelope)
   const approval: Held = { cosigner: co?.owner, url: quote?.url, hash, signatures, safeTx: flatTxJson(tx), intent: storeIntent(intent) }
-  return { state, k, blockNumber, approval }
+  return { state, k, signed, approval }
 }
 
 // The only allowed replacement at a pending nonce is an explicit zero-value
@@ -1445,8 +1478,8 @@ export async function cancelPendingFlat(env: Env, local: Local, expected: Hex, s
     const saved = await pendingPayment(env.db, local, expected)
     if (!saved) throw new Error('Review the current signed payment before cancelling.')
     const intent: FlatIntent = { kind: 'cancel', nonce: BigInt(saved.safeTx.nonce) }
-    const { state, approval, blockNumber } = await approvePayment(env, local, intent, step, quote, tree, { original: saved })
-    return sendApproval(env, local, state, approval, blockNumber, step, saved)
+    const { state, approval, signed } = await approvePayment(env, local, intent, step, quote, tree, { original: saved })
+    return sendApproval(env, local, state, approval, signed, step, saved)
   })
 }
 
@@ -1466,14 +1499,15 @@ function signerRow(saved: PendingPayment, owner: Address) {
   return BigInt(toHex(envelope.slice(0, 32)))
 }
 
-async function sendApproval(env: Env, local: Local, state: FlatAccount, approval: Held, blockNumber: bigint, step: typeof stepNone, original?: PendingPayment) {
+async function sendApproval(env: Env, local: Local, state: FlatAccount, approval: Held, at: { block: bigint; head: GroupHead },
+  step: typeof stepNone, original?: PendingPayment) {
   const { safe, registration } = state
   assertUnlocked(env.db)
   // A cancellation takes its original's record, keeping it inside; a new payment only a free one.
   const slot = original ? original.slot : await get(env.db, 'settings', PAYMENT) ? SECOND_PAYMENT : undefined
   const value: PendingPayment = {
     ...approval, ...(slot ? { slot } : {}), chain: local.chain, safe, registration, treeStamp: state.tree?.stamp, original: original && withoutHint(original),
-    block: original?.block ?? String(blockNumber), signed: String(blockNumber),
+    block: original?.block ?? String(at.block), signed: String(at.block), head: at.head,
   }
   // Even eth_call would disclose the signed bytes. Seal before simulation.
   await writeStrict(env.db, 'settings', [{ key: slot ?? PAYMENT, value }], original ? 'put' : 'add')
@@ -1527,7 +1561,15 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
     const block = await client.getBlock({ blockNumber })
     const { nonce } = await readSafe(local, safe, owner, blockNumber, saved.cosigner)
     const intended = BigInt(saved.safeTx.nonce)
-    if (blockNumber < BigInt(saved.block) || nonce < intended) throw new Error('The chain moved backwards. The transaction is still pending.')
+    const backwards = 'The chain moved backwards. The transaction is still pending.'
+    // Under its nonce (a reorganization dropped an earlier payment) it can still be retired, once none
+    // of its signers counts any more. The device key or the one-time tree counts while its own
+    // registration stands: the payment's and its cancellation's are each checked below. A registration
+    // the reorganization dropped can be written again, so the group's head has to be as far as at
+    // signing: a stamp binds the head it was written at, and the head never returns. A co-signer's
+    // signature never ends, and a transaction before this nonce could make it enough: never retired.
+    // Records without the head are from versions with one payment: they wait, as before.
+    if (blockNumber < BigInt(saved.block) || (nonce < intended && (saved.cosigner || !saved.head || (saved.original && !saved.original.head)))) throw new Error(backwards)
     const unchanged = async () => {
       if ((await client.getBlock({ blockNumber })).hash !== block.hash || await client.getChainId() !== local.chain)
         throw new Error('The chain changed during verification. Check again.')
@@ -1538,13 +1580,13 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
     if (saved.included) {
       step('Checking the included transaction')
       run = await recheckIncluded(local, saved as PendingPayment & { included: Included })
-      if (run && nonce === intended) throw new Error('The RPC answered inconsistently. The approval is still pending. Check again.')
+      if (run && nonce <= intended) throw new Error('The RPC answered inconsistently. The approval is still pending. Check again.')
       if (!run) {
         saved = await noteIncluded(env.db, saved)
         left = true
       }
     }
-    if (!run && nonce === intended) {
+    if (!run && nonce <= intended) {
       step('Checking each signing registration')
       await checkedMember(local, owner, k.manager, blockNumber)
       // A reorganization could restore a registration whose removal isn't final yet.
@@ -1556,7 +1598,7 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
         const row = (at: bigint) => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [id], blockNumber: at })
         if ((await row(blockNumber)).stamp === stamp) throw new Error(left
           ? 'The transaction left the chain in a reorganization. The approval is pending again, and the signed transaction may still execute.'
-          : 'The nonce is still open. The signed transaction may execute.')
+          : nonce < intended ? backwards : 'The nonce is still open. The signed transaction may execute.')
         // Live where the approval was signed, gone at a final block after it: the removal is final.
         if (final < blockNumber) {
           if (final < BigInt(approval.signed ?? approval.block))
@@ -1568,7 +1610,18 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
           if (then.stamp === stamp)
             throw new FlatWaitingError('The signing registration is removed, but not in a final block yet. The approval is still pending. Check again in a few minutes.')
         }
+        // Not registered isn't enough: the reorganization may have dropped the registration itself.
+        const { head } = approval
+        if (head) {
+          const now = await deviceHead(local, owner, final < blockNumber ? final : blockNumber)
+          const epochs = BigInt(now.epoch) - BigInt(head.epoch)
+          if (epochs < 0n || (epochs === 0n && BigInt(now.writes) < BigInt(head.writes)))
+            throw new Error('A reorganization dropped the signing key’s registration, and it may be registered again. The signed transaction may still execute.')
+        }
       }
+      // Outcomes are recorded in order, the earlier payment's first (recordFinal).
+      if ((await savedPayments(env.db, local))[0].hash !== saved.hash)
+        throw new FlatWaitingError('The earlier payment’s outcome is not recorded yet. Check again in a few minutes.')
       await unchanged()
       assertUnlocked(env.db)
       return archive(env.db, saved, { status: 'retired' })
@@ -1653,7 +1706,20 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
   }
   step(local.testnet ? 'Checking the receipt' : 'Checking the receipt on Anvil')
   // This RPC can be a block behind the node that sent it.
-  const receipt = await client.waitForTransactionReceipt({ hash: included.hash, timeout: local.testnet ? 60_000 : 30_000 })
+  let receipt: TransactionReceipt
+  try {
+    receipt = await client.waitForTransactionReceipt({ hash: included.hash, timeout: local.testnet ? 60_000 : 30_000 })
+  } catch (e) {
+    if (!url || (e as Error)?.name !== 'WaitForTransactionReceiptTimeoutError') throw e
+    // The relayer keeps a payment it saw in a block as included, and answers with that transaction
+    // when it is handed in again, also where a reorganization dropped it. The nonce says whether
+    // the payment ran in another one.
+    const found = await recover(false)
+    if (!found) throw new Error(`The relayer says this ${saved.original ? 'cancellation' : intent.kind === 'call' ? 'transaction' : 'payment'} went through, but it is not on the chain: a reorganization may have dropped it. ` +
+      `The relayer does not send it again. It stays signed and may still execute. Check the receipt in a few minutes${saved.original ? '' : ', or cancel it'}.`, { cause: e })
+    included = found
+    receipt = await client.getTransactionReceipt({ hash: included.hash })
+  }
   const sent = await client.getTransaction({ hash: included.hash })
   if (receipt.status !== 'success' || receipt.transactionHash !== included.hash || sent.to?.toLowerCase() !== safe.toLowerCase() ||
       sent.value !== 0n || sent.input !== data) throw new Error('The transaction does not match the signed payment.')

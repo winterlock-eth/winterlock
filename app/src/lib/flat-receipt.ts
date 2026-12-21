@@ -123,6 +123,13 @@ export async function consumedNonce(local: Local, safe: Address, nonce: bigint, 
   return matches[0]
 }
 
+/** One outcome alone: the same payment can be signed again at a nonce still open and end another way,
+ * under the same hash. */
+export const outcomeId = (o: FlatOutcome) => [o.hash, o.status, o.transaction ?? ''].join(':')
+
+/** Whether the member has to hear of it: the payment didn't do what it was signed for. */
+export const isNotice = (o: FlatOutcome) => ['failed', 'superseded', 'retired'].includes(o.status)
+
 export interface FlatOutcome {
   status: 'paid' | 'cancelled' | 'failed' | 'superseded' | 'retired'
   hash: Hex

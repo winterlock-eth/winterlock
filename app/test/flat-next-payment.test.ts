@@ -2,7 +2,7 @@
 // two payments at one nonce, at most one unconfirmed payment behind a new one, and both signed
 // payments kept where a reorganization drops the earlier one's block.
 import { existsSync } from 'node:fs'
-import { type Hex, parseEther } from 'viem'
+import { type Hex, WaitForTransactionReceiptTimeoutError, getAddress, parseEther, parseEventLogs, toHex, zeroHash } from 'viem'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
@@ -11,11 +11,12 @@ import { FLAT_CHAIN_PARAMS } from '../src/lib/flat-chain-params'
 import { enrollFlatTree } from '../src/lib/flat-d6'
 import { type FlatAsk, flatDapps } from '../src/lib/flat-dapps'
 import {
-  type Local, cancelPendingFlat, connectFlat, flatPayment, holdFlatPayment, lastFlatOutcome, readFlat, readPendingFlat,
+  type Local, cancelPendingFlat, closeFlatNotice, connectFlat, flatNotices, flatPayment, holdFlatPayment, lastFlatOutcome, readFlat, readPendingFlat,
   replaceFlatDevice, resolveFlatPayment, resumeFlatPayment, retirePendingFlat, setupFlat,
 } from '../src/lib/flat-owner'
 import type { Core } from '../src/lib/keylog'
-import { safeTx } from '../src/lib/safe'
+import { withFlatRefund } from '../src/lib/flat-relay'
+import { SAFE_ABI, type SafeTx, cancelTx, execCalldata, fromService, safeTx } from '../src/lib/safe'
 import { lock, unlock } from '../src/lib/vault'
 import { TEST_PASSWORD, directCore, freshDb, randAddress, wasm } from './flat-helpers'
 
@@ -236,6 +237,9 @@ localTest('the checks by itself with two saved: the first settles alone, the sec
   await mine(1)
   expect(await round()).toEqual([[second, 'recorded']])
   expect(await lastFlatOutcome(db, local.chain, safe)).toMatchObject({ hash: second, status: 'superseded' })
+  // kept to be told of, sealed, whatever is recorded after it; a paid one isn't
+  expect(await flatNotices(db, local.chain, safe)).toMatchObject([{ hash: second, status: 'superseded' }])
+  expect(await get(db, 'settings', `flat-notices.v1:${local.chain}:${safe}`)).not.toHaveProperty('value')
   expect(await pending()).toBeUndefined()
   expect(signs.mock.calls.filter(([method]) => method.startsWith('flatSign'))).toEqual([])
   expect(sends).not.toHaveBeenCalled()
@@ -316,4 +320,174 @@ localTest('a site’s second transaction right after the first is in a block; a 
   expect(await pending()).toMatchObject({ nonce: 1n, included: { status: 'paid' }, other: { nonce: 0n } })
   await expect(pay()).rejects.toMatchObject({ code: -32002, message: expect.stringContaining('Two payments from this Safe are waiting') })
   site.close()
+}, 120_000)
+
+/** The device key replaced from another copy of this wallet: this one isn't told. */
+async function replaceElsewhere({ db, manager, local }: Awaited<ReturnType<typeof fixture>>) {
+  const { db: other } = await freshDb()
+  onTestFinished(() => other.close())
+  await writeStrict(other, 'settings', [{ key: 'flat-owner.v1', value: await setting(db, 'flat-owner.v1') }])
+  const env = { db: other, core: directCore() }
+  return replaceFlatDevice(env, manager, local, await readFlat(env, local))
+}
+
+localTest('a reorganization drops the first payment and the device key is replaced elsewhere: both end retired once that is final, not before', async () => {
+  const f = await fixture()
+  const { env, db, local, lost, tx, pending, check, mine, reorg, safe } = f
+  await flatPayment(env, local, tx(0n))
+  await expect(flatPayment(env, lost, tx(1n))).rejects.toThrow('no reply')
+  const { hash: later, other } = (await pending())!
+  const first = other!.hash
+  await reorg()
+  // the key still signs: both can execute
+  await mine(3)
+  await expect(check(later)).rejects.toThrow('left the chain in a reorganization')
+  await expect(check(later)).rejects.toThrow('may execute')
+  await replaceElsewhere(f)
+  // replaced, but a reorganization could still bring the key back
+  await expect(check(later)).rejects.toThrow('not in a final block yet')
+  expect(await pending()).toMatchObject({ hash: first, other: { hash: later } })
+  await mine(3)
+  expect(await check(later)).toMatchObject({ status: 'retired', hash: later, nonce: '1' })
+  expect(await pending()).toBeUndefined()
+  expect(await setting(db, `flat-outcome.v1:${local.chain}:${safe}:${first}:${f.wallet.registration}`)).toMatchObject({ summary: { status: 'retired' } })
+  expect(await f.paidTo()).toBe(0n)
+  // both are told of, the first one not replaced by the second's outcome, each until it is closed
+  const notices = await flatNotices(db, local.chain, safe)
+  expect(notices).toMatchObject([{ hash: later, status: 'retired' }, { hash: first, status: 'retired' }])
+  await closeFlatNotice(db, local.chain, safe, notices[0])
+  expect(await flatNotices(db, local.chain, safe)).toEqual([notices[1]])
+}, 120_000)
+
+localTest('the later payment alone, over the Safe’s nonce: retired with its cancellation only once every key that signed either is gone', async () => {
+  const f = await fixture()
+  const { env, manager, local, lost, tx, pending, check, mine, reorg } = f
+  const tree = (await enrollFlatTree(env, manager, local, f.wallet)).tree!
+  await flatPayment(env, local, tx(0n), undefined, undefined, tree)
+  await expect(flatPayment(env, lost, tx(1n), undefined, undefined, tree)).rejects.toThrow('no reply')
+  await expect(cancelPendingFlat(env, lost, (await pending())!.hash, undefined, undefined, tree)).rejects.toThrow('no reply')
+  const cancel = (await pending())!
+  await mine(3)
+  await check(cancel.other!.hash)
+  // the payment before it is final and recorded; a deeper reorganization drops it all the same
+  await reorg(4)
+  await mine(5)
+  expect((await readFlat(env, local)).nonce).toBe(0n)
+  await expect(check(cancel.hash)).rejects.toThrow('moved backwards')
+  // a device key gone by itself leaves the one-time keys, which signed these, in place
+  const read = local.client.readContract
+  const rows = vi.spyOn(local.client, 'readContract').mockImplementation((async (a: { functionName: string; args?: unknown[] }) => {
+    const r = await read(a as never) as any
+    return a.functionName === 'rowAt' && a.args![0] === 1n << 64n ? { ...r, stamp: `0x${'00'.repeat(32)}` } : r
+  }) as never)
+  await expect(check(cancel.hash)).rejects.toThrow('moved backwards')
+  rows.mockRestore()
+  expect(await pending()).toMatchObject({ hash: cancel.hash, original: { hash: cancel.original!.hash } })
+  await replaceElsewhere(f)
+  await expect(check(cancel.hash)).rejects.toThrow('not in a final block yet')
+  await mine(3)
+  expect(await check(cancel.hash)).toMatchObject({ status: 'retired', hash: cancel.original!.hash })
+}, 120_000)
+
+localTest('a reorganization drops the device key’s own registration too: nothing is retired, as it can be written again, and both payments then execute', async () => {
+  const f = await fixture()
+  const { env, manager, local, lost, tx, pending, check, mine, reorg } = f
+  let grant: Parameters<Local['send']> | undefined
+  const sending = { ...local, send: (async (...a: Parameters<Local['send']>) => { grant = a; return local.send(...a) }) as Local['send'] }
+  const replaced = await replaceFlatDevice(env, manager, sending, f.wallet)
+  await expect(flatPayment(env, lost, tx(0n))).rejects.toThrow('no reply')
+  await resumeFlatPayment(env, local)
+  await expect(flatPayment(env, lost, tx(1n))).rejects.toThrow('no reply')
+  const { hash: later, other } = (await pending())!
+  await reorg(2)
+  await mine(8)
+  // final, and the key isn't registered: never was, on this chain
+  await expect(check(other!.hash)).rejects.toThrow('may be registered again')
+  await expect(check(later)).rejects.toThrow('may be registered again')
+  expect(await pending()).toMatchObject({ hash: other!.hash, other: { hash: later } })
+  await local.send(...grant!)
+  expect((await readFlat(env, local)).registration).toBe(replaced.registration)
+  await resumeFlatPayment(env, local)
+  await resumeFlatPayment(env, local)
+  expect(await f.paidTo()).toBe(200n)
+}, 120_000)
+
+localTest('the relayer still has a payment as included that a reorganization dropped: a resend sends nothing and says so, a cancellation goes, and one back in another transaction is found', async () => {
+  const f = await fixture()
+  const { env, safe, to, wallet, pending, mine, reorg, inputOf } = f
+  const relay = 'http://127.0.0.1:8547'
+  vi.stubEnv('VITE_FLAT_RELAYER', relay)
+  const local = await connectFlat(f.local.client.transport.url!)
+  const { client } = local
+  // As the relayer keeps its records (handin.ts, sender.ts): an included one is answered as it is,
+  // read or handed in again.
+  const records = new Map<string, { txHash: Hex }>()
+  let sent = 0
+  const fetch = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (!String(input).startsWith(relay)) return fetch(input, init)
+    if (init?.method !== 'POST') {
+      const known = records.get(String(input).split('/').at(-1)!)
+      return Response.json(known ?? { error: 'not found' }, { status: known ? 200 : 404 })
+    }
+    const { safeTx: tx, signatures, chainId } = JSON.parse(String(init.body))
+    const id = await client.readContract({
+      address: safe, abi: SAFE_ABI, functionName: 'getTransactionHash',
+      args: [tx.to, BigInt(tx.value), tx.data ?? '0x', tx.operation, BigInt(tx.safeTxGas), BigInt(tx.baseGas), BigInt(tx.gasPrice), tx.gasToken, tx.refundReceiver, BigInt(tx.nonce)],
+    })
+    const known = records.get(id)
+    if (known) return Response.json(known)
+    sent++
+    const txHash = await client.sendTransaction({ chain: null, account: f.local.account, to: safe, data: execCalldata(fromService(tx), signatures), gas: 10_000_000n })
+    const receipt = await client.waitForTransactionReceipt({ hash: txHash })
+    const [success] = parseEventLogs({ abi: SAFE_ABI, eventName: 'ExecutionSuccess', logs: receipt.logs })
+    const rec = { id, chainId, safe, nonce: tx.nonce, safeTx: tx, status: 'included', currency: 'ETH', callSuccess: true, payment: String(success.args.payment), txHash }
+    records.set(id, rec)
+    return Response.json(rec)
+  })
+  onTestFinished(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+  const quoted = async (intent: SafeTx) => {
+    const quote = {
+      chain: local.chain, safe, registration: wallet.registration, receiver: getAddress(toHex(0x8765, { size: 20 })), hash: zeroHash as Hex,
+      url: relay, safeTxGas: 60_000n, baseGas: 40_000n, total: 100_000n,
+    }
+    const tx = withFlatRefund(intent, quote)
+    quote.hash = await client.readContract({
+      address: safe, abi: SAFE_ABI, functionName: 'getTransactionHash',
+      args: [tx.to, tx.value, tx.data, tx.operation, tx.safeTxGas, tx.baseGas, tx.gasPrice, tx.gasToken, tx.refundReceiver, tx.nonce],
+    })
+    return quote
+  }
+  const gone = (hash: Hex) => vi.spyOn(client, 'waitForTransactionReceipt').mockImplementationOnce(async (a) => {
+    expect(a.hash).toBe(hash)
+    throw new WaitForTransactionReceiptTimeoutError({ hash })
+  })
+
+  const first = await flatPayment(env, local, f.tx(0n), undefined, await quoted(f.tx(0n)))
+  const data = await inputOf(first.transactionHash)
+  await reorg()
+  await mine(1)
+  expect(sent).toBe(1)
+  gone(first.transactionHash)
+  const told = await resumeFlatPayment(env, local).then(() => '', e => (e as Error).message)
+  expect(told).toMatch(/reorganization/)
+  expect(told).toMatch(/does not send it again/)
+  expect(told).toMatch(/may still execute/)
+  expect(sent).toBe(1)
+  expect(await pending()).toMatchObject({ hash: expect.any(String), nonce: 0n })
+
+  // The same bytes back in another transaction, not the one the relayer names: found, not waited for.
+  const snapshot = await client.transport.request({ method: 'evm_snapshot' })
+  const by = { chain: null, account: f.local.account, gas: 5_000_000n }
+  await client.sendTransaction({ ...by, to, value: 1n })
+  const back = await client.sendTransaction({ ...by, to: safe, data })
+  gone(first.transactionHash)
+  expect((await resumeFlatPayment(env, local)).transactionHash).toBe(back)
+  await client.transport.request({ method: 'evm_revert', params: [snapshot] })
+
+  // What the text offers works: the relayer doesn't know the cancellation, and sends it.
+  const cancel = await quoted(cancelTx(safe, 0n))
+  await cancelPendingFlat(env, local, (await pending())!.hash, undefined, cancel)
+  expect(sent).toBe(2)
+  expect((await readFlat(env, local)).nonce).toBe(1n)
 }, 120_000)

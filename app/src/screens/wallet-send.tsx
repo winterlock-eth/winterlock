@@ -343,6 +343,8 @@ export function WalletSend(props: Props) {
     const shown = cancelling && pending.original ? pending.original : pending
     const open = wallet.nonce === pending.nonce
     const reviewing = open && !cancelling && cancel?.wallet.nonce === pending.nonce && cancel
+    // the relayer decides whether it sends again: one it saw in a block, it does not (flat-owner.ts)
+    const relayed = !!pending.receiver && pending.receiver !== zeroAddress
     // what a resend submits again, as the release's hold said it
     const resent = cancelling ? 'cancellation' : pending.intent.kind === 'call' ? 'transaction' : 'payment'
     return (
@@ -358,12 +360,15 @@ export function WalletSend(props: Props) {
           <Terms {...props} nonce={pending.nonce} value={cancelling ? 0n : pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />
           <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" iconCopy />
           {pending.original && <Addr value={pending.original.hash} label="Original Safe transaction hash" testid="pending-original-hash" iconCopy />}
-          {open && !reviewing && <p class="t-small t-muted" data-testid="pending-resend-note">Holding resend submits the same signed {resent} again without a new signature.</p>}
+          {open && !reviewing && <p class="t-small t-muted" data-testid="pending-resend-note">Holding resend {relayed ? 'asks the relayer to send' : 'submits'} the same signed {resent} again without a new signature.</p>}
         </Panel>
         {reviewing && (
           <div ref={reviewAt} tabIndex={-1} role="group" aria-label="Cancel at this nonce">
             <Panel title="Cancel at this nonce" tone="warn" testid="cancel-review">
               <p>Send 0 ETH from the Safe to itself at Safe nonce {String(pending.nonce)}. It works only if it executes before the signed transaction above. It cannot undo one that executed.</p>
+              {pending.other && pending.other.nonce > pending.nonce && (
+                <p data-testid="cancel-later">It does not cancel your {pending.other.intent.kind === 'call' ? 'transaction' : 'payment'} at Safe nonce {String(pending.other.nonce)}: that one stays signed and can still execute after the cancellation.</p>
+              )}
               <p data-testid="cancel-fee">{reviewing.quote ? <>Maximum fee <Fee value={reviewing.quote.total} />.</> : 'Anvil pays for execution. No fee is charged.'}</p>
               {reviewing.quote && <Addr label="Fee recipient" value={reviewing.quote.receiver} full iconCopy />}
               <p class="t-small">{reviewing.tree ? 'The cancellation uses this nonce’s reserved D6 cancellation key.' : 'The cancellation uses the reusable device key.'}</p>
@@ -445,9 +450,10 @@ export const descriptions = {
   superseded: 'A different transaction used this nonce. Check what executed before paying again.',
 }
 
-export function TransferResult({ result, onDismiss }: { result: FlatOutcome; onDismiss?: () => void }) {
+/** `earlier`: a later payment's outcome shows as the last one. */
+export function TransferResult({ result, earlier, onDismiss }: { result: FlatOutcome; earlier?: boolean; onDismiss?: () => void }) {
   return (
-    <Panel title="Last transfer" testid="send-result">
+    <Panel title={earlier ? 'Earlier transfer' : 'Last transfer'} testid="send-result">
       <p data-testid="done" data-status={result.status} data-hash={result.transaction}>{descriptions[result.status]}</p>
       {result.status === 'paid' && result.payment && <Addr value={result.payment.to} testid="paid-to" full iconCopy
         label={result.payment.kind === 'call' ? 'Called' : `Paid ${units(BigInt(result.payment.value), result.payment.token)} to`} />}

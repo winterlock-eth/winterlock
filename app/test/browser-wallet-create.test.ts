@@ -399,6 +399,60 @@ describe('Last transfer dismissal', () => {
     expect(await setting<string>(db, key)).toBe(closed)
   })
 
+  /** The payment behind OUTCOME_1's, still waiting. */
+  const SECOND = { safe: SAFE, to: SAFE, receiver: SAFE, value: 1n, nonce: 1n, total: 1n, hash: OUTCOME_2.hash, intent: { kind: 'eth', nonce: 1n, to: SAFE, value: 1n } }
+  const noticesKey = `flat-notices.v1:${CHAIN}:${SAFE}`
+  const shownResults = () => [...doc.querySelectorAll('[data-testid="done"]')].map((e) => e.getAttribute('data-status'))
+
+  for (const [status, transaction] of [['failed', OUTCOME_1.transaction], ['superseded', OUTCOME_1.transaction], ['retired', undefined]] as const)
+    it(`the first of two payments ${status}: its notice shows beside the second, and stays beside the second’s outcome, until it is closed (#384)`, async () => {
+      const bad: FlatOutcome = { ...OUTCOME_1, status, transaction }
+      await writeStrict(db, 'settings', [{ key: noticesKey, value: [bad] }])
+      F.readPendingFlat.mockResolvedValue(SECOND)
+      await homeWith(bad)
+      expect(shownResults()).toEqual([status])
+      expect(q('result-dismiss')).not.toBeNull()
+      // the second one paid
+      await act(() => render(null, root as never))
+      F.readPendingFlat.mockResolvedValue(undefined)
+      await homeWith(OUTCOME_2)
+      expect(shownResults()).toEqual(['paid', status])
+      expect(doc.querySelectorAll('h2').map((e) => e.textContent)).toEqual(['Last transfer', 'Earlier transfer'])
+      const close = doc.querySelectorAll('[data-testid="result-dismiss"]')
+      expect(close).toHaveLength(2)
+      await act(() => {
+        close[1].click()
+      })
+      expect(shownResults()).toEqual(['paid'])
+      await vi.waitFor(async () => expect(await setting(db, noticesKey)).toEqual([]))
+      // read again, it stays closed, and the last one stays
+      await act(() => render(null, root as never))
+      await homeWith(OUTCOME_2)
+      expect(shownResults()).toEqual(['paid'])
+    })
+
+  it('closed beside the pending payment, the notice doesn’t come back with the next read', async () => {
+    const failed: FlatOutcome = { ...OUTCOME_1, status: 'failed' }
+    await writeStrict(db, 'settings', [{ key: noticesKey, value: [failed] }])
+    F.readPendingFlat.mockResolvedValue(SECOND)
+    await homeWith(failed)
+    await act(() => {
+      q('result-dismiss')!.click()
+    })
+    expect(shownResults()).toEqual([])
+    await vi.waitFor(async () => expect(await setting(db, noticesKey)).toEqual([]))
+    await act(() => render(null, root as never))
+    const reads = F.readFlat.mock.calls.length
+    await mount('/')
+    await until(() => F.readFlat.mock.calls.length > reads, 'the wallet read again')
+    await settle()
+    expect(shownResults()).toEqual([])
+    F.readPendingFlat.mockResolvedValue(undefined)
+    await act(() => render(null, root as never))
+    await homeWith(OUTCOME_2)
+    expect(shownResults()).toEqual(['paid'])
+  })
+
   it('shows the same payment’s later outcome, under the same hash, after an earlier one was closed; a bare hash saved before hides nothing', async () => {
     const failed: FlatOutcome = { ...OUTCOME_1, status: 'failed', transaction: `0x${'55'.repeat(32)}` }
     await homeWith(failed, `${OUTCOME_1.hash}:paid:${OUTCOME_1.transaction}`)

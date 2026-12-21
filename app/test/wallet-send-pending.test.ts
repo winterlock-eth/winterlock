@@ -5,7 +5,7 @@
 // few digits, rounded up, exact in their title. Nothing here renders preact: the screen is called as
 // a function, its effects kept and run by hand, its tree walked with the frame left out.
 
-import { type Address, type Hex, getAddress, parseEther } from 'viem'
+import { type Address, type Hex, getAddress, parseEther, zeroAddress } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // `seed`: a state's value in place of its first one, by the order of the screen's useState calls
@@ -207,10 +207,12 @@ describe('the pending screen, its transaction on chain', () => {
     const call = { kind: 'call' as const, to: TO, value: 0n, data: '0x12345678' as Hex, nonce: 0n }
     const token = { kind: 'erc20' as const, token: { address: TO, symbol: 'TST', decimals: 6 }, to: TO, amount: 1n, nonce: 0n }
     const cancellation = { ...pending(), intent: { kind: 'cancel', nonce: 0n }, to: SAFE, value: 0n, original: { hash: `0x${'ef'.repeat(32)}`, to: TO, value: parseEther('0.0001'), intent: pending().intent } } as never
-    expect(note(pending())).toBe('Holding resend submits the same signed payment again without a new signature.')
-    expect(note({ ...pending(), intent: token } as never)).toBe('Holding resend submits the same signed payment again without a new signature.')
-    expect(note({ ...pending(), intent: call } as never)).toBe('Holding resend submits the same signed transaction again without a new signature.')
-    expect(note(cancellation)).toBe('Holding resend submits the same signed cancellation again without a new signature.')
+    expect(note(pending())).toBe('Holding resend asks the relayer to send the same signed payment again without a new signature.')
+    // with no relayer (Anvil), the wallet submits it itself
+    expect(note({ ...pending(), receiver: zeroAddress })).toBe('Holding resend submits the same signed payment again without a new signature.')
+    expect(note({ ...pending(), intent: token } as never)).toBe('Holding resend asks the relayer to send the same signed payment again without a new signature.')
+    expect(note({ ...pending(), intent: call } as never)).toBe('Holding resend asks the relayer to send the same signed transaction again without a new signature.')
+    expect(note(cancellation)).toBe('Holding resend asks the relayer to send the same signed cancellation again without a new signature.')
     // the nonce used: nothing to resend, and no note
     expect(one(open(pending()).tree, 'pending-resend-note')).toBeUndefined()
   })
@@ -276,6 +278,15 @@ describe('the pending screen, its transaction on chain', () => {
     expect(one(tree, 'review-cancel')).toBeUndefined()
     // the way back to the payment, in the review
     expect(text(review)).toContain('Keep the transaction')
+    // one payment saved: nothing is said of a later one
+    expect(one(review, 'cancel-later')).toBeUndefined()
+  })
+
+  it('a cancellation’s review says that a later payment already signed isn’t cancelled with it', () => {
+    hooks.seed.set(CANCEL_STATE, REVIEW)
+    const later = { ...pending(), nonce: 1n, hash: `0x${'77'.repeat(32)}` }
+    const tree = openAt({ ...pending(), other: later } as PendingTransfer)
+    expect(text(one(one(tree, 'cancel-review'), 'cancel-later'))).toBe('It does not cancel your payment at Safe nonce 1: that one stays signed and can still execute after the cancellation.')
   })
 
   it('uses copy icons instead of text Copy buttons on Pending transfer and TransferResult, and supports dismissing Last transfer', () => {
