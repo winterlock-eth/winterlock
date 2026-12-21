@@ -13,6 +13,7 @@ import type { Hex, SafeAccount } from '../lib/db'
 import { joinedSafes } from '../lib/safe-list'
 import { BAR_TEXTS, Screen } from '../ui'
 import { BatchScreen } from './batch'
+import { CheckPage } from './check'
 import { ConnectedSites, DappAskScreen } from './dapp-ask'
 import { type JoinPort, JoinPage } from './join'
 import { Welcome } from './onboarding'
@@ -74,6 +75,8 @@ export function route(path: string, device: SafeAccount | null, routes: Routes):
   if (full && device && p[0] === 'dapp') return <DappAskScreen />
   // Add a Safe, from the switcher's menu: found or by address, then this browser's key for it (screens/join.tsx)
   if (routes.join && device && p[0] === 'join') return <JoinPage key={path} p={p} owner={device.owner} port={routes.join} />
+  // Check, from the switcher's menu: an address or a Safe, on the network Add a Safe reads (screens/check.tsx)
+  if (routes.join && device && p[0] === 'check') return <CheckPage key={path} p={p} owner={device.owner} port={routes.join} />
   if (full && device && p[0] === 'safe' && p[1] && p[2] && p[3] === 'check') {
     return <InspectSafe key={path} safe={p[2]} chain={p[1]} owner={device.owner} />
   }

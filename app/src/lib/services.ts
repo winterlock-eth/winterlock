@@ -99,13 +99,13 @@ export const SERVICES: OutsideService[] = [
   {
     id: SAFE_SERVICE_ID,
     name: 'Safe’s Transaction Service',
-    gets: 'Gets your Safes’ addresses when the app reads their queues and their activity or checks their signers, and a copy of each proposal and confirmation you sign in a Safe that needs more than one signer’s signature.',
+    gets: 'Gets your Safes’ addresses when the app reads their queues and their activity, the address of a Safe whose signers you check, and a copy of each proposal and confirmation you sign in a Safe that needs more than one signer’s signature.',
     getsOff: 'Off: this browser sends it nothing until you switch it on again.',
     more: [
       'It is run by Safe, at api.safe.global.',
       'The app asks it for a Safe’s pending transactions when it reads the Safe’s queue.',
       'When you open a Safe’s Activity, the app sends it the Safe’s address and reads the Safe’s executed transactions and incoming transfers there, a page at a time.',
-      'When you add or join a Safe, and on a Safe’s Signers and threshold screen, the app checks whether a verified hash-based signer must sign for the Safe: it sends it the Safe’s address and reads the Safe’s transactions and messages there, to see which of its keys have signed. It asks only when a key has sent no transaction.',
+      'When you add or join a Safe, on a Safe’s Signers and threshold screen, and when you check any Safe with Check in the account menu, the app checks whether a verified hash-based signer must sign for the Safe: it sends it the Safe’s address and reads the Safe’s transactions and messages there, to see which of its keys have signed. It asks only when a key has sent no transaction.',
       'For a Safe that needs more than one signer’s signature, it keeps a copy of your proposals and confirmations, with their signatures (the relayer’s queue gets them first), for co-signers who use Safe’s app.',
       'When you click “Ask Safe’s service” under Find your Safes, it is asked which Safes have your Winterlock signer as a signer, so it gets your Winterlock signer’s address even if you sent it no proposal or confirmation.',
       'What it keeps is public.',

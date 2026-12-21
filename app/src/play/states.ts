@@ -64,6 +64,7 @@ import { TEAM_STAND_IN_KEY } from './catalog-send'
 // Security, from the bar's menu (screens/security.tsx): apart, as the lines above
 import { SECURITY_STATES } from './states-security'
 // Adding a Safe, from the switcher's menu (screens/join.tsx): apart, as the lines above
+import { CHECK_STATES } from './states-check'
 import { JOIN_STATES } from './states-join'
 // The shared Safe: its signers with their kinds (Q235, decided A), stand-ins until the wallet reads them (S4)
 import { TEAM_LOOK_STATES } from './states-team'
@@ -1275,6 +1276,7 @@ export const STATES: State[] = [
   // Security, from the bar's menu (design/components.css, 54): the list, This browser's lock, auto-lock and password, and every change to its end (play/states-security.ts)
   ...SECURITY_STATES,
   ...JOIN_STATES,
+  ...CHECK_STATES,
   ...TEAM_LOOK_STATES,
   // Unlocking with a passkey (play/states-passkey.ts): the setup's choice (1B) and the passkey's lock (2A6)
   ...PASSKEY_STATES,
