@@ -1,4 +1,3 @@
-import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, isAddress, zeroAddress } from 'viem'
 import { useWallet } from '../wallet-context'
@@ -21,8 +20,9 @@ import { TransferAmount, TransferRecipient, TransferSummary } from './transfer-f
 
 export type PendingTransfer = NonNullable<Awaited<ReturnType<typeof readPendingFlat>>>
 
-/** `sites`: the site requests the pending screen shows (screens/flat-sites.tsx). */
-type Props = { wallet: FlatAccount; chain: number; pending?: PendingTransfer; reopen(): void; sites?: ComponentChildren }
+/** `back`: the pending screen's way back, where it has one (screens/wallet-shell.tsx). A site's
+ * request opens over it from its screen bar, as over every screen (screens/flat-sites.tsx). */
+type Props = { wallet: FlatAccount; chain: number; pending?: PendingTransfer; reopen(): void; back?: string }
 
 const eth = (value: bigint) => exactUnits(value, 18) + ' ETH'
 const units = (value: bigint, token?: Pick<FlatToken, 'symbol' | 'decimals'>) =>
@@ -33,6 +33,9 @@ const Fee = ({ value }: { value: bigint }) => <Amount value={value} decimals={18
 
 /** How often the pending screen checks an included transaction again by itself. */
 export const RECHECK_MS = 20_000
+
+/** The review's step while it checks a payment. */
+export const CHECKING = 'Checking the recipient, available balance and fee'
 
 /** The pending screen's one sentence for a transaction on chain whose block isn't final yet: what
  * it did, as the wallet will record it (`status`, missing in older records), and the wait. `kind`:
@@ -124,7 +127,7 @@ export function WalletSend(props: Props) {
     e.preventDefault()
     if (act.busy || pending || review) return
     void act.run(async step => {
-      step('Checking the recipient, available balance and fee')
+      step(CHECKING)
       const local = await connectFlat()
       await requireNoPayment(env.db)
       const current = await readFlat(env, local)
@@ -213,8 +216,7 @@ export function WalletSend(props: Props) {
     const shown = cancelling && pending.original ? pending.original : pending
     const open = wallet.nonce === pending.nonce
     return (
-      <Screen title="Pending transfer" testid="send-pending">
-        {props.sites}
+      <Screen title="Pending transfer" back={props.back} testid="send-pending">
         <Panel title={cancelling ? 'Cancellation signed' : 'Already signed'} testid="pending-panel" >
           {pending.included
             ? <p data-testid="pending-included" data-kind={pending.intent.kind} data-status={pending.included.status}>{includedText(shown.intent.kind, pending.included)}</p>
@@ -292,7 +294,8 @@ export function WalletSend(props: Props) {
   )
 }
 
-const descriptions = {
+/** What a transfer's outcome means, as Last transfer says it. */
+export const descriptions = {
   paid: 'The payment executed.',
   cancelled: 'The cancellation executed.',
   failed: 'The payment failed and used the nonce. Check the fee before paying again.',

@@ -48,14 +48,36 @@ import { ENS_GATEWAYS_ID } from '../lib/services'
 import { DAVE } from './world'
 // What follows the signature (screens/send-result.tsx): imported apart, as the lines above
 import type { Hex } from 'viem'
-import { STAND_IN_KEY, type StandIn } from './catalog-send'
+import { LOW_GAS_KEY, STAND_IN_KEY, type StandIn } from './catalog-send'
+import { type FlatAsk, type SiteTx, lowEth } from '../lib/flat-dapps'
+// the flat wallet's site requests in our design (screens/flat-sites.tsx): imported apart, as the lines above
+import { hashMessage } from 'viem'
+import { type FlatQuote, withFlatRefund } from '../lib/flat-relay'
+import type { FlatConnection } from '../screens/flat-sites'
+import { LOW_ETH } from '../lib/flat-relay'
 import { SITE_CONTRACT } from './world'
 import { putBookEntry } from '../lib/recipients'
+// A shared Safe's send beside the wallet's (Q300): apart, as the lines above
+import { toService } from '../lib/safe'
+import { TEAM_STAND_IN_KEY } from './catalog-send'
 // Send's hold and review options (Q168, Q174): apart, as the lines above
 // Security, from the bar's menu (screens/security.tsx): apart, as the lines above
 import { SECURITY_STATES } from './states-security'
 // Adding a Safe, from the switcher's menu (screens/join.tsx): apart, as the lines above
 import { JOIN_STATES } from './states-join'
+// The shared Safe: its signers with their kinds (Q235, decided A), stand-ins until the wallet reads them (S4)
+import { TEAM_LOOK_STATES } from './states-team'
+// The welcome's side doors and what each path ends on (Max, 18 Dec): apart, as the lines above
+import { WELCOME_STATES } from './states-welcome'
+// Unlocking with a passkey, 1B and 2A6 (#114): apart, as the lines above
+import { PASSKEY_STATES } from './states-passkey'
+// A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
+import { contractSignature } from '../lib/safe'
+// A shared Safe's review: a call to itself, handed in behind an earlier one, a vote's answer lost (Q300): apart, as the lines above
+import { postConfirmation, queuesFor } from '../lib/queues'
+import type { TxActions } from '../screens/transaction'
+import { TX_ACTS } from './catalog-send'
+import { TEAMMATE, WAITING, WAITING_USDC_HASH } from './world'
 
 export interface State {
   id: string
@@ -168,6 +190,20 @@ async function manySafes(db: IDBDatabase, w: World) {
   await hideSafe(db, CHAIN, MORE_SAFES[2], true)
 }
 
+/** The account menu over a screen (Max, 17 Dec, Q239: the screen under it dimmed): the member's
+ * Safes with "Treasury" beside the team Safe, and the team Safe's history; `menuOver` opens the
+ * menu once the screen's first row (`row`) shows, so the screen under it is whole. */
+async function menuSafes(db: IDBDatabase, w: World) {
+  await home(db, w)
+  await addSafe(db, CHAIN, ALL_SIGN_SAFE)
+  await renameSafe(db, CHAIN, ALL_SIGN_SAFE, 'Treasury')
+  history(w)
+}
+const menuOver = (row: string) => async () => {
+  await shown(row)
+  await click('[data-testid="safe-switch"]')
+}
+
 /** What the extension's background counted for the toolbar icon (lib/waiting-badge.ts; it runs in
  * the play page, chrome.ts), as after the panel read the relayer's queue of each of `safes`: its
  * nonce, signers and threshold on the chain and the rows listed, each counted before the app opens. Nothing
@@ -230,6 +266,15 @@ async function nothingWaits(db: IDBDatabase, w: World) {
   await counted(db, w, [SAFE])
 }
 
+/** The team Safe's transfers waiting as home seeds them, the 0.25 ETH to Bob with a second vote: a
+ * contract's signature by the third signer whose code the RPC endpoint doesn't give
+ * (lib/confirmations.ts: not checked). */
+async function unchecked(db: IDBDatabase, w: World) {
+  await home(db, w)
+  w.relayer.queue.get(WAITING_HASH)!.confirmations!.push({ owner: THIRD_OWNER, signature: contractSignature(THIRD_OWNER, new Uint8Array(65).fill(7)), signatureType: 'CONTRACT_SIGNATURE', submissionDate: new Date().toISOString() } as never)
+  w.chain.fail('eth_getCode', 'the stand-in fails this read', (p) => String(p[0]).toLowerCase() === THIRD_OWNER.toLowerCase())
+}
+
 /** The same, the team Safe given a long name in the account menu, so the bar cuts it. */
 async function namedSafe(db: IDBDatabase, w: World) {
   await home(db, w)
@@ -270,6 +315,82 @@ async function walletAlone(db: IDBDatabase, w: World) {
   await chooseSafe(db, CHAIN, WALLET)
 }
 
+/** A site's transaction the wallet refuses for its fee (lib/flat-dapps.ts, lowEth; Q323): the
+ * wallet holds 0.0025 ETH, a new wallet's first balance; the transaction sends 0.002 ETH; the
+ * relayer's quote says the fee is at most 0.000713 ETH. */
+export const LOW_ETH_SAMPLE = { balance: parseEther('0.0025'), value: parseEther('0.002'), fee: parseEther('0.000713') }
+
+/** A site's request over the wallet's screen from its bar's row, as the wallet opens it there
+ * (screens/flat-sites.tsx, useFlatSiteAsk; play/catalog.tsx): null where no state set one.
+ * `connected`: the flat wallet's Connected sites (FlatConnectedSites), where a state set them. */
+export const SITE_ASK: { ask: FlatAsk | null; connection?: FlatConnection; connected?: FlatConnection[] } = { ask: null }
+
+/** The tester page's Swap as a site asks for it (specs tester-flow.md, 5): from the wallet, 0.01
+ * ETH for USDC through Uniswap's SwapRouter02 on Sepolia (exactInputSingle, WETH to USDC at the
+ * 0.05 % pool), at least 363.48 USDC back; the relayer's quote says the fee is at most 0.000713 ETH. */
+const SWAP_ROUTER: Address = '0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E'
+const SWAP_IN = parseEther('0.01')
+const SWAP_DATA = encodeFunctionData({
+  abi: parseAbi(['function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)']),
+  functionName: 'exactInputSingle',
+  args: [{ tokenIn: WETH, tokenOut: USDC, fee: 500, recipient: WALLET, amountIn: SWAP_IN, amountOutMinimum: 363_480_000n, sqrtPriceLimitX96: 0n }],
+})
+const FLAT_WALLET = { owner: OWNER, safe: WALLET, nonce: 0n, balance: parseEther('0.3'), registration: '0x' as const }
+const SWAP_QUOTE: FlatQuote = { url: '', chain: CHAIN, safe: WALLET, registration: '0x', hash: '0x', receiver: PAYEE, safeTxGas: 200_000n, baseGas: parseEther('0.000713') - 200_000n, total: parseEther('0.000713') }
+const SWAP_TX: SiteTx = (() => {
+  const intent = { kind: 'call' as const, nonce: 0n, to: SWAP_ROUTER, value: SWAP_IN, data: SWAP_DATA }
+  const tx = safeTx({ to: SWAP_ROUTER, value: SWAP_IN, data: SWAP_DATA, nonce: 0n })
+  return { review: { wallet: FLAT_WALLET, intent, tx, tree: undefined, quote: SWAP_QUOTE, known: false, similar: [] } as unknown as SiteTx['review'], tx: withFlatRefund(tx, SWAP_QUOTE), ignored: ['gas'] }
+})()
+
+/** A sign-in message (EIP-4361) the sample site asks the wallet to sign. */
+const SIGN_IN = `app.example.org wants you to sign in with your Ethereum account:\n${WALLET}\n\nSign in to App Example.\n\nURI: ${SITE}\nVersion: 1\nChain ID: ${CHAIN}\nNonce: 8f2c1a7d\nIssued At: 2026-12-18T09:00:00Z`
+
+/** The wallet alone on Home, the sample site's request to it in the flat wallet (lib/flat-dapps.ts,
+ * FlatAsk): to connect, the Swap's transaction, or a message; or, with `connected`, the site
+ * connected and no request (the site bar's). */
+const flatAsk = (want: 'connect' | 'tx' | 'message' | 'connected') => async (db: IDBDatabase, w: World) => {
+  await walletAlone(db, w)
+  const base = { id: 1, origin: SITE, chain: CHAIN, approve: async () => {}, reject: () => {} }
+  if (want === 'connected') SITE_ASK.connection = { origin: SITE, chain: CHAIN, safe: WALLET, owner: OWNER, disconnect: () => {} }
+  else if (want === 'tx') SITE_ASK.ask = { ...base, tx: SWAP_TX }
+  else if (want === 'message') SITE_ASK.ask = { ...base, message: { method: 'personal_sign', hash: hashMessage(SIGN_IN), body: SIGN_IN, permit: false } }
+  else SITE_ASK.ask = base
+}
+
+/** The wallet alone, the flat wallet's Connected sites listing `origins`, each seeing the wallet. */
+const flatSites = (origins: string[]) => async (db: IDBDatabase, w: World) => {
+  await walletAlone(db, w)
+  SITE_ASK.connected = origins.map((origin) => ({ origin, chain: CHAIN, safe: WALLET, owner: OWNER, disconnect: () => {} }))
+}
+
+/** Once Home shows the wallet's balance (its screen settled, so the bar keeps what a tap opens), a tap. */
+const homeTap = (testid: string) => async () => {
+  await shown('[data-testid="balance-figure"]')
+  await click(`[data-testid="${testid}"]`)
+}
+
+/** Past the guard of a request that appeared by itself (screens/dapp-ask.tsx, AskGuard), a tap. */
+const guardedTap = (testid: string) => async () => {
+  await shown('[data-testid="dapp-guard"][data-guard="off"]')
+  await click(`[data-testid="${testid}"]`)
+}
+
+/** The wallet alone on Home, holding LOW_ETH_SAMPLE's ETH, the sample site's transaction refused
+ * over it. */
+async function lowEthAsk(db: IDBDatabase, w: World) {
+  await walletAlone(db, w)
+  holds(w, WALLET, { eth: LOW_ETH_SAMPLE.balance, usdc: 0n, weth: 0n })
+  SITE_ASK.ask = {
+    id: 1,
+    origin: SITE,
+    chain: CHAIN,
+    refused: lowEth(LOW_ETH_SAMPLE.balance, LOW_ETH_SAMPLE.value, LOW_ETH_SAMPLE.fee).review,
+    approve: async () => {},
+    reject: () => {},
+  }
+}
+
 /** Home priced as on mainnet (world.ts, pricedAsMainnet): the member's own Winterlock Wallet alone
  * in the list, chosen, not created yet; it holds what the sample data gives it (0.3 ETH, 120 USDC
  * and 0.05 WETH), or nothing (`empty`). */
@@ -287,6 +408,18 @@ async function pricedWeek(db: IDBDatabase, w: World) {
   await walletHistory(db, w)
   await book(db)
   holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
+}
+
+/** The team Safe's Home (home) with the Safe down to 0.0025 ETH (Q329). */
+async function teamLowEth(db: IDBDatabase, w: World) {
+  await home(db, w)
+  holds(w, SAFE, { eth: parseEther('0.0025') })
+}
+
+/** The week's wallet (pricedWeek) down to 0.0025 ETH, a new wallet's first balance (Q323). */
+async function lowEthWeek(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  holds(w, WALLET, { eth: parseEther('0.0025') })
 }
 
 /** The same, with 250 USDT paid in from outside an hour ago (world.ts, usdtFromOutside): a token
@@ -771,6 +904,13 @@ const nameSeed =
     if (!gateways) await setServiceOn(db, ENS_GATEWAYS_ID, false)
   }
 
+/** Your wallet on Ethereum, a payment of 0.01 ETH to Bob sent when gas is low, waiting at nonce 0
+ * (play/catalog-send.tsx, LOW_GAS_KEY). */
+const lowGasWaiting = async (db: IDBDatabase, w: World) => {
+  await nameSeed(1)(db, w)
+  await putSetting(db, LOW_GAS_KEY, { chain: CHAIN, safe: WALLET, to: BOB, value: String(parseEther('0.01')), decimals: 18, unit: 'ETH', nonce: 0 })
+}
+
 /** `typed` in Send's "To" once the form has read the balance, then the lookup's answer under it. */
 const toName = (typed: string) => async () => {
   await shown('[data-testid="send-balance"]')
@@ -798,6 +938,16 @@ const reviewTo = (to: Address, details = false) => async () => {
   if (details) fold.open = true
 }
 
+/** Send's form with `amount` ETH to Bob and Review pressed, until the review's refusal shows. */
+const refusedTo = (amount: string) => async () => {
+  await shown('[data-testid="send-balance"]')
+  await type('[data-testid="amount-input"]', amount)
+  await type('[data-testid="to-input"]', BOB)
+  await shown('[data-testid="to-address"]')
+  await click('[data-testid="review"]')
+  await shown('[data-testid="error"]')
+}
+
 /** Send's review of 0.01 ETH to Bob, its fee options opened (screens/send.tsx, FeeOptions), then
  * each tap in turn, and what it shows next waited for. */
 const feesOpen =
@@ -819,11 +969,11 @@ const reviewOnEthereum = async () => {
   await shown('[data-testid="fee-low-gas"]')
 }
 
-/** The same, "Send when gas is low" checked: its window, estimate and note under it. */
+/** The same, "Send when gas is low" checked: its sentence under it, the fee's figures marked. */
 const lowGasChecked = async () => {
   await reviewOnEthereum()
   await click('[data-testid="fee-low-gas"]')
-  await shown('[data-testid="fee-low-gas-note"]')
+  await shown('[data-testid="fee-low-gas-body"]')
 }
 
 /** Send's review as send-review seeds it and the play page's stand-in run `standIn` (play/catalog-
@@ -852,8 +1002,95 @@ const heldToPaid = async (w: World) => {
   w.service.put(listing(WALLET, safeTx({ to: BOB, value: parseEther('0.01'), nonce: 1n }), id, { isExecuted: true, isSuccessful: true, transactionHash: hash, executionDate: new Date().toISOString(), confirmationsRequired: 1 }))
 }
 
+/** A transfer the proposer proposed from the team Safe, as the wallet proposes one: 0.01 ETH to Bob,
+ * the relayer's refund at most 0.00022 ETH, at the nonce after the two that wait (5); 1 of its 2
+ * signatures. */
+const COSIGN = safeTx({ to: BOB, value: parseEther('0.01'), nonce: 5n, baseGas: 220_000n, gasPrice: 1_000_000_000n, refundReceiver: RELAY_SENDER })
+const COSIGN_HASH = safeTxHashOf(CHAIN, SAFE, COSIGN)
+
+/** home, COSIGN in the relayer's queue with the proposer's signature, and the stand-in Sign and Send
+ * on its review (play/catalog-send.tsx, team:standIn), its run after the hold ending as `standIn`
+ * says (send:standIn). */
+const cosignSeed = (standIn?: StandIn) => async (db: IDBDatabase, w: World) => {
+  await home(db, w)
+  const a = await w.relayer.queue.propose(SAFE, { ...toService(COSIGN), contractTransactionHash: COSIGN_HASH, sender: PROPOSER.address, signature: await PROPOSER.sign({ hash: COSIGN_HASH }) })
+  if (a.status >= 300) throw new Error(`the relayer’s stand-in refused the proposal: ${JSON.stringify(a.body)}`)
+  await putSetting(db, TEAM_STAND_IN_KEY, true)
+  if (standIn) await putSetting(db, STAND_IN_KEY, standIn)
+}
+
+/** COSIGN's review, its hold pressed and held to the end, then `until` shown. */
+const cosignHeldUntil = (until: string) => async () => {
+  ;(await shown('[data-testid="hold-send"]:not([disabled])')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  await shown(until)
+}
+
+/** cosignHeldUntil Paid, then COSIGN at Safe's service stand-in, executed now under the transaction
+ * hash the screen shows, so its Transaction details open as a row of Activity opens them. */
+const cosignToPaid = async (w: World) => {
+  await cosignHeldUntil('[data-testid="done"][data-status="paid"]')()
+  const hash = (await shown('[data-testid="result-hash"]')).dataset.value as Hex
+  const confirmations = [{ owner: PROPOSER.address, signature: await PROPOSER.sign({ hash: COSIGN_HASH }), signatureType: 'EOA', submissionDate: new Date().toISOString() }]
+  w.service.put(listing(SAFE, COSIGN, COSIGN_HASH, { isExecuted: true, isSuccessful: true, transactionHash: hash, executionDate: new Date().toISOString(), proposer: PROPOSER.address, confirmations }))
+}
+
+/** The team Safe adding a signer with a call to itself, at its nonce 5 after the two transfers that
+ * wait: addOwnerWithThreshold(teammate, 2), proposed at the relayer with the proposer's signature. */
+const ADD_OWNER = safeTx({
+  to: SAFE,
+  value: 0n,
+  data: encodeFunctionData({ abi: parseAbi(['function addOwnerWithThreshold(address owner, uint256 _threshold)']), functionName: 'addOwnerWithThreshold', args: [TEAMMATE, 2n] }),
+  nonce: 5n,
+})
+export const ADD_OWNER_HASH = safeTxHashOf(CHAIN, SAFE, ADD_OWNER)
+
+/** home, ADD_OWNER in the relayer's queue, and the stand-in Sign and Send on its review
+ * (team:standIn), which refuses it as the wallet does (lib/team-send.ts, teamSelfCall). */
+async function selfCall(db: IDBDatabase, w: World) {
+  await home(db, w)
+  const a = await w.relayer.queue.propose(SAFE, { ...toService(ADD_OWNER), contractTransactionHash: ADD_OWNER_HASH, sender: PROPOSER.address, signature: await PROPOSER.sign({ hash: ADD_OWNER_HASH }) })
+  if (a.status >= 300) throw new Error(`the relayer’s stand-in refused the proposal: ${JSON.stringify(a.body)}`)
+  await putSetting(db, TEAM_STAND_IN_KEY, true)
+}
+
+/** A state's own Sign and Send (play/catalog-send.tsx, TX_ACTS): where it stands, `standing`; the
+ * vote, `sign` (nothing signed but where it says). */
+const acts = (a: Partial<TxActions> & Pick<TxActions, 'standing'>): TxActions => ({
+  sign: async () => {},
+  send: async () => {},
+  refusal: () => null,
+  ...a,
+})
+
+/** home, the review of the 500 USDC to Carol at nonce 4 handed in: the relayer holds it until the
+ * Safe's transaction at nonce 3, the 0.25 ETH to Bob, has gone. */
+async function handedInBehind(db: IDBDatabase, w: World) {
+  await home(db, w)
+  TX_ACTS.act = acts({ standing: async () => ({ phase: 'sending', behind: 3n }) })
+}
+
+/** home, the review of the 0.25 ETH to Bob, its vote posted for real to the relayer's queue, whose
+ * answer to the write never comes (the browser's "Failed to fetch"), its reads answered: the
+ * queue's own words (lib/queues.ts, POST_TEXTS.lost). */
+async function lostVote(db: IDBDatabase, w: World) {
+  await home(db, w)
+  w.relayer.queue.intercept = (method) => {
+    if (method === 'POST') throw new TypeError('Failed to fetch')
+    return undefined
+  }
+  TX_ACTS.act = acts({
+    standing: async () => ({ phase: 'signatures', have: 1, of: 2 }),
+    async sign(hash, step) {
+      // an approved hash's signature: the owner in r, nothing in s, v 1, as the queue lists one
+      const signature = `0x${OWNER.slice(2).toLowerCase().padStart(64, '0')}${'0'.repeat(64)}01` as const
+      await postConfirmation(await queuesFor(db, CHAIN), SAFE, WAITING, hash, OWNER, signature, step)
+    },
+  })
+}
+
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
+  ...WELCOME_STATES,
   { id: 'settings-first', label: 'Settings before opening a wallet', route: '/settings' },
   // setup's recovery words, 24 by default and 12 to choose (#279), down each column, and their check of three words (#274)
   { id: 'words-24', label: 'Recovery words: 24 sample words numbered down each column, 01–08, 09–16 and 17–24, under the lead and its warning, “Write them down in order. Never tell anyone, not even us.”, “Never tell anyone” underlined; “Use 12 words instead” under them, then “I wrote them down”; fits 320 × 600 and 360 × 600 px, a step larger at 360, nothing scrolls', route: '/words/24' },
@@ -863,9 +1100,12 @@ export const STATES: State[] = [
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 to sign', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign, each in its own amber-tinted box with the dot (Q148)', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
+  { id: 'queue-unchecked', label: 'Waiting for signatures on the shared Safe, the 0.25 ETH to Bob with a signer’s contract signature the RPC endpoint couldn’t check: “The queue lists a signature for it that your RPC endpoint couldn’t check.”', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: unchecked },
   { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
+  { id: 'menu-open', label: 'The account menu open on the team Safe’s Activity: it hangs from the account’s row over the back control and “Activity”, and everything under the row is dimmed, the head and the history (Q239); a tap on the dimmed screen closes the menu and reaches nothing under it', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: menuSafes, then: menuOver('[data-testid="activity-row"]') },
+  { id: 'menu-open-home', label: 'The account menu open on the team Safe’s Home, everything under the account’s row dimmed (Q239)', route: '/', seed: menuSafes, then: menuOver('[data-testid="token-row"]') },
   { id: 'waiting-top', label: 'What waits, on top: the team Safe’s Home, “Pending transactions” right after the round actions, “2 to sign” in the amber chip with Review and its chevron beside it, then its five tokens, the first 28 px under the chip (Q104); no badge on Activity, the block marks what waits', route: '/', seed: waitingHome() },
   { id: 'waiting-top-many', label: 'What waits on top, a Safe of eleven tokens: the block where it was, the eleven under it', route: '/', seed: waitingHome(true) },
   { id: 'waiting-none', label: 'Nothing waits: no block on Home, no badge on Activity, the switcher or the menu', route: '/', seed: nothingWaits },
@@ -904,20 +1144,36 @@ export const STATES: State[] = [
   { id: 'send-name-expired', label: 'Send on Ethereum with old.eth in “To”, a name whose registration expired in 2023, its old records still answering: refused, “Expired name. Ask for their address.” (#260)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('old.eth') },
   { id: 'send-contract-elsewhere', label: 'Send on Arbitrum One with the team Safe’s address in “To”, a Safe on Ethereum never created on Arbitrum One: “A contract on Ethereum, but not on Arbitrum One. Funds sent may be lost.” under the address (#201)', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: toTeamSafe },
   { id: 'send-review', label: 'Send’s review from your wallet: on a dusk band, “Send 0.01 ETH to”, Bob’s picture with “Bob” (your address book) over his address, “on Sepolia”; “Fee ≤ 0.00022 ETH · $0.71” over “Total at most 0.01022 ETH” in bold; Details open upward: the nonce, the exact amount and the fee’s recipient, the relayer; “Hold to sign and send”, filled amber, a lighter slanted sweep crossing it while held 0.9 s (let go early, it drains back and says “Keep holding”), a stand-in here: after the hold, what follows the signature, “Sending”, “In block 21,345,678”, then “Paid” (the send-paid states)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(BOB, true) },
-  { id: 'send-review-ethereum', label: 'Send’s review on Ethereum as it opens, 320 × 600 without scrolling: the dusk band, Bob over his address; “Fee ≤ 0.00022 ETH · $0.71” over “Total at most 0.01022 ETH”; “Send when gas is low”, a check box on one line, unchecked (design option: the relayer doesn’t schedule yet, #290); “Fee options: Normal” and Details closed; “Hold to sign and send” and Change', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: reviewOnEthereum },
+  { id: 'send-review-ethereum', label: 'Send’s review on Ethereum as it opens, 320 × 600 without scrolling: the dusk band, Bob over his address; “Fee ≤ 0.00022 ETH · $0.71” over “Total at most 0.01022 ETH”; “Send when gas is low”, a check box on one line in the regular weight, unchecked (design option: the relayer doesn’t schedule yet, #290); click it, and the fee in ETH and its dollars each take an amber marker, drawn in and faded (Q229); “Fee options: Normal” and Details closed; “Hold to sign and send” and Change', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: reviewOnEthereum },
+  { id: 'send-review-low-gas', label: 'Send’s review on Ethereum, “Send when gas is low” checked (design option: the relayer doesn’t schedule yet, #290): under the box “It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.”; “Fee ≤ 0.000088 ETH · $0.29” over “Total at most 0.010088 ETH”, the fee in ETH and its dollars each marked in amber as the box is checked (Q229); click the box again, and again, to see the marker as it unchecks and checks', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: lowGasChecked },
   { id: 'send-review-arbitrum', label: 'Send’s review on Arbitrum One from your wallet, quoted by the relayer there: 0.01 ETH to Bob (your address book); “Fee ≤ 0.00022 ETH · $0.71” over “Total at most 0.01022 ETH” in bold; no “Send when gas is low”, which is Ethereum’s alone; “Hold to sign and send”, a stand-in here: after the hold, “Sending”, “In block 21,345,678”, then “Paid”; its back step to your wallet’s Home on Ethereum', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: reviewTo(BOB) },
   { id: 'send-review-warning', label: 'Send’s review to an address that looks like Bob’s, his first and last six digits: the look-alike warning, and the hold filled in the danger tone, “Hold to sign and send anyway”, a darker sweep crossing it while held', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: reviewTo(LOOKS_LIKE_BOB) },
-  { id: 'send-review-team', label: 'Send’s review from the team Safe: 0.01 ETH to Bob, the fee and “Total at most”; the hold a stand-in here', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
+  { id: 'send-review-team', label: 'Send’s review from the team Safe, 2 of 3, as your wallet’s (send-review): 0.01 ETH to Bob, “Fee ≤” and “Total at most”, Details with “Signed with: This Safe’s payment key”; the hold “Hold to sign”, as your signature alone doesn’t send it (Q248), a stand-in here: after the hold, team-send-waiting', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: reviewTo(BOB) },
+  { id: 'send-review-low-eth', label: `Send from your wallet holding 0.0025 ETH, a new wallet’s first balance, 0.0024 ETH to Bob (Q323): Review refused under the form, “${LOW_ETH.said} It holds 0.0025 ETH, and this transaction sends 0.0024 ETH; the fee is up to 0.00022 ETH.”; where the relayer refuses the quote itself, the same without the fee; a token payment leaves out what it sends`, route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: lowEthWeek, then: refusedTo('0.0024') },
+  { id: 'send-review-team-low-eth', label: `Send from the team Safe holding 0.0025 ETH, 0.0024 ETH to Bob (Q329): Review refused under the form in the Safe’s words, as a shared Safe pays its own fee, the relayer refunded from its ETH: “${LOW_ETH.shared} It holds 0.0025 ETH, and this transaction sends 0.0024 ETH; the fee is up to 0.00022 ETH.”; your wallet’s Send and a site’s call keep “${LOW_ETH.said}”`, route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: teamLowEth, then: refusedTo('0.0024') },
   // Send's fee options (Q153; design/components.css, 50, "Fee options"), a design option: the catalog's stand-in figures (play/catalog-fees.ts), and what is signed stays the review; the play page's chain standing in for Ethereum, or for Arbitrum One (nameSeed)
   { id: 'send-fees', label: 'Send’s fee options open, Normal (design option: the relayer doesn’t quote speeds yet, so the figures are stand-ins and nothing sends differently): your wallet on Ethereum, 0.01 ETH to Bob; after the fee and “Total at most”, the fold “Fee options: Normal” opened: Speed, Low about 5 min, Normal about 1 min, High about 15 s, each its fee in ETH and dollars; Tip, “−” and “+ tip”; the fold opens upward over the review, “Send when gas is low” under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen() },
   { id: 'send-fees-high-tip', label: 'Send’s fee options, High and two steps of tip (design option: the relayer doesn’t quote speeds yet): “+1 gwei to the priority fee” and the fee with the tip; the fee line, its dollars and “Total at most” follow; the fold’s summary “Fee options: High, +1 gwei tip”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: feesOpen(['fee-speed-high', '[data-testid="fee-options"][data-choice="high"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="1"]'], ['fee-tip-more', '[data-testid="fee-tip"][data-tips="2"]']) },
-  { id: 'send-fees-low-gas', label: 'Send’s review on Ethereum, “Send when gas is low” checked (design option: the relayer doesn’t schedule yet, #290): under the box “Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.”, “Likely goes out in about 6 hours.” and “It waits, signed, until then. You can cancel it before it goes out.”; the fee line and “Total at most” the window’s fee; the fold’s summary “Fee options: When gas is low”, the tip off there', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: lowGasChecked },
+  { id: 'send-fees-low-gas', label: 'Send’s review on Ethereum, “Send when gas is low” checked (design option: the relayer doesn’t schedule yet, #290): under the box “It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.”; the fee line and “Total at most” its fee, the fee’s two figures marked in amber; the fold’s summary “Fee options: When gas is low”, the tip off there', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: lowGasChecked },
+  { id: 'low-gas-waiting-home', label: 'A payment sent when gas is low waits (Q243; design option: the relayer doesn’t schedule yet, #290): your wallet’s Home on Ethereum shows it as a Safe shows what waits, “Pending transactions” and “1 waiting” in the pending chip; Review goes straight to it, as only one waits (with more, to the list); the same rule on a Safe’s block', route: `/safe/${CHAIN}/${WALLET}`, seed: lowGasWaiting },
+  { id: 'low-gas-waiting', label: 'The payment sent when gas is low on its own screen, a stand-in of the wallet’s pending screen (Q243): “Pending transfer”, back to Home; “Already signed”, “It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.”, 0.01 ETH to Bob; Review cancellation, then “Hold to sign the cancellation”, which takes it away and goes Home', route: `/safe/${CHAIN}/${WALLET}/send/waiting`, seed: lowGasWaiting },
   { id: 'send-fees-l2', label: 'Send’s fee options on Arbitrum One (design option: the relayer doesn’t quote speeds yet): 0.01 ETH to Bob, the speeds with shorter waits and the tip; no “Send when gas is low” under the fee', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: feesOpen() },
   // After signing (design/components.css, 53; Max, 16 Dec: “give it our look now … on-brand success animations … Give me options please”): the stand-in run after the hold, the picture once paid in four looks to compare (the blocks: “use a characters block … give me this as an extra option”)
   { id: 'send-paid-blocks', label: 'After signing: the review of 0.01 ETH to Bob held to the end; from “Sending” a block of hex in place of the bands, filling from the left in half a second, each character switching to another and back, about 3 s apart, through “In block 21,345,678”, each with its one line under it (“Usually in a block within a minute.”, “Usually final within 15 minutes.”); then “Paid”: the switching stops and the block resolves into the check in amber characters in about a second, the line’s room kept, so nothing under it moves; Back to Home, and under it Transaction details, the payment’s details as a row of Activity opens them', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed(), then: heldToPaid },
-  { id: 'send-sending-blocks', label: 'After signing, still sending (setting send:standIn, its end at Sending): the block fills from the left, then its characters keep switching while it waits; “Sending” and “Usually in a block within a minute.”, the hash and “View on Etherscan”, Back to Home and Transaction details under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ end: 'sending' }), then: heldUntil('[data-testid="pending-kind"]') },
+  { id: 'send-sending-blocks', label: 'After signing, still sending (setting send:standIn, its end at Sending): the block fills from the left, then its characters keep switching while it waits; “Sending” and “Usually in a block within a minute.”, the hash and “View on Etherscan”, Back to Home; Transaction details only once Paid', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ end: 'sending' }), then: heldUntil('[data-testid="pending-kind"]') },
   { id: 'send-failed-blocks', label: 'After signing, a failure (setting send:standIn, its end at Failed): the block stops switching and, slower, dims into a cross in the night’s red in under a second and a half; “Failed” and “Nothing was sent.”; “Try again” runs it again, to Paid, and Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ end: 'failed' }), then: heldUntil('[data-testid="done"][data-status="failed"]') },
   { id: 'send-paid-blocks-still', label: 'After signing with reduced motion (setting send:standIn, still): a still block of hex while it waits, then the check at once; nothing moves', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ still: true }), then: heldToPaid },
+  // a shared Safe's send, step by step beside your wallet's (Q300): the proposal, then a co-signer's
+  { id: 'team-send-waiting', label: 'After the hold on the team Safe’s Send (send-review-team), the same screen as your wallet’s after its hold (send-sending-blocks): the block of hex filling from the left and switching while it waits; “Waiting for signatures” and “1 of 2 signatures” under it; the Safe transaction hash; Back to Home. It stays there until another signer signs', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: heldUntil('[data-testid="pending-signatures"]') },
+  { id: 'team-cosign-review', label: 'A co-signer’s review of the team Safe’s 0.01 ETH to Bob, proposed by another signer, laid out as Send’s review from your wallet (send-review): “Send ETH”, “Check before you sign”, on the dusk band “Send 0.01 ETH to”, Bob over his address, “on Sepolia”; “Fee ≤ 0.00022 ETH”; then what a shared Safe adds: “1 of 2 signatures” and “Signed by” its proposer; Details with the nonce, the exact amount, the fee’s recipient, “Signed with: This Safe’s payment key” and the Safe transaction hash; “Hold to sign and send”, as your signature completes it (Q248), a stand-in here', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: () => shown('[data-testid="hold-send"]').then(() => {}) },
+  { id: 'team-cosign-paid', label: 'After the co-signer’s hold, as after your wallet’s (send-paid-blocks): “Sending” and “Usually in a block within a minute.”, “In block 21,345,678” and “Usually final within 15 minutes.”, then “Paid”, the block resolving into the check; the transaction hash and “View on Etherscan”; Back to Home, and under it Transaction details, the payment’s details as a row of Activity opens them', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: cosignToPaid },
+  { id: 'team-cosign-sending', label: 'After the co-signer’s hold, still sending (setting send:standIn, its end at Sending), as send-sending-blocks: the block switching, “Sending”, “Usually in a block within a minute.”', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'sending' }), then: cosignHeldUntil('[data-testid="pending-kind"]') },
+  { id: 'send-sending-behind', label: 'After the co-signer’s hold on the shared Safe’s 0.01 ETH to Bob, the relayer holding it behind the Safe’s earlier transaction (setting send:standIn, its end at Sending, behind nonce 3): “Sending”, and under it “Waits for the Safe’s transaction at nonce 3 to go first.”', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'sending', behind: 3 }), then: cosignHeldUntil('[data-testid="pending-kind"]') },
+  { id: 'team-cosign-failed', label: 'After the co-signer’s hold, a payment that failed on chain (setting send:standIn, its end at Failed), as send-failed-blocks: the cross in red, “Failed” and “The payment failed and used the nonce. Check the fee before paying again.”; Back to Home alone, as nothing is left to sign (your wallet’s Try again leads to a new payment)', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'failed' }), then: cosignHeldUntil('[data-testid="done"][data-status="failed"]') },
+  // a shared Safe's review as the wallet signs it (screens/transaction.tsx), each of its sentences (Q300)
+  { id: 'sign-self-call', label: 'A shared Safe’s queued call to itself, addOwnerWithThreshold, on its review: in the hold’s place, “Winterlock doesn’t sign this. It calls the Safe itself (addOwnerWithThreshold). …”', route: `/safe/${CHAIN}/${SAFE}/tx/${ADD_OWNER_HASH}`, seed: selfCall },
+  { id: 'sign-behind', label: 'A shared Safe’s 500 USDC to Carol at nonce 4, opened once handed in, as after its hold: “Sending”, and under it “Waits for the Safe’s transaction at nonce 3 to go first.”', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_USDC_HASH}`, seed: handedInBehind },
+  { id: 'sign-lost', label: 'A shared Safe’s 0.25 ETH to Bob, its hold pressed and the relayer’s queue gone quiet (#323): its error ending “The relayer may have kept the signature all the same; trying again sends the same signature.”, and “Hold to send it again”', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: lostVote, then: cosignHeldUntil('[data-testid="retry-payment"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here) tinted in our duotone, its host and the dusk mark, then Details and Disconnect, the exit (Q110, Q111); the bar 44 px tall, as with Connect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
@@ -952,8 +1208,8 @@ export const STATES: State[] = [
   { id: 'networks-token-other', label: 'A token on another network than the one Home acts on (#195): your 1,000 USDC on Arbitrum One, from its row on Home; the page and its back step on your wallet’s Home on Ethereum, its facts on Arbitrum One, Send off as on every page here (“Signing unavailable here”); the stablecoin’s price up from the band’s foot under the glow, where the blue hour’s band read as a flag (Q124), its 0.01 % steps shown and its range in the band’s tip', route: `/safe/${CHAIN}/${WALLET}/token/${L2_TOKENS[42161].usdc}/42161`, seed: networksWallet },
   { id: 'token-alpenglow', label: 'A token’s page, its band in the alpenglow’s duotone (Max’s Q124): your 0.25 ETH on Arbitrum One, its price over the range as the ridge, the lowest point on the band’s foot; no “Price as of”, each fact one line, the page whole at 320 × 600', route: `/safe/${CHAIN}/${WALLET}/token/native/42161`, seed: networksWallet },
   { id: 'networks-token-safe', label: 'The team Safe’s 500 USDC on Arbitrum One, where its signers differ (Q63): its page on the Safe’s Home on Ethereum, back to it, never to a Home on Arbitrum One where the Safe isn’t joined; Send off, “Signing unavailable here”, as on every token page here', route: `/safe/${CHAIN}/${SAFE}/token/${L2_TOKENS[42161].usdc}/42161`, seed: networksDiffer },
-  { id: 'networks-receive', label: 'Receive across a build of mainnets (Q64): your wallet’s address works on Ethereum, Arbitrum One and Base, each its logo and name, then “Send only on these networks.”; it can receive on one before it exists there', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: networksWallet },
-  { id: 'networks-receive-safe', label: 'Receive for a team Safe (Q64): only the networks where it stands, Ethereum and Arbitrum One, never Base, each its logo and name', route: `/safe/${CHAIN}/${SAFE}/receive`, seed: networksDifferKept },
+  { id: 'networks-receive', label: 'Receive across a build of mainnets (Q64, D since Q302): the QR code (200 px), “Winterlock Wallet” over your wallet’s address beside its picture, as Send names it, the copy icon beside it, the one thing that copies (a double-click selects the whole address); then Ethereum, Arbitrum One and Base in a row of grey logos and names, “Same address. Send only on these networks.”; it can receive on one before it exists there', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: networksWallet },
+  { id: 'networks-receive-safe', label: 'Receive for a team Safe (Q64, D since Q302): “Safe” over its address, no # badge; only the networks where it stands, Ethereum and Arbitrum One, never Base, each its grey logo and name', route: `/safe/${CHAIN}/${SAFE}/receive`, seed: networksDifferKept },
   { id: 'token-usdc', label: 'A token’s page, priced as on mainnet: your 320 USDC, its price and its change, the price over the range on the token’s band in the alpenglow’s duotone, the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}`, seed: pricedWeek },
   {
     id: 'token-stable-week',
@@ -995,8 +1251,8 @@ export const STATES: State[] = [
     route: `/safe/${CHAIN}/${WALLET}/token/${SPAM.visit}`,
     seed: pricedSpam,
   },
-  { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
-  { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
+  { id: 'receive', label: 'Receive (D, Q302): the QR code (200 px), “Winterlock Wallet” over its address beside its picture with the # badge, as Send names it, the copy icon beside it, the one thing that copies (a double-click selects the whole address, a copy by hand gives it without line breaks); then Sepolia’s logo and name, “Send only on Sepolia.”', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
+  { id: 'move-in', label: 'I have a wallet: move your funds in; Receive’s address with the small QR code and the copy icon, then Go to your wallet', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
   {
     id: 'activity',
     label: 'Activity: the team Safe’s history, by name: 0.5 ETH from Carol and 200 USDC to Bob (your address book), 0.2 ETH from your Winterlock Wallet, 1,500 FROST from dave.eth (ENS; the token’s details from the chain), your signer added, a site’s call that failed',
@@ -1019,6 +1275,9 @@ export const STATES: State[] = [
   // Security, from the bar's menu (design/components.css, 54): the list, This browser's lock, auto-lock and password, and every change to its end (play/states-security.ts)
   ...SECURITY_STATES,
   ...JOIN_STATES,
+  ...TEAM_LOOK_STATES,
+  // Unlocking with a passkey (play/states-passkey.ts): the setup's choice (1B) and the passkey's lock (2A6)
+  ...PASSKEY_STATES,
   {
     id: 'activity-detail-book-contract',
     label: 'A transaction’s details, the site’s call that failed: its contract, which nothing names, offered for the address book (A); an entry saved from here is tagged “Contract”',
@@ -1200,7 +1459,7 @@ export const STATES: State[] = [
   { id: 'join-add-cant-tell', label: 'Check a Safe with an unrecognized implementation', route: `/safe/${CHAIN}/${NOT_LISTED.unofficial}/check`, seed: sampleSigner },
   {
     id: 'locked',
-    label: 'Locked: the password asked again',
+    label: 'Locked, the password the lock (2A6 as the passkey’s, Q320): the top strip, the # mark and “Winterlock”, “Locked” muted; the tinted band, “Welcome back”, “Your password” and Unlock; “Can’t unlock?” beside Feedback; the turning mark under them. No reason line',
     route: '/',
     seed: async (db, w) => {
       await home(db, w)
@@ -1209,21 +1468,21 @@ export const STATES: State[] = [
   },
   {
     id: 'locked-idle',
-    label: 'Locked after you were away: the auto-lock',
-    route: '/',
-    seed: async (db, w) => {
-      await home(db, w)
-      await lock(db, 'idle')
-    },
-  },
-  {
-    id: 'locked-restart',
-    label: 'Locked after the browser restarted: no reason kept',
+    label: 'Locked by the auto-lock: the same lock as Locked, as Lock says no reason (Q320)',
     route: '/',
     seed: async (db, w) => {
       await home(db, w)
       await lock(db)
-      // the browser session ended: storage.session is empty, so the lock has no reason
+    },
+  },
+  {
+    id: 'locked-restart',
+    label: 'Locked after the browser restarted: the same lock as Locked, as Lock says no reason (Q320)',
+    route: '/',
+    seed: async (db, w) => {
+      await home(db, w)
+      await lock(db)
+      // the browser session ended: storage.session is empty
       await (globalThis as any).chrome.storage.session.remove(null)
     },
   },
@@ -1325,6 +1584,16 @@ export const STATES: State[] = [
     seed: withSite,
     then: ask(SITE, 'eth_sendTransaction', [{ from: SAFE, to: SAFE, data: encodeFunctionData({ abi: parseAbi(['function enableModule(address module)']), functionName: 'enableModule', args: [PAYEE] }) }]),
   },
+  { id: 'site-low-eth', label: `A site’s transaction refused on your wallet’s Home, over it from the screen bar’s row, Home dimmed under the account menu’s scrim (screens/flat-sites.tsx; Q323), as the refused bar says one (dapp-refused.tsx): “Winterlock refused a site’s request without asking you”, “https://app.example.org asked your Winterlock Wallet for a transaction. Nothing was signed.”, then “Why it was refused” open: “${lowEth(LOW_ETH_SAMPLE.balance, LOW_ETH_SAMPLE.value, LOW_ETH_SAMPLE.fee).review}”, and Dismiss; the site hears its first sentence alone`, route: '/', seed: lowEthAsk },
+  { id: 'flat-site-connect', label: 'The flat wallet (local build, tester build): a site asks to connect, in our request’s look, over Home from the screen bar’s row as the account menu opens, Home dimmed under its scrim; Escape is Cancel, a tap on the dimmed Home does nothing (screens/flat-sites.tsx; Max, 19 Dec): “A site asks to connect”, app.example.org’s letter disc and host as the site bar shows them, then the bar’s first step in a ruled panel, its parts 12 px apart as the release’s: “Choose a wallet”, your Winterlock Wallet alone as its row; Next and Cancel, greyed for a moment as the request appeared by itself', route: '/', seed: flatAsk('connect') },
+  { id: 'flat-site-connect-gets', label: 'The flat wallet’s connect request, 2: the network skipped, as the wallet is on one; “What the site gets”, your Winterlock Wallet on its network, “Sees this account’s address and balances. Asks you before anything is signed or sent.”, then Connect, Back and Cancel', route: '/', seed: flatAsk('connect'), then: guardedTap('site-bar-next') },
+  { id: 'flat-site-tx', label: 'The flat wallet: the tester page’s Swap as a site asks for it, in our request’s look, over Home from the screen bar’s row, scrolling inside its sheet: “A site asks for a transaction”, the site’s head, “From your wallet”, the call on the dusk band (Uniswap’s exactInputSingle with 0.01 ETH), Balance changes on the sample chain, the relayer’s fee among them, and Transaction details folded (the network, the Safe’s nonce, the most the fee takes, the fields the wallet ignored, the call data); “Hold to sign and send” and Reject', route: '/', seed: flatAsk('tx') },
+  { id: 'flat-site-message', label: 'The flat wallet: a site asks to sign a sign-in message, in our request’s look, over Home from the screen bar’s row: “A site asks for a signature”, the site’s head, “Sign as your wallet”, the account on its network, the message, “The site gets your wallet’s signature (EIP-1271)” folded; Sign and Reject', route: '/', seed: flatAsk('message') },
+  { id: 'flat-site-connect-send', label: 'The flat wallet: a site asks to connect while Send’s list shows, over Send from the screen bar’s row as on Home, Send dimmed under it, its back control and title too; the request as on Home', route: `/safe/${CHAIN}/${WALLET}/send`, seed: flatAsk('connect') },
+  { id: 'flat-site-bar', label: 'The flat wallet’s site bar on Home, app.example.org connected: our bar (screens/site-bar.tsx), its letter disc, its host, the dusk mark, then Details and Disconnect; no Connect while none is connected, as the flat wallet connects a site on its own request only', route: '/', seed: flatAsk('connected') },
+  { id: 'flat-site-bar-details', label: 'The flat wallet’s site bar, Details: the account the site sees, your Winterlock Wallet on its network, a line with no chevron, as the wallet has the one account', route: '/', seed: flatAsk('connected'), then: homeTap('site-bar-expand') },
+  { id: 'flat-sites', label: 'The flat wallet’s Connected sites, from the menu on Home (local build, tester build): “https://app.example.org sees your wallet” and Disconnect, which ends the connection and tells the site; no WalletConnect, as the flat wallet has none', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([SITE]) },
+  { id: 'flat-sites-none', label: 'The flat wallet’s Connected sites with none connected: “None yet”, as the test networks’ build always shows it (its extension gives sites no provider)', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([]) },
 ]
 
 const safe = `/safe/${CHAIN}/${SAFE}`

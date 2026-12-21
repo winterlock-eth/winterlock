@@ -1,5 +1,6 @@
 import { walletPins } from './scripts/wallet-local'
 import { buildNetworks } from './scripts/build-networks'
+import { CHAINS } from './src/lib/chains'
 import { thirdPartyLicences } from './scripts/third-party'
 import { fileURLToPath } from 'node:url'
 import preact from '@preact/preset-vite'
@@ -81,8 +82,10 @@ export default defineConfig(async ({ command, mode }) => {
       }),
       __LOCAL_SAFE_PINS__: JSON.stringify(pins),
       __DEFAULT_RELAYER__: JSON.stringify(relayerOrigin(process.env.RELAYER_URL)),
-      // more chains on for a local build or a test run: CHAINS_ON=421614,84532 (src/lib/chains.ts)
-      __CHAINS_ON__: JSON.stringify(networks.testnets),
+      // more chains on for a local build or a test run: CHAINS_ON=421614,84532 (src/lib/chains.ts);
+      // the flat wallet on the test networks has the three on, as a wallet may be on any of them and
+      // the screens list only Safes on a network that is on (src/lib/safe-list.ts)
+      __CHAINS_ON__: JSON.stringify(flatTestnets ? CHAINS.filter((c) => !c.mainnet).map((c) => c.id) : networks.testnets),
       __MAINNETS_ON__: JSON.stringify(networks.mainnets),
       __PRODUCTION_NETWORKS__: JSON.stringify(networks.mainnets.length > 0),
     },

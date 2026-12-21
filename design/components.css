@@ -49,7 +49,7 @@
     40. Address pictures: a picture beside an address, drawn from it, and the cue of a signer that
         signs with hash-based keys (extension)
     41. The intro pictures (V-43): what a setup does, before its password (extension)
-    42. Receive: the networks first, the code on the alpenglow strata (extension)
+    42. Receive: the networks first, the code on the night ground (extension)
     43. Networks: a mainnet's logo, a test network's mark, in a line of text (extension)
     44. Menus: a short list of actions from a button, the screen bar's and a row's (extension)
     45. The version line: the build's version, to copy (extension)
@@ -71,9 +71,26 @@
         from the moment it is sent to its end (V-44), and the way to its details (extension)
     54. Security: the bar menu's Security list in groups, a network's row in a change's progress,
         and the recovery words typed in (extension)
+    56. The panel over Home after a setup: Home dimmed under the account menu's scrim, the small
+        turning mark and the path's own end (extension)
+    57. A site's request over the screen: the account menu's sheet and scrim from the bar's row
+        (extension, the flat wallet)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
+
+/* No focus ring or focus look for a mouse or a touch (Max, 19 Dec: it feels like a bug); a keyboard
+   user keeps them. The app sets data-input="keys" on the root at a Tab or an arrow key and
+   "pointer" at a press (input-mode.ts); without it, as on the site, a press is assumed. What a
+   screen moves focus to without a tab stop is never ringed. */
+:root:not([data-input="keys"]) :focus-visible,
+:root:not([data-input="keys"]) .is-focus {
+  outline: none;
+}
+
+[tabindex="-1"]:focus {
+  outline: none;
+}
 
 /* =============================================================================================
    1. Page structure
@@ -1241,7 +1258,7 @@
   background: var(--light-pass-primary);
 }
 
-.btn:not(:disabled, [aria-disabled="true"], [aria-busy="true"], .is-done):is(:hover, :focus-visible, .is-hover, .is-focus)::before {
+.btn:not(:disabled, [aria-disabled="true"], [aria-busy="true"], .is-done):is(:hover, :focus-visible:is(:root[data-input="keys"] *), .is-hover, .is-focus)::before {
   animation: light-pass var(--duration-light) var(--ease-light) 1 both;
 }
 
@@ -1447,9 +1464,10 @@
    4. Input fields: label above, a hint, an error; a white field with a 1.5 px rule; mono for
    addresses (.input--mono). On night (13 Dec) the field is the night lifted by its own text
    colour, never a white box. Mark an invalid field with aria-invalid="true" and point
-   aria-describedby at its hint and error. Radio choices (.choice) for one of a few options. An
-   amount typed as the poster figure, underlined with no box: the amount field (.amount-field, at
-   the end of this section).
+   aria-describedby at its hint and error. A field the next step needs, left empty, is marked
+   missing when going on is tried (.field--missing, below). Radio choices (.choice) for one of a
+   few options. An amount typed as the poster figure, underlined with no box: the amount field
+   (.amount-field, at the end of this section).
    ============================================================================================= */
 
 .field {
@@ -1495,7 +1513,7 @@
 }
 
 .input::placeholder {
-  color: var(--ink-muted);
+  color: var(--rule-field);
 }
 
 .input:is(:focus, .is-focus) {
@@ -1553,6 +1571,60 @@ textarea.input {
 .stratum--night .input:disabled {
   background-color: transparent;
   color: var(--text-muted);
+}
+
+/* A field the next step needs, left empty (Max, 17 Dec, Q243: "make the outline of the input
+   field red, and a little shake of the component and change from "Name" to red "Enter Name" - the
+   red goes away once you enter a name"). The button that goes on stays enabled, never disabled
+   while the field is empty. A tap on it then scrolls the screen to the top (smoothly; at once with
+   reduced motion, base.css), marks the field missing, shakes it once and puts focus in it, so
+   typing goes there. Missing (.field--missing): the input takes aria-invalid="true", its edge in
+   the danger colour (above), and its label says what to do, in the danger colour: "Name" becomes
+   "Enter Name", so a screen reader, with focus in the field, hears "Enter Name" and that it is
+   invalid. In focus, as it is after the tap, its focus ring takes the danger colour too, so the
+   outline reads red, never violet round red. No error line under it: the label says it. The
+   shake (.is-shaking, set again at each tap and taken off at its end): the whole field, its label
+   and hint with it, moves --shake (4 px) each way and back, twice, in --duration-shake (360 ms) on
+   --ease; with reduced motion it stays still, and the red and the label say it alone. Once
+   anything is typed, the field is as before: no class, no aria-invalid, "Name" again. Used for a
+   Safe's name: Adding a Safe (55) and a rename in the account menu (27).
+   <label class="field field--missing"><span class="field__label">Enter Name</span><input class="input" aria-invalid="true" …><span class="field__hint">Only you see it.</span></label>
+   Contrast on night (#141929): the label and the focus ring --state-danger-text-dark, 11.5:1; the
+   edge the same, 10.4:1 on the field (#1D2232). On snow: --state-danger, 5.9:1 on snow, 6.7:1 on
+   the white field. */
+.field--missing > .field__label {
+  color: var(--text-danger);
+}
+
+.field--missing > .input:is(:focus-visible, .is-focus) {
+  outline-color: var(--text-danger);
+}
+
+.field.is-shaking {
+  animation: field-shake var(--duration-shake) var(--ease);
+}
+
+@keyframes field-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  20%,
+  60% {
+    transform: translateX(calc(-1 * var(--shake)));
+  }
+
+  40%,
+  80% {
+    transform: translateX(var(--shake));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field.is-shaking {
+    animation: none;
+  }
 }
 
 /* A native select: its own chevron (--ink-muted, the one colour written outside tokens.css,
@@ -2392,8 +2464,9 @@ select.input:focus {
    from the screen (4: a tip, Activity's filter menu, the address book), so one scrolled under it
    goes under it with the screen (17 Dec, winterlock#286; until then the bar was 3, under them);
    the address book is never taller than the room under the bar (50). The bar's own layers, the
-   switcher's menu (27), the bar's menu (44) and their tips, open from it over everything; a
-   dialog stands over all. The page's scroll padding at the top is the stuck bar's height, which
+   switcher's menu (27), the bar's menu (44) and their tips, open from its row over everything,
+   the head included (17 Dec: the switcher's menu hung from the bar's foot, under the head, until
+   then); a dialog stands over all. The page's scroll padding at the top is the stuck bar's height, which
    the app measures and sets as --screen-bar-stuck on the root (0 while the bar scrolls away), so
    a control that takes focus scrolls into view under the bar, never behind it. The site bar (48),
    on Home alone, comes after the bar and scrolls away under it.
@@ -2451,7 +2524,8 @@ select.input:focus {
   z-index: 5;
 }
 
-.screen-bar--sticky:has(.note:not(dialog .note)) {
+/* A note in a dialog, or in a site's request over the screen (57), is none of the bar's. */
+.screen-bar--sticky:has(.note:not(dialog .note, .bar-sheet .note)) {
   position: relative;
 }
 
@@ -2472,7 +2546,11 @@ html:has(.screen-bar--sticky) {
   border-bottom-color: var(--state-danger-night);
 }
 
+/* The row holds what opens from it (17 Dec, Max: "it currently sits under the 'back icon - current
+   page' bar. It should cover it."): the switcher's menu (27) hangs from the row, not from the
+   bar, so it opens right under the account and covers the head, the amber strip and a notice. */
 .screen-bar__row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -2861,6 +2939,18 @@ html:has(.screen-bar--sticky) {
 .list-row__main--tight > .list-row__meta {
   line-height: var(--leading-tight);
 }
+
+/* A shared Safe's signers (Max, 17 Dec, Q235, A; Signers and threshold, on a Safe the person
+   shares with others): list rows with no CSS of their own, each led by the signer's address
+   picture (40, 24 px), then its name where the person has one ("You" for their own, the address
+   book's for another) over its short address (31), and what it is on a muted line
+   (.list-row__meta): "Winterlock signer", "Key" or "Contract". A signer with no name: its short
+   address alone over its kind. The kind is a label, never a check: no ✓, no amber and no # on
+   another person's signer. Only the person's own verified Winterlock signer keeps the # on its
+   picture (40), its words after the kind for a screen reader (.sr-only, ", signs with hash-based
+   keys"). A shared Safe takes no quorum badge (40): its picture in the bar has no #, as the
+   switcher's (27). The name keeps the gap to the lines under it (.list-row__main, not --tight).
+   <li class="list-row"><span class="addr-pic" aria-hidden="true">…</span><span class="list-row__main"><span class="list-row__title">Bob</span><span class="list-row__meta"><code class="addr-short">…</code></span><span class="list-row__meta">Winterlock signer</span></span></li> */
 
 .list-row__side {
   display: flex;
@@ -3329,6 +3419,14 @@ html:has(.screen-bar--sticky) {
    <div class="qr-frame qr-frame--small"> … </div> */
 .qr-frame--small .qr-frame__stage {
   width: min(100%, var(--qr-size-small));
+}
+
+/* The middle stage (18 Dec), --qr-size-medium, 200 px: a step under the full stage, where Receive's
+   option D shows the code over the address and its copy icon (42; Max: "make the QR code also
+   smaller a bit").
+   <div class="qr-frame qr-frame--medium"> … </div> */
+.qr-frame--medium .qr-frame__stage {
+  width: min(100%, var(--qr-size-medium));
 }
 
 .qr-frame__stage > .bands {
@@ -4042,8 +4140,10 @@ html:has(.screen-bar--sticky) {
    link in the label size, semibold, as a link on its own line does (24), and one underline runs
    under its words and the disclosure's chevron after them together, the chevron drawn by
    .disclosure__link in place of the summary's. Closed it points down; open, it turns to point up
-   and the choices show below; with reduced motion it turns at once. The summary stays a 44 px
-   target, as wide as its words.
+   and the choices show below; with reduced motion it turns at once. Opening moves nothing above
+   the link: where the choices run past the screen's foot, the screen scrolls just enough to show
+   them, smoothly, at once with reduced motion (18 Dec, Q289). The summary stays a 44 px target, as
+   wide as its words.
    <details class="disclosure disclosure--link">
      <summary class="disclosure__summary"><span class="disclosure__link">More options</span></summary>
      <div class="disclosure__body">…</div>
@@ -4675,7 +4775,7 @@ html:has(.screen-bar--sticky) {
 
 /* =============================================================================================
    27. Switcher (extension): the account at hand, in the screen bar, and a menu of the person's
-   accounts that opens under the bar. On the home it takes the title's place in the bar (the
+   accounts that opens under the bar's row, over the head. On the home it takes the title's place in the bar (the
    title stays for screen readers, .sr-only), first in the bar's row, so the account's picture
    stands where the # mark stood (13 Dec; the mark stays where the bar names no account, and on
    the welcome and Lock, which have no bar); on every other screen that names the account, first
@@ -4695,8 +4795,9 @@ html:has(.screen-bar--sticky) {
    toggle names the account on two lines (13 Dec; there were three where the network, a note and
    the address shared the second): its name with the row chevron right after it
    (.switcher__line), the chevron turned down while the menu is open (aria-expanded); under it the
-   networks' logos (43; stacked, .net-marks, 49: every network the account is on, on its home; the
-   one a screen acts on, elsewhere) and the short address (31), on one line that never wraps
+   networks' logos (43; stacked, .net-marks, 49: every network the account is on, on its home,
+   Ethereum first and on top, then Base, then Arbitrum One, .net-marks--first-on-top, Max, 18 Dec;
+   the one a screen acts on, elsewhere) and the short address (31), on one line that never wraps
    (.switcher__meta). The networks' names are said for a screen reader (.sr-only) and in the
    logos' tip, not shown; no note joins them (13 Dec): the person's wallet reads the same before
    its first transfer out creates it, as it can receive already. The toggle's two lines stood a
@@ -4735,12 +4836,14 @@ html:has(.screen-bar--sticky) {
    keys (40, 14 Dec), on the toggle and on its rows in the menu, its words after the address for a
    screen reader (.sr-only, ", signs with hash-based keys"); a team Safe's doesn't. On the toggle
    the badge reaches 6 px into the 8 px before the name; in a row, into the row's 16.
-   The menu lies over the screen, as wide as the bar, its rows, label, "Show all" and Rename the
+   The menu lies over the screen, as wide as the bar, hanging from the bar's row (9), so on a
+   screen with a head it covers the back control and the title (17 Dec, Max: "it currently sits
+   under the 'back icon - current page' bar. It should cover it."), its rows, label, "Show all" and Rename the
    screen's side space in from its edges, as the bar's row (--screen-side, 16 px, 14 Dec; 20 px
    from 28rem). Its rows scroll (.switcher__rows), in this
    order (13 Dec): the person's wallet, one row (15 Dec, Max's Q63: a row an address, its networks'
-   logos stacked on its second line, 49; one Winterlock Wallet per signer, at the same address on
-   every network); a rule (.switcher__rule); "Safes" (.switcher__label) and
+   logos stacked on its second line, Ethereum first and on top as in the bar, 49, Q301; one
+   Winterlock Wallet per signer, at the same address on every network); a rule (.switcher__rule); "Safes" (.switcher__label) and
    the three Safes used last, the one at hand first; "Show all" (.switcher__all), a disclosure's
    button (aria-expanded; its chevron points down, up while open) over the others, the hidden
    ones last, each marked "Hidden" (.switcher__tag); "Add a Safe" (55); a rule; the person's
@@ -4750,13 +4853,25 @@ html:has(.screen-bar--sticky) {
    opens in place under the row (.menu--inline): the Safe's whole address in blocks at its head,
    then Rename, Copy address, View on the explorer (a new tab, rel="noreferrer noopener", on a
    chain with one) and Hide from this list (Show again, on a hidden Safe). Rename turns the entry
-   into a short form (.switcher__rename: the name's field, Save and Cancel); a name left empty
-   gives the Safe back its own. A choice, a click outside, Escape or a new screen closes the menu;
-   Escape puts focus back on the toggle. Settings, Lock now and Feedback are the screen bar's own
-   menu (44).
+   into a short form (.switcher__rename: the name's field, Save and Cancel); Save with the name
+   left empty marks the field missing (4, .field--missing; 17 Dec, Q243), as adding a Safe does,
+   and Cancel keeps the old name. A choice, a click outside, Escape, Tab past the switcher (17 Dec,
+   as Tab closes the bar's menu, 44, so focus never lands on what the menu covers) or a new screen
+   closes the menu; Escape puts focus back on the toggle. Settings, Lock now and Feedback are the
+   screen bar's own menu (44).
    On night (13 Dec) the menu is a layer over the screen: the night with its grain, as the bar it
    hangs from, inside the field's edge on every side, as a term's tip is, so the screen under it
    doesn't run into it. Nothing in the markup changes: it reads the night it stands in.
+   The screen dimmed under it (Max, 17 Dec, Q239: B of three looks; Max: "it blends in and looks
+   like another component in the component behind"): while the menu is open a scrim,
+   .switcher__scrim, of --scrim-night lies from the row's foot to the panel's, over the head, the
+   body and the site bar, and the menu stands over it as it is; the row, the account and the menu
+   control, stays lit. A tap on the scrim closes the menu, puts focus back on the toggle and
+   reaches nothing under it. The scrim is decoration (aria-hidden): Escape and Tab close the menu
+   from the keyboard. A, the menu raised on a lighter night with a flat shade under it, and C, the
+   row and the menu one sheet, went with their classes, their tokens and the setting menu:look.
+   Under the scrim the night is #090B12: the menu's edge 5.3:1 on it; what lies under it, out of
+   reach while the menu is open, dims to 3.8:1 (--ink-on-dark).
    Contrast on night (#141929): the rows' words and the account's name --ink-on-dark, 15.3:1; the
    label, the tag and the meta lines --ink-muted-night, 6.2:1; the menu's edge --rule-field, 4.7:1;
    the rules --rule-night, 1.5:1 (decoration); the focus ring --state-violet-text-dark, 12.0:1;
@@ -4771,6 +4886,7 @@ html:has(.screen-bar--sticky) {
            <svg class="switcher__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span>
          <span class="sr-only">Sepolia · <code class="addr-short" …>…</code></span></span>
      </button>
+     <div class="switcher__scrim" aria-hidden="true"></div>
      <div class="switcher__menu"><div class="switcher__rows">
        <ul class="list"><li><a class="list-row list-row--link" href="…">… the wallet …</a></li></ul>
        <hr class="switcher__rule">
@@ -4935,7 +5051,7 @@ html:has(.screen-bar--sticky) {
 }
 
 /* Hovered or focused, one tint over the logos, the address and the icon. */
-.switcher__copy:is(:hover, :focus-visible, :active, .is-hover, .is-focus, .is-pressed) {
+.switcher__copy:is(:hover, :focus-visible:is(:root[data-input="keys"] *), :active, .is-hover, .is-focus, .is-pressed) {
   background: var(--tint-hover);
   color: var(--text-main);
 }
@@ -4958,6 +5074,8 @@ html:has(.screen-bar--sticky) {
   color: var(--text-amber);
 }
 
+/* The menu's layer, a site's request's too (57): one rule, so both open from the row alike. */
+.bar-sheet,
 .switcher__menu {
   position: absolute;
   inset-inline: 0;
@@ -4971,17 +5089,21 @@ html:has(.screen-bar--sticky) {
   color: var(--text-main);
 }
 
-/* The rows scroll, not the menu itself, so its grain on night covers it whole. */
+/* The rows scroll, not the menu itself, so its grain on night covers it whole; a request's body
+   too (57). */
+.bar-sheet__body,
 .switcher__menu > :is(.list, .switcher__rows) {
   min-height: 0;
   overflow-y: auto;
 }
 
+.stratum--night .bar-sheet,
 .stratum--night .switcher__menu {
   isolation: isolate;
   border: var(--rule-w) solid var(--field-edge);
 }
 
+.stratum--night .bar-sheet::before,
 .stratum--night .switcher__menu::before {
   content: "";
   position: absolute;
@@ -4991,6 +5113,23 @@ html:has(.screen-bar--sticky) {
   background-size: var(--grain-size);
   opacity: var(--grain-opacity-dark);
   pointer-events: none;
+}
+
+/* The screen dimmed under the open menu (Max, 17 Dec, Q239; until then "it blends in and looks
+   like another component in the component behind"): a scrim of the deeper night over all that
+   lies under the bar's row, from the row's foot to the panel's (the head, the body, the site bar),
+   the menu as it is over it; the row, the account and the menu control, stays lit. Before the menu
+   in the markup, so the menu stands over it at the same z-index. A tap on the scrim closes the
+   menu, and only that: nothing under it is reached. A site's request lies over the same scrim (57),
+   where a tap closes nothing. */
+.bar-sheet__scrim,
+.switcher__scrim {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: 3;
+  height: calc(100dvh - 100%);
+  background: var(--scrim-night);
 }
 
 .switcher__label {
@@ -5560,7 +5699,7 @@ html:has(.screen-bar--sticky) {
   background: var(--light-pass-primary);
 }
 
-.wallet-action:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible, .is-hover, .is-focus) .wallet-action__disc::before {
+.wallet-action:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible:is(:root[data-input="keys"] *), .is-hover, .is-focus) .wallet-action__disc::before {
   animation: light-pass var(--duration-light) var(--ease-light) 1 both;
 }
 
@@ -6140,6 +6279,52 @@ html:has(.screen-bar--sticky) {
 .named__addr {
   font-size: var(--text-small);
   line-height: var(--leading-small);
+}
+
+/* An address whole with its copy icon beside it (18 Dec; Max's note on Neon's Receive options:
+   "have the copy icon there on the side of the address"; built for him to see on Receive's options
+   D and E, 42): .addr-copy-row holds the address, its blocks or the blocks beside their picture
+   (.addr-pic-row, 40), then the copy icon (addr-copy) as an icon button (.menu-button, 44;
+   .addr-copy), named "Copy address" for a screen reader and in its tip. The icon's edge stands on the content's
+   edge, the rest of its 44 px target in the screen's side space, as the bar's menu control's does.
+   A tap copies the address whole; copied, the check (state-yes) in the amber text for 1.6 s, as a
+   Copy button's "Copied" (3), and "Copied" said in a polite live region. Where the two don't fit
+   on one line, the icon goes under the address at the row's end: the blocks at the body size
+   beside their picture take 287 px and the icon 34 px more, so at 360 px (328 px of row) it stands
+   beside them, in Chrome's 320 px side panel (288 px) under them. The blocks alone keep it beside
+   them at both: at the lead size at 360 px (317 px with the icon), at the body's at 320 (277 px).
+   The address on this row is selected whole (data-select="whole" on .addr-blocks): a double-click
+   or a triple-click on any of its blocks selects all of it, never the one block a double-click
+   takes, so a copy by hand takes the whole address; a drag still selects any part. A copy of a selection
+   inside it copies its characters alone, as the blocks are a grid's cells, between which a browser
+   copies a line break. Only the icon copies by itself: the address is no button.
+   <div class="addr-copy-row">
+     <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="addr-blocks" data-select="whole">…</p></div>
+     <button class="menu-button addr-copy" type="button" aria-label="Copy address" title="Copy address"><svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="icons.svg#addr-copy"/></svg></button>
+     <span class="sr-only" aria-live="polite"></span></div>
+   Copied: <button class="menu-button addr-copy is-done" …><svg …><use href="icons.svg#state-yes"/></svg></button>
+   Contrast on night (#141929): the icon --ink-on-dark, 15.3:1; copied, the check --text-amber
+   (--state-amber-text-dark), 12.1:1, as the switcher's (27). */
+.addr-copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-width: 0;
+}
+
+.addr-copy-row > :first-child {
+  flex: 1 0 auto;
+}
+
+.addr-copy-row > .addr-copy {
+  margin-inline-end: calc((var(--space-5) - var(--target)) / 2);
+}
+
+/* (over the icon button's hover colour, 44, while the pointer is still on it) */
+.menu-button.addr-copy.is-done {
+  color: var(--text-amber);
 }
 
 /* =============================================================================================
@@ -6756,71 +6941,128 @@ html:has(.screen-bar--sticky) {
 }
 
 /* =============================================================================================
-   36. Lock (extension, 13 Dec, A · Night summit): the locked screen, for each of its reasons. A
-   title, why it locked in one short line, one field, one primary Unlock and "Forgot your
-   password?" as a link, with Feedback beside it, over the turning # mark (V-42) at poster size
-   rising from the panel's foot. Nothing else: no screen bar (the screen shows nothing of the
-   owner, so the title stands in the body), no switcher; Feedback, which a screen bar holds in its
-   menu (44), stands in the body as the extension's own button, its icon and its word.
-   The screen (.lock, on the extension's .screen, which is at least as tall as the panel) crops the
-   mark: its box, --mark-lock (400 px), is wider than the side panel and centred, with
-   --mark-lock-below (120 px) of it under the foot, so the mark rises from the foot and is cropped
-   by it, and by both sides, as it turns, behind the words. The body (.lock__body) keeps clear of
-   the mark: under its last line it leaves the box's height over the foot less the box's top
-   eighth, which the mark (three quarters of its box) doesn't reach, so a body that grows, with the
-   fold open or a site's request waiting, makes the screen longer and takes the mark down with the
-   foot, never over the words.
-   The title (.lock__title) in the display face at --text-h1-floor; the reason (.lock__reason) muted
-   at the label size, a term whose tip says what being locked means; a site's request that waits, a
-   pending note (.note--pending, 1). The field (.lock__field: its label over the input) at
-   --action-disc, 56 px, its "#" for each hidden character (base.css, the mask font) at
-   --text-h2-floor, 24 px, so the characters are the picture as they are typed. Unlock is the view's
-   one primary button, as tall, across the column. "Forgot your password?" is the disclosure's link
-   variant (18), muted, its way out folded under it; it and Feedback, the ways out, share one row
-   under Unlock, centred (.lock__ways); open, the fold takes the row's width, its summary centred
-   over its body, and Feedback goes under it. The mark is decoration (aria-hidden, kit.js); with
-   reduced motion it is one still frame (turn.js).
+   36. Lock (extension; 13 Dec, A · Night summit; 2A6 since 18 Dec, for either way: #114, Q320):
+   the locked screen. One way to unlock, chosen at the setup, a passkey or a password, never both,
+   and Lock shows only the one chosen, in the same screen. Nothing of the owner: no screen bar, no
+   switcher, no menu, no account, no reason line.
+   - A quiet top strip (.lock__top), owner-free: the # mark at --mark-size-sm (.screen-bar__mark,
+     9) and "Winterlock" on the left, "Locked" muted on the right (.lock__status). No rule under
+     it, no back control.
+   - A tinted band edge to edge (.lock__band, a .stratum--bleed: --tint-surface, a hairline above
+     and below) holding "Welcome back" (.lock__welcome, the display face at --text-h2-floor,
+     centred) and the way to unlock, under it:
+     - the passkey's button (.lock__passkey): a 72 px square of amber (.lock__disc, a
+       .btn.btn--primary at --space-10, --radius) with lock-biometric at --picture-lg, and
+       "Unlock" under it (.lock__passkey-word), "Waiting…" while the browser's passkey prompt is
+       open. The button is named for the passkey ("Unlock wallet with Touch ID"); it never starts
+       by itself. Its light pass is B-1's: once on hover and keyboard focus, again and again while
+       it waits (aria-busy="true", aria-disabled="true"), at rest with reduced motion;
+     - or the password's form (.lock__form), across the band, its words at the start: the field
+       (.lock__field: "Your password" over the input) at --action-disc, 56 px, its "#" for each
+       hidden character (base.css, the mask font) at --text-h2-floor, 24 px, so the characters are
+       the picture as they are typed (4), then Unlock, the view's one primary button, as tall,
+       across the band (.lock__unlock).
+     A failure at the small size in the danger text (.lock__error): under the passkey's button, or
+     under the password's field, which is then marked invalid (4).
+   - A site's request that waits, the pending note (1), under the band, over the ways out.
+   - The ways out (.lock__ways), one row, centred: "Can't unlock?", the disclosure's link variant
+     on a button (18, .disclosure__button, muted), beside Feedback, which a screen bar holds in its
+     menu (44) and which stands here as the extension's own button, its icon and its word. What
+     "Can't unlock?" opens (.lock__fold) stands under the row, never in it, so neither it nor
+     Feedback moves when it opens or closes; its delete is held (3). While it is open the turning
+     mark goes and the body keeps --space-5 under it; closed, the mark is back.
+   - The turning # mark (V-42) at poster size, rising from the panel's foot: its box, --mark-lock
+     (400 px), wider than the side panel and centred, with --mark-lock-below (120 px) of it under
+     the foot, so the mark rises from the foot and is cropped by it, and by both sides, as it
+     turns. It stands in the room the body leaves (.lock__room) and keeps clear of the body: its
+     whole reach comes to about its box's top sixteenth, and the room's top is where the body
+     ends. Where a failure's line, a site's request or the unlock's working step makes the body
+     longer, the mark goes down under the foot with the room's top, so the screen keeps the
+     panel's height and doesn't scroll (Q320); only a body taller than the panel makes it longer.
+     The mark is decoration (aria-hidden, kit.js); with reduced motion it is one still frame
+     (turn.js).
    Its words stand the screen's side space from the panel's edges, as every screen's (14 Dec,
-   --screen-side: 16 px, as Lock had them before the other screens; --screen-side-wide, 20 px,
-   from 28rem).
-   It fits 360 × 600 px without scrolling (14 Dec, winterlock#140): 36 px over the title, the title
-   34.6, the reason 19.6 a line, the form's 20 px margin, the label 19.6 over the field's 56,
-   Unlock 56, the ways out 44, the body's 8 px gaps, the label's 4 and the form's 12, and the 230
-   px kept clear of the mark: 556 px with a one-line reason, 575 with two ("It locked when the
-   browser restarted or Winterlock was updated."). The ways out share a row for that: one under the
-   other they took 52 px more, 608 and 627. In Chrome's 320 px side panel the title takes two lines
-   (296 px in a column of 288), so under 21rem the body starts --space-6 from the top: 578 px with
-   a one-line reason, 598 with two. A site's request that waits, or the fold open, makes the screen
-   longer, as above.
-   Contrast on night (#141929): the title --ink-on-dark, 15.3:1, and what is typed, 13.9:1 on the
-   field; the reason, the label and the link --ink-muted-night, 6.2:1; the field's edge
-   --rule-field, 4.7:1 on night and 4.3:1 on the field; Unlock --state-amber, 8.3:1, its words
-   --state-amber-ink, 7.3:1; the focus ring --state-violet-text-dark, 12.0:1. The mark: its bars and
-   strokes --ink-on-dark, 15.3:1, violet where they turn from the light, 3.3:1, its cell of light
-   amber, 8.3:1, and --state-amber-text in shade, 2.8:1.
+   --screen-side: 16 px; --screen-side-wide, 20 px, from 28rem).
+   Never a padlock or a shield for the passkey, never "WebAuthn" or "PRF" on the screen.
+   Measured at 320 and 360 × 600 px (18 Dec, Q320): closed, the body ends 321 px from the top with
+   the passkey's square and 349 with the password's form, and the mark's box stands at the foot
+   less 280 px; with the passkey's failure on two lines it ends at 374, with a site's request at 370
+   in 320 px (351 in 360), with "That password is wrong." at 380 and a site's request at 399 (380):
+   the mark's box stands 25 px over the body's end, under the foot, and nothing scrolls. Open,
+   without the mark: the passkey's fold ends at 570 (560) with a manager key's lead and its fold,
+   at 443 (451) where the wallet has no backup; the password's at 599 (588) and 471 (479). Over a
+   failure or a site's request, the fold with a manager key is taller than the panel and scrolls;
+   without a backup it fits.
+   Contrast on night (#141929); the band is --tint-surface over it, #1D2231, and a field on the
+   band #252A39: "Welcome back" --ink-on-dark, 14.0:1 on the band, and what is typed, 12.6:1 on the
+   field; "Locked" and the link --ink-muted-night, 6.2:1 on night, the field's label 5.6:1 on the
+   band; the field's edge --rule-field, 3.9:1 on the field; Unlock and the square --state-amber,
+   7.5:1 on the band, their words and icon --state-amber-ink, 7.3:1; a failure
+   --state-danger-text-dark, 10.4:1 on the band; the focus ring --state-violet-text-dark,
+   12.0:1. The mark: its bars and strokes --ink-on-dark, 15.3:1, violet where they turn from the
+   light, 3.3:1, its cell of light amber, 8.3:1, and --state-amber-text in shade, 2.8:1.
+   The setup's choice of the lock (.lock-choice, 1B): under this section's end.
    <main class="screen lock">
+     <div class="lock__top"><span class="lock__brand"><svg class="screen-bar__mark" …>…</svg>Winterlock</span><span class="lock__status">Locked</span></div>
      <div class="lock__body">
-       <h1 class="lock__title">Winterlock is locked</h1>
-       <p class="lock__reason"><span class="term"><button type="button" class="term__label" aria-describedby="…">It locked at 09:21 PM, after 1 hour without use.</button><span class="term__tip" role="tooltip" id="…">Nothing signs while Winterlock is locked.</span></span></p>
-       <form class="lock__form">
-         <label class="lock__field">Your password <input class="input lock__input" type="password" autocomplete="current-password"></label>
-         <button class="btn btn--primary lock__unlock" type="submit">Unlock</button>
-       </form>
+       <div class="stratum--bleed lock__band">
+         <h1 class="lock__welcome">Welcome back</h1>
+         the passkey's:
+         <button type="button" class="lock__passkey" aria-label="Unlock wallet with Touch ID">
+           <span class="btn btn--primary lock__disc" aria-hidden="true"><svg class="lock__disc-icon" focusable="false"><use href="icons.svg#lock-biometric"/></svg></span>
+           <span class="lock__passkey-word">Unlock</span>
+         </button>
+         or the password's:
+         <form class="lock__form">
+           <label class="lock__field">Your password <input class="input lock__input" type="password" autocomplete="current-password"></label>
+           <button class="btn btn--primary lock__unlock" type="submit">Unlock</button>
+         </form>
+       </div>
        <div class="lock__ways">
-         <details class="disclosure disclosure--link lock__forgot">
-           <summary class="disclosure__summary"><span class="disclosure__link">Forgot your password?</span></summary>
-           <div class="disclosure__body">…</div>
-         </details>
+         <button type="button" class="disclosure__button" aria-expanded="false" aria-controls="ID"><span class="disclosure__link">Can’t unlock?</span></button>
          <button type="button" class="feedback" aria-haspopup="dialog">…Feedback</button>
        </div>
+       <div class="lock__fold" id="ID" hidden>…the delete, held…</div>
      </div>
-     <div class="hero-mark lock__mark" data-v="V-42"></div>
+     <div class="lock__room"><div class="hero-mark lock__mark" data-v="V-42"></div></div>
    </main>
    ============================================================================================= */
 
 .lock {
   position: relative;
+  display: flex;
+  flex-direction: column;
   overflow: clip;
+}
+
+.lock__top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--screen-bar-h);
+  padding: var(--space-1) var(--screen-side);
+}
+
+.lock__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
+}
+
+.lock__status {
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  color: var(--text-muted);
 }
 
 .lock__body {
@@ -6828,39 +7070,106 @@ html:has(.screen-bar--sticky) {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-8) var(--screen-side) calc(var(--mark-lock) * 7 / 8 - var(--mark-lock-below));
+  gap: var(--space-3);
+  padding: var(--space-4) var(--screen-side) var(--space-3);
 }
 
 /* The screen's side space, as every screen's from 28rem (14 Dec; it kept 16 px at any width). */
 @container (min-width: 28rem) {
+  .lock__top,
   .lock__body {
     padding-inline: var(--screen-side-wide);
   }
 }
 
-.lock__title {
+.lock__band {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--screen-side) var(--space-4);
+  background: var(--tint-surface);
+  border-block: var(--rule-w) solid var(--rule);
+  text-align: center;
+}
+
+.lock__welcome {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--text-h1-floor);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-h1);
-  letter-spacing: var(--tracking-h1);
+  font-size: var(--text-h2-floor);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
   color: var(--heading-color);
 }
 
-.lock__reason {
-  margin: 0;
-  font-size: var(--text-label);
-  line-height: var(--leading-label);
-  color: var(--text-muted);
+.lock__passkey {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 
+.lock__passkey[aria-busy="true"] {
+  cursor: progress;
+}
+
+.lock__disc {
+  width: var(--space-10);
+  height: var(--space-10);
+  padding: 0;
+}
+
+.lock__disc-icon {
+  display: block;
+  width: var(--picture-lg);
+  height: var(--picture-lg);
+}
+
+.lock__passkey-word {
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+}
+
+.lock__passkey:not([aria-busy="true"]):is(:hover, .is-hover) .lock__disc {
+  background: var(--state-amber-hover);
+  border-color: var(--state-amber-hover);
+}
+
+/* B-1 on the square, from the whole button: once on hover and focus, again and again while it
+   waits; reduced motion keeps .btn's rule (nothing moves) and the band at rest while it waits. */
+.lock__passkey:not([aria-busy="true"]):is(:hover, :focus-visible:is(:root[data-input="keys"] *), .is-hover, .is-focus) .lock__disc::before {
+  animation: light-pass var(--duration-light) var(--ease-light) 1 both;
+}
+
+.lock__passkey[aria-busy="true"] .lock__disc::before {
+  animation: light-pass calc(var(--duration-light) * 4) var(--ease-light) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lock__passkey[aria-busy="true"] .lock__disc::before {
+    transform: translateX(30%) skewX(var(--slant));
+  }
+}
+
+/* The password's form across the band, its words at the start, as a field's are (4). */
 .lock__form {
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-top: var(--space-5);
+  text-align: start;
 }
 
 .lock__field {
@@ -6884,6 +7193,14 @@ html:has(.screen-bar--sticky) {
   font-size: var(--text-body);
 }
 
+.lock__error {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-small);
+  color: var(--text-danger);
+}
+
 .lock__ways {
   display: flex;
   flex-wrap: wrap;
@@ -6892,10 +7209,34 @@ html:has(.screen-bar--sticky) {
   gap: var(--space-2) var(--space-3);
 }
 
-.lock__ways > .lock__forgot[open] {
-  flex-basis: 100%;
+.lock__ways > .disclosure__button {
+  color: var(--text-muted);
 }
 
+.lock__ways > .disclosure__button:is(:hover, .is-hover) {
+  color: var(--text-main);
+}
+
+/* The fold's parts 8 px apart, and the fold 8 px into the body's gap under the row, whose 44 px
+   already keep its words clear of the link (Q320: so the fold fits 320 × 600 px with the password's
+   lead too, a line longer than the passkey's where the wallet has a manager key). */
+.lock__fold {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.lock__fold[hidden] {
+  display: none;
+}
+
+.lock__fold > .btn {
+  width: 100%;
+}
+
+/* The password's first screen keeps "What it protects, and if you forget it" as a fold of the
+   disclosure's link variant (lock.tsx's CreatePassword): its summary centred and muted. */
 .lock__forgot > .disclosure__summary {
   margin-inline: auto;
   color: var(--text-muted);
@@ -6905,20 +7246,100 @@ html:has(.screen-bar--sticky) {
   color: var(--text-main);
 }
 
+/* The room the body leaves, to the panel's foot; the mark's box stands in it with
+   --mark-lock-below under the foot, or, where the room is shorter than the rest of the box, from
+   the room's top less the box's top sixteenth, which the mark doesn't reach, cropped by the foot. */
+.lock__room {
+  position: relative;
+  flex: 1 0 0;
+}
+
 .lock__mark.hero-mark {
   position: absolute;
-  bottom: calc(-1 * var(--mark-lock-below));
+  top: max(calc(var(--mark-lock) / -16), calc(100% - var(--mark-lock) + var(--mark-lock-below)));
   left: 50%;
   width: var(--mark-lock);
   transform: translateX(-50%);
   pointer-events: none;
 }
 
-/* Where the title takes two lines (296 px; the column is 288 in Chrome's 320 px side panel). */
+.lock:has(.lock__ways > .disclosure__button[aria-expanded="true"]) .lock__body {
+  padding-bottom: var(--space-5);
+}
+
+.lock:has(.lock__ways > .disclosure__button[aria-expanded="true"]) .lock__mark {
+  display: none;
+}
+
+/* In Chrome's 320 px side panel the fold's lead takes up to six lines and "Hold to delete" two: the
+   body keeps --space-3 under it, so the open fold fits 320 × 600 px too. */
 @container (width < 21rem) {
-  .lock__body {
-    padding-top: var(--space-6);
+  .lock:has(.lock__ways > .disclosure__button[aria-expanded="true"]) .lock__body {
+    padding-bottom: var(--space-3);
   }
+}
+
+/* ---- The setup's choice of the lock (18 Dec, #114; 1B of explorations/passkey-neon/, picked) -----
+   Where this browser can keep a passkey, the setup's first screen asks how to lock it, the passkey
+   first: lock-biometric at --space-9 (.lock-choice__glyph), "Unlock with a passkey" at
+   --text-h2-floor (.lock-choice__title) over one muted line, then "Use a passkey", the view's one
+   primary at --action-disc with the icon before its words, and "Use a password instead", a
+   secondary, one under the other (.lock-choice__actions). At the foot (.lock-choice__notes,
+   margin-top: auto) "One lock only." with how this browser is set up again once the passkey is
+   lost, and a quiet fold on a passkey that can't be used. In the screen's body, under its bar.
+   <div class="lock-choice">
+     <svg class="lock-choice__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#lock-biometric"/></svg>
+     <div class="lock-choice__head"><h2 class="lock-choice__title">Unlock with a passkey</h2><p class="t-muted">…</p></div>
+     <div class="lock-choice__actions"><button class="btn btn--primary">…Use a passkey</button><button class="btn btn--secondary">Use a password instead</button></div>
+     <div class="lock-choice__notes"><p class="t-muted t-small">One lock only. …</p><details class="disclosure">…</details></div>
+   </div> */
+.lock-choice {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-5);
+}
+
+.lock-choice__glyph {
+  display: block;
+  width: var(--space-9);
+  height: var(--space-9);
+  color: var(--heading-color);
+}
+
+.lock-choice__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lock-choice__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h2-floor);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
+  color: var(--heading-color);
+}
+
+.lock-choice__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lock-choice__actions > .btn--primary {
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
+}
+
+.lock-choice__notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: auto;
 }
 
 /* =============================================================================================
@@ -8050,9 +8471,14 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 .activity__reading {
   display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: var(--space-3);
+  min-height: 12rem;
   margin: 0;
+  text-align: center;
   color: var(--text-muted);
 }
 
@@ -8469,162 +8895,271 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 /* =============================================================================================
-   41. The intro pictures (extension, 13 Dec; V-43, visuals/intro.js): what a setup does, drawn in
-   characters, on the short screen that the welcome's "I have a wallet" and "I have a Safe" open
-   before the password, so the person reads it first. Read top to bottom, in DM Mono, medium:
-     .intro-pic--wallet  one centred column with no words (14 Dec: "remove the text above the
-                         icons"; the titles "Your wallet now" and "Winterlock Wallet" stood over
-                         the icons that morning): a plain wallet, its outline, the fold along its
-                         top and its clasp on the right with a snap "o" (14 Dec, Max: "make the
-                         wallet less detailed, it looks weird"; it held two cards, a stitched seam
-                         along its top and its foot, and a snap "(o)"), so it reads as a wallet
-                         at a glance; a column of
-                         funds, "$" on a track of "·" with an arrowhead "v", running down to the #
-                         mark in characters, the middle stroke on the right its cell of light, amber.
-                         The two icons in the small characters, --text-glyph-fine, 7 px, a row
-                         8.4 px (Max, 14 Dec: "make the character of the ascii art smaller so our
-                         hash logo is still on brand and the wallet is a bit more detailed"): the
-                         wallet 30 by 8, 126 × 67 px, where it was 17 by 5 at 14 px, 143 × 84 px
-                         (the plain wallet keeps its size);
-                         the mark 30 by 14, 126 × 118 px, the brand mark's shape on a grid where a
-                         column is a unit of its 32 and a row two, its bars and strokes whole rows
-                         (where it was 16 by 8 at 14 px, 134 × 134 px, bars of "=" and strokes of
-                         "##" steeper than the brand's), near the size of the turning mark's
-                         characters (V-42): 6 px on the welcome, about 7 on Lock. The column of
-                         funds, the part that moves, keeps the mono size (--text-mono, 14 px, a row
-                         16.8 px), "the animation can stay that size": 4 rows, 67 px. 252 px tall,
-                         where it was 290 with its titles and 286 (17 rows) before them, and 126 px
-                         wide, where it was 255 with its labels beside.
-     .intro-pic--safe    a vault, 28 by 5, its walls double, a dial "(+)" and the word "Safe" on it
-                         (never Safe's logo, which is their trademark), with a row of three signers
-                         ("o" over "/|\") and a dotted place for one more over a door in its floor;
-                         under the door your Winterlock signer, its head the # in amber, an
-                         arrowhead "^" between, and "Your Winterlock signer" beside it, to its left,
-                         laid in the picture's empty cells, so the picture stays centred. At the
-                         mono size, 14 px: its moving part is the whole signer, on the vault's grid.
-                         8 rows, 235 px wide.
-   The motion, on the beat of the system's characters (0.34 s), each loop 24 beats, 8.16 s:
-     wallet  three "$" leave the wallet three rows apart and run down the column a row a beat; as
-             each reaches the mark its cell of light shows amber hex, new hex for each, until the
-             last has arrived (2.7 s); then the column rests, a "$" waiting under the wallet;
-     safe    the signer rests under the door 2 s, steps up through it into the empty place a row a
-             beat, stays there 4 s, and is back under the door.
-   No character changes more than 3 times a second, and only the characters that change are
-   touched. Off screen it pauses (WLV.loop). With reduced motion each is its still frame, the
-   picture complete: the wallet's column with a "$" under the wallet and its arrowhead; the signer
-   under the Safe's door, the arrowhead pointing up to its place. The box keeps its height (the
-   wallet's rows, the Safe's 8 rows) before the script draws in it, so nothing moves when it does.
-   Decoration: kit.js sets aria-hidden, the Safe's label included; the screen's lines say what it
-   shows, so the wallet's picture needs no words of its own: "Winterlock makes you a new wallet
-   that signs with hash-based keys." and "Then you send your funds into it from your wallet now."
-   (a screen reader never read the titles). Never a claim in the picture: the Safe's picture shows
-   a signer joining, not a Safe protected (the Safe check says later whether a key must be
-   replaced).
-   The intro screen (the extension's styles): the picture, then two or three short lines in "you"
-   and "your", then Next, the amber primary, alone in the screen's foot (28), which rests at the
-   panel's foot; no step bar, as the setup's steps start with the password. The wallet's picture
-   stands near the body's top, 28 px under the bar (--space-7, as far as the lines stand under it;
-   Max, 14 Dec: "make some air on top of the icons"), the body's own 16 px that morning (14 Dec:
-   "move it a bit up so there is more space under it for the text"), so the room the bar and the
-   foot leave stays under the lines; until then the picture and the lines stood in the middle of
-   that room, and the picture's top was 22 px under the bar at 360 × 600, 67 px at 360 × 690. The
-   Safe's picture, centred, and its lines stay in the middle of the room, its top already 104 px
-   under the bar at 360 × 600 (the body's 16 and half the 176 px left; 91 in Chrome's 320 px side
-   panel), so it takes no more. On both the lines stand 28 px under the picture (--space-7, the
-   intro's gap; Max, 14 Dec: "no leave it centered. but give on both more gap to the text
-   underneath"): the wallet's were 24 px under it (--space-6, that morning; 20 before), the Safe's
-   20 (the extension's body's gap, --space-5). The words 16 px
-   from the panel's edges (Max, 14 Dec: "a bit more space of the text left and right to the
-   edges", on the 4 and 8 px steps): the intro had them first, as Lock did; later that day every
-   screen took them, --screen-side (9, 28 and the extension's body), so the intro needs no rule of
-   its own. It fits 360 × 600 px without scrolling. The wallet about 579 px: the bar 53.5, 28,
-   the picture 252 ((22 × 7 + 4 × 14) × 1.2), 28, four lines (478 and 380 px of Atkinson
-   Hyperlegible Next at 16 px in 328 px take two each) of 25 px and 8 between, 107.8, 28, the foot
-   81.5; 567 with the picture 16 px under the bar, 559 with the 24 px gap, 588 with the titles.
-   The Safe about 424 px: 53.5, 16, the picture 134.4 (8 rows of 16.8), 28, three lines (486 and
-   308 px) 82.9, 28, 81.5; 408 with the 20 px gap. In Chrome's 320 px side panel the Safe's second
-   line wraps too: 449 px.
-   Contrast on night (#141929): the art --heading-color (--ink-on-dark), 15.3:1; the light, a "$",
-   the hex and the signer's # --state-amber, 8.3:1; the track, the arrowheads, the dotted place and
-   the Safe's label --text-muted (--ink-muted-night), 6.2:1.
+   41. The intro pictures (extension, 13 Dec; V-43, visuals/intro.js; A3 since 18 Dec, Neon's
+   direction picked from explorations/intro-neon/): what a setup does, on the short screen that the
+   welcome's "I have a wallet" and "I have a Safe" open before the password, so the person reads it
+   first. Flat hairline plates on --tint-surface, short words, and characters in DM Mono:
+     .intro-pic--wallet  two plates side by side (minmax(0, 1fr) auto minmax(0, 1fr)), linked by
+                         "Send" over a pulse of five characters, "·*··>" at the mono size. On the
+                         left, a hairline in --rule: your wallet in dotted characters (19 by 9 at
+                         --mark-panel-char, 6 px), "Your wallet" and "Stays untouched". On the right,
+                         its edge --field-edge and its top an amber bar (--rule-w-strong): the
+                         turning # mark (V-42) at --mark-ready, 72 px, its characters
+                         --mark-ready-char, 3 px, as on the panel over Home (56), "Winterlock" and
+                         "New wallet". The script mounts the mark once it is in the page.
+     .intro-pic--safe    a box, its edge --field-edge: "Safe" in the display face and "Signers"
+                         muted, over three signers' bands in characters at --text-glyph-fine, 7 px,
+                         "###%%**++=-:" shaded --ink-on-dark, --field-edge, --state-violet, leaning
+                         at the slant, and a dashed amber place for a fourth ("- - - - - -",
+                         "| · · · · |"). Under that place a pulse rising at --text-label, "^", "·",
+                         ":", from the chip at the picture's right: an amber bar on its start, the
+                         # mark at 16 px (the brand mark's paths, .mark__ink and .mark__light; never
+                         Safe's logo, their trademark) and its label, data-signer.
+   The words are the picture's own: "Your wallet", "Stays untouched", "Winterlock", "New wallet",
+   "Send", "Safe", "Signers", and the page's "Your Winterlock signer".
+   The motion, on the beat of the system's characters (0.34 s), each loop 20 beats, 6.8 s: the
+   "*" runs to the arrowhead, a cell a beat, then the track rests, the arrowhead amber; the ":"
+   rises to the "^" a row a beat, then rests the same way. No character changes more than 3 times a
+   second. Off screen it pauses (WLV.loop). With reduced motion each is its still frame ("·*··>",
+   and the ":" on the lowest row) and the mark its own (turn.js). The box keeps the drawn picture's
+   height before the script draws in it, so nothing moves when it does.
+   At 320 px (Chrome's side panel; a row of 18rem or less, 288 px) the plates and the box take
+   --space-2 at their sides, where they take --space-3 and --space-4 at 360 px, so "Stays
+   untouched" stays on one line and the bands, 62 cells of 4.2 px, 260 px, stay inside the box.
+   Decoration: kit.js sets aria-hidden, the words included; the screen's lines say what it shows.
+   Never a claim in the picture: the Safe's shows a signer joining, not a Safe protected (the Safe
+   check says later whether a key must be replaced).
+   Until 18 Dec (13 and 14 Dec, Max's notes): one centred column read top to bottom with no
+   words, a plain wallet, a column of "$" and the # mark in characters at 7 px; and the Safe a vault
+   with the word "Safe" on it, three signers and yours stepping up through its door, its label in
+   the picture's cells; a loop of 8.16 s.
+   The intro screen (the extension's styles): the picture, then the lines in "you" and "your",
+   then its button, the amber primary, alone in the screen's foot (28), which rests at the panel's
+   foot; no step bar, as the setup's steps start with the password. The wallet's picture 28 px
+   under the bar (--space-7; Max, 14 Dec: "make some air on top of the icons"), the Safe's, centred,
+   in the middle of the room the bar and the foot leave; on both the lines 28 px under the picture
+   (--space-7; Max, 14 Dec: "give on both more gap to the text underneath"), the words 16 px from
+   the panel's edges (--screen-side). Both fit 320 × 600 and 360 × 600 px without scrolling.
+   Contrast on night (#141929): the titles and "Safe" --heading-color (--ink-on-dark), 15.3:1; the
+   words under them, "Send", "Signers" --text-muted, 6.2:1; the chip's label --text-main; the
+   amber characters and bars --state-amber, 8.3:1. The rule's and the field edge's characters are
+   texture, as the hairlines they match.
    <div class="intro-pic intro-pic--wallet" data-v="V-43"></div>
    <div class="intro-pic intro-pic--safe" data-v="V-43" data-signer="Your Winterlock signer"></div>
-   What the script draws in it: an .intro-pic__art for each icon (on the wallet .intro-pic__wallet,
-   .intro-pic__flow, .intro-pic__mark), a <span> for each character, the light .g-a and muted .g-m;
-   on the Safe its label, <span class="intro-pic__label">, in a box of the art's cells beside the
-   signer, <span class="intro-pic__beside"><span class="intro-pic__label">…</span></span>.
+   What the script draws in it: on the wallet .intro-pic__plate (and --new) with __slot, __title
+   and __sub, the slot holding .intro-pic__art.intro-pic__glyph or the mark,
+   <div class="hero-mark intro-pic__mark" data-v="V-42">; between them .intro-pic__send with
+   __send-word and .intro-pic__art.intro-pic__pulse. On the Safe .intro-pic__box with __top
+   (__name, __role) and .intro-pic__art.intro-pic__bands; .intro-pic__under holding
+   .intro-pic__art.intro-pic__rise; and .intro-pic__chip with <svg class="intro-pic__chip-mark">.
+   The characters are <span>s in an ink: .g-i --ink-on-dark, .g-m muted, .g-r the rule, .g-f the
+   field's edge, .g-v violet, .g-a amber.
    ============================================================================================= */
 
 .intro-pic {
-  display: grid;
-  justify-content: center;
-  align-items: center;
-  font-family: var(--font-mono);
-  font-size: var(--text-mono);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
+  container-type: inline-size;
   color: var(--heading-color);
 }
 
-/* The wallet: one column, all centred, no words; its height the icons' 22 small rows and the
-   column's 4. */
+/* The wallet: two plates, "Send" between; its height the taller plate's, the new one with its
+   amber top. */
 .intro-pic--wallet {
-  grid-template-columns: max-content;
-  justify-items: center;
-  min-height: calc((22 * var(--text-glyph-fine) + 4 * var(--text-mono)) * var(--leading-tight));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(var(--rule-w-strong) + var(--rule-w) + 2 * var(--space-4) + var(--mark-ready) + 2 * var(--space-2) + (var(--text-label) + var(--text-small)) * var(--leading-tight));
 }
 
-/* The Safe: one picture, its label laid over the picture's empty cells beside the signer. */
+/* The Safe: its box, 8 px under it the pulse under the empty place, 4 px under that the chip at
+   the right; its height theirs. */
 .intro-pic--safe {
-  grid-template-columns: max-content;
-  min-height: calc(8em * var(--leading-tight));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: calc(4 * var(--rule-w) + 4 * var(--space-4) + 2 * var(--space-2) + 5 * var(--space-1) + (var(--text-body) + 6 * var(--text-glyph-fine)) * var(--leading-tight) + 3 * var(--text-label));
 }
 
 .intro-pic__art {
-  grid-column: 1;
-  justify-self: center;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
   white-space: pre;
+  color: var(--ink-on-dark);
 }
 
-/* The wallet's two icons in the small characters; the column of funds between them keeps the
-   box's mono size. */
-.intro-pic__wallet,
-.intro-pic__mark {
-  font-size: var(--text-glyph-fine);
-}
-
-.intro-pic--safe > .intro-pic__art {
-  grid-row: 1;
-}
-
-.intro-pic .g-a {
-  color: var(--state-amber);
+.intro-pic .g-i {
+  color: var(--ink-on-dark);
 }
 
 .intro-pic .g-m {
   color: var(--text-muted);
 }
 
-/* The Safe's label, beside its signer. */
-.intro-pic__label {
-  font-family: var(--font-sans);
+.intro-pic .g-r {
+  color: var(--rule);
+}
+
+.intro-pic .g-f {
+  color: var(--field-edge);
+}
+
+.intro-pic .g-v {
+  color: var(--state-violet);
+}
+
+.intro-pic .g-a {
+  color: var(--state-amber);
+}
+
+/* A plate: its picture over its title and the line under it, all centred. */
+.intro-pic__plate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: calc(var(--space-10) + var(--space-9));
+  padding: var(--space-4) var(--space-3);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--rule);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.intro-pic__plate--new {
+  border-color: var(--field-edge);
+  border-top: var(--rule-w-strong) solid var(--state-amber);
+}
+
+.intro-pic__slot {
+  display: grid;
+  place-items: center;
+  min-height: var(--mark-ready);
+}
+
+.intro-pic__glyph {
+  font-size: var(--mark-panel-char);
+}
+
+.intro-pic__mark {
+  --turn-char: var(--mark-ready-char);
+  width: var(--mark-ready);
+  height: var(--mark-ready);
+}
+
+.intro-pic__title {
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+}
+
+.intro-pic__sub,
+.intro-pic__send-word,
+.intro-pic__role {
   font-size: var(--text-small);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-small);
+  line-height: var(--leading-tight);
   color: var(--text-muted);
+}
+
+.intro-pic__send {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.intro-pic__send-word {
   white-space: nowrap;
 }
 
-/* In the art's own cells (its font, so 1ch is a cell and --leading-tight em a row): the 18 cells left of the
-   signer and its two rows, the label at their right end, a cell short of the signer. */
-.intro-pic__beside {
-  grid-area: 1 / 1;
-  align-self: end;
+.intro-pic__pulse {
+  font-size: var(--text-mono);
+}
+
+.intro-pic__box {
   display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-1);
+  padding: var(--space-4);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--field-edge);
+  border-radius: var(--radius);
+}
+
+.intro-pic__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.intro-pic__name {
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+}
+
+.intro-pic__bands {
+  align-self: center;
+  padding-block: var(--space-1);
+  font-size: var(--text-glyph-fine);
+}
+
+/* Under the box, the bands' 62 cells in their font, centred as the bands are, so a column of it is
+   a column of theirs: the pulse in the empty place's columns, from cell 48 of its lowest row, 11
+   wide (intro.js, LEAD), centred under it. */
+.intro-pic__under {
+  display: grid;
+  grid-template-columns: 48ch 11ch;
+  align-self: center;
+  width: 62ch;
+  font-family: var(--font-mono);
+  font-size: var(--text-glyph-fine);
+}
+
+.intro-pic__rise {
+  grid-column: 2;
+  justify-self: center;
+  font-size: var(--text-label);
+  line-height: 1;
+}
+
+.intro-pic__chip {
+  display: inline-flex;
+  align-self: flex-end;
   align-items: center;
-  justify-content: flex-end;
-  width: 18ch;
-  height: calc(2em * var(--leading-tight));
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--field-edge);
+  border-inline-start: var(--rule-w-strong) solid var(--state-amber);
+  border-radius: var(--radius);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  color: var(--text-main);
+}
+
+.intro-pic__chip-mark {
+  display: block;
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+/* Chrome's 320 px side panel: less room at the plates' and the box's sides (above). */
+@container (width <= 18rem) {
+  .intro-pic__plate,
+  .intro-pic__box {
+    padding-inline: var(--space-2);
+  }
 }
 
 /* =============================================================================================
@@ -8646,13 +9181,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
        with its real logo and name".)
      the poster (.receive__poster): the code on the QR frame's white stage (13), --qr-size, or the
        small stage where the code shares a step's screen with its words and button (the last
-       setup step, "Move your funds in"), standing on the alpenglow strata (.receive__strata, with
-       .stratum--bleed): three flat bands edge to edge behind the stage's foot, sky, dusk over sky
-       (--scene-duo-mid) and dusk, a third of --space-10 each, as tall in all as Home's horizon
-       (30), so the stage's foot rests on the dusk band's lower edge, with the night's grain over
-       them. Home's horizon flattened, as the strata of the site: hard stops, no blend; --horizon,
-       the one gradient, stays Home's. Outside the stage, so the code keeps its white quiet zone
-       and a camera reads it as before. Decoration: aria-hidden.
+       setup step, "Move your funds in"), on the night ground alone. Its strata, three bands of
+       the alpenglow behind the stage's foot, are gone (Max, 18 Dec, Q289: "the colours on the
+       bottom of the QR codes read like a flag"): no colour under the code.
      the address (.receive__address): whole, in blocks (31) at the lead size, the account's 32 px
        picture beside it (.addr-pic-row, 40), the same picture as in the switcher; its two blocks at
        each end in the main ink, medium, the rest muted. Where the blocks at the lead size and the
@@ -8672,9 +9203,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    mark; the stage --qr-bg 17.5:1 on night, the code --qr-fg 15.1:1 on it (13); the stage's edge
    --rule-field 4.7:1 on night; the address's ends 15.3:1, the rest and 0x --ink-muted-night
    6.2:1; the picture's ring --rule-field 4.7:1; Copy --state-amber 8.3:1, its word --state-amber-ink
-   7.3:1 on it (a secondary Copy: --ink-on-dark 15.3:1). The strata are decoration: on night sky
-   2.35, dusk over sky 4.70 and dusk 9.91:1, each band 2.0:1 from the next; the stage on them
-   7.45, 3.72 and 1.76:1, its edge 2.02, 1.01 and 2.09:1, its shape held by the night above them.
+   7.3:1 on it (a secondary Copy: --ink-on-dark 15.3:1).
    <section class="receive" aria-label="Your Winterlock Wallet’s address">
      <div class="note note--pending receive__network">
        <p class="receive__network-name"><span class="net-mark net-mark--sepolia" aria-hidden="true" title="Sepolia"></span>Sepolia</p>
@@ -8682,7 +9211,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
      </div>
      <div class="receive__poster">
        <div class="qr-frame"><div class="qr-frame__inner"><div class="qr-frame__stage"><svg class="qr-frame__svg" …>…</svg></div></div></div>
-       <div class="receive__strata stratum--bleed" aria-hidden="true"></div>
      </div>
      <div class="receive__address">
        <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="addr-blocks">…</p></div>
@@ -8690,6 +9218,57 @@ a.activity-row:is(:focus-visible, .is-focus) {
      </div>
    </section>
    The last setup step: .qr-frame--small in the poster, and btn--secondary on Copy.
+   Two options, as built for Max to see (18 Dec; his notes on Neon's three options,
+   explorations/receive-neon/: "make a version of A that reuses the send structure of the address
+   display. also have the copy icon there on the side of the address", "make the QR code also
+   smaller a bit", and of C, "long names will be cut off on the side. use the networks display
+   component from B"; the play page's receive-d and receive-e; Receive as it is stays as above):
+     D (.receive--d, Neon's A): the code on the middle stage (13, --qr-size-medium), centred; under
+       it the address as Send shows a named recipient's (50, the review): its 32 px picture
+       (.addr-pic-row, 40) beside the account's name, "Winterlock Wallet" or the Safe's, semibold
+       in the main ink (.to-recipient__name), over the address whole in blocks at the body size
+       (.to-recipient__main; Max, Q301: "show the wallet name on top of the address and address
+       picture - like from sent"), and its copy icon beside them (.addr-copy-row, 31), the one
+       thing on the screen that copies by itself, the address selected whole on a double-click;
+       in Chrome's 320 px side panel the picture and the name on one line and the blocks under
+       them at the row's full width, the icon under the address at the row's end (#331, Q307);
+       then E's networks (Q301: "Use the networks display from E at D"), at the content's left
+       edge, 4 px between the two (.receive__on): B's row of grey logos and names that wraps,
+       then "Same address. Send only on these networks." at the small size, muted; on one network
+       its logo and name, then "Send only on Sepolia.". No Copy button.
+     E (.receive--e, Neon's C with B's networks): the code on the small stage (13) beside the
+       account (.receive__head): its 32 px picture, its name in the display face at --text-h3, on
+       as many lines as it needs, and "Scan to send here, or copy the address below." at the small
+       size, muted (.receive__who); then a key-value list (.kv, 11): "Address", the address whole
+       in blocks with its copy icon beside it (.addr-copy-row, 31), at the lead size where the list
+       is 20.5rem or wider and the body's under it, so the icon stays beside it at 320 px;
+       "Networks", B's row: each network's logo in grey, 16 px, and its name at the label size,
+       medium, in the main ink, in one row that wraps, a name never broken (.receive__networks
+       .receive__networks--quiet, 49: "Arbitrum One" whole at 320 px), then "Same address. Send
+       only on these networks." at the small size, muted; and Copy address, the primary, in the screen's
+       foot (3, 9).
+     Both name the networks under the code, in B's quiet row and a muted line, which the rules
+     above keep off Receive (the network first, in the pending note): options for Max to compare,
+     not yet decided.
+   <section class="receive receive--d" aria-label="Your Winterlock Wallet’s address">
+     <div class="receive__poster"><div class="qr-frame qr-frame--medium">…</div></div>
+     <div class="addr-copy-row"><div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span>
+       <div class="to-recipient__main"><p class="to-recipient__name">Winterlock Wallet</p><p class="addr-blocks" data-select="whole">…</p></div></div>
+       <button class="menu-button addr-copy" …>…</button></div>
+     <div class="receive__on"><ul class="receive__networks receive__networks--quiet" role="list"><li><img class="net-logo" …>Ethereum</li>…</ul>
+       <p class="t-small t-muted">Same address. Send only on these networks.</p></div>
+   </section>
+   <section class="receive receive--e" aria-label="Your Winterlock Wallet’s address">
+     <div class="receive__head"><div class="qr-frame qr-frame--small">…</div>
+       <div class="receive__who"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="receive__who-name">Winterlock Wallet</p><p class="t-small t-muted">Scan to send here, or copy the address below.</p></div></div>
+     <dl class="kv"><div class="kv__row"><dt>Address</dt><dd><div class="addr-copy-row"><p class="addr-blocks" data-select="whole">…</p><button class="menu-button addr-copy" …>…</button></div></dd></div>
+       <div class="kv__row"><dt>Networks</dt><dd><ul class="receive__networks receive__networks--quiet" role="list"><li><img class="net-logo" …>Ethereum</li>…</ul>
+         <p class="t-small t-muted">Same address. Send only on these networks.</p></dd></div></dl>
+   </section>
+   <div class="screen-foot"><button class="btn btn--primary" type="button"><span class="btn__labels"><span data-s="rest">Copy address</span><span data-s="done">Copied</span></span></button></div>
+   Contrast on night (#141929): the line under the networks and E's words --text-muted
+   (--ink-muted-night) 6.2:1; D's name and the networks' names --text-main (--ink-on-dark) 15.3:1;
+   the grey logos are decoration beside their names.
    ============================================================================================= */
 
 .receive {
@@ -8734,33 +9313,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
   color: var(--text-violet);
 }
 
-.receive__poster {
-  position: relative;
-  isolation: isolate;
-}
-
-/* The strata behind the stage's foot: three flat bands, hard stops. Not the first child, so
-   .stratum--bleed takes only the body's padding at each side. */
-.receive__strata {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  z-index: -1;
-  height: var(--space-10);
-  background: linear-gradient(to bottom, var(--stratum-sky) 0 calc(100% / 3), var(--scene-duo-mid) calc(100% / 3) calc(200% / 3), var(--stratum-dusk) calc(200% / 3) 100%);
-  pointer-events: none;
-}
-
-.receive__strata::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: var(--grain);
-  background-size: var(--grain-size);
-  opacity: var(--grain-opacity-dark);
-  pointer-events: none;
-}
-
 .receive__address {
   container-type: inline-size;
   display: flex;
@@ -8777,6 +9329,103 @@ a.activity-row:is(:focus-visible, .is-focus) {
 /* The blocks at the lead size beside the 32 px picture need 327 px. */
 @container (width < 20.5rem) {
   .receive__address .addr-blocks {
+    font-size: var(--text-body);
+  }
+}
+
+/* Option D (as built for Max to see): the code, the address with its name and its copy icon, then
+   E's networks, B's row and the line under it, as in E's list. */
+.receive__on {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* D in Chrome's 320 px side panel (#331; Max, Q307): the picture and the blocks beside it take 287
+   px, a pixel under the panel's row, 288 px (--panel-narrow less two --screen-side), and 14 px over
+   it where the screen scrolls with a classic scrollbar (273 px). So in a row of 18rem or less the
+   picture and the name share the first line, the name's middle on the picture's, and the blocks go
+   under them at the row's full width, at the body size still; the copy icon stays under the
+   address at the row's end. Wider (the 360 px window's row, 328 px, 313 with a scrollbar), as
+   above. */
+.receive--d .addr-copy-row {
+  container-type: inline-size;
+}
+
+@container (width <= 18rem) {
+  .receive--d .addr-copy-row > .addr-pic-row {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: var(--space-2);
+  }
+
+  .receive--d .addr-copy-row .to-recipient__main {
+    display: contents;
+  }
+
+  .receive--d .addr-copy-row .to-recipient__name {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .receive--d .addr-copy-row .addr-blocks {
+    flex-basis: 100%;
+  }
+}
+
+/* Option E (as built for Max to see): the small code beside the account, then the list. */
+.receive--e {
+  gap: var(--space-3);
+}
+
+.receive__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.receive__head > .qr-frame {
+  width: var(--qr-size-small);
+}
+
+.receive__who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.receive__who > p {
+  margin: 0;
+}
+
+.receive__who-name {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
+  overflow-wrap: anywhere;
+}
+
+.receive--e .kv dd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.receive--e .kv .addr-blocks {
+  font-size: var(--text-lead);
+}
+
+/* The blocks at the lead size and the icon need 317 px. */
+@container (width < 20.5rem) {
+  .receive--e .kv .addr-blocks {
     font-size: var(--text-body);
   }
 }
@@ -10066,7 +10715,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    signers, threshold and queue. The pieces:
    The logos of several networks (.net-marks): the networks an account's Home covers, their logos
    or marks (43) each a third over the one before it, in the build's order, ringed in the ground
-   by --rule-w so the edges read where they overlap. On the switcher's second line (27), on an
+   by --rule-w so the edges read where they overlap; beside an address, Ethereum first and on top
+   (below). On the switcher's second line (27), on an
    account's home and the screens that don't act: the Winterlock Wallet, at one address on every
    network, on all of them; a team Safe on those it stands on. A screen that acts on one network (a
    Safe's signers, its queue, a transaction, Send and its review, a token's page) shows the one
@@ -10075,6 +10725,18 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    (.sr-only, "Ethereum, Arbitrum One and Base · "). The account menu is a row an address
    (Q63), its networks' logos on its second line; the wallet one row; renaming or hiding a Safe
    names or hides it on each network the person has it on.
+   Beside an address the stack leads with Ethereum (Max, 18 Dec, of the account bar: "show
+   Ethereum as the top network, then base, then arbitrum. currently base sits above all"; and of
+   every such stack, Q301: "Ethereum on top, I meant the three network icons displayed next to the
+   address"): .net-marks--first-on-top, Ethereum first and on top, then Base, then Arbitrum One,
+   each a third under the one before it; in the testnet build the same, Sepolia, then Base
+   Sepolia, then Arbitrum Sepolia; any other network after them, in the build's order. Its tip
+   names them in that order. The stacks beside an address: the account bar's, the switcher's
+   second line on top of every screen (27); the account menu's rows (27); adding a Safe's (55),
+   the rows of "Safes you sign for" and the line under the Safe's address. Words that name the
+   networks keep the build's order: the words said for a screen reader beside a stack, adding a
+   Safe's "On Ethereum, Arbitrum One and Base", Receive's lists (42). Activity's line (39), a
+   stack beside no address, keeps the build's order, each over the one before.
    A token row's network (.token-row__art, .token-row__net): each row is one token on one
    network, so its page and Send from it need no second choice; the same token on two networks is
    two rows, never one (Q62). The logo stands in a box of --logo-size (as .token-head__mark, 47),
@@ -10168,6 +10830,28 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   margin-inline-start: calc(var(--net-mark) / -3);
 }
 
+/* A stack beside an address (the account bar's, the menu's rows, adding a Safe's; 27, 55): the
+   first on top, each under the one before it. A build has three networks at most. */
+.net-marks--first-on-top {
+  isolation: isolate;
+}
+
+.net-marks--first-on-top > :is(.net-logo, .net-mark) {
+  position: relative;
+}
+
+.net-marks--first-on-top > :nth-child(1) {
+  z-index: 3;
+}
+
+.net-marks--first-on-top > :nth-child(2) {
+  z-index: 2;
+}
+
+.net-marks--first-on-top > :nth-child(3) {
+  z-index: 1;
+}
+
 /* The logo's box, as the token page's (47): a logo's coin overhangs it, a disc fills it. */
 .token-row__art {
   position: relative;
@@ -10206,6 +10890,24 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   line-height: var(--leading-h3);
   color: var(--heading-color);
   white-space: nowrap;
+}
+
+/* Receive's options D and E (42, as built for Max to see): B's row of networks, each logo in grey
+   beside its name at the label size, medium, in the main ink; the row wraps, a name never broken. */
+.receive__networks--quiet {
+  gap: var(--space-1) var(--space-4);
+}
+
+.receive__networks--quiet > li {
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+}
+
+.receive__networks--quiet :is(.net-logo, .net-mark) {
+  filter: grayscale(1);
 }
 
 .tx-summary__network {
@@ -11024,23 +11726,24 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    Ethereum alone, where the host gives the window, its own row under the fee and "Total at most",
    before the folds: a check box (.choice, 4) with "Send when gas is low" on one line beside it,
    no chevron, the row a 44 px target reaching into the room between the review's parts, the box
-   level with the words. Checked, the fee line and the total take the window's fee, and under the
-   words, in line with them (.fee-low-gas__body), the window of the last days ("Over the last 7
-   days, usually under 4 gwei around 03:00–06:00 UTC.") and when it likely goes out ("Likely goes
-   out in about 6 hours."), in the small size and the muted ink, then the note that it waits,
-   signed, and can be cancelled (.fee-low-gas__note, the main ink). The fee options' summary then
-   says "When gas is low", no speed is chosen and the tip is off; choosing a speed unchecks it.
-   Nothing of it on Arbitrum One or Base.
+   level with the words.
+   Less primary (17 Dec; Max, Q229: "make it less primary - so no bold text - I guess the check is a
+   standard size, so keep it otherwise make it smaller. the text that appears, shorten it."): the
+   words in the regular weight, where the extension's labels are semibold; the box the standard
+   check of a choice, 20 px (--space-5, .choice > input), as it was. Checked, the fee line and the
+   total take the window's fee, the fee's two figures marked as they change (.mark-updated, below),
+   and under the words, in line with them, one sentence in the small size and the muted ink
+   (.fee-low-gas__body): "It waits until gas is low, for up to 7 days. Cancelling costs a fee." The
+   relayer would hold such a payment for up to 7 days, and a cancel pays a full fee; the window of
+   the last days, the estimate of when it goes out and the note that it waits signed are gone, as
+   nothing estimates it yet. The fee options' summary then says "When gas is low", no speed is
+   chosen and the tip is off; choosing a speed unchecks it. Nothing of it on Arbitrum One or Base.
    <div class="fee-low-gas">
      <label class="choice fee-low-gas__choice"><input type="checkbox" checked><span>Send when gas is low</span></label>
-     <div class="fee-low-gas__body">
-       <p>Over the last 7 days, usually under 4 gwei around 03:00–06:00 UTC.</p>
-       <p>Likely goes out in about 6 hours.</p>
-       <p class="fee-low-gas__note">It waits, signed, until then. You can cancel it before it goes out.</p>
-     </div>
+     <p class="fee-low-gas__body">It waits until gas is low, for up to 7 days. Cancelling costs a fee.</p>
    </div>
-   Contrast on night (#141929): the words and the note --ink-on-dark, 15.3:1; the window and the
-   estimate --ink-muted-night, 6.2:1. */
+   Contrast on night (#141929): the words --ink-on-dark, 15.3:1; the sentence --ink-muted-night,
+   6.2:1. */
 .fee-low-gas {
   display: flex;
   flex-direction: column;
@@ -11049,6 +11752,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 .fee-low-gas__choice {
   align-items: center;
+  font-weight: var(--weight-regular);
   white-space: nowrap;
 }
 
@@ -11062,21 +11766,83 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 }
 
 .fee-low-gas__body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  margin: 0;
   padding-inline-start: calc(var(--space-5) + var(--space-3));
   font-size: var(--text-small);
   line-height: var(--leading-small);
   color: var(--text-muted);
 }
 
-.fee-low-gas__body > p {
-  margin: 0;
+/* A figure marked as it changes (17 Dec; Max, Q229: "when clicking "Send when gas is low" make it
+   the ETH and dollar amounts flash with an amber "marking" not a fill but like a marker so it
+   looks like it has updated."): an amber stroke, as a highlighter draws it, behind the lower half
+   of the figure, never a box round it. It draws in from the figure's start, stays a moment and
+   fades, once, in --duration-marker (900 ms) on --ease: drawn by 30 %, full until 55 %, gone at
+   the end. While it shows, the figure takes the main ink, so it reads over the stroke, and
+   returns to its own ink as the stroke fades. With reduced motion there is no stroke and no change
+   of ink: the figure just changes. A figure is marked where a person's choice on the same screen
+   changes it: on Send's review, the fee in its coin and its dollars as "Send when gas is low" is
+   checked or unchecked (the review's total isn't). The page restarts the marker by drawing the
+   figure's span anew, with the class, at each change; the class is never on a figure as a screen
+   opens.
+   <p class="review-fee__line">Fee … <span class="mark-updated">0.000088 ETH</span> · <span class="fee-usd"><span class="mark-updated">$0.29</span></span></p>
+   The stroke is --marker, amber at 40 % over whatever is under it: #6C5030 on night, 2.4:1 against
+   it. Contrast on night (#141929): --ink-on-dark over the stroke 6.5:1, and through the fade, the
+   ink returning to --ink-muted-night as the stroke goes, never under 6.2:1; on snow --ink over it
+   10.5:1. Decoration: the words don't change for a screen reader, which reads the new figure. */
+.mark-updated {
+  position: relative;
+  z-index: 0;
+  animation: mark-updated-ink var(--duration-marker) var(--ease);
 }
 
-.fee-low-gas__note {
-  color: var(--text-main);
+.mark-updated::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-inline: -0.12em;
+  inset-block-end: 0.1em;
+  block-size: 0.5em;
+  background: var(--marker);
+  opacity: 0;
+  transform-origin: left center;
+  pointer-events: none;
+  animation: mark-updated var(--duration-marker) var(--ease);
+}
+
+@keyframes mark-updated {
+  0% {
+    opacity: 1;
+    transform: scaleX(0);
+  }
+
+  30%,
+  55% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes mark-updated-ink {
+  0%,
+  55% {
+    color: var(--text-main);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark-updated {
+    animation: none;
+  }
+
+  .mark-updated::before {
+    content: none;
+  }
 }
 
 /* Send's review (17 Dec, Q168; Max's picks, Q215: "I like C for amount but add Bob as we currently
@@ -11410,10 +12176,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   border-top: 0;
 }
 
-/* The row's ground over the count 8 px, under it 12 (Q135): the chip 12 px under the heading's
-   line, as Activity's rows under a day's heading. */
+/* Equal 8 px top and bottom hover space around the pending count row. */
 .pending-block .list-row {
-  padding-block-start: var(--space-2);
+  padding-block: var(--space-2);
   border-radius: var(--radius);
 }
 
@@ -12228,13 +12993,32 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    switcher's rows (27), its threshold ("2 of 3") and the chevron at the end (.list-row__side).
    "Add by address": the Safe's address field (4) and Check, then "Scan a QR code", whose screen
    is the QR frame (13) as the camera's stage, the loading bands (V-36) in it while it looks.
-   The Safe: its address in blocks (31), its networks, a name for the person alone (4), then the
-   Safe check (37): the threshold, the signers with the person's marked "You", the verdict. A
-   signer goes on with "Use this Safe here"; anyone else reads that they can watch it, not sign,
+   The Safe: its address in blocks (31), its networks (their logos stacked, Ethereum first and on
+   top, then their names in the build's order, 49), then the Safe check (37): the threshold,
+   the signers with the person's marked "You", the verdict. Once the check has read (Max, 17 Dec,
+   Q233, C), a Safe that can be added takes a name for the person alone (4), "Name", its hint
+   "Only you see it.", between its networks and its check. A signer goes on with "Use this Safe
+   here"; anyone else reads, in a pending note (1) over the name, that they can watch it, not sign,
    and may ask its signers to add them: their signer address in blocks, and what to ask (37).
-   This browser's key for this Safe, in plain words first: a new payment key, made here, that
-   signs for this Safe alone, so a key for one Safe can never move another; then what it can and
-   can't do, as a transaction's facts (52). Its review, its sending and its end are a change's in
+   "Use this Safe here" and "Watch this Safe" go on only with a name (Q242), and stay enabled
+   (Q243): a tap on either with the name empty marks the name's field missing (4, .field--missing):
+   the screen to the top, its edge and label in the danger colour, "Enter Name", one shake, focus
+   in it; "Watch this Safe" on the ask's screen, which has no name, comes back to the Safe's screen
+   to do the same.
+   A Safe that can't be added says so in a danger note (1) above the check's threshold, so it
+   shows without scrolling: one line and "Why?", a term (1) whose tip says why and what to do.
+   One case for each reason the wallet's check gives (johba's review of #310, 18 Dec): "Can't add:
+   this Safe has a module." (an add-on that can move funds without its signers), "… has a guard.",
+   "… has a module guard.", "… has no fallback handler.", "Can't add: the wallet doesn't sign with
+   this Safe's handler yet." and "Can't add: the wallet doesn't sign for this Safe's version yet."
+   (any Safe but 1.4.1 L2 behind the pinned proxy). Then no name, no step bar and no way on; the
+   check's own note on a module is left out, as the line says it.
+   This browser's key for this Safe, "A key for this Safe" (Max, 17 Dec, Q228: C of the three
+   looks built for Q218): one sentence, "This browser makes a new payment key that signs for this
+   Safe alone.", its payment key a term (the glossary's tip), then what the key can and can't do,
+   a line each as a state mark (5, .key-can): yes, protected, "This key can sign this Safe's
+   transactions."; no, muted (--unknown's ink, never red: a limit, not a fault), "This key can't
+   sign for your wallet or any other Safe.". Its review, its sending and its end are a change's in
    Security (54): what changes; the networks in a list, a row a network led by its logo or, on a
    test network, its mark (43; .list-row:has(> .net-mark)); who pays (the relayer, on test
    networks) and how it is signed (the manager key); Hold to confirm (3); one transaction a
@@ -12277,51 +13061,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   align-items: center;
 }
 
-/* "A key for this Safe", quieter, in three looks for Max to compare (17 Dec, Q218: "clean up the
-   'a key for this safe' page. it is very noisy. give me a couple options"; the extension's setting
-   join:keyLook; the play page's join-key, join-key-b and join-key-c). It said two sentences and
-   five facts; each look says one sentence, "This browser makes a new payment key that signs for
-   this Safe alone.", its payment key a term (.term, the glossary's tip), and fits 320 × 600 px.
-     A  the sentence, then a quiet fold (18), "What can this key do?", over its facts (52): Can,
-        Can't, Kept, Added by (the manager key, a term, on each network, one transaction each).
-     B  a small picture in characters, as the intro pictures (41), DM Mono at the mono size,
-        medium, the heading's ink: the Safe, a vault with double walls, "Safe" and its dial "(+)",
-        and under it the key on a ring in its floor, the tether muted, the key's bow the # in
-        amber (.g-a); still, no script; decoration (aria-hidden), the sentence under it centred
-        (.key-pic__line) saying what it shows. 11 rows of 22 characters, about 185 × 185 px.
-     C  the sentence, then what the key can and can't do, a line each as a state mark (5): yes,
-        protected, "Signs this Safe's transactions"; no, muted (--unknown's ink, never red: a
-        limit, not a fault), "Never your wallet or another Safe" (.key-can).
-   <div class="key-pic" aria-hidden="true"><span class="key-pic__row">.====…</span>…<span class="key-pic__row">        ( <span class="g-a">#</span> )</span>…</div>
-   <p class="key-pic__line">This browser makes a new …</p>
-   <ul class="key-can"><li class="state-mark state-mark--protected">…</li><li class="state-mark state-mark--unknown">…</li></ul> */
-.key-pic {
-  display: grid;
-  justify-content: center;
-  font-family: var(--font-mono);
-  font-size: var(--text-mono);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
-  color: var(--heading-color);
-  white-space: pre;
-}
-
-.key-pic__row {
-  display: block;
-}
-
-.key-pic .g-a {
-  color: var(--state-amber);
-}
-
-.key-pic .g-m {
-  color: var(--text-muted);
-}
-
-.key-pic__line {
-  text-align: center;
-}
-
+/* What this browser's key can and can't do, a state mark (5) a line, 8 px apart, no bullets.
+   <ul class="key-can"><li class="state-mark state-mark--protected"><svg class="state-mark__glyph" …><use href="icons.svg#state-yes"/></svg>This key can sign …</li><li class="state-mark state-mark--unknown"><svg …><use href="icons.svg#state-no"/></svg>This key can't sign …</li></ul> */
 .key-can {
   display: flex;
   flex-direction: column;
@@ -12329,4 +13070,773 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* =============================================================================================
+   56. The panel over Home after a setup (extension, 18 Dec; for Max to see; Max's note on Q266:
+   "after creating. make a more "on top" look of "home" like a modal on top. with the same
+   background dark as the "open address dropdown". there is a small winterlock mark spinner and a
+   smaller text. also depending on each flow a different screen and text."; Q276): Home comes up
+   as the wallet is made, dimmed under the account menu's scrim (--scrim-night, 27) from the
+   window's top to its foot, the bar included, and over it, in the middle, a panel: the night with
+   its grain inside the field's edge, as the account menu is on night (27), the screen's side space
+   (--screen-side) from the window's edges and at most the side panel's width (--panel-narrow).
+   In it, centred: the turning mark (V-42) small, at --mark-ready, its characters at
+   --mark-ready-char; the words under it, the first line in the display face at --text-h3, what
+   comes next under it in the body face at the small size; then the way on, full width.
+   While the wallet is made, "Creating your wallet…" alone, no button. Then the path's own end:
+   "Your wallet is ready." and Done; after a side door, the next step in a line and its button, the
+   primary, with Later under it (.btn--quiet). The words are a polite live region, so the change
+   is said. The panel is a dialog (role="dialog", aria-modal, named by its words); Home under it is
+   inert until it closes: Done, Later and Escape close it and put focus back on Home, the primary
+   of a side door goes on to its screen. A tap on the scrim reaches nothing and closes nothing: the
+   panel says what comes next, so it waits for a choice (the account menu closes on a tap, 27).
+   Contrast on night (#141929): the words --ink-on-dark, 15.3:1; the panel's edge --rule-field,
+   4.7:1, and 5.3:1 on the scrim's #090B12; the buttons as everywhere (3).
+   <div class="ready-over">
+     <div class="ready-over__panel" role="dialog" aria-modal="true" aria-labelledby="ready-words" tabindex="-1">
+       <div class="hero-mark ready-over__mark" data-v="V-42"></div>
+       <div class="ready-over__words" id="ready-words" aria-live="polite">
+         <p class="ready-over__title">Your wallet is ready.</p>
+         <p class="ready-over__line">Next, send your coins here from your other wallet.</p>
+       </div>
+       <div class="ready-over__go">
+         <a class="btn btn--primary" href="…">Show my address</a>
+         <button class="btn btn--quiet" type="button">Later</button>
+       </div>
+     </div>
+   </div>
+   ============================================================================================= */
+
+/* The scrim over the whole window, over the screen bar, which sticks at z-index 5 (9). */
+.ready-over {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--screen-side);
+  background: var(--scrim-night);
+}
+
+.ready-over__panel {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--panel-narrow);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-4) var(--space-4);
+  background: var(--surface);
+  color: var(--text-main);
+  border: var(--rule-w) solid var(--field-edge);
+  text-align: center;
+}
+
+.stratum--night .ready-over__panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  opacity: var(--grain-opacity-dark);
+  pointer-events: none;
+}
+
+/* The panel holds focus only while nothing in it takes it (while the wallet is made). */
+.ready-over__panel:focus {
+  outline: none;
+}
+
+.ready-over__mark {
+  --turn-char: var(--mark-ready-char);
+  flex: none;
+  width: var(--mark-ready);
+}
+
+/* Balanced, so a centred line never ends on one word alone. */
+.ready-over__words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  text-wrap: balance;
+}
+
+.ready-over__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
+}
+
+.ready-over__line {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.ready-over__go {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-2);
+}
+
+/* =============================================================================================
+   57. A site's request over the screen (the flat wallet, 19 Dec; for Max to see; Max's note on the
+   tester page's Connect: "When I click connect this screen looks off. It should have the same dark
+   background behaviour like the address picker from top."): where the wallet's screens show a
+   site's request (to connect, a transaction, a message, a refused transaction's note), it opens
+   as the account menu opens (27), on every screen: a sheet hanging from the screen bar's row,
+   as wide as the bar, the night with its grain inside the field's edge, and under it the menu's
+   scrim (--scrim-night) from the row's foot to the panel's, over the head, the site bar and the
+   body. One rule draws the menu and the sheet, one the scrims, so both open alike; no motion, as
+   the menu has none. The row stays lit, as under the menu, but nothing in it is reached while the
+   request is open: the switcher and the bar's menu are inert with all that lies under the scrim.
+   The request no longer stands in the bar's flow, so it never makes the bar taller (Q330), and a
+   note in it never unsticks the bar (9). Its body (.bar-sheet__body) has the screen's side space
+   and --space-4 above and below, and scrolls where the request is taller than the sheet (a
+   transaction's review with its balance changes), as the menu's rows scroll; the sheet is never
+   taller than the room the menu has. A dialog (role="dialog", aria-modal, named by the request's
+   title): focus moves into it as it opens (the step's title in the connect steps, else the
+   sheet), and goes back where it was once the request closes. Escape is Cancel (Reject,
+   Dismiss): it refuses the request, as the button does. A tap on the scrim reaches nothing and
+   closes nothing, as on the panel over Home (56): a site's request waits for an answer, and a
+   stray tap is none (the menu's scrim closes the menu, 27). The connect steps stand in a ruled
+   panel (.panel), their groups --space-3 apart, as the release's request shows them (48).
+   Contrast on night (#141929): the sheet's edge --rule-field, 4.7:1, and 5.3:1 on the scrim's
+   #090B12; its words as the request's on night.
+   <header class="screen-bar__row">
+     …the switcher, the bar's menu…
+     <div class="bar-sheet__scrim" aria-hidden="true"></div>
+     <div class="bar-sheet" role="dialog" aria-modal="true" aria-label="A site asks to connect" tabindex="-1">
+       <div class="bar-sheet__body">
+         <section class="panel"><h2 class="panel__title">A site asks to connect</h2>…</section>
+       </div>
+     </div>
+   </header>
+   ============================================================================================= */
+
+/* Focus targets a screen moves focus to (tabindex -1, never tabbed to): no ring (Max, 19 Dec). */
+.site-bar__title:focus,
+.bar-sheet:focus {
+  outline: none;
+}
+
+.bar-sheet__body {
+  padding: var(--space-4) var(--screen-side);
+}
+
+@container (min-width: 28rem) {
+  .bar-sheet__body {
+    padding-inline: var(--screen-side-wide);
+  }
+}
+
+/* A tall request's buttons (a transaction, a message) are the body's last child, a foot stuck to
+   the sheet's bottom while the request scrolls (Max, Q340); it runs edge to edge, out of the body's
+   side space (inside the guard, display: contents); the body keeps no padding below it, so the foot sticks to the sheet's edge. */
+.bar-sheet__body:has(.screen-foot) {
+  padding-bottom: 0;
+}
+
+.bar-sheet__body .screen-foot {
+  margin-inline: calc(var(--screen-side) * -1);
+}
+
+@container (min-width: 28rem) {
+  .bar-sheet__body .screen-foot {
+    margin-inline: calc(var(--screen-side-wide) * -1);
+  }
+}
+
+
+/* =============================================================================================
+   58. Unified transaction and message review (Option D, 19 Dec): one review layout for Wallet
+   and Safe Send, and for site requests (swap, send, approve, no estimate, warning, batch and
+   message). Site requests open as their own opaque screen (.bar-sheet--full) with the site's
+   icon/host on the left and the network on the right (.tx-site-bar); the transaction summary
+   reuses the Send dusk band (.tx-band, --tint-dusk) edge to edge, paired with a compact
+   structured receipt below (.tx-receipt: Wallet/Network, Fee, Total at most, inline Details ▸).
+   Messages drop the outer dusk box and use a smaller headline (.tx-msg).
+   All values come from tokens.css. Contrast on night (#141929) and --tint-dusk (#292938):
+   --ink-on-dark 15.3:1 / 12.6:1, --ink-muted-night 6.1:1 / 5.1:1, --state-amber-text-dark
+   12.1:1 / 10.0:1, --state-danger-text-dark 11.5:1 / 9.5:1.
+   ============================================================================================= */
+
+.bar-sheet.bar-sheet--full {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text-main);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.bar-sheet--full .bar-sheet__body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 0;
+  overflow: visible;
+}
+
+.bar-sheet--full .bar-sheet__body > .ask-guard {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot {
+  margin-top: auto;
+  margin-inline: 0;
+}
+
+.bar-sheet--full .bar-sheet__body > .ask-guard > .screen-foot {
+  position: sticky;
+  bottom: 0;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot:not(.screen-foot--stack) {
+  flex-wrap: nowrap;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot:not(.screen-foot--stack) > .btn--primary {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot:not(.screen-foot--stack) > .btn--secondary {
+  flex: 0 0 auto;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot > .btn {
+  padding-inline: var(--space-3);
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot--stack {
+  flex-wrap: wrap;
+}
+
+.bar-sheet--full .bar-sheet__body .screen-foot--stack > .btn {
+  flex: 1 1 100%;
+}
+
+.tx-site-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--target);
+  padding: var(--space-2) var(--screen-side) var(--space-1);
+}
+
+.tx-site-bar .site-bar__site {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tx-site-bar .site-bar__host {
+  font-size: var(--text-label);
+}
+
+.tx-site-bar__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tx-site-bar__disc {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: 50%;
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--rule-field);
+  font-family: var(--font-display);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-on-dark);
+  overflow: hidden;
+}
+
+.tx-site-bar__disc img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.tx-site-bar__host {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-on-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tx-site-bar__net {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  color: var(--ink-muted-night);
+  white-space: nowrap;
+}
+
+.tx-site-bar__net img {
+  width: var(--net-mark);
+  height: var(--net-mark);
+  display: block;
+}
+
+.tx-review {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--screen-side) var(--space-3);
+}
+
+.tx-band {
+  margin-inline: calc(var(--screen-side) * -1);
+  padding: var(--space-3) var(--screen-side);
+  background: var(--tint-dusk);
+  border-block: var(--rule-w) solid var(--rule-night);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tx-band__verb {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-tight);
+  color: var(--ink-muted-night);
+}
+
+.tx-band__poster {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tx-band__poster > .token-row__logo,
+.tx-band__poster > .token-row__mark {
+  width: var(--picture-lg);
+  height: var(--picture-lg);
+  flex: none;
+}
+
+.tx-band__poster > .token-row__mark--danger {
+  background: var(--state-danger);
+  border-color: var(--state-danger-text-dark);
+  color: var(--ink-on-dark);
+}
+
+.tx-band__poster-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tx-band__token-meta {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--ink-muted-night);
+}
+
+.tx-band__poster > .poster__figure {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.tx-band__fig {
+  font-family: var(--font-display);
+  font-size: var(--text-display-floor);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  color: var(--ink-on-dark);
+  overflow-wrap: anywhere;
+}
+
+.tx-band__fig--xl {
+  font-size: var(--text-poster-long);
+}
+
+.tx-band__fig--in {
+  color: var(--state-amber-text-dark);
+}
+
+.tx-band__fig--danger {
+  color: var(--state-danger-text-dark);
+}
+
+.tx-band__unit {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-medium);
+  color: var(--ink-muted-night);
+  margin-left: var(--space-1);
+}
+
+.tx-band__fig--in .tx-band__unit {
+  color: var(--state-amber-text-dark);
+}
+
+.tx-band__fig--danger .tx-band__unit {
+  color: var(--state-danger-text-dark);
+}
+
+.tx-band__fn {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+  color: var(--ink-on-dark);
+  overflow-wrap: anywhere;
+}
+
+.tx-band__party {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.tx-band__party-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tx-band__party-name {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--ink-on-dark);
+}
+
+.tx-tok-mark {
+  flex: none;
+  width: var(--picture-lg);
+  height: var(--picture-lg);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.tx-tok-mark--eth {
+  background: var(--logo-disc-night);
+}
+
+.tx-tok-mark--eth img {
+  width: 62%;
+  height: 62%;
+  display: block;
+}
+
+.tx-tok-mark--logo img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.tx-tok-mark--letter {
+  background: var(--stratum-sky);
+  border: var(--rule-w) solid var(--rule-field);
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-on-dark);
+}
+
+.tx-tok-mark--danger {
+  background: var(--state-danger);
+  border-color: var(--state-danger-text-dark);
+}
+
+.tx-warn-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: var(--rule-w-strong) solid var(--state-violet);
+  background: var(--tint-surface);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--state-violet-text-dark);
+}
+
+.tx-warn-bar .addr {
+  width: 100%;
+  color: var(--ink-on-dark);
+}
+
+.tx-warn-bar .moves {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+.tx-warn-bar--danger {
+  border-inline-start-color: var(--state-danger-night);
+  color: var(--state-danger-text-dark);
+}
+
+.tx-warn-bar p {
+  margin: 0;
+}
+
+.tx-warn-bar strong {
+  font-weight: var(--weight-semibold);
+}
+
+.tx-cap-note {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--state-danger-text-dark);
+}
+
+.tx-receipt {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  border-top: var(--rule-w) solid var(--rule-night);
+  padding-top: var(--space-2);
+}
+
+.tx-receipt__kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: 3px;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.tx-receipt__kv--strong {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+}
+
+.tx-receipt__k {
+  color: var(--ink-muted-night);
+  flex: none;
+}
+
+.tx-receipt__v {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-on-dark);
+  min-width: 0;
+  text-align: right;
+}
+
+.tx-receipt__v img {
+  width: var(--net-mark);
+  height: var(--net-mark);
+  display: block;
+  flex: none;
+}
+
+.tx-receipt .disclosure {
+  margin-top: var(--space-1);
+}
+
+.tx-receipt .disclosure__summary {
+  min-height: var(--space-8);
+  padding-block: var(--space-1);
+  font-size: var(--text-small);
+  color: var(--ink-muted-night);
+}
+
+.tx-receipt .disclosure__summary:hover {
+  color: var(--ink-on-dark);
+}
+
+.tx-receipt .disclosure__body {
+  padding-top: var(--space-2);
+  border-top: var(--rule-w) solid var(--rule-night);
+}
+
+/* Message / signature review: no outer dusk box, smaller headline (Option D, 5d445e7). */
+.tx-msg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.tx-msg__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--ink-on-dark);
+  overflow-wrap: anywhere;
+}
+
+.tx-msg__meaning {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--ink-muted-on-dark);
+}
+
+.tx-msg__body {
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--rule-night);
+  border-radius: var(--radius);
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--ink-on-dark);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.tx-msg__hash {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--text-small);
+}
+
+.tx-msg__hash-label {
+  color: var(--ink-muted-night);
+}
+
+.tx-msg__hash-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  color: var(--ink-muted-on-dark);
+  overflow-wrap: anywhere;
+}
+
+/* Keep the Wallet/Safe Send review dusk band and receipt aligned with Option D. */
+.send-review .review-summary {
+  padding-block: var(--space-3);
+  gap: var(--space-2);
+}
+
+.send-review .review-summary .tx-band__poster {
+  gap: var(--space-2);
+}
+
+.send-review .tx-receipt {
+  margin-top: var(--space-2);
+}
+
+.send-review .tx-receipt .fee-low-gas {
+  margin-block: var(--space-1);
+}
+
+.send-review .tx-receipt .disclosure__summary {
+  min-height: var(--target);
+}
+
+.send-review .review-folds {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: var(--space-1);
+}
+
+/* Connect request sheet spacing, inline progress seconds, icon copy button, and stacked pending foot (19 Dec). */
+.bar-sheet__body .panel .panel {
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+}
+
+.bar-sheet__body .site-bar__actions {
+  margin-top: var(--space-2);
+}
+
+.progress__secs {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  flex: none;
+}
+
+.addr__copy--icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-muted-night);
+  cursor: pointer;
+}
+
+.addr__copy--icon:hover {
+  background: var(--tint-hover);
+  color: var(--ink-on-dark);
+}
+
+.addr__copy--icon.is-done {
+  color: var(--state-amber-text-dark);
+}
+
+.addr__copy--icon svg {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.screen-foot--pending {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.screen-foot--pending > .btn:first-child,
+.screen-foot--pending > .btn:nth-child(2):last-child {
+  grid-column: 1 / -1;
+}
+
+.screen-foot--pending > .btn {
+  width: 100%;
+  padding-inline: var(--space-3);
+  white-space: nowrap;
 }

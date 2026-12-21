@@ -8,7 +8,7 @@ import { Term } from '../ui'
 /** The glossary's tips, word for word. */
 export const KEY_TIPS = {
   manager: 'The key that decides which devices can sign for your Winterlock signer. It comes from your recovery words and signs no payment itself.',
-  payment: 'A key this browser makes for itself, never from your words. It signs payments and messages for one Safe; your manager key adds or removes it.',
+  payment: 'A key a device makes for itself, never from your words. It signs for one Safe; your manager key adds or removes it.',
   onetime: 'A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.',
 }
 export type KeyTerm = keyof typeof KEY_TIPS

@@ -12,6 +12,8 @@ import { ctxFor, forgetContexts, monotonicClient, rpcUrlFor, short } from '../li
 import { CHAINS, type ChainConfig, chainOn, enabledChains, safeUrl } from '../lib/chains'
 import { putSetting } from '../lib/db'
 import { inExtension } from '../lib/extension'
+import { flatBuild, flatTestnets } from '../lib/flat-networks'
+import { HOSTED_RELAYER } from '../lib/flat-relay'
 import { persisted } from '../lib/platform'
 import { queueHosts } from '../lib/queues'
 import { DEFAULT_RELAYER, putRelayerUrl, relayerUrl } from '../lib/relayer'
@@ -32,6 +34,12 @@ export const TEXTS = {
   relayerDoes: 'What it does',
   /** the heading of what the default relayer keeps (data-testid="service-keeps-relayer") */
   relayerKeeps: (host: string) => `What the default relayer (${host}) keeps`,
+  /** under the networks, in the test networks' build, which sets each one's RPC (lib/chain.ts,
+   * rpcUrlFor; data-testid="rpc-fixed") */
+  rpcFixed: 'This build sets each network’s RPC.',
+  /** under the relayer, in a flat wallet's build, which sets it (lib/relayer.ts, relayerUrl;
+   * data-testid="relayer-fixed") */
+  relayerFixed: 'This build sets the relayer.',
   /** under a chain's RPC, while its endpoint is tested (data-testid="rpc-runs-<chain>", data-runs="checking") */
   runsChecking: 'Testing whether it can run a transaction ahead of time…',
   /** data-runs="eth_simulateV1" or "debug_traceCall" */
@@ -143,6 +151,8 @@ export function Settings(props: { at?: string }) {
   const [draft, setDraft] = useState('')
   const [stored, setStored] = useState<boolean | undefined>()
   const act = useAction()
+  // the test networks' build sets each one's RPC (lib/chain.ts, rpcUrlFor): shown, not changed
+  const fixed = flatTestnets()
 
   useEffect(() => {
     ;(async () => {
@@ -188,7 +198,7 @@ export function Settings(props: { at?: string }) {
                   {chainOn(c) ? <span class="state-mark state-mark--chip state-mark--protected">on</span> : <span class="state-mark state-mark--chip">off for now</span>} RPC{' '}
                   <code data-testid={`rpc-host-${c.id}`}>{urls[c.id] ? safeUrl(urls[c.id]) : '…'}</code>
                 </span>
-                {editing === c.id ? null : (
+                {editing === c.id || fixed ? null : (
                   <button type="button" class="btn btn--quiet" data-testid={`rpc-edit-${c.id}`} onClick={() => setEditing(c.id)}>
                     Change
                   </button>
@@ -227,7 +237,7 @@ export function Settings(props: { at?: string }) {
                 )
               )}
               {/* the member's own endpoint can't, or didn't answer: the public default, tested on a click (#96) */}
-              {(runs[c.id] === 'no' || runs[c.id] === 'unknown') && urls[c.id] && !sameEndpoint(urls[c.id], c.defaultRpc) && !defaults[c.id] && (
+              {!fixed && (runs[c.id] === 'no' || runs[c.id] === 'unknown') && urls[c.id] && !sameEndpoint(urls[c.id], c.defaultRpc) && !defaults[c.id] && (
                 <p class="t-small rpc-more">
                   <button type="button" class="btn btn--quiet" data-testid={`rpc-test-default-${c.id}`} onClick={() => testDefault(c)}>
                     {TEXTS.defaultTest(host(c.defaultRpc))}
@@ -250,6 +260,11 @@ export function Settings(props: { at?: string }) {
             </dd>
           </div>
         ))}
+        {fixed && (
+          <p class="t-small" data-testid="rpc-fixed">
+            {TEXTS.rpcFixed}
+          </p>
+        )}
         <p class="t-muted t-small" data-testid="rpc-runs-means">
           <Term tip={TEXTS.runsMeans}>Why run it ahead of time?</Term>
           {' · '}
@@ -261,6 +276,7 @@ export function Settings(props: { at?: string }) {
       <RelayerSetting safeService={safeOn} />
       <OutsideServices
         at={props.at}
+        fixed={fixed}
         ready={Object.keys(urls).length > 0}
         onFlip={(id, on) => {
           if (id !== SAFE_SERVICE_ID) return
@@ -327,6 +343,8 @@ function RelayerSetting(props: { safeService: boolean | undefined }) {
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // a flat wallet's build sets it (lib/relayer.ts, relayerUrl): shown, not changed
+  const fixed = flatBuild()
   useEffect(() => {
     relayerUrl(app.env.db).then(setUrl)
   }, [editing])
@@ -346,12 +364,17 @@ function RelayerSetting(props: { safeService: boolean | undefined }) {
       <p class="t-small">
         <Term tip="It sends transactions and the Safe reimburses it.">What it does</Term>:{' '}
         <code data-testid="relayer-url">{url}</code>{' '}
-        {!editing && (
+        {!editing && !fixed && (
           <button type="button" class="btn btn--quiet" data-testid="relayer-edit" onClick={() => (setDraft(url), setEditing(true))}>
             Change
           </button>
         )}
       </p>
+      {fixed && (
+        <p class="t-small" data-testid="relayer-fixed">
+          {TEXTS.relayerFixed}
+        </p>
+      )}
       {url && <QueueHosts relayer={url} safeService={props.safeService} />}
       {editing && (
         <form
@@ -464,7 +487,7 @@ function WaitingSetting(props: { safeOn: boolean | undefined }) {
 /** Every service outside this browser that the app talks to (lib/services.ts), in the privacy
  * page's order: what it gets and when, the rest behind a fold, and a switch where the member may
  * turn it off. Once it and the panels above it are `ready`, it scrolls to the part `at` names. */
-function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: string, on: boolean) => void }) {
+function OutsideServices(props: { at?: string; ready: boolean; fixed?: boolean; onFlip?: (id: string, on: boolean) => void }) {
   const app = useApp()
   const [on, setOn] = useState<Record<string, boolean>>({})
   const [saved, setSaved] = useState<string | null>(null)
@@ -480,7 +503,12 @@ function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: str
     })()
     readRelayer()
   }, [])
-  const otherRelayer = relayer !== null && origin(relayer) !== origin(DEFAULT_RELAYER)
+  // the relayer whose records the fold describes: the hosted one in the test networks' build
+  // (lib/flat-relay.ts, flatRelayUrl), else the build's default
+  const defaultRelayer = flatTestnets() ? HOSTED_RELAYER : DEFAULT_RELAYER
+  const otherRelayer = relayer !== null && origin(relayer) !== origin(defaultRelayer)
+  // where the build sets the RPC or the relayer, there is nothing to choose
+  const choosable = (at: 'networks' | 'relayer') => !(at === 'networks' ? props.fixed : flatBuild())
   const loaded = Object.keys(on).length > 0
   useEffect(() => {
     if (props.at && props.ready && loaded) reveal(props.at)
@@ -523,7 +551,7 @@ function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: str
         {s.instead && (
           <p class="t-small t-muted">
             {s.instead}
-            {s.chosenAt && (
+            {s.chosenAt && choosable(s.chosenAt.at) && (
               <>
                 {' '}
                 <button type="button" class="btn btn--quiet" data-testid={`service-to-${s.chosenAt.at}`} onClick={() => reveal(s.chosenAt!.at)}>
@@ -552,7 +580,7 @@ function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: str
                     <li key={m}>{m}</li>
                   ))}
                 </ul>
-                <h4 data-testid={`service-keeps-${s.id}`}>{TEXTS.relayerKeeps(host(DEFAULT_RELAYER))}</h4>
+                <h4 data-testid={`service-keeps-${s.id}`}>{TEXTS.relayerKeeps(host(defaultRelayer))}</h4>
                 <ul>
                   {s.defaultKeeps.map((m) => (
                     <li key={m}>{m}</li>

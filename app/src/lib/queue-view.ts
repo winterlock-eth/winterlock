@@ -29,7 +29,7 @@ export type Verdict = 'counts' | 'duplicate' | 'not-valid' | 'not-checked'
  *   - 'other-signer': it recovers to an address other than the owner the queue names;
  *   - 'no-signer': no address can be recovered from it;
  *   - the others as confirmations.ts's Refusal. */
-export type Reason = 'duplicate' | 'wrong-hash' | 'unreadable' | 'not-owner' | 'no-code' | 'not-approved' | 'contract-refuses' | 'other-signer' | 'no-signer'
+export type Reason = 'duplicate' | 'wrong-hash' | 'unchecked' | 'unreadable' | 'not-owner' | 'no-code' | 'not-approved' | 'contract-refuses' | 'other-signer' | 'no-signer'
 
 /** What a signature's line says the shown address is: 'you' and 'owner' only for one that is
  * valid; the member's own owner's address, or another owner's, on one that isn't (never "you":
@@ -82,7 +82,7 @@ function whoOf(fromSignature: boolean, role: Role | null, valid: boolean): Who {
 
 export function signatureView(c: CheckedConfirmation, owners: readonly string[], me: string): SignatureView {
   const shown = c.signer ?? c.owner ?? ''
-  const verdict: Verdict = c.counts ? 'counts' : c.why === 'duplicate' ? 'duplicate' : c.why === 'wrong-hash' ? 'not-checked' : 'not-valid'
+  const verdict: Verdict = c.counts ? 'counts' : c.why === 'duplicate' ? 'duplicate' : c.why === 'wrong-hash' || c.why === 'unchecked' ? 'not-checked' : 'not-valid'
   const listedAs = c.owner ? getAddress(c.owner) : null
   const listedRole = roleOf(listedAs, owners, me)
   const r = !!c.held?.includes('relayer')
@@ -111,7 +111,8 @@ export interface ListedCounts {
   forged: number
   /** copies of an owner's signature that counts already */
   duplicate: number
-  /** not checked: the fields don't hash to the hash they are listed under */
+  /** not checked: the fields don't hash to the hash they are listed under, or the RPC endpoint
+   * didn't answer its check */
   unchecked: number
 }
 

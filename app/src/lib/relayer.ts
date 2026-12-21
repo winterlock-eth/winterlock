@@ -1,12 +1,20 @@
 // The relayer's terms, Safe quotes and signed transactions.
 import { type Address, type Hex, getAddress, isAddress } from 'viem'
 import { putSetting, setting } from './db'
+import { flatBuild } from './flat-networks'
+import { flatRelayUrl } from './flat-relay'
 
 /** The relayer this build uses until Settings names another: the one RELAYER_URL named at build
  * time (vite.config.ts), else one on this machine. */
 export const DEFAULT_RELAYER = __DEFAULT_RELAYER__ || 'http://127.0.0.1:8547'
 
+/** The relayer this browser uses. In a flat wallet's build (flatBuild), the flat wallet's own
+ * (lib/flat-relay.ts, flatRelayUrl: the hosted one on the test networks, or the one
+ * VITE_FLAT_RELAYER names), whatever Settings names, so that its screens read the queue its
+ * payments go through; DEFAULT_RELAYER where it has none. Elsewhere the one Settings names, else
+ * DEFAULT_RELAYER. */
 export async function relayerUrl(db: IDBDatabase): Promise<string> {
+  if (flatBuild()) return flatRelayUrl() ?? DEFAULT_RELAYER
   return (await setting<string | null>(db, 'relayer')) ?? DEFAULT_RELAYER
 }
 

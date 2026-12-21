@@ -182,6 +182,44 @@ fn same_evm_identity_separate_tree_contexts_and_creation_inputs() {
 }
 
 #[test]
+fn manager_keys_of_24_and_12_words() {
+    let v = load(VECTORS);
+    let manifest = load(include_str!("../../contracts/flat-owner.json"));
+    let deployer = arr(&manifest["deployer"]);
+    let salt = arr(&manifest["member"]["salt"]);
+    let prefix = bytes(&manifest["member"]["initCodePrefix"]);
+    let mut keys = Vec::new();
+    for (version, name) in PATHS {
+        let w = &v[name]["winterlock"];
+        for case in w["managers"].as_array().unwrap() {
+            let seed = bytes(&case["entropy"]);
+            let (root, key) = match seed.len() {
+                32 => {
+                    let seed = seed.try_into().unwrap();
+                    (version.phrase_root(&seed).unwrap(), version.phrase_key(&seed).unwrap())
+                }
+                16 => {
+                    let seed = seed.try_into().unwrap();
+                    (version.phrase_root_12(&seed).unwrap(), version.phrase_key_12(&seed).unwrap())
+                }
+                n => panic!("{n} bytes"),
+            };
+            assert_eq!(d::stateless_f_key_seed(&root).unwrap(), arr(&case["f_seed"]));
+            let key = key.public_key();
+            assert_eq!(key, arr(&case["key"]));
+            assert_eq!(create2(&deployer, &salt, &keccak256(&[prefix.as_slice(), &key].concat())), arr(&case["owner"]));
+            keys.push(key);
+        }
+        // the 12-word case above is the member of the vectors' other examples
+        assert_eq!(w["managers"][0]["key"], w["key"]);
+    }
+    assert_eq!(keys.len(), 6);
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(keys.len(), 6);
+}
+
+#[test]
 fn legacy_member_type_and_gas_follow_the_same_path() {
     let v = load(VECTORS);
     for (version, name) in PATHS {

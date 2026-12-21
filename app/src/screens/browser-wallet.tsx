@@ -1,9 +1,10 @@
 // The ordinary create and wallet routes for a single local browser device.
 // Reading a wallet never deploys, grants rights or completes a pending write.
+import type { VNode } from 'preact'
 import { lazy } from 'preact/compat'
 import { get } from '../lib/db'
 import { PHONE_PROFILE } from '../lib/sealed'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
 import { flatManagerSession } from '../core/flat-manager-client'
 import { assertWalletProfile } from '../lib/browser-profile'
@@ -16,20 +17,28 @@ import { termsText } from '../lib/flat-refusals'
 import { flatRelayerTerms } from '../lib/flat-relay'
 import type { FlatOutcome } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
-import { Addr, ErrorLine, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
+import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
-import { FlatSiteAsk, FlatSiteBar, useFlatSites } from './flat-sites'
+import { FlatConnectedSites, FlatSiteBar, useFlatSiteAsk, useFlatSites } from './flat-sites'
 import { hasLocalWallet } from './intro'
 import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
+import { type ReadyAt, type ReadyPath, ReadyOver } from './ready-over'
 import { ReceiveAddress } from './receive-address'
+import Security from './security'
+import { Intro, introAt, setupAt } from './side-doors'
 import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
+import { WalletShell } from './wallet-shell'
 
 const PhoneWallet = lazy(() => import('./phone-wallet'))
-type View = 'phone' | 'welcome' | 'choose' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome }
+// `standIn`: Home for the Safe the review showed, not read, under the panel while the wallet is made
+type View = 'phone' | 'welcome' | 'choose' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome; standIn?: true }
 
 const testnets = flatTestnets()
+
+/** The reviewed Safe as Home shows it before it is read: nothing in it yet. */
+const reviewed = (review: Enrollment): FlatAccount => ({ owner: review.owner, safe: review.safe, nonce: 0n, balance: 0n, registration: '0x' })
 
 /** On the test networks: what the relayer offers a setup on `chain` today, in short lines; null
  * while it is read. A failed read says so, and the setup can still be tried. */
@@ -94,16 +103,35 @@ function resolvable(pending: PendingTransfer, wallet: FlatAccount) {
 export default function BrowserWallet({ path }: { path: string }) {
   const { env } = useWallet()
   const act = useAction()
-  const [view, setView] = useState<View>()
+  // The panel over Home after a setup a person starts (screens/ready-over.tsx; Max, Q276, Q290,
+  // Q298): 'creating' while the wallet is made, then the end of the path the setup started on
+  // (setupAt), which its route kept through the password and the review. `made`: the wallet was
+  // made under the panel, and its first read shows the path's end. Made on a setup's route, the
+  // panel comes to / with Home for the reviewed Safe, as this screen stays across routes (wallet.tsx).
+  const [over, setOver] = useState<ReadyAt | null>(null)
+  const made = useRef<ReadyPath | null>(null)
+  const [view, setView] = useState<View | undefined>()
   // `soft`: read the wallet again and keep the screen until it is read, so open site
-  // connections stay (screens/flat-sites.tsx).
+  // connections stay (screens/flat-sites.tsx), and Home for the reviewed Safe under the panel.
   const [refresh, setRefresh] = useState({ n: 0, soft: false })
   // On the test networks: the network chosen for a new wallet, on this screen.
   const [picked, setPicked] = useState<number>()
+  // Settings opens without reading the wallet; on the test networks its parts too (screens/router.tsx)
+  const settings = path === '/settings' || (testnets && path.startsWith('/settings/'))
+  // Security, from the bar's menu: this browser's lock, auto-lock and password; over the wallet
+  // shown, as Settings opens, so a connected site stays connected
+  const security = path === '/security' || path.startsWith('/security/')
+  // the intros the welcome's doors open (screens/side-doors.tsx)
+  const intro = introAt(path)
+  // another route over the wallet shown reads it again softly, so a connected site stays connected
+  const last = useRef(path)
   useEffect(() => {
-    if (path === '/install' || path === '/settings') return
+    const moved = last.current !== path
+    last.current = path
+    if (path === '/install' || settings || security || intro) return
     let active = true
-    if (!refresh.soft) setView(undefined)
+    const keep = moved && !!view && typeof view === 'object' && 'wallet' in view
+    if (!refresh.soft && !keep) setView(undefined)
     void act.run(async step => {
       try {
         if (!import.meta.env.VITE_FLAT_RELAYER && !testnets && mayHoldKeys() &&
@@ -114,7 +142,9 @@ export default function BrowserWallet({ path }: { path: string }) {
         }
         await assertWalletProfile(env.db)
         const exists = await hasLocalWallet(env.db)
-        if (!exists && (path !== '/setup/start/create' || !mayHoldKeys())) {
+        // a setup starts on "Create a new wallet", the intros' Create wallet and More options'
+        // phone and board (setupAt)
+        if (!exists && (setupAt(path) === null || !mayHoldKeys())) {
           if (active) setView('welcome')
           return
         }
@@ -145,7 +175,16 @@ export default function BrowserWallet({ path }: { path: string }) {
         if (pending && !resolvable(pending, wallet))
           throw new Error('Resolve the pending operation in its original wallet.')
         const outcome = pending ? undefined : await lastFlatOutcome(env.db, local.chain, wallet.safe)
-        if (active) setView({ wallet, chain: local.chain, pending, outcome })
+        if (active) {
+          setView({ wallet, chain: local.chain, pending, outcome })
+          // the wallet made under the panel, read: the path's end, and Home's reads again under it
+          const end = made.current
+          if (end) {
+            made.current = null
+            setOver(end)
+            setEnded(n => n + 1)
+          }
+        }
       } catch (e) {
         if (active) setView(undefined)
         throw e
@@ -154,15 +193,35 @@ export default function BrowserWallet({ path }: { path: string }) {
     return () => { active = false }
   }, [env, path, refresh, picked])
   const reload = (soft: boolean) => setRefresh(r => ({ n: r.n + 1, soft }))
-  // Sites reach the home and the pending screen only, where their requests show. The test networks'
-  // build has no provider for sites (scripts/build-extension.mjs), so nothing listens there.
+  // Sites reach every screen over the wallet shown, and their requests show on each: a site stays
+  // connected until a Disconnect, a lock or a forget. The test networks' build has no provider for
+  // sites (scripts/build-extension.mjs), so nothing listens there.
   const shown = view && typeof view === 'object' && 'wallet' in view ? view : undefined
-  const home = shown && `/safe/${shown.chain}/${shown.wallet.safe}`
-  const listening = !testnets && shown && (shown.pending || ![`${home}/send`, `${home}/receive`, `${home}/activity`].includes(path) && !path.startsWith(`${home}/token/`))
-  const sites = useFlatSites(listening ? shown.wallet : undefined, () => reload(true))
+  const listening = !testnets && shown && !shown.standIn
+  // a site's request that ended (sent, paid or refused after the hold): the wallet read again, and
+  // on the test networks our Home's reads too (wallet-shell.tsx, #324)
+  const [ended, setEnded] = useState(0)
+  const sites = useFlatSites(listening ? shown.wallet : undefined, () => {
+    setEnded(n => n + 1)
+    reload(true)
+  })
+  // a site's request over every screen over the wallet shown, Home and the pending screen too, from
+  // the screen bar's row as the account menu opens; under the row what stays once it has closed
+  // (screens/flat-sites.tsx, useFlatSiteAsk)
+  const { sheet, alerts } = useFlatSiteAsk(sites, shown?.wallet)
+  const withAlerts = (screen: VNode) => (
+    <HeaderAlerts.Provider value={alerts}>
+      <HeaderSheet.Provider value={sheet}>{screen}</HeaderSheet.Provider>
+    </HeaderAlerts.Provider>
+  )
 
   if (path === '/install') return <Install />
-  if (path === '/settings') return (
+  if (intro) return <Intro kind={intro} />
+  if (security) return withAlerts(<Security path={path} />)
+  // on the test networks, our Settings (screens/wallet-shell.tsx); a shell of its own, so the
+  // wallet's sets its network again before its screens read (WalletShell, ready)
+  if (settings && testnets) return <WalletShell key="settings" path={path} wallet={null} reload={() => reload(true)} asks={alerts} sheet={sheet} />
+  if (path === '/settings') return withAlerts(
     <Screen title="Settings" back="/" testid="settings">
       <LockSettings />
       <p class="t-small">{testnets ? 'Test networks' : 'Local Anvil'} · Test funds only · No backup</p>
@@ -170,10 +229,10 @@ export default function BrowserWallet({ path }: { path: string }) {
     </Screen>
   )
   if (view === 'phone') return <PhoneWallet />
-  if (view === 'welcome') return <Welcome phone={!import.meta.env.VITE_FLAT_RELAYER && !testnets} />
+  if (view === 'welcome') return <Welcome phone={!import.meta.env.VITE_FLAT_RELAYER && !testnets} doors />
   if (view === 'choose') return <ChooseNetwork onChoose={setPicked} />
   if (view && 'wallet' in view) {
-    const { wallet, chain, pending, outcome } = view
+    const { wallet, chain, pending, outcome, standIn } = view
     function reopen() {
       if (path !== '/') return go('/')
       reload(true)
@@ -182,43 +241,81 @@ export default function BrowserWallet({ path }: { path: string }) {
     const home = `/safe/${chain}/${wallet.safe}`
     const receive = `${home}/receive`
     const send = `${home}/send`
-    const asks = <FlatSiteAsk {...sites} wallet={wallet} />
-    if (pending || path === send) return <WalletSend {...view} reopen={reopen} sites={pending && asks} />
-    if (path === receive) return (
+    // johba's pending screen afresh on each route, as when each route had a screen of its own
+    const walletSend = <WalletSend key={path} {...view} reopen={reopen} back={testnets ? home : undefined} />
+    // Home under the panel after a setup (screens/ready-over.tsx), which stays once closed so Home
+    // stays as it is
+    const under = (screen: VNode) => over ? <ReadyOver at={over} receive={receive}>{screen}</ReadyOver> : screen
+    // on the test networks, our screens over this wallet (screens/wallet-shell.tsx); Home for the
+    // reviewed Safe under the panel
+    if (testnets) return under(
+      <WalletShell path={standIn ? '/' : path} reload={() => reload(true)} wallet={{
+        account: wallet, chain, pending, send: walletSend, asks: alerts, sheet, ended, connected: sites.connected,
+        siteBar: <FlatSiteBar connection={sites.connection} />, outcome: outcome && <TransferResult result={outcome} />,
+      }} />
+    )
+    if (pending || path === send) return withAlerts(walletSend)
+    if (path === receive) return withAlerts(
       <Screen title="Receive" back="/" testid="receive">
-        <ReceiveAddress safe={wallet.safe} name="Your Winterlock Wallet" network={network} verifiedQuorum={wallet.verifiedQuorum} />
+        <ReceiveAddress safe={wallet.safe} label="Your Winterlock Wallet" name="Winterlock Wallet" network={network} hash={wallet.verifiedQuorum} />
       </Screen>
     )
-    if (path === `${home}/activity`) return <FlatActivity wallet={wallet} chain={chain} />
-    if (path.startsWith(`${home}/token/`)) return <FlatToken wallet={wallet} chain={chain} token={path.slice(`${home}/token/`.length)} network={network} />
-    return (
-      <Screen title="Winterlock Wallet" testid="safe">
+    if (path === `${home}/activity`) return withAlerts(<FlatActivity wallet={wallet} chain={chain} />)
+    if (path.startsWith(`${home}/token/`)) return withAlerts(<FlatToken wallet={wallet} chain={chain} token={path.slice(`${home}/token/`.length)} network={network} />)
+    // Connected sites, from the bar's menu on Home: the sites connected to this wallet in this
+    // window, each with its Disconnect (screens/flat-sites.tsx), as our Home's menu opens them on
+    // the test networks
+    if (path === `${home}/sites`) return withAlerts(
+      <Screen title={BAR_TEXTS.sites} back="/" testid="home-sites">
+        <FlatConnectedSites connected={sites.connected} here={{ chain, safe: wallet.safe }} />
+      </Screen>
+    )
+    const menu = { label: BAR_TEXTS.thisWallet, actions: [{ label: BAR_TEXTS.sites, href: `#${home}/sites`, testid: 'menu-sites' }] }
+    return withAlerts(under(
+      <Screen title="Winterlock Wallet" testid="safe" menu={menu}>
         <FlatSiteBar connection={sites.connection} />
-        <FlatHome wallet={wallet} chain={chain} network={network}>
-          {asks}
-        </FlatHome>
+        <FlatHome wallet={wallet} chain={chain} network={network} />
         {outcome && <TransferResult result={outcome} />}
         <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
         <p class="t-small">No backup. Deleting your browser data loses this wallet.</p>
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>
       </Screen>
-    )
+    ))
   }
   const review = view?.review
   function confirm() {
     if (!review || act.busy) return
-    void act.run(async step => {
+    void act.run(step => createUnder(review, step))
+  }
+  /** The Hold (Max, Q276, Q290, Q298): Home for the reviewed Safe under the panel, "Creating your
+   * wallet…" while the wallet is made, then, once it is read, the end of the path the setup started
+   * on (setupAt). Where the build has no Add a Safe (the local Anvil wallet), "I have a Safe" ends
+   * as "Create a new wallet" does. A creation that fails shows the review again with its error, and
+   * the Hold resumes it. */
+  async function createUnder(review: Enrollment, step: (label: string) => void) {
+    const at = setupAt(path) ?? 'create'
+    const end = at === 'safe' && !testnets ? 'create' : at
+    const stand = { wallet: reviewed(review), chain: review.chain }
+    setOver('creating')
+    setView({ ...stand, standIn: true })
+    try {
       const local = await connectFlat()
       const manager = flatManagerSession()
       try {
         await confirmEnrollment(env, manager, local, review, step)
-        // Reopen through the same Safe checks after a resumed enrollment.
-        if (path === '/') reload(false)
-        else go('/')
       } finally {
         manager.end()
       }
-    })
+    } catch (e) {
+      setOver(null)
+      setView({ review })
+      throw e
+    }
+    // Reopen through the same Safe checks after a resumed enrollment, the reviewed Safe's Home kept
+    // until it is read.
+    made.current = end
+    if (path === '/') return reload(true)
+    go('/')
   }
   return (
     <Screen title={review ? 'Create a new wallet' : 'Opening wallet'} testid="wallet-setup">
