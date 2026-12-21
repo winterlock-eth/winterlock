@@ -27,6 +27,7 @@ import { Describe, useTokens } from './safe-shared'
 import { CallsAsk, TEXTS as BATCH, initial } from './batch'
 import { relayedLine } from './send'
 import { useSafeNames } from './switcher'
+import { usePartyNames } from './activity'
 import { AskListGate, ListedNote } from './warning-lists'
 import { type Flow, type Step, type StepActions, FlowPanel, SiteHead, chainFor, choiceOf, firstFlow, focusStep, stepAfter, stepBefore } from './site-bar'
 
@@ -661,10 +662,12 @@ function TxAsk(props: { a: Ask; dev: SafeAccount }) {
   const call = (a.want as { kind: 'tx'; call: Call }).call
   const { tokens } = useTokens(site.chain)
   const name = useSafeNames()(site.chain, site.safe)
+  // the name over a transfer's recipient, on the site's network (screens/activity.tsx, usePartyNames)
+  const nameOf = usePartyNames(site.chain, [])
   return (
     <Panel title={`From ${safeLabel(site.safe, getAddress(props.dev.owner), name)}`}>
       <p class="t-small">Transaction preview</p>
-      <Describe d={decode(safeTx({ ...call, nonce: 0n }), site.safe).decoded} tokens={tokens} safe={site.safe} />
+      <Describe d={decode(safeTx({ ...call, nonce: 0n }), site.safe).decoded} tokens={tokens} safe={site.safe} names={(a) => nameOf(a, site.chain)} />
     </Panel>
   )
 }
