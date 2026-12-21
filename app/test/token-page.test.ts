@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
 import { CatalogSend } from '../src/play/catalog-send'
 import type { Ctx } from '../src/lib/chain'
-import { MULTICALL3 } from '../src/lib/chains'
+import { MULTICALL3, chainById } from '../src/lib/chains'
 import { networkLogo } from '../src/lib/site-chains'
 import { ERC20_ABI } from '../src/lib/safe'
 import { type SafeAccount, openDb } from '../src/lib/db'
@@ -23,6 +23,7 @@ import { DAYS, HOURS, PRICED, type Quotes, type Range, TOKEN_BAND, nearestPoint,
 import { FLAT_TOKEN, STATES } from '../src/play/states'
 import { CHAIN, FROST, USDC as PLAY_USDC, WALLET, network, standIns } from '../src/play/world'
 import { TokenScreen, TokenView, knownLabel, readToken, routeToken, stepPoint } from '../src/screens/token'
+import { flatTokenPage } from '../src/screens/wallet-shell'
 import { Screen } from '../src/ui'
 import { type CallHandler, ChainStandIn, revert } from './chain-stand-in'
 import { freshDb } from './helpers'
@@ -246,6 +247,19 @@ describe('Send off where this browser can’t sign, as on Home (#192)', () => {
     // the band and the price line as anywhere else
     expect(one(tree, 'horizon').props.role).toBe('slider')
     expect(one(tree, 'token-price')).toBeDefined()
+  })
+})
+
+describe('Activity at the foot', () => {
+  it('the flat wallet’s on Arbitrum Sepolia too, where Safe’s Transaction Service doesn’t run; elsewhere only where it runs', () => {
+    const ARB = 421614
+    expect(chainById(ARB).service).toBeNull()
+    const host = flatTokenPage(ARB, SAFE, 'native')
+    const page = TokenScreen(host.props) as VNode<Parameters<typeof TokenView>[0]>
+    expect(page.type).toBe(TokenView)
+    const label = { symbol: 'ETH', decimals: 18 }
+    expect(one(expand(TokenView({ ...page.props, label, balance: 1n })) as Node, 'token-activity').props.href).toBe(`#/safe/${ARB}/${SAFE}/activity/native`)
+    expect(find(view({ chain: ARB, token: null, label }), byTestid('token-activity'))).toEqual([])
   })
 })
 

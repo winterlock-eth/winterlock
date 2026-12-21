@@ -154,11 +154,12 @@ export function FlatDetail(props: { chain: number; safe: Address; id: string; li
 /** A token's page of the wallet's own Safe `safe` on `chain` (screens/token.tsx), keyed by the
  * network and the token, so a route to another token starts it afresh (#328). Send is on for ETH
  * and the listed tokens, which alone the wallet pays (lib/flat-tokens.ts), else off with why; the
- * foot's Activity is the wallet's own, filtered to the token (lib/activity.ts, activityPage). */
+ * foot's Activity is the wallet's own, on each of its networks, filtered to the token
+ * (lib/activity.ts, activityPage). */
 export function flatTokenPage(chain: number, safe: Address, token: string) {
   const t = routeToken(token)
   const noSend = t && !listedToken(chain, t) ? FLAT_SEND_TEXTS.unlisted : null
-  return <TokenScreen key={`${chain}/${safe}/token/${token}`} chain={chain} safe={safe} token={token} noSend={noSend} />
+  return <TokenScreen key={`${chain}/${safe}/token/${token}`} chain={chain} safe={safe} token={token} noSend={noSend} hasActivity />
 }
 
 /** The routes of the wallet's own Safe on its network (Routes): our Send on johba's payment path,

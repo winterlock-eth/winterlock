@@ -120,6 +120,9 @@ export function TokenScreen(props: {
   noSend?: string | null
   /** the foot's Activity, where the host's has no token filter: its route */
   activity?: string
+  /** whether the host has an Activity of its own, whether or not Safe's Transaction Service runs on
+   * the token's network */
+  hasActivity?: boolean
 }) {
   const app = useApp()
   const token = routeToken(props.token)
@@ -198,7 +201,7 @@ export function TokenScreen(props: {
     ;(place === 'main' ? hideToken : showToken)(app.env.db, on, props.safe, token).then(setChoice, () => {})
   }
 
-  return <TokenView chain={props.chain} on={on} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} at={at} point={setAt} noSend={noSend} activity={props.activity} error={error} place={place} toggle={toggle} />
+  return <TokenView chain={props.chain} on={on} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} at={at} point={setAt} noSend={noSend} activity={props.activity} hasActivity={props.hasActivity} error={error} place={place} toggle={toggle} />
 }
 
 /** A foot button's icon (design/icons.svg), before its words. */
@@ -311,6 +314,8 @@ export function TokenView(props: {
   /** the foot's Activity: its route where the host gives one, else the account's, filtered to
    * the token */
   activity?: string
+  /** the host has an Activity of its own (TokenScreen): the foot's stands on any network */
+  hasActivity?: boolean
   error?: string | null
   /** where Home lists the token (lib/hidden-tokens.ts): null for ETH and while it is read */
   place?: Place | null
@@ -348,6 +353,8 @@ export function TokenView(props: {
   const timeText = (i: number) => (i === last ? TEXTS.now : pointTimeText(pointTime(range!, i, props.now ?? Date.now()), range!))
   // a test network: its tokens have no price (Home says the same)
   const testnet = !c.mainnet && !pricedTokens(chain).length
+  // where Safe's Transaction Service runs, or the host has its own
+  const activity = !!c.service || !!props.hasActivity
   // the poster's figure isn't the amount held (rounded, dust, compact or cut): the facts list it whole
   const inexact = !!props.label && props.balance !== null && amountFigure(props.balance, props.label.decimals, props.label.symbol).rounded
   return (
@@ -417,7 +424,7 @@ export function TokenView(props: {
           </dd>
         </div>
       </dl>
-      {(!!c.service || props.place) && (
+      {(activity || props.place) && (
         <div class="token-foot">
           {props.place && props.place !== 'main' && (
             <p class="t-small t-muted" data-testid="token-place" data-place={props.place}>
@@ -425,7 +432,7 @@ export function TokenView(props: {
             </p>
           )}
           <div class="token-foot__actions">
-            {!!c.service && (
+            {activity && (
               <a class="btn btn--quiet" href={`#${props.activity ?? activityPage(props.chain, props.safe, { chain, token })}`} data-testid="token-activity">
                 {footIcon(ACTION_ICONS.activity)}
                 {TEXTS.activity}
