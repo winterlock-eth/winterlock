@@ -20,14 +20,14 @@ import { type Address, type Hex, TransactionNotFoundError, getAddress } from 'vi
 import { readCtx } from './account-networks'
 import { writeStrict } from './db'
 import { type FlatIntent, checkIntentLive, checkIntentTarget } from './flat-intent'
-import { type Local, teamRegistration, teamState, teamVote } from './flat-owner'
+import { type Local, keptTeamVote, teamRegistration, teamState, teamVote } from './flat-owner'
 import { type Execution, confirmation, consumedNonce, executionOf } from './flat-receipt'
 import { type FlatQuote, flatTxJson, quoteFlat, withFlatRefund } from './flat-relay'
 import type { FlatToken } from './flat-tokens'
 import { transferIntent } from './flat-transfer'
 import { type Collected, type Env, type Step, collect, listingHash, nextNonce, safeTxHash } from './flows'
 import { Refused } from './keylog'
-import { type Posted, postConfirmation, postProposal, queuesFor, transaction } from './queues'
+import { type Posted, keepsSignature, postConfirmation, postProposal, queuesFor, transaction } from './queues'
 import { type RelayedView, handIn, relayerTerms, relayerUrl } from './relayer'
 import { SAFE_ABI, type SafeTx, fromService, pack } from './safe'
 import { relayed } from './safe-quote'
@@ -95,6 +95,15 @@ export async function proposeTeam(env: Env, local: Local, p: TeamProposal, step:
   if (hash !== p.hash) throw new Error('The quoted payment hash does not match the reviewed fields.')
   const posted = await postProposal(await queuesFor(env.db, p.chain), p.safe, p.tx, hash, p.owner, signature, step)
   return { ...posted, hash, handed: await handInIfReady(env, local.chain, p.safe, p.tx, hash, step) }
+}
+
+/** Whether the relayer's queue holds this browser's vote, as `owner`, on the SafeTx `hash`: a post
+ * whose answer was lost was taken after all. */
+export async function relayerHoldsVote(env: Env, chain: number, safe: Address, owner: Address, hash: Hex): Promise<boolean> {
+  const signature = await keptTeamVote(env.db, chain, safe, hash)
+  if (!signature) return false
+  const { relayer } = await queuesFor(env.db, chain)
+  return !!relayer && keepsSignature(relayer.read, hash, owner, signature)()
 }
 
 /** A queued transaction of `safe`, by its SafeTx hash, with fields that hash to it. */

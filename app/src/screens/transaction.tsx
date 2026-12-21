@@ -49,6 +49,8 @@ import { CHECKING, RECHECK_MS } from './wallet-send'
 export interface TxActions {
   sign(hash: Hex, step: Step): Promise<void>
   send(hash: Hex, step: Step): Promise<void>
+  /** whether the relayer's queue holds this browser's signature of it */
+  held?(hash: Hex): Promise<boolean>
   refusal(tx: SafeTx): string | null
   standing(tx: SafeTx, hash: Hex): Promise<TeamStanding>
   /** how often the result screen reads where it stands while it waits, in ms: RECHECK_MS where
@@ -218,6 +220,7 @@ function TransferReview(props: {
         start={(step) => (held === 'sign' ? act.sign : act.send)(props.hash, step)}
         standing={() => act.standing(tx, props.hash)}
         handIn={(step) => act.send(props.hash, step)}
+        held={held === 'sign' ? async () => (await act.held?.(props.hash)) ?? false : undefined}
         recheck={act.recheck}
         onRefused={() => {
           setHeld(null)
