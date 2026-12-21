@@ -847,6 +847,25 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     expect(how).not.toBeNull()
     expect(how.textContent).toContain('Balance changes')
     expect(how.textContent).toContain('Estimated on the chain as it is now')
+    expect(q('relayer-cost')?.textContent).toBe('No fee')
+  })
+
+  it('zero-move simulation with the relayer’s fee says "No other ETH or tokens move." above the fee', async () => {
+    const target = getAddress('0x000000000000000000000000000000000000d00d')
+    const tx = safeTx({ to: target, data: '0x12345678', nonce: 0n })
+    const chain = new ChainStandIn()
+    chain.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0 })
+    chain.intercept((m) => (m === 'eth_simulateV1' ? [{ calls: [{ status: '0x1', returnData: OK_BOOL, logs: [] }] }] : undefined))
+    const quote = {
+      url: 'http://127.0.0.1:1', chain: chain.id, safe: SAFE, registration: '0x' as Hex, hash: `0x${'11'.repeat(32)}` as Hex,
+      receiver: getAddress('0x00000000000000000000000000000000000fee00'), safeTxGas: 0n, baseGas: 0n, total: parseEther('0.001'),
+    }
+    await show(h(FlatReader.Provider, { value: async () => chain.ctx() }, h(FlatSiteAsk, { ask: ask({ id: 46, chain: chain.id, tx: makeSiteTx(tx, { quote }) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+
+    expect(q('balance-changes-none')?.textContent).toBe('No other ETH or tokens move.')
+    expect(root.textContent).not.toContain('This moves no ETH or tokens.')
+    expect(q('relayer-cost')?.textContent).toContain('0.001 ETH')
   })
 
   it('shows raw call chip + full target, inner execTransaction, verified ERC-7730 fields, and swap/receive contract target OUTSIDE closed Details', async () => {

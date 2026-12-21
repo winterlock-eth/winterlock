@@ -255,7 +255,7 @@ export function EstimateStatusNote(props: {
         )}
       {props.none !== false && s?.kind === 'ran' && s.success && s.moves.length === 0 && (
         <p class={bar ? 't-small t-muted' : 't-small'} data-testid="balance-changes-none" data-fee={bar ? undefined : feeTo}>
-          {TEXTS.none(bar ? false : !!hasFee)}
+          {TEXTS.none(!!hasFee)}
         </p>
       )}
     </>
