@@ -231,8 +231,10 @@ function TransferReview(props: {
   // a warning stands: the hold says "anyway", in the danger tone, as Send's does
   const warned = !!review && needsHold(review.check, review.listed.length > 0)
   const rowName = props.name ? { name: props.name.name, kind: props.name.from === 'account' ? 'own' : props.name.from } : null
-  // with that name over the address, the recipient checks don't say again that it is known
-  const notesCheck = review?.check && rowName ? { ...review.check, known: undefined } : (review?.check ?? null)
+  // with that name over the address, the recipient checks don't say again that it is known; but for the
+  // member's own signer contract, which "You" alone doesn't tell from their wallet
+  const toSigner = !!props.own.signer && isAddressEqual(props.own.signer, transfer.to)
+  const notesCheck = review?.check && rowName && !toSigner ? { ...review.check, known: undefined } : (review?.check ?? null)
   return (
     <Screen title={SEND_TEXTS.titleOf(transfer.unit)} back={props.back} testid="send" data={{ token: transfer.token ?? 'native' }}>
       <OwnAccountsContext.Provider value={props.own}>
