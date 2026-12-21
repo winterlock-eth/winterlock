@@ -5,10 +5,11 @@
 // johba's flat Send, Activity and token pages, until the slices after it wire the rest.
 
 import type { VNode } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
-import type { Address } from 'viem'
+import { useContext, useEffect, useState } from 'preact/hooks'
+import { type Address, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { type Chosen, currentSafe } from '../lib/current'
+import { chosenKey, keepKnown, knownKey, lastKnown } from '../lib/last-known'
 import type { Hex, SafeAccount } from '../lib/db'
 import { joinedSafes } from '../lib/safe-list'
 import { BAR_TEXTS, Screen } from '../ui'
@@ -19,7 +20,8 @@ import { Welcome } from './onboarding'
 import { Receive } from './receive'
 import { WordsPage } from './recovery-words'
 import { InspectSafe } from './safe-ask'
-import { SafeScreen } from './safe-home'
+import { OwnWaitingContext, SafeScreen } from './safe-home'
+import { WaitsForYouContext, readWaitsNow } from './switcher'
 import { SecurityPage } from './security'
 import { Settings } from './settings'
 import { routeNetwork } from './token'
@@ -82,15 +84,40 @@ export function route(path: string, device: SafeAccount | null, routes: Routes):
   return full ? <Screen title="Design preview"><p>This screen has been retired.</p></Screen> : none()
 }
 
-/** The home: the chosen Safe (lib/current.ts), or the owner's screen while there is none. */
+/** The home: the chosen Safe (lib/current.ts), or the owner's screen while there is none. On the
+ * way back (Settings, Receive, a token's page), the choice this page kept for the signer
+ * (lib/last-known.ts) at once, never "Opening…", and read again; kept anew once read. */
 export function Home() {
   const app = useApp()
-  const [chosen, setChosen] = useState<Chosen | null | undefined>(undefined)
+  const owner = app.safeAccount?.owner
+  const key = chosenKey(app.env.db, owner)
+  const readWaits = useContext(WaitsForYouContext)
+  const readOwn = useContext(OwnWaitingContext)
+  const [read, setRead] = useState<{ key: string; chosen: Chosen | null }>()
   useEffect(() => {
-    joinedSafes(app.env.db)
-      .then((l) => currentSafe(app.env.db, l))
-      .then(setChosen, () => setChosen(null))
-  }, [])
+    const db = app.env.db
+    const cold = !lastKnown(key)
+    joinedSafes(db)
+      .then((l) => currentSafe(db, l))
+      .then(async (chosen) => {
+        // the first open: "Opening…" stays until what waits is read too (the badge's count and the
+        // wallet's own), local reads, so Home's first frame places its pending block where it stays
+        if (chosen && cold)
+          await Promise.all([
+            readWaitsNow(db, readWaits),
+            readOwn(db).then((l) => keepKnown(knownKey('own', chosen.chain, chosen.safe, owner), l.filter((w) => w.chain === chosen.chain && isAddressEqual(w.safe, chosen.safe)))),
+          ]).catch(() => {})
+        return chosen
+      })
+      .then(
+        (chosen) => {
+          if (chosen) keepKnown(key, chosen)
+          setRead({ key, chosen })
+        },
+        () => setRead({ key, chosen: null }),
+      )
+  }, [key])
+  const chosen = read?.key === key ? read.chosen : lastKnown<Chosen>(key)
   if (chosen === undefined)
     return (
       <Screen title="Winterlock">

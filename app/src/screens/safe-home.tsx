@@ -204,7 +204,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const waits = useWaitsForYou(k)
   // what waits outside its queue (OwnWaiting), read again with the rest
   const readOwn = useContext(OwnWaitingContext)
-  const [own, setOwn] = useState<OwnWaiting[]>(last?.own ?? [])
+  const [own, setOwn] = useState<OwnWaiting[]>(() => last?.own ?? lastKnown<OwnWaiting[]>(knownKey('own', props.chain, props.safe, account.owner)) ?? [])
   const txOn = useContext(TxPagesContext)
   const txPages = txOn === null || txOn === props.chain
   useEffect(() => {

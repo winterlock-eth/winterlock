@@ -83,6 +83,12 @@ export function WaitMark(props: { n: number; more?: string }) {
  * (screens/wallet-team.tsx, walletWaits). */
 export const WaitsForYouContext = createContext<(db: IDBDatabase) => Promise<ReadonlyMap<string, number>>>(waitingForYou)
 
+/** Reads what waits for the signer in each account (as useWaitsForYou does) into the page's last
+ * count, so a screen's first frame has it: Home's first open waits for it (router.tsx, Home). */
+export async function readWaitsNow(db: IDBDatabase, read: (db: IDBDatabase) => Promise<ReadonlyMap<string, number>>): Promise<void> {
+  lastWaits.set(db, await read(db))
+}
+
 /** What waits for the signer's signature in each account, as the background last counted it
  * (lib/waiting-badge.ts, waitingForYou) or the wallet counts it (WaitsForYouContext), read again
  * when `again` changes and every WAITS_POLL_MS while the page is in view. */

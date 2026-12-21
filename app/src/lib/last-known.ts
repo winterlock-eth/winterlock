@@ -18,6 +18,24 @@ export function keepKnown<T>(key: string, value: T): void {
   kept.set(key, value)
 }
 
+/** The Safe chosen last (lib/current.ts) as Home opens it, kept for signer `owner` of database
+ * `db`: Home opens it at once on the way back, never "Opening…", and reads it again. */
+export const chosenKey = (db: IDBDatabase, owner: string | null | undefined) => `chosen:${db.name}:${(owner ?? '').toLowerCase()}`
+
+type Choice = { chain: number; safe: string }
+
+/** A Safe chosen in `db` just now: every signer's kept choice there becomes it, in the same moment,
+ * as the choice is one for the whole database. */
+export function keepChosen(db: IDBDatabase, c: Choice): void {
+  for (const k of kept.keys()) if (k.startsWith(`chosen:${db.name}:`)) kept.set(k, c)
+}
+
+/** The list of Safes in `db` changed: a kept choice no longer in it (`still` says which are) is
+ * forgotten, so Home reads the choice again and never opens a Safe that's gone. */
+export function dropChosen(db: IDBDatabase, still: (c: Choice) => boolean): void {
+  for (const [k, v] of kept) if (k.startsWith(`chosen:${db.name}:`) && !still(v as Choice)) kept.delete(k)
+}
+
 /** Forgets everything kept (for tests). */
 export function forgetKnown(): void {
   kept.clear()

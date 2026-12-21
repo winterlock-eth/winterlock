@@ -2,6 +2,7 @@ import { type Address, getAddress, isAddressEqual } from 'viem'
 import type { Ctx } from './chain'
 import { chainEnabled, enabledChains } from './chains'
 import { putSetting, setting } from './db'
+import { dropChosen } from './last-known'
 import { soloSafe } from './solo'
 import { syncWatch } from './waiting-badge'
 
@@ -53,6 +54,8 @@ function editSafes(db: IDBDatabase, edit: (list: JoinedSafe[]) => JoinedSafe[] |
   const run = writes.then(async () => {
     const next = edit(await savedSafes(db))
     if (!next) return
+    // Home's kept choice (lib/last-known.ts) goes with its Safe, before the write
+    dropChosen(db, (c) => next.some((s) => s.chain === c.chain && chainEnabled(s.chain) && isAddressEqual(s.safe, c.safe as Address)))
     await putSetting(db, 'joinedSafes', next)
     for (const f of watchers) f()
   })
