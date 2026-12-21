@@ -4,7 +4,7 @@ version      = "0.1.0"
 edition      = "2024"
 # File::try_lock in the host payment rehearsal.
 rust-version = "1.89"
-description  = "QR diagnostics and host-only offline qualification examples."
+description  = "The computer's side of the signer app's QR codes, for the browser app and a test page, and host-only offline qualification examples."
 license      = "MIT"
 publish      = false
 
@@ -12,6 +12,7 @@ publish      = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+winterlock-parts = { path = "parts" }
 qrcode          = { version = "0.15.0", default-features = false, features = ["std"] }
 rqrr            = { version = "0.11.0", default-features = false }
 # the same version as the wasm-bindgen CLI (app/scripts/build-wasm.sh pins it too)
