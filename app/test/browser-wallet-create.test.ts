@@ -7,12 +7,13 @@
 //   - a failed creation drops the panel back to the review with its error, ends the manager
 //     session, and leaves Hold ready to run again and succeed.
 
-import { h, render } from 'preact'
+import { type VNode, h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { getAddress, parseEther } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { writeStrict } from '../src/lib/db'
+import { setting, writeStrict } from '../src/lib/db'
 import type { Enrollment, FlatAccount } from '../src/lib/flat-owner'
+import type { FlatOutcome } from '../src/lib/flat-receipt'
 import { HOLD_MS } from '../src/ui'
 import { freshDb } from './flat-helpers'
 import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
@@ -28,7 +29,7 @@ const F = vi.hoisted(() => ({
   selectFlatNetwork: vi.fn(),
   flatRelayerTerms: vi.fn(),
   managerEnd: vi.fn(),
-  shells: [] as { path: string; wallet: { account: FlatAccount; chain: number } | null }[],
+  shells: [] as { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode } | null }[],
 }))
 
 vi.stubEnv('DEV', true)
@@ -54,12 +55,13 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
 }))
 vi.mock('../src/screens/wallet-shell', async (orig) => ({
   ...(await orig<typeof import('../src/screens/wallet-shell')>()),
-  WalletShell: (p: { path: string; wallet: { account: FlatAccount; chain: number } | null }) => {
+  WalletShell: (p: { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode } | null }) => {
     F.shells.push(p)
     return h(
       'main',
       { 'data-testid': 'wallet-shell', 'data-path': p.path, 'data-safe': p.wallet?.account.safe ?? '' },
       h('button', { type: 'button', 'data-testid': 'home-first' }, 'Account'),
+      p.wallet?.outcome,
     )
   },
 }))
@@ -256,5 +258,88 @@ describe('createUnder and the welcome doors', () => {
 
     await mount('/')
     await until(() => q('ready-over')?.getAttribute('data-at') === 'create', 'ReadyOver end create')
+  })
+})
+
+describe('Last transfer dismissal', () => {
+  const OUTCOME_1: FlatOutcome = {
+    status: 'paid',
+    hash: `0x${'11'.repeat(32)}`,
+    safe: SAFE,
+    nonce: '0',
+    transaction: `0x${'22'.repeat(32)}`,
+  }
+  const OUTCOME_2: FlatOutcome = {
+    status: 'paid',
+    hash: `0x${'33'.repeat(32)}`,
+    safe: SAFE,
+    nonce: '1',
+    transaction: `0x${'44'.repeat(32)}`,
+  }
+
+  it('hides Last transfer immediately on Close, persists dismissal across reloads, and shows a newer transfer', async () => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    F.lastFlatOutcome.mockResolvedValue(OUTCOME_1)
+
+    await mount('/')
+    await until(() => q('send-result') !== null, 'initial Last transfer')
+    expect(q('result-dismiss')).not.toBeNull()
+
+    await act(() => {
+      q('result-dismiss')!.click()
+    })
+    expect(q('send-result')).toBeNull()
+    const key = `flat-outcome-dismissed.v1:${CHAIN}:${SAFE.toLowerCase()}`
+    for (let i = 0; i < 60 && !(await setting<string>(db, key)); i++) await settle()
+    expect(await setting<string>(db, key)).toBe(`${OUTCOME_1.hash}:paid:${OUTCOME_1.transaction}`)
+
+    // Reloading Home keeps the dismissed transfer hidden.
+    await act(() => render(null, root as never))
+    await mount('/')
+    await until(() => F.readFlat.mock.calls.length === 2, 'reloaded Home')
+    expect(q('send-result')).toBeNull()
+
+    // A future transfer with a new hash shows cleanly until dismissed.
+    F.lastFlatOutcome.mockResolvedValue(OUTCOME_2)
+    await act(() => render(null, root as never))
+    await mount('/')
+    await until(() => q('send-result') !== null, 'new Last transfer')
+    expect(q('done')?.getAttribute('data-hash')).toBe(OUTCOME_2.transaction)
+  })
+
+  /** Home opened afresh with `outcome` as the last one, `saved` as what a Close saved before. */
+  async function homeWith(outcome: FlatOutcome, saved?: string) {
+    await writeStrict(db, 'settings', [
+      { key: 'flat-owner.v1', value: { chain: CHAIN } },
+      ...(saved ? [{ key: `flat-outcome-dismissed.v1:${CHAIN}:${SAFE.toLowerCase()}`, value: saved }] : []),
+    ])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    F.lastFlatOutcome.mockResolvedValue(outcome)
+    await mount('/')
+    await until(() => q('send-result') !== null, 'Last transfer')
+  }
+
+  it('shows the same payment’s later outcome, under the same hash, after an earlier one was closed; a bare hash saved before hides nothing', async () => {
+    const failed: FlatOutcome = { ...OUTCOME_1, status: 'failed', transaction: `0x${'55'.repeat(32)}` }
+    await homeWith(failed, `${OUTCOME_1.hash}:paid:${OUTCOME_1.transaction}`)
+    expect(q('done')?.getAttribute('data-status')).toBe('failed')
+    await act(() => render(null, root as never))
+    await homeWith(failed, failed.hash)
+    expect(q('done')?.getAttribute('data-status')).toBe('failed')
+  })
+
+  it('has no Close where Activity doesn’t list the outcome: superseded and retired keep their only notice', async () => {
+    await homeWith({ ...OUTCOME_1, status: 'superseded' })
+    expect(q('result-dismiss')).toBeNull()
+    await act(() => render(null, root as never))
+    await homeWith({ ...OUTCOME_1, status: 'retired', transaction: undefined })
+    expect(q('done')?.getAttribute('data-status')).toBe('retired')
+    expect(q('result-dismiss')).toBeNull()
+    await act(() => render(null, root as never))
+    await homeWith({ ...OUTCOME_1, status: 'failed' })
+    expect(q('result-dismiss')).not.toBeNull()
   })
 })

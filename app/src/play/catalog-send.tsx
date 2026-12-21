@@ -202,8 +202,8 @@ export async function standInWaiting(db: IDBDatabase): Promise<OwnWaiting[]> {
 }
 
 /** The payment sent when gas is low on its own screen: a stand-in of the wallet's pending screen
- * (screens/wallet-send.tsx), in its words and test ids, where Review cancellation and its hold take
- * it away. Nothing is signed or sent. */
+ * (screens/wallet-send.tsx), in its words and test ids, where Cancel tx and its hold take it
+ * away. Nothing is signed or sent. */
 export function StandInWaiting(props: { chain: number; safe: Address }) {
   const app = useApp()
   const [w, setW] = useState<LowGasWaiting | null | undefined>(undefined)
@@ -229,7 +229,7 @@ export function StandInWaiting(props: { chain: number; safe: Address }) {
             <TransferSummary amount={BigInt(w.value)} decimals={w.decimals} unit={w.unit} to={w.to} token={w.token} />
             {!cancel && (
               <button class="btn btn--secondary" type="button" data-testid="review-cancel" onClick={() => setCancel(true)}>
-                Review cancellation
+                Cancel tx
               </button>
             )}
           </Panel>
