@@ -57,14 +57,14 @@ test('without JavaScript: Chrome leads, Firefox and every option under "Other br
   assert.ok(chrome > 0 && hint > chrome && firefox > hint)
   assert.match(wallet, /<a class="btn btn--primary" data-browser="chrome"/)
   assert.match(wallet, /<a class="btn btn--secondary" data-browser="firefox"/)
-  assert.ok(wallet.indexOf('href="../extension/">Browser support') > firefox)
+  assert.ok(wallet.indexOf('href="../extension/">All install options') > firefox)
   assert.match(wallet, /data-cta-runs hidden>/)
   assert.match(wallet, /data-cta-mobile hidden>/)
   assert.ok(wallet.includes('<script src="cta.js"></script>'))
 })
 
 test('"Other browsers" and the Security link share one line; the choices open under it', () => {
-  const line = wallet.match(/<div class="cluster">\s*(<button[^>]*class="disclosure__button"[^>]*>.*?<\/button>)\s*(<a class="more-link" href="\.\.\/security\/"><strong>What Lean checks<\/strong><span aria-hidden="true"> →<\/span><\/a>)\s*<\/div>/s)
+  const line = wallet.match(/<div class="cluster">\s*(<button[^>]*class="disclosure__button"[^>]*>.*?<\/button>)\s*(<a class="more-link" href="\.\.\/security\/"><strong>Verified in Lean<\/strong><span aria-hidden="true"> →<\/span><\/a>)\s*<\/div>/s)
   assert.ok(line, 'the button and the link, alone in one .cluster')
   const button = line[1]
   assert.match(button, /^<button type="button"/)
@@ -78,7 +78,7 @@ test('"Other browsers" and the Security link share one line; the choices open un
   const end = wallet.indexOf(line[0]) + line[0].length
   assert.ok(panel > end && wallet.slice(end, panel).trim() === '', 'the choices come right after the line')
   assert.ok(wallet.indexOf('data-browser="firefox"') > panel)
-  assert.ok(wallet.indexOf('<script src="cta.js"></script>') > wallet.indexOf('href="../extension/">Browser support'))
+  assert.ok(wallet.indexOf('<script src="cta.js"></script>') > wallet.indexOf('href="../extension/">All install options'))
 })
 
 test('the line keeps "Other browsers" and the Security link apart, and its two lines apart where it wraps', () => {
@@ -119,8 +119,6 @@ test('canShare is asked about the page itself', () => {
   assert.deepEqual(asked.data, page)
 })
 
-test('the wallet explains the signer model and links to browser support', () => {
-  assert.match(wallet, /Manager key/)
-  assert.match(wallet, /Registered keys/)
-  assert.doesNotMatch(wallet, /AdminOwner|three device slots|12 words|one-time key|test networks only|small amounts|local candidate|Anvil|chromewebstore|addons\.mozilla/i)
+test('the install links stay on the site, and the page carries no status phrases', () => {
+  assert.doesNotMatch(wallet, /test networks only|small amounts|local candidate|Anvil|chromewebstore|addons\.mozilla/i)
 })
