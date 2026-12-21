@@ -56,11 +56,24 @@ pub struct FlatManagerKey {
 
 #[wasm_bindgen]
 impl FlatManagerKey {
+    /// The seed's length selects the phrase: 32 bytes are 24 recovery words, 16 bytes are 12.
     pub fn from_seed_versioned(seed: &[u8], id: &str) -> Result<FlatManagerKey, JsError> {
         let derivation = Derivation::from_id(id).map_err(js)?;
-        let mut entropy = arr::<16>(seed, "manager seed")?;
-        let key = derivation.phrase_key_12(&entropy).map_err(js);
-        wipe(&mut entropy);
+        let key = match seed.len() {
+            32 => {
+                let mut entropy = arr::<32>(seed, "manager seed")?;
+                let key = derivation.phrase_key(&entropy).map_err(js);
+                wipe(&mut entropy);
+                key
+            }
+            16 => {
+                let mut entropy = arr::<16>(seed, "manager seed")?;
+                let key = derivation.phrase_key_12(&entropy).map_err(js);
+                wipe(&mut entropy);
+                key
+            }
+            n => Err(JsError::new(&format!("manager seed: expected 32 bytes (24 words) or 16 bytes (12 words), got {n}"))),
+        };
         Ok(FlatManagerKey { key: key? })
     }
 

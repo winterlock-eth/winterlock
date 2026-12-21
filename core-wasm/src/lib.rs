@@ -7,8 +7,9 @@
 //! approval and signs only from a matching record. This cannot detect a rollback
 //! of a complete log or a second signer with its own copy.
 //!
-//! Flat v1 uses [`flat_owner::FlatManagerKey`] for manager operations. Its 16-byte
-//! seed and explicit derivation select the recorded leanSphincs-f identity.
+//! Flat v1 uses [`flat_owner::FlatManagerKey`] for manager operations. Its seed,
+//! 32 bytes for 24 recovery words or 16 bytes for 12, and explicit derivation select the
+//! recorded leanSphincs-f identity.
 //! Both tree construction and signing take an explicit
 //! device derivation ID. The tree log stores typed approval digests,
 //! including the row, stamp and leaf selector. Use `flat_tree_use` and

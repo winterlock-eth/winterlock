@@ -5,7 +5,8 @@
 //   the device worker   long-lived: this browser's device key, its key trees and their enrolment,
 //                       the key log's one-time signatures, hashes and checks
 //   a flat manager      short-lived: a single flat manager key for configuration, grants and
-//                       retirement. The worker never returns the seed.
+//                       retirement, and a new seed's recovery words. The worker never returns
+//                       the seed.
 
 import { derivation, type Derivation } from '../lib/derivation'
 import type * as Wasm from '../wasm/core.js'
@@ -138,6 +139,10 @@ export function flatManagerOps(w: typeof Wasm): Record<string, Op> {
 
   return {
     forget,
+    /** The recovery words of a new manager's seed: 24 of 32 bytes, 12 of 16. */
+    flatManagerWords(a: { seed: Uint8Array }) {
+      return (a.seed.length === 16 ? w.phrase_12_of_seed(a.seed) : w.phrase_of_seed(a.seed)).split(' ')
+    },
     openFlatManager(a: { seed: Uint8Array; derivation?: Derivation; expected?: Uint8Array }) {
       forget()
       const next = w.FlatManagerKey.from_seed_versioned(a.seed, derivation(a.derivation))

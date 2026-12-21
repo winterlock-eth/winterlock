@@ -12,7 +12,7 @@ const noop = () => {}
 
 it('derives both recorded manager identities and exposes only flat management operations', () => {
   const ops = flatManagerOps(wasm)
-  expect(Object.keys(ops).sort()).toEqual(['flatSignConfigure', 'flatSignGrant', 'flatSignRetire', 'forget', 'openFlatManager'])
+  expect(Object.keys(ops).sort()).toEqual(['flatManagerWords', 'flatSignConfigure', 'flatSignGrant', 'flatSignRetire', 'forget', 'openFlatManager'])
   const seed = new Uint8Array(16)
   const members = new Set<string>()
   for (const [derivation, vector] of [[DIRECT, vectors.direct], [EVM, vectors.subroot]] as const) {
@@ -36,7 +36,30 @@ it('clears the previous manager even on a failed reopen and rejects unknown path
   expect(() => ops.openFlatManager({ seed, derivation: EVM, expected: hexToBytes(zeroHash) }, noop)).toThrow('does not match')
   expect(() => ops.flatSignRetire({ op: 3 }, noop)).toThrow('Open the flat manager')
   expect(() => ops.openFlatManager({ seed, derivation: 'unknown' }, noop)).toThrow('Unknown Winterlock key derivation')
-  expect(() => ops.openFlatManager({ seed: new Uint8Array(32), derivation: EVM }, noop)).toThrow('expected 16 bytes')
+})
+
+it.each([['direct', DIRECT], ['subroot', EVM]] as const)('opens the vectors’ managers of 24 and 12 words on the %s path, and shows the words of each seed', (path, derivation) => {
+  const ops = flatManagerOps(wasm)
+  const lengths = new Set<number>()
+  for (const { entropy, key } of vectors[path].winterlock.managers) {
+    const seed = hexToBytes(entropy as Hex)
+    lengths.add(seed.length)
+    expect(toHex(ops.openFlatManager({ seed, derivation, expected: hexToBytes(key as Hex) }, noop) as Uint8Array)).toBe(key)
+    const words = ops.flatManagerWords({ seed }, noop) as string[]
+    expect(words).toHaveLength(seed.length === 32 ? 24 : 12)
+    expect(toHex((seed.length === 32 ? wasm.phrase_to_seed : wasm.phrase_12_to_seed)(words.join(' ')))).toBe(entropy)
+  }
+  expect([...lengths].sort()).toEqual([16, 32])
+})
+
+it('refuses a seed of any other length, and clears the manager open before', () => {
+  const ops = flatManagerOps(wasm)
+  for (const n of [0, 15, 17, 20, 24, 28, 31, 33, 64]) {
+    ops.openFlatManager({ seed: new Uint8Array(32), derivation: EVM }, noop)
+    expect(() => ops.openFlatManager({ seed: new Uint8Array(n), derivation: EVM }, noop)).toThrow(`expected 32 bytes (24 words) or 16 bytes (12 words), got ${n}`)
+    expect(() => ops.flatSignGrant({ op: 1 }, noop)).toThrow('Open the flat manager')
+    expect(() => ops.flatManagerWords({ seed: new Uint8Array(n) }, noop)).toThrow('expected 32 bytes')
+  }
 })
 
 it('binds Safe prediction to the exact proxy build without changing the member address', () => {
