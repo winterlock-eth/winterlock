@@ -209,7 +209,11 @@ export function FlatActivity(props: { wallet: FlatAccount; chain: number }) {
     connectFlat()
       .then((local) => readFlatActivity(env.db, local, props.wallet.safe))
       .then(
-        (l) => live && setList(l),
+        (l) => {
+          if (!live) return
+          setList(l)
+          if (l.unread) setError(short(l.unread))
+        },
         (e) => live && setError(short(e)),
       )
     return () => {

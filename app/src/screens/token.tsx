@@ -5,7 +5,7 @@
 // amount is one read at the chain's RPC, with an unpriced token's symbol and decimals in the same
 // call where this browser doesn't keep them yet, kept then, as Home keeps them (lib/held-tokens.ts,
 // labelsWith). Send is off: the page is a read-only preview, and payments use the local flat
-// wallet. At its foot,
+// wallet, where Send is on for what that wallet pays (screens/wallet-shell.tsx). At its foot,
 // a token's (not ETH's) quiet action, "Hide this token", or "Show this token" where Home lists it
 // under a fold (#171, lib/hidden-tokens.ts): read from this browser's settings and what the page
 // reads anyway, its symbol matched against the same originals as Home's (lib/held-tokens.ts,
@@ -111,7 +111,20 @@ export const routeNetwork = (n: string | undefined): number | undefined => (n &&
  * token's network, the amount held, the symbol and decimals where the app doesn't know them, the
  * prices where that network prices the token, and whether Send can act there; and the range Home
  * keeps; TokenView draws it. */
-export function TokenScreen(props: { chain: number; safe: Address; token: string; on?: number }) {
+export function TokenScreen(props: {
+  chain: number
+  safe: Address
+  token: string
+  on?: number
+  /** why Send is off, null where it is on: the host's, where it pays from the page (the flat
+   * wallet, screens/wallet-shell.tsx); where none is given, the read-only preview's */
+  noSend?: string | null
+  /** the foot's Activity, where the host's has no token filter: its route */
+  activity?: string
+  /** whether the host has an Activity of its own, whether or not Safe's Transaction Service runs on
+   * the token's network */
+  hasActivity?: boolean
+}) {
   const app = useApp()
   const token = routeToken(props.token)
   // the token's network: where it is read, and where Send acts
@@ -124,8 +137,9 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
   // the point of the line read (TokenBand): null for now
   const [at, setAt] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(token === undefined ? TEXTS.notToken : null)
-  // The token route is a read-only preview. Payments use the local flat wallet.
-  const noSend = 'Signing unavailable here'
+  // The token route is a read-only preview unless the host pays from it (`noSend`). Payments use
+  // the local flat wallet.
+  const noSend = props.noSend === undefined ? 'Signing unavailable here' : props.noSend
   // the symbol its contract gives, where it isn't shown (lib/held-tokens.ts, Held)
   const [own, setOwn] = useState<string | undefined>(undefined)
   // what the member chose to hide and show, the tokens the app knows on the chain and the originals
@@ -188,7 +202,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
     ;(place === 'main' ? hideToken : showToken)(app.env.db, on, props.safe, token).then(setChoice, () => {})
   }
 
-  return <TokenView chain={props.chain} on={on} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} at={at} point={setAt} noSend={noSend} error={error} place={place} toggle={toggle} />
+  return <TokenView chain={props.chain} on={on} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} at={at} point={setAt} noSend={noSend} activity={props.activity} hasActivity={props.hasActivity} error={error} place={place} toggle={toggle} />
 }
 
 /** A foot button's icon (design/icons.svg), before its words. */
@@ -298,6 +312,11 @@ export function TokenView(props: {
   range: Range | undefined
   choose: (r: Range) => void
   noSend: string | null | undefined
+  /** the foot's Activity: its route where the host gives one, else the account's, filtered to
+   * the token */
+  activity?: string
+  /** the host has an Activity of its own (TokenScreen): the foot's stands on any network */
+  hasActivity?: boolean
   error?: string | null
   /** where Home lists the token (lib/hidden-tokens.ts): null for ETH and while it is read */
   place?: Place | null
@@ -335,6 +354,8 @@ export function TokenView(props: {
   const timeText = (i: number) => (i === last ? TEXTS.now : pointTimeText(pointTime(range!, i, props.now ?? Date.now()), range!))
   // a test network: its tokens have no price (Home says the same)
   const testnet = !c.mainnet && !pricedTokens(chain).length
+  // where Safe's Transaction Service runs, or the host has its own
+  const activity = !!c.service || !!props.hasActivity
   // the poster's figure isn't the amount held (rounded, dust, compact or cut): the facts list it whole
   const inexact = !!props.label && props.balance !== null && amountFigure(props.balance, props.label.decimals, props.label.symbol).rounded
   // while the amount or the prices are read (design/components.css, 59): each line of the head held
@@ -418,7 +439,7 @@ export function TokenView(props: {
           </dd>
         </div>
       </dl>
-      {(!!c.service || props.place) && (
+      {(activity || props.place) && (
         <div class="token-foot">
           {props.place && props.place !== 'main' && (
             <p class="t-small t-muted" data-testid="token-place" data-place={props.place}>
@@ -426,8 +447,8 @@ export function TokenView(props: {
             </p>
           )}
           <div class="token-foot__actions">
-            {!!c.service && (
-              <a class="btn btn--quiet" href={`#${activityPage(props.chain, props.safe, { chain, token })}`} data-testid="token-activity">
+            {activity && (
+              <a class="btn btn--quiet" href={`#${props.activity ?? activityPage(props.chain, props.safe, { chain, token })}`} data-testid="token-activity">
                 {footIcon(ACTION_ICONS.activity)}
                 {TEXTS.activity}
               </a>

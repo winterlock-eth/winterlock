@@ -14,15 +14,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
 import { CatalogSend } from '../src/play/catalog-send'
 import type { Ctx } from '../src/lib/chain'
-import { MULTICALL3 } from '../src/lib/chains'
+import { MULTICALL3, chainById } from '../src/lib/chains'
 import { networkLogo } from '../src/lib/site-chains'
 import { ERC20_ABI } from '../src/lib/safe'
 import { type SafeAccount, openDb } from '../src/lib/db'
 import type { Place } from '../src/lib/hidden-tokens'
 import { DAYS, HOURS, PRICED, type Quotes, type Range, TOKEN_BAND, nearestPoint, oneOf, pointTimeText, quotesFor, rangeRidgeOf, rangeSetting, ridgeShape } from '../src/lib/prices'
-import { STATES } from '../src/play/states'
-import { CHAIN, WALLET, network, standIns } from '../src/play/world'
+import { FLAT_TOKEN, STATES } from '../src/play/states'
+import { CHAIN, FROST, USDC as PLAY_USDC, WALLET, network, standIns } from '../src/play/world'
 import { TokenScreen, TokenView, knownLabel, readToken, routeToken, stepPoint } from '../src/screens/token'
+import { flatTokenPage } from '../src/screens/wallet-shell'
 import { Screen } from '../src/ui'
 import { type CallHandler, ChainStandIn, revert } from './chain-stand-in'
 import { freshDb } from './helpers'
@@ -69,11 +70,11 @@ const QUOTES: Quotes = {
   hours: { 'coingecko:ethereum': ramp(3180, 1, HOURS), 'coingecko:usd-coin': ramp(0.9999, 0, HOURS) },
 }
 
-function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; place?: Place | null; toggle?: () => void; at?: number | null; point?: (i: number | null) => void; now?: number }) {
+function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; activity?: string; place?: Place | null; toggle?: () => void; at?: number | null; point?: (i: number | null) => void; now?: number }) {
   const chain = p.chain ?? 1
   const label = p.label === undefined ? knownLabel(chain, p.token) : p.label
   return expand(
-    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, place: p.place, toggle: p.toggle, at: p.at, point: p.point ?? (() => {}), now: p.now }),
+    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, activity: p.activity, place: p.place, toggle: p.toggle, at: p.at, point: p.point ?? (() => {}), now: p.now }),
   ) as Node
 }
 
@@ -89,6 +90,19 @@ describe('the route', () => {
     expect(routeToken('0x12')).toBeUndefined()
     const screen = view({ token: USDC_1 })
     expect(screen.props).toMatchObject({ title: 'USDC', back: `/safe/1/${SAFE}`, testid: 'token' })
+  })
+
+  it('the flat wallet’s page on the play page, where a state sets it (play/states.ts, FLAT_TOKEN): the wallet’s own, keyed by the network and the token', () => {
+    FLAT_TOKEN.on = true
+    try {
+      const usdc = page(`/safe/${CHAIN}/${WALLET}/token/${PLAY_USDC}/${CHAIN}`, dev) as VNode<Record<string, unknown>>
+      expect([usdc.type, usdc.key, usdc.props.token, usdc.props.noSend, usdc.props.activity]).toEqual([TokenScreen, `${CHAIN}/${WALLET}/token/${PLAY_USDC}`, PLAY_USDC, null, undefined])
+      const frost = page(`/safe/${CHAIN}/${WALLET}/token/${FROST}/${CHAIN}`, dev) as VNode<Record<string, unknown>>
+      expect([frost.key, frost.props.noSend]).toEqual([`${CHAIN}/${WALLET}/token/${FROST}`, 'This wallet sends ETH and its listed tokens only.'])
+    } finally {
+      FLAT_TOKEN.on = false
+    }
+    expect((page(`/safe/${CHAIN}/${WALLET}/token/${PLAY_USDC}`, dev) as VNode<Record<string, unknown>>).props.noSend).toBeUndefined()
   })
 
   it('opens Send through the catalog’s port on its routes: the list, and the form a token’s page opens', () => {
@@ -218,6 +232,34 @@ describe('Send off where this browser can’t sign, as on Home (#192)', () => {
       expect(page.type).toBe(TokenView)
       expect(page.props.noSend).toBe('Signing unavailable here')
     }
+  })
+
+  it('in the flat wallet, which pays from the page (screens/wallet-shell.tsx): Send as it says, on or off with why; the foot’s Activity its own route', () => {
+    const own = `/safe/1/${SAFE}/activity`
+    const on = TokenScreen({ chain: 1, safe: SAFE, token: USDC_1, noSend: null, activity: own }) as VNode<{ noSend?: string | null; activity?: string }>
+    expect([on.type, on.props.noSend, on.props.activity]).toEqual([TokenView, null, own])
+    const off = TokenScreen({ chain: 1, safe: SAFE, token: USDC_1, noSend: 'This wallet sends ETH and its listed tokens only.' }) as VNode<{ noSend?: string | null }>
+    expect(off.props.noSend).toBe('This wallet sends ETH and its listed tokens only.')
+    const tree = view({ token: USDC_1, activity: own })
+    expect(one(tree, 'token-send').props.href).toBe(`#/safe/1/${SAFE}/send/token/${USDC_1}`)
+    expect(find(tree, byTestid('token-send-why'))).toEqual([])
+    expect(one(tree, 'token-activity').props.href).toBe(`#${own}`)
+    // the band and the price line as anywhere else
+    expect(one(tree, 'horizon').props.role).toBe('slider')
+    expect(one(tree, 'token-price')).toBeDefined()
+  })
+})
+
+describe('Activity at the foot', () => {
+  it('the flat wallet’s on Arbitrum Sepolia too, where Safe’s Transaction Service doesn’t run; elsewhere only where it runs', () => {
+    const ARB = 421614
+    expect(chainById(ARB).service).toBeNull()
+    const host = flatTokenPage(ARB, SAFE, 'native')
+    const page = TokenScreen(host.props) as VNode<Parameters<typeof TokenView>[0]>
+    expect(page.type).toBe(TokenView)
+    const label = { symbol: 'ETH', decimals: 18 }
+    expect(one(expand(TokenView({ ...page.props, label, balance: 1n })) as Node, 'token-activity').props.href).toBe(`#/safe/${ARB}/${SAFE}/activity/native`)
+    expect(find(view({ chain: ARB, token: null, label }), byTestid('token-activity'))).toEqual([])
   })
 })
 
