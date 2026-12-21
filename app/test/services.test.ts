@@ -20,16 +20,28 @@ describe('outside services', () => {
     expect(SERVICES.map((s) => s.id)).toEqual(['rpc', 'relayer', 'safe-service', 'walletconnect', 'selector-names', 'prices', 'ens-gateways'])
   })
 
-  it('the privacy page identifies the package, network scope and data shared with each service', () => {
+  it('the privacy page names each outside service with what it gets, and what never leaves', () => {
     const page = readFileSync(new URL('../../extension/privacy/index.html', import.meta.url), 'utf8')
     const leaves = page.slice(page.indexOf('id="h-leaves"'), page.indexOf('id="h-not"'))
     const names = [...leaves.matchAll(/<li><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/'/g, '’').replace(/\.$/, ''))
-    expect(names).toEqual(['Ethereum node', 'Optional relayer', 'Connected pages'])
-    expect(page).toContain('It does not open wallet storage or connect sites to a wallet.')
-    expect(leaves).toContain('http://127.0.0.1')
-    expect(page).toContain('This build cannot sign on public networks.')
-    expect(leaves).toContain('node on your computer')
-    expect(leaves).toContain('relayer on your computer')
+    // in the page's own order, by the names Settings gives them: every service in the list, and no other
+    expect([...names].sort()).toEqual(SERVICES.map((s) => s.name).sort())
+    // every network's default RPC host (mainnets and test networks) is named on the page and in Settings' RPC list
+    const rpcMore = SERVICES.find((s) => s.id === 'rpc')!.more.join(' ')
+    for (const c of CHAINS) {
+      const host = new URL(c.defaultRpc).host
+      expect(leaves).toContain(host)
+      expect(rpcMore).toContain(host)
+    }
+    // custom endpoints under Networks in Settings apply to main networks; test-network builds show the build's endpoint as fixed
+    expect(leaves).toContain('On Ethereum, Arbitrum One and Base, to use a node of your own, set its endpoint under <b>Networks</b> in Settings; test-network builds show the build’s endpoint under <b>Networks</b> and can’t change it.')
+    expect(rpcMore).toContain('On main networks, by default it is a public node')
+    expect(rpcMore).toContain('Test-network builds show the build’s endpoint under Networks and can’t change it.')
+    // the wallet sends sites no requests, so they stand under a heading of their own
+    expect(page).toContain(`<h3 id="h-sites">${CONNECTED_SITES.name}</h3>`)
+    expect(page).toContain('Your keys, your recovery words and your password stay on your devices.')
+    expect(leaves).toContain('Each sees your IP address when it is asked.')
+    expect(page).not.toMatch(/this build|on your computer|127\.0\.0\.1/i)
     expect(page).toContain('decodes audio locally without saving a recording')
   })
 

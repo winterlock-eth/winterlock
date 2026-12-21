@@ -291,26 +291,11 @@
 .side-shot .tx-summary--lead .addr-pic-row > .addr-blocks {
   font-size: var(--text-body);
 }
-.disclosure__button[data-cta-install] {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--text-main);
-  font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-label);
-  cursor: pointer;
-  transition: color var(--duration) var(--ease);
-}
 
-.disclosure__button[data-cta-install]:is(:hover, .is-hover) {
-  color: var(--heading-color);
-}
-
-.disclosure__button[data-cta-install][aria-expanded="true"] .disclosure__link::after {
-  transform: rotate(180deg);
+/* The breaker before "Two ways in" is drawn by its script: with no script it stays empty, so it
+   doesn't show. */
+@media (scripting: none) {
+  .breaker {
+    display: none;
+  }
 }

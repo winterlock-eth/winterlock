@@ -270,5 +270,9 @@ form.addEventListener('submit', (e) => {
   if (location.hash === route) fromHash()
   else location.hash = route
 })
+// The page's own pictures (the breaker and the mountain at its end) and the header's menu: the
+// design system's scripts load as modules here, after the page is parsed, so kit.js leaves the
+// mounting to the page.
+window.WLV?.mountAll?.()
 window.addEventListener('hashchange', fromHash)
 fromHash()
