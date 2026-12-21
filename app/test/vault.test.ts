@@ -280,6 +280,11 @@ describe('in the extension: the unlocked key in storage.session', () => {
     const kept = session['winterlock-vault:winterlock'] as { salt: string }
     session['winterlock-vault:winterlock'] = { ...kept, salt: `0x${'00'.repeat(16)}` }
     expect((await resumeVault(await openDb(factory))).status).toBe('locked')
+
+    // the browser restarted: storage.session is empty, and a new page is locked
+    await unlock(late, 'a new password')
+    for (const k of Object.keys(session)) delete session[k]
+    expect((await resumeVault(await openDb(factory))).status).toBe('locked')
   })
 
   it('an alarm for when the lock is due, counted from the input time kept, moved by each input kept; none when it is off or locked', async () => {
