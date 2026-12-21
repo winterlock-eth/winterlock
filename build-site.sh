@@ -4,10 +4,12 @@
 #   design/                    the design system the pages load (Alpenglow, a copy of the private
 #                              repository's), without its README.md and its reference page index.html
 #   check/                     the exposure check (exposure/), built
+#   watch/                     the watch: what it checks, how often, its limits (it runs on exposure.winterlock.app)
+#   research/                  our research, newest first
 #   wallet/                    the wallet overview page
 #   hardware-wallet/           hardware status and storage tests
 #   security/                  the security overview page
-#   docs/                      docs overview and glossary (copied from docs-site/)
+#   docs/                      Learn: the overview and glossary (copied from docs-site/)
 #   how-it-works/              how Winterlock works, step by step
 #   compare/                   how Winterlock compares with other post-quantum options
 #   about/                     who builds Winterlock, open standards and LeapDAO history
@@ -42,6 +44,8 @@ if [ -d "$here/security" ]; then cp -r "$here/security" "$out/security"; fi
 cp -r "$here/docs-site" "$out/docs"
 cp -r "$here/how-it-works" "$out/how-it-works"
 cp -r "$here/compare" "$out/compare"
+cp -r "$here/watch" "$out/watch"
+cp -r "$here/research" "$out/research"
 cp -r "$here/about" "$out/about"
 cp -r "$here/freeze" "$out/freeze"
 cp -r "$here/freeze-or-fork" "$out/freeze-or-fork"

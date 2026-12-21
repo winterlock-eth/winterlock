@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Research · Winterlock</title>
+  <meta name="description" content="Our studies, measurements and standards for post-quantum Ethereum, newest first, each with what it rests on: public keys in 150 Safes, the gas of post-quantum accounts, ERC-8499 and the Lean proofs.">
+  <meta property="og:title" content="Research · Winterlock">
+  <meta property="og:description" content="What we’ve measured, and what it means: studies, measurements and standards for post-quantum Ethereum, newest first.">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../design/tokens.css">
+  <link rel="stylesheet" href="../design/base.css">
+  <link rel="stylesheet" href="../design/components.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="../">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+          <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+        </svg>
+        <span>Winterlock</span>
+      </a>
+      <button type="button" class="site-header__toggle" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
+        <span class="site-header__lines" aria-hidden="true">
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+      <div class="site-header__menu" id="site-menu">
+        <nav class="site-nav" aria-label="Site">
+          <a href="../check/">Check</a>
+          <a href="../watch/">Watch</a>
+          <a href="./" aria-current="page">Research</a>
+          <a href="../docs/">Learn</a>
+          <a href="../wallet/">Wallet</a>
+          <a href="../about/">About</a>
+        </nav>
+        <div class="site-header__actions">
+          <a class="btn btn--secondary" href="#updates">Get updates</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="h-title">
+      <div class="wrap stack">
+        <p class="t-label">Research</p>
+        <h1 id="h-title" class="t-display">What we’ve measured, and what it means</h1>
+        <p class="t-lead">Our studies, measurements and standards, newest first. Each one says what it rests on and when it was read. Free to read, nothing to sign up for.</p>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-list">
+      <div class="wrap stack">
+        <h2 id="h-list">Newest first</h2>
+        <ol class="ledger">
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2026-12-20">20 Dec 2026</time>
+            <div class="ledger__text stack stack--sm">
+              <h3><a href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Public keys in 150 Safes</a></h3>
+              <p>We checked 150 Safes on Ethereum and Gnosis and could model 149. In 50 of them, public-key evidence covered enough owner positions to reach the threshold; the other 99 were below it or unresolved. Ethereum block 26,670,705, Gnosis block 49,884,403.</p>
+              <p class="t-small t-muted">The threshold counts direct owner positions: it doesn’t show that a payment can execute. On exposure.winterlock.app.</p>
+            </div>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2026-12-11">11 Dec 2026</time>
+            <div class="ledger__text stack stack--sm">
+              <h3><a href="https://github.com/winterlock-eth/winterlock/tree/main/docs/gas" rel="noopener noreferrer">Gas of two everyday transactions</a></h3>
+              <p>We sent 0.01 ETH and swapped 100 USDC for WETH from a one-signer account of each project with public code, on one Ethereum mainnet fork at block 26,609,324. Winterlock’s rows used a signer we’ve since retired; the current one isn’t measured yet.</p>
+              <p class="t-small t-muted">The method, scripts and raw results, on GitHub.</p>
+            </div>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2026-12-10">10 Dec 2026</time>
+            <div class="ledger__text stack stack--sm">
+              <h3><a href="../compare/">Post-quantum options compared</a></h3>
+              <p>Post-quantum options for Safes and Ethereum accounts, side by side: where each stands, with its sources, and what a transaction cost in the gas test above.</p>
+            </div>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2026-11-13">13 Nov 2026</time>
+            <div class="ledger__text stack stack--sm">
+              <h3><a href="https://ercs.ethereum.org/ERCS/erc-8499" rel="noopener noreferrer">ERC-8499: Post-Quantum Key Paths for Ethereum Wallets</a></h3>
+              <p>A draft standard our team co-authored: how wallets derive post-quantum keys from a recovery phrase, find account addresses before and after deployment, and check signing authority after a key rotation. Last revised on 18 December 2026, to follow the proposed SLIP-0028 hierarchy.</p>
+              <p class="t-small t-muted">On ercs.ethereum.org.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow stratum--compact" aria-labelledby="h-current">
+      <div class="wrap stack">
+        <h2 id="h-current">Kept current</h2>
+        <ul class="ruled-list">
+          <li><b><a href="../proof/">What Lean proves about the signer</a></b>Which of the signer’s rules Lean checks, under which assumptions, with the code behind each. The proofs are checked again with each change to the code they cover.</li>
+        </ul>
+        <details class="sources disclosure">
+          <summary class="disclosure__summary">What this page rests on (5 sources)</summary>
+          <div class="disclosure__body">
+            <ol class="sources-list">
+              <li>Winterlock, <a href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Monitoring</a> on exposure.winterlock.app and the study figures it loads, read 21 December 2026: “Public study · 20 Dec 2026 · Ethereum and Gnosis”; 150 deployments, 149 modeled, 50 “at threshold”, 99 “below or unresolved”; the last observation at Ethereum block 26,670,705 and Gnosis block 49,884,403; “Safes had public key evidence for enough owner positions to reach the threshold.” “The threshold counts direct owner positions. It does not establish that a payment can execute.”</li>
+              <li>Winterlock, <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/gas/results.md" rel="noopener noreferrer">Gas of two everyday transactions, measured by us</a> (<code>docs/gas/results.md</code>): “Ethereum mainnet fork at block 26,609,324 (2026-12-11 20:19 UTC)”; and <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/gas/README.md" rel="noopener noreferrer"><code>docs/gas/README.md</code></a>: “The December 11 comparison used the retired signer.”</li>
+              <li>Winterlock, <a href="../compare/">Compare</a>: “Post-quantum options for Safes and Ethereum accounts, read on 10 December 2026.”</li>
+              <li>Ethereum ERCs, <a href="https://github.com/ethereum/ERCs/blob/master/ERCS/erc-8499.md" rel="noopener noreferrer">ERC-8499</a>: “status: Draft”, “created: 2026-11-13”, by Johann Barbie and Daniel Rocha; its <a href="https://github.com/ethereum/ERCs/commits/master/ERCS/erc-8499.md" rel="noopener noreferrer">history</a>, 18 December 2026: “Adopt SLIP-0028 for post-quantum Ethereum wallet key derivation”.</li>
+              <li>Winterlock, <a href="https://github.com/winterlock-eth/winterlock/blob/main/.github/workflows/check-proofs.yml" rel="noopener noreferrer"><code>check-proofs.yml</code></a>: it checks the proofs on each push to <code>main</code> that changes the proofs or the code they cover.</li>
+            </ol>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <div class="page-end stratum--dusk" data-v="V-17" aria-hidden="true"></div>
+
+  <footer class="stratum stratum--conifer stratum--grain site-footer">
+    <div class="wrap">
+      <div class="site-footer__grid">
+        <div class="stack stack--sm" id="updates">
+          <a class="brand" href="../">
+            <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+              <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+            </svg>
+            <span>Winterlock</span>
+          </a>
+          <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and early access to the wallet.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          </div>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="../compare/">Compare</a>
+          <a href="../about/">About</a>
+          <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
+          <a href="../hardware-wallet/">Hardware wallet</a>
+          <a href="../board/">Board diagnostics</a>
+          <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
+          <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
+        </nav>
+        <div class="stack stack--sm" id="contact">
+          <p class="t-small">Managing a treasury or DAO? We can review your Safe and help plan your signer migration.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call</a>
+            <a class="btn btn--quiet" href="https://forum.safefoundation.org/t/post-quantum-owners-for-safe-hash-based-signers-winterlock/7165" rel="noopener noreferrer">Discuss on the Safe forum</a>
+          </div>
+        </div>
+      </div>
+      <div class="site-footer__base">
+        <p class="t-small t-muted">Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads nothing from other servers: no trackers, no external fonts or scripts.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../design/visuals/kit.js"></script>
+  <script src="../design/visuals/mountain.js"></script>
+</body>
+</html>

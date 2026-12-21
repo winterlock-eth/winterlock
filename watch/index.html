@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watch a Safe · Winterlock</title>
+  <meta name="description" content="A free watch for your Safe on Ethereum and Gnosis: it tells you when a signer shows new exposure, a guard changes, or the Safe gains or loses authority.">
+  <meta property="og:title" content="Watch a Safe · Winterlock">
+  <meta property="og:description" content="Know when a Safe’s exposure changes: what a watch looks for, how often it checks, and its limits.">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../design/tokens.css">
+  <link rel="stylesheet" href="../design/base.css">
+  <link rel="stylesheet" href="../design/components.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="../">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+          <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+        </svg>
+        <span>Winterlock</span>
+      </a>
+      <button type="button" class="site-header__toggle" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
+        <span class="site-header__lines" aria-hidden="true">
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+      <div class="site-header__menu" id="site-menu">
+        <nav class="site-nav" aria-label="Site">
+          <a href="../check/">Check</a>
+          <a href="./" aria-current="page">Watch</a>
+          <a href="../research/">Research</a>
+          <a href="../docs/">Learn</a>
+          <a href="../wallet/">Wallet</a>
+          <a href="../about/">About</a>
+        </nav>
+        <div class="site-header__actions">
+          <a class="btn btn--secondary" href="#updates">Get updates</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="h-title">
+      <div class="wrap stack">
+        <p class="t-label">Watch</p>
+        <h1 id="h-title" class="t-display">Know when a Safe’s exposure changes</h1>
+        <p class="t-lead">A watch checks your Safe again and again. It tells you when a signer shows new exposure, a guard changes, or the Safe gains or loses authority. It’s free, on Ethereum and Gnosis.</p>
+        <div class="cluster">
+          <a class="btn btn--primary" href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Watch a Safe</a>
+          <a class="btn btn--secondary" href="../check/">Check an address first</a>
+        </div>
+        <p class="t-small t-muted prose">A watch needs a server that keeps checking, so it runs on exposure.winterlock.app, not on this page: its links leave this site. What follows is as that site described it on 21 December 2026.</p>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-looks">
+      <div class="wrap stack">
+        <h2 id="h-looks">What a watch looks for</h2>
+        <dl class="kv">
+          <div class="kv__row"><dt>A signer’s exposure</dt><dd>A signer shows new exposure. For example, an owner sends a transaction from its own address, and the signature reveals its public key.</dd></div>
+          <div class="kv__row"><dt>The guard</dt><dd>The Safe’s guard changes. A guard is a contract that checks each of the Safe’s transactions.</dd></div>
+          <div class="kv__row"><dt>Authority</dt><dd>The Safe gains or loses authority. Any of these signals starts a full assessment of the Safe.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow stratum--compact" aria-labelledby="h-often">
+      <div class="wrap stack">
+        <h2 id="h-often">How often it checks</h2>
+        <dl class="kv">
+          <div class="kv__row"><dt>Ethereum</dt><dd>Each new finalized block, as it arrives.</dd></div>
+          <div class="kv__row"><dt>Gnosis</dt><dd>Every 15 minutes.</dd></div>
+          <div class="kv__row"><dt>Full assessment</dt><dd>Hourly, or sooner if activity appears or a check is inconclusive. Every 30 minutes for a guest.</dd></div>
+          <div class="kv__row"><dt>Alerts</dt><dd>In your private watchlist on exposure.winterlock.app.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="stratum stratum--sky stratum--grain" aria-labelledby="h-steps">
+      <div class="wrap stack">
+        <h2 id="h-steps">Watch a Safe in three steps</h2>
+        <ol class="step-list step-list--across">
+          <li>
+            <h3>Assess the Safe</h3>
+            <p>Open a team assessment and enter the Safe’s address. It reads the Safe’s signers, assets and authority.</p>
+            <div class="cluster"><a class="btn btn--secondary" href="https://exposure.winterlock.app/team" rel="noopener noreferrer">Open a team assessment</a></div>
+          </li>
+          <li>
+            <h3>Choose “Watch this Safe”</h3>
+            <p>Agree to repeated checks. The watch starts with a full assessment at a finalized block, then keeps checking.</p>
+          </li>
+          <li>
+            <h3>Read your watchlist</h3>
+            <p>Each change the watch records shows in your private watchlist.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-limits">
+      <div class="wrap stack">
+        <h2 id="h-limits">Its limits</h2>
+        <ul class="ruled-list">
+          <li><b>As a guest</b>One Safe. The watch is deleted when the one-hour session ends.</li>
+          <li><b>As a named team</b>Signed in with a team token: up to five Safes, 24 hours each.</li>
+          <li><b>Two networks</b>Ethereum and Gnosis.</li>
+          <li><b>What it can miss</b>Activity checks can miss internal transfers, and changes without a matching event or key signal.</li>
+          <li><b>Who sees the address</b>The RPC provider the watch reads through may receive your workspace’s wallet addresses, in one request.</li>
+        </ul>
+        <details class="sources disclosure">
+          <summary class="disclosure__summary">What this page rests on (2 sources)</summary>
+          <div class="disclosure__body">
+            <ol class="sources-list">
+              <li>Winterlock, <a href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Monitoring</a> on exposure.winterlock.app, read 21 December 2026: “See when a signer shows new exposure, a guard changes or a Safe gains or loses authority. We check Ethereum as blocks finalize and Gnosis every 15 minutes. A signal triggers a full assessment. Quiet watches refresh at least hourly. Alerts appear in your private watchlist.” Its example, “An owner signed elsewhere”: “We verified an Ethereum transaction signed by the owner and sent to a different address.”</li>
+              <li>Winterlock, <a href="https://exposure.winterlock.app/team" rel="noopener noreferrer">Team assessment</a> on exposure.winterlock.app, its “Watch this Safe” panel, read 21 December 2026: “Start with a fresh assessment of signers, assets and authority. Ethereum checks new finalized blocks as they arrive. Gnosis and fallback checks run every 15 minutes. Full assessments hourly [every 30 minutes for a guest] or sooner if activity appears or a check is inconclusive.” “I agree to repeated checks and storage”; “Waiting for the first full assessment at a finalized block.”; “Changes recorded”; “1 Safe · Watch deleted when this one-hour session ends”; “Up to 5 Safes · 24 hours each · Free · Watchlist alerts only”; “Activity checks can miss internal transfers and changes without a matching event or key signal.”; “The same RPC provider may receive wallet addresses from this workspace in one request.”</li>
+            </ol>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <div class="page-end stratum--dusk" data-v="V-17" aria-hidden="true"></div>
+
+  <footer class="stratum stratum--conifer stratum--grain site-footer">
+    <div class="wrap">
+      <div class="site-footer__grid">
+        <div class="stack stack--sm" id="updates">
+          <a class="brand" href="../">
+            <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+              <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+            </svg>
+            <span>Winterlock</span>
+          </a>
+          <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and early access to the wallet.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          </div>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="../compare/">Compare</a>
+          <a href="../about/">About</a>
+          <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
+          <a href="../hardware-wallet/">Hardware wallet</a>
+          <a href="../board/">Board diagnostics</a>
+          <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
+          <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
+        </nav>
+        <div class="stack stack--sm" id="contact">
+          <p class="t-small">Managing a treasury or DAO? We can review your Safe and help plan your signer migration.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call</a>
+            <a class="btn btn--quiet" href="https://forum.safefoundation.org/t/post-quantum-owners-for-safe-hash-based-signers-winterlock/7165" rel="noopener noreferrer">Discuss on the Safe forum</a>
+          </div>
+        </div>
+      </div>
+      <div class="site-footer__base">
+        <p class="t-small t-muted">Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads nothing from other servers: no trackers, no external fonts or scripts.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../design/visuals/kit.js"></script>
+  <script src="../design/visuals/mountain.js"></script>
+</body>
+</html>
