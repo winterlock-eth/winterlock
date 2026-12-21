@@ -1183,7 +1183,10 @@ export async function readPendingFlat(env: Env, local: Local, expected?: Hex) {
   const saved = all.find(p => p.hash === hash)
   if (!saved) return
   const other = all.find(p => p !== saved)
-  return { ...pendingView(saved), ...(other ? { other: pendingView(other) } : {}) }
+  // The Safe's nonces go in order: while the earlier one isn't in a block, the later one can't be
+  // either, though its own hint is dropped only once it is checked.
+  const view = (p: PendingPayment) => pendingView(p === all[0] || all[0].included ? p : withoutHint(p))
+  return { ...view(saved), ...(other ? { other: view(other) } : {}) }
 }
 
 /** Whether the next payment waits for `pending` (readPendingFlat): until its transaction is in a
@@ -1496,7 +1499,10 @@ function outcomeOf(saved: PendingPayment, receipt: TransactionReceipt, success: 
 export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, step = stepNone): Promise<FlatOutcome> {
   const pending = await readPendingFlat(env, local, expected)
   if (pending?.other && pending.other.nonce < pending.nonce)
-    await resolveFlatPayment(env, local, pending.other.hash, step).catch(e => { if (!(e instanceof FlatWaitingError)) throw e })
+    await resolveFlatPayment(env, local, pending.other.hash, step).catch(async e => {
+      // Its own check may have recorded it meanwhile.
+      if (!(e instanceof FlatWaitingError) && await readPendingFlat(env, local, pending.other!.hash)) throw e
+    })
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     let saved = await pendingPayment(env.db, local, expected)
     if (!saved) throw new Error('Review the pending transaction again.')

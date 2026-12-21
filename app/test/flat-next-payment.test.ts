@@ -6,7 +6,7 @@ import { type Hex, parseEther } from 'viem'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
-import { type UseRecord, all, get, setting, writeStrict } from '../src/lib/db'
+import { type UseRecord, all, get, remove, setting, writeStrict } from '../src/lib/db'
 import { FLAT_CHAIN_PARAMS } from '../src/lib/flat-chain-params'
 import { enrollFlatTree } from '../src/lib/flat-d6'
 import { type FlatAsk, flatDapps } from '../src/lib/flat-dapps'
@@ -18,6 +18,14 @@ import type { Core } from '../src/lib/keylog'
 import { safeTx } from '../src/lib/safe'
 import { lock, unlock } from '../src/lib/vault'
 import { TEST_PASSWORD, directCore, freshDb, randAddress, wasm } from './flat-helpers'
+
+// the wallet's own connection, for the checks it runs by itself (screens/wallet-send.tsx)
+const own = vi.hoisted(() => ({ local: undefined as unknown }))
+vi.mock('../src/lib/flat-owner', async (orig) => {
+  const mod = await orig<typeof import('../src/lib/flat-owner')>()
+  return { ...mod, connectFlat: (async (target) => (target === undefined && own.local) || mod.connectFlat(target)) as typeof mod.connectFlat }
+})
+const { checkWaiting, maySettle, waitingPayments } = await import('../src/screens/wallet-send')
 
 const localTest = it.skipIf(!existsSync('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json') && process.env.FLAT_OWNER_TESTS !== '1')
 
@@ -188,6 +196,68 @@ localTest('a payment saved before this version, with no status in its hint, load
   await mine(3)
   expect(await check(second!.hash)).toMatchObject({ status: 'paid', nonce: '1' })
   expect(await pending()).toBeUndefined()
+}, 120_000)
+
+localTest('the checks by itself with two saved: the first settles alone, the second, superseded, only after it, and nothing is signed or sent', async () => {
+  const f = await fixture()
+  const { db, env, local, lost, tx, pending, mine, safe } = f
+  own.local = local
+  onTestFinished(() => { own.local = undefined })
+  await flatPayment(env, local, tx(0n))
+  const first = (await pending())!.hash
+  await expect(flatPayment(env, lost, tx(1n))).rejects.toThrow('no reply')
+  const second = (await pending())!.hash
+  // another transaction uses the second one's nonce: signed with its record set aside
+  const SECOND = 'flat-payment.v1:2'
+  const aside = await setting(db, SECOND)
+  await remove(db, 'settings', SECOND)
+  await flatPayment(env, local, tx(1n, 7n))
+  await writeStrict(db, 'settings', [{ key: SECOND, value: aside }])
+
+  const signs = vi.spyOn(env.core, 'call')
+  const sends = vi.spyOn(local, 'send')
+  const wallet = await readFlat(env, local)
+  const round = async () => {
+    const all = waitingPayments(await pending())
+    return Promise.all(all.map(async p => [p.hash, maySettle(wallet, p) && await checkWaiting(env, { chain: local.chain, account: wallet }, p)]))
+  }
+  // both nonces used, neither block final: the second's block is found, so the wallet is read again
+  const start = await round()
+  expect(start.map(([hash]) => hash)).toEqual([first, second])
+  expect(start[1][1]).toBe('changed')
+  expect(await pending()).toMatchObject({ hash: second, included: { status: 'superseded' }, other: { hash: first, included: { status: 'paid' } } })
+  expect(await round()).toEqual([[first, false], [second, false]])
+  // the first is final, the second not: only the first is recorded, whichever check gets there
+  await mine(2)
+  expect(await round()).toEqual([[first, 'recorded'], [second, 'changed']])
+  expect(await lastFlatOutcome(db, local.chain, safe)).toMatchObject({ hash: first, status: 'paid' })
+  expect(await pending()).toMatchObject({ hash: second })
+  expect((await pending())!.other).toBeUndefined()
+  await mine(1)
+  expect(await round()).toEqual([[second, 'recorded']])
+  expect(await lastFlatOutcome(db, local.chain, safe)).toMatchObject({ hash: second, status: 'superseded' })
+  expect(await pending()).toBeUndefined()
+  expect(signs.mock.calls.filter(([method]) => method.startsWith('flatSign'))).toEqual([])
+  expect(sends).not.toHaveBeenCalled()
+}, 120_000)
+
+localTest('both blocks dropped by a reorganization: the check of the first finds it, and the second no longer says it is in a block', async () => {
+  const f = await fixture()
+  const { env, local, tx, pending, reorg } = f
+  own.local = local
+  onTestFinished(() => { own.local = undefined })
+  await flatPayment(env, local, tx(0n))
+  await flatPayment(env, local, tx(1n))
+  const [first, second] = waitingPayments(await pending())
+  expect([first.included, second.included]).toEqual([expect.anything(), expect.anything()])
+  await reorg(2)
+  const account = await readFlat(env, local)
+  expect(await checkWaiting(env, { chain: local.chain, account }, first)).toBe('changed')
+  const now = (await pending())!
+  expect(now).toMatchObject({ hash: first.hash, included: undefined, other: { hash: second.hash, included: undefined } })
+  // neither may settle now, so no check runs; and no new payment is signed
+  expect(waitingPayments(now).map(p => maySettle(account, p))).toEqual([false, false])
+  for (const nonce of [0n, 1n, 2n]) await expect(flatPayment(env, local, tx(nonce, 5n))).rejects.toThrow('Check the pending payment first')
 }, 120_000)
 
 localTest('one-time keys: each nonce has its own two, a payment’s and its cancellation’s, across both payments and a reorganization', async () => {
