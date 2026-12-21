@@ -1,0 +1,255 @@
+// Against the vectors both sides share (android/rust/fixtures/signer_requests.json): the encoder
+// gives each accepted request byte for byte, with the digests viem gave the vectors, and refuses
+// what the phone refuses.
+import { readFileSync } from 'node:fs'
+import { type Address, type Hex, concatBytes, hashTypedData, keccak256, stringToBytes, toHex, zeroAddress, zeroHash } from 'viem'
+import { describe, expect, it } from 'vitest'
+import fixture from '../../android/rust/fixtures/signer_requests.json'
+import { type ManagementAsk, type SignerAsk, type VoteAsk, checkReply, phoneTypedData, readReply, readSetupCode, signerRequest, signerStatements } from '../src/lib/signer-request'
+import { directCore, wasm } from './flat-helpers'
+import { paymentKey, phoneReply, readRequest, testKey } from './signer-phone'
+
+const now = BigInt(fixture.now)
+const genesis = fixture.genesis as Hex
+const KEY = keccak256('0x01')
+const core = directCore()
+type Vector = { name: string; request: Hex; made?: Hex; vote?: Hex; statements?: { op: number; digest: Hex }[]; why: string }
+const accepted = fixture.accepted as unknown as Vector[]
+const refused = fixture.refused as unknown as Vector[]
+const named = (name: string) => readRequest(accepted.find(v => v.name === name)!.request, KEY)
+
+describe('the shared vectors', () => {
+  it.each(accepted.map(v => [v.name, v] as const))('%s', async (_, v) => {
+    const request = signerRequest(readRequest(v.request, KEY), now)
+    expect(request.bytes).toBe(v.request.toLowerCase())
+    expect(request.hash).toBe(keccak256(v.request))
+    expect(await signerStatements(core, request, v.made)).toEqual(v.statements ?? [{ op: 6, digest: v.vote }])
+  })
+
+  // Bytes no request's fields give, so only a reader of them meets these.
+  const READER = ['empty', 'other format', 'unknown kind', 'one-time tree is reserved', 'trailing byte', 'cut short', 'too large']
+  // The encoder repairs these two: it writes the domain's type out, and a number without its zero.
+  const MENDED = ['typed data without EIP712Domain', 'integer with a leading zero']
+
+  it('refuses the others, each for the phone’s reason', () => {
+    const why = (v: Vector) => {
+      const ask = readRequest(v.request, KEY)
+      try {
+        signerRequest(ask, now)
+      } catch (e) {
+        return (e as Error).message
+      }
+      throw new Error(`accepted: ${v.name}`)
+    }
+    expect(Object.fromEntries(refused.filter(v => ![...READER, ...MENDED].includes(v.name)).map(v => [v.name, why(v)]))).toMatchInlineSnapshot(`
+      {
+        "32-byte personal message": "Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.",
+        "accept by another key": "Only the successor can accept.",
+        "another Safe as the wallet's own": "That address isn’t this wallet’s own Safe.",
+        "call to the owner": "Only a direct local ETH payment with optional relayer terms is supported.",
+        "deadline too far ahead": "The deadline is too far ahead. Check this computer’s clock.",
+        "delegatecall": "The phone signs only plain calls, not a delegatecall or a batch.",
+        "disable the manager key type": "Turning off the manager’s own key type would lock the wallet.",
+        "empty personal message": "Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.",
+        "enable a module": "The phone doesn’t sign this. It calls the Safe itself (function 0x610b5925). A call to the Safe itself can enable a module, set a guard or a fallback handler, or add a signer.",
+        "expired": "This request has expired. Start again, or check this computer’s clock.",
+        "fee without a receiver": "This fee names no receiver, so the Safe would pay whoever submits the transaction. The phone doesn’t sign it.",
+        "guardian with manager rights": "A guardian can only get the right to recover.",
+        "integer too wide": "the typed data doesn’t hash as EIP-712 says: Number "256" is not in safe 8-bit unsigned integer range (0 to 255)",
+        "long personal message": "Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.",
+        "mainnet": "The phone doesn’t sign for this network.",
+        "manager rights for a payment key": "These rights don’t fit a payment key.",
+        "message for a shared Safe": "A shared Safe’s payment key doesn’t sign messages.",
+        "message rights for a shared Safe": "These rights don’t fit a payment key.",
+        "missing field": "the typed data doesn’t hash as EIP-712 says: Invalid boolean value: "undefined" (type: undefined). Expected: \`true\` or \`false\`.",
+        "own Safe at a shared row": "This wallet’s own Safe has a different payment key.",
+        "owner change": "The phone doesn’t sign this. It calls the Safe itself (function 0x0d582f13). A call to the Safe itself can enable a module, set a guard or a fallback handler, or add a signer.",
+        "retire the manager": "Only payment keys or a guardian can be retired.",
+        "retirement for a shared Safe": "Only a new key for this wallet’s own Safe can replace the old ones.",
+        "row of the one-time tree": "That place in the signer isn’t for a payment key.",
+        "shared Safe, another gas price": "The phone signs only a network fee in ETH with a gas price of 1.",
+        "shared Safe, fee in a token": "The phone signs only a network fee in ETH with a gas price of 1.",
+        "shared Safe, fee without a receiver": "This fee names no receiver, so the Safe would pay whoever submits the transaction. The phone doesn’t sign it.",
+        "short token transfer": "This token transfer is malformed.",
+        "token amount of 0": "This token transfer has no amount, or has ETH attached.",
+        "tokens to the token": "Choose a recipient other than the zero address, this Safe, its owner or the token.",
+        "typed data for another network": "the typed data is for chain 1, not 11155111: refused",
+        "typed data for the owner": "The user rejected the request.",
+        "typed data for the wallet's Safe": "The typed data names the connected account as its verifyingContract. Winterlock doesn’t sign such data for a site.",
+        "typed data of type EIP712Domain": "The signed domain must include the local chainId as uint256.",
+        "typed data of type SafeMessage": "It is a Safe’s own kind of message (SafeMessage). If your wallet is a signer of another Safe, this signature could count as that Safe’s signature of a message.",
+        "typed data of type SafeOp": "It is an operation of Safe’s 4337 module in the form of a message (SafeOp). If your wallet is a signer of another Safe, this signature could approve an operation of that Safe.",
+        "typed data of type SafeTx": "It is a Safe transaction in the form of a message (SafeTx). If your wallet is a signer of another Safe, this signature could approve a transaction of that Safe. Winterlock signs transactions only as transactions.",
+        "typed data without a chain": "The local wallet requires a chainId in the typed domain.",
+        "unsigned domain value": "This message names its version without signing it. The phone doesn’t sign it.",
+        "very long typed data": "The typed request is too large to review.",
+        "zero-value call with no data": "This payment has no amount.",
+      }
+    `)
+  })
+
+  it('names every vector it leaves to the phone’s reader', () => {
+    expect(refused.map(v => v.name)).toEqual(expect.arrayContaining([...READER, ...MENDED]))
+    for (const name of READER) {
+      const v = refused.find(v => v.name === name)!
+      expect(() => readRequest(v.request, KEY), name).toThrow()
+    }
+    for (const name of MENDED) {
+      const v = refused.find(v => v.name === name)!
+      const { bytes } = signerRequest(readRequest(v.request, KEY), now)
+      expect(bytes).not.toBe(v.request)
+      expect(signerRequest(readRequest(bytes, KEY), now).bytes).toBe(bytes)
+    }
+  })
+})
+
+describe('requests', () => {
+  const pay = named('ETH payment') as VoteAsk
+  const tx = pay.content as Extract<VoteAsk['content'], { to: Address }>
+  const refuses = (ask: SignerAsk, why: string | RegExp) => expect(() => signerRequest(ask, now)).toThrow(why)
+
+  it('stops at the phone’s size, chains and site names', () => {
+    refuses({ ...pay, content: { ...tx, value: 0n, data: `0x12345678${'00'.repeat(fixture.maxBytes)}` } }, 'too large')
+    refuses({ ...pay, chain: 1 }, 'network')
+    refuses({ ...pay, chain: 31337 }, 'network')
+    refuses({ ...pay, site: `https://${'a'.repeat(200)}` }, 'too long')
+    refuses({ ...pay, site: 'https://\ud800' }, 'too long')
+  })
+
+  it('keeps the wallet’s other accounts out of typed data', () => {
+    const typed = named('typed data') as VoteAsk
+    const data = JSON.parse((typed.content as { params: string[] }).params[1])
+    refuses({ ...typed, accounts: [data.domain.verifyingContract] }, /account|Safe/)
+  })
+
+  it('refuses a transaction’s hidden parts', () => {
+    const change = (c: Partial<typeof tx>, why: string) => refuses({ ...pay, content: { ...tx, ...c } }, why)
+    change({ baseGas: 1n }, 'fee that isn’t paid')
+    change({ refundReceiver: pay.safe }, 'fee that isn’t paid')
+    change({ nonce: 1n << 64n }, 'out of range')
+    change({ to: zeroAddress }, '.')
+    const transfer = (to: string, extra = '') => `0xa9059cbb${'0'.repeat(24)}${to.slice(2)}${'0'.repeat(63)}1${extra}` as Hex
+    const token = `0x${'77'.repeat(20)}` as Address
+    change({ to: token, value: 0n, data: transfer(pay.safe) }, 'recipient')
+    change({ to: token, value: 0n, data: transfer(fixture.owner) }, 'recipient')
+    change({ to: token, value: 1n, data: transfer(`0x${'88'.repeat(20)}`) }, 'ETH attached')
+    change({ to: token, value: 0n, data: transfer(`0x${'88'.repeat(20)}`, '00') }, 'malformed')
+  })
+})
+
+describe('typed data in the phone’s form', () => {
+  const base = {
+    types: { Order: [{ name: 'who', type: 'address' }, { name: 'amount', type: 'uint256' }, { name: 'legs', type: 'Leg[2]' }], Leg: [{ name: 'note', type: 'string' }, { name: 'id', type: 'bytes4' }, { name: 'on', type: 'bool' }, { name: 'd', type: 'int8' }] },
+    primaryType: 'Order', domain: { name: 'Shop', chainId: 11155111 },
+    message: { who: `0x${'ab'.repeat(20)}`, amount: '0x10', legs: [{ note: 'a', id: '0xAABBCCDD', on: true, d: -1 }, { note: 'ü', id: '0x00000000', on: false, d: '5' }] },
+  }
+  const form = (data: any) => JSON.parse(phoneTypedData(data, hashTypedData(data)))
+
+  it('keeps the hash and spells everything out', () => {
+    const out = form({ ...base, message: { ...base.message, unsigned: 'left out' } })
+    expect(Object.keys(out)).toEqual(['types', 'primaryType', 'domain', 'message'])
+    expect(out.types.EIP712Domain).toEqual([{ name: 'name', type: 'string' }, { name: 'chainId', type: 'uint256' }])
+    expect(out.message.amount).toBe('16')
+    expect(out.message.legs[0].id).toBe('0xaabbccdd')
+    expect(out.message.unsigned).toBeUndefined()
+    expect(hashTypedData(out)).toBe(hashTypedData(base as any))
+  })
+
+  it('refuses a hash other than the site’s', () => {
+    expect(() => phoneTypedData(base as any, zeroHash)).toThrow('different message')
+  })
+
+  it.each([
+    ['an inexact number', { message: { ...base.message, amount: 2 ** 60 } }],
+    ['a wrong array length', { message: { ...base.message, legs: base.message.legs.slice(1) } }],
+    ['a field left out', { message: { who: base.message.who, legs: base.message.legs } }],
+    ['a short alias', { types: { ...base.types, Order: [{ name: 'who', type: 'uint' }] } }],
+    ['an unknown type', { types: { Order: base.types.Order } }],
+    ['a broken string', { message: { ...base.message, legs: [{ ...base.message.legs[0], note: '\ud800' }, base.message.legs[1]] } }],
+    ['an unsigned domain value', { types: { ...base.types, EIP712Domain: [{ name: 'chainId', type: 'uint256' }] } }],
+    ['another domain field', { types: { ...base.types, EIP712Domain: [{ name: 'chainId', type: 'uint256' }, { name: 'extra', type: 'string' }] }, domain: { ...base.domain, extra: 'x' } }],
+  ])('refuses %s', (_, change) => {
+    const data = { ...base, ...change }
+    expect(() => phoneTypedData(data as any, zeroHash)).toThrow(/phone|exact/)
+  })
+})
+
+describe('the phone’s replies', () => {
+  const f = (n: number) => testKey(wasm, 'leanSphincsF', n)
+  const o = (n: number) => testKey(wasm, 'leanSphincsOriginal', n)
+  const manager = f(1)
+  const as = (name: string, change: object = {}) =>
+    signerRequest({ ...(named(name) as ManagementAsk), signer: { profile: 'leanSphincsF', material: manager.public }, ...change } as SignerAsk, now)
+
+  it('reads a setup code', () => {
+    const code = (key: Hex) => concatBytes([stringToBytes('WLS1'), new Uint8Array(Buffer.from(key.slice(2), 'hex'))])
+    expect(readSetupCode(code(genesis))).toBe(genesis)
+    expect(() => readSetupCode(code(zeroHash))).toThrow()
+    expect(() => readSetupCode(code(genesis).slice(1))).toThrow('setup code')
+    expect(() => readSetupCode(concatBytes([code(genesis), Uint8Array.of(0)]))).toThrow('setup code')
+  })
+
+  it('takes a reply of every kind, both signature types included', async () => {
+    const made = f(2)
+    const guardian = o(3)
+    const pays = paymentKey(wasm, 4)
+    const cases = [
+      { request: as('replacement that retires first'), keys: [manager, made, manager], material: made.public, made: made.public },
+      { request: as('payment key held by the computer', { material: made.public }), keys: [manager], material: made.public },
+      { request: as('guardian', { profile: 'leanSphincsOriginal', material: guardian.public }), keys: [manager], material: guardian.public },
+      { request: as('enable key type 2'), keys: [manager] },
+      { request: as('rotate the manager', { profile: 'leanSphincsOriginal' }), keys: [manager, guardian], material: guardian.public, made: guardian.public },
+      { request: as('retire the payment keys'), keys: [manager] },
+      { request: as('guardian possession', { profile: 'leanSphincsOriginal', material: guardian.public }), keys: [guardian] },
+      { request: as('release', { signer: { profile: 'leanSphincsOriginal', material: guardian.public } }), keys: [guardian] },
+      { request: as('accept', { profile: 'leanSphincsF', material: manager.public }), keys: [manager] },
+      ...['ETH payment', 'personal message, text', 'typed data'].map(name => ({
+        request: signerRequest({ ...(named(name) as VoteAsk), key: pays.public }, now), keys: [pays],
+      })),
+    ] as { request: ReturnType<typeof as>; keys: (typeof manager)[]; material?: Hex; made?: Hex }[]
+    expect(new Set(cases.map(c => c.request.kind))).toEqual(new Set([1, 2, 3, 4, 5, 6, 7, 0x10, 0x11, 0x12]))
+    for (const c of cases) {
+      const bytes = await phoneReply(core, c.request, c.keys, c.material, c.made)
+      const reply = await checkReply(core, c.request, bytes)
+      expect(reply.material).toBe(c.material)
+      expect(reply.proofs.map(p => p.digest)).toEqual((await signerStatements(core, c.request, c.made)).map(s => s.digest))
+      // one bit of the last proof
+      const bad = bytes.slice()
+      bad[bad.length - 1] ^= 1
+      await expect(checkReply(core, c.request, bad)).rejects.toThrow('doesn’t hold')
+    }
+  }, 120_000)
+
+  it('refuses a reply to another request, of another length, or with another key', async () => {
+    const request = as('enable key type 2')
+    const other = as('disable key type 2')
+    const bytes = await phoneReply(core, request, [manager])
+    expect(() => readReply(other, bytes)).toThrow('different request')
+    expect(() => readReply(request, bytes.slice(0, -1))).toThrow('complete')
+    expect(() => readReply(request, concatBytes([bytes, Uint8Array.of(0)]))).toThrow('complete')
+    expect(() => readReply(request, bytes.slice(4))).toThrow('signer app')
+    expect(() => readReply({ ...request }, bytes)).toThrow('wasn’t made here')
+    // the right contents by a key that isn't the manager
+    await expect(checkReply(core, request, await phoneReply(core, request, [f(9)]))).rejects.toThrow('doesn’t hold')
+
+    const grant = as('first payment key on 11155111')
+    const made = f(2)
+    const reply = await phoneReply(core, grant, [manager, made], made.public, made.public)
+    expect((await checkReply(core, grant, reply)).material).toBe(made.public)
+    for (const key of [manager.public, zeroHash, genesis]) {
+      const bad = reply.slice()
+      bad.set(Buffer.from(key.slice(2), 'hex'), 37)
+      expect(() => readReply(grant, bad)).toThrow('unexpected key')
+    }
+    // the manager signed for a key other than the one the reply names
+    const swapped = reply.slice()
+    swapped.set(Buffer.from(f(5).public.slice(2), 'hex'), 37)
+    await expect(checkReply(core, grant, swapped)).rejects.toThrow('doesn’t hold')
+  })
+})
+
+it('takes only the number from the vectors file, for the bundle’s sake', () => {
+  const source = readFileSync(new URL('../src/lib/signer-request.ts', import.meta.url), 'utf8')
+  expect(source).toContain("import { maxBytes } from '../../../android/rust/fixtures/signer_requests.json'")
+  expect(toHex(fixture.maxBytes)).toBe('0x6000')
+})
