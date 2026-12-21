@@ -72,7 +72,27 @@
       "device_b10_seed": "0x45ab9540b47915408fccc9b9f7f43ee134fa3832640b46317c95572fdeecd6d9",
       "device": "0xfa5f6ccd98b250dbb576d134b0d06def40a2e2529128d8fa01e3b7fba84f8a25",
       "key": "0x252523a048f3eb56a99ed9bd419eb6bb3728efb3ee562e000ff384a60d10f119",
-      "owner": "0x4d767b4adfdbec2feeef4342af6d9275adce39f4"
+      "owner": "0x4d767b4adfdbec2feeef4342af6d9275adce39f4",
+      "managers": [
+        {
+          "entropy": "0x00000000000000000000000000000000",
+          "f_seed": "0x71ca73495341efaf523a03e87bd9839daae2d7f8ea51c3fd19c15373957e53ef",
+          "key": "0x252523a048f3eb56a99ed9bd419eb6bb3728efb3ee562e000ff384a60d10f119",
+          "owner": "0x4d767b4adfdbec2feeef4342af6d9275adce39f4"
+        },
+        {
+          "entropy": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "f_seed": "0x4d8736ca3fcf004604c9fa80bf90cc82461e2b01eccf1d9c9c3d8112690bc764",
+          "key": "0x9c2800e7a865db33e356df53961c0ec0f66a064f6449de048ca8e1eb1aad3ff7",
+          "owner": "0xd2479c9ac75d9757fcec547486cb5328a74e17fd"
+        },
+        {
+          "entropy": "0xca2e8ef3fa1977dd92841c228e32fee7251ad5ceed841541c024dc8124bbd857",
+          "f_seed": "0x25267376f647fd261bda19273ed3d29f41a89194867831ef5fa068493169d04a",
+          "key": "0x69ded1dd98c238f8b92ed5422bb24524a65193a1074dea167f1e3e2b2dd12bd0",
+          "owner": "0x960680d7c50de3a54d11185659819c54d06b6c63"
+        }
+      ]
     }
   },
   "subroot": {
@@ -156,7 +176,27 @@
       "device_b10_seed": "0x300b3e0b4bc4c497da3bf9b9f688d5853f1cc532e6c61255235544dda440f5eb",
       "device": "0xa7f56953afc6ec1a4fe0686edd3e97b962f92dc41eb2feedf39128ff3a17049c",
       "key": "0xe565a484c4ec5553cda38e94213afb464fcc283b21ccd723bc2cf1831d713b7e",
-      "owner": "0xc17d7d6d182c75d85eb65f01619fc34b835aa8b9"
+      "owner": "0xc17d7d6d182c75d85eb65f01619fc34b835aa8b9",
+      "managers": [
+        {
+          "entropy": "0x00000000000000000000000000000000",
+          "f_seed": "0x03f383b1e04e62701136c4f5d6302b757d43f1e778659e6a65ec1277727cfb45",
+          "key": "0xe565a484c4ec5553cda38e94213afb464fcc283b21ccd723bc2cf1831d713b7e",
+          "owner": "0xc17d7d6d182c75d85eb65f01619fc34b835aa8b9"
+        },
+        {
+          "entropy": "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "f_seed": "0x4e7ce3c7ce77c742147ae0f9d69ccfddbb4c975e20266a9a7b436e9a6827993b",
+          "key": "0x23f1af1c041bdc904d4a57617459157f9e7e69a2d5d5297944d00a46a9cbfae2",
+          "owner": "0x4b097b5e44140b6b195d23663d15ed5dd8623442"
+        },
+        {
+          "entropy": "0xca2e8ef3fa1977dd92841c228e32fee7251ad5ceed841541c024dc8124bbd857",
+          "f_seed": "0x3918af7409edf8107f8a7470234dda14125d5b89bbf078c8b0fe06133ef1b5d6",
+          "key": "0x9efa33d8da30b7c18e0f978cb4b53a0f8e3c30d59f5bf2b6ee243d9ffe1b7a6f",
+          "owner": "0x4036ae19c08dae6738bcf3442970dafefed7517f"
+        }
+      ]
     }
   }
 }
