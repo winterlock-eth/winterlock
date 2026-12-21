@@ -1100,7 +1100,7 @@ export const STATES: State[] = [
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 to sign', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign, each in its own amber-tinted box with the dot (Q148)', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
-  { id: 'queue-unchecked', label: 'Waiting for signatures on the shared Safe, the 0.25 ETH to Bob with a signer’s contract signature the RPC endpoint couldn’t check: “The queue lists a signature for it that your RPC endpoint couldn’t check.”', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: unchecked },
+  { id: 'queue-unchecked', label: 'Pending transactions on the shared Safe, the 0.25 ETH to Bob with a signer’s contract signature the RPC endpoint couldn’t check: “The queue lists a signature for it that your RPC endpoint couldn’t check.”', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: unchecked },
   { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
@@ -1602,7 +1602,7 @@ const safe = `/safe/${CHAIN}/${SAFE}`
 export const SCREENS: [string, string][] = [
   ['Home', '/'],
   ['Team Safe', safe],
-  ['Waiting for signatures', `${safe}/waiting`],
+  ['Pending transactions', `${safe}/waiting`],
   ['The waiting transfer', `${safe}/tx/${WAITING_HASH}`],
   ['Receive', `${safe}/receive`],
   ['Activity', `${safe}/activity`],
