@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Docs · Winterlock</title>
-  <meta name="description" content="Set up a personal Ethereum wallet, explore offline devices, verify the signing core and plan a Safe migration.">
-  <meta property="og:title" content="Winterlock docs">
-  <meta property="og:description" content="Set up a personal Ethereum wallet, explore offline devices, verify the signing core and plan a Safe migration.">
+  <title>Learn · Winterlock</title>
+  <meta name="description" content="Free and in plain English: what a signature reveals, how two possible network changes would affect you, and the words you’ll meet. Then the wallet’s own docs.">
+  <meta property="og:title" content="Learn · Winterlock">
+  <meta property="og:description" content="Free and in plain English: what a signature reveals, how two possible network changes would affect you, and the words you’ll meet. Then the wallet’s own docs.">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../design/tokens.css">
@@ -74,36 +74,40 @@
       <div class="site-header__menu" id="site-menu">
         <nav class="site-nav" aria-label="Site">
           <a href="../check/">Check</a>
-          <a href="../security/">Security</a>
+          <a href="../watch/">Watch</a>
+          <a href="../research/">Research</a>
+          <a href="./" aria-current="page">Learn</a>
+          <a href="../wallet/">Wallet</a>
           <a href="../about/">About</a>
-          <a href="./" aria-current="page">Docs</a>
-          <a href="../compare/">Compare</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--secondary" href="../wallet/">Get the wallet</a>
+          <a class="btn btn--secondary" href="#updates">Get updates</a>
         </div>
       </div>
     </div>
   </header>
 
   <div class="docs">
-    <aside class="docs__side" aria-label="Docs navigation">
+    <aside class="docs__side" aria-label="Learn navigation">
       <details class="docs__drawer">
-        <summary class="docs__toggle">In Docs</summary>
-        <nav class="docs__nav" aria-label="Docs">
+        <summary class="docs__toggle">In Learn</summary>
+        <nav class="docs__nav" aria-label="Learn">
           <ul class="docs__list">
             <li><a href="./" aria-current="page">Overview</a></li>
-            <li><a href="../how-it-works/">How it works</a></li>
+            <li><a href="../how-it-works/#reveal">What a signature reveals</a></li>
             <li><a href="../freeze-or-fork/">Freeze or fork</a></li>
             <li><a href="../freeze/">The freeze in detail</a></li>
-            <li><a href="../proof/">The proof</a></li>
             <li><a href="glossary/">Glossary</a></li>
           </ul>
-          <p class="docs__group">Devices</p>
+          <p class="docs__group">The wallet</p>
           <ul class="docs__list">
+            <li><a href="../how-it-works/">How it works</a></li>
+            <li><a href="../security/">Security</a></li>
+            <li><a href="../proof/">The proof</a></li>
             <li><a href="../extension/">The extension</a></li>
             <li><a href="../hardware-wallet/">Hardware wallet</a></li>
             <li><a href="../board/">The board</a></li>
+            <li><a href="../signer/">Android</a></li>
           </ul>
         </nav>
       </details>
@@ -112,23 +116,19 @@
     <main class="docs__main">
       <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="page-title">
         <div class="wrap stack">
-          <p class="t-label">Docs</p>
-          <h1 id="page-title">Get started with Winterlock</h1>
-          <p class="t-lead">Create a <a href="../wallet/#h-ways">personal wallet</a> or <a href="../wallet/#treasuries">plan a treasury migration</a>.</p>
+          <p class="t-label">Learn</p>
+          <h1 id="page-title">How keys get exposed, and what comes next</h1>
+          <p class="t-lead">Free and in plain English: what a signature reveals, how two possible network changes would affect you, and the words you’ll meet on the way. The wallet’s own docs come after.</p>
         </div>
       </section>
 
-      <section class="stratum stratum--snow" aria-labelledby="h-read">
+      <section class="stratum stratum--snow" aria-labelledby="h-learn">
         <div class="wrap stack">
-          <h2 id="h-read">Read the docs</h2>
+          <h2 id="h-learn">Learn</h2>
           <ul class="doc-index">
             <li>
-              <a class="doc-index__link" href="../how-it-works/">How it works</a>
-              <p class="doc-index__desc">Keys, signatures and gas.</p>
-            </li>
-            <li>
-              <a class="doc-index__link" href="../how-it-works/#agility">What can I change?</a>
-              <p class="doc-index__desc">Rotate keys or verifiers without changing your address.</p>
+              <a class="doc-index__link" href="../how-it-works/#reveal">What a signature reveals</a>
+              <p class="doc-index__desc">An ordinary account’s first signature reveals its public key.</p>
             </li>
             <li>
               <a class="doc-index__link" href="../freeze-or-fork/">Freeze or fork</a>
@@ -139,10 +139,6 @@
               <p class="doc-index__desc">Six account types under draft EIP-8425.</p>
             </li>
             <li>
-              <a class="doc-index__link" href="../proof/">The proof</a>
-              <p class="doc-index__desc">Inspect what the proofs cover and run the Lean checks.</p>
-            </li>
-            <li>
               <a class="doc-index__link" href="glossary/">Glossary</a>
               <p class="doc-index__desc">Signing and upgrade terms.</p>
             </li>
@@ -150,10 +146,26 @@
         </div>
       </section>
 
-      <section class="stratum stratum--snow stratum--compact" aria-labelledby="h-setup">
+      <section class="stratum stratum--snow stratum--compact" aria-labelledby="h-wallet">
         <div class="wrap stack">
-          <h2 id="h-setup">Devices</h2>
+          <h2 id="h-wallet">The wallet</h2>
           <ul class="doc-index">
+            <li>
+              <a class="doc-index__link" href="../how-it-works/">How it works</a>
+              <p class="doc-index__desc">Keys, signatures and gas.</p>
+            </li>
+            <li>
+              <a class="doc-index__link" href="../how-it-works/#agility">What can I change?</a>
+              <p class="doc-index__desc">Rotate keys or verifiers without changing your address.</p>
+            </li>
+            <li>
+              <a class="doc-index__link" href="../security/">Security</a>
+              <p class="doc-index__desc">Who can move your money, and what Winterlock proves today.</p>
+            </li>
+            <li>
+              <a class="doc-index__link" href="../proof/">The proof</a>
+              <p class="doc-index__desc">Inspect what the proofs cover and run the Lean checks.</p>
+            </li>
             <li>
               <a class="doc-index__link" href="../extension/">The extension</a>
               <p class="doc-index__desc">Get it for Chrome or Firefox, and see what it shares.</p>
@@ -185,7 +197,7 @@
   <footer class="stratum stratum--conifer stratum--grain site-footer">
     <div class="wrap">
       <div class="site-footer__grid">
-        <div class="stack stack--sm">
+        <div class="stack stack--sm" id="updates">
           <a class="brand" href="../">
             <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
               <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
@@ -193,7 +205,11 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+          <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and early access to the wallet.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          </div>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="../compare/">Compare</a>
@@ -201,7 +217,6 @@
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
           <a href="../board/">Board diagnostics</a>
-          <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
         </nav>
