@@ -123,6 +123,7 @@
   --light-pass-field: color-mix(in srgb, currentColor 10%, var(--field)); /* the same light on a white board, opaque: the crossroads' open sign over its road */
   --light-pass-primary: var(--state-amber-text-dark);
   --band-light: var(--state-amber); /* the light crossing loading bands; paler inside an amber button */
+  --light-pass-placeholder: color-mix(in srgb, var(--scene-duo-mid) 35%, transparent); /* #45475E on a placeholder's --stratum-night-panel (21 Dec; Max's pick, Option A, "Alpenglow Pass"): the light crossing a placeholder and a horizon still being read (components.css, 59), the strata's duotone middle, dusk into sky, thinned; decoration, 1.6:1 on the block */
   --owner-unknown: color-mix(in srgb, var(--stratum-snow) 62%, var(--ink-muted));
   --qr-bg: var(--field); /* white quiet-zone backing for QR codes so a camera always reads them */
   --qr-fg: var(--ink); /* dark ink QR modules: 15.1:1 on --qr-bg */
@@ -522,6 +523,18 @@
        --ink-muted-night on night / on the tint    6.2 / 5.1:1  the version at the menu's foot, on the welcome
        --ink-on-dark on night                           15.3:1  the welcome's line hovered or focused
        --state-amber-text-dark on night                 12.1:1  "Copied"
+     Placeholders and the quiet refresh (21 Dec; components.css, 59): decoration, aria-hidden;
+     the screen says "Reading…" in words
+       --stratum-night-panel #242838 on night            1.2:1  a placeholder, a token's or a picture's place
+       --tint-surface #1D2232 on night                   1.1:1  a quieter placeholder, a secondary line's
+       --light-pass-placeholder on the blocks      1.6 / 1.6:1  the light crossing them (#45475E, #40435A)
+       --rule-night on night                             1.5:1  the "$" before a figure still read, the refresh line's ground
+       --scene-duo-mid #8281A6 on night                  4.7:1  the light along the refresh line
+     The submitting strip (21 Dec; components.css, 60): the same pairs
+       --ink-on-dark on night                           15.3:1  "Sending transaction…", "Still pending", "Open"
+       --ink-muted-night on night                        6.2:1  the dot, Open's chevron
+       on the hovered strip (--tint-hover): --ink-on-dark 12.5:1, --ink-muted-night 5.1:1
+       --state-violet on night                           3.3:1  the bands, their light --state-amber 8.3:1
      The site bar (14 Dec; components.css, 48): the same pairs
        --ink-on-dark on night                           15.3:1  the site's host, Disconnect's words and outline
        --ink-muted-night on night                        6.2:1  "Connected", the account's line, its chevron
