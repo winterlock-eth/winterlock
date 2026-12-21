@@ -17,7 +17,7 @@ import { tokenLogo } from '../lib/token-logos'
 import { RoundAction, Screen } from '../ui'
 import { useWallet } from '../wallet-context'
 import { Row, TEXTS as ACTIVITY_TEXTS, pastRow } from './activity'
-import { DollarFigure, Horizon, PosterFigure } from './safe-home'
+import { DollarFigure, FigureReading, Horizon, PosterFigure } from './safe-home'
 import { TokenList, TokenMark, TokenRowsReading } from './safe-shared'
 import { TEXTS as TOKEN_TEXTS, knownLabel, routeToken } from './token'
 
@@ -141,6 +141,8 @@ export function FlatTokenView(props: { chain: number; safe: Address; token: Addr
   const here = homeOf(chain, props.safe)
   const symbol = label?.symbol
   const value = props.quotes && label && balance !== null ? usdOf(chain, { token, symbol: label.symbol, decimals: label.decimals, balance }, props.quotes) : null
+  // the amount held while it is read: its figure's place held (design/components.css, 59)
+  const reading = !props.error && (!label || balance === null)
   return (
     <Screen title={symbol ?? TOKEN_TEXTS.title} back="/" testid="token" data={{ token: token ?? 'native', chain: String(chain) }}>
       {props.error ? (
@@ -148,11 +150,11 @@ export function FlatTokenView(props: { chain: number; safe: Address; token: Addr
           {props.error}
         </p>
       ) : (
-        <section class="poster token-head" aria-label={TOKEN_TEXTS.head(symbol ?? TOKEN_TEXTS.title)} data-testid="token-head">
+        <section class="poster token-head" aria-label={TOKEN_TEXTS.head(symbol ?? TOKEN_TEXTS.title)} data-testid="token-head" aria-busy={reading ? 'true' : undefined}>
           <span class="token-head__mark">
             <TokenMark symbol={symbol ?? '?'} logo={tokenLogo(chain, token)} />
           </span>
-          {label && balance !== null ? <PosterFigure value={balance} decimals={label.decimals} unit={label.symbol} testid="token-amount" /> : <p class="poster__loading">{TOKEN_TEXTS.reading}</p>}
+          {label && balance !== null ? <PosterFigure value={balance} decimals={label.decimals} unit={label.symbol} testid="token-amount" /> : <FigureReading />}
           {value !== null && (
             <p class="poster__sub" data-testid="token-usd" data-usd={value.toFixed(2)}>
               ${usdText(value)}
@@ -161,6 +163,11 @@ export function FlatTokenView(props: { chain: number; safe: Address; token: Addr
           {!coinOf(chain, token) && (
             <p class="poster__sub" data-testid="no-price">
               {unpriced(chain) ? TOKEN_TEXTS.testnet : TOKEN_TEXTS.noPrice}
+            </p>
+          )}
+          {reading && (
+            <p class="sr-only" role="status" data-testid="token-status">
+              {TOKEN_TEXTS.reading}
             </p>
           )}
         </section>
