@@ -313,6 +313,24 @@ const backHome = (change: boolean) => async (w: World) => {
   READS.go()
 }
 
+/** The badge's team Safe on Home (badged), priced as on mainnet, holding `h`: its balance at the
+ * poster, the long or the longer size (components.css, 30, "The steady line"). */
+const figureHome = (h?: Parameters<typeof holds>[2], priced = true) => async (db: IDBDatabase, w: World) => {
+  await badged()(db, w)
+  if (priced) pricedAsMainnet()
+  if (h) holds(w, SAFE, h)
+}
+
+/** Home once read, then Settings, then back to Home by Settings' back control ("/"): the Safe's
+ * Home at once, its last-known values behind the refresh line, never "Opening…". */
+async function backFromSettings() {
+  await shown('[data-testid="token-value"]')
+  location.hash = '#/settings'
+  await shown('[data-testid="settings"]')
+  await new Promise((r) => setTimeout(r, 500))
+  shown('a.screen-bar__back[href="#/"]').then((a) => a.click(), () => (location.hash = '#/'))
+}
+
 /** The team Safe's Activity (history), ENS's reverse lookups on the sample chain held, so
  * dave.eth is still read. */
 async function namesHeld(db: IDBDatabase, w: World) {
@@ -1270,6 +1288,10 @@ export const STATES: State[] = [
   { id: 'home-loading', label: 'Home’s first read, priced as on mainnet (59, Option A): nothing answers, so every slot holds its place: the “$” in its place and the figure two blocks, its line a muted block, the band flat and crossed by the light, Send, Receive and Activity faded, what waits with its count a placeholder chip (the badge counted 2 to sign), three token rows of placeholders', route: '/', seed: neverRead(async (db, w) => (await badged()(db, w), pricedAsMainnet())) },
   { id: 'home-refresh', label: 'Back on Home from Activity (59, the quiet refresh): the last-known balance, band, what waits and tokens at once, as content, never placeholders; the refresh line along the band’s top edge while they are read again; nothing answers, so the line stays', route: '/', seed: pricedBadged, then: backHome(false) },
   { id: 'home-refresh-marked', label: 'The same, the team Safe’s ETH up 0.3 meanwhile: 2 s on the reads come back, the line goes, and only the balance, its change and the ETH row’s amount and value take the amber marker, once', route: '/', seed: pricedBadged, then: backHome(true) },
+  { id: 'home-figure-poster', label: 'Home’s first read, a balance at the poster size, 72 px (0.1 ETH, “$” and three digits): the placeholders, then the figure on the same line, nothing under it moved', route: '/', seed: figureHome({ eth: parseEther('0.1'), usdc: 0n, weth: 0n }) },
+  { id: 'home-figure-long', label: 'Home’s first read, a balance at the long size, 48 px: the figure at the foot of the poster size’s line (30, the steady line), the line under it and everything below where the placeholders stood', route: '/', seed: figureHome() },
+  { id: 'home-figure-longer', label: 'Home’s first read, a balance at the longer size, 24 px, as a test network shows it, in ETH (123,456,789.5 ETH): the figure at the foot of the poster size’s line, nothing under it moved', route: '/', seed: figureHome({ eth: parseEther('123456789.5') }, false) },
+  { id: 'home-back-settings', label: 'Home, then Settings, then back by Settings’ back control: the long balance and all of Home at once where they stood, read again behind the refresh line; never “Opening…”', route: '/', seed: figureHome(), then: backFromSettings },
   { id: 'token-loading', label: 'A token’s page, its first read, priced as on mainnet (59): USDC’s logo as the route names it, the figure and its unit two blocks, its value and its price lines muted blocks, the token’s band flat and crossed by the light, Send and Receive faded; the page token-usdc shows once read, by its route with the network named', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}/${CHAIN}`, seed: neverRead(pricedWeek) },
   { id: 'activity-loading', label: 'Activity’s first read (59): a day of four rows not read yet in the list’s place, the date, the art, the kind’s icon, the title, the amount, the picture, who and when each a placeholder, lit one row after another', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: neverRead(async (db, w) => (await home(db, w), history(w))) },
   { id: 'activity-loading-names', label: 'Activity read, an ENS name still read (59): the 1,500 FROST row with a muted block where dave.eth comes, the rest of the row in words, the row busy; the same on the site’s call that failed, its address looked up too; Carol, Bob and your Winterlock Wallet by name', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: namesHeld },

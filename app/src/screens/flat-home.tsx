@@ -76,7 +76,7 @@ export function FlatHomeView(props: { chain: number; safe: Address; eth: bigint;
   const total = quotes && props.read ? totalOf(chain, assets, quotes) : null
   return (
     <>
-      <section class="poster" aria-label="Balance">
+      <section class="poster poster--steady" aria-label="Balance">
         {total ? <DollarFigure usd={total.usd} left={total.left} /> : <PosterFigure value={eth} decimals={18} unit="ETH" testid="balance-figure" />}
         <p class="poster__sub">{TEXTS.where(props.network)}</p>
         {unpriced(chain) && (
@@ -150,7 +150,7 @@ export function FlatTokenView(props: { chain: number; safe: Address; token: Addr
           {props.error}
         </p>
       ) : (
-        <section class="poster token-head" aria-label={TOKEN_TEXTS.head(symbol ?? TOKEN_TEXTS.title)} data-testid="token-head" aria-busy={reading ? 'true' : undefined}>
+        <section class="poster poster--steady token-head" aria-label={TOKEN_TEXTS.head(symbol ?? TOKEN_TEXTS.title)} data-testid="token-head" aria-busy={reading ? 'true' : undefined}>
           <span class="token-head__mark">
             <TokenMark symbol={symbol ?? '?'} logo={tokenLogo(chain, token)} />
           </span>

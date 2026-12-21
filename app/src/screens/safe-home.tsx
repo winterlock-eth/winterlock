@@ -630,7 +630,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const refreshing = ready && inFlight > 0 && (!!last || k > 0)
   return (
     <Screen title={safeName(wallet, props.safe, name)} testid="safe" switcher menu={menu}>
-      <section class="poster" aria-label="Balance" aria-busy={loading ? 'true' : undefined}>
+      <section class="poster poster--steady" aria-label="Balance" aria-busy={loading ? 'true' : undefined}>
         {ready ? (
           total ? (
             <DollarFigure usd={total.usd} left={total.left} mark={mark('balance', `$${usdText(total.usd)}`)} />

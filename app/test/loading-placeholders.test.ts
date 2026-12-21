@@ -333,11 +333,15 @@ describe('the bar’s account while the list of Safes is read', () => {
 })
 
 describe('the play states (src/play/states.ts)', () => {
-  it('a first read of Home, a token and Activity, a name still read, and the way back to Home, each on its screen', () => {
+  it('a first read of Home (its balance at each size), a token and Activity, a name still read, and the ways back to Home, each on its screen', () => {
     const want: [string, string, boolean][] = [
       ['home-loading', '/', false],
       ['home-refresh', '/', true],
       ['home-refresh-marked', '/', true],
+      ['home-figure-poster', '/', false],
+      ['home-figure-long', '/', false],
+      ['home-figure-longer', '/', false],
+      ['home-back-settings', '/', true],
       ['token-loading', `/safe/${CHAIN}/${WALLET}/token/${USDC}/${CHAIN}`, false],
       ['activity-loading', `/safe/${CHAIN}/${SAFE}/activity`, false],
       ['activity-loading-names', `/safe/${CHAIN}/${SAFE}/activity`, false],
@@ -365,6 +369,24 @@ describe('the play states (src/play/states.ts)', () => {
     } finally {
       globalThis.fetch = fetch
     }
+  })
+})
+
+describe('the steady figure line (components.css, 30)', () => {
+  it('on Home and a token’s head a long or longer figure keeps the poster size’s line, the difference above it', () => {
+    const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+    const px = (name: string): number => {
+      const v = tokens.match(new RegExp(`--${name}: ([^;]+);`))![1]
+      return v === 'var(--text-h2-floor)' ? px('text-h2-floor') : v.endsWith('rem') ? Number.parseFloat(v) * 16 : Number.parseFloat(v)
+    }
+    const leading = Number(tokens.match(/--leading-display: ([\d.]+);/)![1])
+    for (const size of ['long', 'longer']) {
+      const rule = css.match(new RegExp(`\\.poster--steady > \\.poster__figure--${size} \\{\\s+padding-block-start: calc\\(\\(var\\(--text-poster\\) - var\\(--text-poster-${size}\\)\\) \\* var\\(--leading-display\\)\\);\\s+\\}`))
+      expect(rule, size).not.toBeNull()
+      // the line's height: the smaller size's own and the difference above it, the poster size's
+      expect(px(`text-poster-${size}`) * leading + (px('text-poster') - px(`text-poster-${size}`)) * leading).toBeCloseTo(px('text-poster') * leading)
+    }
+    for (const f of ['safe-home.tsx', 'token.tsx', 'flat-home.tsx']) expect(readFileSync(new URL(`../src/screens/${f}`, import.meta.url), 'utf8'), f).toContain('class="poster poster--steady')
   })
 })
 

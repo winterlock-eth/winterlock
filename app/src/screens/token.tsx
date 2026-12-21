@@ -351,7 +351,7 @@ export function TokenView(props: {
           {props.error}
         </p>
       ) : (
-        <section class="poster token-head" aria-label={TEXTS.head(symbol ?? TEXTS.title)} data-testid="token-head" aria-busy={loading ? 'true' : undefined}>
+        <section class="poster poster--steady token-head" aria-label={TEXTS.head(symbol ?? TEXTS.title)} data-testid="token-head" aria-busy={loading ? 'true' : undefined}>
           <span class="token-head__mark">{symbol || logo ? <TokenMark symbol={symbol ?? '?'} logo={logo} /> : <span class="placeholder placeholder--disc" aria-hidden="true" />}</span>
           {props.label && props.balance !== null ? <PosterFigure value={props.balance} decimals={props.label.decimals} unit={props.label.symbol} testid="token-amount" /> : <FigureReading />}
           {value !== null ? (
