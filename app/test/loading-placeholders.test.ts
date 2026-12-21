@@ -19,6 +19,7 @@ import { STATES } from '../src/play/states'
 import { ALL_SIGN_SAFE, CHAIN, DAVE, OWNER, SAFE, WAITING, type World, network, standIns } from '../src/play/world'
 import { ActivityScreen } from '../src/screens/activity'
 import { type OwnWaiting, OwnWaitingContext, SafeScreen } from '../src/screens/safe-home'
+import { SwitcherReading } from '../src/screens/switcher'
 import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
 const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
@@ -314,6 +315,20 @@ describe('Activity while it is read', () => {
     expect($('[data-testid="activity-name"]')!.textContent).toBe('dave.eth')
     expect($('[data-reading="true"]')).toBeNull()
     expect($('[data-testid="activity-row"][aria-busy="true"]')).toBeNull()
+  })
+})
+
+describe('the bar’s account while the list of Safes is read', () => {
+  it('the switcher’s own elements at their height, the picture, the name and the address each a placeholder, hidden from a screen reader', async () => {
+    await act(() => render(h(SwitcherReading, null), root as never))
+    const at = $('[data-testid="switcher-reading"]')!
+    expect([at.getAttribute('class'), at.getAttribute('aria-hidden')]).toEqual(['switcher', 'true'])
+    expect(at.querySelector('.switcher__toggle')!.getAttribute('class')).toBe('switcher__toggle switcher__toggle--copy')
+    const slot = (c: string) => at.querySelector(`.${c}`)?.getAttribute('class')
+    expect(slot('switcher__picture')).toBe('placeholder placeholder--pic switcher__picture')
+    expect(at.querySelector('.switcher__who .switcher__line .switcher__name .placeholder')!.getAttribute('class')).toBe('placeholder')
+    expect(at.querySelector('.switcher__copy .placeholder')!.getAttribute('class')).toBe('placeholder placeholder--muted')
+    expect(at.querySelectorAll('button, a')).toEqual([])
   })
 })
 

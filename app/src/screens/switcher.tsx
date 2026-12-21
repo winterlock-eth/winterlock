@@ -242,6 +242,29 @@ export function useSafeNames(): (chain: number, safe: string) => string | undefi
   return (chain, safe) => list?.find((s) => s.chain === chain && s.safe.toLowerCase() === safe.toLowerCase())?.name
 }
 
+/** The bar's account while the list of Safes is read (design/components.css, 59): the switcher's
+ * own elements at their height, the picture, the name and the address each a placeholder, so the
+ * bar and the screen under it stand where they will once it is read. Hidden from a screen reader. */
+export function SwitcherReading() {
+  return (
+    <div class="switcher" aria-hidden="true" data-testid="switcher-reading">
+      <span class="switcher__toggle switcher__toggle--copy">
+        <span class="placeholder placeholder--pic switcher__picture" />
+        <span class="switcher__who">
+          <span class="switcher__line">
+            <span class="switcher__name">
+              <span class="placeholder" style={{ '--placeholder-w': '10ch' }} />
+            </span>
+          </span>
+        </span>
+      </span>
+      <span class="switcher__meta switcher__copy">
+        <span class="placeholder placeholder--muted" style={{ '--placeholder-w': '13ch' }} />
+      </span>
+    </div>
+  )
+}
+
 export function SafeSwitch() {
   const app = useApp()
   const inBar = useContext(InBar)
@@ -366,6 +389,7 @@ export function SafeSwitch() {
     setFocusTo(null)
   }, [focusTo, list])
 
+  if (inBar && owner && list === null && switcherShown(hash)) return <SwitcherReading />
   if (!owner || list === null || !switcherShown(hash)) return inBar ? <Mark /> : null
   const own = (s: { safe: Address }) => isSoloSafe(s.safe, owner)
   /** the member's own wallet while it isn't in the list: its address is known before it is created

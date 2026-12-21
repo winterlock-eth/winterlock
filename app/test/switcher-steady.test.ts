@@ -61,7 +61,7 @@ import { enabledChains } from '../src/lib/chains'
 import { openDb } from '../src/lib/db'
 import { addSafe } from '../src/lib/safe-list'
 import { waitingForYou } from '../src/lib/waiting-badge'
-import { SafeSwitch, WaitsForYouContext, Who } from '../src/screens/switcher'
+import { SafeSwitch, SwitcherReading, WaitsForYouContext, Who } from '../src/screens/switcher'
 import { AddrPic, InBar, Mark } from '../src/ui'
 
 const OWNER = getAddress('0x00000000000000000000000000000000000000a1')
@@ -74,10 +74,12 @@ const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat(Inf
 const all = (n: unknown, ok: (n: Node) => boolean): Node[] => [...(isNode(n) && ok(n) ? [n] : []), ...(Array.isArray(n) ? n : kids(n)).flatMap((x) => all(x, ok))]
 const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(text).join('') : kids(n).map(text).join(''))
 
-/** What a frame of the switcher shows in the bar: "#" (the mark alone), the account's name and its
- * picture's address, or the toggle's words where it names no account. */
+/** What a frame of the switcher shows in the bar: "#" (the mark alone), "…" (the account's place
+ * held while the list is read, design/components.css, 59), the account's name and its picture's
+ * address, or the toggle's words where it names no account. */
 function bar(frame: unknown): string {
   if (isNode(frame) && frame.type === Mark) return '#'
+  if (isNode(frame) && frame.type === SwitcherReading) return '…'
   const [toggle] = all(frame, (n) => n.props['data-testid'] === 'safe-switch')
   const [pic] = all(toggle, (n) => n.type === AddrPic)
   const [who] = all(toggle, (n) => n.type === Who)
@@ -148,12 +150,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('the account bar from one screen to the next (Q208, #295)', () => {
-  it('the first read names the account in one go: the # mark, then the Safe, never another account or “No wallet or Safe yet” between', async () => {
+  it('the first read names the account in one go: its place held, then the Safe, never another account or “No wallet or Safe yet” between', async () => {
     await member()
     const first = mount()
     await first.settled()
     first.unmount()
-    expect([...new Set(first.frames.map(bar))]).toEqual(['#', `Safe ${SAFE}`])
+    expect([...new Set(first.frames.map(bar))]).toEqual(['…', `Safe ${SAFE}`])
   })
 
   it('the next screen’s switcher names the Safe from its first frame, its name and picture, and no frame changes them', async () => {
@@ -183,7 +185,7 @@ describe('the account bar from one screen to the next (Q208, #295)', () => {
     expect(next.frames.map(bar).at(-1)).toBe(`Safe: Treasury ${SAFE}`)
   })
 
-  it('another signer in the same browser never sees the last one’s accounts: the # mark until its own are read', async () => {
+  it('another signer in the same browser never sees the last one’s accounts: the account’s place held until its own are read', async () => {
     await member()
     const first = mount()
     await first.settled()
@@ -191,7 +193,7 @@ describe('the account bar from one screen to the next (Q208, #295)', () => {
     const app = H.contexts.get(AppContext) as { safeAccount: { owner: string } }
     app.safeAccount = { owner: OTHER }
     const next = mount()
-    expect(bar(next.frames[0])).toBe('#')
+    expect(bar(next.frames[0])).toBe('…')
     await next.settled()
     next.unmount()
   })
