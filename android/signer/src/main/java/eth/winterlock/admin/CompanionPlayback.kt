@@ -6,7 +6,7 @@ import android.media.AudioTrack
 import android.os.SystemClock
 import java.util.concurrent.Executor
 
-/** Explicit, repeatable playback of a single already prepared local demo reply.
+/** Explicit, repeatable playback of a single already prepared reply.
  * The worker owns the track. Cancellation invalidates both writes and queued UI updates. */
 internal class CompanionPlayback(page: Page, bytes: ByteArray, private val work: Executor) {
     private val audio = CompanionAudio(bytes)
@@ -22,7 +22,7 @@ internal class CompanionPlayback(page: Page, bytes: ByteArray, private val work:
     private val button = page.button("Play audio") {
         if (active == null) play() else stop()
     }.apply { filterTouchesWhenObscured = true }
-    private val status = page.note("Keep still until the local demo accepts the reply, then stop playback.")
+    private val status = page.note("Keep still until the computer has the reply, then stop playback.")
 
     fun stop() {
         if (active == null) return

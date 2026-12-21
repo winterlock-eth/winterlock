@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Local flat prototype. Send public tree material, a registration or a signed envelope.
+/** Send public tree material, a registration or a signed reply.
  * The short digest groups packets for replay. The receiver must verify the reply. */
 internal class CompanionAudio(bytes: ByteArray) {
     companion object {
