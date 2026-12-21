@@ -5,7 +5,9 @@
 #                              repository's), without its README.md and its reference page index.html
 #   check/                     the exposure check (exposure/), built
 #   watch/                     the watch: what it checks, how often, its limits (it runs on exposure.winterlock.app)
-#   research/                  our research, newest first
+#   research/                  our research, newest first, with a page for each article:
+#                              safe-study/ (public keys in 150 Safes), after-the-fork/ (what a
+#                              post-quantum signature costs)
 #   wallet/                    the wallet overview page
 #   hardware-wallet/           hardware status and storage tests
 #   security/                  the security overview page

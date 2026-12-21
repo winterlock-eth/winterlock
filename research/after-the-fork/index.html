@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>After the fork, a post-quantum signature still pays by the byte · Winterlock</title>
+  <meta name="description" content="What a post-quantum signature would cost under Ethereum’s next upgrades, as drafted on 21 December 2026: what’s scheduled, what’s only proposed, and what’s been measured.">
+  <meta property="og:title" content="After the fork, a post-quantum signature still pays by the byte">
+  <meta property="og:description" content="What a post-quantum signature would cost under Ethereum’s next upgrades, as drafted on 21 December 2026: what’s scheduled, what’s only proposed, and what’s been measured.">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../../design/tokens.css">
+  <link rel="stylesheet" href="../../design/base.css">
+  <link rel="stylesheet" href="../../design/components.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="../../">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+          <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+        </svg>
+        <span>Winterlock</span>
+      </a>
+      <button type="button" class="site-header__toggle" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
+        <span class="site-header__lines" aria-hidden="true">
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+      <div class="site-header__menu" id="site-menu">
+        <nav class="site-nav" aria-label="Site">
+          <a href="../../check/">Check</a>
+          <a href="../../watch/">Watch</a>
+          <a href="../" aria-current="page">Research</a>
+          <a href="../../docs/">Learn</a>
+          <a href="../../wallet/">Wallet</a>
+          <a href="../../about/">About</a>
+        </nav>
+        <div class="site-header__actions">
+          <a class="btn btn--secondary" href="#updates">Get updates</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <article>
+    <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="h-title">
+      <div class="wrap stack">
+        <p class="t-label">Research</p>
+        <h1 id="h-title" class="t-display">After the fork, a post-quantum signature still pays by the byte</h1>
+        <p class="t-lead prose">Ethereum’s next upgrades would let accounts sign without elliptic curves. As the drafts stand, that doesn’t make such a signature cheap: its size sets the price.</p>
+        <p class="t-small t-muted"><time datetime="2026-12-21">21 December 2026</time> · Every draft was read that day, and they change often</p>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-prices">
+      <div class="wrap stack">
+        <h2 id="h-prices">One signature, four prices</h2>
+        <div class="prose stack">
+          <p>Take one signature made with <span class="term"><button type="button" class="term__label" aria-describedby="term-leansphincs">leanSPHINCS</button><span class="term__tip" role="tooltip" id="term-leansphincs">The Ethereum Foundation’s hash-based scheme, of the SPHINCS family. Stateless: one key signs many times. Draft EIP-8141 proposes a verifier for it.</span></span>, the <span class="term"><button type="button" class="term__label" aria-describedby="term-hash-based">hash-based</button><span class="term__tip" role="tooltip" id="term-hash-based">Built on a hash function alone, with no elliptic curve, so breaking elliptic curves gives nothing to sign with. Winterlock’s keys use keccak.</span></span> scheme the Hegotá draft uses. It’s 6,772 bytes long. An elliptic-curve signature is 65.</p>
+          <p>Every transaction pays for its work or for its bytes, whichever comes to more. The price for bytes is its <span class="term"><button type="button" class="term__label" aria-describedby="term-floor">floor</button><span class="term__tip" role="tooltip" id="term-floor">The least a transaction pays for the bytes it carries. It pays the floor whenever that’s more than its ordinary cost.</span></span>, and in a simple transfer a signature this long hits it.</p>
+        </div>
+        <div class="table-wrap" role="region" aria-labelledby="prices-caption" tabindex="0">
+          <table class="table">
+            <caption id="prices-caption">What one 6,772-byte signature adds to the floor. Our arithmetic from the drafts of 21 December 2026, not a measurement: bytes times the price of a byte (today’s 40 gas is for a non-zero byte). With aggregation: 3,000 gas for the signature and 30,000 for its share of the block’s proof.</caption>
+            <thead>
+              <tr><th scope="col">When</th><th scope="col">Gas for the signature</th><th scope="col">Price of a byte</th><th scope="col">Where it stands</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Today</th><td><svg class="table-bar" viewBox="0 0 433408 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="270880" height="1"/></svg><span class="table-figure">270,880</span></td><td>40 gas</td><td>In use on mainnet</td></tr>
+              <tr><th scope="row">Under Glamsterdam</th><td><svg class="table-bar" viewBox="0 0 433408 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="433408" height="1"/></svg><span class="table-figure">433,408</span></td><td>64 gas</td><td>On Sepolia since 6 October 2026</td></tr>
+              <tr><th scope="row">After Hegotá</th><td><svg class="table-bar" viewBox="0 0 433408 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="325056" height="1"/></svg><span class="table-figure">325,056</span></td><td>48 gas</td><td>Scheduled, still a draft</td></tr>
+              <tr><th scope="row">With aggregation</th><td><svg class="table-bar" viewBox="0 0 433408 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="33000" height="1"/></svg><span class="table-figure">33,000</span></td><td>Not charged</td><td>A draft, not on Hegotá’s list</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="prose stack">
+          <p>After <span class="term"><button type="button" class="term__label" aria-describedby="term-hegota">Hegotá</button><span class="term__tip" id="term-hegota">The Ethereum upgrade after Glamsterdam, set to include frame transactions. The Ethereum Foundation targets Q1 2027. <span class="term__links"><a href="https://ethereum.org/roadmap/hegota/" rel="noopener noreferrer">Hegotá on ethereum.org</a></span></span></span>, the simplest transaction signed this way would pay at least 339,304 gas, about 16 times the 21,000 of a plain transfer today. That’s 9,000 to send it, 325,056 for the signature, and 5,248 for the key and the message it proves.</p>
+          <p>Checking the signature is priced at 23,500 gas, a small part of that. So a shorter signature saves far more than a faster check.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-measured">
+      <div class="wrap stack">
+        <h2 id="h-measured">What has been measured</h2>
+        <p class="prose">These transactions carried an earlier leanSPHINCS signature of 7,740 bytes, checked in contract code. All three paid the floor.</p>
+        <dl class="kv">
+          <div class="kv__row"><dt>Today’s prices</dt><dd><strong>336,080 and 339,850 gas.</strong> Two different accounts, each sending 0.01 ETH on a copy of Ethereum mainnet, 11 December 2026. In the same test, a plain transfer took 21,000 gas, and a Safe with one elliptic-curve owner 66,312.</dd></div>
+          <div class="kv__row"><dt>Glamsterdam’s prices</dt><dd><strong>541,592 gas.</strong> A transfer from a Safe on Sepolia, 6 December 2026.</dd></div>
+          <div class="kv__row"><dt>Hegotá’s prices</dt><dd><strong>Not measured.</strong> The signature in the draft changed on the day we read it.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-status">
+      <div class="wrap stack">
+        <h2 id="h-status">What’s scheduled, and what isn’t</h2>
+        <ul class="ruled-list">
+          <li><b>Scheduled for Glamsterdam: a higher price for bytes</b>EIP-7976 raises the floor to 64 gas a byte. <span class="term"><button type="button" class="term__label" aria-describedby="term-glamsterdam">Glamsterdam</button><span class="term__tip" role="tooltip" id="term-glamsterdam">The Ethereum upgrade before Hegotá.</span></span> has run on the Sepolia test network since 6 October 2026; ethereum.org gives 26 January 2027 as a tentative mainnet date.</li>
+          <li><b>Scheduled for Hegotá: signatures of your choice</b>With <span class="term"><button type="button" class="term__label" aria-describedby="term-frame-transactions">frame transactions</button><span class="term__tip" id="term-frame-transactions">Frame transactions (EIP-8141, a draft) let an account choose what counts as its signature, a hash-based one included. Scheduled for Hegotá. <span class="term__links"><a href="https://eips.ethereum.org/EIPS/eip-8141" rel="noopener noreferrer">Read the draft</a></span></span></span>, an account decides what counts as its signature, and Ethereum itself can check a leanSPHINCS one, at 48 gas a byte. Hegotá is the upgrade after Glamsterdam, and this part is still a draft.</li>
+          <li><b>Considered for Hegotá: a new kind of account at the same address</b>EIP-8298 would let an ordinary account take on wallet code and keep its address, balances and approvals. It’s about moving over, not about the price of a signature.</li>
+          <li><b>Only proposed: one proof for many signatures</b>With <span class="term"><button type="button" class="term__label" aria-describedby="term-aggregation">aggregation</button><span class="term__tip" id="term-aggregation">One proof that many signatures are valid. The block carries the proof and leaves the signatures out. EIP-8288, a draft, proposes it. <span class="term__links"><a href="https://eips.ethereum.org/EIPS/eip-8288" rel="noopener noreferrer">Read the draft</a></span></span></span>, the bytes would leave the block, and with them most of the price. EIP-8288 isn’t on Hegotá’s list, not even as considered. It also no longer fits the frame transactions draft, whose keys and messages have outgrown its fields.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="stratum stratum--sky stratum--grain" aria-labelledby="h-sure">
+      <div class="wrap stack stack--lg">
+        <h2 id="h-sure">How sure is this?</h2>
+        <div class="columns">
+          <div class="stack stack--sm">
+            <h3>Known</h3>
+            <ul class="ruled-list">
+              <li><b>Bytes set the price</b>In today’s rules, in Glamsterdam’s and in the Hegotá draft alike.</li>
+              <li><b>A contract can’t call Ethereum’s check</b>In the draft, that check runs only as its own part of a frame transaction. A signature that a contract checks itself, as a Safe’s post-quantum signers do today, keeps the full price of its bytes and can’t be aggregated.</li>
+            </ul>
+          </div>
+          <div class="stack stack--sm">
+            <h3>Assumed</h3>
+            <ul class="ruled-list">
+              <li><b>The drafts’ numbers hold</b>Our figures use the sizes and prices written there on 21 December 2026.</li>
+              <li><b>The transaction is simple</b>A heavier one hides part of the signature’s price. In our test, one of the two accounts swapped tokens for 376,642 gas, 12% more than its transfer.</li>
+            </ul>
+          </div>
+          <div class="stack stack--sm">
+            <h3>Open</h3>
+            <ul class="ruled-list">
+              <li><b>The date</b>The Ethereum Foundation favors the first quarter of 2027 for Hegotá; ethereum.org says the second, not confirmed. The upgrade’s own list has no date.</li>
+              <li><b>The signature’s size</b>On 21 December it grew from 5,646 to 6,772 bytes. The scheme is under audit, and the draft says it may change again.</li>
+              <li><b>Aggregation</b>Whether it’s scheduled, and for which upgrade.</li>
+              <li><b>The cost in ETH</b>These are gas figures. What gas will cost then, nobody knows.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow stratum--compact" aria-labelledby="h-now">
+      <div class="wrap stack">
+        <h2 id="h-now">What you can do now</h2>
+        <p class="prose">None of this has to be settled before you look at your own keys. See which public keys your account or Safe has already revealed, and how today’s post-quantum options compare in signature size and gas.</p>
+        <div class="cluster">
+          <a class="btn btn--primary" href="../../check/">Check an address</a>
+          <a class="more-link" href="../../compare/">Compare the options<span aria-hidden="true"> →</span></a>
+          <a class="more-link" href="../../freeze-or-fork/">Freeze or fork<span aria-hidden="true"> →</span></a>
+        </div>
+        <details class="sources disclosure">
+          <summary class="disclosure__summary">What this rests on (11 sources)</summary>
+          <div class="disclosure__body">
+            <p class="t-small t-muted">All read on 21 December 2026.</p>
+            <ol class="sources-list">
+              <li>Ethereum EIPs, <a href="https://github.com/ethereum/EIPs/blob/19ca3abf/EIPS/eip-8141.md" rel="noopener noreferrer">EIP-8141, Frame Transaction</a>, “status: Draft”, as of its change of 21 December 2026: <code>FRAME_TX_INTRINSIC_COST</code> 9000, <code>PROOF_FLOOR_GAS_PER_BYTE</code> 48, <code>FLOOR_GAS_PER_BYTE</code> 64; <code>LEANSPHINCS_VERIFIER</code>: key 40 bytes, message 40 bytes, “signature (6772 bytes)”, 23500 gas, after two length bytes; an elliptic-curve proof of 1 + 32 + 32 bytes. “The pinned scheme is under audit. Its parameters may change before activation”. “A post-quantum signature that a contract verifies from its calldata cannot be aggregated.” On EIP-8288: “its 32-byte fields cannot hold the 40-byte leanSPHINCS key and message.”</li>
+              <li>The same draft’s <a href="https://github.com/ethereum/EIPs/commit/4f04861d" rel="noopener noreferrer">change of 21 December 2026, 05:42 UTC</a>: the signature from 5,646 to 6,772 bytes, the check from 21,200 to 23,500 gas. The draft’s text still gives “about 290,000” gas for a simple leanSPHINCS transfer; that sum was there before this change and fits the shorter signature.</li>
+              <li>Ethereum EIPs, <a href="https://eips.ethereum.org/EIPS/eip-7623" rel="noopener noreferrer">EIP-7623, Increase calldata cost</a>, “status: Final”: the higher of a transaction’s ordinary cost and a floor of 10 gas a token, a non-zero byte being four tokens.</li>
+              <li>Ethereum EIPs, <a href="https://eips.ethereum.org/EIPS/eip-7976" rel="noopener noreferrer">EIP-7976, Increase Calldata Floor Cost</a>: “raising the floor cost from 10/40 to 64/64 gas per calldata byte”.</li>
+              <li>Ethereum EIPs, <a href="https://eips.ethereum.org/EIPS/eip-8288" rel="noopener noreferrer">EIP-8288, In-mempool signature and proof aggregation</a>, “status: Draft”: <code>LEANSPHINCS_VERIFICATION_GAS</code> 3000 and, for each signature, <code>LEANSTARK_VERIFICATION_GAS</code> 30000 as its share of the block’s proof.</li>
+              <li>Ethereum EIPs, <a href="https://eips.ethereum.org/EIPS/eip-8081" rel="noopener noreferrer">EIP-8081, Hardfork Meta - Hegotá</a>: EIP-8141 under “Scheduled for Inclusion”, EIP-8298 under “Considered for Inclusion”, EIP-8288 under no heading; its activation table is empty. And <a href="https://eips.ethereum.org/EIPS/eip-7773" rel="noopener noreferrer">EIP-7773, Hardfork Meta - Glamsterdam</a>: EIP-7976 under “Scheduled for Inclusion”; Sepolia, 6 October 2026; no mainnet date.</li>
+              <li>Ethereum EIPs, <a href="https://eips.ethereum.org/EIPS/eip-8298" rel="noopener noreferrer">EIP-8298, SETCODEFROM Code Reuse Instruction</a>, “status: Draft”: “The account keeps its address, and with it its balances, approvals and positions”.</li>
+              <li>ethereum.org, <a href="https://ethereum.org/roadmap/hegota/" rel="noopener noreferrer">Hegotá</a>: “Expected on mainnet Q2 2027 · Date not yet confirmed”; and <a href="https://ethereum.org/roadmap/glamsterdam/" rel="noopener noreferrer">Glamsterdam</a>: “Core developers have tentatively set Mainnet activation for January 26, 2027, if the Hoodi upgrade goes smoothly.”</li>
+              <li>Ethereum Foundation, <a href="https://blog.ethereum.org/2026/12/08/pqai-2" rel="noopener noreferrer">PQAI #2</a>, 8 December 2026: “The EF is in favor of targeting a release of Hegotá on Mainnet in Q1 2027.”</li>
+              <li>Winterlock, <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/gas/results.md" rel="noopener noreferrer">Gas of two everyday transactions, measured by us</a>, 11 December 2026, Ethereum mainnet fork at block 26,609,324: 21,000 and 66,312 gas for the two reference accounts; 336,080 and 339,850 for the two leanSPHINCS accounts, both paying the floor; 376,642 for the first one’s swap.</li>
+              <li>Sepolia, <a href="https://eth-sepolia.blockscout.com/tx/0x50992a0b03c84bb77f2a3c8d9e37dced269b8870db0e39c4370b365c357a8241" rel="noopener noreferrer">transaction 0x5099…8241</a>, 6 December 2026: 541,592 gas, 8,228 bytes of data. It’s from our own trial, in <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/decisions.md" rel="noopener noreferrer"><code>docs/decisions.md</code></a>.</li>
+            </ol>
+          </div>
+        </details>
+        <a class="more-link" href="../">All our research<span aria-hidden="true"> →</span></a>
+      </div>
+    </section>
+    </article>
+  </main>
+
+  <div class="page-end stratum--dusk" data-v="V-17" aria-hidden="true"></div>
+
+  <footer class="stratum stratum--conifer stratum--grain site-footer">
+    <div class="wrap">
+      <div class="site-footer__grid">
+        <div class="stack stack--sm" id="updates">
+          <a class="brand" href="../../">
+            <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+              <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+            </svg>
+            <span>Winterlock</span>
+          </a>
+          <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and early access to the wallet.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          </div>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="../../compare/">Compare</a>
+          <a href="../../about/">About</a>
+          <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
+          <a href="../../hardware-wallet/">Hardware wallet</a>
+          <a href="../../board/">Board diagnostics</a>
+          <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
+          <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
+        </nav>
+        <div class="stack stack--sm" id="contact">
+          <p class="t-small">Managing a treasury or DAO? We can review your Safe and help plan your signer migration.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call</a>
+            <a class="btn btn--quiet" href="https://forum.safefoundation.org/t/post-quantum-owners-for-safe-hash-based-signers-winterlock/7165" rel="noopener noreferrer">Discuss on the Safe forum</a>
+          </div>
+        </div>
+      </div>
+      <div class="site-footer__base">
+        <p class="t-small t-muted">Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads nothing from other servers: no trackers, no external fonts or scripts.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../design/visuals/kit.js"></script>
+  <script src="../../design/visuals/mountain.js"></script>
+</body>
+</html>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Research · Winterlock</title>
-  <meta name="description" content="Our studies, measurements and standards for post-quantum Ethereum, newest first, each with what it rests on: public keys in 150 Safes, the gas of post-quantum accounts, ERC-8499 and the Lean proofs.">
+  <meta name="description" content="Our studies, measurements and standards for post-quantum Ethereum, newest first, each with what it rests on: public keys in 150 Safes, a post-quantum signature’s price after the fork, the gas of post-quantum accounts, ERC-8499 and the Lean proofs.">
   <meta property="og:title" content="Research · Winterlock">
   <meta property="og:description" content="What we’ve measured, and what it means: studies, measurements and standards for post-quantum Ethereum, newest first.">
   <meta name="color-scheme" content="light">
@@ -59,11 +59,19 @@
         <h2 id="h-list">Newest first</h2>
         <ol class="ledger">
           <li class="ledger__row">
+            <time class="ledger__date" datetime="2026-12-21">21 Dec 2026</time>
+            <div class="ledger__text stack stack--sm">
+              <h3><a href="after-the-fork/">After the fork, a post-quantum signature still pays by the byte</a></h3>
+              <p>What one signature costs under Ethereum’s next upgrades. As the Hegotá draft stands, a simple transfer signed with leanSPHINCS would pay at least 339,304 gas, against 21,000 for a plain one today. A cheaper way is only proposed.</p>
+              <p class="t-small t-muted">Our arithmetic from the drafts, beside what has been measured. The drafts change often.</p>
+            </div>
+          </li>
+          <li class="ledger__row">
             <time class="ledger__date" datetime="2026-12-20">20 Dec 2026</time>
             <div class="ledger__text stack stack--sm">
-              <h3><a href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Public keys in 150 Safes</a></h3>
+              <h3><a href="safe-study/">50 of 149 Safes already show enough public keys to reach their threshold</a></h3>
               <p>We checked 150 Safes on Ethereum and Gnosis and could model 149. In 50 of them, public-key evidence covered enough owner positions to reach the threshold; the other 99 were below it or unresolved. Ethereum block 26,670,705, Gnosis block 49,884,403.</p>
-              <p class="t-small t-muted">The threshold counts direct owner positions: it doesn’t show that a payment can execute. On exposure.winterlock.app.</p>
+              <p class="t-small t-muted">The threshold counts direct owner positions: it doesn’t show that a payment can execute.</p>
             </div>
           </li>
           <li class="ledger__row">
@@ -100,9 +108,10 @@
           <li><b><a href="../proof/">What Lean proves about the signer</a></b>Which of the signer’s rules Lean checks, under which assumptions, with the code behind each. The proofs are checked again with each change to the code they cover.</li>
         </ul>
         <details class="sources disclosure">
-          <summary class="disclosure__summary">What this page rests on (5 sources)</summary>
+          <summary class="disclosure__summary">What this page rests on (6 sources)</summary>
           <div class="disclosure__body">
             <ol class="sources-list">
+              <li>Winterlock, <a href="after-the-fork/">After the fork, a post-quantum signature still pays by the byte</a>, 21 December 2026, with its own list of 11 sources: the draft EIPs, ethereum.org, the Ethereum Foundation’s blog and our gas measurements.</li>
               <li>Winterlock, <a href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Monitoring</a> on exposure.winterlock.app and the study figures it loads, read 21 December 2026: “Public study · 20 Dec 2026 · Ethereum and Gnosis”; 150 deployments, 149 modeled, 50 “at threshold”, 99 “below or unresolved”; the last observation at Ethereum block 26,670,705 and Gnosis block 49,884,403; “Safes had public key evidence for enough owner positions to reach the threshold.” “The threshold counts direct owner positions. It does not establish that a payment can execute.”</li>
               <li>Winterlock, <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/gas/results.md" rel="noopener noreferrer">Gas of two everyday transactions, measured by us</a> (<code>docs/gas/results.md</code>): “Ethereum mainnet fork at block 26,609,324 (2026-12-11 20:19 UTC)”; and <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/gas/README.md" rel="noopener noreferrer"><code>docs/gas/README.md</code></a>: “The December 11 comparison used the retired signer.”</li>
               <li>Winterlock, <a href="../compare/">Compare</a>: “Post-quantum options for Safes and Ethereum accounts, read on 10 December 2026.”</li>

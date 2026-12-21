@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>50 of 149 Safes already show enough public keys to reach their threshold · Winterlock</title>
+  <meta name="description" content="Our public study of 150 Safes on Ethereum and Gnosis, 20 December 2026: what we found in each sample, what the figure means and doesn’t, and how to check your own Safe.">
+  <meta property="og:title" content="50 of 149 Safes already show enough public keys to reach their threshold">
+  <meta property="og:description" content="Our public study of 150 Safes on Ethereum and Gnosis, 20 December 2026: what we found in each sample, what the figure means and doesn’t, and how to check your own Safe.">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../../design/tokens.css">
+  <link rel="stylesheet" href="../../design/base.css">
+  <link rel="stylesheet" href="../../design/components.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="../../">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+          <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+        </svg>
+        <span>Winterlock</span>
+      </a>
+      <button type="button" class="site-header__toggle" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
+        <span class="site-header__lines" aria-hidden="true">
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+      <div class="site-header__menu" id="site-menu">
+        <nav class="site-nav" aria-label="Site">
+          <a href="../../check/">Check</a>
+          <a href="../../watch/">Watch</a>
+          <a href="../" aria-current="page">Research</a>
+          <a href="../../docs/">Learn</a>
+          <a href="../../wallet/">Wallet</a>
+          <a href="../../about/">About</a>
+        </nav>
+        <div class="site-header__actions">
+          <a class="btn btn--secondary" href="#updates">Get updates</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <article>
+    <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="h-title">
+      <div class="wrap stack">
+        <p class="t-label">Research</p>
+        <h1 id="h-title" class="t-display">50 of 149 Safes already show enough public keys to reach their threshold</h1>
+        <p class="t-lead prose">We looked at 150 <span class="term"><button type="button" class="term__label" aria-describedby="term-safe">Safes</button><span class="term__tip" role="tooltip" id="term-safe">Safe is a smart-contract account whose signers approve its transactions; teams and DAOs use it for treasuries. Your Winterlock Wallet is a Safe too.</span></span> on Ethereum and Gnosis for evidence of their owners’ public keys. Here’s what we found, what it means, and what it doesn’t.</p>
+        <p class="t-small t-muted"><time datetime="2026-12-20">20 December 2026</time> · Ethereum block 26,670,705 (09:30 UTC) · Gnosis block 49,884,403 (09:45 UTC)</p>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-samples">
+      <div class="wrap stack">
+        <h2 id="h-samples">What we found</h2>
+        <div class="prose stack">
+          <p>Of the 150 Safes, 149 could be modeled. For each, the study asks one question: is there evidence of a public key for enough owner positions to reach the Safe’s <span class="term"><button type="button" class="term__label" aria-describedby="term-threshold">threshold</button><span class="term__tip" role="tooltip" id="term-threshold">How many of a Safe’s signers must approve a transaction. A Winterlock signer counts as one, so with a threshold of 1 it can act alone.</span></span>? An owner position is one seat in the Safe’s list of owners.</p>
+          <p>For 50 Safes the answer is yes. They’re spread unevenly over the study’s four samples.</p>
+        </div>
+        <div class="table-wrap" role="region" aria-labelledby="samples-caption" tabindex="0">
+          <table class="table">
+            <caption id="samples-caption">The study’s four samples, 20 December 2026. “At threshold”: public-key evidence for enough owner positions to reach the threshold.</caption>
+            <thead>
+              <tr><th scope="col">Sample</th><th scope="col">At threshold</th><th scope="col">Modeled</th><th scope="col">Checked</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">Documented Safes</th><td><span class="table-figure">26</span></td><td>30</td><td>30</td></tr>
+                <tr><th scope="row">Complex permissions</th><td><span class="table-figure">12</span></td><td>19</td><td>20</td></tr>
+                <tr><th scope="row">Ethereum additions</th><td><span class="table-figure">7</span></td><td>50</td><td>50</td></tr>
+                <tr><th scope="row">Gnosis additions</th><td><span class="table-figure">5</span></td><td>50</td><td>50</td></tr>
+              <tr class="table__ref"><th scope="row">All Safes</th><td><span class="table-figure">50</span></td><td>149</td><td>150</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="prose stack">
+          <p>The other 99 were below the threshold or unresolved, which isn’t the same as clear: the study also left 296 signing positions unconfirmed.</p>
+          <p>The figure describes these 150 Safes. It isn’t an estimate for every Safe: the samples run from 5 of 50 to 26 of 30, and the study’s page names them without saying how they were picked.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-means">
+      <div class="wrap stack stack--lg">
+        <h2 id="h-means">How to read it</h2>
+        <div class="columns">
+          <div class="stack stack--sm">
+            <h3>What it means</h3>
+            <ul class="ruled-list">
+              <li><b>Those keys are public for good</b>From an <span class="term"><button type="button" class="term__label" aria-describedby="term-elliptic-curve">elliptic-curve signature</button><span class="term__tip" role="tooltip" id="term-elliptic-curve">How Ethereum accounts sign today (ECDSA). Each signature reveals its public key; if elliptic curves broke, the private key could be computed from it.</span></span>, anyone can compute the signer’s public key, and the chain keeps the signature.</li>
+              <li><b>The threshold is what counts</b>One known key in a Safe that needs three can’t approve a payment by itself. The study counts the Safes where the known keys are enough.</li>
+              <li><b>It matters if elliptic curves break</b>Then a private key could be computed from its public key. That’s an assumption about the future. The study says nothing about when, or whether.</li>
+            </ul>
+          </div>
+          <div class="stack stack--sm">
+            <h3>What it doesn’t mean</h3>
+            <ul class="ruled-list">
+              <li><b>Not that a payment can execute</b>The count takes in direct owner positions only. For 104 of the 149 Safes, the study marks payment approval as unclear.</li>
+              <li><b>Not that a private key is known</b>The study looks for evidence of public keys, nothing else.</li>
+              <li><b>Not one person for each position</b>Signing positions include the owners of nested Safes, and several positions may share one key.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-owner">
+      <div class="wrap stack">
+        <h2 id="h-owner">One signature, somewhere else</h2>
+        <div class="prose stack">
+          <p>The study checked the same Safes twice that morning, on Ethereum at 07:18 and at 09:30 UTC (blocks 26,670,047 and 26,670,705). In between, an owner of one Ethereum Safe sent a transaction from its own account to another address. That signature revealed the owner’s public key.</p>
+          <p>The Safe itself did nothing. Its owners, its threshold and its own transaction counter stayed the same, and it stayed below its threshold. But one more of its owners now has a public key that anyone can read.</p>
+          <p>So a Safe’s exposure can grow while the Safe sits still: what its owners sign elsewhere counts too. The study can’t rule out that this owner had already signed something elsewhere before.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--sky stratum--grain" aria-labelledby="h-yours">
+      <div class="wrap stack stack--lg">
+        <h2 id="h-yours">Check your own Safe</h2>
+        <ol class="step-list step-list--across">
+          <li>
+            <h3>Enter its address</h3>
+            <p>Choose the network. The check is free and runs in your browser, with nothing to connect or sign.</p>
+          </li>
+          <li>
+            <h3>Look at each owner</h3>
+            <p>The check shows which owners’ public keys are already known, and how it knows.</p>
+          </li>
+          <li>
+            <h3>Compare with the threshold</h3>
+            <p>“Exposed” means enough owners to reach the threshold already have known public keys.</p>
+          </li>
+        </ol>
+        <div class="stack stack--sm">
+          <div class="cluster">
+            <a class="btn btn--primary" href="../../check/">Check a Safe</a>
+            <a class="more-link" href="../../watch/">Watch a Safe for changes<span aria-hidden="true"> →</span></a>
+            <a class="more-link" href="../../check/findings/signed-on-chain.html">How a public key gets on the chain<span aria-hidden="true"> →</span></a>
+          </div>
+          <p class="t-small t-muted prose">The check reads your Safe as it is now and by its own rules, so its answer can differ from the study’s.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow stratum--compact" aria-label="Sources">
+      <div class="wrap stack">
+        <details class="sources disclosure">
+          <summary class="disclosure__summary">What this rests on (3 sources)</summary>
+          <div class="disclosure__body">
+            <ol class="sources-list">
+              <li>Winterlock, <a href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Monitoring</a> on exposure.winterlock.app and <a href="https://exposure.winterlock.app/site/monitoring-data" rel="noopener noreferrer">the study figures it loads</a>, read 21 December 2026: “Public study · 20 Dec 2026 · Ethereum and Gnosis”; its samples “Documented Safes”, “Complex permissions”, “Ethereum additions” and “Gnosis additions”; 150 deployments, 149 modeled, 50 “at threshold”, 99 “below or unresolved”, 1 “unsupported”; 296 “unconfirmed signing positions”; “unclear payment approval”, 104 of 149; Ethereum blocks 26,670,047 and 26,670,705, Gnosis blocks 49,882,849 and 49,884,403. “The threshold counts direct owner positions. It does not establish that a payment can execute. Signing positions include nested Safe owners and may share keys.” “An owner signed elsewhere”: “We verified an Ethereum transaction signed by the owner and sent to a different address. The Safe’s own transaction counter stayed unchanged. Earlier signatures elsewhere are possible.”</li>
+              <li>Winterlock, <a href="../../check/">the check</a>, “The four answers for a Safe”: “Exposed: Enough owners to reach the threshold already have known public keys.”</li>
+              <li>Winterlock, <a href="../../check/findings/signed-on-chain.html">Signed on the chain</a>: “From an elliptic-curve signature, anyone can compute the public key of the key that made it.”</li>
+            </ol>
+          </div>
+        </details>
+        <a class="more-link" href="../">All our research<span aria-hidden="true"> →</span></a>
+      </div>
+    </section>
+    </article>
+  </main>
+
+  <div class="page-end stratum--dusk" data-v="V-17" aria-hidden="true"></div>
+
+  <footer class="stratum stratum--conifer stratum--grain site-footer">
+    <div class="wrap">
+      <div class="site-footer__grid">
+        <div class="stack stack--sm" id="updates">
+          <a class="brand" href="../../">
+            <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+              <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+            </svg>
+            <span>Winterlock</span>
+          </a>
+          <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and early access to the wallet.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          </div>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="../../compare/">Compare</a>
+          <a href="../../about/">About</a>
+          <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
+          <a href="../../hardware-wallet/">Hardware wallet</a>
+          <a href="../../board/">Board diagnostics</a>
+          <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
+          <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
+        </nav>
+        <div class="stack stack--sm" id="contact">
+          <p class="t-small">Managing a treasury or DAO? We can review your Safe and help plan your signer migration.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call</a>
+            <a class="btn btn--quiet" href="https://forum.safefoundation.org/t/post-quantum-owners-for-safe-hash-based-signers-winterlock/7165" rel="noopener noreferrer">Discuss on the Safe forum</a>
+          </div>
+        </div>
+      </div>
+      <div class="site-footer__base">
+        <p class="t-small t-muted">Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads nothing from other servers: no trackers, no external fonts or scripts.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../design/visuals/kit.js"></script>
+  <script src="../../design/visuals/mountain.js"></script>
+</body>
+</html>
