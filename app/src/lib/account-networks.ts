@@ -15,8 +15,8 @@
 //                                       and signers, as Home read them last
 
 import { type Address, decodeFunctionResult, encodeFunctionData, getAddress, isAddressEqual, parseAbi } from 'viem'
-import { type Ctx, NETWORKS_STAND_IN, ctxFor } from './chain'
-import { CHAINS, enabledChains } from './chains'
+import { type Ctx, NETWORKS_STAND_IN, ctxFor, monotonicClient } from './chain'
+import { CHAINS, chainById, enabledChains, safeUrl } from './chains'
 import { putSetting, setting } from './db'
 import type { Read } from './held-tokens'
 import { isSoloSafe } from './solo'
@@ -24,8 +24,35 @@ import { isSoloSafe } from './solo'
 /** The play page's stand-in for a build of mainnets, kept where ctxFor reads it (lib/chain.ts). */
 export { NETWORKS_STAND_IN }
 
-/** The networks the build uses, in its order (lib/chains.ts), or the play page's stand-in. */
+/** The networks the build uses, in its order (lib/chains.ts), or the play page's stand-in; in the
+ * flat wallet, its one network (flatNetwork). */
 export const buildNetworks = (): number[] => (NETWORKS_STAND_IN.length ? NETWORKS_STAND_IN.map((n) => n.chain) : enabledChains().map((c) => c.id))
+
+/** The flat wallet's one network for the screens (screens/wallet-shell.tsx): the build's networks
+ * are `chain` alone (johba: a wallet's keys stay on its network), read through the wallet's own
+ * RPC (`rpcUrl`: lib/flat-networks.ts, flatRpcUrl) in place of Settings' or the chain's default,
+ * once its chain id is checked, as ctxFor checks it. Given through the play page's stand-in
+ * (NETWORKS_STAND_IN), shown as itself. Returns the way to undo it. */
+export function flatNetwork(chain: number, rpcUrl: string): () => void {
+  let ctx: Promise<Ctx> | undefined
+  const read = async (): Promise<Ctx> => {
+    const client = monotonicClient(rpcUrl)
+    const got = await client.getChainId()
+    if (got !== chain) throw new Error(`The RPC at ${safeUrl(rpcUrl)} is chain ${got}, not ${chainById(chain).name}.`)
+    return { chain: chainById(chain), rpcUrl, client }
+  }
+  const entry = {
+    chain,
+    as: chain,
+    // a failed check is tried again on the next read
+    ctx: () => (ctx ??= read().catch((e) => ((ctx = undefined), Promise.reject(e)))),
+  }
+  NETWORKS_STAND_IN.splice(0, NETWORKS_STAND_IN.length, entry)
+  return () => {
+    const at = NETWORKS_STAND_IN.indexOf(entry)
+    if (at >= 0) NETWORKS_STAND_IN.splice(at, 1)
+  }
+}
 
 /** The network `chain` shows as: itself, or the one the play page's stand-in shows it as. */
 export const shownAs = (chain: number): number => NETWORKS_STAND_IN.find((n) => n.chain === chain)?.as ?? chain

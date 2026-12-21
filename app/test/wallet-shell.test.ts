@@ -1,0 +1,250 @@
+// The flat wallet on the test networks in our screens (screens/wallet-shell.tsx over
+// screens/router.tsx): an existing wallet opens our Home with the switcher, our Receive and
+// Settings, and johba's Activity, token pages, Send and pending payment; a new one gets johba's
+// setup; the relayer is the flat wallet's, and the build's networks the wallet's one, read through
+// its own RPC. Nothing here renders preact: the components are called as functions and their trees
+// read.
+
+import { readFileSync } from 'node:fs'
+import { IDBFactory } from 'fake-indexeddb'
+import { type VNode, h } from 'preact'
+import { getAddress, parseEther, toHex } from 'viem'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AppContext, type AppState } from '../src/app'
+import { NETWORKS_STAND_IN, buildNetworks, flatNetwork, shownAs } from '../src/lib/account-networks'
+import { ctxFor } from '../src/lib/chain'
+import { enabledChains } from '../src/lib/chains'
+import { openDb } from '../src/lib/db'
+import { HOSTED_RELAYER } from '../src/lib/flat-relay'
+import { type FlatAccount, stored } from '../src/lib/flat-owner'
+import { DEFAULT_RELAYER, putRelayerUrl, relayerUrl } from '../src/lib/relayer'
+import { walletRoute } from '../src/lib/wallet-route'
+import { FlatActivity, FlatToken } from '../src/screens/flat-home'
+import { hasLocalWallet } from '../src/screens/intro'
+import { Receive } from '../src/screens/receive'
+import { Home, route } from '../src/screens/router'
+import { SafeScreen } from '../src/screens/safe-home'
+import { SecurityPage } from '../src/screens/security'
+import { Settings } from '../src/screens/settings'
+import { SafeSwitch } from '../src/screens/switcher'
+import { type ShellWallet, ShellView, walletRoutes } from '../src/screens/wallet-shell'
+import { HeaderAlerts, HeaderExtra, SiteSlot } from '../src/ui'
+import { freshDb } from './flat-helpers'
+
+const CHAIN = 11155111
+const OWNER = getAddress('0x0000000000000000000000000000000000000a11')
+const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
+const OTHER = getAddress('0x5afe00000000000000000000000000000000beef')
+const TOKEN = getAddress('0x1c7d4b196cb0c7b01d743fbc6116a902379c7238')
+const HOME = `/safe/${CHAIN}/${SAFE}`
+const account: FlatAccount = { owner: OWNER, safe: SAFE, nonce: 3n, balance: parseEther('0.01'), registration: '0x01' }
+
+type El = VNode<Record<string, unknown>>
+const call = (n: El) => (n.type as (p: unknown) => El)(n.props)
+const child = (n: El) => n.props.children as El
+
+/** The shell's tree for `path`: its providers' values, and the screen under them. */
+function shell(path: string, wallet: Partial<ShellWallet> | null = {}, reload = () => {}) {
+  const w: ShellWallet | null = wallet && { account, chain: CHAIN, pending: false, send: h('main', { 'data-testid': 'johba-send' }) as VNode, siteBar: h('section', { 'data-testid': 'site-bar' }), asks: h('p', { 'data-testid': 'asks' }), ...wallet }
+  const app: AppState = { env: { db: {} as IDBDatabase, core: {} as never }, safeAccount: w && { owner: w.account.owner }, reload: async () => reload() }
+  const top = ShellView({ app, path, wallet: w }) as El
+  const extra = child(top)
+  const alerts = child(extra)
+  const site = child(alerts)
+  return { w, top, extra, alerts, site, screen: child(site) }
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+  NETWORKS_STAND_IN.splice(0)
+})
+
+describe('an existing wallet', () => {
+  it('opens our Home under the app’s context, its owner the account, with the switcher, the site bar and the last outcome', async () => {
+    const reload = vi.fn()
+    const { top, extra, alerts, site, screen } = shell('/', { outcome: h('p', { 'data-testid': 'done' }) }, reload)
+    expect(top.type).toBe(AppContext.Provider)
+    const app = top.props.value as AppState
+    expect(app.safeAccount).toEqual({ owner: OWNER })
+    await app.reload()
+    expect(reload).toHaveBeenCalledOnce()
+    expect([extra.type, (extra.props.value as El).type]).toEqual([HeaderExtra.Provider, SafeSwitch])
+    expect([alerts.type, (alerts.props.value as El).props['data-testid']]).toEqual([HeaderAlerts.Provider, 'asks'])
+    expect(site.type).toBe(SiteSlot.Provider)
+    const bar = [(site.props.value as { bar: El }).bar.props.children].flat() as El[]
+    expect(bar[0].props['data-testid']).toBe('site-bar')
+    expect(child(bar[1]).props['data-testid']).toBe('done')
+    expect(screen.type).toBe(Home)
+  })
+
+  it('its Safe’s Home, Details and what waits are our Safe screen', () => {
+    const home = shell(HOME).screen
+    expect(call(home).type).toBe(SafeScreen)
+    expect(call(home).props).toMatchObject({ chain: CHAIN, safe: SAFE })
+    for (const view of ['details', 'waiting'] as const) {
+      const at = shell(`${HOME}/${view}`).screen
+      expect([at.type, at.props.chain, at.props.safe, at.props.view]).toEqual([SafeScreen, CHAIN, SAFE, view])
+    }
+  })
+
+  it('our Receive and Settings, and Settings’ Password and lock in Security’s screens', () => {
+    const receive = shell(`${HOME}/receive`).screen
+    expect([receive.type, receive.props.chain, receive.props.safe, receive.props.move]).toEqual([Receive, CHAIN, SAFE, false])
+    expect(shell('/settings').screen.type).toBe(Settings)
+    expect(shell('/settings/networks').screen.props.at).toBe('networks')
+    const lock = shell('/settings/lock').screen
+    expect([lock.type, lock.props.p]).toEqual([SecurityPage, ['settings', 'lock']])
+  })
+
+  it('johba’s Activity, token pages and Send for its own Safe', () => {
+    const activity = shell(`${HOME}/activity`).screen
+    expect([activity.type, activity.props.wallet, activity.props.chain]).toEqual([FlatActivity, account, CHAIN])
+    const token = shell(`${HOME}/token/${TOKEN}`).screen
+    expect([token.type, token.props.token, token.props.network]).toEqual([FlatToken, TOKEN, 'Sepolia'])
+    expect(shell(`${HOME}/token/native`).screen.props.token).toBe('native')
+    const { w, screen } = shell(`${HOME}/send`)
+    expect(screen).toBe(w!.send)
+  })
+
+  it('johba’s pending screen while a payment waits, whatever the route', () => {
+    for (const path of ['/', `${HOME}/receive`, '/settings']) {
+      const { w, screen } = shell(path, { pending: true })
+      expect(screen).toBe(w!.send)
+    }
+  })
+
+  it('opens Home for another Safe’s pages and for what isn’t wired yet', () => {
+    for (const path of [`/safe/${CHAIN}/${OTHER}/activity`, `/safe/${CHAIN}/${OTHER}/send`, `/safe/84532/${SAFE}/token/native`, `${HOME}/owners`, `${HOME}/sites`, `${HOME}/tx/0xab`, `${HOME}/batch`, '/join', '/words', '/dapp'])
+      expect(shell(path).screen.type, path).toBe(Home)
+  })
+
+  it('the routes of the catalog alone aren’t the wallet’s', () => {
+    const routes = walletRoutes({ account, chain: CHAIN, send: h('main', null) })
+    expect([routes.full, routes.join, routes.owners]).toEqual([false, undefined, undefined])
+    expect(route(`${HOME}/check`, { owner: OWNER }, routes).type).toBe(Home)
+  })
+})
+
+describe('before the wallet is read', () => {
+  it('Settings opens with no account and no Safe’s slots', () => {
+    const { top, alerts, site, screen } = shell('/settings', null)
+    expect((top.props.value as AppState).safeAccount).toBeNull()
+    expect([alerts.props.value, site.props.value]).toEqual([undefined, null])
+    expect(screen.type).toBe(Settings)
+  })
+
+  it('a new wallet gets johba’s setup: a fresh browser holds no wallet, and only a read wallet opens our screens', async () => {
+    const { db } = await freshDb()
+    expect(await hasLocalWallet(db)).toBe(false)
+    await expect(stored(db)).rejects.toThrow('Create a flat wallet first.')
+    const src = readFileSync(new URL('../src/screens/browser-wallet.tsx', import.meta.url), 'utf8')
+    const at = (s: string) => src.indexOf(s)
+    // the welcome, the network's choice and the setup's review come before, and apart from, the shell over a read wallet
+    expect(at("if (view === 'welcome') return <Welcome")).toBeGreaterThan(0)
+    expect(at("if (view === 'choose') return <ChooseNetwork")).toBeGreaterThan(at("if (view === 'welcome')"))
+    expect(at("if (view && 'wallet' in view) {")).toBeGreaterThan(at("if (view === 'choose')"))
+    expect(at('<WalletShell path={path} reload')).toBeGreaterThan(at("if (view && 'wallet' in view) {"))
+    expect(at('<HoldButton label="Hold to create wallet"')).toBeGreaterThan(at('<WalletShell path={path} reload'))
+    expect(src.match(/<WalletShell /g)).toHaveLength(2)
+    expect(at('<WalletShell path={path} wallet={null}')).toBeLessThan(at("if (view === 'welcome')"))
+  })
+})
+
+describe('the routes the test networks’ wallet takes', () => {
+  const testnets = { DEV: true, VITE_FLAT_NETWORKS: 'testnets' }
+  const local = { DEV: true, VITE_FLAT_RPC: 'http://127.0.0.1:8545' }
+
+  it('our screens’ routes on the test networks; the local chain’s as before', () => {
+    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/activity`, `${HOME}/token/native`])
+      expect(walletRoute(path, testnets, true), path).toBe('ordinary')
+    for (const path of ['/join', '/words', `${HOME}/owners`, `${HOME}/sites`, `${HOME}/tx/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24'])
+      expect(walletRoute(path, testnets, true), path).toBeNull()
+    for (const path of [`/safe/31337/${SAFE}`, `/safe/31337/${SAFE}/details`, '/settings/lock', '/security'])
+      expect(walletRoute(path, local, true), path).toBeNull()
+    expect(walletRoute(`/safe/31337/${SAFE}/receive`, local, true)).toBe('ordinary')
+  })
+})
+
+describe('the relayer the screens read', () => {
+  const db = () => openDb(new IDBFactory())
+
+  it('the flat wallet’s in a flat build: the hosted one on the test networks, or the one it names', async () => {
+    vi.stubEnv('DEV', true)
+    vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+    vi.stubEnv('VITE_FLAT_RPC', '')
+    vi.stubEnv('VITE_FLAT_RELAYER', '')
+    expect(await relayerUrl(await db())).toBe(HOSTED_RELAYER)
+    vi.stubEnv('VITE_FLAT_RELAYER', 'http://127.0.0.1:8547/')
+    expect(await relayerUrl(await db())).toBe('http://127.0.0.1:8547')
+    // the local chain's, where it names one
+    vi.stubEnv('VITE_FLAT_NETWORKS', '')
+    vi.stubEnv('VITE_FLAT_RPC', 'http://127.0.0.1:8545')
+    vi.stubEnv('VITE_FLAT_RELAYER', 'http://127.0.0.1:8600')
+    expect(await relayerUrl(await db())).toBe('http://127.0.0.1:8600')
+  })
+
+  it('the one Settings names first; the build’s default outside a flat build, or with no flat relayer', async () => {
+    vi.stubEnv('DEV', true)
+    vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+    const named = await db()
+    await putRelayerUrl(named, 'https://relayer.example/')
+    expect(await relayerUrl(named)).toBe('https://relayer.example')
+    vi.stubEnv('VITE_FLAT_NETWORKS', '')
+    vi.stubEnv('VITE_FLAT_RPC', '')
+    vi.stubEnv('VITE_FLAT_RELAYER', 'http://127.0.0.1:8600')
+    expect(await relayerUrl(await db())).toBe(DEFAULT_RELAYER)
+    vi.stubEnv('VITE_FLAT_RPC', 'http://127.0.0.1:8545')
+    vi.stubEnv('VITE_FLAT_RELAYER', '')
+    expect(await relayerUrl(await db())).toBe(DEFAULT_RELAYER)
+  })
+})
+
+describe('the build’s networks in the wallet', () => {
+  /** A node at `url` that answers eth_chainId with `chain`, counting the requests. */
+  function node(chain: () => number) {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: string, init: { body: string }) => {
+      asked.push(String(url))
+      const body = JSON.parse(init.body) as { id: number; method: string }
+      if (body.method !== 'eth_chainId') throw new Error(`unexpected ${body.method}`)
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: toHex(chain()) }), { headers: { 'content-type': 'application/json' } })
+    })
+    return asked
+  }
+
+  it('are the wallet’s one network, shown as itself, read through its own RPC, until undone', async () => {
+    const before = buildNetworks()
+    expect(before).toEqual(enabledChains().map((c) => c.id))
+    const asked = node(() => 84532)
+    const undo = flatNetwork(84532, 'http://127.0.0.1:9545')
+    expect([buildNetworks(), shownAs(84532)]).toEqual([[84532], 84532])
+    // Base Sepolia, off in this build, read there all the same: one check of its chain id
+    const { db } = await freshDb()
+    const ctx = await ctxFor(db, 84532)
+    expect([ctx.chain.id, ctx.rpcUrl]).toEqual([84532, 'http://127.0.0.1:9545'])
+    expect(await ctxFor(db, 84532)).toBe(ctx)
+    expect(asked).toEqual(['http://127.0.0.1:9545/'])
+    undo()
+    expect(buildNetworks()).toEqual(before)
+  })
+
+  it('refuses a node on another chain, and checks again on the next read', async () => {
+    let chain = 1
+    node(() => chain)
+    flatNetwork(CHAIN, 'http://127.0.0.1:9545')
+    const { db } = await freshDb()
+    await expect(ctxFor(db, CHAIN)).rejects.toThrow('The RPC at http://127.0.0.1:9545 is chain 1, not Sepolia.')
+    chain = CHAIN
+    expect((await ctxFor(db, CHAIN)).chain.id).toBe(CHAIN)
+  })
+
+  it('one network at a time: another wallet’s takes its place', () => {
+    flatNetwork(CHAIN, 'http://127.0.0.1:9545')
+    const undo = flatNetwork(421614, 'http://127.0.0.1:9546')
+    expect(buildNetworks()).toEqual([421614])
+    undo()
+    expect(NETWORKS_STAND_IN).toEqual([])
+  })
+})
+

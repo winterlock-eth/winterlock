@@ -30,8 +30,11 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
     // The test networks (lib/flat-networks.ts): the ordinary wallet alone, with no local chain.
     if (env.VITE_FLAT_NETWORKS !== 'testnets' || !ordinary || env.VITE_FLAT_RPC || env.VITE_FLAT_SECOND_RPC ||
         env.VITE_FLAT_GUARDIAN_MODE || !relayerOrigin(env.VITE_FLAT_RELAYER)) return null
-    return ['/', '/settings', '/install', '/setup/start/create'].includes(path) ||
-      /^\/safe\/(84532|421614|11155111)\/0x[\da-fA-F]{40}\/(send|receive|activity|token\/(native|0x[\da-fA-F]{40}))$/.test(path) ? 'ordinary' : null
+    // our screens' routes (screens/router.tsx): Settings and its parts, Security's This browser
+    // (wallet.tsx), a Safe's Home, Details and what waits
+    return ['/', '/settings', '/install', '/setup/start/create', '/security', '/security/lock', '/security/password'].includes(path) ||
+      /^\/settings\/[a-z-]+$/.test(path) ||
+      /^\/safe\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(send|receive|activity|details|waiting|token\/(native|0x[\da-fA-F]{40})))?$/.test(path) ? 'ordinary' : null
   }
   if (env.VITE_FLAT_GUARDIAN_MODE === '1') return !ordinary && path === '/flat/guardian' ? 'guardian' : null
   if (!loopback(env.VITE_FLAT_RPC) || (env.VITE_FLAT_RELAYER && !loopback(env.VITE_FLAT_RELAYER))) return null
