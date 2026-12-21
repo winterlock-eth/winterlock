@@ -19,6 +19,7 @@ import { noteTokens } from './held-tokens'
 import { quietRefusal, noteRejected } from './quiet'
 import { type SafeTx, mostPaid } from './safe'
 import { assertUnlocked } from './sealed'
+import { submit } from './submit-strip'
 
 type Message = {
   method: 'personal_sign' | 'eth_signTypedData_v4'
@@ -195,8 +196,13 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
           async approve(step = stepNone) {
             if (current.started || pending !== current || connections.get(tab) !== origin) return
             current.started = current.finishes = true
+            // Once the signed payment is saved in this browser, the sheet closes and the strip
+            // says it goes out (submit-strip.ts); the delivery goes on here, and the page hears
+            // its outcome when it ends, as before.
+            const out = submit('sending', local.chain, wallet.safe, s => flatPayment(env, local, tx.review.intent, s, tx.review.quote, tx.review.tree, tx.review.wallet), step)
+            out.saved.then(() => { if (pending === current && shown === id) show() }, () => {})
             try {
-              const receipt = await flatPayment(env, local, tx.review.intent, step, tx.review.quote, tx.review.tree, tx.review.wallet)
+              const receipt = await out.done
               const moved = movesOf(wallet.safe, transfersOf(receipt.logs, null, WETH[local.chain])).flatMap(m => (m.asset.kind === 'erc20' ? [m.asset.token] : []))
               if (moved.length) await noteTokens(env.db, local.chain, wallet.safe, moved).catch(() => {})
               resolve(receipt.transactionHash)

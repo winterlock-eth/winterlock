@@ -24,7 +24,7 @@ import { recordRecipient } from '../lib/recipient-book'
 import { decode, safeTx } from '../lib/safe'
 import { addSafe } from '../lib/safe-list'
 import { sendWaiting } from '../lib/send-routes'
-import { HeaderAlerts, HeaderExtra, HeaderSheet, Screen, SiteSlot } from '../ui'
+import { HeaderAlerts, HeaderExtra, HeaderSheet, HeaderStrip, Screen, SiteSlot } from '../ui'
 import { useWallet } from '../wallet-context'
 import { ActivityDetail } from './activity-detail'
 import { FlatActivity, FlatToken } from './flat-home'
@@ -34,6 +34,7 @@ import { TeamSend, teamActions } from './team-send'
 import { type Routes, route, txScreen } from './router'
 import { type OwnWaiting, OwnWaitingContext, ReadAgainContext, TxPagesContext } from './safe-home'
 import { SafeSwitch, WaitsForYouContext } from './switcher'
+import { SubmitStrip } from './submit-strip'
 import { type PendingTransfer, RECHECK_MS } from './wallet-send'
 import { WalletOwners, walletJoin, walletWaits } from './wallet-team'
 
@@ -204,7 +205,10 @@ export function WalletShell(props: { path: string; wallet: ShellWallet | null; r
     )
   return (
     <ReadAgainContext.Provider value={(w?.ended ?? 0) + recorded}>
-      <ShellView app={app} path={props.path} wallet={w} asks={props.asks} sheet={props.sheet} />
+      {/* under the site bar, or the screen bar where there is none: a transaction going out (submit-strip.tsx) */}
+      <HeaderStrip.Provider value={<SubmitStrip />}>
+        <ShellView app={app} path={props.path} wallet={w} asks={props.asks} sheet={props.sheet} />
+      </HeaderStrip.Provider>
     </ReadAgainContext.Provider>
   )
 }

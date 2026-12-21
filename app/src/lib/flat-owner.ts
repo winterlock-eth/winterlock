@@ -1417,6 +1417,10 @@ export async function resumeFlatPayment(env: Env, local: Local, step = stepNone,
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => finishPayment(env, local, step, true, expected))
 }
 
+/** The step of a new payment once its signed bytes are saved in this browser, before they are
+ * simulated or delivered (lib/submit-strip.ts). */
+export const PAYMENT_SAVED = 'Preparing the signed transaction'
+
 async function finishPayment(env: Env, local: Local, step: typeof stepNone, resume: boolean, expected?: Hex) {
   const found = await pendingPayment(env.db, local)
   if (!found || (expected && found.hash !== expected)) throw new Error('No matching pending payment.')
@@ -1456,7 +1460,7 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
     assertUnlocked(env.db)
   }
 
-  step(resume ? 'Checking the saved payment' : 'Preparing the signed transaction')
+  step(resume ? 'Checking the saved payment' : PAYMENT_SAVED)
   let included = !resume || !url ? await recover(true) : undefined
   if (!included) {
     step(url ? `Checking delivery through the ${local.testnet ? '' : 'local '}relayer` : 'Sending the simulated transaction')
