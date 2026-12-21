@@ -16,7 +16,7 @@ import { openDb } from '../src/lib/db'
 import { ENS_RESOLVER, forgetNames } from '../src/lib/ens'
 import { forgetKnown, knownKey, lastKnown } from '../src/lib/last-known'
 import { STATES } from '../src/play/states'
-import { ALL_SIGN_SAFE, CHAIN, DAVE, OWNER, SAFE, WAITING, type World, network, standIns } from '../src/play/world'
+import { ALL_SIGN_SAFE, CHAIN, DAVE, OWNER, SAFE, USDC, WAITING, WALLET, type World, network, standIns } from '../src/play/world'
 import { ActivityScreen } from '../src/screens/activity'
 import { type OwnWaiting, OwnWaitingContext, SafeScreen } from '../src/screens/safe-home'
 import { SwitcherReading } from '../src/screens/switcher'
@@ -329,6 +329,42 @@ describe('the bar’s account while the list of Safes is read', () => {
     expect(at.querySelector('.switcher__who .switcher__line .switcher__name .placeholder')!.getAttribute('class')).toBe('placeholder')
     expect(at.querySelector('.switcher__copy .placeholder')!.getAttribute('class')).toBe('placeholder placeholder--muted')
     expect(at.querySelectorAll('button, a')).toEqual([])
+  })
+})
+
+describe('the play states (src/play/states.ts)', () => {
+  it('a first read of Home, a token and Activity, a name still read, and the way back to Home, each on its screen', () => {
+    const want: [string, string, boolean][] = [
+      ['home-loading', '/', false],
+      ['home-refresh', '/', true],
+      ['home-refresh-marked', '/', true],
+      ['token-loading', `/safe/${CHAIN}/${WALLET}/token/${USDC}/${CHAIN}`, false],
+      ['activity-loading', `/safe/${CHAIN}/${SAFE}/activity`, false],
+      ['activity-loading-names', `/safe/${CHAIN}/${SAFE}/activity`, false],
+    ]
+    for (const [id, route, then] of want) {
+      const state = STATES.find((s) => s.id === id)
+      expect(state, id).toBeDefined()
+      expect([state!.route, !!state!.seed, !!state!.then], id).toEqual([route, true, then])
+    }
+  })
+
+  it('home-loading: nothing answers from the app’s first read on, so Home’s placeholders stay, the “$” in its place as on mainnet', async () => {
+    const fetch = globalThis.fetch
+    try {
+      const w = standIns()
+      network(w)
+      const db = await openDb(new IDBFactory())
+      await STATES.find((s) => s.id === 'home-loading')!.seed!(db, w)
+      await home(db, w)
+      for (let i = 0; i < 20; i++) await settle()
+      expect($('[data-testid="figure-reading"] .poster__sign')!.textContent).toBe('$')
+      expect($('[data-testid="sub-reading"]')).not.toBeNull()
+      expect($$('[data-testid="tokens-reading"] li')).toHaveLength(3)
+      expect($('[data-testid="balance-figure"]')).toBeNull()
+    } finally {
+      globalThis.fetch = fetch
+    }
   })
 })
 

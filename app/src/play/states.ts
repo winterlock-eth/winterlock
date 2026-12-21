@@ -78,6 +78,9 @@ import { postConfirmation, queuesFor } from '../lib/queues'
 import type { TxActions } from '../screens/transaction'
 import { TX_ACTS } from './catalog-send'
 import { TEAMMATE, WAITING, WAITING_USDC_HASH } from './world'
+// Loading placeholders and the quiet refresh (design/components.css, 59): apart, as the lines above
+import { toFunctionSelector } from 'viem'
+import { ENS_RESOLVER } from '../lib/ens'
 
 export interface State {
   id: string
@@ -254,6 +257,70 @@ const badged =
     await counted(db, w, [SAFE, ALL_SIGN_SAFE])
     if (wallet) await chooseSafe(db, CHAIN, WALLET)
   }
+
+/** Whether the stand-ins answer (holdReads): while `held`, none does until `go`, which lets what
+ * was asked through; `wait` comes then. */
+const READS = { held: false, go: () => {}, wait: Promise.resolve() }
+
+/** While READS.held, nothing but this page's own files answers: every read the app makes waits
+ * (design/components.css, 59: a first read, and a read again behind last-known values). */
+function holdReads() {
+  const fetch = globalThis.fetch
+  globalThis.fetch = (input, init) => (READS.held && new URL(input instanceof Request ? input.url : String(input), location.href).origin !== location.origin ? READS.wait.then(() => fetch(input, init)) : fetch(input, init))
+}
+
+/** Holds every read from now on, until READS.go(). */
+function hold() {
+  READS.held = true
+  READS.wait = new Promise((done) => {
+    READS.go = () => {
+      READS.held = false
+      done()
+    }
+  })
+}
+
+/** `seed`'s state, then nothing answers from the app's first read on: its placeholders stay. */
+const neverRead = (seed: (db: IDBDatabase, w: World) => Promise<void>) => async (db: IDBDatabase, w: World) => {
+  await seed(db, w)
+  holdReads()
+  hold()
+}
+
+/** The badge's team Safe on Home (badged), priced as on mainnet; the stand-ins answer until
+ * backHome holds them. */
+async function pricedBadged(db: IDBDatabase, w: World) {
+  await badged()(db, w)
+  pricedAsMainnet()
+  holdReads()
+}
+
+/** Home once read, then Activity, then back to Home with every read held: the last-known values at
+ * once, the refresh line on the band while they are read again. With `change`, the team Safe's ETH
+ * 0.3 up meanwhile and the reads let through 2 s on, so only the figures that changed are marked. */
+const backHome = (change: boolean) => async (w: World) => {
+  await shown('[data-testid="pending-count"]')
+  await shown('[data-testid="token-value"]')
+  location.hash = `#/safe/${CHAIN}/${SAFE}/activity`
+  await shown('[data-testid="activity"]')
+  hold()
+  if (change) w.chain.setBalance(SAFE, parseEther('1.72'))
+  // where Activity's back control goes
+  location.hash = `#/safe/${CHAIN}/${SAFE}`
+  if (!change) return
+  await shown('[data-testid="refresh-line"]')
+  await new Promise((r) => setTimeout(r, 2000))
+  READS.go()
+}
+
+/** The team Safe's Activity (history), ENS's reverse lookups on the sample chain held, so
+ * dave.eth is still read. */
+async function namesHeld(db: IDBDatabase, w: World) {
+  await home(db, w)
+  history(w)
+  const reverse = toFunctionSelector('reverse(bytes,uint256)')
+  w.chain.intercept((method, p) => (method === 'eth_call' && String(p[0]?.to).toLowerCase() === ENS_RESOLVER[CHAIN].toLowerCase() && String(p[0]?.data).startsWith(reverse) ? new Promise(() => {}) : undefined))
+}
 
 /** Nothing waits: the member's Safes listed, the team Safe's queue empty, as the background counted
  * it. */
@@ -1199,6 +1266,13 @@ export const STATES: State[] = [
   },
   { id: 'home-eth-dust', label: 'Home in ETH, as on a test network: the wallet holds 1 wei, so the poster reads “< 0.00001 ETH”, the exact amount in its title', route: '/', seed: ethDust },
   { id: 'home-hidden', label: 'Home, priced as on mainnet: the 250 USDT from outside hidden on its page, under “Hidden tokens (1)”, the balance without it', route: '/', seed: usdtHidden },
+  // Loading placeholders and the quiet refresh (design/components.css, 59; Max's pick of 21 Dec, Option A and the zero-jump construct)
+  { id: 'home-loading', label: 'Home’s first read, priced as on mainnet (59, Option A): nothing answers, so every slot holds its place: the “$” in its place and the figure two blocks, its line a muted block, the band flat and crossed by the light, Send, Receive and Activity faded, what waits with its count a placeholder chip (the badge counted 2 to sign), three token rows of placeholders', route: '/', seed: neverRead(async (db, w) => (await badged()(db, w), pricedAsMainnet())) },
+  { id: 'home-refresh', label: 'Back on Home from Activity (59, the quiet refresh): the last-known balance, band, what waits and tokens at once, as content, never placeholders; the refresh line along the band’s top edge while they are read again; nothing answers, so the line stays', route: '/', seed: pricedBadged, then: backHome(false) },
+  { id: 'home-refresh-marked', label: 'The same, the team Safe’s ETH up 0.3 meanwhile: 2 s on the reads come back, the line goes, and only the balance, its change and the ETH row’s amount and value take the amber marker, once', route: '/', seed: pricedBadged, then: backHome(true) },
+  { id: 'token-loading', label: 'A token’s page, its first read, priced as on mainnet (59): USDC’s logo as the route names it, the figure and its unit two blocks, its value and its price lines muted blocks, the token’s band flat and crossed by the light, Send and Receive faded; the page token-usdc shows once read, by its route with the network named', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}/${CHAIN}`, seed: neverRead(pricedWeek) },
+  { id: 'activity-loading', label: 'Activity’s first read (59): a day of four rows not read yet in the list’s place, the date, the art, the kind’s icon, the title, the amount, the picture, who and when each a placeholder, lit one row after another', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: neverRead(async (db, w) => (await home(db, w), history(w))) },
+  { id: 'activity-loading-names', label: 'Activity read, an ENS name still read (59): the 1,500 FROST row with a muted block where dave.eth comes, the rest of the row in words, the row busy; the same on the site’s call that failed, its address looked up too; Carol, Bob and your Winterlock Wallet by name', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: namesHeld },
   { id: 'networks-home', label: 'Home across a build of mainnets’ three networks (#195): your wallet on Ethereum, Arbitrum One and Base, the dollar total over all three; each row the network’s logo on the token’s, its name in the logo’s tip and for a screen reader, never under the symbol, the symbol over its change (Max’s Q121, decided); the three logos stacked in the bar', route: '/', seed: networksWallet },
   { id: 'networks-same-token', label: 'The same token on two networks (Q62): USDC on Ethereum and USDC on Arbitrum One, two rows, each with its network’s logo on the token’s, its name in the logo’s tip', route: '/', seed: sameToken },
   { id: 'networks-menu', label: 'The account menu across a build of mainnets (Q63): a row an address, your wallet one row with three logos, Treasury on Ethereum and Arbitrum One with two, the other Safes on Ethereum', route: '/', seed: networksMenu, then: () => click('[data-testid="safe-switch"]') },
