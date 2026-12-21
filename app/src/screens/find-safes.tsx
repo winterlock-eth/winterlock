@@ -88,9 +88,9 @@ const TEXTS = {
   /** what the member can do about it, each once, with its link (search-pointer-{kind}): another
    * endpoint (Settings → Networks) */
   pointer: {
-    endpoint: ['Another RPC endpoint may search further back: set one in ', 'Settings → Networks', '.'],
-    rate: ['Try again in a minute, or set another RPC endpoint in ', 'Settings → Networks', '.'],
-    check: ['Check your RPC endpoint in ', 'Settings → Networks', '.'],
+    endpoint: ['Another RPC endpoint may search further back: set one in ', 'Settings, then Networks', '.'],
+    rate: ['Try again in a minute, or set another RPC endpoint in ', 'Settings, then Networks', '.'],
+    check: ['Check your RPC endpoint in ', 'Settings, then Networks', '.'],
   } satisfies Record<string, Linked>,
   /** a found Safe (found-safe) */
   anyoneAdds: 'Anyone can add your Winterlock signer to a Safe of theirs without asking you. Add only a Safe you know.',

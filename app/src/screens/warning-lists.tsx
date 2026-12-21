@@ -21,7 +21,7 @@ export const TEXTS = {
    * stops the warnings, with where to undo it */
   mistakeSummary: 'Listed by mistake?',
   silence: (kind: Hit['kind']) =>
-    `Holding the button stops every list’s warnings about this ${kind === 'site' ? 'site' : 'address'} in this browser. To be warned again: Settings → Warning lists → “Warn again”.`,
+    `Holding the button stops every list’s warnings about this ${kind === 'site' ? 'site' : 'address'} in this browser. To be warned again: Settings, then Warning lists, then “Warn again”.`,
   /** Settings: the fold under the lists' lead sentence, with what is checked against them */
   coverageSummary: 'What Winterlock checks against them',
 }

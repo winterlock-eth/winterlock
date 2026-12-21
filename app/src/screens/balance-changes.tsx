@@ -4,8 +4,9 @@
 // else is asked (lib/balance-changes.ts). It only warns: nothing here stops the member from signing.
 // The changes and warnings come first, the relayer's fee among the changes; how it was estimated
 // and what is listed are in the title's tip (#96). Where the RPC can't run it, the box says so and
-// links to Settings' Networks, which says whether an endpoint can, and the screen's signing button
-// says it signs without an estimate (onState).
+// links to Settings' Networks, which says whether an endpoint can (not in the test networks' build,
+// which sets each one's RPC: lib/chain.ts, rpcUrlFor), and the screen's signing button says it
+// signs without an estimate (onState).
 
 import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
@@ -15,6 +16,7 @@ import { type Asset, type EstimateState, type Estimate, type TokenInfo, approval
 import { type Approval, TEXTS as APPROVAL_TEXTS, amountKind, approvalUnlimited, moreThanHeld, suppliesIn, when } from '../lib/approvals'
 import { type Ctx, ctxFor, short } from '../lib/chain'
 import { chainById } from '../lib/chains'
+import { flatTestnets } from '../lib/flat-networks'
 import { type SafeTx, formatUnits } from '../lib/safe'
 import { Amount, ShortAddr, Term } from '../ui'
 
@@ -37,9 +39,9 @@ export const TEXTS = {
     'Listed: ETH and token transfers, the allowances the transaction’s own calls set, and the most the transaction pays for its sending. Not listed: owner changes, and tokens that change balances without a Transfer event (wrapping and unwrapping WETH are listed).',
   /** the estimate threw (data-state="error") */
   endpointDown: (chain: string, host: string) => `The RPC endpoint this app uses for ${chain} (${host}) didn’t answer, so what this would move isn’t known. Try again, or choose another endpoint under `,
-  /** the same where the wallet's chain is its build's (BalanceChanges' `reader`): no endpoint to choose */
+  /** the same where the wallet's chain is its build's (BalanceChanges' `reader`, or the test networks' build): no endpoint to choose */
   endpointDownFixed: (chain: string, host: string) => `The RPC endpoint this app uses for ${chain} (${host}) didn’t answer, so what this would move isn’t known. Try again.`,
-  settings: 'Settings → Networks',
+  settings: 'Settings, then Networks',
   checkedOk: (it: string) => `It could only check that ${it}’s call doesn’t fail now.`,
   checkedFails: (it: string, reason?: string) => `It could only check whether ${it}’s call fails now: it does${reason ? ` (${reason})` : ''}.`,
   behindChecked: ' The transactions queued before it were not run first.',
@@ -436,7 +438,9 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
   const s = est?.simulation
   const it = props.wallet ? 'your wallet' : 'the Safe'
   const amber = !!error || s?.kind === 'not-run' || s?.kind === 'checked' || (s?.kind === 'ran' && !s.success)
-  const fixed = !!props.reader
+  // no endpoint to choose in Settings: the wallet's chain is its build's, or the test networks' build
+  // sets each one's RPC (lib/chain.ts, rpcUrlFor)
+  const fixed = !!props.reader || flatTestnets()
   const chainName = props.reader ? props.reader.network : chainById(props.chain).name
   // the most the transaction pays for its sending: a line of the list (refundOf)
   const most = refundOf(props.tx)
