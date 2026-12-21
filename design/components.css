@@ -6052,7 +6052,13 @@ html:has(.screen-bar--sticky) {
    that changes size on a read again, moves nothing under it. The smaller figure sits at the foot of
    that line: the steps' difference in line height above it, so it stays as close over its line
    (.poster__sub) as the poster size stands, and the room the smaller size leaves opens between the
-   bar and the figure. Not on a signing screen's poster line or a result, where nothing is read. */
+   bar and the figure. The line's height is set as well, the poster size's own, so the padding's
+   rounding never moves it by a fraction of a pixel. Not on a signing screen's poster line or a
+   result, where nothing is read. */
+.poster--steady > :is(.poster__figure--long, .poster__figure--longer) {
+  block-size: calc(var(--text-poster) * var(--leading-display));
+}
+
 .poster--steady > .poster__figure--long {
   padding-block-start: calc((var(--text-poster) - var(--text-poster-long)) * var(--leading-display));
 }
