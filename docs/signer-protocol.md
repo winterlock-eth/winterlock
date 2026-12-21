@@ -1,6 +1,6 @@
 # Signer requests and replies
 
-**Agreed on 2026-12-21.** The phone's parser exists (`android/rust/src/request.rs`). The app and the extension don't use it yet. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
+**Agreed on 2026-12-21.** The phone's parser exists (`android/rust/src/request.rs`). The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
 
 The extension sends the phone one request with the full contents of what it wants signed. The phone rebuilds every digest from those contents, shows them, and signs only after approval. A request never carries a digest, an ABI body or an operation number from the contract.
 
@@ -38,7 +38,7 @@ The phone derives the owner address from the genesis key and the pinned deployme
 
 ### Management requests
 
-Each starts with plan (32) · signer stamp (32) · signer profile (1) · signer public key (32), and ends with a deadline (`u64`). The signer row is 0, except in kinds `06` and `07`. The signer is the current manager, except in kind `06` (the guardian) and kind `07` (the successor). The phone refuses to sign with any other key.
+Each starts with plan (32) · signer stamp (32) · signer profile (1) · signer public key (32), and ends with a deadline (`u64`). The signer row is 0, except in kinds `06` and `07`. The signer is the current manager, except in kind `06` (the guardian) and kind `07` (the successor). It signs every proof except a possession proof, which the key being enrolled signs. The phone refuses to sign with any other key.
 
 | Kind | Fields in between | Reply body |
 |---|---|---|
@@ -53,6 +53,7 @@ Each starts with plan (32) · signer stamp (32) · signer profile (1) · signer 
 
 - `head` is digest (32) · epoch (`u64`) · writes (`u64`).
 - Profile: `1` leanSPHINCS-f, `2` original leanSPHINCS, `3` D6. The phone pins the identifiers.
+- Kind `05`: the header names the current manager, because the possession is signed in the manager's context. The guardian's key, the material in the request, makes the only proof. The phone refuses if it doesn't hold that key.
 - Holder: `0` this phone, `1` the computer, `2` a guardian. Material is zero exactly when the phone will make the key.
 - Kind `03`: the phone makes the next manager's words during the approval and checks the user's written copy before it signs. It stores the next public key first. A retry needs both sets of words.
 - Kind `07`: the successor's words are made on a phone beforehand, and its setup code supplies the next material in `06` and `07`.
@@ -72,7 +73,7 @@ The phone refuses to retire group 0 or to disable the current manager's profile.
 
 ### Votes
 
-Each starts with plan (32) · row (16) · stamp (32) · Safe (20) · site (`text`, empty if none).
+Each starts with plan (32) · row (16) · stamp (32) · Safe (20) · site (`text`, at most 200 bytes, empty if none).
 
 The proof is raw. The extension builds the Safe's signature around it from the row, the leaf selector and the contents.
 
@@ -115,7 +116,11 @@ For a shared Safe, the phone says that this is one approval and that it can't se
 
 - Only a payment key with message rights signs them, so never one for a shared Safe.
 - Personal messages must be nonempty and at most 2,000 bytes. A message of exactly 32 bytes is refused. Bytes that aren't readable text are shown as hex.
-- The typed data's domain must have exactly one `chainId`, of type `uint256`, equal to the request's chain. Its message may take at most 8,000 characters when pretty-printed.
+- The typed data's domain must have exactly one `chainId`, of type `uint256`, equal to the request's chain. Its message may take at most 8,000 characters as `JSON.stringify(message, null, 2).length` counts them.
+- A typed value may sit inside at most 32 arrays and structs, not counting the message itself. `uint8` with 32 pairs of brackets passes, and with 33 it is refused.
+- The phone shows one line for each value and for each empty array. All lines of the message together may take at most 16,000 bytes, and so may all lines of the domain. A line counts the UTF-8 bytes of its path, its type as written in `types`, and its value:
+  - The path joins names with `.` and indexes with `[n]` from 0: `others[1].wallet`. It leaves out the message itself.
+  - A string counts its own bytes, without quotes or escapes. `bytes`, `bytesN` and `address` count as hex with `0x`, integers as decimal digits with any minus sign, `bool` as `true` or `false`, and an empty array as 2.
 - `SafeTx`, `SafeMessage`, `SafeOp` and `EIP712Domain` are refused as primary types, as is a `verifyingContract` that is the Safe, the owner or another account the phone knows.
 
 ## Deadlines and retries
@@ -134,4 +139,4 @@ One JSON file lists the tokens of each chain. Both sides test against it.
 
 ## Vectors
 
-`android/rust/fixtures/signer_requests.json` holds one accepted request and reply for each kind, plus refused ones. The Rust parser and the extension's encoder both run against it.
+`android/rust/fixtures/signer_requests.json` holds accepted requests of each kind with their digests, refused requests with the reason, and the typed-data limits exactly at and one over. It holds no replies. The Rust parser and the extension's encoder both run against it. `android/rust/tests/wallet.rs` makes replies and verifies the proofs of grants, payments and personal messages.

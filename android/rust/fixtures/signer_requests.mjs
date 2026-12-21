@@ -164,6 +164,25 @@ say('typed data', 0x12, json(permit), typedHash(permit), { site: 'example.org' }
 const { EIP712Domain: _, ...bare } = permit.types
 if (typedHash(permit) !== typedHash({ ...permit, types: bare })) throw new Error('viem infers another domain')
 
+// Exactly at each limit, and one over it. docs/signer-protocol.md, Rules for messages, says how to count.
+const only = (fields, message) => ({ types: { EIP712Domain: DOMAIN, Limit: fields }, primaryType: 'Limit', domain: permit.domain, message })
+const utf8 = s => size(stringToHex(s))
+// \u202e is 3 bytes, 1 UTF-16 unit and 8 characters when escaped, so only the documented count passes.
+const pretty = over => {
+  const td = pad => only([{ name: 'text', type: 'string' }], { text: '\u202e' + 'a'.repeat(pad) })
+  return td(8_000 + over - JSON.stringify(td(0).message, null, 2).length)
+}
+const shown = over => {
+  const list = 'l'.repeat(120), items = Array(120).fill(1)
+  const used = items.reduce((n, _, i) => n + utf8(`${list}[${i}]`) + utf8('uint8') + 1, utf8('text') + utf8('string'))
+  const text = '\u202e', left = 16_000 + over - used - utf8(text)
+  return only([{ name: list, type: 'uint8[]' }, { name: 'text', type: 'string' }], { [list]: items, text: text + 'a'.repeat(left) })
+}
+const nested = n => only([{ name: 'deep', type: 'uint8' + '[]'.repeat(n) }], { deep: Array(n).fill(0).reduce(v => [v], 1) })
+const SITE = 'a'.repeat(198) + '\u00e9' // 199 characters, 200 bytes
+for (const [name, td, options] of [['8,000 characters', pretty(0)], ['16,000 bytes shown', shown(0)], ['32 levels', nested(32)], ['a 200-byte site name', permit, { site: SITE }]])
+  say(`typed data, ${name}`, 0x12, json(td), typedHash(td), options)
+
 // --- refused, with words the phone's reason contains
 refuse('empty', 'complete', '0x')
 refuse('other format', 'newer app', concatHex([stringToHex('WLQ2'), '0x01']))
@@ -211,6 +230,10 @@ badTyped('missing field', "isn't valid", { ...permit, message: { ...permit.messa
 badTyped('integer too wide', "isn't valid", { ...permit, message: { ...permit.message, pair: [1, 256] } })
 badTyped('integer with a leading zero', "isn't valid", { ...permit, message: { ...permit.message, limit: '01' } })
 badTyped('very long typed data', 'too long', { ...permit, message: { ...permit.message, extra: '0x' + 'ab'.repeat(4000) } })
+badTyped('typed data, 8,001 characters', 'too long', pretty(1))
+badTyped('typed data, 16,001 bytes shown', 'too long', shown(1))
+badTyped('typed data, 33 levels', "isn't valid", nested(33))
+refuse('a 201-byte site name', 'site', vote(0x12, json(permit), { site: SITE + 'a' }))
 for (const primaryType of ['SafeTx', 'SafeMessage', 'SafeOp', 'EIP712Domain'])
   badTyped(`typed data of type ${primaryType}`, 'approval', { ...permit, primaryType, types: { ...permit.types, [primaryType]: permit.types[primaryType] ?? permit.types.Order } })
 
