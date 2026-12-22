@@ -82,10 +82,15 @@ describe('the Safes you sign for', () => {
     await until(() => q('join-none'))
     expect(words('join-none')).toBe('All of them are in your wallet already.')
     await act(() => render(null, root as never))
-    await open('/join', finds(async () => Promise.reject(new Error('The relayer didn’t answer.'))))
+    let asked = 0
+    await open('/join', finds(async () => (asked++ ? JOIN_SAMPLE.found! : Promise.reject(new Error('The relayer didn’t answer.')))))
     await until(() => q('error'))
     expect(words('error')).toBe('The relayer didn’t answer.')
     expect([q('join-none'), q('join-yours-lead')]).toEqual([null, null])
+    // “Try again” asks once more, and the error goes
+    await act(() => q('join-search-again')!.click())
+    await until(() => q('join-found'))
+    expect([asked, q('error'), q('join-search-again')]).toEqual([2, null, null])
   })
 })
 
