@@ -3,6 +3,8 @@ import { useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { AddrBlocks, Glyph, Screen, ShortAddr, Term } from '../ui'
 import { type CheckState, SafeCheck, checkWords } from './safe-check'
+import type { Missing } from './name-field'
+import { parseAddress } from '../lib/flows'
 import type { SafeSigners } from '../lib/safe-check'
 
 const TEXTS = {
@@ -106,16 +108,57 @@ export function SignersAsk(props: { ask: AskState; safeApp: boolean }) {
   )
 }
 
+/** What the address's field says in its label's place once Check finds no address in it (#315): what
+ * to do, one line at 320 px each. */
+export const ADDRESS_TEXTS = {
+  wrong: 'Not an address: 0x and 40 hex digits',
+  typo: 'Checksum doesn’t match: look for a typo',
+}
+
+/** The address in `draft` (lib/flows.ts, parseAddress), or what its field says in its label's place:
+ * `empty` for nothing typed, else what is wrong with it. */
+export function readAddress(draft: string, empty: string): { address: Address } | { wrong: string } {
+  if (!draft.trim()) return { wrong: empty }
+  try {
+    return { address: parseAddress(draft) }
+  } catch {
+    // forty digits, their capitals off: a typo; anything else is no address
+    return { wrong: isAddress(draft.trim().replace(/^[a-z0-9]+:/i, ''), { strict: false }) ? ADDRESS_TEXTS.typo : ADDRESS_TEXTS.wrong }
+  }
+}
+
 /** The Safe's address and Check: the screen's main action until a Safe is named, then secondary
  * (#116: never the browser's own button). With an `id`, the form's, Check stands elsewhere: in the
- * screen's foot (SafeCheckButton). */
-export function SafeField(props: { label: string; draft: string; onDraft: (v: string) => void; named: boolean; onCheck: (e: Event) => void; id?: string }) {
+ * screen's foot (SafeCheckButton). `need`: the field marked missing where Check found no address in
+ * it (name-field.tsx, useMissing; #315), `wrong` in its label's place, said for a screen reader too,
+ * as focus may be in the field already; typing takes it away. */
+export function SafeField(props: { label: string; draft: string; onDraft: (v: string) => void; named: boolean; onCheck: (e: Event) => void; id?: string; need?: Missing; wrong?: string }) {
+  const { need } = props
+  const missing = !!need?.missing
   return (
     <form class="actions" id={props.id} onSubmit={props.onCheck}>
-      <label class="t-small" for="join-safe">
-        {props.label}
+      <label ref={need?.field} class={missing ? 'field field--missing' : 'field'} onAnimationEnd={(e) => e.currentTarget.classList.remove('is-shaking')}>
+        <span class="field__label" data-testid="join-safe-label">
+          {missing ? props.wrong : props.label}
+        </span>
+        <input
+          ref={need?.input}
+          class="input"
+          id="join-safe"
+          data-testid="join-safe-input"
+          autocomplete="off"
+          placeholder="0x…"
+          aria-invalid={missing || undefined}
+          value={props.draft}
+          onInput={(e) => {
+            need?.clear()
+            props.onDraft((e.target as HTMLInputElement).value)
+          }}
+        />
       </label>
-      <input class="input" id="join-safe" data-testid="join-safe-input" autocomplete="off" placeholder="0x…" value={props.draft} onInput={(e) => props.onDraft((e.target as HTMLInputElement).value)} />
+      <span class="sr-only" aria-live="polite">
+        {missing ? props.wrong : ''}
+      </span>
       {!props.id && <SafeCheckButton named={props.named} />}
     </form>
   )

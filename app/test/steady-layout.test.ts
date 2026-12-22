@@ -70,7 +70,7 @@ describe('a flow’s action stands in the screen’s foot (Max: “make the CTA 
 
   it('Check, on Add a Safe’s first screen, submits the address’s form from the foot', async () => {
     await show(
-      h('div', null, h(SafeField, { id: 'join-form', label: 'Safe address', draft: '', onDraft: () => {}, named: false, onCheck: () => {} }), h(ScreenFoot, null, h(SafeCheckButton, { named: false, form: 'join-form' }))),
+      h('div', null, h(SafeField, { id: 'join-form', label: 'Enter Safe address', draft: '', onDraft: () => {}, named: false, onCheck: () => {} }), h(ScreenFoot, null, h(SafeCheckButton, { named: false, form: 'join-form' }))),
     )
     const checks = root.querySelectorAll('[data-testid="join-check"]')
     expect(checks).toHaveLength(1)

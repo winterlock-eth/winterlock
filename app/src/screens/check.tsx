@@ -14,7 +14,6 @@ import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { COPY_TEXTS, TEXTS as MENU } from '../lib/account-menu'
 import { short } from '../lib/chain'
-import { parseAddress } from '../lib/flows'
 import { type Migration, migration } from '../lib/migrate'
 import { type AddressCheck, type SafeSigners, checkAnyAddress } from '../lib/safe-check'
 import { type SetupRefusal, setupRefusal } from '../lib/safe-settings'
@@ -22,7 +21,8 @@ import { isSoloSafe } from '../lib/solo'
 import { AddrBlocks, AddrPic, ErrorLine, Glyph, NetworkMarks, Screen, ShortAddr, go, useCopy } from '../ui'
 import { useSafeSettings } from './guards'
 import { JOIN_TEXTS, type JoinPort, type JoinRead, Refused, ScanScreen, joinRoute } from './join'
-import { SafeField } from './safe-ask'
+import { useMissing } from './name-field'
+import { SafeField, readAddress } from './safe-ask'
 import { AccountView, TEXTS as CHECK, CheckView, checkFailed, checkReading } from './safe-check'
 import { useJoinedSafes } from './switcher'
 
@@ -31,6 +31,8 @@ export const CHECK_TEXTS = {
   title: MENU.check,
   lead: 'See which keys can sign for an address or a Safe, and whether they’re designed to resist quantum computers. It only reads: nothing is signed or sent.',
   field: 'Address or Safe',
+  /** in its place where Check is tapped with nothing typed */
+  fieldEmpty: 'Enter an address or a Safe',
   reading: 'Checking the address',
   move: 'Move this Safe to Winterlock',
   next: 'Next',
@@ -67,33 +69,32 @@ export const CHECK_TEXTS = {
 
 export const checkRoute = (chain: number, address: Address) => `/check/${chain}/${address}`
 
-/** The address or Safe to check; what isn't an address says so under the field, and goes nowhere. */
+/** The address or Safe to check; what isn't an address says so in the field's label, as on Add a
+ * Safe (safe-ask.tsx, SafeField), and goes nowhere. */
 function AskScreen(props: { port: JoinPort }) {
   const T = CHECK_TEXTS
   const { port } = props
   const [draft, setDraft] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const need = useMissing()
+  const [wrong, setWrong] = useState('')
   return (
     <Screen title={T.title} back="/" testid="check-ask">
       <p>{T.lead}</p>
       <SafeField
         label={T.field}
         draft={draft}
-        onDraft={(v) => {
-          setDraft(v)
-          setError(null)
-        }}
+        onDraft={setDraft}
         named={false}
+        need={need}
+        wrong={wrong}
         onCheck={(e) => {
           e.preventDefault()
-          try {
-            go(checkRoute(port.chain, parseAddress(draft)))
-          } catch (x) {
-            setError(short(x))
-          }
+          const read = readAddress(draft, T.fieldEmpty)
+          if ('address' in read) return go(checkRoute(port.chain, read.address))
+          setWrong(read.wrong)
+          need.flag(false)
         }}
       />
-      <ErrorLine error={error} />
       {port.scanned && (
         <a class="btn btn--quiet" href="#/check/scan" data-testid="check-scan">
           {JOIN_TEXTS.scan}

@@ -17,19 +17,19 @@ import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { COPY_TEXTS, TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { namesOf, readCtx, shownName } from '../lib/account-networks'
-import { safeState, short } from '../lib/chain'
+import { safeState } from '../lib/chain'
 import { chooseSafe } from '../lib/current'
 import { type BookEntry, addressBook, saveToBook } from '../lib/recipients'
 import { type SafeSigners, SafeCheckError, checkSafeSigners } from '../lib/safe-check'
 import { addSafe } from '../lib/safe-list'
-import { type Env, parseAddress } from '../lib/flows'
+import type { Env } from '../lib/flows'
 import { type SetupRefusal, readSafeSettings, setupRefusal } from '../lib/safe-settings'
 import { AddrBlocks, AddrPic, Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useAction, useCopy } from '../ui'
 import type { SignerKinds } from './owners'
 import { type GuideFacts, type GuidePath, GuideStepScreen, type ModalMode, ProtectModal, guideFacts, parseGuideStep } from './join-guide'
 import { keyTerms } from './key-terms'
 import { NameField, hasName, useMissing } from './name-field'
-import { type AskState, SafeCheckButton, SafeField, askState, askWords } from './safe-ask'
+import { type AskState, SafeCheckButton, SafeField, askState, askWords, readAddress } from './safe-ask'
 import { TEXTS as SETTINGS_TEXTS, SafeSettingsView, useSafeSettings } from './guards'
 import { BOOK_TEXTS } from './recipients'
 import { type CheckState, SafeCheck, type SignerBook } from './safe-check'
@@ -308,7 +308,8 @@ function FindScreen(props: { port: JoinPort }) {
   const env = useApp().env
   const joined = useJoinedSafes()
   const [draft, setDraft] = useState('')
-  const [addrErr, setAddrErr] = useState<{ msg?: string }>({})
+  const need = useMissing()
+  const [wrong, setWrong] = useState('')
   // the port's search: null while it asks, with what it asks now
   const [listed, setListed] = useState<FoundSafe[] | null>(port.found ?? null)
   const [asking, setAsking] = useState<string | null>(null)
@@ -376,21 +377,19 @@ function FindScreen(props: { port: JoinPort }) {
             id="join-form"
             label={T.address}
             draft={draft}
-            onDraft={(v) => {
-              setDraft(v)
-              if (addrErr.msg) setAddrErr({})
-            }}
+            onDraft={setDraft}
             named={false}
+            need={need}
+            wrong={wrong}
             onCheck={(e) => {
               e.preventDefault()
-              try {
-                go(joinRoute(port.chain, parseAddress(draft)))
-              } catch (x) {
-                setAddrErr({ msg: short(x) })
-              }
+              const read = readAddress(draft, T.address)
+              if ('address' in read) return go(joinRoute(port.chain, read.address))
+              setWrong(read.wrong)
+              // the field scrolled into view from the foot's Check, under a long list of Safes
+              need.flag(false)
             }}
           />
-          <ErrorLine error={addrErr.msg ?? null} />
           {port.scanned && (
             <a class="btn btn--quiet" href="#/join/scan" data-testid="join-scan">
               {T.scan}

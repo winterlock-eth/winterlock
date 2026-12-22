@@ -9,9 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext, type AppState } from '../src/app'
 import { openDb } from '../src/lib/db'
 import { JOIN_SAMPLE, seed } from '../src/play/states-join'
-import { OWNER, type World, network, standIns } from '../src/play/world'
-import { JoinPage, type JoinPort } from '../src/screens/join'
-import { MiniDocument, type MiniElement } from './mini-dom'
+import { CHAIN, OWNER, SAFE, type World, network, standIns } from '../src/play/world'
+import { JoinPage, type JoinPort, joinRoute } from '../src/screens/join'
+import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
 
 let doc: MiniDocument
 let root: MiniElement
@@ -70,5 +70,42 @@ describe('the Safes you sign for', () => {
     await until(() => q('error'))
     expect(words('error')).toBe('The relayer didn’t answer.')
     expect([q('join-none'), q('join-yours-lead')]).toEqual([null, null])
+  })
+})
+
+describe('the field for a Safe’s address (#315)', () => {
+  const field = () => q('join-safe-input')! as MiniElement & { value: string }
+  const type = async (text: string) => {
+    field().value = text
+    await act(() => void field().dispatchEvent(new DomEvent('input', { bubbles: true })))
+  }
+  const check = () => act(() => void doc.querySelector('form')!.dispatchEvent(new DomEvent('submit', { bubbles: true })))
+  const state = () => {
+    const label = field().parentNode as MiniElement
+    return [label.getAttribute('class')!.split(' ').includes('field--missing'), words('join-safe-label'), field().getAttribute('aria-invalid') !== null, doc.activeElement === field()]
+  }
+
+  it('Check with nothing typed, or with what is no address, marks the field, says what it needs and puts focus in it; typing takes it away; an address goes on', async () => {
+    await open('/join')
+    expect(state()).toEqual([false, 'Enter Safe address', false, false])
+    await check()
+    expect(state()).toEqual([true, 'Enter Safe address', true, true])
+    // a truncated address
+    await type(SAFE.slice(0, 20))
+    expect(state()).toEqual([false, 'Enter Safe address', false, true])
+    await check()
+    expect(state()).toEqual([true, 'Not an address: 0x and 40 hex digits', true, true])
+    // said too, for whom focus was in the field already; no second line of the same under it
+    expect(doc.querySelector('form [aria-live="polite"]')!.textContent).toBe('Not an address: 0x and 40 hex digits')
+    expect(q('error')).toBeNull()
+    // one letter's case changed
+    const at = [...SAFE].findIndex((c, i) => i > 1 && /[a-f]/.test(c))
+    await type(SAFE.slice(0, at) + SAFE[at].toUpperCase() + SAFE.slice(at + 1))
+    await check()
+    expect(state().slice(0, 2)).toEqual([true, 'Checksum doesn’t match: look for a typo'])
+    expect(place.hash).toBe('#/join')
+    await type(` sep:${SAFE} `)
+    await check()
+    expect(place.hash).toBe(joinRoute(CHAIN, SAFE))
   })
 })

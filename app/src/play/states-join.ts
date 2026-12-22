@@ -129,6 +129,14 @@ async function useUnnamed() {
   ;(await shown('[data-testid="join-use"]')).click()
 }
 
+/** Types `text` as the Safe's address and taps Check. */
+async function checkTyped(text: string) {
+  const el = (await shown('[data-testid="join-safe-input"]')) as HTMLInputElement
+  el.value = text
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  ;(await shown('[data-testid="join-check"]')).click()
+}
+
 /** Types the Safe's name once its field shows, after the check, as a person does. */
 async function typeName() {
   const el = (await shown('[data-testid="join-name"]')) as HTMLInputElement
@@ -162,6 +170,20 @@ export const JOIN_STATES: State[] = [
     label: 'Adding a Safe, 2: “Safes you sign for”, the two found with your Winterlock signer (Safe, 2 of 3 on Sepolia and Base Sepolia; Safe, 3 of 3 on Sepolia), under one line, “Your Winterlock signer is on these.”; then “Enter Safe address” over the field, or Scan a QR code; no switcher on these screens',
     route: '/join',
     seed,
+  },
+  {
+    id: 'join-find-empty',
+    label: 'Adding a Safe, 2: Check tapped with no address typed (#315): the field’s edge red, “Enter Safe address” in red, focus in it, after one shake (tap Check again to see it); typing takes the red away',
+    route: '/join',
+    seed,
+    then: () => checkTyped(''),
+  },
+  {
+    id: 'join-find-wrong',
+    label: 'Adding a Safe, 2: Check tapped with half an address: the same, “Not an address: 0x and 40 hex digits” in red in the label’s place',
+    route: '/join',
+    seed,
+    then: () => checkTyped(SAFE.slice(0, 20)),
   },
   { id: 'join-scan', label: 'Adding a Safe, by its QR code: the camera’s stage while it looks, “Looking for a code”; the team Safe after 5 s', route: '/join/scan', seed },
   {
