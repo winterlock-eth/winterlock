@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wallet · Winterlock</title>
-  <meta name="description" content="Create a personal Safe on Ethereum or add hash-based signers to an existing Safe. Manage devices, review payments and plan your treasury migration.">
+  <meta name="description" content="The post-quantum wallet we’re building from our research. Create a personal Safe on Ethereum or add hash-based signers to an existing Safe. Manage devices, review payments and plan your treasury migration.">
   <meta property="og:title" content="Winterlock Wallet">
-  <meta property="og:description" content="Create a personal Safe on Ethereum or add hash-based signers to an existing Safe. Manage devices, review payments and plan your treasury migration.">
+  <meta property="og:description" content="The post-quantum wallet we’re building from our research. Create a personal Safe on Ethereum or add hash-based signers to an existing Safe. Manage devices, review payments and plan your treasury migration.">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../design/tokens.css">
@@ -50,9 +50,9 @@
     <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="h-title">
       <div class="wrap columns">
         <div class="stack prose">
-          <p class="t-label">Wallet</p>
-          <h1 id="h-title" class="t-display">Your post-quantum wallet, built on Safe.</h1>
-          <p class="t-lead">Be ready before <span class="term"><button type="button" class="term__label" aria-describedby="term-fork">the fork</button><span class="term__tip" id="term-fork">Hegotá: a planned Ethereum upgrade that could let accounts sign without elliptic curves. Its date is unconfirmed. <span class="term__links"><a href="https://ethereum.org/roadmap/hegota/" rel="noopener noreferrer">Hegotá on ethereum.org</a> · <a href="../freeze-or-fork/">Freeze or fork</a></span></span></span>. Run a personal <span class="term"><button type="button" class="term__label" aria-describedby="term-pqai">PQAI</button><span class="term__tip" role="tooltip" id="term-pqai">PQAI is the Ethereum Foundation’s term for post-quantum and post-AI security. Winterlock signers use hash-based keys, not elliptic-curve ones.</span></span> wallet, or protect a shared <span class="term"><button type="button" class="term__label" aria-describedby="term-safe">Safe</button><span class="term__tip" role="tooltip" id="term-safe">Safe is a smart-contract account whose signers approve its transactions; teams and DAOs use it for treasuries. Your Winterlock Wallet is a Safe too.</span></span> — signed with hash functions.</p>
+          <p class="t-label">Post-quantum wallet · in active development</p>
+          <h1 id="h-title" class="t-display">Our research, in a wallet you can use.</h1>
+          <p class="t-lead">We’re building what we learn into a wallet on Safe, so you’re ready before <span class="term"><button type="button" class="term__label" aria-describedby="term-fork">the fork</button><span class="term__tip" id="term-fork">Hegotá: a planned Ethereum upgrade that could let accounts sign without elliptic curves. Its date is unconfirmed. <span class="term__links"><a href="https://ethereum.org/roadmap/hegota/" rel="noopener noreferrer">Hegotá on ethereum.org</a> · <a href="../freeze-or-fork/">Freeze or fork</a></span></span></span>. Run a personal <span class="term"><button type="button" class="term__label" aria-describedby="term-pqai">PQAI</button><span class="term__tip" role="tooltip" id="term-pqai">PQAI is the Ethereum Foundation’s term for post-quantum and post-AI security. Winterlock signers use hash-based keys, not elliptic-curve ones.</span></span> wallet, or protect a shared <span class="term"><button type="button" class="term__label" aria-describedby="term-safe">Safe</button><span class="term__tip" role="tooltip" id="term-safe">Safe is a smart-contract account whose signers approve its transactions; teams and DAOs use it for treasuries. Your Winterlock Wallet is a Safe too.</span></span> — signed with hash functions.</p>
           <div class="stack stack--sm">
             <div class="cluster">
               <a class="btn btn--primary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Sign up for early access</a>
@@ -146,6 +146,32 @@
         </div>
       </div>
     </figure>
+      </div>
+    </section>
+
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-research">
+      <div class="wrap stack stack--lg">
+        <div class="stack stack--sm">
+          <h2 id="h-research">What we find shapes what we build</h2>
+          <p class="t-lead prose">We follow the drafts that could change how Ethereum signs. Three findings, and what each means for the wallet:</p>
+        </div>
+        <ul class="columns wallet-research">
+          <li class="stack stack--sm">
+            <h3>Many Safes already show their keys</h3>
+            <p>50 of the 149 Safes we studied show enough public keys to reach their threshold. The next version checks yours and marks the keys to replace.</p>
+            <a class="more-link" href="../research/safe-study/">Read the study<span aria-hidden="true"> →</span></a>
+          </li>
+          <li class="stack stack--sm">
+            <h3>Signatures won’t be cheap</h3>
+            <p>As the drafts stand, a post-quantum signature still pays by the byte. So the wallet shows the most a payment can cost before you sign.</p>
+            <a class="more-link" href="../research/after-the-fork/">See the prices<span aria-hidden="true"> →</span></a>
+          </li>
+          <li class="stack stack--sm">
+            <h3>The plan can still change</h3>
+            <p>A freeze is disputed, and the fork has no confirmed date. So your devices can move to another supported signature scheme while your signer keeps its address.</p>
+            <a class="more-link" href="../how-it-works/#agility">How it adapts<span aria-hidden="true"> →</span></a>
+          </li>
+        </ul>
       </div>
     </section>
 
@@ -440,7 +466,7 @@ gets <span class="g-a">====</span>
             <span>Winterlock</span>
           </a>
           <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
-          <p class="t-small"><strong>Get updates.</strong> New research and checks, and early access to the wallet.</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and news of the wallet we’re building.</p>
           <div class="cluster">
             <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
           </div>

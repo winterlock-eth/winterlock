@@ -285,6 +285,13 @@
   font-size: var(--text-body);
 }
 
+/* What the research means for the wallet: three across, where there's room. */
+.wallet-research {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* ---- Your Safe, your signer, your keys --------------------------------------------------------
    One picture of the choices: the Safe on the left, the keys on the right, the one signer that
    connects them in the middle. Narrow, it reads top to bottom, a short line between the parts;

@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Winterlock: post-quantum research, checks and a wallet for Ethereum</title>
-  <meta name="description" content="See which public keys your wallet or Safe has already revealed, watch a Safe for changes and read our research, free. And a post-quantum wallet, built on Safe.">
+  <meta name="description" content="See which public keys your wallet or Safe has already revealed, watch a Safe for changes and read our research, free. And see the post-quantum wallet we’re building from it.">
   <meta property="og:title" content="Winterlock: post-quantum research, checks and a wallet for Ethereum">
-  <meta property="og:description" content="See which public keys your wallet or Safe has already revealed, watch a Safe for changes and read our research, free. And a post-quantum wallet, built on Safe.">
+  <meta property="og:description" content="See which public keys your wallet or Safe has already revealed, watch a Safe for changes and read our research, free. And see the post-quantum wallet we’re building from it.">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="design/tokens.css">
@@ -55,6 +55,14 @@
       width: auto;
     }
 
+    /* The fold of public Safes is as wide as the form, its chevron beside its words. */
+    .home-examples {
+      max-width: calc(var(--wrap-max) * 2 / 3);
+    }
+    .home-examples > .disclosure__summary {
+      justify-content: flex-start;
+      gap: var(--space-2);
+    }
     /* The example Safes under the form, as the Check page shows them (exposure/src/page/styles.css). */
     .examples {
       display: grid;
@@ -317,8 +325,8 @@
     <section class="stratum stratum--sky stratum--grain" aria-labelledby="watch-title">
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
-          <h2 id="watch-title">Know when a Safe’s exposure changes</h2>
-          <p class="t-lead prose">We keep checking your Safe and list what changed:</p>
+          <h2 id="watch-title">Let us watch your Safe</h2>
+          <p class="t-lead prose">We keep checking it and show you what changed:</p>
         </div>
         <ul class="columns home-watch">
           <li>
@@ -335,7 +343,7 @@
           </li>
         </ul>
         <div class="cluster">
-          <a class="btn btn--primary" href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Watch a Safe</a>
+          <a class="btn btn--secondary" href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Watch a Safe</a>
           <a class="more-link" href="watch/">How a watch works, and for how long<span aria-hidden="true"> →</span></a>
         </div>
       </div>
@@ -376,10 +384,10 @@
       <div class="wrap stack">
         <div class="stack stack--sm">
           <h2 id="updates-title">Get new research first</h2>
-          <p class="t-lead prose">New studies and checks, and early access to the wallet, on our Telegram channel.</p>
+          <p class="t-lead prose">New studies, new checks and how the wallet is coming along, on our Telegram channel.</p>
         </div>
         <div class="cluster">
-          <a class="btn btn--primary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
         </div>
       </div>
     </section>
@@ -387,11 +395,11 @@
     <section class="stratum stratum--snow stratum--grain" aria-labelledby="wallet-title">
       <div class="wrap stack">
         <div class="stack stack--sm">
-          <h2 id="wallet-title">And a wallet: post-quantum, built on Safe</h2>
-          <p class="t-lead prose">Start a new one, or add a Winterlock signer to the Safe you have.</p>
+          <h2 id="wallet-title">We’re building our research into a wallet</h2>
+          <p class="t-lead prose">It runs on Safe and signs with hash-based keys. It’s designed for either road Ethereum may take, a freeze or a fork: your signers can change, your address stays.</p>
         </div>
         <div class="cluster">
-          <a class="btn btn--secondary" href="wallet/">See the wallet</a>
+          <a class="btn btn--secondary" href="wallet/">See what we’re building</a>
         </div>
       </div>
     </section>
@@ -411,7 +419,7 @@
             <span>Winterlock</span>
           </a>
           <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
-          <p class="t-small"><strong>Get updates.</strong> New research and checks, and early access to the wallet.</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and news of the wallet we’re building.</p>
           <div class="cluster">
             <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
           </div>
