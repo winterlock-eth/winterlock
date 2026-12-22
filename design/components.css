@@ -14724,7 +14724,11 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
    65. The Safe protection guide (extension, 22 Dec; Add a Safe paths): a one-time modal over the
    night scrim (.ready-over, 56) asking whether the member already signs for the Safe and letting
    them choose a protection path; choosing a path opens full-screen steps using standard .screen,
-   .screen-foot (28) and .step-bar (34). All spacing, sizes and colours come from tokens.css;
+   .screen-foot (28) and .step-bar (34). The recommended path stands first (22 Dec, Max: "agree with
+   the recommendation"), and on a Safe with several signers its line says how many are replaced
+   ("Stays 3 of 5, 3 signers replaced"). Under Rotate's change in Safe's app, what it means for the
+   old signers stands in a pending block of its own (.note--pending in the card, at the card's
+   small size), and the step itself is one short sentence. All spacing, sizes and colours come from tokens.css;
    works at 320 px and by keyboard.
    ============================================================================================= */
 .guide-over__panel {
@@ -14927,6 +14931,15 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
 
 .guide-check-card > .btn {
   width: 100%;
+}
+
+.guide-check-card > .note {
+  margin-top: var(--space-1);
+}
+
+.guide-check-card > .note > p {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
 }
 
 .guide-foot-stack {

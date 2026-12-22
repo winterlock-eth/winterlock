@@ -1,7 +1,7 @@
 // The protection guide (design/components.css, 65): text only, the wallet signs nothing here.
 // One-time modal (ProtectModal, reusing OverModal from ready-over.tsx): asks whether you already
-// sign for this Safe with another wallet, then shows the three example paths (Add a key, Add a key
-// and raise the threshold, Rotate a signer · Recommended). Choosing a path closes the modal and
+// sign for this Safe with another wallet, then shows the three example paths (Rotate a signer ·
+// Recommended, Add a key, Add a key and raise the threshold; the recommended one first, Max, 22 Dec). Choosing a path closes the modal and
 // opens a 2-step full-screen guide (GuideStepScreen):
 //   Step 1 of 2: What changes (real numbers + before/after example)
 //   Step 2 of 2: Option B 1-2 checklist (1. Copy your Winterlock signer -> 2. Make the change in
@@ -124,7 +124,7 @@ const ofPair = (t: number, n: number) => `${t} of ${n}`
 /** Every sentence of the guide modal and 2-step full-screen guide, in one place. */
 export const GUIDE_TEXTS = {
   askTitle: 'Are you already a signer of this Safe?',
-  askLead: 'You’re watching this Safe now. Do you already sign for it with another wallet?',
+  askLead: 'You’re watching this Safe now.',
   askYes: 'Yes, with another wallet',
   askYesMeta: 'See how to protect this Safe with your Winterlock signer.',
   askNo: 'No, I’m not a signer',
@@ -197,8 +197,11 @@ export const GUIDE_TEXTS = {
         : `Add this address as a signer and raise the threshold to ${ofPair(g.raiseTo, g.raiseAfterN)} in Safe’s app. ${g.t === 1 ? '1 current signer' : `${g.t} current signers`} must approve it, and the wallet signs nothing here.`,
   },
   rotate: {
+    /** on a Safe with several signers, how many are replaced too */
     meta: (f: GuideFacts, g: GuideNumbers) =>
-      f.added && g.n === 2 && g.t === 1 && g.old === 1 ? '1 of 2 to 1 of 1' : `${ofPair(g.t, g.n)} stays ${ofPair(g.t, g.n)}`,
+      f.added && g.n === 2 && g.t === 1 && g.old === 1
+        ? '1 of 2 to 1 of 1'
+        : `Stays ${ofPair(g.t, g.n)}${g.n > 1 && !f.replaced ? `, ${plural(g.toReplace, 'signer')} replaced` : ''}`,
     step1: (f: GuideFacts, g: GuideNumbers) => {
       if (f.replaced) return CHECK_TEXTS.replace.done(g.old)
       if (!f.added && g.n === 1) return 'Your Winterlock signer takes the old one’s place, so 1 of 1 stays 1 of 1 and no old signer is left.'
@@ -210,12 +213,15 @@ export const GUIDE_TEXTS = {
     step2Title: (f: GuideFacts) => (f.replaced ? '2. Signers already updated' : '2. Replace in Safe’s app'),
     step2: {
       oneBefore: 'Replace',
-      oneAfter: (t: number, old: number) => `with this address and keep the threshold at ${t}. ${CHECK_TEXTS.replace.locks(old)}`,
-      many: (t: number, old: number) => `Replace an old signer with this address and keep the threshold at ${t}. ${CHECK_TEXTS.replace.locks(old)}`,
+      oneAfter: (t: number) => `with this address. Keep the threshold at ${t}.`,
+      many: (t: number, replace: number) =>
+        `${replace === 1 ? 'Replace 1 old signer with this address' : `Replace ${replace} old signers: one with this address, the ${replace === 2 ? 'other with another hash-based signer' : 'others with other hash-based signers'}`}. Keep the threshold at ${t}.`,
       addedOneBefore: 'Remove',
-      addedOneAfter: (t: number, old: number) => `, or replace it with another Winterlock signer, and keep the threshold at ${t}. ${CHECK_TEXTS.replace.locks(old)}`,
-      addedMany: (t: number, old: number) => `${CHECK_TEXTS.replace.many(t)} ${CHECK_TEXTS.replace.where(t)} ${CHECK_TEXTS.replace.locks(old)}`,
+      addedOneAfter: (t: number) => `, or replace it with another Winterlock signer. Keep the threshold at ${t}.`,
+      addedMany: (t: number) => `Remove old signers, or replace them with other Winterlock signers, until ${t === 1 ? 'none is' : `fewer than ${t} are`} left. Keep the threshold at ${t}.`,
       done: (old: number) => CHECK_TEXTS.replace.done(old),
+      /** what it means, in a block of its own under the step (Max, 22 Dec), as on Check (CHECK_TEXTS.replace.locks) */
+      locks: (old: number) => `After this, the old ${old === 1 ? 'signer' : 'signers'} can’t change the Safe’s signers anymore, and the Winterlock Wallet can’t yet. Add every other signer first.`,
     },
   },
   module: (m: number) => `${CHECK_SAFE.modules(m)}.`,
@@ -433,6 +439,20 @@ export function ProtectModal(props: {
           <ModuleNote modules={facts.modules} />
           <ul class="list guide-over__choices" data-testid="guide-choices">
             <li>
+              <button type="button" class="list-row list-row--link" data-testid="guide-path-rotate" onClick={() => onChoosePath('rotate')}>
+                <span class="list-row__main">
+                  <span class="guide-over__choice-head">
+                    <span class="list-row__title">{GUIDE_TEXTS.paths.rotate}</span>
+                    <span class="guide-over__tag" data-testid="guide-recommended">
+                      {GUIDE_TEXTS.recommended}
+                    </span>
+                  </span>
+                  <span class="list-row__meta">{GUIDE_TEXTS.rotate.meta(facts, g)}</span>
+                </span>
+                <Chevron />
+              </button>
+            </li>
+            <li>
               <button type="button" class="list-row list-row--link" data-testid="guide-path-add" onClick={() => onChoosePath('add')}>
                 <span class="list-row__main">
                   <span class="guide-over__choice-head">
@@ -454,20 +474,6 @@ export function ProtectModal(props: {
                 <span class="list-row__main">
                   <span class="list-row__title">{GUIDE_TEXTS.paths.raise}</span>
                   <span class="list-row__meta">{GUIDE_TEXTS.raise.meta(g)}</span>
-                </span>
-                <Chevron />
-              </button>
-            </li>
-            <li>
-              <button type="button" class="list-row list-row--link" data-testid="guide-path-rotate" onClick={() => onChoosePath('rotate')}>
-                <span class="list-row__main">
-                  <span class="guide-over__choice-head">
-                    <span class="list-row__title">{GUIDE_TEXTS.paths.rotate}</span>
-                    <span class="guide-over__tag" data-testid="guide-recommended">
-                      {GUIDE_TEXTS.recommended}
-                    </span>
-                  </span>
-                  <span class="list-row__meta">{GUIDE_TEXTS.rotate.meta(facts, g)}</span>
                 </span>
                 <Chevron />
               </button>
@@ -606,19 +612,24 @@ export function GuideStepScreen(props: {
                       GUIDE_TEXTS.rotate.step2.done(g.old)
                     ) : !facts.added && g.old === 1 ? (
                       <>
-                        {GUIDE_TEXTS.rotate.step2.oneBefore} <ShortAddr value={facts.old[0]} /> {GUIDE_TEXTS.rotate.step2.oneAfter(g.t, g.old)}
+                        {GUIDE_TEXTS.rotate.step2.oneBefore} <ShortAddr value={facts.old[0]} /> {GUIDE_TEXTS.rotate.step2.oneAfter(g.t)}
                       </>
                     ) : !facts.added ? (
-                      GUIDE_TEXTS.rotate.step2.many(g.t, g.old)
+                      GUIDE_TEXTS.rotate.step2.many(g.t, g.toReplace)
                     ) : g.old === 1 ? (
                       <>
                         {GUIDE_TEXTS.rotate.step2.addedOneBefore} <ShortAddr value={facts.old[0]} />
-                        {GUIDE_TEXTS.rotate.step2.addedOneAfter(g.t, g.old)}
+                        {GUIDE_TEXTS.rotate.step2.addedOneAfter(g.t)}
                       </>
                     ) : (
-                      GUIDE_TEXTS.rotate.step2.addedMany(g.t, g.old)
+                      GUIDE_TEXTS.rotate.step2.addedMany(g.t)
                     )}
                   </p>
+                  {path === 'rotate' && !facts.replaced && (
+                    <div class="note note--pending" data-testid="guide-locks">
+                      <p>{GUIDE_TEXTS.rotate.step2.locks(g.old)}</p>
+                    </div>
+                  )}
                 </li>
               </ol>
               <ModuleNote modules={facts.modules} />

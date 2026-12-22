@@ -276,7 +276,7 @@ export const JOIN_STATES: State[] = [
   },
   {
     id: 'join-guide',
-    label: 'Next steps modal, 2 (path chooser, 1 of 1): one sentence on where this Safe stands, then 3 choices (Add a key, Add a key and raise the threshold, Rotate a signer · Recommended); picking a path opens it full screen',
+    label: 'Next steps modal, 2 (path chooser, 1 of 1): one sentence on where this Safe stands, then 3 choices, the recommended one first (Rotate a signer · Recommended, Add a key, Add a key and raise the threshold); picking a path opens it full screen',
     route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'choose'),
     seed: regularOne,
   },
@@ -312,13 +312,13 @@ export const JOIN_STATES: State[] = [
   },
   {
     id: 'join-guide-rotate-2',
-    label: 'Full screen · Rotate a signer, Step 2 of 2 (Option B checklist): 1. Copy your Winterlock signer -> 2. Replace in Safe’s app (locks signers note), with Open in Safe’s app and See exposure',
+    label: 'Full screen · Rotate a signer, Step 2 of 2 (Option B checklist): 1. Copy your Winterlock signer -> 2. Replace in Safe’s app, and what it means for the old signer in a block of its own; with Open in Safe’s app and See exposure',
     route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'rotate', 2),
     seed: regularOne,
   },
   {
     id: 'join-guide-3of5',
-    label: 'Path chooser modal · 3 of 5 Safe: real numbers across all three paths (3 of 5 to 3 of 6, 3 of 5 to 6 of 6, 3 of 5 stays 3 of 5 replacing 3 old signers)',
+    label: 'Path chooser modal · 3 of 5 Safe: real numbers across all three paths (stays 3 of 5, 3 signers replaced; 3 of 5 to 3 of 6; 3 of 5 to 6 of 6)',
     route: joinGuideRoute(CHAIN, REGULAR_FIVE_SAFE, 'choose'),
     seed: regularThreeOfFive,
   },

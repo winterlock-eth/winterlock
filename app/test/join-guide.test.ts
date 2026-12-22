@@ -216,7 +216,8 @@ describe('the one-time modal and 2-step full-screen guide: 1 of 1 Safe (all thre
     const hdl = await renderModal(ONE_OF_ONE)
     expect(q('guide-over')!.getAttribute('data-view')).toBe('ask-signer')
     expect(under().inert).toBe(true)
-    expect(words('guide-ask-lead')).toContain('already sign for it with another wallet')
+    // the title asks; the line only says where you are (Max, 22 Dec)
+    expect(words('guide-ask-lead')).toBe('You’re watching this Safe now.')
     expect(words('guide-signer-yes')).toContain('Yes, with another wallet')
     expect(words('guide-signer-no')).toContain('No, I’m not a signer')
     expect(words('guide-later')).toBe('Later')
@@ -227,9 +228,13 @@ describe('the one-time modal and 2-step full-screen guide: 1 of 1 Safe (all thre
     expect(q('guide-add-done')).toBeNull()
     expect(q('guide-module')).toBeNull()
     expect(words('guide-recommended')).toBe('Recommended')
+    // the recommended one first (Max, 22 Dec)
+    expect(q('guide-choices')!.querySelectorAll('button').map((b) => b.getAttribute('data-testid'))).toEqual(['guide-path-rotate', 'guide-path-add', 'guide-path-raise'])
     expect(words('guide-path-add')).toContain('Add a key')
     expect(words('guide-path-raise')).toContain('Add a key and raise the threshold')
     expect(words('guide-path-rotate')).toContain('Rotate a signer')
+    // one signer: nothing to count
+    expect(words('guide-path-rotate')).toMatch(/signerRecommendedStays 1 of 1$/)
 
     await act(() => q('guide-back')!.click())
     expect(q('guide-over')!.getAttribute('data-view')).toBe('ask-signer')
@@ -332,7 +337,10 @@ describe('the one-time modal and 2-step full-screen guide: 1 of 1 Safe (all thre
     await renderStep(ONE_OF_ONE, 'rotate', 1)
     expect(words('step-bar')).toContain('Step 2 of 2')
     expect(q('guide-copy-text')!.querySelector('code')!.getAttribute('title')).toBe(PROPOSER.address)
-    expect(words('guide-copy-text')).toContain('This locks your signers')
+    expect(words('guide-copy-text')).toMatch(/^Replace 0x\S+ with this address\. Keep the threshold at 1\.$/)
+    // what it means, in a block of its own under it
+    expect(q('guide-locks')!.getAttribute('class')).toBe('note note--pending')
+    expect(words('guide-locks')).toBe('After this, the old signer can’t change the Safe’s signers anymore, and the Winterlock Wallet can’t yet. Add every other signer first.')
     expect(q('guide-your-address')!.textContent.replace(/[^0-9a-zA-Z]/g, '')).toContain(OWNER)
     expect(q('guide-copy')).not.toBeNull()
     expect(q('guide-link-exposure')).not.toBeNull()
@@ -349,7 +357,7 @@ describe('the protection guide: 3 of 5 Safe (real numbers)', () => {
     expect(words('guide-status')).toBe('This Safe is 3 of 5, and none of its 5 signers is designed to resist quantum computers.')
     expect(words('guide-path-add')).toContain('3 of 5 to 3 of 6')
     expect(words('guide-path-raise')).toContain('3 of 5 to 6 of 6')
-    expect(words('guide-path-rotate')).toContain('3 of 5 stays 3 of 5')
+    expect(words('guide-path-rotate')).toMatch(/Stays 3 of 5, 3 signers replaced$/)
 
     await renderStep(THREE_OF_FIVE, 'add', 0)
     expect(words('guide-example-before')).toContain('3 of 5')
@@ -368,6 +376,10 @@ describe('the protection guide: 3 of 5 Safe (real numbers)', () => {
     expect(words('guide-example-after')).toContain('3 of 5')
     expect(words('guide-copy-text')).toContain('Replace 3 old signers')
     expect(words('guide-copy-text')).toContain('2 old signers left can’t reach 3')
+
+    await renderStep(THREE_OF_FIVE, 'rotate', 1)
+    expect(words('guide-copy-text')).toBe('Replace 3 old signers: one with this address, the others with other hash-based signers. Keep the threshold at 3.')
+    expect(words('guide-locks')).toContain('the old signers can’t change the Safe’s signers anymore')
   })
 })
 
@@ -390,6 +402,12 @@ describe('signer already in vs only watching', () => {
 
     await renderStep(SIGNER_ALREADY_IN, 'rotate', 0)
     expect(words('guide-copy-text')).toContain('Replace 1 old signer')
+    await renderStep(SIGNER_ALREADY_IN, 'rotate', 1)
+    expect(words('guide-copy-text')).toBe('Remove old signers, or replace them with other Winterlock signers, until fewer than 2 are left. Keep the threshold at 2.')
+    expect(q('guide-locks')).not.toBeNull()
+    // nothing left to do: no warning
+    await renderStep({ ...SIGNER_ALREADY_IN, replaced: true, old: [PROPOSER.address] }, 'rotate', 1)
+    expect(q('guide-locks')).toBeNull()
   })
 
   it('on DoneScreen of a joined Safe that still isn’t protected, “See how to protect it” opens the modal; picking a path goes full screen', async () => {
