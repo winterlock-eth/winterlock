@@ -71,6 +71,7 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   readFlat: async () => ({ owner: OWNER, safe: SAFE, nonce: 0n, balance: 0n, registration: '0x01' }),
   readPendingFlat: async () => undefined,
   lastFlatOutcome: async () => undefined,
+  flatNotices: async () => [],
 }))
 vi.mock('../src/screens/intro', async (orig) => ({ ...(await orig<typeof import('../src/screens/intro')>()), hasLocalWallet: async () => true }))
 vi.mock('../src/lib/browser-profile', async (orig) => ({ ...(await orig<typeof import('../src/lib/browser-profile')>()), assertWalletProfile: async () => {} }))
@@ -104,7 +105,7 @@ vi.mock('../src/lib/dapp-port', async (orig) => ({
 import type { VNode } from 'preact'
 import BrowserWallet from '../src/screens/browser-wallet'
 import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar } from '../src/screens/flat-sites'
-import { HeaderAlerts, HeaderSheet } from '../src/ui'
+import { HeaderAlerts, HeaderSheet, HeaderStrip } from '../src/ui'
 import { WalletContext } from '../src/wallet-context'
 
 type Node = { type: unknown; key?: unknown; props: Record<string, unknown> & { children?: unknown } }
@@ -115,7 +116,7 @@ const all = (n: unknown, ok: (n: Node) => boolean): Node[] => [...(isNode(n) && 
 const screenOf = (frame: unknown): string => {
   const [main] = all(frame, (n) => typeof n.props.testid === 'string')
   if (main) return String(main.props.testid)
-  const [screen] = all(frame, (n) => typeof n.type === 'function' && n.type !== HeaderAlerts.Provider && n.type !== HeaderSheet.Provider)
+  const [screen] = all(frame, (n) => typeof n.type === 'function' && n.type !== HeaderAlerts.Provider && n.type !== HeaderSheet.Provider && n.type !== HeaderStrip.Provider)
   return screen ? (screen.type as { name: string }).name : ''
 }
 

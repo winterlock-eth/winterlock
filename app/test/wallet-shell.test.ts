@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const flatOwnerMocks = vi.hoisted(() => ({
   connectFlat: null as (() => Promise<unknown>) | null,
   resolveFlatPayment: null as ((...args: unknown[]) => Promise<unknown>) | null,
-  readPendingFlat: null as (() => Promise<unknown>) | null,
+  readPendingFlat: null as ((...args: unknown[]) => Promise<unknown>) | null,
 }))
 vi.mock('../src/lib/flat-owner', async (orig) => {
   const mod = await orig<typeof import('../src/lib/flat-owner')>()
@@ -29,7 +29,7 @@ vi.mock('../src/lib/flat-owner', async (orig) => {
         ? (flatOwnerMocks.resolveFlatPayment(...args) as ReturnType<typeof mod.resolveFlatPayment>)
         : mod.resolveFlatPayment(...args),
     readPendingFlat: (...args: Parameters<typeof mod.readPendingFlat>) =>
-      flatOwnerMocks.readPendingFlat ? (flatOwnerMocks.readPendingFlat() as ReturnType<typeof mod.readPendingFlat>) : mod.readPendingFlat(...args),
+      flatOwnerMocks.readPendingFlat ? (flatOwnerMocks.readPendingFlat(...args) as ReturnType<typeof mod.readPendingFlat>) : mod.readPendingFlat(...args),
   }
 })
 
@@ -38,6 +38,7 @@ import { NETWORKS_STAND_IN, buildNetworks, flatNetwork, shownAs } from '../src/l
 import { ctxFor, rpcUrlFor } from '../src/lib/chain'
 import { chainById, enabledChains } from '../src/lib/chains'
 import { openDb, putSetting } from '../src/lib/db'
+import { FlatWaitingError } from '../src/lib/flat-receipt'
 import { HOSTED_RELAYER } from '../src/lib/flat-relay'
 import { type FlatAccount, stored } from '../src/lib/flat-owner'
 import { DEFAULT_RELAYER, putRelayerUrl, relayerUrl } from '../src/lib/relayer'
@@ -72,7 +73,7 @@ const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
 const OTHER = getAddress('0x5afe00000000000000000000000000000000beef')
 const TOKEN = getAddress('0x1c7d4b196cb0c7b01d743fbc6116a902379c7238')
 const HOME = `/safe/${CHAIN}/${SAFE}`
-const TX_HASH = `0x${'ab'.repeat(32)}`
+const TX_HASH = `0x${'ab'.repeat(32)}` as const
 const account: FlatAccount = { owner: OWNER, safe: SAFE, nonce: 3n, balance: parseEther('0.01'), registration: '0x01' }
 
 type El = VNode<Record<string, unknown>>
@@ -257,6 +258,22 @@ describe('an existing wallet', () => {
     const read = own.props.value as (db: IDBDatabase) => Promise<unknown[]>
     expect(await read({} as IDBDatabase)).toEqual([{ chain: CHAIN, safe: SAFE, nonce: 3n, d: { kind: 'eth', to: TO, value: 10n ** 15n }, href: `${HOME}/send/waiting` }])
     expect(await (shell('/').own.props.value as typeof read)({} as IDBDatabase)).toEqual([])
+  })
+
+  it('a payment in a block, the Safe’s nonce past it: Send opens for the next one, its own screen still there; two saved, or a nonce not past it: the pending screen (#364)', async () => {
+    const included = { transaction: TX_HASH, block: 7n, status: 'paid' as const }
+    const past = { ...account, nonce: 4n }
+    const at = (path: string, more: Partial<ShellWallet>) => {
+      const { w, screen } = shell(path, more)
+      return screen === w!.send ? 'pending' : screen.type
+    }
+    const one = { ...PENDING, included }
+    expect(at(`${HOME}/send`, { pending: one, account: past })).toBe(FlatSend)
+    expect(at(`${HOME}/send/waiting`, { pending: one, account: past })).toBe('pending')
+    expect(at(`${HOME}/send`, { pending: one, account: { ...account, nonce: 3n } })).toBe('pending')
+    const next = { ...PENDING, nonce: 4n, other: one }
+    expect(at(`${HOME}/send`, { pending: next, account: past })).toBe('pending')
+    expect(at(`${HOME}/send`, { pending: { ...next, included }, account: { ...account, nonce: 5n } })).toBe('pending')
   })
 
   it('a token payment that waits shows its token; a cancellation, the payment it cancels', () => {
@@ -606,6 +623,22 @@ describe('WalletShell auto-check for pending transfers', () => {
     }
   })
 
+  it('checks an earlier payment in a block by itself while a later one waits (#364)', async () => {
+    const EARLIER = `0x${'cd'.repeat(32)}` as const
+    const resolve = vi.fn(async () => ({ status: 'paid', hash: EARLIER, safe: SAFE, nonce: '3', transaction: TX_HASH }))
+    flatOwnerMocks.connectFlat = async () => ({ chain: CHAIN })
+    flatOwnerMocks.resolveFlatPayment = resolve
+    const other = { ...PENDING, hash: EARLIER, included: { transaction: TX_HASH, block: 7n, status: 'paid' as const } }
+    const w: ShellWallet = { account: { ...account, nonce: 4n }, chain: CHAIN, pending: { ...PENDING, nonce: 4n, other }, send: h('main', null) as VNode, siteBar: null, asks: null }
+    const { reload, unmount } = await mountShell(w)
+    try {
+      expect(resolve.mock.calls.map((c: unknown[]) => c[2])).toEqual([EARLIER])
+      expect(reload).toHaveBeenCalledOnce()
+    } finally {
+      await unmount()
+    }
+  })
+
   const settled = (): ShellWallet => ({
     account: { ...account, nonce: 4n },
     chain: CHAIN,
@@ -649,6 +682,43 @@ describe('WalletShell auto-check for pending transfers', () => {
       await act(() => new Promise((r) => real(r, 100)))
       expect(resolve).toHaveBeenCalledTimes(6)
       expect(waits).toEqual([2, 4, 8, 16, 32].map((n) => n * RECHECK_MS))
+      expect(reload).not.toHaveBeenCalled()
+    } finally {
+      await unmount()
+    }
+  })
+
+  it('two saved, both in a block: each on a timer of its own; the first stops after six failures, the second goes on; on Send and the pending screen neither runs here (#364)', async () => {
+    const [FIRST, SECOND] = [`0x${'c1'.repeat(32)}`, `0x${'c2'.repeat(32)}`] as const
+    const included = { transaction: TX_HASH, block: 7n, status: 'paid' as const }
+    const first = { ...PENDING, hash: FIRST, nonce: 3n, included }
+    const second = { ...PENDING, hash: SECOND, nonce: 4n, included }
+    const w: ShellWallet = { ...settled(), account: { ...account, nonce: 5n }, pending: { ...second, other: first } }
+    const asked: string[] = []
+    flatOwnerMocks.connectFlat = async () => ({ chain: CHAIN })
+    flatOwnerMocks.readPendingFlat = async (_env: unknown, _local: unknown, hash: unknown) => (hash === FIRST ? { ...first, other: second } : { ...second, other: first })
+    flatOwnerMocks.resolveFlatPayment = async (_env: unknown, _local: unknown, hash: unknown) => {
+      asked.push(hash as string)
+      throw hash === FIRST ? new Error('No history.') : FlatWaitingError.at(7n)
+    }
+    for (const rest of ['send', 'send/waiting']) {
+      const there = await mountShell(w, vi.fn(), `/safe/${CHAIN}/${SAFE}/${rest}`)
+      await there.unmount()
+    }
+    expect(asked).toEqual([])
+    const real = globalThis.setTimeout
+    const waits: number[] = []
+    vi.stubGlobal('setTimeout', (f: () => void, ms = 0, ...rest: unknown[]) => {
+      if (ms < RECHECK_MS || ms % RECHECK_MS) return real(f, ms, ...rest)
+      waits.push(ms / RECHECK_MS)
+      return real(f, ms / RECHECK_MS)
+    })
+    const { reload, unmount } = await mountShell(w)
+    try {
+      await act(() => new Promise((r) => real(r, 400)))
+      expect(asked.filter((h) => h === FIRST)).toHaveLength(6)
+      expect(asked.filter((h) => h === SECOND).length).toBeGreaterThan(6)
+      expect(waits.filter((n) => n > 1)).toEqual([2, 4, 8, 16, 32])
       expect(reload).not.toHaveBeenCalled()
     } finally {
       await unmount()

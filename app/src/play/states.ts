@@ -72,6 +72,8 @@ import { TEAM_LOOK_STATES } from './states-team'
 import { WELCOME_STATES } from './states-welcome'
 // Unlocking with a passkey, 1B and 2A6 (#114): apart, as the lines above
 import { PASSKEY_STATES } from './states-passkey'
+// The submitting strip under the site bar (Copy 2A; #364): apart, as the lines above
+import { STRIP_STATES } from './states-strip'
 // The flat wallet's Activity, ours over what the wallet reads (#336): apart, as the lines above
 import { FLAT_ACTIVITY_STATES } from './states-flat-activity'
 // A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
@@ -1752,6 +1754,7 @@ export const STATES: State[] = [
   { id: 'flat-site-bar-details', label: 'The flat wallet’s site bar, Details: the account the site sees, your Winterlock Wallet on its network, a line with no chevron, as the wallet has the one account', route: '/', seed: flatAsk('connected'), then: homeTap('site-bar-expand') },
   { id: 'flat-sites', label: 'The flat wallet’s Connected sites, from the menu on Home (local build, tester build): “https://app.example.org sees your wallet” and Disconnect, which ends the connection and tells the site; no WalletConnect, as the flat wallet has none', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([SITE]) },
   { id: 'flat-sites-none', label: 'The flat wallet’s Connected sites with none connected: “None yet”, as the test networks’ build always shows it (its extension gives sites no provider)', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([]) },
+  ...STRIP_STATES,
 ]
 
 const safe = `/safe/${CHAIN}/${SAFE}`

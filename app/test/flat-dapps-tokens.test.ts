@@ -13,7 +13,7 @@ const pay = vi.hoisted(() => ({ paid: 0, logs: [] as unknown[] }))
 vi.mock('../src/lib/sealed', async (real) => ({ ...(await real<object>()), assertUnlocked: () => {} }))
 vi.mock('../src/lib/flat-owner', async (real) => ({
   ...(await real<object>()),
-  requireNoPayment: async () => {},
+  requireNextPayment: async () => {},
   readFlat: async () => wallet,
   flatPayment: async () => {
     pay.paid++

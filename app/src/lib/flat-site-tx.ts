@@ -34,9 +34,10 @@
 //   -32002   a signed payment is pending in the wallet: the member resolves it there first, and
 //            the pending one is left as it is
 //   -32005   another of the page's requests is waiting for review
-//   -32000   the member approved and the wallet signed, but the outcome isn't verified yet (still
-//            pending at the relayer, delivery lost): the page hears that it is pending in the
-//            wallet, where the member checks it. Sending it again would be refused (-32002).
+//   -32000   the member approved and the wallet signed and saved it, but didn't verify a success (still
+//            pending at the relayer, delivery lost, the wallet locked meanwhile, the panel closed):
+//            the page hears to check it in the wallet, never that it was refused. Sending it again
+//            would be refused (-32002) until it is in a block.
 import { type Address, type Hex, getAddress, isAddress, isHex } from 'viem'
 import { CODE, RpcFail, printable } from './dapp-rpc'
 import type { FlatIntent } from './flat-intent'
