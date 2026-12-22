@@ -78,6 +78,7 @@ export const SECURITY_TEXTS = {
   passkeyGo: 'Use a passkey',
   passkeyMaking: 'Setting up your passkey',
   passkeyDone: 'Your passkey is your lock now.',
+  passkeyHome: 'Back to Home',
   password: 'Change your password',
   passwordMeta: 'It encrypts the keys kept in this browser.',
   passwordFields: { current: 'Your password', next: 'A new password', again: 'The new one again', submit: 'Change it' },
@@ -394,9 +395,19 @@ function PasskeyScreen(props: { back: string }) {
   return (
     <Screen title={T.passkey} back={props.back} testid="security-passkey">
       {done ? (
-        <p class="okline" role="status" data-testid="passkey-set">
-          {T.passkeyDone}
-        </p>
+        <>
+          <p class="okline" role="status" data-testid="passkey-set">
+            {T.passkeyDone}
+          </p>
+          <ScreenFoot testid="security-foot">
+            <a class="btn btn--primary" href="#/" data-testid="passkey-home">
+              {T.passkeyHome}
+            </a>
+            <button type="button" class="btn btn--secondary" data-testid="passkey-lock" onClick={() => lock(db)}>
+              {T.lock}
+            </button>
+          </ScreenFoot>
+        </>
       ) : (
         <form class="spaced" onSubmit={change}>
           <p>{T.passkeyLead}</p>
