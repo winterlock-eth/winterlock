@@ -56,6 +56,7 @@ import { joinedOwn, needsHold } from '../src/lib/recipients'
 import { SENT_WAIT_MS, catalogPort } from '../src/play/catalog-send'
 // a shared Safe's send beside the wallet's (Q300): imported apart, as the lines above
 import { STEP_MS, TEAM_STAND_IN_KEY, TX_ACTS, standInActs } from '../src/play/catalog-send'
+import { FeeMovedError, TEAM_TEXTS } from '../src/lib/team-send'
 import { ADD_OWNER_HASH } from '../src/play/states'
 import { POST_TEXTS } from '../src/lib/queues'
 import { Refused } from '../src/lib/keylog'
@@ -904,6 +905,9 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
       expect(err).not.toBeInstanceOf(Refused)
       expect((err as Error).message).toContain(POST_TEXTS.lost)
       expect(STATES.find((x) => x.id === 'sign-lost')!.label).toContain(POST_TEXTS.lost)
+      await seeded('team-fee-moved')
+      await expect(TX_ACTS.act!.sign(WAITING_HASH, () => {})).rejects.toBeInstanceOf(FeeMovedError)
+      expect(STATES.find((x) => x.id === 'team-fee-moved')!.label).toContain(TEAM_TEXTS.again)
     } finally {
       TX_ACTS.act = null
     }
