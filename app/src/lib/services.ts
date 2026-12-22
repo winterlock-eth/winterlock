@@ -55,6 +55,13 @@ const rpcList = (chains: typeof CHAINS) => chains.map((c) => `${host(c.defaultRp
 const mainnetRpcs = rpcList(CHAINS.filter((c) => c.mainnet))
 const testnetRpcs = rpcList(CHAINS.filter((c) => !c.mainnet))
 
+/** The node's lines on which node it is; where the build sets the nodes, Settings names those in
+ * their place (screens/settings.tsx, TEXTS.rpcNodes; #320). */
+export const DEFAULT_NODES = [
+  `On main networks, by default it is a public node (${mainnetRpcs}); to use a node of your own, set its endpoint under Networks in Settings.`,
+  `Test-network builds show the build’s endpoint under Networks and can’t change it. By default it is ${testnetRpcs}.`,
+]
+
 export const SERVICES: OutsideService[] = [
   {
     id: 'rpc',
@@ -71,8 +78,7 @@ export const SERVICES: OutsideService[] = [
       // public default, where the member chose another endpoint, only when asked too
       'When Settings opens, the endpoints of the chains you use also get one test call that carries nothing of yours, to see whether they can run a transaction ahead of time.',
       'When you click “Search the chain” under Find your Safes, the app searches past blocks through it for your Winterlock signer’s address.',
-      `On main networks, by default it is a public node (${mainnetRpcs}); to use a node of your own, set its endpoint under Networks in Settings.`,
-      `Test-network builds show the build’s endpoint under Networks and can’t change it. By default it is ${testnetRpcs}.`,
+      ...DEFAULT_NODES,
     ],
     switchable: false,
     defaultOn: true,

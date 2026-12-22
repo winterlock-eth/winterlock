@@ -9,10 +9,11 @@ import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext, type AppState } from '../src/app'
-import { chainById, safeUrl } from '../src/lib/chains'
+import { CHAINS, chainById, safeUrl } from '../src/lib/chains'
 import { openDb, putSetting } from '../src/lib/db'
 import { HOSTED_RELAYER } from '../src/lib/flat-relay'
 import { putRelayerUrl } from '../src/lib/relayer'
+import { DEFAULT_NODES } from '../src/lib/services'
 import { Settings } from '../src/screens/settings'
 import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
@@ -75,8 +76,21 @@ describe('Settings in a flat wallet’s build', () => {
     expect(text('rpc-fixed')).toBe('This build sets each network’s RPC.')
     expect(text('service-keeps-relayer')).toBe(`What the default relayer (${new URL(HOSTED_RELAYER).host}) keeps`)
     expect(q('service-other-relayer')).toBeNull()
+    // the node's fold names the node read, as the panel does
+    expect(text('service-more-rpc')).toContain(`This build sets the node: ${new URL(chainById(CHAIN).defaultRpc).host} on ${chainById(CHAIN).name}.`)
     // nothing to choose, so no link to a choice
     expect([q('service-to-networks'), q('service-to-relayer')]).toEqual([null, null])
+  })
+
+  it('on the test networks with a node of the build’s own: Outside services names that one, never the default or a main network’s (#320)', async () => {
+    vi.stubEnv('VITE_FLAT_NETWORKS', 'testnets')
+    vi.stubEnv(`VITE_FLAT_RPC_${CHAIN}`, 'https://node.example/key')
+    await settings()
+    const more = text('service-more-rpc')
+    expect(more).toContain(`This build sets the node: node.example on ${chainById(CHAIN).name}.`)
+    expect(more).not.toContain('/key')
+    for (const c of CHAINS) expect(more).not.toContain(new URL(c.defaultRpc).host)
+    expect(more).not.toContain('a node of your own')
   })
 
   it('on local Anvil: the relayer it names, shown, with nothing to change', async () => {
@@ -97,6 +111,7 @@ describe('Settings in a flat wallet’s build', () => {
     expect(text(`rpc-host-${CHAIN}`)).toBe(safeUrl('https://rpc.example/key'))
     expect(q(`rpc-edit-${CHAIN}`)).not.toBeNull()
     expect(q('service-other-relayer')).not.toBeNull()
+    expect(text('service-more-rpc')).toContain(DEFAULT_NODES.join(''))
     expect([q('service-to-networks'), q('service-to-relayer')].map((b) => !!b)).toEqual([true, true])
   })
 })

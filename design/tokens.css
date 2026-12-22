@@ -23,6 +23,17 @@
   font-display: swap;
 }
 
+/* Its "≈" (U+2248), as Send's estimates in dollars show it: the face's own glyph, which its Latin
+   subset leaves out, in a file of its own (Google Fonts, the same version 2.001 and weights). */
+@font-face {
+  font-family: 'Atkinson Next';
+  src: url('../fonts/atkinson-next-approx.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+2248;
+}
+
 /* Mono: DM Mono, two static weights. Latin subset. */
 @font-face {
   font-family: 'DM Mono';

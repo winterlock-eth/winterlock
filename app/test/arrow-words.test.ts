@@ -10,7 +10,7 @@
 // state, and a render checks only the states a test reaches. The sentences that name the way to a
 // setting are rendered and read in test/rpc-pointers.test.ts.
 
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -44,5 +44,17 @@ function arrows(): string[] {
 describe('"→" in what the app says (#203)', () => {
   it('appears only as a more-link’s drawn arrow: running text says the way in words', () => {
     expect(arrows()).toEqual([])
+  })
+})
+
+describe('"≈" before an estimate in dollars (#203)', () => {
+  it('is the body face’s own glyph, in a file of its own beside its Latin subset, which has none', () => {
+    const tokens = readFileSync(join(SRC, '../../design/tokens.css'), 'utf8')
+    const faces = (tokens.match(/@font-face \{[^}]*\}/g) ?? []).filter((f) => f.includes("font-family: 'Atkinson Next';"))
+    // the last face that covers a character draws it
+    expect(faces).toHaveLength(2)
+    expect(faces[1]).toContain('unicode-range: U+2248;')
+    const file = /url\('\.\.\/(fonts\/[^']+)'\)/.exec(faces[1])![1]
+    expect(existsSync(join(SRC, '../..', file))).toBe(true)
   })
 })
