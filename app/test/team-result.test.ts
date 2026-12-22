@@ -138,6 +138,7 @@ describe('the result after a hold on a team Safe’s transaction', () => {
     await act(async () => done())
     for (let i = 0; i < 3; i++) await settle()
     expect(last()).toMatchObject({ phase: 'signatures', signatures: { have: 1, of: 2 } })
+    expect(last().unsent).toBeFalsy()
   })
 
   it('a hold that sends it: Sending, as the wallet’s; Check receipt in its block alone', async () => {
@@ -538,7 +539,7 @@ describe('a fee the relayer no longer takes, as ETH’s price moved', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     try {
       const handIn = await result({ start, standing: async () => now, sends: true, recheck: 100, renew })
-      expect(last()).toMatchObject({ phase: 'signatures', onResend: undefined, onAgain: undefined })
+      expect(last()).toMatchObject({ phase: 'signatures', unsent: true, onResend: undefined, onAgain: undefined })
       expect(lines()[1].props.error).toBe(TEAM_TEXTS.again)
       await act(async () => (last().onReview as () => void)())
       for (let i = 0; i < 5; i++) await settle()
