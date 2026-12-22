@@ -49,6 +49,13 @@ const held = [{ token: TOKEN, symbol: 'TST', decimals: 6, balance: 2_500_000n }]
 describe('Home', () => {
   const home = (read = true) => expand(FlatHomeView({ chain: 31337, safe: SAFE, eth: parseEther('0.9'), held, read, quotes: null, network: NETWORK })) as Node
 
+  it('while the tokens are read: the ETH row at once, two rows’ places held under it', () => {
+    const tree = expand(FlatHomeView({ chain: 31337, safe: SAFE, eth: parseEther('0.9'), held: [], read: false, quotes: null, network: NETWORK })) as Node
+    expect(one(tree, 'safe-balance').props['data-wei']).toBe(parseEther('0.9').toString())
+    expect(all(tree, 'token-row')).toHaveLength(1)
+    expect(all(tree, 'row-place')).toHaveLength(2)
+  })
+
   it('shows the ETH and each token held, without dollar values on a test network', () => {
     const tree = home()
     expect(one(tree, 'balance-figure').props['data-value']).toBe(parseEther('0.9').toString())

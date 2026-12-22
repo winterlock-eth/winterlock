@@ -5,6 +5,7 @@
 import { type Address, getAddress } from 'viem'
 import { type JoinedSafe, updateSafe } from './safe-list'
 import { putSetting, setting } from './db'
+import { keepChosen } from './last-known'
 
 export interface Chosen {
   chain: number
@@ -26,6 +27,8 @@ export async function currentSafe(db: IDBDatabase, joined: JoinedSafe[]): Promis
 /** Chooses a Safe, and notes when, so the switcher lists the Safes used last first (lib/account-menu.ts). */
 export async function chooseSafe(db: IDBDatabase, chain: number, safe: Address): Promise<void> {
   const c = { chain, safe: getAddress(safe) }
+  // Home's kept choice changes now, before the write, so no way back opens the Safe chosen before
+  keepChosen(db, c)
   const was = await setting<Chosen>(db, KEY)
   if (was && was.chain === c.chain && was.safe.toLowerCase() === c.safe.toLowerCase()) return
   await putSetting(db, KEY, c)

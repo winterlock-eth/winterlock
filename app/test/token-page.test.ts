@@ -554,11 +554,44 @@ describe('a token without a price', () => {
 })
 
 describe('while it reads, and with the price service off', () => {
-  it('reading: the poster says so; a priced token’s band stands flat until the prices come', () => {
+  it('reading (design/components.css, 59): the logo the route names, the figure, its value line, its price line and the band each held in place, the head busy and “Reading…” said once', () => {
     const tree = view({ token: USDC_1, balance: null, quotes: undefined })
-    expect(text(find(tree, classed('poster__loading'))[0])).toBe('Reading…')
-    expect(one(tree, 'horizon').props['data-ridge']).toBe('flat')
-    expect(find(tree, byTestid('token-price'))).toEqual([])
+    const head = one(tree, 'token-head')
+    expect(head.props['aria-busy']).toBe('true')
+    expect(find(head, classed('token-row__logo')).length).toBe(1)
+    const figure = one(tree, 'figure-reading')
+    expect(figure.props.class).toBe('poster__figure poster__figure--loading')
+    expect(figure.props['aria-hidden']).toBe('true')
+    expect(find(figure, classed('placeholder')).map((p) => p.props.class)).toEqual(['placeholder', 'placeholder placeholder--muted poster__unit'])
+    const lines = find(tree, byTestid('sub-reading'))
+    expect(lines.map((l) => [l.props.class, l.props['aria-hidden']])).toEqual([
+      ['poster__sub', 'true'],
+      ['poster__sub', 'true'],
+    ])
+    expect(find(lines[1], classed('placeholder'))[0].props.style).toEqual({ '--placeholder-w': '26ch' })
+    const band = one(tree, 'horizon')
+    expect([band.props['data-ridge'], band.props.class, band.props['aria-hidden']]).toEqual(['loading', 'horizon horizon--token stratum--bleed horizon--loading', 'true'])
+    expect(find(head, byTestid('horizon'))).toHaveLength(1)
+    const status = one(tree, 'token-status')
+    expect([status.props.class, status.props.role, text(status)]).toEqual(['sr-only', 'status', 'Reading…'])
+    // Receive needs no read; Send waits only for its own (noSend)
+    for (const id of ['token-send', 'token-receive']) expect(one(tree, id).props['aria-disabled'], id).toBeUndefined()
+    for (const id of ['token-amount', 'token-usd', 'token-price']) expect(find(tree, byTestid(id)), id).toEqual([])
+  })
+
+  it('reading a token the app doesn’t know: a disc in the mark’s place until its symbol is read; once read, nothing busy and no placeholder', () => {
+    const reading = view({ chain: SEPOLIA, token: OTHER, label: null, balance: null, quotes: null })
+    expect(find(find(one(reading, 'token-head'), classed('token-head__mark'))[0], classed('placeholder')).map((p) => p.props.class)).toEqual(['placeholder placeholder--disc'])
+    expect(one(reading, 'token-head').props['aria-busy']).toBe('true')
+    // a test network's words known from the first frame, no lines held for a price
+    expect(text(one(reading, 'no-price'))).toBe('Test tokens have no price.')
+    expect(find(reading, byTestid('sub-reading'))).toEqual([])
+    const read = view({ token: USDC_1, balance: 5_000_000n })
+    expect(one(read, 'token-head').props['aria-busy']).toBeUndefined()
+    expect(find(read, classed('placeholder'))).toEqual([])
+    for (const id of ['figure-reading', 'sub-reading', 'token-status']) expect(find(read, byTestid(id)), id).toEqual([])
+    expect(one(read, 'horizon').props['data-ridge']).toBe('drawn')
+    for (const id of ['token-send', 'token-receive']) expect(one(read, id).props['aria-disabled'], id).toBeUndefined()
   })
 
   it('the prices not read (switched off, or no answer): the amount alone, no chart, and no “no price” line', () => {

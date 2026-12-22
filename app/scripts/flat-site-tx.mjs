@@ -119,6 +119,8 @@ export async function exerciseSiteTransactions({ panel, el, page, client, accoun
     assert.equal(heard.code, -32000, JSON.stringify(heard))
     assert.match(heard.message, /pending/)
     await panel.until(el('pending-kind') + '?.dataset.kind === "call"', 'pending call', 60_000)
+    // The submitting strip says it is still pending (#364).
+    await panel.until(el('submit-strip-row') + '?.dataset.state === "pending"', 'strip still pending')
     assert.equal(await panel.eval(el('pending-call-to') + '.dataset.value'), token)
     const busy = await send({ to: token, data: call('approve', [spender, 8n]) })
     assert.equal(busy.code, -32002, JSON.stringify(busy))
@@ -131,6 +133,8 @@ export async function exerciseSiteTransactions({ panel, el, page, client, accoun
     await panel.until(el('cancel-review') + ' !== null', 'cancellation review')
     await hold('hold-cancel')
     await panel.until(el('done') + '?.dataset.status === "cancelled"', 'cancellation receipt', 90_000)
+    // Cancelled, the strip has gone.
+    await panel.until(el('submit-strip-row') + ' === null', 'strip gone')
     assert.equal(await read('allowance', [safe, spender]), 2_000_000n)
     // The page is still connected, and may send again.
     assert.deepEqual((await ask('eth_accounts')).result, [safe])

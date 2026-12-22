@@ -83,17 +83,24 @@
     60. The submitting strip under the site bar: a transaction or a cancellation going out, and
         still pending (Copy 2A; extension)
     61. A checkbox field: one thing the person ticks as done
+    62. The sourced figure: a number from our research at the poster size, its sentence, date and
+        source
+    63. Check, from the account menu: an address or a Safe checked, and the steps that move a Safe
+        to Winterlock signers (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
 
 /* No focus ring or focus look for a mouse or a touch (Max, 19 Dec: it feels like a bug); a keyboard
-   user keeps them. The app sets data-input="keys" on the root at a Tab or an arrow key and
-   "pointer" at a press (input-mode.ts); without it, as on the site, a press is assumed. What a
-   screen moves focus to without a tab stop is never ringed. */
-:root:not([data-input="keys"]) :focus-visible,
-:root:not([data-input="keys"]) .is-focus {
-  outline: none;
+   user keeps them. The app (input-mode.ts) and the site (visuals/kit.js) set data-input="keys" on
+   the root at a Tab or an arrow key and "pointer" at a press; until either, a press is assumed.
+   Without JavaScript nothing says which, so the browser's own :focus-visible decides (base.css).
+   What a screen moves focus to without a tab stop is never ringed. */
+@media (scripting: enabled) {
+  :root:not([data-input="keys"]) :focus-visible,
+  :root:not([data-input="keys"]) .is-focus {
+    outline: none;
+  }
 }
 
 [tabindex="-1"]:focus {
@@ -5875,7 +5882,8 @@ html:has(.screen-bar--sticky) {
    decimals, or a dollar figure's cents, are muted (.poster__decimals) where the whole part carries
    the amount; under 1 the decimals are the amount, so "0.3" stays whole in the heading ink. The
    figure keeps one line, never wrapped (below). While the balance is read, .poster__loading holds
-   the figure's line.
+   the figure's line. On Home and a token's head (.poster--steady) the line keeps the poster size's
+   height at every size (below, "The steady line").
    When the long size applies (15 Dec; Max's answer to Q65 and his note on Q68): Home's balance and
    a token's page step down twice, by the same 24 px each time: --text-poster, 72
    px, --text-poster-long, 48 px (.poster__figure--long), --text-poster-longer, 24 px
@@ -6037,6 +6045,28 @@ html:has(.screen-bar--sticky) {
 
 .poster__figure--longer > .poster__unit {
   font-size: calc(var(--text-poster-long) / 2);
+}
+
+/* The steady line (21 Dec; Max: no jump at all, 59): on Home's balance and a token's head
+   (.poster--steady) the figure's line keeps the poster size's height, --text-poster at
+   --leading-display, 74.88 px, whatever size the figure takes, while it is read (the placeholder's
+   own size), once read and while it is read again; so a long or a longer amount that lands, or one
+   that changes size on a read again, moves nothing under it. The smaller figure sits at the foot of
+   that line: the steps' difference in line height above it, so it stays as close over its line
+   (.poster__sub) as the poster size stands, and the room the smaller size leaves opens between the
+   bar and the figure. The line's height is set as well, the poster size's own, so the padding's
+   rounding never moves it by a fraction of a pixel. Not on a signing screen's poster line or a
+   result, where nothing is read. */
+.poster--steady > :is(.poster__figure--long, .poster__figure--longer) {
+  block-size: calc(var(--text-poster) * var(--leading-display));
+}
+
+.poster--steady > .poster__figure--long {
+  padding-block-start: calc((var(--text-poster) - var(--text-poster-long)) * var(--leading-display));
+}
+
+.poster--steady > .poster__figure--longer {
+  padding-block-start: calc((var(--text-poster) - var(--text-poster-longer)) * var(--leading-display));
 }
 
 /* On Home, a token's page and a signing screen's poster line (35) the figure keeps one line: the
@@ -13954,9 +13984,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
        decimals a muted block (1.25ch) --space-1 after it, one crisp two-part figure; the line
        --text-poster at --leading-display, 74.88 px. A token's head: the amount a block (2.5ch), a
        space and the unit a muted block at the unit's half size (.poster__unit, 2.25ch). The figure keeps the poster size
-       while it is read: an amount that then takes the long or the longer size (30) shortens its
-       line as it lands, the one height a placeholder can't know. It supersedes .poster__loading's
-       "Reading…" in sight; the words stay for a screen reader.
+       while it is read, and its line keeps that height once read (.poster--steady, 30, "The
+       steady line"): an amount that takes the long or the longer size sits at the line's foot, so
+       it lands 0.00 px too. It supersedes .poster__loading's "Reading…" in sight; the words stay
+       for a screen reader.
      Its line under it (.poster__sub): a muted block (14ch), 18.85 px; on a token's head the value
        and the price line each (the price line 26ch, set on the block).
      The horizon (.horizon--loading): the band flat as it stands with no series (30), --space-10,
@@ -14360,6 +14391,89 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 /* On night the native box unticked is a dark one, not a white square. */
 .stratum--night .check-field > input {
   color-scheme: dark;
+}
+
+/* =============================================================================================
+   62. The sourced figure (21 Dec; issue #374 of the public repository): one number from our own
+   research that leads a band of the site, such as the public study's "50 of 149" on Home. The
+   figure in the display face at the poster size, --text-poster, 72 px (48, --text-poster-long,
+   where the component is narrower than 28rem), its "of" small as the Safe check's threshold (37);
+   then its sentence, which reads on from the number; then what the number doesn't say; and last,
+   always in the page and never in a tip, the date, the blocks it was read at (a figure read from a
+   chain) and the source, linked. From 48em the number stands beside its words, on one baseline. One to a band; the number is a count of a count,
+   never a percentage, a score or a grade, and it doesn't count up or move. No state colour: the
+   number is in the heading's ink. Where the source is on another site, its name is in the link.
+     <figure class="sourced-figure">
+       <p class="sourced-figure__number">50 <span class="sourced-figure__of">of</span> 149</p>
+       <figcaption class="sourced-figure__text">
+         <p class="sourced-figure__claim">Safes …</p>
+         <p>…what it doesn't say…</p>
+         <p class="sourced-figure__source"><time datetime="2026-12-20">20 December 2026</time> ·
+           Ethereum block … · Source: <a href="…">…</a></p>
+       </figcaption>
+     </figure>
+   ============================================================================================= */
+
+.sourced-figure {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-4) var(--space-9);
+  margin: 0;
+}
+
+.sourced-figure__number {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-poster-long);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--heading-color);
+}
+
+.sourced-figure__of {
+  font-size: var(--text-h2-floor);
+  font-weight: var(--weight-semibold);
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.sourced-figure__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--measure);
+}
+
+.sourced-figure__text > p {
+  margin: 0;
+}
+
+.sourced-figure__claim {
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+}
+
+.sourced-figure__source {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+@container (min-width: 28rem) {
+  .sourced-figure__number {
+    font-size: var(--text-poster);
+  }
+}
+
+@media (min-width: 48em) {
+  .sourced-figure {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+  }
 }
 
 /* =============================================================================================

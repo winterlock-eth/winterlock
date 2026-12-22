@@ -360,7 +360,8 @@ describe('play states', () => {
     try {
       const ids = ['flat-token-usdc', 'flat-token-unlisted']
       expect(ids.map((id) => STATES.find((s) => s.id === id)!.route)).toEqual([`/safe/${CHAIN}/${WALLET}/token/${USDC}/${CHAIN}`, `/safe/${CHAIN}/${WALLET}/token/${FROST}/${CHAIN}`])
-      for (const id of ids) expect(STATES.filter((s) => s.route === STATES.find((x) => x.id === id)!.route)).toHaveLength(1)
+      // no other state on their routes but the token page's own first read
+      for (const id of ids) expect(STATES.filter((s) => s.id !== 'token-loading' && s.route === STATES.find((x) => x.id === id)!.route)).toHaveLength(1)
       // the tester build: Sepolia as Ethereum, USDC priced, and listed, so Send pays it
       const tester = await seeded('flat-token-usdc')
       expect(FLAT_TOKEN.on).toBe(true)
