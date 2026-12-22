@@ -33,8 +33,8 @@ export const HeaderAlerts = createContext<ComponentChildren>(null)
  * request in the flat wallet (BarSheet; screens/flat-sites.tsx). */
 export const HeaderSheet = createContext<ComponentChildren>(null)
 
-/** What the app puts at the foot of each screen's bar, directly under the site bar or, where a
- * screen has none, under the bar's row and head: the flat wallet's submitting strip
+/** What the app puts in each screen's bar, directly over the back control and the title, or on an
+ * account's home, which has none, under the site bar: the flat wallet's submitting strip
  * (screens/submit-strip.tsx; design/components.css, 60). */
 export const HeaderStrip = createContext<ComponentChildren>(null)
 
@@ -200,9 +200,34 @@ export function useSteps(spec: StepSpec | null, deps: unknown[]) {
  * step bar is its last line and the screen draws no foot of its own. */
 const FootSteps = createContext<{ steps: StepSpec | null; held(by: number): void } | null>(null)
 
-/** The last call on a request or a signing screen, pinned to the bottom while the details scroll
- * (design/components.css, "The screen's foot"), on night with its grain, as the screen is. Only
- * there. The screen's step bar, if it has one, is its last line, under the buttons. */
+/** The foot's element, on night with its grain, as the screen is. While it stands, its height is the
+ * scroll padding at the bottom of what scrolls it, the page or a request's full sheet
+ * (design/components.css, 28, --screen-foot-stuck), so what takes focus scrolls into view over it. */
+export function FootBox(props: { children: ComponentChildren; testid?: string; class?: string; data?: Record<string, string | undefined> }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const scroller = el.closest<HTMLElement>('.bar-sheet') ?? document.documentElement
+    // not while it is hidden (a screen kept under a site's request), as the bar (stuckPadding)
+    const watch = new ResizeObserver(() => el.offsetHeight && scroller.style.setProperty('--screen-foot-stuck', `${el.offsetHeight}px`))
+    watch.observe(el)
+    return () => {
+      watch.disconnect()
+      scroller.style.removeProperty('--screen-foot-stuck')
+    }
+  }, [])
+  const data = Object.fromEntries(Object.entries(props.data ?? {}).map(([k, v]) => [`data-${k}`, v]))
+  return (
+    <div ref={ref} class={`screen-foot stratum--night stratum--grain${props.class ? ` ${props.class}` : ''}`} data-testid={props.testid} {...data}>
+      {props.children}
+    </div>
+  )
+}
+
+/** A screen's last call, its body's last child: at the panel's foot on a short screen, pinned there
+ * while a long one scrolls under it (design/components.css, "The screen's foot"). The screen's step
+ * bar, if it has one, is its last line, under the buttons. */
 export function ScreenFoot(props: { children: ComponentChildren; testid?: string }) {
   const foot = useContext(FootSteps)
   useLayoutEffect(() => {
@@ -210,10 +235,10 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
     return () => foot?.held(-1)
   }, [])
   return (
-    <div class="screen-foot stratum--night stratum--grain" data-testid={props.testid}>
+    <FootBox testid={props.testid}>
       {props.children}
       {foot?.steps && <StepBar {...foot.steps} />}
-    </div>
+    </FootBox>
   )
 }
 
@@ -275,6 +300,8 @@ export function Screen(props: { title: string; back?: string; children: Componen
     <FootSteps.Provider value={{ steps, held: (by) => setFeet((n) => n + by) }}>
     <main class="screen" data-testid={props.testid} {...data}>
       <div ref={bar} class="screen-bar screen-bar--sticky stratum--night stratum--grain">
+        {/* the back control and the title are in the row: the strip over it */}
+        {!inBar && strip}
         <header class="screen-bar__row">
           {/* in the bar the switcher puts the account's picture in the mark's place */}
           {!head && (back || (!inBar && <Mark />))}
@@ -291,6 +318,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
           {sheet}
         </header>
         {alerts}
+        {head && strip}
         {head && (
           <div class="screen-head" data-testid="screen-head">
             {back}
@@ -298,15 +326,15 @@ export function Screen(props: { title: string; back?: string; children: Componen
           </div>
         )}
         {siteIn && site!.bar}
-        {strip}
+        {props.switcher && inBar && strip}
       </div>
       {siteIn && site!.below}
       <div class="body">
         {props.children}
         {steps && feet === 0 && (
-          <div class="screen-foot stratum--night stratum--grain" data-testid="step-foot">
+          <FootBox testid="step-foot">
             <StepBar {...steps} />
-          </div>
+          </FootBox>
         )}
       </div>
     </main>

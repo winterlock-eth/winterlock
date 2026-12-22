@@ -27,7 +27,7 @@ import { AddrBlocks, AddrPic, Chevron, ErrorLine, Glyph, HoldButton, NetworkMark
 import type { SignerKinds } from './owners'
 import { keyTerms } from './key-terms'
 import { NameField, hasName, useMissing } from './name-field'
-import { type AskState, SafeField, askState, askWords } from './safe-ask'
+import { type AskState, SafeCheckButton, SafeField, askState, askWords } from './safe-ask'
 import { TEXTS as SETTINGS_TEXTS, SafeSettingsView, useSafeSettings } from './guards'
 import { BOOK_TEXTS } from './recipients'
 import { type CheckState, SafeCheck, type SignerBook } from './safe-check'
@@ -328,6 +328,7 @@ function FindScreen(props: { port: JoinPort }) {
         <div class="join__group" data-testid="join-by-address">
           <h2 class="join__head">{T.byAddress}</h2>
           <SafeField
+            id="join-form"
             label={T.address}
             draft={draft}
             onDraft={setDraft}
@@ -344,6 +345,9 @@ function FindScreen(props: { port: JoinPort }) {
           )}
         </div>
       </section>
+      <ScreenFoot testid="join-foot">
+        <SafeCheckButton named={false} form="join-form" />
+      </ScreenFoot>
     </Screen>
   )
 }

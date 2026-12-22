@@ -10,7 +10,7 @@ import { permitUnlimited, suppliesIn } from '../lib/approvals'
 import { type Ask, asksFor, reject } from '../lib/dapp-ext'
 import { closeRefused } from '../lib/message-guards'
 import { no1271For } from '../lib/no-1271'
-import { HoldButton, Panel, ScreenFoot } from '../ui'
+import { FootBox, HoldButton, Panel, ScreenFoot } from '../ui'
 import type { PermitReads } from './approvals'
 
 type MessageWant = Extract<Ask['want'], { kind: 'message' }>
@@ -119,15 +119,16 @@ export function RefusedMessage(props: { a: Ask; account: ComponentChildren; chil
 /** The buttons of a message Winterlock signs: hold to sign on 32 bytes and on an unlimited permit
  * (the largest numbers, or more than the token's total supply: #89), the hold a secondary button
  * beside a first Reject on both (#94 point 5); otherwise Sign. A permit's Sign waits, disabled, until its tokens'
- * supplies are read (`reads`): whether it is unlimited in practice isn't known before. */
-export function MessageButtons(props: { a: Ask; reads: PermitReads; onSign: () => void; onReject?: () => void; disabled?: boolean; class?: string }) {
+ * supplies are read (`reads`): whether it is unlimited in practice isn't known before. `foot`: the
+ * request's sheet, whose foot they are (ui.tsx, FootBox). */
+export function MessageButtons(props: { a: Ask; reads: PermitReads; onSign: () => void; onReject?: () => void; disabled?: boolean; foot?: boolean }) {
   const w = props.a.want as MessageWant
   if (w.check?.refused) return null
   const permit = w.view.typed?.permit
   const hold = w.check?.hashLike ? 'hash' : permit && permitUnlimited(permit, suppliesIn(props.reads.tokens)) ? 'unlimited' : undefined
   const waiting = !hold && !!permit && !props.reads.settled
-  return (
-    <div class={props.class ?? 'actions row'} data-testid="dapp-buttons" data-hold={hold} data-waiting={waiting ? 'supply' : undefined}>
+  const buttons = (
+    <>
       {hold ? (
         <HoldButton key={props.a.id} label={TEXTS.hold} testid="dapp-sign-hold" tone="secondary" disabled={props.disabled} onDone={props.onSign} />
       ) : (
@@ -139,6 +140,16 @@ export function MessageButtons(props: { a: Ask; reads: PermitReads; onSign: () =
       <button type="button" class={hold ? 'btn btn--primary' : 'btn btn--secondary'} data-testid="dapp-reject" disabled={props.disabled} onClick={props.onReject ?? (() => reject(props.a))}>
         Reject
       </button>
+    </>
+  )
+  const data = { hold, waiting: waiting ? 'supply' : undefined }
+  return props.foot ? (
+    <FootBox testid="dapp-buttons" data={data}>
+      {buttons}
+    </FootBox>
+  ) : (
+    <div class="actions row" data-testid="dapp-buttons" data-hold={data.hold} data-waiting={data.waiting}>
+      {buttons}
     </div>
   )
 }

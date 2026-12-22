@@ -298,7 +298,7 @@ function AnswerScreen(props: { x: Answered; dev: SafeAccount }) {
     <Screen title={TEXTS.answeredTitle[x.outcome.kind]} testid="dapp-answered" data={{ kind: x.outcome.kind }}>
       <Panel>
         <AnswerLine x={x} dev={props.dev} />
-        <div class="actions row">
+        <ScreenFoot testid="dapp-foot">
           {batched && (
             <button class="btn btn--primary"
               type="button"
@@ -314,7 +314,7 @@ function AnswerScreen(props: { x: Answered; dev: SafeAccount }) {
           <button type="button" class={`btn ${batched ? 'btn--secondary' : 'btn--primary'}`} data-testid="dapp-leave" data-to={toSafe ? 'safe' : 'back'} onClick={() => leaveAnswer()}>
             {!toSafe ? TEXTS.leaveBack : wallet ? TEXTS.leaveWallet : TEXTS.leaveSafe}
           </button>
-        </div>
+        </ScreenFoot>
       </Panel>
     </Screen>
   )

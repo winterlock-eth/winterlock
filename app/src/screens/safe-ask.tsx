@@ -107,18 +107,26 @@ export function SignersAsk(props: { ask: AskState; safeApp: boolean }) {
 }
 
 /** The Safe's address and Check: the screen's main action until a Safe is named, then secondary
- * (#116: never the browser's own button). */
-export function SafeField(props: { label: string; draft: string; onDraft: (v: string) => void; named: boolean; onCheck: (e: Event) => void }) {
+ * (#116: never the browser's own button). With an `id`, the form's, Check stands elsewhere: in the
+ * screen's foot (SafeCheckButton). */
+export function SafeField(props: { label: string; draft: string; onDraft: (v: string) => void; named: boolean; onCheck: (e: Event) => void; id?: string }) {
   return (
-    <form class="actions" onSubmit={props.onCheck}>
+    <form class="actions" id={props.id} onSubmit={props.onCheck}>
       <label class="t-small" for="join-safe">
         {props.label}
       </label>
       <input class="input" id="join-safe" data-testid="join-safe-input" autocomplete="off" placeholder="0x…" value={props.draft} onInput={(e) => props.onDraft((e.target as HTMLInputElement).value)} />
-      <button type="submit" class={props.named ? 'btn btn--secondary' : 'btn btn--primary'} data-testid="join-check">
-        Check
-      </button>
+      {!props.id && <SafeCheckButton named={props.named} />}
     </form>
+  )
+}
+
+/** Check: of the form it stands in, or of the one `form` names (SafeField). */
+export function SafeCheckButton(props: { named: boolean; form?: string }) {
+  return (
+    <button type="submit" form={props.form} class={props.named ? 'btn btn--secondary' : 'btn btn--primary'} data-testid="join-check">
+      Check
+    </button>
   )
 }
 

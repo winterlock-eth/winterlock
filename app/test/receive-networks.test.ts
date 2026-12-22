@@ -16,7 +16,7 @@ import { openDb } from '../src/lib/db'
 import { soloSafe } from '../src/lib/solo'
 import { Receive, ReceiveNetworks, TEXTS } from '../src/screens/receive'
 import { ReceiveAddress } from '../src/screens/receive-address'
-import { AddrBlocks, CopyButton, Qr, Screen, copyBare, selectWhole } from '../src/ui'
+import { AddrBlocks, CopyButton, Qr, Screen, ScreenFoot, copyBare, selectWhole } from '../src/ui'
 import { DomEvent, MiniDocument, type MiniNode, MiniText } from './mini-dom'
 
 const OWNER = getAddress('0x00000000000000000000000000000000000000a1')
@@ -43,6 +43,7 @@ function expand(n: unknown): unknown {
   if (!isNode(n)) return n
   if (n.type === Screen) return { type: 'main', props: { ...n.props, children: expand(n.props.children) } }
   if (n.type === Qr || n.type === CopyButton) return n
+  if (n.type === ScreenFoot) return { ...n, props: { ...n.props, children: expand(n.props.children) } }
   if (typeof n.type === 'function') return expand((n.type as (p: unknown) => unknown)(n.props))
   return { ...n, props: { ...n.props, children: expand(n.props.children) } }
 }
@@ -119,7 +120,9 @@ describe('Receive’s networks', () => {
     expect(find(tree, (n) => n.type === Qr).map((n) => [n.props.small, n.props.medium])).toEqual([[true, false]])
     expect(find(tree, byTestid('receive-copy'))).toHaveLength(1)
     expect(find(tree, (n) => n.type === CopyButton)).toEqual([])
-    expect(text(find(tree, byTestid('receive-done'))[0])).toBe('Go to your wallet')
+    // in the screen's foot, its last part
+    expect(kids(tree).at(-1)).toMatchObject({ type: ScreenFoot })
+    expect(text(find(kids(tree).at(-1), byTestid('receive-done'))[0])).toBe('Go to your wallet')
     NETWORKS_STAND_IN.length = 0
     const one = expand(Receive({ chain: SEPOLIA, safe: WALLET, move: true })) as Node
     expect(text(find(one, byTestid('receive-move-why'))[0])).toMatch(/receive them on Sepolia now, before it exists\.$/)

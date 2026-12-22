@@ -54,7 +54,7 @@ export const STRIP_STATES: State[] = [
   },
   {
     id: 'flat-strip-activity',
-    label: 'The submitting strip on a screen with no site bar: Activity, the strip directly under the screen bar’s account and head, the loading bands and “Sending transaction…”, then Activity’s “Nothing yet”; the whole row a link to Pending transfer',
+    label: 'The submitting strip on a screen with no site bar: Activity, the strip under the account’s row, over the back control and the title, the loading bands and “Sending transaction…”, then Activity’s “Nothing yet”; the whole row a link to Pending transfer',
     route: ACTIVITY,
     seed: strip('sending'),
   },
