@@ -45,7 +45,7 @@ const TEXTS = {
   // Settings (LockSettings)
   settingsIntro: 'Choose when Winterlock locks by itself, lock it now, or change your password.',
   settingsRiskLabel: 'What the lock protects',
-  settingsRisk: 'The keys Winterlock keeps in this browser are encrypted with your password. While it is unlocked, malware on this computer or anything that takes over this browser can use them.',
+  settingsRisk: 'The keys Winterlock keeps in this browser are encrypted with your lock. While it is unlocked, malware on this computer or anything that takes over this browser can use them.',
   autoLockLabel: 'Lock automatically',
   saved: 'Saved',
 }
@@ -557,7 +557,7 @@ export function LockSettings() {
           Lock now
         </button>
       </div>
-      <details class="disclosure" data-testid="password-change">
+      {!v.passkey && <details class="disclosure" data-testid="password-change">
         <summary class="disclosure__summary">Change your password</summary>
         <form class="disclosure__body" onSubmit={change}>
           <label>
@@ -588,7 +588,7 @@ export function LockSettings() {
             </button>
           </div>
         </form>
-      </details>
+      </details>}
     </Panel>
   )
 }

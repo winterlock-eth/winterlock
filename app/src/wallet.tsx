@@ -9,6 +9,7 @@ import { get, openDb } from './lib/db'
 import { flatTestnets } from './lib/flat-networks'
 import type { Env } from './lib/flat-owner'
 import { activeProfile } from './lib/profiles'
+import { readPasskey } from './lib/passkey'
 import { resumeVault } from './lib/vault'
 import type { WalletRoute } from './lib/wallet-route'
 import { VaultGate } from './screens/lock'
@@ -50,6 +51,7 @@ export default function Wallet({ mode, path }: { mode: WalletRoute; path: string
       await assertWalletProfile(db, phone ? 'phone' : mode)
       if (closed) return
       await resumeVault(db)
+      await readPasskey()
       if (!closed) setEnv({ db, core: core() })
     }
     open().catch(error => { if (!closed) setFatal(short(error)) })

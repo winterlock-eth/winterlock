@@ -46,9 +46,9 @@ export function standInPasskey(device: PasskeyDevice, answers: PasskeyAnswers = 
       await unlock(db, PASSWORD)
       return true
     },
-    remove: async (db, password) => {
-      await changePassword(db, PASSWORD, password)
-      made = null
+    confirm: async (_db, signal) => {
+      if (answers.unlock === 'waits') return new Promise<boolean>((done) => signal?.addEventListener('abort', () => done(false)))
+      if (!made || answers.unlock === 'fails') throw new Error(PASSKEY_ERRORS.unconfirmed)
       return true
     },
   }

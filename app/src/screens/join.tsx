@@ -586,6 +586,7 @@ function ReviewScreen(props: { chain: number; safe: Address; port: JoinPort }) {
         <HoldButton
           label={T.hold}
           testid="join-hold"
+          signs
           onDone={() => {
             if (props.port.grant) startGrant(env, props.chain, props.safe, props.port.grant)
             go(joinRoute(props.chain, props.safe, 'sending'))

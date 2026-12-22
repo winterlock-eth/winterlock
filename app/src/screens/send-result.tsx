@@ -157,7 +157,7 @@ export function SendResult(props: SendResultProps) {
             {RESULT_TEXTS.check}
           </button>
         )}
-        {waiting && props.onResend && <HoldButton label={RESULT_TEXTS.resend} disabled={props.busy} testid="retry-payment" onDone={props.onResend} />}
+        {waiting && props.onResend && <HoldButton label={RESULT_TEXTS.resend} disabled={props.busy} testid="retry-payment" signs onDone={props.onResend} />}
         <a class={`btn ${primaryTaken ? 'btn--secondary' : 'btn--primary'}`} href={`#${props.home}`} data-testid="result-home">
           {RESULT_TEXTS.home}
         </a>

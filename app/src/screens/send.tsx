@@ -1048,7 +1048,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
               ) : (
                 <>
                   {/* after a failed signature, Change leads back to a fresh review */}
-                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
+                  {!act.error && <HoldButton signs label={!port.sign ? TEXTS.signElsewhere : holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
                   <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
                     {TEXTS.change}
                   </button>

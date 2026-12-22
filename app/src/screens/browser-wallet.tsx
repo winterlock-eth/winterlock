@@ -381,7 +381,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       <ErrorLine error={act.error} />
       {!review && act.error && <button class="btn btn--secondary" type="button" onClick={() => reload(false)}>Try again</button>}
       {review && <ScreenFoot testid="wallet-setup-foot">
-        <HoldButton label="Hold to create wallet" testid="wallet-confirm" disabled={act.busy} onDone={confirm} />
+        <HoldButton label="Hold to create wallet" testid="wallet-confirm" signs disabled={act.busy} onDone={confirm} />
       </ScreenFoot>}
     </Screen>
   )

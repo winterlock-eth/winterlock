@@ -383,8 +383,8 @@ export function WalletSend(props: Props) {
           {status}
           <div ref={footAt} class="screen-foot--pending">
             {reviewing
-              ? <HoldButton key={`cancel:${pending.hash}`} label="Hold to sign the cancellation" disabled={act.busy || delivering} testid="hold-cancel" onDone={sendCancel} />
-              : open && <HoldButton key={`resend:${pending.hash}`} label="Hold to resend" disabled={act.busy || delivering} testid="retry-payment" onDone={() => check(true)} />}
+              ? <HoldButton key={`cancel:${pending.hash}`} label="Hold to sign the cancellation" disabled={act.busy || delivering} testid="hold-cancel" signs onDone={sendCancel} />
+              : open && <HoldButton key={`resend:${pending.hash}`} label="Hold to resend" disabled={act.busy || delivering} testid="retry-payment" signs onDone={() => check(true)} />}
             <button class="btn btn--secondary" type="button" disabled={act.busy || delivering} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
             {open && !cancelling && !reviewing && (
               <button class="btn btn--secondary" type="button" disabled={act.busy || delivering} data-testid="review-cancel" onClick={reviewCancel}>Cancel tx</button>
@@ -433,7 +433,7 @@ export function WalletSend(props: Props) {
           {status}
           <ScreenFoot testid="send-foot">
             <button type="button" class="btn btn--secondary" disabled={act.busy} data-testid="edit-payment" onClick={() => { act.setError(null); setReview(undefined) }}>Edit</button>
-            {!act.error && <HoldButton label="Hold to sign and send" testid="hold-send" disabled={act.busy} onDone={send} />}
+            {!act.error && <HoldButton label="Hold to sign and send" testid="hold-send" signs disabled={act.busy} onDone={send} />}
           </ScreenFoot>
         </Panel>
       )}

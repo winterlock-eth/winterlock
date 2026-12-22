@@ -10,8 +10,10 @@ import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { namesOf, shownName } from '../lib/account-networks'
 import { short } from '../lib/chain'
+import { offersPasskey, passkey } from '../lib/passkey'
 import { AUTO_LOCK_CHOICES, autoLockOf, changePassword, lock, setAutoLock, vaultView } from '../lib/vault'
-import { Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, Panel, Progress, Qr, Screen, ScreenFoot, type StepSpec, Term, go, useAction } from '../ui'
+import { Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, Panel, Progress, Qr, Screen, ScreenFoot, type StepSpec, Term, go, icon, useAction } from '../ui'
+import { TEXTS as PASSKEY_TEXTS } from './passkey'
 import { useWallet } from '../wallet-context'
 import { keyTerms } from './key-terms'
 import { Lead, SAMPLE_WORDS, WordCheckScreen, WordGrid, type WordCount } from './recovery-words'
@@ -68,6 +70,14 @@ export const SECURITY_TEXTS = {
   autoLockLead: 'Winterlock locks by itself after a time without use. Nothing signs while it’s locked.',
   autoLockMeta: span,
   saved: 'Saved',
+  /** the panel and the rows with a passkey as the lock */
+  lockPanelPasskey: 'Lock',
+  passkey: 'Use a passkey instead',
+  passkeyMeta: 'Touch ID, Face ID, Windows Hello or your phone.',
+  passkeyLead: 'Unlock Winterlock and confirm what you send with your passkey. It takes the place of your password.',
+  passkeyGo: 'Use a passkey',
+  passkeyMaking: 'Setting up your passkey',
+  passkeyDone: 'Your passkey is your lock now.',
   password: 'Change your password',
   passwordMeta: 'It encrypts the keys kept in this browser.',
   passwordFields: { current: 'Your password', next: 'A new password', again: 'The new one again', submit: 'Change it' },
@@ -158,15 +168,17 @@ export interface SecurityGroup {
   rows: SecurityRow[]
 }
 
-/** This browser's rows: Lock now, Lock automatically and Change your password, their screens under
- * `from`, /security or /settings, so each goes back where it was opened. */
-export function browserRows(p: { autoLock: number; lock: () => void; from?: string }): SecurityRow[] {
+/** This browser's rows: Lock now, Lock automatically and, with a password as the lock, Change your
+ * password and, where this browser can keep one, Use a passkey instead; their screens under `from`,
+ * /security or /settings, so each goes back where it was opened. */
+export function browserRows(p: { autoLock: number; lock: () => void; from?: string; passkey?: boolean }): SecurityRow[] {
   const T = SECURITY_TEXTS
   const from = p.from ?? '/security'
   return [
     { id: 'lock', title: T.lock, meta: T.lockMeta, run: p.lock },
     { id: 'auto-lock', title: T.autoLock, meta: T.autoLockMeta(p.autoLock), href: `${from}/lock` },
-    { id: 'password', title: T.password, meta: T.passwordMeta, href: `${from}/password` },
+    ...(p.passkey ? [] : [{ id: 'password', title: T.password, meta: T.passwordMeta, href: `${from}/password` }]),
+    ...(!p.passkey && offersPasskey() ? [{ id: 'passkey', title: T.passkey, meta: T.passkeyMeta, href: `${from}/passkey` }] : []),
   ]
 }
 
@@ -242,10 +254,11 @@ function Row(props: { row: SecurityRow }) {
 export function LockPanel() {
   const db = useWallet().env.db
   if (vaultView(db).status === 'none') return null
+  const withPasskey = vaultView(db).passkey
   return (
-    <Panel title={SECURITY_TEXTS.lockPanel} testid="lock-panel">
+    <Panel title={withPasskey ? SECURITY_TEXTS.lockPanelPasskey : SECURITY_TEXTS.lockPanel} testid="lock-panel">
       <ul class="list">
-        {browserRows({ autoLock: autoLockOf(db), lock: () => lock(db), from: '/settings' }).map((r) => (
+        {browserRows({ autoLock: autoLockOf(db), lock: () => lock(db), from: '/settings', passkey: withPasskey }).map((r) => (
           <Row key={r.id} row={r} />
         ))}
       </ul>
@@ -362,6 +375,50 @@ function PasswordScreen(props: { back: string }) {
           </button>
         </ScreenFoot>
       </form>
+    </Screen>
+  )
+}
+
+/** Use a passkey instead: the password in use, then the browser's prompt; `back`, Security or
+ * Settings. */
+function PasskeyScreen(props: { back: string }) {
+  const db = useWallet().env.db
+  const [cur, setCur] = useState('')
+  const act = useAction()
+  const T = SECURITY_TEXTS
+  const done = vaultView(db).passkey
+  async function change(e: Event) {
+    e.preventDefault()
+    if (await act.run(async (step) => (step(T.passkeyMaking), !!(await passkey().register(db, cur))))) setCur('')
+  }
+  return (
+    <Screen title={T.passkey} back={props.back} testid="security-passkey">
+      {done ? (
+        <p class="okline" role="status" data-testid="passkey-set">
+          {T.passkeyDone}
+        </p>
+      ) : (
+        <form class="spaced" onSubmit={change}>
+          <p>{T.passkeyLead}</p>
+          <label class="field">
+            <span class="field__label">{T.passwordFields.current}</span>
+            <input class="input" type="password" data-testid="passkey-password" autocomplete="current-password" value={cur} onInput={(e) => setCur((e.target as HTMLInputElement).value)} />
+          </label>
+          <ErrorLine error={act.error} />
+          <Progress step={act.step} started={act.started} />
+          <p class="t-muted t-small">
+            {PASSKEY_TEXTS.oneLock} {PASSKEY_TEXTS.lost('manager')}
+          </p>
+          <ScreenFoot testid="security-foot">
+            <button type="submit" class="btn btn--primary" data-testid="passkey-set-go" disabled={act.busy || !cur}>
+              <svg class="btn__icon" aria-hidden="true" focusable="false">
+                <use href={icon('lock-biometric')} />
+              </svg>
+              {T.passkeyGo}
+            </button>
+          </ScreenFoot>
+        </form>
+      )}
     </Screen>
   )
 }
@@ -1044,12 +1101,13 @@ function CheckScreen(props: { sample: Sample; result?: 'match' | 'differ' }) {
   )
 }
 
-/** The screen a /security/… route opens, and /settings/lock and /settings/password, which go back
- * to Settings. `live`: the wallet's, This browser alone. */
+/** The screen a /security/… route opens, and /settings/lock, /settings/password and
+ * /settings/passkey, which go back to Settings. `live`: the wallet's, This browser alone. */
 export function SecurityPage(props: { p: string[]; live?: boolean }) {
   const p = props.p
   if (p[1] === 'lock') return <AutoLockScreen back={`/${p[0]}`} />
   if (p[1] === 'password') return <PasswordScreen back={`/${p[0]}`} />
+  if (p[1] === 'passkey') return <PasskeyScreen back={`/${p[0]}`} />
   if (props.live) return <SecurityList live sample={A} />
   const sample = p[1] === '24' ? B : A
   const rest = p.slice(sample === B ? 2 : 1)
