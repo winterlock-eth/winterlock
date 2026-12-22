@@ -6,7 +6,7 @@ import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, all, get } from '../src/lib/db'
 import {
-  connectFlat, flatPayment, readPendingFlat, replaceFlatDevice, resolveFlatPayment, resumeFlatPayment, setupFlat,
+  connectFlat, flatNotices, flatPayment, readPendingFlat, replaceFlatDevice, resolveFlatPayment, resumeFlatPayment, setupFlat,
 } from '../src/lib/flat-owner'
 import { withFlatRefund } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
@@ -105,6 +105,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exac
         expect(await resolveFlatPayment(env, local, quote.hash)).toMatchObject({
           status: 'failed', hash: quote.hash, transaction: response.txHash, refund: response.payment,
         })
+        expect(await flatNotices(db, local.chain, safe)).toMatchObject([{ status: 'failed', hash: quote.hash }])
         expect(await raw()).toBeUndefined()
         continue
       }
