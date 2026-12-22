@@ -214,7 +214,7 @@ describe('a Safe, and the way to move it', () => {
   it('one of three keys: the threshold kept at 2, and old signers replaced until fewer than 2 are left', async () => {
     await open('check-safe-three', 'check-move')
     expect(words('move-add')).toContain('The Safe goes from 2 of 3 to 2 of 4. The signers it has now can still sign without yours')
-    expect(words('move-replace')).toContain('until fewer than 2 are left. Do it in the wallet you use today'.replace('. Do', '.Do'))
+    expect(words('move-replace')).toContain('until fewer than 2 are left. Do it in Safe’s app'.replace('. Do', '.Do'))
   })
 
   it('one you sign for: added is done, the Safe to add here next, the old key named', async () => {
@@ -229,7 +229,7 @@ describe('a Safe, and the way to move it', () => {
 
   it('says what replacing means before it asks for it, and no more once it is done', async () => {
     await open('check-safe-added', 'check-move')
-    expect(words('move-locks')).toBe('This locks your signers: the old signer can’t change them anymore. The Winterlock Wallet can’t yet either, so first add every signer in the wallet you use today.')
+    expect(words('move-locks')).toBe('This locks your signers: the old signer can’t change them anymore. Add every signer in Safe’s app first: the Winterlock Wallet can’t yet.')
     expect(q('move-replace')!.querySelector('p')!.getAttribute('data-testid')).toBe('move-locks')
     // what it says of this wallet is so: no change of a shared Safe's signers or threshold is signed
     for (const change of [{ kind: 'add', owner: THIRD_OWNER, threshold: 1 }, { kind: 'remove', owner: THIRD_OWNER, threshold: 1 }, { kind: 'swap', oldOwner: PROPOSER.address, newOwner: THIRD_OWNER }, { kind: 'threshold', threshold: 1 }] as const)

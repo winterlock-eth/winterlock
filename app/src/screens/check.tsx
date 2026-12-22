@@ -37,7 +37,7 @@ export const CHECK_TEXTS = {
   done: 'Done',
   add: {
     title: 'Add your Winterlock signer',
-    how: (t: number) => `In the wallet you use today, add this address as a signer and keep the threshold at ${t}.`,
+    how: (t: number) => `In Safe’s app, add this address as a signer and keep the threshold at ${t}.`,
     /** what the first step changes, and what it doesn't: `t` of `n` before it */
     changes: (t: number, n: number) => `The Safe goes from ${t} of ${n} to ${t} of ${n + 1}. ${n === 1 ? 'The signer it has now can' : 'The signers it has now can'} still sign without yours, so this step alone doesn’t protect it.`,
     done: (n: number) => (n === 1 ? 'It’s the Safe’s only signer.' : `It’s one of the Safe’s ${n} signers.`),
@@ -56,11 +56,11 @@ export const CHECK_TEXTS = {
     title: (old: number) => (old === 1 ? 'Replace the old signer' : 'Replace the old signers'),
     /** what the step means, before it is taken: this wallet signs no change of a shared Safe's
      * signers or threshold (lib/takeover.ts, teamSelfCall) */
-    locks: (old: number) => `This locks your signers: the old ${old === 1 ? 'signer' : 'signers'} can’t change them anymore. The Winterlock Wallet can’t yet either, so first add every signer in the wallet you use today.`,
+    locks: (old: number) => `This locks your signers: the old ${old === 1 ? 'signer' : 'signers'} can’t change them anymore. Add every signer in Safe’s app first: the Winterlock Wallet can’t yet.`,
     /** the one old signer, named between the two */
     one: ['Once you’re confident, remove', ', or replace it with another Winterlock signer.'] as const,
     many: (t: number) => `Once you’re confident, remove old signers, or replace them with other Winterlock signers, until ${t === 1 ? 'none is' : `fewer than ${t} are`} left.`,
-    where: (t: number) => `Do it in the wallet you use today, and keep the threshold at ${t}.`,
+    where: (t: number) => `Do it in Safe’s app, and keep the threshold at ${t}.`,
     done: (left: number) => (left === 0 ? 'The Safe has no old signer left.' : `The old ${left === 1 ? 'signer' : 'signers'} left can’t reach the threshold on their own.`),
   },
 }
