@@ -251,6 +251,7 @@ export function TeamResult(props: {
       settling={at.settling}
       why={at.why}
       signatures={at.signatures}
+      unsent={at.ready}
       behind={at.behind}
       home={props.home}
       details={at.phase === 'paid' ? props.details : undefined}

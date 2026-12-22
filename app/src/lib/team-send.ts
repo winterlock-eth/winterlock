@@ -54,7 +54,7 @@ export const TEAM_TEXTS = {
   /** the relayer refused the signed fee (FeeMovedError) */
   moved: 'ETH’s price moved since you signed, so this payment’s fee no longer covers the relayer.',
   /** what a new review at today's price is for (reviewAgain) */
-  again: 'ETH’s price moved since you signed. Review the payment again at today’s price.',
+  again: 'ETH’s price moved since you signed. Review again at today’s price.',
   /** on that review: the one signed before stands */
   both: (nonce: bigint) => `The payment you signed before isn’t cancelled: it can still go through if ETH’s price recovers. Both use nonce ${nonce}, so only one of the two can. This one needs new signatures.`,
   /** a vote on a call to the Safe itself (teamSelfCall): `what`, the call as takeover.ts names it */
