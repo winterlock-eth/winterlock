@@ -7,6 +7,7 @@
 import { type Address } from 'viem'
 import { PAYMENT_SAVED } from './flat-owner'
 import { sendWaiting } from './send-routes'
+import { watchVaultDeletion } from './vault'
 
 export type SubmitKind = 'sending' | 'cancelling'
 
@@ -82,6 +83,12 @@ function settle(id: number) {
   set({ ...state, delivering: false, after: ++clock })
   for (const f of rereads) f()
 }
+
+// a wallet deleted takes its strip along: the next one never shows the payment as its own (#387)
+watchVaultDeletion(async () => {
+  clearTimeout(timer)
+  set(null)
+})
 
 /** Runs `work`, a payment of `safe` on `chain` signed and delivered, its steps passed to `step`.
  * `saved` resolves once the signed payment is saved in this browser, the strip showing `kind`

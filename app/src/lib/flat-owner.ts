@@ -11,7 +11,7 @@ import manifest from '../../../contracts/flat-owner.json'
 import { shownName } from './account-networks'
 import { assertWalletProfile, browserWallet } from './browser-profile'
 import { isMemberCode } from './chain'
-import { get, remove, setting, writeStrict } from './db'
+import { get, remove, setting, writeOfWallet, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatMemberRuntime, flatWallet } from './flat-address'
 import { flatDeadline } from './flat-deadline'
@@ -1154,7 +1154,7 @@ async function archive(db: IDBDatabase, pending: PendingPayment, result: Pick<Fl
   }
   // Recording first leaves a safe retry if the browser dies before deletion.
   // Never drop a signed payment on the strength of a relay response alone.
-  await navigator.locks.request(NOTICES, async () => writeStrict(db, 'settings', [
+  await navigator.locks.request(NOTICES, async () => writeOfWallet(db, SETTING, [
     { key: outcomeKey(chain, safe, hash, saved.registration), value: { saved, summary } },
     { key: OUTCOME + chain + ':' + safe, value: summary },
     ...(isNotice(summary) ? [{
@@ -1291,7 +1291,7 @@ async function noteIncluded(db: IDBDatabase, pending: PendingPayment, run?: Pick
     },
   } : saved
   assertUnlocked(db)
-  await writeStrict(db, 'settings', [{ key: saved.slot ?? PAYMENT, value }])
+  await writeOfWallet(db, SETTING, [{ key: saved.slot ?? PAYMENT, value }])
   return value
 }
 
@@ -1520,7 +1520,7 @@ async function sendApproval(env: Env, local: Local, state: FlatAccount, approval
     block: original?.block ?? String(at.block), signed: String(at.block), head: at.head,
   }
   // Even eth_call would disclose the signed bytes. Seal before simulation.
-  await writeStrict(env.db, 'settings', [{ key: slot ?? PAYMENT, value }], original ? 'put' : 'add')
+  await writeOfWallet(env.db, SETTING, [{ key: slot ?? PAYMENT, value }], original ? 'put' : 'add')
   step(PAYMENT_SAVED)
   return overSaved(env.db, () => finishPayment(env, local, step, false, approval.hash))
 }

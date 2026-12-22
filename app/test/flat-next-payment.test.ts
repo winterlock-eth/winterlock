@@ -17,7 +17,7 @@ import {
 import type { Core } from '../src/lib/keylog'
 import { withFlatRefund } from '../src/lib/flat-relay'
 import { SAFE_ABI, type SafeTx, cancelTx, execCalldata, fromService, safeTx } from '../src/lib/safe'
-import { lock, unlock } from '../src/lib/vault'
+import { createVault, deleteEverything, lock, unlock } from '../src/lib/vault'
 import { TEST_PASSWORD, directCore, freshDb, randAddress, wasm } from './flat-helpers'
 
 // the wallet's own connection, for the checks it runs by itself (screens/wallet-send.tsx)
@@ -490,4 +490,40 @@ localTest('the relayer still has a payment as included that a reorganization dro
   await cancelPendingFlat(env, local, (await pending())!.hash, undefined, cancel)
   expect(sent).toBe(2)
   expect((await readFlat(env, local)).nonce).toBe(1n)
+}, 120_000)
+
+localTest('a wallet deleted while its payment is signed or delivered leaves nothing in the next one of this browser (#387)', async () => {
+  const f = await fixture()
+  const { db, env, local, tx, kept, lost } = f
+  const next = async () => {
+    await deleteEverything(db)
+    await createVault(db, TEST_PASSWORD, 1)
+  }
+  const keys = async () => (await all<{ key: string }>(db, 'settings')).map(r => r.key)
+  const wallet = await all<{ key: string }>(db, 'settings')
+
+  // delivered: the transaction is in a block, and the next wallet's records don't name it
+  const sent = { ...local, send: (async (...a) => {
+    expect((await f.records())[0]).toHaveProperty('sealed')
+    const receipt = await local.send(...a)
+    await next()
+    return receipt
+  }) as Local['send'] }
+  await expect(flatPayment(env, sent, tx(0n))).rejects.toThrow('This wallet was deleted from this browser.')
+  expect(await f.paidTo()).toBe(100n)
+  expect(await keys()).toEqual(['vault'])
+
+  // signed: the first wallet's keys again, deleted before the signed bytes are saved. Nothing is sent
+  await deleteEverything(db)
+  await writeStrict(db, 'settings', wallet)
+  await unlock(db, TEST_PASSWORD)
+  const call = env.core.call
+  const core: Core = { call: (async (op: string, ...rest: any[]) => {
+    const out = await (call as any)(op, ...rest)
+    if (op === 'safeTxHash') await next()
+    return out
+  }) as Core['call'] }
+  await expect(flatPayment({ db, core }, lost, tx(1n))).rejects.toThrow('This wallet was deleted from this browser.')
+  expect(kept).toEqual([])
+  expect(await keys()).toEqual(['vault'])
 }, 120_000)

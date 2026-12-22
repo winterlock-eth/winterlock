@@ -14,6 +14,7 @@ import { type FlatAccount, type Local, PAYMENT_SAVED } from '../src/lib/flat-own
 import { STILL_PENDING } from '../src/lib/flat-relay'
 import { sendWaiting } from '../src/lib/send-routes'
 import { STILL_MS, onSubmitSettled, submit, submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
+import { createVault, deleteEverything } from '../src/lib/vault'
 import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
 /** A promise and its resolve, to hold a stand-in at a step. */
@@ -190,6 +191,22 @@ describe('the strip', () => {
     expect(row()).toBeNull()
     expect(strip()).not.toBeNull()
     undo()
+  })
+
+  it('goes with its wallet: deleted during the delivery, the next wallet shows no strip, then or once it ends (#387)', async () => {
+    const delivered = gate()
+    const out = submit('sending', CHAIN, wallet.safe, async (step) => {
+      step(PAYMENT_SAVED)
+      await delivered.shut
+    })
+    await out.saved
+    const db = await openDb(new IDBFactory())
+    await createVault(db, 'a test password', 1)
+    await deleteEverything(db)
+    expect(submitStrip()).toBeNull()
+    delivered.open()
+    await out.done
+    expect(submitStrip()).toBeNull()
   })
 
   it('never shows where the work fails before its payment is saved', async () => {
