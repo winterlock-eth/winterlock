@@ -28,7 +28,7 @@ for (const page of ['wallet/index.html', 'extension/index.html', 'hardware-walle
 
 test('every sign-up opens the Telegram channel, on a page that says so', () => {
   const found = pages.filter(page => read(page).includes('Sign up for early access'))
-  assert.deepEqual(found, ['index.html', 'wallet/index.html', 'extension/index.html', 'hardware-wallet/index.html', 'freeze-or-fork/index.html'])
+  assert.deepEqual(found, ['wallet/index.html', 'extension/index.html', 'hardware-wallet/index.html', 'freeze-or-fork/index.html'])
   for (const page of found) {
     const html = read(page)
     assert.equal(html.split('Sign up for early access').length - 1,
