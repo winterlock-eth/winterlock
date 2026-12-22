@@ -234,6 +234,8 @@ describe('confirming what the wallet signs', () => {
   const show = (db: IDBDatabase, onDone: () => void, props: object = {}) =>
     act(() => render(h(ScreenDb.Provider, { value: db, children: h(HoldButton, { label: 'Hold to sign and send', signs: true, testid: 'go', onDone, ...props }) }), root as any))
   const button = () => root.querySelector('[data-testid="go"]')!
+  const words = (s: string) => button().querySelector(`[data-s="${s}"]`)!.textContent
+  const busy = () => button().getAttribute('aria-busy')
   const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))))
   const press = async () => {
     await act(() => void button().dispatchEvent(new DomEvent('click', { bubbles: true }) as any))
@@ -245,11 +247,11 @@ describe('confirming what the wallet signs', () => {
     const signed = vi.fn()
     await show(db, signed)
     expect(button().getAttribute('data-confirm')).toBe('passkey')
-    expect(button().textContent).toBe('Sign and send')
+    expect(words('rest')).toBe('Sign and send')
     device.closed = true
     await press()
     expect(signed).not.toHaveBeenCalled()
-    expect(button().textContent).toBe('Sign and send')
+    expect(busy()).toBe('false')
     device.closed = false
     device.gives = 'never'
     await press()
@@ -267,7 +269,7 @@ describe('confirming what the wallet signs', () => {
     device.during = () => new Promise((r) => (answer = r))
     await show(db, first)
     await press()
-    expect(button().textContent).toBe(TEXTS.asking)
+    expect([busy(), words('busy')]).toEqual(['true', TEXTS.asking])
     await show(db, second)
     answer()
     await settle()

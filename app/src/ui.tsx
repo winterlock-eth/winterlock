@@ -1094,7 +1094,7 @@ export const TEXTS = {
    * (data-testid of the button, data-hint="yes") */
   holdHint: (seconds: string) => `Keep it pressed for ${seconds} seconds`,
   /** while the browser's passkey prompt is open (PasskeyButton) */
-  asking: 'Waiting for your passkey',
+  asking: 'Waiting…',
 }
 
 /** Send's hold: let go early, a short hint in the button's words until the next press; for a
@@ -1155,11 +1155,15 @@ function PasskeyButton(props: HoldProps & { db: IDBDatabase }) {
   return (
     <>
       <ErrorLine error={error} />
-      <button type="button" class={`btn ${toneClass(props.tone)}`} data-testid={props.testid} data-confirm="passkey" disabled={props.disabled || asking} onClick={press}>
+      <button type="button" class={`btn ${toneClass(props.tone)}`} data-testid={props.testid} data-confirm="passkey" aria-busy={asking} disabled={props.disabled || asking} onClick={press}>
         <svg class="btn__icon" aria-hidden="true" focusable="false">
           <use href={icon('lock-biometric')} />
         </svg>
-        <span aria-live="polite">{asking ? TEXTS.asking : pressLabel(props.label)}</span>
+        {/* both in one cell, so the button and the foot keep their size */}
+        <span class="btn__labels" aria-live="polite">
+          <span data-s="rest">{pressLabel(props.label)}</span>
+          <span data-s="busy">{TEXTS.asking}</span>
+        </span>
       </button>
     </>
   )
