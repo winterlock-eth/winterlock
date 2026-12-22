@@ -13066,11 +13066,18 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    Safe the person signs for, found or added by its address, then this browser's own payment key
    for it, one key a Safe. "Add a Safe" is a list row in the switcher's menu (27), after "Show
    all". These screens have no switcher (27): the person adds a Safe rather than switches to one.
-   Add a Safe (.join): two groups, each under a heading as Security's (54). "Safes you sign for":
+   Add a Safe (.join): two groups. "Safes you sign for" (22 Dec, Max: "the copy on top makes it
+   look, secondary. make it shorter and a bit more prominent"): the screen's one heading
+   (.join__lead), at the panel's heading size in the main ink, flush with the text under it, and
+   while there are Safes one line, "Your Winterlock signer is on these.", on one row at 320 px;
+   until then a heading as Security's (54) over a sentence of three lines. Under it
    the Safes the relayer lists with the person's Winterlock signer, each a list row that opens,
    led by its address picture (40), its name over its networks' marks and short address as the
-   switcher's rows (27), its threshold ("2 of 3") and the chevron at the end (.list-row__side).
-   "Add by address": the Safe's address field (4) and Check, then "Scan a QR code", whose screen
+   switcher's rows (27), its threshold ("2 of 3") muted beside the name (.switcher__tag, 22 Dec; at
+   the row's end until then, where at 320 px it met the address of a Safe on two networks), and the
+   chevron at the end.
+   Then the Safe's address field (4), "Enter Safe address" over it and no heading of its own (22
+   Dec, Max: "Remove the Add by address"), Check, and "Scan a QR code", whose screen
    is the QR frame (13) as the camera's stage, the loading bands (V-36) in it while it looks.
    The Safe: its address in blocks (31), its networks (their logos stacked, Ethereum first and on
    top, then their names in the build's order, 49), then the Safe check (37): the threshold,
@@ -13147,6 +13154,19 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   line-height: var(--leading-label);
   letter-spacing: normal;
   color: var(--text-muted);
+}
+
+/* Add a Safe's one heading (22 Dec): the first thing read under the bar, 20 px in the main ink,
+   15.3:1 on night, its left edge the line's and the field's.
+   <h2 class="join__lead">Safes you sign for</h2><p class="t-small t-muted">Your Winterlock signer is on these.</p> */
+.join__lead {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
 }
 
 /* No rule under the heading: the heading and its rows one piece (51, 54). */

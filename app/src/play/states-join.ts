@@ -159,7 +159,7 @@ export const JOIN_STATES: State[] = [
   { id: 'join-menu', label: 'Adding a Safe, 1: the account menu from your wallet, “Add a Safe” its last row, after the Safes', route: '/', seed, then: openMenu },
   {
     id: 'join-find',
-    label: 'Adding a Safe, 2: “Safes you sign for”, the two found with your Winterlock signer (Safe, 2 of 3 on Sepolia and Base Sepolia; Safe, 3 of 3 on Sepolia), then “Add by address”: paste any Safe’s address, or Scan a QR code; no switcher on these screens',
+    label: 'Adding a Safe, 2: “Safes you sign for”, the two found with your Winterlock signer (Safe, 2 of 3 on Sepolia and Base Sepolia; Safe, 3 of 3 on Sepolia), under one line, “Your Winterlock signer is on these.”; then “Enter Safe address” over the field, or Scan a QR code; no switcher on these screens',
     route: '/join',
     seed,
   },

@@ -96,12 +96,11 @@ export const JOIN_TEXTS = {
   watchingLead: (chains: number[]) => `You’re watching this Safe on ${namesOf(chains)}. You can see its balance and activity here, and you can’t sign for it yet.`,
   seeGuide: 'See how to protect it',
   yours: 'Safes you sign for',
-  yoursLead: 'The relayer lists the Safes that have your Winterlock signer. Each is checked on its network before you add it.',
+  yoursLead: 'Your Winterlock signer is on these.',
   none: 'None yet. Once a Safe adds your Winterlock signer, it shows here.',
   yoursReading: 'Looking for your Safes',
   of: (t: number, n: number) => `${t} of ${n}`,
-  byAddress: 'Add by address',
-  address: 'Safe address',
+  address: 'Enter Safe address',
   scan: 'Scan a QR code',
   scanTitle: 'Scan a Safe’s code',
   scanLead: 'Hold the Safe’s QR code up to your camera.',
@@ -300,8 +299,9 @@ const netList = (chains: number[], state?: (i: number) => 'sent' | 'done') => (
   </ul>
 )
 
-/** Add a Safe: the Safes found with your Winterlock signer, not in the list yet; then any Safe
- * by its address, or by its QR code. */
+/** Add a Safe: the Safes found with your Winterlock signer, not in the list yet, under the screen's
+ * one heading and its line; then the field for any Safe's address, its label the only words over it
+ * (Max, 22 Dec), or its QR code. */
 function FindScreen(props: { port: JoinPort }) {
   const T = JOIN_TEXTS
   const { port } = props
@@ -329,36 +329,49 @@ function FindScreen(props: { port: JoinPort }) {
     <Screen title={T.title} back="/" testid="join-find">
       <section class="join" aria-label={T.title}>
         <div class="join__group" data-testid="join-yours">
-          <h2 class="join__head">{T.yours}</h2>
-          <p class="t-small t-muted">{T.yoursLead}</p>
+          <h2 class="join__lead">{T.yours}</h2>
           {listed === null ? (
             <Progress step={{ label: asking ?? T.yoursReading }} />
           ) : found.length ? (
-            <ul class="list">
-              {found.map((f) => (
-                <li key={keyOf(f.chain, f.safe)}>
-                  <a class="list-row list-row--link" href={`#${joinRoute(f.chain, f.safe)}`} data-testid="join-found" data-safe={f.safe}>
-                    <AddrPic address={f.safe} />
-                    <span class="list-row__main">
-                      <Who lines={{ name: MENU.team, chains: f.chains, said: `${namesOf(f.chains)} · ` }} address={f.safe} title="list-row__title" />
-                    </span>
-                    <span class="list-row__side" data-testid="join-found-threshold">
-                      {T.of(f.threshold, f.signers)}
+            <>
+              <p class="t-small t-muted" data-testid="join-yours-lead">
+                {T.yoursLead}
+              </p>
+              <ul class="list">
+                {found.map((f) => (
+                  <li key={keyOf(f.chain, f.safe)}>
+                    <a class="list-row list-row--link" href={`#${joinRoute(f.chain, f.safe)}`} data-testid="join-found" data-safe={f.safe}>
+                      <AddrPic address={f.safe} />
+                      <span class="list-row__main">
+                        {/* the threshold beside the name, so the address keeps the row's width at 320 px */}
+                        <Who
+                          lines={{ name: MENU.team, chains: f.chains, said: `${namesOf(f.chains)} · ` }}
+                          address={f.safe}
+                          title="list-row__title"
+                          tags={
+                            <span class="switcher__tag" data-testid="join-found-threshold">
+                              {T.of(f.threshold, f.signers)}
+                            </span>
+                          }
+                        />
+                      </span>
                       <Chevron />
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
           ) : (
-            <p class="t-small t-muted" data-testid="join-none">
-              {T.none}
-            </p>
+            // a search that failed found nothing out: its error alone, never “None yet”
+            !failed && (
+              <p class="t-small t-muted" data-testid="join-none">
+                {T.none}
+              </p>
+            )
           )}
           <ErrorLine error={failed} />
         </div>
         <div class="join__group" data-testid="join-by-address">
-          <h2 class="join__head">{T.byAddress}</h2>
           <SafeField
             id="join-form"
             label={T.address}
@@ -992,7 +1005,7 @@ export function JoinPage(props: { p: string[]; owner: string; port: JoinPort }) 
   const owner = getAddress(props.owner)
   if (at === 'scan' && port.scanned) return <ScanScreen to={joinRoute(port.chain, port.scanned)} back="/join" />
   // a Safe's address alone (/join/<Safe>; the tester page's Add your Safe): its own screen on the
-  // port's network, checked as an address typed under Add by address
+  // port's network, checked as an address typed on Add a Safe
   if (at && !address && isAddress(at)) return <SafeScreen chain={port.chain} safe={getAddress(at)} owner={owner} port={port} />
   if (!at || !address || !isAddress(address)) return <FindScreen port={port} />
   const chain = Number(at)
