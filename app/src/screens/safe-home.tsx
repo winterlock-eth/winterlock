@@ -102,6 +102,10 @@ const TEXTS = {
   old: (names: string | null, at: string | null) => `Not up to date${names ? `: ${names}` : ''}${at ? `${names ? '' : ':'} read ${at}` : ''}.`,
   /** a line for those networks, over Try again (data-testid="home-away") */
   oldFrom: (names: string, n: number, at: string) => `${names} couldn’t be read. ${n > 1 ? 'Their' : 'Its'} amounts are from ${at.replace(/^(at|on) /, '')}.`,
+  /** the same line for networks that never answered here, whose amounts Home doesn't know (#385); and
+   * for Home's own, where its ETH came with the Safe and its tokens didn't */
+  notIn: (names: string, n: number) => `${names} couldn’t be read. ${n > 1 ? 'Their' : 'Its'} amounts aren’t in the total.`,
+  tokensNotIn: (name: string) => `Your tokens on ${name} couldn’t be read. They aren’t in the total.`,
   /** on the waiting screen, on an entry that waits for this browser's signer: the dot's words for a
    * screen reader (Q148); on one that waits on the other signers, its chip (Q157) */
   yours: 'Your signature',
@@ -344,7 +348,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       // shown on its own; on another network, a team Safe's threshold and signers in the same read
       // (lib/account-networks.ts, safeReads), and its balances there wherever it stands or not: where
       // none stands they are listed apart (byStanding, #200). Each shows as it comes. A network that
-      // doesn't answer keeps what it last gave (`unread`); one that never answered isn't shown.
+      // doesn't answer keeps what it last gave (`unread`); of one that never answered a line says so.
       const nets = [props.chain, ...buildNetworks().filter((c) => c !== props.chain)]
       await Promise.all(
         nets.map(async (chain) => {
@@ -710,6 +714,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     ...[...there.on, ...there.apart].filter((r) => unread.includes(r.chain)).map((r) => ({ chain: r.chain, at: r.at })),
   ]
   const oldCounted = old.filter((o) => !there.apart.some((r) => r.chain === o.chain))
+  // the networks that never answered here (#385): nothing of theirs is in the total
+  const never = unread.filter((n) => !reads.some((r) => r.chain === n))
+  const neverOthers = buildNetworks().filter((n) => n !== props.chain && never.includes(n))
+  const by = (chains: number[]) => (chains.length === 1 ? { chain: chains[0] } : { chains })
   const times = [...new Set(old.map((o) => readAt(o.at)))]
   const oldTimes = [...new Set(oldCounted.map((o) => readAt(o.at)))]
   // read again behind values already shown, the last-known ones or a read before: the refresh line
@@ -753,13 +761,22 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
       {waitingBlock}
-      {loadError && <p class="error">{loadError}</p>}
+      {loadError && aview && <p class="error">{loadError}</p>}
       <AwayLines
         testid="home-away"
-        lines={times.map((t) => {
-          const chains = old.filter((o) => readAt(o.at) === t).map((o) => o.chain)
-          return { ...(chains.length === 1 ? { chain: chains[0] } : { chains }), text: TEXTS.oldFrom(namesOf(chains), chains.length, t), error: true }
-        })}
+        lines={
+          aview
+            ? [
+                ...times.map((t) => {
+                  const chains = old.filter((o) => readAt(o.at) === t).map((o) => o.chain)
+                  return { ...by(chains), text: TEXTS.oldFrom(namesOf(chains), chains.length, t), error: true }
+                }),
+                ...(never.includes(props.chain) ? [{ chain: props.chain, text: TEXTS.tokensNotIn(shownName(props.chain)), error: true }] : []),
+                ...(neverOthers.length ? [{ ...by(neverOthers), text: TEXTS.notIn(namesOf(neverOthers), neverOthers.length), error: true }] : []),
+              ]
+            : // the Safe never read: why, and the same way to ask again
+              loadError ? [{ chain: props.chain, text: loadError, error: true }] : []
+        }
         again={() => setK((n) => n + 1)}
         busy={inFlight > 0}
       />

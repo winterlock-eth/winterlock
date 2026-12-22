@@ -198,6 +198,61 @@ describe('a refresh that fails, on the way back', () => {
   })
 })
 
+describe('a first read that fails (#385)', () => {
+  it('one network that never answered: the line over the tokens says its amounts aren’t in the total, until Try again reads it', async () => {
+    const { w, db } = await world('networks-home')
+    const up = down(w.base.chain)
+    await home(db, w, WALLET)
+    await until('the total', () => !!$('balance-figure') && !!$('balance-change'))
+    const part = Number($('balance-figure')!.getAttribute('data-usd'))
+    expect(rows()).toHaveLength(6)
+    expect($('home-away')!.textContent).toBe('Base couldn’t be read. Its amounts aren’t in the total.Try again')
+    expect($('balance-old')).toBeNull()
+    up()
+    await press('activity-again')
+    await until('Base’s rows', () => rows().length === 8)
+    await until('the line gone', () => !$('home-away'))
+    expect(Number($('balance-figure')!.getAttribute('data-usd'))).toBeGreaterThan(part)
+  })
+
+  it('two that never answered: one line names both', async () => {
+    const { w, db } = await world('networks-home')
+    down(w.base.chain)
+    down(w.arb.chain)
+    await home(db, w, WALLET)
+    await until('the total', () => !!$('balance-figure') && !!$('balance-change'))
+    expect($('home-away')!.textContent).toBe('Arbitrum One and Base couldn’t be read. Their amounts aren’t in the total.Try again')
+  })
+
+  it('Home’s own network’s tokens alone failing: its ETH shows, and the line says its tokens aren’t in the total', async () => {
+    const { w, db } = await world('home')
+    // the Safe's own state answers; the read of its ETH and tokens fails, and each alone after it
+    let off = false
+    w.chain.intercept((m, p) => ((off ||= m === 'eth_call' && /70a08231/.test(String(p[0]?.data))) && (m === 'eth_getBalance' || /70a08231|4d2301cc/.test(String(p[0]?.data))) ? Promise.reject(new Error('down')) : undefined))
+    await home(db, w)
+    await until('the line', () => !!$('home-away'))
+    expect($('balance-figure')).not.toBeNull()
+    expect($('home-away')!.textContent).toBe('Your tokens on Sepolia couldn’t be read. They aren’t in the total.Try again')
+  })
+
+  it('every read failing: why, and Try again, which reads Home', async () => {
+    const { w, db } = await world('home')
+    const up = down(w.chain)
+    await home(db, w)
+    await until('the error', () => !!$('home-away'))
+    expect($('balance-figure')).toBeNull()
+    expect($('figure-reading')).toBeNull()
+    // once every read has ended, still one line and one way on
+    for (let i = 0; i < 20; i++) await settle()
+    expect($$('.activity__error, .error')).toHaveLength(1)
+    up()
+    await until('Try again ready', () => $('activity-again')!.getAttribute('aria-disabled') !== 'true')
+    await press('activity-again')
+    await until('Home read', () => !!$('balance-figure') && !!$('held-usdc'))
+    expect($('home-away')).toBeNull()
+  })
+})
+
 describe('a first read that hangs', () => {
   it('Send, Receive and Activity work from the first frame', async () => {
     const { w, db } = await world('home')
