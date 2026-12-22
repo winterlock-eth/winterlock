@@ -15,7 +15,7 @@ export interface ChainConfig {
   /** Public endpoint, used unless the member sets their own in Settings. */
   defaultRpc: string
   /** Safe's Transaction Service, or null on a chain it doesn't serve: there the relayer's queue is
-   * the only queue (queues.ts) and Find your Safes doesn't ask it (find-safes.ts). */
+   * the only queue (queues.ts) and Add a Safe doesn't ask it (find-safes.ts). */
   service: string | null
   /** Safe's app, for adding an owner, or null on a chain it doesn't list. */
   safeApp: string | null

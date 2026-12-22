@@ -37,7 +37,7 @@ export const SEARCH: Record<number, SearchLimits> = {
   // about 0.2 seconds a block (measured over a million blocks, 2026-12-15); the official endpoint
   // takes at most 201 blocks a request, with or without an address, and answered 80 requests in a
   // row: 80 × 200 blocks are about 53 minutes. Safe's Transaction Service serves Base Sepolia, so
-  // Find your Safes asks it there as well
+  // Add a Safe asks it there as well
   84532: { span: 200n, requests: 80 },
   // not measured on Base itself: it starts at the limit of Base Sepolia's official endpoint, which
   // is below MIN_SPAN, so a refusal stops the search instead of halving

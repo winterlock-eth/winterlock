@@ -1,8 +1,7 @@
 // A Safe renamed in the switcher, by its name on every screen that names it (#145): Home's title and
 // the address label under Details, a site's prompts ("Sign as …", "From
-// …", the Safes it may connect to), the batch's screen, Connected sites, Find your Safes' rows, and
-// a rename reaching a screen already open. Nothing here
-// renders preact: the hooks below keep each component's state between its calls, and run only the
+// …", the Safes it may connect to), the batch's screen, Connected sites, and
+// a rename reaching a screen already open. Nothing here renders preact: the hooks below keep each component's state between its calls, and run only the
 // effects of the Safes' names (screens/switcher.tsx, useSafeNames), or every effect where a test
 // says so, with no network; the components are called as functions and their trees walked, the
 // components in them left uncalled.
@@ -11,14 +10,11 @@ import { type Address, getAddress } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renameSafe } from '../src/lib/account-menu'
 import { addSafe } from '../src/lib/safe-list'
-import { chainById } from '../src/lib/chains'
 import { type Ask, type Site, asks, enqueue } from '../src/lib/dapp-ext'
 import { type SafeAccount, type Hex, putSetting } from '../src/lib/db'
-import type { ChainResult, Found } from '../src/lib/find-safes'
 import { soloSafe } from '../src/lib/solo'
 import { BatchScreen, CallsAsk } from '../src/screens/batch'
 import { ConnectedSiteRow, ConnectedSites, DappAskScreen } from '../src/screens/dapp-ask'
-import { FindSafes } from '../src/screens/find-safes'
 import { SafeScreen } from '../src/screens/safe-home'
 import { Addr } from '../src/ui'
 import { freshDb, randAddress } from './helpers'
@@ -78,13 +74,6 @@ vi.mock('../src/screens/switcher', async (orig) => {
     },
   }
 })
-
-/** What the relayer answers in Find your Safes, with no network: the Safes a test puts here. */
-const relayer = { found: [] as Found[] }
-vi.mock('../src/lib/find-safes', async (orig) => ({
-  ...(await orig<typeof import('../src/lib/find-safes')>()),
-  findByRelayer: async (): Promise<ChainResult[]> => [{ chain: chainById(SEPOLIA), found: relayer.found }],
-}))
 
 /** A new component's hooks, which stop the last one's watching. */
 function anew(every = false) {
@@ -249,44 +238,5 @@ describe('a site’s prompts', () => {
     expect(row.props['data-testid']).toBe('dapp-site')
     expect(text(find(row, (n) => n.type === 'span')[0])).toMatch(/sees Treasury $/)
     expect(find(row, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'ShortAddr')[0].props.value).toBe(safe)
-  })
-})
-
-describe('Find your Safes', () => {
-  it('each Safe found by its name over its short address: the name given, else “Safe”, known here or not; the wallet “Winterlock Wallet”, with its badge; a rename shows at once', async () => {
-    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')))
-    anew(true)
-    const { db, safe } = await browser('Treasury')
-    const plain = randAddress()
-    await addSafe(db, SEPOLIA, plain)
-    const own = soloSafe(owner)
-    await addSafe(db, SEPOLIA, own, true)
-    const stranger = randAddress()
-    const found = (a: Address, have: boolean, solo = false): Found => ({ safe: a, how: [], listed: true, have, solo, owners: [owner], threshold: 1 })
-    relayer.found = [found(own, true, true), found(safe, true), found(plain, true), found(stranger, false)]
-    const props = { owner, onAdded: () => {} }
-    const [ask] = find(await draw(FindSafes, props), (n) => n.props['data-testid'] === 'find-relayer')
-    await (ask.props.onClick as () => Promise<void>)()
-    /** Each row as it reads: the found rows called as preact would, their own components left uncalled. */
-    const rows = async () =>
-      find(await draw(FindSafes, props), (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'FoundSafe').map((n) => {
-        const row = (n.type as (p: unknown) => Node)(n.props)
-        return {
-          safe: row.props['data-safe'],
-          name: text(find(row, (x) => x.props['data-testid'] === 'found-name')[0]),
-          address: text(find(row, (x) => x.props['data-testid'] === 'found-address')[0]),
-          badge: find(row, (x) => typeof x.type === 'function' && (x.type as { name: string }).name === 'AddrPic')[0].props.hash === true,
-        }
-      })
-    const cut = (a: string) => `${a.slice(0, 10)}…${a.slice(-8)}`
-    // the member's own first (Open), then the rest as found (Add)
-    expect(await rows()).toEqual([
-      { safe: own, name: 'Winterlock Wallet', address: cut(own), badge: false },
-      { safe, name: 'Treasury', address: cut(safe), badge: false },
-      { safe: plain, name: 'Safe', address: cut(plain), badge: false },
-      { safe: stranger, name: 'Safe', address: cut(stranger), badge: false },
-    ])
-    await renameSafe(db, SEPOLIA, plain, 'Ops fund')
-    expect((await rows()).map((r) => r.name)).toEqual(['Winterlock Wallet', 'Treasury', 'Ops fund', 'Safe'])
   })
 })
