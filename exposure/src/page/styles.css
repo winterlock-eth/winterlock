@@ -91,8 +91,7 @@
   margin-top: var(--space-3);
 }
 
-.settings-panel,
-.presets-panel {
+.settings-panel {
   margin-top: var(--space-3);
   padding-top: var(--space-4);
   border-top: var(--rule-w) solid var(--rule);
@@ -133,17 +132,19 @@
   overflow-wrap: anywhere;
 }
 
-/* Sepolia example presets directly on the dusk lookup stratum. */
+/* Public Safes to click through, on the dusk lookup stratum; the Sepolia samples fold beneath. */
 .presets {
-  margin-top: 0;
-  padding-top: var(--space-2);
-  border-top: var(--rule-w) solid var(--rule);
+  margin-top: var(--space-5);
 }
 
 .presets__title {
-  letter-spacing: normal;
-  font-weight: var(--weight-semibold);
-  color: var(--text-main);
+  margin: 0;
+  font-size: var(--text-h3);
+  line-height: var(--leading-h3);
+}
+
+.presets__asof {
+  margin-top: var(--space-3);
 }
 
 .examples {
@@ -228,6 +229,56 @@ body.showing .how-band {
   margin-top: var(--space-3);
 }
 
+/* A public Safe's card: the check it opens, and under it where the facts come from. */
+.examples--public li {
+  flex-direction: column;
+}
+
+.examples--public a.ex {
+  flex: 1;
+}
+
+.ex__src {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--target);
+  font-size: var(--text-small);
+}
+
+/* With a result open the cards shrink to their names, to step from one to the next. */
+body.showing .presets {
+  margin-top: var(--space-3);
+}
+
+body.showing .examples--public {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+body.showing .examples--public a.ex {
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
+}
+
+body.showing .examples--public a.ex[aria-current] {
+  border-color: var(--state-amber);
+  background: var(--state-amber);
+}
+
+body.showing .examples--public a.ex[aria-current] .ex__title {
+  color: var(--state-amber-ink);
+}
+
+body.showing .presets__title,
+body.showing .presets__asof,
+body.showing .presets .disclosure,
+body.showing .examples--public :is(.ex__addr, .ex__note, .ex__src) {
+  display: none;
+}
+
 .result-folds > .disclosure + .disclosure {
   border-top: 0;
 }
@@ -243,9 +294,7 @@ body.showing .lookup-band {
 }
 
 body.showing .lookup h2,
-body.showing .lookup #safe-hint,
-body.showing .presets,
-body.showing .presets-toggle {
+body.showing .lookup #safe-hint {
   display: none;
 }
 
@@ -628,6 +677,11 @@ body.showing .check-toggles {
   color: var(--heading-color);
 }
 
+.finds .fline,
+.finds .fmeans {
+  flex-basis: 100%;
+}
+
 .finds .chips {
   display: flex;
   flex-wrap: wrap;
@@ -708,81 +762,94 @@ body.showing .check-toggles {
   border-top: var(--rule-w) dashed var(--rule-snow);
 }
 
-/* First step without replacing keys: top-aligned before/after V-09 exposure slabs. */
-.first-step {
+/* An owner that is a Safe: its own threshold and owners beneath it, one step in. */
+.slab__owner > div {
+  min-width: 0;
+}
+
+.nested {
+  padding-bottom: var(--space-3);
+}
+
+.nested__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  font-size: var(--text-small);
+}
+
+.nested__head a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+}
+
+.nested > .slab__owners {
+  background: var(--stratum-snow);
+}
+
+/* Three ways to change who can sign: one row each, its name and outcome beside its sentences. */
+.paths {
   padding-top: var(--space-5);
   border-top: var(--rule-w) solid var(--rule);
 }
 
-.first-step__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-6);
+.paths__lead {
+  max-width: var(--measure);
 }
 
-.first-step__actions {
+.paths__list {
+  list-style: none;
+  counter-reset: path;
+  margin: 0;
+  padding: 0;
+  border-top: var(--rule-w) solid var(--rule);
+}
+
+.paths__list > li {
+  display: grid;
+  gap: var(--space-2) var(--space-7);
+  padding-block: var(--space-4) var(--space-2);
+  border-bottom: var(--rule-w) solid var(--rule);
+  counter-increment: path;
+}
+
+.paths__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.paths__head h4 {
+  margin: 0;
+}
+
+.paths__head h4::before {
+  content: counter(path) ". ";
+}
+
+.paths__body {
+  max-width: var(--measure);
+}
+
+.paths__go {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3) var(--space-5);
+  gap: var(--space-1) var(--space-4);
 }
 
-.slab-compare {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5);
-  align-items: start;
-}
-
-.slab-col {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.slab-col .slab {
-  max-width: none;
-}
-
-.slab-arrow {
-  display: grid;
-  place-items: center;
-  font-family: var(--font-display);
-  font-size: var(--text-h2);
-  color: var(--text-muted);
-  padding-block: var(--space-1);
-}
-
-.step-badge {
-  display: inline-block;
-  font-size: var(--text-small);
+.paths__go a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
   font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  color: var(--text-muted);
 }
 
-.step-badge--amber {
-  color: var(--text-amber);
-}
-
-@media (min-width: 56em) {
-  .slab-compare {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: var(--space-5);
-    align-items: start;
-  }
-
-  .slab-arrow {
-    padding-top: calc(var(--space-10) + var(--space-5));
-  }
-}
-
-@media (max-width: 55.99em) {
-  .slab-arrow {
-    transform: rotate(90deg);
+@media (min-width: 52em) {
+  .paths__list > li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 }
 

@@ -183,6 +183,14 @@ async function run(chain: Chain, address: Address, path: Address[]) {
   }
 }
 
+/** Marks the example whose result is open, so a reader can step to the next. */
+function markExample(route: string) {
+  for (const a of document.querySelectorAll('.examples--public a.ex')) {
+    if (a.getAttribute('href') === route) a.setAttribute('aria-current', 'true')
+    else a.removeAttribute('aria-current')
+  }
+}
+
 function fromHash() {
   const route = decodeURIComponent(location.hash)
   if (!/^#\/?[a-z0-9-]+:/i.test(route)) {
@@ -202,7 +210,8 @@ function fromHash() {
   formError.hidden = true
   input.removeAttribute('aria-invalid')
   document.body.classList.add('showing')
-  setDrawer(null)
+  markExample(routeFor(p.chain, p.address))
+  showSettings(false)
   input.value = `${p.chain.shortName}:${p.address}`
   select.value = p.chain.shortName
   showPeers()
@@ -229,21 +238,14 @@ select.value = CHAINS[0].shortName
 showPeers()
 
 const toggleSettings = $<HTMLButtonElement>('toggle-settings')
-const togglePresets = $<HTMLButtonElement>('toggle-presets')
 const panelSettings = $<HTMLElement>('settings')
-const panelPresets = $<HTMLElement>('presets')
 
-function setDrawer(which: 'settings' | 'presets' | null) {
-  const sOpen = which === 'settings'
-  const pOpen = which === 'presets'
-  toggleSettings.setAttribute('aria-expanded', String(sOpen))
-  panelSettings.hidden = !sOpen
-  togglePresets.setAttribute('aria-expanded', String(pOpen))
-  panelPresets.hidden = !pOpen
+function showSettings(open: boolean) {
+  toggleSettings.setAttribute('aria-expanded', String(open))
+  panelSettings.hidden = !open
 }
 
-toggleSettings.addEventListener('click', () => setDrawer(panelSettings.hidden ? 'settings' : null))
-togglePresets.addEventListener('click', () => setDrawer(panelPresets.hidden ? 'presets' : null))
+toggleSettings.addEventListener('click', () => showSettings(panelSettings.hidden))
 
 select.addEventListener('change', () => {
   if (rpcInput.getAttribute('aria-invalid') === 'true') {

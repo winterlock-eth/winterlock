@@ -15,6 +15,7 @@ import { allLimits, exposingCount } from '../lib/model'
 import type { AccountReport, AddressReport, OwnerFacts, OwnerReport, SafeReport } from '../lib/types'
 import { h } from './dom'
 import { SIGNAL_OF_CLASS, SIGNAL_OF_VERDICT, type Signal, blockieEl, keyGlyph, signalEl } from './draw'
+import { type Paths, findingMeaning, nestedLine, pathsFor } from './words'
 
 /** Where to get in contact: the contact in the home page's footer, a call or Safe's forum. Not this
  * page's own footer: #contact here would replace the result's hash route. */
@@ -161,6 +162,7 @@ function findingsList(fs: Finding[], v: View, chain: Chain, top: Address, path: 
         { 'data-finding': f.id },
         h('a', { href: findingHref(f.id, routeOf(chain, top, path)), class: 'ftitle' }, explain.findingTitle(f.id)),
         h('span', { class: 'fline' }, explain.findingLine(f, v.report.chainId, kind)),
+        h('span', { class: 'fmeans t-muted' }, findingMeaning(f)),
         chips.length > 0 &&
           h(
             'span',
@@ -179,16 +181,49 @@ function slabGradeState(kind: SafeReport['verdict']['kind']): 'danger' | 'protec
   return 'pending'
 }
 
+/** "Needs 3 of 5 owners". */
+function needsText(r: SafeReport): string {
+  if (r.threshold < 1) return 'Threshold not read'
+  if (r.owners.length === 1) return 'Needs 1 of 1 owner'
+  return r.threshold === r.owners.length ? `Needs all ${r.threshold} owners` : `Needs ${r.threshold} of ${r.owners.length} owners`
+}
+
+/** A Safe's owners as layers of the slab. An owner that is a Safe shows its own owners and
+ * threshold beneath it, as far down as the library read them. */
+function slabOwners(r: SafeReport, chain: Chain, top: Address, path: Address[]): HTMLElement {
+  return h(
+    'ol',
+    { class: 'slab__owners', 'aria-label': path.length ? `Owners of ${short(r.address)}` : 'Owners' },
+    ...r.owners.map((o) => {
+      const here = [...path, o.address]
+      const nested = o.facts.kind === 'safe' ? o.facts.report : null
+      return h(
+        'li',
+        { class: 'slab__owner', 'data-state': o.class },
+        h(
+          'div',
+          null,
+          h(
+            'span',
+            { class: 'slab__who' },
+            h('a', { class: 'slab__name mono', href: routeOf(chain, top, here), title: o.address }, short(o.address)),
+            h('span', { class: 'slab__kind' }, nested ? 'A Safe itself' : explain.signerKind(o.facts)),
+            h('span', { class: 'slab__state' }, explain.stateLabel(o.facts, o.class)),
+          ),
+          nested &&
+            h(
+              'div',
+              { class: 'nested' },
+              h('p', { class: 'nested__head' }, h('strong', null, needsText(nested)), h('a', { href: routeOf(chain, o.address, []), 'aria-label': `Check the Safe ${short(o.address)} on its own` }, 'Check it on its own')),
+              slabOwners(nested, chain, top, here),
+            ),
+        ),
+      )
+    }),
+  )
+}
+
 function exposureSlab(r: SafeReport, kind: string, title: string, chain: Chain, top: Address, path: Address[]): HTMLElement {
-  const gradeState = slabGradeState(r.verdict.kind)
-  const meta =
-    r.threshold > 0
-      ? r.owners.length === 1
-        ? 'Needs 1 of 1 owner'
-        : r.threshold === r.owners.length
-          ? `Needs all ${r.threshold} owners`
-          : `Needs ${r.threshold} of ${r.owners.length} owners`
-      : 'Threshold not read'
   return h(
     'article',
     { class: 'slab', 'aria-label': 'Exposure slab' },
@@ -198,132 +233,89 @@ function exposureSlab(r: SafeReport, kind: string, title: string, chain: Chain, 
       h('span', { class: 'slab__kicker' }, `${kind} · ${chain.name}`),
       h(
         'p',
-        { class: `slab__grade state-mark state-mark--${gradeState}` },
+        { class: `slab__grade state-mark state-mark--${slabGradeState(r.verdict.kind)}` },
         h('span', { class: 'state-mark__bar', 'aria-hidden': 'true' }),
         h('span', null, title),
       ),
-      h('span', { class: 'slab__meta' }, 'Owner threshold · ', meta),
+      h('span', { class: 'slab__meta' }, 'Owner threshold · ', needsText(r)),
     ),
-    r.owners.length > 0 &&
-      h(
-        'ol',
-        { class: 'slab__owners', 'aria-label': 'Owners' },
-        ...r.owners.map((o) =>
-          h(
-            'li',
-            { class: 'slab__owner', 'data-state': o.class },
-            h(
-              'span',
-              { class: 'slab__who' },
-              h('a', { class: 'slab__name mono', href: routeOf(chain, top, [...path, o.address]), title: o.address }, short(o.address)),
-              h('span', { class: 'slab__kind' }, explain.signerKind(o.facts)),
-              h('span', { class: 'slab__state' }, explain.stateLabel(o.facts, o.class)),
-            ),
-          ),
-        ),
-      ),
-    h('p', { class: 'slab__line' }, explain.verdictLine(r)),
+    r.owners.length > 0 && slabOwners(r, chain, top, path),
   )
 }
 
-function showFirstStep(r: SafeReport): boolean {
-  return r.official.proxy && r.official.singleton && r.threshold >= 1 && r.owners.length > 0 && (r.verdict.kind === 'exposed' || r.verdict.kind === 'exposed-as-owners-sign')
-}
-
-/** First step without replacing existing owners: top-aligned before/after V-09 exposure slabs. */
-function firstStep(r: SafeReport, kind: string, title: string, chain: Chain, top: Address, path: Address[]): HTMLElement {
-  const reach = r.verdict.vulnerable + r.verdict.unknown
-  const newOwners = r.owners.length + 1
-  const newThreshold = Math.max(r.threshold, reach + 1)
-  const hasModules = r.modules.length > 0
-  const afterState = hasModules ? 'pending' : 'protected'
-  const afterTitle = hasModules ? 'Needs module review too' : 'Protected by hash-based owners'
-  const afterLine =
-    hasModules
-      ? `Every transaction would need the hash-based signer, but ${r.modules.length === 1 ? 'an enabled module' : `${r.modules.length} enabled modules`} can bypass owners.`
-      : newThreshold === newOwners && reach === r.owners.length && r.threshold < r.owners.length
-        ? `All ${r.owners.length} current owners stay. Raising to ${newThreshold} of ${newOwners} blocks the ${reach} existing keys from signing without the hash-based signer — or swap an exposed key later to keep a lower threshold.`
-        : `Existing keys alone can only reach ${reach} of ${newThreshold}. Every transaction now needs the hash-based signer too.`
-  const noteText =
-    r.threshold === r.owners.length
-      ? `Adding a post-quantum signer leaves your Safe address and existing signers untouched. You can test signing with it first, then raise the threshold to ${newThreshold} of ${newOwners} once your team is ready — and retire exposed keys later.`
-      : `Adding a post-quantum signer first (${r.threshold} of ${newOwners}) lets you test it with no lockout risk, but the ${reach} existing keys can still sign without it until you raise the threshold to ${newThreshold} of ${newOwners} or retire exposed keys.`
-
-  const afterSlab = h(
+/** The Safe after path 2: every owner kept, one hash-based owner added, the threshold raised. */
+function raisedSlab(r: SafeReport, raised: Paths['raised']): HTMLElement {
+  const modules = r.modules.length > 0 || !r.modulesComplete
+  return h(
     'article',
-    { class: 'slab', 'aria-label': 'After adding a post-quantum signer' },
+    { class: 'slab', 'aria-label': 'After adding a key and raising the threshold' },
     h(
       'div',
       { class: 'slab__label' },
       h('span', { class: 'slab__kicker' }, 'Same Safe · Same address · No key removed'),
       h(
         'p',
-        { class: `slab__grade state-mark state-mark--${afterState}` },
+        { class: `slab__grade state-mark state-mark--${modules ? 'pending' : 'protected'}` },
         h('span', { class: 'state-mark__bar', 'aria-hidden': 'true' }),
-        h('span', null, afterTitle),
+        h('span', null, modules ? 'Needs module review too' : 'Protected by hash-based owners'),
       ),
-      h('span', { class: 'slab__meta' }, `Needs ${newThreshold} of ${newOwners} owners (was ${r.threshold} of ${r.owners.length})`),
+      h('span', { class: 'slab__meta' }, `Needs ${raised.threshold} of ${raised.owners} owners (was ${r.threshold} of ${r.owners.length})`),
     ),
     h(
       'ol',
-      { class: 'slab__owners', 'aria-label': 'Owners after adding Winterlock' },
+      { class: 'slab__owners', 'aria-label': 'Owners after adding a key' },
       ...r.owners.map((o) =>
-        h(
-          'li',
-          { class: 'slab__owner', 'data-state': o.class },
-          h(
-            'span',
-            { class: 'slab__who' },
-            h('a', { class: 'slab__name mono', href: routeOf(chain, top, [...path, o.address]), title: o.address }, short(o.address)),
-            h('span', { class: 'slab__kind' }, explain.signerKind(o.facts)),
-            h('span', { class: 'slab__tag' }, 'Kept'),
-            h('span', { class: 'slab__state' }, explain.stateLabel(o.facts, o.class)),
-          ),
-        ),
+        h('li', { class: 'slab__owner', 'data-state': o.class }, h('span', { class: 'slab__who' }, h('span', { class: 'mono', title: o.address }, short(o.address)), h('span', { class: 'slab__tag' }, 'Kept'))),
       ),
       h(
         'li',
         { class: 'slab__owner slab__owner--added', 'data-state': 'hash-based' },
+        h('span', { class: 'slab__who' }, h('span', { class: 'slab__name' }, 'New hash-based key'), h('span', { class: 'slab__tag' }, 'Added'), h('span', { class: 'slab__state' }, 'Must always sign')),
+      ),
+    ),
+  )
+}
+
+/** The three ways to change who can sign, each in a sentence or two with the rest folded. */
+function pathsSection(r: SafeReport, p: Paths, chain: Chain): HTMLElement {
+  return h(
+    'section',
+    { class: 'paths stack', 'aria-labelledby': 'paths-title' },
+    h(
+      'div',
+      { class: 'stack stack--sm' },
+      h('h3', { id: 'paths-title' }, 'Three ways to change who can sign'),
+      h('p', { class: 'paths__lead' }, 'Old keys are elliptic-curve keys, the kind almost every wallet uses. Hash-based keys are designed to resist quantum computers. What counts is whether the old keys can still sign alone.'),
+    ),
+    h(
+      'ol',
+      { class: 'paths__list' },
+      ...p.paths.map((x) =>
         h(
-          'span',
-          { class: 'slab__who' },
-          h('span', { class: 'slab__name' }, '+ Winterlock signer'),
-          h('span', { class: 'slab__kind' }, 'Hash-based'),
-          h('span', { class: 'slab__tag' }, 'Added'),
-          h('span', { class: 'slab__state' }, 'Required on every transaction'),
+          'li',
+          { 'data-path': x.id },
+          h('div', { class: 'paths__head' }, h('h4', null, x.title), h('span', { class: `state-mark state-mark--${x.state}` }, h('span', { class: 'state-mark__bar', 'aria-hidden': 'true' }), x.outcome)),
+          h(
+            'div',
+            { class: 'paths__body' },
+            h('p', null, x.text),
+            h(
+              'details',
+              { class: 'disclosure disclosure--link' },
+              h('summary', { class: 'disclosure__summary' }, h('span', { class: 'disclosure__link' }, 'More about this', h('span', { class: 'sr-only' }, `: ${x.title}`))),
+              h('div', { class: 'disclosure__body stack stack--sm' }, h('ul', { class: 'plain' }, ...x.more.map((m) => h('li', null, m))), x.id === 'add-and-raise' && raisedSlab(r, p.raised)),
+            ),
+          ),
         ),
       ),
     ),
-    h('p', { class: 'slab__line' }, afterLine),
-  )
-
-  return h(
-    'section',
-    { class: 'first-step stack', 'aria-labelledby': 'first-step-title' },
+    h('p', { class: `note note--${r.modules.length > 0 || !r.modulesComplete ? 'pending' : 'protected'}` }, p.modules),
     h(
-      'div',
-      { class: 'first-step__head' },
-      h(
-        'div',
-        { class: 'stack stack--sm' },
-        h('p', { class: 't-label' }, 'First step without replacing keys'),
-        h('h3', { id: 'first-step-title' }, 'Keep your owners. Add a post-quantum signer.'),
-      ),
-      h(
-        'div',
-        { class: 'first-step__actions' },
-        h('a', { class: 'btn btn--primary', href: '../wallet/' }, 'Add a Winterlock signer'),
-        h('a', { class: 'more-link', href: CONTACT }, 'Plan your team’s migration', h('span', { 'aria-hidden': 'true' }, ' →')),
-      ),
+      'p',
+      { class: 'paths__go' },
+      h('a', { href: `https://app.safe.global/settings/setup?safe=${chain.shortName}:${r.address}`, target: '_blank', rel: 'noopener noreferrer' }, 'Open this Safe’s owners in Safe’s app', h('span', { class: 'sr-only' }, ' (new tab)')),
+      h('span', { class: 't-muted' }, `Every change is a Safe transaction, signed by ${r.threshold} of today’s owners.`),
     ),
-    h(
-      'div',
-      { class: 'slab-compare' },
-      h('div', { class: 'slab-col' }, h('span', { class: 'step-badge' }, 'Today'), exposureSlab(r, kind, title, chain, top, path)),
-      h('div', { class: 'slab-arrow', 'aria-hidden': 'true' }, '→'),
-      h('div', { class: 'slab-col' }, h('span', { class: 'step-badge step-badge--amber' }, 'After adding Winterlock'), afterSlab),
-    ),
-    h('p', { class: 'note note--protected' }, noteText),
   )
 }
 
@@ -344,7 +336,7 @@ function plate(v: View, chain: Chain, top: Address, path: Address[]): HTMLElemen
     { class: 'answer' },
     h('p', { class: 'kick' }, h('span', null, `${kind} · ${chain.name}`), source('Chain'), h('span', { class: 'mono at-block' }, `Block ${r.block.toLocaleString('en-US')}`)),
     h('div', { class: `title sig-${sig}` }, signalEl(sig, 52, title), h('h2', { id: 'verdict' }, title)),
-    h('p', { class: 'sentence', id: 'sentence' }, v.kind === 'safe' ? explain.verdictLine(v.report) : explain.accountLine(v.report)),
+    h('p', { class: 'sentence', id: 'sentence' }, v.kind === 'safe' ? (nestedLine(v.report) ?? explain.verdictLine(v.report)) : explain.accountLine(v.report)),
     repeated && h('p', { class: 'sentence' }, 'One signing key could meet the owner threshold through multiple positions. See the approval paths below.'),
     h(
       'div',
@@ -374,7 +366,7 @@ function plate(v: View, chain: Chain, top: Address, path: Address[]): HTMLElemen
         ...b.tokens.map((t) => h('div', null, h('dt', null, t.token.symbol), h('dd', { class: 'mono' }, t.balance === null ? 'not read' : explain.amount(t.balance, t.token.decimals)))),
       ),
     )
-  const slab = v.kind === 'safe' && !showFirstStep(v.report) ? exposureSlab(v.report, kind, title, chain, top, path) : null
+  const slab = v.kind === 'safe' ? exposureSlab(v.report, kind, title, chain, top, path) : null
   const side = slab || stake ? h('div', { class: 'plate__side stack' }, slab, stake) : null
   return h('section', { class: 'plate', 'aria-labelledby': 'verdict' }, main, side)
 }
@@ -687,10 +679,8 @@ export function renderResult(top: AddressReport, path: Address[], chain: Chain):
   const out: Node[] = []
   if (steps.length > 1) out.push(pathNav(steps, chain))
   out.push(plate(v, chain, top.report.address, path))
-  if (v.kind === 'safe' && showFirstStep(v.report)) {
-    const kind = `Safe${v.report.version ? ` ${v.report.version}${v.report.l2 ? ' (L2)' : ''}` : ''}`
-    out.push(firstStep(v.report, kind, titleOf(v), chain, top.report.address, path))
-  }
+  const paths = v.kind === 'safe' ? pathsFor(v.report) : null
+  if (v.kind === 'safe' && paths) out.push(pathsSection(v.report, paths, chain))
   const extra: Node[] = [picture(v, chain, top.report.address, path)]
   if (v.kind === 'safe') {
     out.push(actionPanel(v.report))
@@ -735,11 +725,7 @@ export function renderResult(top: AddressReport, path: Address[], chain: Chain):
   )
   out.push(folds)
   out.push(
-    h(
-      'div',
-      { class: 'note note--protected talk' },
-      h('p', null, `Want to talk this result through, or plan ahead for your ${v.kind === 'safe' ? 'Safe' : 'wallet'}? `, h('a', { href: CONTACT }, 'Get in contact'), '.'),
-    ),
+    h('p', { class: 't-small t-muted talk' }, 'Questions about this result? ', h('a', { href: CONTACT }, 'Get in contact'), '. The ', h('a', { href: '../wallet/' }, 'Winterlock wallet'), ' makes hash-based keys for Safes.'),
   )
   return out
 }
