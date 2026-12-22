@@ -290,10 +290,13 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
     return () => timers.forEach(clearTimeout)
   }, [set, run])
   if (!set) return null
+  // paid from its block on, as the wallet's own
+  const settling = phase === 'included' && set.standIn.end !== 'failed'
   return (
     <SendResult
       key={run}
-      phase={phase}
+      phase={settling ? 'paid' : phase}
+      settling={settling}
       amount={{ value: review.amount, decimals: review.decimals, unit: review.unit }}
       to={review.to}
       name={set.name}
@@ -304,7 +307,7 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
       signatures={{ have: 1, of: set.of }}
       still={!!set.standIn.still}
       home={props.home}
-      details={phase === 'paid' ? props.details : undefined}
+      details={phase === 'paid' || settling ? props.details : undefined}
       onAgain={() => {
         setPhase('sending')
         setRun((n) => n + 1)
@@ -372,7 +375,7 @@ export function standInActs(env: Env, chain: number, safe: Address, end: StandIn
       const after = Date.now() - h.at
       const phase = standInSteps(end).filter(([, at]) => at <= after).pop()![0]
       const transaction = keccak256(toHex(`tx:${hash}`))
-      if (phase === 'included') return { phase, block: STAND_IN_BLOCK, transaction }
+      if (phase === 'included') return { phase, block: STAND_IN_BLOCK, transaction, ok: end !== 'failed' }
       if (phase === 'paid') return { phase, transaction }
       if (phase === 'failed') return { phase, why: TEAM_TEXTS.failed }
       return behind === undefined ? { phase: 'sending' } : { phase: 'sending', behind: BigInt(behind) }

@@ -117,7 +117,7 @@ function Fee(props: { t: SafeTx; tokens: Tokens }) {
 /** Where it stands in words, once it is handed in or its nonce is used; nothing while it waits. */
 function standingWords(s: TeamStanding): string | null {
   if (s.phase === 'sending') return s.behind !== undefined ? TX_TEXTS.sendingBehind(s.behind) : TX_TEXTS.sending
-  if (s.phase === 'included') return RESULT_TEXTS.inBlock(s.block)
+  if (s.phase === 'included') return s.ok ? `${RESULT_TEXTS.paid}. ${RESULT_TEXTS.settling}` : RESULT_TEXTS.inBlock(s.block)
   if (s.phase === 'paid') return RESULT_TEXTS.paid
   if (s.phase === 'failed') return `${RESULT_TEXTS.failed}. ${s.why}`
   return s.phase === 'ready' ? (s.why ?? null) : null

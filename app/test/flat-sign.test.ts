@@ -30,7 +30,7 @@ import { flatManagerOps } from '../src/core/ops'
 import { flatNetwork } from '../src/lib/account-networks'
 import { NETWORKS_STAND_IN } from '../src/lib/chain'
 import { type StatelessRecord, all, get } from '../src/lib/db'
-import { readFlatActivity } from '../src/lib/flat-home'
+import { flatRecords, readFlatActivity } from '../src/lib/flat-home'
 import { exactUnits } from '../src/lib/amounts'
 import { FACTORY_ABI, connectFlat, readFlat, selectFlatNetwork, setupFlat, teamState, teamVote } from '../src/lib/flat-owner'
 import { LOW_ETH, LowEth } from '../src/lib/flat-relay'
@@ -244,15 +244,21 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     const local = await connectFlat()
     const tx = await queuedTx(a.env, CHAIN, team, first)
     let at = await settled(a, tx, first)
-    expect(at.phase).toBe('included')
+    expect(at).toMatchObject({ phase: 'included', ok: true })
+    // in its block: Activity lists it, final in a few minutes, and nothing is recorded yet
+    const sent = async () => (await readFlatActivity(a.env.db, local, team)).entries.find((e) => e.id === first)
+    expect(await sent()).toMatchObject({ kind: 'sent', party: to, ok: true, settling: true })
+    expect(await flatRecords(a.env.db, CHAIN, team)).toEqual([])
     await finalize()
+    // the outcome is recorded only as a screen sees it final; till then the hint says it is
+    expect((await sent())!.settling).toBeUndefined()
     at = await teamStanding(a.env, local, team, tx, first)
     expect(at.phase).toBe('paid')
     const [paid, refunded] = balances
     expect(await client.getBalance({ address: to })).toBe(paid + parseEther('0.01'))
     expect(await client.getBalance({ address: fee })).toBeGreaterThan(refunded)
     const activity = await readFlatActivity(a.env.db, local, team)
-    expect(activity.entries.some((e) => e.kind === 'sent' && e.party === to)).toBe(true)
+    expect(activity.entries.filter((e) => e.kind === 'sent' && e.party === to)).toHaveLength(1)
     const registration = (await teamState(a.env, local, team)).registration
     expect(registration).toMatch(/^0x[0-9a-f]{64}$/)
     expect(await get(a.env.db, 'settings', `flat-outcome.v1:${CHAIN}:${team}:${first}:${registration}`)).toBeDefined()

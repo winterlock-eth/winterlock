@@ -144,7 +144,7 @@ describe('the result after a hold on a team Safe’s transaction', () => {
     const at: TeamStanding[] = [{ phase: 'sending' }]
     await result({ start: async () => {}, standing: async () => at[0], sends: true })
     expect(last()).toMatchObject({ phase: 'sending', onCheck: undefined })
-    at[0] = { phase: 'included', block: 7n, transaction: TX }
+    at[0] = { phase: 'included', block: 7n, transaction: TX, ok: false }
     await result({ start: async () => {}, standing: async () => at[0], sends: true })
     expect(last()).toMatchObject({ phase: 'included', hash: TX, block: 7n })
     expect(last().onCheck).toBeTypeOf('function')
@@ -266,7 +266,7 @@ describe('the result after a hold on a team Safe’s transaction', () => {
       expect(lines()[1].props.error).toContain(POST_TEXTS.lost)
       expect(last().onResend).toBeTypeOf('function')
       // Co-signer signs and executes the transaction on chain (in a block, then final)
-      current = { phase: 'included', block: 7n, transaction: TX }
+      current = { phase: 'included', block: 7n, transaction: TX, ok: false }
       await act(async () => {
         vi.advanceTimersByTime(100)
       })
@@ -441,11 +441,37 @@ describe('the result after a hold on a team Safe’s transaction', () => {
   })
 })
 
+describe('a payment in a block that isn’t final yet', () => {
+  it('Paid where its call succeeded, final in a few minutes, read again until it is; back to Sending where a reorganization drops its block; a failed one never Paid', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const DETAILS = `/safe/${CHAIN}/${SAFE}/activity/tx/${HASH}`
+      let now: TeamStanding = { phase: 'included', block: 7n, transaction: TX, ok: true }
+      await result({ standing: async () => now, details: DETAILS, recheck: 100 })
+      const next = async (s: TeamStanding) => {
+        now = s
+        await act(async () => void vi.advanceTimersByTime(100))
+        for (let i = 0; i < 5; i++) await settle()
+      }
+      expect(last()).toMatchObject({ phase: 'paid', settling: true, hash: TX, details: DETAILS, onCheck: undefined })
+      await next({ phase: 'sending' })
+      expect(last()).toMatchObject({ phase: 'sending', settling: undefined, details: undefined })
+      await next({ phase: 'included', block: 8n, transaction: TX, ok: false })
+      expect(last()).toMatchObject({ phase: 'included', settling: undefined, details: undefined })
+      await next({ phase: 'included', block: 9n, transaction: TX, ok: true })
+      await next({ phase: 'paid', transaction: TX })
+      expect(last()).toMatchObject({ phase: 'paid', settling: undefined })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('Transaction details', () => {
   it('once Paid, as the wallet records it and its Activity lists it; none while it waits for signatures, is sent or in its block, nor after a failure', async () => {
     const DETAILS = `/safe/${CHAIN}/${SAFE}/activity/tx/${HASH}`
     const why = 'The payment failed and used the nonce. Check the fee before paying again.'
-    const at: TeamStanding[] = [{ phase: 'signatures', have: 1, of: 2 }, { phase: 'sending' }, { phase: 'included', block: 7n, transaction: TX }, { phase: 'failed', transaction: TX, why }, { phase: 'paid', transaction: TX }]
+    const at: TeamStanding[] = [{ phase: 'signatures', have: 1, of: 2 }, { phase: 'sending' }, { phase: 'included', block: 7n, transaction: TX, ok: false }, { phase: 'failed', transaction: TX, why }, { phase: 'paid', transaction: TX }]
     for (const s of at) {
       await result({ standing: async () => s, details: DETAILS })
       expect(last()).toMatchObject({ phase: s.phase, details: s.phase === 'paid' ? DETAILS : undefined })

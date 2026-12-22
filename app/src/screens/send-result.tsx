@@ -41,6 +41,8 @@ export const RESULT_TEXTS = {
   inBlock: (block: bigint) => `In block ${block.toLocaleString('en-US')}`,
   inBlockNote: 'Usually final within 15 minutes.',
   paid: 'Paid',
+  /** under Paid while its block isn't final yet */
+  settling: 'Final in a few minutes.',
   failed: 'Failed',
   failedNote: 'Nothing was sent.',
   network: 'Network',
@@ -54,7 +56,7 @@ export const RESULT_TEXTS = {
 }
 
 /** Where the payment stands: a team Safe's waiting for signatures, sent and waiting for a block,
- * in a block not final yet, paid, or failed. */
+ * in a block not final yet whose outcome isn't Paid, paid (from its block on: `settling`), or failed. */
 export type ResultPhase = 'signatures' | 'sending' | 'included' | 'paid' | 'failed'
 
 export interface SendResultProps {
@@ -70,6 +72,8 @@ export interface SendResultProps {
   safeTxHash: Hex
   /** the block it is in, while that block isn't final */
   block?: bigint
+  /** paid in a block that isn't final yet: said in a quiet line under Paid */
+  settling?: boolean
   /** a failure's words, where the host knows why */
   why?: string
   /** while it waits for signatures: those that count, of the threshold */
@@ -81,7 +85,7 @@ export interface SendResultProps {
   /** the account's Home */
   home: string
   /** the route of its details, as a row of Activity opens them (lib/activity.ts, detailPage), once
-   * its block is final and the account's Activity lists it: Paid, or Failed on chain */
+   * the account's Activity lists it: Paid, or Failed on chain */
   details?: string
   busy?: boolean
   /** "Check receipt", while it waits */
@@ -172,7 +176,7 @@ export function SendResult(props: SendResultProps) {
 }
 
 /** The state in words, a glyph and a word as every state mark (design/components.css, 5), and a
- * line under it, empty under Paid; said as it changes. */
+ * line under it, empty under a final Paid; said as it changes. */
 function State(props: SendResultProps) {
   const { phase } = props
   const [testid, mark, glyph, words, note] =
@@ -183,7 +187,7 @@ function State(props: SendResultProps) {
       : phase === 'included'
         ? (['pending-included', 'pending', 'state-part', RESULT_TEXTS.inBlock(props.block ?? 0n), RESULT_TEXTS.inBlockNote] as const)
         : phase === 'paid'
-          ? (['done', 'protected', 'state-yes', RESULT_TEXTS.paid, ''] as const)
+          ? (['done', 'protected', 'state-yes', RESULT_TEXTS.paid, props.settling ? RESULT_TEXTS.settling : ''] as const)
           : (['done', 'danger', 'state-no', RESULT_TEXTS.failed, props.why ?? RESULT_TEXTS.failedNote] as const)
   const data = phase === 'included' ? { 'data-block': String(props.block ?? '') } : testid === 'done' ? { 'data-status': phase, 'data-hash': props.hash ?? undefined } : {}
   return (

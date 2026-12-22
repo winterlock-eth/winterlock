@@ -6,12 +6,12 @@ import { short } from '../lib/chain'
 import type { FlatIntent } from '../lib/flat-intent'
 import { flatNetworkName } from '../lib/flat-networks'
 import {
-  type FlatAccount, cancelPendingFlat, connectFlat, flatPayment, readFlat, readPendingFlat, requireNoPayment,
+  type FlatAccount, TwoUnconfirmedError, cancelPendingFlat, connectFlat, doneInBlock, flatPayment, readFlat, readPendingFlat, requireNoPayment,
   requireReviewedAccount, resolveFlatPayment, resumeFlatPayment,
 } from '../lib/flat-owner'
 import { type FlatOutcome, FlatWaitingError } from '../lib/flat-receipt'
 import { type FlatQuote, quoteFlat } from '../lib/flat-relay'
-import { cancelTx, decode, safeTx } from '../lib/safe'
+import { SAFE_ABI, cancelTx, decode, safeTx } from '../lib/safe'
 import { type FlatToken, flatTokenBalances } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
 import type { Env } from '../lib/flows'
@@ -19,6 +19,7 @@ import { recordRecipient } from '../lib/recipient-book'
 import { submit } from '../lib/submit-strip'
 import { Addr, Amount, ErrorLine, HoldButton, Panel, Progress, Screen, ScreenFoot, useAction } from '../ui'
 import { CallLine } from './flat-site-review'
+import { RESULT_TEXTS } from './send-result'
 import { useSubmitStrip } from './submit-strip'
 import { TransferAmount, TransferRecipient, TransferSummary } from './transfer-fields'
 
@@ -85,6 +86,18 @@ export async function checkWaiting(env: Env, w: { chain: number; account: FlatAc
   return 'recorded'
 }
 
+/** Whether the Safe's nonce has moved past a payment that waited in no block when the wallet was read:
+ * `changed` then, so the wallet is read again and the payment checked; false while it is open, or
+ * where the read fails, to be asked again. */
+async function nonceMoved(pending: PendingTransfer): Promise<Checked | false> {
+  try {
+    const { client } = await connectFlat()
+    return await client.readContract({ address: pending.safe, abi: SAFE_ABI, functionName: 'nonce' }) > pending.nonce && 'changed'
+  } catch {
+    return false
+  }
+}
+
 /** Runs `check` after `first` ms and then every RECHECK_MS until it isn't false (`done`). After a
  * failure the wait doubles; after RECHECK_FAILURES in a row it stops, with the last error
  * (`stopped`). Returns the way to end it. */
@@ -112,18 +125,21 @@ export function keepChecking<T>(check: () => Promise<T | false>, first: number, 
   }
 }
 
-/** Checks each signed payment of `pending` that may settle by itself (keepChecking): one timer for
- * the earlier one and one for the later, each with its own waits and its own stop, begun again once
- * the wallet as read shows that one of the two changed. `w`, the wallet read; none, no checks. */
+/** Checks each signed payment of `pending` that may settle by itself (keepChecking), and watches the
+ * Safe's nonce for one that waits in no block yet (nonceMoved), so it doesn't stay pending on a
+ * screen left open once it is in one: one timer for the earlier one and one for the later, each
+ * with its own waits and its own stop, begun again once the wallet as read shows that one of the
+ * two changed. `w`, the wallet read; none, no checks. */
 export function useWaitingChecks(env: Env, w: { chain: number; account: FlatAccount } | undefined, pending: PendingTransfer | undefined, first: number,
   done: (p: PendingTransfer, how: Checked) => void, stopped?: (p: PendingTransfer, e: unknown) => void) {
   const all = waitingPayments(pending)
   const start = (p: PendingTransfer | undefined) => {
-    const on = !!w && !!p && maySettle(w.account, p)
+    const settles = !!w && !!p && maySettle(w.account, p)
     useEffect(() => {
-      if (!on) return
+      if (!w || !p) return
+      if (!settles) return keepChecking(() => nonceMoved(p), RECHECK_MS, how => done(p, how))
       return keepChecking(() => checkWaiting(env, w, p), first, how => done(p, how), e => stopped?.(p, e))
-    }, [env, on, p && standing(p)])
+    }, [env, settles || w?.account, p && standing(p)])
   }
   start(all[0])
   start(all[1])
@@ -133,7 +149,8 @@ export function useWaitingChecks(env: Env, w: { chain: number; account: FlatAcco
 export const CHECKING = 'Checking the recipient, available balance and fee'
 
 /** The pending screen's one sentence for a transaction on chain whose block isn't final yet: what
- * it did, as the wallet will record it (`status`, missing in older records), and the wait. `kind`:
+ * it did, as the wallet will record it (`status`, missing in older records), and the wait, a quiet
+ * one where it did what it was signed for (doneInBlock). `kind`:
  * what the approval shown does. */
 export function includedText(kind: FlatIntent['kind'], included: NonNullable<PendingTransfer['included']>) {
   const at = `in block ${included.block}`
@@ -142,7 +159,7 @@ export function includedText(kind: FlatIntent['kind'], included: NonNullable<Pen
     : included.status === 'failed' ? `Failed ${at}, and its nonce is used`
     : included.status === 'superseded' ? `Another transaction used this nonce ${at}`
     : `A transaction used this nonce ${at}`
-  return `${did}. Waiting for the network to confirm it, usually within 15 minutes.`
+  return `${did}. ${doneInBlock({ included }) ? RESULT_TEXTS.settling : 'Waiting for the network to confirm it, usually within 15 minutes.'}`
 }
 
 /** The second signed payment, on the pending screen of the first or the next: in a block, as
@@ -339,6 +356,7 @@ export function WalletSend(props: Props) {
   </>
   if (pending) {
     const cancelling = pending.intent.kind === 'cancel'
+    const done = doneInBlock(pending)
     // A pending cancellation keeps the payment it cancels: that one can still win the nonce.
     const shown = cancelling && pending.original ? pending.original : pending
     const open = wallet.nonce === pending.nonce
@@ -348,13 +366,15 @@ export function WalletSend(props: Props) {
     // what a resend submits again, as the release's hold said it
     const resent = cancelling ? 'cancellation' : pending.intent.kind === 'call' ? 'transaction' : 'payment'
     return (
-      <Screen title="Pending transfer" back={props.back} testid="send-pending">
-        <Panel title={cancelling ? 'Cancellation signed' : 'Already signed'} testid="pending-panel" >
+      <Screen title={done ? RESULT_TEXTS.title : 'Pending transfer'} back={props.back} testid="send-pending">
+        <Panel title={done ? 'Done' : cancelling ? 'Cancellation signed' : 'Already signed'} testid="pending-panel" >
           {pending.included
             ? <p data-testid="pending-included" data-kind={pending.intent.kind} data-status={pending.included.status}>{includedText(shown.intent.kind, pending.included)}</p>
             : <p data-testid="pending-kind" data-kind={pending.intent.kind}>{cancelling
               ? 'You signed a cancellation of this transaction. Either can still execute at this nonce, not both. Check the receipt before paying again.'
               : `This ${pending.intent.kind === 'call' ? 'transaction' : 'payment'} may still execute. Check its receipt before sending again.`}</p>}
+          {/* both in a block: Send leads here, as the next payment waits for the first to be final */}
+          {pending.included && pending.other?.included && <p data-testid="pending-two">{new TwoUnconfirmedError().message}</p>}
           {pending.other && <p class="t-small" data-testid="pending-other" data-nonce={String(pending.other.nonce)}>{otherText(pending.other)}</p>}
           <PendingSummary chain={chain} safe={wallet.safe} intent={shown.intent} to={shown.to} value={shown.value} />
           <Terms {...props} nonce={pending.nonce} value={cancelling ? 0n : pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />

@@ -103,6 +103,8 @@ export interface ActivityEntry {
   explorer: string | null
   /** false where the Safe's call failed (Safe's ExecutionFailure) */
   ok: boolean
+  /** in a block that isn't final yet (the flat wallet's own reads, flat-home.ts) */
+  settling?: true
   /** a multisig transaction of the Safe's own (safeTxFacts); none for a module's or a transfer */
   safeTx?: SafeTxFacts
   /** for 'signers', the threshold the change sets, where it sets one, and the signer a replacement

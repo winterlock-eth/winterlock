@@ -87,7 +87,7 @@ export function teamPort(env: Env, at: { wallet: FlatAccount; chain: number; saf
 }
 
 /** A standing as the result screen shows it. */
-function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?: bigint; why?: string; signatures?: { have: number; of: number }; ready?: true; behind?: bigint } {
+function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?: bigint; settling?: boolean; why?: string; signatures?: { have: number; of: number }; ready?: true; behind?: bigint } {
   switch (s.phase) {
     case 'signatures':
       return { phase: 'signatures', hash: null, signatures: { have: s.have, of: s.of } }
@@ -96,7 +96,8 @@ function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?:
     case 'sending':
       return { phase: 'sending', hash: null, behind: s.behind }
     case 'included':
-      return { phase: 'included', hash: s.transaction, block: s.block }
+      // its call succeeded: paid, though its block isn't final yet
+      return s.ok ? { phase: 'paid', hash: s.transaction, settling: true } : { phase: 'included', hash: s.transaction, block: s.block }
     case 'paid':
       return { phase: 'paid', hash: s.transaction }
     case 'failed':
@@ -107,16 +108,16 @@ function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?:
 /** Our result screen after a hold on a team Safe's transaction, as the wallet's own payment has it
  * (flat-send.tsx, FlatResult): `start`, what the hold does (the proposal, a signature, a hand-in),
  * run once as the screen opens, its steps unsaid as the wallet's are; none where it is already on
- * its way. Waiting for signatures as it counts them where it only signs (`review.sends` false), else
- * Sending; then in its block, Paid or Failed, where it stands (`standing`) read again every `recheck`
- * ms (RECHECK_MS where unsaid). Check receipt while it is in its block. A refusal before anything
- * was signed ends Failed with its words. Try again leads back: after any failure where it leads to
- * a new payment (`onAgain`, the proposer's form), after that refusal alone where it leads back to
- * the review (`onRefused`). A post that failed is held to send again, as the same bytes, unless the
- * relayer's queue turns out to hold this browser's vote (`held`): then it counts as posted; a fully
- * signed one nobody handed in is held to hand in (`handIn`). Once Paid, Transaction details opens
- * `details`: the wallet records a paid one once its block is final, and its Activity lists it
- * (lib/team-send.ts, recordPaid). */
+ * its way. Waiting for signatures as it counts them where it only signs (`review.sends` false),
+ * else Sending; then Paid from its block on, or Failed, where it stands (`standing`) read again
+ * every `recheck` ms (RECHECK_MS where unsaid) until its block is final. Check receipt while it is
+ * in its block with another outcome. A refusal before anything was signed ends Failed with its
+ * words. Try again leads back: after any failure where it leads to a new payment (`onAgain`, the
+ * proposer's form), after that refusal alone where it leads back to the review (`onRefused`). A
+ * post that failed is held to send again, as the same bytes, unless the relayer's queue turns out
+ * to hold this browser's vote (`held`): then it counts as posted; a fully signed one nobody handed
+ * in is held to hand in (`handIn`). Once Paid, Transaction details opens `details`: its Activity
+ * lists it from its block on (lib/team-send.ts, keepPaid). */
 export function TeamResult(props: {
   env: Env
   chain: number
@@ -214,14 +215,14 @@ export function TeamResult(props: {
   }
   const lost = !posted && !!act.error
   useEffect(() => {
-    if ((!posted && !lost) || at.phase === 'paid' || at.phase === 'failed') return
+    if ((!posted && !lost) || (at.phase === 'paid' && !at.settling) || at.phase === 'failed') return
     let active = true
     const timer = setInterval(() => void recheck.current(() => active && live.current).catch(() => {}), props.recheck ?? RECHECK_MS)
     return () => {
       active = false
       clearInterval(timer)
     }
-  }, [posted, lost, at.phase, props.recheck])
+  }, [posted, lost, at.phase, at.settling, props.recheck])
   return (
     <SendResult
       phase={at.phase}
@@ -232,6 +233,7 @@ export function TeamResult(props: {
       hash={at.hash}
       safeTxHash={props.hash}
       block={at.block}
+      settling={at.settling}
       why={at.why}
       signatures={at.signatures}
       behind={at.behind}

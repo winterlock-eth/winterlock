@@ -1207,7 +1207,7 @@ async function overSaved<T>(db: IDBDatabase, work: () => Promise<T>): Promise<T>
 }
 
 /** The signed payments whose outcome isn't recorded yet, the lower nonce first: at most two. */
-async function savedPayments(db: IDBDatabase, local: Local) {
+async function savedPayments(db: IDBDatabase, local: Pick<Local, 'chain'>) {
   if (isLocked(db)) throw new LockedError(LOCKED_SAVED)
   if (!keyOf(db)) throw new Error('Unlock the wallet first.')
   const saved: PendingPayment[] = []
@@ -1220,6 +1220,22 @@ async function savedPayments(db: IDBDatabase, local: Local) {
     saved.push(value)
   }
   return saved.sort((a, b) => Number(BigInt(a.safeTx.nonce) - BigInt(b.safeTx.nonce)))
+}
+
+/** Whether a signed payment (readPendingFlat) did what it was signed for, or its cancellation did, in
+ * a block this wallet's own RPC showed: done for the member, though the wallet keeps its approval
+ * until that block is final, and has it pending again where a reorganization drops the block. Never
+ * one that failed, nor one whose nonce another transaction used. */
+export const doneInBlock = (p: { included?: { status?: FlatOutcome['status'] } }) => p.included?.status === 'paid' || p.included?.status === 'cancelled'
+
+/** The payments of `safe` done in a block whose outcome isn't recorded yet (doneInBlock), in the
+ * shape of their records (archive), for Activity, which checks each on chain again. */
+export async function donePayments(db: IDBDatabase, chain: number, safe: Address) {
+  return (await savedPayments(db, { chain })).filter(p => p.safe === safe && doneInBlock(p)).map(p => {
+    const { transaction, winner, status } = p.included!
+    const summary: FlatOutcome = { status: status!, hash: p.original?.hash ?? p.hash, safe, nonce: p.safeTx.nonce, transaction, winner }
+    return { saved: withoutHint(p), summary }
+  })
 }
 
 /** The saved payment to act on: the lowest nonce not seen in a block (an earlier one again, once a
@@ -1295,7 +1311,7 @@ async function noteIncluded(db: IDBDatabase, pending: PendingPayment, run?: Pick
   return value
 }
 
-const notFound = (e: unknown) =>
+export const notFound = (e: unknown) =>
   ['TransactionNotFoundError', 'TransactionReceiptNotFoundError', 'BlockNotFoundError'].includes((e as Error)?.name)
 
 /** The transaction the approval's hint names, checked again as at first. Undefined once it left

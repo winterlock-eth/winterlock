@@ -48,6 +48,8 @@ export const DETAIL_TEXTS = {
   toActivity: 'Back to Activity',
   status: 'Status',
   confirmed: 'Confirmed',
+  /** under Confirmed while its block isn't final yet */
+  settling: 'Final in a few minutes.',
   failed: 'Failed',
   /** under Failed: why, as far as the chain says */
   failedWhy: 'The Safe’s call failed, so nothing moved. The network fee was still paid.',
@@ -223,7 +225,7 @@ export function DetailView(props: {
   const facts = (
     <div class="tx-facts" data-testid="activity-detail-facts">
       <dl class="tx-facts__group">
-        <Status ok={entry.ok} />
+        <Status ok={entry.ok} settling={entry.settling} />
         <Fact label={DETAIL_TEXTS.date} testid="activity-detail-date">
           <time dateTime={new Date(entry.at).toISOString()}>{fullDate(entry.at)}</time>
         </Fact>
@@ -440,15 +442,23 @@ function Fact(props: { label: string; children: ComponentChildren; wide?: boolea
   )
 }
 
-/** Confirmed, in amber, or Failed in the danger colour with why. */
-function Status(props: { ok: boolean }) {
+/** Confirmed, in amber, with a quiet line while its block isn't final yet (`settling`), or Failed in
+ * the danger colour with why. */
+function Status(props: { ok: boolean; settling?: boolean }) {
   return (
     <Fact label={DETAIL_TEXTS.status} testid="activity-detail-status" data={{ ok: String(props.ok) }}>
       {props.ok ? (
-        <span class="state-mark state-mark--protected">
-          <Glyph id="state-yes" />
-          {DETAIL_TEXTS.confirmed}
-        </span>
+        <>
+          <span class="state-mark state-mark--protected">
+            <Glyph id="state-yes" />
+            {DETAIL_TEXTS.confirmed}
+          </span>
+          {props.settling && (
+            <span class="tx-facts__note" data-testid="activity-detail-settling">
+              {DETAIL_TEXTS.settling}
+            </span>
+          )}
+        </>
       ) : (
         <>
           <FailedMark />

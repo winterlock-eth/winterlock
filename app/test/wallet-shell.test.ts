@@ -276,6 +276,15 @@ describe('an existing wallet', () => {
     expect(at(`${HOME}/send`, { pending: { ...next, included }, account: { ...account, nonce: 5n } })).toBe('pending')
   })
 
+  it('Home’s block counts no payment done in a block, final or not; one that failed there, or was replaced, still', async () => {
+    const waits = async (pending: PendingTransfer) => (await (shell('/', { pending }).own.props.value as (db: IDBDatabase) => Promise<{ nonce: bigint }[]>)({} as IDBDatabase)).map((x) => x.nonce)
+    const inBlock = (status?: 'paid' | 'cancelled' | 'failed' | 'superseded') => ({ ...PENDING, included: { transaction: TX_HASH, block: 7n, status } })
+    for (const status of ['paid', 'cancelled'] as const) expect(await waits(inBlock(status)), status).toEqual([])
+    for (const status of ['failed', 'superseded', undefined] as const) expect(await waits(inBlock(status)), status).toEqual([3n])
+    // one behind it waits on
+    expect(await waits({ ...PENDING, nonce: 4n, other: inBlock('paid') })).toEqual([4n])
+  })
+
   it('a token payment that waits shows its token; a cancellation, the payment it cancels', () => {
     const usdc = { address: TOKEN, symbol: 'USDC', decimals: 6 }
     const token = { ...PENDING, to: TOKEN, value: 0n, intent: { kind: 'erc20', nonce: 3n, token: usdc, to: TO, amount: 2_000_000n } } as PendingTransfer
@@ -720,6 +729,46 @@ describe('WalletShell auto-check for pending transfers', () => {
       expect(asked.filter((h) => h === SECOND).length).toBeGreaterThan(6)
       expect(waits.filter((n) => n > 1)).toEqual([2, 4, 8, 16, 32])
       expect(reload).not.toHaveBeenCalled()
+    } finally {
+      await unmount()
+    }
+  })
+
+  it('a payment in no block when the wallet was read: the Safe’s nonce is watched, and the wallet read again once it moved past', async () => {
+    // each wait of RECHECK_MS ends when `next` says so
+    const waits: (() => void)[] = []
+    const real = globalThis.setTimeout
+    vi.stubGlobal('setTimeout', (f: () => void, ms = 0, ...rest: unknown[]) => (ms === RECHECK_MS ? waits.push(f) : real(f, ms, ...rest)))
+    const next = () => act(async () => {
+      expect(waits).toHaveLength(1)
+      waits.shift()!()
+      await new Promise((r) => real(r, 5))
+    })
+    let nonce = 3n
+    const readContract = vi.fn(async () => nonce)
+    const resolve = vi.fn()
+    flatOwnerMocks.connectFlat = async () => ({ chain: CHAIN, client: { readContract } })
+    flatOwnerMocks.resolveFlatPayment = resolve
+    const w: ShellWallet = {
+      account: { ...account, nonce: 3n },
+      chain: CHAIN,
+      pending: { ...PENDING, nonce: 3n, included: undefined },
+      send: h('main', null) as VNode,
+      siteBar: null,
+      asks: null,
+    }
+    const { reload, unmount } = await mountShell(w)
+    try {
+      await next()
+      expect(readContract).toHaveBeenCalled()
+      expect(reload).not.toHaveBeenCalled()
+      readContract.mockRejectedValueOnce(new Error('HTTP request failed.'))
+      await next()
+      expect(reload).not.toHaveBeenCalled()
+      nonce = 4n
+      await next()
+      expect(reload).toHaveBeenCalledOnce()
+      expect(resolve).not.toHaveBeenCalled()
     } finally {
       await unmount()
     }

@@ -11,9 +11,10 @@ import { FLAT_CHAIN_PARAMS } from '../src/lib/flat-chain-params'
 import { enrollFlatTree } from '../src/lib/flat-d6'
 import { type FlatAsk, flatDapps } from '../src/lib/flat-dapps'
 import {
-  type Local, cancelPendingFlat, closeFlatNotice, connectFlat, flatNotices, flatPayment, holdFlatPayment, lastFlatOutcome, readFlat, readPendingFlat,
+  type Local, cancelPendingFlat, closeFlatNotice, connectFlat, doneInBlock, flatNotices, flatPayment, holdFlatPayment, lastFlatOutcome, readFlat, readPendingFlat,
   replaceFlatDevice, resolveFlatPayment, resumeFlatPayment, retirePendingFlat, setupFlat,
 } from '../src/lib/flat-owner'
+import { flatRecords, readFlatActivity } from '../src/lib/flat-home'
 import type { Core } from '../src/lib/keylog'
 import { withFlatRefund } from '../src/lib/flat-relay'
 import { SAFE_ABI, type SafeTx, cancelTx, execCalldata, fromService, safeTx } from '../src/lib/safe'
@@ -490,4 +491,30 @@ localTest('the relayer still has a payment as included that a reorganization dro
   await cancelPendingFlat(env, local, (await pending())!.hash, undefined, cancel)
   expect(sent).toBe(2)
   expect((await readFlat(env, local)).nonce).toBe(1n)
+}, 120_000)
+
+localTest('Activity lists a payment from its block on, final in a few minutes; a reorganization takes it off again and leaves it pending', async () => {
+  const f = await fixture()
+  await flatPayment(f.env, f.local, f.tx(0n))
+  const paid = (await f.pending())!
+  expect(doneInBlock(paid)).toBe(true)
+  // nothing is recorded: the approval is kept, and the outcome isn't
+  expect(await lastFlatOutcome(f.db, f.local.chain, f.safe)).toBeUndefined()
+  expect(await flatRecords(f.db, f.local.chain, f.safe)).toEqual([])
+  const sent = async () => (await readFlatActivity(f.db, f.local, f.safe)).entries.filter(e => e.kind !== 'received')
+  expect(await sent()).toMatchObject([{ id: paid.hash, kind: 'sent', ok: true, settling: true, hash: paid.included!.transaction }])
+
+  await f.reorg()
+  expect(await sent()).toEqual([])
+  await expect(f.check(paid.hash)).rejects.toThrow()
+  expect((await f.pending())!.included).toBeUndefined()
+  expect(await sent()).toEqual([])
+
+  await resumeFlatPayment(f.env, f.local, () => {}, paid.hash)
+  expect(doneInBlock((await f.pending())!)).toBe(true)
+  await f.mine(3)
+  expect(await f.check(paid.hash)).toMatchObject({ status: 'paid' })
+  const listed = await sent()
+  expect(listed).toMatchObject([{ id: paid.hash, ok: true }])
+  expect(listed[0].settling).toBeUndefined()
 }, 120_000)

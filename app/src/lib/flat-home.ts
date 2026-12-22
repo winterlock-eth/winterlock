@@ -12,20 +12,23 @@
 // into the Safe come from its SafeReceived events (ETH) and the Transfer events of the tokens above,
 // over the last ACTIVITY_BLOCKS blocks, and for the wallet's own Safe never from before the wallet's
 // first block (flat-owner.ts, flatSafeHistoryStart), in requests within the chain's log cap
-// (log-range.ts). A transfer of nothing is left out, as address poisoning sends them.
+// (log-range.ts). A transfer of nothing is left out, as address poisoning sends them. A payment done
+// in a block that isn't final yet is listed too, `settling`, from what the wallet keeps of it
+// (doneRecords): each read finds its execution on chain again, so one a reorganization took away
+// isn't listed.
 
 import { type Address, type Hex, type PublicClient, getAddress, isAddressEqual, parseAbiItem } from 'viem'
 import type { ActivityAmount, ActivityEntry } from './activity'
 import { tokenLabel } from './balance-changes'
 import type { Ctx } from './chain'
 import { all } from './db'
-import { type Local, flatSafeHistoryStart } from './flat-owner'
-import type { FlatOutcome } from './flat-receipt'
+import { type Local, donePayments, flatSafeHistoryStart, notFound } from './flat-owner'
+import { type FlatOutcome, executionOf, finalBlock } from './flat-receipt'
 import { listedTokens } from './flat-tokens'
 import { type Held, heldTokens, knownTokens, mergeSeen, seenTokens } from './held-tokens'
 import { ERC20_ABI, type SafeTx, decode, fromService, tokensOf } from './safe'
 import { readChainLogs } from './log-range'
-import { openRecord } from './sealed'
+import { FLAT_INCLUDED_PREFIX, openRecord } from './sealed'
 
 /** How many blocks back Activity reads the transfers into the Safe. */
 export const ACTIVITY_BLOCKS = 10_000n
@@ -61,17 +64,28 @@ export interface FlatRecord {
 }
 
 /** The wallet's settled payments for `safe`, in no order. While the vault is locked there are none. */
-export async function flatRecords(db: IDBDatabase, chain: number, safe: Address): Promise<FlatRecord[]> {
-  const prefix = `${OUTCOME}${chain}:${getAddress(safe)}:`
+export const flatRecords = (db: IDBDatabase, chain: number, safe: Address): Promise<FlatRecord[]> => sealedRecords(db, `${OUTCOME}${chain}:${getAddress(safe)}:`)
+
+/** The wallet's payments from `safe` it saw done in a block, their outcome not recorded yet: its own
+ * (flat-owner.ts, donePayments), and a team Safe's (team-send.ts, keepPaid). A hint each: a
+ * reorganization can have taken the block away since. */
+async function doneRecords(db: IDBDatabase, chain: number, safe: Address): Promise<FlatRecord[]> {
+  const own = await donePayments(db, chain, safe).catch(() => [])
+  return [...own.map(recordOf), ...(await sealedRecords(db, `${FLAT_INCLUDED_PREFIX}${chain}:${safe}:`))]
+}
+
+function recordOf({ saved, summary }: { saved: any; summary: FlatOutcome }): FlatRecord {
+  const ran = saved.original && summary.winner === saved.original.hash ? saved.original : saved
+  return { summary, tx: fromService(ran.safeTx) }
+}
+
+async function sealedRecords(db: IDBDatabase, prefix: string): Promise<FlatRecord[]> {
   const raw = await all<{ key: string; sealed?: unknown; value?: unknown }>(db, 'settings', IDBKeyRange.bound(prefix, `${prefix}￿`))
   const out: FlatRecord[] = []
   for (const r of raw) {
     if (!r.sealed || 'value' in r) throw new Error('Invalid payment history seal.')
     const value = (await openRecord(db, 'settings', r)).value as { saved?: any; summary?: FlatOutcome } | undefined
-    const saved = value?.saved
-    if (!saved?.safeTx || !value?.summary) continue
-    const ran = saved.original && value.summary.winner === saved.original.hash ? saved.original : saved
-    out.push({ summary: value.summary, tx: fromService(ran.safeTx) })
+    if (value?.saved?.safeTx && value.summary) out.push(recordOf({ saved: value.saved, summary: value.summary }))
   }
   return out
 }
@@ -119,8 +133,9 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
   const ctx = flatCtx(local)
   safe = getAddress(safe)
   const records = await flatRecords(db, chain, safe)
+  const done = (await doneRecords(db, chain, safe)).filter((d) => !records.some((r) => r.summary.hash === d.summary.hash))
   const [tokens, latest, floor] = await Promise.all([
-    flatTokens(db, chain, safe, options.listed, records),
+    flatTokens(db, chain, safe, options.listed, [...records, ...done]),
     client.getBlockNumber(),
     // Only the wallet's own Safe cannot predate the wallet's first block. Any other Safe (a team
     // Safe) may be older, and while locked the wallet's keys are sealed: only the window is read.
@@ -172,8 +187,18 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
     return { entry, block: receipt.blockNumber, index: receipt.transactionIndex, log: Number.MAX_SAFE_INTEGER }
   }
 
+  // one done in a block: listed while its execution is still on chain, `settling` until that is final
+  const inBlock = async (r: FlatRecord): Promise<Placed | null> => {
+    const { nonce, transaction, winner } = r.summary
+    const run = await executionOf(local, safe, BigInt(nonce), transaction!).catch((e) => (notFound(e) || (unread ??= e), undefined))
+    if (!run?.success || run.safeHash !== winner?.toLowerCase()) return null
+    const p = await own({ ...r, summary: { ...r.summary, refund: String(run.refund) } })
+    if (p && p.block > (await finalBlock(client, chain))) p.entry.settling = true
+    return p
+  }
+
   const [placed, received, transfers] = await Promise.all([
-    Promise.all(records.map(own)),
+    Promise.all([...records.map(own), ...done.map(inBlock)]),
     logs((range) => client.getLogs({ address: safe, event: SAFE_RECEIVED, strict: true, ...range })),
     tokens.length ? logs((range) => client.getLogs({ address: tokens, event: TRANSFER, args: { to: safe }, strict: true, ...range })) : Promise.resolve([]),
   ])

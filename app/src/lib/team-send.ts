@@ -31,6 +31,7 @@ import { type Posted, keepsSignature, postConfirmation, postProposal, queuesFor,
 import { type RelayedView, handIn, relayerTerms, relayerUrl } from './relayer'
 import { SAFE_ABI, type SafeTx, fromService, pack } from './safe'
 import { relayed } from './safe-quote'
+import { FLAT_INCLUDED_PREFIX } from './sealed'
 import { ServiceError } from './service'
 import { TEAM_NOT_CALL, TEAM_SELF_CALL, refuseTakeover, teamSelfCall } from './takeover'
 
@@ -171,12 +172,13 @@ export class RelayerStandingError extends Error {
 /** Where a team Safe's transaction stands: waiting for signatures (`have` of `of` that count);
  * fully signed but not handed in (`ready`; `why`, the relayer's refusal where it refused it); handed
  * in (`behind`: the Safe's nonce, where it waits at the relayer behind that earlier transaction); in
- * a block not final yet; paid; failed, where its call failed or another transaction used its nonce. */
+ * a block not final yet (`ok`: its call succeeded, so it is paid unless a reorganization drops the
+ * block); paid; failed, where its call failed or another transaction used its nonce. */
 export type TeamStanding =
   | { phase: 'signatures'; have: number; of: number }
   | { phase: 'ready'; have: number; of: number; why?: string }
   | { phase: 'sending'; behind?: bigint }
-  | { phase: 'included'; block: bigint; transaction: Hex }
+  | { phase: 'included'; block: bigint; transaction: Hex; ok: boolean }
   | { phase: 'paid'; transaction: Hex }
   | { phase: 'failed'; transaction?: Hex; why: string }
 
@@ -186,7 +188,7 @@ export type TeamStanding =
  * Safe's nonce, and its signatures as the Safe counts them. Once its nonce is used, the Safe's
  * execution at that nonce says whether it was this transaction: one executed directly, or whose
  * record the relayer no longer has, is paid all the same. Paid once its block is final: recorded
- * then for Activity. */
+ * then for Activity, which lists it from its block on (keepPaid). */
 export async function teamStanding(env: Env, local: Local, safe: Address, tx: SafeTx, hash: Hex): Promise<TeamStanding> {
   const { chain, client } = local
   let rec: RelayedView | null = null
@@ -200,9 +202,9 @@ export async function teamStanding(env: Env, local: Local, safe: Address, tx: Sa
   const ran = async (run: Execution): Promise<TeamStanding> => {
     const transaction = run.receipt.transactionHash
     const { final } = await confirmation(client, chain, run.receipt.blockNumber, run.receipt.blockHash)
-    if (!final) return { phase: 'included', block: run.receipt.blockNumber, transaction }
+    if (run.success) await keepPaid(env.db, chain, getAddress(safe), tx, hash, transaction, run.refund, final)
+    if (!final) return { phase: 'included', block: run.receipt.blockNumber, transaction, ok: run.success }
     if (!run.success) return { phase: 'failed', transaction, why: TEAM_TEXTS.failed }
-    await recordPaid(env.db, chain, getAddress(safe), tx, hash, transaction, run.refund)
     return { phase: 'paid', transaction }
   }
   // sent, it may be in a block before the relayer says so
@@ -264,10 +266,11 @@ async function usedNonce(local: Local, safe: Address, nonce: bigint): Promise<Ex
 /** A team Safe's paid transaction where Activity reads the wallet's payments (flat-home.ts,
  * flatRecords: flat-outcome.v1:<chain>:<safe>:<SafeTx hash>:<registration>, the registration of
  * this browser's payment key for the Safe), sealed as they are. Not the wallet's last outcome, which
- * is its own Safe's. Without a key here there is nothing to record it under. */
-async function recordPaid(db: IDBDatabase, chain: number, safe: Address, tx: SafeTx, hash: Hex, transaction: Hex, refund: bigint) {
+ * is its own Safe's. Before its block is final (`final` false), only a hint under a key of its own,
+ * which Activity checks on chain at each read. Without a key here there is nothing to record it under. */
+async function keepPaid(db: IDBDatabase, chain: number, safe: Address, tx: SafeTx, hash: Hex, transaction: Hex, refund: bigint, final: boolean) {
   const registration = await teamRegistration(db, chain, safe)
   if (!registration) return
-  const summary = { status: 'paid' as const, hash, safe, nonce: String(tx.nonce), transaction, refund: String(refund) }
-  await writeStrict(db, 'settings', [{ key: `flat-outcome.v1:${chain}:${safe}:${hash}:${registration}`, value: { saved: { safeTx: flatTxJson(tx) }, summary } }])
+  const summary = { status: 'paid' as const, hash, safe, nonce: String(tx.nonce), transaction, winner: hash, refund: String(refund) }
+  await writeStrict(db, 'settings', [{ key: `${final ? 'flat-outcome.v1:' : FLAT_INCLUDED_PREFIX}${chain}:${safe}:${hash}:${registration}`, value: { saved: { safeTx: flatTxJson(tx) }, summary } }])
 }
