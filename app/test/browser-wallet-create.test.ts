@@ -472,15 +472,16 @@ describe('Last transfer dismissal', () => {
     expect(q('done')?.getAttribute('data-status')).toBe('failed')
   })
 
-  it('has no Close where Activity doesn’t list the outcome: superseded and retired keep their only notice', async () => {
-    await homeWith({ ...OUTCOME_1, status: 'superseded' })
+  it('has a Close whatever the outcome, as Activity lists each: superseded and retired too (#382)', async () => {
+    for (const o of [{ status: 'superseded' }, { status: 'retired', transaction: undefined }, { status: 'failed' }] as const) {
+      await homeWith({ ...OUTCOME_1, ...o })
+      expect(q('done')?.getAttribute('data-status')).toBe(o.status)
+      expect(q('result-dismiss')).not.toBeNull()
+      await act(() => render(null, root as never))
+    }
+    // no transaction where there has to be one: Activity can't list it
+    await homeWith({ ...OUTCOME_1, status: 'superseded', transaction: undefined })
+    expect(q('done')?.getAttribute('data-status')).toBe('superseded')
     expect(q('result-dismiss')).toBeNull()
-    await act(() => render(null, root as never))
-    await homeWith({ ...OUTCOME_1, status: 'retired', transaction: undefined })
-    expect(q('done')?.getAttribute('data-status')).toBe('retired')
-    expect(q('result-dismiss')).toBeNull()
-    await act(() => render(null, root as never))
-    await homeWith({ ...OUTCOME_1, status: 'failed' })
-    expect(q('result-dismiss')).not.toBeNull()
   })
 })

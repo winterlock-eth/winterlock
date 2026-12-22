@@ -125,8 +125,9 @@ export function FlatDetail(props: { chain: number; safe: Address; id: string; li
   const { chain, safe, id } = props
   const read = async (db: IDBDatabase) => {
     const kept = listedEntry(chain, safe, id)
-    // one in a block not final yet is read again: it can be final since, or gone
-    if (kept && !kept.settling) return kept
+    // one in a block not final yet is read again: it can be final since, or gone; one that never ran
+    // too: the same payment, signed again, can have run since under the same hash
+    if (kept && !kept.settling && !kept.never) return kept
     const l = await (props.list ?? readList)(db, safe)
     const entry = l.entries.find((e) => e.id === id)
     if (entry) return entry

@@ -119,6 +119,8 @@ export const TEXTS = {
   more: 'Show more',
   /** a transaction whose call failed, where its amount would be */
   failed: 'Failed',
+  /** a payment signed here that never ran and can't any more */
+  never: 'Not sent',
   /** a transaction of the Safe's own that swapped one token for another */
   swapped: 'Swapped',
   /** before what a swap brought in, under what left */
@@ -137,7 +139,8 @@ export const TEXTS = {
 }
 
 /** A row's title: what happened. */
-export function titleOf(e: Pick<ActivityEntry, 'kind' | 'change' | 'calls'> & { swap?: ActivitySwap | null }): string {
+export function titleOf(e: Pick<ActivityEntry, 'kind' | 'change' | 'calls' | 'never'> & { swap?: ActivitySwap | null }): string {
+  if (e.never) return TEXTS.never
   if (e.swap) return TEXTS.swapped
   switch (e.kind) {
     case 'received':
@@ -946,6 +949,8 @@ export interface RowModel {
   swap: ActivitySwap | null
   party: Address | null
   ok: boolean
+  /** it never ran: its amount without a sign, as nothing left, and no "Failed" */
+  never?: boolean
   /** when it was executed */
   when: { at: number }
   /** where it opens: the explorer's page in a new tab (`external`), or its screen here */
@@ -965,16 +970,17 @@ export function pastRow(e: ActivityEntry): RowModel {
     key: e.id,
     kind: e.kind,
     title: titleOf(e),
-    amounts: [...(e.amount ? [{ a: e.amount, out, signed: true }] : []), ...moved],
+    amounts: [...(e.amount ? [{ a: e.amount, out, signed: !e.never }] : []), ...moved],
     ...(moved.length ? { moved } : {}),
     swap: e.swap ?? null,
     party: e.party,
     ok: e.ok,
+    ...(e.never ? { never: true } : {}),
     when: { at: e.at },
     href: e.explorer,
     external: true,
     short: e.kind === 'received' || e.kind === 'sent',
-    hash: e.hash,
+    hash: e.hash ?? undefined,
   }
 }
 
@@ -1076,7 +1082,7 @@ function Count(props: { rest: Shown[] }) {
  * screen reader and on hover. */
 function Lead(props: { r: RowModel }) {
   const { r } = props
-  if (!r.ok)
+  if (!r.ok && !r.never)
     return (
       <>
         <span class="state-mark state-mark--danger" data-testid="activity-failed">

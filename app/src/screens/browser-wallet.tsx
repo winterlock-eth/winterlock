@@ -232,7 +232,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     void closeFlatNotice(env.db, chain, safe, outcome).catch(() => {})
   }
   /** Last transfer, and the earlier ones still to be told of (flatNotices). The last one has a Close
-   * where Activity lists it, so its notice stays there, or once a newer payment waits. */
+   * where Activity lists it (inActivity), so its notice stays there, or once a newer payment waits. */
   const results = ({ wallet: { safe }, chain, pending, outcomes }: Extract<View, { wallet: FlatAccount }>) => {
     const { last, earlier = [] } = outcomes ?? {}
     if (!last && !earlier.length) return undefined

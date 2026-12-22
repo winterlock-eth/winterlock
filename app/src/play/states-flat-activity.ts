@@ -55,6 +55,13 @@ export function flatSample(now = Date.now()): FlatActivity {
   }
 }
 
+/** The sample, its two payments never run: the first superseded, the second retired. */
+const flatNever = (): FlatActivity => {
+  const { entries, ...rest } = flatSample()
+  const never = ({ moved: _, ...e }: ActivityEntry, instead: Hex | null): ActivityEntry => ({ ...e, hash: null, ok: false, never: { instead } })
+  return { ...rest, entries: entries.map((e, i) => (i === 0 ? never(e, fixed('ran in its place')) : i === 1 ? never(e, null) : e)) }
+}
+
 /** The payment to Bob, as its row opens it; the first USDC, a transfer in, as its row opens it. */
 export const FLAT_SENT = (): string => flatSample().entries[0].id
 export const FLAT_RECEIVED = (): string => flatSample().entries[3].id
@@ -116,6 +123,24 @@ export const FLAT_ACTIVITY_STATES: State[] = [
       const { entries, ...rest } = flatSample()
       return { ...rest, entries: entries.map((e, i) => (i ? e : { ...e, settling: true as const })) }
     }),
+  },
+  {
+    id: 'flat-activity-never',
+    label: 'The flat wallet’s Activity with two payments that never ran (#382), each “Not sent”, its amount without a minus: one another transaction took the place of, and one whose signing keys were retired',
+    route: `${HOME}/activity`,
+    seed: wallet(async () => flatNever()),
+  },
+  {
+    id: 'flat-activity-detail-superseded',
+    label: 'The first of them opened: Not sent, why, and the hash of the transaction that ran in its place; no fee and no hash of its own',
+    route: details(FLAT_SENT()),
+    seed: wallet(async () => flatNever()),
+  },
+  {
+    id: 'flat-activity-detail-retired',
+    label: 'The second of them opened: Not sent and why; no transaction to show',
+    route: details(flatSample().entries[1].id),
+    seed: wallet(async () => flatNever()),
   },
   {
     id: 'flat-activity-detail-received',

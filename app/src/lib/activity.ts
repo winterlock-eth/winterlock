@@ -95,16 +95,20 @@ export interface ActivityEntry {
   swap?: ActivitySwap
   /** who sent it, who got it, the contract called, the signer added, removed or put in */
   party: Address | null
-  /** when it was executed, in milliseconds since 1970 */
+  /** when it was executed, in milliseconds since 1970; for one that never ran, when it was signed */
   at: number
-  /** the chain's transaction */
-  hash: Hex
+  /** the chain's transaction; null for one that never ran */
+  hash: Hex | null
   /** its page on the chain's explorer */
   explorer: string | null
   /** false where the Safe's call failed (Safe's ExecutionFailure) */
   ok: boolean
   /** in a block that isn't final yet (the flat wallet's own reads, flat-home.ts) */
   settling?: true
+  /** a payment signed here that never ran and can't any more (the flat wallet's own reads,
+   * flat-home.ts), `ok` false: `instead`, the chain's transaction that ran in its place, null where
+   * its signing keys were retired */
+  never?: { instead: Hex | null }
   /** a multisig transaction of the Safe's own (safeTxFacts); none for a module's or a transfer */
   safeTx?: SafeTxFacts
   /** for 'signers', the threshold the change sets, where it sets one, and the signer a replacement
