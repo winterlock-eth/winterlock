@@ -2,7 +2,8 @@
 // flat-send.tsx is the wallet's own Safe's (W2). The review is the wallet's transfer checks at the
 // Safe's next free nonce, quoted with no signers named (lib/team-send.ts); the hold proposes it:
 // this browser's vote, sealed, posted to the relayer's queue. Then our result screen follows it:
-// Waiting for signatures with its count, Sending once the signer who completed it handed it in, in
+// Waiting for signatures with its count, Sending once the signer who completed it handed it in, Sent
+// once the relayer has put it on its way, in
 // its block, Paid, and its details once Paid; Failed where another transaction used its nonce. A post whose answer was lost
 // goes again from there as the same bytes. A queued transaction's Sign and Send, on its review
 // (transaction.tsx), are the same library's (teamActions), and after their hold the same result
@@ -94,7 +95,7 @@ function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?:
     case 'ready':
       return { phase: 'signatures', hash: null, signatures: { have: s.have, of: s.of }, why: s.why, ready: true }
     case 'sending':
-      return { phase: 'sending', hash: null, behind: s.behind }
+      return { phase: s.sent ? 'sent' : 'sending', hash: null, behind: s.behind }
     case 'included':
       // its call succeeded: paid, though its block isn't final yet
       return s.ok ? { phase: 'paid', hash: s.transaction, settling: true } : { phase: 'included', hash: s.transaction, block: s.block }
@@ -109,7 +110,7 @@ function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?:
  * (flat-send.tsx, FlatResult): `start`, what the hold does (the proposal, a signature, a hand-in),
  * run once as the screen opens, its steps unsaid as the wallet's are; none where it is already on
  * its way. Waiting for signatures as it counts them where it only signs (`review.sends` false),
- * else Sending; then Paid from its block on, or Failed, where it stands (`standing`) read again
+ * else Sending, and Sent once the relayer says it is on its way; then Paid from its block on, or Failed, where it stands (`standing`) read again
  * every `recheck` ms (RECHECK_MS where unsaid) until its block is final. Check receipt while it is
  * in its block with another outcome. A refusal before anything was signed ends Failed with its
  * words. Try again leads back: after any failure where it leads to a new payment (`onAgain`, the
@@ -253,6 +254,7 @@ export function TeamResult(props: {
       signatures={at.signatures}
       unsent={at.ready}
       behind={at.behind}
+      relayed
       home={props.home}
       details={at.phase === 'paid' ? props.details : undefined}
       busy={act.busy}

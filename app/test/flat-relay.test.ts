@@ -121,6 +121,27 @@ it('refuses a shared Safe’s in its own words, as it pays its own fee (Q329)', 
   expect(new LowEth(1n, 0n).message).toBe('Your wallet needs more ETH to pay the fee for this transaction. It holds 0.000000000000000001 ETH.')
 })
 
+it('says once that the relayer has put it on its way, from its record alone, and returns only once it is included', async () => {
+  respond(terms)
+  respond(quote)
+  const q = (await quoteFlat(chainId, wallet, tx))!
+  const payment = withFlatRefund(tx, q)
+  const said: number[] = []
+  const onSent = () => said.push(fetch.mock.calls.length)
+  for (const status of ['waiting', 'sent', 'sent']) respond({ ...record, status, txHash: undefined, payment: undefined })
+  respond(record)
+  expect(await deliverFlat(q, payment, '0x1234', undefined, onSent)).toEqual({ hash: txHash, payment: 48000n })
+  // on the second record, and not again on the third
+  expect(said).toEqual([4])
+  // never seen as sent, or a record that isn't this payment's: nothing is said
+  said.length = 0
+  respond(record)
+  await deliverFlat(q, payment, '0x1234', undefined, onSent)
+  respond({ ...record, status: 'sent', nonce: '1' })
+  await expect(deliverFlat(q, payment, '0x1234', undefined, onSent)).rejects.toThrow('does not match')
+  expect(said).toEqual([])
+})
+
 it('rejects a replaced or failed transaction and never retries via another endpoint', async () => {
   respond(terms)
   respond(quote)

@@ -144,7 +144,11 @@ describe('the result after a hold on a team Safe’s transaction', () => {
   it('a hold that sends it: Sending, as the wallet’s; Check receipt in its block alone', async () => {
     const at: TeamStanding[] = [{ phase: 'sending' }]
     await result({ start: async () => {}, standing: async () => at[0], sends: true })
-    expect(last()).toMatchObject({ phase: 'sending', onCheck: undefined })
+    expect(last()).toMatchObject({ phase: 'sending', relayed: true, onCheck: undefined })
+    // the relayer has put it on its way: Sent, not Paid
+    at[0] = { phase: 'sending', sent: true }
+    await result({ start: async () => {}, standing: async () => at[0], sends: true, details: '/d' })
+    expect(last()).toMatchObject({ phase: 'sent', hash: null, settling: undefined, details: undefined, onCheck: undefined })
     at[0] = { phase: 'included', block: 7n, transaction: TX, ok: false }
     await result({ start: async () => {}, standing: async () => at[0], sends: true })
     expect(last()).toMatchObject({ phase: 'included', hash: TX, block: 7n })

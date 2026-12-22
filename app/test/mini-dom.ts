@@ -298,6 +298,10 @@ export class MiniElement extends MiniNode {
   querySelector(selector: string) {
     return this.querySelectorAll(selector)[0] ?? null
   }
+  /** a canvas with nothing to draw on (design/visuals/paid.js) */
+  getContext() {
+    return null
+  }
   focus() {
     const doc = this.ownerDocument!
     if (!focusable(this, false) || doc.activeElement === this) return

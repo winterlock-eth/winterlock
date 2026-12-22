@@ -2,8 +2,8 @@
 // (lib/send-port.ts): the list is ETH and the listed tokens the wallet holds (lib/flat-tokens.ts);
 // the review is johba's (lib/flat-transfer.ts, reviewTransfer: his checks and the relayer's quote)
 // with our recipient checks and the warning lists; the hold is his payment (lib/flat-owner.ts,
-// flatPayment). Then our result screen (screens/send-result.tsx) follows it: Sending, in its block,
-// Paid or Failed, as the wallet records it (resolveFlatPayment), and once Activity lists it, the way
+// flatPayment). Then our result screen (screens/send-result.tsx) follows it: Sending, Sent once the
+// relayer has put it on its way, in its block, Paid or Failed, as the wallet records it (resolveFlatPayment), and once Activity lists it, the way
 // to its details (wallet-shell.tsx, FlatDetail). A payment left pending opens
 // johba's pending screen, with Check receipt and Cancel. While one isn't in
 // a block yet, the next can't start (#281, #364): the review says so. No fee options: sending when gas is low needs a relayer quote at a
@@ -17,7 +17,7 @@ import { detailPage } from '../lib/activity'
 import { exactUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
 import type { Env } from '../lib/flows'
-import { type FlatAccount, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNextPayment, requireReviewedAccount, resolveFlatPayment } from '../lib/flat-owner'
+import { type FlatAccount, PAYMENT_SENT, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNextPayment, requireReviewedAccount, resolveFlatPayment } from '../lib/flat-owner'
 import { LowEth } from '../lib/flat-relay'
 import { flatTokenBalances, listedToken } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
@@ -119,8 +119,9 @@ export async function withChecks(env: Env, at: { chain: number; safe: Address; o
   return { ...base, check: checked.check, ...(checked.away ? { checkAway: checked.away } : {}), listed }
 }
 
-/** A payment signed at the hold: its review, johba's, and the run of flatPayment that sends it. */
-export type Sent = { review: SendReview; flat: TransferReview; run: Promise<unknown> }
+/** A payment signed at the hold: its review, johba's, and the run of flatPayment that sends it;
+ * `onItsWay` resolves once the relayer says it has put it on its way, for display only. */
+export type Sent = { review: SendReview; flat: TransferReview; run: Promise<unknown>; onItsWay: Promise<void> }
 
 /** The flat port for Send from the wallet `wallet` on `chain`; `own`, the person's own accounts;
  * `reviews`, johba's reviews by our review's key, kept from Review to the hold; `sent`, called
@@ -168,9 +169,14 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
       const fr = reviews.get(keyOf(r))
       reviews.delete(keyOf(r))
       if (!fr) throw new Error(TEXTS.again)
-      const run = connectFlat().then((local) => flatPayment(env, local, fr.intent, undefined, fr.quote, fr.tree, fr.wallet))
+      let way!: () => void
+      const onItsWay = new Promise<void>((resolve) => (way = resolve))
+      const step = (label: string) => {
+        if (label === PAYMENT_SENT) way()
+      }
+      const run = connectFlat().then((local) => flatPayment(env, local, fr.intent, step, fr.quote, fr.tree, fr.wallet))
       run.catch(() => {})
-      sent({ review: r, flat: fr, run })
+      sent({ review: r, flat: fr, run, onItsWay })
     },
   }
 }
@@ -193,7 +199,8 @@ export async function standing(env: Env, chain: number, safe: Address, expected:
   return out.status === 'paid' ? { phase: 'paid', hash: out.transaction ?? null, listed } : { phase: 'failed', hash: out.transaction ?? null, why: descriptions[out.status], listed }
 }
 
-/** Our result screen over a flat payment (`sent`): Sending while flatPayment runs; then Paid once
+/** Our result screen over a flat payment (`sent`): Sending while flatPayment runs, and Sent from the
+ * relayer's word that it is on its way; then Paid once
  * the wallet verified it in its block, or in its block with another outcome; checked again every
  * RECHECK_MS, and by Check receipt until it is Paid, until the wallet records its outcome. A
  * payment left pending without a block opens johba's pending screen; one refused before it was
@@ -230,6 +237,7 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
         const own = props.own.accounts.find((a) => a.name && isAddressEqual(a.address, review.to))
         if (live.current) setName(book.find((e) => isAddressEqual(e.address, review.to))?.name ?? own?.name ?? null)
       })
+    void props.sent.onItsWay.then(() => live.current && setAt((now) => (now.phase === 'sending' ? { ...now, phase: 'sent' } : now)))
     props.sent.run.then(
       async () => {
         // a history write failure can't make a payment on chain payable again
@@ -276,6 +284,7 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
       safeTxHash={expected}
       block={at.block}
       settling={at.settling}
+      relayed={!!flat.quote}
       why={at.why}
       home={props.home}
       details={at.listed ? detailPage(chain, safe, chain, expected) : undefined}

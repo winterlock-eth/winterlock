@@ -6,9 +6,9 @@
 // warning lists' entries, and the wallet's refusal where the Safe's ETH doesn't cover what it
 // sends and a fee in ETH (Q323). Signing is a stand-in: nothing is signed and nothing is sent. After the
 // hold the screen waits a moment, then shows what follows a signature (screens/send-result.tsx) on
-// a stand-in run: Sending, then in its block, then Paid, with the way to its details; the play
-// page's setting send:standIn may end it at Sending or at a failure, or show the blocks' end frame
-// at once. Sent with "Send when gas is low" checked, it waits instead (send:lowGasWaiting): Home's
+// a stand-in run: Sending, Sent, then in its block, then Paid, with the way to its details; the play
+// page's setting send:standIn may end it at Sending, at Sent or at a failure, or show one still
+// picture a step. Sent with "Send when gas is low" checked, it waits instead (send:lowGasWaiting): Home's
 // block counts it, and its own screen, a stand-in of the wallet's pending screen, cancels it. From
 // a Safe that needs more than one signature the hold only signs ("Hold to sign"), and the run stops
 // at Waiting for signatures, 1 of its threshold. A queued transaction's Sign and Send on its review
@@ -61,11 +61,11 @@ export const TEXTS = {
 export const SENT_WAIT_MS = 1000
 
 /** The play page's setting for the stand-in run after the signature: where it ends, Paid where
- * none is set, and `still`, the blocks' end frame at once, as with reduced motion; `behind`, the
+ * none is set, and `still`, one still picture a step, as with reduced motion; `behind`, the
  * Safe's nonce whose transaction goes first while a shared Safe's is sending (standInActs), as the
  * relayer holds it. */
 export const STAND_IN_KEY = 'send:standIn'
-export type StandIn = { end?: 'paid' | 'sending' | 'failed'; still?: boolean; behind?: number }
+export type StandIn = { end?: 'paid' | 'sending' | 'sent' | 'failed'; still?: boolean; behind?: number }
 
 /** How long each step of the stand-in run stands before the next. */
 export const STEP_MS = 1500
@@ -74,13 +74,15 @@ export const STEP_MS = 1500
 export const STAND_IN_BLOCK = 21_345_678n
 
 /** The stand-in run's steps, each phase and when it shows, in ms after the signature: Sending at
- * once, then in its block and Paid; or Sending alone; or Sending, then Failed; or, where the hold
+ * once, Sent, then in its block and Paid; or Sending alone; or no further than Sent; or Sending,
+ * then Failed; or, where the hold
  * only signed, Waiting for signatures. */
 export function standInSteps(end: StandIn['end'] | 'signatures'): [ResultPhase, number][] {
   if (end === 'signatures') return [['signatures', 0]]
   if (end === 'sending') return [['sending', 0]]
   if (end === 'failed') return [['sending', 0], ['failed', STEP_MS]]
-  return [['sending', 0], ['included', STEP_MS], ['paid', 2 * STEP_MS]]
+  if (end === 'sent') return [['sending', 0], ['sent', STEP_MS]]
+  return [['sending', 0], ['sent', STEP_MS], ['included', 2 * STEP_MS], ['paid', 3 * STEP_MS]]
 }
 
 /** A stand-in hash for the review, the same for the same transfer: `kind` tells the transaction's
@@ -262,7 +264,7 @@ export function StandInWaiting(props: { chain: number; safe: Address }) {
  * Safe transaction hash's) once Paid, as the wallet's own (screens/flat-send.tsx, FlatResult); none
  * after a failure, where nothing was sent. The recipient's name from
  * the address book, else from the person's own accounts. "Try again" after a failure runs it again,
- * to Paid, on a screen drawn anew, so the blocks start again too. Nothing until the settings are
+ * to Paid, on a screen drawn anew, so the picture starts again too. Nothing until the settings are
  * read. */
 export function StandInResult(props: { db: IDBDatabase; review: SendReview; chain: number; safe: Address; home: string; details: string; own: OwnAccounts }) {
   const { review } = props
@@ -305,6 +307,7 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
       safeTxHash={standInHash(review, 'safe')}
       block={STAND_IN_BLOCK}
       signatures={{ have: 1, of: set.of }}
+      relayed
       still={!!set.standIn.still}
       home={props.home}
       details={phase === 'paid' || settling ? props.details : undefined}
@@ -378,6 +381,7 @@ export function standInActs(env: Env, chain: number, safe: Address, end: StandIn
       if (phase === 'included') return { phase, block: STAND_IN_BLOCK, transaction, ok: end !== 'failed' }
       if (phase === 'paid') return { phase, transaction }
       if (phase === 'failed') return { phase, why: TEAM_TEXTS.failed }
+      if (phase === 'sent') return { phase: 'sending', sent: true }
       return behind === undefined ? { phase: 'sending' } : { phase: 'sending', behind: BigInt(behind) }
     },
   }

@@ -1690,6 +1690,10 @@ export async function resumeFlatPayment(env: Env, local: Local, step = stepNone,
  * simulated or delivered (lib/submit-strip.ts). */
 export const PAYMENT_SAVED = 'Preparing the signed transaction'
 
+/** The step of a payment once the relayer says it has put it on its way, before the wallet has seen
+ * it in a block (lib/submit-strip.ts, screens/flat-send.tsx): the relayer's word, for display only. */
+export const PAYMENT_SENT = 'Sent, waiting for its block'
+
 async function finishPayment(env: Env, local: Local, step: typeof stepNone, resume: boolean, expected?: Hex) {
   const found = await pendingPayment(env.db, local, expected)
   if (!found) throw new Error('No matching pending payment.')
@@ -1734,7 +1738,7 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
   if (!included) {
     step(url ? `Checking delivery through the ${local.testnet ? '' : 'local '}relayer` : 'Sending the simulated transaction')
     included = url
-      ? await deliverFlat({ ...saved, url }, tx, signatures, resume ? recover : undefined)
+      ? await deliverFlat({ ...saved, url }, tx, signatures, resume ? recover : undefined, () => step(PAYMENT_SENT))
       : { hash: (await local.send(safe, data)).transactionHash, payment: 0n }
   }
   step(local.testnet ? 'Checking the receipt' : 'Checking the receipt on Anvil')
