@@ -34,7 +34,7 @@ import { sendToken } from '../lib/send-routes'
 import { amountFigure } from '../lib/poster-figure'
 import { tokenLogo } from '../lib/token-logos'
 import { ACTION_ICONS, ExplorerAddr, NetworkMark, RoundAction, Screen, icon } from '../ui'
-import { Horizon, PosterFigure, RangeCycle } from './safe-home'
+import { FigureReading, Horizon, PosterFigure, RangeCycle, SubReading } from './safe-home'
 import { Change, ExactAmount, TokenMark } from './safe-shared'
 
 /** The sentences of this screen, in one place for the wording read. */
@@ -61,6 +61,7 @@ export const TEXTS = {
   native: (symbol: string) => `None: ${symbol} is the network’s own coin`,
   /** the foot's quiet button to the account's Activity, filtered to this token on its network */
   activity: 'Activity',
+  /** while the head is read, said once for a screen reader (design/components.css, 59) */
   reading: 'Reading…',
   notToken: 'This isn’t a token this page can show.',
   /** the quiet action at the foot (#171): out of Home's list, and back */
@@ -357,6 +358,13 @@ export function TokenView(props: {
   const activity = !!c.service || !!props.hasActivity
   // the poster's figure isn't the amount held (rounded, dust, compact or cut): the facts list it whole
   const inexact = !!props.label && props.balance !== null && amountFigure(props.balance, props.label.decimals, props.label.symbol).rounded
+  // while the amount or the prices are read (design/components.css, 59): each line of the head held
+  // in its place with a placeholder in it, the band flat at its height, the head busy; the mark the
+  // token's logo where the route names one, else a disc until the symbol is read
+  const amountRead = !!props.label && props.balance !== null
+  const loading = !props.error && (!amountRead || (!!coin && (props.quotes === undefined || !range)))
+  const lines = loading && !!coin && props.quotes !== null
+  const logo = tokenLogo(chain, token)
   return (
     <Screen title={symbol ?? TEXTS.title} back={here} testid="token" data={{ token: token ?? 'native', chain: String(chain) }}>
       {props.error ? (
@@ -364,22 +372,22 @@ export function TokenView(props: {
           {props.error}
         </p>
       ) : (
-        <section class="poster token-head" aria-label={TEXTS.head(symbol ?? TEXTS.title)} data-testid="token-head">
-          <span class="token-head__mark">
-            <TokenMark symbol={symbol ?? '?'} logo={tokenLogo(chain, token)} />
-          </span>
-          {props.label && props.balance !== null ? <PosterFigure value={props.balance} decimals={props.label.decimals} unit={props.label.symbol} testid="token-amount" /> : <p class="poster__loading">{TEXTS.reading}</p>}
-          {value !== null && (
+        <section class="poster poster--steady token-head" aria-label={TEXTS.head(symbol ?? TEXTS.title)} data-testid="token-head" aria-busy={loading ? 'true' : undefined}>
+          <span class="token-head__mark">{symbol || logo ? <TokenMark symbol={symbol ?? '?'} logo={logo} /> : <span class="placeholder placeholder--disc" aria-hidden="true" />}</span>
+          {props.label && props.balance !== null ? <PosterFigure value={props.balance} decimals={props.label.decimals} unit={props.label.symbol} testid="token-amount" /> : <FigureReading />}
+          {value !== null ? (
             <p class="poster__sub" data-testid="token-usd" data-usd={value.toFixed(2)}>
               ${usdText(value)}
             </p>
+          ) : (
+            lines && <SubReading />
           )}
           {!coin && (
             <p class="poster__sub" data-testid="no-price">
               {testnet ? TEXTS.testnet : TEXTS.noPrice}
             </p>
           )}
-          {price !== null && range && symbol && (
+          {price !== null && range && symbol ? (
             <div class="poster__sub" data-range={range} data-testid="token-price" data-usd={String(at === null ? price : series![at])} data-at={at ?? undefined}>
               {TEXTS.price(at === null ? usdText(price) : pointUsdText(series![at], series!), symbol)}
               {shownChange !== null && (
@@ -391,8 +399,15 @@ export function TokenView(props: {
               <span aria-hidden="true"> · </span>
               <RangeCycle value={range} change={change} choose={props.choose} />
             </div>
+          ) : (
+            lines && <SubReading width="26ch" />
           )}
-          {chart && <TokenBand points={points} range={range} label={ends ? TEXTS.band(ends.lo, ends.hi) : undefined} at={at} point={props.point} time={timeText} usd={(i) => pointUsdText(series![i], series!)} />}
+          {chart && (props.quotes === undefined ? <Horizon points={null} token loading /> : <TokenBand points={points} range={range} label={ends ? TEXTS.band(ends.lo, ends.hi) : undefined} at={at} point={props.point} time={timeText} usd={(i) => pointUsdText(series![i], series!)} />)}
+          {loading && (
+            <p class="sr-only" role="status" data-testid="token-status">
+              {TEXTS.reading}
+            </p>
+          )}
         </section>
       )}
       <div class="wallet-actions wallet-actions--poster">

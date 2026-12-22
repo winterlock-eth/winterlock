@@ -114,7 +114,8 @@ describe('Activity’s rows against the design copy', () => {
     expect(rowClasses.length).toBeGreaterThan(20)
     expect(rowClasses.filter((c) => !seen.has(c))).toEqual([])
     const screen = readFileSync(new URL('../src/screens/activity.tsx', import.meta.url), 'utf8')
-    expect([...SECTION_NAMED].filter((c) => /^activity__/.test(c) && !screen.includes(c))).toEqual([])
+    // the list's reading line gave way to its rows not read yet (components.css, 59)
+    expect([...SECTION_NAMED].filter((c) => /^activity__/.test(c) && !screen.includes(c))).toEqual(['activity__reading'])
     // A is decided: no class of another look, nor its pieces, in the section or the screen; nor
     // the pieces the grid replaced: the swap's arrow under what left, the lines' flow, what else
     // moved one to a line; nor To sign's box and the groups' headings (Q148)

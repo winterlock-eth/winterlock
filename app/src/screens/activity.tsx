@@ -378,7 +378,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const nameOf = usePartyNames(props.chain, loaded)
   const home = `/safe/${props.chain}/${props.safe}`
   const you = app.safeAccount?.owner as Address | undefined
-  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && nameOf(r.party, chain)} />
+  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && (nameOf.reading(r.party) ? 'reading' : nameOf(r.party, chain))} />
   // as a row opens its details: what the way back finds (Kept)
   const keep = (e: OnNet<ActivityEntry>) =>
     history && keepActivity({ chain: props.chain, safe: props.safe, nets: order, history, filter, scroll: scroller()?.scrollTop ?? 0, opened: { on: e.chain, id: e.id }, again: props.read && !reading.length ? seen.current : undefined })
@@ -417,16 +417,9 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const offered = several || tokens.length > 1 || filtering(filter)
   const filterButton = offered ? <Filter nets={order} tokens={tokens} filter={filter} set={setFilter} refocus={refocus} /> : null
   const dated = !!merged && !off && unserved.length !== stops.length && merged.entries.length > 0
-  const filterOn = dated ? 'day' : 'alone'
+  const filterOn = dated || !merged ? 'day' : 'alone'
   const historyPart = !merged ? (
-    <p class="activity__reading" role="status" data-testid="activity-reading">
-      <span class="bands bands--small bands--loading" aria-hidden="true">
-        {Array.from({ length: 5 }, (_, i) => (
-          <span key={i} class="band" />
-        ))}
-      </span>
-      <span>{TEXTS.reading}…</span>
-    </p>
+    <ActivityReading>{filterButton}</ActivityReading>
   ) : off ? (
     <Stopped stop={off} chain={shownName(props.chain)} />
   ) : unserved.length === stops.length ? (
@@ -487,7 +480,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   )
   return (
     <Screen title={TEXTS.title} back={home} testid="activity">
-      <section class="activity" aria-label={TEXTS.title} data-testid="activity-list" data-n={merged?.entries.length} data-chains={order.join(' ')}>
+      <section class="activity" aria-label={TEXTS.title} aria-busy={merged ? undefined : 'true'} data-testid="activity-list" data-n={merged?.entries.length} data-chains={order.join(' ')}>
         {filterButton && filterOn === 'alone' && <div class="activity__head">{filterButton}</div>}
         {top}
         <section class="activity__group" aria-labelledby="activity-history" data-testid="activity-history">
@@ -499,6 +492,75 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
         </section>
       </section>
     </Screen>
+  )
+}
+
+/** Activity while its first pages are read (design/components.css, 59): a day's place, its date a
+ * block, and four rows not read yet (RowReading), each a row's own markup, so the rows read land
+ * where they stand; hidden from a screen reader, which hears "Reading your activity…" once.
+ * `children`: the filter, where it is offered, at the end of the day's heading, where it stands
+ * once read. */
+export function ActivityReading(props: { children?: ComponentChildren }) {
+  return (
+    <section class="activity__day" data-testid="activity-reading">
+      <Head filter={props.children}>
+        <h3 class="activity__date" aria-hidden="true">
+          <span class="placeholder placeholder--muted" />
+        </h3>
+      </Head>
+      <ul class="activity__rows" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <li key={i}>
+            <RowReading />
+          </li>
+        ))}
+      </ul>
+      <p class="sr-only" role="status">
+        {TEXTS.reading}…
+      </p>
+    </section>
+  )
+}
+
+/** A row not read yet (59): the row's slots, each with a placeholder in its own element, on a
+ * <span> that opens nothing, aria-hidden. */
+export function RowReading() {
+  return (
+    <span class="activity-row" aria-hidden="true" data-testid="row-reading">
+      <span class="activity-art">
+        <span class="placeholder placeholder--disc" />
+      </span>
+      <span class="activity-row__main">
+        <span class="activity-row__kind">
+          <span class="placeholder placeholder--glyph placeholder--muted activity-row__icon" />
+        </span>
+        <span class="activity-row__line">
+          <span class="activity-row__title">
+            <span class="placeholder" />
+          </span>
+          <span class="activity-row__amount">
+            <span class="activity-amount">
+              <span class="activity-amount__figure">
+                <span class="placeholder" />
+              </span>
+            </span>
+          </span>
+        </span>
+        <span class="activity-row__pic">
+          <span class="placeholder placeholder--pic placeholder--muted" />
+        </span>
+        <span class="activity-row__line activity-row__meta">
+          <span class="activity-row__party">
+            <span class="activity-row__who">
+              <span class="placeholder placeholder--muted" />
+            </span>
+          </span>
+          <span class="activity-row__end">
+            <span class="placeholder placeholder--muted" />
+          </span>
+        </span>
+      </span>
+    </span>
   )
 }
 
@@ -803,7 +865,7 @@ export function FilterView(props: {
  * their Winterlock signer (ownParties), their address book, read once, and the ENS names of the
  * parties neither names, each address read once on `chain`, the network the screen opened on
  * (partyEnsNames). */
-export function usePartyNames(chain: number, entries: { party: Address | null }[]): (party: Address, on: number) => PartyName | null {
+export function usePartyNames(chain: number, entries: { party: Address | null }[]): ((party: Address, on: number) => PartyName | null) & { reading: (party: Address) => boolean } {
   const app = useApp()
   const owner = app.safeAccount?.owner
   const { list: safes, error: safesError } = useJoinedSafesState()
@@ -823,16 +885,22 @@ export function usePartyNames(chain: number, entries: { party: Address | null }[
     if (!book || !safesReady || !parties.length || !ENS_RESOLVER[chain]) return
     let live = true
     ctxFor(app.env.db, chain)
-      .then((ctx) => partyEnsNames(ctx, parties, accountsOn(chain), book))
+      // each name shows as its own lookup comes: one that hangs holds up no other
+      .then((ctx) => Promise.all(parties.map((p) => partyEnsNames(ctx, [p], accountsOn(chain), book).then((got) => live && setEns((had) => new Map([...had, ...got]))))))
       .then(
-        (got) => live && setEns((had) => new Map([...had, ...got])),
         () => {},
+        // no ENS read at all: no names, none still read
+        () => live && setEns((had) => new Map([...parties.map((p) => [p.toLowerCase(), null] as const), ...had])),
       )
     return () => {
       live = false
     }
   }, [key, book, accountsOn, safesReady])
-  return (party, on) => partyName(party, accountsOn(on), book ?? new Map(), ens)
+  const name = (party: Address, on: number) => partyName(party, accountsOn(on), book ?? new Map(), ens)
+  // a party's name still read (design/components.css, 59): none of the member's own names it yet,
+  // and its ENS name, on a network ENS is on, hasn't come
+  const reading = (party: Address) => !!ENS_RESOLVER[chain] && !ens.has(party.toLowerCase()) && (!book || !safesReady || !partyName(party, accountsOn(chain), book, ens))
+  return Object.assign(name, { reading })
 }
 
 /** A row as Row lays it out: what happened, what moved and with whom, when, and where it opens. */
@@ -899,7 +967,7 @@ export function historyRow(e: OnNet<ActivityEntry>, safe: Address, home: number)
  *     art doesn't hold it (no badge: only a verified signer quorum takes one); then its name (`name`), or its short address where it has none, never
  *     both; a swap's "for" and what came in in their place; and at the line's end when.
  * Never a third line: each line's words are cut before they wrap. */
-export function Row(props: { r: RowModel; chain: number; you?: Address; name?: PartyName | null }) {
+export function Row(props: { r: RowModel; chain: number; you?: Address; name?: PartyName | null | 'reading' }) {
   const { r } = props
   // the network's mark, on every row but a signer or threshold change
   const netMark = r.kind !== 'signers'
@@ -915,6 +983,7 @@ export function Row(props: { r: RowModel; chain: number; you?: Address; name?: P
     'data-ok': r.ok ? undefined : 'false',
     'data-hash': r.hash,
     'data-testid': 'activity-row',
+    'aria-busy': props.name === 'reading' && party ? ('true' as const) : undefined,
   }
   const inner = (
     <>
@@ -1017,8 +1086,15 @@ function When(props: { at: number }) {
 }
 
 /** The other party's words: its name (one of the member's accounts, their address book's, or its
- * ENS name), where it comes from and its address on hover; else its short address. */
-function Party(props: { party: Address; name?: PartyName | null }) {
+ * ENS name), where it comes from and its address on hover; else its short address; while its name
+ * is read, a muted block in their place (design/components.css, 59). */
+function Party(props: { party: Address; name?: PartyName | null | 'reading' }) {
+  if (props.name === 'reading')
+    return (
+      <span class="activity-row__who" data-testid="activity-party" data-address={props.party} data-reading="true">
+        <span class="placeholder placeholder--muted" aria-hidden="true" />
+      </span>
+    )
   const n = props.name
   const from = n && (n.from === 'book' ? TEXTS.bookName(n.name) : n.from === 'ens' ? TEXTS.ensName(n.name) : n.name)
   return (

@@ -30,6 +30,7 @@
 import { bytesToHex } from 'viem'
 import { get, putSetting, setting, wipe, writeStrict } from './db'
 import { ext } from './extension'
+import { dropChosen } from './last-known'
 import { clearKey, dropKey, fromHex, isLocked, keyOf, plainSecrets, setKey } from './sealed'
 
 type Hex = `0x${string}`
@@ -351,6 +352,7 @@ function swapRecord(db: IDBDatabase, was: VaultRecord, now: VaultRecord): Promis
 /** Forgotten password: deletes the keys and what goes with them, the password's record included; the
  * key log stays (db.ts, KEPT_STORES). */
 export async function deleteEverything(db: IDBDatabase): Promise<void> {
+  dropChosen(db, () => false)
   await wipe(db)
   clearKey(db)
   lastActive.delete(db)
