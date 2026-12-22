@@ -12,9 +12,10 @@ import { type Address, getAddress, keccak256, slice, toBytes } from 'viem'
 import { chooseSafe } from '../lib/current'
 import { DEFAULT_HANDLER } from '../lib/safe-settings'
 import { addSafe } from '../lib/safe-list'
-import { type JoinSample, joinRoute } from '../screens/join'
+import { SAFE_141 } from '../lib/solo'
+import { type JoinSample, joinChoiceRoute, joinGuideRoute, joinRoute } from '../screens/join'
 import type { State } from './states'
-import { ALL_SIGN_SAFE, CHAIN, NOT_LISTED, OWNER, PROPOSER, SAFE, THIRD_OWNER, WALLET, type World, password, sampleAccount, settings, waiting } from './world'
+import { ALL_SIGN_SAFE, CHAIN, FOURTH_OWNER, NOT_LISTED, OWNER, PROPOSER, SAFE, THIRD_OWNER, WALLET, type World, password, sampleAccount, settings, waiting } from './world'
 
 /** Base Sepolia: the sample's second network for the team Safe. */
 const BASE_SEPOLIA = 84532
@@ -57,8 +58,38 @@ async function withGrant(db: IDBDatabase, w: World) {
   await seed(db, w)
 }
 
-/** A module, enabled on the team Safe for the refusal's state. */
-const MODULE = getAddress(slice(keccak256(toBytes('winterlock play: team safe module')), 12))
+/** A module, enabled on the team Safe for the refusal's state and the guide's module state. */
+export const MODULE = getAddress(slice(keccak256(toBytes('winterlock play: team safe module')), 12))
+
+/** Regular Safes (no hash-based signers yet) for Choice B and the protection guide states. */
+export const REGULAR_ONE_SAFE = getAddress(slice(keccak256(toBytes('winterlock play: regular 1 of 1 safe')), 12))
+export const REGULAR_FIVE_SAFE = getAddress(slice(keccak256(toBytes('winterlock play: regular 3 of 5 safe')), 12))
+const FIFTH_OWNER = getAddress(slice(keccak256(toBytes('winterlock play: fifth owner')), 12))
+const SIXTH_OWNER = getAddress(slice(keccak256(toBytes('winterlock play: sixth owner')), 12))
+
+/** A regular 1 of 1 Safe (one ordinary key) on the chain. */
+async function regularOne(db: IDBDatabase, w: World) {
+  await seed(db, w)
+  w.chain.addSafe({ address: REGULAR_ONE_SAFE, owners: [PROPOSER.address], threshold: 1 })
+  w.chain.setStorage(REGULAR_ONE_SAFE, 0n, SAFE_141.singletonL2)
+}
+
+/** The same 1 of 1 regular Safe with a module enabled. */
+async function regularOneModule(db: IDBDatabase, w: World) {
+  await regularOne(db, w)
+  w.chain.safe(REGULAR_ONE_SAFE).modules = [MODULE]
+}
+
+/** A regular 3 of 5 Safe (five ordinary keys) on the chain. */
+async function regularThreeOfFive(db: IDBDatabase, w: World) {
+  await seed(db, w)
+  w.chain.addSafe({
+    address: REGULAR_FIVE_SAFE,
+    owners: [PROPOSER.address, THIRD_OWNER, FOURTH_OWNER, FIFTH_OWNER, SIXTH_OWNER],
+    threshold: 3,
+  })
+  w.chain.setStorage(REGULAR_FIVE_SAFE, 0n, SAFE_141.singletonL2)
+}
 
 /** The same, the team Safe with a module on the chain, so its check says so too. */
 async function withModule(db: IDBDatabase, w: World) {
@@ -127,10 +158,118 @@ const refused = (why?: string) => team(`refused${why ? `/${why}` : ''}`)
 export const JOIN_STATES: State[] = [
   { id: 'join-menu', label: 'Adding a Safe, 1: the account menu from your wallet, “Add a Safe” its last row, after the Safes', route: '/', seed, then: openMenu },
   {
-    id: 'join-find',
-    label: 'Adding a Safe, 2: “Safes you sign for”, the two the relayer lists with your Winterlock signer (Safe, 2 of 3 on Sepolia and Base Sepolia; Safe, 3 of 3 on Sepolia), then “Add by address”: the field, Check, and Scan a QR code; no switcher on these screens',
+    id: 'join-start',
+    label: 'Adding a Safe, start: two choices — “A test Safe with Winterlock signers” (today’s flow) and “A regular Safe” (no hash-based signers yet; watch it, then see how to protect it)',
     route: '/join',
     seed,
+  },
+  {
+    id: 'join-find',
+    label: 'Adding a Safe, 2 (test Safe): “Safes you sign for”, the two the relayer lists with your Winterlock signer (Safe, 2 of 3 on Sepolia and Base Sepolia; Safe, 3 of 3 on Sepolia), then “Add by address”: the field, Check, and Scan a QR code; no switcher on these screens',
+    route: '/join/test',
+    seed,
+  },
+  {
+    id: 'join-regular',
+    label: 'Adding a Safe (regular Safe): paste the Safe’s address to check it, add it to watch, and open the protection guide',
+    route: '/join/regular',
+    seed,
+  },
+  {
+    id: 'join-regular-safe',
+    label: 'Adding a Safe (regular Safe, checked): a 1 of 1 regular Safe with one key; Name on top, its check, and “Watch this Safe” which adds it to watch and opens the guide',
+    route: joinChoiceRoute('regular', CHAIN, REGULAR_ONE_SAFE),
+    seed: regularOne,
+  },
+  {
+    id: 'join-mismatch-regular',
+    label: 'Adding a Safe (wrong choice: regular to test): chose “A regular Safe” and pasted a Safe with your Winterlock signer; says so and continues with “Add this Safe”',
+    route: joinChoiceRoute('regular', CHAIN, SAFE),
+    seed,
+  },
+  {
+    id: 'join-mismatch-test',
+    label: 'Adding a Safe (wrong choice: test to regular): chose “A test Safe with Winterlock signers” and pasted a regular 1 of 1 Safe; says so and continues with “Watch this Safe”',
+    route: joinChoiceRoute('test', CHAIN, REGULAR_ONE_SAFE),
+    seed: regularOne,
+  },
+  {
+    id: 'join-guide',
+    label: 'Protection guide, start (1 of 1 regular Safe, watching): modal over a grey background, one sentence on where this Safe stands, three choices (Add a key, Add a key and raise the threshold, Rotate a signer · Recommended) and Later',
+    route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE),
+    seed: regularOne,
+  },
+  {
+    id: 'join-guide-add-1',
+    label: 'Protection guide, Add a key, Step 1 of 3: 1 of 1 becomes 1 of 2; old signer can still sign alone, so this doesn’t protect the Safe yet — way to try your new signer first',
+    route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'add', 1),
+    seed: regularOne,
+  },
+  {
+    id: 'join-guide-add-2',
+    label: 'Protection guide, Add a key, Step 2 of 3: change is made in Safe’s app, showing your Winterlock signer address with Copy',
+    route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'add', 2),
+    seed: regularOne,
+  },
+  {
+    id: 'join-guide-add-3',
+    label: 'Protection guide, Add a key, Step 3 of 3: next in Safe’s app, plus “Open this Safe in Safe’s app” and “See this Safe’s exposure”',
+    route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'add', 3),
+    seed: regularOne,
+  },
+  {
+    id: 'join-guide-raise-1',
+    label: 'Protection guide, Add a key and raise the threshold, Step 1 of 3: 1 of 1 becomes 2 of 2; helps only above old signers, with lock-out risk when every signer must sign',
+    route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'raise', 1),
+    seed: regularOne,
+  },
+  {
+    id: 'join-guide-raise-2',
+    label: 'Protection guide, Add a key and raise the threshold, Step 2 of 3: add your Winterlock signer in Safe’s app and raise to 2 of 2, with Copy',
+    route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'raise', 2),
+    seed: regularOne,
+  },
+  {
+    id: 'join-guide-raise-3',
+    label: 'Protection guide, Add a key and raise the threshold, Step 3 of 3: next in Safe’s app, plus external links',
+    route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'raise', 3),
+    seed: regularOne,
+  },
+  {
+    id: 'join-guide-rotate-1',
+    label: 'Protection guide, Rotate a signer (recommended), Step 1 of 3: Winterlock signer takes the old one’s place, 1 of 1 stays 1 of 1',
+    route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'rotate', 1),
+    seed: regularOne,
+  },
+  {
+    id: 'join-guide-rotate-2',
+    label: 'Protection guide, Rotate a signer, Step 2 of 3: replace the old signer in Safe’s app with your Winterlock signer address, with Copy',
+    route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'rotate', 2),
+    seed: regularOne,
+  },
+  {
+    id: 'join-guide-rotate-3',
+    label: 'Protection guide, Rotate a signer, Step 3 of 3: locks signers note, plus external links',
+    route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'rotate', 3),
+    seed: regularOne,
+  },
+  {
+    id: 'join-guide-3of5',
+    label: 'Protection guide, 3 of 5 regular Safe: real numbers across all three paths (3 of 5 to 3 of 6, 3 of 5 to 6 of 6, 3 of 5 stays 3 of 5 replacing 3 old signers)',
+    route: joinGuideRoute(CHAIN, REGULAR_FIVE_SAFE),
+    seed: regularThreeOfFive,
+  },
+  {
+    id: 'join-guide-added',
+    label: 'Protection guide, Winterlock signer already in (2 of 3 team Safe): “Add a key” marked Done',
+    route: joinGuideRoute(CHAIN, SAFE),
+    seed,
+  },
+  {
+    id: 'join-guide-module',
+    label: 'Protection guide, module enabled (1 of 1 regular Safe with a module): warns that a module can act without the signers',
+    route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE),
+    seed: regularOneModule,
   },
   { id: 'join-scan', label: 'Adding a Safe, by its QR code: the camera’s stage while it looks, “Looking for a code”; the team Safe after 5 s', route: '/join/scan', seed },
   {

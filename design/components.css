@@ -88,6 +88,9 @@
         source
     63. Check, from the account menu: an address or a Safe checked, and the way to move a Safe to
         Winterlock signers (extension)
+    64. The scrollbar: the slimmest, over the screen's side space (extension)
+    65. The Safe protection guide modal: three example paths, one idea per view, over the night
+        scrim (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -2486,6 +2489,8 @@ select.input:focus {
    the app measures and sets as --screen-bar-stuck on the root (0 while the bar scrolls away), so
    a control that takes focus scrolls into view under the bar, never behind it. The site bar (48),
    on Home alone, comes after the bar and scrolls away under it.
+   While a transaction goes out, the submitting strip (60) stands in the bar over the back control
+   and the title (22 Dec, Max: "put it on top of the "back" bar"), and sticks with them.
    Its row, the amber strip and a notice stand the screen's side space from the panel's edges, as
    the body does (14 Dec, Max: "16px everywhere where there is text or a button"): --screen-side,
    16 px (12 before), and --screen-side-wide, 20 px, from 28rem.
@@ -2547,6 +2552,12 @@ select.input:focus {
 
 html:has(.screen-bar--sticky) {
   scroll-padding-top: var(--screen-bar-stuck, 0);
+}
+
+/* The foot's height at the bottom, while there is one (28). */
+html:has(.screen-foot),
+.bar-sheet--full {
+  scroll-padding-bottom: var(--screen-foot-stuck, 0);
 }
 
 .screen-bar--error {
@@ -4492,7 +4503,9 @@ html:has(.screen-bar--sticky) {
 /* =============================================================================================
    22. Dated ledger and sources list.
    .ledger: a dated history (releases, what was proved when), oldest first, ruled rows; the date in
-   a column of its own where there's room, above its line on a phone.
+   a column of its own where there's room, above its line on a phone. An index of dated pieces
+   (the site's Research) is the same list newest first, each row a piece: its linked title (h3),
+   what it found, and its limit or where it leads in .t-small.t-muted. No class of its own.
    <ol class="ledger"><li class="ledger__row"><time class="ledger__date" datetime="2026-12-11">11 Dec
      2026</time><p class="ledger__text">…</p></li>…</ol>
    .sources-list: what a page rests on, numbered, at the page's end in a disclosure (18) titled
@@ -5300,15 +5313,20 @@ html:has(.screen-bar--sticky) {
    a flow of three or more screens the step bar (34) is the foot's last line, under the buttons.
    A form whose one action leads to a review keeps that action pinned here too, as a request's
    last call is (13 Dec: Send's Review), so the review's Sign then stands where Review stood.
-   The intro before a setup's password (41) has one action, Next, and it stands here alone, the
-   foot resting at the panel's foot (13 Dec).
-   Nowhere else: a home, any other form or a setup screen keeps its buttons where they are; a setup
-   screen's foot holds its step bar alone, on snow, the screen's own ground (no stratum class), a
-   slim line under the rule, pinned at the bottom left of the panel whatever the body's height
-   (12 Dec): on a short screen its top margin takes
-   the room left, so it rests at the panel's foot, not under the buttons in the middle; on a long
-   one it sticks there while the body scrolls. For that, the body is a column that fills the
-   panel at least (the extension's .screen and .body, app/src/styles.css).
+   Every flow's action stands here (22 Dec, Max: "Make the CTA buttons stick to the bottom on the
+   add safe flow and on all the other flows"): adding a Safe from its first screen on, a setup's
+   password, lock, words and their check, a new password, moving funds in, a request's answer.
+   The foot rests at the panel's foot on a short screen too, its top margin taking the room left,
+   and sticks there while a long one scrolls, so the action keeps its place from step to step. For
+   that, the body is a column that fills the panel at least, and so is a form or a panel that holds
+   the foot (the extension's .screen and .body, app/src/styles.css). A step with no action of its
+   own has the step bar alone in it, a slim line (12 Dec).
+   Not here: a home, a list or a page to read; a form that opens in place within a longer page
+   (Settings' endpoints, a name, the address book), whose button stays with its field; the welcome
+   and Lock (36), which place their one action themselves.
+   What takes focus scrolls clear of it (22 Dec): the scroll padding at the bottom of what scrolls
+   is the foot's height, which the app measures and sets as --screen-foot-stuck, on the root, or on
+   a request's full sheet (58) for that sheet's foot, as the bar's is at the top (9).
    On night (13 Dec), as every screen of the extension now is, the foot is night too, conifer's
    last call and the setup screen's step bar alike: the night and its grain, ruled above in the
    night's rule, so amber never sits on conifer. The sticky foot keeps its ground, so what scrolls
@@ -5342,6 +5360,7 @@ html:has(.screen-bar--sticky) {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  margin-top: auto;
   padding: var(--space-3) var(--screen-side) calc(var(--space-3) + env(safe-area-inset-bottom));
   background: var(--surface);
   color: var(--text-main);
@@ -5370,9 +5389,8 @@ html:has(.screen-bar--sticky) {
   flex: 1 1 100%;
 }
 
-/* The step bar alone: a slim line, at the bottom of the panel on a short screen too. */
+/* The step bar alone: a slim line. */
 .screen-foot:has(> .step-bar:only-child) {
-  margin-top: auto;
   padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
 }
 
@@ -7323,15 +7341,15 @@ html:has(.screen-bar--sticky) {
    first: lock-biometric at --space-9 (.lock-choice__glyph), "Unlock with a passkey" at
    --text-h2-floor (.lock-choice__title) over one muted line, then "Use a passkey", the view's one
    primary at --action-disc with the icon before its words, and "Use a password instead", a
-   secondary, one under the other (.lock-choice__actions). At the foot (.lock-choice__notes,
+   secondary, both in the screen's foot (28, 22 Dec). Over the foot (.lock-choice__notes,
    margin-top: auto) "One lock only." with how this browser is set up again once the passkey is
    lost, and a quiet fold on a passkey that can't be used. In the screen's body, under its bar.
    <div class="lock-choice">
      <svg class="lock-choice__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#lock-biometric"/></svg>
      <div class="lock-choice__head"><h2 class="lock-choice__title">Unlock with a passkey</h2><p class="t-muted">…</p></div>
-     <div class="lock-choice__actions"><button class="btn btn--primary">…Use a passkey</button><button class="btn btn--secondary">Use a password instead</button></div>
      <div class="lock-choice__notes"><p class="t-muted t-small">One lock only. …</p><details class="disclosure">…</details></div>
-   </div> */
+   </div>
+   <div class="screen-foot stratum--night stratum--grain"><button class="btn btn--primary">…Use a passkey</button><button class="btn btn--secondary">Use a password instead</button></div> */
 .lock-choice {
   display: flex;
   flex: 1 0 auto;
@@ -7361,17 +7379,6 @@ html:has(.screen-bar--sticky) {
   line-height: var(--leading-h2);
   letter-spacing: var(--tracking-h2);
   color: var(--heading-color);
-}
-
-.lock-choice__actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.lock-choice__actions > .btn--primary {
-  min-height: var(--action-disc);
-  font-size: var(--text-body);
 }
 
 .lock-choice__notes {
@@ -10056,20 +10063,21 @@ a.activity-row:is(:focus-visible, .is-focus) {
    it. Contrast: the time --ink-on-dark, 15.6:1 on the night at the band's top to 6.7:1 on sky.
    The round actions (30, .wallet-actions--poster): Send, amber, with the token chosen, and
    Receive.
-   The facts (.kv, 11, .token-facts): first, where the poster's figure isn't the amount held
-   (rounded, "< 0.00001", compact or a symbol cut; 15 Dec, Max's Q65: the exact amount "in the
-   details"), "Exact amount", every digit in DM Mono (<code>) and the unit after it, one phrase
-   with its space, as a signing screen's Details list it (35); Network, the network's logo (43)
-   and its name; Contract, the
-   whole address in DM Mono as the link to it on the network's explorer, the new tab's mark after
-   it (44), wrapping where it must; for the network's own coin, "None: ETH is the network's own
+   The facts (.kv, 11, .token-facts): last (22 Dec; first until then), where the poster's figure
+   isn't the amount held (rounded, "< 0.00001", compact or a symbol cut; 15 Dec, Max's Q65: the
+   exact amount "in the details"), "Exact amount", every digit in DM Mono (<code>) and the unit
+   after it, one phrase with its space, as a signing screen's Details list it (35), so once it is
+   read it takes free room and moves neither fact over it, in columns of its own
+   (.token-facts__exact), as its label is wider than theirs; first Network, the network's logo (43)
+   and its name; then Contract, the whole address in DM Mono as the link to it on the network's
+   explorer, the new tab's mark after it (44), wrapping where it must; for the network's own coin, "None: ETH is the network's own
    coin". Each fact one line, its label beside its value at every width (15 Dec, Q124; README.md,
    "Spacing": one line where one fits at 320 px), where the labels stood over their values under
    28rem: the labels a column as wide as the widest (a subgrid of the list's two columns), 16 px
    from the values, a value's words on its label's baseline and the network's logo centred on
    them. Measured with the fonts at 320 px: "Network" 49.6 px and "Contract" 51.0, so the values
    have 221 px, "Arbitrum One" with its logo 119 px; the address wraps there, 23 characters a
-   line, two lines, as it took two under its label; with "Exact amount" (81.7 px) three.
+   line, two lines, as it took two under its label.
    The foot (.token-foot; 15 Dec, Max's Q66): two quiet buttons side by side, neither primary,
    --space-2 apart (README.md, "Spacing"), centred as the round actions are: Activity, to the
    account's Activity (39), which lists every token, where the network keeps it, its icon
@@ -10077,7 +10085,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
    token" with token-hide, an eye struck through, or "Show this token" with token-show, the eye,
    where Home lists it under a fold (.token-foot__actions). Each icon before its words
    (.btn__icon). At 320 px the two are 107 and 164 px wide, "Show this token" the wider, 279 px
-   with the gap, on one line in 288. Over them, where Home lists the token under a fold, one muted
+   with the gap, on one line in 288. "Hide this token" stands from the first frame, disabled (the
+   faded look) until where Home lists the token is read, so Activity never moves (22 Dec).
+   The foot rests at the panel's foot (22 Dec), so what is read over it moves nothing. Over them, where Home lists the token under a fold, one muted
    line says where: "Hidden from Home and your balance." or "Under "Other tokens" on Home, as it
    looks like spam.", centred too.
    A token without a price (any token on a test network, or one outside the fixed list on a
@@ -10086,14 +10096,15 @@ a.activity-row:is(:focus-visible, .is-focus) {
    test network); no price line and no chart; the actions and the facts as above. Spending
    caps (the account's approvals) are not on this page: reading them needs an indexer (issue #173
    of the public repository).
-   The whole page at 320 × 600 (15 Dec, Max's Q124: "it would be good to not scroll here"),
-   reckoned from this CSS and the fonts, no site bar (48) under the screen bar: a priced token with
-   a 72 px figure and its contract on two lines, about 585 px (the bar 53.5, the head with its
-   band 224.6, the round actions 75.6, the facts 95.1, the foot 44, the body's padding and gaps
-   92), where the band at --space-10 under a gap of its own, the time and the labels over their
-   values made about 705; ETH, its "None: …" on two lines, about 590. A team Safe's reason Send
-   is off, a token's line over the foot, "Exact amount" or the site bar each add their lines and
-   may still scroll.
+   The whole page at 320 × 600 without scrolling (15 Dec, Max's Q124; 22 Dec: "Some token pages
+   need scrolling some not, why and lets make it not scrolling on all"), measured in Chrome: a
+   priced token's value, price line and band add about 98 px over one without a price, so those
+   pages were 622 px (ETH 627, its "None: …" on two lines), a hidden token's 700, and the
+   scrollbar they then drew took 15 px of the width and wrapped the contract once more. The body's
+   parts stand --space-3 apart here, 20 px elsewhere, --space-2 under the bar and --space-1 over
+   the panel's foot (app/src/styles.css), and the last fact keeps no room under it, so
+   each of them fits, with a line on why Send is off too. With "Exact amount" as well a page may
+   still scroll: up to 46 px at 320 px, 24 at 360.
    Contrast on night (#141929): the figure, the facts' values and the link --ink-on-dark, 15.3:1;
    the unit, the decimals, the value, the price line and the facts' labels --ink-muted-night,
    6.2:1; the band as the horizon's (30), --horizon-token's pairs in tokens.css.
@@ -10237,6 +10248,17 @@ a.activity-row:is(:focus-visible, .is-focus) {
   grid-template-columns: subgrid;
 }
 
+/* "Exact amount", the widest label, comes once the amount is read: columns of its own, so the other
+   two keep theirs. */
+.token-facts > .token-facts__exact {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+/* The foot's own room follows the last. */
+.token-facts > .kv__row:last-child {
+  padding-block-end: 0;
+}
+
 /* A value's words on its label's baseline, the network's logo centred on them. */
 .token-facts dd {
   display: flex;
@@ -10257,11 +10279,13 @@ a.activity-row:is(:focus-visible, .is-focus) {
   overflow-wrap: anywhere;
 }
 
+/* At the panel's foot, so what is read over it moves nothing. */
 .token-foot {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  margin-top: auto;
   text-align: center;
 }
 
@@ -12526,6 +12550,22 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   grid-column: 1 / -1;
 }
 
+/* Facts with a list of networks after or before them, as a change's review (54, 55) has: the two
+   20 px apart, words to words, as the body's parts are, where the facts' own room, the body's gap
+   and the rows' room added up to 48 (22 Dec, Max: "some weird spacing on top and bottom of the
+   Ethereum network"). */
+.tx-facts:has(+ .list) > .tx-facts__group:last-child {
+  padding-block-end: 0;
+}
+
+.list + .tx-facts > .tx-facts__group:first-child {
+  padding-block-start: 0;
+}
+
+.tx-facts + .list {
+  margin-block: calc(-1 * var(--space-3));
+}
+
 /* A line under a value: who paid the fee, why it failed. */
 .tx-facts__note {
   flex-basis: 100%;
@@ -13366,6 +13406,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    icon/host on the left and the network on the right (.tx-site-bar); the transaction summary
    reuses the Send dusk band (.tx-band, --tint-dusk) edge to edge, paired with a compact
    structured receipt below (.tx-receipt: Wallet/Network, Fee, Total at most, inline Details ▸).
+   What a contract call reads as (its function, its values, the contract in full) folds into Details
+   too once the band says what the call moves (22 Dec, Max: the details "behind a collapse so the
+   user see the Wallet, Fee and total at most"); every warning, and a call whose moves aren't known,
+   stay outside it.
    Messages drop the outer dusk box and use a smaller headline (.tx-msg).
    All values come from tokens.css. Contrast on night (#141929) and --tint-dusk (#292938):
    --ink-on-dark 15.3:1 / 12.6:1, --ink-muted-night 6.1:1 / 5.1:1, --state-amber-text-dark
@@ -14241,11 +14285,13 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    public repository, Q348): once a site's transaction or a cancellation is signed with the hold
    and saved in this browser, its review sheet (57, 58) closes back to the screen under it at once,
    and one compact row under the site bar says what is going out, while it goes.
-   Where: directly under the connected site bar (48), in the flow, its own row: the bar keeps its
-   44 px and its rule; on a screen with no site bar (every screen but Home, 48), in the same place,
-   under the screen bar, before the body. Ruled below as the bar is, on night with its grain; it
-   scrolls with the bar. One line, --target tall (44 px) in every state, so a change of state
-   moves nothing: the small loading bands (.bands--small.bands--loading, V-36: three violet bands,
+   Where: in the screen bar (9), so it stays while the screen scrolls. On an account's home directly
+   under the connected site bar (48), its own row: the site bar keeps its 44 px and its rule. On
+   every other screen, which has no site bar, over the back control and the title (22 Dec, Max: "The
+   one line bar, when on another screen, put it on top of the "back" bar"): between the account's
+   row and the screen's head, or over the row where the back control stands in it (a token's page,
+   the join screens). Ruled below as the site bar is, on night with its grain. One line, --target
+   tall (44 px) in every state, so a change of state moves nothing: the small loading bands (.bands--small.bands--loading, V-36: three violet bands,
    pending, the light crossing them every --loop), --space-2, then the words at the label size in
    the main ink, on one line at 320 px and up, cut with "…" before they would wrap.
      Sending: "Sending transaction…".
@@ -14541,4 +14587,218 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 .safe-check__verdict > .state-mark {
   display: flex;
   font: inherit;
+}
+
+/* =============================================================================================
+   64. The scrollbar (extension, 22 Dec; Max: "can we make the scroll bar as slim as possible?"):
+   one look for everything that scrolls in the extension (its body, the night: body.stratum--night),
+   the screen, a menu's rows, a request's sheet, a message. --space-1 (4 px) wide, no track and no
+   arrows, the thumb --rule-field, round at its ends, --ink-muted-night on a hover. The ::-webkit
+   pseudo-elements draw it, as scrollbar-width: thin is about three times as wide in Chrome and,
+   where it is set, turns them off; a browser without them takes thin and the same colours.
+   It never moves the layout as it comes or goes: the page is as wide as the panel whether it
+   scrolls or not (100vw), and the bar lies over the last 4 px of the screen's side space, where
+   nothing stands; so does a request's full sheet (58). A sheet or a menu that scrolls within
+   its own edges keeps the bar's room (scrollbar-gutter).
+   Contrast on night (#141929), 3:1 for a control's part: --rule-field 4.7:1, --ink-muted-night
+   6.2:1.
+   ============================================================================================= */
+html:has(> body.stratum--night) {
+  overflow-x: clip;
+}
+
+body.stratum--night,
+body.stratum--night .bar-sheet--full > .bar-sheet__body {
+  width: 100vw;
+}
+
+body.stratum--night :is(.bar-sheet__body, .switcher__menu > :is(.list, .switcher__rows)) {
+  scrollbar-gutter: stable;
+}
+
+html:has(> body.stratum--night)::-webkit-scrollbar,
+body.stratum--night ::-webkit-scrollbar {
+  width: var(--space-1);
+  height: var(--space-1);
+}
+
+html:has(> body.stratum--night)::-webkit-scrollbar-track,
+body.stratum--night ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html:has(> body.stratum--night)::-webkit-scrollbar-thumb,
+body.stratum--night ::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-round);
+  background: var(--rule-field);
+}
+
+html:has(> body.stratum--night)::-webkit-scrollbar-thumb:hover,
+body.stratum--night ::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-muted-night);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  html:has(> body.stratum--night),
+  body.stratum--night * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule-field) transparent;
+  }
+}
+
+/* =============================================================================================
+   65. The Safe protection guide modal (extension, 22 Dec; Add a Safe paths): a left-aligned
+   modal over the night scrim (.ready-over, 56) that walks through example ways to protect a Safe,
+   one idea per view. Reuses .ready-over, .ready-over__panel and .ready-over__title (56), .list
+   and .list-row--link (11), .step-bar__bands (34), .state-mark (5), .note (1) and .btn (3).
+   All spacing, sizes and colours come from tokens.css; works at 320 px and by keyboard.
+   ============================================================================================= */
+.guide-over__panel {
+  align-items: stretch;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  text-align: start;
+}
+
+.guide-over__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.guide-over__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.guide-over__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.guide-over__body > p {
+  margin: 0;
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
+
+.guide-over__choices {
+  border-top: 0;
+}
+
+.guide-over__choice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.guide-over__tag {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: var(--rule-w) solid var(--state-amber);
+  border-radius: var(--radius);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--text-amber);
+  white-space: nowrap;
+}
+
+.guide-example {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.guide-example__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.guide-example__card--after {
+  border-color: var(--field-edge);
+  border-top: var(--rule-w-strong) solid var(--state-amber);
+}
+
+.guide-example__card--pending {
+  border-color: var(--field-edge);
+  border-top: var(--rule-w-strong) solid var(--bar-violet);
+}
+
+.guide-example__label {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.guide-example__value {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--heading-color);
+}
+
+.guide-example__meta {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.guide-example__arrow {
+  align-self: center;
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  color: var(--text-muted);
+}
+
+.guide-over__links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.guide-over__links > .btn {
+  width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.guide-over__foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.guide-over__nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.guide-over__nav > .btn {
+  width: 100%;
+  padding-inline: var(--space-3);
+}
+
+.guide-over__nav > .btn:only-child {
+  grid-column: 1 / -1;
 }

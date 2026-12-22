@@ -34,12 +34,69 @@ const onwards = (path: ReadyPath, receive: string) => (path === 'wallet' ? recei
 /** The line under "Your wallet is ready.", where the path has one. */
 const lineOf = (at: ReadyAt) => (at === 'creating' ? undefined : (OVER_TEXTS.ends[at] as { line?: string }).line)
 
+/** A modal panel over a dimmed, inert screen (`under`): the night scrim, focus into the panel
+ * while open (and back to `under` when it closes), and Escape while `canClose`. */
+export function OverModal(props: {
+  open: boolean
+  canClose?: boolean
+  onClose?: () => void
+  labelledBy: string
+  /** changes when the modal's view changes, moving focus into the new view */
+  focusKey?: unknown
+  testid?: string
+  data?: Record<string, string | undefined>
+  panelClass?: string
+  children: ComponentChildren
+  under: ComponentChildren
+}) {
+  const { open, canClose = true, onClose, labelledBy, focusKey, testid, data, panelClass } = props
+  const under = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const wasOpen = useRef(false)
+  // focus on the panel's first control, or the panel while it has none; on the screen under it once
+  // it closes
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true
+      const first = [...(panel.current?.querySelectorAll<HTMLElement>('a[href], button') ?? [])].find((el) => !(el as HTMLButtonElement).disabled)
+      ;(first ?? panel.current)?.focus()
+    } else if (wasOpen.current) {
+      wasOpen.current = false
+      under.current?.querySelector<HTMLElement>('a[href], button')?.focus()
+    }
+  }, [open, focusKey])
+  // Escape closes it while closing is allowed
+  useEffect(() => {
+    if (!open || !canClose) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      onClose?.()
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [open, canClose, onClose])
+  const attrs = data ? Object.fromEntries(Object.entries(data).flatMap(([k, v]) => (v === undefined ? [] : [[`data-${k}`, v]]))) : undefined
+  return (
+    <>
+      <div ref={under} class="ready-under" inert={open}>
+        {props.under}
+      </div>
+      {open && (
+        <div class="ready-over" data-testid={testid} {...attrs}>
+          <div ref={panel} class={`ready-over__panel${panelClass ? ` ${panelClass}` : ''}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy} tabIndex={-1}>
+            {props.children}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
 /** Home (`children`) under the panel. `receive`: the wallet's Receive. `onClose`: Done, Later or
  * Escape closed it. */
 export function ReadyOver(props: { at: ReadyAt; receive: string; onClose?: () => void; children: ComponentChildren }) {
   const [open, setOpen] = useState(true)
-  const under = useRef<HTMLDivElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
   const creating = props.at === 'creating'
   const line = lineOf(props.at)
   const close = () => {
@@ -51,41 +108,15 @@ export function ReadyOver(props: { at: ReadyAt; receive: string; onClose?: () =>
     setOpen(false)
     go(to)
   }
-  // focus on the panel's first button, or the panel while it has none; on Home's first control (the
-  // account's, in the bar) once it closes
-  useEffect(() => {
-    if (open) (panel.current?.querySelector<HTMLElement>('.btn') ?? panel.current)?.focus()
-    else under.current?.querySelector<HTMLElement>('a[href], button')?.focus()
-  }, [open, creating])
-  // Escape closes it, but not while the wallet is made
-  useEffect(() => {
-    if (!open || creating) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      close()
-    }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  }, [open, creating])
   return (
-    <>
-      <div ref={under} class="ready-under" inert={open}>
-        {props.children}
+    <OverModal open={open} canClose={!creating} onClose={close} labelledBy="ready-over-words" focusKey={creating} testid="ready-over" data={{ at: props.at }} under={props.children}>
+      <TurningMark class="ready-over__mark" />
+      <div class="ready-over__words" id="ready-over-words" aria-live="polite" data-testid="ready-over-words">
+        <p class="ready-over__title">{creating ? OVER_TEXTS.creating : OVER_TEXTS.ready}</p>
+        {line && <p class="ready-over__line">{line}</p>}
       </div>
-      {open && (
-        <div class="ready-over" data-testid="ready-over" data-at={props.at}>
-          <div ref={panel} class="ready-over__panel" role="dialog" aria-modal="true" aria-labelledby="ready-over-words" tabIndex={-1}>
-            <TurningMark class="ready-over__mark" />
-            <div class="ready-over__words" id="ready-over-words" aria-live="polite" data-testid="ready-over-words">
-              <p class="ready-over__title">{creating ? OVER_TEXTS.creating : OVER_TEXTS.ready}</p>
-              {line && <p class="ready-over__line">{line}</p>}
-            </div>
-            {props.at !== 'creating' && <ReadyGo path={props.at} receive={props.receive} close={close} onGo={onward} />}
-          </div>
-        </div>
-      )}
-    </>
+      {props.at !== 'creating' && <ReadyGo path={props.at} receive={props.receive} close={close} onGo={onward} />}
+    </OverModal>
   )
 }
 
