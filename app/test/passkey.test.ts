@@ -430,19 +430,21 @@ describe('in a page', () => {
     })
   })
 
-  it('a failed held delete leaves the read error its alert on a passkey-only vault', async () => {
-    const db = await openDb(new IDBFactory())
-    await use({
-      ...standInPasskey('with'),
-      available: async () => 'yes',
-      registered: async () => {
-        throw new Error('passkey storage unavailable')
-      },
-    })
+  const unread = async () => {
+    throw new Error('passkey storage unavailable')
+  }
+  it.each([
+    ['passkey-only vault whose lock can’t be read', 'with', unread, false],
+    ['password vault whose lock can’t be read', 'without', unread, true],
+    ['passkey vault', 'with', undefined, false],
+    ['password vault', 'without', undefined, true],
+  ] as const)('a failed held delete says so once, under its own button, never as a wrong password: a %s (#365)', async (_, kind, registered, password) => {
+    const db = password ? await locked() : await openDb(new IDBFactory())
+    await use({ ...standInPasskey(kind), ...(registered ? { available: async () => 'yes', registered } : {}) })
     await show(db, Unlock)
     await vi.waitFor(async () => {
       await settle()
-      expect(q('lock-retry')).not.toBeNull()
+      expect(q(registered ? 'lock-retry' : password ? 'password' : 'unlock-passkey')).not.toBeNull()
     })
     await act(() => q('forgot')!.click())
     const wipe = vi.spyOn(db, 'transaction').mockImplementation(() => {
@@ -459,7 +461,11 @@ describe('in a page', () => {
     }
     await settle()
     expect(wipe).toHaveBeenCalled()
-    expect(q('lock-read-error')!.getAttribute('role')).toBe('alert')
+    expect(doc.querySelectorAll('[role="alert"]').map((el) => el.textContent)).toEqual(['delete failed'])
+    expect(q('forgot-fold')!.querySelector('[data-testid="delete-error"]')).not.toBeNull()
+    expect(q('lock-read-error')?.textContent).toBe(registered && 'passkey storage unavailable')
+    if (password) expect(q('password')!.getAttribute('aria-invalid')).toBeNull()
+    expect(q('forget-all')!.hasAttribute('disabled')).toBe(false)
   })
 
   it('a failed passkey read on a password vault keeps the password field beside retry, mentions it in Can’t unlock?, keeps a single alert on wrong password, and unlocks the vault', async () => {

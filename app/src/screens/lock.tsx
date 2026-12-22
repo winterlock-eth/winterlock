@@ -255,6 +255,9 @@ export function Unlock(props: { path?: string; waiting?: number } = {}) {
   const db = app.env.db
   const [pw, setPw] = useState('')
   const act = useAction()
+  // the held delete, apart from the unlock: its failure shows under its own button (LockScreen)
+  const del = useAction()
+  const busy = act.busy || del.busy
   const way = useLockWay(db)
   const face = lockFace(osOf(), way.rec)
   const wrong = useId()
@@ -264,10 +267,12 @@ export function Unlock(props: { path?: string; waiting?: number } = {}) {
   useReadyFocus(field, !reading && !face && (!way.error || way.hasPassword))
   async function submit(e: Event) {
     e.preventDefault()
+    del.setError(null)
     if (await act.run(async (step) => (step('Unlocking'), await unlock(db, pw), true))) setPw('')
   }
   async function startAgain() {
-    await act.run(async () => {
+    act.setError(null)
+    await del.run(async () => {
       await deleteEverything(db)
       go('/')
     })
@@ -294,7 +299,7 @@ export function Unlock(props: { path?: string; waiting?: number } = {}) {
         </p>
       )}
       <Progress step={act.step} started={act.started} />
-      <button class="btn btn--primary lock__unlock" type="submit" data-testid="unlock" disabled={act.busy || !pw}>
+      <button class="btn btn--primary lock__unlock" type="submit" data-testid="unlock" disabled={busy || !pw}>
         Unlock
       </button>
     </form>
@@ -306,12 +311,14 @@ export function Unlock(props: { path?: string; waiting?: number } = {}) {
         retrying={way.busy}
         retry={() => {
           act.setError(null)
+          del.setError(null)
           way.retry()
         }}
-        busy={act.busy}
+        busy={busy}
         guardian={guardian}
         waiting={props.waiting}
         hasPasswordError={act.error === new WrongPassword().message}
+        deleteError={del.error}
         startAgain={startAgain}
         password={way.hasPassword ? passwordForm : undefined}
       />
@@ -319,11 +326,11 @@ export function Unlock(props: { path?: string; waiting?: number } = {}) {
   // where a passkey may be the lock, nothing until the way is read, so the password's field never
   // shows first; the stub offers none, and the password's lock shows at once
   if (reading) return null
-  if (face) return <PasskeyUnlock name={face.name} label={face.label} busy={act.busy} guardian={guardian} waiting={props.waiting} startAgain={startAgain} />
+  if (face) return <PasskeyUnlock name={face.name} label={face.label} busy={busy} guardian={guardian} waiting={props.waiting} deleteError={del.error} startAgain={startAgain} />
   // the password's field and Unlock where the passkey's lock has its square; a wrong password under
   // the field, which is marked invalid
   return (
-    <LockScreen way="password" busy={act.busy} guardian={guardian} waiting={props.waiting} startAgain={startAgain}>
+    <LockScreen way="password" busy={busy} guardian={guardian} waiting={props.waiting} deleteError={del.error} startAgain={startAgain}>
       {passwordForm}
     </LockScreen>
   )
@@ -340,13 +347,14 @@ function LockReadError(props: {
   guardian?: boolean
   waiting?: number
   hasPasswordError?: boolean
+  deleteError: string | null
   startAgain: () => void
   password?: ComponentChildren
 }) {
   const busy = props.busy || props.retrying
   return (
-    <LockScreen way="unknown" busy={props.busy} guardian={props.guardian} hasPassword={!!props.password} waiting={props.waiting} startAgain={props.startAgain}>
-      <p class="lock__error" role={props.hasPasswordError ? undefined : 'alert'} data-testid="lock-read-error">
+    <LockScreen way="unknown" busy={props.busy} guardian={props.guardian} hasPassword={!!props.password} waiting={props.waiting} deleteError={props.deleteError} startAgain={props.startAgain}>
+      <p class="lock__error" role={props.hasPasswordError || props.deleteError ? undefined : 'alert'} data-testid="lock-read-error">
         {props.error}
       </p>
       <button type="button" class={`btn ${props.password ? 'btn--secondary' : 'btn--primary'} lock__unlock`} data-testid="lock-retry" disabled={busy} onClick={props.retry}>
@@ -360,7 +368,7 @@ function LockReadError(props: {
 /** The passkey's square (2A6): the 72 px amber square, "Unlock" under it, "Waiting…" while the
  * browser's prompt is open, named for what the passkey was made on, never started by itself (a
  * closed prompt is no error); a failure under it. `busy`: the shared delete action. */
-function PasskeyUnlock(props: { name: string | null; label: string; busy: boolean; guardian?: boolean; waiting?: number; startAgain: () => void }) {
+function PasskeyUnlock(props: { name: string | null; label: string; busy: boolean; guardian?: boolean; waiting?: number; deleteError: string | null; startAgain: () => void }) {
   const db = useWallet().env.db
   const act = useAction()
   const square = useRef<HTMLButtonElement>(null)
@@ -371,7 +379,7 @@ function PasskeyUnlock(props: { name: string | null; label: string; busy: boolea
     await act.run(async () => await passkey().unlock(db))
   }
   return (
-    <LockScreen way="passkey" busy={busy} guardian={props.guardian} waiting={props.waiting} startAgain={props.startAgain}>
+    <LockScreen way="passkey" busy={busy} guardian={props.guardian} waiting={props.waiting} deleteError={props.deleteError} startAgain={props.startAgain}>
       <button
         type="button"
         class="lock__passkey"
@@ -409,13 +417,15 @@ function PasskeyUnlock(props: { name: string | null; label: string; busy: boolea
  * optional `waiting` requests under the band when the host runs a locked-state queue; "Can't
  * unlock?" beside Feedback, its fold under the row, so neither moves: what is true of this wallet
  * without its `way` (NO_BACKUP) and the delete, held; the turning mark in the room the body leaves.
- * `busy`: an action under way, which the delete waits for. */
+ * `busy`: an action under way, which the delete waits for; `deleteError`: why the delete failed,
+ * said under its button. */
 function LockScreen(props: {
   way: LockWay | 'unknown'
   busy: boolean
   guardian?: boolean
   hasPassword?: boolean
   waiting?: number
+  deleteError: string | null
   startAgain: () => void
   children: ComponentChildren
 }) {
@@ -464,6 +474,11 @@ function LockScreen(props: {
             </details>
           )}
           <HoldButton label="Hold to delete Winterlock’s keys and settings here" tone="danger" testid="forget-all" disabled={props.busy} onDone={props.startAgain} />
+          {props.deleteError && (
+            <p class="lock__error" role="alert" data-testid="delete-error">
+              {props.deleteError}
+            </p>
+          )}
         </div>
       </div>
       <div class="lock__room">

@@ -7013,7 +7013,8 @@ html:has(.screen-foot),
        the picture as they are typed (4), then Unlock, the view's one primary button, as tall,
        across the band (.lock__unlock).
      A failure at the small size in the danger text (.lock__error): under the passkey's button, or
-     under the password's field, which is then marked invalid (4).
+     under the password's field, which is then marked invalid (4); a failed delete's under the held
+     delete, in the fold (.lock__fold).
    - A site's request that waits, the pending note (1), under the band, over the ways out.
    - The ways out (.lock__ways), one row, centred: "Can't unlock?", the disclosure's link variant
      on a button (18, .disclosure__button, muted), beside Feedback, which a screen bar holds in its
