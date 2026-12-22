@@ -77,6 +77,11 @@ describe('the Safes you sign for', () => {
     expect(words('join-none')).toContain('None yet.')
     expect([q('join-yours-lead'), q('error')]).toEqual([null, null])
     await act(() => render(null, root as never))
+    // every Safe found is in the list already: never “None yet”
+    await open('/join', finds(async () => JOIN_SAMPLE.found!.slice(0, 1)), (db) => addSafe(db, CHAIN, SAFE))
+    await until(() => q('join-none'))
+    expect(words('join-none')).toBe('All of them are in your wallet already.')
+    await act(() => render(null, root as never))
     await open('/join', finds(async () => Promise.reject(new Error('The relayer didn’t answer.'))))
     await until(() => q('error'))
     expect(words('error')).toBe('The relayer didn’t answer.')

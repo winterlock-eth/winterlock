@@ -98,6 +98,8 @@ export const JOIN_TEXTS = {
   yours: 'Safes you sign for',
   yoursLead: 'Your Winterlock signer is on these.',
   none: 'None yet. Once a Safe adds your Winterlock signer, it shows here.',
+  /** Safes were found, each in the member's list */
+  noneNew: 'All of them are in your wallet already.',
   yoursReading: 'Looking for your Safes',
   of: (t: number, n: number) => `${t} of ${n}`,
   address: 'Enter Safe address',
@@ -366,7 +368,7 @@ function FindScreen(props: { port: JoinPort }) {
             // a search that failed found nothing out: its error alone, never “None yet”
             !failed && (
               <p class="t-small t-muted" data-testid="join-none">
-                {T.none}
+                {listed.length ? T.noneNew : T.none}
               </p>
             )
           )}
