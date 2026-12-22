@@ -1,11 +1,11 @@
 // A site's transaction in the unified Option D review layout (design/components.css, 58):
 // the Send dusk band (.tx-band) on top showing what leaves/arrives, who receives or is allowed, or
 // the call summary when no estimate is available; Balance changes heading and estimate status
-// shared with BalanceChanges; security-critical decoded calls (raw call, execTransaction, batch,
-// approve, owners, self, verified ERC-7730 readings) visible outside Details; warnings only when
+// shared with BalanceChanges; security-critical decoded calls (execTransaction, batch, approve,
+// owners, self, a raw call whose moves aren't known) visible outside Details; warnings only when
 // present; and a compact structured receipt below (.tx-receipt: Wallet, Fee, Total at most, inline
-// Details dropdown with exact moves, network, nonce, fee receiver, ignored fields, signing key and
-// calldata).
+// Details dropdown with a contract call's reading once the band says what it moves, exact moves,
+// network, nonce, fee receiver, ignored fields, signing key and calldata).
 import { Fragment, createContext } from 'preact'
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks'
 import { type Address, isAddressEqual, zeroAddress } from 'viem'
@@ -562,7 +562,7 @@ export function SiteTxReview({
   const rawKey = d.kind === 'raw' ? callKey(d.to, d.value, d.data) : null
   const rawDescribed = rawKey !== null && !!reads?.names.get(rawKey)?.described
   const hasRegistryReading = !!reads?.found.parts.some(p => 'reading' in p.result)
-  const showCallOutside =
+  const hasCallBox =
     d.kind === 'raw' ||
     d.kind === 'exec' ||
     d.kind === 'batch' ||
@@ -570,9 +570,42 @@ export function SiteTxReview({
     d.kind === 'self' ||
     d.kind === 'owners' ||
     hasRegistryReading
+  // a call (a site's swap, mostly) whose moves the estimate shows, or is still reading: the band says
+  // what leaves and arrives and the warnings stand under it, so how the call reads folds into Details
+  const foldCall =
+    d.kind === 'raw' &&
+    tx.operation === 0 &&
+    !reads?.found.parts.some(p => 'reading' in p.result && p.result.reading.warnings.length > 0) &&
+    (estState === 'running' || (estState === 'ran' && moves.length > 0))
   // the called contract in full where the band names it short: an approval's token or operator
   // contract, an unlisted token's (a hover title is no help on touch)
-  const showTarget = !showCallOutside && (d.kind === 'allowance' || d.kind === 'approval' || directUnlistedToken !== null)
+  const showTarget = !hasCallBox && (d.kind === 'allowance' || d.kind === 'approval' || directUnlistedToken !== null)
+
+  const callBox = hasCallBox && (
+    <div class="stack stack--sm" data-testid="flat-site-call">
+      {d.kind === 'raw' ? (
+        <>
+          {!rawDescribed && (
+            <>
+              <p>
+                <span class="state-mark state-mark--chip state-mark--danger">raw call</span>
+              </p>
+              <CallLine chain={chain} d={d} />
+            </>
+          )}
+          <CallReading reads={reads} k={rawKey!} />
+          <Addr label="Calls" value={d.to} full testid="flat-site-target" />
+          <ReadableBlock reads={reads} />
+        </>
+      ) : (
+        <>
+          <Describe d={d} tokens={detailTokens} safe={wallet.safe} reads={reads} wallet />
+          <Addr label="Calls" value={tx.to} full testid="flat-site-target" />
+          <ReadableBlock reads={reads} />
+        </>
+      )}
+    </div>
+  )
 
   return (
     <div class="tx-review" data-testid="flat-site-tx" data-kind={intent.kind}>
@@ -598,31 +631,7 @@ export function SiteTxReview({
         />
       </div>
 
-      {showCallOutside && (
-        <div class="note t-small stack stack--sm" data-testid="flat-site-call">
-          {d.kind === 'raw' ? (
-            <>
-              {!rawDescribed && (
-                <>
-                  <p>
-                    <span class="state-mark state-mark--chip state-mark--danger">raw call</span>
-                  </p>
-                  <CallLine chain={chain} d={d} />
-                </>
-              )}
-              <CallReading reads={reads} k={rawKey!} />
-              <Addr label="Calls" value={d.to} full testid="flat-site-target" />
-              <ReadableBlock reads={reads} />
-            </>
-          ) : (
-            <>
-              <Describe d={d} tokens={detailTokens} safe={wallet.safe} reads={reads} wallet />
-              <Addr label="Calls" value={tx.to} full testid="flat-site-target" />
-              <ReadableBlock reads={reads} />
-            </>
-          )}
-        </div>
-      )}
+      {hasCallBox && !foldCall && <div class="note t-small">{callBox}</div>}
 
       {showTarget && (
         <div class="note t-small stack stack--sm">
@@ -744,7 +753,8 @@ export function SiteTxReview({
             <p class="t-small" data-testid="dapp-account">
               <ShortAddr value={wallet.safe} /> on {network} · Safe nonce {String(tx.nonce)}
             </p>
-            {!showCallOutside && (
+            {foldCall && callBox}
+            {!hasCallBox && (
               <>
                 <Describe d={d} tokens={detailTokens} safe={wallet.safe} reads={reads} wallet />
                 <ReadableBlock reads={reads} />

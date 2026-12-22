@@ -2,13 +2,13 @@
 // default, numbered down each column, under a lead with the warning, one quiet button under the
 // words to switch to 12, the line over the words on 12, and the check a word at a time; the play
 // states that show them. Nothing here renders preact: the hooks are a first render's, so the screens
-// are called as functions and their trees walked, the Screen kept as a node.
+// are called as functions and their trees walked, the Screen and its foot kept as nodes.
 
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { STATES } from '../src/play/states'
 import { SAMPLE_WORDS, WORD_TEXTS, WordCheckScreen, WordsScreen, type WordCount, wordsRoute } from '../src/screens/recovery-words'
-import { Screen } from '../src/ui'
+import { Screen, ScreenFoot } from '../src/ui'
 
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
@@ -20,7 +20,7 @@ const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type'
 function expand(n: unknown): unknown {
   if (Array.isArray(n)) return n.flatMap((c) => expand(c) as never)
   if (!isNode(n)) return n
-  if (typeof n.type === 'function' && n.type !== Screen) return expand((n.type as (p: unknown) => unknown)(n.props))
+  if (typeof n.type === 'function' && n.type !== Screen && n.type !== ScreenFoot) return expand((n.type as (p: unknown) => unknown)(n.props))
   return { ...n, props: { ...n.props, children: expand(n.props.children) } }
 }
 const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat().filter((c) => c !== undefined && c !== null && c !== false) : [])
@@ -36,6 +36,7 @@ const parts = (screen: Node) =>
     const node = n as Node
     const id = node.props['data-testid']
     if (id) return String(id)
+    if (node.type === ScreenFoot) return 'foot'
     if (classed('actions')(node)) return 'actions'
     if (classed('sr-only')(node)) return 'said'
     return String(node.type)
@@ -118,8 +119,8 @@ describe('the recovery words', () => {
   })
 
   it('under the words one quiet button naming the other count, then the next step; on 12 the line over the words', () => {
-    expect(parts(words(24))).toEqual(['p', 'said', 'words', 'word-swap', 'actions'])
-    expect(parts(words(12))).toEqual(['p', 'said', 'word-hint', 'words', 'word-swap', 'actions'])
+    expect(parts(words(24))).toEqual(['p', 'said', 'words', 'word-swap', 'foot'])
+    expect(parts(words(12))).toEqual(['p', 'said', 'word-hint', 'words', 'word-swap', 'foot'])
     expect(text(find(words(24), testid('word-swap'))[0])).toBe('Use 12 words instead')
     expect(text(find(words(12), testid('word-swap'))[0])).toBe('Use 24 words instead')
     expect(find(words(24), testid('word-swap'))[0].props.class).toBe('word-length__swap')

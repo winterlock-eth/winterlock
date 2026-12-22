@@ -12,7 +12,7 @@ import { flatBuild } from '../lib/flat-networks'
 import { type Availability, type PasskeyRecord, passkey } from '../lib/passkey'
 import type { Os } from '../lib/platform'
 import { vaultRecord } from '../lib/vault'
-import { ErrorLine, Progress, Screen, icon, useAction } from '../ui'
+import { ErrorLine, Progress, Screen, ScreenFoot, icon, useAction } from '../ui'
 import { setupAt } from './side-doors'
 
 /** The platform's own name for its unlock with a passkey made on the device. */
@@ -200,17 +200,6 @@ export function LockChoice(props: { path: string; onPassword: () => void }) {
           <h2 class="lock-choice__title">{TEXTS.choiceHead}</h2>
           <p class="t-muted">{TEXTS.choiceLead}</p>
         </div>
-        <div class="lock-choice__actions">
-          <button type="button" class="btn btn--primary" data-testid="lock-choice-passkey" disabled={act.busy} onClick={viaPasskey}>
-            <svg class="btn__icon" aria-hidden="true" focusable="false">
-              <use href={icon('lock-biometric')} />
-            </svg>
-            {TEXTS.choicePasskey}
-          </button>
-          <button type="button" class="btn btn--secondary" data-testid="lock-choice-password" disabled={act.busy} onClick={props.onPassword}>
-            {TEXTS.choicePassword}
-          </button>
-        </div>
         <ErrorLine error={act.error} />
         <Progress step={act.step} started={act.started} />
         <div class="lock-choice__notes">
@@ -225,6 +214,17 @@ export function LockChoice(props: { path: string; onPassword: () => void }) {
           </details>
         </div>
       </div>
+      <ScreenFoot testid="lock-choice-foot">
+        <button type="button" class="btn btn--primary" data-testid="lock-choice-passkey" disabled={act.busy} onClick={viaPasskey}>
+          <svg class="btn__icon" aria-hidden="true" focusable="false">
+            <use href={icon('lock-biometric')} />
+          </svg>
+          {TEXTS.choicePasskey}
+        </button>
+        <button type="button" class="btn btn--secondary" data-testid="lock-choice-password" disabled={act.busy} onClick={props.onPassword}>
+          {TEXTS.choicePassword}
+        </button>
+      </ScreenFoot>
     </Screen>
   )
 }

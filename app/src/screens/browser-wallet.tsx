@@ -376,11 +376,13 @@ export default function BrowserWallet({ path }: { path: string }) {
         <Addr value={review.safe} label="Safe" testid="wallet-safe" full />
         <Addr value={review.owner} label="Winterlock owner" testid="wallet-owner" full />
         <p>No backup. Losing the password or deleting this browser’s data loses access to this wallet.</p>
-        <HoldButton label="Hold to create wallet" testid="wallet-confirm" disabled={act.busy} onDone={confirm} />
       </>}
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
       {!review && act.error && <button class="btn btn--secondary" type="button" onClick={() => reload(false)}>Try again</button>}
+      {review && <ScreenFoot testid="wallet-setup-foot">
+        <HoldButton label="Hold to create wallet" testid="wallet-confirm" disabled={act.busy} onDone={confirm} />
+      </ScreenFoot>}
     </Screen>
   )
 }

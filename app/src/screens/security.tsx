@@ -356,11 +356,11 @@ function PasswordScreen(props: { back: string }) {
           </p>
         )}
         <p class="t-muted t-small">{SECURITY_TEXTS.passwordNote}</p>
-        <div class="actions">
+        <ScreenFoot testid="security-foot">
           <button type="submit" class="btn btn--primary" data-testid="password-change-submit" disabled={act.busy || !cur || !next || !again}>
             {F.submit}
           </button>
-        </div>
+        </ScreenFoot>
       </form>
     </Screen>
   )

@@ -119,6 +119,13 @@ body {
   padding-bottom: var(--space-3);
 }
 
+/* A token's page fits 600 px without scrolling (components.css, 47; 22 Dec): its parts 12 px apart,
+   8 under the bar and 4 over the panel's foot, whose buttons have room of their own. */
+.body:has(> .token-facts) {
+  gap: var(--space-3);
+  padding-block: var(--space-2) var(--space-1);
+}
+
 /* A part of a screen: a ruled section with its heading at h3's size. A caution, a failure or a
    success is a note (components.css, "Notes"), with no rule above. */
 .panel {
@@ -225,6 +232,11 @@ ol.calls li {
 .screen:has(.screen-foot:not(:empty)):not(.with-dock *),
 .screen:has(.screen-foot:not(:empty)) .body {
   padding-bottom: 0;
+}
+
+/* A form or a panel that holds the foot fills the body too, so the foot rests at the panel's foot. */
+.body :is(form, .panel):has(> .screen-foot) {
+  flex: 1 0 auto;
 }
 
 .with-dock .screen-foot {

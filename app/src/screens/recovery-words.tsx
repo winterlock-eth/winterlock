@@ -7,7 +7,7 @@
 
 import { useState } from 'preact/hooks'
 import { wordCheck } from '../lib/word-check'
-import { ErrorLine, Screen, type StepSpec } from '../ui'
+import { ErrorLine, Screen, ScreenFoot, type StepSpec } from '../ui'
 
 export type WordCount = 24 | 12
 
@@ -105,11 +105,11 @@ export function WordsScreen(props: { start: WordCount }) {
       <button type="button" class="word-length__swap" data-testid="word-swap" onClick={() => pick(other(count))}>
         {WORD_TEXTS.swap(other(count))}
       </button>
-      <div class="actions">
+      <ScreenFoot testid="words-actions">
         <a class="btn btn--primary" href={`#/words/${count}/confirm`} data-testid="words-written">
           {WORD_TEXTS.written}
         </a>
-      </div>
+      </ScreenFoot>
     </Screen>
   )
 }
@@ -159,18 +159,18 @@ export function WordCheckScreen(props: { count: WordCount; back?: string; steps?
       )}
       <ErrorLine error={wrong} />
       {!q && props.next && (
-        <div class="actions">
+        <ScreenFoot testid="words-actions">
           <a class="btn btn--primary" href={`#${props.next.href}`} data-testid="words-next">
             {props.next.label}
           </a>
-        </div>
+        </ScreenFoot>
       )}
       {wrong && (
-        <div class="actions">
+        <ScreenFoot testid="words-actions">
           <a class="btn btn--primary" href={`#${words}`} data-testid="check-show-again">
             {WORD_TEXTS.again}
           </a>
-        </div>
+        </ScreenFoot>
       )}
     </Screen>
   )

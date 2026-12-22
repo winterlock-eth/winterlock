@@ -15,7 +15,7 @@ import { buildNetworks, namesOf, networksOf, shownName } from '../lib/account-ne
 import { joinedSafes } from '../lib/safe-list'
 import { isSoloSafe } from '../lib/solo'
 import { accountName } from '../lib/wallet-view'
-import { NetworkMark, Screen, go } from '../ui'
+import { NetworkMark, Screen, ScreenFoot, go } from '../ui'
 import { ReceiveAddress } from './receive-address'
 import { useSafeNames } from './switcher'
 
@@ -99,11 +99,11 @@ export function Receive(props: { chain: number; safe: Address; move?: boolean })
           member's own wallet as on Send; then the networks, once read (receive-address.tsx) */}
       <ReceiveAddress safe={props.safe} label={label} name={accountName(wallet, given)} hash={wallet} move={move} networks={chains && <ReceiveNetworks chains={chains} />} />
       {move && (
-        <div class="actions">
+        <ScreenFoot testid="receive-foot">
           <button class="btn btn--primary" type="button" data-testid="receive-done" onClick={() => go(home)}>
             Go to your wallet
           </button>
-        </div>
+        </ScreenFoot>
       )}
     </Screen>
   )

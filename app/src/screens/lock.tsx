@@ -26,7 +26,7 @@ import {
   vaultView,
   watchVault,
 } from '../lib/vault'
-import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Mark, Panel, Progress, Screen, SiteSlot, Term, TurningMark, go, icon, useAction } from '../ui'
+import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Mark, Panel, Progress, Screen, ScreenFoot, SiteSlot, Term, TurningMark, go, icon, useAction } from '../ui'
 import { passwordFirst } from './intro'
 import { LockChoice, type LockWay, NO_BACKUP, TEXTS as PASSKEY, hasGuardianOption, lockFace, useLockWay } from './passkey'
 import { Feedback } from '../feedback'
@@ -176,7 +176,7 @@ export function CreatePassword(props: { path?: string }) {
       <div class="spaced">
         <p data-testid="password-lead">{TEXTS.createLead}</p>
       </div>
-      <form class="spaced" onSubmit={submit}>
+      <form class="spaced" id="password-new" onSubmit={submit}>
         <label class="lock__field">
           Password
           <input class="input lock__input" type="password" data-testid="password-new" autocomplete="new-password" value={a} onInput={(e) => setA((e.target as HTMLInputElement).value)} />
@@ -197,9 +197,6 @@ export function CreatePassword(props: { path?: string }) {
         )}
         <ErrorLine error={act.error} />
         <Progress step={act.step} started={act.started} />
-        <button class="btn btn--primary lock__unlock" type="submit" data-testid="password-set" disabled={act.busy}>
-          Set the password
-        </button>
       </form>
       <details class="disclosure disclosure--link lock__forgot" data-testid="password-what">
         <summary class="disclosure__summary">
@@ -217,6 +214,11 @@ export function CreatePassword(props: { path?: string }) {
           </div>
         </div>
       </details>
+      <ScreenFoot testid="password-foot">
+        <button class="btn btn--primary" type="submit" form="password-new" data-testid="password-set" disabled={act.busy}>
+          Set the password
+        </button>
+      </ScreenFoot>
     </Screen>
   )
 }

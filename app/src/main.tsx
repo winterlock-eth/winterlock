@@ -24,7 +24,9 @@ function App() {
   useEffect(() => {
     const change = () => {
       setPath(route())
+      // a screen opens at its top; Activity's way back scrolls it as it was once it shows (activity.tsx)
       document.querySelector('.dock-pages')?.scrollTo(0, 0)
+      scrollTo({ top: 0, behavior: 'instant' })
     }
     addEventListener('hashchange', change)
     return () => removeEventListener('hashchange', change)

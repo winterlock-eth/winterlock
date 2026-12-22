@@ -51,7 +51,11 @@ export function Catalog({ db }: { db: IDBDatabase }) {
   const reload = async () => setDevice((await getSafeAccount(db)) ?? null)
   useEffect(() => {
     void reload()
-    const navigate = () => setPath(location.hash.slice(1))
+    const navigate = () => {
+      setPath(location.hash.slice(1))
+      // as the app does (src/main.tsx)
+      scrollTo({ top: 0, behavior: 'instant' })
+    }
     addEventListener('hashchange', navigate)
     return () => removeEventListener('hashchange', navigate)
   }, [])
