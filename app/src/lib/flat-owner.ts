@@ -299,6 +299,18 @@ export async function whenShown<T>(
   }
 }
 
+/** The block of the last write each connection waited for on a test network. A node behind it still
+ * has the state from before the write. */
+const written = new WeakMap<Local, bigint>()
+
+/** The latest block, never one before the connection's last write (`written`): a node behind it
+ * doesn't show the write yet (NotShownError). */
+async function shownBlock(local: Local): Promise<bigint> {
+  const blockNumber = await local.client.getBlockNumber()
+  if (blockNumber < (written.get(local) ?? 0n)) throw new NotShownError(local.chain)
+  return blockNumber
+}
+
 /** The member created with this manager key, and no other contract, at `blockNumber` (else the
  * latest block). */
 export async function checkedMember(local: Local, owner: Address, manager: Hex, blockNumber?: bigint) {
@@ -528,7 +540,7 @@ async function live(local: Local, k: Keys, cosigner?: Address) {
   const { owner, safe } = await addresses(local, k.manager)
   // The contracts exist, so a block without them is one the endpoint's node hadn't seen yet.
   const { blockNumber, row, plan, wallet } = await whenShown(local, async () => {
-    const blockNumber = await local.client.getBlockNumber()
+    const blockNumber = await shownBlock(local)
     const [{ row, plan }, wallet] = await Promise.all([
       readMember(local, owner, k.manager, blockNumber), readSafe(local, safe, owner, blockNumber, cosigner),
     ])
@@ -874,6 +886,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
         : await client.getTransactionReceipt({ hash })
       if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.to?.toLowerCase() !== MULTISEND.address.toLowerCase())
         throw new Error('Unexpected sponsored setup receipt.')
+      if (local.testnet) written.set(local, receipt.blockNumber)
       if (retire) {
         const events = parseEventLogs({ abi: OWNER_ABI, eventName: 'GroupRetired', logs: receipt.logs })
         if (!events.some(l => getAddress(l.address) === owner && l.args.group === 1n && l.args.epoch === head.epoch))
@@ -938,7 +951,7 @@ async function readTeam(local: Local, k: Keys, safe: Address) {
   if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
   const { owner, safe: own } = await addresses(local, k.manager)
   if (safe === own) throw new Error('This is the wallet’s own Safe.')
-  const blockNumber = await local.client.getBlockNumber()
+  const blockNumber = await shownBlock(local)
   const [{ member, plan }, read] = await Promise.all([
     readMember(local, owner, k.manager, blockNumber), readTeamSafe(local, safe, owner, blockNumber),
   ])
@@ -1034,6 +1047,7 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
           : await client.getTransactionReceipt({ hash })
         if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.to?.toLowerCase() !== MULTISEND.address.toLowerCase())
           throw new Error('Unexpected sponsored grant receipt.')
+        if (local.testnet) written.set(local, receipt.blockNumber)
         const events = parseEventLogs({ abi: OWNER_ABI, eventName: 'Written', logs: receipt.logs })
         if (!events.some(l => getAddress(l.address) === owner && l.args.row === row && l.args.stamp === entry.registration))
           throw new Error('No matching payment key registration receipt.')
@@ -1041,7 +1055,8 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
     } else await local.send(owner, encodeFunctionData({
       abi: OWNER_ABI, functionName: 'edit', args: [0n, row, next, { deadline, proof: grant }, possession, 0n],
     }))
-    const granted = (await readTeam(local, await stored(db), state.safe)).state
+    const done = await stored(db)
+    const granted = (await whenShown(local, () => readTeam(local, done, state.safe))).state
     if (granted.registration !== entry.registration) throw new Error('The expected payment key registration is missing.')
     return granted
   })
