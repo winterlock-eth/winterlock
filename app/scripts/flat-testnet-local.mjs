@@ -5,7 +5,8 @@
 // e2e/simulate_tx_accessor.json (anvil_setCode). Stand-ins answer what a relayer reads of the
 // network besides, at addresses of their own that the relayer is told of (its local run's
 // RELAYER_ETH_USD_FEED_<id> and RELAYER_GAS_PRICE_ORACLE_<id>, `relayerEnv`): an ETH/USD feed (a
-// fixed price, updated now) and, on the OP Stack, a GasPriceOracle (a fixed L1 fee). Circle's test
+// fixed price, updated now) and, on the OP Stack, a GasPriceOracle (a fixed L1 fee). Arbitrum's
+// NodeInterface has one at its real address (no L1 units). Circle's test
 // USDC has a stand-in at its real address (e2e/test-usdc.json, TestUsdc below), where the wallet
 // lists it and the relayer gives it; `giveUsdc` sets an account's balance. Nothing here reaches a
 // public network.
@@ -57,11 +58,14 @@
 //       }
 //   }
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { concatHex, createWalletClient, encodeAbiParameters, encodeDeployData, getAddress, http, keccak256, publicActions, toHex } from 'viem'
+import { concatHex, createWalletClient, encodeAbiParameters, encodeDeployData, getAddress, http, keccak256, parseEther, publicActions, toHex } from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 
 const contracts = new URL('../../contracts/', import.meta.url)
 const read = path => JSON.parse(readFileSync(new URL(path, contracts), 'utf8'))
@@ -72,6 +76,16 @@ const FEED = getAddress('0x000000000000000000000000000000000000feed')
 const ORACLE = getAddress('0x0000000000000000000000000000000000001fee')
 /** The test networks on the OP Stack, whose relayer reads an L1 fee. */
 const OP_STACK = new Set([84532])
+/** Anvil runs Sepolia's chain ID with Glamsterdam's gas rules, as Sepolia does. The owner's creation
+ * took 30,556,988 gas there (contracts/flat-testnets.json), more than Anvil's usual block holds and
+ * than it estimates. */
+const SEPOLIA = 11155111
+const SEPOLIA_BLOCK_GAS = 60_000_000
+const SEPOLIA_DEPLOY_GAS = 34_000_000n
+/** The block gas once staged. An eth_call without a gas limit takes the block's in Anvil, and above
+ * this cap (EIP-7825) new storage is paid apart: Safe's simulation of a call then leaves it out of
+ * its estimate, which a public Sepolia node's answer includes (21 Dec 2026). */
+const SEPOLIA_CALL_GAS = 16_777_216
 /** Circle's test USDC on each test network, as the wallet lists it (src/lib/flat-tokens.ts) and a
  * relayer gives it: where the stand-in goes. */
 export const TEST_USDC = {
@@ -84,8 +98,14 @@ export const TEST_USDC = {
 const FEED_CODE = '0x6001600052642098a6780060205242604052426060526001608052' + '60a06000f3'
 /** Any call: one word, 1,000 wei (getL1Fee and getOperatorFee alike). */
 const ORACLE_CODE = '0x6103e860005260206000f3'
+/** Arbitrum's NodeInterface, at its real address, for any call: gasEstimateL1Component's three words,
+ * (0, 0.1 gwei, 0). Arbitrum Sepolia charges no L1 units either. */
+const ARBITRUM_SEPOLIA = 421614
+const NODE_INTERFACE = getAddress('0x00000000000000000000000000000000000000c8')
+const NODE_INTERFACE_CODE = '0x6305f5e10060205260606000f3'
 
-export async function stageTestnet(url, chainId) {
+/** `deployGas`: the gas limit of each deployment, where Anvil's estimate doesn't do. */
+export async function stageTestnet(url, chainId, deployGas) {
   const endpoint = new URL(url)
   if (endpoint.hostname !== '127.0.0.1' || endpoint.protocol !== 'http:') throw new Error('Use a loopback Anvil URL')
   const client = createWalletClient({ transport: http(url, { fetchOptions: { redirect: 'error' } }), pollingInterval: 50 }).extend(publicActions)
@@ -102,7 +122,7 @@ export async function stageTestnet(url, chainId) {
       const { abi, bytecode } = read(`out/${file}.sol/${name}.json`)
       // No contract here takes constructor arguments, FlatSafeOwner included (as in flat-local.mjs).
       const data = concatHex([pin.salt, encodeDeployData({ abi, bytecode: bytecode.object })])
-      const hash = await client.sendTransaction({ chain: null, account, to: manifest.deployer, data })
+      const hash = await client.sendTransaction({ chain: null, account, to: manifest.deployer, data, gas: deployGas })
       if ((await client.waitForTransactionReceipt({ hash })).status !== 'success') throw new Error(`Deployment failed for ${name}`)
     }
     if (await runtime(pin.address) !== pin.runtimeKeccak256) throw new Error(`Unexpected ${name} runtime`)
@@ -116,6 +136,7 @@ export async function stageTestnet(url, chainId) {
   }
   await setCode(FEED, FEED_CODE)
   if (OP_STACK.has(chainId)) await setCode(ORACLE, ORACLE_CODE)
+  if (chainId === ARBITRUM_SEPOLIA) await setCode(NODE_INTERFACE, NODE_INTERFACE_CODE)
   const usdc = TEST_USDC[chainId]
   const testUsdc = fixture('test-usdc.json')
   if (keccak256(testUsdc.code) !== testUsdc.codeHash) throw new Error('Unexpected TestUsdc code')
@@ -135,12 +156,17 @@ export async function stageTestnet(url, chainId) {
 /** Anvil on a free loopback port with `chainId`, staged. Kill `proc` when done. */
 export async function startTestnetCopy(chainId = 84532) {
   const path = process.env.ANVIL ?? resolve(homedir(), '.foundry/bin/anvil')
-  const proc = spawn(existsSync(path) ? path : 'anvil', ['--host', '127.0.0.1', '--port', '0', '--chain-id', String(chainId)], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const sepolia = chainId === SEPOLIA
+  const proc = spawn(existsSync(path) ? path : 'anvil', ['--host', '127.0.0.1', '--port', '0', '--chain-id', String(chainId),
+    ...sepolia ? ['--gas-limit', String(SEPOLIA_BLOCK_GAS)] : []], { stdio: ['ignore', 'pipe', 'inherit'] })
   const output = createInterface({ input: proc.stdout })
   try {
     for await (const line of output) {
       const match = /^Listening on (127\.0\.0\.1:\d+)/.exec(line)
-      if (match) return { proc, ...await stageTestnet('http://' + match[1], chainId) }
+      if (!match) continue
+      const copy = await stageTestnet('http://' + match[1], chainId, sepolia ? SEPOLIA_DEPLOY_GAS : undefined)
+      if (sepolia) await copy.client.request({ method: 'evm_setBlockGasLimit', params: [toHex(SEPOLIA_CALL_GAS)] })
+      return { proc, ...copy }
     }
     throw new Error('Anvil stopped before startup')
   } catch (error) {
@@ -149,5 +175,66 @@ export async function startTestnetCopy(chainId = 84532) {
   } finally {
     output.close()
     proc.stdout.resume()
+  }
+}
+
+async function freePort() {
+  const s = createServer().listen(0, '127.0.0.1')
+  await once(s, 'listening')
+  const { port } = s.address()
+  await new Promise(done => s.close(done))
+  return port
+}
+
+/** The testnet mode of the relayer checkout in RELAYER_DIR (flat-testnet-relayer.mjs) on a copy from
+ * startTestnetCopy, once its first line says it listens. Its accounts are new; the setup account
+ * has ETH and test USDC to give. `settings`: RELAYER_<name>_<chain> by name. `dir` keeps its
+ * database. FLAT_TESTNETS_VERBOSE=1 shows its output. */
+export async function startTestnetRelayer(copy, chainId, dir, settings = {}) {
+  const { RELAYER_DIR } = process.env
+  if (!RELAYER_DIR) throw new Error('Set RELAYER_DIR to a relayer checkout with testnet mode.')
+  const verbose = process.env.FLAT_TESTNETS_VERBOSE === '1'
+  const sender = generatePrivateKey()
+  const setup = generatePrivateKey()
+  const feeAccount = getAddress(toHex(crypto.getRandomValues(new Uint8Array(20))))
+  const setupAccount = privateKeyToAccount(setup).address
+  const senderAccount = privateKeyToAccount(sender).address
+  for (const address of [setupAccount, senderAccount])
+    await copy.client.request({ method: 'anvil_setBalance', params: [address, toHex(parseEther('100'))] })
+  await copy.giveUsdc(setupAccount, 20_000_000n)
+  const port = await freePort()
+  const env = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('RELAYER_') && !k.startsWith('VITE_'))),
+    RELAYER_DIR, RELAYER_MODE: 'testnet', RELAYER_ENV_FILE: join(dir, 'no-env-file'), RELAYER_HOST: '127.0.0.1',
+    RELAYER_PORT: String(port), RELAYER_DB: join(dir, 'relayer', 'relayer.sqlite'),
+    [`RELAYER_RPC_${chainId}`]: copy.url, RELAYER_SENDER_KEY: sender, RELAYER_SETUP_KEY: setup, RELAYER_FEE_ACCOUNT: feeAccount,
+    ...Object.fromEntries(Object.entries(settings).map(([k, v]) => [`RELAYER_${k}_${chainId}`, String(v)])),
+    ...copy.relayerEnv,
+  }
+  const child = spawn(process.execPath, ['scripts/flat-testnet-relayer.mjs'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  child.stderr.on('data', d => { if (verbose) process.stderr.write(d) })
+  const output = createInterface({ input: child.stdout })
+  // Every line is read, so that its output never blocks it.
+  const ready = new Promise((done, fail) => {
+    output.on('line', line => {
+      if (verbose) console.log('relayer: ' + line)
+      if (line.startsWith('relayer on http://127.0.0.1:')) done()
+    })
+    output.on('close', () => fail(new Error('The relayer stopped before it listened')))
+    setTimeout(() => fail(new Error('The relayer did not start in 90 s')), 90_000).unref()
+  })
+  try {
+    await ready
+  } catch (e) {
+    child.kill()
+    throw new Error(e.message + (verbose ? '' : ' (FLAT_TESTNETS_VERBOSE=1 shows its output)'))
+  }
+  return {
+    url: 'http://127.0.0.1:' + port, setupAccount, senderAccount, feeAccount,
+    async stop() {
+      const exit = once(child, 'exit')
+      child.kill('SIGTERM')
+      await Promise.race([exit, new Promise(done => setTimeout(done, 5_000).unref())])
+    },
   }
 }

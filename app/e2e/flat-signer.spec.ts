@@ -1,12 +1,13 @@
 // The offline signer phone, both ways, on the local chain's test page: the page's animated request
 // is collected and signed by the phone's own core (android/testtool/examples/signer_phone.rs), and
 // Chromium's fake camera films the animated reply for the page's reader.
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Page, expect, test } from '@playwright/test'
 import { type ViteDevServer, createServer } from 'vite'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
+import { buildPhone } from '../scripts/flat-phone-core.mjs'
 
 const dir = join(import.meta.dirname, '../test-results/signer-camera')
 const film = join(dir, `reply-${process.pid}.y4m`)
@@ -21,14 +22,14 @@ let server: ViteDevServer
 let home: string
 let admin: typeof import('../src/wasm/admin.js')
 let phone: string
-const root = join(import.meta.dirname, '../..')
-const run = (mode: string, input = '') => spawnSync(join(root, 'target/release/examples/signer_phone'), [mode, phone], { input, encoding: 'utf8' })
+let core: string
+const run = (mode: string, input = '') => spawnSync(core, [mode, phone], { input, encoding: 'utf8' })
 
 test.beforeAll(async () => {
   test.setTimeout(900_000) // the first build of the phone's core
   mkdirSync(dir, { recursive: true })
   phone = mkdtempSync(join(dir, 'phone-'))
-  execFileSync('cargo', ['build', '--locked', '--quiet', '--release', '-p', 'winterlock-admin-tool', '--example', 'signer_phone', '--features', 'winterlock-admin/flat-prototype'], { cwd: root, stdio: 'inherit' })
+  core = buildPhone()
   chain = await startFlatLocal()
   process.env.VITE_FLAT_RPC = chain.url
   server = await createServer({ mode: 'development', server: { host: '127.0.0.1', port: 0 } })

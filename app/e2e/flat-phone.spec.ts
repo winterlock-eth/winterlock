@@ -7,15 +7,19 @@ import { expect, test } from '@playwright/test'
 import { type Address, type Hex, encodeFunctionData, getAddress, hashMessage, parseAbi, parseEther } from 'viem'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { buildLocalExtension, el, openSidePanel } from '../scripts/flat-panel.mjs'
-import { phoneCore } from '../scripts/flat-phone-core.mjs'
+import { buildPhone, phoneCore } from '../scripts/flat-phone-core.mjs'
 
 const PASSWORD = 'disposable local test'
 const TOKEN = parseAbi(['function approve(address,uint256) returns (bool)', 'function allowance(address,address) view returns (uint256)'])
 const SAFE = parseAbi(['function nonce() view returns (uint256)', 'function isValidSignature(bytes32,bytes) view returns (bytes4)'])
 const to = getAddress('0x4444444444444444444444444444444444444444')
 
-test('the phone sets the wallet up, pays, answers a site, cancels, and finishes after a reload', async () => {
+test.beforeAll(() => {
   test.setTimeout(900_000) // the first build of the phone's core
+  buildPhone()
+})
+
+test('the phone sets the wallet up, pays, answers a site, cancels, and finishes after a reload', async () => {
   const results = join(import.meta.dirname, '../test-results')
   mkdirSync(results, { recursive: true })
   const dir = mkdtempSync(join(results, 'flat-phone-'))

@@ -1,5 +1,5 @@
 // The offline phone for a side panel's test: the signer app's own Rust core
-// (android/testtool/examples/signer_phone.rs), built for the local chain. Codes pass as text.
+// (android/testtool/examples/signer_phone.rs). Codes pass as text.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,12 +8,20 @@ import { el } from './flat-panel.mjs'
 
 const root = join(import.meta.dirname, '../..')
 
+/** Builds the phone's core, or finds it built, and returns its path. It signs for the local chains;
+ * `shipped`: as it ships, for the test networks only. The first build takes minutes. */
+export function buildPhone(shipped = false) {
+  const target = join(root, 'target', ...shipped ? ['signer-shipped'] : [])
+  execFileSync('cargo', ['build', '--locked', '--quiet', '--release', '--target-dir', target, '-p', 'winterlock-admin-tool', '--example', 'signer_phone',
+    ...shipped ? [] : ['--features', 'winterlock-admin/flat-prototype']], { cwd: root, stdio: 'inherit' })
+  return join(target, 'release/examples/signer_phone')
+}
+
 /** A phone that keeps its state in `dir`, beside `panel()`, the side panel open now. */
-export async function phoneCore(dir, panel) {
+export async function phoneCore(dir, panel, core = buildPhone()) {
   mkdirSync(dir)
-  execFileSync('cargo', ['build', '--locked', '--quiet', '--release', '-p', 'winterlock-admin-tool', '--example', 'signer_phone', '--features', 'winterlock-admin/flat-prototype'], { cwd: root, stdio: 'inherit' })
   const run = (mode, input = '') => {
-    const { status, stdout, stderr } = spawnSync(join(root, 'target/release/examples/signer_phone'), [mode, dir], { input, encoding: 'utf8' })
+    const { status, stdout, stderr } = spawnSync(core, [mode, dir], { input, encoding: 'utf8' })
     expect(stderr).toBe('')
     expect(status).toBe(0)
     return stdout.trim().split('\n')
@@ -49,6 +57,15 @@ export async function phoneCore(dir, panel) {
     pair: () => paste('signer-setup-reader', run('setup')),
     /** What the phone warned of before the last approval. */
     warnings: () => readFileSync(join(dir, 'warnings'), 'utf8'),
+    /** The wallet's own Safe as the phone derived it for the last approval. Empty on a local chain. */
+    safe: () => readFileSync(join(dir, 'safe'), 'utf8'),
+    /** Signs a request the panel doesn't show, given as its bytes: the reply's bytes. */
+    answer(request) {
+      const code = new admin.RequestCode(request)
+      const answer = new admin.Answer()
+      for (const line of run('sign', Array.from({ length: code.parts() }, () => code.next()).join('\n'))) answer.take(line)
+      return answer.bytes()
+    },
     /** The whole exchange: scan, approve, read the reply. */
     async approve() {
       const request = await scan()

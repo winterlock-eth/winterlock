@@ -55,3 +55,23 @@ export async function openSidePanel(profile, out) {
 
 /** The selector for a test ID, as an expression in the panel. */
 export const el = id => `document.querySelector('[data-testid="${id}"]')`
+
+/** What the panel may ask of the public services it uses on a test network: Safe's service for the
+ * queue, and token prices. Here they are away. */
+const AWAY = /^https:\/\/(api\.safe\.global|coins\.llama\.fi)\//
+
+/** Lets no https request leave the panel. One to any other service is a failure. */
+export const keepLocal = (panel, failures) => panel.route('https://*', route => {
+  const request = route.request()
+  if (request.method() !== 'GET' || !AWAY.test(request.url())) failures.push('Public request from the panel: ' + request.url())
+  return route.fulfill({ status: 503, body: '' })
+})
+
+/** The wallet's Send on a test network from its home, as far as the form for `token` (none: ETH). */
+export async function openSend(panel, token) {
+  await panel.click('new-transfer')
+  const row = `[...document.querySelectorAll('[data-testid="send-token"]')].find(r => (r.dataset.token ?? '') === ${JSON.stringify(token ?? '')})`
+  await panel.until(row + ' !== undefined', 'the token to send')
+  await panel.eval(`(${row}.closest('a') ?? ${row}.querySelector('a')).click()`)
+  await panel.until(el('amount-input') + ' !== null', 'transfer form')
+}
