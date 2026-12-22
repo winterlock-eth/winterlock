@@ -317,9 +317,14 @@ function FindScreen(props: { port: JoinPort }) {
   const [listed, setListed] = useState<FoundSafe[] | null>(port.found ?? null)
   const [asking, setAsking] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const [searches, setSearches] = useState(0)
   useEffect(() => {
     if (!port.find) return
     let live = true
+    if (searches) {
+      setFailed(null)
+      setListed(null)
+    }
     port.find(env, (label) => live && setAsking(label)).then(
       (l) => live && setListed(l),
       (e) => live && (setFailed(e instanceof Error ? e.message : String(e)), setListed([])),
@@ -327,7 +332,7 @@ function FindScreen(props: { port: JoinPort }) {
     return () => {
       live = false
     }
-  }, [])
+  }, [searches])
   const found = (listed ?? []).filter((f) => !joined?.some((j) => j.chain === f.chain && isAddressEqual(j.safe, f.safe)))
   const tried = listed && !found.length && !failed ? TRIES.noSafes?.() : undefined
   return (
@@ -376,6 +381,11 @@ function FindScreen(props: { port: JoinPort }) {
               )
             )}
             <ErrorLine error={failed} />
+            {failed && (
+              <button type="button" class="btn btn--secondary" data-testid="join-search-again" onClick={() => setSearches(searches + 1)}>
+                {T.again}
+              </button>
+            )}
           </div>
         )}
         <div class="join__group" data-testid="join-by-address">

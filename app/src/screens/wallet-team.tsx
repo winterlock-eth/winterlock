@@ -121,9 +121,9 @@ export function walletJoin(wallet: Wallet, chain: number, manager: () => Core & 
         ])
       ).flat()
       const found = foundSafes(results, wallet)
-      // nothing found, and no way answered: say why
-      const errors = results.filter((r) => r.error)
-      if (!found.length && errors.length === results.length && errors[0]) throw new Error(errors[0].error)
+      // nothing found, and a way that didn't answer could have one: say why, never “None yet”
+      const error = results.find((r) => r.error)?.error
+      if (!found.length && error) throw new Error(error)
       return found
     },
     async read(_env, c, safe) {
