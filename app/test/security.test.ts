@@ -250,7 +250,7 @@ describe('Settings’ Password and lock', () => {
     expect(screenOf('/settings/lock').props).toMatchObject({ title: 'Lock automatically', back: '/settings', testid: 'security-auto-lock' })
     expect(screenOf('/settings/password').props).toMatchObject({ title: 'Change your password', back: '/settings', testid: 'security-password' })
     expect(screenOf('/security/lock').props.back).toBe('/security')
-    for (const route of ['/settings/lock', '/settings/password']) expect((page(route, null) as Node).type, route).toBe(SecurityPage)
+    for (const route of ['/settings/lock', '/settings/password', '/settings/passkey']) expect((page(route, null) as Node).type, route).toBe(SecurityPage)
     const settings = readFileSync(new URL('../src/screens/settings.tsx', import.meta.url), 'utf8')
     expect(settings).toContain('<LockPanel />')
     expect(settings).not.toContain('LockSettings')

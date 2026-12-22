@@ -1,19 +1,26 @@
-// The play page's passkey, in this page's memory, in place of lib/passkey.ts's stub: a device whose
+// The play page's passkey, in this page's memory, in place of the browser's own (lib/passkey.ts): a device whose
 // passkey locks this browser's keys, one that can keep a passkey and has the password instead, or
 // one that can't keep the keys safe with a passkey. The sample password stands in for the passkey's
 // secret: with the passkey as the lock, the vault is under the sample password, so its unlock opens
-// the vault with it; nothing here is the browser's passkey code. What the passkey answers can be
+// the vault with it; nothing here is the browser's passkey code,
+// but for the states that ask for it (REAL_PASSKEY). What the passkey answers can be
 // set for the states that show its failures: a passkey that gives no secret at the setup
 // (`register: 'refuses'`), and at the lock a prompt left open (`unlock: 'waits'`) or a passkey that
 // doesn't unlock (`unlock: 'fails'`).
 
-import { PASSKEY_ERRORS, type Passkey, type PasskeyKind, type PasskeyRecord, setPasskey } from '../lib/passkey'
+import { PASSKEY_ERRORS, type Passkey, type PasskeyKind, type PasskeyRecord, passkey, setPasskey } from '../lib/passkey'
 import { changePassword, createVault, unlock, vaultView } from '../lib/vault'
 import { PASSWORD } from './world'
 
 /** The three devices: with a passkey as the lock, with the password and able to keep a passkey,
  * and unable to keep one. */
 export type PasskeyDevice = 'with' | 'without' | 'unable'
+
+/** The browser's own passkeys, for the states that try them for real. */
+export const REAL_PASSKEY = passkey()
+
+/** Every other state's: none, so the setup asks for a password. */
+export const hidePasskey = () => setPasskey({ ...REAL_PASSKEY, available: async () => 'hidden', registered: async () => null })
 
 /** What the stand-in's passkey does. `kind`: what it is made on, once there is one; `register`:
  * makes it, or refuses it as a passkey that gives no secret does; `unlock`: opens the vault, waits
@@ -46,9 +53,9 @@ export function standInPasskey(device: PasskeyDevice, answers: PasskeyAnswers = 
       await unlock(db, PASSWORD)
       return true
     },
-    remove: async (db, password) => {
-      await changePassword(db, PASSWORD, password)
-      made = null
+    confirm: async (_db, signal) => {
+      if (answers.unlock === 'waits') return new Promise<boolean>((done) => signal?.addEventListener('abort', () => done(false)))
+      if (!made || answers.unlock === 'fails') throw new Error(PASSKEY_ERRORS.unconfirmed)
       return true
     },
   }

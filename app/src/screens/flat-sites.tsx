@@ -310,11 +310,11 @@ function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatA
     const txButtons = warned ? (
       <>
         {reject('btn btn--primary')}
-        <HoldButton key={ask.id} disabled={req.busy} tone="danger" testid="flat-site-approve" label="Hold to sign anyway" onDone={approve} />
+        <HoldButton key={ask.id} disabled={req.busy} tone="danger" testid="flat-site-approve" signs label="Hold to sign anyway" onDone={approve} />
       </>
     ) : (
       <>
-        <HoldButton key={ask.id} disabled={req.busy} testid="flat-site-approve" label={signLabel('Hold to sign and send', estimate)} onDone={approve} />
+        <HoldButton key={ask.id} disabled={req.busy} testid="flat-site-approve" signs label={signLabel('Hold to sign and send', estimate)} onDone={approve} />
         {reject()}
       </>
     )

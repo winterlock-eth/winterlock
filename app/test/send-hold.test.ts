@@ -21,6 +21,7 @@ vi.mock('preact/hooks', async (orig) => ({
     return H.slots[i]
   },
   useId: () => 'hold-about',
+  useContext: () => null,
   useEffect: () => {},
 }))
 
@@ -52,7 +53,8 @@ function mount(props: { label: string; look?: HoldLook; tone?: 'danger'; disable
   const onDone = vi.fn()
   const draw = () => {
     H.index = 0
-    return HoldButton({ ...props, testid: 'hold-send', onDone }) as unknown as Node
+    const held = HoldButton({ ...props, testid: 'hold-send', onDone })
+    return (held.type as (p: object) => unknown)(held.props) as Node
   }
   const button = () => find(draw(), (n) => n.type === 'button')!
   const on = (name: string, e: Record<string, unknown> = {}) => (button().props[name] as (e: unknown) => void)({ preventDefault: () => {}, ...e })

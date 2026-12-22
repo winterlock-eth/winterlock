@@ -11,7 +11,7 @@ import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { asks, enqueue, reject } from '../src/lib/dapp-ext'
 import { openDb } from '../src/lib/db'
-import { PASSKEY_ERRORS, type Passkey, offersPasskey, passkey, setPasskey } from '../src/lib/passkey'
+import { PASSKEY_ERRORS, type Passkey, offersPasskey, passkey, readPasskey, setPasskey } from '../src/lib/passkey'
 import { osOf } from '../src/lib/platform'
 import { createVault, lock, vaultView, watchVaultDeletion } from '../src/lib/vault'
 import { type PasskeyAnswers, type PasskeyDevice, standInPasskey } from '../src/play/passkey'
@@ -44,15 +44,13 @@ async function use(p: Passkey) {
   await Promise.resolve()
 }
 
-describe('the stub', () => {
-  it('shows no passkey and offers none: the setup and the lock keep to the password', async () => {
+describe('a browser without passkeys', () => {
+  it('offers none: the setup and the lock keep to the password', async () => {
     const db = await locked()
     expect(await stub.available()).toBe('hidden')
     expect(await stub.registered(db)).toBeNull()
+    await readPasskey()
     expect(offersPasskey()).toBe(false)
-    await expect(stub.register(db)).rejects.toThrow('isn’t built yet')
-    await expect(stub.unlock(db)).rejects.toThrow('isn’t built yet')
-    await expect(stub.remove(db, 'a new password')).rejects.toThrow('isn’t built yet')
     expect(vaultView(db).status).toBe('locked')
   })
 })
@@ -568,6 +566,7 @@ describe('in a page', () => {
 describe('the play states', () => {
   it('list the setup’s choice and the passkey’s lock, each once in the catalog', () => {
     expect(PASSKEY_STATES.map((s) => s.id)).toEqual([
+      'passkey-real',
       'signup-lock-choice',
       'signup-lock-choice-refused',
       'signup-lock-choice-flat',

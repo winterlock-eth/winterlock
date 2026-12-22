@@ -68,7 +68,7 @@ export function route(path: string, device: SafeAccount | null, routes: Routes):
   if (full && !device && !p.length) return <Welcome fixture />
   if (full && p[0] === 'flat') return <Screen title="Local wallet"><p>Open the local app to create a wallet.</p></Screen>
   // Settings' Password and lock opens Security's screens, which go back to Settings
-  if (p[0] === 'settings' && (p[1] === 'lock' || p[1] === 'password')) return <SecurityPage key={path} p={p} />
+  if (p[0] === 'settings' && ['lock', 'password', 'passkey'].includes(p[1])) return <SecurityPage key={path} p={p} />
   if (p[0] === 'settings') return <Settings at={p[1]} />
   // Security, from the bar's menu: every group and change, with sample data (screens/security.tsx);
   // the wallet's, This browser alone, opens before the router (wallet.tsx)

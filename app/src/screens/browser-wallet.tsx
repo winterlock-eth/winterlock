@@ -6,6 +6,7 @@ import { get, putSetting, setting } from '../lib/db'
 import { PHONE_PROFILE } from '../lib/sealed'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Address } from 'viem'
+import { vaultView } from '../lib/vault'
 import { useWallet } from '../wallet-context'
 import { flatManagerSession } from '../core/flat-manager-client'
 import { assertWalletProfile } from '../lib/browser-profile'
@@ -379,13 +380,13 @@ export default function BrowserWallet({ path }: { path: string }) {
         <p>This creates a Safe with one owner. This browser holds the manager key and a reusable device key that can sign transactions and messages for this Safe.</p>
         <Addr value={review.safe} label="Safe" testid="wallet-safe" full />
         <Addr value={review.owner} label="Winterlock owner" testid="wallet-owner" full />
-        <p>No backup. Losing the password or deleting this browser’s data loses access to this wallet.</p>
+        <p>No backup. Losing {vaultView(env.db).passkey ? 'the passkey' : 'the password'} or deleting this browser’s data loses access to this wallet.</p>
       </>}
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
       {!review && act.error && <button class="btn btn--secondary" type="button" onClick={() => reload(false)}>Try again</button>}
       {review && <ScreenFoot testid="wallet-setup-foot">
-        <HoldButton label="Hold to create wallet" testid="wallet-confirm" disabled={act.busy} onDone={confirm} />
+        <HoldButton label="Hold to create wallet" testid="wallet-confirm" signs disabled={act.busy} onDone={confirm} />
       </ScreenFoot>}
     </Screen>
   )

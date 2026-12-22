@@ -163,7 +163,7 @@ export function useLockWay(db: IDBDatabase): {
       async (e) => {
         const error = short(e) || 'Couldn’t check how this wallet is locked.'
         const hasPassword = await vaultRecord(db).then(
-          (r) => !!r,
+          (r) => r?.kdf === 'PBKDF2-SHA-256',
           () => false,
         )
         if (!gone) setWay({ can: null, rec: null, error, hasPassword, busy: false })

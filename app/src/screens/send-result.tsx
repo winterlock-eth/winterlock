@@ -181,7 +181,7 @@ export function SendResult(props: SendResultProps) {
             {RESULT_TEXTS.check}
           </button>
         )}
-        {waiting && props.onResend && <HoldButton label={RESULT_TEXTS.resend} disabled={props.busy} testid="retry-payment" onDone={props.onResend} />}
+        {waiting && props.onResend && <HoldButton label={RESULT_TEXTS.resend} disabled={props.busy} testid="retry-payment" signs onDone={props.onResend} />}
         {waiting && props.onReview && (
           <button type="button" class="btn btn--primary" disabled={props.busy} data-testid="review-again" onClick={props.onReview}>
             {RESULT_TEXTS.review}

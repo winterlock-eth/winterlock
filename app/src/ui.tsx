@@ -13,6 +13,7 @@ import { netMarkOf } from './lib/chains'
 import { networkLogo } from './lib/site-chains'
 import { addressGroups } from './lib/recipient-book'
 import type { HoldLook } from './lib/send-hold'
+import { passkey } from './lib/passkey'
 import { lock, vaultView } from './lib/vault'
 import icons from '../../design/icons.svg'
 import { CUE, picture } from '../../design/visuals/addr-pic.js'
@@ -1092,6 +1093,8 @@ export const TEXTS = {
   /** a hold button let go too early, a click say: its label until it is pressed again
    * (data-testid of the button, data-hint="yes") */
   holdHint: (seconds: string) => `Keep it pressed for ${seconds} seconds`,
+  /** while the browser's passkey prompt is open (PasskeyButton) */
+  asking: 'Waiting…',
 }
 
 /** Send's hold: let go early, a short hint in the button's words until the next press; for a
@@ -1107,8 +1110,66 @@ export const HOLD_TEXTS = { keep: 'Keep holding', about: 'Hold for about one sec
  * With `look` (lib/send-hold.ts; components.css, "Hold to send"), it is held for the look's
  * length, its words stay while it is held, and amber fills it from its start behind the words;
  * let go early, the fill drains back and the words say "Keep holding" until the next press.
+ * With `signs`, what it does signs or sends: where a passkey locks the wallet (lib/passkey.ts), one
+ * press asks for the passkey in the hold's place (PasskeyButton).
  */
-export function HoldButton(props: { label: string; onDone: () => void; disabled?: boolean; testid?: string; tone?: 'danger' | 'secondary'; look?: HoldLook }) {
+export function HoldButton(props: HoldProps & { signs?: boolean }) {
+  const db = useContext(ScreenDb)
+  // the lock is the wallet's for as long as its screens show, but for Settings' own change of it
+  return props.signs && db && vaultView(db).passkey ? <PasskeyButton {...props} db={db} /> : <Held {...props} />
+}
+
+type HoldProps = { label: string; onDone: () => void; disabled?: boolean; testid?: string; tone?: 'danger' | 'secondary'; look?: HoldLook }
+
+const toneClass = (tone: HoldProps['tone']) => (tone === 'danger' ? 'btn--danger' : tone === 'secondary' ? 'btn--secondary' : 'btn--primary')
+
+/** The hold's words for a press: "Hold to sign and send" is "Sign and send". */
+export const pressLabel = (label: string) => label.replace(/^Hold to (.)/, (_, c: string) => c.toUpperCase())
+
+/** Signing confirmed with the passkey: a press opens the browser's prompt, and `onDone` runs only
+ * once the passkey that locks this wallet has answered, and as it stood at the press: what the
+ * screen showed then is what was confirmed. A closed prompt leaves the button as it was; leaving the
+ * screen closes the prompt, and nothing is signed. */
+function PasskeyButton(props: HoldProps & { db: IDBDatabase }) {
+  const [asking, setAsking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const prompt = useRef<AbortController | null>(null)
+  const disabled = useRef(props.disabled)
+  disabled.current = props.disabled
+  useEffect(() => () => prompt.current?.abort(), [])
+  async function press() {
+    if (prompt.current) return
+    const { onDone } = props
+    const p = (prompt.current = new AbortController())
+    setError(null)
+    setAsking(true)
+    try {
+      if ((await passkey().confirm(props.db, p.signal)) && !p.signal.aborted && !disabled.current) onDone()
+    } catch (e) {
+      if (!p.signal.aborted) setError(short(e))
+    } finally {
+      prompt.current = null
+      if (!p.signal.aborted) setAsking(false)
+    }
+  }
+  return (
+    <>
+      <ErrorLine error={error} />
+      <button type="button" class={`btn ${toneClass(props.tone)}`} data-testid={props.testid} data-confirm="passkey" aria-busy={asking} disabled={props.disabled || asking} onClick={press}>
+        <svg class="btn__icon" aria-hidden="true" focusable="false">
+          <use href={icon('lock-biometric')} />
+        </svg>
+        {/* both in one cell, so the button and the foot keep their size */}
+        <span class="btn__labels" aria-live="polite">
+          <span data-s="rest">{pressLabel(props.label)}</span>
+          <span data-s="busy">{TEXTS.asking}</span>
+        </span>
+      </button>
+    </>
+  )
+}
+
+function Held(props: HoldProps) {
   const [holding, setHolding] = useState(false)
   // let go before the hold was done: the label says how long to hold, until the next press
   const [hint, setHint] = useState(false)
@@ -1135,7 +1196,7 @@ export function HoldButton(props: { label: string; onDone: () => void; disabled?
     }, ms)
   }
   useEffect(() => stop, [])
-  const tone = props.tone === 'danger' ? 'btn--danger' : props.tone === 'secondary' ? 'btn--secondary' : 'btn--primary'
+  const tone = toneClass(props.tone)
   const hands = {
     onPointerDown: start,
     onPointerUp: stop,

@@ -9,6 +9,14 @@
 // same main key again: no other record changes. WebCrypto only (no new dependency); AES and the
 // hashes are symmetric, so no elliptic curve is involved.
 //
+// Or a passkey is the lock, in the password's place (#114; lib/passkey.ts), never beside it, chosen
+// at the setup or later in Settings: the same record 'vault' then holds the passkey's id, the salt it is asked with and the
+// main key wrapped under the 32-byte secret the passkey answers that salt with (WebAuthn's PRF).
+// HKDF expands the secret as it does the password's bits, under labels of its own, and the wrapped
+// key is bound to the passkey's id. The secret is never kept. What that rests on: whoever has a copy
+// of this browser's files and can use the passkey opens the keys. A passkey that syncs is as safe as
+// the account that syncs it, whose encryption in transit may rest on elliptic curves or RSA.
+//
 // While unlocked, the main key is in this page's memory, as a CryptoKey that can't be exported. In the
 // extension it is also in storage.session: memory only, cleared when the browser closes, and not
 // given to content scripts (Chrome's default access, TRUSTED_CONTEXTS, which the extension never
@@ -50,16 +58,35 @@ const CHECK_LABEL = 'winterlock/vault/check/v1'
 const KEK_LABEL = 'winterlock/vault/wrap/v1'
 const WRAP_AAD = 'winterlock/vault/main-key/v1'
 
-export interface VaultRecord {
+interface Wrapped {
   v: 1
-  kdf: 'PBKDF2-SHA-256'
-  iterations: number
   salt: Hex
   check: Hex
   iv: Hex
   wrapped: Hex
   at: number
 }
+
+export interface PasswordVault extends Wrapped {
+  kdf: 'PBKDF2-SHA-256'
+  iterations: number
+}
+
+/** The passkey that is the lock, as lib/passkey.ts made it: its credential id, how the browser
+ * reaches it, and what it was made on. */
+export interface PasskeyCredential {
+  id: Hex
+  transports: string[]
+  kind: 'platform' | 'phone' | 'security-key' | 'other'
+}
+
+export interface PasskeyVault extends Wrapped {
+  kdf: 'WebAuthn-PRF'
+  passkey: PasskeyCredential
+}
+
+/** The one lock of this browser's keys. */
+export type VaultRecord = PasswordVault | PasskeyVault
 
 export class WrongPassword extends Error {
   constructor() {
@@ -77,19 +104,24 @@ async function derive(password: string, salt: Uint8Array<ArrayBuffer>, iteration
   const base = await crypto.subtle.importKey('raw', pw, 'PBKDF2', false, ['deriveBits'])
   pw.fill(0)
   const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, base, 256))
+  return expandBits(bits, KEK_LABEL, CHECK_LABEL)
+}
+
+/** The wrapping key and the check value from 32 secret bytes, which are cleared. */
+async function expandBits(bits: Uint8Array<ArrayBuffer>, kekLabel: string, checkLabel: string): Promise<{ kek: CryptoKey; check: Hex }> {
   const prk = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveBits'])
   bits.fill(0)
   const expand = async (label: string) =>
     new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode(label) }, prk, 256))
-  const wrapping = await expand(KEK_LABEL)
+  const wrapping = await expand(kekLabel)
   const kek = await crypto.subtle.importKey('raw', wrapping, 'AES-GCM', false, ['encrypt', 'decrypt'])
   wrapping.fill(0)
-  const check = bytesToHex(await expand(CHECK_LABEL))
+  const check = bytesToHex(await expand(checkLabel))
   return { kek, check }
 }
 
 /** The main key, wrapped under the password: a new record. */
-async function wrap(main: Uint8Array<ArrayBuffer>, password: string, iterations: number): Promise<VaultRecord> {
+async function wrap(main: Uint8Array<ArrayBuffer>, password: string, iterations: number): Promise<PasswordVault> {
   const salt = rand(16)
   const { kek, check } = await derive(password, salt, iterations)
   const iv = rand(12)
@@ -98,7 +130,7 @@ async function wrap(main: Uint8Array<ArrayBuffer>, password: string, iterations:
 }
 
 /** The main key's bytes from the record and the password: WrongPassword, or damage. */
-async function unwrap(rec: VaultRecord, password: string): Promise<Uint8Array<ArrayBuffer>> {
+async function unwrap(rec: PasswordVault, password: string): Promise<Uint8Array<ArrayBuffer>> {
   if (rec.v !== 1 || rec.kdf !== 'PBKDF2-SHA-256') throw new Error('This browser’s password record is of a version this app doesn’t know.')
   const { kek, check } = await derive(password, fromHex(rec.salt), rec.iterations)
   if (check !== rec.check) throw new WrongPassword()
@@ -110,6 +142,35 @@ async function unwrap(rec: VaultRecord, password: string): Promise<Uint8Array<Ar
 }
 
 const importMain = (main: Uint8Array<ArrayBuffer>) => crypto.subtle.importKey('raw', main, 'AES-GCM', false, ['encrypt', 'decrypt'])
+
+// --- the passkey ---
+
+const PASSKEY_KEK_LABEL = 'winterlock/vault/passkey/wrap/v1'
+const PASSKEY_CHECK_LABEL = 'winterlock/vault/passkey/check/v1'
+const passkeyAad = (p: PasskeyCredential) => enc.encode(`${WRAP_AAD}/passkey/${p.id}`)
+
+/** The passkey's secret for a record's salt, copied: the keys' bytes are cleared once used. */
+function passkeyKeys(secret: Uint8Array): Promise<{ kek: CryptoKey; check: Hex }> {
+  if (secret.length !== 32) throw new Error('A passkey’s secret has 32 bytes.')
+  return expandBits(new Uint8Array(secret), PASSKEY_KEK_LABEL, PASSKEY_CHECK_LABEL)
+}
+
+const openPasskeyCopy = async (rec: PasskeyVault, kek: CryptoKey) =>
+  new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromHex(rec.iv), additionalData: passkeyAad(rec.passkey) }, kek, fromHex(rec.wrapped)))
+
+/** The main key, wrapped under the passkey's `secret` for `salt`: a new record, opened again before
+ * anyone writes it. */
+async function wrapPasskey(main: Uint8Array<ArrayBuffer>, passkey: PasskeyCredential, salt: Uint8Array, secret: Uint8Array): Promise<PasskeyVault> {
+  const { kek, check } = await passkeyKeys(secret)
+  const iv = rand(12)
+  const wrapped = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: passkeyAad(passkey) }, kek, main))
+  const rec: PasskeyVault = { v: 1, kdf: 'WebAuthn-PRF', passkey, salt: bytesToHex(salt), check, iv: bytesToHex(iv), wrapped: bytesToHex(wrapped), at: Date.now() }
+  const again = await openPasskeyCopy(rec, kek)
+  const same = again.every((b, i) => b === main[i])
+  again.fill(0)
+  if (!same) throw new Error('The passkey’s copy of the key didn’t open again: nothing was saved.')
+  return rec
+}
 
 /** What stops a new password: too short, or the two typed differ; null if nothing does. */
 export type PasswordProblem = 'short' | 'differ'
@@ -185,8 +246,10 @@ function unscheduleLock(db: IDBDatabase) {
 
 export type VaultStatus = 'none' | 'locked' | 'unlocked'
 export interface VaultView {
-  /** none: no password yet; locked: set, its key not here; unlocked */
+  /** none: no lock yet; locked: set, its key not here; unlocked */
   status: VaultStatus
+  /** the lock is a passkey, not a password */
+  passkey?: true
   /** records still hold a secret in the clear (from before the password) */
   plain: boolean
 }
@@ -215,7 +278,7 @@ async function refresh(db: IDBDatabase): Promise<VaultView> {
   const rec = await vaultRecord(db)
   const status: VaultStatus = !rec ? 'none' : keyOf(db) ? 'unlocked' : 'locked'
   if (status === 'locked' && !isLocked(db)) dropKey(db)
-  const v = { status, plain: await hasPlainSecrets(db) }
+  const v: VaultView = { status, plain: await hasPlainSecrets(db), ...(rec?.kdf === 'WebAuthn-PRF' ? { passkey: true } : {}) }
   views.set(db, v)
   for (const f of watchers) f()
   return v
@@ -274,17 +337,13 @@ function watchSession(db: IDBDatabase) {
 
 // --- setting, unlocking, locking ---
 
-/** Sets the first password: a new main key, wrapped under it. */
+/** Sets the first password, this browser's lock: a new main key, wrapped under it. */
 export async function createVault(db: IDBDatabase, password: string, iterations = ITERATIONS): Promise<void> {
   checkNewPassword(password)
   const main = rand(32)
   try {
     const rec = await wrap(main, password, iterations)
-    // `add`: refused if another window set one meanwhile
-    await writeStrict(db, 'settings', [{ key: RECORD, value: rec }], 'add').catch(async (e) => {
-      if (await vaultRecord(db)) throw new Error('A password was set for this browser in another window just now. Reload this page, then unlock with that one.')
-      throw e
-    })
+    await addRecord(db, rec)
     await useMain(db, main, rec)
   } finally {
     main.fill(0)
@@ -292,10 +351,80 @@ export async function createVault(db: IDBDatabase, password: string, iterations 
   await refresh(db)
 }
 
+/** Writes the first record. `add`: refused if another window set a lock meanwhile. */
+async function addRecord(db: IDBDatabase, rec: VaultRecord): Promise<void> {
+  await writeStrict(db, 'settings', [{ key: RECORD, value: rec }], 'add').catch(async (e) => {
+    const there = await vaultRecord(db)
+    if (there) throw new Error(`A ${there.kdf === 'WebAuthn-PRF' ? 'passkey' : 'password'} was set for this browser in another window just now. Reload this page, then unlock with that one.`)
+    throw e
+  })
+}
+
+/** Makes the passkey this browser's first lock: a new main key, wrapped under `secret`, what the
+ * passkey answers `salt` with. */
+export async function createPasskeyVault(db: IDBDatabase, passkey: PasskeyCredential, salt: Uint8Array, secret: Uint8Array): Promise<void> {
+  const main = rand(32)
+  try {
+    const rec = await wrapPasskey(main, passkey, salt, secret)
+    await addRecord(db, rec)
+    await useMain(db, main, rec)
+  } finally {
+    main.fill(0)
+  }
+  await refresh(db)
+}
+
+/** Refuses a password that isn't this browser's (WrongPassword). */
+export async function checkPassword(db: IDBDatabase, password: string): Promise<void> {
+  const rec = await vaultRecord(db)
+  if (rec?.kdf !== 'PBKDF2-SHA-256') throw new Error('No password is set in this browser.')
+  ;(await unwrap(rec, password)).fill(0)
+}
+
+/** Puts the passkey in the password's place, for the same main key: from then on the password opens
+ * nothing here. */
+export async function changeToPasskey(db: IDBDatabase, password: string, passkey: PasskeyCredential, salt: Uint8Array, secret: Uint8Array): Promise<void> {
+  const rec = await vaultRecord(db)
+  if (rec?.kdf !== 'PBKDF2-SHA-256') throw new Error('No password is set in this browser.')
+  const main = await unwrap(rec, password)
+  try {
+    const now = await wrapPasskey(main, passkey, salt, secret)
+    await swapRecord(db, rec, now)
+    if (keyOf(db)) await keep(db, main, now)
+  } finally {
+    main.fill(0)
+  }
+  await refresh(db)
+}
+
+/** Whether `secret` is the passkey's that locks this browser, `rec`, and the wallet is still open
+ * under it: what a confirmation with the passkey rests on (ui.tsx, HoldButton's `signs`). */
+export async function isPasskeySecret(db: IDBDatabase, rec: PasskeyVault, secret: Uint8Array): Promise<boolean> {
+  const { check } = await passkeyKeys(secret)
+  return check === rec.check && (await vaultRecord(db))?.salt === rec.salt && !!keyOf(db)
+}
+
+/** Unlocks with the passkey's secret for `rec`, the record its prompt was opened for: `wrong` where
+ * it isn't that passkey's, or the lock changed while the prompt was open; `damaged` where it is, and
+ * the copy of the main key doesn't open. */
+export async function unlockWithPasskey(db: IDBDatabase, rec: PasskeyVault, secret: Uint8Array): Promise<'opened' | 'wrong' | 'damaged'> {
+  const { kek, check } = await passkeyKeys(secret)
+  if (check !== rec.check || (await vaultRecord(db))?.salt !== rec.salt) return 'wrong'
+  const main = await openPasskeyCopy(rec, kek).catch(() => null)
+  if (!main) return 'damaged'
+  try {
+    await useMain(db, main, rec)
+  } finally {
+    main.fill(0)
+  }
+  await refresh(db)
+  return 'opened'
+}
+
 /** Unlocks with the password (WrongPassword if it isn't). */
 export async function unlock(db: IDBDatabase, password: string): Promise<void> {
   const rec = await vaultRecord(db)
-  if (!rec) throw new Error('No password is set in this browser.')
+  if (rec?.kdf !== 'PBKDF2-SHA-256') throw new Error('No password is set in this browser.')
   const main = await unwrap(rec, password)
   try {
     await useMain(db, main, rec)
@@ -318,7 +447,7 @@ export async function lock(db: IDBDatabase): Promise<void> {
 export async function changePassword(db: IDBDatabase, current: string, next: string, again?: string): Promise<void> {
   checkNewPassword(next, again)
   const rec = await vaultRecord(db)
-  if (!rec) throw new Error('No password is set in this browser.')
+  if (rec?.kdf !== 'PBKDF2-SHA-256') throw new Error('No password is set in this browser.')
   const main = await unwrap(rec, current)
   try {
     const now = await wrap(main, next, ITERATIONS)

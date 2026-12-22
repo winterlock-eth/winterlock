@@ -278,9 +278,9 @@ function TransferReview(props: {
             {props.hold && (
               <ScreenFoot testid="send-foot">
                 {props.hold === 'sign' ? (
-                  <HoldButton label={holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} testid="hold-send" look={SEND_HOLD} onDone={() => setHeld('sign')} />
+                  <HoldButton label={holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} testid="hold-send" signs look={SEND_HOLD} onDone={() => setHeld('sign')} />
                 ) : (
-                  <HoldButton label={TX_TEXTS.send} tone={warned ? 'danger' : undefined} testid="hold-hand-in" look={SEND_HOLD} onDone={() => setHeld('send')} />
+                  <HoldButton label={TX_TEXTS.send} tone={warned ? 'danger' : undefined} testid="hold-hand-in" signs look={SEND_HOLD} onDone={() => setHeld('send')} />
                 )}
               </ScreenFoot>
             )}
@@ -501,9 +501,9 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
           {action.busy ? (
             <Progress step={action.step} started={action.started} />
           ) : canSign ? (
-            <HoldButton label={TX_TEXTS.sign} testid="hold-sign" onDone={() => run(props.act!.sign)} />
+            <HoldButton label={TX_TEXTS.sign} testid="hold-sign" signs onDone={() => run(props.act!.sign)} />
           ) : (
-            <HoldButton label={TX_TEXTS.send} testid="hold-hand-in" onDone={() => run(props.act!.send)} />
+            <HoldButton label={TX_TEXTS.send} testid="hold-hand-in" signs onDone={() => run(props.act!.send)} />
           )}
         </ScreenFoot>
       )}

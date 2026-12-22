@@ -130,7 +130,7 @@ export function MessageButtons(props: { a: Ask; reads: PermitReads; onSign: () =
   const buttons = (
     <>
       {hold ? (
-        <HoldButton key={props.a.id} label={TEXTS.hold} testid="dapp-sign-hold" tone="secondary" disabled={props.disabled} onDone={props.onSign} />
+        <HoldButton key={props.a.id} label={TEXTS.hold} testid="dapp-sign-hold" signs tone="secondary" disabled={props.disabled} onDone={props.onSign} />
       ) : (
         <button class="btn btn--primary" type="button" data-testid="dapp-sign" disabled={waiting || props.disabled} onClick={props.onSign}>
           Sign
