@@ -754,8 +754,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
-      {waitingBlock}
       {TRIES.exposure?.('block', props)}
+      {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
       <AwayLines
         testid="home-away"
