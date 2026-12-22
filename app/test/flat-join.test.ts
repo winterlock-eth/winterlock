@@ -186,11 +186,11 @@ describe.skipIf(!RELAYER_DIR || !built)('Adding a Safe through the relayer on a 
     expect((await joinedSafes(env.db)).map((s) => s.safe)).toEqual([wallet.safe, team])
   })
 
-  /** The wallet's connection where the endpoint's first `reads` heads after the next write it waits
-   * for are the block before it: another node of it, one behind. */
-  async function behind(reads: number): Promise<{ local: Local; left: () => number }> {
+  /** The wallet's connection where the endpoint's first `reads` heads, from now or from the block of
+   * the next write it waits for, are the block before: another node of it, one behind. */
+  async function behind(reads: number, from?: bigint): Promise<{ local: Local; left: () => number }> {
     const local = await connectFlat()
-    let old: bigint | undefined
+    let old = from
     const client = {
       ...local.client,
       getBlockNumber: async () => (old !== undefined && reads > 0 ? (reads--, old) : local.client.getBlockNumber()),
@@ -223,4 +223,29 @@ describe.skipIf(!RELAYER_DIR || !built)('Adding a Safe through the relayer on a 
     expect(left()).toBe(0)
     expect((await readFlat(env, await connectFlat())).registration).toBe(after.registration)
   }, 30_000)
+
+  it('a setup resumed right after the relayer’s, its contracts not on every node yet: waited for, or asked for again and already done (#355)', async () => {
+    const other = { db: (await freshDb()).db, core: directCore() }
+    try {
+      const before = await client.getBlockNumber()
+      const set = await setupFlat(other, manager, await connectFlat())
+      const signed = (await stored(other.db)).publicKey
+      // the code read on a node that shows it, the block on one that doesn't
+      const one = await behind(2, before)
+      expect(await setupFlat(other, manager, one.local)).toMatchObject({ safe: set.safe, registration: set.registration })
+      expect(one.left()).toBe(0)
+      // no code yet either: the relayer is asked again, and answers that it is done
+      const two = await behind(0)
+      const getCode = two.local.client.getCode
+      let hidden = 2
+      two.local.client.getCode = (async (a: Parameters<typeof getCode>[0]) => (a.blockNumber === undefined && hidden > 0 ? (hidden--, undefined) : getCode(a))) as typeof getCode
+      const sent = await client.getBlockNumber()
+      expect(await setupFlat(other, manager, two.local)).toMatchObject({ safe: set.safe, registration: set.registration })
+      expect(hidden).toBe(0)
+      expect(await client.getBlockNumber()).toBe(sent)
+      expect((await stored(other.db)).publicKey).toBe(signed)
+    } finally {
+      other.db.close()
+    }
+  }, 60_000)
 })

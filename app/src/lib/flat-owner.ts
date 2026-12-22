@@ -751,9 +751,11 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   const [ownerCode, safeCode] = await Promise.all([client.getCode({ address: owner }), client.getCode({ address: safe })])
   if (enrollment) {
     // Refuse to deploy the counterpart of an unexpected existing contract.
-    const block = await client.getBlockNumber()
-    if (ownerCode) await readMember(local, owner, initial.manager, block)
-    if (safeCode) await readSafe(local, safe, owner, block)
+    await whenShown(local, async () => {
+      const block = await client.getBlockNumber()
+      if (ownerCode) await readMember(local, owner, initial.manager, block)
+      if (safeCode) await readSafe(local, safe, owner, block)
+    })
     assertUnlocked(db)
   }
   if (replacing && (!ownerCode || !safeCode)) throw new Error('The previous owner or Safe is missing.')
@@ -771,11 +773,16 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   }
 
   // The sponsor may deploy either or both contracts in the same transaction
-  // as the edit. Validate every part that exists before signing anything.
-  const block = await client.getBlockNumber()
-  const existing = ownerCode || !relayer ? await readMember(local, owner, initial.manager, block) : undefined
+  // as the edit. Validate every part that exists before signing anything, at
+  // a block that shows it: a resumed setup can read one node with a contract
+  // and another still a block behind it.
   const hasSafe = !!safeCode || !relayer
-  if (hasSafe) await readSafe(local, safe, owner, block)
+  const { block, existing } = await whenShown(local, async () => {
+    const block = await client.getBlockNumber()
+    const existing = ownerCode || !relayer ? await readMember(local, owner, initial.manager, block) : undefined
+    if (hasSafe) await readSafe(local, safe, owner, block)
+    return { block, existing }
+  })
   const registration = existing?.row.stamp ?? zeroHash
   if (reviewed && (reviewed.owner !== owner || reviewed.safe !== safe || reviewed.registration !== registration))
     throw new Error('The device registration changed. Open the wallet again.')
