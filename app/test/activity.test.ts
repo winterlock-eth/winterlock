@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, multicall3Abi, parseAbi, parseEther, parseUnits, toBytes, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type ActivityEntry, SIGNER_NAME, byDay, compactUnits, dayOf, forgetTokenDetails, ownParties, partyEnsNames, partyName, pendingGroups, readActivity, swapOf } from '../src/lib/activity'
+import { type ActivityEntry, SIGNER_NAME, SIGNER_PARTY, byDay, compactUnits, dayOf, forgetTokenDetails, ownParties, partyEnsNames, partyName, pendingGroups, readActivity, swapOf } from '../src/lib/activity'
 import type { Ctx } from '../src/lib/chain'
 import { MULTICALL3, chainById } from '../src/lib/chains'
 import { putSetting } from '../src/lib/db'
@@ -343,7 +343,7 @@ describe('activity', () => {
     ])
   })
 
-  it('names the member’s own Winterlock signer “You”, as their accounts are named, before the book and ENS (#293)', () => {
+  it('names the member’s own Winterlock signer, before the book and ENS (#293): “Your signer” as the other party of a transfer or a call, where what it gets isn’t in the Safe; “You” where it signs', () => {
     const OWNER = addr('your signer')
     const WALLET = soloSafe(OWNER)
     const TEAM = addr('a team safe')
@@ -356,8 +356,11 @@ describe('activity', () => {
     expect(ownParties([...safes, { chain: CHAIN, safe: WALLET, at: 0, solo: true }], null, CHAIN)).toEqual([safes[0], { chain: CHAIN, safe: WALLET, at: 0, solo: true }])
     const book = new Map([[OWNER.toLowerCase(), 'Me']])
     const ens = new Map([[OWNER.toLowerCase(), 'me.eth']])
-    expect(partyName(OWNER.toLowerCase(), ownParties(safes, OWNER, CHAIN), book, ens)).toEqual({ name: SIGNER_NAME, from: 'account' })
-    expect(SIGNER_NAME).toBe('You')
+    expect(partyName(OWNER.toLowerCase(), ownParties(safes, OWNER, CHAIN), book, ens)).toEqual({ name: SIGNER_PARTY, from: 'account' })
+    expect(partyName(OWNER.toLowerCase(), ownParties(safes, OWNER, CHAIN), book, ens, true)).toEqual({ name: SIGNER_NAME, from: 'account' })
+    expect([SIGNER_PARTY, SIGNER_NAME]).toEqual(['Your signer', 'You'])
+    // their accounts and anyone else's name don't change where they sign
+    expect(partyName(WALLET, ownParties(safes, OWNER, CHAIN), book, ens, true)).toEqual({ name: 'Winterlock Wallet', from: 'account' })
     expect(partyName(OWNER, ownParties(safes, null, CHAIN), book, ens)).toEqual({ name: 'Me', from: 'book' })
   })
 

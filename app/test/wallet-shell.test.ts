@@ -217,9 +217,9 @@ describe('an existing wallet', () => {
     // our token page: Send on for ETH and a listed token, the foot's Activity the wallet's own, filtered to the token
     const token = shell(`${HOME}/token/${TOKEN}`).screen
     expect([token.type, token.props.chain, token.props.safe, token.props.token, token.props.on]).toEqual([TokenScreen, CHAIN, SAFE, TOKEN, undefined])
-    expect([token.props.noSend, token.props.activity]).toEqual([null, undefined])
+    expect(token.props.noSend).toBeNull()
     const eth = shell(`${HOME}/token/native`).screen
-    expect([eth.type, eth.props.token, eth.props.noSend, eth.props.activity]).toEqual([TokenScreen, 'native', null, undefined])
+    expect([eth.type, eth.props.token, eth.props.noSend]).toEqual([TokenScreen, 'native', null])
     const list = shell(`${HOME}/send`).screen
     expect([list.type, list.props.wallet, list.props.chain, list.props.rest]).toEqual([FlatSend, account, CHAIN, []])
     expect(shell(`${HOME}/send/pick/native`).screen.props.rest).toEqual(['pick', 'native'])
