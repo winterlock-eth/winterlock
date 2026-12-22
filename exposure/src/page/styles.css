@@ -144,7 +144,7 @@
 }
 
 .presets__asof {
-  margin-top: var(--space-3);
+  margin-block: var(--space-3) var(--space-4);
 }
 
 .examples {
@@ -247,8 +247,12 @@ body.showing .how-band {
 }
 
 /* With a result open the cards shrink to their names, to step from one to the next. */
+body.showing .check-stage {
+  gap: var(--space-2);
+}
+
 body.showing .presets {
-  margin-top: var(--space-3);
+  margin-top: 0;
 }
 
 body.showing .examples--public {
@@ -677,6 +681,10 @@ body.showing .check-toggles {
   color: var(--heading-color);
 }
 
+.finds li {
+  align-content: flex-start;
+}
+
 .finds .fline,
 .finds .fmeans {
   flex-basis: 100%;
@@ -789,6 +797,19 @@ body.showing .check-toggles {
   background: var(--stratum-snow);
 }
 
+.nested .slab__name {
+  white-space: nowrap;
+}
+
+/* On a phone the inner list takes the outer block's width too, so its addresses fit on a line. */
+@media (max-width: 37.5em) {
+  .nested > .slab__owners {
+    position: relative;
+    margin-inline-start: calc(-1 * (var(--slab-block) + var(--space-3)));
+    padding: var(--space-2);
+  }
+}
+
 /* Three ways to change who can sign: one row each, its name and outcome beside its sentences. */
 .paths {
   padding-top: var(--space-5);
@@ -810,7 +831,7 @@ body.showing .check-toggles {
 .paths__list > li {
   display: grid;
   gap: var(--space-2) var(--space-7);
-  padding-block: var(--space-4) var(--space-2);
+  padding-block: var(--space-4);
   border-bottom: var(--rule-w) solid var(--rule);
   counter-increment: path;
 }

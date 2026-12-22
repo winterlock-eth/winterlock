@@ -285,7 +285,7 @@ function pathsSection(r: SafeReport, p: Paths, chain: Chain): HTMLElement {
       'div',
       { class: 'stack stack--sm' },
       h('h3', { id: 'paths-title' }, 'Three ways to change who can sign'),
-      h('p', { class: 'paths__lead' }, 'Old keys are elliptic-curve keys, the kind almost every wallet uses. Hash-based keys are designed to resist quantum computers. What counts is whether the old keys can still sign alone.'),
+      h('p', { class: 'paths__lead' }, 'Old keys are elliptic-curve keys, also called classical: the kind almost every wallet uses. Hash-based keys are designed to resist quantum computers. What counts is whether the old keys can still sign alone.'),
     ),
     h(
       'ol',
