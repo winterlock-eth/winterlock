@@ -226,41 +226,47 @@ gets <span class="g-a">====</span>
 
     <div class="breaker breaker--grain" data-v="V-46" aria-hidden="true"></div>
 
-    <section class="stratum stratum--snow" aria-labelledby="h-ways">
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-ways">
       <div class="wrap stack stack--lg">
-        <h2 id="h-ways">Two ways in</h2>
-        <div class="columns">
-          <div class="stack stack--sm prose">
-            <h3>A wallet of your own</h3>
-            <p>Choose <strong>Create a new wallet</strong>: a Safe with you as its only <span class="term"><button type="button" class="term__label" aria-describedby="term-signer">signer</button><span class="term__tip" role="tooltip" id="term-signer">A seat in a Safe that approves its transactions; Safe’s contracts call the same seat an owner. A Winterlock signer checks hash-based signatures.</span></span>. The <span class="term"><button type="button" class="term__label" aria-describedby="term-relayer">relayer</button><span class="term__tip" role="tooltip" id="term-relayer">A service that sends a signed transaction to the chain and pays its gas. The account it acts for can pay it back.</span></span> creates it as you set it up, so it can receive at once.</p>
-          </div>
-          <div class="stack stack--sm prose">
-            <h3>Same Safe, one more signer</h3>
-            <p>Give a Winterlock signer one seat in your Safe, and replace the old keys one at a time at your own pace. Your <span class="term"><button type="button" class="term__label" aria-describedby="term-threshold">threshold</button><span class="term__tip" role="tooltip" id="term-threshold">How many of a Safe’s signers must approve a transaction. A Winterlock signer counts as one, so with a threshold of 1 it can act alone.</span></span> approves each change. Same address, same funds: Safe’s contracts work as they are, and co-signers keep their existing setup.</p>
-          </div>
+        <div class="stack stack--sm">
+          <h2 id="h-ways">Pick your Safe. Pick where your keys live.</h2>
+          <p class="t-lead prose">One Winterlock <span class="term"><button type="button" class="term__label" aria-describedby="term-signer">signer</button><span class="term__tip" role="tooltip" id="term-signer">A seat in a Safe that approves its transactions; Safe’s contracts call the same seat an owner. A Winterlock signer checks hash-based signatures.</span></span> connects the two.</p>
         </div>
-        <div class="cluster">
-          <a class="more-link" href="../how-it-works/#owners">Both ways, in How it works<span aria-hidden="true"> →</span></a>
-          <a class="more-link" href="#treasuries">Plan a treasury migration<span aria-hidden="true"> →</span></a>
-        </div>
-      </div>
-    </section>
-
-    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="devices">
-      <div class="wrap stack stack--lg">
-        <h2 id="devices">Choose where your keys live</h2>
-        <div class="columns">
-          <div class="stack stack--sm">
-            <p class="t-label">Browser extension</p>
-            <h3>Start in your browser</h3>
-            <p>Holds your keys and signs transfers directly, or pairs with an offline Android phone for the manager key.</p>
-            <a class="more-link" href="../extension/#h-need">Check browser support<span aria-hidden="true"> →</span></a>
+        <div class="ways">
+          <div class="ways__side">
+            <h3 class="ways__label">Your Safe</h3>
+            <ul class="ways__list">
+              <li class="ways__node">
+                <h4>A new one</h4>
+                <p>You’re its only signer. The <span class="term"><button type="button" class="term__label" aria-describedby="term-relayer">relayer</button><span class="term__tip" role="tooltip" id="term-relayer">A service that sends a signed transaction to the chain and pays its gas. The account it acts for can pay it back.</span></span> creates it as you set it up.</p>
+              </li>
+              <li class="ways__node">
+                <h4>The one you have</h4>
+                <p>Add a Winterlock signer, then replace the old keys at your own pace. Same address, same funds.</p>
+              </li>
+            </ul>
           </div>
-          <div class="stack stack--sm">
-            <p class="t-label">Android companion</p>
-            <h3>Sign offline with Android</h3>
-            <p>The companion keeps both keys on an offline phone: the browser shows each request as a QR code, and the phone sends its signature back by sound.</p>
-            <a class="more-link" href="../signer/">Explore offline signing<span aria-hidden="true"> →</span></a>
+          <span class="ways__join" aria-hidden="true"></span>
+          <div class="ways__signer">
+            <svg class="ways__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/><path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/></svg>
+            <h3>Your Winterlock signer</h3>
+            <p>One address in every Safe you sign for.</p>
+          </div>
+          <span class="ways__join ways__join--out" aria-hidden="true"></span>
+          <div class="ways__side" id="devices">
+            <h3 class="ways__label">Your keys</h3>
+            <ul class="ways__list">
+              <li class="ways__node">
+                <h4>In your browser</h4>
+                <p>The extension holds them and signs.</p>
+                <a class="more-link" href="../extension/#h-need">Check browser support<span aria-hidden="true"> →</span></a>
+              </li>
+              <li class="ways__node">
+                <h4>On an offline phone</h4>
+                <p>An Android phone reads each request as a QR code and answers by sound.</p>
+                <a class="more-link" href="../signer/">Explore offline signing<span aria-hidden="true"> →</span></a>
+              </li>
+            </ul>
           </div>
         </div>
       </div>
@@ -325,15 +331,47 @@ gets <span class="g-a">====</span>
       </div>
     </section>
 
-    <section class="stratum stratum--snow" aria-labelledby="h-transfer">
-      <div class="wrap stack stack--lg">
-        <h2 id="h-transfer">How a transfer works</h2>
-        <ol class="step-list step-list--across">
-          <li><p><strong>Review.</strong> Check the recipient, amount and maximum fee.</p></li>
-          <li><p><strong>Sign.</strong> The browser uses its device key, or a <span class="term"><button type="button" class="term__label" aria-describedby="term-one-time-key">one-time key</button><span class="term__tip" role="tooltip" id="term-one-time-key">A hash-based key that signs only once (WOTS). Winterlock can sign a payment with a fresh one from a key tree, and tracks those used.</span></span> if a tree covers the payment.</p></li>
-          <li><p><strong>Send.</strong> The relayer pays gas. Your Safe checks the signature and repays the relayer in ETH.</p></li>
-        </ol>
-        <a class="more-link" href="../how-it-works/#size">See signature sizes and gas<span aria-hidden="true"> →</span></a>
+    <section class="stratum stratum--snow stratum--grain wallet-crossroads" aria-labelledby="fork-title">
+      <div class="wrap">
+        <div class="crossroads" data-reveal>
+          <h2 id="fork-title" class="crossroads__title">Freeze or fork: both roads end at your Winterlock Wallet</h2>
+          <div class="crossroads__map">
+            <div class="crossroads__art" data-v="V-40" aria-hidden="true"></div>
+            <span class="crossroads__loop" aria-hidden="true"></span>
+            <button type="button" class="btn crossroads__sign crossroads__sign--today" data-road="today" aria-expanded="true" aria-controls="crossroads-today">Today<span class="sr-only">,</span> <span class="crossroads__sub">elliptic-curve keys</span></button>
+            <button type="button" class="btn crossroads__sign crossroads__sign--freeze" data-road="freeze" aria-expanded="true" aria-controls="crossroads-freeze">The freeze<span class="sr-only">,</span> <span class="crossroads__sub">emergency</span></button>
+            <button type="button" class="btn crossroads__sign crossroads__sign--fork" data-road="fork" aria-expanded="true" aria-controls="crossroads-fork">The fork<span class="sr-only">,</span> <span class="crossroads__sub">planned</span></button>
+            <div class="crossroads__mark">
+              <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+                <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+              </svg>
+            </div>
+            <button type="button" class="btn crossroads__sign crossroads__sign--wallet" data-road="wallet" aria-expanded="true" aria-controls="crossroads-wallet">Your Winterlock Wallet</button>
+          </div>
+          <div class="crossroads__panels">
+            <div class="note crossroads__panel" id="crossroads-today">
+              <h3 class="note__title">Today</h3>
+              <p>Every signature shows your public key. If elliptic curves broke, your private key could be worked out from it.</p>
+              <div class="cluster"><a class="more-link" href="../freeze-or-fork/">Freeze or fork, in detail<span aria-hidden="true"> →</span></a><button type="button" class="btn btn--quiet" data-reveal-close hidden>Close</button></div>
+            </div>
+            <div class="note note--pending crossroads__panel" id="crossroads-freeze">
+              <h3 class="note__title">The emergency freeze</h3>
+              <p>An emergency fork would stop elliptic-curve signatures (EIP-8425, a disputed draft). Safe would still accept Winterlock signatures, but our relayer couldn’t send them: another sender would have to pay the gas.</p>
+              <div class="cluster"><a class="more-link" href="../freeze-or-fork/">Freeze or fork, in detail<span aria-hidden="true"> →</span></a><button type="button" class="btn btn--quiet" data-reveal-close hidden>Close</button></div>
+            </div>
+            <div class="note note--pending crossroads__panel" id="crossroads-fork">
+              <h3 class="note__title">The planned fork</h3>
+              <p>Hegotá could let accounts sign without elliptic curves (EIP-8141, a draft). Its date is unconfirmed. Moving Winterlock signers onto the protocol’s own check is <a href="https://github.com/winterlock-eth/winterlock/issues/66" rel="noopener noreferrer">future work</a>.</p>
+              <div class="cluster"><a class="more-link" href="../freeze-or-fork/">Freeze or fork, in detail<span aria-hidden="true"> →</span></a><button type="button" class="btn btn--quiet" data-reveal-close hidden>Close</button></div>
+            </div>
+            <div class="note note--protected crossroads__panel" id="crossroads-wallet">
+              <h3 class="note__title">Your Winterlock Wallet</h3>
+              <p>A Safe whose signers use hash-based keys, so there’s no elliptic-curve key of yours to expose. Make a new one, or replace the signers of the Safe you have.</p>
+              <div class="cluster"><a class="more-link" href="../freeze-or-fork/">Freeze or fork, in detail<span aria-hidden="true"> →</span></a><button type="button" class="btn btn--quiet" data-reveal-close hidden>Close</button></div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -356,25 +394,33 @@ gets <span class="g-a">====</span>
       </div>
     </section>
 
-    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="agents">
-      <div class="wrap stack">
-        <p class="t-label">Roadmap · Planned</p>
-        <h2 id="agents">Set limits for AI agents</h2>
-        <p class="t-lead">We plan to let you set rules in Safe for what an agent may do, such as paying one supplier up to a monthly limit. Anything else would wait for your approval.</p>
-        <p class="t-small t-muted">Not in the extension yet.</p>
-      </div>
-    </section>
-
-    <section class="stratum stratum--snow stratum--compact" aria-labelledby="h-status">
-      <div class="wrap stack">
-        <h2 id="h-status">Verify your signer</h2>
-        <div class="note note--protected">
-          <p class="note__title">Verified in Lean</p>
-          <p>Inspect the rules for device access and payments, then run the checks against the compiled bytecode, under stated assumptions.</p>
-        </div>
-        <div class="cluster">
-          <a class="btn btn--secondary" href="../security/">Security</a>
-          <a class="btn btn--secondary" href="../how-it-works/">How it works, step by step</a>
+    <section class="stratum stratum--snow stratum--grain" aria-labelledby="reasons-title">
+      <div class="wrap">
+        <div class="questions">
+          <h2 id="reasons-title">Why Winterlock</h2>
+          <ul class="questions__list" aria-labelledby="reasons-title">
+            <li class="questions__item">
+              <h3 class="questions__q">What if quantum computers crack today’s wallets?</h3>
+              <div class="questions__a">
+                <p><strong>Built for that day:</strong> your wallet signs with <span class="term"><button type="button" class="term__label" aria-describedby="term-hash-based">hash-based keys</button><span class="term__tip" role="tooltip" id="term-hash-based">Built on a hash function alone, with no elliptic curve, so breaking elliptic curves gives nothing to sign with. Winterlock’s keys use keccak.</span></span>, designed to resist quantum computers. We wrote <a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a>, the proposed standard for deriving them from a recovery phrase.</p>
+                <a class="more-link" href="#h-inside">How it signs<span aria-hidden="true"> →</span></a>
+              </div>
+            </li>
+            <li class="questions__item">
+              <h3 class="questions__q">Does my Safe have to move?</h3>
+              <div class="questions__a">
+                <p><strong>No.</strong> It keeps its address and balances; only its signers change.</p>
+                <a class="more-link" href="#h-ways">Pick your Safe<span aria-hidden="true"> →</span></a>
+              </div>
+            </li>
+            <li class="questions__item">
+              <h3 class="questions__q">Why trust new contracts?</h3>
+              <div class="questions__a">
+                <p><strong>Don’t.</strong> Lean checks the signer contract’s rules on its bytecode, under stated assumptions.</p>
+                <a class="more-link" href="../security/#proved">Verify it yourself<span aria-hidden="true"> →</span></a>
+              </div>
+            </li>
+          </ul>
         </div>
       </div>
     </section>
@@ -425,6 +471,7 @@ gets <span class="g-a">====</span>
   <script src="../design/visuals/kit.js"></script>
   <script src="../design/visuals/mackerel.js"></script>
   <script src="../design/visuals/reveal.js"></script>
+  <script src="../design/visuals/crossroads.js"></script>
   <script src="../design/visuals/shots.js"></script>
   <script src="../design/visuals/turn.js"></script>
   <script src="wallet.js"></script>

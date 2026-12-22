@@ -55,22 +55,80 @@
       width: auto;
     }
 
-    /* Extra breathing room above "Freeze or fork" and between its headline and the crossroads diagram. */
-    .home-crossroads {
-      padding-top: calc(var(--space-10) + var(--space-8));
+    /* The example Safes under the form, as the Check page shows them (exposure/src/page/styles.css). */
+    .examples {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-4) * 20)), 1fr));
+      gap: var(--space-3);
+      margin: 0;
+      padding: 0;
+      list-style: none;
     }
 
-    .home-crossroads .crossroads__title {
-      margin-bottom: var(--space-8);
+    .examples li {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
     }
 
-    /* The links into Learn, under the crossroads' panels. */
-    .home-learn {
-      margin-top: var(--space-9);
+    .ex {
+      display: flex;
+      flex: 1;
+      align-items: flex-start;
+      gap: var(--space-3);
+      padding: var(--space-3);
+      border: var(--rule-w) solid var(--field-edge);
+      border-radius: var(--radius);
+      background: var(--stratum-snow);
+      color: var(--ink);
+      font-size: var(--text-small);
+      line-height: var(--leading-small);
+      text-decoration: none;
+      transition: background-color var(--duration) var(--ease), border-color var(--duration) var(--ease);
     }
 
-    .home-learn > nav {
-      column-gap: var(--space-6);
+    .ex:hover {
+      background: var(--stratum-snow-alt);
+      border-color: var(--ink-headline-dusk);
+      color: var(--ink);
+    }
+
+    .ex .blk {
+      flex: none;
+      border-radius: 50%;
+      box-shadow: 0 0 0 var(--rule-w) var(--rule);
+    }
+
+    .ex__body {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+      min-width: 0;
+    }
+
+    .ex__title {
+      font-size: var(--text-label);
+      font-weight: var(--weight-semibold);
+    }
+
+    .ex__note,
+    .ex__addr {
+      color: var(--ink-muted);
+    }
+
+    .ex__src {
+      display: inline-flex;
+      align-items: center;
+      align-self: flex-start;
+      min-height: var(--target);
+      font-size: var(--text-small);
+    }
+
+    /* What a watch lists: three across, where there’s room. */
+    .home-watch {
+      margin: 0;
+      padding: 0;
+      list-style: none;
     }
 
     /* Narrow: the mark sits close under the header. */
@@ -84,14 +142,6 @@
       .hero-mark {
         width: min(52vw, 13.5rem);
         max-width: 100%;
-      }
-
-      .home-crossroads {
-        padding-top: var(--space-10);
-      }
-
-      .home-crossroads .crossroads__title {
-        margin-bottom: var(--space-6);
       }
     }
 
@@ -147,10 +197,10 @@
       <div class="wrap hero">
         <div class="stack hero__text" id="try">
           <h1 id="hero-title" class="t-display">Check your wallet before quantum computers do.</h1>
-          <p class="hero__sub">Free, for any address or Safe. Nothing to connect.</p>
+          <p class="hero__sub">Stay ahead of <span class="term"><button type="button" class="term__label" aria-describedby="term-pqai">PQAI</button><span class="term__tip" role="tooltip" id="term-pqai">The Ethereum Foundation’s term for post-quantum and post-AI security.</span></span> on Ethereum: check any address, watch your Safe and follow our research. Free.</p>
           <div class="cluster">
             <a class="btn btn--primary" href="#check">Check an address</a>
-            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Get PQAI updates first</a>
           </div>
         </div>
         <div class="hero-mark" data-v="V-42" aria-hidden="true"></div>
@@ -180,117 +230,144 @@
           </div>
           <p class="field__error" id="check-error" role="alert" hidden></p>
         </form>
-        <div class="cluster">
-          <span class="t-label">Or see a result first:</span>
-          <a class="more-link" href="check/#/sep:0x8db6B632D743aef641146DC943acb64957155388">a wallet that has signed</a>
-          <a class="more-link" href="check/#/sep:0x6FB63f45566e8154Ae94a0b442474f01109A36F1">a Safe with an unclassified signer</a>
-        </div>
+        <details class="disclosure home-examples">
+          <summary class="disclosure__summary">Look at a public Safe</summary>
+          <div class="disclosure__body stack stack--sm">
+              <ul class="examples examples--public">
+                <li>
+                  <a class="ex" href="check/#/eth:0xA1cb7762F40318ee0260F53e15De835fF001cb7E">
+                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(42,51.1%,66.1%)" d="M0 0h8v8H0z"/><path fill="hsl(359,89.5%,74.6%)" d="M0 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM7 0h1v1h-1zM0 1h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM6 1h1v1h-1zM7 1h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM2 3h1v1h-1zM5 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM7 5h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1z"/></svg>
+                    <span class="ex__body">
+                      <span class="ex__title">CoW DAO USDC</span>
+                      <span class="ex__note">Ethereum · needs 1 of 1</span>
+                      <span class="ex__note">Its only owner is another Safe, which needs 3 of 5.</span>
+                      <span class="ex__addr mono">0xA1cb…cb7E</span>
+                    </span>
+                  </a>
+                  <a class="ex__src" href="https://docs.cow.fi/governance/multisigs" rel="noopener noreferrer">Source<span class="sr-only"> for CoW DAO USDC</span></a>
+                </li>
+                <li>
+                  <a class="ex" href="check/#/eth:0x2686A8919Df194aA7673244549E68D42C1685d03">
+                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(177,63.8%,36.9%)" d="M0 0h8v8H0z"/><path fill="hsl(144,80.2%,57.3%)" d="M0 0h1v1h-1zM2 0h1v1h-1zM5 0h1v1h-1zM7 0h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM1 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1z"/><path fill="hsl(63,43.1%,36.1%)" d="M2 1h1v1h-1zM5 1h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM7 4h1v1h-1zM0 6h1v1h-1zM7 6h1v1h-1zM0 7h1v1h-1zM7 7h1v1h-1z"/></svg>
+                    <span class="ex__body">
+                      <span class="ex__title">ENS Ecosystem</span>
+                      <span class="ex__note">Ethereum · needs 3 of 4</span>
+                      <span class="ex__note">One owner is a Safe. The other three can sign without it.</span>
+                      <span class="ex__addr mono">0x2686…5d03</span>
+                    </span>
+                  </a>
+                  <a class="ex__src" href="https://docs.ens.domains/dao/proposals/6.29/" rel="noopener noreferrer">Source<span class="sr-only"> for ENS Ecosystem</span></a>
+                </li>
+                <li>
+                  <a class="ex" href="check/#/eth:0x0EFcCBb9E2C09Ea29551879bd9Da32362b32fc89">
+                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(344,93.5%,44.8%)" d="M0 0h8v8H0z"/><path fill="hsl(313,75.4%,46.2%)" d="M0 0h1v1h-1zM7 0h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM1 6h1v1h-1zM6 6h1v1h-1zM0 7h1v1h-1zM7 7h1v1h-1z"/><path fill="hsl(278,89.4%,47.5%)" d="M1 0h1v1h-1zM6 0h1v1h-1zM0 1h1v1h-1zM7 1h1v1h-1zM0 5h1v1h-1zM7 5h1v1h-1z"/></svg>
+                    <span class="ex__body">
+                      <span class="ex__title">Balancer Treasury</span>
+                      <span class="ex__note">Ethereum · needs 5 of 7</span>
+                      <span class="ex__note">A module, Zodiac Roles, can act beside the owners.</span>
+                      <span class="ex__addr mono">0x0EFc…fc89</span>
+                    </span>
+                  </a>
+                  <a class="ex__src" href="https://docs.balancer.fi/concepts/governance/multisig.html" rel="noopener noreferrer">Source<span class="sr-only"> for Balancer Treasury</span></a>
+                </li>
+                <li>
+                  <a class="ex" href="check/#/eth:0x2CFe3ec4d5a6811f4B8067F0DE7e47DfA938Aa30">
+                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(143,73.4%,51.3%)" d="M0 0h8v8H0z"/><path fill="hsl(31,64.6%,56.5%)" d="M2 0h1v1h-1zM5 0h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM6 1h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM1 3h1v1h-1zM6 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM1 5h1v1h-1zM6 5h1v1h-1zM0 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM7 7h1v1h-1z"/><path fill="hsl(18,78.9%,32.8%)" d="M1 0h1v1h-1zM6 0h1v1h-1zM0 3h1v1h-1zM7 3h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM2 6h1v1h-1zM5 6h1v1h-1zM1 7h1v1h-1zM6 7h1v1h-1z"/></svg>
+                    <span class="ex__body">
+                      <span class="ex__title">Aave Guardian</span>
+                      <span class="ex__note">Ethereum · needs 4 of 7</span>
+                      <span class="ex__note">It holds an emergency role at Aave: power, not only funds.</span>
+                      <span class="ex__addr mono">0x2CFe…Aa30</span>
+                    </span>
+                  </a>
+                  <a class="ex__src" href="https://github.com/bgd-labs/aave-address-book/blob/main/src/MiscEthereum.sol" rel="noopener noreferrer">Source<span class="sr-only"> for Aave Guardian</span></a>
+                </li>
+                <li>
+                  <a class="ex" href="check/#/eth:0xcA771eda0c70aA7d053aB1B25004559B918FE662">
+                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(191,81.6%,39.2%)" d="M0 0h8v8H0z"/><path fill="hsl(35,65.4%,35.6%)" d="M2 0h1v1h-1zM5 0h1v1h-1zM0 1h1v1h-1zM7 1h1v1h-1zM1 2h1v1h-1zM6 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM0 5h1v1h-1zM7 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1z"/><path fill="hsl(11,96.7%,59.6%)" d="M2 1h1v1h-1zM5 1h1v1h-1zM0 4h1v1h-1zM7 4h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1z"/></svg>
+                    <span class="ex__body">
+                      <span class="ex__title">CoW DAO</span>
+                      <span class="ex__note">Ethereum · needs 3 of 5</span>
+                      <span class="ex__note">Five plain keys own it, and it owns CoW DAO USDC.</span>
+                      <span class="ex__addr mono">0xcA77…E662</span>
+                    </span>
+                  </a>
+                  <a class="ex__src" href="https://docs.cow.fi/governance/multisigs" rel="noopener noreferrer">Source<span class="sr-only"> for CoW DAO</span></a>
+                </li>
+                <li>
+                  <a class="ex" href="check/#/gno:0x32Fb338c1f9705b505D603F2f1b0a893362c85c0">
+                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(79,73%,71%)" d="M0 0h8v8H0z"/><path fill="hsl(193,94.4%,62.3%)" d="M0 1h1v1h-1zM2 1h1v1h-1zM5 1h1v1h-1zM7 1h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM2 3h1v1h-1zM5 3h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1z"/><path fill="hsl(338,51.1%,19.5%)" d="M1 1h1v1h-1zM6 1h1v1h-1zM2 2h1v1h-1zM5 2h1v1h-1zM0 4h1v1h-1zM7 4h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1z"/></svg>
+                    <span class="ex__body">
+                      <span class="ex__title">Guarded Safe</span>
+                      <span class="ex__note">Gnosis · needs 1 of 2</span>
+                      <span class="ex__note">Guards, extra contracts, check what it may do.</span>
+                      <span class="ex__addr mono">0x32Fb…85c0</span>
+                    </span>
+                  </a>
+                  <a class="ex__src" href="https://gnosisscan.io/tx/0x9ada2a8413b9faa474d028a71bf4ef06c9f0aceb7b5454fec4b20c03480a4355?tab=logs" rel="noopener noreferrer">Source<span class="sr-only"> for Guarded Safe</span></a>
+                </li>
+              </ul>
+            <p class="t-small t-muted">Details as read on 22 December 2026, at Ethereum block 26,685,851 and Gnosis block 49,919,564. Opening one checks it again.</p>
+          </div>
+        </details>
       </div>
     </section>
 
-    <section class="stratum stratum--snow" aria-labelledby="study-title">
-      <div class="wrap stack stack--lg">
-        <h2 id="study-title">How many Safes already show enough keys?</h2>
-        <figure class="sourced-figure">
-          <p class="sourced-figure__number">50 <span class="sourced-figure__of">of</span> 149</p>
-          <figcaption class="sourced-figure__text">
-            <p class="sourced-figure__claim">Safes in our public study had public-key evidence for enough owner positions to reach their threshold.</p>
-            <p>The other 99 can’t be presumed safe: they were below the threshold or unresolved. The study counts direct owners; it doesn’t show that a payment can execute.</p>
-            <p class="sourced-figure__source"><time datetime="2026-12-20">20 December 2026</time> · Ethereum block 26,670,705 · Gnosis block 49,884,403 · 150 Safes checked, 149 modeled · Source: <a href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Monitoring on exposure.winterlock.app</a></p>
-          </figcaption>
-        </figure>
-        <div class="stack stack--sm">
-          <div class="cluster">
-            <a class="btn btn--secondary" href="research/safe-study/">Read the study</a>
-          </div>
-          <p class="t-small t-muted">New on <time datetime="2026-12-21">21 December 2026</time>: <a href="research/after-the-fork/">After the fork, a post-quantum signature still pays by the byte</a></p>
-        </div>
-      </div>
-    </section>
 
     <section class="stratum stratum--sky stratum--grain" aria-labelledby="watch-title">
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
           <h2 id="watch-title">Know when a Safe’s exposure changes</h2>
-          <p class="t-lead prose">A watch checks your Safe again and again, on Ethereum and Gnosis. It’s free.</p>
+          <p class="t-lead prose">We keep checking your Safe and list what changed:</p>
         </div>
-        <ol class="step-list step-list--across">
+        <ul class="columns home-watch">
           <li>
-            <h3>Assess the Safe</h3>
-            <p>Enter its address in a team assessment, which reads its signers, assets and authority.</p>
+            <h3>A key</h3>
+            <p>A signer’s public key became visible.</p>
           </li>
           <li>
-            <h3>Choose “Watch this Safe”</h3>
-            <p>Agree to repeated checks. The first is a full assessment.</p>
+            <h3>A guard</h3>
+            <p>The contract that checks its payments was changed.</p>
           </li>
           <li>
-            <h3>Read your watchlist</h3>
-            <p>New exposure, a changed guard, authority gained or lost: each shows there.</p>
+            <h3>Control</h3>
+            <p>The Safe gained or lost power over something.</p>
           </li>
-        </ol>
-        <div class="stack stack--sm">
-          <div class="cluster">
-            <a class="btn btn--secondary" href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Watch a Safe</a>
-            <a class="more-link" href="watch/">What a watch checks, and its limits<span aria-hidden="true"> →</span></a>
-          </div>
-          <p class="t-small t-muted prose">It runs on exposure.winterlock.app. As a guest you can watch one Safe for a one-hour session; a named team, five Safes for 24 hours each (read 21 December 2026).</p>
-          <p class="t-small prose">Managing a treasury or DAO? <a href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call on cal.com</a>.</p>
+        </ul>
+        <div class="cluster">
+          <a class="btn btn--primary" href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Watch a Safe</a>
+          <a class="more-link" href="watch/">How a watch works, and for how long<span aria-hidden="true"> →</span></a>
         </div>
       </div>
     </section>
 
-    <div class="breaker" data-v="V-32" aria-hidden="true"></div>
-
-    <section class="stratum stratum--snow stratum--grain home-crossroads" aria-labelledby="fork-title">
+    <section class="stratum stratum--snow stratum--grain" aria-labelledby="questions-title">
       <div class="wrap">
-        <div class="crossroads" data-reveal>
-          <h2 id="fork-title" class="crossroads__title">Freeze or fork: both roads end at your Winterlock Wallet</h2>
-          <div class="crossroads__map">
-            <div class="crossroads__art" data-v="V-40" aria-hidden="true"></div>
-            <span class="crossroads__loop" aria-hidden="true"></span>
-            <button type="button" class="btn crossroads__sign crossroads__sign--today" data-road="today" aria-expanded="true" aria-controls="crossroads-today">Today<span class="sr-only">,</span> <span class="crossroads__sub">elliptic-curve keys</span></button>
-            <button type="button" class="btn crossroads__sign crossroads__sign--freeze" data-road="freeze" aria-expanded="true" aria-controls="crossroads-freeze">The freeze<span class="sr-only">,</span> <span class="crossroads__sub">emergency</span></button>
-            <button type="button" class="btn crossroads__sign crossroads__sign--fork" data-road="fork" aria-expanded="true" aria-controls="crossroads-fork">The fork<span class="sr-only">,</span> <span class="crossroads__sub">planned</span></button>
-            <div class="crossroads__mark">
-              <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-                <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
-                <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
-              </svg>
-            </div>
-            <button type="button" class="btn crossroads__sign crossroads__sign--wallet" data-road="wallet" aria-expanded="true" aria-controls="crossroads-wallet">Your Winterlock Wallet</button>
-          </div>
-          <div class="crossroads__panels">
-            <div class="note crossroads__panel" id="crossroads-today">
-              <h3 class="note__title">Today</h3>
-              <p>Every signature shows your public key. If elliptic curves broke, your private key could be worked out from it.</p>
-              <div class="cluster"><a class="more-link" href="freeze-or-fork/">Freeze or fork, in detail<span aria-hidden="true"> →</span></a><button type="button" class="btn btn--quiet" data-reveal-close hidden>Close</button></div>
-            </div>
-            <div class="note note--pending crossroads__panel" id="crossroads-freeze">
-              <h3 class="note__title">The emergency freeze</h3>
-              <p>An emergency fork would stop elliptic-curve signatures (EIP-8425, a disputed draft). Safe would still accept Winterlock signatures, but our relayer couldn’t send them: another sender would have to pay the gas.</p>
-              <div class="cluster"><a class="more-link" href="freeze-or-fork/">Freeze or fork, in detail<span aria-hidden="true"> →</span></a><button type="button" class="btn btn--quiet" data-reveal-close hidden>Close</button></div>
-            </div>
-            <div class="note note--pending crossroads__panel" id="crossroads-fork">
-              <h3 class="note__title">The planned fork</h3>
-              <p>Hegotá could let accounts sign without elliptic curves (EIP-8141, a draft). Its date is unconfirmed. Moving Winterlock signers onto the protocol’s own check is <a href="https://github.com/winterlock-eth/winterlock/issues/66" rel="noopener noreferrer">future work</a>.</p>
-              <div class="cluster"><a class="more-link" href="freeze-or-fork/">Freeze or fork, in detail<span aria-hidden="true"> →</span></a><button type="button" class="btn btn--quiet" data-reveal-close hidden>Close</button></div>
-            </div>
-            <div class="note note--protected crossroads__panel" id="crossroads-wallet">
-              <h3 class="note__title">Your Winterlock Wallet</h3>
-              <p>A Safe whose signers use hash-based keys, so there’s no elliptic-curve key of yours to expose. Make a new one, or replace the signers of the Safe you have.</p>
-              <div class="cluster"><a class="more-link" href="freeze-or-fork/">Freeze or fork, in detail<span aria-hidden="true"> →</span></a><button type="button" class="btn btn--quiet" data-reveal-close hidden>Close</button></div>
-            </div>
-          </div>
-        </div>
-        <div class="stack stack--sm home-learn">
-          <h3 id="learn-title">Learn how it works, free</h3>
-          <nav class="cluster" aria-labelledby="learn-title">
-            <a class="more-link" href="how-it-works/#reveal">What a signature reveals<span aria-hidden="true"> →</span></a>
-            <a class="more-link" href="docs/findings/">How a public key becomes known<span aria-hidden="true"> →</span></a>
-            <a class="more-link" href="freeze/">The freeze, step by step<span aria-hidden="true"> →</span></a>
-            <a class="more-link" href="docs/glossary/">Glossary<span aria-hidden="true"> →</span></a>
-            <a class="more-link" href="docs/">All of Learn<span aria-hidden="true"> →</span></a>
-          </nav>
+        <div class="questions">
+          <h2 class="sr-only" id="questions-title">Questions and short answers</h2>
+          <ul class="questions__list" aria-labelledby="questions-title">
+            <li class="questions__item">
+              <h3 class="questions__q">Can a quantum computer empty my wallet today?</h3>
+              <div class="questions__a">
+                <p><strong>None that we know of.</strong> But a public key you’ve shown stays public, so it’s worth knowing which of yours are.</p>
+                <a class="more-link" href="how-it-works/#reveal">What a signature reveals<span aria-hidden="true"> →</span></a>
+              </div>
+            </li>
+            <li class="questions__item">
+              <h3 class="questions__q">What is Ethereum doing about it?</h3>
+              <div class="questions__a">
+                <p><strong>Drafting a way out.</strong> Accounts could one day sign without elliptic curves. We read the drafts and work out what they’d cost you.</p>
+                <a class="more-link" href="research/">Read our research<span aria-hidden="true"> →</span></a>
+              </div>
+            </li>
+            <li class="questions__item">
+              <h3 class="questions__q">What can I do now?</h3>
+              <div class="questions__a">
+                <p><strong>Check, then learn your options.</strong> A Safe can change its signers and keep its address. Our course explains how, for free.</p>
+                <a class="more-link" href="docs/">Start learning<span aria-hidden="true"> →</span></a>
+              </div>
+            </li>
+          </ul>
         </div>
       </div>
     </section>
@@ -308,46 +385,13 @@
     </section>
 
     <section class="stratum stratum--snow stratum--grain" aria-labelledby="wallet-title">
-      <div class="wrap stack stack--lg">
-        <div class="stack">
-          <div class="stack stack--sm">
-            <p class="t-label">Early access</p>
-            <h2 id="wallet-title">And a wallet: post-quantum, built on Safe</h2>
-            <p class="prose">Run your own wallet, or add a Winterlock signer to the Safe you share. Both sign with hash functions, not elliptic curves.</p>
-          </div>
-          <div class="stack stack--sm">
-            <div class="cluster">
-              <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Sign up for early access</a>
-              <a class="more-link" href="how-it-works/">How it works<span aria-hidden="true"> →</span></a>
-            </div>
-            <p class="t-small t-muted">You sign up by following our channel on Telegram.</p>
-          </div>
+      <div class="wrap stack">
+        <div class="stack stack--sm">
+          <h2 id="wallet-title">And a wallet: post-quantum, built on Safe</h2>
+          <p class="t-lead prose">Start a new one, or add a Winterlock signer to the Safe you have.</p>
         </div>
-        <div class="questions">
-          <h3 id="reasons-title">Why Winterlock</h3>
-          <ul class="questions__list" aria-labelledby="reasons-title">
-            <li class="questions__item">
-              <h4 class="questions__q">What if quantum computers crack today’s wallets?</h4>
-              <div class="questions__a">
-                <p><strong>Built for that day:</strong> your wallet signs with <span class="term"><button type="button" class="term__label" aria-describedby="term-hash-based">hash-based keys</button><span class="term__tip" role="tooltip" id="term-hash-based">Built on a hash function alone, with no elliptic curve, so breaking elliptic curves gives nothing to sign with. Winterlock’s keys use keccak.</span></span>, designed to resist quantum computers. We wrote <a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a>, the proposed standard for deriving them from a recovery phrase.</p>
-                <a class="more-link" href="wallet/#h-inside">How it signs<span aria-hidden="true"> →</span></a>
-              </div>
-            </li>
-            <li class="questions__item">
-              <h4 class="questions__q">Does my Safe have to move?</h4>
-              <div class="questions__a">
-                <p><strong>No.</strong> It keeps its address and balances; only its signers change.</p>
-                <a class="more-link" href="wallet/#h-ways">Two ways in<span aria-hidden="true"> →</span></a>
-              </div>
-            </li>
-            <li class="questions__item">
-              <h4 class="questions__q">Why trust new contracts?</h4>
-              <div class="questions__a">
-                <p><strong>Don’t.</strong> Lean checks the signer contract’s rules on its bytecode, under stated assumptions.</p>
-                <a class="more-link" href="security/#proved">Verify it yourself<span aria-hidden="true"> →</span></a>
-              </div>
-            </li>
-          </ul>
+        <div class="cluster">
+          <a class="btn btn--secondary" href="wallet/">See the wallet</a>
         </div>
       </div>
     </section>
@@ -397,10 +441,7 @@
 
   <script src="design/visuals/kit.js"></script>
   <script src="design/visuals/turn.js"></script>
-  <script src="design/visuals/birches.js"></script>
   <script src="design/visuals/mountain.js"></script>
-  <script src="design/visuals/reveal.js"></script>
-  <script src="design/visuals/crossroads.js"></script>
   <script>
     /* The check form: build the check page's route, check/#/eth:0x..., from what was typed. */
     (function () {
