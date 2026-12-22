@@ -104,10 +104,12 @@ const q = (id: string) => doc.querySelector(`[data-testid="${id}"]`)
 const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
 
 async function until(ready: () => boolean, label: string) {
-  for (let i = 0; i < 60; i++) {
+  // by the clock, not by turns: a busy host gives other work many turns first
+  const end = Date.now() + 4_000
+  do {
     if (ready()) return
     await settle()
-  }
+  } while (Date.now() < end)
   throw new Error(`timed out waiting for ${label}`)
 }
 
