@@ -214,8 +214,12 @@ export default function BrowserWallet({ path }: { path: string }) {
     return () => { active = false }
   }, [env, path, refresh, picked])
   const reload = (soft: boolean) => setRefresh(r => ({ n: r.n + 1, soft }))
-  // a transaction or cancellation the submitting strip shows, delivered: the wallet read again
-  useEffect(() => onSubmitSettled(() => reload(true)), [])
+  // a transaction or cancellation the submitting strip shows, delivered: the wallet read again, and
+  // our Home's reads (#324)
+  useEffect(() => onSubmitSettled(() => {
+    setEnded(n => n + 1)
+    reload(true)
+  }), [])
   /** Closes an outcome's notice, the last one's or an earlier one's. */
   const close = (chain: number, safe: Address, outcome: FlatOutcome, earlier: boolean) => {
     const others = (o?: FlatOutcome) => !!o && outcomeId(o) !== outcomeId(outcome)
@@ -244,8 +248,8 @@ export default function BrowserWallet({ path }: { path: string }) {
   // sites (scripts/build-extension.mjs), so nothing listens there.
   const shown = view && typeof view === 'object' && 'wallet' in view ? view : undefined
   const listening = !testnets && shown && !shown.standIn
-  // a site's request that ended (sent, paid or refused after the hold): the wallet read again, and
-  // on the test networks our Home's reads too (wallet-shell.tsx, #324)
+  // a site's request that ended (sent, paid or refused after the hold), or a delivery (above): the
+  // wallet read again, and on the test networks our Home's reads too (wallet-shell.tsx, #324)
   const [ended, setEnded] = useState(0)
   const sites = useFlatSites(listening ? shown.wallet : undefined, () => {
     setEnded(n => n + 1)

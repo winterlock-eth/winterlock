@@ -62,8 +62,8 @@ export interface ShellWallet {
   connected?: FlatConnection[]
   /** the last payment's outcome (TransferResult), on Home */
   outcome?: ComponentChildren
-  /** how many site requests have ended in the wallet (sent, paid or refused after the hold): Home
-   * reads again with each (ReadAgainContext, #324) */
+  /** how many site requests have ended in the wallet (sent, paid or refused after the hold), and
+   * deliveries of the submitting strip: Home reads again with each (ReadAgainContext, #324) */
   ended?: number
 }
 

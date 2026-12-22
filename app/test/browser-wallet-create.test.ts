@@ -29,7 +29,7 @@ const F = vi.hoisted(() => ({
   selectFlatNetwork: vi.fn(),
   flatRelayerTerms: vi.fn(),
   managerEnd: vi.fn(),
-  shells: [] as { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode } | null }[],
+  shells: [] as { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode; ended?: number } | null }[],
 }))
 
 vi.stubEnv('DEV', true)
@@ -55,7 +55,7 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
 }))
 vi.mock('../src/screens/wallet-shell', async (orig) => ({
   ...(await orig<typeof import('../src/screens/wallet-shell')>()),
-  WalletShell: (p: { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode } | null }) => {
+  WalletShell: (p: { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode; ended?: number } | null }) => {
     F.shells.push(p)
     return h(
       'main',
@@ -305,6 +305,16 @@ describe('the submitting strip on Settings and Security', () => {
       expect(submitStrip()).toBeNull()
       expect(F.readFlat).not.toHaveBeenCalled()
     })
+
+  it('on Home: a transaction or cancellation delivered has the wallet read again, and Home\'s own reads with it (#324)', async () => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    await deliveredOn('/')
+    await until(() => F.readFlat.mock.calls.length === 2, 'the wallet read again')
+    await settle()
+    expect(F.shells.at(-1)!.wallet!.ended).toBe(1)
+  })
 
   it('says "Still pending" there while the payment still is', async () => {
     await deliveredOn('/settings', { hash: '0x1' })

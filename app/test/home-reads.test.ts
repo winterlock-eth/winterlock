@@ -14,7 +14,7 @@ import { openDb } from '../src/lib/db'
 import { forgetKnown } from '../src/lib/last-known'
 import { STATES } from '../src/play/states'
 import { CHAIN, OWNER, SAFE, WALLET, type World, network, standIns } from '../src/play/world'
-import { SafeScreen, readAt } from '../src/screens/safe-home'
+import { ReadAgainContext, SafeScreen, readAt } from '../src/screens/safe-home'
 import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
 let doc: MiniDocument
@@ -52,9 +52,9 @@ async function world(id: string): Promise<{ w: World; db: IDBDatabase }> {
   return { w, db }
 }
 
-async function home(db: IDBDatabase, w: World, safe = SAFE) {
+async function home(db: IDBDatabase, w: World, safe = SAFE, again = 0) {
   const app = { env: { db, core: w.core }, safeAccount: { owner: OWNER }, reload: async () => {} }
-  await act(() => render(h(AppContext.Provider, { value: app as never }, h(SafeScreen, { key: safe, chain: CHAIN, safe })), root as never))
+  await act(() => render(h(AppContext.Provider, { value: app as never }, h(ReadAgainContext.Provider, { value: again }, h(SafeScreen, { key: safe, chain: CHAIN, safe }))), root as never))
 }
 
 /** Settles until `done` holds. */
@@ -81,6 +81,18 @@ function hold(chain: World['chain'], held: (method: string, params: any[]) => bo
 const TIME = '\\d{1,2}:\\d\\d( [AP]M)?'
 
 describe('a Home left open', () => {
+  it('reads its balances again as the wallet says a site’s request or a delivery ended (#324)', async () => {
+    const { w, db } = await world('home')
+    await home(db, w)
+    await until('Home read', () => !!$('balance-figure'))
+    await readAgain()
+    const before = $('balance-figure')!.textContent
+    w.chain.setBalance(SAFE, 2n * 10n ** 18n)
+    await home(db, w, SAFE, 1)
+    await until('the balance read again', () => $('balance-figure')!.textContent !== before)
+    expect($('balance-figure')!.textContent).toMatch(/^2/)
+  })
+
   it('reads the Safe again once its nonce moved, so a transaction that went through waits no more', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     try {
