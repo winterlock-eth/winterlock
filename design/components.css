@@ -75,6 +75,13 @@
         turning mark and the path's own end (extension)
     57. A site's request over the screen: the account menu's sheet and scrim from the bar's row
         (extension, the flat wallet)
+    58. Unified transaction and message review (Option D): Wallet and Safe Send and a site's
+        requests in one layout (extension)
+    59. Loading placeholders (Option A, the Alpenglow pass) and the quiet refresh: a value's place
+        held at its own height while it is first read, last-known values refreshed behind a
+        hairline (extension)
+    60. The submitting strip under the site bar: a transaction or a cancellation going out, and
+        still pending (Copy 2A; extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -13839,4 +13846,405 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   width: 100%;
   padding-inline: var(--space-3);
   white-space: nowrap;
+}
+
+/* =============================================================================================
+   59. Loading placeholders and the quiet refresh (extension, 21 Dec; Max's pick of
+   explorations/loading-skeletons/: Option A, "Alpenglow Pass", and its zero-jump construct): what
+   a screen shows where a value isn't read yet, so the value lands in the place held for it and
+   nothing moves (a cold load's layout shift 0, every line 0.00 px from where it stood), and what a
+   screen that already shows last-known values does while it reads them again.
+   Where it goes: inside the real component, in the very element whose words it stands for (a
+   token row's .token-row__amount, an Activity row's .activity-row__who), with the content's own
+   markup round it; never a block of a screen's own beside the component. So every height is the
+   component's own rule (its size, its leading, its padding, its --logo-size), and a placeholder
+   can't drift from what replaces it when one of them changes. Two modifiers on real components,
+   .poster__figure--loading and .horizon--loading, and one state of a chip, .state-mark--placeholder;
+   everything else is .placeholder inside a slot. Only what isn't known is a placeholder: words a
+   screen knows (the heading "Pending transactions", Review, a token's symbol and logo where the
+   list is known, a token page's network and contract) stand as words from the first frame.
+   The block (.placeholder): the caps of the line it stands for, an inline-block 1cap tall on the
+   line's baseline, its foot on the baseline and its top on the caps' line, in
+   --stratum-night-panel (#242838), sharp at --radius; the line keeps the height its element gives
+   it (1lh), as a line of words does. Its width is a guess at the words to come, in the line's own
+   ch, set for each slot below (--placeholder-w); a screen that knows better sets it on the block
+   (style="--placeholder-w: 26ch"). A secondary line (a change, a value in dollars, the time, the
+   other party, the decimals) takes the quieter block, .placeholder--muted, --tint-surface
+   (#1D2232). It needs a line to stand on: where the words sit in a flex box (.activity-amount)
+   it goes into the span that holds them (.activity-amount__figure), never in the flex box itself,
+   where it would be a flex item with no line and the box would shrink to 1cap; in a chip the
+   glyph's place holds the line (.state-mark--placeholder).
+   Pictures and marks: .placeholder--disc, a token's logo or Activity's art, round, --logo-size
+   across as its slot sets it (48 px in a token row and a token's head, 32 px in Activity's art),
+   ringed in --rule-night; .placeholder--pic, a party's picture, --picture square (24 px);
+   .placeholder--glyph, an icon at its text's size (1em), or at its own class's size where that
+   class stands beside it (class="placeholder placeholder--glyph state-mark__glyph": 16 px). Every
+   size is in :where(), so a component's class beside .placeholder always wins.
+   The light (Alpenglow Pass): one band of light, --light-pass-placeholder (the strata's duotone
+   middle, dusk into sky, thinned: #45475E on the block), crosses each block at the slant, linear
+   (--ease-light), as B-1's light crosses a button: across in the first third of --loop, 1.9 s,
+   then still until the loop's end, 6 s, the shortest loop anything may run (README.md, "Motion").
+   Rows of a list light one after another, --band-step (180 ms) apart, the first five; a figure's
+   second part one step after its first. With reduced motion no light: calm still blocks.
+   The slots, measured in Chrome at 320 px with the fonts loaded (every height the same with the
+   content in it; the reference page shows each beside its content):
+     Home's balance (.poster__figure--loading): the "$" in its place, raised as ever
+       (.poster__sign), in --rule-night; the whole part a block (2.5ch of the figure) and the
+       decimals a muted block (1.25ch) --space-1 after it, one crisp two-part figure; the line
+       --text-poster at --leading-display, 74.88 px. A token's head: the amount a block (2.5ch), a
+       space and the unit a muted block at the unit's half size (.poster__unit, 2.25ch). The figure keeps the poster size
+       while it is read: an amount that then takes the long or the longer size (30) shortens its
+       line as it lands, the one height a placeholder can't know. It supersedes .poster__loading's
+       "Reading…" in sight; the words stay for a screen reader.
+     Its line under it (.poster__sub): a muted block (14ch), 18.85 px; on a token's head the value
+       and the price line each (the price line 26ch, set on the block).
+     The horizon (.horizon--loading): the band flat as it stands with no series (30), --space-10,
+       72 px on Home, --space-9, 48 px on a token's head (47), its alpenglow crossed by the same
+       light. The ridge draws in once the series is read (30), the band's height unchanged.
+     The round actions (.wallet-actions--poster): the real actions from the first frame, each
+       aria-disabled="true" (the faded look, 30) until the account is read, as the pick shows them;
+       a column --space-10 wide, the disc --space-9 and its word's line, 75.6 px.
+     What waits (.pending-block, 51), shown from the first frame only where the screen knows
+       something waits (a payment saved in this browser, or the last-known count): its heading and
+       Review in words, the count a chip of the pending chip's own box in --rule-night
+       (.state-mark--placeholder), a glyph's place and a block in it; the row 44 px, as with its
+       count.
+     A token row (.token-row, 30): the logo's place a disc (48 px), the symbol a block (4ch), its
+       change a muted block (6ch); the amount a block (8ch) over its value in dollars, muted (6ch):
+       64 px, the logo's 48 and --space-2 above and below. A row whose token isn't known yet is no
+       link: the same classes on a <span>, aria-hidden.
+     A token's head (.token-head, 47): the mark as the token's logo where the route names the
+       token, else a disc; the figure, its two lines and the band as above.
+     An Activity row (.activity-row, 39): the art a disc (32 px), the kind's icon a muted glyph
+       (.activity-row__icon, 1em), the title a block (7ch), the amount a block in its figure's span
+       (6ch); under them the party's picture a muted square (24 px), who a muted block (13ch) and
+       the time a muted block (4ch): 62.4 px. An ENS name still being read takes who's block in
+       place of the name, on a row that shows the rest; a swap's second leg stays "for" in words,
+       its amount a muted block in its figure's span (.activity-amount__figure). A row not read yet
+       is no link: the same classes on a <span>, aria-hidden.
+   Words: every placeholder, and a figure's line while it holds them, is aria-hidden; the region
+   being read is aria-busy="true" and the screen says "Reading…" once, in .sr-only words in a
+   polite status, as .poster__loading said it in sight.
+   The quiet refresh (stale-while-revalidate): a screen that has last-known values (Home on the way
+   back from Send, Activity, a token's page or Settings: the balance, the ridge, what waits, the
+   tokens as last read) shows them at once, as content, never placeholders and never "Reading…",
+   and reads them again behind them. While it reads, the refresh line (.refresh-line) lies along
+   the top edge of the horizon, its first child, on Home and a token's page; on a screen with no
+   horizon (Activity), along the screen bar's foot, the bar's last child, so it sticks with it.
+   A hairline, --rule-w (1.5 px) on --rule-night, out of the flow (it never moves anything), and
+   the same light along it in --scene-duo-mid, crossing in the first third of --loop: a refresh
+   is a wait nobody asked for, so it takes the quiet tempo, not a busy button's 1.6 s (3). The
+   screen takes it away once the values are read. A figure that changed takes .mark-updated (50)
+   once, as it changes: the balance, its change, a token's amount and value, a price; the rest
+   stays still. A row that comes or goes (a token now held, one spent to nothing) is the one
+   change that moves the list. With reduced motion the line is still, lit along its whole length.
+   Contrast on night (#141929), decoration all (tokens.css lists them): the block 1.2:1, the
+   muted block 1.1:1, the light on them 1.6:1, the "$" and the refresh line's ground --rule-night
+   1.5:1, the light along the line --scene-duo-mid 4.7:1. What is being read is said in words.
+   <section class="poster" aria-label="Balance" aria-busy="true">
+     <p class="poster__figure poster__figure--loading" aria-hidden="true"><span class="poster__sign">$</span><span class="placeholder"></span><span class="placeholder placeholder--muted poster__decimals"></span></p>
+     <p class="poster__sub" aria-hidden="true"><span class="placeholder placeholder--muted"></span></p>
+     <p class="sr-only" role="status">Reading…</p>
+   </section>
+   <div class="horizon horizon--loading stratum--bleed" aria-hidden="true"><div class="horizon__sky"></div></div>
+   A token's figure: <p class="poster__figure poster__figure--loading" aria-hidden="true"><span class="placeholder"></span> <span class="placeholder placeholder--muted poster__unit"></span></p>
+   What waits:
+     <a class="list-row list-row--link" href="…"><span class="list-row__main"><span class="pending-block__line">
+       <span class="state-mark state-mark--chip state-mark--placeholder" aria-hidden="true"><span class="placeholder placeholder--glyph state-mark__glyph"></span><span class="placeholder"></span></span>
+       <span class="pending-block__review">Review<svg class="list-row__chevron" aria-hidden="true">…</svg></span></span></span></a>
+   A token row not read yet:
+     <li><span class="list-row token-row" aria-hidden="true"><span class="token-row__art"><span class="placeholder placeholder--disc"></span></span>
+       <span class="list-row__main"><span class="list-row__title"><span class="placeholder"></span></span><span class="list-row__meta"><span class="placeholder placeholder--muted"></span></span></span>
+       <span class="token-row__side"><span class="token-row__amount"><span class="placeholder"></span></span><span class="token-row__value"><span class="placeholder placeholder--muted"></span></span></span></span></li>
+   An Activity row not read yet:
+     <li><span class="activity-row" aria-hidden="true"><span class="activity-art"><span class="placeholder placeholder--disc"></span></span><span class="activity-row__main">
+       <span class="activity-row__kind"><span class="placeholder placeholder--glyph placeholder--muted activity-row__icon"></span></span>
+       <span class="activity-row__line"><span class="activity-row__title"><span class="placeholder"></span></span><span class="activity-row__amount"><span class="activity-amount"><span class="activity-amount__figure"><span class="placeholder"></span></span></span></span></span>
+       <span class="activity-row__pic"><span class="placeholder placeholder--pic placeholder--muted"></span></span>
+       <span class="activity-row__line activity-row__meta"><span class="activity-row__party"><span class="activity-row__who"><span class="placeholder placeholder--muted"></span></span></span><span class="activity-row__end"><span class="placeholder placeholder--muted"></span></span></span></span></span></li>
+   A swap's second leg still read: <span class="activity-row__who">for <span class="activity-amount activity-amount--step"><span class="activity-amount__figure"><span class="placeholder placeholder--muted"></span></span></span></span>
+   The quiet refresh: <div class="horizon stratum--bleed" aria-hidden="true"><span class="refresh-line"></span><div class="horizon__sky" style="clip-path: …"></div>…</div>
+   ============================================================================================= */
+
+.placeholder {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  overflow: hidden;
+  vertical-align: baseline;
+  border-radius: var(--radius);
+  background: var(--stratum-night-panel);
+}
+
+:where(.placeholder) {
+  width: var(--placeholder-w, 6ch);
+  height: 1cap;
+}
+
+.placeholder--muted {
+  background: var(--tint-surface);
+}
+
+.placeholder--disc,
+.placeholder--pic,
+.placeholder--glyph {
+  display: block;
+}
+
+.placeholder--disc {
+  border-radius: var(--radius-round);
+  box-shadow: inset 0 0 0 var(--rule-w) var(--rule-night);
+}
+
+:where(.placeholder--disc) {
+  width: var(--logo-size);
+  height: var(--logo-size);
+}
+
+:where(.placeholder--pic) {
+  width: var(--picture);
+  height: var(--picture);
+}
+
+:where(.placeholder--glyph) {
+  width: 1em;
+  height: 1em;
+}
+
+/* The light: one band at the slant, across in the first third of --loop, then still. */
+.placeholder::after,
+.horizon--loading .horizon__sky::after,
+.refresh-line::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 38%;
+  background: var(--light-pass-placeholder);
+  transform: translateX(-160%) skewX(var(--slant));
+  animation: placeholder-pass var(--loop) var(--ease-light) infinite;
+  animation-delay: calc(var(--placeholder-step, 0) * var(--band-step));
+  pointer-events: none;
+}
+
+@keyframes placeholder-pass {
+  0% { transform: translateX(-160%) skewX(var(--slant)); }
+  32%, 100% { transform: translateX(300%) skewX(var(--slant)); }
+}
+
+/* Rows of a list light one after another, the first five; a figure's second part a step after. */
+:is(.token-list, .activity__rows) > li:nth-child(2) { --placeholder-step: 1; }
+:is(.token-list, .activity__rows) > li:nth-child(3) { --placeholder-step: 2; }
+:is(.token-list, .activity__rows) > li:nth-child(4) { --placeholder-step: 3; }
+:is(.token-list, .activity__rows) > li:nth-child(n + 5) { --placeholder-step: 4; }
+
+.poster__figure--loading > .placeholder + .placeholder {
+  --placeholder-step: 1;
+}
+
+/* The horizon while it is read: its light kept inside the band, so it never widens the screen. */
+.horizon--loading .horizon__sky {
+  overflow: hidden;
+}
+
+/* The figure while it is read: the "$" in its place in the rule's colour, the whole part and the
+   decimals a two-part block, or the amount, a space and the unit at its half size. */
+.poster__figure--loading > .poster__sign {
+  color: var(--rule-night);
+}
+
+.poster__figure--loading > .placeholder {
+  --placeholder-w: 2.5ch;
+}
+
+.poster__figure--loading > .placeholder.poster__decimals {
+  --placeholder-w: 1.25ch;
+  margin-inline-start: var(--space-1);
+}
+
+.poster__figure--loading > .placeholder.poster__unit {
+  --placeholder-w: 2.25ch;
+}
+
+.poster__sub > .placeholder {
+  --placeholder-w: 14ch;
+}
+
+/* The slots' widths: a guess at the words to come, in each line's own ch. */
+.list-row__title > .placeholder {
+  --placeholder-w: 4ch;
+}
+
+.list-row__meta > .placeholder,
+.token-row__value > .placeholder {
+  --placeholder-w: 6ch;
+}
+
+.token-row__amount > .placeholder {
+  --placeholder-w: 8ch;
+}
+
+.state-mark--placeholder {
+  color: var(--rule-night);
+}
+
+.state-mark--placeholder > .placeholder:not(.placeholder--glyph) {
+  --placeholder-w: 7ch;
+}
+
+.activity-row__title > .placeholder {
+  --placeholder-w: 7ch;
+}
+
+.activity-amount__figure > .placeholder {
+  --placeholder-w: 6ch;
+}
+
+.activity-row__who > .placeholder {
+  --placeholder-w: 13ch;
+}
+
+.activity-row__end > .placeholder {
+  --placeholder-w: 4ch;
+}
+
+/* The refresh line: a hairline out of the flow along the horizon's top edge, or the screen bar's
+   foot where a screen has no horizon. */
+.refresh-line {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  inset-block-start: 0;
+  display: block;
+  height: var(--rule-w);
+  overflow: hidden;
+  background: var(--rule-night);
+  pointer-events: none;
+}
+
+.screen-bar > .refresh-line {
+  inset-block-start: 100%;
+}
+
+.refresh-line::after {
+  background: var(--scene-duo-mid);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placeholder::after,
+  .horizon--loading .horizon__sky::after {
+    content: none;
+  }
+
+  .refresh-line::after {
+    width: 100%;
+    transform: none;
+    animation: none;
+  }
+}
+
+/* =============================================================================================
+   60. The submitting strip (extension, 21 Dec; Max's pick, Copy Option 2A; issue #364 of the
+   public repository, Q348): once a site's transaction or a cancellation is signed with the hold
+   and saved in this browser, its review sheet (57, 58) closes back to the screen under it at once,
+   and one compact row under the site bar says what is going out, while it goes.
+   Where: directly under the connected site bar (48), in the flow, its own row: the bar keeps its
+   44 px and its rule; on a screen with no site bar (every screen but Home, 48), in the same place,
+   under the screen bar, before the body. Ruled below as the bar is, on night with its grain; it
+   scrolls with the bar. One line, --target tall (44 px) in every state, so a change of state
+   moves nothing: the small loading bands (.bands--small.bands--loading, V-36: three violet bands,
+   pending, the light crossing them every --loop), --space-2, then the words at the label size in
+   the main ink, on one line at 320 px and up, cut with "…" before they would wrap.
+     Sending: "Sending transaction…".
+     Cancelling: "Cancelling transaction…".
+     Still pending, about 30 s on: "Still pending · Open", the whole row one link (or a button) to
+       Pending transfer, Open semibold with the row's chevron (nav-next) --space-1 after it, one
+       piece, as Home's Review (51); the row tinted on a hover, the focus ring inside it.
+   How it comes and goes: no motion of its own, as the sheet over the screen has none (57). The
+   screen shows it in the same frame the sheet closes, so the screen comes back with the strip in
+   place and nothing moves in sight; it goes in the same frame the transfer leaves pending (paid,
+   failed or cancelled; the outcome takes over, 53), so the screen moves once, by the strip's own
+   height, 44 px and its rule, and never more. Its one motion is the bands' light, V-36's;
+   with reduced motion they stand still, violet.
+   Words: the strip is a polite status (.submit-strip, role="status"), there from the screen's
+   first frame and empty while nothing goes out, so each state is said as it comes; empty, it
+   takes no room and no rule. The bands are aria-hidden; the dot is aria-hidden, so the link reads
+   "Still pending Open".
+   Contrast on night (#141929): the words and Open --ink-on-dark 15.3:1, the dot and the chevron
+   --ink-muted-night 6.2:1; on the hovered row (--tint-hover) 12.5 and 5.1:1; the bands
+   --state-violet 3.3:1, their light --state-amber 8.3:1; the rule --rule-night 1.5:1, decoration.
+   <div class="submit-strip stratum--night stratum--grain" role="status">
+     <p class="submit-strip__row"><span class="bands bands--small bands--loading" aria-hidden="true"><span class="band"></span><span class="band"></span><span class="band"></span></span><span class="submit-strip__words">Sending transaction…</span></p>
+   </div>
+   Cancelling: the same, its words "Cancelling transaction…".
+   Still pending:
+     <a class="submit-strip__row" href="#/pending"><span class="bands bands--small bands--loading" aria-hidden="true">…</span>
+       <span class="submit-strip__words">Still pending<span aria-hidden="true"> · </span><span class="submit-strip__open">Open<svg class="list-row__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span></span></a>
+   ============================================================================================= */
+
+.submit-strip {
+  border-bottom: var(--rule-w) solid var(--rule);
+  background: var(--surface);
+  color: var(--text-main);
+}
+
+.submit-strip:not(:has(> .submit-strip__row)) {
+  border-bottom: 0;
+}
+
+.submit-strip__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--target);
+  margin: 0;
+  padding: 0 var(--screen-side);
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-label);
+  text-align: start;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+:is(a, button).submit-strip__row {
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease);
+}
+
+:is(a, button).submit-strip__row:is(:hover, .is-hover) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+:is(a, button).submit-strip__row:is(:focus-visible, .is-focus) {
+  outline-offset: calc(-1 * var(--focus-w));
+}
+
+.submit-strip__words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.submit-strip__words > [aria-hidden="true"] {
+  color: var(--text-muted);
+}
+
+.submit-strip__open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+
+@container (min-width: 28rem) {
+  .submit-strip__row {
+    padding-inline: var(--screen-side-wide);
+  }
 }

@@ -18,7 +18,8 @@ import { termsText } from '../lib/flat-refusals'
 import { flatRelayerTerms } from '../lib/flat-relay'
 import type { FlatOutcome } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
-import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
+import { onSubmitSettled, submitClock, submitSeen, submitStrip } from '../lib/submit-strip'
+import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HeaderStrip, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
 import { FlatConnectedSites, FlatSiteBar, useFlatSiteAsk, useFlatSites } from './flat-sites'
@@ -29,6 +30,7 @@ import { type ReadyAt, type ReadyPath, ReadyOver } from './ready-over'
 import { ReceiveAddress } from './receive-address'
 import Security from './security'
 import { Intro, introAt, setupAt } from './side-doors'
+import { SubmitStrip } from './submit-strip'
 import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
 import { WalletShell } from './wallet-shell'
 
@@ -133,10 +135,19 @@ export default function BrowserWallet({ path }: { path: string }) {
   useEffect(() => {
     const moved = last.current !== path
     last.current = path
-    if (path === '/install' || settings || security || intro) return
+    if (path === '/install' || settings || security || intro) {
+      // the wallet isn't read here; a strip whose delivery is over still learns whether its payment is
+      // pending. A read that fails (locked) leaves it.
+      const at = submitClock()
+      if (submitStrip()?.delivering === false)
+        void connectFlat().then(local => readPendingFlat(env, local)).then(pending => submitSeen(!!pending, at)).catch(() => {})
+      return
+    }
     let active = true
     const keep = moved && !!view && typeof view === 'object' && 'wallet' in view
     if (!refresh.soft && !keep) setView(undefined)
+    // where this read starts, for the submitting strip (lib/submit-strip.ts)
+    const asked = submitClock()
     void act.run(async step => {
       try {
         if (!import.meta.env.VITE_FLAT_RELAYER && !testnets && mayHoldKeys() &&
@@ -184,6 +195,7 @@ export default function BrowserWallet({ path }: { path: string }) {
         const outcome = rawOutcome && dismissed !== outcomeId(rawOutcome) ? rawOutcome : undefined
         if (active) {
           setView({ wallet, chain: local.chain, pending, outcome })
+          submitSeen(!!pending, asked)
           // the wallet made under the panel, read: the path's end, and Home's reads again under it
           const end = made.current
           if (end) {
@@ -200,6 +212,8 @@ export default function BrowserWallet({ path }: { path: string }) {
     return () => { active = false }
   }, [env, path, refresh, picked])
   const reload = (soft: boolean) => setRefresh(r => ({ n: r.n + 1, soft }))
+  // a transaction or cancellation the submitting strip shows, delivered: the wallet read again
+  useEffect(() => onSubmitSettled(() => reload(true)), [])
   /** Last transfer's Close, only for an outcome Activity lists: its notice stays there. */
   const closing = (chain: number, safe: string, outcome: FlatOutcome) => !inActivity(outcome) ? undefined : () => {
     setView(cur => (cur && typeof cur === 'object' && 'wallet' in cur && cur.outcome && outcomeId(cur.outcome) === outcomeId(outcome) ? { ...cur, outcome: undefined } : cur))
@@ -223,7 +237,9 @@ export default function BrowserWallet({ path }: { path: string }) {
   const { sheet, alerts } = useFlatSiteAsk(sites, shown?.wallet)
   const withAlerts = (screen: VNode) => (
     <HeaderAlerts.Provider value={alerts}>
-      <HeaderSheet.Provider value={sheet}>{screen}</HeaderSheet.Provider>
+      <HeaderStrip.Provider value={<SubmitStrip />}>
+        <HeaderSheet.Provider value={sheet}>{screen}</HeaderSheet.Provider>
+      </HeaderStrip.Provider>
     </HeaderAlerts.Provider>
   )
 

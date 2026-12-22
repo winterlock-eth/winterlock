@@ -12,8 +12,9 @@ import { act } from 'preact/test-utils'
 import { getAddress, parseEther } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setting, writeStrict } from '../src/lib/db'
-import type { Enrollment, FlatAccount } from '../src/lib/flat-owner'
+import { type Enrollment, type FlatAccount, PAYMENT_SAVED } from '../src/lib/flat-owner'
 import type { FlatOutcome } from '../src/lib/flat-receipt'
+import { submit, submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
 import { HOLD_MS } from '../src/ui'
 import { freshDb } from './flat-helpers'
 import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
@@ -258,6 +259,38 @@ describe('createUnder and the welcome doors', () => {
 
     await mount('/')
     await until(() => q('ready-over')?.getAttribute('data-at') === 'create', 'ReadyOver end create')
+  })
+})
+
+describe('the submitting strip on Settings and Security', () => {
+  /** A delivery that ends while `path` shows, the wallet then holding `pending`. */
+  async function deliveredOn(path: string, pending?: object) {
+    await mount(path)
+    let end!: () => void
+    const out = submit('sending', CHAIN, SAFE, async (step) => {
+      step(PAYMENT_SAVED)
+      await new Promise<void>((r) => (end = r))
+    })
+    await out.saved
+    F.readPendingFlat.mockResolvedValue(pending)
+    await act(async () => {
+      end()
+      await out.done
+    })
+    await settle()
+  }
+  afterEach(() => submitSeen(false, submitClock()))
+
+  for (const path of ['/settings', '/security'])
+    it(`${path}: gone once its delivery is over and nothing is pending, the wallet itself not read`, async () => {
+      await deliveredOn(path)
+      expect(submitStrip()).toBeNull()
+      expect(F.readFlat).not.toHaveBeenCalled()
+    })
+
+  it('says "Still pending" there while the payment still is', async () => {
+    await deliveredOn('/settings', { hash: '0x1' })
+    expect(submitStrip()).toMatchObject({ delivering: false, late: true })
   })
 })
 

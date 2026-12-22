@@ -16,8 +16,10 @@ import { type FlatToken, flatTokenBalances } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
 import type { Env } from '../lib/flows'
 import { recordRecipient } from '../lib/recipient-book'
+import { submit } from '../lib/submit-strip'
 import { Addr, Amount, ErrorLine, HoldButton, Panel, Progress, Screen, ScreenFoot, useAction } from '../ui'
 import { CallLine } from './flat-site-review'
+import { useSubmitStrip } from './submit-strip'
 import { TransferAmount, TransferRecipient, TransferSummary } from './transfer-fields'
 
 export type PendingTransfer = NonNullable<Awaited<ReturnType<typeof readPendingFlat>>>
@@ -200,6 +202,9 @@ export function WalletSend(props: Props) {
       page.scrollPaddingBottom = ''
     }
   }, [!!pending])
+  // while the submitting strip's transaction or cancellation is delivered, nothing here writes:
+  // a resend, a check or a cancellation would wait for it (lib/submit-strip.ts)
+  const delivering = !!useSubmitStrip()?.delivering
 
   function preview(e: Event) {
     e.preventDefault()
@@ -225,7 +230,8 @@ export function WalletSend(props: Props) {
       try {
         await flatPayment(env, local, review.intent, step, review.quote, review.tree, review.wallet)
       } catch (e) {
-        if (await readPendingFlat(env, local)) return reopen()
+        // a read that fails (locked) leaves the payment's own error
+        if (await readPendingFlat(env, local).catch(() => undefined)) return reopen()
         throw e
       }
       await paid(sent(review.intent, review.tx.to, review.tx.value).to)
@@ -264,8 +270,12 @@ export function WalletSend(props: Props) {
     if (!pending || !cancel || act.busy) return
     void act.run(async step => {
       const local = await connectFlat()
+      // Once the signed cancellation is saved in this browser, its review closes and the wallet
+      // goes back to Home (reopen), the strip saying it goes out while its delivery goes on
+      // (lib/submit-strip.ts).
+      const out = submit('cancelling', chain, wallet.safe, s => cancelPendingFlat(env, local, pending.hash, s, cancel.quote, cancel.tree), step)
       try {
-        await cancelPendingFlat(env, local, pending.hash, step, cancel.quote, cancel.tree)
+        await out.saved
       } catch (e) {
         // A signed cancellation that is pending now shows as such.
         const now = await readPendingFlat(env, local).catch(() => undefined)
@@ -320,11 +330,11 @@ export function WalletSend(props: Props) {
           {status}
           <div ref={footAt} class="screen-foot--pending">
             {reviewing
-              ? <HoldButton key="cancel" label="Hold to sign the cancellation" disabled={act.busy} testid="hold-cancel" onDone={sendCancel} />
-              : open && <HoldButton key="resend" label="Hold to resend" disabled={act.busy} testid="retry-payment" onDone={() => check(true)} />}
-            <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
+              ? <HoldButton key="cancel" label="Hold to sign the cancellation" disabled={act.busy || delivering} testid="hold-cancel" onDone={sendCancel} />
+              : open && <HoldButton key="resend" label="Hold to resend" disabled={act.busy || delivering} testid="retry-payment" onDone={() => check(true)} />}
+            <button class="btn btn--secondary" type="button" disabled={act.busy || delivering} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
             {open && !cancelling && !reviewing && (
-              <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="review-cancel" onClick={reviewCancel}>Cancel tx</button>
+              <button class="btn btn--secondary" type="button" disabled={act.busy || delivering} data-testid="review-cancel" onClick={reviewCancel}>Cancel tx</button>
             )}
           </div>
         </ScreenFoot>

@@ -45,9 +45,11 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   readPendingFlat: vi.fn(),
 }))
 
-import { cancelPendingFlat, flatPayment, readPendingFlat, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
+import { PAYMENT_SAVED, cancelPendingFlat, flatPayment, readPendingFlat, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
 import { FlatWaitingError } from '../src/lib/flat-receipt'
 import { recordRecipient } from '../src/lib/recipient-book'
+import { sendWaiting } from '../src/lib/send-routes'
+import { submit, submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
 import { type PendingTransfer, RECHECK_FAILURES, RECHECK_MS, TransferResult, WalletSend, checkWaiting, includedText, keepChecking } from '../src/screens/wallet-send'
 import { Screen } from '../src/ui'
 
@@ -382,5 +384,95 @@ describe('Home, while a payment waits for its block to be final (#324)', () => {
     const call = { ...pending(included), intent: { kind: 'call', to: TO, value: 0n, data: '0x', nonce: 0n } } as never
     expect(await checkWaiting(ENV as never, w, call)).toBe(true)
     expect(recordRecipient).toHaveBeenCalledOnce()
+  })
+})
+
+describe('a cancellation, once signed (the submitting strip, #364)', () => {
+  /** Pending transfer with its cancellation under review, drawn once, its effects left unstarted;
+   * its parts unexpanded, so a hold's own `onDone` is there. */
+  function reviewing(reopen = vi.fn()) {
+    hooks.seed.set(CANCEL_STATE, { wallet: openWallet, quote: { total: FEE, receiver: TO } })
+    hooks.effects.length = 0
+    hooks.n = 0
+    const out = WalletSend({ wallet: openWallet, chain: 84532, pending: pending(), reopen })
+    const part = (id: string) => find(out, (n) => n.props.testid === id || n.props['data-testid'] === id)[0]
+    return { part, reopen }
+  }
+  function gate() {
+    let open!: () => void
+    const shut = new Promise<void>((r) => (open = r))
+    return { shut, open }
+  }
+  afterEach(() => {
+    vi.mocked(cancelPendingFlat).mockReset()
+    submitSeen(false, submitClock())
+  })
+
+  it('closes its review back to Home once the signed cancellation is saved, not while it is signed; the strip says it goes out while its delivery goes on, and Pending transfer writes nothing meanwhile', async () => {
+    const saving = gate()
+    const delivered = gate()
+    vi.mocked(cancelPendingFlat).mockImplementation(async (_env, _local, _hash, step = () => {}) => {
+      step('Signing the payment')
+      await saving.shut
+      step(PAYMENT_SAVED)
+      await delivered.shut
+      return {} as never
+    })
+    const { part, reopen } = reviewing()
+    ;(part('hold-cancel').props.onDone as () => void)()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(cancelPendingFlat).toHaveBeenCalledOnce()
+    expect(reopen).not.toHaveBeenCalled()
+    expect(submitStrip()).toBeNull()
+    saving.open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reopen).toHaveBeenCalledOnce()
+    expect(submitStrip()).toEqual({ kind: 'cancelling', late: false, delivering: true, href: sendWaiting(84532, SAFE) })
+    // Pending transfer, opened from the strip while it goes out: its foot holds the resend, the
+    // check and the cancellation, each waiting for the delivery, and no review
+    hooks.seed.clear()
+    const foot = () => one(openAt(pending()), 'pending-foot')
+    const disabled = () => ['retry-payment', 'check-receipt', 'review-cancel'].map((id) => one(foot(), id).props.disabled)
+    expect(disabled()).toEqual([true, true, true])
+    expect(one(foot(), 'hold-cancel')).toBeUndefined()
+    delivered.open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(submitStrip()).toMatchObject({ kind: 'cancelling', delivering: false })
+    // its end reads the wallet again (browser-wallet.tsx), and moves no screen by itself
+    expect(reopen).toHaveBeenCalledOnce()
+    expect(disabled()).toEqual([false, false, false])
+  })
+
+  it('while the strip’s delivery runs, a cancellation under review can’t be signed, and Hold to resend isn’t on the screen', async () => {
+    const delivered = gate()
+    const out = submit('sending', 84532, SAFE, async (step) => {
+      step(PAYMENT_SAVED)
+      await delivered.shut
+    })
+    await out.saved
+    hooks.seed.set(CANCEL_STATE, REVIEW)
+    const during = openAt(pending())
+    expect(one(during, 'cancel-review')).toBeDefined()
+    expect(one(during, 'hold-cancel').props.disabled).toBe(true)
+    expect(one(during, 'check-receipt').props.disabled).toBe(true)
+    expect(one(during, 'retry-payment')).toBeUndefined()
+    delivered.open()
+    await out.done
+    const after = openAt(pending())
+    expect(one(after, 'hold-cancel').props.disabled).toBe(false)
+    expect(one(after, 'retry-payment')).toBeUndefined()
+  })
+
+  it('a cancellation that fails before it is saved stays on its review, with no strip', async () => {
+    vi.mocked(cancelPendingFlat).mockImplementation(async (_env, _local, _hash, step = () => {}) => {
+      step('Signing the payment')
+      throw new Error('The relayer or wallet changed. Review the payment again.')
+    })
+    const { part, reopen } = reviewing()
+    ;(part('hold-cancel').props.onDone as () => void)()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(cancelPendingFlat).toHaveBeenCalledOnce()
+    expect(reopen).not.toHaveBeenCalled()
+    expect(submitStrip()).toBeNull()
   })
 })
