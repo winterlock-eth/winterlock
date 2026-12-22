@@ -14803,3 +14803,86 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
 .guide-step > p {
   margin: 0;
 }
+
+.guide-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-check-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--rule);
+  border-radius: var(--radius);
+  transition: border-color var(--duration) var(--ease);
+}
+
+.guide-check-card--active {
+  border-color: var(--state-amber);
+}
+
+.guide-check-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.guide-check-card__title {
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--heading-color);
+}
+
+.guide-check-card > p {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.guide-check-card > .btn {
+  width: 100%;
+}
+
+.guide-foot-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.guide-foot-stack > .btn {
+  width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.guide-foot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.guide-foot-row > .btn {
+  flex: 1 1 auto;
+  white-space: normal;
+  text-align: center;
+}
+
+.guide-foot-row > .btn--primary,
+.guide-foot-row > .btn--secondary {
+  flex-grow: 2;
+}

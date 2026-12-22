@@ -2,9 +2,13 @@
 // One-time modal (ProtectModal, reusing OverModal from ready-over.tsx): asks whether you already
 // sign for this Safe with another wallet, then shows the three example paths (Add a key, Add a key
 // and raise the threshold, Rotate a signer · Recommended). Choosing a path closes the modal and
-// opens full-screen steps (GuideStepScreen) with standard sticky ScreenFoot and StepBar right over
-// the bottom-stuck button. Reuses migration (lib/migrate.ts), CHECK_TEXTS (check.tsx),
-// TEXTS.modules (safe-check.tsx) and chainById (lib/chains.ts).
+// opens a 2-step full-screen guide (GuideStepScreen):
+//   Step 1 of 2: What changes (real numbers + before/after example)
+//   Step 2 of 2: Option B 1-2 checklist (1. Copy your Winterlock signer -> 2. Make the change in
+//                Safe's app, module warning if any, Open this Safe in Safe's app + See this Safe's
+//                exposure + Done in sticky ScreenFoot with StepBar directly over the bottom CTA).
+// Reuses migration (lib/migrate.ts), CHECK_TEXTS (check.tsx), TEXTS.modules (safe-check.tsx) and
+// chainById (lib/chains.ts).
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
@@ -12,14 +16,14 @@ import type { Address } from 'viem'
 import { chainById } from '../lib/chains'
 import { migration } from '../lib/migrate'
 import type { SafeSigners } from '../lib/safe-check'
-import { AddrBlocks, Chevron, CopyButton, Glyph, Progress, Screen, ScreenFoot, ShortAddr, StepBar, icon } from '../ui'
+import { AddrBlocks, Chevron, Glyph, Progress, Screen, ScreenFoot, ShortAddr, StepBar, icon, useCopy } from '../ui'
 import { CHECK_TEXTS } from './check'
 import type { SignerKinds } from './owners'
 import { OVER_TEXTS, OverModal } from './ready-over'
 import { TEXTS as CHECK_SAFE } from './safe-check'
 
 export type GuidePath = 'add' | 'raise' | 'rotate'
-export type GuideStepIndex = 0 | 1 | 2
+export type GuideStepIndex = 0 | 1
 export type ModalMode = 'ask-signer' | 'choose'
 
 /** What the guide needs about the Safe, derived from the Safe check and lib/migrate.ts. */
@@ -96,7 +100,7 @@ export function guideNumbers(f: GuideFacts): GuideNumbers {
   }
 }
 
-/** External links for the last view of each path, from app/src/lib/chains.ts. */
+/** External links for Step 2 of each path, from app/src/lib/chains.ts. */
 export function guideLinks(chain: number, safe: Address): { exposure: string; safeApp: string | null } {
   const c = chainById(chain)
   const target = `${c.shortName}:${safe}`
@@ -106,18 +110,18 @@ export function guideLinks(chain: number, safe: Address): { exposure: string; sa
   }
 }
 
-/** Parses route segments after `/guide` (`add|raise|rotate` and `1|2|3`). */
+/** Parses route segments after `/guide` (`add|raise|rotate` and `1|2`). */
 export function parseGuideStep(path?: string, step?: string): { path: GuidePath; step: GuideStepIndex } | null {
   if (path !== 'add' && path !== 'raise' && path !== 'rotate') return null
-  const n = Number(step)
-  const idx: GuideStepIndex = n === 2 ? 1 : n === 3 ? 2 : 0
-  return { path, step: idx }
+  if (step === '1') return { path, step: 0 }
+  if (step === '2') return { path, step: 1 }
+  return null
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const ofPair = (t: number, n: number) => `${t} of ${n}`
 
-/** Every sentence of the guide modal and full-screen steps, in one place. */
+/** Every sentence of the guide modal and 2-step full-screen guide, in one place. */
 export const GUIDE_TEXTS = {
   askTitle: 'Are you already a signer of this Safe?',
   askLead: 'You’re watching this Safe now. Do you already sign for it with another wallet?',
@@ -131,15 +135,18 @@ export const GUIDE_TEXTS = {
   back: 'Back',
   next: 'Next',
   later: OVER_TEXTS.later,
-  openSafe: 'Open the Safe',
   done: 'Done',
+  openSafe: 'Open the Safe',
   recommended: 'Recommended',
   before: 'Before',
   after: 'After',
   now: 'Now',
-  stepLabels: ['What changes', 'Your Winterlock signer', 'Next in Safe’s app'],
-  yourSignerTitle: 'Your Winterlock signer',
-  nextInAppTitle: 'Next in Safe’s app',
+  stepLabels: ['What changes', 'Make the change in Safe’s app'],
+  copyStepTitle: '1. Copy your Winterlock signer',
+  copyStepDoneTitle: '1. Your Winterlock signer',
+  copyAddress: 'Copy address',
+  copyAgain: 'Copy again',
+  copied: 'Copied',
   exposureLink: 'See this Safe’s exposure',
   safeAppLink: 'Open this Safe in Safe’s app',
   paths: {
@@ -165,16 +172,13 @@ export const GUIDE_TEXTS = {
       f.added
         ? `${CHECK_TEXTS.add.done(g.n)}${!f.replaced ? ` ${CHECK_TEXTS.add.alone(g.old)}` : ''}`
         : `${CHECK_TEXTS.add.changes(g.t, g.n)} It’s the way to try your new signer first.`,
+    step2Title: (f: GuideFacts) => (f.added ? '2. Next in Safe’s app' : '2. Add it in Safe’s app'),
     step2: (f: GuideFacts, g: GuideNumbers) =>
       f.added
-        ? 'Your Winterlock signer is already on this Safe. You can check its address against Safe’s app below.'
-        : `${CHECK_TEXTS.add.how(g.t)} The change is made in Safe’s app, not here.`,
-    step3: (f: GuideFacts) =>
-      f.added
         ? f.watching
-          ? 'Add this Safe here to sign for it, then try a small payment with your Winterlock signer. Your old wallet keeps working.'
-          : CHECK_TEXTS.try.how
-        : 'Once your signer is added in Safe’s app, come back here to try a small payment with it. Your old wallet keeps working.',
+          ? 'Your Winterlock signer is already on this Safe. Add it here to sign, then try a small payment with it. Your old wallet keeps working.'
+          : `Your Winterlock signer is already on this Safe. ${CHECK_TEXTS.try.how}`
+        : `${CHECK_TEXTS.add.how(g.t)} The change is made in Safe’s app, not here. Once added, come back to try a small payment with it.`,
   },
   raise: {
     meta: (g: GuideNumbers) => `${ofPair(g.t, g.n)} to ${ofPair(g.raiseTo, g.raiseAfterN)}`,
@@ -186,12 +190,11 @@ export const GUIDE_TEXTS = {
       g.allMustSign
         ? `Risk: here every signer must sign (${ofPair(g.raiseTo, g.raiseAfterN)}). Losing one key locks the Safe.`
         : 'Risk: if every signer must sign, losing one key locks the Safe.',
+    step2Title: (f: GuideFacts) => (f.added ? '2. Raise the threshold in Safe’s app' : '2. Add and raise in Safe’s app'),
     step2: (f: GuideFacts, g: GuideNumbers) =>
       f.added
-        ? `Your Winterlock signer is already on this Safe. In Safe’s app, raise the threshold to ${ofPair(g.raiseTo, g.raiseAfterN)}.`
-        : `In Safe’s app, add this address as a signer and raise the threshold to ${ofPair(g.raiseTo, g.raiseAfterN)}.`,
-    step3: (g: GuideNumbers) =>
-      `The change is made in Safe’s app. ${g.t === 1 ? '1 current signer' : `${g.t} current signers`} must approve it, and the wallet signs nothing here.`,
+        ? `Raise the threshold to ${ofPair(g.raiseTo, g.raiseAfterN)} in Safe’s app. ${g.t === 1 ? '1 current signer' : `${g.t} current signers`} must approve it, and the wallet signs nothing here.`
+        : `Add this address as a signer and raise the threshold to ${ofPair(g.raiseTo, g.raiseAfterN)} in Safe’s app. ${g.t === 1 ? '1 current signer' : `${g.t} current signers`} must approve it, and the wallet signs nothing here.`,
   },
   rotate: {
     meta: (f: GuideFacts, g: GuideNumbers) =>
@@ -204,16 +207,16 @@ export const GUIDE_TEXTS = {
       if (g.old === 1) return `Your Winterlock signer is already in this Safe. Remove the old signer, or replace it with another Winterlock signer, and keep the threshold at ${g.t}.`
       return `Your Winterlock signer is already in this Safe. Replace ${plural(g.toReplace, 'old signer')} with ${g.toReplace === 1 ? 'another hash-based signer' : 'other hash-based signers'} so fewer than ${g.t} old signers are left.`
     },
+    step2Title: (f: GuideFacts) => (f.replaced ? '2. Signers already updated' : '2. Replace in Safe’s app'),
     step2: {
-      oneBefore: 'In Safe’s app, replace',
-      oneAfter: (t: number) => `with this address and keep the threshold at ${t}.`,
-      many: (t: number) => `In Safe’s app, replace an old signer with this address and keep the threshold at ${t}.`,
-      addedOneBefore: 'Your Winterlock signer is already in this Safe. In Safe’s app, remove',
-      addedOneAfter: (t: number) => `, or replace it with another Winterlock signer, and keep the threshold at ${t}.`,
-      addedMany: (t: number) => `Your Winterlock signer is already in this Safe. ${CHECK_TEXTS.replace.many(t)} ${CHECK_TEXTS.replace.where(t)}`,
-      done: 'Your Winterlock signer is already in this Safe.',
+      oneBefore: 'Replace',
+      oneAfter: (t: number, old: number) => `with this address and keep the threshold at ${t}. ${CHECK_TEXTS.replace.locks(old)}`,
+      many: (t: number, old: number) => `Replace an old signer with this address and keep the threshold at ${t}. ${CHECK_TEXTS.replace.locks(old)}`,
+      addedOneBefore: 'Remove',
+      addedOneAfter: (t: number, old: number) => `, or replace it with another Winterlock signer, and keep the threshold at ${t}. ${CHECK_TEXTS.replace.locks(old)}`,
+      addedMany: (t: number, old: number) => `${CHECK_TEXTS.replace.many(t)} ${CHECK_TEXTS.replace.where(t)} ${CHECK_TEXTS.replace.locks(old)}`,
+      done: (old: number) => CHECK_TEXTS.replace.done(old),
     },
-    step3: (f: GuideFacts, g: GuideNumbers) => (f.replaced ? CHECK_TEXTS.replace.done(g.old) : CHECK_TEXTS.replace.locks(g.old)),
   },
   module: (m: number) => `${CHECK_SAFE.modules(m)}.`,
 }
@@ -307,9 +310,9 @@ function ModuleNote(props: { modules: number }) {
   )
 }
 
-function ExternalLink(props: { href: string; label: string; testid: string }) {
+function ExternalLink(props: { href: string; label: string; testid: string; primary?: boolean }) {
   return (
-    <a class="btn btn--secondary" href={props.href} target="_blank" rel="noopener noreferrer" data-testid={props.testid}>
+    <a class={`btn ${props.primary ? 'btn--primary' : 'btn--secondary'}`} href={props.href} target="_blank" rel="noopener noreferrer" data-testid={props.testid}>
       {props.label}
       <svg class="menu__external" aria-hidden="true" focusable="false">
         <use href={icon('nav-external')} />
@@ -486,10 +489,11 @@ export function ProtectModal(props: {
   )
 }
 
-/** Full-screen step of a chosen path (`add`, `raise`, `rotate`; step 0, 1, or 2): standard sticky
- * screen bar with Back, spacious full-screen body, and sticky ScreenFoot with the design-system
- * StepBar displayed at the bottom right over the bottom-stuck button. Escape and Later close the
- * guide cleanly. */
+/** Full-screen 2-step path guide (`add`, `raise`, `rotate`; step 0 or 1):
+ * - Step 1 of 2: what changes (real numbers + Before/After card + path explanation)
+ * - Step 2 of 2: Option B 1-2 checklist (1. Copy your Winterlock signer -> 2. Make the change in
+ *   Safe's app, module warning if enabled, sticky ScreenFoot with StepBar over Open this Safe in
+ *   Safe's app, See this Safe's exposure, and Done). Escape closes cleanly on every view. */
 export function GuideStepScreen(props: {
   path: GuidePath
   step: GuideStepIndex
@@ -502,6 +506,9 @@ export function GuideStepScreen(props: {
   onOpenSafe: () => void
 }) {
   const { path, step, facts, owner, loading, backRoute, nextRoute, onClose, onOpenSafe } = props
+  const [copiedNow, copy] = useCopy(owner)
+  const [everCopied, setEverCopied] = useState(false)
+  const copied = everCopied || copiedNow
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -514,6 +521,7 @@ export function GuideStepScreen(props: {
 
   const g = facts ? guideNumbers(facts) : null
   const links = facts ? guideLinks(facts.chain, facts.safe) : null
+  const step1Done = copied || !!facts?.added
 
   return (
     <Screen title={GUIDE_TEXTS.paths[path]} back={backRoute} testid="guide-screen" data={{ path, step: String(step + 1) }}>
@@ -550,51 +558,77 @@ export function GuideStepScreen(props: {
           )}
           {step === 1 && (
             <>
-              <h2 class="guide-step__title">{GUIDE_TEXTS.yourSignerTitle}</h2>
-              <p data-testid="guide-copy-text">
-                {path === 'add' ? (
-                  GUIDE_TEXTS.add.step2(facts, g)
-                ) : path === 'raise' ? (
-                  GUIDE_TEXTS.raise.step2(facts, g)
-                ) : facts.replaced ? (
-                  GUIDE_TEXTS.rotate.step2.done
-                ) : !facts.added && g.old === 1 ? (
-                  <>
-                    {GUIDE_TEXTS.rotate.step2.oneBefore} <ShortAddr value={facts.old[0]} /> {GUIDE_TEXTS.rotate.step2.oneAfter(g.t)}
-                  </>
-                ) : !facts.added ? (
-                  GUIDE_TEXTS.rotate.step2.many(g.t)
-                ) : g.old === 1 ? (
-                  <>
-                    {GUIDE_TEXTS.rotate.step2.addedOneBefore} <ShortAddr value={facts.old[0]} />
-                    {GUIDE_TEXTS.rotate.step2.addedOneAfter(g.t)}
-                  </>
-                ) : (
-                  GUIDE_TEXTS.rotate.step2.addedMany(g.t)
-                )}
-              </p>
-              <AddrBlocks value={owner} testid="guide-your-address" />
-              <CopyButton text={owner} testid="guide-copy" />
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <h2 class="guide-step__title">{GUIDE_TEXTS.nextInAppTitle}</h2>
-              <p data-testid="guide-copy-text">
-                {path === 'add' ? GUIDE_TEXTS.add.step3(facts) : path === 'raise' ? GUIDE_TEXTS.raise.step3(g) : GUIDE_TEXTS.rotate.step3(facts, g)}
-              </p>
+              <ol class="guide-checklist" data-testid="guide-checklist">
+                <li class={`guide-check-card${!step1Done ? ' guide-check-card--active' : ''}`} data-testid="guide-check-1">
+                  <div class="guide-check-card__head">
+                    <span class="guide-check-card__title">
+                      {facts.added && path === 'add' ? GUIDE_TEXTS.copyStepDoneTitle : GUIDE_TEXTS.copyStepTitle}
+                    </span>
+                    {copied ? (
+                      <span class="state-mark state-mark--protected" data-testid="guide-copied">
+                        <Glyph id="state-yes" />
+                        {GUIDE_TEXTS.copied}
+                      </span>
+                    ) : facts.added && path === 'add' ? (
+                      <span class="state-mark state-mark--protected" data-testid="guide-add-done">
+                        <Glyph id="state-yes" />
+                        {GUIDE_TEXTS.done}
+                      </span>
+                    ) : null}
+                  </div>
+                  <AddrBlocks value={owner} testid="guide-your-address" />
+                  <button
+                    type="button"
+                    class="btn btn--secondary"
+                    data-testid="guide-copy"
+                    onClick={() => {
+                      copy()
+                      setEverCopied(true)
+                    }}
+                  >
+                    {copied ? GUIDE_TEXTS.copyAgain : GUIDE_TEXTS.copyAddress}
+                  </button>
+                </li>
+                <li class={`guide-check-card${step1Done ? ' guide-check-card--active' : ''}`} data-testid="guide-check-2">
+                  <span class="guide-check-card__title">
+                    {path === 'add'
+                      ? GUIDE_TEXTS.add.step2Title(facts)
+                      : path === 'raise'
+                        ? GUIDE_TEXTS.raise.step2Title(facts)
+                        : GUIDE_TEXTS.rotate.step2Title(facts)}
+                  </span>
+                  <p data-testid="guide-copy-text">
+                    {path === 'add' ? (
+                      GUIDE_TEXTS.add.step2(facts, g)
+                    ) : path === 'raise' ? (
+                      GUIDE_TEXTS.raise.step2(facts, g)
+                    ) : facts.replaced ? (
+                      GUIDE_TEXTS.rotate.step2.done(g.old)
+                    ) : !facts.added && g.old === 1 ? (
+                      <>
+                        {GUIDE_TEXTS.rotate.step2.oneBefore} <ShortAddr value={facts.old[0]} /> {GUIDE_TEXTS.rotate.step2.oneAfter(g.t, g.old)}
+                      </>
+                    ) : !facts.added ? (
+                      GUIDE_TEXTS.rotate.step2.many(g.t, g.old)
+                    ) : g.old === 1 ? (
+                      <>
+                        {GUIDE_TEXTS.rotate.step2.addedOneBefore} <ShortAddr value={facts.old[0]} />
+                        {GUIDE_TEXTS.rotate.step2.addedOneAfter(g.t, g.old)}
+                      </>
+                    ) : (
+                      GUIDE_TEXTS.rotate.step2.addedMany(g.t, g.old)
+                    )}
+                  </p>
+                </li>
+              </ol>
               <ModuleNote modules={facts.modules} />
-              <div class="guide-over__links" data-testid="guide-links">
-                {links.safeApp && <ExternalLink href={links.safeApp} label={GUIDE_TEXTS.safeAppLink} testid="guide-link-safe-app" />}
-                <ExternalLink href={links.exposure} label={GUIDE_TEXTS.exposureLink} testid="guide-link-exposure" />
-              </div>
             </>
           )}
         </div>
       )}
       <ScreenFoot testid="guide-foot">
         <StepBar label={GUIDE_TEXTS.paths[path]} steps={GUIDE_TEXTS.stepLabels} at={step} />
-        {step < 2 && nextRoute ? (
+        {step === 0 && nextRoute ? (
           <>
             <a class="btn btn--primary" href={`#${nextRoute}`} data-testid="guide-next">
               {GUIDE_TEXTS.next}
@@ -603,15 +637,36 @@ export function GuideStepScreen(props: {
               {GUIDE_TEXTS.later}
             </button>
           </>
+        ) : links ? (
+          <div class="guide-foot-stack" data-testid="guide-links">
+            {links.safeApp ? (
+              <>
+                <ExternalLink href={links.safeApp} label={GUIDE_TEXTS.safeAppLink} testid="guide-link-safe-app" primary />
+                <div class="guide-foot-row">
+                  <ExternalLink href={links.exposure} label={GUIDE_TEXTS.exposureLink} testid="guide-link-exposure" />
+                  <button type="button" class="btn btn--quiet" data-testid="guide-open" onClick={onOpenSafe}>
+                    {GUIDE_TEXTS.done}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <ExternalLink href={links.exposure} label={GUIDE_TEXTS.exposureLink} testid="guide-link-exposure" />
+                <div class="guide-foot-row">
+                  <button type="button" class="btn btn--primary" data-testid="guide-open" onClick={onOpenSafe}>
+                    {GUIDE_TEXTS.openSafe}
+                  </button>
+                  <button type="button" class="btn btn--quiet" data-testid="guide-later" onClick={onClose}>
+                    {GUIDE_TEXTS.later}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         ) : (
-          <>
-            <button type="button" class="btn btn--primary" data-testid="guide-open" onClick={onOpenSafe}>
-              {GUIDE_TEXTS.openSafe}
-            </button>
-            <button type="button" class="btn btn--quiet" data-testid="guide-later" onClick={onClose}>
-              {GUIDE_TEXTS.later}
-            </button>
-          </>
+          <button type="button" class="btn btn--quiet" data-testid="guide-later" onClick={onClose}>
+            {GUIDE_TEXTS.later}
+          </button>
         )}
       </ScreenFoot>
     </Screen>

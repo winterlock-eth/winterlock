@@ -192,8 +192,8 @@ const keyOf = (chain: number, safe: Address) => `${chain}:${safe.toLowerCase()}`
 export const joinRoute = (chain: number, safe: Address, step?: string) => `/join/${chain}/${safe}${step ? `/${step}` : ''}`
 
 /** The route of the protection guide for `safe`: the one-time modal (`/guide`, `/guide/choose`), or
- * a full-screen path step (`/guide/<add|raise|rotate>/<1|2|3>`). */
-export const joinGuideRoute = (chain: number, safe: Address, sub?: 'choose' | GuidePath, step?: 1 | 2 | 3) =>
+ * a full-screen 2-step path (`/guide/<add|raise|rotate>/<1|2>`). */
+export const joinGuideRoute = (chain: number, safe: Address, sub?: 'choose' | GuidePath, step?: 1 | 2) =>
   `/join/${chain}/${safe}/guide${sub ? `/${sub}${step ? `/${step}` : ''}` : ''}`
 
 /** The networks the Safe is on: as the relayer listed it, else the network it was read on. */
@@ -884,12 +884,12 @@ function GuideModalScreen(props: { chain: number; safe: Address; owner: Address;
   )
 }
 
-/** Full-screen step of a chosen path (`/join/<chain>/<safe>/guide/<path>/<1|2|3>`). */
-function GuidePathScreen(props: { chain: number; safe: Address; owner: Address; port: JoinPort; path: GuidePath; step: 0 | 1 | 2 }) {
+/** Full-screen step of a chosen path (`/join/<chain>/<safe>/guide/<path>/<1|2>`). */
+function GuidePathScreen(props: { chain: number; safe: Address; owner: Address; port: JoinPort; path: GuidePath; step: 0 | 1 }) {
   const { env } = useApp()
   const { loading, facts } = useGuideFacts(props.chain, props.safe, props.owner, props.port, true)
-  const backRoute = props.step === 0 ? joinGuideRoute(props.chain, props.safe, 'choose') : joinGuideRoute(props.chain, props.safe, props.path, props.step as 1 | 2)
-  const nextRoute = props.step < 2 ? joinGuideRoute(props.chain, props.safe, props.path, (props.step + 2) as 2 | 3) : undefined
+  const backRoute = props.step === 0 ? joinGuideRoute(props.chain, props.safe, 'choose') : joinGuideRoute(props.chain, props.safe, props.path, 1)
+  const nextRoute = props.step === 0 ? joinGuideRoute(props.chain, props.safe, props.path, 2) : undefined
   const open = () => void openSafe(env.db, props.chain, props.safe)
   return (
     <GuideStepScreen
