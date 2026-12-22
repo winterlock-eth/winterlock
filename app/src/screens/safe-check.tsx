@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, isAddressEqual } from 'viem'
 import { useApp } from '../app'
+import { TRIES } from '../tries'
 import { short } from '../lib/chain'
 import { CHAINS } from '../lib/chains'
 import { type BookEntry, type Known, type LookAlike, TEXTS as BOOK_CHECK_TEXTS, bookName, howAlike } from '../lib/recipients'
@@ -473,6 +474,7 @@ export function CheckView(props: { result: SafeSigners; you?: Address; act?: Che
                 ) : (
                   <ShortAddr value={s.address} />
                 )}
+                {s.you && TRIES.signsHere?.('signer')}
                 {s.toReplace && (
                   <span class="safe-check__tag" data-testid="safe-check-to-replace">
                     {TEXTS.toReplace}

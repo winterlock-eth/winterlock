@@ -16,6 +16,7 @@ import type { Address } from 'viem'
 import { chainById } from '../lib/chains'
 import { migration } from '../lib/migrate'
 import type { SafeSigners } from '../lib/safe-check'
+import { TRIES } from '../tries'
 import { AddrBlocks, Chevron, Glyph, Progress, Screen, ScreenFoot, ShortAddr, StepBar, icon, useCopy } from '../ui'
 import { CHECK_TEXTS } from './check'
 import type { SignerKinds } from './owners'
@@ -397,6 +398,7 @@ export function ProtectModal(props: {
               {GUIDE_TEXTS.askTitle}
             </h2>
             <p class="ready-over__line" data-testid="guide-ask-lead">
+              {TRIES.signsHere?.('ask')}
               {GUIDE_TEXTS.askLead}
             </p>
           </div>
@@ -447,7 +449,7 @@ export function ProtectModal(props: {
                       {GUIDE_TEXTS.recommended}
                     </span>
                   </span>
-                  <span class="list-row__meta">{GUIDE_TEXTS.rotate.meta(facts, g)}</span>
+                  <span class="list-row__meta">{TRIES.pathNumbers?.('rotate', facts, g) ?? GUIDE_TEXTS.rotate.meta(facts, g)}</span>
                 </span>
                 <Chevron />
               </button>
@@ -464,7 +466,7 @@ export function ProtectModal(props: {
                       </span>
                     )}
                   </span>
-                  <span class="list-row__meta">{GUIDE_TEXTS.add.meta(facts, g)}</span>
+                  <span class="list-row__meta">{TRIES.pathNumbers?.('add', facts, g) ?? GUIDE_TEXTS.add.meta(facts, g)}</span>
                 </span>
                 <Chevron />
               </button>
@@ -473,7 +475,7 @@ export function ProtectModal(props: {
               <button type="button" class="list-row list-row--link" data-testid="guide-path-raise" onClick={() => onChoosePath('raise')}>
                 <span class="list-row__main">
                   <span class="list-row__title">{GUIDE_TEXTS.paths.raise}</span>
-                  <span class="list-row__meta">{GUIDE_TEXTS.raise.meta(g)}</span>
+                  <span class="list-row__meta">{TRIES.pathNumbers?.('raise', facts, g) ?? GUIDE_TEXTS.raise.meta(g)}</span>
                 </span>
                 <Chevron />
               </button>

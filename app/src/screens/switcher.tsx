@@ -25,6 +25,7 @@ import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
+import { TRIES } from '../tries'
 import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/safe-list'
 import { COPY_TEXTS, type Lines, type MenuRow, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown, waitsAmong, waitsIn } from '../lib/account-menu'
 import { accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/account-networks'
@@ -118,6 +119,9 @@ export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
   }, [again, tick])
   return counts
 }
+
+/** A row's class; the account open now may have one more (tries.ts). */
+const rowClass = (base: string, open: unknown) => (open && TRIES.openRow?.class ? `${base} ${TRIES.openRow.class}` : base)
 
 /** An account's two lines: its name, with `tags` beside it and, where `chevron` (the toggle), the
  * chevron right after it and `after` after the chevron; then its networks' logos, Ethereum first
@@ -449,7 +453,7 @@ export function SafeSwitch() {
   }
   const elsewhere = waitsAmong(waits, list, chosen)
   const underAll = waitsAmong(waits, parts.more.flatMap((r) => r.entries))
-  const openMark = (
+  const openMark = TRIES.openRow?.mark ?? (
     <span class="state-mark state-mark--protected">
       <Glyph id="state-yes" />
       Open
@@ -510,7 +514,7 @@ export function SafeSwitch() {
         </li>
       )
     return (
-      <li class="switcher__entry" key={k}>
+      <li class={rowClass('switcher__entry', here(s))} key={k}>
         <a class="list-row list-row--link" href={`#/safe/${s.chain}/${address}`} data-testid="safe-option" data-safe={address} data-hidden={s.hidden ? 'yes' : undefined} aria-current={here(s)} onClick={() => setOpen(false)}>
           <AddrPic address={s.safe} class="switcher__picture" />
           <span class="list-row__main">
@@ -521,6 +525,7 @@ export function SafeSwitch() {
               rowCopy
               tags={
                 <>
+                  {TRIES.signsFor?.('row', s)}
                   {here(s) && openMark}
                   {waitMark(s)}
                   {s.hidden && <span class="switcher__tag">{TEXTS.hidden}</span>}
@@ -553,7 +558,7 @@ export function SafeSwitch() {
     const testid = uncreated(s) ? 'menu-uncreated' : undefined
     const l = lines(s)
     return (
-      <li class="switcher__row" key={madeKey(s)}>
+      <li class={rowClass('switcher__row', listed && here(s))} key={madeKey(s)}>
         <a
           class="list-row list-row--link"
           href={`#/safe/${s.chain}/${address}`}
@@ -571,6 +576,7 @@ export function SafeSwitch() {
               tags={
                 listed && (
                   <>
+                    {TRIES.signsFor?.('row', s)}
                     {here(s) && openMark}
                     {waitMark('entries' in s ? s : { entries: [s] })}
                   </>
@@ -612,6 +618,7 @@ export function SafeSwitch() {
                 lines={{ ...lines(shown, shownOn), name: barName(shown, owner) }}
                 address={getAddress(shown.safe)}
                 title="switcher__name"
+                tags={TRIES.signsFor?.('bar', shown)}
                 chevron
                 after={elsewhere > 0 && <WaitMark n={elsewhere} more={TEXTS.elsewhere} />}
                 copy

@@ -13,7 +13,7 @@ import { chooseSafe } from '../lib/current'
 import { DEFAULT_HANDLER } from '../lib/safe-settings'
 import { addSafe } from '../lib/safe-list'
 import { SAFE_141 } from '../lib/solo'
-import { type JoinSample, joinGuideRoute, joinRoute } from '../screens/join'
+import { type JoinPort, type JoinSample, joinGuideRoute, joinRoute } from '../screens/join'
 import type { State } from './states'
 import { ALL_SIGN_SAFE, CHAIN, FOURTH_OWNER, NOT_LISTED, OWNER, PROPOSER, SAFE, THIRD_OWNER, WALLET, type World, password, sampleAccount, settings, waiting } from './world'
 
@@ -58,6 +58,18 @@ async function withGrant(db: IDBDatabase, w: World) {
   await seed(db, w)
 }
 
+/** What Add a Safe's search finds, where a state says (play/states-safe-tries.ts): none, or it goes
+ * on, or it fails; else the sample's two Safes (play/catalog.tsx, join). */
+export const JOIN_FIND: { as: 'none' | 'reading' | 'failed' | null } = { as: null }
+export const joinSample = (): JoinPort =>
+  JOIN_FIND.as === null
+    ? JOIN_SAMPLE
+    : {
+        ...JOIN_SAMPLE,
+        found: undefined,
+        find: () => (JOIN_FIND.as === 'none' ? Promise.resolve([]) : JOIN_FIND.as === 'failed' ? Promise.reject(new Error('Your RPC endpoint didn’t answer.')) : new Promise(() => {})),
+      }
+
 /** A module, enabled on the team Safe for the refusal's state and the guide's module state. */
 export const MODULE = getAddress(slice(keccak256(toBytes('winterlock play: team safe module')), 12))
 
@@ -68,7 +80,7 @@ const FIFTH_OWNER = getAddress(slice(keccak256(toBytes('winterlock play: fifth o
 const SIXTH_OWNER = getAddress(slice(keccak256(toBytes('winterlock play: sixth owner')), 12))
 
 /** A 1 of 1 Safe (one ordinary key) on the chain. */
-async function regularOne(db: IDBDatabase, w: World) {
+export async function regularOne(db: IDBDatabase, w: World) {
   await seed(db, w)
   w.chain.addSafe({ address: REGULAR_ONE_SAFE, owners: [PROPOSER.address], threshold: 1 })
   w.chain.setStorage(REGULAR_ONE_SAFE, 0n, SAFE_141.singletonL2)
@@ -81,7 +93,7 @@ async function regularOneModule(db: IDBDatabase, w: World) {
 }
 
 /** A 3 of 5 Safe (five ordinary keys) on the chain. */
-async function regularThreeOfFive(db: IDBDatabase, w: World) {
+export async function regularThreeOfFive(db: IDBDatabase, w: World) {
   await seed(db, w)
   w.chain.addSafe({
     address: REGULAR_FIVE_SAFE,

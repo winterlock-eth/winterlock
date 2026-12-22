@@ -10,6 +10,7 @@ import { type Address, getAddress, isAddressEqual } from 'viem'
 import { chooseSafe } from '../lib/current'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
+import { TRIES } from '../tries'
 import { paysRelayer } from '../lib/safe-quote'
 import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
@@ -745,6 +746,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
             {TEXTS.reading}
           </p>
         )}
+        {TRIES.exposure?.('poster', props)}
       </section>
       <Horizon points={ridge} range={range} loading={loading} refresh={refreshing} />
       <div class="wallet-actions wallet-actions--poster">
@@ -753,6 +755,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
       {waitingBlock}
+      {TRIES.exposure?.('block', props)}
       {loadError && <p class="error">{loadError}</p>}
       <AwayLines
         testid="home-away"

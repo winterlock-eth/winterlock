@@ -15,6 +15,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
+import { TRIES } from '../tries'
 import { COPY_TEXTS, TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { namesOf, readCtx, shownName } from '../lib/account-networks'
 import { safeState } from '../lib/chain'
@@ -328,52 +329,55 @@ function FindScreen(props: { port: JoinPort }) {
     }
   }, [])
   const found = (listed ?? []).filter((f) => !joined?.some((j) => j.chain === f.chain && isAddressEqual(j.safe, f.safe)))
+  const tried = listed && !found.length && !failed ? TRIES.noSafes?.() : undefined
   return (
     <Screen title={T.title} back="/" testid="join-find">
       <section class="join" aria-label={T.title}>
-        <div class="join__group" data-testid="join-yours">
-          <h2 class="join__lead">{T.yours}</h2>
-          {listed === null ? (
-            <Progress step={{ label: asking ?? T.yoursReading }} />
-          ) : found.length ? (
-            <>
-              <p class="t-small t-muted" data-testid="join-yours-lead">
-                {T.yoursLead}
-              </p>
-              <ul class="list">
-                {found.map((f) => (
-                  <li key={keyOf(f.chain, f.safe)}>
-                    <a class="list-row list-row--link" href={`#${joinRoute(f.chain, f.safe)}`} data-testid="join-found" data-safe={f.safe}>
-                      <AddrPic address={f.safe} />
-                      <span class="list-row__main">
-                        {/* the threshold beside the name, so the address keeps the row's width at 320 px */}
-                        <Who
-                          lines={{ name: MENU.team, chains: f.chains, said: `${namesOf(f.chains)} · ` }}
-                          address={f.safe}
-                          title="list-row__title"
-                          tags={
-                            <span class="switcher__tag" data-testid="join-found-threshold">
-                              {T.of(f.threshold, f.signers)}
-                            </span>
-                          }
-                        />
-                      </span>
-                      <Chevron />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            // a search that failed found nothing out: its error alone, never “None yet”
-            !failed && (
-              <p class="t-small t-muted" data-testid="join-none">
-                {listed.length ? T.noneNew : T.none}
-              </p>
-            )
-          )}
-          <ErrorLine error={failed} />
-        </div>
+        {tried ?? (
+          <div class="join__group" data-testid="join-yours">
+            <h2 class="join__lead">{T.yours}</h2>
+            {listed === null ? (
+              <Progress step={{ label: asking ?? T.yoursReading }} />
+            ) : found.length ? (
+              <>
+                <p class="t-small t-muted" data-testid="join-yours-lead">
+                  {T.yoursLead}
+                </p>
+                <ul class="list">
+                  {found.map((f) => (
+                    <li key={keyOf(f.chain, f.safe)}>
+                      <a class="list-row list-row--link" href={`#${joinRoute(f.chain, f.safe)}`} data-testid="join-found" data-safe={f.safe}>
+                        <AddrPic address={f.safe} />
+                        <span class="list-row__main">
+                          {/* the threshold beside the name, so the address keeps the row's width at 320 px */}
+                          <Who
+                            lines={{ name: MENU.team, chains: f.chains, said: `${namesOf(f.chains)} · ` }}
+                            address={f.safe}
+                            title="list-row__title"
+                            tags={
+                              <span class="switcher__tag" data-testid="join-found-threshold">
+                                {T.of(f.threshold, f.signers)}
+                              </span>
+                            }
+                          />
+                        </span>
+                        <Chevron />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              // a search that failed found nothing out: its error alone, never “None yet”
+              !failed && (
+                <p class="t-small t-muted" data-testid="join-none">
+                  {listed.length ? T.noneNew : T.none}
+                </p>
+              )
+            )}
+            <ErrorLine error={failed} />
+          </div>
+        )}
         <div class="join__group" data-testid="join-by-address">
           <SafeField
             id="join-form"
@@ -561,7 +565,11 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
       {!port.read && check.kind === 'read' && settings.error && <SafeSettingsView chain={chain} safe={safe} read={settings} part="rest" />}
       {read && !signer && !refused && officialSafe && (
         <p class="note note--pending" data-testid="join-not-signer">
-          <strong>{T.notSigner}</strong> {T.notSignerLead}
+          <strong>
+            {TRIES.signsHere?.('not-signer')}
+            {T.notSigner}
+          </strong>{' '}
+          {T.notSignerLead}
         </p>
       )}
       {own && 'failed' in own && (

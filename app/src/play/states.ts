@@ -77,6 +77,8 @@ import { PASSKEY_STATES } from './states-passkey'
 import { STRIP_STATES } from './states-strip'
 // The payment's end, tries for the open decisions: apart, as the lines above
 import { PAID_STATES } from './states-paid'
+// The options for the Safe's screens, tries for the open decisions: apart, as the lines above
+import { SAFE_TRY_STATES } from './states-safe-tries'
 // The flat wallet's Activity, ours over what the wallet reads (#336): apart, as the lines above
 import { FLAT_ACTIVITY_STATES } from './states-flat-activity'
 // A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
@@ -1795,6 +1797,7 @@ export const STATES: State[] = [
   { id: 'flat-sites-none', label: 'The flat wallet’s Connected sites with none connected: “None yet”, as the test networks’ build always shows it (its extension gives sites no provider)', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([]) },
   ...STRIP_STATES,
   ...PAID_STATES,
+  ...SAFE_TRY_STATES,
 ]
 
 const safe = `/safe/${CHAIN}/${SAFE}`
