@@ -141,9 +141,10 @@ export const ReadAgainContext = createContext(0)
 /** How often a screen with something in its Safe's queue reads the Safe's nonce again. */
 const NONCE_POLL_MS = 20_000
 
-/** Where the host has a transaction's screen (screens/transaction.tsx) for Review to open: null, on
- * every network, as the play page has; else on that network only, as the wallet has on its own
- * (screens/wallet-shell.tsx). */
+/** Where the host has a transaction's screen (screens/transaction.tsx) for Review to open, and a
+ * Safe's Activity: null, on every network, as the play page has, Activity where Safe's service gives
+ * one (activityShown); else on that network only, as the wallet has on its own, its Activity read
+ * from the chain, so on every network it works on (screens/wallet-shell.tsx, walletRoutes; #347). */
 export const TxPagesContext = createContext<number | null>(null)
 
 /** What a network's read gave Home: the account's holdings there and the relayer's USDC; on another
@@ -497,8 +498,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // Activity, as a round action (no row under the tokens): where Safe's Transaction Service keeps
   // something of the account's on any network it is on (lib/activity.ts, activityShown), this one
   // once the Safe is created, a team Safe's others, where it stands, the wallet's where it holds
-  // something
-  const hasActivity = activityShown(props.chain, !aview?.toCreate, others, wallet)
+  // something; in the wallet, on its own network (TxPagesContext)
+  const hasActivity = txOn === null ? activityShown(props.chain, !aview?.toCreate, others, wallet) : txPages
   // what it holds on every network it is on (#195), valued where there are prices: the balance in
   // dollars, its change, its 30 days; the tokens hidden and those that look like spam left out (#171)
   const assets = aview

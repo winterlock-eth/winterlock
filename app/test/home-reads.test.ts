@@ -14,7 +14,7 @@ import { openDb } from '../src/lib/db'
 import { forgetKnown } from '../src/lib/last-known'
 import { STATES } from '../src/play/states'
 import { CHAIN, OWNER, SAFE, WALLET, type World, network, standIns } from '../src/play/world'
-import { ReadAgainContext, SafeScreen, readAt } from '../src/screens/safe-home'
+import { ReadAgainContext, SafeScreen, TxPagesContext, readAt } from '../src/screens/safe-home'
 import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
 let doc: MiniDocument
@@ -195,6 +195,29 @@ describe('a refresh that fails, on the way back', () => {
     const now = new Date(2026, 11, 21, 15, 0).getTime()
     expect(readAt(new Date(2026, 11, 21, 14, 5).getTime(), now)).toMatch(/^at .*[02]?2?4?.*05/)
     expect(readAt(new Date(2026, 11, 20, 14, 5).getTime(), now)).toMatch(/^on .*20.* at .*05/)
+  })
+})
+
+describe('Activity’s round action', () => {
+  /** Whether Home of the Safe on `chain` shows it, the wallet's own network `on` (null: no wallet, the play page). */
+  async function shown(chain: number, on: number | null) {
+    const { w, db } = await world('home')
+    down(w.chain)
+    const app = { env: { db, core: w.core }, safeAccount: { owner: OWNER }, reload: async () => {} }
+    await act(() => render(h(AppContext.Provider, { value: app as never }, h(TxPagesContext.Provider, { value: on }, h(SafeScreen, { key: `${chain}`, chain, safe: SAFE }))), root as never))
+    const got = !!$('activity-action')
+    await leave()
+    return got
+  }
+
+  it('in the wallet, on its own network, where Safe runs no service too, and only there; else where Safe’s service runs (#347)', async () => {
+    const ARB_SEPOLIA = 421614
+    expect(await shown(ARB_SEPOLIA, ARB_SEPOLIA)).toBe(true)
+    expect(await shown(CHAIN, CHAIN)).toBe(true)
+    // the wallet has no Activity there: its route would open Home
+    expect(await shown(CHAIN, ARB_SEPOLIA)).toBe(false)
+    expect(await shown(CHAIN, null)).toBe(true)
+    expect(await shown(ARB_SEPOLIA, null)).toBe(false)
   })
 })
 
