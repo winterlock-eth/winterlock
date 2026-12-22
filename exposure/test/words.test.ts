@@ -68,6 +68,9 @@ describe('the three paths', () => {
     for (const n of [0, 1, 2]) expect(pathsFor(safe(1, ['exposed'], n))!.modules).toContain('A module can act without the owners, whichever path you take.')
     expect(pathsFor(safe(1, ['exposed'], 2))!.modules).toContain('2 modules enabled')
     expect(pathsFor(safe(1, ['exposed'], 0, { modulesComplete: false }))!.modules).toContain('couldn’t read')
+    const inner = safe(1, ['exposed'], 1)
+    expect(pathsFor(safe(1, ['exposed'], 0, {}, [{ kind: 'safe', report: inner } as OwnerFacts]))!.modules).toContain('a Safe among its owners does')
+    expect(pathsFor(safe(1, ['exposed']))!.modules).not.toContain('among its owners')
   })
 
   it('warns when every owner would have to sign', () => {

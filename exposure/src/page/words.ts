@@ -64,6 +64,9 @@ export interface Paths {
   modules: string
 }
 
+/** Whether a Safe among the owners, at any depth the library read, has a module enabled. */
+const nestedModules = (r: SafeReport): boolean => r.owners.some((o) => o.facts.kind === 'safe' && (o.facts.report.modules.length > 0 || nestedModules(o.facts.report)))
+
 /** The three ways to change who can sign, with this Safe's numbers; null when they don't apply: the
  * Safe's code isn't verified, or the old keys can't reach the threshold as it is. */
 export function pathsFor(r: SafeReport): Paths | null {
@@ -123,7 +126,9 @@ export function pathsFor(r: SafeReport): Paths | null {
       r.modules.length > 0
         ? `A module can act without the owners, whichever path you take. This Safe has ${count(r.modules.length, 'module')} enabled, so look at what ${r.modules.length === 1 ? 'it' : 'they'} may do as well.`
         : r.modulesComplete
-          ? 'A module can act without the owners, whichever path you take. This Safe has none enabled.'
+          ? nestedModules(r)
+            ? 'A module can act without the owners, whichever path you take. This Safe has none enabled, but a Safe among its owners does.'
+            : 'A module can act without the owners, whichever path you take. This Safe has none enabled.'
           : 'A module can act without the owners, whichever path you take. The check couldn’t read this Safe’s module list.',
   }
 }

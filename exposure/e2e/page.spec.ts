@@ -231,6 +231,7 @@ test('keeps guard uncertainty separate from message and operation support on mob
   await page.setViewportSize({ width: 360, height: 800 })
   await mockRpc(page, chain)
   await page.goto('/#/sep:' + safe)
+  await page.locator('#actions > summary').click()
   const payment = page.locator('[data-action="payment"]')
   await expect(payment.locator('summary')).toContainText('Unknown')
   await payment.locator('summary').click()
