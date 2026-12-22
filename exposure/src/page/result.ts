@@ -653,8 +653,7 @@ function signsFor(r: AccountReport, chain: Chain, nested: boolean): HTMLElement 
 }
 
 function actionPanel(report: SafeReport) {
-  return h('section', { class: 'actions', 'aria-labelledby': 'actions-title' },
-    h('h3', { id: 'actions-title' }, 'What can be approved?'),
+  return h('div', { class: 'actions' },
     h('p', { class: 'hint' }, 'Approval paths at this block. A classical key uses elliptic curves. PQ means post-quantum. No transaction was simulated.'),
     ...assessActions(report).map(result => {
       const gaps = result.routes.some(r => r.state === 'unknown' || r.approval === 'unknown')
@@ -683,7 +682,6 @@ export function renderResult(top: AddressReport, path: Address[], chain: Chain):
   if (v.kind === 'safe' && paths) out.push(pathsSection(v.report, paths, chain))
   const extra: Node[] = [picture(v, chain, top.report.address, path)]
   if (v.kind === 'safe') {
-    out.push(actionPanel(v.report))
     extra.push(rotation(v.report))
   } else {
     const sf = signsFor(v.report, chain, path.length > 0)
@@ -692,6 +690,22 @@ export function renderResult(top: AddressReport, path: Address[], chain: Chain):
   const folds = h(
     'div',
     { class: 'result-folds' },
+    v.kind === 'safe' &&
+      h(
+        'details',
+        { class: 'evidence disclosure', id: 'actions' },
+        h(
+          'summary',
+          { class: 'disclosure__summary' },
+          h(
+            'span',
+            { class: 'evidence__summary' },
+            h('span', { class: 'evidence__title' }, 'What can be approved?'),
+            h('span', { class: 'evidence__hint' }, 'Payments, settings, messages: for experts'),
+          ),
+        ),
+        h('div', { class: 'disclosure__body' }, actionPanel(v.report)),
+      ),
     h(
       'details',
       { class: 'evidence disclosure', id: 'signing' },

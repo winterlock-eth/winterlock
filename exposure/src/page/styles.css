@@ -88,7 +88,45 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-6);
-  margin-top: var(--space-3);
+}
+
+/* The RPC endpoint and privacy: a setting few need, so muted and in the regular weight. */
+.check-toggles .disclosure__button {
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+}
+
+.check-toggles .disclosure__link {
+  border-bottom-color: transparent;
+}
+
+/* Wide: the row's three columns carry on under it, so the settings' button starts under the network
+   picker, on the title's line. */
+@media (min-width: 45em) {
+  .lookup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: var(--space-3);
+  }
+
+  .lookup > * {
+    grid-column: 1 / -1;
+  }
+
+  .lookup > .check-form__row {
+    display: contents;
+  }
+
+  .lookup > .check-stage__sub {
+    grid-column: 1;
+  }
+
+  .lookup > .check-toggles {
+    grid-column: 2 / -1;
+    align-self: start;
+    margin-top: var(--space-2);
+  }
 }
 
 .settings-panel {
@@ -134,7 +172,7 @@
 
 /* Public Safes to click through, on the dusk lookup stratum; the Sepolia samples fold beneath. */
 .presets {
-  margin-top: var(--space-5);
+  margin-top: var(--space-8);
 }
 
 .presets__title {
