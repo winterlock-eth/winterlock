@@ -4,7 +4,7 @@
 // reaches. To add one, add an entry: world.ts has the sample data and the seeds.
 
 import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'viem'
-import { MULTICALL3 } from '../lib/chains'
+import { MULTICALL3, chainById } from '../lib/chains'
 import { lock } from '../lib/vault'
 import { UNISWAP, activeTabAt, browserAllows, siteAsks } from './chrome'
 import { STAND_IN_NETWORKS } from '../lib/site-chains'
@@ -755,6 +755,15 @@ const acrossNetworks =
     networksHistory(w)
     if (down) w.base.service.down = true
   }
+
+/** Every request to the service at `url` unanswered, until the app's own limit ends it. */
+function serviceHangs(url: string) {
+  const fetch = globalThis.fetch
+  globalThis.fetch = (input, init) => {
+    if (!String(input).startsWith(url)) return fetch(input, init)
+    return new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(init.signal!.reason)))
+  }
+}
 
 /** Activity's filter, once History shows: its chip opened, and each of `keys`' choices made in turn
  * (screens/activity.tsx, filterChoices: a network's chain id, a token's "chain:contract"); none, the
@@ -1592,6 +1601,15 @@ export const STATES: State[] = [
     label: 'Activity across three networks with Base’s Safe’s Transaction Service not answering: at the top “Base: Safe’s Transaction Service didn’t answer.” with its logo and “Try again”; Ethereum’s and Arbitrum One’s rows listed',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: acrossNetworks(true),
+  },
+  {
+    id: 'activity-networks-hangs',
+    label: 'Activity across three networks while Base’s Safe’s Transaction Service hangs (#386): after 2 seconds Ethereum’s and Arbitrum One’s rows, by time, under “Still reading Base…” with its logo; once Base gives up (20 seconds) its own line says so, with “Try again”',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: async (db, w) => {
+      await acrossNetworks()(db, w)
+      serviceHangs(chainById(8453).service!)
+    },
   },
   {
     id: 'activity-networks-team',
