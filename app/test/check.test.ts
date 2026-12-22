@@ -137,13 +137,16 @@ describe('the field', () => {
   it('says what isn’t an address, goes nowhere and reads nothing', async () => {
     await typed('my old safe')
     expect(place.hash).toBe('#/check')
-    expect(words('error')).toBe('That isn’t an address: 0x and 40 hex digits.')
+    expect(words('join-safe-label')).toBe('Not an address: 0x and 40 hex digits')
     await act(() => render(null, root as never))
     // one letter's case changed in a checksummed address
     const at = [...SAFE].findIndex((c, i) => i > 1 && /[a-f]/.test(c))
     await typed(SAFE.slice(0, at) + SAFE[at].toUpperCase() + SAFE.slice(at + 1))
     expect(place.hash).toBe('#/check')
-    expect(words('error')).toBe('The address’s checksum doesn’t match: check for a typo.')
+    expect(words('join-safe-label')).toBe('Checksum doesn’t match: look for a typo')
+    await act(() => render(null, root as never))
+    await typed('  ')
+    expect(words('join-safe-label')).toBe('Enter an address or a Safe')
     expect(asked).toEqual([])
   })
 })

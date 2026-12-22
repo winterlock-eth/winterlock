@@ -195,7 +195,7 @@ describe('naming a signer from its row', () => {
     expect(byId([key], 'safe-check-book-hint')).toEqual([])
     expect(one([key], 'safe-check-book').props['data-address']).toBe(KEY)
     expect(one([key], 'to-book-name').props.value).toBe('')
-    expect(one([key], 'to-book-name').props['aria-label']).toBe(BOOK_TEXTS.name)
+    expect(one([key], 'to-book-name').props['aria-label']).toBe(`${BOOK_TEXTS.name}: ${KEY.slice(0, 8)}…${KEY.slice(-6)}`)
     expect(one([key], 'to-book-save').props.disabled).toBe(true)
     expect(one([key], 'to-book-cancel').props['aria-label']).toBe(BOOK_TEXTS.cancel)
     // only that row's step opens

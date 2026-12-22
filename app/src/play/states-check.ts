@@ -47,7 +47,7 @@ const on = (address: Address) => checkRoute(CHAIN, address)
 export const CHECK_STATES: State[] = [
   { id: 'check-menu', label: 'Check, 1: the account menu from your wallet: your wallet, “Check” second, a rule, then Safes and “Add a Safe”', route: '/', seed, then: openMenu },
   { id: 'check-ask', label: 'Check, 2: one field for an address or a Safe, Check, and Scan a QR code; no switcher on these screens', route: '/check', seed },
-  { id: 'check-ask-nonsense', label: 'Check, 2: “my old safe” typed and Check tapped: “That isn’t an address: 0x and 40 hex digits.”, nothing read', route: '/check', seed, then: nonsense },
+  { id: 'check-ask-nonsense', label: 'Check, 2: “my old safe” typed and Check tapped: the field’s edge red, “Not an address: 0x and 40 hex digits” in red in its label’s place, focus in it, after one shake; nothing read', route: '/check', seed, then: nonsense },
   { id: 'check-scan', label: 'Check by QR code: the camera’s stage while it looks; the team Safe’s check after 5 s', route: '/check/scan', seed },
   { id: 'check-address-signed', label: 'Check, an address: a key that has sent 4 transactions, “Key · has signed” and why', route: on(PROPOSER.address), seed },
   { id: 'check-address-unseen', label: 'Check, an address: no code and no transaction, “No signature seen” and why that isn’t “never signed”', route: on(THIRD_OWNER), seed },

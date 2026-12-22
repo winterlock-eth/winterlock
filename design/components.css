@@ -1606,7 +1606,10 @@ textarea.input {
    and hint with it, moves --shake (4 px) each way and back, twice, in --duration-shake (360 ms) on
    --ease; with reduced motion it stays still, and the red and the label say it alone. Once
    anything is typed, the field is as before: no class, no aria-invalid, "Name" again. Used for a
-   Safe's name: Adding a Safe (55) and a rename in the account menu (27).
+   Safe's name: Adding a Safe (55) and a rename in the account menu (27); and, since 22 Dec (issue
+   #315 of the public repository), for the address on Add a Safe (55) and Check (63): nothing typed
+   ("Enter Safe address"), or no address ("Not an address: 0x and 40 hex digits"), said in a polite
+   live region too, as Enter leaves focus where it was.
    <label class="field field--missing"><span class="field__label">Enter Name</span><input class="input" aria-invalid="true" …><span class="field__hint">Only you see it.</span></label>
    Contrast on night (#141929): the label and the focus ring --state-danger-text-dark, 11.5:1; the
    edge the same, 10.4:1 on the field (#1D2232). On snow: --state-danger, 5.9:1 on snow, 6.7:1 on
@@ -4853,8 +4856,14 @@ html:has(.screen-foot),
    (.sr-only), so it reads as before. No anchor positioning: every browser the extension supports
    shows it (Chrome 116, Firefox 140). Copied, the check (state-yes) in the amber text for 1.6 s in
    the icon's place, the button's done state, "Copied" said in a polite live region. The menu's
-   rows have no copy of their own: a
-   Safe's own menu holds Copy address. On the toggle a team Safe reads "Safe: " and the
+   rows have a copy of their own (22 Dec, Max: "make the address and icon clickable but try to be
+   narrower than when selected on top. so you don't accidentally hit copy"): the short address and
+   the icon alone, without the networks' logos, one button (.switcher__row-copy > .switcher__copy)
+   in the row's grid cell over its link, never inside it. It is only as wide as its words, 24 px
+   tall (--space-6, WCAG 2.2's minimum target) and not the 44 of --target: taller, it would take
+   the name's line, and the way in is the larger target, the picture, the name, the logos and all
+   the room beside them, on a row of 70 px. A tap on the copy leaves the menu open. Copy address
+   left a Safe's own menu for it. On the toggle a team Safe reads "Safe: " and the
    name the person gave it ("Safe: Treasury"), or "Safe" alone while it has none, its short
    address the line under it; the person's own wallet keeps its name, "Winterlock Wallet", with
    nothing before it (13 Dec). A long name is cut with "…" (the line's first child), so the
@@ -4880,7 +4889,8 @@ html:has(.screen-foot),
    beside its name (a state mark) and aria-current. A Safe's row is an entry (.switcher__entry):
    the row, and at its end the button of its own menu (.menu-button with nav-more, 44), which
    opens in place under the row (.menu--inline): the Safe's whole address in blocks at its head,
-   then Rename, Copy address, View on the explorer (a new tab, rel="noreferrer noopener", on a
+   then Rename, Exposure check (63, for this address on the row's network; 22 Dec, in the place of
+   Copy address), View on the explorer (a new tab, rel="noreferrer noopener", on a
    chain with one) and Hide from this list (Show again, on a hidden Safe). Rename turns the entry
    into a short form (.switcher__rename: the name's field, Save and Cancel); Save with the name
    left empty marks the field missing (4, .field--missing; 17 Dec, Q243), as adding a Safe does,
@@ -4922,6 +4932,7 @@ html:has(.screen-foot),
        <p class="switcher__label" id="safes">Safes</p>
        <ul class="list" aria-labelledby="safes">
          <li class="switcher__entry"><a class="list-row list-row--link" href="…">…</a>
+           <span class="switcher__row-copy" style="--marks: 1"><button class="switcher__meta switcher__copy" type="button" aria-label="Copy address: 0x7b7198…2A37cC" title="Copy address"><code class="addr-short">…</code><svg class="switcher__copy-icon" …/></button></span>
            <button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Options for Safe">…</button></li>
        </ul>
        <button class="switcher__all" type="button" aria-expanded="false">Show all <svg class="switcher__all-chevron" …/></button>
@@ -5193,11 +5204,47 @@ html:has(.screen-foot),
   border-top: var(--rule-w) solid var(--rule);
 }
 
-/* A Safe's row and its own menu's button, the menu (44) opening under both. */
-.switcher__entry {
+/* A Safe's row and its own menu's button, the menu (44) opening under both; the wallet's row, its
+   link alone. The address's copy lies in the link's cell (22 Dec). */
+.switcher__entry,
+.switcher__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+}
+
+.switcher__row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.switcher__menu :is(.switcher__entry, .switcher__row) > :is(.list-row--link, .switcher__row-copy) {
+  grid-area: 1 / 1;
+}
+
+/* The row's second line as tall as the copy over it, 24 px, the gap over it taken into it, so the
+   row keeps its height. */
+.switcher__menu :is(.switcher__entry, .switcher__row) .list-row__main {
+  gap: 0;
+}
+
+.switcher__menu :is(.switcher__entry, .switcher__row) .list-row__main > .switcher__meta {
+  min-height: var(--space-6);
+}
+
+/* The copy, over the second line's end: the row's foot space under it, and before it the row's
+   side space, the picture, the gap after it and the networks' logos (--marks of them, each after
+   the first two thirds of one, 49). The copy's own 4 px of side space takes the place of the
+   line's gap, so the address stands where it stood. */
+.switcher__row-copy {
+  align-self: end;
+  justify-self: start;
+  display: flex;
+  margin-block-end: var(--space-3);
+  margin-inline-start: calc(var(--screen-side) + var(--picture) + var(--space-4) + var(--net-mark) * (2 * var(--marks) + 1) / 3);
+}
+
+.switcher__row-copy > .switcher__copy {
+  margin-inline-start: 0;
 }
 
 .switcher__entry > .menu-button {
@@ -5299,6 +5346,10 @@ html:has(.screen-foot),
 
   .switcher__menu .switcher__entry > .list-row--link {
     padding-inline-end: 0;
+  }
+
+  .switcher__row-copy {
+    margin-inline-start: calc(var(--screen-side-wide) + var(--picture) + var(--space-4) + var(--net-mark) * (2 * var(--marks) + 1) / 3);
   }
 }
 
@@ -12987,11 +13038,18 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    Safe the person signs for, found or added by its address, then this browser's own payment key
    for it, one key a Safe. "Add a Safe" is a list row in the switcher's menu (27), after "Show
    all". These screens have no switcher (27): the person adds a Safe rather than switches to one.
-   Add a Safe (.join): two groups, each under a heading as Security's (54). "Safes you sign for":
+   Add a Safe (.join): two groups. "Safes you sign for" (22 Dec, Max: "the copy on top makes it
+   look, secondary. make it shorter and a bit more prominent"): the screen's one heading
+   (.join__lead), at the panel's heading size in the main ink, flush with the text under it, and
+   while there are Safes one line, "Your Winterlock signer is on these.", on one row at 320 px;
+   until then a heading as Security's (54) over a sentence of three lines. Under it
    the Safes the relayer lists with the person's Winterlock signer, each a list row that opens,
    led by its address picture (40), its name over its networks' marks and short address as the
-   switcher's rows (27), its threshold ("2 of 3") and the chevron at the end (.list-row__side).
-   "Add by address": the Safe's address field (4) and Check, then "Scan a QR code", whose screen
+   switcher's rows (27), its threshold ("2 of 3") muted beside the name (.switcher__tag, 22 Dec; at
+   the row's end until then, where at 320 px it met the address of a Safe on two networks), and the
+   chevron at the end.
+   Then the Safe's address field (4), "Enter Safe address" over it and no heading of its own (22
+   Dec, Max: "Remove the Add by address"), Check, and "Scan a QR code", whose screen
    is the QR frame (13) as the camera's stage, the loading bands (V-36) in it while it looks.
    The Safe: its address in blocks (31), its networks (their logos stacked, Ethereum first and on
    top, then their names in the build's order, 49), then the Safe check (37): the threshold,
@@ -13015,7 +13073,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    short address, as the address book's rows show an entry (.safe-check__name, bold in the
    display face; the short address after it, as everywhere); the person's own signer is named
    "You" the same way, its line "Your Winterlock signer" where the wallet's read labels it so
-   (still a label, never a check: its band stays the unknown's dashed outline, never amber). A
+   (still a label, never a check: its band stays the unknown's dashed outline, never amber); a
+   Safe of their own among the signers goes by the name they gave it, as in Send. Each hint and
+   name field names its signer for a screen reader ("Add to address book: 0x9A0fe0…D5Cfe9"), and a
+   contract is saved tagged as one (22 Dec, issue #393 of the public repository). A
    signer nothing names offers Send's hint under its line (.safe-check__book, .to-hint, 50): the
    book's icon centred under the picture, as the line's glyph is, and "Add to address book" under
    the name, a 44 px target; it opens Send's naming step (.to-recipient__naming, 50) in the hint's
@@ -13068,6 +13129,19 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   line-height: var(--leading-label);
   letter-spacing: normal;
   color: var(--text-muted);
+}
+
+/* Add a Safe's one heading (22 Dec): the first thing read under the bar, 20 px in the main ink,
+   15.3:1 on night, its left edge the line's and the field's.
+   <h2 class="join__lead">Safes you sign for</h2><p class="t-small t-muted">Your Winterlock signer is on these.</p> */
+.join__lead {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
 }
 
 /* No rule under the heading: the heading and its rows one piece (51, 54). */
@@ -14620,7 +14694,11 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
    65. The Safe protection guide (extension, 22 Dec; Add a Safe paths): a one-time modal over the
    night scrim (.ready-over, 56) asking whether the member already signs for the Safe and letting
    them choose a protection path; choosing a path opens full-screen steps using standard .screen,
-   .screen-foot (28) and .step-bar (34). All spacing, sizes and colours come from tokens.css;
+   .screen-foot (28) and .step-bar (34). The recommended path stands first (22 Dec, Max: "agree with
+   the recommendation"), and on a Safe with several signers its line says how many are replaced
+   ("Stays 3 of 5, 3 signers replaced"). Under Rotate's change in Safe's app, what it means for the
+   old signers stands in a pending block of its own (.note--pending in the card, at the card's
+   small size), and the step itself is one short sentence. All spacing, sizes and colours come from tokens.css;
    works at 320 px and by keyboard.
    ============================================================================================= */
 .guide-over__panel {
@@ -14823,6 +14901,15 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
 
 .guide-check-card > .btn {
   width: 100%;
+}
+
+.guide-check-card > .note {
+  margin-top: var(--space-1);
+}
+
+.guide-check-card > .note > p {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
 }
 
 .guide-foot-stack {

@@ -13,7 +13,7 @@ import { chooseSafe } from '../lib/current'
 import { DEFAULT_HANDLER } from '../lib/safe-settings'
 import { addSafe } from '../lib/safe-list'
 import { SAFE_141 } from '../lib/solo'
-import { type JoinSample, joinGuideRoute, joinRoute } from '../screens/join'
+import { type JoinPort, type JoinSample, joinGuideRoute, joinRoute } from '../screens/join'
 import type { State } from './states'
 import { ALL_SIGN_SAFE, CHAIN, FOURTH_OWNER, NOT_LISTED, OWNER, PROPOSER, SAFE, THIRD_OWNER, WALLET, type World, password, sampleAccount, settings, waiting } from './world'
 
@@ -58,6 +58,18 @@ async function withGrant(db: IDBDatabase, w: World) {
   await seed(db, w)
 }
 
+/** What Add a Safe's search finds, where a state says (play/states-safe-tries.ts): none, or it goes
+ * on, or it fails; else the sample's two Safes (play/catalog.tsx, join). */
+export const JOIN_FIND: { as: 'none' | 'reading' | 'failed' | null } = { as: null }
+export const joinSample = (): JoinPort =>
+  JOIN_FIND.as === null
+    ? JOIN_SAMPLE
+    : {
+        ...JOIN_SAMPLE,
+        found: undefined,
+        find: () => (JOIN_FIND.as === 'none' ? Promise.resolve([]) : JOIN_FIND.as === 'failed' ? Promise.reject(new Error('Your RPC endpoint didn’t answer.')) : new Promise(() => {})),
+      }
+
 /** A module, enabled on the team Safe for the refusal's state and the guide's module state. */
 export const MODULE = getAddress(slice(keccak256(toBytes('winterlock play: team safe module')), 12))
 
@@ -68,7 +80,7 @@ const FIFTH_OWNER = getAddress(slice(keccak256(toBytes('winterlock play: fifth o
 const SIXTH_OWNER = getAddress(slice(keccak256(toBytes('winterlock play: sixth owner')), 12))
 
 /** A 1 of 1 Safe (one ordinary key) on the chain. */
-async function regularOne(db: IDBDatabase, w: World) {
+export async function regularOne(db: IDBDatabase, w: World) {
   await seed(db, w)
   w.chain.addSafe({ address: REGULAR_ONE_SAFE, owners: [PROPOSER.address], threshold: 1 })
   w.chain.setStorage(REGULAR_ONE_SAFE, 0n, SAFE_141.singletonL2)
@@ -81,7 +93,7 @@ async function regularOneModule(db: IDBDatabase, w: World) {
 }
 
 /** A 3 of 5 Safe (five ordinary keys) on the chain. */
-async function regularThreeOfFive(db: IDBDatabase, w: World) {
+export async function regularThreeOfFive(db: IDBDatabase, w: World) {
   await seed(db, w)
   w.chain.addSafe({
     address: REGULAR_FIVE_SAFE,
@@ -121,12 +133,24 @@ export async function shown(selector: string): Promise<HTMLElement> {
   throw new Error(`play: ${selector} never showed`)
 }
 
-export const openMenu = async () => (await shown('[data-testid="safe-switch"]')).click()
+export const openMenu = async () => {
+  // once Home shows its tokens: its bar is made anew as the chosen account is read
+  await shown('[data-testid="token-row"]')
+  ;(await shown('[data-testid="safe-switch"]')).click()
+}
 
 /** Taps "Add this Safe" once the name's field shows, after the check, with no name typed. */
 async function useUnnamed() {
   await shown('[data-testid="join-name"]')
   ;(await shown('[data-testid="join-use"]')).click()
+}
+
+/** Types `text` as the Safe's address and taps Check. */
+async function checkTyped(text: string) {
+  const el = (await shown('[data-testid="join-safe-input"]')) as HTMLInputElement
+  el.value = text
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  ;(await shown('[data-testid="join-check"]')).click()
 }
 
 /** Types the Safe's name once its field shows, after the check, as a person does. */
@@ -159,9 +183,23 @@ export const JOIN_STATES: State[] = [
   { id: 'join-menu', label: 'Adding a Safe, 1: the account menu from your wallet, “Add a Safe” its last row, after the Safes', route: '/', seed, then: openMenu },
   {
     id: 'join-find',
-    label: 'Adding a Safe, 2: “Safes you sign for”, the two found with your Winterlock signer (Safe, 2 of 3 on Sepolia and Base Sepolia; Safe, 3 of 3 on Sepolia), then “Add by address”: paste any Safe’s address, or Scan a QR code; no switcher on these screens',
+    label: 'Adding a Safe, 2: “Safes you sign for”, the two found with your Winterlock signer (Safe, 2 of 3 on Sepolia and Base Sepolia; Safe, 3 of 3 on Sepolia), under one line, “Your Winterlock signer is on these.”; then “Enter Safe address” over the field, or Scan a QR code; no switcher on these screens',
     route: '/join',
     seed,
+  },
+  {
+    id: 'join-find-empty',
+    label: 'Adding a Safe, 2: Check tapped with no address typed (#315): the field’s edge red, “Enter Safe address” in red, focus in it, after one shake (tap Check again to see it); typing takes the red away',
+    route: '/join',
+    seed,
+    then: () => checkTyped(''),
+  },
+  {
+    id: 'join-find-wrong',
+    label: 'Adding a Safe, 2: Check tapped with half an address: the same, “Not an address: 0x and 40 hex digits” in red in the label’s place',
+    route: '/join',
+    seed,
+    then: () => checkTyped(SAFE.slice(0, 20)),
   },
   { id: 'join-scan', label: 'Adding a Safe, by its QR code: the camera’s stage while it looks, “Looking for a code”; the team Safe after 5 s', route: '/join/scan', seed },
   {
@@ -219,7 +257,17 @@ export const JOIN_STATES: State[] = [
   },
   { id: 'join-done', label: 'Adding a Safe, 7: “You can sign for this Safe”, both networks done, “2 transactions wait for your signature.”; Open the Safe, plus “See how to protect it” when old signers can still sign', route: team('done'), seed },
   { id: 'join-home', label: 'Adding a Safe, 8: Home on the joined Safe, the switcher naming it, its block “2 to sign”', route: `/safe/${CHAIN}/${SAFE}`, seed: joined },
-  { id: 'join-switched', label: 'Adding a Safe, 9: the account menu, your wallet, then the joined Safe under Safes, open, its 2 to sign', route: '/', seed: joined, then: openMenu },
+  { id: 'join-switched', label: 'Adding a Safe, 9: the account menu, your wallet, then the joined Safe under Safes, open; each address and its icon a button of its own that copies it, only as wide as they are, the rest of the row opens the account', route: '/', seed: joined, then: openMenu },
+  {
+    id: 'join-switched-menu',
+    label: 'Adding a Safe, 9: the Safe’s three dots open in the account menu: Rename, Exposure check (the Check screen for this Safe), View on the explorer, Hide from this list',
+    route: '/',
+    seed: joined,
+    then: async () => {
+      await openMenu()
+      ;(await shown('[data-testid="safe-more"]')).click()
+    },
+  },
   {
     id: 'join-not-signer',
     label: 'Adding a Safe your Winterlock signer isn’t on yet: 2 of 3 Safe of three keys; Name on top, each signer offered to the address book, and “Watch this Safe” which adds it and opens the one-time next-steps modal',
@@ -240,7 +288,7 @@ export const JOIN_STATES: State[] = [
   },
   {
     id: 'join-guide',
-    label: 'Next steps modal, 2 (path chooser, 1 of 1): one sentence on where this Safe stands, then 3 choices (Add a key, Add a key and raise the threshold, Rotate a signer · Recommended); picking a path opens it full screen',
+    label: 'Next steps modal, 2 (path chooser, 1 of 1): one sentence on where this Safe stands, then 3 choices, the recommended one first (Rotate a signer · Recommended, Add a key, Add a key and raise the threshold); picking a path opens it full screen',
     route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'choose'),
     seed: regularOne,
   },
@@ -276,13 +324,13 @@ export const JOIN_STATES: State[] = [
   },
   {
     id: 'join-guide-rotate-2',
-    label: 'Full screen · Rotate a signer, Step 2 of 2 (Option B checklist): 1. Copy your Winterlock signer -> 2. Replace in Safe’s app (locks signers note), with Open in Safe’s app and See exposure',
+    label: 'Full screen · Rotate a signer, Step 2 of 2 (Option B checklist): 1. Copy your Winterlock signer -> 2. Replace in Safe’s app, and what it means for the old signer in a block of its own; with Open in Safe’s app and See exposure',
     route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'rotate', 2),
     seed: regularOne,
   },
   {
     id: 'join-guide-3of5',
-    label: 'Path chooser modal · 3 of 5 Safe: real numbers across all three paths (3 of 5 to 3 of 6, 3 of 5 to 6 of 6, 3 of 5 stays 3 of 5 replacing 3 old signers)',
+    label: 'Path chooser modal · 3 of 5 Safe: real numbers across all three paths (stays 3 of 5, 3 signers replaced; 3 of 5 to 3 of 6; 3 of 5 to 6 of 6)',
     route: joinGuideRoute(CHAIN, REGULAR_FIVE_SAFE, 'choose'),
     seed: regularThreeOfFive,
   },

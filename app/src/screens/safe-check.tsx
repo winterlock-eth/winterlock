@@ -12,10 +12,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, isAddressEqual } from 'viem'
 import { useApp } from '../app'
+import { TRIES } from '../tries'
 import { short } from '../lib/chain'
 import { CHAINS } from '../lib/chains'
 import { type BookEntry, type Known, type LookAlike, TEXTS as BOOK_CHECK_TEXTS, bookName, howAlike } from '../lib/recipients'
 import { TEXTS as RPC_TEXTS } from '../lib/rpc-errors'
+import { shortAddress } from '../lib/wallet-view'
 import { type AddressCheck, type SafeSigners, SafeCheckError, type ServiceHistory, type Signer, type Verdict, type WayForward, checkSafeSigners, signsHashBased } from '../lib/safe-check'
 import { AddrPic, ErrorLine, Glyph, HoldButton, ShortAddr, Term, icon } from '../ui'
 import type { SignerKinds } from './owners'
@@ -422,14 +424,18 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
 }
 
 /** The address book from the check's rows, on Adding a Safe (design/components.css, 55): `name`,
- * what the address book calls a signer, null where nothing does; `save`, a signer saved under
- * `name`, or the look-alikes of addresses already known while not `anyway` (lib/recipients.ts,
+ * what the person's own accounts or the address book call a signer, null where nothing does; `save`,
+ * a signer saved under `name` (`contract`: tagged as a contract), or the look-alikes of addresses already known while not `anyway` (lib/recipients.ts,
  * saveToBook); `said`, the last save's words for a screen reader. */
 export interface SignerBook {
   name: (a: Address) => string | null
-  save: (a: Address, name: string, anyway: boolean) => Promise<{ entry: BookEntry } | { alike: (Known & LookAlike)[] }>
+  save: (a: Address, name: string, anyway: boolean, contract: boolean) => Promise<{ entry: BookEntry } | { alike: (Known & LookAlike)[] }>
   said: string
 }
+
+/** Whether the check read code at a signer's address, so the address book tags it as a contract; a
+ * key with an EIP-7702 delegation stays a key. */
+const isContract = (s: Signer) => s.kind !== 'key' && s.kind !== 'undeployed' && s.kind !== 'unknown'
 
 /** The check as read: the threshold, each signer's row, the verdict, the way forward where `act`
  * starts it, and a module's note. `book`: each signer's name from the address book before its short
@@ -468,6 +474,7 @@ export function CheckView(props: { result: SafeSigners; you?: Address; act?: Che
                 ) : (
                   <ShortAddr value={s.address} />
                 )}
+                {s.you && TRIES.signsHere?.('signer')}
                 {s.toReplace && (
                   <span class="safe-check__tag" data-testid="safe-check-to-replace">
                     {TEXTS.toReplace}
@@ -478,7 +485,7 @@ export function CheckView(props: { result: SafeSigners; you?: Address; act?: Che
                 <Glyph id={GLYPH[s.state]} />
                 {s.line.tip ? <Term tip={s.line.tip}>{s.line.text}</Term> : s.line.text}
               </span>
-              {book && !name && <BookOffer address={s.address} book={book} />}
+              {book && !name && <BookOffer address={s.address} contract={isContract(result.signers[i])} book={book} />}
             </li>
           )
         })}
@@ -516,8 +523,10 @@ export function CheckView(props: { result: SafeSigners; you?: Address; act?: Che
  * Send's naming step (recipients.tsx, BookNaming) in its place for the signer's address: the name
  * field, Save, and the cross that cancels it, as Escape does, focus back on the hint. Saved
  * (`book.save`), the row names the signer and the hint is gone; a look-alike of an address already
- * known shows its warning and a hold to save it anyway, as under Send's "To". */
-function BookOffer(props: { address: Address; book: SignerBook }) {
+ * known shows its warning and a hold to save it anyway, as under Send's "To". The hint and the name
+ * field say which signer they are for: a check has several. */
+function BookOffer(props: { address: Address; contract: boolean; book: SignerBook }) {
+  const of = shortAddress(props.address)
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
   const [alike, setAlike] = useState<(Known & LookAlike)[] | null>(null)
@@ -543,7 +552,7 @@ function BookOffer(props: { address: Address; book: SignerBook }) {
   async function save(anyway: boolean) {
     if (!bookName(name)) return
     try {
-      const got = await props.book.save(props.address, name, anyway)
+      const got = await props.book.save(props.address, name, anyway, props.contract)
       if ('alike' in got) return setAlike(got.alike)
       setNaming(false)
       setAlike(null)
@@ -557,6 +566,7 @@ function BookOffer(props: { address: Address; book: SignerBook }) {
     <div class="safe-check__book" data-testid="safe-check-book" data-address={props.address}>
       {naming ? (
         <BookNaming
+          of={of}
           name={name}
           onName={(n) => {
             setName(n)
@@ -568,7 +578,7 @@ function BookOffer(props: { address: Address; book: SignerBook }) {
           fieldRef={field}
         />
       ) : (
-        <button ref={hint} type="button" class="to-hint" data-testid="safe-check-book-hint" onClick={() => setNaming(true)}>
+        <button ref={hint} type="button" class="to-hint" aria-label={`${BOOK_TEXTS.hint}: ${of}`} data-testid="safe-check-book-hint" onClick={() => setNaming(true)}>
           <svg class="to-hint__icon" aria-hidden="true" focusable="false">
             <use href={icon('addr-book')} />
           </svg>

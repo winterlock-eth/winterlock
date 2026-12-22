@@ -77,6 +77,8 @@ import { PASSKEY_STATES } from './states-passkey'
 import { STRIP_STATES } from './states-strip'
 // The payment's end, tries for the open decisions: apart, as the lines above
 import { PAID_STATES } from './states-paid'
+// The options for the Safe's screens, tries for the open decisions: apart, as the lines above
+import { SAFE_TRY_STATES } from './states-safe-tries'
 // The flat wallet's Activity, ours over what the wallet reads (#336): apart, as the lines above
 import { FLAT_ACTIVITY_STATES } from './states-flat-activity'
 // A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
@@ -1275,14 +1277,14 @@ export const STATES: State[] = [
   { id: 'queue-unchecked', label: 'Pending transactions on the shared Safe, the 0.25 ETH to Bob with a signer’s contract signature the RPC endpoint couldn’t check: “The queue lists a signature for it that your RPC endpoint couldn’t check.”', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: unchecked },
   { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
-  { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
+  { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: menuOver('[data-testid="token-row"]') },
   { id: 'menu-open', label: 'The account menu open on the team Safe’s Activity: it hangs from the account’s row over the back control and “Activity”, and everything under the row is dimmed, the head and the history (Q239); a tap on the dimmed screen closes the menu and reaches nothing under it', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: menuSafes, then: menuOver('[data-testid="activity-row"]') },
   { id: 'menu-open-home', label: 'The account menu open on the team Safe’s Home, everything under the account’s row dimmed (Q239)', route: '/', seed: menuSafes, then: menuOver('[data-testid="token-row"]') },
   { id: 'waiting-top', label: 'What waits, on top: the team Safe’s Home, “Pending transactions” right after the round actions, “2 to sign” in the amber chip with Review and its chevron beside it, then its five tokens, the first 28 px under the chip (Q104); no badge on Activity, the block marks what waits', route: '/', seed: waitingHome() },
   { id: 'waiting-top-many', label: 'What waits on top, a Safe of eleven tokens: the block where it was, the eleven under it', route: '/', seed: waitingHome(true) },
   { id: 'waiting-none', label: 'Nothing waits: no block on Home, no badge on Activity, the switcher or the menu', route: '/', seed: nothingWaits },
   { id: 'waiting-badge', label: 'The count badge: on the team Safe’s Home, 1 on the switcher after its chevron (Treasury’s, in your other accounts); none on Activity, the block says “2 to sign”', route: '/', seed: badged() },
-  { id: 'waiting-badge-menu', label: 'The count badge in the account menu, from your wallet: 3 on the switcher (in your other accounts), 2 after the team Safe’s name, 1 after “Show all” and its chevron (Treasury’s, under it)', route: '/', seed: badged(true), then: () => click('[data-testid="safe-switch"]') },
+  { id: 'waiting-badge-menu', label: 'The count badge in the account menu, from your wallet: 3 on the switcher (in your other accounts), 2 after the team Safe’s name, 1 after “Show all” and its chevron (Treasury’s, under it)', route: '/', seed: badged(true), then: menuOver('[data-testid="token-row"]') },
   { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Security, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Connected sites), then Settings, Security, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'bar-copy', label: 'The top bar on the team Safe’s Home (the note of 16 Dec on Q149): the menu control two stacked bars, named “Menu”, its 44 px target; the address line one copy target, the networks’ logos, the short address and the copy icon in one button, “Copy address”: hover or focus it for one tint over the three, a tap anywhere on it copies the whole address, the check in amber and “Copied”; the picture, the name and the chevron open the account menu', route: '/', seed: home },
@@ -1397,7 +1399,7 @@ export const STATES: State[] = [
   { id: 'activity-loading-names', label: 'Activity read, an ENS name still read (59): the 1,500 FROST row with a muted block where dave.eth comes, the rest of the row in words, the row busy; the same on the site’s call that failed, its address looked up too; Carol, Bob and your Winterlock Wallet by name', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: namesHeld },
   { id: 'networks-home', label: 'Home across a build of mainnets’ three networks (#195): your wallet on Ethereum, Arbitrum One and Base, the dollar total over all three; each row the network’s logo on the token’s, its name in the logo’s tip and for a screen reader, never under the symbol, the symbol over its change (Max’s Q121, decided); the three logos stacked in the bar', route: '/', seed: networksWallet },
   { id: 'networks-same-token', label: 'The same token on two networks (Q62): USDC on Ethereum and USDC on Arbitrum One, two rows, each with its network’s logo on the token’s, its name in the logo’s tip', route: '/', seed: sameToken },
-  { id: 'networks-menu', label: 'The account menu across a build of mainnets (Q63): a row an address, your wallet one row with three logos, Treasury on Ethereum and Arbitrum One with two, the other Safes on Ethereum', route: '/', seed: networksMenu, then: () => click('[data-testid="safe-switch"]') },
+  { id: 'networks-menu', label: 'The account menu across a build of mainnets (Q63): a row an address, your wallet one row with three logos, Treasury on Ethereum and Arbitrum One with two, the other Safes on Ethereum', route: '/', seed: networksMenu, then: menuOver('[data-testid="token-row"]') },
   { id: 'networks-signers-differ', label: 'A team Safe whose signers differ between networks (Q63): 2 of 3 on Ethereum, 1 of 2 on Arbitrum One; “Signers differ between networks” under its tokens, each network’s logo, name and signers', route: '/', seed: networksDiffer },
   { id: 'networks-held-apart', label: 'Funds where a team Safe doesn’t stand (#200): the sample’s Safe on Ethereum alone, 250 USDC sent to its address on Arbitrum One; after its tokens under “Not in the balance”, out of the total, the row opening nothing, and one note: “No Safe is set up at this address on Arbitrum One, so these funds can’t be moved yet.”', route: '/', seed: networksHeldApart },
   { id: 'networks-token', label: 'A token’s page naming its network (Q112): your 0.05 WETH on Ethereum, the network’s logo and name in its facts', route: `/safe/${CHAIN}/${WALLET}/token/${WETH}`, seed: networksWallet },
@@ -1816,6 +1818,7 @@ export const STATES: State[] = [
   { id: 'flat-sites-none', label: 'The flat wallet’s Connected sites with none connected: “None yet”, as the test networks’ build always shows it (its extension gives sites no provider)', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([]) },
   ...STRIP_STATES,
   ...PAID_STATES,
+  ...SAFE_TRY_STATES,
 ]
 
 const safe = `/safe/${CHAIN}/${SAFE}`

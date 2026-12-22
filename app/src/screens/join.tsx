@@ -15,25 +15,26 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
+import { TRIES } from '../tries'
 import { COPY_TEXTS, TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { namesOf, readCtx, shownName } from '../lib/account-networks'
-import { safeState, short } from '../lib/chain'
+import { safeState } from '../lib/chain'
 import { chooseSafe } from '../lib/current'
-import { type BookEntry, addressBook, saveToBook } from '../lib/recipients'
+import { type BookEntry, addressBook, ownRows, recipientName, saveToBook } from '../lib/recipients'
 import { type SafeSigners, SafeCheckError, checkSafeSigners } from '../lib/safe-check'
 import { addSafe } from '../lib/safe-list'
-import { type Env, parseAddress } from '../lib/flows'
+import type { Env } from '../lib/flows'
 import { type SetupRefusal, readSafeSettings, setupRefusal } from '../lib/safe-settings'
 import { AddrBlocks, AddrPic, Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useAction, useCopy } from '../ui'
 import type { SignerKinds } from './owners'
 import { type GuideFacts, type GuidePath, GuideStepScreen, type ModalMode, ProtectModal, guideFacts, parseGuideStep } from './join-guide'
 import { keyTerms } from './key-terms'
 import { NameField, hasName, useMissing } from './name-field'
-import { type AskState, SafeCheckButton, SafeField, askState, askWords } from './safe-ask'
+import { type AskState, SafeCheckButton, SafeField, askState, askWords, readAddress } from './safe-ask'
 import { TEXTS as SETTINGS_TEXTS, SafeSettingsView, useSafeSettings } from './guards'
 import { BOOK_TEXTS } from './recipients'
-import { type CheckState, SafeCheck, type SignerBook } from './safe-check'
-import { Who, useJoinedSafes } from './switcher'
+import { type CheckState, TEXTS as CHECK, SafeCheck, type SignerBook } from './safe-check'
+import { Who, useJoinedOwnState, useJoinedSafes } from './switcher'
 
 /** A Safe the relayer lists with the member's Winterlock signer: where it is read, the networks it
  * is on, its threshold and signers, and how many of its transactions wait for the member (the
@@ -96,12 +97,13 @@ export const JOIN_TEXTS = {
   watchingLead: (chains: number[]) => `You’re watching this Safe on ${namesOf(chains)}. You can see its balance and activity here, and you can’t sign for it yet.`,
   seeGuide: 'See how to protect it',
   yours: 'Safes you sign for',
-  yoursLead: 'The relayer lists the Safes that have your Winterlock signer. Each is checked on its network before you add it.',
+  yoursLead: 'Your Winterlock signer is on these.',
   none: 'None yet. Once a Safe adds your Winterlock signer, it shows here.',
+  /** Safes were found, each in the member's list */
+  noneNew: 'All of them are in your wallet already.',
   yoursReading: 'Looking for your Safes',
   of: (t: number, n: number) => `${t} of ${n}`,
-  byAddress: 'Add by address',
-  address: 'Safe address',
+  address: 'Enter Safe address',
   scan: 'Scan a QR code',
   scanTitle: 'Scan a Safe’s code',
   scanLead: 'Hold the Safe’s QR code up to your camera.',
@@ -300,15 +302,17 @@ const netList = (chains: number[], state?: (i: number) => 'sent' | 'done') => (
   </ul>
 )
 
-/** Add a Safe: the Safes found with your Winterlock signer, not in the list yet; then any Safe
- * by its address, or by its QR code. */
+/** Add a Safe: the Safes found with your Winterlock signer, not in the list yet, under the screen's
+ * one heading and its line; then the field for any Safe's address, its label the only words over it
+ * (Max, 22 Dec), or its QR code. */
 function FindScreen(props: { port: JoinPort }) {
   const T = JOIN_TEXTS
   const { port } = props
   const env = useApp().env
   const joined = useJoinedSafes()
   const [draft, setDraft] = useState('')
-  const [addrErr, setAddrErr] = useState<{ msg?: string }>({})
+  const need = useMissing()
+  const [wrong, setWrong] = useState('')
   // the port's search: null while it asks, with what it asks now
   const [listed, setListed] = useState<FoundSafe[] | null>(port.found ?? null)
   const [asking, setAsking] = useState<string | null>(null)
@@ -325,59 +329,73 @@ function FindScreen(props: { port: JoinPort }) {
     }
   }, [])
   const found = (listed ?? []).filter((f) => !joined?.some((j) => j.chain === f.chain && isAddressEqual(j.safe, f.safe)))
+  const tried = listed && !found.length && !failed ? TRIES.noSafes?.() : undefined
   return (
     <Screen title={T.title} back="/" testid="join-find">
       <section class="join" aria-label={T.title}>
-        <div class="join__group" data-testid="join-yours">
-          <h2 class="join__head">{T.yours}</h2>
-          <p class="t-small t-muted">{T.yoursLead}</p>
-          {listed === null ? (
-            <Progress step={{ label: asking ?? T.yoursReading }} />
-          ) : found.length ? (
-            <ul class="list">
-              {found.map((f) => (
-                <li key={keyOf(f.chain, f.safe)}>
-                  <a class="list-row list-row--link" href={`#${joinRoute(f.chain, f.safe)}`} data-testid="join-found" data-safe={f.safe}>
-                    <AddrPic address={f.safe} />
-                    <span class="list-row__main">
-                      <Who lines={{ name: MENU.team, chains: f.chains, said: `${namesOf(f.chains)} · ` }} address={f.safe} title="list-row__title" />
-                    </span>
-                    <span class="list-row__side" data-testid="join-found-threshold">
-                      {T.of(f.threshold, f.signers)}
-                      <Chevron />
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p class="t-small t-muted" data-testid="join-none">
-              {T.none}
-            </p>
-          )}
-          <ErrorLine error={failed} />
-        </div>
+        {tried ?? (
+          <div class="join__group" data-testid="join-yours">
+            <h2 class="join__lead">{T.yours}</h2>
+            {listed === null ? (
+              <Progress step={{ label: asking ?? T.yoursReading }} />
+            ) : found.length ? (
+              <>
+                <p class="t-small t-muted" data-testid="join-yours-lead">
+                  {T.yoursLead}
+                </p>
+                <ul class="list">
+                  {found.map((f) => (
+                    <li key={keyOf(f.chain, f.safe)}>
+                      <a class="list-row list-row--link" href={`#${joinRoute(f.chain, f.safe)}`} data-testid="join-found" data-safe={f.safe}>
+                        <AddrPic address={f.safe} />
+                        <span class="list-row__main">
+                          {/* the threshold beside the name, so the address keeps the row's width at 320 px */}
+                          <Who
+                            lines={{ name: MENU.team, chains: f.chains, said: `${namesOf(f.chains)} · ` }}
+                            address={f.safe}
+                            title="list-row__title"
+                            tags={
+                              <span class="switcher__tag" data-testid="join-found-threshold">
+                                {T.of(f.threshold, f.signers)}
+                              </span>
+                            }
+                          />
+                        </span>
+                        <Chevron />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              // a search that failed found nothing out: its error alone, never “None yet”
+              !failed && (
+                <p class="t-small t-muted" data-testid="join-none">
+                  {listed.length ? T.noneNew : T.none}
+                </p>
+              )
+            )}
+            <ErrorLine error={failed} />
+          </div>
+        )}
         <div class="join__group" data-testid="join-by-address">
-          <h2 class="join__head">{T.byAddress}</h2>
           <SafeField
             id="join-form"
             label={T.address}
             draft={draft}
-            onDraft={(v) => {
-              setDraft(v)
-              if (addrErr.msg) setAddrErr({})
-            }}
+            onDraft={setDraft}
             named={false}
+            need={need}
+            wrong={wrong}
             onCheck={(e) => {
               e.preventDefault()
-              try {
-                go(joinRoute(port.chain, parseAddress(draft)))
-              } catch (x) {
-                setAddrErr({ msg: short(x) })
-              }
+              const read = readAddress(draft, T.address)
+              if ('address' in read) return go(joinRoute(port.chain, read.address))
+              setWrong(read.wrong)
+              // the field scrolled into view from the foot's Check, under a long list of Safes
+              need.flag(false)
             }}
           />
-          <ErrorLine error={addrErr.msg ?? null} />
           {port.scanned && (
             <a class="btn btn--quiet" href="#/join/scan" data-testid="join-scan">
               {T.scan}
@@ -451,15 +469,17 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
   const db = env.db
   const T = JOIN_TEXTS
   const [check, setCheck] = useState<CheckState>({ kind: 'reading' })
-  // its version and settings, read again with each "Check again" of its check
+  // its version and settings, and the port's own read, again with each "Check again"
   const [reads, setReads] = useState(0)
   const settings = useSafeSettings(chain, safe, reads)
   const [name, setName] = useState(names.get(keyOf(chain, safe)) ?? '')
   // the port's own read, where it has one: it decides, the check beside it only says
   const [own, setOwn] = useState<JoinRead | { failed: string } | undefined>(undefined)
   useEffect(() => {
-    if (!port.read) return
+    // read once is read: only a read that failed is made again
+    if (!port.read || (own && !('failed' in own))) return
     let live = true
+    setOwn(undefined)
     port.read(env, chain, safe).then(
       (r) => live && setOwn(r),
       (e) => live && setOwn({ failed: e instanceof Error ? e.message : String(e) }),
@@ -467,7 +487,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
     return () => {
       live = false
     }
-  }, [])
+  }, [reads])
   const mine = own && !('failed' in own) ? own : undefined
   const chains = chainsOf(port, chain, safe)
   const kinds = mine?.kinds ?? port.kinds?.[safe.toLowerCase()]
@@ -487,18 +507,19 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
   const named = hasName(name)
   const need = useMissing()
   const key = keyOf(chain, safe)
-  // the address book, for the signers' names; null while it is read
+  // the person's own accounts and the address book, for the signers' names; null while they are read
+  const accounts = useJoinedOwnState()
   const [entries, setEntries] = useState<BookEntry[] | null>(null)
   const [said, setSaid] = useState('')
   useEffect(() => {
     addressBook(db).then(setEntries, () => setEntries([]))
   }, [])
-  const book: SignerBook | undefined = entries
+  const book: SignerBook | undefined = entries && (accounts.own || accounts.error)
     ? {
-        name: (a) => entries.find((e) => e.address.toLowerCase() === a.toLowerCase())?.name || null,
+        name: (a) => recipientName(a, accounts.own ? ownRows(accounts.own, chain, safe).every : [], entries)?.name || null,
         said,
-        save: async (a, n, anyway) => {
-          const got = await saveToBook(db, a, n, anyway)
+        save: async (a, n, anyway, contract) => {
+          const got = await saveToBook(db, a, n, anyway, contract)
           if ('entry' in got) {
             setEntries((had) => [...(had ?? []).filter((e) => e.address.toLowerCase() !== a.toLowerCase()), got.entry])
             setSaid(BOOK_TEXTS.added(got.entry.name))
@@ -544,10 +565,24 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
       {!port.read && check.kind === 'read' && settings.error && <SafeSettingsView chain={chain} safe={safe} read={settings} part="rest" />}
       {read && !signer && !refused && officialSafe && (
         <p class="note note--pending" data-testid="join-not-signer">
-          <strong>{T.notSigner}</strong> {T.notSignerLead}
+          <strong>
+            {TRIES.signsHere?.('not-signer')}
+            {T.notSigner}
+          </strong>{' '}
+          {T.notSignerLead}
         </p>
       )}
-      {own && 'failed' in own && <ErrorLine error={own.failed} />}
+      {own && 'failed' in own && (
+        <>
+          <ErrorLine error={own.failed} />
+          {/* where the check failed too, its own "Check again" reads both */}
+          {!(check.kind === 'failed' && check.retry) && (
+            <button type="button" class="btn btn--secondary" data-testid="join-check-again" onClick={() => setReads(reads + 1)}>
+              {CHECK.checkAgain}
+            </button>
+          )}
+        </>
+      )}
       <SafeCheck
         chain={chain}
         safe={safe}
@@ -993,7 +1028,7 @@ export function JoinPage(props: { p: string[]; owner: string; port: JoinPort }) 
   const owner = getAddress(props.owner)
   if (at === 'scan' && port.scanned) return <ScanScreen to={joinRoute(port.chain, port.scanned)} back="/join" />
   // a Safe's address alone (/join/<Safe>; the tester page's Add your Safe): its own screen on the
-  // port's network, checked as an address typed under Add by address
+  // port's network, checked as an address typed on Add a Safe
   if (at && !address && isAddress(at)) return <SafeScreen chain={port.chain} safe={getAddress(at)} owner={owner} port={port} />
   if (!at || !address || !isAddress(address)) return <FindScreen port={port} />
   const chain = Number(at)

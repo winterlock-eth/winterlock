@@ -64,6 +64,8 @@ afterEach(() => {
   now.effects = false
 })
 vi.mock('../src/app', async (orig) => ({ ...(await orig<typeof import('../src/app')>()), useApp: () => ({ env: { db: {} } }) }))
+// the person's own accounts read: none but their wallet's
+vi.mock('../src/screens/switcher', async (orig) => ({ ...(await orig<typeof import('../src/screens/switcher')>()), useJoinedOwnState: () => ({ own: { wallet: null, accounts: [] }, error: null, retry: () => {} }) }))
 vi.mock('../src/screens/guards', async (orig) => ({ ...(await orig<typeof import('../src/screens/guards')>()), useSafeSettings: () => ({ s: now.settings, error: now.settingsError, reread: () => {} }) }))
 
 type Node = { type: unknown; props: { children?: unknown; class?: string; [k: string]: unknown } }
@@ -101,11 +103,14 @@ describe('Add a Safe', () => {
     expect(s.type).toBe(Screen)
     expect(s.props.title).toBe('Add a Safe')
     expect(s.props.back).toBe('/')
-    expect(find(s, (n) => n.props.class === 'join__head').map(text)).toEqual(['Safes you sign for', 'Add by address'])
+    // one heading, one line (Max, 22 Dec); the field says what it takes, with no heading over it
+    expect(find(s, (n) => n.type === 'h2').map((n) => [n.props.class, text(n)])).toEqual([['join__lead', 'Safes you sign for']])
+    expect(find(s, testid('join-yours-lead')).map(text)).toEqual(['Your Winterlock signer is on these.'])
+    expect(find(s, testid('join-safe-label')).map(text)).toEqual(['Enter Safe address'])
     const rows = find(s, testid('join-found'))
     expect(rows.map((r) => r.props['data-safe'])).toEqual(JOIN_SAMPLE.found.map((f) => f.safe))
     expect(rows.map((r) => r.props.href)).toEqual(JOIN_SAMPLE.found.map((f) => `#${joinRoute(f.chain, f.safe)}`))
-    expect(find(s, testid('join-found-threshold')).map(text)).toEqual(['2 of 3', '3 of 3'])
+    expect(find(s, (n) => n.type === Who).map((n) => text(n.props.tags as Node))).toEqual(['2 of 3', '3 of 3'])
     expect(find(s, (n) => n.type === Who).map((n) => (n.props.lines as { chains: number[] }).chains)).toEqual([[CHAIN, 84532], [CHAIN]])
     expect(find(s, testid('join-safe-input'))).toHaveLength(1)
     expect(find(s, testid('join-scan'))[0].props.href).toBe('#/join/scan')
@@ -514,7 +519,7 @@ describe('the words', () => {
 describe('the design copy', () => {
   it('has Adding a Safe (55): the groups, their heading, a row led by a test network’s mark', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
-    for (const rule of ['.join {', '.join__group {', '.join__head {', '.join__group > .list {', '.list-row:has(> .net-mark) {', '.key-can {']) expect(css, rule).toContain(rule)
+    for (const rule of ['.join {', '.join__group {', '.join__head {', '.join__lead {', '.join__group > .list {', '.list-row:has(> .net-mark) {', '.key-can {']) expect(css, rule).toContain(rule)
     // a name missing (4; Q243): the label red, the shake, never with reduced motion
     for (const rule of ['.field--missing > .field__label {', '.field.is-shaking {', '@keyframes field-shake {']) expect(css, rule).toContain(rule)
     const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
@@ -529,6 +534,8 @@ describe('the play states', () => {
     expect(JOIN_STATES.map((s) => s.id)).toEqual([
       'join-menu',
       'join-find',
+      'join-find-empty',
+      'join-find-wrong',
       'join-scan',
       'join-name-empty',
       'join-name-missing',
@@ -543,6 +550,7 @@ describe('the play states', () => {
       'join-done',
       'join-home',
       'join-switched',
+      'join-switched-menu',
       'join-not-signer',
       'join-one-key',
       'join-guide-ask',

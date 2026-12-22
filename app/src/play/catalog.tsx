@@ -31,7 +31,7 @@ import { PAID, PaidBar, PaidScreen } from './catalog-paid'
 import { standInCore } from './core'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
 import { FLAT_TOKEN, SITE_ASK } from './states'
-import { JOIN_GRANT, JOIN_SAMPLE } from './states-join'
+import { JOIN_GRANT, JOIN_SAMPLE, joinSample } from './states-join'
 import { PAID_ROUTE } from './states-paid'
 import { TEAM, TEAM_SIGNERS } from './states-team'
 import { DOORS, READY_OVER } from './states-welcome'
@@ -141,7 +141,7 @@ const CATALOG: Routes = {
   tx: (chain, safe, hash, home) => <CatalogTx key={`${chain}/${safe}/${hash}`} chain={chain} safe={safe} hash={hash} home={home} />,
   // the sample; with the wallet's grant where a state asks for it (play/states-join.ts, JOIN_GRANT)
   get join() {
-    return JOIN_GRANT.on ? { ...JOIN_SAMPLE, grant: async () => {} } : JOIN_SAMPLE
+    return JOIN_GRANT.on ? { ...JOIN_SAMPLE, grant: async () => {} } : joinSample()
   },
 }
 
