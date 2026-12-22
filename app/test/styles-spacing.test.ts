@@ -16,11 +16,6 @@ describe('the spacing rules', () => {
     expect(rule(styles, '.stratum--night .kv > dd:last-child')).toMatch(/border-bottom: 0/)
   })
 
-  it('rules Find your Safes’ entries only between two, none over the first', () => {
-    expect(rule(styles, '.found,\n.answer')).not.toMatch(/border/)
-    expect(rule(styles, ':is(.found, .answer) + :is(.found, .answer)')).toMatch(/border-top: var\(--rule-w\) solid var\(--rule\)/)
-  })
-
   it('keeps 8 px between a queue’s entry and its Hide, and between “To” and the address book’s button', () => {
     expect(rule(styles, '.list > li.entry')).toMatch(/gap: var\(--space-2\)/)
     expect(rule(design, '.to-field')).toMatch(/gap: var\(--space-2\)/)

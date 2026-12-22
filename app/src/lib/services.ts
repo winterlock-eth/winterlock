@@ -77,7 +77,7 @@ export const SERVICES: OutsideService[] = [
       // the Networks test (settings.tsx, runsAhead): the chains in use only, others when asked; the
       // public default, where the member chose another endpoint, only when asked too
       'When Settings opens, the endpoints of the chains you use also get one test call that carries nothing of yours, to see whether they can run a transaction ahead of time.',
-      'When you click “Search the chain” under Find your Safes, the app searches past blocks through it for your Winterlock signer’s address.',
+      'When you open Add a Safe, the app searches past blocks through it for your Winterlock signer’s address.',
       ...DEFAULT_NODES,
     ],
     switchable: false,
@@ -116,7 +116,7 @@ export const SERVICES: OutsideService[] = [
       'When you open a Safe’s Activity, the app sends it the Safe’s address and reads the Safe’s executed transactions and incoming transfers there, a page at a time.',
       'When you add or join a Safe, on a Safe’s Signers and threshold screen, and when you check any Safe with Check in the account menu, the app checks whether a verified hash-based signer must sign for the Safe: it sends it the Safe’s address and reads the Safe’s transactions and messages there, to see which of its keys have signed. It asks only when a key has sent no transaction.',
       'For a Safe that needs more than one signer’s signature, it keeps a copy of your proposals and confirmations, with their signatures (the relayer’s queue gets them first), for co-signers who use Safe’s app.',
-      'When you click “Ask Safe’s service” under Find your Safes, it is asked which Safes have your Winterlock signer as a signer, so it gets your Winterlock signer’s address even if you sent it no proposal or confirmation.',
+      'When you open Add a Safe, it is asked which Safes have your Winterlock signer as a signer, so it gets your Winterlock signer’s address even if you sent it no proposal or confirmation.',
       'What it keeps is public.',
     ],
     switchable: true,

@@ -398,6 +398,28 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     }
   })
 
+  it('one that fails on chain: Activity lists it as failed once its block is final, with its fee, for its details to open (#336)', async () => {
+    const local = await connectFlat()
+    const p = await reviewTeamTransfer(c.env, local, team, to, '0.004')
+    await proposeTeam(c.env, local, p, none)
+    loseOnce(/\/transactions$/, 'before')
+    await expect(signTeam(a.env, local, team, a.owner, p.hash, none)).rejects.toThrow()
+    const { sigs } = await collect(c.env, CHAIN, team, p.hash)
+    const [sender] = await client.getAddresses()
+    const setCode = (code: Hex) => client.transport.request({ method: 'anvil_setCode', params: [to, code] })
+    await setCode('0x60006000fd') // the recipient refuses it: the Safe's call reverts
+    const sent = await client.sendTransaction({ chain: null, account: sender, to: team, data: execCalldata(p.tx, pack(sigs)) }).finally(() => setCode('0x'))
+    expect((await client.waitForTransactionReceipt({ hash: sent })).status).toBe('success')
+    const listed = async () => (await readFlatActivity(c.env.db, local, team)).entries.find((e) => e.id === p.hash)
+    expect(await teamStanding(c.env, local, team, p.tx, p.hash)).toMatchObject({ phase: 'included', transaction: sent, ok: false })
+    expect(await listed()).toBeUndefined()
+    await finalize()
+    expect(await teamStanding(c.env, local, team, p.tx, p.hash)).toEqual({ phase: 'failed', transaction: sent, why: TEAM_TEXTS.failed })
+    const entry = await listed()
+    expect(entry).toMatchObject({ kind: 'sent', party: to, ok: false, hash: sent, moved: [{ fee: true, way: 'out', symbol: 'ETH' }] })
+    expect(entry!.moved![0].value).toBeGreaterThan(0n)
+  })
+
   it('a vote on a call to the Safe itself, a delegatecall or a batch is refused before B’s key signs; a later payment handed in waits for that nonce and rejects during a relayer outage', async () => {
     const local = await connectFlat()
     const nonce = await client.readContract({ address: team, abi: SAFE_ABI, functionName: 'nonce' })

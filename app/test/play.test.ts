@@ -10,7 +10,9 @@ import { joinedSafes } from '../src/lib/safe-list'
 import { addressBook } from '../src/lib/recipients'
 import { partyEnsNames, partyName, readActivity } from '../src/lib/activity'
 import { quoteCall } from '../src/lib/safe-quote'
+import { simulate } from '../src/lib/balance-changes'
 import { ctxFor } from '../src/lib/chain'
+import type { SiteTx } from '../src/lib/flat-dapps'
 import { sendCallsWant } from '../src/lib/batch'
 import { ensName } from '../src/lib/ens'
 import { heldTokens, knownHoldings, seenTokens } from '../src/lib/held-tokens'
@@ -847,6 +849,17 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     expect([ask.origin, ask.tx, ask.refused]).toEqual([SITE, undefined, 'Your wallet needs more ETH to pay the fee for this transaction. It holds 0.0025 ETH, and this transaction sends 0.002 ETH; the fee is up to 0.000713 ETH.'])
     expect(STATES.find((x) => x.id === 'site-low-eth')!.label).toContain(`“${ask.refused}”`)
     expect(await (await ctxFor(db, CHAIN)).client.getBalance({ address: WALLET })).toBe(LOW_ETH_SAMPLE.balance)
+  })
+
+  it('flat-site-swap: the sample chain runs the Swap, 0.01 ETH out and USDC in; flat-site-tx, no wallet created there, has no estimate, as its label says (#357)', async () => {
+    const run = async (id: string) => {
+      const { db } = await seeded(id)
+      return simulate(await ctxFor(db, CHAIN), WALLET, (SITE_ASK.ask!.tx as SiteTx).tx).catch(() => null)
+    }
+    const ran = await run('flat-site-swap')
+    expect(ran?.kind === 'ran' && ran.success && ran.moves.map((m) => [m.asset.kind === 'eth' ? 'ETH' : m.asset.token.toLowerCase(), m.out, m.in])).toEqual([['ETH', parseEther('0.01'), 0n], [USDC.toLowerCase(), 0n, 365_300_000n]])
+    expect(await run('flat-site-tx')).toBeNull()
+    expect(STATES.find((x) => x.id === 'flat-site-tx')!.label).toContain('“Could not estimate balance changes.”')
   })
 
   it('flat-sites and flat-sites-none: the flat wallet’s Connected sites at the wallet’s route, the sample site seeing the wallet in one, none in the other', async () => {
