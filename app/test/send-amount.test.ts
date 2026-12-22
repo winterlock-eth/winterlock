@@ -324,14 +324,14 @@ describe('the amount’s line, G5', () => {
   })
 
   it('keeps one line in the 288 px of Chrome’s 320 px side panel, the slider never under its least', () => {
-    // measured in Chrome at the small size, 13 px, tabular figures ("≈" from the fallback font)
-    const SMALL: Record<string, number> = { '≈ $1,350.04': 77, '≈ $319.94': 66, '≈ $12,343.20': 85.2, '0.0168 ETH': 71.3, 'Max: 0.42': 57.5, 'Max: 320': 54.8, 'Max: 12.34K': 74, 'Max: $1.35K': 73.4 }
+    // measured in Chrome at the small size, 13 px, tabular figures ("≈" the body face’s own, #203)
+    const SMALL: Record<string, number> = { '≈ $1,350.04': 73.3, '≈ $319.94': 62.4, '≈ $12,343.20': 81.5, '0.0168 ETH': 71.3, 'Max: 0.42': 57.5, 'Max: 320': 54.8, 'Max: 12.34K': 74, 'Max: $1.35K': 73.4 }
     const gap = px('var(--space-2)', 16)
     const wide = px('var(--space-4)', 16)
     const slider = (room: string, max: string) => 288 - (gap + SMALL[room] + wide + SMALL[max] + gap + px('var(--target)', 16))
     // 0.42 ETH, 320 USDC, 12,345.67 USDC, and 0.42 ETH in dollars
     const widths = [slider('≈ $1,350.04', 'Max: 0.42'), slider('≈ $319.94', 'Max: 320'), slider('≈ $12,343.20', 'Max: 12.34K'), slider('0.0168 ETH', 'Max: $1.35K')]
-    expect(widths.map((w) => Math.round(w * 10) / 10)).toEqual([77.5, 91.2, 52.8, 67.3])
+    expect(widths.map((w) => Math.round(w * 10) / 10)).toEqual([81.2, 94.8, 56.5, 67.3])
     expect(Math.min(...widths)).toBeGreaterThanOrEqual(px('var(--space-8)', 16))
   })
 

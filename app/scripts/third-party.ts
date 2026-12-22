@@ -27,6 +27,7 @@ export const LICENCES: Record<string, string> = {
   'fonts/alpenglow-mask.woff2': 'fonts/OFL-dm-mono.txt', // DM Mono's "#" alone: a Modified Version of DM Mono
   'fonts/atkinson-mono.woff2': 'fonts/OFL-atkinson-mono.txt',
   'fonts/atkinson-next.woff2': 'fonts/OFL-atkinson-next.txt',
+  'fonts/atkinson-next-approx.woff2': 'fonts/OFL-atkinson-next.txt', // its "≈" alone
   'fonts/bricolage-grotesque.woff2': 'fonts/OFL-bricolage-grotesque.txt',
   'fonts/dm-mono-400.woff2': 'fonts/OFL-dm-mono.txt',
   'fonts/dm-mono-500.woff2': 'fonts/OFL-dm-mono.txt',
