@@ -473,13 +473,13 @@ describe('a payment in a block that isn’t final yet', () => {
 })
 
 describe('Transaction details', () => {
-  it('once Paid, as the wallet records it and its Activity lists it; none while it waits for signatures, is sent or in its block, nor after a failure', async () => {
+  it('once Paid, as the wallet records it and its Activity lists it; or Failed on chain; none while it waits for signatures, is sent or in its block, nor where another transaction used its nonce (#336)', async () => {
     const DETAILS = `/safe/${CHAIN}/${SAFE}/activity/tx/${HASH}`
     const why = 'The payment failed and used the nonce. Check the fee before paying again.'
-    const at: TeamStanding[] = [{ phase: 'signatures', have: 1, of: 2 }, { phase: 'sending' }, { phase: 'included', block: 7n, transaction: TX, ok: false }, { phase: 'failed', transaction: TX, why }, { phase: 'paid', transaction: TX }]
+    const at: TeamStanding[] = [{ phase: 'signatures', have: 1, of: 2 }, { phase: 'sending' }, { phase: 'included', block: 7n, transaction: TX, ok: false }, { phase: 'failed', transaction: TX, why }, { phase: 'failed', why: TEAM_TEXTS.replaced }, { phase: 'paid', transaction: TX }]
     for (const s of at) {
       await result({ standing: async () => s, details: DETAILS })
-      expect(last()).toMatchObject({ phase: s.phase, details: s.phase === 'paid' ? DETAILS : undefined })
+      expect(last()).toMatchObject({ phase: s.phase, details: s.phase === 'paid' || (s.phase === 'failed' && s.transaction) ? DETAILS : undefined })
     }
   })
 })

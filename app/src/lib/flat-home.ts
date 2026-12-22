@@ -71,7 +71,7 @@ export interface FlatRecord {
 export const flatRecords = (db: IDBDatabase, chain: number, safe: Address): Promise<FlatRecord[]> => sealedRecords(db, `${OUTCOME}${chain}:${getAddress(safe)}:`)
 
 /** The wallet's payments from `safe` it saw done in a block, their outcome not recorded yet: its own
- * (flat-owner.ts, donePayments), and a team Safe's (team-send.ts, keepPaid). A hint each: a
+ * (flat-owner.ts, donePayments), and a team Safe's (team-send.ts, keepRun). A hint each: a
  * reorganization can have taken the block away since. */
 async function doneRecords(db: IDBDatabase, chain: number, safe: Address): Promise<FlatRecord[]> {
   const own = await donePayments(db, chain, safe).catch(() => [])

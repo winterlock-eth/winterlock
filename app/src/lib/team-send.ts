@@ -11,7 +11,7 @@
 //            the signer who completed it, or later by Send on its review
 //   follow   where it stands: its signatures, handed in, in a block, paid; or replaced, where
 //            another transaction used its nonce, as the Safe's execution at that nonce shows. Once
-//            paid it is recorded where the wallet's Activity reads its payments (flat-home.ts,
+//            paid or failed it is recorded where the wallet's Activity reads its payments (flat-home.ts,
 //            flatRecords)
 // Each vote is sealed before it is posted (teamVote), so one whose answer was lost goes again as
 // the same bytes. The wallet's own pending payment isn't used: one doesn't block the other.
@@ -241,7 +241,7 @@ export type TeamStanding =
  * Safe's nonce, and its signatures as the Safe counts them. Once its nonce is used, the Safe's
  * execution at that nonce says whether it was this transaction: one executed directly, or whose
  * record the relayer no longer has, is paid all the same. Paid once its block is final: recorded
- * then for Activity, which lists it from its block on (keepPaid). */
+ * then for Activity, which lists it from its block on (keepRun); one that failed, once it is final. */
 export async function teamStanding(env: Env, local: Local, safe: Address, tx: SafeTx, hash: Hex): Promise<TeamStanding> {
   const { chain, client } = local
   let rec: RelayedView | null = null
@@ -255,7 +255,7 @@ export async function teamStanding(env: Env, local: Local, safe: Address, tx: Sa
   const ran = async (run: Execution): Promise<TeamStanding> => {
     const transaction = run.receipt.transactionHash
     const { final } = await confirmation(client, chain, run.receipt.blockNumber, run.receipt.blockHash)
-    if (run.success) await keepPaid(env.db, chain, getAddress(safe), tx, hash, transaction, run.refund, final)
+    if (run.success || final) await keepRun(env.db, chain, getAddress(safe), tx, hash, run, final)
     if (!final) return { phase: 'included', block: run.receipt.blockNumber, transaction, ok: run.success }
     if (!run.success) return { phase: 'failed', transaction, why: TEAM_TEXTS.failed }
     return { phase: 'paid', transaction }
@@ -317,14 +317,15 @@ async function usedNonce(local: Local, safe: Address, nonce: bigint): Promise<Ex
   return consumedNonce(local, safe, nonce, low, high)
 }
 
-/** A team Safe's paid transaction where Activity reads the wallet's payments (flat-home.ts,
- * flatRecords: flat-outcome.v1:<chain>:<safe>:<SafeTx hash>:<registration>, the registration of
- * this browser's payment key for the Safe), sealed as they are. Not the wallet's last outcome, which
- * is its own Safe's. Before its block is final (`final` false), only a hint under a key of its own,
- * which Activity checks on chain at each read. Without a key here there is nothing to record it under. */
-async function keepPaid(db: IDBDatabase, chain: number, safe: Address, tx: SafeTx, hash: Hex, transaction: Hex, refund: bigint, final: boolean) {
+/** A team Safe's executed transaction, paid or failed, where Activity reads the wallet's payments
+ * (flat-home.ts, flatRecords: flat-outcome.v1:<chain>:<safe>:<SafeTx hash>:<registration>, the
+ * registration of this browser's payment key for the Safe), sealed as they are. Not the wallet's last
+ * outcome, which is its own Safe's. Before its block is final (`final` false), one paid is only a hint
+ * under a key of its own, which Activity checks on chain at each read; one that failed isn't kept yet.
+ * Without a key here there is nothing to record it under. */
+async function keepRun(db: IDBDatabase, chain: number, safe: Address, tx: SafeTx, hash: Hex, run: Execution, final: boolean) {
   const registration = await teamRegistration(db, chain, safe)
   if (!registration) return
-  const summary = { status: 'paid' as const, hash, safe, nonce: String(tx.nonce), transaction, winner: hash, refund: String(refund) }
+  const summary = { status: run.success ? ('paid' as const) : ('failed' as const), hash, safe, nonce: String(tx.nonce), transaction: run.receipt.transactionHash, winner: hash, refund: String(run.refund) }
   await writeStrict(db, 'settings', [{ key: `${final ? 'flat-outcome.v1:' : FLAT_INCLUDED_PREFIX}${chain}:${safe}:${hash}:${registration}`, value: { saved: { safeTx: flatTxJson(tx) }, summary } }])
 }

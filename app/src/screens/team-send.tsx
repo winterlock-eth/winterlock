@@ -117,8 +117,8 @@ function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?:
  * proposer's form), after that refusal alone where it leads back to the review (`onRefused`). A
  * post that failed is held to send again, as the same bytes, unless the relayer's queue turns out
  * to hold this browser's vote (`held`): then it counts as posted; a fully signed one nobody handed
- * in is held to hand in (`handIn`). Once Paid, Transaction details opens `details`: its Activity
- * lists it from its block on (lib/team-send.ts, keepPaid). One the relayer refuses at its signed fee
+ * in is held to hand in (`handIn`). Once Paid, or Failed on chain, Transaction details opens
+ * `details`: its Activity lists it then (lib/team-send.ts, keepRun). One the relayer refuses at its signed fee
  * (FeeMovedError) isn't held to send again: Review again (`renew`) opens a new review of it, which
  * needs its own hold. */
 export function TeamResult(props: {
@@ -256,7 +256,7 @@ export function TeamResult(props: {
       behind={at.behind}
       relayed
       home={props.home}
-      details={at.phase === 'paid' ? props.details : undefined}
+      details={at.phase === 'paid' || (at.phase === 'failed' && at.hash) ? props.details : undefined}
       busy={act.busy}
       onCheck={posted && at.phase === 'included' ? () => void act.run(follow) : undefined}
       onResend={!posted && act.error ? () => void post(true) : at.ready && !stuck ? () => void handIn() : undefined}
