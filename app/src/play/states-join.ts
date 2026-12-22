@@ -121,7 +121,11 @@ export async function shown(selector: string): Promise<HTMLElement> {
   throw new Error(`play: ${selector} never showed`)
 }
 
-export const openMenu = async () => (await shown('[data-testid="safe-switch"]')).click()
+export const openMenu = async () => {
+  // once Home shows its tokens: its bar is made anew as the chosen account is read
+  await shown('[data-testid="token-row"]')
+  ;(await shown('[data-testid="safe-switch"]')).click()
+}
 
 /** Taps "Add this Safe" once the name's field shows, after the check, with no name typed. */
 async function useUnnamed() {
@@ -241,7 +245,17 @@ export const JOIN_STATES: State[] = [
   },
   { id: 'join-done', label: 'Adding a Safe, 7: “You can sign for this Safe”, both networks done, “2 transactions wait for your signature.”; Open the Safe, plus “See how to protect it” when old signers can still sign', route: team('done'), seed },
   { id: 'join-home', label: 'Adding a Safe, 8: Home on the joined Safe, the switcher naming it, its block “2 to sign”', route: `/safe/${CHAIN}/${SAFE}`, seed: joined },
-  { id: 'join-switched', label: 'Adding a Safe, 9: the account menu, your wallet, then the joined Safe under Safes, open, its 2 to sign', route: '/', seed: joined, then: openMenu },
+  { id: 'join-switched', label: 'Adding a Safe, 9: the account menu, your wallet, then the joined Safe under Safes, open; each address and its icon a button of its own that copies it, only as wide as they are, the rest of the row opens the account', route: '/', seed: joined, then: openMenu },
+  {
+    id: 'join-switched-menu',
+    label: 'Adding a Safe, 9: the Safe’s three dots open in the account menu: Rename, Exposure check (the Check screen for this Safe), View on the explorer, Hide from this list',
+    route: '/',
+    seed: joined,
+    then: async () => {
+      await openMenu()
+      ;(await shown('[data-testid="safe-more"]')).click()
+    },
+  },
   {
     id: 'join-not-signer',
     label: 'Adding a Safe your Winterlock signer isn’t on yet: 2 of 3 Safe of three keys; Name on top, each signer offered to the address book, and “Watch this Safe” which adds it and opens the one-time next-steps modal',

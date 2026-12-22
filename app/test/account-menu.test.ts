@@ -181,7 +181,7 @@ describe('hiding a Safe and showing it again', () => {
     let p = menuParts(l, owner, null)
     expect(p.recent.map((s) => s.safe)).toEqual([safes[1].safe])
     expect(p.more.map((s) => [s.safe, s.hidden])).toEqual([[safes[0].safe, true]])
-    expect(safeActions(p.more[0])).toEqual(['rename', 'copy', 'explorer', 'show'])
+    expect(safeActions(p.more[0])).toEqual(['rename', 'exposure', 'explorer', 'show'])
 
     await hideSafe(db, SEPOLIA, safes[0].safe, false)
     l = await joinedSafes(db)
@@ -286,10 +286,10 @@ describe('the menus', () => {
     expect(readFileSync(new URL('../src/ui.tsx', import.meta.url), 'utf8')).not.toContain('↗')
   })
 
-  it('a Safe’s own: Rename, Copy address, View on the explorer, Hide from this list, in that order', () => {
-    const labels = { rename: TEXTS.rename, copy: TEXTS.copy, explorer: TEXTS.explorer, hide: TEXTS.hide, show: TEXTS.show }
-    expect(safeActions({ chain: SEPOLIA }).map((a) => labels[a])).toEqual(['Rename', 'Copy address', 'View on the explorer', 'Hide from this list'])
-    expect(safeActions({ chain: SEPOLIA, hidden: true }).map((a) => labels[a])).toEqual(['Rename', 'Copy address', 'View on the explorer', 'Show again'])
+  it('a Safe’s own: Rename, Exposure check (Max, 22 Dec: its address is copied from its row), View on the explorer, Hide from this list, in that order', () => {
+    const labels = { rename: TEXTS.rename, exposure: TEXTS.exposure, explorer: TEXTS.explorer, hide: TEXTS.hide, show: TEXTS.show }
+    expect(safeActions({ chain: SEPOLIA }).map((a) => labels[a])).toEqual(['Rename', 'Exposure check', 'View on the explorer', 'Hide from this list'])
+    expect(safeActions({ chain: SEPOLIA, hidden: true }).map((a) => labels[a])).toEqual(['Rename', 'Exposure check', 'View on the explorer', 'Show again'])
     expect(TEXTS.options('Treasury')).toBe('Options for Treasury')
   })
 

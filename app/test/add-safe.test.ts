@@ -3,18 +3,22 @@
 // its field; then the Safe's own screen, its signers as the person's records name them.
 
 import { IDBFactory } from 'fake-indexeddb'
-import { h, render } from 'preact'
+import { type ComponentChildren, h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext, type AppState } from '../src/app'
 import { openDb } from '../src/lib/db'
-import { renameSafe } from '../src/lib/account-menu'
+import { TEXTS as MENU, renameSafe } from '../src/lib/account-menu'
 import { addressBook } from '../src/lib/recipients'
+import { chooseSafe } from '../src/lib/current'
 import { addSafe } from '../src/lib/safe-list'
 import { SAFE_141 } from '../src/lib/solo'
 import { JOIN_SAMPLE, REGULAR_ONE_SAFE, seed } from '../src/play/states-join'
 import { CHAIN, NOT_LISTED, OWNER, PROPOSER, SAFE, TEAMMATE, type World, network, standIns } from '../src/play/world'
+import { checkRoute } from '../src/screens/check'
 import { JoinPage, type JoinPort, joinRoute } from '../src/screens/join'
+import { SafeSwitch } from '../src/screens/switcher'
+import { HeaderExtra, Screen } from '../src/ui'
 import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
 
 let doc: MiniDocument
@@ -43,8 +47,8 @@ async function until(done: () => unknown) {
   expect(done(), 'shown').toBeTruthy()
 }
 
-/** The screen at `route` over the sample's records, with `port`. */
-async function open(route: string, port: JoinPort = JOIN_SAMPLE, also?: (db: IDBDatabase, w: World) => Promise<unknown>) {
+/** `screen` at `route` over the sample's records, and what `also` adds to them. */
+async function mount(route: string, screen: ComponentChildren, also?: (db: IDBDatabase, w: World) => Promise<unknown>) {
   const w = standIns()
   network(w)
   const db = await openDb(new IDBFactory())
@@ -52,9 +56,12 @@ async function open(route: string, port: JoinPort = JOIN_SAMPLE, also?: (db: IDB
   await also?.(db, w)
   place.hash = `#${route}`
   const app = { env: { db, core: {} as never }, safeAccount: { owner: OWNER }, reload: async () => {} } as AppState
-  await act(() => render(h(AppContext.Provider, { value: app }, h(JoinPage, { p: route.split('/').filter(Boolean), owner: OWNER, port })), root as never))
+  await act(() => render(h(AppContext.Provider, { value: app }, screen), root as never))
   return { db, w }
 }
+
+/** Add a Safe's screen at `route`, with `port`. */
+const open = (route: string, port: JoinPort = JOIN_SAMPLE, also?: Parameters<typeof mount>[2]) => mount(route, h(JoinPage, { p: route.split('/').filter(Boolean), owner: OWNER, port }), also)
 
 describe('the Safes you sign for', () => {
   const finds = (find: NonNullable<JoinPort['find']>): JoinPort => ({ chain: JOIN_SAMPLE.chain, find })
@@ -173,5 +180,46 @@ describe('the Safe’s signers and its read (#393)', () => {
     await act(() => q('join-check-again')!.click())
     await until(() => q('join-name'))
     expect([reads, q('join-check-again'), q('error'), words('join-use')]).toEqual([2, null, null, 'Add this Safe'])
+  })
+})
+
+describe('the account menu’s rows (Max, 22 Dec)', () => {
+  const copied: string[] = []
+  const rows = () => doc.querySelectorAll('.switcher__menu [data-testid="safe-row-copy"]')
+
+  const menu = async () => {
+    const bar = h(HeaderExtra.Provider, { value: h(SafeSwitch, null) }, h(Screen, { title: 'Settings', children: null }))
+    await mount('/settings', bar, async (db) => {
+      await addSafe(db, CHAIN, SAFE)
+      await chooseSafe(db, CHAIN, SAFE)
+    })
+    await until(() => q('safe-switch')?.getAttribute('data-safe'))
+    await act(() => q('safe-switch')!.click())
+    await until(() => rows().length === 2)
+  }
+
+  it('each address with its icon is a button of its own beside the row’s link, which copies the whole address and leaves the menu open; the link still opens the account', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => void copied.push(t) } })
+    await menu()
+    // the wallet's and the Safe's, neither inside a link or another button
+    for (const b of rows()) {
+      const li = b.parentNode!.parentNode as MiniElement
+      expect(li.tagName).toBe('LI')
+      expect(li.querySelector('a')!.querySelector('button')).toBeNull()
+      expect(li.querySelector('a')!.getAttribute('data-testid')).toBe('safe-option')
+      expect(b.getAttribute('aria-label')).toMatch(/^Copy address: 0x[0-9a-fA-F]{6}…[0-9a-fA-F]{6}$/)
+    }
+    await act(async () => rows()[1].click())
+    expect(copied).toEqual([SAFE])
+    expect([!!q('safe-menu'), place.hash]).toEqual([true, '#/settings'])
+    expect(rows()[1].getAttribute('class')).toContain('is-done')
+  })
+
+  it('a Safe’s own menu has no copy, and its Exposure check opens the check of that address on its network', async () => {
+    await menu()
+    await act(() => q('safe-more')!.click())
+    const items = q('safe-own-menu')!.querySelectorAll('[role="menuitem"]')
+    expect(items.map((i) => i.textContent)).toEqual([MENU.rename, 'Exposure check', `${MENU.explorer} (opens in a new tab)`, MENU.hide])
+    expect(q('safe-exposure')!.getAttribute('href')).toBe(`#${checkRoute(CHAIN, SAFE)}`)
   })
 })

@@ -550,6 +550,7 @@ describe('the play states', () => {
       'join-done',
       'join-home',
       'join-switched',
+      'join-switched-menu',
       'join-not-signer',
       'join-one-key',
       'join-guide-ask',

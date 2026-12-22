@@ -38,12 +38,10 @@ export const TEXTS = {
   options: (name: string) => `Options for ${name}`,
   /** a Safe's own menu */
   rename: 'Rename',
-  copy: COPY_TEXTS.copy,
+  exposure: 'Exposure check',
   explorer: 'View on the explorer',
   hide: 'Hide from this list',
   show: 'Show again',
-  /** said once the address is copied */
-  copied: COPY_TEXTS.copied,
   /** the rename form */
   name: 'Name',
   save: 'Save',
@@ -132,11 +130,12 @@ export function barName(s: { chain: number; safe: Address; name?: string }, owne
   return s.name ? TEXTS.teamNamed(s.name) : TEXTS.team
 }
 
-/** What a Safe's own menu holds, in order; the explorer's link only on a chain with one. */
-export type SafeAction = 'rename' | 'copy' | 'explorer' | 'hide' | 'show'
+/** What a Safe's own menu holds, in order; the explorer's link only on a chain with one. Its address
+ * is copied from its row (screens/switcher.tsx, RowCopy). */
+export type SafeAction = 'rename' | 'exposure' | 'explorer' | 'hide' | 'show'
 
 export function safeActions(s: { chain: number; hidden?: boolean }): SafeAction[] {
-  return ['rename', 'copy', ...(chainById(s.chain).explorer ? (['explorer'] as const) : []), s.hidden ? 'show' : 'hide']
+  return ['rename', 'exposure', ...(chainById(s.chain).explorer ? (['explorer'] as const) : []), s.hidden ? 'show' : 'hide']
 }
 
 /** The Safe's page on its chain's explorer, or null on a chain with none. */
