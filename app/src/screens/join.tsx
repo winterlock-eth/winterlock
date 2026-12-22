@@ -1,6 +1,7 @@
 // Adding a Safe (design/components.css, 55; Max, 17 Dec, Q206): from the switcher's "Add a Safe",
 // the Safes the relayer lists with the member's Winterlock signer, or one added by its address or
-// its QR code; then the Safe and its check (safe-check.tsx), then a name for the member alone, or
+// its QR code; then the Safe: a name for the member alone on top, its address, networks and check
+// (safe-check.tsx), each signer named from the address book or offered to it from its row; or
 // why it can't be added, from its version and settings as read (lib/safe-settings.ts,
 // setupRefusal: the setup the wallet signs for); then this browser's own payment key for it, one key a Safe, which signs
 // for that Safe alone: its review, the hold, one transaction a network, and the Safe opened on its
@@ -17,6 +18,7 @@ import { useApp } from '../app'
 import { COPY_TEXTS, TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { namesOf, shownName } from '../lib/account-networks'
 import { chooseSafe } from '../lib/current'
+import { type BookEntry, addressBook, saveToBook } from '../lib/recipients'
 import { checkSafeSigners } from '../lib/safe-check'
 import { addSafe } from '../lib/safe-list'
 import type { Env } from '../lib/flows'
@@ -27,7 +29,8 @@ import { keyTerms } from './key-terms'
 import { NameField, hasName, useMissing } from './name-field'
 import { type AskState, SafeField, askState, askWords } from './safe-ask'
 import { TEXTS as SETTINGS_TEXTS, SafeSettingsView, useSafeSettings } from './guards'
-import { type CheckState, SafeCheck } from './safe-check'
+import { BOOK_TEXTS } from './recipients'
+import { type CheckState, SafeCheck, type SignerBook } from './safe-check'
 import { Who, useJoinedSafes } from './switcher'
 
 /** A Safe the relayer lists with the member's Winterlock signer: where it is read, the networks it
@@ -48,6 +51,7 @@ export interface JoinSample {
   chain: number
   found: FoundSafe[]
   scanned: Address
+  kinds?: Record<string, SignerKinds>
 }
 
 /** The wallet's own read of a Safe for joining: why it can't be added, else whether the member signs
@@ -76,6 +80,9 @@ export interface JoinPort {
   grant?(env: Env, chain: number, safe: Address, step: (label: string) => void): Promise<void>
   /** how many of the Safe's transactions wait for the member's signature, counted as Home counts them */
   waits?(env: Env, chain: number, safe: Address): Promise<number>
+  /** what each Safe's signers are, by the Safe's lower-case address, fixed: the catalog's stand-ins
+   * for the labels the wallet's read gives (JoinRead.kinds) */
+  kinds?: Record<string, SignerKinds>
 }
 
 /** Every sentence of these screens, in one place. */
@@ -96,7 +103,8 @@ export const JOIN_TEXTS = {
   on: (chains: number[]) => `On ${namesOf(chains)}`,
   name: 'Name',
   nameHint: 'Only you see it.',
-  use: 'Use this Safe here',
+  /** the way on for one of its signers (Max, 21 Dec, #372: "Give other copy for “use this safe here”") */
+  use: 'Add this Safe',
   /** why the join check refuses a Safe (lib/safe-settings.ts, SetupRefusal): its line, then "Why?"
    * and its tip; a module guard's and no handler's as the Safe's screen says them (guards.tsx) */
   refused: {
@@ -382,9 +390,11 @@ function Refused(props: { why: SetupRefusal }) {
   )
 }
 
-/** The Safe: its address, its networks and its check; once the check and its version and settings
- * have read, a name for the member, then for a signer "Use this Safe here", else that they can
- * watch it and may ask to be added; where the wallet doesn't sign for its setup
+/** The Safe, in Max's order (21 Dec, #372): once the check and its version and settings have read,
+ * a name for the member on top; its address beside its picture, its networks, and its check, each
+ * signer named from the address book or offered to it from its row, the member's own "You"
+ * (safe-check.tsx, CheckView); then for a signer "Add this Safe", else that they can watch it and
+ * may ask to be added, said over the check; where the wallet doesn't sign for its setup
  * (lib/safe-settings.ts, setupRefusal), why it can't be added, above the check, and nothing to go on
  * with. The wallet's port reads it with its own checks (JoinRead), which decide; the play page's
  * reads its settings beside the check, and `refused` is its route's refusal, whatever the Safe's
@@ -427,13 +437,50 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
   const named = hasName(name)
   const need = useMissing()
   const key = keyOf(chain, safe)
+  // the address book, for the signers' names; null while it is read
+  const [entries, setEntries] = useState<BookEntry[] | null>(null)
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    addressBook(db).then(setEntries, () => setEntries([]))
+  }, [])
+  const book: SignerBook | undefined = entries
+    ? {
+        name: (a) => entries.find((e) => e.address.toLowerCase() === a.toLowerCase())?.name || null,
+        said,
+        save: async (a, n, anyway) => {
+          const got = await saveToBook(db, a, n, anyway)
+          if ('entry' in got) {
+            setEntries((had) => [...(had ?? []).filter((e) => e.address.toLowerCase() !== a.toLowerCase()), got.entry])
+            setSaid(BOOK_TEXTS.added(got.entry.name))
+          }
+          return got
+        },
+      }
+    : undefined
   // back from the ask's "Watch this Safe" without a name: marked once the field shows
   useEffect(() => {
     if (read && !refused && nameAsked.delete(key)) need.flag(true)
   }, [read])
   return (
     <Screen title={name.trim() || MENU.team} back="/join" steps={refused || (read && !signer) ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '' }}>
-      <AddrBlocks value={safe} testid="join-address" />
+      {read && !refused && (
+        <NameField
+          label={T.name}
+          hint={T.nameHint}
+          placeholder={MENU.team}
+          value={name}
+          onValue={(v) => {
+            names.set(key, v)
+            setName(v)
+          }}
+          need={need}
+          testid="join-name"
+        />
+      )}
+      <div class="addr-pic-row" data-testid="join-safe">
+        <AddrPic address={safe} size={32} />
+        <AddrBlocks value={safe} testid="join-address" />
+      </div>
       <p class="net-line t-small" data-testid="join-on">
         <NetworkMarks chains={chains} firstOnTop />
         {T.on(chains)}
@@ -450,20 +497,6 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
           <strong>{T.notSigner}</strong> {T.notSignerLead}
         </p>
       )}
-      {read && !refused && (
-        <NameField
-          label={T.name}
-          hint={T.nameHint}
-          placeholder={MENU.team}
-          value={name}
-          onValue={(v) => {
-            names.set(key, v)
-            setName(v)
-          }}
-          need={need}
-          testid="join-name"
-        />
-      )}
       {own && 'failed' in own && <ErrorLine error={own.failed} />}
       <SafeCheck
         chain={chain}
@@ -475,7 +508,8 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
           setCheck(s)
         }}
         modulesSaid={refused === 'module'}
-        kinds={mine?.kinds}
+        kinds={mine?.kinds ?? port.kinds?.[safe.toLowerCase()]}
+        book={book}
       />
       {!refused && (port.read ? !(own && 'failed' in own) : check.kind !== 'failed') && (
         <ScreenFoot testid="join-foot">

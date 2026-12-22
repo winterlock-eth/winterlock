@@ -82,6 +82,7 @@
         hairline (extension)
     60. The submitting strip under the site bar: a transaction or a cancellation going out, and
         still pending (Copy 2A; extension)
+    61. A checkbox field: one thing the person ticks as done
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -13012,6 +13013,26 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    the screen to the top, its edge and label in the danger colour, "Enter Name", one shake, focus
    in it; "Watch this Safe" on the ask's screen, which has no name, comes back to the Safe's screen
    to do the same.
+   The Safe's screen in Max's order (21 Dec, issue #372 of the public repository; for Max to see),
+   top to bottom: the name (4), once the check has read and only for a Safe that can be added
+   (Q233), so it stands first and the rest shifts down by its height as it shows; the Safe's
+   address in blocks (31) beside its 32 px picture (.addr-pic-row, 40), as Send shows "To"; its
+   networks ("On Sepolia", 49); a note on what the person can do here (a refusal, or "You're not
+   one of its signers.", 1); then the check (37): the threshold, the signers, the verdict.
+   On this screen each signer the person's accounts or address book name shows the name before its
+   short address, as the address book's rows show an entry (.safe-check__name, bold in the
+   display face; the short address after it, as everywhere); the person's own signer is named
+   "You" the same way, its line "Your Winterlock signer" where the wallet's read labels it so
+   (still a label, never a check: its band stays the unknown's dashed outline, never amber). A
+   signer nothing names offers Send's hint under its line (.safe-check__book, .to-hint, 50): the
+   book's icon centred under the picture, as the line's glyph is, and "Add to address book" under
+   the name, a 44 px target; it opens Send's naming step (.to-recipient__naming, 50) in the hint's
+   place, the row's width from the picture's column: the name field for this signer's address,
+   Save, and the cross that cancels it, as Escape does, focus back on the hint. Saved, the name
+   stands before the short address, the hint is gone and a polite live region says "Added to your
+   address book as “Alice”."; a look-alike of an address already known shows its warning and
+   "Hold to save it anyway" under the step, as under Send's "To". The button that goes on is
+   "Add this Safe", where it said "Use this Safe here".
    A Safe that can't be added says so in a danger note (1) above the check's threshold, so it
    shows without scrolling: one line and "Why?", a term (1) whose tip says why and what to do.
    One case for each reason the wallet's check gives (johba's review of #310, 18 Dec): "Can't add:
@@ -13031,7 +13052,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    networks) and how it is signed (the manager key); Hold to confirm (3); one transaction a
    network, each with its state. The end says what waits for the person's signature (51), and
    opens the Safe's Home.
-   Contrast on night (#141929): the heading --text-muted, as 54's.
+   Contrast on night (#141929): the heading --text-muted, as 54's; a signer's name --ink-on-dark,
+   15.3:1, the hint --ink-muted-night, 6.2:1 (--ink-on-dark on hover, 15.3:1).
    <section class="join"><div class="join__group"><h2 class="join__head">Safes you sign for</h2><ul class="list"><li><a class="list-row list-row--link" href="…"><span class="addr-pic">…</span><span class="list-row__main"><span class="switcher__line">…</span><span class="switcher__meta">…</span></span><span class="list-row__side">2 of 3<svg class="list-row__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span></a></li></ul></div>…</section> */
 .join {
   display: flex;
@@ -13066,6 +13088,45 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 .list-row:has(> .net-mark) {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+}
+
+/* A signer's name on the Safe's screen (21 Dec, #372): before its short address in the row's
+   name line (37, .safe-check__who), "You" for the person's own; the short address after it as
+   everywhere (31), its ends in the text colour, so it stays readable to compare.
+   <span class="safe-check__who"><span class="safe-check__name">Alice</span> <code class="addr-short">…</code></span> */
+.safe-check__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Naming a signer from its row: Send's hint, its naming step, a look-alike's warning and hold,
+   across the row from the picture's column, 4 px under the line (the row's gap), 8 px apart. The
+   hint's icon centred under the picture as the line's glyph, its words under the name.
+   <div class="safe-check__book"><button type="button" class="to-hint"><svg class="to-hint__icon" …><use href="icons.svg#addr-book"/></svg><span class="to-hint__words">Add to address book</span></button></div> */
+.safe-check__book {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-inline-start: var(--space-3);
+}
+
+.safe-check__book > :not(.to-hint) {
+  align-self: stretch;
+}
+
+.safe-check__book > .to-hint {
+  gap: var(--space-2);
+}
+
+.safe-check__book > .to-hint .to-hint__icon {
+  margin-inline: calc((var(--picture) - var(--space-4)) / 2);
+}
+
+.safe-check__book > .to-recipient__naming {
+  margin-bottom: 0;
 }
 
 /* What this browser's key can and can't do, a state mark (5) a line, 8 px apart, no bullets.
@@ -14247,4 +14308,56 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   .submit-strip__row {
     padding-inline: var(--screen-side-wide);
   }
+}
+
+/* =============================================================================================
+   61. A checkbox field (21 Dec; issue #369 of the public repository): one thing the person ticks
+   for themselves, such as a task tried, where nothing follows the tick. Not for a choice an action
+   follows (.choice, 4) and not for a setting (.switch, 32). The whole field is the label, --target
+   tall (44 px), inside the field's edge: a native checkbox, which keeps the browser's keyboard and
+   the focus ring, then its words at the label size. Ticked, the box, the edge and the words turn
+   amber: amber means done, and the box's tick says it without colour.
+     <label class="check-field"><input type="checkbox"><span>I tried this</span></label>
+   ============================================================================================= */
+.check-field {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
+  border: var(--rule-w) solid var(--field-edge);
+  border-radius: var(--radius);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.check-field:is(:hover, .is-hover) {
+  background: var(--tint-hover);
+}
+
+.check-field > input {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  margin: 0;
+  accent-color: var(--heading-color);
+  cursor: pointer;
+}
+
+.check-field:has(> input:checked) {
+  border-color: var(--text-amber);
+  color: var(--text-amber);
+}
+
+.check-field > input:checked {
+  accent-color: var(--text-amber);
+}
+
+/* On night the native box unticked is a dark one, not a white square. */
+.stratum--night .check-field > input {
+  color-scheme: dark;
 }
