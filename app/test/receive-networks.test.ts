@@ -187,7 +187,10 @@ describe('the design copy', () => {
 
   it('the copy icon beside the address, under it where the two don’t fit', () => {
     expect(rule('.addr-copy-row')).toMatch(/flex-wrap: wrap/)
-    expect(rule('.addr-copy-row > :first-child')).toContain('flex: 1 0 auto;')
+    // a name longer than the row wraps beside the picture, never off the left edge (#334)
+    expect(rule('.addr-copy-row > :first-child')).toContain('flex: 1 1 auto;')
+    expect(rule('.addr-copy-row > :first-child')).toContain('min-width: 0;')
+    expect(rule('.to-recipient__name')).toContain('overflow-wrap: anywhere;')
   })
 })
 

@@ -6364,8 +6364,10 @@ html:has(.screen-foot),
   min-width: 0;
 }
 
+/* (a name longer than the row wraps beside its picture instead of pushing it off the left edge) */
 .addr-copy-row > :first-child {
-  flex: 1 0 auto;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .addr-copy-row > .addr-copy {
