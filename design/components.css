@@ -13104,7 +13104,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    short address, as the address book's rows show an entry (.safe-check__name, bold in the
    display face; the short address after it, as everywhere); the person's own signer is named
    "You" the same way, its line "Your Winterlock signer" where the wallet's read labels it so
-   (still a label, never a check: its band stays the unknown's dashed outline, never amber). A
+   (still a label, never a check: its band stays the unknown's dashed outline, never amber); a
+   Safe of their own among the signers goes by the name they gave it, as in Send. Each hint and
+   name field names its signer for a screen reader ("Add to address book: 0x9A0fe0…D5Cfe9"), and a
+   contract is saved tagged as one (22 Dec, issue #393 of the public repository). A
    signer nothing names offers Send's hint under its line (.safe-check__book, .to-hint, 50): the
    book's icon centred under the picture, as the line's glyph is, and "Add to address book" under
    the name, a 44 px target; it opens Send's naming step (.to-recipient__naming, 50) in the hint's

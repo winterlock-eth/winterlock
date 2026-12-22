@@ -535,15 +535,16 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
  * (`fieldRef`) with `name`, Save beside it unless a look-alike stands (`alike`), and a close button
  * at the row's end (Max, 15 Dec: "a close option when adding a user and typing the name. so I
  * cancel the creation of a new address entry"). Enter saves (`onSave`), never submitting Send's
- * form; the close button and Escape cancel (`onCancel`). */
-export function BookNaming(props: { name: string; onName: (name: string) => void; onSave: () => void; onCancel: () => void; alike: boolean; disabled?: boolean; fieldRef?: Ref<HTMLInputElement> }) {
+ * form; the close button and Escape cancel (`onCancel`). `of`: the address it names, short, in the
+ * field's accessible name, where a screen offers more than one. */
+export function BookNaming(props: { of?: string; name: string; onName: (name: string) => void; onSave: () => void; onCancel: () => void; alike: boolean; disabled?: boolean; fieldRef?: Ref<HTMLInputElement> }) {
   return (
     <div class="to-recipient__naming">
       <input
         ref={props.fieldRef}
         class="input"
         data-testid="to-book-name"
-        aria-label={BOOK_TEXTS.name}
+        aria-label={props.of ? `${BOOK_TEXTS.name}: ${props.of}` : BOOK_TEXTS.name}
         autocomplete="off"
         maxLength={NAME_MAX}
         placeholder={BOOK_TEXTS.namePlaceholder}

@@ -64,6 +64,8 @@ afterEach(() => {
   now.effects = false
 })
 vi.mock('../src/app', async (orig) => ({ ...(await orig<typeof import('../src/app')>()), useApp: () => ({ env: { db: {} } }) }))
+// the person's own accounts read: none but their wallet's
+vi.mock('../src/screens/switcher', async (orig) => ({ ...(await orig<typeof import('../src/screens/switcher')>()), useJoinedOwnState: () => ({ own: { wallet: null, accounts: [] }, error: null, retry: () => {} }) }))
 vi.mock('../src/screens/guards', async (orig) => ({ ...(await orig<typeof import('../src/screens/guards')>()), useSafeSettings: () => ({ s: now.settings, error: now.settingsError, reread: () => {} }) }))
 
 type Node = { type: unknown; props: { children?: unknown; class?: string; [k: string]: unknown } }

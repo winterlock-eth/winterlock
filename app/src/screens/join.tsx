@@ -19,7 +19,7 @@ import { COPY_TEXTS, TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { namesOf, readCtx, shownName } from '../lib/account-networks'
 import { safeState } from '../lib/chain'
 import { chooseSafe } from '../lib/current'
-import { type BookEntry, addressBook, saveToBook } from '../lib/recipients'
+import { type BookEntry, addressBook, ownRows, recipientName, saveToBook } from '../lib/recipients'
 import { type SafeSigners, SafeCheckError, checkSafeSigners } from '../lib/safe-check'
 import { addSafe } from '../lib/safe-list'
 import type { Env } from '../lib/flows'
@@ -32,8 +32,8 @@ import { NameField, hasName, useMissing } from './name-field'
 import { type AskState, SafeCheckButton, SafeField, askState, askWords, readAddress } from './safe-ask'
 import { TEXTS as SETTINGS_TEXTS, SafeSettingsView, useSafeSettings } from './guards'
 import { BOOK_TEXTS } from './recipients'
-import { type CheckState, SafeCheck, type SignerBook } from './safe-check'
-import { Who, useJoinedSafes } from './switcher'
+import { type CheckState, TEXTS as CHECK, SafeCheck, type SignerBook } from './safe-check'
+import { Who, useJoinedOwnState, useJoinedSafes } from './switcher'
 
 /** A Safe the relayer lists with the member's Winterlock signer: where it is read, the networks it
  * is on, its threshold and signers, and how many of its transactions wait for the member (the
@@ -463,15 +463,17 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
   const db = env.db
   const T = JOIN_TEXTS
   const [check, setCheck] = useState<CheckState>({ kind: 'reading' })
-  // its version and settings, read again with each "Check again" of its check
+  // its version and settings, and the port's own read, again with each "Check again"
   const [reads, setReads] = useState(0)
   const settings = useSafeSettings(chain, safe, reads)
   const [name, setName] = useState(names.get(keyOf(chain, safe)) ?? '')
   // the port's own read, where it has one: it decides, the check beside it only says
   const [own, setOwn] = useState<JoinRead | { failed: string } | undefined>(undefined)
   useEffect(() => {
-    if (!port.read) return
+    // read once is read: only a read that failed is made again
+    if (!port.read || (own && !('failed' in own))) return
     let live = true
+    setOwn(undefined)
     port.read(env, chain, safe).then(
       (r) => live && setOwn(r),
       (e) => live && setOwn({ failed: e instanceof Error ? e.message : String(e) }),
@@ -479,7 +481,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
     return () => {
       live = false
     }
-  }, [])
+  }, [reads])
   const mine = own && !('failed' in own) ? own : undefined
   const chains = chainsOf(port, chain, safe)
   const kinds = mine?.kinds ?? port.kinds?.[safe.toLowerCase()]
@@ -499,18 +501,19 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
   const named = hasName(name)
   const need = useMissing()
   const key = keyOf(chain, safe)
-  // the address book, for the signers' names; null while it is read
+  // the person's own accounts and the address book, for the signers' names; null while they are read
+  const accounts = useJoinedOwnState()
   const [entries, setEntries] = useState<BookEntry[] | null>(null)
   const [said, setSaid] = useState('')
   useEffect(() => {
     addressBook(db).then(setEntries, () => setEntries([]))
   }, [])
-  const book: SignerBook | undefined = entries
+  const book: SignerBook | undefined = entries && (accounts.own || accounts.error)
     ? {
-        name: (a) => entries.find((e) => e.address.toLowerCase() === a.toLowerCase())?.name || null,
+        name: (a) => recipientName(a, accounts.own ? ownRows(accounts.own, chain, safe).every : [], entries)?.name || null,
         said,
-        save: async (a, n, anyway) => {
-          const got = await saveToBook(db, a, n, anyway)
+        save: async (a, n, anyway, contract) => {
+          const got = await saveToBook(db, a, n, anyway, contract)
           if ('entry' in got) {
             setEntries((had) => [...(had ?? []).filter((e) => e.address.toLowerCase() !== a.toLowerCase()), got.entry])
             setSaid(BOOK_TEXTS.added(got.entry.name))
@@ -559,7 +562,17 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
           <strong>{T.notSigner}</strong> {T.notSignerLead}
         </p>
       )}
-      {own && 'failed' in own && <ErrorLine error={own.failed} />}
+      {own && 'failed' in own && (
+        <>
+          <ErrorLine error={own.failed} />
+          {/* where the check failed too, its own "Check again" reads both */}
+          {!(check.kind === 'failed' && check.retry) && (
+            <button type="button" class="btn btn--secondary" data-testid="join-check-again" onClick={() => setReads(reads + 1)}>
+              {CHECK.checkAgain}
+            </button>
+          )}
+        </>
+      )}
       <SafeCheck
         chain={chain}
         safe={safe}

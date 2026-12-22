@@ -8,8 +8,12 @@ import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext, type AppState } from '../src/app'
 import { openDb } from '../src/lib/db'
-import { JOIN_SAMPLE, seed } from '../src/play/states-join'
-import { CHAIN, OWNER, SAFE, type World, network, standIns } from '../src/play/world'
+import { renameSafe } from '../src/lib/account-menu'
+import { addressBook } from '../src/lib/recipients'
+import { addSafe } from '../src/lib/safe-list'
+import { SAFE_141 } from '../src/lib/solo'
+import { JOIN_SAMPLE, REGULAR_ONE_SAFE, seed } from '../src/play/states-join'
+import { CHAIN, NOT_LISTED, OWNER, PROPOSER, SAFE, TEAMMATE, type World, network, standIns } from '../src/play/world'
 import { JoinPage, type JoinPort, joinRoute } from '../src/screens/join'
 import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
 
@@ -107,5 +111,67 @@ describe('the field for a Safe’s address (#315)', () => {
     await type(` sep:${SAFE} `)
     await check()
     expect(place.hash).toBe(joinRoute(CHAIN, SAFE))
+  })
+})
+
+describe('the Safe’s signers and its read (#393)', () => {
+  const row = (a: string) => doc.querySelectorAll('[data-testid="safe-check-signer"]').find((r) => r.getAttribute('data-address') === a)!
+  const offer = (a: string) => row(a).querySelector('[data-testid="safe-check-book-hint"]')
+  const short = (a: string) => `${a.slice(0, 8)}…${a.slice(-6)}`
+
+  it('a contract named from its row keeps its “Contract” tag in the address book, a key has none; each offer and each name’s field says which signer it is for', async () => {
+    const { db } = await open(joinRoute(CHAIN, NOT_LISTED.quorum))
+    await until(() => q('safe-check-book-hint'))
+    const rows = doc.querySelectorAll('[data-testid="safe-check-signer"]').map((r) => r.getAttribute('data-address')!)
+    expect(rows).toContain(TEAMMATE)
+    const names = rows.map((a) => offer(a)!.getAttribute('aria-label'))
+    expect(names).toEqual(rows.map((a) => `Add to address book: ${short(a)}`))
+    const key = rows.find((a) => row(a).getAttribute('data-state') !== 'protected')!
+    for (const [a, name] of [
+      [TEAMMATE, 'Carol'],
+      [key, 'Dave'],
+    ]) {
+      await act(() => offer(a)!.click())
+      const field = row(a).querySelector('[data-testid="to-book-name"]')! as MiniElement & { value: string }
+      expect(field.getAttribute('aria-label')).toBe(`Name in your address book: ${short(a)}`)
+      field.value = name
+      await act(() => void field.dispatchEvent(new DomEvent('input', { bubbles: true })))
+      await act(() => row(a).querySelector('[data-testid="to-book-save"]')!.click())
+      await until(() => row(a).querySelector('[data-testid="safe-check-name"]'))
+    }
+    const book = await addressBook(db)
+    expect(book.map((e) => [e.name, !!e.contract]).sort()).toEqual([
+      ['Carol', true],
+      ['Dave', false],
+    ])
+  })
+
+  it('one of your own Safes among the signers goes by the name you gave it, and isn’t offered to the address book', async () => {
+    await open(joinRoute(CHAIN, REGULAR_ONE_SAFE), JOIN_SAMPLE, async (db, w) => {
+      await addSafe(db, CHAIN, SAFE)
+      await renameSafe(db, CHAIN, SAFE, 'Treasury')
+      w.chain.addSafe({ address: REGULAR_ONE_SAFE, owners: [SAFE, PROPOSER.address], threshold: 2 })
+      w.chain.setStorage(REGULAR_ONE_SAFE, 0n, SAFE_141.singletonL2)
+    })
+    await until(() => q('safe-check-book-hint'))
+    expect(row(SAFE).querySelector('[data-testid="safe-check-name"]')?.textContent).toBe('Treasury')
+    expect(offer(SAFE)).toBeNull()
+    expect(offer(PROPOSER.address)).not.toBeNull()
+  })
+
+  it('where the wallet’s own read of the Safe fails, “Check again” reads once more, and the way on is back', async () => {
+    let reads = 0
+    await open(joinRoute(CHAIN, SAFE), {
+      chain: CHAIN,
+      read: async () => {
+        if (!reads++) throw new Error('Your RPC endpoint didn’t answer.')
+        return { signer: true, kinds: JOIN_SAMPLE.kinds![SAFE.toLowerCase()] }
+      },
+    })
+    await until(() => q('join-check-again'))
+    expect([words('error'), words('join-check-again'), q('join-foot')]).toEqual(['Your RPC endpoint didn’t answer.', 'Check again', null])
+    await act(() => q('join-check-again')!.click())
+    await until(() => q('join-name'))
+    expect([reads, q('join-check-again'), q('error'), words('join-use')]).toEqual([2, null, null, 'Add this Safe'])
   })
 })
