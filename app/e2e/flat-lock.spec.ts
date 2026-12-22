@@ -35,6 +35,7 @@ test('resetting the password and auto-lock preserve the encrypted enrollment, wi
   await expect(by('lock-panel')).toHaveCount(0)
   await page.goto(home)
   await by('welcome-create').click()
+  await by('lock-choice-password').click()
   await by('password-new').fill(password)
   await by('password-again').fill(replacement)
   await by('password-set').click()
