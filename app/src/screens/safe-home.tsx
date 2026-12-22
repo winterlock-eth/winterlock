@@ -22,7 +22,7 @@ import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
-import { type Decoded, allowedTokensOf, tokensOf } from '../lib/safe'
+import { SAFE_ABI, type Decoded, allowedTokensOf, tokensOf } from '../lib/safe'
 import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection } from '../ui'
 import { amountAttrs } from '../lib/amounts'
 import { amountFigure, usdFigure } from '../lib/poster-figure'
@@ -133,6 +133,9 @@ export const OwnWaitingContext = createContext<(db: IDBDatabase) => Promise<OwnW
 /** A count the host raises where what Home shows changed outside it, as when a site's request ended
  * in the wallet (wallet-shell.tsx, #324): Home reads everything again with each rise. */
 export const ReadAgainContext = createContext(0)
+
+/** How often a screen with something in its Safe's queue reads the Safe's nonce again. */
+const NONCE_POLL_MS = 20_000
 
 /** Where the host has a transaction's screen (screens/transaction.tsx) for Review to open: null, on
  * every network, as the play page has; else on that network only, as the wallet has on its own
@@ -449,6 +452,21 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     const t = setTimeout(() => setK((n) => n + 1), 15_000)
     return () => clearTimeout(t)
   }, [aview])
+
+  // while something waits in the queue of a screen left open: read again once the Safe's nonce moved,
+  // so a transaction that went through waits no more
+  const nonce = aview?.state.nonce
+  const waitsOn = !!items?.length && nonce !== undefined
+  useEffect(() => {
+    if (!waitsOn) return
+    const t = setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      readCtx(app.env.db, props.chain)
+        .then((ctx) => ctx.client.readContract({ address: props.safe, abi: SAFE_ABI, functionName: 'nonce' }))
+        .then((n) => Number(n) !== nonce && setK((x) => x + 1), () => {})
+    }, NONCE_POLL_MS)
+    return () => clearInterval(t)
+  }, [waitsOn, nonce])
 
   const state = aview?.state
   const isOwner = aview?.isOwner

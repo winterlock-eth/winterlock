@@ -80,6 +80,28 @@ function hold(chain: World['chain'], held: (method: string, params: any[]) => bo
 
 const TIME = '\\d{1,2}:\\d\\d( [AP]M)?'
 
+describe('a Home left open', () => {
+  it('reads the Safe again once its nonce moved, so a transaction that went through waits no more', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const { w, db } = await world('home')
+      await home(db, w)
+      await until('Home read', () => $('pending-count')?.textContent?.startsWith('2') === true)
+      await readAgain()
+      // nothing moved: nothing is read again
+      await act(async () => void vi.advanceTimersByTime(20_000))
+      for (let i = 0; i < 5; i++) await settle()
+      expect($('refresh-line')).toBeNull()
+      // the first of the two went through
+      w.chain.safe(SAFE).nonce = 4
+      await act(async () => void vi.advanceTimersByTime(20_000))
+      await until('one waits', () => $('pending-count')?.textContent?.startsWith('1') === true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('a refresh that fails, on the way back', () => {
   it('every read failing: the last figure says it isn’t up to date and when it was read, until Try again reads it', async () => {
     const { w, db } = await world('home')

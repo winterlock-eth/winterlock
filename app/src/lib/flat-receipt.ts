@@ -8,7 +8,7 @@ import { type Address, type Hex, type TransactionReceipt, getAddress, parseEvent
 import { flatChainParams } from './flat-chain-params'
 import type { Local } from './flat-owner'
 import type { FlatToken } from './flat-tokens'
-import { HistoryUnavailableError, isHistoryUnavailable } from './log-range'
+import { HistoryUnavailableError, isHistoryUnavailable, readChainLogs } from './log-range'
 import { SAFE_ABI, splitExec } from './safe'
 
 type Client = Local['client']
@@ -121,6 +121,17 @@ export async function consumedNonce(local: Local, safe: Address, nonce: bigint, 
   if (matches.length !== 1 || (await client.getBlock({ blockNumber: high })).hash !== block.hash)
     throw new Error(`No unique direct execution at Safe nonce ${nonce}. Check what executed on chain before paying again.`)
   return matches[0]
+}
+
+/** The execution at `nonce` of one of `hashes`, SafeTx hashes signed for it, from the events the Safe
+ * logged between `start` and `latest`: it needs no state at past blocks, which consumedNonce does.
+ * Undefined where none of them ran: nothing is known then of what used the nonce. */
+export async function loggedExecution(local: Pick<Local, 'client' | 'chain'>, safe: Address, nonce: bigint, hashes: Hex[], start: bigint, latest: bigint) {
+  const logs = await readChainLogs(local.chain, range => local.client.getLogs({ address: safe, ...range }), { fromBlock: start, toBlock: latest, floor: start })
+  const ran = parseEventLogs({ abi: SAFE_ABI, eventName: ['ExecutionSuccess', 'ExecutionFailure'], logs, strict: true })
+    .find(e => hashes.includes(e.args.txHash))
+  const run = ran?.transactionHash && await executionOf(local, safe, nonce, ran.transactionHash)
+  return run && hashes.includes(run.safeHash) ? run : undefined
 }
 
 /** One outcome alone: the same payment can be signed again at a nonce still open and end another way,

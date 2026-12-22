@@ -187,7 +187,7 @@ localTest('a reorganization returns an included payment to pending, never to los
   expect(await paidTo()).toBe(100n)
 }, 120_000)
 
-localTest('an RPC without the old state keeps the approval pending, and says why', async () => {
+localTest('an RPC without the old state records the wallet’s own payment by the event it logged; with neither it stays pending, and says why', async () => {
   const { env, local, mine, tx, check, pending, paidTo } = await funded()
   const { client } = local
   const requests: Parameters<typeof local.send>[] = []
@@ -206,11 +206,14 @@ localTest('an RPC without the old state keeps the approval pending, and says why
       throw new Error('missing trie node c767b9d1 (path ) state 0xc767b9d1 is not available, not found')
     return real(args)
   }) as any)
+  const logs = vi.spyOn(client, 'getLogs').mockResolvedValue([])
   await expect(check(hash)).rejects.toBeInstanceOf(HistoryUnavailableError)
   await expect(check(hash)).rejects.toThrow('archive node')
   expect((await pending())?.hash).toBe(hash)
-  reads.mockRestore()
+  logs.mockRestore()
   expect(await check(hash)).toMatchObject({ status: 'paid', hash })
+  expect(await pending()).toBeUndefined()
+  expect(reads).toHaveBeenCalled()
   expect(await paidTo()).toBe(100n)
 }, 120_000)
 

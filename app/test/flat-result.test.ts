@@ -59,7 +59,7 @@ const { AppContext } = await import('../src/app')
 const { OwnWaitingContext, SafeScreen } = await import('../src/screens/safe-home')
 const { SHELL_TEXTS, ownWaiting, walletRoutes } = await import('../src/screens/wallet-shell')
 const { route } = await import('../src/screens/router')
-const { detailPage } = await import('../src/lib/activity')
+const { detailPage, keepListed } = await import('../src/lib/activity')
 const { openDb } = await import('../src/lib/db')
 
 const CHAIN = 11155111
@@ -126,6 +126,33 @@ describe('the result after the hold', () => {
     await result(Promise.resolve())
     expect(last()).toMatchObject({ phase: 'paid', hash: TX })
     expect(F.recordRecipient).toHaveBeenCalledWith(env.db, CHAIN, SAFE, TO)
+  })
+
+  it('Paid from its block on, final in a few minutes, its details open; a call that failed there, or one another transaction replaced, never is', async () => {
+    F.readPendingFlat.mockResolvedValue({ hash: HASH, included: { transaction: TX, block: 7n, status: 'paid' } })
+    await result(Promise.resolve())
+    expect(last()).toMatchObject({ phase: 'paid', settling: true, hash: TX, onCheck: undefined })
+    expect(last().details).toBeTypeOf('string')
+    for (const status of ['failed', 'superseded', undefined]) {
+      F.readPendingFlat.mockResolvedValue({ hash: HASH, included: { transaction: TX, block: 7n, status } })
+      await result(Promise.resolve())
+      expect(last(), String(status)).toMatchObject({ phase: 'included', settling: undefined, details: undefined })
+    }
+  })
+
+  it('Paid in a block a reorganization then drops: pending again, by its own check', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    F.readPendingFlat.mockResolvedValue({ hash: HASH, included: { transaction: TX, block: 7n, status: 'paid' } })
+    await result(Promise.resolve())
+    expect(last()).toMatchObject({ phase: 'paid', settling: true })
+    F.resolveFlatPayment.mockRejectedValue(new Error('Not in a final block yet.'))
+    await act(async () => void vi.advanceTimersByTime(RECHECK_MS))
+    for (let i = 0; i < 5; i++) await settle()
+    expect(location.hash).toBe('')
+    F.readPendingFlat.mockResolvedValue({ hash: HASH, included: undefined })
+    await act(async () => void vi.advanceTimersByTime(RECHECK_MS))
+    for (let i = 0; i < 5; i++) await settle()
+    expect(location.hash).toBe(WAITING)
   })
 
   it('in its block, with Check receipt; left pending without one, or the read after it failing: johba’s pending screen', async () => {
@@ -207,10 +234,22 @@ describe('Transaction details', () => {
     expect(shown?.getAttribute('data-kind')).toBe('sent')
     expect(shown?.querySelector('[data-testid="activity-detail-amount"]')?.getAttribute('data-value')).toBe(String(10n ** 15n))
     expect(shown?.querySelector('[data-testid="activity-detail-copy-hash"]')?.textContent).toContain(TX.slice(0, 6))
+    expect(shown?.textContent).not.toContain('Final in a few minutes')
     await act(() => render(null, root as never))
     F.readFlatActivity.mockResolvedValue({ entries: [], complete: true, blocks: 10_000n })
     const missing = await wallet(DETAILS)
     expect(missing?.querySelector('[data-testid="activity-detail-missing"]')?.textContent).toContain(SHELL_TEXTS.missing)
+  })
+
+  it('in a block not final yet: Confirmed, final in a few minutes; opened again, it is read again, never as Activity kept it', async () => {
+    const entry = { id: HASH, kind: 'sent', amount: { value: 10n ** 15n, decimals: 18, symbol: 'ETH', token: null }, party: TO, at: Date.UTC(2026, 11, 18, 12), hash: TX, explorer: null, ok: true }
+    keepListed(CHAIN, SAFE, [{ ...entry, settling: true }] as never)
+    F.readFlatActivity.mockResolvedValue({ entries: [{ ...entry, settling: true }], complete: true, blocks: 10_000n })
+    const status = (d: MiniElement | null) => d?.querySelector('[data-testid="activity-detail-status"]')?.textContent
+    expect(status(await wallet(DETAILS))).toBe('StatusConfirmedFinal in a few minutes.')
+    await act(() => render(null, root as never))
+    F.readFlatActivity.mockResolvedValue({ entries: [entry], complete: true, blocks: 10_000n })
+    expect(status(await wallet(DETAILS))).toBe('StatusConfirmed')
   })
 
   it('a team Safe’s payment through the wallet: its details, as that Safe’s Activity reads it', async () => {

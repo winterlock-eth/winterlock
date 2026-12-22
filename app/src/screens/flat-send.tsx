@@ -175,13 +175,16 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
   }
 }
 
-/** Where the payment with Safe transaction hash `expected` stands once flatPayment is done: in a
- * block not final yet; pending without one (left pending); its outcome, where the last one recorded
- * is its, in the words of johba's last transfer (screens/wallet-send.tsx), `listed` where Activity
- * lists it (lib/flat-home.ts: paid, or failed on chain); else none: nothing of it was kept. */
-export async function standing(env: Env, chain: number, safe: Address, expected: Hex): Promise<{ phase: ResultPhase | 'pending' | 'none'; hash: Hex | null; block?: bigint; why?: string; pending?: Hex; listed?: boolean }> {
+/** Where the payment with Safe transaction hash `expected` stands once flatPayment is done: paid in
+ * a block not final yet (`settling`); in one with another outcome; pending without one (left
+ * pending); its outcome, where the last one recorded is its, in the words of johba's last transfer
+ * (screens/wallet-send.tsx), `listed` where Activity lists it (lib/flat-home.ts: paid, or failed on
+ * chain); else none: nothing of it was kept. */
+export async function standing(env: Env, chain: number, safe: Address, expected: Hex): Promise<{ phase: ResultPhase | 'pending' | 'none'; hash: Hex | null; block?: bigint; settling?: boolean; why?: string; pending?: Hex; listed?: boolean }> {
   const local = await connectFlat()
   const pending = await readPendingFlat(env, local, expected)
+  if (pending?.included?.status === 'paid')
+    return { phase: 'paid', hash: pending.included.transaction, settling: true, pending: pending.hash, listed: true }
   if (pending?.included) return { phase: 'included', hash: pending.included.transaction, block: pending.included.block, pending: pending.hash }
   if (pending) return { phase: 'pending', hash: null, pending: pending.hash }
   const out = await lastFlatOutcome(env.db, chain, safe)
@@ -190,17 +193,18 @@ export async function standing(env: Env, chain: number, safe: Address, expected:
   return out.status === 'paid' ? { phase: 'paid', hash: out.transaction ?? null, listed } : { phase: 'failed', hash: out.transaction ?? null, why: descriptions[out.status], listed }
 }
 
-/** Our result screen over a flat payment (`sent`): Sending while flatPayment runs; then in its
- * block, checked again every RECHECK_MS and by Check receipt, until the wallet records it Paid or
- * Failed. A payment left pending without a block opens johba's pending screen; one refused before
- * it was signed ends Failed with the refusal's words, and Try again leads back to the form. Where
- * the read after flatPayment fails, the payment may be signed and saved, so it opens his pending
- * screen too, never Failed: a payment that may still execute can't be offered again. Transaction
- * details once Activity lists it: Paid, or Failed on chain. */
+/** Our result screen over a flat payment (`sent`): Sending while flatPayment runs; then Paid once
+ * the wallet verified it in its block, or in its block with another outcome; checked again every
+ * RECHECK_MS, and by Check receipt until it is Paid, until the wallet records its outcome. A
+ * payment left pending without a block opens johba's pending screen; one refused before it was
+ * signed ends Failed with the refusal's words, and Try again leads back to the form. Where the read
+ * after flatPayment fails, the payment may be signed and saved, so it opens his pending screen too,
+ * never Failed: a payment that may still execute can't be offered again. Transaction details once
+ * Activity lists it: Paid, or Failed on chain. */
 export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: Address; home: string; own: OwnAccounts; onAgain: () => void }) {
   const { env, chain, safe } = props
   const { review, flat } = props.sent
-  const [at, setAt] = useState<{ phase: ResultPhase; hash: Hex | null; block?: bigint; why?: string; pending?: Hex; listed?: boolean }>({ phase: 'sending', hash: null })
+  const [at, setAt] = useState<{ phase: ResultPhase; hash: Hex | null; block?: bigint; settling?: boolean; why?: string; pending?: Hex; listed?: boolean }>({ phase: 'sending', hash: null })
   const [name, setName] = useState<string | null>(null)
   const act = useAction()
   const live = useRef(true)
@@ -217,7 +221,7 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
     if (!live.current) return
     if (s.phase === 'pending') return go(sendWaiting(chain, safe))
     if (s.phase === 'none') return setAt({ phase: 'failed', hash: null, why })
-    setAt({ phase: s.phase, hash: s.hash, block: s.block, why: s.why, pending: s.pending, listed: s.listed })
+    setAt({ phase: s.phase, hash: s.hash, block: s.block, settling: s.settling, why: s.why, pending: s.pending, listed: s.listed })
   }
   useEffect(() => {
     addressBook(env.db)
@@ -244,9 +248,12 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
       try {
         await resolveFlatPayment(env, await connectFlat(), hash, auto ? undefined : step)
       } catch (e) {
-        // the screen's own check says nothing while the block isn't final, nor where the read failed
-        if (auto) return
-        throw e
+        if (!auto) throw e
+        // the screen's own check says nothing while the block isn't final, nor where the read failed;
+        // one a reorganization took off the chain is pending again
+        const now = await standing(env, chain, safe, expected).catch(() => null)
+        if (now?.phase === 'pending') show(now)
+        return
       }
       show(await standing(env, chain, safe, expected))
     })
@@ -254,10 +261,10 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
   const recheck = useRef(check)
   recheck.current = check
   useEffect(() => {
-    if (at.phase !== 'included') return
+    if (at.phase !== 'included' && !at.settling) return
     const timer = setInterval(() => recheck.current(true), RECHECK_MS)
     return () => clearInterval(timer)
-  }, [at.phase, at.pending])
+  }, [at.phase, at.settling, at.pending])
   return (
     <SendResult
       phase={at.phase}
@@ -268,6 +275,7 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
       hash={at.hash}
       safeTxHash={expected}
       block={at.block}
+      settling={at.settling}
       why={at.why}
       home={props.home}
       details={at.listed ? detailPage(chain, safe, chain, expected) : undefined}

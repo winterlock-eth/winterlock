@@ -24,7 +24,7 @@ import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { historyFloor, logBlocks } from './flat-chain-params'
-import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock, isNotice, outcomeId } from './flat-receipt'
+import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock, isNotice, loggedExecution, outcomeId } from './flat-receipt'
 import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, isPrunedHistory, readChainLogs } from './log-range'
@@ -1207,7 +1207,7 @@ async function overSaved<T>(db: IDBDatabase, work: () => Promise<T>): Promise<T>
 }
 
 /** The signed payments whose outcome isn't recorded yet, the lower nonce first: at most two. */
-async function savedPayments(db: IDBDatabase, local: Local) {
+async function savedPayments(db: IDBDatabase, local: Pick<Local, 'chain'>) {
   if (isLocked(db)) throw new LockedError(LOCKED_SAVED)
   if (!keyOf(db)) throw new Error('Unlock the wallet first.')
   const saved: PendingPayment[] = []
@@ -1220,6 +1220,22 @@ async function savedPayments(db: IDBDatabase, local: Local) {
     saved.push(value)
   }
   return saved.sort((a, b) => Number(BigInt(a.safeTx.nonce) - BigInt(b.safeTx.nonce)))
+}
+
+/** Whether a signed payment (readPendingFlat) did what it was signed for, or its cancellation did, in
+ * a block this wallet's own RPC showed: done for the member, though the wallet keeps its approval
+ * until that block is final, and has it pending again where a reorganization drops the block. Never
+ * one that failed, nor one whose nonce another transaction used. */
+export const doneInBlock = (p: { included?: { status?: FlatOutcome['status'] } }) => p.included?.status === 'paid' || p.included?.status === 'cancelled'
+
+/** The payments of `safe` done in a block whose outcome isn't recorded yet (doneInBlock), in the
+ * shape of their records (archive), for Activity, which checks each on chain again. */
+export async function donePayments(db: IDBDatabase, chain: number, safe: Address) {
+  return (await savedPayments(db, { chain })).filter(p => p.safe === safe && doneInBlock(p)).map(p => {
+    const { transaction, winner, status } = p.included!
+    const summary: FlatOutcome = { status: status!, hash: p.original?.hash ?? p.hash, safe, nonce: p.safeTx.nonce, transaction, winner }
+    return { saved: withoutHint(p), summary }
+  })
 }
 
 /** The saved payment to act on: the lowest nonce not seen in a block (an earlier one again, once a
@@ -1295,7 +1311,7 @@ async function noteIncluded(db: IDBDatabase, pending: PendingPayment, run?: Pick
   return value
 }
 
-const notFound = (e: unknown) =>
+export const notFound = (e: unknown) =>
   ['TransactionNotFoundError', 'TransactionReceiptNotFoundError', 'BlockNotFoundError'].includes((e as Error)?.name)
 
 /** The transaction the approval's hint names, checked again as at first. Undefined once it left
@@ -1642,7 +1658,14 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
       let floor = 0n
       try { floor = walletFloor(k) } catch {}
       const start = BigInt(saved.block) > floor ? BigInt(saved.block) : floor
-      run = await consumedNonce(local, safe, intended, start, blockNumber)
+      run = await consumedNonce(local, safe, intended, start, blockNumber).catch(async e => {
+        // No state that old: this wallet's own transactions are still found by their events.
+        if (!(e instanceof HistoryUnavailableError)) throw e
+        const own = [saved!.hash, ...(saved!.original ? [saved!.original.hash] : [])]
+        const found = await loggedExecution(local, safe, intended, own, start, blockNumber).catch(() => undefined)
+        if (!found) throw e
+        return found
+      })
     }
     const winner = run
     const match = winner.safeHash === saved.hash ? saved : saved.original?.hash === winner.safeHash ? saved.original : undefined

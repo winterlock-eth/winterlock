@@ -16,21 +16,22 @@
 // Each vote is sealed before it is posted (teamVote), so one whose answer was lost goes again as
 // the same bytes. The wallet's own pending payment isn't used: one doesn't block the other.
 
-import { type Address, type Hex, TransactionNotFoundError, getAddress } from 'viem'
+import { type Address, type Hex, TransactionNotFoundError, getAddress, isAddressEqual } from 'viem'
 import { readCtx } from './account-networks'
 import { writeStrict } from './db'
-import { type FlatIntent, checkIntentLive, checkIntentTarget } from './flat-intent'
+import { type FlatIntent, checkIntentLive, checkIntentTarget, intentTx } from './flat-intent'
 import { type Local, keptTeamVote, teamRegistration, teamState, teamVote } from './flat-owner'
 import { type Execution, confirmation, consumedNonce, executionOf } from './flat-receipt'
 import { type FlatQuote, flatTxJson, quoteFlat, withFlatRefund } from './flat-relay'
-import type { FlatToken } from './flat-tokens'
+import { type FlatToken, listedToken } from './flat-tokens'
 import { transferIntent } from './flat-transfer'
 import { type Collected, type Env, type Step, collect, listingHash, nextNonce, safeTxHash } from './flows'
 import { Refused } from './keylog'
-import { type Posted, keepsSignature, postConfirmation, postProposal, queuesFor, transaction } from './queues'
-import { type RelayedView, handIn, relayerTerms, relayerUrl } from './relayer'
-import { SAFE_ABI, type SafeTx, fromService, pack } from './safe'
+import { type Posted, keepsSignature, postConfirmation, postProposal, queuesFor, roomAt, transaction } from './queues'
+import { type RelayedView, RelayerError, handIn, relayerTerms, relayerUrl } from './relayer'
+import { SAFE_ABI, type SafeTx, decode, fromService, pack } from './safe'
 import { relayed } from './safe-quote'
+import { FLAT_INCLUDED_PREFIX } from './sealed'
 import { ServiceError } from './service'
 import { TEAM_NOT_CALL, TEAM_SELF_CALL, refuseTakeover, teamSelfCall } from './takeover'
 
@@ -46,6 +47,16 @@ export const TEAM_TEXTS = {
   /** another transaction used its nonce (johba's words for a superseded payment, flat-send.tsx) */
   replaced: 'A different transaction used this nonce. Check what executed before paying again.',
   failed: 'The payment failed and used the nonce. Check the fee before paying again.',
+  /** a new review of more ETH than the Safe holds now */
+  balance: 'This Safe no longer holds that much ETH.',
+  /** a new review of anything but a plain transfer */
+  notAgain: 'Only a transfer of ETH or a listed token can be reviewed again here.',
+  /** the relayer refused the signed fee (FeeMovedError) */
+  moved: 'ETH’s price moved since you signed, so this payment’s fee no longer covers the relayer.',
+  /** what a new review at today's price is for (reviewAgain) */
+  again: 'ETH’s price moved since you signed. Review the payment again at today’s price.',
+  /** on that review: the one signed before stands */
+  both: (nonce: bigint) => `The payment you signed before isn’t cancelled: it can still go through if ETH’s price recovers. Both use nonce ${nonce}, so only one of the two can. This one needs new signatures.`,
   /** a vote on a call to the Safe itself (teamSelfCall): `what`, the call as takeover.ts names it */
   selfCall: TEAM_SELF_CALL,
   /** a vote on a delegatecall or a batch (teamSelfCall) */
@@ -73,7 +84,37 @@ export async function reviewTeamTransfer(env: Env, local: Local, safe: Address, 
   if (!team.registration) throw new Error(TEAM_TEXTS.noKey)
   const nonce = BigInt(await nextNonce(env, local.chain, team.safe, Number(team.nonce)))
   const wallet = { owner: team.owner, safe: team.safe, nonce, balance: team.balance, registration: team.registration }
-  const { intent, tx: base } = transferIntent(wallet, to, amount, token)
+  return quoted(env, local, team, wallet, transferIntent(wallet, to, amount, token).intent)
+}
+
+/** The review again, at today's quote, of the payment `old` that the relayer doesn't take at its
+ * signed fee: the same call at the same nonce, a transaction of its own that needs its own
+ * signatures. `old` isn't cancelled: whichever goes first uses the nonce. Signing twice at a nonce is
+ * safe for this browser's key for a team Safe, which is stateless (keylog.ts, recordStatelessThen);
+ * never use this for the wallet's own Safe, whose one-time keys have one payment a nonce. Only an
+ * ETH or listed token transfer; refused before anything is signed where the relayer's queue has no
+ * room for one more. */
+export async function reviewAgain(env: Env, local: Local, safe: Address, old: SafeTx): Promise<TeamProposal> {
+  const team = await teamState(env, local, safe)
+  if (!team.registration) throw new Error(TEAM_TEXTS.noKey)
+  if (team.nonce > old.nonce) throw new Error(TEAM_TEXTS.replaced)
+  const { nonce } = old
+  const wallet = { owner: team.owner, safe: team.safe, nonce, balance: team.balance, registration: team.registration }
+  const d = decode(old, team.safe).decoded
+  const token = d.kind === 'erc20' ? listedToken(local.chain, d.token) : undefined
+  const intent: FlatIntent | null = d.kind === 'eth' ? { kind: 'eth', nonce, to: d.to, value: d.value } : d.kind === 'erc20' && token ? { kind: 'erc20', nonce, token, to: d.to, amount: d.amount } : null
+  const base = intent && intentTx(intent, team.safe)
+  // the very call signed before, or none
+  if (!base || !isAddressEqual(base.to, old.to) || base.value !== old.value || base.data.toLowerCase() !== old.data.toLowerCase() || base.operation !== old.operation) throw new Error(TEAM_TEXTS.notAgain)
+  if (old.value > team.balance) throw new Error(TEAM_TEXTS.balance)
+  const p = await quoted(env, local, team, wallet, intent)
+  await roomAt(await queuesFor(env.db, local.chain), team.safe, p.tx, p.hash, team.owner)
+  return p
+}
+
+/** `intent` as a proposal of `team`'s: the wallet's checks, the relayer's quote and the hash. */
+async function quoted(env: Env, local: Local, team: Awaited<ReturnType<typeof teamState>>, wallet: Parameters<typeof checkIntentTarget>[2] & Parameters<typeof quoteFlat>[1], intent: FlatIntent): Promise<TeamProposal> {
+  const base = intentTx(intent, team.safe)
   await checkIntentTarget(env.db, local, wallet, intent)
   await checkIntentLive(local, wallet, intent)
   const quote = await quoteFlat(local.chain, wallet, base, team)
@@ -82,6 +123,16 @@ export async function reviewTeamTransfer(env: Env, local: Local, safe: Address, 
   const tx = withFlatRefund(base, quote)
   if ((await safeTxHash(env.core, local.chain, team.safe, tx)).toLowerCase() !== quote.hash) throw new Error('The quoted payment hash does not match the reviewed fields.')
   return { chain: local.chain, safe: team.safe, owner: team.owner, intent, tx, hash: quote.hash, quote, threshold: Number(team.threshold) }
+}
+
+/** The relayer's refusal of a hand-in whose refund, at ETH's price now, is worth less than its fee
+ * (relayer/src/handin.ts): it stands until the price recovers, however often it is sent again. */
+const FEE_REFUSED = /the refund doesn[’']t cover this relayer[’']s fee/i
+
+export class FeeMovedError extends Error {
+  constructor() {
+    super(TEAM_TEXTS.moved)
+  }
 }
 
 /** What a post did: the queues' note (Posted), and the relayer's record where it was handed in. */
@@ -147,7 +198,9 @@ export async function handInTeam(env: Env, chain: number, safe: Address, tx: Saf
   // the relayer's quote counts the threshold's signatures: no more
   const sigs = [...c.sigs].sort((a, b) => (BigInt(a.owner) < BigInt(b.owner) ? -1 : 1)).slice(0, c.threshold)
   step('Handing it to the relayer')
-  const rec = await handIn(await relayerUrl(env.db), { chainId: chain, safe, safeTx: flatTxJson(tx), signatures: pack(sigs) })
+  const rec = await handIn(await relayerUrl(env.db), { chainId: chain, safe, safeTx: flatTxJson(tx), signatures: pack(sigs) }).catch((e: unknown) => {
+    throw e instanceof RelayerError && FEE_REFUSED.test(e.message) ? new FeeMovedError() : e
+  })
   if (rec.id?.toLowerCase() !== hash.toLowerCase() || rec.chainId !== chain || getAddress(rec.safe) !== getAddress(safe)) throw new Error(TEAM_TEXTS.other)
   if (rec.status === 'refused') throw new Error(rec.reason || TEAM_TEXTS.refused)
   return rec
@@ -171,12 +224,13 @@ export class RelayerStandingError extends Error {
 /** Where a team Safe's transaction stands: waiting for signatures (`have` of `of` that count);
  * fully signed but not handed in (`ready`; `why`, the relayer's refusal where it refused it); handed
  * in (`behind`: the Safe's nonce, where it waits at the relayer behind that earlier transaction); in
- * a block not final yet; paid; failed, where its call failed or another transaction used its nonce. */
+ * a block not final yet (`ok`: its call succeeded, so it is paid unless a reorganization drops the
+ * block); paid; failed, where its call failed or another transaction used its nonce. */
 export type TeamStanding =
   | { phase: 'signatures'; have: number; of: number }
   | { phase: 'ready'; have: number; of: number; why?: string }
   | { phase: 'sending'; behind?: bigint }
-  | { phase: 'included'; block: bigint; transaction: Hex }
+  | { phase: 'included'; block: bigint; transaction: Hex; ok: boolean }
   | { phase: 'paid'; transaction: Hex }
   | { phase: 'failed'; transaction?: Hex; why: string }
 
@@ -186,7 +240,7 @@ export type TeamStanding =
  * Safe's nonce, and its signatures as the Safe counts them. Once its nonce is used, the Safe's
  * execution at that nonce says whether it was this transaction: one executed directly, or whose
  * record the relayer no longer has, is paid all the same. Paid once its block is final: recorded
- * then for Activity. */
+ * then for Activity, which lists it from its block on (keepPaid). */
 export async function teamStanding(env: Env, local: Local, safe: Address, tx: SafeTx, hash: Hex): Promise<TeamStanding> {
   const { chain, client } = local
   let rec: RelayedView | null = null
@@ -200,9 +254,9 @@ export async function teamStanding(env: Env, local: Local, safe: Address, tx: Sa
   const ran = async (run: Execution): Promise<TeamStanding> => {
     const transaction = run.receipt.transactionHash
     const { final } = await confirmation(client, chain, run.receipt.blockNumber, run.receipt.blockHash)
-    if (!final) return { phase: 'included', block: run.receipt.blockNumber, transaction }
+    if (run.success) await keepPaid(env.db, chain, getAddress(safe), tx, hash, transaction, run.refund, final)
+    if (!final) return { phase: 'included', block: run.receipt.blockNumber, transaction, ok: run.success }
     if (!run.success) return { phase: 'failed', transaction, why: TEAM_TEXTS.failed }
-    await recordPaid(env.db, chain, getAddress(safe), tx, hash, transaction, run.refund)
     return { phase: 'paid', transaction }
   }
   // sent, it may be in a block before the relayer says so
@@ -264,10 +318,11 @@ async function usedNonce(local: Local, safe: Address, nonce: bigint): Promise<Ex
 /** A team Safe's paid transaction where Activity reads the wallet's payments (flat-home.ts,
  * flatRecords: flat-outcome.v1:<chain>:<safe>:<SafeTx hash>:<registration>, the registration of
  * this browser's payment key for the Safe), sealed as they are. Not the wallet's last outcome, which
- * is its own Safe's. Without a key here there is nothing to record it under. */
-async function recordPaid(db: IDBDatabase, chain: number, safe: Address, tx: SafeTx, hash: Hex, transaction: Hex, refund: bigint) {
+ * is its own Safe's. Before its block is final (`final` false), only a hint under a key of its own,
+ * which Activity checks on chain at each read. Without a key here there is nothing to record it under. */
+async function keepPaid(db: IDBDatabase, chain: number, safe: Address, tx: SafeTx, hash: Hex, transaction: Hex, refund: bigint, final: boolean) {
   const registration = await teamRegistration(db, chain, safe)
   if (!registration) return
-  const summary = { status: 'paid' as const, hash, safe, nonce: String(tx.nonce), transaction, refund: String(refund) }
-  await writeStrict(db, 'settings', [{ key: `flat-outcome.v1:${chain}:${safe}:${hash}:${registration}`, value: { saved: { safeTx: flatTxJson(tx) }, summary } }])
+  const summary = { status: 'paid' as const, hash, safe, nonce: String(tx.nonce), transaction, winner: hash, refund: String(refund) }
+  await writeStrict(db, 'settings', [{ key: `${final ? 'flat-outcome.v1:' : FLAT_INCLUDED_PREFIX}${chain}:${safe}:${hash}:${registration}`, value: { saved: { safeTx: flatTxJson(tx) }, summary } }])
 }

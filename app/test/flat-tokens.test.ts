@@ -7,11 +7,13 @@ import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, type UseRecord, all, putSetting } from '../src/lib/db'
+import { FLAT_CHAIN_PARAMS } from '../src/lib/flat-chain-params'
 import { enrollFlatTree } from '../src/lib/flat-d6'
 import { type FlatIntent, checkedIntent, intentTx, loadIntent, storeIntent } from '../src/lib/flat-intent'
 import {
   type FlatAccount, type Local, cancelPendingFlat, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat,
   resolveFlatPayment, resumeFlatPayment, setupFlat,
+  doneInBlock, donePayments,
 } from '../src/lib/flat-owner'
 import { type FlatQuote, withFlatRefund } from '../src/lib/flat-relay'
 import { type FlatToken, LOCAL_TEST_TOKEN, flatTokenBalances, flatTokens, listedToken, listedTokens, setFlatTokens } from '../src/lib/flat-tokens'
@@ -352,6 +354,17 @@ localTest('through a relayer, a token transfer or call that reverts at execution
     return flatPayment(env, local, intent, undefined, quote, undefined, registration)
   }
   await expect(run(pay(100n, 0n), true)).rejects.toThrow('did not report a successful payment')
+  // in its block, failed: never done, nor in Activity before it is recorded
+  const { confirmations } = FLAT_CHAIN_PARAMS[31337]
+  const reset = () => { FLAT_CHAIN_PARAMS[31337].confirmations = confirmations }
+  onTestFinished(reset)
+  FLAT_CHAIN_PARAMS[31337].confirmations = 3n
+  await expect(resolveFlatPayment(env, local, (await pending())!.hash)).rejects.toThrow()
+  const inBlock = (await pending())!
+  expect(inBlock.included?.status).toBe('failed')
+  expect(doneInBlock(inBlock)).toBe(false)
+  expect(await donePayments(env.db, local.chain, safe)).toEqual([])
+  reset()
   const failed = await resolveFlatPayment(env, local, (await pending())!.hash)
   expect(failed).toMatchObject({ status: 'failed', nonce: '0' })
   expect(failed).not.toHaveProperty('payment')

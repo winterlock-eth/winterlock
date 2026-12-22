@@ -117,10 +117,11 @@ afterEach(() => {
 describe('the pending screen, its transaction on chain', () => {
   const included = { transaction: `0x${'cd'.repeat(32)}` as Hex, block: 72269714n, status: 'paid' as const }
 
-  it('says in one sentence that it paid and waits for the network, and no more that it may still execute', () => {
+  it('says in one sentence that it paid, final in a few minutes, and no more that it may still execute', () => {
     const { tree, close } = open(pending(included))
     close()
-    expect(text(one(tree, 'pending-included'))).toBe('Paid in block 72269714. Waiting for the network to confirm it, usually within 15 minutes.')
+    expect(text(one(tree, 'pending-included'))).toBe('Paid in block 72269714. Final in a few minutes.')
+    expect(text(tree)).not.toContain('Already signed')
     expect(one(tree, 'pending-kind')).toBeUndefined()
     expect(text(tree)).not.toContain('may still execute')
     // the button stays, for whoever wants to check now
@@ -134,6 +135,15 @@ describe('the pending screen, its transaction on chain', () => {
       'Paid in block 5', 'Executed in block 5', 'Cancelled in block 5', 'Failed in block 5, and its nonce is used',
       'Another transaction used this nonce in block 5', 'A transaction used this nonce in block 5',
     ])
+  })
+
+  it('one that failed there, or was replaced, still waits: nothing says it is done', () => {
+    for (const status of ['failed', 'superseded', undefined] as const) {
+      const { tree, close } = open(pending({ ...included, status }))
+      close()
+      expect(text(one(tree, 'pending-included')), String(status)).toContain('Waiting for the network to confirm it')
+      expect(text(tree)).not.toContain('Final in a few minutes')
+    }
   })
 
   it('checks the receipt again by itself, read-only, and moves on once it is final', async () => {
@@ -353,7 +363,7 @@ describe('fees', () => {
 describe('the second signed payment, on the pending screen (#364)', () => {
   it('in a block: what it did, by its nonce, and the wait; behind one a reorganization dropped: still signed, and after it', () => {
     const at = { ...pending(), nonce: 4n }
-    expect(otherText({ ...at, included: { transaction: HASH, block: 7n, status: 'paid' } })).toBe('Safe nonce 4: Paid in block 7. Waiting for the network to confirm it, usually within 15 minutes.')
+    expect(otherText({ ...at, included: { transaction: HASH, block: 7n, status: 'paid' } })).toBe('Safe nonce 4: Paid in block 7. Final in a few minutes.')
     expect(otherText(at)).toBe('Your payment at Safe nonce 4 stays signed. It can execute only after this one.')
   })
 })
@@ -392,7 +402,7 @@ describe('two signed payments saved, the pending screen’s own checks (#364)', 
     })
     const reload = vi.fn()
     const { tree, reopen, close } = open(two, vi.fn(), past, reload)
-    expect(text(one(tree, 'pending-other'))).toBe('Safe nonce 0: Paid in block 7. Waiting for the network to confirm it, usually within 15 minutes.')
+    expect(text(one(tree, 'pending-other'))).toBe('Safe nonce 0: Paid in block 7. Final in a few minutes.')
     await vi.advanceTimersByTimeAsync(3 * RECHECK_MS)
     close()
     expect(at).toEqual({ [FIRST]: [20], [HASH]: [20, 40, 60] })

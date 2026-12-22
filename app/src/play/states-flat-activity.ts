@@ -109,6 +109,15 @@ export const FLAT_ACTIVITY_STATES: State[] = [
     seed: wallet(sample),
   },
   {
+    id: 'flat-activity-detail-settling',
+    label: 'The same payment in a block that isn’t final yet: Confirmed, “Final in a few minutes.” under it',
+    route: details(FLAT_SENT()),
+    seed: wallet(async () => {
+      const { entries, ...rest } = flatSample()
+      return { ...rest, entries: entries.map((e, i) => (i ? e : { ...e, settling: true as const })) }
+    }),
+  },
+  {
     id: 'flat-activity-detail-received',
     label: 'A transfer in opened: the first 2 USDC from the relayer’s setup account, by its transaction’s hash and log index',
     route: details(FLAT_RECEIVED()),

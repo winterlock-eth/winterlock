@@ -83,6 +83,7 @@ import { contractSignature } from '../lib/safe'
 import { postConfirmation, queuesFor } from '../lib/queues'
 import type { TxActions } from '../screens/transaction'
 import { TX_ACTS } from './catalog-send'
+import { FeeMovedError, type TeamProposal } from '../lib/team-send'
 import { TEAMMATE, WAITING, WAITING_USDC_HASH } from './world'
 // Loading placeholders and the quiet refresh (design/components.css, 59): apart, as the lines above
 import { toFunctionSelector } from 'viem'
@@ -1228,6 +1229,26 @@ async function lostVote(db: IDBDatabase, w: World) {
   })
 }
 
+/** COSIGN as a new review quotes it once ETH's price moved: the same call and nonce, a higher fee. */
+const COSIGN_AGAIN = safeTx({ ...COSIGN, gasPrice: 1_150_000_000n })
+
+/** COSIGN on its review, the hold's signature taken and the relayer refusing its fee, as ETH's price
+ * moved; Review again reads COSIGN_AGAIN, whose hold only signs. Nothing is signed or sent. */
+async function feeMoved(db: IDBDatabase, w: World) {
+  await cosignSeed()(db, w)
+  let signed = false
+  const hash = safeTxHashOf(CHAIN, SAFE, COSIGN_AGAIN)
+  TX_ACTS.act = acts({
+    standing: async (_, h) => ({ phase: signed && h === COSIGN_HASH ? 'ready' : 'signatures', have: h === COSIGN_HASH && signed ? 2 : 1, of: 2 }),
+    async sign() {
+      signed = true
+      throw new FeeMovedError()
+    },
+    renew: async () => ({ chain: CHAIN, safe: SAFE, owner: OWNER, tx: COSIGN_AGAIN, hash, threshold: 2 }) as TeamProposal,
+    propose: async () => {},
+  })
+}
+
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome to the local Anvil wallet', route: '/' },
   ...WELCOME_STATES,
@@ -1299,14 +1320,20 @@ export const STATES: State[] = [
   { id: 'low-gas-waiting', label: 'The payment sent when gas is low on its own screen, a stand-in of the wallet’s pending screen (Q243): “Pending transfer”, back to Home; “Already signed”, “It waits until gas is low, for up to 7 days. The signed payment has no end date: anyone can still send it until you cancel it, which costs a fee.”, 0.01 ETH to Bob; Cancel tx, then “Hold to sign the cancellation”, which takes it away and goes Home', route: `/safe/${CHAIN}/${WALLET}/send/waiting`, seed: lowGasWaiting },
   { id: 'send-fees-l2', label: 'Send’s fee options on Arbitrum One (design option: the relayer doesn’t quote speeds yet): 0.01 ETH to Bob, the speeds with shorter waits and the tip; no “Send when gas is low” under the fee', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: feesOpen() },
   // After signing (design/components.css, 53; Max, 16 Dec: “give it our look now … on-brand success animations … Give me options please”): the stand-in run after the hold, the picture once paid in four looks to compare (the blocks: “use a characters block … give me this as an extra option”)
-  { id: 'send-paid-blocks', label: 'After signing: the review of 0.01 ETH to Bob held to the end; from “Sending” a block of hex in place of the bands, filling from the left in half a second, each character switching to another and back, about 3 s apart, through “In block 21,345,678”, each with its one line under it (“Usually in a block within a minute.”, “Usually final within 15 minutes.”); then “Paid”: the switching stops and the block resolves into the check in amber characters in about a second, the line’s room kept, so nothing under it moves; Back to Home, and under it Transaction details, the payment’s details as a row of Activity opens them', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed(), then: heldToPaid },
+  { id: 'send-paid-blocks', label: 'After signing: the review of 0.01 ETH to Bob held to the end; from “Sending” a block of hex in place of the bands, filling from the left in half a second, each character switching to another and back, about 3 s apart, “Usually in a block within a minute.” under it; then “Paid” once it is in a block, “Final in a few minutes.” under it until that block is final: the switching stops and the block resolves into the check in amber characters in about a second, the line’s room kept, so nothing under it moves; Back to Home, and under it Transaction details, the payment’s details as a row of Activity opens them', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed(), then: heldToPaid },
   { id: 'send-sending-blocks', label: 'After signing, still sending (setting send:standIn, its end at Sending): the block fills from the left, then its characters keep switching while it waits; “Sending” and “Usually in a block within a minute.”, the hash and “View on Etherscan”, Back to Home; Transaction details only once Paid', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ end: 'sending' }), then: heldUntil('[data-testid="pending-kind"]') },
   { id: 'send-failed-blocks', label: 'After signing, a failure (setting send:standIn, its end at Failed): the block stops switching and, slower, dims into a cross in the night’s red in under a second and a half; “Failed” and “Nothing was sent.”; “Try again” runs it again, to Paid, and Back to Home', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ end: 'failed' }), then: heldUntil('[data-testid="done"][data-status="failed"]') },
   { id: 'send-paid-blocks-still', label: 'After signing with reduced motion (setting send:standIn, still): a still block of hex while it waits, then the check at once; nothing moves', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: paidSeed({ still: true }), then: heldToPaid },
   // a shared Safe's send, step by step beside your wallet's (Q300): the proposal, then a co-signer's
   { id: 'team-send-waiting', label: 'After the hold on the team Safe’s Send (send-review-team), the same screen as your wallet’s after its hold (send-sending-blocks): the block of hex filling from the left and switching while it waits; “Waiting for signatures” and “1 of 2 signatures” under it; the Safe transaction hash; Back to Home. It stays there until another signer signs', route: `/safe/${CHAIN}/${SAFE}/send/pick/native`, seed: home, then: heldUntil('[data-testid="pending-signatures"]') },
   { id: 'team-cosign-review', label: 'A co-signer’s review of the team Safe’s 0.01 ETH to Bob, proposed by another signer, laid out as Send’s review from your wallet (send-review): “Send ETH”, “Check before you sign”, on the dusk band “Send 0.01 ETH to”, Bob over his address, “on Sepolia”; “Fee ≤ 0.00022 ETH”; then what a shared Safe adds: “1 of 2 signatures” and “Signed by” its proposer; Details with the nonce, the exact amount, the fee’s recipient, “Signed with: This Safe’s payment key” and the Safe transaction hash; “Hold to sign and send”, as your signature completes it (Q248), a stand-in here', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: () => shown('[data-testid="hold-send"]').then(() => {}) },
-  { id: 'team-cosign-paid', label: 'After the co-signer’s hold, as after your wallet’s (send-paid-blocks): “Sending” and “Usually in a block within a minute.”, “In block 21,345,678” and “Usually final within 15 minutes.”, then “Paid”, the block resolving into the check; the transaction hash and “View on Etherscan”; Back to Home, and under it Transaction details, the payment’s details as a row of Activity opens them', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: cosignToPaid },
+  { id: 'team-cosign-paid', label: 'After the co-signer’s hold, as after your wallet’s (send-paid-blocks): “Sending” and “Usually in a block within a minute.”, then “Paid” once it is in a block, “Final in a few minutes.” under it until that block is final, the block resolving into the check; the transaction hash and “View on Etherscan”; Back to Home, and under it Transaction details, the payment’s details as a row of Activity opens them', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed(), then: cosignToPaid },
+  { id: 'team-fee-moved', label: 'After the co-signer’s hold, the relayer refuses the signed fee, as ETH’s price moved: “2 of 2 signatures”, “ETH’s price moved since you signed. Review the payment again at today’s price.”, Review again in the place of Hold to send it again, and Back to Home', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: feeMoved, then: cosignHeldUntil('[data-testid="review-again"]') },
+  { id: 'team-fee-moved-review', label: 'Review again tapped: the same 0.01 ETH to Bob at the same nonce at today’s fee, “0 of 2 signatures”, and under the fee “The payment you signed before isn’t cancelled: it can still go through if ETH’s price recovers. …”; its own Hold to sign', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: feeMoved, then: async () => {
+    await cosignHeldUntil('[data-testid="review-again"]')()
+    await click('[data-testid="review-again"]')
+    await shown('[data-testid="again-note"]')
+  } },
   { id: 'team-cosign-sending', label: 'After the co-signer’s hold, still sending (setting send:standIn, its end at Sending), as send-sending-blocks: the block switching, “Sending”, “Usually in a block within a minute.”', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'sending' }), then: cosignHeldUntil('[data-testid="pending-kind"]') },
   { id: 'send-sending-behind', label: 'After the co-signer’s hold on the shared Safe’s 0.01 ETH to Bob, the relayer holding it behind the Safe’s earlier transaction (setting send:standIn, its end at Sending, behind nonce 3): “Sending”, and under it “Waits for the Safe’s transaction at nonce 3 to go first.”', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'sending', behind: 3 }), then: cosignHeldUntil('[data-testid="pending-kind"]') },
   { id: 'team-cosign-failed', label: 'After the co-signer’s hold, a payment that failed on chain (setting send:standIn, its end at Failed), as send-failed-blocks: the cross in red, “Failed” and “The payment failed and used the nonce. Check the fee before paying again.”; Back to Home alone, as nothing is left to sign (your wallet’s Try again leads to a new payment)', route: `/safe/${CHAIN}/${SAFE}/tx/${COSIGN_HASH}`, seed: cosignSeed({ end: 'failed' }), then: cosignHeldUntil('[data-testid="done"][data-status="failed"]') },

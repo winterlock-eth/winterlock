@@ -23,7 +23,7 @@ import { type ActivityStop, type NetHistory, keepListed, listedEntry } from '../
 import { short } from '../lib/chain'
 import { type FlatActivity, readFlatActivity } from '../lib/flat-home'
 import { flatRpcUrl } from '../lib/flat-networks'
-import { type FlatAccount, blocksNext, connectFlat } from '../lib/flat-owner'
+import { type FlatAccount, blocksNext, connectFlat, doneInBlock } from '../lib/flat-owner'
 import { listedToken } from '../lib/flat-tokens'
 import type { Env } from '../lib/flows'
 import { decode, safeTx } from '../lib/safe'
@@ -125,7 +125,8 @@ export function FlatDetail(props: { chain: number; safe: Address; id: string; li
   const { chain, safe, id } = props
   const read = async (db: IDBDatabase) => {
     const kept = listedEntry(chain, safe, id)
-    if (kept) return kept
+    // one in a block not final yet is read again: it can be final since, or gone
+    if (kept && !kept.settling) return kept
     const l = await (props.list ?? readList)(db, safe)
     const entry = l.entries.find((e) => e.id === id)
     if (entry) return entry
@@ -261,8 +262,9 @@ const otherSafe = (path: string, w: ShellWallet) => {
 export function ShellView(props: { app: AppState; path: string; wallet: ShellWallet | null; asks?: ComponentChildren; sheet?: ComponentChildren }) {
   const w = props.wallet
   const pending = w?.pending
-  // a new reader with each wallet read, so Home reads it again
-  const waiting = async () => (w && pending ? [pending, ...(pending.other ? [pending.other] : [])].map((p) => ownWaiting(w, p)) : [])
+  // a new reader with each wallet read, so Home reads it again; one done in a block waits no more
+  // for the member, though the wallet records it once that block is final
+  const waiting = async () => (w && pending ? [pending, ...(pending.other ? [pending.other] : [])].filter((p) => !doneInBlock(p)).map((p) => ownWaiting(w, p)) : [])
   return (
     <AppContext.Provider value={props.app}>
       <HeaderExtra.Provider value={<SafeSwitch />}>

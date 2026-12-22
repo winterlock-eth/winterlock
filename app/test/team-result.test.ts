@@ -12,8 +12,8 @@ import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { encodeFunctionData, getAddress, parseAbi } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TeamStanding } from '../src/lib/team-send'
-import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
+import type { TeamProposal, TeamStanding } from '../src/lib/team-send'
+import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
 const F = vi.hoisted(() => ({ shown: [] as Record<string, unknown>[] }))
 vi.mock('../src/lib/recipient-book', async (orig) => ({ ...(await orig<typeof import('../src/lib/recipient-book')>()), addressBook: async () => [] }))
@@ -40,7 +40,7 @@ const { addSafe } = await import('../src/lib/safe-list')
 const { Refused } = await import('../src/lib/keylog')
 const { POST_TEXTS, postConfirmation, postProposal } = await import('../src/lib/queues')
 const { ServiceError } = await import('../src/lib/service')
-const { RelayerStandingError, TEAM_TEXTS, relayerHoldsVote, teamStanding } = await import('../src/lib/team-send')
+const { FeeMovedError, RelayerStandingError, TEAM_TEXTS, relayerHoldsVote, teamStanding } = await import('../src/lib/team-send')
 const { openDb, writeStrict } = await import('../src/lib/db')
 const { FLAT_TEAM_VOTE_PREFIX, setKey } = await import('../src/lib/sealed')
 const { IDBFactory } = await import('fake-indexeddb')
@@ -114,12 +114,12 @@ const lines = () => last().children as { props: { step?: unknown; error?: string
 
 /** The result after a hold whose run is `start` (none: already on its way), where it stands read by
  * `standing`; `sends`: the hold sends it. */
-async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; details?: string; recheck?: number; onAgain?: () => void; onRefused?: () => void; held?: () => Promise<boolean> }) {
+async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; details?: string; recheck?: number; onAgain?: () => void; onRefused?: () => void; held?: () => Promise<boolean>; renew?: () => Promise<void> }) {
   const handIn = vi.fn(async () => {})
   const review = { to: TO, amount: 10n ** 16n, decimals: 18, unit: 'ETH', sends: o.sends }
   // a screen of its own each time, as after each hold
   await act(() => render(null, root as never))
-  await act(() => render(h(TeamResult, { env: env as never, chain: CHAIN, home: `/safe/${CHAIN}/${SAFE}`, own, review, hash: HASH, details: o.details, start: o.start, standing: o.standing, handIn, held: o.held, recheck: o.recheck, onAgain: o.onAgain, onRefused: o.onRefused }), root as never))
+  await act(() => render(h(TeamResult, { env: env as never, chain: CHAIN, home: `/safe/${CHAIN}/${SAFE}`, own, review, hash: HASH, details: o.details, start: o.start, standing: o.standing, handIn, held: o.held, recheck: o.recheck, onAgain: o.onAgain, onRefused: o.onRefused, renew: o.renew }), root as never))
   for (let i = 0; i < 5; i++) await settle()
   return handIn
 }
@@ -144,7 +144,7 @@ describe('the result after a hold on a team Safe’s transaction', () => {
     const at: TeamStanding[] = [{ phase: 'sending' }]
     await result({ start: async () => {}, standing: async () => at[0], sends: true })
     expect(last()).toMatchObject({ phase: 'sending', onCheck: undefined })
-    at[0] = { phase: 'included', block: 7n, transaction: TX }
+    at[0] = { phase: 'included', block: 7n, transaction: TX, ok: false }
     await result({ start: async () => {}, standing: async () => at[0], sends: true })
     expect(last()).toMatchObject({ phase: 'included', hash: TX, block: 7n })
     expect(last().onCheck).toBeTypeOf('function')
@@ -266,7 +266,7 @@ describe('the result after a hold on a team Safe’s transaction', () => {
       expect(lines()[1].props.error).toContain(POST_TEXTS.lost)
       expect(last().onResend).toBeTypeOf('function')
       // Co-signer signs and executes the transaction on chain (in a block, then final)
-      current = { phase: 'included', block: 7n, transaction: TX }
+      current = { phase: 'included', block: 7n, transaction: TX, ok: false }
       await act(async () => {
         vi.advanceTimersByTime(100)
       })
@@ -441,11 +441,37 @@ describe('the result after a hold on a team Safe’s transaction', () => {
   })
 })
 
+describe('a payment in a block that isn’t final yet', () => {
+  it('Paid where its call succeeded, final in a few minutes, read again until it is; back to Sending where a reorganization drops its block; a failed one never Paid', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const DETAILS = `/safe/${CHAIN}/${SAFE}/activity/tx/${HASH}`
+      let now: TeamStanding = { phase: 'included', block: 7n, transaction: TX, ok: true }
+      await result({ standing: async () => now, details: DETAILS, recheck: 100 })
+      const next = async (s: TeamStanding) => {
+        now = s
+        await act(async () => void vi.advanceTimersByTime(100))
+        for (let i = 0; i < 5; i++) await settle()
+      }
+      expect(last()).toMatchObject({ phase: 'paid', settling: true, hash: TX, details: DETAILS, onCheck: undefined })
+      await next({ phase: 'sending' })
+      expect(last()).toMatchObject({ phase: 'sending', settling: undefined, details: undefined })
+      await next({ phase: 'included', block: 8n, transaction: TX, ok: false })
+      expect(last()).toMatchObject({ phase: 'included', settling: undefined, details: undefined })
+      await next({ phase: 'included', block: 9n, transaction: TX, ok: true })
+      await next({ phase: 'paid', transaction: TX })
+      expect(last()).toMatchObject({ phase: 'paid', settling: undefined })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('Transaction details', () => {
   it('once Paid, as the wallet records it and its Activity lists it; none while it waits for signatures, is sent or in its block, nor after a failure', async () => {
     const DETAILS = `/safe/${CHAIN}/${SAFE}/activity/tx/${HASH}`
     const why = 'The payment failed and used the nonce. Check the fee before paying again.'
-    const at: TeamStanding[] = [{ phase: 'signatures', have: 1, of: 2 }, { phase: 'sending' }, { phase: 'included', block: 7n, transaction: TX }, { phase: 'failed', transaction: TX, why }, { phase: 'paid', transaction: TX }]
+    const at: TeamStanding[] = [{ phase: 'signatures', have: 1, of: 2 }, { phase: 'sending' }, { phase: 'included', block: 7n, transaction: TX, ok: false }, { phase: 'failed', transaction: TX, why }, { phase: 'paid', transaction: TX }]
     for (const s of at) {
       await result({ standing: async () => s, details: DETAILS })
       expect(last()).toMatchObject({ phase: s.phase, details: s.phase === 'paid' ? DETAILS : undefined })
@@ -494,6 +520,94 @@ describe('the review of a shared Safe’s queued transaction before Hold to sign
           expect(holdSign, c.name).not.toBeNull()
         }
       }
+    } finally {
+      db.close()
+    }
+  })
+})
+
+describe('a fee the relayer no longer takes, as ETH’s price moved', () => {
+  const ready: TeamStanding = { phase: 'ready', have: 2, of: 2 }
+
+  it('is never held to send again: Review again in its place, which signs nothing; the hold’s run isn’t made twice', async () => {
+    const start = vi.fn(async () => {
+      throw new FeeMovedError()
+    })
+    const renew = vi.fn(async () => {})
+    let now: TeamStanding = ready
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const handIn = await result({ start, standing: async () => now, sends: true, recheck: 100, renew })
+      expect(last()).toMatchObject({ phase: 'signatures', onResend: undefined, onAgain: undefined })
+      expect(lines()[1].props.error).toBe(TEAM_TEXTS.again)
+      await act(async () => (last().onReview as () => void)())
+      for (let i = 0; i < 5; i++) await settle()
+      expect(renew).toHaveBeenCalledOnce()
+      expect([start.mock.calls.length, handIn.mock.calls.length]).toEqual([1, 0])
+      // it goes through after all, as the price came back and another signer sent it
+      now = { phase: 'paid', transaction: TX }
+      await act(async () => void vi.advanceTimersByTime(100))
+      for (let i = 0; i < 5; i++) await settle()
+      expect(last()).toMatchObject({ phase: 'paid', onReview: undefined })
+      expect(lines()[1].props.error).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('where it can’t be reviewed again here, it says why alone', async () => {
+    await result({ start: async () => Promise.reject(new FeeMovedError()), standing: async () => ready })
+    expect(last()).toMatchObject({ onResend: undefined, onReview: undefined })
+    expect(lines()[1].props.error).toBe(TEAM_TEXTS.moved)
+  })
+
+  it('a queued one: Hold to send, Review again, then its review at the new fee, which says the first still stands and signs only once held', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    try {
+      await settings(db, w)
+      const env2 = { db, core: w.core }
+      const fee = { baseGas: 100_000n, refundReceiver: RELAYER }
+      const old = safeTx({ to: TO, value: 10n ** 16n, nonce: 5n, gasPrice: 10n ** 9n, ...fee })
+      const tx = safeTx({ to: TO, value: 10n ** 16n, nonce: 5n, gasPrice: 2n * 10n ** 9n, ...fee })
+      const hash = safeTxHashOf(PLAY_CHAIN, PLAY_SAFE, old)
+      const p = { chain: PLAY_CHAIN, safe: PLAY_SAFE, owner: PLAY_OWNER, tx, hash: safeTxHashOf(PLAY_CHAIN, PLAY_SAFE, tx), threshold: 2 } as unknown as TeamProposal
+      const sig = await PROPOSER.sign({ hash })
+      expect((await w.relayer.queue.propose(PLAY_SAFE, { ...toService(old), contractTransactionHash: hash, sender: PROPOSER.address, signature: sig })).status).toBeLessThan(300)
+      const sign = vi.fn(async () => {})
+      const propose = vi.fn(async () => {})
+      const renew = vi.fn(async () => p)
+      const acts = {
+        ...teamActions(env2, PLAY_CHAIN, PLAY_SAFE, PLAY_OWNER), sign, propose, renew,
+        send: async () => Promise.reject(new FeeMovedError()),
+        standing: async (_: unknown, h: string): Promise<TeamStanding> => (h === hash ? ready : { phase: 'signatures', have: 1, of: 2 }),
+      }
+      const app = { env: env2, safeAccount: { owner: PLAY_OWNER }, route: '', go: () => {}, back: () => {}, notify: () => {} }
+      await act(() => render(h(WalletContext.Provider, { value: { env: env2 } as never }, h(AppContext.Provider, { value: app as never }, h(TxScreen, { chain: PLAY_CHAIN, safe: PLAY_SAFE, hash, act: acts }))), root as never))
+      const until = async (testid: string) => {
+        for (const end = Date.now() + 10_000; !root.querySelector(`[data-testid="${testid}"]`) && Date.now() < end; ) await settle()
+        return root.querySelector(`[data-testid="${testid}"]`)!
+      }
+      const hold = async (testid: string) => {
+        const b = await until(testid)
+        await act(() => void b.dispatchEvent(new DomEvent('keydown', { bubbles: true, key: 'Enter' })))
+        await act(() => new Promise<void>((r) => setTimeout(r, Number(b.getAttribute('data-hold-ms')) + 50)))
+        for (let i = 0; i < 10; i++) await settle()
+      }
+      await hold('hold-hand-in')
+      expect(last()).toMatchObject({ safeTxHash: hash, onResend: undefined })
+      await act(async () => (last().onReview as () => void)())
+      expect((await until('again-note')).textContent).toBe(TEAM_TEXTS.both(5n))
+      await until('hold-send')
+      expect(root.querySelector('[data-testid="tx-hash"]')?.textContent).toBe(p.hash)
+      expect(root.querySelector('[data-testid="tx-verified"]')?.textContent).toContain('0 of 2')
+      expect(propose).not.toHaveBeenCalled()
+      await hold('hold-send')
+      expect(propose).toHaveBeenCalledOnce()
+      expect((propose.mock.calls as unknown[][])[0][0]).toBe(p)
+      expect(sign).not.toHaveBeenCalled()
+      expect(last()).toMatchObject({ safeTxHash: p.hash, phase: 'signatures' })
     } finally {
       db.close()
     }
