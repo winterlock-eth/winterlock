@@ -53,6 +53,12 @@ export const DETAIL_TEXTS = {
   failed: 'Failed',
   /** under Failed: why, as far as the chain says */
   failedWhy: 'The Safe’s call failed, so nothing moved. The network fee was still paid.',
+  /** a payment that never ran and can't any more: its status, why, and the transaction that ran in its place */
+  never: 'Not sent',
+  neverRetired: 'It never ran, and no longer can: the keys that signed it were retired. Nothing moved, and no fee was paid.',
+  neverInstead: 'It never ran, and no longer can: another transaction ran in its place. Check that one before you pay again.',
+  instead: 'Ran in its place',
+  signed: 'Signed',
   date: 'Date',
   account: 'Account',
   network: 'Network',
@@ -154,7 +160,7 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
         setEntry(e)
         if (e?.safeTx)
           ctxFor(app.env.db, on)
-            .then((ctx) => readFee(ctx, e.hash, safe, e.safeTx!.hash))
+            .then((ctx) => readFee(ctx, e.hash!, safe, e.safeTx!.hash))
             .then((f) => live && setFee(f), () => live && setFee(null))
       },
       (e) => {
@@ -225,8 +231,8 @@ export function DetailView(props: {
   const facts = (
     <div class="tx-facts" data-testid="activity-detail-facts">
       <dl class="tx-facts__group">
-        <Status ok={entry.ok} settling={entry.settling} />
-        <Fact label={DETAIL_TEXTS.date} testid="activity-detail-date">
+        <Status ok={entry.ok} settling={entry.settling} never={entry.never} />
+        <Fact label={entry.never ? DETAIL_TEXTS.signed : DETAIL_TEXTS.date} testid="activity-detail-date">
           <time dateTime={new Date(entry.at).toISOString()}>{fullDate(entry.at)}</time>
         </Fact>
         <Fact label={DETAIL_TEXTS.account} testid="activity-detail-account">
@@ -238,17 +244,28 @@ export function DetailView(props: {
         </Fact>
       </dl>
       <WhatItDid entry={entry} nameOf={nameOf} book={book} />
-      <dl class="tx-facts__group">
-        <Fact label={DETAIL_TEXTS.fee} testid="activity-detail-fee">
-          <Fee entry={entry} fee={fee} chain={on} usd={usd} />
-        </Fact>
-        <Fact label={DETAIL_TEXTS.hash} testid="activity-detail-hash">
-          <CopyValue text={entry.hash} label={DETAIL_TEXTS.copyHash} testid="activity-detail-copy-hash">
-            <ShortAddr value={entry.hash} />
-          </CopyValue>
-          <ExplorerLink entry={entry} />
-        </Fact>
-      </dl>
+      {entry.hash && (
+        <dl class="tx-facts__group">
+          <Fact label={DETAIL_TEXTS.fee} testid="activity-detail-fee">
+            <Fee entry={entry} fee={fee} chain={on} usd={usd} />
+          </Fact>
+          <Fact label={DETAIL_TEXTS.hash} testid="activity-detail-hash">
+            <CopyValue text={entry.hash} label={DETAIL_TEXTS.copyHash} testid="activity-detail-copy-hash">
+              <ShortAddr value={entry.hash} />
+            </CopyValue>
+            <ExplorerLink entry={entry} />
+          </Fact>
+        </dl>
+      )}
+      {entry.never?.instead && (
+        <dl class="tx-facts__group">
+          <Fact label={DETAIL_TEXTS.instead} testid="activity-detail-instead">
+            <CopyValue text={entry.never.instead} label={DETAIL_TEXTS.copyHash} testid="activity-detail-copy-instead">
+              <ShortAddr value={entry.never.instead} />
+            </CopyValue>
+          </Fact>
+        </dl>
+      )}
       {team && entry.safeTx && <TeamDetails entry={entry} fee={fee} nameOf={nameOf} />}
     </div>
   )
@@ -291,7 +308,7 @@ function Head(props: { entry: ActivityEntry; chain: number; usd: (a: ActivityAmo
           </svg>
           {titleOf(e)}
         </p>
-        {!e.ok ? (
+        {!e.ok && !e.never ? (
           <p class="tx-head__amount">
             <FailedMark />
           </p>
@@ -299,7 +316,7 @@ function Head(props: { entry: ActivityEntry; chain: number; usd: (a: ActivityAmo
           first && (
             <>
               <p class="tx-head__amount" data-testid="activity-detail-amount" data-way={out ? 'out' : 'in'} data-value={first.value.toString()} title={exactOf(first)}>
-                {amountText({ a: first, out, signed: true })}
+                {amountText({ a: first, out, signed: !e.never })}
               </p>
               {v !== null && (
                 <p class="tx-head__usd" data-testid="activity-detail-usd">
@@ -443,8 +460,20 @@ function Fact(props: { label: string; children: ComponentChildren; wide?: boolea
 }
 
 /** Confirmed, in amber, with a quiet line while its block isn't final yet (`settling`), or Failed in
- * the danger colour with why. */
-function Status(props: { ok: boolean; settling?: boolean }) {
+ * the danger colour with why; Not sent, muted, with why, for a payment that never ran (`never`). */
+function Status(props: { ok: boolean; settling?: boolean; never?: ActivityEntry['never'] }) {
+  if (props.never)
+    return (
+      <Fact label={DETAIL_TEXTS.status} testid="activity-detail-status" data={{ ok: 'false' }}>
+        <span class="state-mark state-mark--unknown" data-testid="activity-detail-never">
+          <Glyph id="state-no" />
+          {DETAIL_TEXTS.never}
+        </span>
+        <span class="tx-facts__note" data-testid="activity-detail-why">
+          {props.never.instead ? DETAIL_TEXTS.neverInstead : DETAIL_TEXTS.neverRetired}
+        </span>
+      </Fact>
+    )
   return (
     <Fact label={DETAIL_TEXTS.status} testid="activity-detail-status" data={{ ok: String(props.ok) }}>
       {props.ok ? (

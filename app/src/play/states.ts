@@ -4,7 +4,7 @@
 // reaches. To add one, add an entry: world.ts has the sample data and the seeds.
 
 import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'viem'
-import { MULTICALL3 } from '../lib/chains'
+import { MULTICALL3, chainById } from '../lib/chains'
 import { lock } from '../lib/vault'
 import { UNISWAP, activeTabAt, browserAllows, siteAsks } from './chrome'
 import { STAND_IN_NETWORKS } from '../lib/site-chains'
@@ -766,6 +766,15 @@ const acrossNetworks =
     if (down) w.base.service.down = true
   }
 
+/** Every request to the service at `url` unanswered, until the app's own limit ends it. */
+function serviceHangs(url: string) {
+  const fetch = globalThis.fetch
+  globalThis.fetch = (input, init) => {
+    if (!String(input).startsWith(url)) return fetch(input, init)
+    return new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(init.signal!.reason)))
+  }
+}
+
 /** Activity's filter, once History shows: its chip opened, and each of `keys`' choices made in turn
  * (screens/activity.tsx, filterChoices: a network's chain id, a token's "chain:contract"); none, the
  * menu left open. */
@@ -1374,6 +1383,8 @@ export const STATES: State[] = [
   { id: 'home-refresh-marked', label: 'The same, the team Safe’s ETH up 0.3 meanwhile: 2 s on the reads come back, the line goes, and only the balance, its change and the ETH row’s amount and value take the amber marker, once', route: '/', seed: pricedBadged, then: backHome(true) },
   { id: 'home-refresh-failed', label: 'Back on Home from Activity while the network doesn’t answer: the last-known balance stays, and the line under it says “Not up to date: read at” the time it was read, in the place of its change, so nothing above the tokens moves; the same on what waits; over the tokens which network couldn’t be read, and Try again', route: '/', seed: pricedBadged, then: backHomeDown(SAFE, 'pending-count', (w) => [w.chain]) },
   { id: 'home-network-failed', label: 'Back on your wallet’s Home across three networks while Base alone doesn’t answer: its last amounts stay in the total and in its rows, the line under the total names Base and when it was read; Ethereum’s and Arbitrum One’s are current', route: '/', seed: networksWallet, then: backHomeDown(WALLET, 'held-usdc', (w) => [w.base.chain]) },
+  { id: 'home-network-never', label: 'Your wallet’s Home opened for the first time across three networks while Base alone doesn’t answer (#385): the total and the rows of Ethereum and Arbitrum One, and over the tokens “Base couldn’t be read. Its amounts aren’t in the total.” with Try again', route: '/', seed: async (db, w) => (await networksWallet(db, w), void w.base.chain.intercept(() => Promise.reject(new Error('the stand-in is down')))) },
+  { id: 'home-first-failed', label: 'Home opened for the first time while nothing answers (#385): why, and Try again', route: '/', seed: async (db, w) => (await networksWallet(db, w), [w.chain, w.arb.chain, w.base.chain].forEach((c) => c.intercept(() => Promise.reject(new Error('the stand-in is down'))))) },
   { id: 'home-network-hangs', label: 'Home’s first read across three networks while Base alone hangs: Ethereum’s and Arbitrum One’s rows show as they come; the total holds its place until every network has answered or given up, so it never shows a part as the whole', route: '/', seed: async (db, w) => (await networksWallet(db, w), void w.base.chain.intercept(() => new Promise(() => {}))) },
   { id: 'home-tokens-hang', label: 'Home’s first read while every token read hangs: the ETH row as soon as its own read is in, two rows’ places held under it; Send, Receive and Activity ready to use', route: '/', seed: async (db, w) => (await networksWallet(db, w), tokensHang(w)) },
   { id: 'home-figure-poster', label: 'Home’s first read, a balance at the poster size, 72 px (0.1 ETH, “$” and three digits): the placeholders, then the figure on the same line, nothing under it moved', route: '/', seed: figureHome({ eth: parseEther('0.1'), usdc: 0n, weth: 0n }) },
@@ -1601,6 +1612,15 @@ export const STATES: State[] = [
     label: 'Activity across three networks with Base’s Safe’s Transaction Service not answering: at the top “Base: Safe’s Transaction Service didn’t answer.” with its logo and “Try again”; Ethereum’s and Arbitrum One’s rows listed',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: acrossNetworks(true),
+  },
+  {
+    id: 'activity-networks-hangs',
+    label: 'Activity across three networks while Base’s Safe’s Transaction Service hangs (#386): after 2 seconds Ethereum’s and Arbitrum One’s rows, by time, under “Still reading Base…” with its logo; once Base gives up (20 seconds) its own line says so, with “Try again”',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: async (db, w) => {
+      await acrossNetworks()(db, w)
+      serviceHangs(chainById(8453).service!)
+    },
   },
   {
     id: 'activity-networks-team',

@@ -316,17 +316,21 @@ export function WalletSend(props: Props) {
       reopen()
     })
   }
+  /** The cancellation of `p` to review: the Safe and the fee as they are now. */
+  async function cancelNow(p: PendingTransfer) {
+    const local = await connectFlat()
+    const current = await readFlat(env, local)
+    requireReviewedAccount(wallet, current)
+    if (current.nonce < p.nonce) throw new Error('The chain moved backwards. The transaction is still pending.')
+    if (current.nonce !== p.nonce) throw new Error('The nonce is used already. Check the receipt.')
+    const quote = await quoteFlat(local.chain, current, cancelTx(current.safe, p.nonce))
+    return { wallet: current, quote, tree: treeAt(current, p.nonce) }
+  }
   function reviewCancel() {
     if (!pending || act.busy) return
     void act.run(async step => {
       step('Checking the Safe and the fee for a cancellation')
-      const local = await connectFlat()
-      const current = await readFlat(env, local)
-      requireReviewedAccount(wallet, current)
-      if (current.nonce < pending.nonce) throw new Error('The chain moved backwards. The transaction is still pending.')
-      if (current.nonce !== pending.nonce) throw new Error('The nonce is used already. Check the receipt.')
-      const quote = await quoteFlat(local.chain, current, cancelTx(current.safe, pending.nonce))
-      setCancel({ wallet: current, quote, tree: treeAt(current, pending.nonce) })
+      setCancel(await cancelNow(pending))
     })
   }
   function sendCancel() {
@@ -342,11 +346,17 @@ export function WalletSend(props: Props) {
       } catch (e) {
         // A signed cancellation that is pending now shows as such.
         const now = await readPendingFlat(env, local, pending.hash).catch(() => undefined)
-        if (now && now.hash !== pending.hash) return reopen()
+        if (now && now.hash !== pending.hash) {
+          setCancel(undefined)
+          return reopen()
+        }
+        // Not sent: its review stays, with why and today's fee, so the hold in the foot is still the
+        // cancellation's. Hold to resend is back only by "Keep the transaction" (#381).
+        step('Checking the Safe and the fee for a cancellation')
+        await cancelNow(pending).then(setCancel, () => {})
         throw e
-      } finally {
-        setCancel(undefined)
       }
+      setCancel(undefined)
       reopen()
     })
   }

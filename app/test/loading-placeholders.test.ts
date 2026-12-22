@@ -12,6 +12,8 @@ import { act } from 'preact/test-utils'
 import { type Address, parseEther, toFunctionSelector } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext } from '../src/app'
+import { NETWORKS_STAND_IN } from '../src/lib/chain'
+import { chainById } from '../src/lib/chains'
 import { openDb } from '../src/lib/db'
 import { ENS_RESOLVER, forgetNames } from '../src/lib/ens'
 import { forgetKnown, knownKey, lastKnown } from '../src/lib/last-known'
@@ -20,7 +22,7 @@ import { ALL_SIGN_SAFE, CHAIN, DAVE, OWNER, SAFE, USDC, WAITING, WALLET, type Wo
 import { ActivityScreen } from '../src/screens/activity'
 import { type OwnWaiting, OwnWaitingContext, SafeScreen } from '../src/screens/safe-home'
 import { SwitcherReading } from '../src/screens/switcher'
-import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
+import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
 const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
 
@@ -237,6 +239,14 @@ describe('Activity while it is read', () => {
     vi.stubGlobal('fetch', (url: string, init?: RequestInit) => gate.then(() => fetch(url, init)))
     return open
   }
+  /** Every request to `host` held back until `open` is called. */
+  function holdHost(host: string) {
+    let open!: () => void
+    const gate = new Promise<void>((r) => (open = r))
+    const fetch = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (String(url).startsWith(host) ? gate.then(() => fetch(url, init)) : fetch(url, init)))
+    return open
+  }
   /** The ENS names' reverse lookups held back until `open` is called; `of`, that address's alone. */
   function holdNames(w: World, of = '') {
     let open!: () => void
@@ -248,9 +258,9 @@ describe('Activity while it is read', () => {
       open()
     }
   }
-  async function activity(db: IDBDatabase, w: World) {
+  async function activity(db: IDBDatabase, w: World, safe: Address = SAFE, back = false) {
     const app = { env: { db, core: w.core }, safeAccount: { owner: OWNER }, reload: async () => {} }
-    await act(() => render(h(AppContext.Provider, { value: app as never }, h(ActivityScreen, { chain: CHAIN, safe: SAFE as Address })), root as never))
+    await act(() => render(h(AppContext.Provider, { value: app as never }, h(ActivityScreen, { key: String(back), chain: CHAIN, safe, back })), root as never))
   }
 
   it('first read: a day of rows not read yet in the list’s place, a placeholder in each slot, the list busy and “Reading your activity…” said once; then the rows in the same elements', async () => {
@@ -290,6 +300,66 @@ describe('Activity while it is read', () => {
     expect($('[data-testid="activity-reading"]')).toBeNull()
     expect($$('.placeholder')).toEqual([])
     expect($('[data-testid="activity-list"]')!.getAttribute('aria-busy')).toBeNull()
+  })
+
+  /** The wallet's Activity on Ethereum, Arbitrum One and Base (activity-networks), its stand-ins reached. */
+  async function networks() {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    await STATES.find((s) => s.id === 'activity-networks')!.seed!(db, w)
+    return { w, db }
+  }
+  const rows = () => $$('[data-testid="activity-row"]').length
+
+  it('one network hanging: after a moment the others’ rows, by time, and a line that names the one still read; then its rows among them (#386)', async () => {
+    const { w, db } = await networks()
+    const open = holdHost(chainById(8453).service!)
+    try {
+      await activity(db, w, WALLET)
+      for (let i = 0; i < 20; i++) await settle()
+      // for a moment they wait for each other, so that no row moves
+      expect($('[data-testid="activity-reading"]')).not.toBeNull()
+      expect($('[data-testid="activity-still"]')).toBeNull()
+      await until('[data-testid="activity-row"]')
+      expect($('[data-testid="activity-still"]')!.textContent).toBe('Still reading Base…')
+      expect($('[data-testid="activity-still"]')!.getAttribute('role')).toBe('status')
+      expect($('[data-testid="activity-reading"]')).toBeNull()
+      expect($('[data-testid="activity-list"]')!.getAttribute('aria-busy')).toBeNull()
+      const some = rows()
+      const times = () => $$('[data-testid="activity-row"] time').map((t) => t.getAttribute('datetime')!)
+      expect(times()).toEqual([...times()].sort().reverse())
+      open()
+      for (const end = Date.now() + 10_000; $('[data-testid="activity-still"]') && Date.now() < end; ) await settle()
+      expect($('[data-testid="activity-still"]')).toBeNull()
+      expect(rows()).toBe(some + 2)
+      expect(times()).toEqual([...times()].sort().reverse())
+    } finally {
+      open()
+      NETWORKS_STAND_IN.length = 0
+    }
+  })
+
+  it('a row opened while a network still hangs: back on the list, that network is asked again (#386)', async () => {
+    const { w, db } = await networks()
+    const open = holdHost(chainById(8453).service!)
+    try {
+      await activity(db, w, WALLET)
+      await until('[data-testid="activity-row"]')
+      const some = rows()
+      await act(() => void $('[data-testid="activity-row"]')!.dispatchEvent(new DomEvent('click', { bubbles: true })))
+      await act(() => render(null, root as never))
+      open()
+      await activity(db, w, WALLET, true)
+      // at once what it had, then the rest
+      expect(rows()).toBe(some)
+      for (const end = Date.now() + 10_000; rows() === some && Date.now() < end; ) await settle()
+      expect(rows()).toBe(some + 2)
+      expect($('[data-testid="activity-still"]')).toBeNull()
+    } finally {
+      open()
+      NETWORKS_STAND_IN.length = 0
+    }
   })
 
   it('an ENS name still read: a muted block in who’s place on a row that shows the rest, the row busy; then the name', async () => {

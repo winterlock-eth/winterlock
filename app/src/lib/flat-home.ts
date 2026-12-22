@@ -15,7 +15,7 @@
 // (log-range.ts). A transfer of nothing is left out, as address poisoning sends them. A payment done
 // in a block that isn't final yet is listed too, `settling`, from what the wallet keeps of it
 // (doneRecords): each read finds its execution on chain again, so one a reorganization took away
-// isn't listed.
+// isn't listed. A payment that never ran (superseded or retired) is listed when it was signed.
 
 import { type Address, type Hex, type PublicClient, getAddress, isAddressEqual, parseAbiItem } from 'viem'
 import type { ActivityAmount, ActivityEntry } from './activity'
@@ -40,9 +40,11 @@ const OUTCOME = 'flat-outcome.v1:'
 const SAFE_RECEIVED = parseAbiItem('event SafeReceived(address indexed sender, uint256 value)')
 const TRANSFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)')
 
-/** Whether Activity lists a settled payment. One superseded by another transaction, or retired
- * unused, never ran from this wallet: Last transfer on Home is its only notice. */
-export const inActivity = (s: FlatOutcome): s is FlatOutcome & { transaction: Hex } => !!s.transaction && ['paid', 'failed', 'cancelled'].includes(s.status)
+/** Whether a settled payment never ran: superseded by another transaction, or retired unused. */
+const neverRan = (s: FlatOutcome) => s.status === 'superseded' || s.status === 'retired'
+
+/** Whether Activity lists a settled payment: one that never ran too, as "Not sent" (#382). */
+export const inActivity = (s: FlatOutcome): boolean => s.status === 'retired' || !!s.transaction
 
 /** What the readers need of the local connection (flat-owner.ts, connectFlat): reads only. */
 export type FlatReader = Pick<Local, 'chain' | 'client'>
@@ -57,10 +59,12 @@ export function flatCtx(local: FlatReader): Ctx {
 }
 
 /** A settled payment: its summary, and the signed transaction that used its nonce, where it was
- * this wallet's (a cancel that lost keeps the payment it replaced as its `original`). */
+ * this wallet's (a cancel that lost keeps the payment it replaced as its `original`); of one that
+ * never ran, the payment itself, not its cancel. `signed`: the block that one was signed at. */
 export interface FlatRecord {
   summary: FlatOutcome
   tx: SafeTx
+  signed?: string
 }
 
 /** The wallet's settled payments for `safe`, in no order. While the vault is locked there are none. */
@@ -75,8 +79,8 @@ async function doneRecords(db: IDBDatabase, chain: number, safe: Address): Promi
 }
 
 function recordOf({ saved, summary }: { saved: any; summary: FlatOutcome }): FlatRecord {
-  const ran = saved.original && summary.winner === saved.original.hash ? saved.original : saved
-  return { summary, tx: fromService(ran.safeTx) }
+  const ran = saved.original && (neverRan(summary) || summary.winner === saved.original.hash) ? saved.original : saved
+  return { summary, tx: fromService(ran.safeTx), signed: ran.signed ?? ran.block }
 }
 
 async function sealedRecords(db: IDBDatabase, prefix: string): Promise<FlatRecord[]> {
@@ -132,8 +136,13 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
   const { client, chain } = local
   const ctx = flatCtx(local)
   safe = getAddress(safe)
-  const records = await flatRecords(db, chain, safe)
-  const done = (await doneRecords(db, chain, safe)).filter((d) => !records.some((r) => r.summary.hash === d.summary.hash))
+  const settled = await flatRecords(db, chain, safe)
+  const ran = settled.filter((r) => !neverRan(r.summary))
+  const done = (await doneRecords(db, chain, safe)).filter((d) => !ran.some((r) => r.summary.hash === d.summary.hash))
+  // the same payment signed again after its keys were retired has the same SafeTx hash: listed once, as it ran
+  const never = new Map(settled.filter((r) => neverRan(r.summary)).map((r) => [r.summary.hash, r]))
+  for (const r of [...ran, ...done]) never.delete(r.summary.hash)
+  const records = [...ran, ...never.values()]
   const [tokens, latest, floor] = await Promise.all([
     flatTokens(db, chain, safe, options.listed, [...records, ...done]),
     client.getBlockNumber(),
@@ -165,8 +174,8 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
   const own = async (r: FlatRecord): Promise<Placed | null> => {
     const s = r.summary
     if (!inActivity(s)) return null
-    const receipt = await client.getTransactionReceipt({ hash: s.transaction }).catch((e) => ((unread ??= e), null))
-    if (!receipt) return null
+    const receipt = neverRan(s) ? null : await client.getTransactionReceipt({ hash: s.transaction! }).catch((e) => ((unread ??= e), null))
+    if (!receipt && !neverRan(s)) return null
     const ok = s.status !== 'failed'
     const d = decode(r.tx, safe).decoded
     let did: Pick<ActivityEntry, 'kind' | 'change' | 'amount' | 'party'>
@@ -176,6 +185,17 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
       did = { kind: 'sent', amount: l && { ...l, token: d.token, value: d.amount }, party: d.to }
     } else if (d.kind === 'cancel') did = { kind: 'other', change: 'rejection', amount: null, party: null }
     else did = { kind: 'call', amount: r.tx.value > 0n ? eth(r.tx.value) : null, party: r.tx.to }
+    if (!receipt) {
+      // it never ran: no transaction and no fee of its own (the refund recorded is the other's); placed where it was signed
+      try {
+        const block = BigInt(r.signed!)
+        const entry: ActivityEntry = { id: s.hash, ...did, at: await timeOf(block), hash: null, explorer: null, ok: false, never: { instead: s.transaction ?? null } }
+        return { entry, block, index: Number.MAX_SAFE_INTEGER, log: Number.MAX_SAFE_INTEGER }
+      } catch (e) {
+        unread ??= e
+        return null
+      }
+    }
     // the relayer's fee, paid from the Safe in the same transaction (Safe 1.4.1 pays on ExecutionFailure too)
     const fee = s.refund && /^\d+$/.test(s.refund) ? BigInt(s.refund) : 0n
     const gasToken = BigInt(r.tx.gasToken) === 0n ? null : getAddress(r.tx.gasToken)

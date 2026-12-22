@@ -29,7 +29,7 @@ const F = vi.hoisted(() => ({
   selectFlatNetwork: vi.fn(),
   flatRelayerTerms: vi.fn(),
   managerEnd: vi.fn(),
-  shells: [] as { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode } | null }[],
+  shells: [] as { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode; ended?: number } | null }[],
 }))
 
 vi.stubEnv('DEV', true)
@@ -55,7 +55,7 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
 }))
 vi.mock('../src/screens/wallet-shell', async (orig) => ({
   ...(await orig<typeof import('../src/screens/wallet-shell')>()),
-  WalletShell: (p: { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode } | null }) => {
+  WalletShell: (p: { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode; ended?: number } | null }) => {
     F.shells.push(p)
     return h(
       'main',
@@ -306,6 +306,16 @@ describe('the submitting strip on Settings and Security', () => {
       expect(F.readFlat).not.toHaveBeenCalled()
     })
 
+  it('on Home: a transaction or cancellation delivered has the wallet read again, and Home\'s own reads with it (#324)', async () => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    await deliveredOn('/')
+    await until(() => F.readFlat.mock.calls.length === 2, 'the wallet read again')
+    await settle()
+    expect(F.shells.at(-1)!.wallet!.ended).toBe(1)
+  })
+
   it('says "Still pending" there while the payment still is', async () => {
     await deliveredOn('/settings', { hash: '0x1' })
     expect(submitStrip()).toMatchObject({ delivering: false, late: true })
@@ -462,15 +472,16 @@ describe('Last transfer dismissal', () => {
     expect(q('done')?.getAttribute('data-status')).toBe('failed')
   })
 
-  it('has no Close where Activity doesn’t list the outcome: superseded and retired keep their only notice', async () => {
-    await homeWith({ ...OUTCOME_1, status: 'superseded' })
+  it('has a Close whatever the outcome, as Activity lists each: superseded and retired too (#382)', async () => {
+    for (const o of [{ status: 'superseded' }, { status: 'retired', transaction: undefined }, { status: 'failed' }] as const) {
+      await homeWith({ ...OUTCOME_1, ...o })
+      expect(q('done')?.getAttribute('data-status')).toBe(o.status)
+      expect(q('result-dismiss')).not.toBeNull()
+      await act(() => render(null, root as never))
+    }
+    // no transaction where there has to be one: Activity can't list it
+    await homeWith({ ...OUTCOME_1, status: 'superseded', transaction: undefined })
+    expect(q('done')?.getAttribute('data-status')).toBe('superseded')
     expect(q('result-dismiss')).toBeNull()
-    await act(() => render(null, root as never))
-    await homeWith({ ...OUTCOME_1, status: 'retired', transaction: undefined })
-    expect(q('done')?.getAttribute('data-status')).toBe('retired')
-    expect(q('result-dismiss')).toBeNull()
-    await act(() => render(null, root as never))
-    await homeWith({ ...OUTCOME_1, status: 'failed' })
-    expect(q('result-dismiss')).not.toBeNull()
   })
 })

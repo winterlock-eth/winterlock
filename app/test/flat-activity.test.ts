@@ -310,4 +310,44 @@ describe('the flat wallet’s Activity', () => {
     const failedSample = flatSample().entries.find((e) => !e.ok)
     expect(failedSample?.moved).toEqual([{ value: 31_000_000_000_000n, decimals: 18, symbol: 'ETH', token: null, way: 'out', fee: true }])
   })
+
+  it('a payment that never ran: “Not sent”, its amount without a minus, no “Failed”; its details say why, with no fee and no hash of its own, and the one that ran in its place (#382)', async () => {
+    const { moved: _, ...sent } = SENT
+    const OTHER = `0x${'33'.repeat(32)}` as const
+    const RETIRED = { ...sent, id: `0x${'11'.repeat(32)}`, hash: null, ok: false, never: { instead: null } }
+    const SUPERSEDED = { ...sent, id: `0x${'22'.repeat(32)}`, hash: null, ok: false, never: { instead: OTHER } }
+    F.readFlatActivity.mockResolvedValue({ entries: [RETIRED, SUPERSEDED], complete: true, blocks: 10_000n })
+    const db = await wallet(`${HOME}/activity`)
+    const rows = all('activity-row')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(row.querySelector('[data-slot="title"]')?.textContent).toBe(TEXTS.never)
+      expect(row.querySelector('[data-testid="activity-failed"]')).toBeNull()
+      expect(row.querySelector('[data-testid="activity-count"]')).toBeNull()
+      expect(row.querySelector('[data-slot="amount"]')?.textContent).toContain('0.001 ETH')
+      expect(row.querySelector('[data-slot="amount"]')?.textContent).not.toMatch(/−|sent/)
+    }
+    for (const [row, why, instead] of [[rows[0], DETAIL_TEXTS.neverRetired, null], [rows[1], DETAIL_TEXTS.neverInstead, OTHER]] as const) {
+      const href = row.getAttribute('href')!
+      await act(() => render(null, root as never))
+      await wallet(href.slice(1), db)
+      expect(one('activity-detail-never')?.textContent).toBe(DETAIL_TEXTS.never)
+      expect(one('activity-detail-why')?.textContent).toBe(why)
+      expect(one('activity-detail-amount')?.textContent).toBe('0.001 ETH')
+      expect(one('activity-detail-date')?.textContent).toContain(DETAIL_TEXTS.signed)
+      for (const id of ['activity-detail-failed', 'activity-detail-fee', 'activity-detail-hash', 'activity-detail-moved']) expect(one(id), id).toBeNull()
+      expect(one('activity-detail-copy-instead')?.getAttribute('aria-label') ?? null).toBe(instead && `${DETAIL_TEXTS.copyHash}: ${instead}`)
+    }
+  })
+
+  it('a payment that never ran, signed again and paid since under the same hash: its details are read again, never the kept “Not sent”', async () => {
+    const { moved: _, ...sent } = SENT
+    F.readFlatActivity.mockResolvedValue({ entries: [{ ...sent, hash: null, ok: false, never: { instead: null } }], complete: true, blocks: 10_000n })
+    const db = await wallet(`${HOME}/activity`)
+    await act(() => render(null, root as never))
+    F.readFlatActivity.mockResolvedValue({ entries: [SENT], complete: true, blocks: 10_000n })
+    await wallet(detailPage(CHAIN, SAFE, CHAIN, SAFE_TX), db)
+    expect(one('activity-detail-never')).toBeNull()
+    expect(one('activity-detail-status')?.getAttribute('data-ok')).toBe('true')
+  })
 })

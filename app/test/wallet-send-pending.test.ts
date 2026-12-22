@@ -45,9 +45,14 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   readFlat: vi.fn(),
   readPendingFlat: vi.fn(),
 }))
+vi.mock('../src/lib/flat-relay', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/flat-relay')>()),
+  quoteFlat: vi.fn(),
+}))
 
-import { PAYMENT_SAVED, cancelPendingFlat, flatPayment, readPendingFlat, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
+import { PAYMENT_SAVED, cancelPendingFlat, flatPayment, readFlat, readPendingFlat, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
 import { FlatWaitingError } from '../src/lib/flat-receipt'
+import { quoteFlat } from '../src/lib/flat-relay'
 import { recordRecipient } from '../src/lib/recipient-book'
 import { sendWaiting } from '../src/lib/send-routes'
 import { submit, submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
@@ -608,16 +613,38 @@ describe('a cancellation, once signed (the submitting strip, #364)', () => {
     expect(one(after, 'retry-payment')).toBeUndefined()
   })
 
-  it('a cancellation that fails before it is saved stays on its review, with no strip', async () => {
+  /** The cancellation under review held, its signing failing; what its review was set to since. */
+  async function failed() {
     vi.mocked(cancelPendingFlat).mockImplementation(async (_env, _local, _hash, step = () => {}) => {
       step('Signing the payment')
       throw new Error('The relayer or wallet changed. Review the payment again.')
     })
+    vi.mocked(readFlat).mockResolvedValue(openWallet)
     const { part, reopen } = reviewing()
     ;(part('hold-cancel').props.onDone as () => void)()
     await vi.advanceTimersByTimeAsync(0)
     expect(cancelPendingFlat).toHaveBeenCalledOnce()
     expect(reopen).not.toHaveBeenCalled()
     expect(submitStrip()).toBeNull()
+    expect(hooks.sets.filter(([i, v]) => i === 1 && v).map(([, v]) => v)).toEqual(['The relayer or wallet changed. Review the payment again.'])
+    return hooks.sets.filter(([i]) => i === CANCEL_STATE).map(([, v]) => v)
+  }
+
+  it('a cancellation that fails before it is saved stays on its review, at the fee read again, with no strip: never Hold to resend where its hold was (#381)', async () => {
+    vi.mocked(quoteFlat).mockResolvedValueOnce({ total: 2n * FEE, receiver: TO } as never)
+    const reviews = await failed()
+    expect(reviews).toEqual([{ wallet: openWallet, quote: { total: 2n * FEE, receiver: TO }, tree: undefined }])
+    hooks.seed.set(CANCEL_STATE, reviews[0])
+    hooks.seed.set(1, 'The relayer or wallet changed. Review the payment again.')
+    const tree = openAt(pending())
+    expect(text(one(tree, 'cancel-fee'))).toBe('Maximum fee 0.000726 ETH.')
+    expect(text(one(one(tree, 'pending-foot'), 'error'))).toBe('The relayer or wallet changed. Review the payment again.')
+    expect(one(tree, 'hold-cancel').props.disabled).toBe(false)
+    expect(one(tree, 'retry-payment')).toBeUndefined()
+  })
+
+  it('where the fee can’t be read again either, the review stays as it was', async () => {
+    vi.mocked(quoteFlat).mockRejectedValueOnce(new Error('The relayer didn’t answer.'))
+    expect(await failed()).toEqual([])
   })
 })
