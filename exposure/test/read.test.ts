@@ -5,10 +5,11 @@ import candidate from '../../contracts/flat-owner.json'
 import { type Address, type Hex, encodeErrorResult, getAddress, keccak256, pad, parseAbi, toHex } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PASSKEY_FACTORIES } from '../src/lib/known'
+import { safeFindings } from '../src/lib/findings'
 import { allLimits } from '../src/lib/model'
 import { CheckError, type CheckOptions, checkAddress, checkSafe } from '../src/lib/read'
 import type { OwnerFacts, SafeReport } from '../src/lib/types'
-import { FakeChain, FakeService, HANDLER_141, Revert, SAFE_L2_141, SERVICE_URL, SOME_CODE, addr, executed, multiSend, payAndReplace, swapOwner } from './fake'
+import { FakeChain, FakeService, HANDLER_130, HANDLER_141, Revert, SAFE_L2_141, SERVICE_URL, SOME_CODE, addr, executed, multiSend, payAndReplace, swapOwner } from './fake'
 
 const KEYS = [1, 2, 3, 4].map(n => toHex(n, { size: 32 }))
 const standard = (key: Hex) => chain.standard(addr(key), { key, verifier: addr('standard verifier') })
@@ -288,6 +289,34 @@ describe('nested Safes', () => {
     expect(classes(r)).toEqual(['hash-based', 'exposed', 'hash-based'])
     expect(facts(r, 0, 'safe').report.depth).toBe(1)
     expect(r.verdict.kind).toBe('protected')
+  })
+
+  it('a nested Safe that can’t answer signature requests keeps its own verdict: it approves by its own transactions', async () => {
+    const x = addr('x')
+    for (const fallbackHandler of [undefined, HANDLER_130]) {
+      chain.safe(addr('exposed inner'), { fallbackHandler, owners: [chain.key(x, 9)], threshold: 1 })
+      chain.safe(SAFE, { owners: [addr('exposed inner')], threshold: 1 })
+      const exposed = await run()
+      expect([classes(exposed), exposed.verdict.kind]).toEqual([['exposed'], 'exposed'])
+      expect(safeFindings(exposed).map((f) => f.id)).toEqual(['signed-on-chain'])
+      chain.safe(addr('inner'), { fallbackHandler, owners: [standard(KEYS[0])], threshold: 1 })
+      chain.safe(SAFE, { owners: [addr('inner')], threshold: 1 })
+      const safe = await run()
+      expect([classes(safe), safe.verdict.kind]).toEqual([['hash-based'], 'protected'])
+    }
+  })
+
+  it('a handler the check doesn’t know could accept anything: a protected nested Safe counts as unknown, an exposed one stays exposed', async () => {
+    const fallbackHandler = chain.set(addr('handler'), { code: SOME_CODE })
+    chain.safe(addr('inner'), { fallbackHandler, owners: [standard(KEYS[0])], threshold: 1 })
+    chain.safe(SAFE, { owners: [addr('inner')], threshold: 1 })
+    const r = await run()
+    expect([classes(r), r.verdict.kind]).toEqual([['unknown'], 'cannot-tell'])
+    expect(safeFindings(r).map((f) => f.id)).toEqual(['another-way-in'])
+    chain.safe(addr('inner'), { fallbackHandler, owners: [chain.key(addr('x'), 9)], threshold: 1 })
+    const e = await run()
+    expect([classes(e), e.verdict.kind]).toEqual([['exposed'], 'exposed'])
+    expect(safeFindings(e).map((f) => f.id)).toEqual(['signed-on-chain', 'another-way-in'])
   })
 
   it('a Safe exposed as owners sign counts as an elliptic-curve owner, not exposed', async () => {

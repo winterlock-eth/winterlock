@@ -33,7 +33,7 @@ describe('owner positions and execution', () => {
       transactionGuard: { status: 'assigned' }, moduleGuard: { status: 'assigned' }, execution: 'unassessed',
     })
     c.safe(parent, { owners: [safe], threshold: 1 })
-    expect(authorizationInventory(await checkSafe(parent, options)).ownerThreshold?.classicalAlone).toBe('unknown')
+    expect(authorizationInventory(await checkSafe(parent, options)).ownerThreshold?.classicalAlone).toBe('yes')
     c.safe(safe, { owners, threshold: 1, code: SOME_CODE })
     expect(await read()).toMatchObject({ ownerThreshold: null, moduleGuard: { status: 'unknown' } })
   })

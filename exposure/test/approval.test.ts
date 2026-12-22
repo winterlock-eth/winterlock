@@ -49,8 +49,9 @@ describe('fresh nested approval routes', () => {
       expect(trace.singleCredentialQuorums).toEqual(['secp256k1/' + alice.toLowerCase()])
     } else {
       expect(trace.singleCredentialQuorums).toEqual([])
-      expect(r.owners[1].class).toBe('unknown')
-      expect(authorizationInventory(r).ownerThreshold?.classicalAlone).toBe('unknown')
+      // the child can still approve through its own transactions: its own verdict stands
+      expect(r.owners[1].class).toBe('exposed')
+      expect(authorizationInventory(r).ownerThreshold?.classicalAlone).toBe('yes')
     }
     expect(trace.independence).toBe('unproven')
   })
@@ -89,7 +90,7 @@ describe('fresh nested approval routes', () => {
     expect(trace.singleCredentialQuorums).toEqual([])
   })
 
-  it('does not count a child with missing or unverified handler', async () => {
+  it('counts no signature route for a child with missing or unverified handler, whose exposed owner still exposes it', async () => {
     const { c, read } = fixture()
     c.safe(root, { owners: [branch], threshold: 1 })
     c.safe(branch, { owners: [alice], threshold: 1 })
@@ -98,7 +99,8 @@ describe('fresh nested approval routes', () => {
     c.set(HANDLER_141, { code: SOME_CODE })
     const r = await read()
     expect(approvalTrace(r).routes[0].reason).toBe('unverified-handler')
-    expect(r.verdict.kind).toBe('cannot-tell')
+    expect(approvalTrace(r).singleCredentialQuorums).toEqual([])
+    expect(r.verdict.kind).toBe('exposed')
   })
 
   it('retains the unresolved edge for cycles, depth and scan limits', async () => {

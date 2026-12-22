@@ -5,7 +5,7 @@ import { type Address, formatUnits } from 'viem'
 import { chainById } from './chains'
 import { nameOf } from './known'
 import type { Finding, FindingId } from './findings'
-import { exposingCount, nestedClass } from './model'
+import { classify, exposingCount, nestedClass } from './model'
 import type { AccountReport, Change, Limit, OwnerClass, OwnerFacts, RotationKind, SafeReport, Verdict, VerdictKind } from './types'
 
 export const BACKGROUND =
@@ -275,8 +275,8 @@ export function ownerEvidence(f: OwnerFacts, chainId: number): string {
         : 'Safe’s shared passkey signer, with no key set up for this Safe: it can’t sign until a Safe transaction sets one.'
     case 'safe': {
       const r = f.report
-      if (f.validation && f.validation.status !== 'supported') {
-        return `The nested Safe requires ${r.threshold} of ${r.owners.length} owners. ${approvalReason(f.validation.reason)} Its approval remains unresolved.`
+      if (f.validation && r.verdict.kind === 'protected' && classify(f) === 'unknown') {
+        return `The nested Safe requires ${r.threshold} of ${r.owners.length} owners. ${approvalReason('unverified-handler')} Its approval remains unresolved.`
       }
       return `A Safe${r.version ? ` ${r.version}` : ''} that needs ${r.threshold} of its ${plural(r.owners.length, 'owner')}. Read in turn, its own verdict is “${verdictTitle(r.verdict.kind)}”, and it counts here as “${classLabel(nestedClass(r.verdict.kind))}”.`
     }

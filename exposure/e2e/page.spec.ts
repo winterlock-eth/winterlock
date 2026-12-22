@@ -119,6 +119,7 @@ test('an unclassified signer stays unknown when opened from its Safe', async ({ 
   await page.goto('/#/sep:' + safe)
   await expect(page.locator('#verdict')).toHaveText('Can’t tell')
   await expect(page.locator('#sentence')).toContainText('the check can’t classify 1 owner')
+  await page.locator('#signing > summary').click()
   await expect(page.locator('.c-signer .sstate')).toHaveText(['Can’t tell'])
   const reads = chain.requests.length
   await page.locator('.c-signer a.who').first().click()

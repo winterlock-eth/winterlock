@@ -10,6 +10,14 @@ export function callbackOnly(handler: SafeReport['runtimes']['fallbackHandler'])
   return handler?.status === 'matched' && handler.name === 'DefaultCallbackHandler' && handler.version === '1.1.1'
 }
 
+/** Whether only a nested Safe's owners can answer its parent's signature requests: it has no message
+ * handler, or a known one that can't answer or that asks those owners. Any other handler could accept
+ * a signature by rules of its own. */
+export function ownersAnswer({ runtimes }: SafeReport) {
+  const h = runtimes.fallbackHandler
+  return !h || (h.status === 'matched' && ['CompatibilityFallbackHandler', 'DefaultCallbackHandler', 'TokenCallbackHandler'].includes(h.name ?? ''))
+}
+
 // What the child's Safe passes on to *its* contract owners. Even when the
 // forwarded bytes differ, the child's ECDSA owners sign the Safe message hash.
 type ContractPayload = 'original-bytes' | 'safe-message-data' | 'safe-message-hash'
