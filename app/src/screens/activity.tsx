@@ -339,7 +339,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
 
   // back from a row's details, scrolled as it was, before it is painted
   useLayoutEffect(() => {
-    if (back) scroller()?.scrollTo(0, back.scroll)
+    if (back) scroller()?.scrollTo({ top: back.scroll, behavior: 'instant' })
   }, [])
 
   useEffect(() => {

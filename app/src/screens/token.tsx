@@ -358,6 +358,10 @@ export function TokenView(props: {
   const activity = !!c.service || !!props.hasActivity
   // the poster's figure isn't the amount held (rounded, dust, compact or cut): the facts list it whole
   const inexact = !!props.label && props.balance !== null && amountFigure(props.balance, props.label.decimals, props.label.symbol).rounded
+  // Hide this token, from the first frame, off until where Home lists it is read; none for ETH, nor
+  // where that can't be read
+  const hides = !!token && (!!props.place || !props.error)
+  const shows = !!props.place && props.place !== 'main'
   // while the amount or the prices are read (design/components.css, 59): each line of the head held
   // in its place with a placeholder in it, the band flat at its height, the head busy; the mark the
   // token's logo where the route names one, else a disc until the symbol is read
@@ -420,11 +424,6 @@ export function TokenView(props: {
         </p>
       )}
       <dl class="kv token-facts" data-testid="token-facts">
-        {inexact && (
-          <div class="kv__row">
-            <ExactAmount value={props.balance!} decimals={props.label!.decimals} unit={props.label!.symbol} testid="token-exact-amount" />
-          </div>
-        )}
         <div class="kv__row">
           <dt>{TEXTS.network}</dt>
           <dd data-testid="token-network" data-chain={chain}>
@@ -438,8 +437,14 @@ export function TokenView(props: {
             {token ? <ExplorerAddr chain={chain} address={token} full /> : TEXTS.native(symbol ?? 'ETH')}
           </dd>
         </div>
+        {/* last, so once the amount is read it moves neither fact over it */}
+        {inexact && (
+          <div class="kv__row token-facts__exact">
+            <ExactAmount value={props.balance!} decimals={props.label!.decimals} unit={props.label!.symbol} testid="token-exact-amount" />
+          </div>
+        )}
       </dl>
-      {(activity || props.place) && (
+      {(activity || hides) && (
         <div class="token-foot">
           {props.place && props.place !== 'main' && (
             <p class="t-small t-muted" data-testid="token-place" data-place={props.place}>
@@ -453,10 +458,10 @@ export function TokenView(props: {
                 {TEXTS.activity}
               </a>
             )}
-            {props.place && (
-              <button type="button" class="btn btn--quiet" data-testid="token-hide" data-place={props.place} onClick={props.toggle}>
-                {footIcon(props.place === 'main' ? 'token-hide' : 'token-show')}
-                {props.place === 'main' ? TEXTS.hide : TEXTS.show}
+            {hides && (
+              <button type="button" class="btn btn--quiet" data-testid="token-hide" data-place={props.place ?? undefined} disabled={!props.place} onClick={props.toggle}>
+                {footIcon(shows ? 'token-show' : 'token-hide')}
+                {shows ? TEXTS.show : TEXTS.hide}
               </button>
             )}
           </div>

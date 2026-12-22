@@ -70,11 +70,11 @@ const QUOTES: Quotes = {
   hours: { 'coingecko:ethereum': ramp(3180, 1, HOURS), 'coingecko:usd-coin': ramp(0.9999, 0, HOURS) },
 }
 
-function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; activity?: string; place?: Place | null; toggle?: () => void; at?: number | null; point?: (i: number | null) => void; now?: number }) {
+function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; activity?: string; place?: Place | null; toggle?: () => void; at?: number | null; point?: (i: number | null) => void; now?: number; error?: string }) {
   const chain = p.chain ?? 1
   const label = p.label === undefined ? knownLabel(chain, p.token) : p.label
   return expand(
-    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, activity: p.activity, place: p.place, toggle: p.toggle, at: p.at, point: p.point ?? (() => {}), now: p.now }),
+    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, activity: p.activity, place: p.place, toggle: p.toggle, at: p.at, point: p.point ?? (() => {}), now: p.now, error: p.error }),
   ) as Node
 }
 
@@ -279,6 +279,7 @@ describe('hiding a token (#171): a quiet action at the foot', () => {
     const hide = one(tree, 'token-hide')
     expect(hide.type).toBe('button')
     expect(hide.props.class).toBe('btn btn--quiet')
+    expect(hide.props.disabled).toBe(false)
     expect(text(hide)).toBe('Hide this token')
     expect(iconOf(hide)).toBe('token-hide')
     const activity = one(tree, 'token-activity')
@@ -317,12 +318,13 @@ describe('hiding a token (#171): a quiet action at the foot', () => {
     expect(text(one(other, 'token-place'))).toBe('Under “Other tokens” on Home, as it looks like spam.')
   })
 
-  it('none for ETH, nor while the choice is read', () => {
-    for (const tree of [view({ token: null, place: null }), view({ token: USDC_1 }), view({ token: USDC_1, place: null })]) {
-      expect(find(tree, byTestid('token-hide'))).toEqual([])
-      expect(find(tree, byTestid('token-place'))).toEqual([])
-    }
-    // the screen reads the choice first: none at its first render
+  it('none for ETH, nor where the token can’t be read; off while the choice is read, in its place', () => {
+    for (const tree of [view({ token: null, place: null }), view({ token: USDC_1, place: null, error: 'no answer' })]) expect(find(tree, byTestid('token-hide'))).toEqual([])
+    const reading = view({ token: USDC_1, place: null })
+    expect(one(reading, 'token-hide').props.disabled).toBe(true)
+    expect(text(one(reading, 'token-hide'))).toBe('Hide this token')
+    expect(find(reading, byTestid('token-place'))).toEqual([])
+    // the screen reads the choice first: not known at its first render
     expect((TokenScreen({ chain: 1, safe: SAFE, token: USDC_1 }) as VNode<{ place?: Place | null }>).props.place).toBeNull()
     expect((TokenScreen({ chain: 1, safe: SAFE, token: 'native' }) as VNode<{ place?: Place | null }>).props.place).toBeNull()
   })
@@ -352,7 +354,7 @@ describe('ETH', () => {
   })
 
   // Max, 15 Dec (Q65): the exact amount "in the details"
-  it('where the figure isn’t the amount held, the facts list it first, every digit in DM Mono, as a transaction’s Details do', () => {
+  it('where the figure isn’t the amount held, the facts list it last, so its arrival moves neither, every digit in DM Mono, as a transaction’s Details do', () => {
     const facts = (balance: bigint, label?: { symbol: string; decimals: number }) => one(view({ token: label ? OTHER : null, balance, ...(label ? { label } : {}) }), 'token-facts')
     const exactOf = (f: Node) => find(f, byTestid('token-exact-amount'))
     // dust, rounded, compact: listed
@@ -366,7 +368,7 @@ describe('ETH', () => {
       expect(text(row), whole).toBe(whole)
       expect(row.props['data-value']).toBe(balance.toString())
       expect(text(find(row, (n) => n.type === 'code')[0])).toBe(whole.split(' ')[0])
-      expect(find(f, (n) => n.type === 'dt').map(text)).toEqual(['Exact amount', 'Network', 'Contract'])
+      expect(find(f, (n) => n.type === 'dt').map(text)).toEqual(['Network', 'Contract', 'Exact amount'])
     }
     // the figure is the amount: no row
     expect(exactOf(facts(420_000_000_000_000_000n))).toEqual([])
