@@ -37,7 +37,7 @@
 //   -32000   the member approved and the wallet signed and saved it, but didn't verify a success (still
 //            pending at the relayer, delivery lost, the wallet locked meanwhile, the panel closed):
 //            the page hears to check it in the wallet, never that it was refused. Sending it again
-//            would be refused (-32002).
+//            would be refused (-32002) until it is in a block.
 import { type Address, type Hex, getAddress, isAddress, isHex } from 'viem'
 import { CODE, RpcFail, printable } from './dapp-rpc'
 import type { FlatIntent } from './flat-intent'

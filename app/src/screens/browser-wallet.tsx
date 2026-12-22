@@ -5,18 +5,19 @@ import { lazy } from 'preact/compat'
 import { get, putSetting, setting } from '../lib/db'
 import { PHONE_PROFILE } from '../lib/sealed'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import type { Address } from 'viem'
 import { useWallet } from '../wallet-context'
 import { flatManagerSession } from '../core/flat-manager-client'
 import { assertWalletProfile } from '../lib/browser-profile'
 import { inActivity } from '../lib/flat-home'
 import { DEFAULT_FLAT_TESTNET, FLAT_TESTNETS, flatNetworkName, flatTestnets } from '../lib/flat-networks'
 import {
-  type Enrollment, type FlatAccount, confirmEnrollment, connectFlat,
-  lastFlatOutcome, prepareEnrollment, readFlat, readPendingFlat, selectFlatNetwork, stored,
+  type Enrollment, type FlatAccount, closeFlatNotice, confirmEnrollment, connectFlat,
+  flatNotices, lastFlatOutcome, prepareEnrollment, readFlat, readPendingFlat, selectFlatNetwork, stored,
 } from '../lib/flat-owner'
 import { termsText } from '../lib/flat-refusals'
 import { flatRelayerTerms } from '../lib/flat-relay'
-import type { FlatOutcome } from '../lib/flat-receipt'
+import { type FlatOutcome, isNotice, outcomeId } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
 import { onSubmitSettled, submitClock, submitSeen, submitStrip } from '../lib/submit-strip'
 import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HeaderStrip, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
@@ -36,13 +37,10 @@ import { WalletShell } from './wallet-shell'
 
 const PhoneWallet = lazy(() => import('./phone-wallet'))
 // `standIn`: Home for the Safe the review showed, not read, under the panel while the wallet is made
-type View = 'phone' | 'welcome' | 'choose' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome; standIn?: true }
+type View = 'phone' | 'welcome' | 'choose' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcomes?: { last?: FlatOutcome; earlier: FlatOutcome[] }; standIn?: true }
 
 const testnets = flatTestnets()
 const dismissedOutcomeKey = (chain: number, safe: string) => `flat-outcome-dismissed.v1:${chain}:${safe.toLowerCase()}`
-/** The outcome a Close hides: this one alone. The same payment can be signed again at a nonce still
- * open and end another way, under the same hash. A bare hash, as saved before, hides nothing. */
-const outcomeId = (o: FlatOutcome) => [o.hash, o.status, o.transaction ?? ''].join(':')
 
 /** The reviewed Safe as Home shows it before it is read: nothing in it yet. */
 const reviewed = (review: Enrollment): FlatAccount => ({ owner: review.owner, safe: review.safe, nonce: 0n, balance: 0n, registration: '0x' })
@@ -140,7 +138,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       // pending. A read that fails (locked) leaves it.
       const at = submitClock()
       if (submitStrip()?.delivering === false)
-        void connectFlat().then(local => readPendingFlat(env, local)).then(pending => submitSeen(!!pending, at)).catch(() => {})
+        void connectFlat().then(local => readPendingFlat(env, local)).then(pending => submitSeen(!!pending && !pending.included, at)).catch(() => {})
       return
     }
     let active = true
@@ -190,12 +188,16 @@ export default function BrowserWallet({ path }: { path: string }) {
         const pending = await readPendingFlat(env, local)
         if (pending && !resolvable(pending, wallet))
           throw new Error('Resolve the pending operation in its original wallet.')
-        const rawOutcome = pending ? undefined : await lastFlatOutcome(env.db, local.chain, wallet.safe)
-        const dismissed = rawOutcome ? await setting<string>(env.db, dismissedOutcomeKey(local.chain, wallet.safe)).catch(() => undefined) : undefined
-        const outcome = rawOutcome && dismissed !== outcomeId(rawOutcome) ? rawOutcome : undefined
+        // beside a payment that waits, only an outcome to be told of (isNotice); a bare hash, as a
+        // Close saved before, hides nothing
+        const latest = await lastFlatOutcome(env.db, local.chain, wallet.safe)
+        const dismissed = latest && await setting<string>(env.db, dismissedOutcomeKey(local.chain, wallet.safe)).catch(() => undefined)
+        const last = latest && dismissed !== outcomeId(latest) && (!pending || isNotice(latest)) ? latest : undefined
+        const earlier = (await flatNotices(env.db, local.chain, wallet.safe)).filter(o => !latest || outcomeId(o) !== outcomeId(latest))
         if (active) {
-          setView({ wallet, chain: local.chain, pending, outcome })
-          submitSeen(!!pending, asked)
+          setView({ wallet, chain: local.chain, pending, outcomes: { last, earlier } })
+          // one in a block already went out, though its outcome waits to be final
+          submitSeen(!!pending && !pending.included, asked)
           // the wallet made under the panel, read: the path's end, and Home's reads again under it
           const end = made.current
           if (end) {
@@ -214,10 +216,28 @@ export default function BrowserWallet({ path }: { path: string }) {
   const reload = (soft: boolean) => setRefresh(r => ({ n: r.n + 1, soft }))
   // a transaction or cancellation the submitting strip shows, delivered: the wallet read again
   useEffect(() => onSubmitSettled(() => reload(true)), [])
-  /** Last transfer's Close, only for an outcome Activity lists: its notice stays there. */
-  const closing = (chain: number, safe: string, outcome: FlatOutcome) => !inActivity(outcome) ? undefined : () => {
-    setView(cur => (cur && typeof cur === 'object' && 'wallet' in cur && cur.outcome && outcomeId(cur.outcome) === outcomeId(outcome) ? { ...cur, outcome: undefined } : cur))
-    void putSetting(env.db, dismissedOutcomeKey(chain, safe), outcomeId(outcome)).catch(() => {})
+  /** Closes an outcome's notice, the last one's or an earlier one's. */
+  const close = (chain: number, safe: Address, outcome: FlatOutcome, earlier: boolean) => {
+    const others = (o?: FlatOutcome) => !!o && outcomeId(o) !== outcomeId(outcome)
+    setView(cur => {
+      if (!cur || typeof cur !== 'object' || !('wallet' in cur) || !cur.outcomes) return cur
+      const { last, earlier } = cur.outcomes
+      return { ...cur, outcomes: { last: others(last) ? last : undefined, earlier: earlier.filter(others) } }
+    })
+    if (!earlier) void putSetting(env.db, dismissedOutcomeKey(chain, safe), outcomeId(outcome)).catch(() => {})
+    void closeFlatNotice(env.db, chain, safe, outcome).catch(() => {})
+  }
+  /** Last transfer, and the earlier ones still to be told of (flatNotices). The last one has a Close
+   * where Activity lists it, so its notice stays there, or once a newer payment waits. */
+  const results = ({ wallet: { safe }, chain, pending, outcomes }: Extract<View, { wallet: FlatAccount }>) => {
+    const { last, earlier = [] } = outcomes ?? {}
+    if (!last && !earlier.length) return undefined
+    return (
+      <div class="stack">
+        {last && <TransferResult key={outcomeId(last)} result={last} onDismiss={pending || inActivity(last) ? () => close(chain, safe, last, false) : undefined} />}
+        {earlier.map(o => <TransferResult key={outcomeId(o)} result={o} earlier onDismiss={() => close(chain, safe, o, true)} />)}
+      </div>
+    )
   }
   // Sites reach every screen over the wallet shown, and their requests show on each: a site stays
   // connected until a Disconnect, a lock or a forget. The test networks' build has no provider for
@@ -260,7 +280,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   if (view === 'welcome') return <Welcome phone={!import.meta.env.VITE_FLAT_RELAYER && !testnets} doors />
   if (view === 'choose') return <ChooseNetwork onChoose={setPicked} />
   if (view && 'wallet' in view) {
-    const { wallet, chain, pending, outcome, standIn } = view
+    const { wallet, chain, pending, standIn } = view
     function reopen() {
       if (path !== '/') return go('/')
       reload(true)
@@ -270,7 +290,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     const receive = `${home}/receive`
     const send = `${home}/send`
     // johba's pending screen afresh on each route, as when each route had a screen of its own
-    const walletSend = <WalletSend key={path} {...view} reopen={reopen} back={testnets ? home : undefined} />
+    const walletSend = <WalletSend key={path} {...view} reopen={reopen} reload={() => reload(true)} back={testnets ? home : undefined} />
     // Home under the panel after a setup (screens/ready-over.tsx), which stays once closed so Home
     // stays as it is
     const under = (screen: VNode) => over ? <ReadyOver at={over} receive={receive}>{screen}</ReadyOver> : screen
@@ -280,7 +300,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       <WalletShell path={standIn ? '/' : path} reload={() => reload(true)} wallet={{
         account: wallet, chain, pending, send: walletSend, asks: alerts, sheet, ended, connected: sites.connected,
         siteBar: <FlatSiteBar connection={sites.connection} />,
-        outcome: outcome && <TransferResult result={outcome} onDismiss={closing(chain, wallet.safe, outcome)} />,
+        outcome: results(view),
       }} />
     )
     if (pending || path === send) return withAlerts(walletSend)
@@ -305,7 +325,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       <Screen title="Winterlock Wallet" testid="safe" menu={menu}>
         <FlatSiteBar connection={sites.connection} />
         <FlatHome wallet={wallet} chain={chain} network={network} />
-        {outcome && <TransferResult result={outcome} onDismiss={closing(chain, wallet.safe, outcome)} />}
+        {results(view)}
         <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
         <p class="t-small">No backup. Deleting your browser data loses this wallet.</p>
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>

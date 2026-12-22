@@ -31,7 +31,7 @@ const pay = vi.hoisted(() => ({
 vi.mock('../src/lib/sealed', async (real) => ({ ...(await real<object>()), assertUnlocked: () => {} }))
 vi.mock('../src/lib/flat-owner', async (real) => ({
   ...(await real<object>()),
-  requireNoPayment: async () => {},
+  requireNextPayment: async () => {},
   readFlat: async () => wallet,
   // what the wallet saved: the reviewed intent, once the payment was saved
   readPendingFlat: async () => (pay.intent ? { safe: wallet.safe, nonce: 0n, intent: pay.intent } : undefined),

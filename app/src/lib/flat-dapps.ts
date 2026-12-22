@@ -9,8 +9,8 @@ import { type DappListener, broadcast } from './dapp-port'
 import { CODE, RpcFail, USER_REJECTED, printable } from './dapp-rpc'
 import { checkedIntent } from './flat-intent'
 import {
-  type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, flatMessage, flatPayment, readFlat,
-  requireNoPayment, requireReviewedAccount,
+  type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, TwoUnconfirmedError, flatMessage, flatPayment, readFlat,
+  requireNextPayment, requireReviewedAccount,
 } from './flat-owner'
 import { LOW_ETH, LowEth, withFlatRefund } from './flat-relay'
 import { type SiteCall, FLAT_READS, SITE_TX, flatRead, parseSiteTx, siteIntent } from './flat-site-tx'
@@ -116,11 +116,13 @@ export function flatSiteMessage(wallet: Pick<FlatAccount, 'safe' | 'owner'>, cha
 }
 
 /** The wallet's checks of a site's call before the member sees it, as for its own payments: the
- * Safe and its key as reviewed, no pending payment, the intent's own rules, the live checks, the
+ * Safe and its key as reviewed, no pending payment that blocks the next (requireNextPayment), the intent's own rules, the live checks, the
  * relayer's quote, and value plus fee within the balance. */
 async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: SiteCall): Promise<SiteTx> {
-  await requireNoPayment(env.db).catch(() => { throw busy() })
   const current = await readFlat(env, local)
+  await requireNextPayment(env, local, current.nonce).catch(e => {
+    throw e instanceof TwoUnconfirmedError ? new RpcFail(SITE_TX.busy, e.message) : busy()
+  })
   requireReviewedAccount(wallet, current)
   const intent = siteIntent(local.chain, current.safe, call, current.nonce)
   try {

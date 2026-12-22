@@ -56,7 +56,7 @@ export function onSubmitSettled(f: () => void): () => void {
 /** Where a read of the wallet starts, for submitSeen. */
 export const submitClock = () => clock
 
-/** A read of the wallet that started at `asked` (submitClock) found a pending payment, or none:
+/** A read of the wallet that started at `asked` (submitClock) found a payment not in a block yet, or none:
  * once the delivery is over, none ends the strip, and one still there makes it late. A read
  * during the delivery, or begun before it settled, changes nothing. */
 export function submitSeen(pending: boolean, asked: number) {
