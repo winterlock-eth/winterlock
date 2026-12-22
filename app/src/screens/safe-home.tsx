@@ -577,7 +577,9 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // what waits for signatures, on its own screen: what waits for this browser's signer each in its
   // own box with the dot, what waits on the other signers with the "waiting" chip (EntryHead,
   // entryClass, entryMark; Q148, Q157)
-  if (props.view === 'waiting')
+  if (props.view === 'waiting') {
+    // a queued transaction's row opens its screen where the host has one there, else it is no link (#326)
+    const Entry = (txPages ? 'a' : 'div') as 'a'
     return (
       <Screen title={TEXTS.pendingHead} back={`/safe/${props.home ?? props.chain}/${props.safe}`} testid="waiting">
         {loadError && <p class="error">{loadError}</p>}
@@ -602,7 +604,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                 {/* the entries at one nonce compete: said once, before the first of them (#75) */}
                 {state && items && (i === 0 || listed[i - 1].tx.nonce !== it.tx.nonce) && <Competing split={splitCancelApprovals(props.safe, items, it.tx.nonce)} n={countingAt(state.nonce, items, Number(it.tx.nonce)).length} nonce={Number(it.tx.nonce)} />}
                 <li class={entryClass(entryMark(it, !!grouped?.toSign.includes(it), state?.threshold))}>
-                  <a class="list-row list-row--link" href={`#${txPage(props.chain, props.safe, it.hashOk ? it.hash : it.service.safeTxHash, props.home)}`} data-testid="queue-item" data-hash={it.hash}>
+                  <Entry {...(txPages ? { class: 'list-row list-row--link', href: `#${txPage(props.chain, props.safe, it.hashOk ? it.hash : it.service.safeTxHash, props.home)}` } : { class: 'list-row' })} data-testid="queue-item" data-hash={it.hash}>
                     <span class="list-row__main">
                       <EntryHead nonce={it.tx.nonce} mark={entryMark(it, !!grouped?.toSign.includes(it), state?.threshold)} />
                       {it.hashOk ? (
@@ -639,7 +641,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                       {it.hashOk && <NotCounted n={it.notCounted} counts={listedCounts(it.signatures)} />}
                       {(state?.threshold ?? 1) > 1 && !!c.service && <NotAtService held={it.held} signatures={it.signatures} service={service} />}
                     </span>
-                  </a>
+                  </Entry>
                   {/* #88: only on an entry the app judged broken or forged (lib/queue-view.ts's hideable) */}
                   {split?.hidden.includes(it) ? (
                     <button type="button" class="btn btn--quiet" data-testid="queue-unhide" onClick={() => hide(it, false)}>
@@ -669,6 +671,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         </section>
       </Screen>
     )
+  }
 
   // what waits for signatures (design/components.css, 51), on top, after the round actions: a heading
   // over the count (PendingCount), then Review and its chevron

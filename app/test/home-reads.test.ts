@@ -221,6 +221,24 @@ describe('Activity’s round action', () => {
   })
 })
 
+describe('the waiting screen’s rows', () => {
+  it('open a transaction’s screen where the wallet has one, on its own network; on another they are no links (#326)', async () => {
+    const { w, db } = await world('home')
+    const app = { env: { db, core: w.core }, safeAccount: { owner: OWNER }, reload: async () => {} }
+    for (const [on, tag, row] of [[CHAIN, 'a', 'list-row list-row--link'], [null, 'a', 'list-row list-row--link'], [8453, 'div', 'list-row']] as const) {
+      await act(() => render(h(AppContext.Provider, { value: app as never }, h(TxPagesContext.Provider, { value: on }, h(SafeScreen, { chain: CHAIN, safe: SAFE, view: 'waiting' }))), root as never))
+      await until('the rows', () => !!$('queue-item'))
+      for (const r of $$('[data-testid="queue-item"]')) {
+        expect([r.tagName.toLowerCase(), r.getAttribute('class')], String(on)).toEqual([tag, row])
+        if (tag === 'a') expect(r.getAttribute('href')).toMatch(new RegExp(`^#/safe/${CHAIN}/${SAFE}/tx/0x`))
+        else expect(r.getAttribute('href')).toBeNull()
+        expect(r.textContent).toContain('signatures')
+      }
+      await leave()
+    }
+  })
+})
+
 describe('a first read that fails (#385)', () => {
   it('one network that never answered: the line over the tokens says its amounts aren’t in the total, until Try again reads it', async () => {
     const { w, db } = await world('networks-home')
