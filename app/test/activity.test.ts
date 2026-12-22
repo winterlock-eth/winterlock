@@ -10,13 +10,14 @@
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, multicall3Abi, parseAbi, parseEther, parseUnits, toBytes, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type ActivityEntry, byDay, compactUnits, dayOf, forgetTokenDetails, partyEnsNames, partyName, pendingGroups, readActivity, swapOf } from '../src/lib/activity'
+import { type ActivityEntry, SIGNER_NAME, byDay, compactUnits, dayOf, forgetTokenDetails, ownParties, partyEnsNames, partyName, pendingGroups, readActivity, swapOf } from '../src/lib/activity'
 import type { Ctx } from '../src/lib/chain'
 import { MULTICALL3, chainById } from '../src/lib/chains'
 import { putSetting } from '../src/lib/db'
 import { ENS_RESOLVER, forgetNames } from '../src/lib/ens'
 import { ownerChangeData } from '../src/lib/owner-calls'
 import { batchTx, cancelTx, safeTx } from '../src/lib/safe'
+import { soloSafe } from '../src/lib/solo'
 import { PRICED } from '../src/lib/prices'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
 import { Amount, type Fit, ROOM, Row, type Shown, SwapIn, amountText, fitAmounts, pastRow, titleOf } from '../src/screens/activity'
@@ -340,6 +341,24 @@ describe('activity', () => {
       null,
       null,
     ])
+  })
+
+  it('names the member’s own Winterlock signer “You”, as their accounts are named, before the book and ENS (#293)', () => {
+    const OWNER = addr('your signer')
+    const WALLET = soloSafe(OWNER)
+    const TEAM = addr('a team safe')
+    const safes = [
+      { chain: CHAIN, safe: TEAM, at: 0, name: 'Treasury' },
+      { chain: 1, safe: addr('a safe on another network'), at: 0 },
+    ]
+    expect(ownParties(safes, OWNER, CHAIN)).toEqual([safes[0], { safe: WALLET, solo: true }, { safe: OWNER, signer: true }])
+    expect(ownParties(safes, OWNER, null).map((a) => a.safe)).toEqual([TEAM, safes[1].safe, WALLET, OWNER])
+    expect(ownParties([...safes, { chain: CHAIN, safe: WALLET, at: 0, solo: true }], null, CHAIN)).toEqual([safes[0], { chain: CHAIN, safe: WALLET, at: 0, solo: true }])
+    const book = new Map([[OWNER.toLowerCase(), 'Me']])
+    const ens = new Map([[OWNER.toLowerCase(), 'me.eth']])
+    expect(partyName(OWNER.toLowerCase(), ownParties(safes, OWNER, CHAIN), book, ens)).toEqual({ name: SIGNER_NAME, from: 'account' })
+    expect(SIGNER_NAME).toBe('You')
+    expect(partyName(OWNER, ownParties(safes, null, CHAIN), book, ens)).toEqual({ name: 'Me', from: 'book' })
   })
 
   it('reads ENS names only for the parties the member’s records don’t name, each address once a session', async () => {

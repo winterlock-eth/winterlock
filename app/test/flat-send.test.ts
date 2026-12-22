@@ -17,7 +17,7 @@ const F = vi.hoisted(() => ({
   flatPayment: vi.fn(),
   reviewTransfer: vi.fn(),
   reviewTeamTransfer: vi.fn(),
-  requireNoPayment: vi.fn(),
+  requireNextPayment: vi.fn(),
   readPendingFlat: vi.fn(),
   lastFlatOutcome: vi.fn(),
   checkRecipient: vi.fn(),
@@ -29,7 +29,7 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   ...(await orig<typeof import('../src/lib/flat-owner')>()),
   connectFlat: async () => ({ chain: 11155111, client: { getBalance: async () => F.balance, getCode: async () => '0x6000', readContract: async () => 2_000_000n } }),
   readFlat: async () => WALLET,
-  requireNoPayment: F.requireNoPayment,
+  requireNextPayment: F.requireNextPayment,
   flatPayment: F.flatPayment,
   readPendingFlat: F.readPendingFlat,
   lastFlatOutcome: F.lastFlatOutcome,
@@ -80,7 +80,7 @@ function team(sent = vi.fn()) {
 }
 
 beforeEach(() => {
-  for (const f of [F.flatPayment, F.reviewTransfer, F.reviewTeamTransfer, F.requireNoPayment, F.readPendingFlat, F.lastFlatOutcome, F.checkRecipient, F.listHits]) f.mockReset()
+  for (const f of [F.flatPayment, F.reviewTransfer, F.reviewTeamTransfer, F.requireNextPayment, F.readPendingFlat, F.lastFlatOutcome, F.checkRecipient, F.listHits]) f.mockReset()
   F.checkRecipient.mockResolvedValue(CHECK)
   F.listHits.mockResolvedValue([])
   F.balance = parseEther('0.01')
@@ -177,7 +177,7 @@ describe('the flat port', () => {
   it('each refusal keeps its words: johba’s review, a payment that waits, a token not listed', async () => {
     F.reviewTransfer.mockRejectedValue(new Error('Enter a positive amount within your Safe balance.'))
     await expect(port().p.review({ to: TO, amount: '5', token: null, max: false, balance: F.balance }, () => {})).rejects.toThrow('Enter a positive amount within your Safe balance.')
-    F.requireNoPayment.mockRejectedValueOnce(new Error('Check the pending payment first.'))
+    F.requireNextPayment.mockRejectedValueOnce(new Error('Check the pending payment first.'))
     await expect(port().p.review({ to: TO, amount: '0.001', token: null, max: false, balance: F.balance }, () => {})).rejects.toThrow('Check the pending payment first.')
     await expect(port().p.review({ to: TO, amount: '1', token: getAddress('0x00000000000000000000000000000000000000d1'), max: false, balance: null }, () => {})).rejects.toThrow(TEXTS.unlisted)
   })
@@ -238,6 +238,8 @@ describe('where the payment stands after the hold', () => {
   it('in its block until the wallet records it; left pending without one: johba’s pending screen', async () => {
     F.readPendingFlat.mockResolvedValueOnce({ ...pending, included: { transaction: `0x${'cd'.repeat(32)}`, block: 7n } })
     expect(await standing(env as never, CHAIN, SAFE, HASH)).toEqual({ phase: 'included', hash: `0x${'cd'.repeat(32)}`, block: 7n, pending: HASH })
+    // its own payment, never another one that waits beside it (#364)
+    expect(F.readPendingFlat.mock.calls[0][2]).toBe(HASH)
     // a lost answer: the signed payment stays, and is sent again from johba's screen, never signed again
     F.readPendingFlat.mockResolvedValueOnce(pending)
     expect(await standing(env as never, CHAIN, SAFE, HASH)).toEqual({ phase: 'pending', hash: null, pending: HASH })

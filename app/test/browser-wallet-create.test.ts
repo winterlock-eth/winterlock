@@ -7,12 +7,13 @@
 //   - a failed creation drops the panel back to the review with its error, ends the manager
 //     session, and leaves Hold ready to run again and succeed.
 
-import { h, render } from 'preact'
+import { type VNode, h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { getAddress, parseEther } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { writeStrict } from '../src/lib/db'
-import type { Enrollment, FlatAccount } from '../src/lib/flat-owner'
+import { setting, writeStrict } from '../src/lib/db'
+import { type Enrollment, type FlatAccount } from '../src/lib/flat-owner'
+import type { FlatOutcome } from '../src/lib/flat-receipt'
 import { HOLD_MS } from '../src/ui'
 import { freshDb } from './flat-helpers'
 import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
@@ -28,7 +29,7 @@ const F = vi.hoisted(() => ({
   selectFlatNetwork: vi.fn(),
   flatRelayerTerms: vi.fn(),
   managerEnd: vi.fn(),
-  shells: [] as { path: string; wallet: { account: FlatAccount; chain: number } | null }[],
+  shells: [] as { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode } | null }[],
 }))
 
 vi.stubEnv('DEV', true)
@@ -54,18 +55,21 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
 }))
 vi.mock('../src/screens/wallet-shell', async (orig) => ({
   ...(await orig<typeof import('../src/screens/wallet-shell')>()),
-  WalletShell: (p: { path: string; wallet: { account: FlatAccount; chain: number } | null }) => {
+  WalletShell: (p: { path: string; wallet: { account: FlatAccount; chain: number; outcome?: VNode } | null }) => {
     F.shells.push(p)
     return h(
       'main',
       { 'data-testid': 'wallet-shell', 'data-path': p.path, 'data-safe': p.wallet?.account.safe ?? '' },
       h('button', { type: 'button', 'data-testid': 'home-first' }, 'Account'),
+      p.wallet?.outcome,
     )
   },
 }))
 
 const { WalletContext } = await import('../src/wallet-context')
 const { default: BrowserWallet } = await import('../src/screens/browser-wallet')
+const { submit, submitClock, submitSeen, submitStrip } = await import('../src/lib/submit-strip')
+const { PAYMENT_SAVED } = await import('../src/lib/flat-owner')
 
 const CHAIN = 84532
 const OWNER = getAddress('0x0000000000000000000000000000000000000a11')
@@ -256,5 +260,217 @@ describe('createUnder and the welcome doors', () => {
 
     await mount('/')
     await until(() => q('ready-over')?.getAttribute('data-at') === 'create', 'ReadyOver end create')
+  })
+})
+
+describe('the submitting strip (#364)', () => {
+  it('says a payment is still pending until it is in a block, not until that block is final', async () => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    const pending = { safe: SAFE, to: SAFE, receiver: SAFE, value: 1n, nonce: 0n, total: 1n, hash: `0x${'11'.repeat(32)}`, intent: { kind: 'eth', nonce: 0n, to: SAFE, value: 1n } }
+    await submit('sending', CHAIN, SAFE, async (step) => step(PAYMENT_SAVED)).done
+    F.readPendingFlat.mockResolvedValue(pending)
+    await mount('/')
+    await until(() => !!submitStrip()?.late, 'the strip late')
+    await act(() => render(null, root as never))
+    F.readPendingFlat.mockResolvedValue({ ...pending, included: { transaction: `0x${'22'.repeat(32)}`, block: 7n, status: 'paid' } })
+    await mount('/')
+    await until(() => submitStrip() === null, 'the strip gone')
+  })
+})
+
+describe('the submitting strip on Settings and Security', () => {
+  /** A delivery that ends while `path` shows, the wallet then holding `pending`. */
+  async function deliveredOn(path: string, pending?: object) {
+    await mount(path)
+    let end!: () => void
+    const out = submit('sending', CHAIN, SAFE, async (step) => {
+      step(PAYMENT_SAVED)
+      await new Promise<void>((r) => (end = r))
+    })
+    await out.saved
+    F.readPendingFlat.mockResolvedValue(pending)
+    await act(async () => {
+      end()
+      await out.done
+    })
+    await settle()
+  }
+  afterEach(() => submitSeen(false, submitClock()))
+
+  for (const path of ['/settings', '/security'])
+    it(`${path}: gone once its delivery is over and nothing is pending, the wallet itself not read`, async () => {
+      await deliveredOn(path)
+      expect(submitStrip()).toBeNull()
+      expect(F.readFlat).not.toHaveBeenCalled()
+    })
+
+  it('says "Still pending" there while the payment still is', async () => {
+    await deliveredOn('/settings', { hash: '0x1' })
+    expect(submitStrip()).toMatchObject({ delivering: false, late: true })
+  })
+})
+
+describe('Last transfer dismissal', () => {
+  const OUTCOME_1: FlatOutcome = {
+    status: 'paid',
+    hash: `0x${'11'.repeat(32)}`,
+    safe: SAFE,
+    nonce: '0',
+    transaction: `0x${'22'.repeat(32)}`,
+  }
+  const OUTCOME_2: FlatOutcome = {
+    status: 'paid',
+    hash: `0x${'33'.repeat(32)}`,
+    safe: SAFE,
+    nonce: '1',
+    transaction: `0x${'44'.repeat(32)}`,
+  }
+
+  it('hides Last transfer immediately on Close, persists dismissal across reloads, and shows a newer transfer', async () => {
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    F.lastFlatOutcome.mockResolvedValue(OUTCOME_1)
+
+    await mount('/')
+    await until(() => q('send-result') !== null, 'initial Last transfer')
+    expect(q('result-dismiss')).not.toBeNull()
+
+    await act(() => {
+      q('result-dismiss')!.click()
+    })
+    expect(q('send-result')).toBeNull()
+    const key = `flat-outcome-dismissed.v1:${CHAIN}:${SAFE.toLowerCase()}`
+    for (let i = 0; i < 60 && !(await setting<string>(db, key)); i++) await settle()
+    expect(await setting<string>(db, key)).toBe(`${OUTCOME_1.hash}:paid:${OUTCOME_1.transaction}`)
+
+    // Reloading Home keeps the dismissed transfer hidden.
+    await act(() => render(null, root as never))
+    await mount('/')
+    await until(() => F.readFlat.mock.calls.length === 2, 'reloaded Home')
+    expect(q('send-result')).toBeNull()
+
+    // A future transfer with a new hash shows cleanly until dismissed.
+    F.lastFlatOutcome.mockResolvedValue(OUTCOME_2)
+    await act(() => render(null, root as never))
+    await mount('/')
+    await until(() => q('send-result') !== null, 'new Last transfer')
+    expect(q('done')?.getAttribute('data-hash')).toBe(OUTCOME_2.transaction)
+  })
+
+  /** Home opened afresh with `outcome` as the last one, `saved` as what a Close saved before. */
+  async function homeWith(outcome: FlatOutcome, saved?: string) {
+    await writeStrict(db, 'settings', [
+      { key: 'flat-owner.v1', value: { chain: CHAIN } },
+      ...(saved ? [{ key: `flat-outcome-dismissed.v1:${CHAIN}:${SAFE.toLowerCase()}`, value: saved }] : []),
+    ])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    F.lastFlatOutcome.mockResolvedValue(outcome)
+    await mount('/')
+    await until(() => q('send-result') !== null, 'Last transfer')
+  }
+
+  it('two payments saved: no Last transfer while the second waits; then the second’s, and Close names it, the first’s closed one untouched before (#364)', async () => {
+    const second = { safe: SAFE, to: SAFE, receiver: SAFE, value: 1n, nonce: 1n, total: 1n, hash: OUTCOME_2.hash, intent: { kind: 'eth', nonce: 1n, to: SAFE, value: 1n }, included: { transaction: OUTCOME_2.transaction, block: 8n, status: 'paid' } }
+    const key = `flat-outcome-dismissed.v1:${CHAIN}:${SAFE.toLowerCase()}`
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue(ACCOUNT)
+    // the first recorded, the second still waiting
+    F.lastFlatOutcome.mockResolvedValue(OUTCOME_1)
+    F.readPendingFlat.mockResolvedValue(second)
+    await mount('/')
+    await until(() => F.readPendingFlat.mock.calls.length > 0, 'the wallet read')
+    await settle()
+    expect(q('send-result')).toBeNull()
+    await act(() => render(null, root as never))
+    F.readPendingFlat.mockResolvedValue(undefined)
+    await homeWith(OUTCOME_2, `${OUTCOME_1.hash}:paid:${OUTCOME_1.transaction}`)
+    expect(q('done')?.getAttribute('data-hash')).toBe(OUTCOME_2.transaction)
+    await act(() => {
+      q('result-dismiss')!.click()
+    })
+    expect(q('send-result')).toBeNull()
+    const closed = `${OUTCOME_2.hash}:paid:${OUTCOME_2.transaction}`
+    for (let i = 0; i < 60 && (await setting<string>(db, key)) !== closed; i++) await settle()
+    expect(await setting<string>(db, key)).toBe(closed)
+  })
+
+  /** The payment behind OUTCOME_1's, still waiting. */
+  const SECOND = { safe: SAFE, to: SAFE, receiver: SAFE, value: 1n, nonce: 1n, total: 1n, hash: OUTCOME_2.hash, intent: { kind: 'eth', nonce: 1n, to: SAFE, value: 1n } }
+  const noticesKey = `flat-notices.v1:${CHAIN}:${SAFE}`
+  const shownResults = () => [...doc.querySelectorAll('[data-testid="done"]')].map((e) => e.getAttribute('data-status'))
+
+  for (const [status, transaction] of [['failed', OUTCOME_1.transaction], ['superseded', OUTCOME_1.transaction], ['retired', undefined]] as const)
+    it(`the first of two payments ${status}: its notice shows beside the second, and stays beside the second’s outcome, until it is closed (#384)`, async () => {
+      const bad: FlatOutcome = { ...OUTCOME_1, status, transaction }
+      await writeStrict(db, 'settings', [{ key: noticesKey, value: [bad] }])
+      F.readPendingFlat.mockResolvedValue(SECOND)
+      await homeWith(bad)
+      expect(shownResults()).toEqual([status])
+      expect(q('result-dismiss')).not.toBeNull()
+      // the second one paid
+      await act(() => render(null, root as never))
+      F.readPendingFlat.mockResolvedValue(undefined)
+      await homeWith(OUTCOME_2)
+      expect(shownResults()).toEqual(['paid', status])
+      expect(doc.querySelectorAll('h2').map((e) => e.textContent)).toEqual(['Last transfer', 'Earlier transfer'])
+      const close = doc.querySelectorAll('[data-testid="result-dismiss"]')
+      expect(close).toHaveLength(2)
+      await act(() => {
+        close[1].click()
+      })
+      expect(shownResults()).toEqual(['paid'])
+      await vi.waitFor(async () => expect(await setting(db, noticesKey)).toEqual([]))
+      // read again, it stays closed, and the last one stays
+      await act(() => render(null, root as never))
+      await homeWith(OUTCOME_2)
+      expect(shownResults()).toEqual(['paid'])
+    })
+
+  it('closed beside the pending payment, the notice doesn’t come back with the next read', async () => {
+    const failed: FlatOutcome = { ...OUTCOME_1, status: 'failed' }
+    await writeStrict(db, 'settings', [{ key: noticesKey, value: [failed] }])
+    F.readPendingFlat.mockResolvedValue(SECOND)
+    await homeWith(failed)
+    await act(() => {
+      q('result-dismiss')!.click()
+    })
+    expect(shownResults()).toEqual([])
+    await vi.waitFor(async () => expect(await setting(db, noticesKey)).toEqual([]))
+    await act(() => render(null, root as never))
+    const reads = F.readFlat.mock.calls.length
+    await mount('/')
+    await until(() => F.readFlat.mock.calls.length > reads, 'the wallet read again')
+    await settle()
+    expect(shownResults()).toEqual([])
+    F.readPendingFlat.mockResolvedValue(undefined)
+    await act(() => render(null, root as never))
+    await homeWith(OUTCOME_2)
+    expect(shownResults()).toEqual(['paid'])
+  })
+
+  it('shows the same payment’s later outcome, under the same hash, after an earlier one was closed; a bare hash saved before hides nothing', async () => {
+    const failed: FlatOutcome = { ...OUTCOME_1, status: 'failed', transaction: `0x${'55'.repeat(32)}` }
+    await homeWith(failed, `${OUTCOME_1.hash}:paid:${OUTCOME_1.transaction}`)
+    expect(q('done')?.getAttribute('data-status')).toBe('failed')
+    await act(() => render(null, root as never))
+    await homeWith(failed, failed.hash)
+    expect(q('done')?.getAttribute('data-status')).toBe('failed')
+  })
+
+  it('has no Close where Activity doesn’t list the outcome: superseded and retired keep their only notice', async () => {
+    await homeWith({ ...OUTCOME_1, status: 'superseded' })
+    expect(q('result-dismiss')).toBeNull()
+    await act(() => render(null, root as never))
+    await homeWith({ ...OUTCOME_1, status: 'retired', transaction: undefined })
+    expect(q('done')?.getAttribute('data-status')).toBe('retired')
+    expect(q('result-dismiss')).toBeNull()
+    await act(() => render(null, root as never))
+    await homeWith({ ...OUTCOME_1, status: 'failed' })
+    expect(q('result-dismiss')).not.toBeNull()
   })
 })

@@ -86,14 +86,15 @@ export async function executionOf(local: Pick<Local, 'client'>, safe: Address, n
 }
 
 /** The transaction that used `nonce`, from the first block whose state shows it used, searched
- * from `start` (a block where the nonce was still open) to `latest`. Needs the Safe's state at
+ * from `start` (a block where the nonce was still open: at it, or under it where a reorganization
+ * dropped an earlier payment signed before this one) to `latest`. Needs the Safe's state at
  * past blocks: an RPC without it throws HistoryUnavailableError. */
 export async function consumedNonce(local: Local, safe: Address, nonce: bigint, start: bigint, latest: bigint) {
   const { client } = local
   const at = (blockNumber: bigint) => client.readContract({
     address: safe, abi: SAFE_ABI, functionName: 'nonce', blockNumber,
   }).catch(e => stateGone(blockNumber, nonce, e))
-  if (latest <= start || await at(start) !== nonce || await at(latest) <= nonce)
+  if (latest <= start || await at(start) > nonce || await at(latest) <= nonce)
     throw new Error(`Cannot verify the Safe's history for nonce ${nonce}. Check again.`)
   let low = start
   let high = latest
@@ -102,7 +103,7 @@ export async function consumedNonce(local: Local, safe: Address, nonce: bigint, 
     if (await at(mid) <= nonce) low = mid
     else high = mid
   }
-  if (await at(low) !== nonce) throw new Error(`Inconsistent Safe history for nonce ${nonce}. Check again.`)
+  if (await at(low) > nonce) throw new Error(`Inconsistent Safe history for nonce ${nonce}. Check again.`)
   const block = await client.getBlock({ blockNumber: high })
   const logs = await client.getLogs({ address: safe, blockHash: block.hash }).catch(e => stateGone(high, nonce, e))
   const events = parseEventLogs({ abi: SAFE_ABI, eventName: ['ExecutionSuccess', 'ExecutionFailure'], logs, strict: true })
@@ -121,6 +122,13 @@ export async function consumedNonce(local: Local, safe: Address, nonce: bigint, 
     throw new Error(`No unique direct execution at Safe nonce ${nonce}. Check what executed on chain before paying again.`)
   return matches[0]
 }
+
+/** One outcome alone: the same payment can be signed again at a nonce still open and end another way,
+ * under the same hash. */
+export const outcomeId = (o: FlatOutcome) => [o.hash, o.status, o.transaction ?? ''].join(':')
+
+/** Whether the member has to hear of it: the payment didn't do what it was signed for. */
+export const isNotice = (o: FlatOutcome) => ['failed', 'superseded', 'retired'].includes(o.status)
 
 export interface FlatOutcome {
   status: 'paid' | 'cancelled' | 'failed' | 'superseded' | 'retired'

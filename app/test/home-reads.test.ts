@@ -1,0 +1,219 @@
+// Home when a read fails or hangs (#379's review): the last-known values of a network that couldn't
+// be read again say they are old, and when they were read; the actions work while Home is read; and
+// each network's rows show as its own read comes. Rendered into a page (test/mini-dom.ts) over the
+// play page's stand-ins (src/play/world.ts), their chains refusing or holding back what is asked.
+
+import { IDBFactory } from 'fake-indexeddb'
+import { h, render } from 'preact'
+import { act } from 'preact/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppContext } from '../src/app'
+import { NETWORKS_STAND_IN } from '../src/lib/chain'
+import { MULTICALL3 } from '../src/lib/chains'
+import { openDb } from '../src/lib/db'
+import { forgetKnown } from '../src/lib/last-known'
+import { STATES } from '../src/play/states'
+import { CHAIN, OWNER, SAFE, WALLET, type World, network, standIns } from '../src/play/world'
+import { SafeScreen, readAt } from '../src/screens/safe-home'
+import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
+
+let doc: MiniDocument
+let root: MiniElement
+beforeEach(() => {
+  doc = new MiniDocument()
+  const page = new MiniNode(null)
+  vi.stubGlobal('document', doc)
+  vi.stubGlobal('location', { hash: '#/', href: 'http://localhost/', origin: 'http://localhost' })
+  vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
+  vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
+  root = doc.createElement('div')
+  doc.body.appendChild(root)
+  forgetKnown()
+})
+afterEach(async () => {
+  await leave()
+  NETWORKS_STAND_IN.splice(0, NETWORKS_STAND_IN.length)
+  vi.unstubAllGlobals()
+})
+
+const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
+const $ = (id: string) => doc.querySelector(`[data-testid="${id}"]`)
+const $$ = (selector: string) => doc.querySelectorAll(selector)
+const rows = () => $$('[data-testid="safe-balance"] .token-row__side .token-row__amount').filter((a) => !a.querySelector('.placeholder'))
+const press = (id: string) => act(() => void $(id)!.dispatchEvent(new DomEvent('click', { bubbles: true })))
+const leave = () => act(() => render(null, root as never))
+
+/** The play state `id`'s world, its stand-ins reached. */
+async function world(id: string): Promise<{ w: World; db: IDBDatabase }> {
+  const w = standIns()
+  network(w)
+  const db = await openDb(new IDBFactory())
+  await STATES.find((s) => s.id === id)!.seed!(db, w)
+  return { w, db }
+}
+
+async function home(db: IDBDatabase, w: World, safe = SAFE) {
+  const app = { env: { db, core: w.core }, safeAccount: { owner: OWNER }, reload: async () => {} }
+  await act(() => render(h(AppContext.Provider, { value: app as never }, h(SafeScreen, { key: safe, chain: CHAIN, safe })), root as never))
+}
+
+/** Settles until `done` holds. */
+async function until(what: string, done: () => boolean) {
+  for (const end = Date.now() + 15_000; !done() && Date.now() < end; ) await settle()
+  expect(done(), what).toBe(true)
+}
+const readAgain = () => until('the reads ended', () => !$('refresh-line'))
+
+/** Every request `chain` gets refused, as by an endpoint that is down; returns the way back up. */
+const down = (chain: World['chain']) => chain.intercept(() => Promise.reject(new Error('down')))
+
+/** The requests to `chain` that `held` picks held back, until the way to let them go is called. */
+function hold(chain: World['chain'], held: (method: string, params: any[]) => boolean = () => true) {
+  let open!: () => void
+  const gate = new Promise<void>((r) => (open = r))
+  const undo = chain.intercept((m, p) => (held(m, p) ? gate.then(() => undefined) : undefined))
+  return () => {
+    undo()
+    open()
+  }
+}
+
+const TIME = '\\d{1,2}:\\d\\d( [AP]M)?'
+
+describe('a refresh that fails, on the way back', () => {
+  it('every read failing: the last figure says it isn’t up to date and when it was read, until Try again reads it', async () => {
+    const { w, db } = await world('home')
+    await home(db, w)
+    await until('Home read', () => !!$('pending-count') && !!$('held-usdc') && !!$('balance-figure'))
+    const before = $('balance-figure')!.textContent
+    const usdc = $('held-usdc')!.textContent
+    expect($('balance-old')).toBeNull()
+    await leave()
+    w.chain.setBalance(SAFE, 0n)
+    const up = down(w.chain)
+    await home(db, w)
+    await readAgain()
+    expect($('balance-figure')!.textContent).toBe(before)
+    // in the place of the line under the figure, so nothing under it moves
+    expect($('balance-old')!.textContent).toMatch(new RegExp(`^Not up to date: read at ${TIME}\\.$`))
+    expect($('balance-old')!.getAttribute('class')).toBe('poster__sub')
+    expect($('no-price')).toBeNull()
+    expect($('home-away')!.textContent).toMatch(new RegExp(`Sepolia couldn’t be read\\. Its amounts are from ${TIME}\\.Try again$`))
+    // the tokens stay as last read, never none; what waits says it is old too
+    expect($('held-usdc')!.textContent).toBe(usdc)
+    expect($('pending-old')!.textContent).toMatch(new RegExp(`^Not up to date: read at ${TIME}\\.$`))
+    // away and back while it is still down: marked from the first frame
+    await leave()
+    await home(db, w)
+    expect($('balance-old')).not.toBeNull()
+    await readAgain()
+    expect($('balance-old')).not.toBeNull()
+    up()
+    await press('activity-again')
+    await until('the mark gone', () => !$('balance-old'))
+    await readAgain()
+    expect($('balance-figure')!.textContent).toMatch(/^0/)
+    for (const id of ['balance-old', 'home-away', 'pending-old']) expect($(id), id).toBeNull()
+  })
+
+  it('only the queue failing: the balance is current and not marked, what waits is', async () => {
+    const { w, db } = await world('home')
+    await home(db, w)
+    await until('Home read', () => !!$('pending-count') && !!$('held-usdc'))
+    await leave()
+    // the queue checks its Safe at the head (lib/flows.ts, queue), after Home has read the Safe
+    const flows = await import('../src/lib/flows')
+    const spy = vi.spyOn(flows, 'queue').mockRejectedValue(new Error('The queue’s own trouble.'))
+    try {
+      await home(db, w)
+      await readAgain()
+      expect($('balance-old')).toBeNull()
+      expect($('home-away')).toBeNull()
+      expect($('pending-count')).not.toBeNull()
+      expect($('pending-old')).not.toBeNull()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('one network failing: its last amounts stay in the total, whose line names it; the others are current', async () => {
+    const { w, db } = await world('networks-home')
+    await home(db, w, WALLET)
+    await until('Home read', () => !!$('balance-change'))
+    const usd = $('balance-figure')!.getAttribute('data-usd')
+    const n = rows().length
+    await leave()
+    const up = down(w.base.chain)
+    await home(db, w, WALLET)
+    await readAgain()
+    expect($('balance-figure')!.getAttribute('data-usd')).toBe(usd)
+    expect(rows()).toHaveLength(n)
+    expect($('balance-old')!.textContent).toMatch(new RegExp(`^Not up to date: Base read at ${TIME}\\.$`))
+    expect($('home-away')!.textContent).toMatch(/Base couldn’t be read\. Its amounts are from/)
+    expect($('home-away')!.textContent).not.toMatch(/Arbitrum|Ethereum/)
+    up()
+    await press('activity-again')
+    await until('the mark gone', () => !$('balance-old'))
+    expect($('balance-change')).not.toBeNull()
+  })
+
+  it('a time of today is the clock’s, an earlier day’s names the day', () => {
+    const now = new Date(2026, 11, 21, 15, 0).getTime()
+    expect(readAt(new Date(2026, 11, 21, 14, 5).getTime(), now)).toMatch(/^at .*[02]?2?4?.*05/)
+    expect(readAt(new Date(2026, 11, 20, 14, 5).getTime(), now)).toMatch(/^on .*20.* at .*05/)
+  })
+})
+
+describe('a first read that hangs', () => {
+  it('Send, Receive and Activity work from the first frame', async () => {
+    const { w, db } = await world('home')
+    const open = hold(w.chain)
+    try {
+      await home(db, w)
+      for (let i = 0; i < 5; i++) await settle()
+      expect($('figure-reading')).not.toBeNull()
+      for (const id of ['new-transfer', 'go-receive', 'activity-action']) expect($(id)!.getAttribute('aria-disabled'), id).toBeNull()
+      expect($('go-receive')!.getAttribute('href')).toBe(`#/safe/${CHAIN}/${SAFE}/receive`)
+      await press('new-transfer')
+      expect(location.hash).toBe(`/safe/${CHAIN}/${SAFE}/send`)
+    } finally {
+      open()
+    }
+  })
+
+  it('one network hanging: the other networks’ rows show as they come, while the total waits for all', async () => {
+    const { w, db } = await world('networks-home')
+    const open = hold(w.base.chain)
+    try {
+      await home(db, w, WALLET)
+      await until('the rows of Ethereum and Arbitrum One', () => rows().length === 6)
+      expect($$('[data-testid="row-place"]')).toEqual([])
+      expect($('balance-figure')).toBeNull()
+      expect($('figure-reading')).not.toBeNull()
+    } finally {
+      open()
+    }
+    await until('the total', () => !!$('balance-figure'))
+    expect(rows()).toHaveLength(8)
+    // rows that came in aren't marked as changed
+    expect($$('[data-testid="mark-updated"]')).toEqual([])
+  })
+
+  it('every token read hanging: the ETH row as soon as its own read is in, the places left held under it', async () => {
+    const { w, db } = await world('networks-home')
+    const tokens = (m: string, p: any[]) => m === 'eth_call' && String(p[0]?.to).toLowerCase() === MULTICALL3.toLowerCase() && /70a08231/.test(String(p[0]?.data))
+    const opens = [hold(w.chain, tokens), hold(w.base.chain), hold(w.arb.chain)]
+    try {
+      await home(db, w, WALLET)
+      await until('the ETH row', () => !!$('held-eth'))
+      expect(rows()).toHaveLength(1)
+      const places = $$('[data-testid="row-place"]')
+      expect(places).toHaveLength(2)
+      for (const p of places) expect(p.getAttribute('aria-hidden')).toBe('true')
+    } finally {
+      for (const o of opens) o()
+    }
+    await until('every row', () => rows().length === 8)
+    expect($$('[data-testid="row-place"]')).toEqual([])
+  })
+})

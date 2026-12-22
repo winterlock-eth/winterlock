@@ -4,9 +4,11 @@
 // the transfers in and out of it on each network, merged newest first and by day, a page at a time,
 // one request a network to Safe's Transaction Service while it is on in Settings (lib/activity.ts,
 // readHistories and mergeHistory), each row opening the transaction's details here
-// (screens/activity-detail.tsx, historyRow), its hash and explorer there. A network whose service
-// doesn't answer says so on its own line, at the top where nothing of it is read, under the days
-// where a later page didn't come, with "Try again". Home's Activity round action leads here.
+// (screens/activity-detail.tsx, historyRow), its hash and explorer there; the details' own way back
+// finds the list as it left it, what it read, its filter and its scroll, with no read (Kept; #292),
+// and Activity opened any other way reads afresh. A network whose
+// service doesn't answer says so on its own line, at the top where nothing of it is read, under the
+// days where a later page didn't come, with "Try again". Home's Activity round action leads here.
 //
 // A row, the ledger, on one grid, every piece in the same slot on every row (Row): on the left what
 // moved, the token's logo (lib/token-logos.ts) or its letter disc, a swap's two tokens trading
@@ -23,9 +25,14 @@
 // filter" first while it filters. The button's name says what the list shows; filtered, a dot on it
 // says so. A token's page opens
 // Activity filtered to that token on its network, through its route (activityRoute).
+//
+// The flat wallet's Activity is this screen over the wallet's own read of its Safe (`read`;
+// screens/wallet-shell.tsx, flatHistory): one network, the whole of it at once, so no "Show more"
+// and no network in the filter; its own words where the read failed, and its line under the list
+// where it leaves something out.
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { namesOf, shownName } from '../lib/account-networks'
@@ -47,6 +54,7 @@ import {
   detailPage,
   filtering,
   mergeHistory,
+  ownParties,
   partyEnsNames,
   partyName,
   readHistories,
@@ -59,9 +67,9 @@ import { ctxFor } from '../lib/chain'
 import { ENS_RESOLVER } from '../lib/ens'
 import { addressBook } from '../lib/recipients'
 import { SAFE_SERVICE_ID } from '../lib/services'
-import { soloSafe } from '../lib/solo'
 import { tokenLogo } from '../lib/token-logos'
 import { AddrPic, Glyph, NetworkMark, NetworkMarks, Screen, ShortAddr, icon } from '../ui'
+import { ReadAgainContext } from './safe-home'
 import { TokenMark } from './safe-shared'
 import { useJoinedSafesState } from './switcher'
 import { knownLabel, routeNetwork, routeToken } from './token'
@@ -213,6 +221,7 @@ const exactOf = (a: ActivityAmount) => `${exactUnits(a.value, a.decimals)}${a.sy
 /** The sentence for a page that didn't come because it failed. */
 function failure(s: ActivityStop): string {
   if (s.status !== 'failed') return ''
+  if (s.reason === 'said') return s.text
   return s.reason === 'down' ? TEXTS.down : s.reason === 'rate-limit' ? TEXTS.busy(s.retryAfter) : s.reason === 'http' ? TEXTS.http(s.code) : TEXTS.unreadable
 }
 
@@ -234,33 +243,110 @@ export function menuTokens(rows: Parameters<typeof tokenChoices>[0], nets: numbe
   return tokenChoices([...rows, ...(t && label ? [{ chain: t.chain, amount: { token: t.token, symbol: label.symbol, decimals: label.decimals, value: 0n } }] : [])], nets)
 }
 
+/** What Activity had read and showed as a History row opened its details (#292): the networks it
+ * lists, each one's History as read (with the pages "Show more" added), the filter and how far the
+ * screen was scrolled, for `safe` on `chain`, and the entry whose details the row opened (`opened`:
+ * its network and id). Those details' own way back (activityBack) finds them as they were, with no
+ * read; taken by the next Activity, so Activity opened any other way, Home's or a token's, reads
+ * afresh with its own filter. */
+interface Kept {
+  chain: number
+  safe: Address
+  nets: number[]
+  history: NetHistory[]
+  filter: ActivityFilter
+  scroll: number
+  opened: { on: number; id: string }
+  /** where the host reads History (`read`): its count (ReadAgainContext) that `history` answers;
+   * another by the way back, and it is read again under what was kept */
+  again?: number
+}
+let kept: Kept | null = null
+
+/** After /safe/{chain}/{safe}/activity, the details' own way back to the list Activity kept (Kept):
+ * a route of its own, apart from the one Home's Activity opens afresh. */
+export const BACK = 'back'
+
+/** Keeps `k` for the way back from the details a row opens (Kept). */
+export function keepActivity(k: Kept) {
+  kept = k
+}
+
+/** Takes what Activity kept for `safe` on `chain` (Kept), null where it kept nothing for them. */
+export function takeKept(chain: number, safe: Address): Kept | null {
+  const k = kept && kept.chain === chain && isAddressEqual(kept.safe, safe) ? kept : null
+  kept = null
+  return k
+}
+
+/** The way back from the details of entry `id` on network `on`, from Activity on `safe`'s home on
+ * `chain`: to the list Activity kept as a row of it opened these details (Kept; BACK), else, the
+ * details opened another way, to Activity afresh. */
+export function activityBack(chain: number, safe: Address, on: number, id: string): string {
+  const list = `/safe/${chain}/${safe}/activity`
+  const ours = kept && kept.chain === chain && isAddressEqual(kept.safe, safe) && kept.opened.on === on && kept.opened.id === id
+  return ours ? `${list}/${BACK}` : list
+}
+
+/** What the screen scrolls in: the wallet's pages where they scroll beside the board (main.tsx,
+ * .dock-pages), else the page. */
+function scroller(): Element | null {
+  const dock = document.querySelector('.dock-pages')
+  return dock && dock.scrollHeight > dock.clientHeight ? dock : document.scrollingElement
+}
+
 /** Activity on `safe`'s home on `chain`; `filter`, what it shows first, as its route sets it
- * (activityRoute): a token's page's Activity, that token on its network. */
-export function ActivityScreen(props: { chain: number; safe: Address; filter?: ActivityFilter }) {
+ * (activityRoute): a token's page's Activity, that token on its network. `back`: the way back from a
+ * row's details (BACK), what it kept as the row opened them (Kept); any other way, what was kept is
+ * dropped. `read`: History read elsewhere than at Safe's service, whole and on `chain` alone (the
+ * flat wallet's). */
+export function ActivityScreen(props: { chain: number; safe: Address; filter?: ActivityFilter; back?: boolean; read?: (db: IDBDatabase) => Promise<NetHistory> }) {
   const app = useApp()
+  const [back] = useState(() => {
+    const k = takeKept(props.chain, props.safe)
+    return props.back ? k : null
+  })
   // the networks it lists, in the build's order (lib/activity.ts, activityNetworks)
-  const [nets, setNets] = useState<number[] | null>(null)
+  const [nets, setNets] = useState<number[] | null>(back?.nets ?? null)
   // each network's History as read so far; null while the first pages are read
-  const [history, setHistory] = useState<NetHistory[] | null>(null)
+  const [history, setHistory] = useState<NetHistory[] | null>(back?.history ?? null)
   // the networks whose page is being read
   const [reading, setReading] = useState<number[]>([])
-  const [filter, setFilter] = useState<ActivityFilter>(props.filter ?? NO_FILTER)
+  const [filter, setFilter] = useState<ActivityFilter>(back?.filter ?? props.filter ?? NO_FILTER)
   // set by a choice in the filter's menu, so the button takes focus back wherever it stands next
   const refocus = useRef(false)
+  // the reads started, so the last one's answer stands
+  const turns = useRef(0)
 
   /** A page of each network in `chains`: the first, or the next (readHistories). */
   async function readPages(chains: number[], had: NetHistory[]) {
     if (!chains.length) return
+    const turn = ++turns.current
     setReading(chains)
-    const got = await readHistories(app.env.db, props.safe, chains, had)
+    const got = props.read ? [await props.read(app.env.db)] : await readHistories(app.env.db, props.safe, chains, had)
+    // a later read (the host's, below) answers for this one
+    if (turn !== turns.current) return
     setReading([])
-    setHistory((h) => (h ? h.map((n) => (chains.includes(n.chain) ? (got.find((g) => g.chain === n.chain) ?? n) : n)) : got))
+    // a host's read again that failed, or read a part, keeps the rows it had, its words under them
+    const next = (n: NetHistory) => {
+      const g = got.find((x) => x.chain === n.chain) ?? n
+      if (!props.read || !g.stop) return g
+      const ids = new Set(g.entries.map((e) => e.id))
+      return { ...n, ...g, entries: [...g.entries, ...n.entries.filter((e) => !ids.has(e.id))] }
+    }
+    setHistory((h) => (h ? h.map((n) => (chains.includes(n.chain) ? next(n) : n)) : got))
   }
 
+  // back from a row's details, scrolled as it was, before it is painted
+  useLayoutEffect(() => {
+    if (back) scroller()?.scrollTo(0, back.scroll)
+  }, [])
+
   useEffect(() => {
+    if (back) return
     let live = true
     const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
-    activityNetworks(app.env.db, props.chain, props.safe, owner)
+    ;(props.read ? Promise.resolve([props.chain]) : activityNetworks(app.env.db, props.chain, props.safe, owner))
       .catch(() => [props.chain])
       .then((on) => {
         if (!live) return
@@ -272,6 +358,16 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
     }
   }, [])
 
+  // the host read its wallet again (ReadAgainContext), as when a payment that waited was recorded:
+  // its History once more, the rows and the filter as they are until it comes
+  const again = useContext(ReadAgainContext)
+  const seen = useRef(back && props.read ? back.again : again)
+  useEffect(() => {
+    if (seen.current === again) return
+    seen.current = again
+    if (props.read) readPages([props.chain], [])
+  }, [again])
+
   const order = nets ?? [props.chain]
   const several = order.length > 1
   const merged = history ? mergeHistory(history, filter) : null
@@ -282,7 +378,10 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const nameOf = usePartyNames(props.chain, loaded)
   const home = `/safe/${props.chain}/${props.safe}`
   const you = app.safeAccount?.owner as Address | undefined
-  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && nameOf(r.party, chain)} />
+  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && (nameOf.reading(r.party) ? 'reading' : nameOf(r.party, chain))} />
+  // as a row opens its details: what the way back finds (Kept)
+  const keep = (e: OnNet<ActivityEntry>) =>
+    history && keepActivity({ chain: props.chain, safe: props.safe, nets: order, history, filter, scroll: scroller()?.scrollTop ?? 0, opened: { on: e.chain, id: e.id }, again: props.read && !reading.length ? seen.current : undefined })
 
   // what didn't come: the service off (every network), networks it doesn't run on, networks whose
   // first page or a later one didn't come
@@ -292,7 +391,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const failedFirst = stops.filter((n) => n.stop?.status === 'failed' && !n.entries.length)
   const failedLater = stops.filter((n) => n.stop?.status === 'failed' && n.entries.length)
   const line = (chain: number, text: string) => (several ? TEXTS.onNet(shownName(chain), text) : text)
-  const again = (failed: NetHistory[]) => () =>
+  const retry = (failed: NetHistory[]) => () =>
     readPages(
       failed.map((n) => n.chain),
       history ?? [],
@@ -304,28 +403,23 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
         ...failedFirst.map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true })),
         ...(unserved.length && unserved.length < stops.length ? [{ chains: unserved, text: TEXTS.unservedSome(namesOf(unserved)), error: false }] : []),
       ]}
-      again={failedFirst.length ? again(failedFirst) : null}
+      again={failedFirst.length ? retry(failedFirst) : null}
       busy={reading.length > 0}
     />
   )
   const shownIn = (n: NetHistory) => filter.chain === null || n.chain === filter.chain
-  const foot = <Away testid="activity-away-later" lines={failedLater.filter(shownIn).map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true }))} again={again(failedLater)} busy={reading.length > 0} />
+  const foot = <Away testid="activity-away-later" lines={failedLater.filter(shownIn).map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true }))} again={retry(failedLater)} busy={reading.length > 0} />
+  // what a reader leaves out on a network shown, under the list (NetHistory, note)
+  const notes = stops.filter((n) => n.note && shownIn(n))
   const answered = stops.every((n) => !n.stop || n.stop.status === 'unserved')
   // the filter, where there is a choice, at the end of the first day's heading's line; a line of its
   // own where no day shows
   const offered = several || tokens.length > 1 || filtering(filter)
   const filterButton = offered ? <Filter nets={order} tokens={tokens} filter={filter} set={setFilter} refocus={refocus} /> : null
   const dated = !!merged && !off && unserved.length !== stops.length && merged.entries.length > 0
-  const filterOn = dated ? 'day' : 'alone'
+  const filterOn = dated || !merged ? 'day' : 'alone'
   const historyPart = !merged ? (
-    <p class="activity__reading" role="status" data-testid="activity-reading">
-      <span class="bands bands--small bands--loading" aria-hidden="true">
-        {Array.from({ length: 5 }, (_, i) => (
-          <span key={i} class="band" />
-        ))}
-      </span>
-      <span>{TEXTS.reading}…</span>
-    </p>
+    <ActivityReading>{filterButton}</ActivityReading>
   ) : off ? (
     <Stopped stop={off} chain={shownName(props.chain)} />
   ) : unserved.length === stops.length ? (
@@ -342,7 +436,9 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
               </Head>
               <ul class="activity__rows">
                 {d.entries.map((e) => (
-                  <li key={`${e.chain}:${e.id}`}>{row(historyRow(e, props.safe, props.chain), e.chain)}</li>
+                  <li key={`${e.chain}:${e.id}`} onClick={() => keep(e)}>
+                    {row(historyRow(e, props.safe, props.chain), e.chain)}
+                  </li>
                 ))}
               </ul>
             </section>
@@ -360,6 +456,11 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
               </p>
             )}
       {foot}
+      {notes.map((n) => (
+        <p key={n.chain} class="t-small t-muted" data-testid="activity-range" data-chain={n.chain}>
+          {line(n.chain, n.note!)}
+        </p>
+      ))}
       {!!merged.more.length && (
         <div class="activity__more">
           <button
@@ -379,7 +480,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   )
   return (
     <Screen title={TEXTS.title} back={home} testid="activity">
-      <section class="activity" aria-label={TEXTS.title} data-testid="activity-list" data-n={merged?.entries.length} data-chains={order.join(' ')}>
+      <section class="activity" aria-label={TEXTS.title} aria-busy={merged ? undefined : 'true'} data-testid="activity-list" data-n={merged?.entries.length} data-chains={order.join(' ')}>
         {filterButton && filterOn === 'alone' && <div class="activity__head">{filterButton}</div>}
         {top}
         <section class="activity__group" aria-labelledby="activity-history" data-testid="activity-history">
@@ -391,6 +492,75 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
         </section>
       </section>
     </Screen>
+  )
+}
+
+/** Activity while its first pages are read (design/components.css, 59): a day's place, its date a
+ * block, and four rows not read yet (RowReading), each a row's own markup, so the rows read land
+ * where they stand; hidden from a screen reader, which hears "Reading your activity…" once.
+ * `children`: the filter, where it is offered, at the end of the day's heading, where it stands
+ * once read. */
+export function ActivityReading(props: { children?: ComponentChildren }) {
+  return (
+    <section class="activity__day" data-testid="activity-reading">
+      <Head filter={props.children}>
+        <h3 class="activity__date" aria-hidden="true">
+          <span class="placeholder placeholder--muted" />
+        </h3>
+      </Head>
+      <ul class="activity__rows" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <li key={i}>
+            <RowReading />
+          </li>
+        ))}
+      </ul>
+      <p class="sr-only" role="status">
+        {TEXTS.reading}…
+      </p>
+    </section>
+  )
+}
+
+/** A row not read yet (59): the row's slots, each with a placeholder in its own element, on a
+ * <span> that opens nothing, aria-hidden. */
+export function RowReading() {
+  return (
+    <span class="activity-row" aria-hidden="true" data-testid="row-reading">
+      <span class="activity-art">
+        <span class="placeholder placeholder--disc" />
+      </span>
+      <span class="activity-row__main">
+        <span class="activity-row__kind">
+          <span class="placeholder placeholder--glyph placeholder--muted activity-row__icon" />
+        </span>
+        <span class="activity-row__line">
+          <span class="activity-row__title">
+            <span class="placeholder" />
+          </span>
+          <span class="activity-row__amount">
+            <span class="activity-amount">
+              <span class="activity-amount__figure">
+                <span class="placeholder" />
+              </span>
+            </span>
+          </span>
+        </span>
+        <span class="activity-row__pic">
+          <span class="placeholder placeholder--pic placeholder--muted" />
+        </span>
+        <span class="activity-row__line activity-row__meta">
+          <span class="activity-row__party">
+            <span class="activity-row__who">
+              <span class="placeholder placeholder--muted" />
+            </span>
+          </span>
+          <span class="activity-row__end">
+            <span class="placeholder placeholder--muted" />
+          </span>
+        </span>
+      </span>
+    </span>
   )
 }
 
@@ -691,10 +861,11 @@ export function FilterView(props: {
 }
 
 /** The names over the other parties of `entries` (lib/activity.ts, partyName): the member's own
- * accounts on each row's network (their list of Safes there, and their own Winterlock Wallet), their
- * address book, read once, and the ENS names of the parties neither names, each address read once
- * on `chain`, the network the screen opened on (partyEnsNames). */
-export function usePartyNames(chain: number, entries: { party: Address | null }[]): (party: Address, on: number) => PartyName | null {
+ * accounts on each row's network (their list of Safes there, and their own Winterlock Wallet) and
+ * their Winterlock signer (ownParties), their address book, read once, and the ENS names of the
+ * parties neither names, each address read once on `chain`, the network the screen opened on
+ * (partyEnsNames). */
+export function usePartyNames(chain: number, entries: { party: Address | null }[]): ((party: Address, on: number) => PartyName | null) & { reading: (party: Address) => boolean } {
   const app = useApp()
   const owner = app.safeAccount?.owner
   const { list: safes, error: safesError } = useJoinedSafesState()
@@ -706,13 +877,7 @@ export function usePartyNames(chain: number, entries: { party: Address | null }[
       () => setBook(new Map()),
     )
   }, [])
-  const accountsOn = useMemo(() => {
-    const wallet = owner ? soloSafe(getAddress(owner)) : null
-    return (on: number) => {
-      const own = (safes ?? []).filter((s) => s.chain === on)
-      return wallet && !own.some((s) => isAddressEqual(s.safe, wallet)) ? [...own, { safe: wallet, solo: true }] : own
-    }
-  }, [safes, owner])
+  const accountsOn = useMemo(() => (on: number) => ownParties(safes ?? [], owner ? getAddress(owner) : null, on), [safes, owner])
   const parties = [...new Set(entries.flatMap((e) => (e.party ? [e.party] : [])))]
   const key = parties.join()
   const safesReady = safes !== null || safesError !== null
@@ -720,16 +885,22 @@ export function usePartyNames(chain: number, entries: { party: Address | null }[
     if (!book || !safesReady || !parties.length || !ENS_RESOLVER[chain]) return
     let live = true
     ctxFor(app.env.db, chain)
-      .then((ctx) => partyEnsNames(ctx, parties, accountsOn(chain), book))
+      // each name shows as its own lookup comes: one that hangs holds up no other
+      .then((ctx) => Promise.all(parties.map((p) => partyEnsNames(ctx, [p], accountsOn(chain), book).then((got) => live && setEns((had) => new Map([...had, ...got]))))))
       .then(
-        (got) => live && setEns((had) => new Map([...had, ...got])),
         () => {},
+        // no ENS read at all: no names, none still read
+        () => live && setEns((had) => new Map([...parties.map((p) => [p.toLowerCase(), null] as const), ...had])),
       )
     return () => {
       live = false
     }
   }, [key, book, accountsOn, safesReady])
-  return (party, on) => partyName(party, accountsOn(on), book ?? new Map(), ens)
+  const name = (party: Address, on: number) => partyName(party, accountsOn(on), book ?? new Map(), ens)
+  // a party's name still read (design/components.css, 59): none of the member's own names it yet,
+  // and its ENS name, on a network ENS is on, hasn't come
+  const reading = (party: Address) => !!ENS_RESOLVER[chain] && !ens.has(party.toLowerCase()) && (!book || !safesReady || !partyName(party, accountsOn(chain), book, ens))
+  return Object.assign(name, { reading })
 }
 
 /** A row as Row lays it out: what happened, what moved and with whom, when, and where it opens. */
@@ -739,6 +910,8 @@ export interface RowModel {
   title: string
   /** what moved, each amount with its way; a swap in their place */
   amounts: Shown[]
+  /** what moved in the transaction beside its own call, including a relayer's fee paid on failure */
+  moved?: Shown[]
   swap: ActivitySwap | null
   party: Address | null
   ok: boolean
@@ -756,11 +929,13 @@ export interface RowModel {
  * own transaction what else moved in and out of it; a swap in their place. */
 export function pastRow(e: ActivityEntry): RowModel {
   const out = e.kind === 'sent' || e.kind === 'call'
+  const moved = (e.moved ?? []).map((m) => ({ a: m, out: m.way === 'out', signed: true }))
   return {
     key: e.id,
     kind: e.kind,
     title: titleOf(e),
-    amounts: [...(e.amount ? [{ a: e.amount, out, signed: true }] : []), ...(e.moved ?? []).map((m) => ({ a: m, out: m.way === 'out', signed: true }))],
+    amounts: [...(e.amount ? [{ a: e.amount, out, signed: true }] : []), ...moved],
+    ...(moved.length ? { moved } : {}),
     swap: e.swap ?? null,
     party: e.party,
     ok: e.ok,
@@ -792,7 +967,7 @@ export function historyRow(e: OnNet<ActivityEntry>, safe: Address, home: number)
  *     art doesn't hold it (no badge: only a verified signer quorum takes one); then its name (`name`), or its short address where it has none, never
  *     both; a swap's "for" and what came in in their place; and at the line's end when.
  * Never a third line: each line's words are cut before they wrap. */
-export function Row(props: { r: RowModel; chain: number; you?: Address; name?: PartyName | null }) {
+export function Row(props: { r: RowModel; chain: number; you?: Address; name?: PartyName | null | 'reading' }) {
   const { r } = props
   // the network's mark, on every row but a signer or threshold change
   const netMark = r.kind !== 'signers'
@@ -808,6 +983,7 @@ export function Row(props: { r: RowModel; chain: number; you?: Address; name?: P
     'data-ok': r.ok ? undefined : 'false',
     'data-hash': r.hash,
     'data-testid': 'activity-row',
+    'aria-busy': props.name === 'reading' && party ? ('true' as const) : undefined,
   }
   const inner = (
     <>
@@ -852,17 +1028,32 @@ export function Row(props: { r: RowModel; chain: number; you?: Address; name?: P
   )
 }
 
-/** What a row's first line holds at its end: on a failed transaction "Failed", as nothing moved; on
- * a swap what left, after its minus as any amount that left; else its first amount, and where more
- * moved, how many more ("+2"), each of them for a screen reader and on hover. */
+/** How many more amounts moved in the transaction ("+1"), each of them for a screen reader and on hover. */
+function Count(props: { rest: Shown[] }) {
+  if (!props.rest.length) return null
+  return (
+    <span class="activity-row__count" data-testid="activity-count" data-n={props.rest.length} title={props.rest.map((s) => amountText(s)).join(', ')}>
+      <span aria-hidden="true">{TEXTS.moved(props.rest.length)}</span>
+      <span class="sr-only">, {props.rest.map((s) => `${s.out ? TEXTS.way.out : TEXTS.way.in} ${exactOf(s.a)}`).join(', ')}</span>
+    </span>
+  )
+}
+
+/** What a row's first line holds at its end: on a failed transaction "Failed", with what still left
+ * (such as the relayer's fee) beside it; on a swap what left, after its minus as any amount that
+ * left; else its first amount, and where more moved, how many more ("+2"), each of them for a
+ * screen reader and on hover. */
 function Lead(props: { r: RowModel }) {
   const { r } = props
   if (!r.ok)
     return (
-      <span class="state-mark state-mark--danger" data-testid="activity-failed">
-        <Glyph id="state-no" />
-        {TEXTS.failed}
-      </span>
+      <>
+        <span class="state-mark state-mark--danger" data-testid="activity-failed">
+          <Glyph id="state-no" />
+          {TEXTS.failed}
+        </span>
+        <Count rest={r.moved ?? []} />
+      </>
     )
   const first: Shown | null = r.swap ? { a: r.swap.out, out: true, signed: true } : (r.amounts[0] ?? null)
   if (!first) return null
@@ -872,12 +1063,7 @@ function Lead(props: { r: RowModel }) {
   return (
     <>
       <Amount s={first} fit={fit} titled={titled} />
-      {!!rest.length && (
-        <span class="activity-row__count" data-testid="activity-count" data-n={rest.length} title={rest.map((s) => amountText(s)).join(', ')}>
-          <span aria-hidden="true">{TEXTS.moved(rest.length)}</span>
-          <span class="sr-only">, {rest.map((s) => `${s.out ? TEXTS.way.out : TEXTS.way.in} ${exactOf(s.a)}`).join(', ')}</span>
-        </span>
-      )}
+      <Count rest={rest} />
     </>
   )
 }
@@ -900,8 +1086,15 @@ function When(props: { at: number }) {
 }
 
 /** The other party's words: its name (one of the member's accounts, their address book's, or its
- * ENS name), where it comes from and its address on hover; else its short address. */
-function Party(props: { party: Address; name?: PartyName | null }) {
+ * ENS name), where it comes from and its address on hover; else its short address; while its name
+ * is read, a muted block in their place (design/components.css, 59). */
+function Party(props: { party: Address; name?: PartyName | null | 'reading' }) {
+  if (props.name === 'reading')
+    return (
+      <span class="activity-row__who" data-testid="activity-party" data-address={props.party} data-reading="true">
+        <span class="placeholder placeholder--muted" aria-hidden="true" />
+      </span>
+    )
   const n = props.name
   const from = n && (n.from === 'book' ? TEXTS.bookName(n.name) : n.from === 'ens' ? TEXTS.ensName(n.name) : n.name)
   return (

@@ -294,8 +294,9 @@ describe('another person’s Winterlock signer, as the wallet’s read labels it
     // unlabelled, as before: both may be the one
     expect(checkWords(r, { you: W1 }).signers.map((s) => s.toReplace)).toEqual([false, true, true])
     const w = checkWords(r, { you: W1, kinds: labels(W1, W2, W3) })
+    // yours said as yours (#372), the same label
     expect(w.signers.map((s) => [s.line.text, s.toReplace])).toEqual([
-      ['Winterlock signer', false],
+      ['Your Winterlock signer', false],
       ['Winterlock signer', false],
       ['Winterlock signer', false],
     ])
