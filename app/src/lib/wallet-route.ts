@@ -45,7 +45,7 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
     return ['/', '/settings', '/install', '/setup/start/create', '/security', '/security/lock', '/security/password'].includes(path) ||
       /^\/settings\/[a-z-]+$/.test(path) || DOORS.test(path) ||
       /^\/safe\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(send(\/waiting|\/(pick|token)\/(native|0x[\da-fA-F]{40}))?|receive|activity(\/(back|native|0x[\da-fA-F]{40}|tx\/0x[\da-fA-F]{64}(%3A\d+)?))?|details|waiting|owners|sites|tx\/0x[\da-fA-F]{64}|token\/(native|0x[\da-fA-F]{40})))?$/.test(path) ||
-      /^\/join(\/(test|regular)(\/(84532|421614|11155111)\/0x[\da-fA-F]{40})?|\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(key|review|sending|done|ask|guide(\/(add|raise|rotate)(\/[1-3])?)?))?|\/0x[\da-fA-F]{40})?$/.test(path) ||
+      /^\/join(\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(key|review|sending|done|ask|guide(\/choose|\/(add|raise|rotate)\/[1-3])?))?|\/0x[\da-fA-F]{40})?$/.test(path) ||
       /^\/check(\/(84532|421614|11155111)\/0x[\da-fA-F]{40})?$/.test(path) ? 'ordinary' : null
   }
   if (env.VITE_FLAT_GUARDIAN_MODE === '1') return !ordinary && path === '/flat/guardian' ? 'guardian' : null

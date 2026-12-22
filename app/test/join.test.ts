@@ -96,24 +96,11 @@ describe('the switcher’s “Add a Safe”', () => {
 })
 
 describe('Add a Safe', () => {
-  it('starts with two choices: a test Safe with Winterlock signers, or a regular Safe', () => {
+  it('lists the Safes you sign for, each with its networks and threshold, then one by address or by its code', () => {
     const s = screenOf('/join')
     expect(s.type).toBe(Screen)
     expect(s.props.title).toBe('Add a Safe')
-    const testChoice = find(s, testid('join-choice-test'))[0]
-    const regularChoice = find(s, testid('join-choice-regular'))[0]
-    expect(testChoice.props.href).toBe('#/join/test')
-    expect(text(testChoice)).toContain('A test Safe with Winterlock signers')
-    expect(regularChoice.props.href).toBe('#/join/regular')
-    expect(text(regularChoice)).toContain('A regular Safe')
-    expect(text(regularChoice)).toContain('It has no hash-based signers yet. Add it here to watch it, then see how to protect it.')
-  })
-
-  it('under test Safe, lists the Safes you sign for, each with its networks and threshold, then one by address or by its code', () => {
-    const s = screenOf('/join/test')
-    expect(s.type).toBe(Screen)
-    expect(s.props.title).toBe('Add a Safe')
-    expect(s.props.back).toBe('/join')
+    expect(s.props.back).toBe('/')
     expect(find(s, (n) => n.props.class === 'join__head').map(text)).toEqual(['Safes you sign for', 'Add by address'])
     const rows = find(s, testid('join-found'))
     expect(rows.map((r) => r.props['data-safe'])).toEqual(JOIN_SAMPLE.found.map((f) => f.safe))
@@ -122,15 +109,6 @@ describe('Add a Safe', () => {
     expect(find(s, (n) => n.type === Who).map((n) => (n.props.lines as { chains: number[] }).chains)).toEqual([[CHAIN, 84532], [CHAIN]])
     expect(find(s, testid('join-safe-input'))).toHaveLength(1)
     expect(find(s, testid('join-scan'))[0].props.href).toBe('#/join/scan')
-  })
-
-  it('under regular Safe, asks for the Safe’s address with its lead line', () => {
-    const s = screenOf('/join/regular')
-    expect(s.type).toBe(Screen)
-    expect(s.props.title).toBe('A regular Safe')
-    expect(s.props.back).toBe('/join')
-    expect(text(s)).toContain('It has no hash-based signers yet. Add it here to watch it, then see how to protect it.')
-    expect(find(s, testid('join-safe-input'))).toHaveLength(1)
   })
 
   it('scans with the camera’s stage and the loading bands while it looks', () => {
@@ -179,7 +157,7 @@ describe('joining a Safe you sign for', () => {
     const i = SAFE.slice(2).search(/[a-fA-F]/) + 2
     const miscased = SAFE.slice(0, i) + (SAFE[i] === SAFE[i].toLowerCase() ? SAFE[i].toUpperCase() : SAFE[i].toLowerCase()) + SAFE.slice(i + 1)
     for (const route of ['/join/0x12', `/join/${SAFE.slice(0, -1)}`, `/join/${miscased}`])
-      expect(find(screenOf(route), testid('join-choice-test')), route).toHaveLength(1)
+      expect(find(screenOf(route), testid('join-safe-input')), route).toHaveLength(1)
   })
 
   it('once the check has read, asks for a name over it; Add this Safe, enabled, marks it missing when tapped without one (Q243)', () => {
@@ -331,7 +309,6 @@ describe('a Safe you aren’t a signer of', () => {
     expect(s.props.steps).toBeNull()
     expect(text(find(s, testid('join-not-signer'))[0])).toBe(`${T.notSigner} ${T.notSignerLead}`)
     expect(find(s, testid('join-name'))).toHaveLength(1)
-    expect(find(s, testid('join-ask'))[0].props.href).toBe(`#${joinRoute(CHAIN, NOT_LISTED.threeKeys, 'ask')}`)
     const watch = find(s, testid('join-watch'))[0]
     expect([text(watch), watch.props.disabled]).toEqual(['Watch this Safe', undefined])
     ;(watch.props.onClick as () => void)()
@@ -524,11 +501,12 @@ describe('the words', () => {
     }
   }
   const all = (v: unknown): string[] => (typeof v === 'string' ? [v] : typeof v === 'function' ? all(call(v as (...a: unknown[]) => unknown)) : Array.isArray(v) ? v.flatMap(all) : v && typeof v === 'object' ? Object.values(v).flatMap(all) : [])
-  it('say signer and never owner or swap, and never call a key a signer', () => {
+  it('say signer and never owner, swap or “test Safe”, and never call a key a signer', () => {
     const words = all(T)
     for (const w of words) {
       expect(w, w).not.toMatch(/\bowners?\b|\bswap/i)
       expect(w, w).not.toMatch(/\b(signer key|key signer|signing key)\b/i)
+      expect(w, w).not.toMatch(/\btest Safe\b/i)
     }
   })
 })
@@ -550,25 +528,7 @@ describe('the play states', () => {
   it('go in the order a member meets them, each in the catalog', () => {
     expect(JOIN_STATES.map((s) => s.id)).toEqual([
       'join-menu',
-      'join-start',
       'join-find',
-      'join-regular',
-      'join-regular-safe',
-      'join-mismatch-regular',
-      'join-mismatch-test',
-      'join-guide',
-      'join-guide-add-1',
-      'join-guide-add-2',
-      'join-guide-add-3',
-      'join-guide-raise-1',
-      'join-guide-raise-2',
-      'join-guide-raise-3',
-      'join-guide-rotate-1',
-      'join-guide-rotate-2',
-      'join-guide-rotate-3',
-      'join-guide-3of5',
-      'join-guide-added',
-      'join-guide-module',
       'join-scan',
       'join-name-empty',
       'join-name-missing',
@@ -584,6 +544,21 @@ describe('the play states', () => {
       'join-home',
       'join-switched',
       'join-not-signer',
+      'join-one-key',
+      'join-guide-ask',
+      'join-guide',
+      'join-guide-add-1',
+      'join-guide-add-2',
+      'join-guide-add-3',
+      'join-guide-raise-1',
+      'join-guide-raise-2',
+      'join-guide-raise-3',
+      'join-guide-rotate-1',
+      'join-guide-rotate-2',
+      'join-guide-rotate-3',
+      'join-guide-3of5',
+      'join-guide-added',
+      'join-guide-module',
       'join-ask',
       'join-refused',
       'join-refused-guard',
@@ -628,7 +603,7 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
   const KINDS = { [OWNER.toLowerCase()]: { kind: 'winterlock' as const } }
 
   it('looks for the Safes you sign for while the port asks, with no Scan a QR code', () => {
-    const s = walletScreen('/join/test')
+    const s = walletScreen('/join')
     expect(find(s, (n) => n.type === Progress)[0].props.step).toEqual({ label: 'Looking for your Safes' })
     expect(find(s, testid('join-found'))).toHaveLength(0)
     expect(find(s, testid('join-scan'))).toHaveLength(0)
@@ -676,11 +651,11 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     expect(s.props.steps).toBeNull()
   })
 
-  it('a Safe you aren’t a signer of, by its read: Ask to be added and Watch this Safe', () => {
+  it('a Safe you aren’t a signer of, by its read: Watch this Safe (then next-steps modal)', () => {
     now.own = { signer: false, kinds: {} }
     const s = walletScreen(joinRoute(CHAIN, SAFE))
     expect(find(s, testid('join-not-signer'))).toHaveLength(1)
-    expect(find(s, testid('join-ask'))).toHaveLength(1)
+    expect(find(s, testid('join-watch'))).toHaveLength(1)
   })
 
   it('a read that failed says why, with no way on', () => {

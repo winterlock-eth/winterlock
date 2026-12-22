@@ -14647,11 +14647,11 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
 }
 
 /* =============================================================================================
-   65. The Safe protection guide modal (extension, 22 Dec; Add a Safe paths): a left-aligned
-   modal over the night scrim (.ready-over, 56) that walks through example ways to protect a Safe,
-   one idea per view. Reuses .ready-over, .ready-over__panel and .ready-over__title (56), .list
-   and .list-row--link (11), .step-bar__bands (34), .state-mark (5), .note (1) and .btn (3).
-   All spacing, sizes and colours come from tokens.css; works at 320 px and by keyboard.
+   65. The Safe protection guide (extension, 22 Dec; Add a Safe paths): a one-time modal over the
+   night scrim (.ready-over, 56) asking whether the member already signs for the Safe and letting
+   them choose a protection path; choosing a path opens full-screen steps using standard .screen,
+   .screen-foot (28) and .step-bar (34). All spacing, sizes and colours come from tokens.css;
+   works at 320 px and by keyboard.
    ============================================================================================= */
 .guide-over__panel {
   align-items: stretch;
@@ -14664,18 +14664,6 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-
-.guide-over__step {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--text-small);
-  line-height: var(--leading-small);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
 }
 
 .guide-over__body {
@@ -14724,7 +14712,7 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3);
   background: var(--tint-surface);
   border: var(--rule-w) solid var(--rule);
   border-radius: var(--radius);
@@ -14788,17 +14776,22 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
   gap: var(--space-2);
 }
 
-.guide-over__nav {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
+.guide-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
-.guide-over__nav > .btn {
-  width: 100%;
-  padding-inline: var(--space-3);
+.guide-step__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
 }
 
-.guide-over__nav > .btn:only-child {
-  grid-column: 1 / -1;
+.guide-step > p {
+  margin: 0;
 }

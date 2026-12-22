@@ -26,7 +26,7 @@ import { type Env, parseAddress } from '../lib/flows'
 import { type SetupRefusal, readSafeSettings, setupRefusal } from '../lib/safe-settings'
 import { AddrBlocks, AddrPic, Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useAction, useCopy } from '../ui'
 import type { SignerKinds } from './owners'
-import { type GuideFacts, type GuidePath, type GuideView, ProtectGuide, guideFacts, parseGuideView } from './join-guide'
+import { type GuideFacts, type GuidePath, GuideStepScreen, type ModalMode, ProtectModal, guideFacts, parseGuideStep } from './join-guide'
 import { keyTerms } from './key-terms'
 import { NameField, hasName, useMissing } from './name-field'
 import { type AskState, SafeField, askState, askWords } from './safe-ask'
@@ -89,22 +89,9 @@ export interface JoinPort {
   kinds?: Record<string, SignerKinds>
 }
 
-/** Which way in the member picked on Add a Safe's start screen. */
-export type JoinChoice = 'test' | 'regular'
-
 /** Every sentence of these screens, in one place. */
 export const JOIN_TEXTS = {
   title: 'Add a Safe',
-  choiceTest: 'A test Safe with Winterlock signers',
-  choiceTestMeta: 'Find one you sign for, or add it by address.',
-  choiceRegular: 'A regular Safe',
-  choiceRegularMeta: 'It has no hash-based signers yet. Add it here to watch it, then see how to protect it.',
-  mismatchRegular: 'This is a regular Safe.',
-  mismatchRegularLead: 'It has no hash-based signers yet. Watch it here, then see how to protect it.',
-  mismatchYours: 'This Safe already has your Winterlock signer.',
-  mismatchYoursLead: 'Continue below to add it and sign for it here.',
-  mismatchOther: (n: number) => (n === 1 ? 'This Safe already has a hash-based signer.' : 'This Safe already has hash-based signers.'),
-  mismatchOtherLead: 'You’re not one of its signers. Ask them to add you, or watch it here.',
   watchingTitle: 'Watching this Safe',
   watchingLead: (chains: number[]) => `You’re watching this Safe on ${namesOf(chains)}. You can see its balance and activity here, and you can’t sign for it yet.`,
   seeGuide: 'See how to protect it',
@@ -140,8 +127,8 @@ export const JOIN_TEXTS = {
     ],
   } satisfies Record<SetupRefusal, [string, string]>,
   refusedWhy: 'Why?',
-  notSigner: 'You’re not one of its signers.',
-  notSignerLead: 'You can watch it here, its balance and activity, but not sign for it. To sign, ask its signers to add you.',
+  notSigner: 'Your Winterlock signer isn’t on this Safe yet.',
+  notSignerLead: 'Add it here to watch it, then choose your next step.',
   watch: 'Watch this Safe',
   ask: 'Ask to be added',
   keyTitle: 'A key for this Safe',
@@ -204,12 +191,10 @@ const keyOf = (chain: number, safe: Address) => `${chain}:${safe.toLowerCase()}`
 /** The route of a step of the Safe `safe` read on `chain`; its own screen where no step is given. */
 export const joinRoute = (chain: number, safe: Address, step?: string) => `/join/${chain}/${safe}${step ? `/${step}` : ''}`
 
-/** The route of `safe` checked from one of the start screen's two choices (`test` or `regular`). */
-export const joinChoiceRoute = (choice: JoinChoice, chain: number, safe: Address) => `/join/${choice}/${chain}/${safe}`
-
-/** The route of the protection guide for `safe`, optionally at a specific path and step (1..3). */
-export const joinGuideRoute = (chain: number, safe: Address, path?: GuidePath, step?: 1 | 2 | 3) =>
-  `/join/${chain}/${safe}/guide${path ? `/${path}${step ? `/${step}` : ''}` : ''}`
+/** The route of the protection guide for `safe`: the one-time modal (`/guide`, `/guide/choose`), or
+ * a full-screen path step (`/guide/<add|raise|rotate>/<1|2|3>`). */
+export const joinGuideRoute = (chain: number, safe: Address, sub?: 'choose' | GuidePath, step?: 1 | 2 | 3) =>
+  `/join/${chain}/${safe}/guide${sub ? `/${sub}${step ? `/${step}` : ''}` : ''}`
 
 /** The networks the Safe is on: as the relayer listed it, else the network it was read on. */
 const chainsOf = (port: JoinPort, chain: number, safe: Address) => port.found?.find((f) => isAddressEqual(f.safe, safe))?.chains ?? [chain]
@@ -228,7 +213,7 @@ async function openSafe(db: IDBDatabase, chain: number, safe: Address) {
   go(`/safe/${chain}/${safe}`)
 }
 
-/** Puts a regular Safe in the member's list to watch, chooses it, and opens the protection guide. */
+/** Puts a watched Safe in the member's list, chooses it, and opens the one-time next-steps modal. */
 async function watchAndGuide(db: IDBDatabase, chain: number, safe: Address) {
   await listSafe(db, chain, safe)
   await chooseSafe(db, chain, safe)
@@ -315,75 +300,8 @@ const netList = (chains: number[], state?: (i: number) => 'sent' | 'done') => (
   </ul>
 )
 
-/** Add a Safe: two ways in — a test Safe with Winterlock signers, or a regular Safe to watch and
- * see how to protect. */
-function StartScreen() {
-  const T = JOIN_TEXTS
-  return (
-    <Screen title={T.title} back="/" testid="join-start">
-      <ul class="list" data-testid="join-choices">
-        <li>
-          <a class="list-row list-row--link" href="#/join/test" data-testid="join-choice-test">
-            <span class="list-row__main">
-              <span class="list-row__title">{T.choiceTest}</span>
-              <span class="list-row__meta">{T.choiceTestMeta}</span>
-            </span>
-            <Chevron />
-          </a>
-        </li>
-        <li>
-          <a class="list-row list-row--link" href="#/join/regular" data-testid="join-choice-regular">
-            <span class="list-row__main">
-              <span class="list-row__title">{T.choiceRegular}</span>
-              <span class="list-row__meta">{T.choiceRegularMeta}</span>
-            </span>
-            <Chevron />
-          </a>
-        </li>
-      </ul>
-    </Screen>
-  )
-}
-
-/** Add a regular Safe: paste its address (or scan its code) to check it, add it to watch, and open
- * the protection guide. */
-function RegularFindScreen(props: { port: JoinPort }) {
-  const T = JOIN_TEXTS
-  const { port } = props
-  const [draft, setDraft] = useState('')
-  const [addrErr, setAddrErr] = useState<{ msg?: string }>({})
-  return (
-    <Screen title={T.choiceRegular} back="/join" testid="join-regular">
-      <p class="t-small t-muted">{T.choiceRegularMeta}</p>
-      <SafeField
-        label={T.address}
-        draft={draft}
-        onDraft={(v) => {
-          setDraft(v)
-          if (addrErr.msg) setAddrErr({})
-        }}
-        named={false}
-        onCheck={(e) => {
-          e.preventDefault()
-          try {
-            go(joinChoiceRoute('regular', port.chain, parseAddress(draft)))
-          } catch (x) {
-            setAddrErr({ msg: short(x) })
-          }
-        }}
-      />
-      <ErrorLine error={addrErr.msg ?? null} />
-      {port.scanned && (
-        <a class="btn btn--quiet" href="#/join/regular/scan" data-testid="join-scan">
-          {T.scan}
-        </a>
-      )}
-    </Screen>
-  )
-}
-
-/** Add a test Safe with Winterlock signers: the Safes the relayer lists with the member's signer,
- * not in the list yet; then one by its address, or by its QR code. */
+/** Add a Safe: the Safes found with your Winterlock signer, not in the list yet; then any Safe
+ * by its address, or by its QR code. */
 function FindScreen(props: { port: JoinPort }) {
   const T = JOIN_TEXTS
   const { port } = props
@@ -408,7 +326,7 @@ function FindScreen(props: { port: JoinPort }) {
   }, [])
   const found = (listed ?? []).filter((f) => !joined?.some((j) => j.chain === f.chain && isAddressEqual(j.safe, f.safe)))
   return (
-    <Screen title={T.title} back="/join" testid="join-find">
+    <Screen title={T.title} back="/" testid="join-find">
       <section class="join" aria-label={T.title}>
         <div class="join__group" data-testid="join-yours">
           <h2 class="join__head">{T.yours}</h2>
@@ -452,7 +370,7 @@ function FindScreen(props: { port: JoinPort }) {
             onCheck={(e) => {
               e.preventDefault()
               try {
-                go(joinChoiceRoute('test', port.chain, parseAddress(draft)))
+                go(joinRoute(port.chain, parseAddress(draft)))
               } catch (x) {
                 setAddrErr({ msg: short(x) })
               }
@@ -523,8 +441,8 @@ export function Refused(props: { why: SetupRefusal }) {
  * reads its settings beside the check, and `refused` is its route's refusal, whatever the Safe's
  * settings. Use and Watch go on only with a name (Q242): a tap without one marks the name's field
  * missing (Q243, name-field.tsx). */
-function SafeScreen(props: { chain: number; safe: Address; owner: Address; port: JoinPort; refused?: SetupRefusal; choice?: JoinChoice }) {
-  const { chain, safe, owner, port, choice } = props
+function SafeScreen(props: { chain: number; safe: Address; owner: Address; port: JoinPort; refused?: SetupRefusal }) {
+  const { chain, safe, owner, port } = props
   const env = useApp().env
   const db = env.db
   const T = JOIN_TEXTS
@@ -551,39 +469,17 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
   const kinds = mine?.kinds ?? port.kinds?.[safe.toLowerCase()]
   const checkResult = check.kind === 'read' ? check.result : undefined
   const officialSafe = !checkResult || !(checkResult.verdict?.kind === 'cannot-tell' && checkResult.verdict.reasons.some((x) => x === 'unofficial-safe' || x === 'no-threshold'))
-  const settingsReady = port.read ? !!mine : check.kind === 'read' && !!settings.s
-  const regularReady = check.kind === 'read' && officialSafe && (!port.read || !!mine)
-  const read = choice === 'regular' ? regularReady || settingsReady : settingsReady
+  const read = port.read ? !!mine : check.kind === 'read' && !!settings.s
   const signer = port.read ? !!mine?.signer : check.kind === 'read' && !!settings.s && check.result.signers.some((s) => isAddressEqual(s.address, owner))
-  const hashCount = checkResult
-    ? checkResult.signers.filter((s) => isAddressEqual(s.address, owner) || s.quantumSafe === true || kinds?.[s.address.toLowerCase()]?.kind === 'winterlock').length
-    : mine
-      ? (mine.signer ? 1 : 0) + Object.entries(mine.kinds).filter(([a, k]) => k.kind === 'winterlock' && !isAddressEqual(a as Address, owner)).length
-      : 0
-  const hasHashSigner = hashCount > 0
-  // mismatch between the start screen's choice and what the Safe actually has
-  const mismatch: null | 'is-regular' | 'has-yours' | 'has-other' =
-    !read || !choice
-      ? null
-      : choice === 'test'
-        ? !hasHashSigner && officialSafe && check.kind !== 'reading'
-          ? 'is-regular'
-          : null
-        : hasHashSigner
-          ? signer
-            ? 'has-yours'
-            : 'has-other'
-          : null
-  const effectiveFlow: JoinChoice = choice === 'regular' ? (mismatch ? 'test' : 'regular') : choice === 'test' ? (mismatch === 'is-regular' ? 'regular' : 'test') : 'test'
-  // the regular flow only watches and opens the text guide: never blocks on signing refusals
-  const refused =
-    effectiveFlow === 'regular'
-      ? undefined
-      : port.read
-        ? mine?.refused
-        : read
-          ? (props.refused ?? setupRefusal(settings.s!) ?? (check.kind === 'read' && check.result.modules > 0 ? 'module' : undefined))
-          : undefined
+  // signing refusals apply to every Safe you'd add to sign and to unsupported versions, guards and
+  // handlers; a Safe your Winterlock signer isn't on yet that only has a module can still be watched
+  // and guided (both SafeCheck and the guide warn that the module can act without the signers)
+  const rawRefused = port.read
+    ? mine?.refused
+    : read
+      ? (props.refused ?? setupRefusal(settings.s!) ?? (check.kind === 'read' && check.result.modules > 0 ? 'module' : undefined))
+      : undefined
+  const refused = props.refused ? rawRefused : !signer && rawRefused === 'module' ? undefined : rawRefused
   const named = hasName(name)
   const need = useMissing()
   const key = keyOf(chain, safe)
@@ -611,9 +507,8 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
   useEffect(() => {
     if (read && !refused && nameAsked.delete(key)) need.flag(true)
   }, [read])
-  const canWatchRegular = effectiveFlow === 'regular' && read && officialSafe
   return (
-    <Screen title={name.trim() || MENU.team} back={choice ? `/join/${choice}` : '/join'} steps={effectiveFlow === 'regular' || refused || (read && !signer) ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '', ...(choice ? { flow: effectiveFlow } : {}) }}>
+    <Screen title={name.trim() || MENU.team} back="/join" steps={refused || (read && !signer) ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '' }}>
       {read && !refused && officialSafe && (
         <NameField
           label={T.name}
@@ -642,14 +537,8 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
       <p class="sr-only" aria-live="polite" data-testid="join-refused-said">
         {refused ? T.refused[refused][0] : ''}
       </p>
-      {!port.read && effectiveFlow === 'test' && check.kind === 'read' && settings.error && <SafeSettingsView chain={chain} safe={safe} read={settings} part="rest" />}
-      {mismatch && (
-        <p class="note note--pending" data-testid="join-mismatch" data-mismatch={mismatch}>
-          <strong>{mismatch === 'is-regular' ? T.mismatchRegular : mismatch === 'has-yours' ? T.mismatchYours : T.mismatchOther(hashCount)}</strong>{' '}
-          {mismatch === 'is-regular' ? T.mismatchRegularLead : mismatch === 'has-yours' ? T.mismatchYoursLead : T.mismatchOtherLead}
-        </p>
-      )}
-      {read && !signer && !refused && effectiveFlow === 'test' && mismatch !== 'has-other' && (
+      {!port.read && check.kind === 'read' && settings.error && <SafeSettingsView chain={chain} safe={safe} read={settings} part="rest" />}
+      {read && !signer && !refused && officialSafe && (
         <p class="note note--pending" data-testid="join-not-signer">
           <strong>{T.notSigner}</strong> {T.notSignerLead}
         </p>
@@ -670,12 +559,11 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
       />
       {!refused && officialSafe && (port.read ? !(own && 'failed' in own) : check.kind !== 'failed') && (
         <ScreenFoot testid="join-foot">
-          {effectiveFlow === 'regular' ? (
+          {read && !signer ? (
             <button
               type="button"
               class="btn btn--primary"
               data-testid="join-watch"
-              disabled={!canWatchRegular}
               onClick={() => {
                 if (!named) return need.flag(true)
                 if (checkResult) cacheCheck(db, key, { result: checkResult, kinds })
@@ -684,15 +572,6 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
             >
               {T.watch}
             </button>
-          ) : read && !signer ? (
-            <>
-              <a class="btn btn--primary" href={`#${joinRoute(chain, safe, 'ask')}`} data-testid="join-ask">
-                {T.ask}
-              </a>
-              <button type="button" class="btn btn--secondary" data-testid="join-watch" onClick={() => (named ? openSafe(db, chain, safe) : need.flag(true))}>
-                {T.watch}
-              </button>
-            </>
           ) : signer && named ? (
             <a class="btn btn--primary" href={`#${joinRoute(chain, safe, 'key')}`} data-testid="join-use">
               {T.use}
@@ -945,12 +824,25 @@ function DoneScreen(props: { chain: number; safe: Address; owner: Address; port:
     </Screen>
   )
   if (!guide.open) return screen
-  return <ProtectGuide open onClose={() => setGuide({ open: false })} facts={facts} owner={props.owner} under={screen} />
+  return (
+    <ProtectModal
+      open
+      onClose={() => setGuide({ open: false })}
+      onChoosePath={(path) => {
+        setGuide({ open: false })
+        go(joinGuideRoute(props.chain, props.safe, path, 1))
+      }}
+      facts={facts}
+      initialMode="choose"
+      under={screen}
+    />
+  )
 }
 
-/** The protection guide modal over DoneScreen (watching mode for a regular Safe added to watch, or
- * signer mode when the member's Winterlock signer is already in it). */
-function GuideScreen(props: { chain: number; safe: Address; owner: Address; port: JoinPort; initialView: GuideView }) {
+/** The one-time modal over DoneScreen (watching mode or signer mode): asks whether you already sign
+ * for this Safe with another wallet, then shows the three protection paths; choosing a path closes
+ * the modal and navigates full-screen to the path's steps. */
+function GuideModalScreen(props: { chain: number; safe: Address; owner: Address; port: JoinPort; initialMode?: ModalMode }) {
   const { env } = useApp()
   const db = env.db
   const T = JOIN_TEXTS
@@ -973,14 +865,43 @@ function GuideScreen(props: { chain: number; safe: Address; owner: Address; port
     </Screen>
   )
   return (
-    <ProtectGuide
+    <ProtectModal
       open={guide.open}
       onClose={() => setGuide({ open: false })}
+      onChoosePath={(path) => {
+        setGuide({ open: false })
+        go(joinGuideRoute(props.chain, props.safe, path, 1))
+      }}
+      onAskToBeAdded={() => {
+        setGuide({ open: false })
+        go(joinRoute(props.chain, props.safe, 'ask'))
+      }}
       facts={facts ? { ...facts, watching } : null}
+      loading={loading}
+      initialMode={props.initialMode}
+      under={under}
+    />
+  )
+}
+
+/** Full-screen step of a chosen path (`/join/<chain>/<safe>/guide/<path>/<1|2|3>`). */
+function GuidePathScreen(props: { chain: number; safe: Address; owner: Address; port: JoinPort; path: GuidePath; step: 0 | 1 | 2 }) {
+  const { env } = useApp()
+  const { loading, facts } = useGuideFacts(props.chain, props.safe, props.owner, props.port, true)
+  const backRoute = props.step === 0 ? joinGuideRoute(props.chain, props.safe, 'choose') : joinGuideRoute(props.chain, props.safe, props.path, props.step as 1 | 2)
+  const nextRoute = props.step < 2 ? joinGuideRoute(props.chain, props.safe, props.path, (props.step + 2) as 2 | 3) : undefined
+  const open = () => void openSafe(env.db, props.chain, props.safe)
+  return (
+    <GuideStepScreen
+      path={props.path}
+      step={props.step}
+      facts={facts ? { ...facts, watching: !facts.added } : null}
       owner={props.owner}
       loading={loading}
-      initialView={props.initialView}
-      under={under}
+      backRoute={backRoute}
+      nextRoute={nextRoute}
+      onClose={open}
+      onOpenSafe={open}
     />
   )
 }
@@ -1059,22 +980,17 @@ function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
   )
 }
 
-/** The screen a /join/… route opens: Start (two choices); test Safes or regular Safe; scan; a
- * Safe's screen and its steps; the protection guide modal. */
+/** The screen a /join/… route opens: Add a Safe (found Safes + by address); scan; a Safe's screen
+ * and its steps; the one-time next-steps modal; full-screen path steps. */
 export function JoinPage(props: { p: string[]; owner: string; port: JoinPort }) {
   const [, at, address, step, why, extra] = props.p
   const { port } = props
   const owner = getAddress(props.owner)
-  if (at === 'scan' && port.scanned) return <ScanScreen to={joinChoiceRoute('test', port.chain, port.scanned)} back="/join/test" />
-  if (at === 'test' || at === 'regular') {
-    if (address === 'scan' && port.scanned) return <ScanScreen to={joinChoiceRoute(at, port.chain, port.scanned)} back={`/join/${at}`} />
-    if (address && step && isAddress(step)) return <SafeScreen chain={Number(address)} safe={getAddress(step)} owner={owner} port={port} choice={at} />
-    return at === 'test' ? <FindScreen port={port} /> : <RegularFindScreen port={port} />
-  }
+  if (at === 'scan' && port.scanned) return <ScanScreen to={joinRoute(port.chain, port.scanned)} back="/join" />
   // a Safe's address alone (/join/<Safe>; the tester page's Add your Safe): its own screen on the
   // port's network, checked as an address typed under Add by address
   if (at && !address && isAddress(at)) return <SafeScreen chain={port.chain} safe={getAddress(at)} owner={owner} port={port} />
-  if (!at || !address || !isAddress(address)) return <StartScreen />
+  if (!at || !address || !isAddress(address)) return <FindScreen port={port} />
   const chain = Number(at)
   const safe = getAddress(address)
   const of = { chain, safe, port }
@@ -1082,7 +998,11 @@ export function JoinPage(props: { p: string[]; owner: string; port: JoinPort }) 
   if (step === 'review') return <ReviewScreen {...of} />
   if (step === 'sending') return <SendingScreen {...of} />
   if (step === 'done') return <DoneScreen {...of} owner={owner} />
-  if (step === 'guide') return <GuideScreen {...of} owner={owner} initialView={parseGuideView(why, extra)} />
+  if (step === 'guide') {
+    const chosen = parseGuideStep(why, extra)
+    if (chosen) return <GuidePathScreen {...of} owner={owner} path={chosen.path} step={chosen.step} />
+    return <GuideModalScreen {...of} owner={owner} initialMode={why === 'choose' ? 'choose' : undefined} />
+  }
   if (step === 'ask') return <AskScreen chain={chain} safe={safe} owner={owner} />
   // the play page's refusals, stand-ins for the wallet's read, whatever the Safe's settings:
   // refused[/<why>], a module where none is named; a name that is none, the Safe's own

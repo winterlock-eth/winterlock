@@ -1,18 +1,18 @@
-// The protection guide modal over a grey background (design/components.css, 65): text only, the
-// wallet signs nothing here. One idea per view: first where this Safe stands and three example
-// paths (Add a key, Add a key and raise the threshold, Rotate a signer), then each path's three
-// steps with the Safe's real numbers, a small before/after example, the user's Winterlock signer
-// address with Copy, a module warning where one is enabled, and external links on the last view.
-// Reuses OverModal (ready-over.tsx), migration (lib/migrate.ts), CHECK_TEXTS (check.tsx) and
-// TEXTS.modules (safe-check.tsx).
+// The protection guide (design/components.css, 65): text only, the wallet signs nothing here.
+// One-time modal (ProtectModal, reusing OverModal from ready-over.tsx): asks whether you already
+// sign for this Safe with another wallet, then shows the three example paths (Add a key, Add a key
+// and raise the threshold, Rotate a signer · Recommended). Choosing a path closes the modal and
+// opens full-screen steps (GuideStepScreen) with standard sticky ScreenFoot and StepBar right over
+// the bottom-stuck button. Reuses migration (lib/migrate.ts), CHECK_TEXTS (check.tsx),
+// TEXTS.modules (safe-check.tsx) and chainById (lib/chains.ts).
 
 import type { ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import type { Address } from 'viem'
 import { chainById } from '../lib/chains'
 import { migration } from '../lib/migrate'
 import type { SafeSigners } from '../lib/safe-check'
-import { AddrBlocks, Chevron, CopyButton, Glyph, Progress, ShortAddr, icon } from '../ui'
+import { AddrBlocks, Chevron, CopyButton, Glyph, Progress, Screen, ScreenFoot, ShortAddr, StepBar, icon } from '../ui'
 import { CHECK_TEXTS } from './check'
 import type { SignerKinds } from './owners'
 import { OVER_TEXTS, OverModal } from './ready-over'
@@ -20,7 +20,7 @@ import { TEXTS as CHECK_SAFE } from './safe-check'
 
 export type GuidePath = 'add' | 'raise' | 'rotate'
 export type GuideStepIndex = 0 | 1 | 2
-export type GuideView = { kind: 'choose' } | { kind: 'step'; path: GuidePath; step: GuideStepIndex }
+export type ModalMode = 'ask-signer' | 'choose'
 
 /** What the guide needs about the Safe, derived from the Safe check and lib/migrate.ts. */
 export interface GuideFacts {
@@ -45,17 +45,11 @@ export interface GuideNumbers {
   n: number
   old: number
   hash: number
-  /** signer count after adding your Winterlock signer (unchanged if already in) */
   addAfterN: number
-  /** signer count in the raise path (n + 1 unless already in) */
   raiseAfterN: number
-  /** threshold needed so the old signers can't reach it on their own */
   raiseTo: number
-  /** every signer must sign after raising */
   allMustSign: boolean
-  /** how many old signers must be replaced so those left can't reach t */
   toReplace: number
-  /** old signers left after rotating toReplace of them */
   oldLeft: number
 }
 
@@ -112,31 +106,37 @@ export function guideLinks(chain: number, safe: Address): { exposure: string; sa
   }
 }
 
-/** Parses route segments after `/guide` (`add|raise|rotate` and `1|2|3`) into an initial view. */
-export function parseGuideView(path?: string, step?: string): GuideView {
-  if (path !== 'add' && path !== 'raise' && path !== 'rotate') return { kind: 'choose' }
+/** Parses route segments after `/guide` (`add|raise|rotate` and `1|2|3`). */
+export function parseGuideStep(path?: string, step?: string): { path: GuidePath; step: GuideStepIndex } | null {
+  if (path !== 'add' && path !== 'raise' && path !== 'rotate') return null
   const n = Number(step)
   const idx: GuideStepIndex = n === 2 ? 1 : n === 3 ? 2 : 0
-  return { kind: 'step', path, step: idx }
+  return { path, step: idx }
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const ofPair = (t: number, n: number) => `${t} of ${n}`
 
-/** Every sentence of the guide modal, in one place. */
+/** Every sentence of the guide modal and full-screen steps, in one place. */
 export const GUIDE_TEXTS = {
+  askTitle: 'Are you already a signer of this Safe?',
+  askLead: 'You’re watching this Safe now. Do you already sign for it with another wallet?',
+  askYes: 'Yes, with another wallet',
+  askYesMeta: 'See how to protect this Safe with your Winterlock signer.',
+  askNo: 'No, I’m not a signer',
+  askNoMeta: 'Ask its signers to add your Winterlock signer, or just watch it.',
   title: 'How to protect this Safe',
   reading: 'Checking the Safe’s signers',
   failed: 'The Safe’s signers couldn’t be checked right now.',
   back: 'Back',
   next: 'Next',
   later: OVER_TEXTS.later,
+  openSafe: 'Open the Safe',
   done: 'Done',
   recommended: 'Recommended',
   before: 'Before',
   after: 'After',
   now: 'Now',
-  stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
   stepLabels: ['What changes', 'Your Winterlock signer', 'Next in Safe’s app'],
   yourSignerTitle: 'Your Winterlock signer',
   nextInAppTitle: 'Next in Safe’s app',
@@ -147,7 +147,7 @@ export const GUIDE_TEXTS = {
     raise: 'Add a key and raise the threshold',
     rotate: 'Rotate a signer',
   } as Record<GuidePath, string>,
-  /** One sentence on where this Safe stands (first view). */
+  /** One sentence on where this Safe stands (path chooser). */
   status: (f: GuideFacts) => {
     const g = guideNumbers(f)
     const pair = ofPair(g.t, g.n)
@@ -281,7 +281,6 @@ function StepExample(props: { path: GuidePath; facts: GuideFacts; g: GuideNumber
       />
     )
   }
-  // rotate
   if (f.added && g.n === 2 && g.t === 1 && g.old === 1) {
     return (
       <BeforeAfter
@@ -308,22 +307,9 @@ function ModuleNote(props: { modules: number }) {
   )
 }
 
-function StepBands(props: { step: GuideStepIndex }) {
+function ExternalLink(props: { href: string; label: string; testid: string }) {
   return (
-    <div class="guide-over__step" data-testid="guide-step-count">
-      <ol class="step-bar__bands" aria-hidden="true">
-        {GUIDE_TEXTS.stepLabels.map((_, i) => (
-          <li key={i} class="step-bar__band" data-state={i < props.step ? 'done' : i === props.step ? 'now' : 'next'} />
-        ))}
-      </ol>
-      <span>{GUIDE_TEXTS.stepOf(props.step + 1, 3)}</span>
-    </div>
-  )
-}
-
-function ExternalLink(props: { href: string; label: string; primary?: boolean; testid: string }) {
-  return (
-    <a class={`btn ${props.primary ? 'btn--primary' : 'btn--secondary'}`} href={props.href} target="_blank" rel="noopener noreferrer" data-testid={props.testid}>
+    <a class="btn btn--secondary" href={props.href} target="_blank" rel="noopener noreferrer" data-testid={props.testid}>
       {props.label}
       <svg class="menu__external" aria-hidden="true" focusable="false">
         <use href={icon('nav-external')} />
@@ -332,42 +318,39 @@ function ExternalLink(props: { href: string; label: string; primary?: boolean; t
   )
 }
 
-/** The guide modal over `under`. `facts`: null while loading or on failure (`loading` / `failed`). */
-export function ProtectGuide(props: {
+/** One-time modal over `under`: asks whether the member already signs for this Safe with another
+ * wallet (`ask-signer`), then lets them choose one of the three protection paths (`choose`).
+ * Choosing a path closes the modal and opens the path full-screen (`onChoosePath`). */
+export function ProtectModal(props: {
   open: boolean
   onClose: () => void
+  onChoosePath: (path: GuidePath) => void
+  onAskToBeAdded?: () => void
   facts: GuideFacts | null
-  owner: Address
   loading?: boolean
-  initialView?: GuideView
+  initialMode?: ModalMode
   under: ComponentChildren
 }) {
-  const { open, onClose, facts, owner, loading, under } = props
-  const [view, setView] = useState<GuideView>(() => props.initialView ?? { kind: 'choose' })
+  const { open, onClose, onChoosePath, onAskToBeAdded, facts, loading, under } = props
+  const defaultMode: ModalMode = props.initialMode ?? (facts?.added ? 'choose' : 'ask-signer')
+  const [mode, setMode] = useState<ModalMode>(defaultMode)
+  // If facts finish loading and the member's Winterlock signer is already in, skip the signer question.
+  const activeMode: ModalMode = facts?.added ? 'choose' : mode
   const titleId = 'guide-over-title'
-  const focusKey = view.kind === 'choose' ? (loading ? 'loading' : 'choose') : `${view.path}-${view.step}`
-
   const g = facts ? guideNumbers(facts) : null
-  const links = facts ? guideLinks(facts.chain, facts.safe) : null
-
-  function back() {
-    if (view.kind !== 'step') return
-    if (view.step === 0) setView({ kind: 'choose' })
-    else setView({ kind: 'step', path: view.path, step: (view.step - 1) as GuideStepIndex })
-  }
-
-  function next() {
-    if (view.kind !== 'step' || view.step >= 2) return
-    setView({ kind: 'step', path: view.path, step: (view.step + 1) as GuideStepIndex })
-  }
-
-  const data: Record<string, string | undefined> =
-    view.kind === 'choose'
-      ? { view: 'choose' }
-      : { view: 'step', path: view.path, step: String(view.step + 1) }
 
   return (
-    <OverModal open={open} canClose onClose={onClose} labelledBy={titleId} focusKey={focusKey} testid="guide-over" data={data} panelClass="guide-over__panel" under={under}>
+    <OverModal
+      open={open}
+      canClose
+      onClose={onClose}
+      labelledBy={titleId}
+      focusKey={loading ? 'loading' : activeMode}
+      testid="guide-over"
+      data={{ view: activeMode }}
+      panelClass="guide-over__panel"
+      under={under}
+    >
       {loading ? (
         <>
           <div class="guide-over__head">
@@ -382,7 +365,7 @@ export function ProtectGuide(props: {
             </button>
           </div>
         </>
-      ) : !facts || !g || !links ? (
+      ) : !facts || !g ? (
         <>
           <div class="guide-over__head">
             <h2 class="ready-over__title" id={titleId}>
@@ -398,7 +381,43 @@ export function ProtectGuide(props: {
             </button>
           </div>
         </>
-      ) : view.kind === 'choose' ? (
+      ) : activeMode === 'ask-signer' ? (
+        <>
+          <div class="guide-over__head">
+            <h2 class="ready-over__title" id={titleId}>
+              {GUIDE_TEXTS.askTitle}
+            </h2>
+            <p class="ready-over__line" data-testid="guide-ask-lead">
+              {GUIDE_TEXTS.askLead}
+            </p>
+          </div>
+          <ul class="list guide-over__choices" data-testid="guide-signer-choices">
+            <li>
+              <button type="button" class="list-row list-row--link" data-testid="guide-signer-yes" onClick={() => setMode('choose')}>
+                <span class="list-row__main">
+                  <span class="list-row__title">{GUIDE_TEXTS.askYes}</span>
+                  <span class="list-row__meta">{GUIDE_TEXTS.askYesMeta}</span>
+                </span>
+                <Chevron />
+              </button>
+            </li>
+            <li>
+              <button type="button" class="list-row list-row--link" data-testid="guide-signer-no" onClick={() => (onAskToBeAdded ? onAskToBeAdded() : onClose())}>
+                <span class="list-row__main">
+                  <span class="list-row__title">{GUIDE_TEXTS.askNo}</span>
+                  <span class="list-row__meta">{GUIDE_TEXTS.askNoMeta}</span>
+                </span>
+                <Chevron />
+              </button>
+            </li>
+          </ul>
+          <div class="guide-over__foot">
+            <button type="button" class="btn btn--quiet" data-testid="guide-later" onClick={onClose}>
+              {GUIDE_TEXTS.later}
+            </button>
+          </div>
+        </>
+      ) : (
         <>
           <div class="guide-over__head">
             <h2 class="ready-over__title" id={titleId}>
@@ -411,7 +430,7 @@ export function ProtectGuide(props: {
           <ModuleNote modules={facts.modules} />
           <ul class="list guide-over__choices" data-testid="guide-choices">
             <li>
-              <button type="button" class="list-row list-row--link" data-testid="guide-path-add" onClick={() => setView({ kind: 'step', path: 'add', step: 0 })}>
+              <button type="button" class="list-row list-row--link" data-testid="guide-path-add" onClick={() => onChoosePath('add')}>
                 <span class="list-row__main">
                   <span class="guide-over__choice-head">
                     <span class="list-row__title">{GUIDE_TEXTS.paths.add}</span>
@@ -428,7 +447,7 @@ export function ProtectGuide(props: {
               </button>
             </li>
             <li>
-              <button type="button" class="list-row list-row--link" data-testid="guide-path-raise" onClick={() => setView({ kind: 'step', path: 'raise', step: 0 })}>
+              <button type="button" class="list-row list-row--link" data-testid="guide-path-raise" onClick={() => onChoosePath('raise')}>
                 <span class="list-row__main">
                   <span class="list-row__title">{GUIDE_TEXTS.paths.raise}</span>
                   <span class="list-row__meta">{GUIDE_TEXTS.raise.meta(g)}</span>
@@ -437,7 +456,7 @@ export function ProtectGuide(props: {
               </button>
             </li>
             <li>
-              <button type="button" class="list-row list-row--link" data-testid="guide-path-rotate" onClick={() => setView({ kind: 'step', path: 'rotate', step: 0 })}>
+              <button type="button" class="list-row list-row--link" data-testid="guide-path-rotate" onClick={() => onChoosePath('rotate')}>
                 <span class="list-row__main">
                   <span class="guide-over__choice-head">
                     <span class="list-row__title">{GUIDE_TEXTS.paths.rotate}</span>
@@ -452,97 +471,11 @@ export function ProtectGuide(props: {
             </li>
           </ul>
           <div class="guide-over__foot">
-            <button type="button" class="btn btn--quiet" data-testid="guide-later" onClick={onClose}>
-              {GUIDE_TEXTS.later}
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <div class="guide-over__head">
-            <StepBands step={view.step} />
-            <h2 class="ready-over__title" id={titleId}>
-              {view.step === 0 ? GUIDE_TEXTS.paths[view.path] : view.step === 1 ? GUIDE_TEXTS.yourSignerTitle : GUIDE_TEXTS.nextInAppTitle}
-            </h2>
-          </div>
-          <div class="guide-over__body" data-testid="guide-step-body">
-            {view.step === 0 && (
-              <>
-                <StepExample path={view.path} facts={facts} g={g} />
-                {view.path === 'add' && (
-                  <>
-                    {facts.added && (
-                      <span class="state-mark state-mark--protected" data-testid="guide-add-done">
-                        <Glyph id="state-yes" />
-                        {GUIDE_TEXTS.done}
-                      </span>
-                    )}
-                    <p data-testid="guide-copy-text">{GUIDE_TEXTS.add.step1(facts, g)}</p>
-                  </>
-                )}
-                {view.path === 'raise' && (
-                  <>
-                    <p data-testid="guide-copy-text">{GUIDE_TEXTS.raise.step1(facts, g)}</p>
-                    <div class="note note--pending" data-testid="guide-risk">
-                      <p>{GUIDE_TEXTS.raise.risk(g)}</p>
-                    </div>
-                  </>
-                )}
-                {view.path === 'rotate' && <p data-testid="guide-copy-text">{GUIDE_TEXTS.rotate.step1(facts, g)}</p>}
-              </>
-            )}
-            {view.step === 1 && (
-              <>
-                <p data-testid="guide-copy-text">
-                  {view.path === 'add' ? (
-                    GUIDE_TEXTS.add.step2(facts, g)
-                  ) : view.path === 'raise' ? (
-                    GUIDE_TEXTS.raise.step2(facts, g)
-                  ) : facts.replaced ? (
-                    GUIDE_TEXTS.rotate.step2.done
-                  ) : !facts.added && g.old === 1 ? (
-                    <>
-                      {GUIDE_TEXTS.rotate.step2.oneBefore} <ShortAddr value={facts.old[0]} /> {GUIDE_TEXTS.rotate.step2.oneAfter(g.t)}
-                    </>
-                  ) : !facts.added ? (
-                    GUIDE_TEXTS.rotate.step2.many(g.t)
-                  ) : g.old === 1 ? (
-                    <>
-                      {GUIDE_TEXTS.rotate.step2.addedOneBefore} <ShortAddr value={facts.old[0]} />
-                      {GUIDE_TEXTS.rotate.step2.addedOneAfter(g.t)}
-                    </>
-                  ) : (
-                    GUIDE_TEXTS.rotate.step2.addedMany(g.t)
-                  )}
-                </p>
-                <AddrBlocks value={owner} testid="guide-your-address" />
-                <CopyButton text={owner} testid="guide-copy" />
-              </>
-            )}
-            {view.step === 2 && (
-              <>
-                <p data-testid="guide-copy-text">
-                  {view.path === 'add' ? GUIDE_TEXTS.add.step3(facts) : view.path === 'raise' ? GUIDE_TEXTS.raise.step3(g) : GUIDE_TEXTS.rotate.step3(facts, g)}
-                </p>
-                <ModuleNote modules={facts.modules} />
-                <div class="guide-over__links" data-testid="guide-links">
-                  {links.safeApp && <ExternalLink href={links.safeApp} label={GUIDE_TEXTS.safeAppLink} primary testid="guide-link-safe-app" />}
-                  <ExternalLink href={links.exposure} label={GUIDE_TEXTS.exposureLink} primary={!links.safeApp} testid="guide-link-exposure" />
-                </div>
-              </>
-            )}
-          </div>
-          <div class="guide-over__foot">
-            <div class="guide-over__nav">
-              <button type="button" class="btn btn--secondary" data-testid="guide-back" onClick={back}>
+            {!facts.added && props.initialMode !== 'choose' && (
+              <button type="button" class="btn btn--secondary" data-testid="guide-back" onClick={() => setMode('ask-signer')}>
                 {GUIDE_TEXTS.back}
               </button>
-              {view.step < 2 && (
-                <button type="button" class="btn btn--primary" data-testid="guide-next" onClick={next}>
-                  {GUIDE_TEXTS.next}
-                </button>
-              )}
-            </div>
+            )}
             <button type="button" class="btn btn--quiet" data-testid="guide-later" onClick={onClose}>
               {GUIDE_TEXTS.later}
             </button>
@@ -550,5 +483,137 @@ export function ProtectGuide(props: {
         </>
       )}
     </OverModal>
+  )
+}
+
+/** Full-screen step of a chosen path (`add`, `raise`, `rotate`; step 0, 1, or 2): standard sticky
+ * screen bar with Back, spacious full-screen body, and sticky ScreenFoot with the design-system
+ * StepBar displayed at the bottom right over the bottom-stuck button. Escape and Later close the
+ * guide cleanly. */
+export function GuideStepScreen(props: {
+  path: GuidePath
+  step: GuideStepIndex
+  facts: GuideFacts | null
+  owner: Address
+  loading?: boolean
+  backRoute: string
+  nextRoute?: string
+  onClose: () => void
+  onOpenSafe: () => void
+}) {
+  const { path, step, facts, owner, loading, backRoute, nextRoute, onClose, onOpenSafe } = props
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      onClose()
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const g = facts ? guideNumbers(facts) : null
+  const links = facts ? guideLinks(facts.chain, facts.safe) : null
+
+  return (
+    <Screen title={GUIDE_TEXTS.paths[path]} back={backRoute} testid="guide-screen" data={{ path, step: String(step + 1) }}>
+      {loading ? (
+        <Progress step={{ label: GUIDE_TEXTS.reading }} />
+      ) : !facts || !g || !links ? (
+        <p data-testid="guide-failed">{GUIDE_TEXTS.failed}</p>
+      ) : (
+        <div class="guide-step" data-testid="guide-step-body">
+          {step === 0 && (
+            <>
+              <StepExample path={path} facts={facts} g={g} />
+              {path === 'add' && (
+                <>
+                  {facts.added && (
+                    <span class="state-mark state-mark--protected" data-testid="guide-add-done">
+                      <Glyph id="state-yes" />
+                      {GUIDE_TEXTS.done}
+                    </span>
+                  )}
+                  <p data-testid="guide-copy-text">{GUIDE_TEXTS.add.step1(facts, g)}</p>
+                </>
+              )}
+              {path === 'raise' && (
+                <>
+                  <p data-testid="guide-copy-text">{GUIDE_TEXTS.raise.step1(facts, g)}</p>
+                  <div class="note note--pending" data-testid="guide-risk">
+                    <p>{GUIDE_TEXTS.raise.risk(g)}</p>
+                  </div>
+                </>
+              )}
+              {path === 'rotate' && <p data-testid="guide-copy-text">{GUIDE_TEXTS.rotate.step1(facts, g)}</p>}
+            </>
+          )}
+          {step === 1 && (
+            <>
+              <h2 class="guide-step__title">{GUIDE_TEXTS.yourSignerTitle}</h2>
+              <p data-testid="guide-copy-text">
+                {path === 'add' ? (
+                  GUIDE_TEXTS.add.step2(facts, g)
+                ) : path === 'raise' ? (
+                  GUIDE_TEXTS.raise.step2(facts, g)
+                ) : facts.replaced ? (
+                  GUIDE_TEXTS.rotate.step2.done
+                ) : !facts.added && g.old === 1 ? (
+                  <>
+                    {GUIDE_TEXTS.rotate.step2.oneBefore} <ShortAddr value={facts.old[0]} /> {GUIDE_TEXTS.rotate.step2.oneAfter(g.t)}
+                  </>
+                ) : !facts.added ? (
+                  GUIDE_TEXTS.rotate.step2.many(g.t)
+                ) : g.old === 1 ? (
+                  <>
+                    {GUIDE_TEXTS.rotate.step2.addedOneBefore} <ShortAddr value={facts.old[0]} />
+                    {GUIDE_TEXTS.rotate.step2.addedOneAfter(g.t)}
+                  </>
+                ) : (
+                  GUIDE_TEXTS.rotate.step2.addedMany(g.t)
+                )}
+              </p>
+              <AddrBlocks value={owner} testid="guide-your-address" />
+              <CopyButton text={owner} testid="guide-copy" />
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <h2 class="guide-step__title">{GUIDE_TEXTS.nextInAppTitle}</h2>
+              <p data-testid="guide-copy-text">
+                {path === 'add' ? GUIDE_TEXTS.add.step3(facts) : path === 'raise' ? GUIDE_TEXTS.raise.step3(g) : GUIDE_TEXTS.rotate.step3(facts, g)}
+              </p>
+              <ModuleNote modules={facts.modules} />
+              <div class="guide-over__links" data-testid="guide-links">
+                {links.safeApp && <ExternalLink href={links.safeApp} label={GUIDE_TEXTS.safeAppLink} testid="guide-link-safe-app" />}
+                <ExternalLink href={links.exposure} label={GUIDE_TEXTS.exposureLink} testid="guide-link-exposure" />
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      <ScreenFoot testid="guide-foot">
+        <StepBar label={GUIDE_TEXTS.paths[path]} steps={GUIDE_TEXTS.stepLabels} at={step} />
+        {step < 2 && nextRoute ? (
+          <>
+            <a class="btn btn--primary" href={`#${nextRoute}`} data-testid="guide-next">
+              {GUIDE_TEXTS.next}
+            </a>
+            <button type="button" class="btn btn--quiet" data-testid="guide-later" onClick={onClose}>
+              {GUIDE_TEXTS.later}
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" class="btn btn--primary" data-testid="guide-open" onClick={onOpenSafe}>
+              {GUIDE_TEXTS.openSafe}
+            </button>
+            <button type="button" class="btn btn--quiet" data-testid="guide-later" onClick={onClose}>
+              {GUIDE_TEXTS.later}
+            </button>
+          </>
+        )}
+      </ScreenFoot>
+    </Screen>
   )
 }

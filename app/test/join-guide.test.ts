@@ -1,7 +1,9 @@
-// Add a Safe's two ways in and the protection guide modal (screens/join.tsx, screens/join-guide.tsx,
-// design/components.css 65): 1 of 1, 3 of 5, signer already in, only watching, a module, no Safe
-// app on the network, wrong choice for the Safe (both ways), closing on every view (Later and
-// Escape), keyboard focus handling, wording rules, and design tokens.
+// Add a Safe's real-Safe flow, one-time next-steps modal (ProtectModal) and full-screen protection
+// guide steps (GuideStepScreen; screens/join.tsx, screens/join-guide.tsx, design/components.css 65):
+// 1 of 1, 3 of 5, signer already in, only watching (Yes -> paths -> full screen; No -> Ask to be
+// added), a module, no Safe app on the network, closing on every view (Later and Escape on modal
+// and full-screen steps), StepBar at bottom over the sticky button, keyboard focus handling,
+// wording rules, and design tokens.
 
 import { IDBFactory } from 'fake-indexeddb'
 import { readFileSync } from 'node:fs'
@@ -16,9 +18,19 @@ import { joinedSafes } from '../src/lib/safe-list'
 import { page } from '../src/play/catalog'
 import { STATES } from '../src/play/states'
 import { JOIN_SAMPLE, MODULE, REGULAR_FIVE_SAFE, REGULAR_ONE_SAFE } from '../src/play/states-join'
-import { CHAIN, FOURTH_OWNER, NOT_LISTED, OWNER, PROPOSER, SAFE, THIRD_OWNER, type World, network, standIns } from '../src/play/world'
-import { JOIN_TEXTS, type JoinPort, JoinPage, joinChoiceRoute, joinGuideRoute, joinRoute } from '../src/screens/join'
-import { GUIDE_TEXTS, type GuideFacts, type GuidePath, type GuideView, ProtectGuide, guideLinks, guideNumbers } from '../src/screens/join-guide'
+import { CHAIN, FOURTH_OWNER, OWNER, PROPOSER, SAFE, THIRD_OWNER, type World, network, standIns } from '../src/play/world'
+import { JOIN_TEXTS, type JoinPort, JoinPage, joinGuideRoute, joinRoute } from '../src/screens/join'
+import {
+  GUIDE_TEXTS,
+  type GuideFacts,
+  type GuidePath,
+  type GuideStepIndex,
+  GuideStepScreen,
+  type ModalMode,
+  ProtectModal,
+  guideLinks,
+  guideNumbers,
+} from '../src/screens/join-guide'
 import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
 
 let doc: MiniDocument
@@ -85,29 +97,75 @@ function onlyRead() {
   expect(asked.filter((a) => a.url.startsWith(w.relayer.url))).toEqual([])
 }
 
-/** Renders ProtectGuide directly over a minimal underlying screen with a focusable control. */
-async function renderGuide(facts: GuideFacts, opts: { initialView?: GuideView; onClose?: () => void } = {}) {
+/** Renders ProtectModal over a minimal underlying screen with a focusable control. */
+async function renderModal(facts: GuideFacts, opts: { initialMode?: ModalMode; onClose?: () => void } = {}) {
   let closed = 0
+  let askedToBeAdded = 0
+  const chosen: GuidePath[] = []
   const underScreen = h('main', { 'data-testid': 'under' }, h('button', { type: 'button', 'data-testid': 'under-btn' }, 'Open the Safe'))
-  let setOpenExternal!: (v: boolean) => void
   function StatefulHost() {
     const [open, setOpen] = useState(true)
-    setOpenExternal = setOpen
-    return h(ProtectGuide, {
+    return h(ProtectModal, {
       open,
       onClose: () => {
         closed++
         setOpen(false)
         opts.onClose?.()
       },
+      onChoosePath: (p) => {
+        chosen.push(p)
+        setOpen(false)
+      },
+      onAskToBeAdded: () => {
+        askedToBeAdded++
+        setOpen(false)
+      },
       facts,
-      owner: OWNER,
-      initialView: opts.initialView,
+      initialMode: opts.initialMode,
       under: underScreen,
     })
   }
   await act(() => render(h(StatefulHost, null), root as never))
-  return { get closed() { return closed }, reopen: () => act(() => setOpenExternal(true)) }
+  return {
+    get closed() {
+      return closed
+    },
+    get askedToBeAdded() {
+      return askedToBeAdded
+    },
+    chosen,
+  }
+}
+
+/** Renders a full-screen GuideStepScreen directly. */
+async function renderStep(facts: GuideFacts, path: GuidePath, step: GuideStepIndex) {
+  let closed = 0
+  let opened = 0
+  const backRoute = step === 0 ? joinGuideRoute(facts.chain, facts.safe, 'choose') : joinGuideRoute(facts.chain, facts.safe, path, step as 1 | 2)
+  const nextRoute = step < 2 ? joinGuideRoute(facts.chain, facts.safe, path, (step + 2) as 2 | 3) : undefined
+  await act(() =>
+    render(
+      h(GuideStepScreen, {
+        path,
+        step,
+        facts,
+        owner: OWNER,
+        backRoute,
+        nextRoute,
+        onClose: () => closed++,
+        onOpenSafe: () => opened++,
+      }),
+      root as never,
+    ),
+  )
+  return {
+    get closed() {
+      return closed
+    },
+    get opened() {
+      return opened
+    },
+  }
 }
 
 const ONE_OF_ONE: GuideFacts = {
@@ -152,11 +210,18 @@ const SIGNER_ALREADY_IN: GuideFacts = {
   watching: false,
 }
 
-describe('the protection guide: 1 of 1 regular Safe (all three paths, step by step)', () => {
-  it('opens on the chooser with one status sentence, three choices, Rotate recommended, and Later', async () => {
-    await renderGuide(ONE_OF_ONE)
-    expect(q('guide-over')!.getAttribute('data-view')).toBe('choose')
+describe('the one-time modal and full-screen guide: 1 of 1 Safe (all three paths, step by step)', () => {
+  it('opens once asking if you are already a signer; Yes shows the 3 paths; choosing a path closes the modal', async () => {
+    const hdl = await renderModal(ONE_OF_ONE)
+    expect(q('guide-over')!.getAttribute('data-view')).toBe('ask-signer')
     expect(under().inert).toBe(true)
+    expect(words('guide-ask-lead')).toContain('already sign for it with another wallet')
+    expect(words('guide-signer-yes')).toContain('Yes, with another wallet')
+    expect(words('guide-signer-no')).toContain('No, I’m not a signer')
+    expect(words('guide-later')).toBe('Later')
+
+    await act(() => q('guide-signer-yes')!.click())
+    expect(q('guide-over')!.getAttribute('data-view')).toBe('choose')
     expect(words('guide-status')).toBe('This Safe is 1 of 1, and its signer isn’t designed to resist quantum computers.')
     expect(q('guide-add-done')).toBeNull()
     expect(q('guide-module')).toBeNull()
@@ -164,28 +229,60 @@ describe('the protection guide: 1 of 1 regular Safe (all three paths, step by st
     expect(words('guide-path-add')).toContain('Add a key')
     expect(words('guide-path-raise')).toContain('Add a key and raise the threshold')
     expect(words('guide-path-rotate')).toContain('Rotate a signer')
-    expect(words('guide-later')).toBe('Later')
+
+    // Back returns to the signer question
+    await act(() => q('guide-back')!.click())
+    expect(q('guide-over')!.getAttribute('data-view')).toBe('ask-signer')
+
+    // Choosing a path closes the one-time modal and notifies the parent to open full screen
+    await act(() => q('guide-signer-yes')!.click())
+    await act(() => q('guide-path-rotate')!.click())
+    expect(hdl.chosen).toEqual(['rotate'])
+    expect(q('guide-over')).toBeNull()
+    expect(under().inert).toBe(false)
   })
 
-  it('Add a key: 1 of 1 becomes 1 of 2, doesn’t protect yet, way to try first; Step 2 shows address + Copy; Step 3 has both links', async () => {
-    await renderGuide(ONE_OF_ONE)
-    await act(() => q('guide-path-add')!.click())
-    expect(words('guide-step-count')).toBe('Step 1 of 3')
+  it('clicking “No, I’m not a signer” closes the modal and calls onAskToBeAdded', async () => {
+    const hdl = await renderModal(ONE_OF_ONE)
+    await act(() => q('guide-signer-no')!.click())
+    expect(hdl.askedToBeAdded).toBe(1)
+    expect(q('guide-over')).toBeNull()
+    expect(under().inert).toBe(false)
+  })
+
+  it('Add a key (full screen): Step 1 (1 of 1 to 1 of 2), Step 2 (address + Copy), Step 3 (both links), StepBar over bottom button', async () => {
+    await renderStep(ONE_OF_ONE, 'add', 0)
+    expect(q('guide-over')).toBeNull()
+    expect(q('guide-screen')!.getAttribute('data-path')).toBe('add')
+    expect(q('guide-screen')!.getAttribute('data-step')).toBe('1')
+    expect(words('step-bar')).toContain('Step 1 of 3')
     expect(words('guide-example-before')).toContain('1 of 1')
     expect(words('guide-example-after')).toContain('1 of 2')
     expect(words('guide-copy-text')).toContain('1 of 1 to 1 of 2')
     expect(words('guide-copy-text')).toContain('doesn’t protect it')
     expect(words('guide-copy-text')).toContain('try your new signer first')
+    expect(q('guide-next')!.getAttribute('href')).toBe(`#${joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'add', 2)}`)
+    expect(doc.querySelector('.screen-bar__back')!.getAttribute('href')).toBe(`#${joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'choose')}`)
 
-    await act(() => q('guide-next')!.click())
-    expect(words('guide-step-count')).toBe('Step 2 of 3')
+    // StepBar sits at the bottom inside ScreenFoot directly above the bottom-stuck primary button
+    const footChildren = q('guide-foot')!.children
+    expect(footChildren[0].getAttribute('data-testid')).toBe('step-bar')
+    expect(footChildren[1].getAttribute('data-testid')).toBe('guide-next')
+    expect(footChildren[2].getAttribute('data-testid')).toBe('guide-later')
+
+    await renderStep(ONE_OF_ONE, 'add', 1)
+    expect(words('step-bar')).toContain('Step 2 of 3')
     expect(words('guide-copy-text')).toContain('Safe’s app')
     expect(q('guide-your-address')!.textContent.replace(/[^0-9a-zA-Z]/g, '')).toContain(OWNER)
     expect(q('guide-copy')).not.toBeNull()
+    expect(q('guide-next')!.getAttribute('href')).toBe(`#${joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'add', 3)}`)
+    expect(doc.querySelector('.screen-bar__back')!.getAttribute('href')).toBe(`#${joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'add', 1)}`)
 
-    await act(() => q('guide-next')!.click())
-    expect(words('guide-step-count')).toBe('Step 3 of 3')
+    const s3 = await renderStep(ONE_OF_ONE, 'add', 2)
+    expect(words('step-bar')).toContain('Step 3 of 3')
     expect(q('guide-next')).toBeNull()
+    expect(q('guide-foot')!.children[0].getAttribute('data-testid')).toBe('step-bar')
+    expect(q('guide-foot')!.children[1].getAttribute('data-testid')).toBe('guide-open')
     const exp = q('guide-link-exposure')!
     const appLink = q('guide-link-safe-app')!
     expect(exp.getAttribute('href')).toBe(`https://winterlock.eth.limo/check/#/sep:${REGULAR_ONE_SAFE}`)
@@ -194,87 +291,80 @@ describe('the protection guide: 1 of 1 regular Safe (all three paths, step by st
     expect(appLink.getAttribute('href')).toBe(`https://app.safe.global/settings/setup?safe=sep:${REGULAR_ONE_SAFE}`)
     expect(appLink.getAttribute('target')).toBe('_blank')
     expect(appLink.getAttribute('rel')).toBe('noopener noreferrer')
-
-    // Back walks step 3 -> 2 -> 1 -> chooser
-    await act(() => q('guide-back')!.click())
-    expect(words('guide-step-count')).toBe('Step 2 of 3')
-    await act(() => q('guide-back')!.click())
-    expect(words('guide-step-count')).toBe('Step 1 of 3')
-    await act(() => q('guide-back')!.click())
-    expect(q('guide-over')!.getAttribute('data-view')).toBe('choose')
+    await act(() => q('guide-open')!.click())
+    expect(s3.opened).toBe(1)
   })
 
-  it('Add a key and raise the threshold: 1 of 1 becomes 2 of 2, explains higher than old signers and lock-out risk', async () => {
-    await renderGuide(ONE_OF_ONE)
-    await act(() => q('guide-path-raise')!.click())
-    expect(words('guide-step-count')).toBe('Step 1 of 3')
+  it('Add a key and raise the threshold (full screen): 1 of 1 to 2 of 2, explains higher than old signers and lock-out risk', async () => {
+    await renderStep(ONE_OF_ONE, 'raise', 0)
+    expect(words('step-bar')).toContain('Step 1 of 3')
     expect(words('guide-example-before')).toContain('1 of 1')
     expect(words('guide-example-after')).toContain('2 of 2')
     expect(words('guide-copy-text')).toContain('1 of 1 to 2 of 2')
     expect(words('guide-copy-text')).toContain('higher than the number of old signers')
     expect(words('guide-risk')).toContain('every signer must sign')
-    expect(words('guide-risk')).toContain('losing one key locks the Safe'.replace('losing', 'Losing'))
+    expect(words('guide-risk')).toContain('Losing one key locks the Safe')
 
-    await act(() => q('guide-next')!.click())
-    expect(words('guide-step-count')).toBe('Step 2 of 3')
+    await renderStep(ONE_OF_ONE, 'raise', 1)
+    expect(words('step-bar')).toContain('Step 2 of 3')
     expect(words('guide-copy-text')).toContain('Safe’s app')
     expect(words('guide-copy-text')).toContain('2 of 2')
     expect(q('guide-your-address')!.textContent.replace(/[^0-9a-zA-Z]/g, '')).toContain(OWNER)
     expect(q('guide-copy')).not.toBeNull()
 
-    await act(() => q('guide-next')!.click())
-    expect(words('guide-step-count')).toBe('Step 3 of 3')
+    await renderStep(ONE_OF_ONE, 'raise', 2)
+    expect(words('step-bar')).toContain('Step 3 of 3')
     expect(q('guide-link-exposure')).not.toBeNull()
     expect(q('guide-link-safe-app')).not.toBeNull()
   })
 
-  it('Rotate a signer (recommended): Winterlock signer takes the old one’s place, 1 of 1 stays 1 of 1', async () => {
-    await renderGuide(ONE_OF_ONE)
-    await act(() => q('guide-path-rotate')!.click())
-    expect(words('guide-step-count')).toBe('Step 1 of 3')
+  it('Rotate a signer (recommended, full screen): Winterlock signer takes the old one’s place, 1 of 1 stays 1 of 1', async () => {
+    await renderStep(ONE_OF_ONE, 'rotate', 0)
+    expect(words('step-bar')).toContain('Step 1 of 3')
     expect(words('guide-example-before')).toContain('1 of 1')
     expect(words('guide-example-after')).toContain('1 of 1')
     expect(words('guide-copy-text')).toContain('takes the old one’s place')
     expect(words('guide-copy-text')).toContain('1 of 1 stays 1 of 1')
 
-    await act(() => q('guide-next')!.click())
-    expect(words('guide-step-count')).toBe('Step 2 of 3')
+    await renderStep(ONE_OF_ONE, 'rotate', 1)
+    expect(words('step-bar')).toContain('Step 2 of 3')
     expect(words('guide-copy-text')).toContain('Safe’s app')
     expect(q('guide-copy-text')!.querySelector('code')!.getAttribute('title')).toBe(PROPOSER.address)
     expect(q('guide-your-address')!.textContent.replace(/[^0-9a-zA-Z]/g, '')).toContain(OWNER)
     expect(q('guide-copy')).not.toBeNull()
 
-    await act(() => q('guide-next')!.click())
-    expect(words('guide-step-count')).toBe('Step 3 of 3')
+    await renderStep(ONE_OF_ONE, 'rotate', 2)
+    expect(words('step-bar')).toContain('Step 3 of 3')
     expect(words('guide-copy-text')).toContain('This locks your signers')
     expect(q('guide-link-exposure')).not.toBeNull()
     expect(q('guide-link-safe-app')).not.toBeNull()
   })
 })
 
-describe('the protection guide: 3 of 5 regular Safe (real numbers)', () => {
-  it('calculates real numbers: 3 of 5 → 3 of 6 (add), 3 of 5 → 6 of 6 (raise), 3 of 5 replacing 3 old signers (rotate)', async () => {
+describe('the protection guide: 3 of 5 Safe (real numbers)', () => {
+  it('calculates real numbers: 3 of 5 to 3 of 6 (add), 3 of 5 to 6 of 6 (raise), 3 of 5 replacing 3 old signers (rotate)', async () => {
     const g = guideNumbers(THREE_OF_FIVE)
     expect([g.addAfterN, g.raiseTo, g.raiseAfterN, g.allMustSign, g.toReplace, g.oldLeft]).toEqual([6, 6, 6, true, 3, 2])
 
-    await renderGuide(THREE_OF_FIVE)
+    await renderModal(THREE_OF_FIVE, { initialMode: 'choose' })
     expect(words('guide-status')).toBe('This Safe is 3 of 5, and none of its 5 signers is designed to resist quantum computers.')
+    expect(words('guide-path-add')).toContain('3 of 5 to 3 of 6')
+    expect(words('guide-path-raise')).toContain('3 of 5 to 6 of 6')
+    expect(words('guide-path-rotate')).toContain('3 of 5 stays 3 of 5')
 
-    await act(() => q('guide-path-add')!.click())
+    await renderStep(THREE_OF_FIVE, 'add', 0)
     expect(words('guide-example-before')).toContain('3 of 5')
     expect(words('guide-example-after')).toContain('3 of 6')
     expect(words('guide-copy-text')).toContain('3 of 5 to 3 of 6')
 
-    await act(() => q('guide-back')!.click())
-    await act(() => q('guide-path-raise')!.click())
+    await renderStep(THREE_OF_FIVE, 'raise', 0)
     expect(words('guide-example-before')).toContain('3 of 5')
     expect(words('guide-example-after')).toContain('6 of 6')
     expect(words('guide-copy-text')).toContain('3 of 5 to 6 of 6')
     expect(words('guide-copy-text')).toContain('(5)')
     expect(words('guide-risk')).toContain('6 of 6')
 
-    await act(() => q('guide-back')!.click())
-    await act(() => q('guide-path-rotate')!.click())
+    await renderStep(THREE_OF_FIVE, 'rotate', 0)
     expect(words('guide-example-before')).toContain('3 of 5')
     expect(words('guide-example-after')).toContain('3 of 5')
     expect(words('guide-copy-text')).toContain('Replace 3 old signers')
@@ -283,98 +373,103 @@ describe('the protection guide: 3 of 5 regular Safe (real numbers)', () => {
 })
 
 describe('signer already in vs only watching', () => {
-  it('marks “Add a key” as Done when your Winterlock signer is already in the Safe', async () => {
-    await renderGuide(SIGNER_ALREADY_IN)
+  it('skips the signer question and marks “Add a key” as Done when your Winterlock signer is already in the Safe', async () => {
+    await renderModal(SIGNER_ALREADY_IN)
+    expect(q('guide-over')!.getAttribute('data-view')).toBe('choose')
     expect(words('guide-status')).toContain('2 of 3')
     expect(words('guide-status')).toContain('already in')
     expect(words('guide-add-done')).toBe('Done')
 
-    // Opening Add a key shows Done and current state
-    await act(() => q('guide-path-add')!.click())
+    await renderStep(SIGNER_ALREADY_IN, 'add', 0)
     expect(words('guide-add-done')).toBe('Done')
     expect(words('guide-copy-text')).toContain('one of the Safe’s 3 signers')
     expect(words('guide-copy-text')).toContain('can still sign without it')
 
-    // Raise doesn't add a duplicate signer: 2 of 3 -> 3 of 3
-    await act(() => q('guide-back')!.click())
-    await act(() => q('guide-path-raise')!.click())
+    // Raise doesn't add a duplicate signer: 2 of 3 to 3 of 3
+    await renderStep(SIGNER_ALREADY_IN, 'raise', 0)
     expect(words('guide-example-after')).toContain('3 of 3')
     expect(words('guide-copy-text')).toContain('2 of 3 to 3 of 3')
 
     // Rotate asks to replace 1 more old signer so fewer than 2 are left
-    await act(() => q('guide-back')!.click())
-    await act(() => q('guide-path-rotate')!.click())
+    await renderStep(SIGNER_ALREADY_IN, 'rotate', 0)
     expect(words('guide-copy-text')).toContain('Replace 1 old signer')
   })
 
-  it('on DoneScreen of a joined Safe that still isn’t protected, “See how to protect it” opens the guide', async () => {
+  it('on DoneScreen of a joined Safe that still isn’t protected, “See how to protect it” opens the modal; picking a path goes full screen', async () => {
     await openState('join-done', 'join-guide-open')
     expect(words('join-guide-open')).toBe(JOIN_TEXTS.seeGuide)
     await act(() => q('join-guide-open')!.click())
-    expect(q('guide-over')).not.toBeNull()
+    expect(q('guide-over')!.getAttribute('data-view')).toBe('choose')
     expect(words('guide-add-done')).toBe('Done')
+    await act(() => q('guide-path-rotate')!.click())
+    expect(place.hash).toBe(joinGuideRoute(CHAIN, SAFE, 'rotate', 1))
     onlyRead()
   })
 
-  it('only watching: regular Safe flow pastes address, checks, adds to watch, and opens the guide over watching DoneScreen', async () => {
-    const app = await openState('join-regular-safe', 'join-name')
-    expect(q('join-mismatch')).toBeNull()
+  it('only watching: adds Safe to watch, opens one-time signer modal, Yes -> paths -> full screen (no modal), No -> Ask to be added', async () => {
+    const app = await openState('join-one-key', 'join-name')
     expect(words('join-watch')).toBe('Watch this Safe')
 
-    // Name it and watch it -> saved in IndexedDB and navigates to guide
+    // Name it and watch it -> saved in IndexedDB and navigates to /guide
     const nameInput = q('join-name')! as MiniElement & { value: string }
-    nameInput.value = 'My Old Safe'
+    nameInput.value = 'My Safe'
     await act(() => void nameInput.dispatchEvent(new DomEvent('input', { bubbles: true })))
     await act(() => q('join-watch')!.click())
     await until(() => place.hash === joinGuideRoute(CHAIN, REGULAR_ONE_SAFE))
 
     const saved = await joinedSafes(app.env.db)
     const entry = saved.find((s) => s.chain === CHAIN && isAddressEqual(s.safe, REGULAR_ONE_SAFE))
-    expect(entry?.name).toBe('My Old Safe')
+    expect(entry?.name).toBe('My Safe')
 
-    // Render the guide route it navigated to: modal opens immediately over Watching this Safe
+    // Render the guide route: one-time modal opens asking if you already sign for it
     await act(() => render(h(AppContext.Provider, { value: app }, page(joinGuideRoute(CHAIN, REGULAR_ONE_SAFE), { owner: OWNER })), root as never))
-    await until(() => q('guide-status'))
-    expect(q('guide-over')).not.toBeNull()
-    expect(q('guide-add-done')).toBeNull()
+    await until(() => q('guide-signer-yes'))
+    expect(q('guide-over')!.getAttribute('data-view')).toBe('ask-signer')
     expect(words('join-watching')).toContain('You’re watching this Safe')
     expect(under().inert).toBe(true)
 
-    // Closing reveals Watching this Safe with Open the Safe and See how to protect it
-    await act(() => q('guide-later')!.click())
+    // "Yes, with another wallet" -> 3 paths in the same modal -> picking a path navigates full screen
+    await act(() => q('guide-signer-yes')!.click())
+    expect(q('guide-over')!.getAttribute('data-view')).toBe('choose')
+    await act(() => q('guide-path-rotate')!.click())
+    expect(place.hash).toBe(joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'rotate', 1))
+
+    // Rendering that path step shows full screen with NO modal and StepBar over bottom button
+    await act(() => render(h(AppContext.Provider, { value: app }, page(joinGuideRoute(CHAIN, REGULAR_ONE_SAFE, 'rotate', 1), { owner: OWNER })), root as never))
+    await until(() => q('guide-screen'))
     expect(q('guide-over')).toBeNull()
-    expect(under().inert).toBe(false)
-    expect(words('join-open')).toBe('Open the Safe')
-    expect(words('join-guide-open')).toBe(JOIN_TEXTS.seeGuide)
+    expect(q('guide-foot')!.children[0].getAttribute('data-testid')).toBe('step-bar')
+    expect(q('guide-foot')!.children[1].getAttribute('data-testid')).toBe('guide-next')
+
+    // "No, I'm not a signer" from the one-time modal navigates to Ask to be added
+    await act(() => render(h(AppContext.Provider, { value: app }, page(joinGuideRoute(CHAIN, REGULAR_ONE_SAFE), { owner: OWNER })), root as never))
+    await until(() => q('guide-signer-no'))
+    await act(() => q('guide-signer-no')!.click())
+    expect(place.hash).toBe(joinRoute(CHAIN, REGULAR_ONE_SAFE, 'ask'))
     onlyRead()
   })
 })
 
 describe('a module enabled', () => {
-  it('says a module can act without the signers on the chooser and on Step 3 of every path, and lets regular Safes with a module be watched', async () => {
+  it('says a module can act without the signers on the modal chooser and Step 3 of every path, and lets a Safe with a module be watched', async () => {
     await openState('join-guide-module', 'guide-module')
     expect(words('guide-module')).toBe('A module can act without the signers.')
-    for (const path of ['add', 'raise', 'rotate'] as GuidePath[]) {
-      await act(() => q(`guide-path-${path}`)!.click())
-      await act(() => q('guide-next')!.click())
-      await act(() => q('guide-next')!.click())
-      expect(words('guide-module'), path).toBe('A module can act without the signers.')
-      await act(() => q('guide-back')!.click())
-      await act(() => q('guide-back')!.click())
-      await act(() => q('guide-back')!.click())
-    }
     onlyRead()
 
+    for (const path of ['add', 'raise', 'rotate'] as GuidePath[]) {
+      await renderStep({ ...ONE_OF_ONE, modules: 1 }, path, 2)
+      expect(words('guide-module'), path).toBe('A module can act without the signers.')
+    }
+
     // Multiple modules wording
-    await act(() => render(null, root as never))
-    await renderGuide({ ...ONE_OF_ONE, modules: 2 })
+    await renderModal({ ...ONE_OF_ONE, modules: 2 }, { initialMode: 'choose' })
     expect(words('guide-module')).toBe('2 modules can act without the signers.')
 
-    // Regular Safe with a module on SafeScreen is NOT refused: can be watched and open the guide
+    // Safe with a module (where your Winterlock signer isn't on yet) can still be watched on SafeScreen
     await act(() => render(null, root as never))
-    const app = await seeded('join-regular-safe')
+    const app = await seeded('join-one-key')
     w.chain.safe(REGULAR_ONE_SAFE).modules = [MODULE]
-    const route = joinChoiceRoute('regular', CHAIN, REGULAR_ONE_SAFE)
+    const route = joinRoute(CHAIN, REGULAR_ONE_SAFE)
     await act(() => render(h(AppContext.Provider, { value: app }, page(route, { owner: OWNER })), root as never))
     await until(() => q('join-name'))
     expect(q('join-refused')).toBeNull()
@@ -392,74 +487,22 @@ describe('no Safe app on the network (safeApp: null)', () => {
 
     const arbFacts: GuideFacts = { ...ONE_OF_ONE, chain: ARB_SEP }
     for (const path of ['add', 'raise', 'rotate'] as GuidePath[]) {
-      await renderGuide(arbFacts, { initialView: { kind: 'step', path, step: 2 } })
+      await renderStep(arbFacts, path, 2)
       const exp = q('guide-link-exposure')!
       expect(exp, path).not.toBeNull()
       expect(exp.getAttribute('href')).toBe(`https://winterlock.eth.limo/check/#/arb-sep:${REGULAR_ONE_SAFE}`)
       expect(exp.getAttribute('target')).toBe('_blank')
       expect(exp.getAttribute('rel')).toBe('noopener noreferrer')
       expect(q('guide-link-safe-app'), path).toBeNull()
-      await act(() => render(null, root as never))
     }
   })
 })
 
-describe('wrong choice for the Safe (mismatch handling)', () => {
-  it('chose “A regular Safe” but pasted a Safe with your Winterlock signer: says so and continues with test Safe flow', async () => {
-    await openState('join-mismatch-regular', 'join-mismatch')
-    expect(q('join-mismatch')!.getAttribute('data-mismatch')).toBe('has-yours')
-    expect(words('join-mismatch')).toContain('already has your Winterlock signer')
-    expect(q('join-step')!.getAttribute('data-flow')).toBe('test')
-    expect(q('step-bar')).not.toBeNull()
-    expect(words('join-use')).toBe('Add this Safe')
-    onlyRead()
-  })
-
-  it('chose “A regular Safe” but pasted a Safe with another hash-based signer: says so and continues with Ask / Watch', async () => {
-    const app = await seeded('join-regular')
-    const route = joinChoiceRoute('regular', CHAIN, NOT_LISTED.teammate)
-    await act(() => render(h(AppContext.Provider, { value: app }, page(route, { owner: OWNER })), root as never))
-    await until(() => q('join-mismatch'))
-    expect(q('join-mismatch')!.getAttribute('data-mismatch')).toBe('has-other')
-    expect(words('join-mismatch')).toContain('already has a hash-based signer')
-    expect(q('join-ask')).not.toBeNull()
-    expect(q('join-watch')).not.toBeNull()
-    onlyRead()
-  })
-
-  it('chose “A test Safe with Winterlock signers” but pasted a regular Safe: says so and continues with regular watch + guide flow', async () => {
-    await openState('join-mismatch-test', 'join-mismatch')
-    expect(q('join-mismatch')!.getAttribute('data-mismatch')).toBe('is-regular')
-    expect(words('join-mismatch')).toContain('This is a regular Safe')
-    expect(q('join-step')!.getAttribute('data-flow')).toBe('regular')
-    expect(q('step-bar')).toBeNull()
-    expect(words('join-watch')).toBe('Watch this Safe')
-
-    const nameInput = q('join-name')! as MiniElement & { value: string }
-    nameInput.value = 'Regular From Test'
-    await act(() => void nameInput.dispatchEvent(new DomEvent('input', { bubbles: true })))
-    await act(() => q('join-watch')!.click())
-    await until(() => place.hash === joinGuideRoute(CHAIN, REGULAR_ONE_SAFE))
-    onlyRead()
-  })
-})
-
 describe('closing the guide on every view (Later and Escape)', () => {
-  const views: [string, GuideView][] = [
-    ['choose', { kind: 'choose' }],
-    ['add-1', { kind: 'step', path: 'add', step: 0 }],
-    ['add-2', { kind: 'step', path: 'add', step: 1 }],
-    ['add-3', { kind: 'step', path: 'add', step: 2 }],
-    ['raise-1', { kind: 'step', path: 'raise', step: 0 }],
-    ['raise-2', { kind: 'step', path: 'raise', step: 1 }],
-    ['raise-3', { kind: 'step', path: 'raise', step: 2 }],
-    ['rotate-1', { kind: 'step', path: 'rotate', step: 0 }],
-    ['rotate-2', { kind: 'step', path: 'rotate', step: 1 }],
-    ['rotate-3', { kind: 'step', path: 'rotate', step: 2 }],
-  ]
+  const modalModes: ModalMode[] = ['ask-signer', 'choose']
 
-  it.each(views)('%s: Later closes the modal, clears inert, and restores focus', async (_name, initialView) => {
-    const hdl = await renderGuide(ONE_OF_ONE, { initialView })
+  it.each(modalModes)('modal %s: Later closes the modal, clears inert, and restores focus', async (initialMode) => {
+    const hdl = await renderModal(ONE_OF_ONE, { initialMode })
     expect(q('guide-over')).not.toBeNull()
     expect(under().inert).toBe(true)
     await act(() => q('guide-later')!.click())
@@ -469,8 +512,8 @@ describe('closing the guide on every view (Later and Escape)', () => {
     expect(hdl.closed).toBe(1)
   })
 
-  it.each(views)('%s: Escape closes the modal, clears inert, and restores focus', async (_name, initialView) => {
-    const hdl = await renderGuide(ONE_OF_ONE, { initialView })
+  it.each(modalModes)('modal %s: Escape closes the modal, clears inert, and restores focus', async (initialMode) => {
+    const hdl = await renderModal(ONE_OF_ONE, { initialMode })
     expect(q('guide-over')).not.toBeNull()
     expect(under().inert).toBe(true)
     await escapeKey()
@@ -478,6 +521,26 @@ describe('closing the guide on every view (Later and Escape)', () => {
     expect(under().inert).toBe(false)
     expect(doc.activeElement?.getAttribute('data-testid')).toBe('under-btn')
     expect(hdl.closed).toBe(1)
+  })
+
+  const fullSteps: [string, GuidePath, GuideStepIndex][] = [
+    ['add-1', 'add', 0],
+    ['add-2', 'add', 1],
+    ['add-3', 'add', 2],
+    ['raise-1', 'raise', 0],
+    ['raise-2', 'raise', 1],
+    ['raise-3', 'raise', 2],
+    ['rotate-1', 'rotate', 0],
+    ['rotate-2', 'rotate', 1],
+    ['rotate-3', 'rotate', 2],
+  ]
+
+  it.each(fullSteps)('full-screen %s: Later and Escape both close the guide', async (_name, path, step) => {
+    const hdl = await renderStep(ONE_OF_ONE, path, step)
+    await act(() => q('guide-later')!.click())
+    expect(hdl.closed).toBe(1)
+    await escapeKey()
+    expect(hdl.closed).toBe(2)
   })
 })
 
@@ -509,10 +572,11 @@ describe('words and design tokens', () => {
     return []
   }
 
-  it('GUIDE_TEXTS and JOIN_TEXTS never say lowercase “safe”, “quantum-proof”, “owner”, “swap”, or “signer key”', () => {
+  it('GUIDE_TEXTS and JOIN_TEXTS never say “test Safe”, lowercase “safe”, “quantum-proof”, “owner”, “swap”, or “signer key”', () => {
     const all = [...sampleStrings(GUIDE_TEXTS), ...sampleStrings(JOIN_TEXTS)]
     expect(all.length).toBeGreaterThan(20)
     for (const s of all) {
+      expect(s, s).not.toMatch(/\btest Safe\b/i)
       // Lowercase "safe" (excluding product name "Safe" / "Safe’s")
       expect(s, s).not.toMatch(/\bsafe\b/)
       expect(s, s).not.toMatch(/quantum-proof|quantum-safe/i)
@@ -523,19 +587,21 @@ describe('words and design tokens', () => {
 
   it('section 65 in design/components.css uses tokens only (no raw hex colours or px values)', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
-    const start = css.lastIndexOf('/* ===', css.lastIndexOf('   65. The Safe protection guide modal'))
+    const start = css.lastIndexOf('/* ===', css.lastIndexOf('   65. The Safe protection guide'))
     expect(start).toBeGreaterThan(0)
     const own = css.slice(start)
-    for (const sel of ['.guide-over__panel', '.guide-over__tag', '.guide-example', '.guide-over__nav']) {
+    for (const sel of ['.guide-over__panel', '.guide-over__tag', '.guide-example', '.guide-step', '.guide-step__title']) {
       expect(own, sel).toContain(`\n${sel} {`)
     }
     expect(own.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-f]{3,8}\b|\d+px/i)
   })
 })
 
-describe('unused exports sanity', () => {
-  it('exposes play states in catalog and routes safely', () => {
+describe('routes sanity', () => {
+  it('exposes play states and builds modal and full-screen guide routes', () => {
     expect(JOIN_SAMPLE.chain).toBe(CHAIN)
     expect(joinRoute(CHAIN, SAFE, 'guide')).toBe(joinGuideRoute(CHAIN, SAFE))
+    expect(joinGuideRoute(CHAIN, SAFE, 'choose')).toBe(`/join/${CHAIN}/${SAFE}/guide/choose`)
+    expect(joinGuideRoute(CHAIN, SAFE, 'rotate', 2)).toBe(`/join/${CHAIN}/${SAFE}/guide/rotate/2`)
   })
 })
