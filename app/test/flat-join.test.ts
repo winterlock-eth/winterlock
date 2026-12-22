@@ -163,11 +163,13 @@ describe.skipIf(!RELAYER_DIR || !built)('Adding a Safe through the relayer on a 
   it('gets this browser’s key for it through the relayer’s POST /flat/grant, in row DEVICE + 2', async () => {
     const port = walletJoin(wallet, CHAIN, () => manager)
     const steps: string[] = []
+    expect(await port.keyed!(env, CHAIN, team)).toBe(false)
     await port.grant!(env, CHAIN, team, (s) => steps.push(s))
     expect(steps).toContain('Requesting the sponsored grant from the relayer')
     const local = await connectFlat()
     const st = await teamState(env, local, team)
     expect(st.registration).toMatch(/^0x[0-9a-f]{64}$/)
+    expect(await port.keyed!(env, CHAIN, team)).toBe(true)
     expect((await stored(env.db)).teams).toEqual([expect.objectContaining({ chain: CHAIN, safe: team, row: String(TEAM_ROW), registration: st.registration })])
     // its signers, as Signers and threshold shows them: the wallet's own marked
     expect(kindsOf(st.owners, st.owner)[wallet.owner.toLowerCase()]).toEqual({ kind: 'winterlock', yours: true })

@@ -33,7 +33,7 @@ import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { type OwnAccounts, joinedOwn } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { waitingForYou } from '../lib/waiting-badge'
-import { AddrBlocks, AddrPic, Chevron, CopyIcon, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, useCopy } from '../ui'
+import { AddrBlocks, AddrPic, Chevron, CopyIcon, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, icon, useCopy } from '../ui'
 import { NameField, hasName, useMissing } from './name-field'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
@@ -644,14 +644,24 @@ export function SafeSwitch() {
         <div class="switcher__menu" id={menuId} data-testid="safe-menu">
           <div class="switcher__rows">
             {(wallet || parts.wallets.length > 0) && (
-              <>
-                <ul class="list" aria-label={TEXTS.wallet}>
-                  {wallet && walletRow(wallet, false)}
-                  {parts.wallets.map((s) => walletRow(s, true))}
-                </ul>
-                <hr class="switcher__rule" />
-              </>
+              <ul class="list" aria-label={TEXTS.wallet}>
+                {wallet && walletRow(wallet, false)}
+                {parts.wallets.map((s) => walletRow(s, true))}
+              </ul>
             )}
+            {/* second, right under the wallet (Max, 21 Dec, #373; design/components.css, 63) */}
+            <ul class="list">
+              <li>
+                <a class="list-row list-row--link" href="#/check" data-testid="menu-check" onClick={() => setOpen(false)}>
+                  <svg class="switcher__icon" aria-hidden="true" focusable="false">
+                    <use href={icon('token-show')} />
+                  </svg>
+                  <span class="list-row__title">{TEXTS.check}</span>
+                  <Chevron />
+                </a>
+              </li>
+            </ul>
+            <hr class="switcher__rule" />
             <p class="switcher__label" id={safesId}>
               {TEXTS.safes}
             </p>

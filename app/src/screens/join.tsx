@@ -78,6 +78,8 @@ export interface JoinPort {
   read?(env: Env, chain: number, safe: Address): Promise<JoinRead>
   /** this browser's payment key for the Safe, sent and in place; `step`, what it does now */
   grant?(env: Env, chain: number, safe: Address, step: (label: string) => void): Promise<void>
+  /** whether this browser keeps its payment key for the Safe; a Safe only watched has none */
+  keyed?(env: Env, chain: number, safe: Address): Promise<boolean>
   /** how many of the Safe's transactions wait for the member's signature, counted as Home counts them */
   waits?(env: Env, chain: number, safe: Address): Promise<number>
   /** what each Safe's signers are, by the Safe's lower-case address, fixed: the catalog's stand-ins
@@ -348,11 +350,12 @@ function FindScreen(props: { port: JoinPort }) {
   )
 }
 
-/** Scan a Safe's code: the camera's stage while it looks; the catalog's stand-in finds one. */
-function ScanScreen(props: { chain: number; scanned: Address }) {
-  useStandIn(joinRoute(props.chain, props.scanned))
+/** Scan a Safe's code: the camera's stage while it looks; the catalog's stand-in finds one, and
+ * goes on to `to`. */
+export function ScanScreen(props: { to: string; back: string }) {
+  useStandIn(props.to)
   return (
-    <Screen title={JOIN_TEXTS.scanTitle} back="/join" testid="join-step" data={{ step: 'scan' }}>
+    <Screen title={JOIN_TEXTS.scanTitle} back={props.back} testid="join-step" data={{ step: 'scan' }}>
       <p>{JOIN_TEXTS.scanLead}</p>
       <div class="qr-frame">
         <div class="qr-frame__inner">
@@ -379,7 +382,7 @@ export function routeRefusal(why: string | undefined): SetupRefusal | undefined 
 
 /** The refusal, on top of the Safe's check so it shows without scrolling (Max, 17 Dec, Q233): a
  * danger note (design/components.css, 1), one line and "Why?", its tip. */
-function Refused(props: { why: SetupRefusal }) {
+export function Refused(props: { why: SetupRefusal }) {
   const [line, tip] = JOIN_TEXTS.refused[props.why]
   return (
     <div class="note note--danger" data-testid="join-refused" data-why={props.why}>
@@ -792,7 +795,7 @@ function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
 export function JoinPage(props: { p: string[]; owner: string; port: JoinPort }) {
   const [, at, address, step, why] = props.p
   const { port } = props
-  if (at === 'scan' && port.scanned) return <ScanScreen chain={port.chain} scanned={port.scanned} />
+  if (at === 'scan' && port.scanned) return <ScanScreen to={joinRoute(port.chain, port.scanned)} back="/join" />
   // a Safe's address alone (/join/<Safe>; the tester page's Add your Safe): its own screen on the
   // port's network, checked as an address typed under Add by address
   if (at && !address && isAddress(at)) return <SafeScreen chain={port.chain} safe={getAddress(at)} owner={getAddress(props.owner)} port={port} />
