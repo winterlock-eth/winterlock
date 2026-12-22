@@ -334,7 +334,7 @@ describe('an existing wallet', () => {
   it('a team Safe’s queued transaction on the wallet’s network: its review (screens/transaction.tsx), with Sign and Send', () => {
     const tx = shell(`/safe/${CHAIN}/${OTHER}/tx/${TX_HASH}`).screen
     expect([tx.type, tx.props.chain, tx.props.safe, tx.props.hash, tx.key]).toEqual([TxScreen, CHAIN, OTHER, TX_HASH, `${CHAIN}/${OTHER}/${TX_HASH}`])
-    expect(Object.keys(tx.props.act ?? {}).sort()).toEqual(['held', 'refusal', 'send', 'sign', 'standing'])
+    expect(Object.keys(tx.props.act ?? {}).sort()).toEqual(['held', 'propose', 'refusal', 'renew', 'send', 'sign', 'standing'])
   })
 
   it('a team Safe’s Send through the team port, whether the wallet’s own payment waits or not; its Activity', () => {

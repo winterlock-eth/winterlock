@@ -25,7 +25,7 @@ import { type PartyName, detailPage } from '../lib/activity'
 import { type Decoded, type SafeTx, allowedTokensOf, decode, fromService, mostPaid, tokensOf } from '../lib/safe'
 import { soloSafe } from '../lib/solo'
 import { shortAddress } from '../lib/wallet-view'
-import type { TeamStanding } from '../lib/team-send'
+import { TEAM_TEXTS, type TeamProposal, type TeamStanding } from '../lib/team-send'
 import { suppliesIn } from '../lib/approvals'
 import type { ServiceTx } from '../lib/service'
 import { ListWarning, useListHits } from './warning-lists'
@@ -51,6 +51,10 @@ export interface TxActions {
   send(hash: Hex, step: Step): Promise<void>
   /** whether the relayer's queue holds this browser's signature of it */
   held?(hash: Hex): Promise<boolean>
+  /** a new review of `tx` at today's fee, the same call at the same nonce: signs nothing */
+  renew?(tx: SafeTx, step: Step): Promise<TeamProposal>
+  /** signs and posts such a new review, once held */
+  propose?(p: TeamProposal, step: Step): Promise<void>
   refusal(tx: SafeTx): string | null
   standing(tx: SafeTx, hash: Hex): Promise<TeamStanding>
   /** how often the result screen reads where it stands while it waits, in ms: RECHECK_MS where
@@ -183,7 +187,8 @@ function TransferReview(props: {
   hold: 'sign' | 'send' | null
   act: TxActions
   back: string
-  details: string
+  /** the route of the details of the transaction with this SafeTx hash */
+  details: (hash: Hex) => string
   own: OwnAccounts
   name: PartyName | null
   signatures: ComponentChildren
@@ -195,6 +200,7 @@ function TransferReview(props: {
   const [review, setReview] = useState<SendReview | null>(null)
   const [quotes, setQuotes] = useState<Quotes | null>(null)
   const [held, setHeld] = useState<'sign' | 'send' | null>(null)
+  const [renewed, setRenewed] = useState<TeamProposal | null>(null)
   const load = useAction()
   useEffect(() => {
     quotesFor(app.env.db, chain).then(setQuotes, () => setQuotes(null))
@@ -207,6 +213,8 @@ function TransferReview(props: {
     })
   }, [])
   const elsewhere = useContractElsewhere(chain, isOwnWallet(props.own, transfer.to) ? null : transfer.to)
+  const { renew } = act
+  if (renewed) return <AgainReview p={renewed} transfer={transfer} act={act} own={props.own} back={props.back} details={props.details} />
   if (held && review)
     return (
       <TeamResult
@@ -216,7 +224,7 @@ function TransferReview(props: {
         own={props.own}
         review={review}
         hash={props.hash}
-        details={props.details}
+        details={props.details(props.hash)}
         start={(step) => (held === 'sign' ? act.sign : act.send)(props.hash, step)}
         standing={() => act.standing(tx, props.hash)}
         handIn={(step) => act.send(props.hash, step)}
@@ -226,6 +234,7 @@ function TransferReview(props: {
           setHeld(null)
           props.onAgain()
         }}
+        renew={renew && (async (step) => setRenewed(await renew(tx, step)))}
       />
     )
   // a warning stands: the hold says "anyway", in the danger tone, as Send's does
@@ -279,6 +288,38 @@ function TransferReview(props: {
         )}
       </OwnAccountsContext.Provider>
     </Screen>
+  )
+}
+
+/** The review of `p`, a payment reviewed again at today's fee (lib/team-send.ts, reviewAgain), beside
+ * the one signed before, which isn't cancelled: with its new fee, no signature yet, and a hold of its
+ * own that signs and posts it. */
+export function AgainReview(props: { p: TeamProposal; transfer: Transfer; act: TxActions; own: OwnAccounts; back: string; details: (hash: Hex) => string }) {
+  const { p, act } = props
+  const nameOf = usePartyNames(p.chain, [{ party: props.transfer.to }])
+  return (
+    <TransferReview
+      key={p.hash}
+      chain={p.chain}
+      safe={p.safe}
+      hash={p.hash}
+      tx={p.tx}
+      transfer={props.transfer}
+      have={0}
+      of={p.threshold}
+      hold="sign"
+      act={{ ...act, sign: (_, step) => act.propose!(p, step) }}
+      back={props.back}
+      details={props.details}
+      own={props.own}
+      name={nameOf(props.transfer.to, p.chain)}
+      signatures={null}
+      onAgain={() => {}}
+    >
+      <p class="t-small" data-testid="again-note">
+        {TEAM_TEXTS.both(p.tx.nonce)}
+      </p>
+    </TransferReview>
   )
 }
 
@@ -360,7 +401,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
   const shown = hashOk && decoding && t && rec
   const ens = (a: Address) => reads?.ctx.names[a.toLowerCase()]
   const back = `/safe/${props.home ?? props.chain}/${props.safe}`
-  const details = detailPage(props.home ?? props.chain, props.safe, props.chain, props.hash)
+  const details = (hash: Hex) => detailPage(props.home ?? props.chain, props.safe, props.chain, hash)
   // a plain transfer where the host signs: Send's review, or the payment's result screen once it is
   // on its way; anything else, and a vote the host refuses, keep this review's own look
   const transfer = props.act && shown && col && standing && own && !refused ? sendable(t, decoding.decoded, decoding.warnings, tokens) : null
@@ -385,7 +426,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
     const act = props.act
     const again = () => setK((n) => n + 1)
     if (standing.phase !== 'signatures' && standing.phase !== 'ready')
-      return <TeamResult env={app.env} chain={props.chain} home={back} own={own} review={transfer} hash={props.hash} details={details} standing={() => act.standing(t, props.hash)} handIn={(step) => act.send(props.hash, step)} recheck={act.recheck} />
+      return <TeamResult env={app.env} chain={props.chain} home={back} own={own} review={transfer} hash={props.hash} details={details(props.hash)} standing={() => act.standing(t, props.hash)} handIn={(step) => act.send(props.hash, step)} recheck={act.recheck} />
     return (
       <TransferReview
         chain={props.chain}

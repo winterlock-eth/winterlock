@@ -51,6 +51,7 @@ export const RESULT_TEXTS = {
   check: 'Check receipt',
   resend: 'Hold to send it again',
   again: 'Try again',
+  review: 'Review again',
   home: 'Back to Home',
   details: 'Transaction details',
 }
@@ -94,6 +95,8 @@ export interface SendResultProps {
   onResend?: () => void
   /** "Try again", after a failure */
   onAgain?: () => void
+  /** "Review again", in the place of Hold to resend: a new review at today's price */
+  onReview?: () => void
   /** the host's progress and error lines */
   children?: ComponentChildren
 }
@@ -105,7 +108,7 @@ export function SendResult(props: SendResultProps) {
   const url = explorer ? `${explorer}/tx/${hash}` : null
   const named = explorerName(url)
   const view = named ? DETAIL_TEXTS.view(named) : DETAIL_TEXTS.viewAny
-  const primaryTaken = (phase === 'failed' && !!props.onAgain) || (waiting && !!props.onResend)
+  const primaryTaken = (phase === 'failed' && !!props.onAgain) || (waiting && (!!props.onResend || !!props.onReview))
   return (
     <Screen title={RESULT_TEXTS.title} back={props.home} testid={waiting ? 'send-pending' : 'send-result'} data={{ phase }}>
       <div class="send-result">
@@ -162,6 +165,11 @@ export function SendResult(props: SendResultProps) {
           </button>
         )}
         {waiting && props.onResend && <HoldButton label={RESULT_TEXTS.resend} disabled={props.busy} testid="retry-payment" onDone={props.onResend} />}
+        {waiting && props.onReview && (
+          <button type="button" class="btn btn--primary" disabled={props.busy} data-testid="review-again" onClick={props.onReview}>
+            {RESULT_TEXTS.review}
+          </button>
+        )}
         <a class={`btn ${primaryTaken ? 'btn--secondary' : 'btn--primary'}`} href={`#${props.home}`} data-testid="result-home">
           {RESULT_TEXTS.home}
         </a>

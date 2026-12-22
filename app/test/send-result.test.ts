@@ -104,6 +104,14 @@ describe('the states, with the pending screen’s test ids', () => {
     expect(byId(t, 'retry-payment')).toEqual([])
   })
 
+  it('Review again, where the signed fee no longer does: the one primary, in the place of Hold to resend', () => {
+    const t = view({ phase: 'signatures', hash: null, signatures: { have: 2, of: 2 }, onReview: () => {} })
+    expect(text(one(t, 'review-again'))).toBe('Review again')
+    expect(one(t, 'review-again').props.class).toBe('btn btn--primary')
+    expect(one(t, 'result-home').props.class).toContain('btn--secondary')
+    expect(byId(t, 'retry-payment')).toEqual([])
+  })
+
   it('Paid in a block not final yet: Paid all the same, a quiet line under it says final in a few minutes', () => {
     expect(text(one(view(), 'done'))).toBe('Paid')
     const t = view({ settling: true })
