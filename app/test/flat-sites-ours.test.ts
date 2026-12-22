@@ -931,7 +931,7 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     expect(q('relayer-cost')?.textContent).toContain('0.001 ETH')
   })
 
-  it('shows raw call chip + full target, inner execTransaction, verified ERC-7730 fields, and swap/receive contract target OUTSIDE closed Details', async () => {
+  it('folds how a call reads into Details once the band says what it moves; an execTransaction’s inner call, and a call that moves nothing seen, stay outside', async () => {
     const unknown = getAddress('0x000000000000000000000000000000000000d00d')
     const claimer = getAddress('0x000000000000000000000000000000000000c1a1')
     const reward = getAddress('0x000000000000000000000000000000000000ae01')
@@ -959,10 +959,13 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     // Receive band names contract target
     expect(q('tx-summary')!.textContent).toContain('Receive')
     expect(q('tx-summary')!.textContent).toContain(`via${shortAddr(claimer)}`)
-    // Raw call chip + CallLine + full target visible outside closed Details
-    const callBox = q('flat-site-call')!
+    // Raw call chip + CallLine + full target folded in Details; what it moves and its warning aren't
+    const callBox = q('flat-site-details')!.querySelector('[data-testid="flat-site-call"]')!
     expect(callBox).not.toBeNull()
-    expect(q('flat-site-details')!.querySelector('[data-testid="flat-site-call"]')).toBeNull()
+    expect(q('flat-site-details')!.getAttribute('open')).toBeNull()
+    expect(all('flat-site-call')).toHaveLength(1)
+    expect(all('decode-warning')[0].textContent).toContain('Not decoded')
+    expect(q('flat-site-details')!.querySelector('[data-testid="decode-warning"]')).toBeNull()
     expect(callBox.textContent).toContain('raw call')
     expect(callBox.querySelector('[data-testid="flat-site-decoded"]')).not.toBeNull()
     expect(callBox.querySelector('[data-testid="flat-site-target"]')?.getAttribute('data-value')).toBe(claimer)
@@ -980,7 +983,26 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     expect(executed.textContent).toContain('0.25 ETH')
     expect(executed.textContent.replace(/\s+/g, '')).toContain(payee)
 
-    // 3) Verified ERC-7730 registry reading (Sepolia WETH deposit) visible outside Details
+    // the same raw call where the estimate sees nothing move: outside
+    await act(() => render(null, root as never))
+    const nChain = mkChain()
+    await show(h(FlatReader.Provider, { value: async () => nChain.ctx() }, h(FlatSiteAsk, { ask: ask({ id: 47, chain: nChain.id, tx: makeSiteTx(rTx) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('ran')
+    expect(q('flat-site-call')!.textContent).toContain('raw call')
+    expect(q('flat-site-details')!.querySelector('[data-testid="flat-site-call"]')).toBeNull()
+
+    // and where it fails: outside
+    await act(() => render(null, root as never))
+    const fChain = new ChainStandIn()
+    fChain.addSafe({ address: SAFE, owners: [OWNER], threshold: 1, nonce: 0, balance: parseEther('2') })
+    fChain.intercept((m) => (m === 'eth_simulateV1' ? [{ calls: [{ status: '0x0', returnData: '0x', logs: [] }] }] : undefined))
+    await show(h(FlatReader.Provider, { value: async () => fChain.ctx() }, h(FlatSiteAsk, { ask: ask({ id: 48, chain: fChain.id, tx: makeSiteTx(rTx) }), offline: false, wallet: WALLET, sheet: true })))
+    await waitState('fails')
+    expect(q('flat-site-details')!.querySelector('[data-testid="flat-site-call"]')).toBeNull()
+    expect(q('flat-site-call')!.textContent).toContain('raw call')
+    await act(() => render(null, root as never))
+
+    // 3) Verified ERC-7730 registry reading (Sepolia WETH deposit), folded too
     await act(() => render(null, root as never))
     const depData = encodeFunctionData({ abi: parseAbi(['function deposit() payable']), functionName: 'deposit' })
     const wTx = safeTx({ to: sepoliaWeth, value: parseEther('0.05'), data: depData, nonce: 0n })
@@ -994,12 +1016,12 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     // Swap band names contract target
     expect(q('tx-summary')!.textContent).toContain('Swap')
     expect(q('tx-summary')!.textContent).toContain(`via${shortAddr(sepoliaWeth)}`)
-    // Verified ERC-7730 fields & attribution outside closed Details
+    // Verified ERC-7730 fields & attribution in Details
     expect(q('readable-reading')).not.toBeNull()
     expect(q('readable-intent')?.textContent).toBe('Wrap')
     expect(q('readable-value')?.textContent).toContain('0.05 ETH')
     expect(q('readable-source')).not.toBeNull()
-    expect(q('flat-site-details')!.querySelector('[data-testid="readable-reading"]')).toBeNull()
+    expect(q('flat-site-details')!.querySelector('[data-testid="readable-reading"]')).not.toBeNull()
     expect(q('flat-site-call')!.textContent).not.toContain('raw call')
   })
 

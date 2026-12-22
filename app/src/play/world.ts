@@ -225,9 +225,13 @@ const transferLog = (address: string, from: Address, to: Address, amount: bigint
   data: padHex(`0x${amount.toString(16)}`, { size: 32 }),
 })
 
+/** Uniswap's SwapRouter02 on Sepolia, the tester page's Swap, and the USDC it pays out in a run. */
+export const SWAP_ROUTER: Address = '0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E'
+const SWAP_OUT = parseUnits('365.3', 6)
+
 /** eth_simulateV1 as Sepolia's public endpoint answers the app's run of a SafeTx (lib/balance-
  * changes.ts): execTransaction succeeds; each ETH transfer is logged at 0xEeee…EEeE, and a token's
- * transfer by the token. The Safe's call is one call, or MultiSendCallOnly's calls. */
+ * transfer by the token; the swap router pays SWAP_OUT back. The Safe's call is one call, or MultiSendCallOnly's calls. */
 function simulateV1(method: string, params: any[]): unknown {
   if (method !== 'eth_simulateV1') return undefined
   const call = params[0].blockStateCalls[0].calls[0] as { to: Address; data: Hex }
@@ -237,6 +241,7 @@ function simulateV1(method: string, params: any[]): unknown {
   const logs = calls.flatMap((c) => [
     ...(c.value > 0n ? [transferLog(ETH_LOG_SIMULATE, safe, c.to, c.value)] : []),
     ...(c.data.startsWith('0xa9059cbb') ? (([r, amount]) => [transferLog(c.to.toLowerCase(), safe, r, amount)])(decodeFunctionData({ abi: ERC20, data: c.data }).args as [Address, bigint]) : []),
+    ...(isAddressEqual(c.to, SWAP_ROUTER) ? [transferLog(USDC.toLowerCase(), c.to, safe, SWAP_OUT)] : []),
   ])
   return [{ calls: [{ status: '0x1', returnData: padHex('0x1', { size: 32 }), gasUsed: '0x186a0', logs }] }]
 }
