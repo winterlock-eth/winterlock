@@ -14589,7 +14589,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   font: inherit;
 }
 
-/* ======================================================================================   64. The scrollbar (extension, 22 Dec; Max: "can we make the scroll bar as slim as possible?"):
+/* =============================================================================================
+   64. The scrollbar (extension, 22 Dec; Max: "can we make the scroll bar as slim as possible?"):
    one look for everything that scrolls in the extension (its body, the night: body.stratum--night),
    the screen, a menu's rows, a request's sheet, a message. --space-1 (4 px) wide, no track and no
    arrows, the thumb --rule-field, round at its ends, --ink-muted-night on a hover. The ::-webkit
@@ -14645,4 +14646,243 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
   }
 }
 
-/* ======================================================================================
+/* =============================================================================================
+   65. The Safe protection guide (extension, 22 Dec; Add a Safe paths): a one-time modal over the
+   night scrim (.ready-over, 56) asking whether the member already signs for the Safe and letting
+   them choose a protection path; choosing a path opens full-screen steps using standard .screen,
+   .screen-foot (28) and .step-bar (34). All spacing, sizes and colours come from tokens.css;
+   works at 320 px and by keyboard.
+   ============================================================================================= */
+.guide-over__panel {
+  align-items: stretch;
+  gap: var(--space-4);
+  min-height: min(calc(var(--target) * 10 + var(--space-6)), 100%);
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  text-align: start;
+}
+
+.guide-over__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: calc(var(--target) * 2 + var(--space-2));
+}
+
+.guide-over__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.guide-over__body > p {
+  margin: 0;
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
+
+.guide-over__choices {
+  border-top: 0;
+}
+
+.guide-over__choice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.guide-over__tag {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: var(--rule-w) solid var(--state-amber);
+  border-radius: var(--radius);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--text-amber);
+  white-space: nowrap;
+}
+
+.guide-example {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.guide-example__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.guide-example__card--after {
+  border-color: var(--field-edge);
+  border-top: var(--rule-w-strong) solid var(--state-amber);
+}
+
+.guide-example__card--pending {
+  border-color: var(--field-edge);
+  border-top: var(--rule-w-strong) solid var(--bar-violet);
+}
+
+.guide-example__label {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.guide-example__value {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--heading-color);
+}
+
+.guide-example__meta {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.guide-example__arrow {
+  align-self: center;
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  color: var(--text-muted);
+}
+
+.guide-over__links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.guide-over__links > .btn {
+  width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.guide-over__foot {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+.guide-over__foot > .btn {
+  flex: 1 1 0;
+}
+
+.guide-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.guide-step__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
+}
+
+.guide-step > p {
+  margin: 0;
+}
+
+.guide-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-check-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--tint-surface);
+  border: var(--rule-w) solid var(--rule);
+  border-radius: var(--radius);
+  transition: border-color var(--duration) var(--ease);
+}
+
+.guide-check-card--active {
+  border-color: var(--state-amber);
+}
+
+.guide-check-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.guide-check-card__title {
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--heading-color);
+}
+
+.guide-check-card > p {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.guide-check-card > .btn {
+  width: 100%;
+}
+
+.guide-foot-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.guide-foot-stack > .btn {
+  width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.guide-foot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.guide-foot-row > .btn {
+  flex: 1 1 auto;
+  white-space: normal;
+  text-align: center;
+}
+
+.guide-foot-row > .btn--primary,
+.guide-foot-row > .btn--secondary {
+  flex-grow: 2;
+}
