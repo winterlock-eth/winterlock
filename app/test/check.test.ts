@@ -14,8 +14,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext, type AppState } from '../src/app'
 import { openDb } from '../src/lib/db'
 import { migration } from '../src/lib/migrate'
+import { ownerChangeData } from '../src/lib/owner-calls'
+import { safeTx } from '../src/lib/safe'
 import type { SafeSigners, Signer } from '../src/lib/safe-check'
 import { SERVICES } from '../src/lib/services'
+import { teamSelfCall } from '../src/lib/takeover'
 import { page } from '../src/play/catalog'
 import { STATES } from '../src/play/states'
 import { CHECK_STATES } from '../src/play/states-check'
@@ -221,8 +224,35 @@ describe('a Safe, and the way to move it', () => {
     expect(q('move-open')!.getAttribute('href')).toBe(`#${joinRoute(CHAIN, SAFE)}`)
     expect(words('move-open')).toBe(JOIN_TEXTS.use)
     expect(q('move-replace')!.querySelector('code')!.getAttribute('title')).toBe(PROPOSER.address)
-    expect(words('move-replace')).toContain('The Winterlock Wallet doesn’t sign changes to a Safe’s signers.')
     onlyRead()
+  })
+
+  it('says what replacing means before it asks for it, and no more once it is done', async () => {
+    await open('check-safe-added', 'check-move')
+    expect(words('move-locks')).toBe('This locks your signers: the old signer can’t change them anymore. The Winterlock Wallet can’t yet either, so first add every signer in the wallet you use today.')
+    expect(q('move-replace')!.querySelector('p')!.getAttribute('data-testid')).toBe('move-locks')
+    // what it says of this wallet is so: no change of a shared Safe's signers or threshold is signed
+    for (const change of [{ kind: 'add', owner: THIRD_OWNER, threshold: 1 }, { kind: 'remove', owner: THIRD_OWNER, threshold: 1 }, { kind: 'swap', oldOwner: PROPOSER.address, newOwner: THIRD_OWNER }, { kind: 'threshold', threshold: 1 }] as const)
+      expect(teamSelfCall(safeTx({ to: SAFE, nonce: 0n, data: ownerChangeData([PROPOSER.address, THIRD_OWNER], change) }), SAFE), change.kind).toContain('The wallet signs no such call for a shared Safe')
+    await act(() => render(null, root as never))
+    await open('check-safe-three', 'check-move')
+    expect(words('move-locks')).toContain('the old signers can’t change them anymore')
+    await act(() => render(null, root as never))
+    await open('check-safe-replaced', 'check-move')
+    expect(q('move-locks')).toBeNull()
+  })
+
+  it('one listed here but only watched, without this browser’s payment key: to add, not to open', async () => {
+    const port = (keyed: boolean): JoinPort => ({ chain: CHAIN, read: async () => ({ signer: true, kinds: {} }), keyed: async () => keyed })
+    await open('check-safe-replaced', 'move-open', port(false))
+    // the list and the key read
+    await act(() => new Promise((r) => setTimeout(r, 100)))
+    expect(q('move-open')!.getAttribute('href')).toBe(`#${joinRoute(CHAIN, SAFE)}`)
+    expect(words('move-open')).toBe(JOIN_TEXTS.use)
+    await act(() => render(null, root as never))
+    await open('check-safe-replaced', 'move-open', port(true))
+    await until(() => words('move-open') === T.try.open)
+    expect(q('move-open')!.getAttribute('href')).toBe(`#/safe/${CHAIN}/${SAFE}`)
   })
 
   it('one whose old key is gone, listed here: replaced is done, trying it never is; it opens the Safe', async () => {
@@ -241,6 +271,7 @@ describe('a Safe, and the way to move it', () => {
     await act(() => render(null, root as never))
     await open('check-safe-refused', 'join-refused')
     expect(words('join-refused')).toContain(JOIN_TEXTS.refused.module[0])
+    expect(words('join-refused-said')).toBe(JOIN_TEXTS.refused.module[0])
     expect(q('move-add')).toBeNull()
   })
 
@@ -256,6 +287,35 @@ describe('a Safe, and the way to move it', () => {
     await open('check-safe-added', 'error', port(async () => Promise.reject(new Error('No answer.'))))
     expect(words('error')).toBe('No answer.')
     expect(q('check-move')).toBeNull()
+  })
+
+  it('the refusal is said in a live region there before the wallet’s read answers, empty until then', async () => {
+    let answer!: (r: { refused: 'version'; signer: boolean; kinds: {} }) => void
+    await open('check-safe-old', 'join-refused-said', { chain: CHAIN, read: () => new Promise((r) => (answer = r)) })
+    const said = q('join-refused-said')!
+    expect(said.getAttribute('aria-live')).toBe('polite')
+    expect(said.textContent).toBe('')
+    expect(q('check-move')).toBeNull()
+    await act(() => answer({ refused: 'version', signer: false, kinds: {} }))
+    await until(() => q('join-refused'))
+    expect(q('join-refused-said')).toBe(said)
+    expect(said.textContent).toBe(JOIN_TEXTS.refused.version[0])
+  })
+
+  it('where the wallet’s own read fails, “Check again” reads once more, and the steps are back', async () => {
+    let reads = 0
+    const read = async () => {
+      if (reads++ === 0) throw new Error('No answer.')
+      return { signer: true, kinds: {} }
+    }
+    await open('check-safe-added', 'check-again', { chain: CHAIN, read })
+    expect(words('check-again')).toBe('Check again')
+    await act(() => q('check-again')!.click())
+    await until(() => q('check-move'))
+    expect(q('error')).toBeNull()
+    expect(q('check-again')).toBeNull()
+    expect(reads).toBe(2)
+    expect(at()).toEqual(['done', 'next', null])
   })
 })
 
@@ -304,7 +364,7 @@ describe('the words, the play states and what Settings says', () => {
 
   it('has its own section of the design system (63)', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
-    const own = css.slice(css.lastIndexOf('/* ===', css.indexOf('   63. Check')))
+    const own = css.slice(css.lastIndexOf('/* ===', css.lastIndexOf('   63. Check')))
     for (const c of ['.switcher__icon', '.migrate', '.migrate__step', '.migrate__title']) expect(own, c).toContain(`\n${c} {`)
     expect(own.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-f]{3,8}\b|\d+px/i)
   })

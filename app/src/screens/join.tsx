@@ -78,6 +78,8 @@ export interface JoinPort {
   read?(env: Env, chain: number, safe: Address): Promise<JoinRead>
   /** this browser's payment key for the Safe, sent and in place; `step`, what it does now */
   grant?(env: Env, chain: number, safe: Address, step: (label: string) => void): Promise<void>
+  /** whether this browser keeps its payment key for the Safe; a Safe only watched has none */
+  keyed?(env: Env, chain: number, safe: Address): Promise<boolean>
   /** how many of the Safe's transactions wait for the member's signature, counted as Home counts them */
   waits?(env: Env, chain: number, safe: Address): Promise<number>
   /** what each Safe's signers are, by the Safe's lower-case address, fixed: the catalog's stand-ins

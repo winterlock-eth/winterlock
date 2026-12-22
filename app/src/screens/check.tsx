@@ -23,7 +23,7 @@ import { AddrBlocks, AddrPic, ErrorLine, Glyph, NetworkMarks, Screen, ShortAddr,
 import { useSafeSettings } from './guards'
 import { JOIN_TEXTS, type JoinPort, type JoinRead, Refused, ScanScreen, joinRoute } from './join'
 import { SafeField } from './safe-ask'
-import { AccountView, CheckView, checkFailed, checkReading } from './safe-check'
+import { AccountView, TEXTS as CHECK, CheckView, checkFailed, checkReading } from './safe-check'
 import { useJoinedSafes } from './switcher'
 
 /** Every sentence of these screens but the check's own (safe-check.tsx, TEXTS). */
@@ -54,10 +54,13 @@ export const CHECK_TEXTS = {
   replace: {
     /** one old signer, or several */
     title: (old: number) => (old === 1 ? 'Replace the old signer' : 'Replace the old signers'),
+    /** what the step means, before it is taken: this wallet signs no change of a shared Safe's
+     * signers or threshold (lib/takeover.ts, teamSelfCall) */
+    locks: (old: number) => `This locks your signers: the old ${old === 1 ? 'signer' : 'signers'} can’t change them anymore. The Winterlock Wallet can’t yet either, so first add every signer in the wallet you use today.`,
     /** the one old signer, named between the two */
     one: ['Once you’re confident, remove', ', or replace it with another Winterlock signer.'] as const,
     many: (t: number) => `Once you’re confident, remove old signers, or replace them with other Winterlock signers, until ${t === 1 ? 'none is' : `fewer than ${t} are`} left.`,
-    where: (t: number) => `Do it in the wallet you use today, and keep the threshold at ${t}. The Winterlock Wallet doesn’t sign changes to a Safe’s signers.`,
+    where: (t: number) => `Do it in the wallet you use today, and keep the threshold at ${t}.`,
     done: (left: number) => (left === 0 ? 'The Safe has no old signer left.' : `The old ${left === 1 ? 'signer' : 'signers'} left can’t reach the threshold on their own.`),
   },
 }
@@ -132,6 +135,7 @@ function ResultScreen(props: { chain: number; address: Address; owner: Address; 
   }, [chain, address, owner, round])
   const read = own && !('failed' in own) ? own : undefined
   const kinds = read?.kinds ?? port.kinds?.[address.toLowerCase()]
+  const again = () => setRound(round + 1)
   return (
     <Screen title={CHECK_TEXTS.title} back="/check" testid="check-result" data={{ found: found?.kind ?? '' }}>
       <div class="addr-pic-row" data-testid="check-address">
@@ -143,7 +147,7 @@ function ResultScreen(props: { chain: number; address: Address; owner: Address; 
         {JOIN_TEXTS.on([chain])}
       </p>
       {failure ? (
-        checkFailed(failure.e, chain, () => setRound(round + 1))
+        checkFailed(failure.e, chain, again)
       ) : !found ? (
         checkReading(CHECK_TEXTS.reading)
       ) : found.kind === 'account' ? (
@@ -151,39 +155,72 @@ function ResultScreen(props: { chain: number; address: Address; owner: Address; 
       ) : (
         <>
           <CheckView result={found.result} you={owner} kinds={kinds} />
-          {own && 'failed' in own && <ErrorLine error={own.failed} />}
+          {own && 'failed' in own && <ReadFailed error={own.failed} again={again} />}
           {/* your own wallet has nowhere to move to */}
-          {!isSoloSafe(address, owner) && (!port.read || read) && <MovePath result={found.result} owner={owner} port={port} read={read} />}
+          {!isSoloSafe(address, owner) && <MovePath result={found.result} owner={owner} port={port} read={read} again={again} />}
         </>
       )}
     </Screen>
   )
 }
 
+/** What the way to move the Safe needs to read, and couldn't: why, and "Check again". */
+const ReadFailed = (props: { error: string; again: () => void }) => (
+  <>
+    <ErrorLine error={props.error} />
+    <button type="button" class="btn btn--secondary" data-testid="check-again" onClick={props.again}>
+      {CHECK.checkAgain}
+    </button>
+  </>
+)
+
 /** The way to move the Safe `result` to Winterlock signers, once why it can't be added is read: the
  * wallet's own read decides (`read`), or on the play page its settings, as on Add a Safe's screen;
  * a Safe it can't add says why in place of the steps. */
-function MovePath(props: { result: SafeSigners; owner: Address; port: JoinPort; read?: JoinRead }) {
+function MovePath(props: { result: SafeSigners; owner: Address; port: JoinPort; read?: JoinRead; again: () => void }) {
   const { result, owner, port, read } = props
   const { chain, safe } = result
   const settings = useSafeSettings(chain, safe)
   const kinds = read?.kinds ?? port.kinds?.[safe.toLowerCase()]
   const m = migration(result, owner, kinds)
   if (!m) return null
-  if (!port.read && settings.error) return <ErrorLine error={settings.error} />
-  if (!port.read && !settings.s) return null
-  const refused = port.read ? read?.refused : (setupRefusal(settings.s!) ?? (result.modules > 0 ? 'module' : undefined))
-  return <MoveSteps result={result} owner={owner} at={m} refused={refused} />
+  const known = port.read ? !!read : !settings.error && !!settings.s
+  const refused = !known ? undefined : port.read ? read?.refused : (setupRefusal(settings.s!) ?? (result.modules > 0 ? 'module' : undefined))
+  return (
+    <>
+      {!port.read && settings.error && <ReadFailed error={settings.error} again={props.again} />}
+      {known && <MoveSteps result={result} owner={owner} port={port} at={m} refused={refused} />}
+      {/* the refusal's line said as it shows, as on Add a Safe's screen (join.tsx): the live region
+          is there before the refusal is read */}
+      <p class="sr-only" aria-live="polite" data-testid="join-refused-said">
+        {refused ? JOIN_TEXTS.refused[refused][0] : ''}
+      </p>
+    </>
+  )
 }
 
 /** The three steps, each with where it stands. */
-export function MoveSteps(props: { result: SafeSigners; owner: Address; at: Migration; refused?: SetupRefusal }) {
+export function MoveSteps(props: { result: SafeSigners; owner: Address; port: JoinPort; at: Migration; refused?: SetupRefusal }) {
   const T = CHECK_TEXTS
-  const { result, owner, at, refused } = props
+  const { result, owner, port, at, refused } = props
+  const { env } = useApp()
   const { chain, safe, threshold } = result
   const n = result.signers.length
   const id = useId()
   const listed = useJoinedSafes()?.some((s) => s.chain === chain && isAddressEqual(s.safe, safe))
+  // a Safe only watched is listed too, without this browser's payment key: Add a Safe makes it
+  const [keyed, setKeyed] = useState(!port.keyed)
+  useEffect(() => {
+    let live = true
+    port.keyed?.(env, chain, safe).then(
+      (k) => live && setKeyed(k),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [chain, safe])
+  const opens = listed && keyed
   const [copied, copy] = useCopy(owner)
   const old = at.old.length
   return (
@@ -215,8 +252,8 @@ export function MoveSteps(props: { result: SafeSigners; owner: Address; at: Migr
           <Step title={T.try.title} state={at.added && !at.replaced ? 'next' : undefined} testid="move-try">
             <p>{at.replaced ? T.try.after : T.try.how}</p>
             {at.added && (
-              <a class="btn btn--secondary" href={`#${listed ? `/safe/${chain}/${safe}` : joinRoute(chain, safe)}`} data-testid="move-open">
-                {listed ? T.try.open : JOIN_TEXTS.use}
+              <a class="btn btn--secondary" href={`#${opens ? `/safe/${chain}/${safe}` : joinRoute(chain, safe)}`} data-testid="move-open">
+                {opens ? T.try.open : JOIN_TEXTS.use}
               </a>
             )}
           </Step>
@@ -225,6 +262,7 @@ export function MoveSteps(props: { result: SafeSigners; owner: Address; at: Migr
               <p>{T.replace.done(old)}</p>
             ) : (
               <>
+                <p data-testid="move-locks">{T.replace.locks(old)}</p>
                 <p>
                   {old === 1 ? (
                     <>

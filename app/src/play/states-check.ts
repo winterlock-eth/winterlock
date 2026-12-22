@@ -63,7 +63,7 @@ export const CHECK_STATES: State[] = [
   },
   {
     id: 'check-safe-added',
-    label: 'Check, the old Safe with your signer added, 1 of 2: step 1 “Done”, step 2 “Next” with “Add this Safe”, step 3 names the old key to replace',
+    label: 'Check, the old Safe with your signer added, 1 of 2: step 1 “Done”, step 2 “Next” with “Add this Safe”, step 3 says that it locks the signers, then names the old key to replace',
     route: on(SAFE),
     seed: oldSafe([OWNER, PROPOSER.address]),
     then: toMove,
