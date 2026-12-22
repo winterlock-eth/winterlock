@@ -533,7 +533,7 @@ describe('opening a shared Safe’s queued transaction', () => {
     }
   })
 
-  it('a transfer to the member’s own signer contract: the recipient checks still say what the address is, beside its name “You”, as Send’s review does', async () => {
+  it('a transfer to the member’s own signer contract: the recipient checks still say what the address is, beside its name “Your signer”, as Send’s review does', async () => {
     const w = standIns()
     network(w)
     const db = await openDb(new IDBFactory())
@@ -550,6 +550,7 @@ describe('opening a shared Safe’s queued transaction', () => {
       expect(res.status).toBeLessThan(300)
       await act(() => render(h(WalletContext.Provider, { value: { env: env2 } as never }, h(AppContext.Provider, { value: app as never }, h(TxScreen, { chain: PLAY_CHAIN, safe: PLAY_SAFE, hash, act: act2 }))), root as never))
       for (let i = 0; i < 40 && !root.querySelector('[data-testid="recipient-checks"]'); i++) await settle()
+      expect(root.querySelector('[data-testid="review-name"]')?.textContent).toBe('Your signer')
       expect(root.querySelector('[data-testid="recipient-known"]')?.textContent).toBe('This address is your Winterlock signer contract.')
     } finally {
       db.close()
