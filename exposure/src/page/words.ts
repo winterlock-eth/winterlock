@@ -98,7 +98,7 @@ export function pathsFor(r: SafeReport): Paths | null {
         title: 'Add a key and raise the threshold',
         outcome: `Helps from ${threshold} of ${owners}`,
         state: 'protected',
-        text: `This helps only once the old keys can’t reach the threshold by themselves. With one new key, that is ${threshold} of ${owners}: the new key must then always sign.`,
+        text: `This helps only once the old keys can’t reach the threshold by themselves. With one new key, that is ${threshold} of ${owners}: at least one hash-based key must then always sign.`,
         more: [
           ...(r.threshold < old ? [`At any threshold up to ${old}, the ${old} old keys can still sign alone.`] : []),
           ...(threshold === owners ? [`At ${threshold} of ${owners}, every owner must sign every time, and one lost key locks the Safe. Adding more hash-based keys, or replacing old ones, leaves room.`] : []),

@@ -268,7 +268,7 @@ gets <span class="g-a">====</span>
               </li>
               <li class="ways__node">
                 <h4>The one you have</h4>
-                <p>Add a Winterlock signer, then replace the old keys at your own pace. Same address, same funds.</p>
+                <p>Add a Winterlock signer, then replace the old keys at your own pace. Same address, same funds. While one signature is enough, the new signer can act alone too.</p>
               </li>
             </ul>
           </div>
@@ -409,7 +409,7 @@ gets <span class="g-a">====</span>
         <ol class="step-list step-list--across">
           <li><p><strong>Prevent theft.</strong> Could compromised <span class="term"><button type="button" class="term__label" aria-describedby="term-ecdsa">ECDSA</button><span class="term__tip" role="tooltip" id="term-ecdsa">How Ethereum accounts sign today (ECDSA). Each signature reveals its public key; if elliptic curves broke, the private key could be computed from it.</span></span> keys alone still reach the threshold?</p></li>
           <li><p><strong>Keep approvals possible.</strong> Could the remaining hash-based signers reach it without ECDSA?</p></li>
-          <li><p><strong>Plan for delivery.</strong> Who could submit the transaction and pay gas? A draft <span class="term"><button type="button" class="term__label" aria-describedby="term-eip-8425">EIP-8425</button><span class="term__tip" id="term-eip-8425">A draft emergency hard fork: elliptic-curve signatures stop, then accounts return with a recovery-phrase proof. Whether to freeze is disputed. <span class="term__links"><a href="https://eips.ethereum.org/EIPS/eip-8425" rel="noopener noreferrer">Read the draft</a></span></span></span> freeze would stop our ECDSA relayer, so another sender would pay gas.</p></li>
+          <li><p><strong>Plan for delivery.</strong> Who could submit the transaction and pay gas? A draft <span class="term"><button type="button" class="term__label" aria-describedby="term-eip-8425">EIP-8425</button><span class="term__tip" id="term-eip-8425">A draft emergency hard fork: secp256k1 signatures, the ones Ethereum accounts use, stop; then accounts made from a recovery phrase can return with a proof of it. Whether to freeze is disputed. <span class="term__links"><a href="https://eips.ethereum.org/EIPS/eip-8425" rel="noopener noreferrer">Read the draft</a></span></span></span> freeze would stop our ECDSA relayer, so another sender would pay gas.</p></li>
         </ol>
         <p>In a 2-of-3 Safe, replacing one ECDSA signer leaves two who can still approve together. Replacing two lets the hash-based pair approve on their own.</p>
         <div class="cluster">
@@ -428,7 +428,7 @@ gets <span class="g-a">====</span>
             <li class="questions__item">
               <h3 class="questions__q">What if quantum computers crack today’s wallets?</h3>
               <div class="questions__a">
-                <p><strong>Built for that day:</strong> your wallet signs with <span class="term"><button type="button" class="term__label" aria-describedby="term-hash-based">hash-based keys</button><span class="term__tip" role="tooltip" id="term-hash-based">Built on a hash function alone, with no elliptic curve, so breaking elliptic curves gives nothing to sign with. Winterlock’s keys use keccak.</span></span>, designed to resist quantum computers. We wrote <a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a>, the proposed standard for deriving them from a recovery phrase.</p>
+                <p><strong>Built for that day:</strong> your wallet signs with <span class="term"><button type="button" class="term__label" aria-describedby="term-hash-based">hash-based keys</button><span class="term__tip" role="tooltip" id="term-hash-based">Built on a hash function alone, with no elliptic curve, so breaking elliptic curves gives nothing to sign with. Winterlock’s keys use keccak.</span></span>, designed to resist quantum computers. We co-authored <a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a>, the proposed standard for deriving them from a recovery phrase.</p>
                 <a class="more-link" href="#h-inside">How it signs<span aria-hidden="true"> →</span></a>
               </div>
             </li>

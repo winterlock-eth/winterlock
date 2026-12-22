@@ -236,7 +236,7 @@
             <div class="gloss__item" id="eip-8425">
               <dt class="gloss__term">EIP-8425 (the freeze)</dt>
               <dd class="gloss__def">
-                <p>A draft emergency hard fork: elliptic-curve signatures stop, then accounts return with a recovery-phrase proof. Whether to freeze is disputed.</p>
+                <p>A draft emergency hard fork: secp256k1 signatures, the ones Ethereum accounts use, stop; then accounts made from a recovery phrase can return with a proof of it. Whether to freeze is disputed.</p>
                 <p class="gloss__links">
                   <a href="https://eips.ethereum.org/EIPS/eip-8425" rel="noopener noreferrer">Read the draft</a>
                   <a href="../../freeze/">The freeze, step by step</a>
@@ -401,7 +401,7 @@
                 <span class="gloss__alias">Also: <code>keccak256</code></span>
               </dt>
               <dd class="gloss__def">
-                <p>Ethereum’s hash function, keccak256. Both kinds of Winterlock key are built on it alone, with no elliptic curve.</p>
+                <p>Ethereum’s hash function, keccak256. Both kinds of Winterlock signature use it alone, with no elliptic curve.</p>
               </dd>
             </div>
           </dl>

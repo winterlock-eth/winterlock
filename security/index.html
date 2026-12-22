@@ -236,7 +236,7 @@ python3 formal/flat-owner/check-proxy.py --implementation</code></pre>
         <div class="columns">
           <div class="stack">
             <h2 id="h-system">What if a payment stops halfway?</h2>
-            <p>If a connection drops after submission, the Safe nonce can still look unchanged even when a signature has already gone out. Before releasing a signature, the wallet reserves a one-time key for that exact request and keeps the signed bytes.</p>
+            <p>If a connection drops after submission, the Safe nonce can still look unchanged even when a signature has already gone out. Before releasing a signature, the wallet keeps the signed bytes. For a payment its one-time keys cover, it also reserves one for that exact request.</p>
             <p>Check for a receipt before resending the same signed bytes, and never copy or restore a one-time key tree.</p>
           </div>
           <figure class="sec-path stack stack--sm" aria-labelledby="path-title">

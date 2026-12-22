@@ -526,8 +526,8 @@
         <div class="columns">
           <div class="stack stack--sm">
             <h3>Contract checks</h3>
-            <p>For the pinned signer bytecode, every accepted signature traces to an active credential, the requested digest and a signed chain back to the initial manager. Safe execution and contract state are assumed separately.</p>
-            <p>A D6 approval must also match the enrolled root at the leaf for that Safe nonce and role (payment or cancel).</p>
+            <p>For the pinned signer bytecode, every accepted signature traces to an active credential, the requested digest and a signed chain back to the initial manager. This doesn’t cover a member that moved to another scheme. Safe execution and contract state are assumed separately.</p>
+            <p>A D6 approval must also match the enrolled root at one of the two leaves for that Safe nonce. The apps keep one for the payment and one for its cancellation; the contract accepts either.</p>
             <p class="proof-note"><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/history/README.md">Signed history</a> · <a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/d6/README.md">D6 verification</a></p>
           </div>
           <div class="stack stack--sm">

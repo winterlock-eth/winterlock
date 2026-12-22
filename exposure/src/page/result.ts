@@ -270,7 +270,7 @@ function raisedSlab(r: SafeReport, raised: Paths['raised']): HTMLElement {
       h(
         'li',
         { class: 'slab__owner slab__owner--added', 'data-state': 'hash-based' },
-        h('span', { class: 'slab__who' }, h('span', { class: 'slab__name' }, 'New hash-based key'), h('span', { class: 'slab__tag' }, 'Added'), h('span', { class: 'slab__state' }, 'Must always sign')),
+        h('span', { class: 'slab__who' }, h('span', { class: 'slab__name' }, 'New hash-based key'), h('span', { class: 'slab__tag' }, 'Added'), h('span', { class: 'slab__state' }, r.owners.some((o) => o.class === 'hash-based') ? 'Hash-based' : 'Must always sign')),
       ),
     ),
   )

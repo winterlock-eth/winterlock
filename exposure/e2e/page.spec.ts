@@ -24,7 +24,7 @@ test('loads under its CSP with nothing from other servers', async ({ page, baseU
   const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')
   expect(csp).toContain("script-src 'self'")
   expect(csp).toContain("default-src 'none'")
-  await expect(page.locator('h1')).toHaveText('Who could sign for your wallet if elliptic curves broke?')
+  await expect(page.locator('h1')).toHaveText('Check if your Safe or personal wallet is exposed')
   await expect(page.locator('#background')).toContainText('doesn’t say whether such an attacker exists; it says which keys would be open to one')
   await expect(page.locator('#peers')).toContainText('https://ethereum-rpc.publicnode.com')
   await expect(page.locator('#peers')).toContainText('https://api.safe.global')
@@ -33,7 +33,7 @@ test('loads under its CSP with nothing from other servers', async ({ page, baseU
   await expect(page.locator('#classes dt')).toHaveText(['Exposed', 'Private key known', 'Not known to be exposed', 'Can’t tell', 'Hash-based'])
   expect(await page.locator('#classes dt svg.sig').evaluateAll((s) => s.map((e) => e.getAttribute('class')))).toEqual(['sig sig-known', 'sig sig-private', 'sig sig-caution', 'sig sig-caution', 'sig sig-clear'])
   await expect(page.locator('[data-signal], [data-glyph], [data-blockie]')).toHaveCount(0)
-  await expect(page.locator('.examples a.ex')).toHaveCount(6)
+  await expect(page.locator('.examples a.ex')).toHaveCount(12)
   // the fonts are the page's own
   await page.evaluate(() => document.fonts.ready)
   expect(await page.evaluate(() => document.fonts.check('16px "Atkinson Next"'))).toBe(true)
