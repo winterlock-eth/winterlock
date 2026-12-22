@@ -67,8 +67,8 @@
         for the person's own signature, and the waiting screen's box round each (extension)
     52. A transaction's details: what a row of Activity's History opens, its hash to the network's
         explorer (extension)
-    53. After signing: a payment's amount, recipient and state, its hash and explorer, the blocks
-        from the moment it is sent to its end (V-44), and the way to its details (extension)
+    53. After signing: a payment's picture from the moment it is sent to its end (V-44), its
+        amount, recipient and state, its hash and explorer, and the way to its details (extension)
     54. Security: the bar menu's Security list in groups, a network's row in a change's progress,
         and the recovery words typed in (extension)
     56. The panel over Home after a setup: Home dimmed under the account menu's scrim, the small
@@ -12657,92 +12657,84 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 /* =============================================================================================
    53. After signing (extension, 16 Dec; Max: "give it our look now. Also we should play with
-   on-brand success animations here. Give me options please"; the blocks alone and faster, a
-   one-line note and "Transaction details", 17 Dec; on a short panel the blocks on half their grid,
-   17 Dec): the screen a payment shows once it is signed, until it is paid or failed, then the way
-   back to Home. On night, the screen bar's title "Payment".
-   From the top (.send-result, a column as the details' (52)):
-     the stage (.send-result__stage), a box of the picture's height, the screen's width: the blocks
-       (below) from the moment it is sent to its end, at both sizes, the panel's height showing one
-       (below, "On a short panel");
-     the amount as the poster's figure (30), and under it "to", the recipient's 16 px picture (40)
-       and its name, or its short address (.send-result__to);
+   on-brand success animations here. Give me options please"; one line under the state and
+   "Transaction details", 17 Dec; the turning field in the blocks' place, 22 Dec, his pick D7:
+   "I like D7, but don't make it that dense - more space and wider, it should just not cover or go
+   behind the number", "everything from the copy can come down on top of the buttons, to give more
+   space to the animation - center the animation then"): the screen a payment shows once it is
+   signed, until it is paid or failed, then the way back to Home. On night, the screen bar's title
+   "Payment".
+   From the top (.send-result, a column as the details' (52), as tall as the body lets it be):
+     the stage (.send-result__stage), all the height the rest leaves free, edge to edge, at least
+       --space-9 tall: the picture (below) in the middle of it, so it is never behind the amount;
+     then, down on the buttons, the amount as the poster's figure (30), and under it "to", the
+       recipient's 16 px picture (40) and its name, or its short address (.send-result__to);
      the state in words, a state mark (5), said as it changes (role="status",
-       .send-result__state): "Sending" and "In block 21,345,678" in violet with the half ring
-       (pending), "Paid" in amber with the check, "Failed" in red with the cross; a muted line under
-       it (.send-result__note), one line at 320 px, so nothing under it moves as the state changes:
-       "Usually in a block within a minute." (194 px of 288), "Usually final within 15 minutes."
-       (176 px), a failure's why ("Nothing was sent."); under Paid no words, the line's room kept
-       (min-height: 1lh). A host's longer why may take a second line;
+       .send-result__state): "Sending", "Sent" (the relayer has put it on its way) and "In block
+       21,345,678" in violet with the half ring (pending), "Paid" in amber with the check, "Failed"
+       in red with the cross; a muted line under it (.send-result__note), one line at 320 px, so
+       nothing moves as the state changes: "Handing it to the relayer.", "Usually in a block within
+       a minute.", "Final in a few minutes.", a failure's why ("Nothing was sent."); its room kept
+       where it has no words (min-height: 1lh). A host's longer why may take a second line;
      the facts (52's .tx-facts): Network, its logo and name; "Transaction hash", short, one copy
-       button over it and its icon (.tx-copy), and "View on Etherscan" under it, named after the
-       network's explorer, the new tab's mark after it (.tx-explorer); before a transaction hash is
-       known, the Safe transaction hash, without the explorer;
+       button over it and its icon (.tx-copy), and right of it the new tab's mark alone, a link to
+       its page on the network's explorer, named "View on Etherscan" (.send-result__explorer;
+       22 Dec, Max: "add an open link in tab icon right of the copy icon, and go straight to the
+       explorer page of the network"); before a transaction hash is known, the Safe transaction
+       hash, without the explorer;
      the screen's foot (28): Back to Home, primary; "Transaction details" under it, secondary, a row
-       of its own at every width (.send-result__details), the details a row of Activity opens (52),
-       from the moment the payment has a transaction hash, so the foot stays the same from Sending
-       to Paid; after a failure "Try again" primary and Back to Home secondary; where the host can
-       send the same signed payment again, its hold primary.
-   The blocks (.paid-art, V-44, visuals/paid.js, blocksArt; 16 Dec, Max: "use a characters block
-   (like check option before the check sign) from left to right during sending with animations
-   switching characters inside - and when success to to "check". and a success check or an
-   animation to the current failed state."; the one picture since 17 Dec: "I like the blocks to paid
-   animation - so lets stick with this for now but make the transitions faster"), aria-hidden, the
-   words beside them; its state on the picture: .is-waiting, .is-paid or .is-failed. DM Mono at
-   --text-glyph-fine on a grid of 28 × 14, square at 117.6 px. While it waits a field of hex fills
-   from left to right, a front at the slant crossing it in a beat and a half (--beat, 0.34 s), each
-   character showing in --duration; then each switches to its other hex (data-alt) and back, 9
-   beats apart, a loop of 18 beats (6.1 s), each at its own time, the first a beat or more after it
-   shows; only for as long as the wait. Only the characters' content and colour move, never their
-   opacity, so the 392 cells make no layers of their own (with opacity, 1,152 at 320 px, and frames
-   up to 83 ms apart). Paid: the switching stops where it is, and a beat after, behind a front of a
-   beat and a half, each character becomes the check's, the state glyph's own stroke (icons.svg,
-   state-yes) in amber characters on the ramp " .:-=+*%#", or goes. 1.0 s (1.5 s before 17 Dec).
-   Failed: the switching stops; a beat after, behind a slower front, two beats, each character dims
-   away in a beat (--paid-go) or becomes the cross, the state glyph's own stroke (icons.svg,
-   state-no), in the night's red (--bar-danger, .is-danger) as the failed bands; no shake. 1.4 s
-   (2.4 s before). "Try again" stays. A character changes at most once a beat, so never 3 times a
-   second. With reduced motion, or .is-still on the picture (the play page's state of it), a still
-   block while it waits, and the end frame at once.
-   On a short panel (Max, 17 Dec, Q191: B, the picture shrinks on short panels, both buttons stay
-   one under the other, nothing scrolls), a window under 700 px tall, (height < 43.75rem): the same
-   picture on half the grid, 14 × 7 at the same characters, 58.8 px square (.paid-art--short;
-   visuals/paid.js, blocksArt(end, 14, 7)), the check and the cross drawn anew on it, the fronts
-   the same beats; the column's gaps --space-2 (--space-4 on a tall panel) and the facts' padding
-   --space-2 (--space-4). The screen draws both pictures and the panel's height shows one, so no
-   script measures it. The picture alone can't give the room: at 7 px a character, 94 px less
-   would leave it a line or two, so the gaps give 40. At 320 × 600 and 360 × 600 Sending, in its
-   block and Paid end at 595 px (694 with the full picture, 94 px of scrolling), Failed at 531
-   (630); from 700 px tall the full picture, 694 px.
-   Contrast on night (#141929): the figure and the name --ink-on-dark, 15.3:1; "to", the note and
-   the labels --ink-muted-night, 6.2:1; the state marks as 5; the blocks are decoration: the hex
-   --ink-muted-night 6.2:1, the check --state-amber 8.3:1, the cross --state-danger-night 3.5:1.
+       of its own at every width (.send-result__details), the details a row of Activity opens (52):
+       while it is sent the same button, disabled, holds its place, so the foot stays the same from
+       Sending to Paid; after a failure "Try again" primary and Back to Home secondary, on a row of
+       its own (.send-result__home) where no details follow it, so the foot keeps its two rows, as
+       under Check receipt; where the host can send the same signed payment again, its hold primary.
+   The picture (V-44, visuals/paid.js, paidPicture), one canvas, aria-hidden, the words beside it:
+   hex characters in the code face floating in a turning field, violet, the far ones muted, fading
+   before the stage's edges; how many and how large is LOOKS in paid.js, the one place to change it
+   (64 at 11 px here, 14 at 8 px in the strip, 60). Waiting for signatures it turns slowly; Sending
+   at its full pace; Sent (and in a block with another outcome than Paid) slower and part amber,
+   within a second. Paid: every character flies to its place in the check, the state glyph's own
+   stroke (icons.svg, state-yes) in amber characters on the ramp " .:-=+*%#", whole after 0.7 s and
+   still after 1.35 s. Failed: the same into the cross (state-no) in the night's red; no shake.
+   The mark is as tall as the stage, at most 185 px. It draws only while something moves: not on a
+   hidden page, nor once the mark stands. With reduced motion, one still frame a state.
+   On a short panel (17 Dec, Max, Q191: nothing scrolls), a window under 700 px tall,
+   (height < 43.75rem): the column's gaps --space-2 (--space-4 on a tall panel) and the facts'
+   padding --space-2 (--space-4), so the picture keeps its room at 320 × 600.
+   Contrast on night (#141929): the figure and the name --ink-on-dark, 15.3:1; "to", the note, the
+   labels and the explorer's mark --ink-muted-night, 6.2:1; the state marks as 5; the picture is
+   decoration: --state-violet-text-dark 12.0:1, --state-violet 3.3:1, --ink-muted-night 6.2:1, the
+   check --state-amber 8.3:1, the cross --state-danger-night 3.5:1.
    <main class="screen" data-phase="paid">… <div class="send-result">
-     <div class="send-result__stage"><p class="paid-art is-paid" aria-hidden="true">
-       <span class="paid-art__row"><span class="paid-art__cell" data-h="3" data-alt="b" style="--fill: 0; --swap: 1360; --at: 340"> </span>…</span>…</p>
-       <p class="paid-art paid-art--short is-paid" aria-hidden="true">…</p></div>
+     <div class="send-result__stage" aria-hidden="true"><canvas></canvas></div>
      <section class="poster" aria-label="Payment"><p class="poster__figure">0.01 <span class="poster__unit">ETH</span></p>
        <p class="send-result__to">to <span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><span class="send-result__name">Bob</span></p></section>
-     <div class="send-result__state" role="status"><p class="state-mark state-mark--protected"><svg class="state-mark__glyph">…</svg>Paid</p><p class="send-result__note"></p></div>
+     <div class="send-result__state" role="status"><p class="state-mark state-mark--protected"><svg class="state-mark__glyph">…</svg>Paid</p><p class="send-result__note">Final in a few minutes.</p></div>
      <div class="tx-facts"><dl class="tx-facts__group"><div class="tx-facts__row"><dt>Network</dt><dd>…Sepolia</dd></div>
-       <div class="tx-facts__row"><dt>Transaction hash</dt><dd><button class="tx-copy" …>…</button><a class="tx-explorer" …>View on Etherscan…</a></dd></div></dl></div></div>
+       <div class="tx-facts__row"><dt>Transaction hash</dt><dd><span class="send-result__hash"><button class="tx-copy" …>…</button><a class="send-result__explorer" aria-label="View on Etherscan (opens in a new tab)" …><svg …><use href="icons.svg#nav-external"/></svg></a></span></dd></div></dl></div></div>
    <div class="screen-foot stratum--night stratum--grain"><a class="btn btn--primary" href="#/">Back to Home</a>
      <a class="btn btn--secondary send-result__details" href="#/safe/…/activity/tx/…">Transaction details</a></div></main>
    ============================================================================================= */
 
 .send-result {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-/* The picture's place: 14 rows of the grid's characters tall, so the blocks take the same room from
-   the moment it is sent to its end and nothing moves under them. */
+/* The picture's place: the height the rest leaves free, edge to edge. */
 .send-result__stage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: calc(14 * var(--leading-tight) * var(--text-glyph-fine));
+  position: relative;
+  flex: 1 0 var(--space-9);
+  margin-inline: calc(-1 * var(--screen-side));
+}
+
+.send-result__stage > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .send-result__to {
@@ -12770,7 +12762,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   margin: 0;
 }
 
-/* One line, kept under Paid too, so nothing under it moves. */
+/* One line, kept where it has no words too, so nothing moves. */
 .send-result__note {
   min-height: 1lh;
   margin: 0;
@@ -12779,123 +12771,49 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
-/* "Transaction details" on a row of its own, under Back to Home. */
-.screen-foot > .btn.send-result__details {
+/* The hash's copy, and right of it the way to the explorer. */
+.send-result__hash {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.send-result__explorer {
+  display: inline-grid;
+  place-items: center;
+  width: var(--space-7);
+  height: var(--space-7);
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) 0;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  transition: background-color var(--duration) var(--ease);
+}
+
+.send-result__explorer:is(:hover, :focus-visible, :active) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.send-result__explorer > svg {
+  width: var(--text-mono);
+  height: var(--text-mono);
+}
+
+/* "Transaction details", or Back to Home where it is the second of two, on a row of its own. */
+.screen-foot > .btn:is(.send-result__details, .send-result__home) {
   flex-basis: 100%;
 }
 
-/* The short panel's picture, half the grid, waits hidden on a tall panel. */
-.send-result__stage > .paid-art--short {
-  display: none;
-}
-
-/* A short panel, under 700 px tall (17 Dec, Q191): the picture on half the grid, 7 rows tall, the
-   column's gaps and the facts' padding a step tighter, so nothing scrolls at 320 × 600. */
+/* A short panel, under 700 px tall (17 Dec, Q191): the column's gaps and the facts' padding a step
+   tighter, so nothing scrolls at 320 × 600 and the picture keeps its room. */
 @media (height < 43.75rem) {
   .send-result {
     gap: var(--space-2);
   }
 
-  .send-result__stage {
-    height: calc(7 * var(--leading-tight) * var(--text-glyph-fine));
-  }
-
-  .send-result__stage > .paid-art:not(.paid-art--short) {
-    display: none;
-  }
-
-  .send-result__stage > .paid-art--short {
-    display: block;
-  }
-
   .send-result .tx-facts__group {
     padding-block: var(--space-2);
   }
-}
-
-/* The blocks: DM Mono's advance across, the grid's row down, 28 × 14 at 117.6 px (on a short panel
-   14 × 7 at 58.8). Each cell's hex over it while it waits; once it ends the hex has gone, the
-   check's characters amber, the cross's the night's red. A failure's characters go slower
-   (--paid-go). */
-.paid-art {
-  --paid-go: var(--duration);
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-glyph-fine);
-  line-height: var(--leading-tight);
-  white-space: pre;
-  color: var(--heading-color);
-  user-select: none;
-}
-
-.paid-art.is-failed {
-  --paid-go: var(--beat);
-}
-
-.paid-art__row {
-  display: block;
-}
-
-.paid-art__cell {
-  position: relative;
-}
-
-.paid-art__cell.is-amber {
-  color: var(--state-amber);
-}
-
-.paid-art__cell.is-danger {
-  color: var(--bar-danger);
-}
-
-.paid-art__cell[data-h]::before {
-  content: attr(data-h);
-  position: absolute;
-  inset: 0;
-  color: var(--text-muted);
-}
-
-.paid-art:not(.is-waiting) .paid-art__cell::before {
-  color: transparent;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  /* Each hex shows as the front passes (--fill), then switches to its other and back, 9 beats
-     apart, from --swap; once it ends the switching stops where it is, the hex goes and the check's
-     or the cross's character shows at --at. The cell itself waits still, so its character starts
-     at the end. */
-  .paid-art:not(.is-still) .paid-art__cell[data-h]::before {
-    animation:
-      paid-in var(--duration) var(--ease) calc(var(--fill) * 1ms) backwards,
-      blocks-swap calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite;
-  }
-
-  .paid-art:not(.is-waiting):not(.is-still) .paid-art__cell {
-    animation: paid-in var(--paid-go) var(--ease) calc(var(--at) * 1ms) backwards;
-  }
-
-  .paid-art:not(.is-waiting):not(.is-still) .paid-art__cell[data-h]::before {
-    animation:
-      paid-in var(--duration) var(--ease) calc(var(--fill) * 1ms) backwards,
-      blocks-swap calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite paused,
-      blocks-go var(--paid-go) var(--ease) calc(var(--at) * 1ms) backwards;
-  }
-}
-
-/* A character shows: from nothing to its own colour. */
-@keyframes paid-in {
-  from { color: transparent; }
-}
-
-/* A cell's hex the first half of the loop, its other hex the second; the hex goes as the end's
-   character shows. */
-@keyframes blocks-swap {
-  0% { content: attr(data-h); }
-  50%, 100% { content: attr(data-alt); }
-}
-
-@keyframes blocks-go {
-  from { color: var(--text-muted); }
 }
 
 /* =============================================================================================
@@ -14235,17 +14153,22 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 /* =============================================================================================
    60. The submitting strip (extension, 21 Dec; Max's pick, Copy Option 2A; issue #364 of the
-   public repository, Q348): once a site's transaction or a cancellation is signed with the hold
+   public repository, Q348; the small turning field in the loading bands' place, Sent and Paid,
+   22 Dec, his pick D7: "a D7 version that is not so dense, and with less characters"):
+   once a site's transaction or a cancellation is signed with the hold
    and saved in this browser, its review sheet (57, 58) closes back to the screen under it at once,
    and one compact row under the site bar says what is going out, while it goes.
    Where: directly under the connected site bar (48), in the flow, its own row: the bar keeps its
    44 px and its rule; on a screen with no site bar (every screen but Home, 48), in the same place,
    under the screen bar, before the body. Ruled below as the bar is, on night with its grain; it
    scrolls with the bar. One line, --target tall (44 px) in every state, so a change of state
-   moves nothing: the small loading bands (.bands--small.bands--loading, V-36: three violet bands,
-   pending, the light crossing them every --loop), --space-2, then the words at the label size in
+   moves nothing: the picture (.submit-strip__mark, V-44, visuals/paid.js: 14
+   characters, as 53's at its state), --space-2, then the words at the label size in
    the main ink, on one line at 320 px and up, cut with "…" before they would wrap.
      Sending: "Sending transaction…".
+     Sent, once the relayer has put it on its way: "Sent, waiting for its block…".
+     Paid, once the wallet has verified its receipt: "Paid", semibold in the light amber, the
+       characters meeting in the middle and going as the check draws in, for 3 s; then the strip goes.
      Cancelling: "Cancelling transaction…".
      Still pending, about 30 s on: "Still pending · Open", the whole row one link (or a button) to
        Pending transfer, Open semibold with the row's chevron (nav-next) --space-1 after it, one
@@ -14254,21 +14177,23 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    screen shows it in the same frame the sheet closes, so the screen comes back with the strip in
    place and nothing moves in sight; it goes in the same frame the transfer leaves pending (paid,
    failed or cancelled; the outcome takes over, 53), so the screen moves once, by the strip's own
-   height, 44 px and its rule, and never more. Its one motion is the bands' light, V-36's;
-   with reduced motion they stand still, violet.
+   height, 44 px and its rule, and never more. Its one motion is the picture's (V-44); with reduced
+   motion one still frame a state, and the check at once.
    Words: the strip is a polite status (.submit-strip, role="status"), there from the screen's
    first frame and empty while nothing goes out, so each state is said as it comes; empty, it
-   takes no room and no rule. The bands are aria-hidden; the dot is aria-hidden, so the link reads
+   takes no room and no rule. The picture is aria-hidden; the dot is aria-hidden, so the link reads
    "Still pending Open".
    Contrast on night (#141929): the words and Open --ink-on-dark 15.3:1, the dot and the chevron
-   --ink-muted-night 6.2:1; on the hovered row (--tint-hover) 12.5 and 5.1:1; the bands
-   --state-violet 3.3:1, their light --state-amber 8.3:1; the rule --rule-night 1.5:1, decoration.
+   --ink-muted-night 6.2:1; on the hovered row (--tint-hover) 12.5 and 5.1:1; "Paid"
+   --state-amber-text-dark 12.1:1; the picture's characters as 53's, its check --state-amber
+   8.3:1; the rule --rule-night 1.5:1, decoration.
    <div class="submit-strip stratum--night stratum--grain" role="status">
-     <p class="submit-strip__row"><span class="bands bands--small bands--loading" aria-hidden="true"><span class="band"></span><span class="band"></span><span class="band"></span></span><span class="submit-strip__words">Sending transaction…</span></p>
+     <a class="submit-strip__row" href="#/pending"><span class="submit-strip__mark" aria-hidden="true"><canvas></canvas></span><span class="submit-strip__words">Sending transaction…</span></a>
    </div>
    Cancelling: the same, its words "Cancelling transaction…".
+   Paid: <span class="submit-strip__mark" aria-hidden="true"><canvas></canvas><svg class="submit-strip__check" viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5 9.5 17 19 7"/></svg></span><span class="submit-strip__words submit-strip__words--paid">Paid</span>
    Still pending:
-     <a class="submit-strip__row" href="#/pending"><span class="bands bands--small bands--loading" aria-hidden="true">…</span>
+     <a class="submit-strip__row" href="#/pending"><span class="submit-strip__mark" aria-hidden="true"><canvas></canvas></span>
        <span class="submit-strip__words">Still pending<span aria-hidden="true"> · </span><span class="submit-strip__open">Open<svg class="list-row__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span></span></a>
    ============================================================================================= */
 
@@ -14314,6 +14239,48 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 :is(a, button).submit-strip__row:is(:focus-visible, .is-focus) {
   outline-offset: calc(-1 * var(--focus-w));
+}
+
+/* The small picture (V-44), and at Paid the check over it, the state glyph's own stroke. */
+.submit-strip__mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--space-10);
+  height: var(--space-8);
+}
+
+.submit-strip__mark > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.submit-strip__check {
+  width: var(--space-6);
+  height: var(--space-6);
+  fill: none;
+  stroke: var(--state-amber);
+  stroke-width: 3;
+  stroke-dasharray: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* It draws in as the last characters go. */
+  .submit-strip__check {
+    animation: submit-check var(--duration-fill) var(--ease) calc(var(--beat) * 1.35) backwards;
+  }
+}
+
+@keyframes submit-check {
+  from { stroke-dashoffset: 1; }
+}
+
+.submit-strip__words--paid {
+  font-weight: var(--weight-semibold);
+  color: var(--text-amber);
 }
 
 .submit-strip__words {

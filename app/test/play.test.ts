@@ -703,6 +703,7 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     // after signing (screens/send-result.tsx): the review held to the end, the stand-in run after it
     'send-paid-blocks': pick(WALLET),
     'send-sending-blocks': pick(WALLET),
+    'send-sent': pick(WALLET),
     'send-failed-blocks': pick(WALLET),
     'send-paid-blocks-still': pick(WALLET),
     // after a co-signer's hold on a shared Safe's payment, held behind the Safe's earlier transaction
@@ -870,7 +871,9 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     await acts.sign(hash, () => {})
     expect(await acts.standing(t, hash)).toEqual({ phase: 'sending' })
     const now = Date.now()
-    vi.spyOn(Date, 'now').mockReturnValue(now + 2 * STEP_MS)
+    vi.spyOn(Date, 'now').mockReturnValue(now + STEP_MS)
+    expect(await acts.standing(t, hash)).toEqual({ phase: 'sending', sent: true })
+    vi.mocked(Date.now).mockReturnValue(now + 3 * STEP_MS)
     expect(await acts.standing(t, hash)).toMatchObject({ phase: 'paid' })
     vi.restoreAllMocks()
     expect(w.relayer.handIns.length).toBe(0)

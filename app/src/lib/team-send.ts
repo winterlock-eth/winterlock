@@ -223,13 +223,14 @@ export class RelayerStandingError extends Error {
 
 /** Where a team Safe's transaction stands: waiting for signatures (`have` of `of` that count);
  * fully signed but not handed in (`ready`; `why`, the relayer's refusal where it refused it); handed
- * in (`behind`: the Safe's nonce, where it waits at the relayer behind that earlier transaction); in
+ * in (`behind`: the Safe's nonce, where it waits at the relayer behind that earlier transaction;
+ * `sent`: the relayer says it has put it on its way, its word alone); in
  * a block not final yet (`ok`: its call succeeded, so it is paid unless a reorganization drops the
  * block); paid; failed, where its call failed or another transaction used its nonce. */
 export type TeamStanding =
   | { phase: 'signatures'; have: number; of: number }
   | { phase: 'ready'; have: number; of: number; why?: string }
-  | { phase: 'sending'; behind?: bigint }
+  | { phase: 'sending'; behind?: bigint; sent?: true }
   | { phase: 'included'; block: bigint; transaction: Hex; ok: boolean }
   | { phase: 'paid'; transaction: Hex }
   | { phase: 'failed'; transaction?: Hex; why: string }
@@ -270,7 +271,8 @@ export async function teamStanding(env: Env, local: Local, safe: Address, tx: Sa
   const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
   // the relayer's word that it is on its way, until it says included: the nonce can be used by then.
   // A later nonce waits there for the Safe's next one.
-  if (rec?.status === 'waiting' || rec?.status === 'sent') return rec.status === 'waiting' && tx.nonce > nonce ? { phase: 'sending', behind: nonce } : { phase: 'sending' }
+  if (rec?.status === 'sent') return { phase: 'sending', sent: true }
+  if (rec?.status === 'waiting') return tx.nonce > nonce ? { phase: 'sending', behind: nonce } : { phase: 'sending' }
   if (nonce > tx.nonce) {
     const used = await usedNonce(local, getAddress(safe), tx.nonce)
     if (used.safeHash.toLowerCase() === hash.toLowerCase()) return ran(used)

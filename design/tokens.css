@@ -348,7 +348,7 @@
   --duration-stack: 700ms; /* a screen of the shot stack coming forward, the others going back */
   --duration-trend: 1360ms; /* the wallet home's balance line drawing in: as long as the figure's count, four beats of 0.34 s */
   --duration-swap: 6800ms; /* a swap's two token logos in Activity (components.css, 39) trading places and back, twenty beats of 0.34 s: four to cross, six still, each way; never with reduced motion */
-  --beat: 340ms; /* the beat of the pictures drawn in characters: the intro pictures (V-43) and the blocks after signing (V-44, components.css, 53), whose characters change on it */
+  --beat: 340ms; /* the beat of the pictures drawn in characters: the intro pictures (V-43), whose characters change on it, and the check in the submitting strip (components.css, 60) */
 }
 
 /* ---- Contexts. A stratum sets the inks, rules, field edge and focus ring that sit on it;
@@ -534,7 +534,7 @@
        --ink-on-dark on night                           15.3:1  "Sending transaction…", "Still pending", "Open"
        --ink-muted-night on night                        6.2:1  the dot, Open's chevron
        on the hovered strip (--tint-hover): --ink-on-dark 12.5:1, --ink-muted-night 5.1:1
-       --state-violet on night                           3.3:1  the bands, their light --state-amber 8.3:1
+       --state-amber-text-dark on night                 12.1:1  "Paid"; its check --state-amber 8.3:1; the characters are decoration
      The site bar (14 Dec; components.css, 48): the same pairs
        --ink-on-dark on night                           15.3:1  the site's host, Disconnect's words and outline
        --ink-muted-night on night                        6.2:1  "Connected", the account's line, its chevron

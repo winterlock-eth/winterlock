@@ -219,7 +219,7 @@ describe('the flat port', () => {
     await expect(p.sign!(r, () => {})).rejects.toThrow(TEXTS.again)
     await sent.mock.calls[0][0].run
     expect(F.flatPayment).toHaveBeenCalledOnce()
-    expect(F.flatPayment.mock.calls[0].slice(2)).toEqual([fr.intent, undefined, fr.quote, fr.tree, fr.wallet])
+    expect(F.flatPayment.mock.calls[0].slice(2)).toEqual([fr.intent, expect.any(Function), fr.quote, fr.tree, fr.wallet])
     expect(sent).toHaveBeenCalledOnce()
     expect(sent.mock.calls[0][0]).toMatchObject({ review: r, flat: fr })
   })

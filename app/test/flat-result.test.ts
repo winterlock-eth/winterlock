@@ -103,9 +103,9 @@ afterEach(async () => {
 const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
 
 /** The result screen over a payment of 0.001 ETH to TO whose run of flatPayment is `run`. */
-async function result(run: Promise<unknown>) {
+async function result(run: Promise<unknown>, onItsWay: Promise<void> = new Promise(() => {})) {
   run.catch(() => {})
-  const sent = { review: { to: TO, amount: 10n ** 15n, decimals: 18, unit: 'ETH' }, flat: { quote: { hash: HASH } }, run } as unknown as Sent
+  const sent = { review: { to: TO, amount: 10n ** 15n, decimals: 18, unit: 'ETH' }, flat: { quote: { hash: HASH } }, run, onItsWay } as unknown as Sent
   // a screen of its own each time, as after each hold
   await act(() => render(null, root as never))
   await act(() => render(h(FlatResult, { env: env as never, sent, chain: CHAIN, safe: SAFE, home: `/safe/${CHAIN}/${SAFE}`, own, onAgain: () => {} }), root as never))
@@ -119,6 +119,31 @@ describe('the result after the hold', () => {
   it('Sending while flatPayment runs', async () => {
     await result(new Promise(() => {}))
     expect(last()).toMatchObject({ phase: 'sending', hash: null, safeTxHash: HASH, onCheck: undefined })
+  })
+
+  it('Sent once the relayer has put it on its way, on its word alone: no hash, no details, nothing recorded; Paid only as the wallet records it', async () => {
+    let way = () => {}
+    let done = () => {}
+    await result(new Promise<void>((r) => (done = r)), new Promise<void>((r) => (way = r)))
+    expect(last()).toMatchObject({ phase: 'sending', relayed: true })
+    way()
+    await settle()
+    expect(last()).toMatchObject({ phase: 'sent', hash: null, details: undefined, settling: undefined })
+    expect(F.recordRecipient).not.toHaveBeenCalled()
+    F.lastFlatOutcome.mockResolvedValue({ status: 'paid', hash: HASH, transaction: TX })
+    done()
+    for (let i = 0; i < 5; i++) await settle()
+    expect(last()).toMatchObject({ phase: 'paid', hash: TX })
+    expect(F.shown.filter((p, i) => p.phase === 'sent' && F.shown[i - 1]?.phase !== 'sent')).toHaveLength(1)
+  })
+
+  it('the relayer’s word that comes after the outcome changes nothing', async () => {
+    let way = () => {}
+    F.lastFlatOutcome.mockResolvedValue({ status: 'paid', hash: HASH, transaction: TX })
+    await result(Promise.resolve(), new Promise<void>((r) => (way = r)))
+    way()
+    await settle()
+    expect(last()).toMatchObject({ phase: 'paid', hash: TX })
   })
 
   it('paid as the wallet records it, the recipient kept for the next Send', async () => {

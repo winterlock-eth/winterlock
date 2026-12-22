@@ -305,8 +305,10 @@ type Included = { hash: Hex; payment: bigint }
  * payment stays pending in the wallet (Home's waiting row), so no screen pins this as an error. */
 export const STILL_PENDING = 'The transaction is still pending. Check the Safe before trying again.'
 
+/** `onSent`: called once where the relayer's record says it has put the payment on its way
+ * ("sent"), for display only: it is the relayer's word, not a payment in a block. */
 export async function deliverFlat(quote: RelayIdentity, tx: SafeTx, signatures: Hex,
-  recover?: (missing: boolean) => Promise<Included | undefined>) {
+  recover?: (missing: boolean) => Promise<Included | undefined>, onSent?: () => void) {
   const { safe, chain: chainId, hash, url } = quote
   if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
   const safeTx = flatTxJson(tx)
@@ -324,6 +326,7 @@ export async function deliverFlat(quote: RelayIdentity, tx: SafeTx, signatures: 
       rec = await send()
     }
   } else rec = await send()
+  let said = false
   while (true) {
     if (rec.id !== hash || rec.chainId !== chainId || rec.safe !== safe || rec.nonce !== safeTx.nonce ||
         rec.currency !== 'ETH' || !matches(tx, rec.safeTx)) throw new Error('Relayer status does not match the signed payment.')
@@ -334,6 +337,10 @@ export async function deliverFlat(quote: RelayIdentity, tx: SafeTx, signatures: 
       return { hash: rec.txHash, payment: uint(rec.payment) }
     }
     if (rec.status !== 'waiting' && rec.status !== 'sent') throw new Error('Unknown relayer status.')
+    if (rec.status === 'sent' && !said) {
+      said = true
+      onSent?.()
+    }
     if (Date.now() >= deadline) throw new Error(STILL_PENDING)
     await new Promise(resolve => setTimeout(resolve, 500))
     rec = await request<RelayedView>(url, `/transactions/${hash}`, undefined, 15_000, chainId)
