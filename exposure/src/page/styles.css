@@ -1881,3 +1881,31 @@ footer:not(.site-footer) a {
     display: none;
   }
 }
+
+.actions {
+  margin-block: var(--space-5);
+}
+
+.actions details {
+  border-bottom: var(--rule-w) solid var(--rule);
+  padding-block: var(--space-2);
+}
+
+.actions summary {
+  cursor: pointer;
+}
+
+.actions summary strong {
+  display: inline-block;
+  min-width: min(16rem, 100%);
+  margin-right: var(--space-2);
+}
+
+.actions small {
+  display: block;
+}
+
+.actions p {
+  margin-block: var(--space-1);
+  overflow-wrap: anywhere;
+}

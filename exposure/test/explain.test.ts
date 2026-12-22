@@ -178,7 +178,7 @@ describe('wording', () => {
     expect(text['unused']).toMatch(/no executed transaction of this Safe with a key signature/)
     expect(text['no keys']).toBe('None of its owners is a plain key, so there is no key to replace.')
     expect(text['unknown, service not read']).toMatch(/couldn’t be read/)
-    expect(text['unknown, not official']).toMatch(/isn’t made of Safe’s official contracts/)
+    expect(text['unknown, not official']).toMatch(/could not verify this Safe’s code/)
   })
 
   it('rotating never reads as protected: it names the window that stays open', () => {
@@ -214,7 +214,7 @@ describe('wording', () => {
       'With this elliptic-curve owner hash-based instead, the threshold of 1 could no longer be reached without a hash-based owner.',
     )
     expect(explain.verdictText(one)[0]).toBe(
-      'This Safe needs 1 of its 3 owners to sign. 1 owner is exposed: the public key behind it is already known. An attacker able to derive private keys from public keys could sign as that owner and move the Safe’s funds without any owner signing.',
+      'This Safe needs 1 of its 3 owners to sign. 1 owner is exposed: the public key behind it is already known. An attacker able to derive private keys from public keys could sign as that owner and reach the owner threshold. Guards and policies may still restrict payments.',
     )
     const all = report(1, ['exposed', 'not-known'])
     expect(explain.changeText(all.changes[0], all.verdict)).toMatch(/^With all 2 of these elliptic-curve owners hash-based instead/)
@@ -224,14 +224,14 @@ describe('wording', () => {
     const r = report(1, ['unknown'], 2)
     expect(explain.verdictText(r)).toEqual([
       'This Safe needs its only owner to sign. No owner is known to sign with an elliptic-curve key, but this check can’t classify 1 owner. If it can be signed for with elliptic-curve keys, the threshold could be reached that way; if not, it couldn’t.',
-      '2 modules are enabled. A module can move funds without the owners’ signatures, and this check doesn’t analyse modules.',
+      '2 modules are enabled. Modules may authorize actions separately. This check doesn’t evaluate their permissions.',
     ])
     expect(explain.changeText(r.changes[0], r.verdict)).toMatch(/^With this unclassified owner hash-based instead/)
   })
 
   it('the threshold in words', () => {
     expect(explain.verdictText(report(2, ['not-known', 'not-known']))[0]).toBe(
-      'This Safe needs all 2 of its owners to sign. 2 owners sign with elliptic-curve keys, enough to reach that threshold. None of them is known to be exposed today. Each signature makes its key’s public key known, so as these owners sign, the Safe becomes open to an attacker able to derive private keys from public keys.',
+      'This Safe needs all 2 of its owners to sign. 2 owners sign with elliptic-curve keys, enough to reach that threshold. None of them is known to be exposed today. Each signature makes its key’s public key known, so as these owners sign, an attacker able to derive private keys from public keys could reach the owner threshold.',
     )
     expect(explain.verdictText(report(1, ['hash-based']))[0]).toBe('This Safe needs its only owner to sign. No owner signs with an elliptic-curve key, so every signature that counts comes from a hash-based owner. No module is enabled.')
     expect(explain.verdictText(report(2, ['exposed', 'hash-based', 'hash-based']))[0]).toBe(

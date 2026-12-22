@@ -3,7 +3,8 @@
 
 import { type Address, type Hex, concat, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, encodePacked, getAddress, isHex, keccak256, pad, parseAbi, size, toHex } from 'viem'
 import { PASSKEY_FACTORIES, PASSKEY_SHARED_SIGNER, SENTINEL, SLOTS } from '../src/lib/known'
-import vectors from './vectors/standard-owner.json'
+import safeCode from './vectors/safe-runtime.json' with { type: 'json' }
+import vectors from './vectors/standard-owner.json' with { type: 'json' }
 
 /** The standard owner's builds and the verifiers' code (test/vectors/standard-owner.json). */
 function checkedCode<T extends { code: string }>(build: T) {
@@ -26,11 +27,19 @@ export const PROXY_141: Hex =
 /** The runtime code of ProxyFactory 1.0.0's proxies. */
 export const PROXY_100: Hex =
   '0x608060405273ffffffffffffffffffffffffffffffffffffffff600054163660008037600080366000845af43d6000803e6000811415603d573d6000fd5b3d6000f3fea165627a7a723058201e7d648b83cfac072cbccefc2ffc62a6999d4a050ee87a721942de1da9670db80029'
+export const SAFE_130: Address = '0xd9Db270c1B5E3Bd161E8c8503c55cEABeE709552'
+export const HANDLER_130: Address = '0xf48f2B2d2a534e402487b3ee7C18c33Aec0Fe5e4'
+export const CALLBACK_111: Address = '0xd5D82B6aDDc9027B22dCA772Aa68D5d74cdBdF44'
 export const SAFE_L2_141: Address = '0x29fcB43b46531BcA003ddC8FCB67FFE91900C762'
+export const SAFE_150: Address = '0xFf51A5898e281Db6DfC7855790607438dF2ca44b'
+export const HANDLER_141: Address = '0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99'
+export const SAFE_RUNTIME = safeCode as Record<keyof typeof safeCode, Hex>
 export const SAFE_100: Address = '0xb6029EA3B2c51D09a50B53CA8012FeEB05bDa35A'
 export const SOME_CODE: Hex = '0x6080604052348015600f57600080fd5b50600436106028576000'
 
 const SAFE_ABI = parseAbi([
+  'function approvedHashes(address owner, bytes32 hash) view returns (uint256)',
+  'function signedMessages(bytes32 hash) view returns (uint256)',
   'function getOwners() view returns (address[])',
   'function getThreshold() view returns (uint256)',
   'function nonce() view returns (uint256)',
@@ -70,7 +79,15 @@ export class FakeChain {
   /** Addresses whose reads fail, as if the endpoint gave up on them. */
   failing = new Set<string>()
 
-  constructor(public chainId = 11155111) {}
+  constructor(public chainId = 11155111) {
+    this.set(SAFE_130, { code: SAFE_RUNTIME.singleton130 })
+    this.set(HANDLER_130, { code: SAFE_RUNTIME.handler130 })
+    this.set(CALLBACK_111, { code: SAFE_RUNTIME.callback111 })
+    this.set(SAFE_L2_141, { code: SAFE_RUNTIME.singletonL2141 })
+    this.set(SAFE_150, { code: SAFE_RUNTIME.singleton150 })
+    this.set(SAFE_100, { code: SAFE_RUNTIME.singleton100 })
+    this.set(HANDLER_141, { code: SAFE_RUNTIME.handler141 })
+  }
 
   set(address: Address, a: Account): Address {
     this.accounts.set(address.toLowerCase(), { ...this.accounts.get(address.toLowerCase()), ...a })
@@ -120,9 +137,13 @@ export class FakeChain {
   /** A Safe: an official 1.4.1 proxy on the official SafeL2 singleton, unless told otherwise. */
   safe(
     address: Address,
-    o: { owners: Address[]; threshold: number; modules?: Address[]; singleton?: Address; code?: Hex; guard?: Address; fallbackHandler?: Address; balance?: bigint; v100?: boolean },
+    o: {
+      approved?: (owner: Address, hash: Hex) => boolean
+      signed?: (hash: Hex) => boolean
+      owners: Address[]; threshold: number; modules?: Address[]; singleton?: Address; code?: Hex; guard?: Address; moduleGuard?: Address; legacyCursor?: boolean; fallbackHandler?: Address; balance?: bigint; v100?: boolean },
   ): Address {
     const storage: Record<string, Hex> = { [SLOTS.singleton]: pad(o.singleton ?? (o.v100 ? SAFE_100 : SAFE_L2_141)) }
+    if (o.moduleGuard) storage[SLOTS.moduleGuard] = pad(o.moduleGuard)
     if (o.guard) storage[SLOTS.guard] = pad(o.guard)
     if (o.fallbackHandler) storage[SLOTS.fallbackHandler] = pad(o.fallbackHandler)
     const modules = o.modules ?? []
@@ -134,6 +155,10 @@ export class FakeChain {
       call: (data) => {
         const { functionName, args } = decodeFunctionData({ abi: SAFE_ABI, data })
         switch (functionName) {
+          case 'approvedHashes':
+            return encodeFunctionResult({ abi: SAFE_ABI, functionName, result: o.approved?.(args[0], args[1]) ? 1n : 0n })
+          case 'signedMessages':
+            return encodeFunctionResult({ abi: SAFE_ABI, functionName, result: o.signed?.(args[0]) ? 1n : 0n })
           case 'getOwners':
             return encodeFunctionResult({ abi: SAFE_ABI, functionName, result: o.owners })
           case 'getThreshold':
@@ -143,8 +168,9 @@ export class FakeChain {
           case 'getModulesPaginated': {
             if (o.v100) throw new Revert()
             const size = Number(args[1])
-            const page = modules.slice(0, size)
-            const next = modules.length > size ? modules[size - 1] : SENTINEL
+            const start = args[0] === SENTINEL ? 0 : modules.indexOf(args[0]) + 1
+            const page = modules.slice(start, start + size)
+            const next = modules.length > start + size ? modules[start + size - (o.legacyCursor ? 0 : 1)] : SENTINEL
             return encodeFunctionResult({ abi: SAFE_ABI, functionName, result: [page, next] })
           }
           case 'getModules':

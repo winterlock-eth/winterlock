@@ -3,7 +3,7 @@
 // endpoint and Safe's Transaction Service.
 
 import { type Page, expect, test } from '@playwright/test'
-import { FakeChain, SOME_CODE, addr } from '../test/fake'
+import { FakeChain, HANDLER_141, SAFE_L2_141, SOME_CODE, addr } from '../test/fake'
 
 const LIVE = process.env.EXPOSURE_LIVE === '1'
 
@@ -75,16 +75,47 @@ test('on a phone-sized screen, pressing Check brings the result into view', asyn
   await expect(page.locator('#result')).toBeInViewport()
 })
 
-test('an unclassified signer stays unknown when opened from its Safe', async ({ page }) => {
-  const chain = new FakeChain()
-  const owner = chain.set(addr('unknown contract'), { code: SOME_CODE })
-  const safe = chain.safe(addr('safe'), { owners: [owner], threshold: 1 })
+async function mockRpc(page: Page, chain: FakeChain) {
   await page.route('https://**', async route => {
     const input = route.request().postDataJSON()
     const reply = async (call: { method: string; params?: unknown[]; id: number }) =>
       ({ jsonrpc: '2.0', id: call.id, result: await chain.request(call) })
     await route.fulfill({ json: Array.isArray(input) ? await Promise.all(input.map(reply)) : await reply(input) })
   })
+}
+
+test('one key behind two owner positions is visible before opening the evidence', async ({ page }) => {
+  const chain = new FakeChain()
+  const key = chain.key(addr('shared'), 1)
+  const child = chain.safe(addr('child'), { owners: [key], threshold: 1, fallbackHandler: HANDLER_141 })
+  const safe = chain.safe(addr('root'), { owners: [key, child], threshold: 2 })
+  await mockRpc(page, chain)
+  await page.goto('/#/sep:' + safe)
+  await expect(page.getByText(/One signing key could meet/)).toBeVisible()
+  await page.locator('#evidence').getByText('The evidence in full').click()
+  await expect(page.getByText(/Shared signing key ·/)).toBeVisible()
+  await expect(page.getByText(/The child handler accepts this request/)).toBeVisible()
+})
+
+test('mismatched code at known addresses never gets a trusted label', async ({ page }) => {
+  const chain = new FakeChain()
+  chain.set(SAFE_L2_141, { code: SOME_CODE })
+  chain.set(HANDLER_141, { code: SOME_CODE })
+  const safe = chain.safe(addr('safe'), { owners: [chain.key(addr('key'), 1)], threshold: 1, fallbackHandler: HANDLER_141 })
+  await mockRpc(page, chain)
+  await page.goto('/#/sep:' + safe)
+  await expect(page.locator('#verdict')).toHaveText('Can’t tell')
+  await page.locator('#evidence').getByText('The evidence in full').click()
+  await expect(page.getByText('Singleton · Runtime mismatch')).toBeVisible()
+  await expect(page.getByText('Fallback handler · Runtime mismatch')).toBeVisible()
+  await expect(page.getByText(/CompatibilityFallbackHandler/)).toHaveCount(0)
+})
+
+test('an unclassified signer stays unknown when opened from its Safe', async ({ page }) => {
+  const chain = new FakeChain()
+  const owner = chain.set(addr('unknown contract'), { code: SOME_CODE })
+  const safe = chain.safe(addr('safe'), { owners: [owner], threshold: 1 })
+  await mockRpc(page, chain)
   await page.goto('/#/sep:' + safe)
   await expect(page.locator('#verdict')).toHaveText('Can’t tell')
   await expect(page.locator('#sentence')).toContainText('the check can’t classify 1 owner')
@@ -190,4 +221,23 @@ test.describe('live lookups on Sepolia', () => {
     expect(new Set(w.origins)).toEqual(new Set([baseURL, 'https://ethereum-sepolia-rpc.publicnode.com', 'https://api.safe.global']))
     expect(w.errors).toEqual([])
   })
+})
+
+test('keeps guard uncertainty separate from message and operation support on mobile', async ({ page }) => {
+  const chain = new FakeChain()
+  const safe = chain.safe(addr('guarded'), {
+    owners: [chain.key(addr('key'), 1)], threshold: 1, guard: addr('guard'), fallbackHandler: HANDLER_141,
+  })
+  await page.setViewportSize({ width: 360, height: 800 })
+  await mockRpc(page, chain)
+  await page.goto('/#/sep:' + safe)
+  const payment = page.locator('[data-action="payment"]')
+  await expect(payment.locator('summary')).toContainText('Unknown')
+  await payment.locator('summary').click()
+  await expect(payment).toContainText('transaction guard may restrict')
+  await expect(page.locator('[data-action="configuration"] summary')).toContainText('Unknown')
+  await expect(page.locator('[data-action="message"] summary')).toContainText('Classical keys can suffice')
+  await expect(page.locator('[data-action="message"] summary')).toContainText('Other routes unresolved')
+  await expect(page.locator('[data-action="user-operation"] summary')).toContainText('Unavailable')
+  expect(await page.locator('.actions').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
