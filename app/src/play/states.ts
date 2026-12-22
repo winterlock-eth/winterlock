@@ -75,6 +75,8 @@ import { WELCOME_STATES } from './states-welcome'
 import { PASSKEY_STATES } from './states-passkey'
 // The submitting strip under the site bar (Copy 2A; #364): apart, as the lines above
 import { STRIP_STATES } from './states-strip'
+// The payment's end, tries for the open decisions: apart, as the lines above
+import { PAID_STATES } from './states-paid'
 // The flat wallet's Activity, ours over what the wallet reads (#336): apart, as the lines above
 import { FLAT_ACTIVITY_STATES } from './states-flat-activity'
 // A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
@@ -1792,6 +1794,7 @@ export const STATES: State[] = [
   { id: 'flat-sites', label: 'The flat wallet’s Connected sites, from the menu on Home (local build, tester build): “https://app.example.org sees your wallet” and Disconnect, which ends the connection and tells the site; no WalletConnect, as the flat wallet has none', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([SITE]) },
   { id: 'flat-sites-none', label: 'The flat wallet’s Connected sites with none connected: “None yet”, as the test networks’ build always shows it (its extension gives sites no provider)', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([]) },
   ...STRIP_STATES,
+  ...PAID_STATES,
 ]
 
 const safe = `/safe/${CHAIN}/${SAFE}`
