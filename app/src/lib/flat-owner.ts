@@ -24,7 +24,7 @@ import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { historyFloor, logBlocks } from './flat-chain-params'
-import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock, isNotice, outcomeId } from './flat-receipt'
+import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock, isNotice, loggedExecution, outcomeId } from './flat-receipt'
 import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, grantFlat, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, Refused, recordStatelessThen } from './keylog'
 import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, isPrunedHistory, readChainLogs } from './log-range'
@@ -1642,7 +1642,14 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
       let floor = 0n
       try { floor = walletFloor(k) } catch {}
       const start = BigInt(saved.block) > floor ? BigInt(saved.block) : floor
-      run = await consumedNonce(local, safe, intended, start, blockNumber)
+      run = await consumedNonce(local, safe, intended, start, blockNumber).catch(async e => {
+        // No state that old: this wallet's own transactions are still found by their events.
+        if (!(e instanceof HistoryUnavailableError)) throw e
+        const own = [saved!.hash, ...(saved!.original ? [saved!.original.hash] : [])]
+        const found = await loggedExecution(local, safe, intended, own, start, blockNumber).catch(() => undefined)
+        if (!found) throw e
+        return found
+      })
     }
     const winner = run
     const match = winner.safeHash === saved.hash ? saved : saved.original?.hash === winner.safeHash ? saved.original : undefined
