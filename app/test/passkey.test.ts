@@ -566,6 +566,7 @@ describe('in a page', () => {
 describe('the play states', () => {
   it('list the setup’s choice and the passkey’s lock, each once in the catalog', () => {
     expect(PASSKEY_STATES.map((s) => s.id)).toEqual([
+      'passkey-real',
       'signup-lock-choice',
       'signup-lock-choice-refused',
       'signup-lock-choice-flat',
