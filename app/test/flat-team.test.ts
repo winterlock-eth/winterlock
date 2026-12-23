@@ -6,9 +6,10 @@ import { flatManagerOps } from '../src/core/ops'
 import { type Ctx, safeState } from '../src/lib/chain'
 import type { ChainConfig } from '../src/lib/chains'
 import { type Listed, checkConfirmations, safeTxData } from '../src/lib/confirmations'
-import { type StatelessRecord, all, get } from '../src/lib/db'
+import { type StatelessRecord, all, get, openDb } from '../src/lib/db'
 import {
-  FACTORY_ABI, type Local, OWNER_ABI, TEAM_ROW, connectFlat, grantTeamKey, readFlat, readJoin, replaceFlatDevice, setupFlat, stored,
+  FACTORY_ABI, type Local, OWNER_ABI, TEAM_ROW, confirmEnrollment, connectFlat, grantTeamKey, prepareEnrollment, readFlat, readJoin,
+  replaceFlatDevice, setupFlat, stored,
   teamState, teamVote,
 } from '../src/lib/flat-owner'
 import { type Core, Refused } from '../src/lib/keylog'
@@ -16,7 +17,8 @@ import { type SafeTx, batchTx, cancelTx, execCalldata, pack, parseSignature, saf
 import { TEAM_TEXTS } from '../src/lib/team-send'
 import { DEFAULT_HANDLER, SENTINEL, SLOTS } from '../src/lib/safe-settings'
 import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
-import { directCore, freshDb, randAddress, wasm } from './flat-helpers'
+import { createVault, deleteEverything } from '../src/lib/vault'
+import { TEST_PASSWORD, directCore, freshDb, randAddress, wasm } from './flat-helpers'
 
 // The local browser wallet's build: Safe's code pinned from the local artifacts (scripts/wallet-local.ts).
 await vi.hoisted(async () => {
@@ -308,4 +310,65 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     // and the later one is next in turn
     expect((await counted(later, [listed(vl)])).sigs).toHaveLength(1)
   })
+
+  it('a wallet deleted in another tab while its keys, its setup, a Safe’s key or a new device wait for the chain stays deleted (#396)', async () => {
+    const DELETED = 'This wallet was deleted from this browser.'
+    const session = flatManagerOps(wasm)
+    const manager: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
+    /** A browser, and the tab in which its wallet is deleted and the next one's password is set. */
+    const browser = async () => {
+      const { db, factory } = await freshDb()
+      const tab = await openDb(factory)
+      wallets.push({ env: { db: tab, core: directCore() }, manager } as Wallet)
+      return { env: { db, core: directCore() }, tab }
+    }
+    const records = async (db: IDBDatabase) => (await all<{ key: string }>(db, 'settings')).map(r => r.key)
+    /** `local`, whose `n`th send, once in its block, finds the wallet deleted. */
+    const deletedAt = (n: number, tab: IDBDatabase, next = true): Local => ({ ...local, send: (async (...args) => {
+      const receipt = await local.send(...args)
+      if (--n === 0) {
+        await deleteEverything(tab)
+        if (next) await createVault(tab, TEST_PASSWORD, 1)
+      }
+      return receipt
+    }) as Local['send'] })
+
+    // the first keys, as the block they start from is read
+    const first = await browser()
+    const client = { ...local.client, getBlockNumber: async () => {
+      await deleteEverything(first.tab)
+      return local.client.getBlockNumber()
+    } }
+    await expect(prepareEnrollment(first.env, manager, { ...local, client })).rejects.toThrow(DELETED)
+    expect(await records(first.tab)).toEqual([])
+
+    // the setup: its last send is the grant, and nothing says it is confirmed
+    const setup = await browser()
+    const review = await prepareEnrollment(setup.env, manager, local)
+    await expect(confirmEnrollment(setup.env, manager, deletedAt(3, setup.tab), review)).rejects.toThrow()
+    expect(await records(setup.tab)).toEqual(['vault'])
+
+    // a Safe's key, deleted before the key is saved, then as its grant is in its block
+    const team = async (w: { owner: Address }, salt: bigint) => create([w.owner, key], 1, salt)
+    for (const [salt, when] of [[50n, 'reading'], [51n, 'sent']] as const) {
+      const w = await browser()
+      const safe = await team(await setupFlat(w.env, manager, local), salt)
+      const core = directCore()
+      const env = when === 'sent' ? w.env : { ...w.env, core: { call: (async (op: string, ...rest: any[]) => {
+        const out = await (core.call as any)(op, ...rest)
+        if (op === 'newDeviceKey') await deleteEverything(w.tab)
+        return out
+      }) as Core['call'] } }
+      const run = grantTeamKey(env, manager, when === 'sent' ? deletedAt(1, w.tab) : local, safe)
+      if (when === 'reading') await expect(run).rejects.toThrow(DELETED)
+      else await expect(run).rejects.toThrow()
+      expect(await records(w.tab)).toEqual(when === 'sent' ? ['vault'] : [])
+    }
+
+    // a new device: its key saved, then in its place once the chain has it
+    const device = await browser()
+    const before = await setupFlat(device.env, manager, local)
+    await expect(replaceFlatDevice(device.env, manager, deletedAt(1, device.tab), before)).rejects.toThrow(DELETED)
+    expect(await records(device.tab)).toEqual(['vault'])
+  }, 60_000)
 })
