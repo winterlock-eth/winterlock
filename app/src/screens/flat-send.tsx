@@ -17,6 +17,7 @@ import { readCtx, shownName } from '../lib/account-networks'
 import { SIGNER_PARTY, detailPage } from '../lib/activity'
 import { exactUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
+import { failedWords } from '../lib/rpc-errors'
 import type { Env } from '../lib/flows'
 import { type FlatAccount, PAYMENT_SAVED, PAYMENT_SENT, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNextPayment, requireReviewedAccount, resolveFlatPayment } from '../lib/flat-owner'
 import { LowEth } from '../lib/flat-relay'
@@ -265,7 +266,7 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
         await recordRecipient(env.db, chain, safe, review.to).catch(() => {})
         show(await standing(env, chain, safe, expected).catch(() => ({ phase: 'pending' as const, hash: null })))
       },
-      async (e: unknown) => show(await standing(env, chain, safe, expected).catch(() => ({ phase: 'pending' as const, hash: null })), short(e)),
+      async (e: unknown) => show(await standing(env, chain, safe, expected).catch(() => ({ phase: 'pending' as const, hash: null })), failedWords(e)),
     )
   }, [])
   /** The wallet's check of the receipt: `auto`, the screen's own, which says nothing while the

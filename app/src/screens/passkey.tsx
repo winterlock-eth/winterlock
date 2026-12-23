@@ -108,7 +108,7 @@ export const TEXTS = {
     NO_BACKUP.on
       ? guardian
         ? `Without ${YOUR[way]}, this browser’s keys can’t be opened again. If you enrolled a recovery guardian, delete Winterlock’s keys here or open a fresh profile and reset with the guardian; otherwise the only way on is to start a new wallet.`
-        : `Without ${YOUR[way]}, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have recovery words”. Without them, it can’t be opened again.`
+        : `Without ${YOUR[way]}, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have a wallet”. Without them, it can’t be opened again.`
       : `Without ${YOUR[way]}, nobody can open this browser’s keys. To go on, delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.`,
   /** what "Can't unlock?" opens with when reading how this browser is locked failed */
   readForgotLead: (guardian = false, hasPassword = false) =>

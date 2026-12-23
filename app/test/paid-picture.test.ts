@@ -4,7 +4,7 @@
 // stopped, and one still frame a phase with reduced motion. The canvas is a stand-in that counts.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FAILS, FLIGHT, LOOKS, type PaidFail, type PaidMotion, type PaidPhase, advance, charAt, charsOf, isStill, markCells, motionAt, paidPicture, rgbOf } from '../../design/visuals/paid.js'
+import { FAIL, FLIGHT, LOOKS, type PaidMotion, type PaidPhase, advance, charAt, charsOf, isStill, markCells, motionAt, paidPicture, rgbOf } from '../../design/visuals/paid.js'
 
 /** The picture `seconds` on at 60 frames a second. */
 const after = (from: PaidPhase | PaidMotion, to: PaidPhase, seconds: number) => {
@@ -14,13 +14,13 @@ const after = (from: PaidPhase | PaidMotion, to: PaidPhase, seconds: number) => 
 }
 
 describe('how it moves', () => {
-  it('into Sent in about a second, to the check’s last frame in 1.35 s, and the same to the cross', () => {
+  it('into Sent in about a second, to the check’s last frame in 1.35 s, to the cross’s in its own', () => {
     expect(after('sending', 'sent', 0.5).sent).toBeCloseTo(0.53, 1)
     expect(after('sending', 'sent', 1)).toMatchObject({ sent: 1, end: 0 })
-    for (const end of ['paid', 'failed'] as const) {
-      expect(isStill(after('sent', end, 1), end)).toBe(false)
-      expect(after('sent', end, 1.4)).toMatchObject({ end: 1, mark: end })
-      expect(isStill(after('sent', end, 1.4), end)).toBe(true)
+    for (const [end, takes] of [['paid', 1.35], ['failed', FAIL]] as const) {
+      expect(isStill(after('sent', end, takes - 0.35), end)).toBe(false)
+      expect(after('sent', end, takes + 0.05)).toMatchObject({ end: 1, mark: end })
+      expect(isStill(after('sent', end, takes + 0.05), end)).toBe(true)
     }
   })
 
@@ -123,7 +123,7 @@ describe('when it draws', () => {
       f(now)
     }
   }
-  const start = (phase: PaidPhase, o: { still?: boolean; drawn?: boolean; fail?: PaidFail; from?: PaidPhase } = {}) => paidPicture(canvas(), { look: LOOKS.airy, phase, hash: HASH, ...o })
+  const start = (phase: PaidPhase, o: { still?: boolean; drawn?: boolean } = {}) => paidPicture(canvas(), { look: LOOKS.airy, phase, hash: HASH, ...o })
   const shown = () => drawn.map((d) => d.ch).sort().join('')
   const colors: Record<string, string> = { 'var(--state-amber)': 'rgb(240, 162, 58)', 'var(--state-danger-night)': 'color(srgb 0.725 0.298 0.337)' }
 
@@ -189,31 +189,14 @@ describe('when it draws', () => {
     expect(new Set(drawn.map((d) => d.color))).toEqual(new Set(['rgba(185,76,86,1.000)']))
   })
 
-  it('each way to the cross ends as the same cross in red, in its own time, and stops there', () => {
-    for (const fail of ['fall', 'quiet'] as const) {
-      const p = start('sent', { fail })
-      p.to('failed')
-      run(FAILS[fail] * 60 - 5)
-      expect(frames.size, fail).toBe(1)
-      run(20)
-      expect(frames.size, fail).toBe(0)
-      expect(shown(), fail).toBe(sorted(HASH))
-      expect(new Set(drawn.map((d) => d.color)), fail).toEqual(new Set(['rgba(185,76,86,1.000)']))
-    }
-  })
-
-  it('goes away from a drawn check, and nothing of it is left; comes from away into the field', () => {
-    const p = start('paid', { drawn: true })
-    p.to('away')
-    run(25)
-    expect(drawn.length).toBeGreaterThan(0)
-    run(60)
-    expect([frames.size, drawn.length]).toEqual([0, 0])
-    p.stop()
-    start('sending', { from: 'away' })
-    expect(drawn.length).toBe(0)
-    run(70)
-    expect(drawn.length).toBeGreaterThan(40)
+  it('the cross is made of the hash’s own characters, and takes its time', () => {
+    const p = start('sent')
+    p.to('failed')
+    run(FAIL * 60 - 5)
+    expect(frames.size).toBe(1)
+    run(20)
+    expect(frames.size).toBe(0)
+    expect(shown()).toBe(sorted(HASH))
   })
 
   describe('characters that fly into it', () => {

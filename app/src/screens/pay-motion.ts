@@ -1,5 +1,4 @@
-// How one screen of a payment gives way to the next, as options (src/pay-tries.ts; the wallet sets
-// none yet): Send's review to the payment's screen, and a site's review to the submitting strip.
+// How one screen of a payment gives way to the next: Send's review to the payment's screen, and a site's review to the submitting strip.
 // Decoration only, never waited for: the screen that follows is there, whole and up to date, from
 // the first frame. What was there before stays as a picture of itself, a copy no one can press, tab
 // to or hear, that fades, folds or lets its characters go; until it is gone a clear layer takes the
@@ -30,13 +29,6 @@ let running: { stop: () => void } | null = null
 export const endMotion = () => running?.stop()
 
 const q = <T extends Element = HTMLElement>(at: ParentNode, css: string) => at.querySelector<T>(css)
-
-/** The box of an element's words, not of its line. */
-function wordsBox(el: Element): DOMRect {
-  const r = document.createRange()
-  r.selectNodeContents(el)
-  return r.getBoundingClientRect()
-}
 
 /** `el` as it looks now, in a box of its own at `box` over or under the page: a copy without ids
  * or test ids, inert, scrolled as `scrolled` was. */
@@ -163,66 +155,53 @@ function fly(m: ReturnType<typeof motion>, canvas: HTMLCanvasElement | null, fro
   return new Promise((done) => picture.fly(from, over, done))
 }
 
-/** Send's review `el`, still on the page, as its hold starts the payment: it gives way to the
- * payment's screen, in the way the play page asks for. */
+/** Send's review `el`, still on the page, as its hold starts the payment: it fades, and the characters
+ * of the address paid fly into the picture of the payment's screen (Max, Q406). */
 export function reviewLeaves(el: HTMLElement) {
-  const way = PAY_TRIES.payIn
-  if (!way || reducedMotion()) return
+  if (reducedMotion()) return
   const m = motion()
   const page = document.documentElement
   const was = m.add(pictureOfScreen(el, { left: 0, top: 0, width: page.clientWidth, height: innerHeight }, scrollY, 'under'))
   once(m, () => q(document, '.send-result'), (result) => {
     const screen = result.closest('.screen')!
-    const all = [...result.children] as HTMLElement[]
-    const foot = q(screen, '.screen-foot')
-    const title = q(screen, '.screen-head')
-    const poster = q(result, '.poster')!
-    m.move(was, { opacity: [1, 0] }, way === 'rise' ? '--duration' : '--duration-light')
-    for (const e of [foot, title]) if (e) m.move(e, { opacity: [0, 1] }, '--duration-light')
-    if (way === 'rise') {
-      const after = { delay: msOf('--duration') }
-      for (const e of all) {
-        m.move(e, { opacity: [0, 1] }, '--duration-light', after)
-        m.move(e, { transform: [`translateY(${token('--space-5')})`, 'none'] }, '--duration-stack', after)
-      }
-      return m.end()
-    }
-    // once the review's own words are gone, so two screens' words never stand together
-    const later = { delay: msOf('--duration-light') }
-    if (way === 'characters') {
-      const address = q(was, '.review-summary .addr-blocks')
-      const from = address ? charactersIn(address, '.addr-blocks__prefix') : []
-      m.hide(address)
-      // the picture's own place is empty until they are in it
-      for (const e of all) if (!e.matches('.send-result__stage')) m.move(e, { opacity: [0, 1] }, '--duration-light', later)
-      return m.end(fly(m, q<HTMLCanvasElement>(result, '.send-result__stage canvas'), from))
-    }
-    for (const e of all) if (e !== poster) m.move(e, { opacity: [0, 1] }, '--duration-light', later)
-    /** `to` comes from where `from` was, at its size, which leaves the review's picture */
-    const glide = (from: HTMLElement | null, to: HTMLElement | null, words: boolean) => {
-      if (!to) return
-      if (!from) return void m.move(to, { opacity: [0, 1] }, '--duration-light', later)
-      const [a, b, own] = [words ? wordsBox(from) : from.getBoundingClientRect(), words ? wordsBox(to) : to.getBoundingClientRect(), to.getBoundingClientRect()]
-      const k = words ? parseFloat(getComputedStyle(from).fontSize) / parseFloat(getComputedStyle(to).fontSize) : a.width / b.width
-      m.hide(from)
-      m.move(to, { transform: [`translate(${a.left - own.left - (b.left - own.left) * k}px, ${a.top - own.top - (b.top - own.top) * k}px) scale(${k})`, 'none'], transformOrigin: ['0 0', '0 0'] }, '--duration-stack')
-    }
-    glide(q(was, '.review-summary .poster__figure'), q(poster, '.poster__figure'), true)
-    const to = q(poster, '.send-result__to')!
-    // its word "to" comes on in place; the picture and the name come from the review's
-    m.move(to, { color: ['transparent', getComputedStyle(to).color] }, '--duration-light', later)
-    glide(q(was, '.review-summary .addr-pic'), q(to, '.addr-pic'), false)
-    glide(q(was, '.review-summary .addr-full__name'), q(to, ':scope > :last-child'), true)
-    m.end()
+    m.move(was, { opacity: [1, 0] }, '--duration-light')
+    for (const e of [q(screen, '.screen-foot'), q(screen, '.screen-head')]) if (e) m.move(e, { opacity: [0, 1] }, '--duration-light')
+    const address = q(was, '.review-summary .addr-blocks')
+    const from = address ? charactersIn(address, '.addr-blocks__prefix') : []
+    m.hide(address)
+    // once the review's own words are gone, so two screens' words never stand together; the picture's
+    // own place is empty until the characters are in it
+    for (const e of [...result.children]) if (!e.matches('.send-result__stage')) m.move(e, { opacity: [0, 1] }, '--duration-light', { delay: msOf('--duration-light') })
+    m.end(fly(m, q<HTMLCanvasElement>(result, '.send-result__stage canvas'), from))
   })
 }
 
-/** A site's review's sheet `el`, still on the page, as its transaction, signed and saved, goes out:
- * it gives way to the strip that says so, in the way the play page asks for. `hash`: the Safe
- * transaction's. */
+/** The characters of the address a site's review deals with, from where it stands cut short in the
+ * picture `at` of that review: those shown from their places, the rest from its "…". */
+function addressIn(at: Element): PaidFrom[] {
+  // the band's last: the contract or the person it goes to, after a token's own
+  const short = [...at.querySelectorAll<HTMLElement>('.tx-band .addr-short')].at(-1)
+  if (!short) return []
+  const shown = charactersIn(short)
+  short.style.visibility = 'hidden'
+  const gap = shown.findIndex((c) => c.ch === '…')
+  if (gap < 0) return shown
+  const whole = short.dataset.address!
+  const inside = [...whole.slice(gap, whole.length - (shown.length - gap - 1))].map((ch) => ({ ...shown[gap], ch }))
+  // its 0x stays behind
+  return [...shown.slice(2, gap), ...inside, ...shown.slice(gap + 1)]
+}
+
+/** Whether a site's review folds up into the strip, which is then there under it from the start. */
+export const foldsIn = () => !PAY_TRIES.sheet || PAY_TRIES.sheet === 'fold'
+
+/** A site's review's sheet `el`, still on the page, as its transaction, signed and saved, goes out: it
+ * folds up into the strip that says so, and the characters of the address it deals with fly into the
+ * strip's picture (Max, Q409); or in the way the play page asks for (src/pay-tries.ts). `hash`: the
+ * Safe transaction's. */
 export function sheetLeaves(el: HTMLElement, hash: string | undefined) {
   const way = PAY_TRIES.sheet
-  if (!way || reducedMotion()) return
+  if (reducedMotion()) return
   const m = motion()
   const box = el.getBoundingClientRect()
   const hold = q(el, '[data-testid="flat-site-approve"]')
@@ -233,7 +212,8 @@ export function sheetLeaves(el: HTMLElement, hash: string | undefined) {
   copy.scrollTop = el.scrollTop
   once(m, () => q(document, '.submit-strip__row'), (row) => {
     const strip = row.closest<HTMLElement>('.submit-strip')!
-    if (way === 'fold') {
+    if (foldsIn()) {
+      const address = way ? [] : addressIn(copy)
       const top = Math.max(0, strip.getBoundingClientRect().top - box.top)
       const bottom = Math.max(0, box.height - top - row.getBoundingClientRect().height)
       const edge = m.add(document.createElement('div'))
@@ -246,7 +226,7 @@ export function sheetLeaves(el: HTMLElement, hash: string | undefined) {
       m.move(edge, { top: [`${box.bottom}px`, `${box.bottom - bottom}px`] }, '--duration-stack')
       // what it folded into shows once it is as small as the strip
       for (const e of [was, edge]) m.move(e, { opacity: [1, 0] }, '--duration', { delay: msOf('--duration-stack') - msOf('--duration'), composite: 'replace' })
-      return m.end()
+      return m.end(address.length ? fly(m, q<HTMLCanvasElement>(row, 'canvas'), address) : undefined)
     }
     /** what the sheet says goes first, then its ground, so two screens' words never stand together */
     const fade = (delay: number) => {

@@ -12,11 +12,11 @@
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import type { Address } from 'viem'
+import { type Address, getAddress } from 'viem'
 import { chainById } from '../lib/chains'
 import { migration } from '../lib/migrate'
 import type { SafeSigners } from '../lib/safe-check'
-import { AddrFull, Chevron, Glyph, PicAddr, Progress, Screen, ScreenFoot, StepBar, icon } from '../ui'
+import { AddrFull, Chevron, CopyButton, Glyph, PicAddr, Progress, Screen, ScreenFoot, StepBar, icon } from '../ui'
 import { ASK_TEAM_TEXTS } from './ask-team'
 import { CHECK_TEXTS } from './check'
 import type { SignerKinds } from './owners'
@@ -146,6 +146,7 @@ export const GUIDE_TEXTS = {
   now: 'Now',
   stepLabels: ['What changes', 'Make the change in Safe’s app'],
   copyStepTitle: '1. Copy your Winterlock signer',
+  copyAddress: 'Copy address',
   copyStepDoneTitle: '1. Your Winterlock signer',
   copied: 'Copied',
   exposureLink: 'See this Safe’s exposure',
@@ -634,6 +635,8 @@ export function GuideStepScreen(props: {
                     ) : null}
                   </div>
                   <AddrFull value={owner} name={ASK_TEAM_TEXTS.signer} testid="guide-your-address" copyTestid="guide-copy" onCopied={() => setCopied(true)} />
+                  {/* a button too, only here: it is this step's action (Max, Q413) */}
+                  <CopyButton text={getAddress(owner)} label={GUIDE_TEXTS.copyAddress} testid="guide-copy-button" onCopied={() => setCopied(true)} />
                 </li>
                 <li class={`guide-check-card${step1Done ? ' guide-check-card--active' : ''}`} data-testid="guide-check-2">
                   <span class="guide-check-card__title">

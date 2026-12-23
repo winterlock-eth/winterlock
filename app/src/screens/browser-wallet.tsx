@@ -34,7 +34,7 @@ import { setupSteps } from './recovery-words'
 import Security from './security'
 import { ChooseNetwork, useSetupClosed } from './setup-network'
 import { SetupReview } from './setup-review'
-import { Intro, RESTORE_ROUTE, introAt, setupAt } from './side-doors'
+import { HAVE_ROUTE, HaveWallet, Intro, RESTORE_ROUTE, introAt, setupAt } from './side-doors'
 import { SubmitStrip } from './submit-strip'
 import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
 import { WalletShell } from './wallet-shell'
@@ -98,7 +98,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   useEffect(() => {
     const moved = last.current !== path
     last.current = path
-    if (path === '/install' || settings || security || intro) {
+    if (path === '/install' || path === HAVE_ROUTE || settings || security || intro) {
       // the wallet isn't read here; a strip whose delivery is over still learns whether its payment is
       // pending. A read that fails (locked) leaves it.
       const at = submitClock()
@@ -284,6 +284,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   }
 
   if (path === '/install') return <Install />
+  if (path === HAVE_ROUTE) return <HaveWallet />
   if (intro) return <Intro kind={intro} />
   if (security) return withAlerts(<Security path={path} backup={backup} words={ownWords} />)
   // on the test networks, our Settings (screens/wallet-shell.tsx); a shell of its own, so the

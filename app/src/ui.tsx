@@ -760,8 +760,8 @@ export function CopyIconButton(props: {
 
 /** A Copy button with its done state, said in a polite live region. `primary`: the amber primary,
  * where copying is the screen's one action (Receive). */
-export function CopyButton(props: { text: string; testid?: string; label?: string; primary?: boolean }) {
-  const [done, copy] = useCopy(props.text)
+export function CopyButton(props: { text: string; testid?: string; label?: string; primary?: boolean; onCopied?: () => void }) {
+  const [done, copy] = useCopy(props.text, props.onCopied)
   return (
     <>
       <button type="button" class={`btn ${props.primary ? 'btn--primary' : 'btn--secondary'} addr__copy${done ? ' is-done' : ''}`} data-testid={props.testid} onClick={copy}>

@@ -374,6 +374,21 @@ describe('Send’s review', () => {
     expect(one(one(s.tree, 'send-foot'), 'edit-payment')).toBeDefined()
   })
 
+  it('stopped by the RPC endpoint: Try again and Change RPC, which opens Settings’ networks; no way back to the form (Q406)', async () => {
+    const { s } = await reviewed({
+      sign: async () => {
+        throw new Error('Your RPC endpoint didn’t answer.')
+      },
+    })
+    await s.act(() => hold('hold-send')!.onDone())
+    const foot = one(s.tree, 'send-foot')
+    expect([one(foot, 'hold-send'), one(foot, 'edit-payment')]).toEqual([undefined, undefined])
+    expect([text(one(foot, 'change-rpc')), one(foot, 'change-rpc').props.href]).toEqual(['Change RPC', '#/settings/networks'])
+    // a fresh review, its hold back, the error gone
+    await s.act((t) => click(t, 'send-again'))
+    expect([!!one(s.tree, 'send-review'), !!one(s.tree, 'hold-send'), one(s.tree, 'error')]).toEqual([true, true, undefined])
+  })
+
   it('Change (edit-payment) leads back to the form, every field as it stood', async () => {
     const { s } = await reviewed()
     expect(text(one(s.tree, 'edit-payment'))).toBe('Change')

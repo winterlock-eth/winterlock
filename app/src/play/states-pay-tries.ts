@@ -1,9 +1,9 @@
-// The play page's options for how a payment's screens move (Max's notes of 23 Dec on Q404 and Q405;
-// src/pay-tries.ts): from Send's review to the payment's screen, a failure, from a site's review into
-// the submitting strip, and how the strip comes and goes. Each plays by itself from a real start:
-// Send's hold, or the hold on a site's review; pick it again to see it again. Signing and sending are
-// stand-ins (play/catalog-send.tsx; the site's transaction here): nothing is signed and nothing is
-// sent. The same runs with today's cuts are send-paid-blocks, send-failed-blocks and try-bar-now.
+// How a payment's screens move, on the play page (Max's picks of 23 Dec, Q406 to Q409): from Send's
+// review to the payment's screen, a failure, from a site's review into the submitting strip, and the
+// strip's end; and the other ways from a site's review into the strip, kept to compare
+// (src/pay-tries.ts). Each plays by itself from a real start: Send's hold, or the hold on a site's
+// review; pick it again to see it again. Signing and sending are stand-ins (play/catalog-send.tsx; the
+// site's transaction here): nothing is signed and nothing is sent.
 
 import { keccak256, toHex } from 'viem'
 import { PAYMENT_SAVED, PAYMENT_SENT } from '../lib/flat-owner'
@@ -20,12 +20,9 @@ const STEP_MS = 2000
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Send's review of 0.01 ETH to Bob, held to its end, then `end` of the stand-in run. */
-const payment = (tries: PayTries, end?: StandIn['end']): Pick<State, 'route' | 'seed' | 'then'> => ({
+const payment = (end?: StandIn['end']): Pick<State, 'route' | 'seed' | 'then'> => ({
   route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
-  seed: async (db, w) => {
-    await paidSeed(end && { end })(db, w)
-    Object.assign(PAY_TRIES, tries)
-  },
+  seed: (db, w) => paidSeed(end && { end })(db, w),
   then: (w) => (end === 'failed' ? heldUntil('[data-testid="done"][data-status="failed"]')() : end === 'unsent' ? heldUntil('[data-testid="error"]')() : heldToPaid(w)),
 })
 
@@ -60,21 +57,14 @@ const swap = (tries: PayTries): Pick<State, 'route' | 'seed' | 'then'> => ({
 })
 
 export const PAY_TRY_STATES: State[] = [
-  // from the review to the payment's screen
-  { id: 'try-pay-glide', label: 'Review to payment, option 1, Glide: the amount, Bob’s picture and his name glide from the review to their places on the payment’s screen; the rest fades', ...payment({ payIn: 'glide' }) },
-  { id: 'try-pay-characters', label: 'Review to payment, option 2, Characters: the characters of Bob’s address lift off the review and fly into the floating field, turning into the hash’s on the way; the rest fades', ...payment({ payIn: 'characters' }) },
-  { id: 'try-pay-rise', label: 'Review to payment, option 3, Rise: the review fades, and the payment’s screen fades in with a small rise', ...payment({ payIn: 'rise' }) },
-  { id: 'try-pay-unsent', label: 'Review to payment, a payment that fails while the characters still fly (option 2): the motion ends at once and the review is back, “Nothing was sent.” and why', ...payment({ payIn: 'characters' }, 'unsent') },
-  // a failure
-  { id: 'try-failed-fall', label: 'Failed, option 1, Fall: the floating characters fall to the ground and turn red, lie there a moment, then rise into the cross', ...payment({ payIn: 'characters', failed: 'fall' }, 'failed') },
-  { id: 'try-failed-quiet', label: 'Failed, option 2, Quiet: the characters stop, turn red and go out where they are, then come on again as the cross; nothing flies', ...payment({ payIn: 'characters', failed: 'quiet' }, 'failed') },
-  // how the bar comes and goes
-  { id: 'try-bar-now', label: 'The bar as it is today, to compare: the site’s review is gone and the bar there in one cut; after “Swapped” it is gone in one cut', ...swap({}) },
-  { id: 'try-bar-drawer', label: 'The bar, option 1, Drawer: it slides down from under the site’s row and, after “Swapped”, back up under it; Home moves along', ...swap({ strip: 'drawer' }) },
-  { id: 'try-bar-characters', label: 'The bar, option 2, Characters: it opens as its characters gather; after “Swapped” the check comes apart into characters that drift off, and it closes', ...swap({ strip: 'characters' }) },
-  { id: 'try-bar-line', label: 'The bar, option 3, Line: a thin line draws across and the bar opens from it; after “Swapped” it closes into an amber line, which runs out', ...swap({ strip: 'line' }) },
-  // from the site's review into the bar
-  { id: 'try-sheet-characters', label: 'Site’s review to bar, option 1, Characters: the button’s words turn into the transaction’s hash, whose characters fly up into the bar’s small field while the review fades', ...swap({ sheet: 'characters', strip: 'drawer' }) },
-  { id: 'try-sheet-fold', label: 'Site’s review to bar, option 2, Fold: the whole review folds up from its foot until it is the bar', ...swap({ sheet: 'fold', strip: 'drawer' }) },
-  { id: 'try-sheet-rise', label: 'Site’s review to bar, option 3, Fade: the review fades with a small rise while the bar slides open', ...swap({ sheet: 'rise', strip: 'drawer' }) },
+  // Send's own, as picked (Q406, Q407)
+  { id: 'pay-in', label: 'Review to payment: the characters of Bob’s address lift off the review and fly into the floating field, turning into the hash’s on the way; the rest fades', ...payment() },
+  { id: 'pay-unsent', label: 'Review to payment, the RPC endpoint stops it while the characters still fly: the review is back, “Nothing was sent.” and why; Try again, and Change RPC, which opens Settings’ networks', ...payment('unsent') },
+  { id: 'pay-failed', label: 'Failed: the floating characters fall to the ground and turn red, lie there a moment, then rise quickly into the cross', ...payment('failed') },
+  // from the site's review into the bar, as picked (Q408, Q409): the bar opens under the review
+  { id: 'sheet-in', label: 'Site’s review to bar: the whole review folds up from its foot until it is the bar, while the characters of the address it deals with fly into the bar’s small field; after “Swapped” the bar slides back up under the site’s row, and Home moves along', ...swap({}) },
+  // the other ways, kept to compare
+  { id: 'try-sheet-characters', label: 'Site’s review to bar, option 1, Characters: the button’s words turn into the transaction’s hash, whose characters fly up into the bar’s small field while the review fades', ...swap({ sheet: 'characters' }) },
+  { id: 'try-sheet-fold', label: 'Site’s review to bar, option 2 as first shown, Fold: the whole review folds up from its foot until it is the bar; the address stays with it', ...swap({ sheet: 'fold' }) },
+  { id: 'try-sheet-rise', label: 'Site’s review to bar, option 3, Fade: the review fades with a small rise while the bar slides open', ...swap({ sheet: 'rise' }) },
 ]

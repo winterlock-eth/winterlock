@@ -15,7 +15,7 @@ import { VaultGate } from '../screens/lock'
 import { OwnersScreen } from '../screens/owners'
 import { type Routes, route } from '../screens/router'
 import { Welcome } from '../screens/onboarding'
-import { Intro, introAt } from '../screens/side-doors'
+import { HAVE_ROUTE, HaveWallet, Intro, introAt } from '../screens/side-doors'
 import { ReadyOver } from '../screens/ready-over'
 import { TokenScreen, routeNetwork } from '../screens/token'
 import { ctxFor } from '../lib/chain'
@@ -185,6 +185,7 @@ function welcomeOption(path: string, device: SafeAccount | null) {
   }
   // Back to the welcome, from the doors' paths: the one with the doors (play/states-welcome.ts)
   if (!p.length && !device && DOORS.on) return <Welcome doors />
+  if (path === HAVE_ROUTE) return <HaveWallet />
   const intro = introAt(path)
   if (intro) return <Intro key={intro} kind={intro} />
   if (p.length) READY_OVER.at = null

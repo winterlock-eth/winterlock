@@ -43,8 +43,9 @@ export function SetupReview(props: {
       </div>
       <SetupClosed lines={props.closed} />
       <Progress step={act.step} started={act.started} />
-      <ErrorLine error={act.error} />
       <ScreenFoot testid="wallet-setup-foot">
+        {/* right over the button that failed (Max, Q410) */}
+        <ErrorLine error={act.error} />
         <button type="button" class="btn btn--primary" data-testid="wallet-confirm" disabled={act.busy} onClick={props.onStart}>
           {REVIEW_TEXTS.start}
         </button>

@@ -11,9 +11,7 @@
 // something moves: not on a hidden page, nor once the check or the cross stands; with reduced
 // motion one still frame a phase.
 //
-// Options for Max to pick from (23 Dec), none of them the wallet's until he does: two more ways to a
-// failure's cross (FAILS), the strip's characters coming from nothing and going back into it (the
-// phase 'away'), and characters that stood elsewhere on the page flying into the field (`fly`).
+// Characters that stood elsewhere on the page can fly into the field (`fly`; 23 Dec, Max, Q406, Q409).
 
 /** How full the field is: the characters floating while it waits, and their size in px. The one
  * place to change it: `airy` on the Payment screen, `bar` in the submitting strip. */
@@ -22,10 +20,9 @@ export const LOOKS = {
   bar: { floating: 14, size: 8 },
 };
 
-/** The ways to a failure's cross, and how many seconds each takes: `gather`, the characters flying
- * together into it; `fall`, dropping to the picture's foot, red as they land, then rising into it;
- * `quiet`, reddening and going out where they are, then coming on again in the cross. */
-export const FAILS = { gather: 1.35, fall: 2.4, quiet: 1.5 };
+/** How many seconds the way to a failure's cross takes: the characters drop to the picture's foot,
+ * red as they land, lie there a moment, then rise into it, quicker than they fell (23 Dec, Max, Q407). */
+export const FAIL = 1.95;
 /** How many seconds a flight into the field takes (`fly`). */
 export const FLIGHT = 1.1;
 
@@ -97,42 +94,37 @@ const FIELD = Array.from({ length: 64 }, (_, i) => {
   };
 });
 
-/** The picture at rest in `phase`: 'signatures', 'sending', 'sent', 'paid', 'failed' or 'away'; its
- * still frame, too. `t` and `turn` are its clocks; `calm`, `sent`, `end` and `away` how far it is
- * into the wait for signatures, into Sent, into its end and away (0 to 1); `lit`, the colour of its end as it goes
- * away from it; `mark`, the end it comes to. */
+/** The picture at rest in `phase`: 'signatures', 'sending', 'sent', 'paid' or 'failed'; its
+ * still frame, too. `t` and `turn` are its clocks; `calm`, `sent` and `end` how far it is into the
+ * wait for signatures, into Sent and into its end (0 to 1); `mark`, the end it comes to. */
 export const motionAt = (phase) => ({
   t: 0.8, turn: 0.4,
   calm: phase === 'signatures' ? 1 : 0,
   sent: phase === 'sent' || phase === 'paid' ? 1 : 0,
   end: phase === 'paid' || phase === 'failed' ? 1 : 0,
-  away: phase === 'away' ? 1 : 0,
-  lit: 0,
   mark: phase === 'failed' ? 'failed' : 'paid',
 });
 
 const toward = (v, to, by) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 
 /** The picture `dt` seconds on, moving toward `phase`: about 1 s into Sent, 1.35 s to the end's
- * last frame, its mark whole after half of that; a failure as long as its way takes (`fail`, FAILS).
+ * last frame, its mark whole after half of that; a failure takes FAIL.
  * The mark changes only while none stands. */
-export function advance(s, phase, dt, fail = 'gather') {
+export function advance(s, phase, dt) {
   const to = motionAt(phase);
   const mark = s.end === 0 ? to.mark : s.mark;
   const calm = toward(s.calm, to.calm, dt / 0.95);
-  // a failure, and what goes away, keep the colour they came with
-  const sent = toward(s.sent, phase === 'failed' || phase === 'away' ? s.sent : to.sent, dt / 0.95);
+  // a failure keeps the colour it came with
+  const sent = toward(s.sent, phase === 'failed' ? s.sent : to.sent, dt / 0.95);
   const endTo = mark === to.mark ? to.end : 0;
-  const end = toward(s.end, endTo, dt / (endTo > s.end ? (mark === 'failed' ? FAILS[fail] : 1.35) : phase === 'away' ? 0.4 : 0.65));
-  const away = toward(s.away, to.away, dt / 1);
-  const lit = phase === 'away' ? Math.max(s.lit, s.end) : 0;
+  const end = toward(s.end, endTo, dt / (endTo > s.end ? (mark === 'failed' ? FAIL : 1.35) : 0.65));
   const slow = lerp(1, 0.4, calm);
   const pace = lerp(1, 0.42, sent) * slow * (1 - smoothstep(0, 0.2, end));
-  return { t: s.t + dt * slow, turn: s.turn + dt * 0.6 * pace, calm, sent, end, away, lit, mark };
+  return { t: s.t + dt * slow, turn: s.turn + dt * 0.6 * pace, calm, sent, end, mark };
 }
 
-/** Whether nothing moves any more: the check or the cross of `phase` stands, or it is away. */
-export const isStill = (s, phase) => (phase === 'away' && s.away === 1 && s.end === 0) || (phase === 'paid' || phase === 'failed') && s.end === 1 && s.mark === phase;
+/** Whether nothing moves any more: the check or the cross of `phase` stands. */
+export const isStill = (s, phase) => (phase === 'paid' || phase === 'failed') && s.end === 1 && s.mark === phase;
 
 const mix = (a, b, t) => [0, 1, 2].map((i) => lerp(a[i], b[i], clamp01(t)));
 
@@ -152,23 +144,20 @@ export function charAt(from, to, at, i) {
 // the whole of it, fading before its edges; at the end every character comes to its cell of the
 // mark, or, where a drawn check ends it (`drawn`), they meet in the middle and go. `said`: the text,
 // and the one it takes the place of. `all`: the ones that don't float too, unseen.
-function characters(w, h, look, s, said, ink, drawn, fail, all) {
-  const other = s.mark === 'failed' && !drawn && fail !== 'gather';
-  const home = other ? 0 : smoothstep(0, 0.5, s.end);
+function characters(w, h, look, s, said, ink, drawn, all) {
+  const falls = s.mark === 'failed' && !drawn;
+  const home = falls ? 0 : smoothstep(0, 0.5, s.end);
   const yaw = s.turn * (1 - home);
   const pitch = (0.26 * Math.sin(s.t * 0.55) + 0.14) * (1 - home);
   const cosY = Math.cos(yaw), sinY = Math.sin(yaw), cosX = Math.cos(pitch), sinX = Math.sin(pitch);
   // the mark as tall as the room lets it be, and no larger than reads as one picture
   const mark = Math.min(12, (h * 0.98) / (ROWS * TALL), (w * 0.8) / (COLS * WIDE));
-  // wider the farther away it is
-  const wide = lerp(1, 1.35, s.away);
-  const seen = 1 - smoothstep(0.4, 1, s.away);
   const out = [];
   FIELD.forEach((p, i) => {
     const floats = i < look.floating;
     const place = drawn ? { x: 0, y: 0 } : PLACES[s.mark][i];
-    if (!floats && !all && (drawn || (home === 0 && !other))) return;
-    const sway = 0.05 * (1 - 0.55 * s.sent) * (1 - (other ? smoothstep(0, 0.1, s.end) : home));
+    if (!floats && !all && (drawn || (home === 0 && !falls))) return;
+    const sway = 0.05 * (1 - 0.55 * s.sent) * (1 - (falls ? smoothstep(0, 0.1, s.end) : home));
     const x0 = p.x + Math.sin(s.t * p.speed + p.phase) * sway;
     const y0 = p.y + Math.cos(s.t * p.speed * 0.85 + p.phase) * sway;
     const x1 = x0 * cosY + p.z * sinY;
@@ -177,17 +166,17 @@ function characters(w, h, look, s, said, ink, drawn, fail, all) {
     const z = (y0 * sinX + z1 * cosX) * (1 - home);
     const near = 3.4 / (3.4 + z);
     const close = clamp01((1 - z) / 2);
-    const at = { x: x1 * near * w * 0.38 * wide, y: y1 * near * h * 0.4 * wide };
+    const at = { x: x1 * near * w * 0.38, y: y1 * near * h * 0.4 };
     const end = { x: place.x * mark, y: place.y * mark };
     const edge = 1 - smoothstep(0.82, 1, Math.max(Math.abs(at.x) / (w / 2), Math.abs(at.y) / (h / 2)));
-    const waits = lerp(0.28, 1, close ** 1.2) * edge * seen;
+    const waits = lerp(0.28, 1, close ** 1.2) * edge;
     const { ch, shows } = charAt(said.from, said.to, said.at, i);
     const cool = close > 0.6 ? ink.bright : close > 0.3 ? ink.violet : ink.muted;
     const warm = mix(cool, ink.amber, s.sent * smoothstep(0.35, 0.8, close) * (p.warm > 0.45 ? 1 : 0.25));
     const small = look.size * lerp(0.75, 1.25, close);
     const c = { i, ch, z };
-    if (other) {
-      const way = (fail === 'fall' ? falling : going)(i, s.end, at, end, h, look.size);
+    if (falls) {
+      const way = falling(i, s.end, at, end, h, look.size);
       out.push({ ...c, x: way.x, y: way.y, size: lerp(small, mark, way.home), color: mix(warm, ink.danger, way.red), alpha: shows * way.shows(floats ? waits : 0) });
       return;
     }
@@ -195,30 +184,24 @@ function characters(w, h, look, s, said, ink, drawn, fail, all) {
       ...c,
       x: lerp(at.x, end.x, home), y: lerp(at.y, end.y, home),
       size: lerp(small, drawn ? look.size : mark, home),
-      color: mix(warm, s.mark === 'failed' ? ink.danger : ink.amber, Math.max(s.lit, smoothstep(0.02, 0.3, s.end))),
+      color: mix(warm, s.mark === 'failed' ? ink.danger : ink.amber, smoothstep(0.02, 0.3, s.end)),
       alpha: shows * (!floats && drawn ? 0 : drawn ? waits * (1 - smoothstep(0.2, 0.45, s.end)) : lerp(floats ? waits : 0, 1, home)),
     });
   });
   return out;
 }
 
-// The two other ways to a failure's cross (FAILS), for character `i`, `e` of the way (0 to 1), from
+// The way to a failure's cross, for character `i`, `e` of the way (0 to 1), from
 // its place in the field `at` to its cell `to`: how far it is into its cell's size (`home`), how red,
 // and how much of it shows, from how much did in the field.
 function falling(i, e, at, to, h, size) {
-  const down = clamp01((e - hash(i, 71) * 0.16) / 0.27);
-  const rise = smoothstep(0, 1, (e - 0.5 - hash(i, 83) * 0.16) / 0.34);
+  const t = e * FAIL;
+  const down = clamp01((t - hash(i, 71) * 0.38) / 0.65);
+  const rise = smoothstep(0, 1, (t - 1.2 - hash(i, 83) * 0.24) / 0.5);
   // a low heap on the picture's foot, no row of it
   const foot = { x: at.x + (hash(i, 79) - 0.5) * size * 2, y: h / 2 - size * (0.8 + hash(i, 73) * 2) };
   const x = lerp(at.x, foot.x, down), y = lerp(at.y, foot.y, down * down);
   return { x: lerp(x, to.x, rise), y: lerp(y, to.y, rise), home: rise, red: smoothstep(0.2, 1, down), shows: (was) => lerp(lerp(was, 0.85, down), 1, rise) };
-}
-function going(i, e, at, to) {
-  const own = hash(i, 83) * 0.2;
-  const off = smoothstep(0.25 + own * 0.6, 0.42 + own * 0.6, e);
-  const on = smoothstep(0.46 + own, 0.7 + own, e);
-  const there = on > 0;
-  return { ...(there ? to : at), home: there ? 1 : 0, red: smoothstep(0, 0.25, e), shows: (was) => (there ? on : was * (1 - off)) };
 }
 
 // A flight's character on its way (0 to 1), from where it stood in the window to its place in the
@@ -277,23 +260,22 @@ function readInk(canvas) {
 /** Starts the picture on `canvas` at `phase`, in `look` (LOOKS), of the 64 hex characters of `hash`:
  * `to` moves it to another phase, `say` to another hash, `stop` ends it. `drawn`: the characters meet
  * in the middle and go at Paid, where a check is drawn over them. `still`: one still frame a phase, as
- * with reduced motion. `fail`: the way to the cross (FAILS). `from`: the phase it comes from, at its
- * start. `fly`: the characters come from `from`, their places in the window (`{ ch, x, y, size,
+ * with reduced motion. `fly`: the characters come from `from`, their places in the window (`{ ch, x, y, size,
  * color }`, `fresh` where they come on there first), into the field, wherever that then is, drawn on
  * `over`, a canvas over the whole window, until they are in it; `done` is called once then, or as the
  * picture is stopped or the page hidden before. */
-export function paidPicture(canvas, { look, phase, hash: first, drawn = false, still = false, fail = 'gather', from: start = phase }) {
+export function paidPicture(canvas, { look, phase, hash: first, drawn = false, still = false }) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return { to() {}, say() {}, fly(_, __, done) { done(); }, stop() {} };
   const quiet = still || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let motion = motionAt(quiet ? phase : start);
+  let motion = motionAt(phase);
   let said = { from: charsOf(first), to: charsOf(first), at: 1 };
   let ink, w, h, last;
   let id = 0;
   let flight = null;
   const show = () => {
     ink ??= readInk(canvas);
-    const list = characters(w, h, look, motion, said, ink, drawn, fail, !!flight);
+    const list = characters(w, h, look, motion, said, ink, drawn, !!flight);
     ctx.clearRect(0, 0, w, h);
     if (!flight) return paint(ctx, list, { x: w / 2, y: h / 2 }, ink.font);
     const box = canvas.getBoundingClientRect();
@@ -327,7 +309,7 @@ export function paidPicture(canvas, { look, phase, hash: first, drawn = false, s
       return;
     }
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
-    motion = advance(motion, phase, dt, fail);
+    motion = advance(motion, phase, dt);
     said = { ...said, at: Math.min(1, said.at + dt / 1.35) };
     last = now;
     if (flight) flight.at = Math.min(1, flight.at + dt / FLIGHT);

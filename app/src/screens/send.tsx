@@ -14,10 +14,12 @@ import { type Address, getAddress, zeroAddress } from 'viem'
 import { feeCeiling } from '../lib/amounts'
 import type { TokenInfo } from '../lib/balance-changes'
 import { short } from '../lib/chain'
+import { flatTestnets } from '../lib/flat-networks'
 import { ensAddress, nameChainOf, namesOn } from '../lib/ens'
 import { type Transfer, parseAddress } from '../lib/flows'
 import { type Quotes, coinOf, feeUsdText, oneOf, usdOf, usdText } from '../lib/prices'
 import { isOwnWallet, needsHold } from '../lib/recipients'
+import { aboutEndpoint } from '../lib/rpc-errors'
 import { SEND_HOLD } from '../lib/send-hold'
 import { FEE_TEXTS, type FeeChoice, NORMAL, SPEEDS, type SendFees, choiceWords, feeFor, lowGasOn, tipGwei, waitWords } from '../lib/send-fees'
 import { type TokenAt, TokenRefused } from '../lib/recipient-wallets'
@@ -79,6 +81,9 @@ export const SEND_TEXTS = {
   holdSignAnyway: 'Hold to sign anyway',
   signElsewhere: 'Sign in the wallet',
   change: 'Change',
+  /** after a payment the RPC endpoint stopped before anything was sent (Max, Q406) */
+  again: 'Try again',
+  changeRpc: 'Change RPC',
   /** on the review, a payment that failed before the signed payment was saved: `why`, the reason */
   unsent: (why: string) => `Nothing was sent. ${why}`,
 }
@@ -907,8 +912,8 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   }
 
   /** The host's review of what the form holds: the amount as typed, never parsed here. */
-  async function next(e: Event) {
-    e.preventDefault()
+  async function next(e?: Event) {
+    e?.preventDefault()
     if (busy) return
     setInstead(null)
     const shownName = toName ?? null
@@ -959,6 +964,8 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
     if (props.unsent) act.setError(TEXTS.unsent(props.unsent.why))
   }, [props.unsent])
   if (props.over) return <>{props.over}</>
+  // the endpoint is what to change then, not the payment; a build that sets it has nothing to change
+  const endpoint = !!act.error && aboutEndpoint(act.error)
 
   // a warning stands (a look-alike, an unrecognised contract, a warning list's entry): the hold says
   // "anyway", in the danger tone
@@ -1078,17 +1085,29 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
                 <ReviewDetails review={review} />
               </ReviewFolds>
             </div>
-            <ErrorLine error={act.error} />
             <ScreenFoot testid="send-foot">
+              {/* in the foot, so it is seen beside its buttons on a short panel too */}
+              <ErrorLine error={act.error} />
               {busy ? (
                 <Progress step={act.step} started={act.started} />
               ) : (
                 <>
                   {/* after a failed signature, Change leads back to a fresh review */}
                   {!act.error && <HoldButton signs label={!port.sign ? TEXTS.signElsewhere : holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
-                  <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
-                    {TEXTS.change}
-                  </button>
+                  {endpoint && (
+                    <button type="button" class="btn btn--primary" data-testid="send-again" onClick={() => next()}>
+                      {TEXTS.again}
+                    </button>
+                  )}
+                  {endpoint && !flatTestnets() ? (
+                    <a class="btn btn--secondary" href="#/settings/networks" data-testid="change-rpc">
+                      {TEXTS.changeRpc}
+                    </a>
+                  ) : (
+                    <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
+                      {TEXTS.change}
+                    </button>
+                  )}
                 </>
               )}
             </ScreenFoot>

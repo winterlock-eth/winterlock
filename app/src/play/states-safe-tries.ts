@@ -1,9 +1,7 @@
 // The play page's states for watching a Safe (Max's answers of 23 Dec): the way from Add a Safe with
 // none found to the guide, in order; the exposure check in the bar's menu; a Safe only watched, its
-// Home, its Send and the key that says so. Each try-… state fills the place src/tries.ts keeps on the
-// wallet's own Home, drawn by play/safe-tries.tsx.
+// Home, its Send and the key that says so.
 
-import { h } from 'preact'
 import { type Address, getAddress, keccak256, slice, toBytes } from 'viem'
 import { renameSafe } from '../lib/account-menu'
 import { keepSafeNetworks } from '../lib/account-networks'
@@ -12,8 +10,6 @@ import { checkSafeSigners } from '../lib/safe-check'
 import { answerOf } from '../lib/exposure'
 import { addSafe, updateSafe } from '../lib/safe-list'
 import { joinGuideRoute, joinRoute } from '../screens/join'
-import { TRIES } from '../tries'
-import { ViewOnly, type ViewOnlyLook } from './safe-tries'
 import type { State } from './states'
 import { JOIN_FIND, REGULAR_FIVE_SAFE, openMenu, regularThreeOfFive, seed, shown } from './states-join'
 import { CHAIN, OWNER, PROPOSER, SAFE, TEAMMATE, THIRD_OWNER, type World, proposed } from './world'
@@ -64,11 +60,6 @@ const checkedSafe = (o: { first?: Address; ago: number | null; changed?: boolean
 const openBarMenu = async () => {
   await shown('[data-testid="token-row"]')
   ;(await shown('[data-testid="safe"] [data-testid="bar-menu-button"]')).click()
-}
-
-const viewOnly = (look: ViewOnlyLook): Seed => async (db, w) => {
-  await watched()(db, w)
-  TRIES.viewOnly = (at, ask, signer) => h(ViewOnly, { look, at, ask, signer })
 }
 
 /** The state before, then `testids` tapped in their order. */
@@ -124,7 +115,7 @@ export const SAFE_TRY_STATES: State[] = [
   { id: 'exposure-old-protected', label: 'The menu’s Exposure check, three days old: a quiet dashed ring, “Was protected” and the day, never “Protected”', route: '/', seed: checkedSafe({ first: TEAMMATE, ago: DAYS_AGO }), then: openBarMenu },
   { id: 'exposure-changed', label: 'The menu’s Exposure check, the Safe’s threshold changed since: a quiet dashed ring, “Safe changed since” and the day', route: '/', seed: checkedSafe({ first: TEAMMATE, ago: DAYS_AGO, changed: true }), then: openBarMenu },
   // a Safe only watched, as the wallet has it
-  { id: 'watched-home', label: 'A watched Safe’s Home, as the wallet has it: the crossed-out key after its name; Send stays', route: '/', seed: watched() },
+  { id: 'watched-home', label: 'A watched Safe’s Home: the crossed-out key after its name; “View only” in the free room over the round buttons, which stay where every Home has them; at the end “Ask your team to add you” with your signer to send', route: '/', seed: watched() },
   { id: 'watched-send', label: 'A watched Safe, Send tapped: “Ask your team to add you”, your signer’s picture, name and address with the copy icon beside it; it leads into no payment', route: '/', seed: watched(), then: async () => {
     // once Home has read the Safe's signers
     await shown('[data-testid="not-owner"]')
@@ -133,8 +124,4 @@ export const SAFE_TRY_STATES: State[] = [
   { id: 'watched-menu', label: 'The account menu: the account open now a filled row with a bar at its edge, every account always in its place; the crossed-out key on the Safe you only watch', route: '/', seed: accounts, then: openMenu },
   { id: 'watched-menu-open', label: 'The account menu with the watched Safe open: the order is the same', route: '/', seed: watched(), then: openMenu },
   { id: 'key-signs', label: 'The amber key, only beside “You can sign”, on your own row among a Safe’s signers', route: joinRoute(CHAIN, SAFE), seed },
-  // where "View only" stands, and how the end of Home asks
-  { id: 'try-view-above', label: 'View only, option 1A: small, on a line of its own right above the round buttons, which move down by it; at the end “Ask your team to add you” with your signer to send', route: '/', seed: viewOnly('above') },
-  { id: 'try-view-free', label: 'View only, option 1B: the same words in the free room above the round buttons; nothing moves, every button where a normal Home has it (watched-home)', route: '/', seed: viewOnly('free') },
-  { id: 'try-view-corner', label: 'View only, option 2: at Home’s top right; at the end one row, “Ask your team to add you”, which opens what Send opens', route: '/', seed: viewOnly('corner') },
 ]

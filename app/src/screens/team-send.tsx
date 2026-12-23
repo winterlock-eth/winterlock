@@ -20,6 +20,7 @@ import { connectFlat } from '../lib/flat-owner'
 import { listedToken } from '../lib/flat-tokens'
 import type { Env, Step } from '../lib/flows'
 import { short } from '../lib/chain'
+import { failedWords } from '../lib/rpc-errors'
 import { Refused } from '../lib/keylog'
 import { quotesFor } from '../lib/prices'
 import { addressBook } from '../lib/recipient-book'
@@ -191,7 +192,7 @@ export function TeamResult(props: {
         // not saved, so not sent either; where that read fails it may be, and stays here
         const unsent = !!props.onUnsent && !!props.kept && !(await props.kept().catch(() => true))
         if (!live.current) return
-        if (unsent) return props.onUnsent!(short(e))
+        if (unsent) return props.onUnsent!(failedWords(e))
         if (e instanceof FeeMovedError) setMoved(true)
         else {
           // refused by the relayer's queue: Failed, in the refusal's words

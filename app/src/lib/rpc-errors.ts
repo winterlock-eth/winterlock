@@ -93,6 +93,13 @@ export function chainTrouble(e: unknown): string {
   return fromEndpoint(e) ? TEXTS.refused(rpcReason(e)) : short(e)
 }
 
+/** Why an action failed, in one sentence: the endpoint's trouble as chainTrouble says it, a contract's
+ * refusal and the app's own errors as they are. */
+export const failedWords = (e: unknown): string => (reverted(e) ? short(e) : chainTrouble(e))
+
+/** Whether `why`, with one of these sentences in it, is about the RPC endpoint, which the member can set. */
+export const aboutEndpoint = (why: string): boolean => /\b(Your|The) RPC endpoint/.test(why)
+
 /** Runs `f`, its endpoint's errors turned into the app's sentences (chainTrouble): for an action
  * whose error the screen shows as it is (useAction). */
 export async function plainErrors<T>(f: () => Promise<T>): Promise<T> {

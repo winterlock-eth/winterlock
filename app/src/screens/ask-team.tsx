@@ -32,6 +32,31 @@ export function SignKey(props: { signs?: boolean }) {
   )
 }
 
+/** "View only" on a watched Safe's Home, in the free room over its round actions, which stay where
+ * every Home has them (Max, Q412). */
+export function ViewOnly() {
+  return (
+    <p class="view-only" data-testid="view-only">
+      <svg aria-hidden="true" focusable="false">
+        <use href={icon('signer-not-here')} />
+      </svg>
+      {KEY_TEXTS.watching}
+    </p>
+  )
+}
+
+/** At the end of that Home: the signer to send to one of the Safe's signers. */
+export function AskTeamPanel(props: { signer: Address }) {
+  const T = ASK_TEAM_TEXTS
+  return (
+    <section class="ask-team" aria-label={T.title} data-testid="not-owner">
+      <h2 class="panel__title">{T.title}</h2>
+      <AddrFull value={props.signer} name={T.signer} testid="not-owner-signer" copyTestid="not-owner-copy" />
+      <p class="t-small t-muted">{T.how}</p>
+    </section>
+  )
+}
+
 /** The dialog over Home (`under`), closed by Done or Escape. */
 export function AskTeam(props: { open: boolean; onClose: () => void; signer: Address; under: ComponentChildren }) {
   const T = ASK_TEAM_TEXTS

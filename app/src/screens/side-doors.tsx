@@ -10,7 +10,7 @@
 // wallet's says so before its line on sending the funds in (Max, on Q289).
 
 import { useEffect, useRef } from 'preact/hooks'
-import { Screen, ScreenFoot, go } from '../ui'
+import { Chevron, Screen, ScreenFoot, go } from '../ui'
 import type { ReadyPath } from './ready-over'
 
 export type AdminDevice = 'phone' | 'board'
@@ -38,7 +38,9 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice): void; disa
   )
 }
 
-/** The welcome's "I have recovery words" (screens/restore-wallet.tsx); the lock comes first
+/** "I have a wallet" on the welcome: which one, first (HaveWallet; Max, Q411). */
+export const HAVE_ROUTE = '/setup/start/wallet'
+/** From there, "Winterlock recovery words" (screens/restore-wallet.tsx); the lock comes first
  * (screens/intro.tsx, passwordFirst). */
 export const RESTORE_ROUTE = '/setup/start/words'
 
@@ -47,14 +49,13 @@ export type IntroKind = 'wallet' | 'safe'
 
 const isKind = (x: unknown): x is IntroKind => x === 'wallet' || x === 'safe'
 
-/** The intro a route shows: #/setup/start/wallet and #/setup/start/safe, nothing after them. */
-export function introAt(path: string): IntroKind | null {
-  const p = path.split('/').filter(Boolean)
-  return p.length === 3 && p[0] === 'setup' && p[1] === 'start' && isKind(p[2]) ? p[2] : null
-}
+const INTRO_ROUTES: Record<IntroKind, string> = { wallet: `${HAVE_ROUTE}/other`, safe: '/setup/start/safe' }
 
-/** The intro's two ways out: Back to the welcome, Create wallet on to the password and then the setup. */
-export const introWays = (kind: IntroKind) => ({ back: '/', next: `/setup/start/${kind}/next` })
+/** The intro a route shows: #/setup/start/wallet/other and #/setup/start/safe, nothing after them. */
+export const introAt = (path: string): IntroKind | null => (['wallet', 'safe'] as const).find((k) => INTRO_ROUTES[k] === path) ?? null
+
+/** The intro's two ways out: Back to where it was opened, Create wallet on to the password and then the setup. */
+export const introWays = (kind: IntroKind) => ({ back: kind === 'wallet' ? HAVE_ROUTE : '/', next: `/setup/start/${kind}/next` })
 
 /** The setup a route starts, by the path it came from, kept by the route through the password and
  * the review: the welcome's "Create a new wallet" at /setup/start/create, the intros' Create wallet
@@ -78,7 +79,7 @@ const FIRST = 'First, create your Winterlock wallet here.'
  * lines, and the button. The pictures' other words are their own (design/visuals/intro.js, V-43). */
 export const TEXTS = {
   wallet: {
-    title: 'I have a wallet',
+    title: 'Another wallet',
     lines: ['Winterlock makes you a new wallet that signs with hash-based keys.', FIRST, 'Then send your funds into it from your other wallet.'],
   },
   safe: {
@@ -88,6 +89,39 @@ export const TEXTS = {
   },
   go: 'Create wallet',
 } as const
+
+export const HAVE_TEXTS = {
+  title: 'I have a wallet',
+  ask: 'What do you have?',
+  words: ['Winterlock recovery words', '12 or 24 words from Winterlock. They bring that wallet back.'],
+  other: ['Another wallet', 'MetaMask, Ledger or any other. Make a new wallet, then move your funds.'],
+} as const
+
+/** "I have a wallet": words that already rule a wallet with hash-based keys, or a wallet of another
+ * make, whose keys can't become hash-based. */
+export function HaveWallet() {
+  const T = HAVE_TEXTS
+  const row = ([title, line]: readonly [string, string], to: string, testid: string) => (
+    <li>
+      <button type="button" class="list-row list-row--link" data-testid={testid} onClick={() => go(to)}>
+        <span class="list-row__main">
+          <span class="list-row__title">{title}</span>
+          <span class="list-row__meta">{line}</span>
+        </span>
+        <Chevron />
+      </button>
+    </li>
+  )
+  return (
+    <Screen title={T.title} back="/" testid="have-wallet">
+      <p>{T.ask}</p>
+      <ul class="list">
+        {row(T.words, RESTORE_ROUTE, 'have-words')}
+        {row(T.other, INTRO_ROUTES.wallet, 'have-other')}
+      </ul>
+    </Screen>
+  )
+}
 
 export function Intro(props: { kind: IntroKind }) {
   const ways = introWays(props.kind)

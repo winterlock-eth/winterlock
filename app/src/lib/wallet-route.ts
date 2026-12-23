@@ -23,9 +23,9 @@ function relayerOrigin(raw: string | undefined) {
   }
 }
 
-/** The welcome's doors (screens/side-doors.tsx): the intros, their setups, the way back from the
+/** The welcome's doors (screens/side-doors.tsx): "I have a wallet", the intros, their setups, the way back from the
  * recovery words, and More options'. */
-const DOORS = /^\/setup\/(start\/(words|(wallet|safe)(\/next)?)|device\/(phone|board))$/
+const DOORS = /^\/setup\/(start\/(words|wallet\/other|(wallet|safe)(\/next)?)|device\/(phone|board))$/
 
 /** A fragment can select a screen but never configure a signer or endpoint. */
 export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary: boolean): WalletRoute | null {

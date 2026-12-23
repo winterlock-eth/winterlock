@@ -1,5 +1,5 @@
 // A wallet back from its recovery words (#274; lib/flat-owner.ts, findFromWords, restoreWallet), from
-// the welcome's "I have recovery words": its network, the words typed in, the wallet they rule with
+// "I have a wallet", "Winterlock recovery words" (screens/side-doors.tsx): its network, the words typed in, the wallet they rule with
 // its address, and only then anything written or sent. This browser gets a payment key of its own;
 // no key that was used before comes back. The typed words are held by their field alone, emptied
 // once they are read and as the screen closes, and no refusal repeats one.
@@ -10,6 +10,7 @@ import { type Found, WordsError } from '../lib/flat-owner'
 import { ErrorLine, HoldButton, Progress, Screen, ScreenFoot, useAction } from '../ui'
 import { ChooseNetwork } from './setup-network'
 import { WalletAddress } from './setup-review'
+import { HAVE_ROUTE } from './side-doors'
 
 export const RESTORE_TEXTS = {
   title: 'Your recovery words',
@@ -84,12 +85,6 @@ export function RestoreWallet(props: { by: Restorer; networks: boolean; networkN
   }
   if (props.networks && chain === undefined && !found) return <ChooseNetwork restore onChoose={setChain} />
 
-  const status = (
-    <>
-      <ErrorLine error={act.error} />
-      <Progress step={act.step} started={act.started} />
-    </>
-  )
   if (!found) {
     const find = (e: Event) => {
       e.preventDefault()
@@ -105,7 +100,7 @@ export function RestoreWallet(props: { by: Restorer; networks: boolean; networkN
       })
     }
     return (
-      <Screen title={T.title} back="/" onBack={props.networks && !act.busy ? () => (wipe(), act.setError(null), setChain(undefined)) : undefined} testid="restore-words">
+      <Screen title={T.title} back={HAVE_ROUTE} onBack={props.networks && !act.busy ? () => (wipe(), act.setError(null), setChain(undefined)) : undefined} testid="restore-words">
         <p>{T.lead}</p>
         <form id="restore-words" onSubmit={find}>
           <label class="field">
@@ -124,8 +119,9 @@ export function RestoreWallet(props: { by: Restorer; networks: boolean; networkN
             />
           </label>
         </form>
-        {status}
+        <Progress step={act.step} started={act.started} />
         <ScreenFoot testid="restore-foot">
+          <ErrorLine error={act.error} />
           <button type="submit" form="restore-words" class="btn btn--primary" data-testid="restore-find" disabled={act.busy}>
             {T.find}
           </button>
@@ -146,8 +142,9 @@ export function RestoreWallet(props: { by: Restorer; networks: boolean; networkN
       <WalletAddress safe={found.safe} />
       {state === 'live' && <p class="note note--pending">{T.others}</p>}
       {state !== 'live' && state !== 'absent' && <p>{T.untouched}</p>}
-      {status}
+      <Progress step={act.step} started={act.started} />
       <ScreenFoot testid="restore-foot">
+        <ErrorLine error={act.error} />
         {state === 'live' && <HoldButton label={T.restore} testid="restore-go" signs disabled={act.busy} onDone={go} />}
         {state === 'absent' && (
           <button type="button" class="btn btn--primary" data-testid="restore-create" disabled={act.busy} onClick={go}>
@@ -178,9 +175,9 @@ export function FinishRestore(props: { safe: Address; finish: (step: (label: str
       <p>{T.half.lead}</p>
       <WalletAddress safe={props.safe} />
       <p class="note note--pending">{T.others}</p>
-      <ErrorLine error={act.error} />
       <Progress step={act.step} started={act.started} />
       <ScreenFoot testid="restore-foot">
+        <ErrorLine error={act.error} />
         <HoldButton label={T.half.go} testid="restore-finish" signs disabled={act.busy} onDone={() => void (act.busy || act.run(async (step) => (await props.finish(step), true)).then((ok) => ok && props.onDone()))} />
       </ScreenFoot>
     </Screen>

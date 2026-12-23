@@ -157,7 +157,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'locked-passkey-stuck-flat',
-    label: 'The passkey’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your passkey, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have recovery words”. Without them, it can’t be opened again.” and the hold to delete; no manager key, no recovery words, no fold under the lead',
+    label: 'The passkey’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your passkey, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have a wallet”. Without them, it can’t be opened again.” and the hold to delete; no manager key, no recovery words, no fold under the lead',
     route: '/',
     seed: flat(locked('with')),
     then: () => click('[data-testid="forgot"]'),
@@ -198,7 +198,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'locked-stuck-flat',
-    label: 'The password’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your password, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have recovery words”. Without them, it can’t be opened again.” and the hold to delete',
+    label: 'The password’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your password, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have a wallet”. Without them, it can’t be opened again.” and the hold to delete',
     route: '/',
     seed: flat(lockedPassword),
     then: () => click('[data-testid="forgot"]'),

@@ -24,7 +24,6 @@ import { LOOKS } from '../../../design/visuals/paid.js'
 import { shownName } from '../lib/account-networks'
 import { explorerName } from '../lib/activity'
 import { CHAINS } from '../lib/chains'
-import { PAY_TRIES } from '../pay-tries'
 import { AddrPic, Glyph, HoldButton, NetworkMark, PicAddr, Screen, ScreenFoot, ShortAddr, icon } from '../ui'
 import { CopyValue, DETAIL_TEXTS } from './activity-detail'
 import { PaidPicture } from './paid-picture'
@@ -143,7 +142,7 @@ export function SendResult(props: SendResultProps) {
       <div class="send-result">
         <div class="send-result__stage" aria-hidden="true" data-testid="send-result-stage">
           {/* in a block with an outcome other than Paid, it still waits */}
-          <PaidPicture look={LOOKS.airy} phase={phase === 'included' ? 'sent' : phase} hash={hash ?? props.safeTxHash} still={props.still} fail={PAY_TRIES.failed} />
+          <PaidPicture look={LOOKS.airy} phase={phase === 'included' ? 'sent' : phase} hash={hash ?? props.safeTxHash} still={props.still} />
         </div>
         <section class="poster" aria-label={RESULT_TEXTS.title}>
           <PosterFigure value={props.amount.value} decimals={props.amount.decimals} unit={props.amount.unit} testid="result-amount" />

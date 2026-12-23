@@ -1,5 +1,5 @@
 // The play page's options for how a payment's screens move (src/pay-tries.ts, screens/pay-motion.ts,
-// play/states-pay-tries.ts): the wallet sets none and changes its screens at once; the strip that goes
+// play/states-pay-tries.ts): the wallet sets none; the strip that goes
 // stays, inert, only as long as its motion, and not at all with reduced motion; a review that leaves
 // without a payment leaves nothing behind. Nothing is laid out here: the motion itself is looked at.
 
@@ -34,14 +34,14 @@ describe('the options', () => {
       expect(readFileSync(new URL(f, src), 'utf8'), f).not.toMatch(/PAY_TRIES(\.\w+)?\s*=[^=]|assign\(PAY_TRIES/)
   })
 
-  it('each state is in the catalog once with a label of its own, and sets an option; today’s bar sets none', async () => {
+  it('each state is in the catalog once with a label of its own; the picked ways set no option, the others one', async () => {
     expect(new Set(PAY_TRY_STATES.map((s) => s.label)).size).toBe(PAY_TRY_STATES.length)
     for (const s of PAY_TRY_STATES) {
       expect(STATES.filter((t) => t.id === s.id), s.id).toHaveLength(1)
       const w = standIns()
       network(w)
       await s.seed!(await openDb(new IDBFactory()), w)
-      expect(Object.keys(PAY_TRIES).length > 0, s.id).toBe(s.id !== 'try-bar-now')
+      expect(Object.keys(PAY_TRIES).length > 0, s.id).toBe(s.id.startsWith('try-'))
       clear()
     }
   })
@@ -73,9 +73,9 @@ describe('the strip and what leaves', () => {
   })
 
   /** A payment saved and delivered, then a read that finds nothing pending: the strip's end. */
-  async function comeAndGo() {
+  async function comeAndGo(kind: 'sending' | 'cancelling' = 'sending') {
     let deliver!: () => void
-    const out = submit('sending', CHAIN, WALLET, async (step) => {
+    const out = submit(kind, CHAIN, WALLET, async (step) => {
       step(PAYMENT_SAVED)
       await new Promise<void>((r) => (deliver = r))
     })
@@ -90,14 +90,8 @@ describe('the strip and what leaves', () => {
     return came
   }
 
-  it('with no option it is there and gone at once', async () => {
+  it('is there at once under a review that folds into it; its row stays while it goes, then is gone', async () => {
     expect(await comeAndGo()).toBeNull()
-    expect(row()).toBeNull()
-  })
-
-  it('with one it comes in, and its row stays while it goes, then is gone', async () => {
-    PAY_TRIES.strip = 'drawer'
-    expect(await comeAndGo()).toBe('in')
     expect(strip().getAttribute('data-go')).toBe('out')
     expect(row()).not.toBeNull()
     finish()
@@ -106,8 +100,15 @@ describe('the strip and what leaves', () => {
     expect(strip().getAttribute('data-go')).toBeNull()
   })
 
-  it('with reduced motion an option changes nothing', async () => {
-    Object.assign(PAY_TRIES, { strip: 'line', payIn: 'glide', sheet: 'fold' })
+  it('comes in by itself where no review folds into it: a cancellation, or another way from the review', async () => {
+    expect(await comeAndGo('cancelling')).toBe('in')
+    finish()
+    await flush()
+    PAY_TRIES.sheet = 'rise'
+    expect(await comeAndGo()).toBe('in')
+  })
+
+  it('with reduced motion nothing moves', async () => {
     reduced = true
     expect(await comeAndGo()).toBeNull()
     expect(row()).toBeNull()

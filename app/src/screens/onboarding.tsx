@@ -3,7 +3,7 @@ import { isIOS, mayHoldKeys } from '../lib/platform'
 import { PRIVACY_PAGE } from '../lib/services'
 import { Feedback } from '../feedback'
 import { Panel, Screen, TurningMark, VersionLine, go } from '../ui'
-import { AdminDeviceChoices, RESTORE_ROUTE } from './side-doors'
+import { AdminDeviceChoices, HAVE_ROUTE } from './side-doors'
 import { useLocalWallet } from './intro'
 
 /** The welcome. `doors`: round 3's side doors under "Create a new wallet", "I have a wallet" and
@@ -29,11 +29,10 @@ export function Welcome(props: { fixture?: boolean; phone?: boolean; doors?: boo
           ) : (
             <>
               <Choice testid="welcome-create" primary disabled={!can} to="/setup/start/create" label="Create a new wallet" />
-              {props.doors && <Choice testid="welcome-words" disabled={!can} to={RESTORE_ROUTE} label="I have recovery words" />}
               {props.phone && <Choice testid="welcome-phone" disabled={!can} to="/setup/start/phone" label="Pair Android Signer" />}
               {props.doors && (
                 <div class="welcome__doors">
-                  <Choice testid="welcome-wallet" disabled={!can} to="/setup/start/wallet" label="I have a wallet" />
+                  <Choice testid="welcome-wallet" disabled={!can} to={HAVE_ROUTE} label="I have a wallet" />
                   <Choice testid="welcome-safe" disabled={!can} to="/setup/start/safe" label="I have a Safe" />
                 </div>
               )}

@@ -12,7 +12,6 @@ import { cameFrom } from '../lib/came-from'
 import { short } from '../lib/chain'
 import { exposureStatus } from '../lib/exposure'
 import { useApp } from '../app'
-import { TRIES } from '../tries'
 import { paysRelayer } from '../lib/safe-quote'
 import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
@@ -26,7 +25,7 @@ import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
 import { SAFE_ABI, type Decoded, allowedTokensOf, tokensOf } from '../lib/safe'
-import { Addr, AddrFull, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection, icon } from '../ui'
+import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, go, homeSection, icon } from '../ui'
 import { amountAttrs } from '../lib/amounts'
 import { amountFigure, usdFigure } from '../lib/poster-figure'
 import { SafeSettingsView, useSafeSettings } from './guards'
@@ -37,7 +36,7 @@ import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSaf
 import type { Tokens } from './approvals'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, NoSafeApp } from './l2'
-import { ASK_TEAM_TEXTS, AskTeam } from './ask-team'
+import { AskTeam, AskTeamPanel, ViewOnly } from './ask-team'
 import { useJoinedSafes, useWaitsForYou, watchesOnly } from './switcher'
 import { Away as AwayLines, usePartyNames } from './activity'
 import { TEXTS as MENU, waitsIn } from '../lib/account-menu'
@@ -67,9 +66,6 @@ const TEXTS = {
   rangeCycle: (r: Range) => `, change over ${RANGE_SPAN[r]}; show ${RANGE_SPAN[nextRange(r)]}`,
   /** the range's live region once it has stepped on: the range and its change, where there is one */
   rangeNow: (r: Range, change: number | null) => `Change over ${RANGE_SPAN[r]}${change !== null ? `: ${changeText(change).text}` : ''}`,
-  /** data-testid="not-owner": how a signer of the Safe adds the member's Winterlock signer */
-  addHow: (safeApp: boolean) =>
-    `One of its current signers adds your Winterlock signer’s address: in their Winterlock extension, under the Safe’s Signers and threshold${safeApp ? ', or in Safe’s app under Settings, Setup, choosing the threshold the team agrees on' : ''}. The signers sign and execute that change as usual.`,
   /** #70: a queue entry with enough signatures (data-testid="queue-ready", its data-state) */
   readyTag: 'ready',
   ready: {
@@ -786,10 +782,9 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
             {TEXTS.reading}
           </p>
         )}
-        {watching && TRIES.viewOnly?.('corner', ask, account.owner)}
       </section>
       <Horizon points={ridge} range={range} loading={loading} refresh={refreshing} />
-      {watching && TRIES.viewOnly?.('actions', ask, account.owner)}
+      {watching && <ViewOnly />}
       <div class="wallet-actions wallet-actions--poster">
         <RoundAction icon="send" label="Send" primary onClick={() => (watching ? ask() : go(`${here}/send`))} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
@@ -821,23 +816,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={false} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
-      {state && !isOwner && TRIES.viewOnly?.('foot', ask, account.owner)}
-      {state && !isOwner && !TRIES.viewOnly && (
-        <Panel title="Ask your team to add you" tone="warn" testid="not-owner">
-          <p>
-            Your Winterlock signer isn’t <Term tip={TEXTS.addHow(!!c.safeApp)}>a signer of this Safe</Term> yet. Send its address to one of its signers.
-          </p>
-          <AddrFull value={account.owner} name={ASK_TEAM_TEXTS.signer} testid="not-owner-signer" />
-          {c.safeApp && (
-            <a class="more-link" href={`${c.safeApp}/settings/setup?safe=${c.shortName}:${props.safe}`} target="_blank" rel="noreferrer noopener">
-              Its Settings, Setup in Safe’s app
-            </a>
-          )}
-          <button type="button" class="btn btn--secondary" data-testid="check-again" onClick={() => setK(k + 1)}>
-            Check again
-          </button>
-        </Panel>
-      )}
+      {state && !isOwner && <AskTeamPanel signer={account.owner} />}
       {!aview?.toCreate && !c.safeApp && !wallet && <NoSafeApp chain={c} />}
       {/* Details' lines in the page, unseen, as the closed fold kept them: the browser checks read
           the account's address, state  from its home (#149) */}
