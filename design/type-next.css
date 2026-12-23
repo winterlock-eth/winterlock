@@ -21,7 +21,7 @@
   --text-h1: clamp(1.9375rem, 3.45vw, 2.875rem);
   --leading-h1: 1.125;
 
-  --space-section: clamp(var(--space-10), 11vw, 9rem);
+  --space-section: clamp(var(--space-9), 6vw, 5rem);
 }
 
 .shot-stack {
@@ -36,4 +36,11 @@
 .disclosure,
 .disclosure + .disclosure {
   border-block: 0;
+}
+
+/* The questions a step below their headline (Max, 23 Dec: the blue questionnaire near the top). */
+.questions__q {
+  font-size: var(--text-h3);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
 }
