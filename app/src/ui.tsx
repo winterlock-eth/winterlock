@@ -468,6 +468,8 @@ export interface MenuAction {
   current?: boolean
   run?: () => void
   moves?: boolean
+  /** after its words, at the item's end */
+  aside?: ComponentChildren
   testid?: string
 }
 
@@ -533,6 +535,7 @@ export function Menu(props: { label: string; icon: 'nav-menu-2' | 'nav-more'; op
       {a.href ? (
         <a class="menu__item" role="menuitem" tabIndex={-1} href={a.href} target={a.external ? '_blank' : undefined} rel={a.external ? 'noreferrer noopener' : undefined} aria-current={a.current ? 'page' : undefined} data-testid={a.testid} onClick={() => choose(a)}>
           {a.label}
+          {a.aside}
           {a.external && (
             <>
               <svg class="menu__external" aria-hidden="true" focusable="false">

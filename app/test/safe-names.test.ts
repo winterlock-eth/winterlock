@@ -118,9 +118,12 @@ const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'num
 const short = (a: string) => `${a.slice(0, 8)}…${a.slice(-6)}`
 
 describe('Home and Details', () => {
+  /** Home, under its dialog (screens/ask-team.tsx) */
+  const drawHome = async (safe: Address) => (await draw(SafeScreen, { chain: SEPOLIA, safe })).props.under as Awaited<ReturnType<typeof draw>>
+
   it('Home’s title, which a screen reader hears beside the bar: “Safe: ” and the name, its short address after it', async () => {
     const { safe } = await browser('Treasury')
-    const home = await draw(SafeScreen, { chain: SEPOLIA, safe })
+    const home = await drawHome(safe)
     expect(home.props.title).toBe(`Safe: Treasury, ${short(safe)}`)
     expect(home.props.testid).toBe('safe')
   })
@@ -134,20 +137,20 @@ describe('Home and Details', () => {
 
   it('a Safe not named keeps “Safe” and its short address; the wallet, “Winterlock Wallet”', async () => {
     const { db, safe } = await browser()
-    expect((await draw(SafeScreen, { chain: SEPOLIA, safe })).props.title).toBe(`Safe ${short(safe)}`)
+    expect((await drawHome(safe)).props.title).toBe(`Safe ${short(safe)}`)
     anew()
     await addSafe(db, SEPOLIA, soloSafe(owner), true)
-    expect((await draw(SafeScreen, { chain: SEPOLIA, safe: soloSafe(owner) })).props.title).toBe('Winterlock Wallet')
+    expect((await drawHome(soloSafe(owner))).props.title).toBe('Winterlock Wallet')
   })
 
   it('a rename reaches Home while it is open, behind the menu: its title follows without a reload', async () => {
     const { db, safe } = await browser('Treasury')
-    expect((await draw(SafeScreen, { chain: SEPOLIA, safe })).props.title).toBe(`Safe: Treasury, ${short(safe)}`)
+    expect((await drawHome(safe)).props.title).toBe(`Safe: Treasury, ${short(safe)}`)
     await renameSafe(db, SEPOLIA, safe, 'Ops fund')
-    expect((await draw(SafeScreen, { chain: SEPOLIA, safe })).props.title).toBe(`Safe: Ops fund, ${short(safe)}`)
+    expect((await drawHome(safe)).props.title).toBe(`Safe: Ops fund, ${short(safe)}`)
     // its name taken away: its own back
     await renameSafe(db, SEPOLIA, safe, '')
-    expect((await draw(SafeScreen, { chain: SEPOLIA, safe })).props.title).toBe(`Safe ${short(safe)}`)
+    expect((await drawHome(safe)).props.title).toBe(`Safe ${short(safe)}`)
   })
 })
 

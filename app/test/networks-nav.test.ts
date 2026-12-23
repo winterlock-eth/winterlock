@@ -164,7 +164,8 @@ describe('Send from a Safe’s Home, now that the play page has Send', () => {
     const at = { hash: '' }
     vi.stubGlobal('location', at)
     try {
-      const [send] = find((SafeScreen as (p: unknown) => VNode)({ chain: ETH, safe: SAFE }), (n) => n.type === RoundAction && n.props.testid === 'new-transfer')
+      // under its dialog (screens/ask-team.tsx)
+      const [send] = find((SafeScreen as (p: unknown) => VNode<{ under: VNode }>)({ chain: ETH, safe: SAFE }).props.under, (n) => n.type === RoundAction && n.props.testid === 'new-transfer')
       expect(send.props.disabled).toBeFalsy()
       ;(send.props.onClick as () => void)()
       expect(at.hash).toBe(`/safe/1/${SAFE}/send`)

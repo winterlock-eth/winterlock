@@ -29,8 +29,7 @@ import {
   type ModalMode,
   ProtectModal,
   guideLinks,
-  guideNumbers,
-} from '../src/screens/join-guide'
+  guideNumbers, beforeAfter } from '../src/screens/join-guide'
 import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
 
 let doc: MiniDocument
@@ -233,8 +232,7 @@ describe('the one-time modal and 2-step full-screen guide: 1 of 1 Safe (all thre
     expect(words('guide-path-add')).toContain('Add a key')
     expect(words('guide-path-raise')).toContain('Add a key and raise the threshold')
     expect(words('guide-path-rotate')).toContain('Rotate a signer')
-    // one signer: nothing to count
-    expect(words('guide-path-rotate')).toMatch(/signerRecommendedStays 1 of 1$/)
+    expect(words('guide-numbers-rotate')).toBe('1 of 1 to 1 of 1, 1 replaced1/11/11 replaced')
 
     await act(() => q('guide-back')!.click())
     expect(q('guide-over')!.getAttribute('data-view')).toBe('ask-signer')
@@ -357,7 +355,10 @@ describe('the protection guide: 3 of 5 Safe (real numbers)', () => {
     expect(words('guide-status')).toBe('This Safe is 3 of 5, and none of its 5 signers is designed to resist quantum computers.')
     expect(words('guide-path-add')).toContain('3 of 5 to 3 of 6')
     expect(words('guide-path-raise')).toContain('3 of 5 to 6 of 6')
-    expect(words('guide-path-rotate')).toMatch(/Stays 3 of 5, 3 signers replaced$/)
+    expect(words('guide-numbers-rotate')).toBe('3 of 5 to 3 of 5, 3 replaced3/53/53 replaced')
+    // what is seen: the numbers with the arrow icon between, never an arrow as text
+    expect(q('guide-numbers-raise')!.querySelector('use')!.getAttribute('href')).toContain('#nav-arrow')
+    expect(words('guide-numbers-raise')).toBe('3 of 5 to 6 of 63/56/6')
 
     await renderStep(THREE_OF_FIVE, 'add', 0)
     expect(words('guide-example-before')).toContain('3 of 5')
@@ -380,6 +381,23 @@ describe('the protection guide: 3 of 5 Safe (real numbers)', () => {
     await renderStep(THREE_OF_FIVE, 'rotate', 1)
     expect(words('guide-copy-text')).toBe('Replace 3 old signers: one with this address, the others with other hash-based signers. Keep the threshold at 3.')
     expect(words('guide-locks')).toContain('the old signers can’t change the Safe’s signers anymore')
+  })
+})
+
+describe('the guide’s before and after (Q396)', () => {
+  const of = (f: GuideFacts) => (['rotate', 'add', 'raise'] as const).map((p) => beforeAfter(p, f, guideNumbers(f)))
+
+  it('3 of 5 with three old signers: the threshold goes one over them, 4/6; with five old, only 6/6 keeps them out', () => {
+    const three = { ...THREE_OF_FIVE, old: THREE_OF_FIVE.old.slice(0, 3) }
+    expect(of(three)).toEqual([[[3, 5], [3, 5]], [[3, 5], [3, 6]], [[3, 5], [4, 6]]])
+    expect(of(THREE_OF_FIVE)).toEqual([[[3, 5], [3, 5]], [[3, 5], [3, 6]], [[3, 5], [6, 6]]])
+    for (const f of [three, THREE_OF_FIVE]) expect(guideNumbers(f).raiseTo).toBe(Math.max(f.threshold, f.old.length + 1))
+  })
+
+  it('no numbers where nothing is left to do, or where the signer is in already; 1 of 2 with yours in ends 1/1', () => {
+    expect(of({ ...THREE_OF_FIVE, replaced: true })[0]).toBeNull()
+    expect(of(SIGNER_ALREADY_IN)[1]).toBeNull()
+    expect(of({ ...ONE_OF_ONE, signers: 2, added: true })[0]).toEqual([[1, 2], [1, 1]])
   })
 })
 

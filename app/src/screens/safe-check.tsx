@@ -12,7 +12,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, isAddressEqual } from 'viem'
 import { useApp } from '../app'
-import { TRIES } from '../tries'
 import { short } from '../lib/chain'
 import { CHAINS } from '../lib/chains'
 import { type BookEntry, type Known, type LookAlike, TEXTS as BOOK_CHECK_TEXTS, bookName, howAlike } from '../lib/recipients'
@@ -20,6 +19,7 @@ import { TEXTS as RPC_TEXTS } from '../lib/rpc-errors'
 import { shortAddress } from '../lib/wallet-view'
 import { type AddressCheck, type SafeSigners, SafeCheckError, type ServiceHistory, type Signer, type Verdict, type WayForward, checkSafeSigners, signsHashBased } from '../lib/safe-check'
 import { AddrPic, ErrorLine, Glyph, HoldButton, ShortAddr, Term, icon } from '../ui'
+import { SignKey } from './ask-team'
 import type { SignerKinds } from './owners'
 import { BOOK_TEXTS, BookNaming, Compare } from './recipients'
 
@@ -389,8 +389,9 @@ export function AccountView(props: { check: Extract<AddressCheck, { kind: 'accou
  * is read or fails, for a screen whose words wait on the check. `modulesSaid`: the screen says the
  * Safe has a module itself (joining's refusal), so the note under the verdict is left out. `kinds`:
  * what the wallet's own read says each signer is, a label for a contract the check can't tell.
- * `book`: the signers named from the address book, and named there from their rows (CheckView). */
-export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void; onState?: (s: CheckState) => void; modulesSaid?: boolean; kinds?: SignerKinds; book?: SignerBook }) {
+ * `book`: the signers named from the address book, and named there from their rows (CheckView).
+ * `signs`: the wallet signs for this Safe, said on the member's own row (CheckView). */
+export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void; onState?: (s: CheckState) => void; modulesSaid?: boolean; kinds?: SignerKinds; book?: SignerBook; signs?: boolean }) {
   const { env } = useApp()
   const [result, setResult] = useState<SafeSigners | null>(null)
   const [failure, setFailure] = useState<{ e: unknown } | null>(null)
@@ -420,7 +421,7 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
 
   if (failure) return checkFailed(failure.e, props.chain, () => setRound(round + 1))
   if (!result) return checkReading(TEXTS.reading)
-  return <CheckView result={result} you={props.you} act={props.act} modulesSaid={props.modulesSaid} kinds={props.kinds} book={props.book} />
+  return <CheckView result={result} you={props.you} act={props.act} modulesSaid={props.modulesSaid} kinds={props.kinds} book={props.book} signs={props.signs} />
 }
 
 /** The address book from the check's rows, on Adding a Safe (design/components.css, 55): `name`,
@@ -440,8 +441,9 @@ const isContract = (s: Signer) => s.kind !== 'key' && s.kind !== 'undeployed' &&
 /** The check as read: the threshold, each signer's row, the verdict, the way forward where `act`
  * starts it, and a module's note. `book`: each signer's name from the address book before its short
  * address, "You" before the member's own, and for one nothing names Send's "Add to address book"
- * under its line (BookOffer). */
-export function CheckView(props: { result: SafeSigners; you?: Address; act?: CheckActions; modulesSaid?: boolean; kinds?: SignerKinds; book?: SignerBook }) {
+ * under its line (BookOffer). `signs`: "You can sign" with the amber key on the member's own row,
+ * where the screen knows the wallet signs for a Safe set up as this one (Max, 23 Dec, Q395). */
+export function CheckView(props: { result: SafeSigners; you?: Address; act?: CheckActions; modulesSaid?: boolean; kinds?: SignerKinds; book?: SignerBook; signs?: boolean }) {
   const { result, book } = props
   const w = checkWords(result, { you: props.you, kinds: props.kinds })
   const replace = w.way?.replace
@@ -474,7 +476,7 @@ export function CheckView(props: { result: SafeSigners; you?: Address; act?: Che
                 ) : (
                   <ShortAddr value={s.address} />
                 )}
-                {s.you && TRIES.signsHere?.('signer')}
+                {s.you && props.signs && <SignKey signs />}
                 {s.toReplace && (
                   <span class="safe-check__tag" data-testid="safe-check-to-replace">
                     {TEXTS.toReplace}

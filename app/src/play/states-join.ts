@@ -15,7 +15,7 @@ import { addSafe } from '../lib/safe-list'
 import { SAFE_141 } from '../lib/solo'
 import { type JoinPort, type JoinSample, joinGuideRoute, joinRoute } from '../screens/join'
 import type { State } from './states'
-import { ALL_SIGN_SAFE, CHAIN, FOURTH_OWNER, NOT_LISTED, OWNER, PROPOSER, SAFE, THIRD_OWNER, WALLET, type World, password, sampleAccount, settings, waiting } from './world'
+import { ALL_SIGN_SAFE, CHAIN, FOURTH_OWNER, NOT_LISTED, OWNER, PROPOSER, SAFE, SECOND_SIGNER, TEAMMATE, THIRD_OWNER, WALLET, type World, password, sampleAccount, settings, waiting } from './world'
 
 /** Base Sepolia: the sample's second network for the team Safe. */
 const BASE_SEPOLIA = 84532
@@ -103,6 +103,14 @@ export async function regularThreeOfFive(db: IDBDatabase, w: World) {
   w.chain.setStorage(REGULAR_FIVE_SAFE, 0n, SAFE_141.singletonL2)
 }
 
+/** A 3 of 5 Safe with three old signers and two hash-based ones, none yours, on the chain. */
+export const MIXED_FIVE_SAFE = getAddress(slice(keccak256(toBytes('winterlock play: mixed 3 of 5 safe')), 12))
+async function mixedThreeOfFive(db: IDBDatabase, w: World) {
+  await seed(db, w)
+  w.chain.addSafe({ address: MIXED_FIVE_SAFE, owners: [PROPOSER.address, THIRD_OWNER, FOURTH_OWNER, TEAMMATE, SECOND_SIGNER], threshold: 3 })
+  w.chain.setStorage(MIXED_FIVE_SAFE, 0n, SAFE_141.singletonL2)
+}
+
 /** The same, the team Safe with a module on the chain, so its check says so too. */
 async function withModule(db: IDBDatabase, w: World) {
   w.chain.safe(SAFE).modules = [MODULE]
@@ -183,7 +191,7 @@ export const JOIN_STATES: State[] = [
   { id: 'join-menu', label: 'Adding a Safe, 1: the account menu from your wallet, “Add a Safe” its last row, after the Safes', route: '/', seed, then: openMenu },
   {
     id: 'join-find',
-    label: 'Adding a Safe, 2: “Safes you sign for”, the two found with your Winterlock signer (Safe, 2 of 3 on Sepolia and Base Sepolia; Safe, 3 of 3 on Sepolia), under one line, “Your Winterlock signer is on these.”; then “Enter Safe address” over the field, or Scan a QR code; no switcher on these screens',
+    label: 'Adding a Safe, 2: “Safes you sign for”, the two found with your Winterlock signer (Safe, 2 of 3 on Sepolia and Base Sepolia; Safe, 3 of 3 on Sepolia), under one line, “Your wallet here is one of their signers.”; then “Enter Safe address” over the field, or Scan a QR code; no switcher on these screens',
     route: '/join',
     seed,
   },
@@ -204,7 +212,7 @@ export const JOIN_STATES: State[] = [
   { id: 'join-scan', label: 'Adding a Safe, by its QR code: the camera’s stage while it looks, “Looking for a code”; the team Safe after 5 s', route: '/join/scan', seed },
   {
     id: 'join-name-empty',
-    label: 'Adding a Safe, 3: the team Safe in Max’s order (#372): once the check has read, “Name” on top, empty; its address in blocks beside its picture; “On Sepolia and Base Sepolia”; its check, 2 of 3: “You” and your short address, “Your Winterlock signer” (the wallet’s label, its band dashed, never amber), the two keys each with “Add to address book” under its line; “Add this Safe” goes on only with a name, step 1 of 3',
+    label: 'Adding a Safe, 3: the team Safe in Max’s order (#372): once the check has read, “Name” on top, empty; its address in blocks beside its picture; “On Sepolia and Base Sepolia”; its check, 2 of 3: “You” and your short address, “You can sign” with the amber key, “Your Winterlock signer” (the wallet’s label, its band dashed, never amber), the two keys each with “Add to address book” under its line; “Add this Safe” goes on only with a name, step 1 of 3',
     route: team(),
     seed,
   },
@@ -257,7 +265,7 @@ export const JOIN_STATES: State[] = [
   },
   { id: 'join-done', label: 'Adding a Safe, 7: “You can sign for this Safe”, both networks done, “2 transactions wait for your signature.”; Open the Safe, plus “See how to protect it” when old signers can still sign', route: team('done'), seed },
   { id: 'join-home', label: 'Adding a Safe, 8: Home on the joined Safe, the switcher naming it, its block “2 to sign”', route: `/safe/${CHAIN}/${SAFE}`, seed: joined },
-  { id: 'join-switched', label: 'Adding a Safe, 9: the account menu, your wallet, then the joined Safe under Safes, open; each address and its icon a button of its own that copies it, only as wide as they are, the rest of the row opens the account', route: '/', seed: joined, then: openMenu },
+  { id: 'join-switched', label: 'Adding a Safe, 9: the account menu, your wallet, then the joined Safe under Safes, open now: its row filled, a bar at its edge; each address and its icon a button of its own that copies it, only as wide as they are, the rest of the row opens the account', route: '/', seed: joined, then: openMenu },
   {
     id: 'join-switched-menu',
     label: 'Adding a Safe, 9: the Safe’s three dots open in the account menu: Rename, Exposure check (the Check screen for this Safe), View on the explorer, Hide from this list',
@@ -330,8 +338,26 @@ export const JOIN_STATES: State[] = [
   },
   {
     id: 'join-guide-3of5',
-    label: 'Path chooser modal · 3 of 5 Safe: real numbers across all three paths (stays 3 of 5, 3 signers replaced; 3 of 5 to 3 of 6; 3 of 5 to 6 of 6)',
+    label: 'Path chooser modal · 3 of 5 Safe, three old signers and two hash-based: the numbers under each path, 3/5 to 3/5 with 1 replaced, 3/5 to 3/6, and 3/5 to 4/6 with the threshold raised',
+    route: joinGuideRoute(CHAIN, MIXED_FIVE_SAFE, 'choose'),
+    seed: mixedThreeOfFive,
+  },
+  {
+    id: 'join-guide-raise-3of5',
+    label: 'Full screen · Add a key and raise the threshold, Step 1 of 2, the same Safe: 3/5 to 4/6, one more than its three old signers',
+    route: joinGuideRoute(CHAIN, MIXED_FIVE_SAFE, 'raise', 1),
+    seed: mixedThreeOfFive,
+  },
+  {
+    id: 'join-guide-5old',
+    label: 'Path chooser modal · 3 of 5 Safe, all five signers old: 3/5 to 3/5 with 3 replaced, 3/5 to 3/6, and 3/5 to 6/6: at 4 of 6 the five old ones could still sign alone',
     route: joinGuideRoute(CHAIN, REGULAR_FIVE_SAFE, 'choose'),
+    seed: regularThreeOfFive,
+  },
+  {
+    id: 'join-guide-raise-5old',
+    label: 'Full screen · Add a key and raise the threshold, Step 1 of 2, five old signers: 3/5 to 6/6, and the risk that losing one key locks the Safe',
+    route: joinGuideRoute(CHAIN, REGULAR_FIVE_SAFE, 'raise', 1),
     seed: regularThreeOfFive,
   },
   {

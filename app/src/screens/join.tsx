@@ -17,7 +17,7 @@ import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { TRIES } from '../tries'
 import { COPY_TEXTS, TEXTS as MENU, renameSafe } from '../lib/account-menu'
-import { namesOf, readCtx, shownName } from '../lib/account-networks'
+import { keepSafeNetworks, namesOf, readCtx, shownName } from '../lib/account-networks'
 import { safeState } from '../lib/chain'
 import { chooseSafe } from '../lib/current'
 import { type BookEntry, addressBook, ownRows, recipientName, saveToBook } from '../lib/recipients'
@@ -97,7 +97,7 @@ export const JOIN_TEXTS = {
   watchingLead: (chains: number[]) => `You’re watching this Safe on ${namesOf(chains)}. You can see its balance and activity here, and you can’t sign for it yet.`,
   seeGuide: 'See how to protect it',
   yours: 'Safes you sign for',
-  yoursLead: 'Your Winterlock signer is on these.',
+  yoursLead: 'Your wallet here is one of their signers.',
   none: 'None yet. Once a Safe adds your Winterlock signer, it shows here.',
   /** Safes were found, each in the member's list */
   noneNew: 'All of them are in your wallet already.',
@@ -216,7 +216,9 @@ async function openSafe(db: IDBDatabase, chain: number, safe: Address) {
 }
 
 /** Puts a watched Safe in the member's list, chooses it, and opens the one-time next-steps modal. */
-async function watchAndGuide(db: IDBDatabase, chain: number, safe: Address) {
+async function watchAndGuide(db: IDBDatabase, chain: number, safe: Address, read?: SafeSigners) {
+  // its signers as just checked, so the bar and the menu say it is only watched from the start
+  if (read) await keepSafeNetworks(db, safe, [chain], [{ chain, threshold: read.threshold, owners: read.signers.map((s) => s.address) }]).catch(() => {})
   await listSafe(db, chain, safe)
   await chooseSafe(db, chain, safe)
   go(joinGuideRoute(chain, safe))
@@ -334,11 +336,11 @@ function FindScreen(props: { port: JoinPort }) {
     }
   }, [searches])
   const found = (listed ?? []).filter((f) => !joined?.some((j) => j.chain === f.chain && isAddressEqual(j.safe, f.safe)))
-  const tried = listed && !found.length && !failed ? TRIES.noSafes?.() : undefined
+  const tried = listed && !found.length && !failed ? TRIES.noSafes : undefined
   return (
     <Screen title={T.title} back="/" testid="join-find">
       <section class="join" aria-label={T.title}>
-        {tried ?? (
+        {tried ? tried('top') : (
           <div class="join__group" data-testid="join-yours">
             <h2 class="join__lead">{T.yours}</h2>
             {listed === null ? (
@@ -412,6 +414,7 @@ function FindScreen(props: { port: JoinPort }) {
             </a>
           )}
         </div>
+        {tried?.('foot')}
       </section>
       <ScreenFoot testid="join-foot">
         <SafeCheckButton named={false} form="join-form" />
@@ -575,11 +578,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
       {!port.read && check.kind === 'read' && settings.error && <SafeSettingsView chain={chain} safe={safe} read={settings} part="rest" />}
       {read && !signer && !refused && officialSafe && (
         <p class="note note--pending" data-testid="join-not-signer">
-          <strong>
-            {TRIES.signsHere?.('not-signer')}
-            {T.notSigner}
-          </strong>{' '}
-          {T.notSignerLead}
+          <strong>{T.notSigner}</strong> {T.notSignerLead}
         </p>
       )}
       {own && 'failed' in own && (
@@ -605,6 +604,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
         modulesSaid={refused === 'module'}
         kinds={kinds}
         book={book}
+        signs={read && signer && !refused}
       />
       {!refused && officialSafe && (port.read ? !(own && 'failed' in own) : check.kind !== 'failed') && (
         <ScreenFoot testid="join-foot">
@@ -616,7 +616,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
               onClick={() => {
                 if (!named) return need.flag(true)
                 if (checkResult) cacheCheck(db, key, { result: checkResult, kinds })
-                void watchAndGuide(db, chain, safe)
+                void watchAndGuide(db, chain, safe, checkResult)
               }}
             >
               {T.watch}
