@@ -132,6 +132,18 @@ describe('Home and Details', () => {
     expect(label).toBe(`Safe: Treasury, ${short(safe)} on Sepolia`)
   })
 
+  it('the wallet’s Details: its address, then the Winterlock signer’s; a Safe’s have its own alone', async () => {
+    const { db, safe } = await browser('Treasury')
+    const at = async (s: Address) => find(await draw(SafeScreen, { chain: SEPOLIA, safe: s, view: 'details' as const }), (n) => n.type === Addr).map((n) => [n.props.label, n.props.value])
+    expect((await at(safe)).map(([, value]) => value)).toEqual([safe])
+    anew()
+    await addSafe(db, SEPOLIA, soloSafe(owner), true)
+    expect(await at(soloSafe(owner))).toEqual([
+      ['Your Winterlock Wallet on Sepolia', soloSafe(owner)],
+      ['Your Winterlock signer', getAddress(owner)],
+    ])
+  })
+
   it('a Safe not named keeps “Safe” and its short address; the wallet, “Winterlock Wallet”', async () => {
     const { db, safe } = await browser()
     expect((await draw(SafeScreen, { chain: SEPOLIA, safe })).props.title).toBe(`Safe ${short(safe)}`)

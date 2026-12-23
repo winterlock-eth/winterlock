@@ -50,6 +50,9 @@ const RANGE_SPAN: Record<Range, string> = { '24h': '24 hours', '1w': '7 days', '
 /** The sentences this file adds or changes (#69, #70, #75, #88), in one place for the wording read. */
 const TEXTS = {
   /** the address label above the Safe's address */
+  /** the wallet's Details, under its address: the signer's, and what it is for */
+  signerLabel: 'Your Winterlock signer',
+  signerFor: 'It signs for your wallet. To sign for another Safe too, give this address to one of its signers.',
   addressLabel: (name: string, chain: string, wallet: boolean) => `${wallet ? `Your ${name}` : name} on ${chain}`,
   /** the line under the balance on a test network (data-testid="no-price") */
   testnet: 'Test tokens have no price.',
@@ -551,6 +554,14 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const details = (
     <>
       <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe, name), shownName(props.chain), wallet)} value={props.safe} testid="safe-address" full />
+      {wallet && (
+        <>
+          <Addr label={TEXTS.signerLabel} value={getAddress(account.owner)} testid="signer-address" full />
+          <p class="t-small t-muted" data-testid="signer-for">
+            {TEXTS.signerFor}
+          </p>
+        </>
+      )}
       {stateLine}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} part="default" />}
       {plain && <L2Long chain={c} whose="wallet" />}
