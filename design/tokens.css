@@ -359,7 +359,7 @@
   --duration-stack: 700ms; /* a screen of the shot stack coming forward, the others going back */
   --duration-trend: 1360ms; /* the wallet home's balance line drawing in: as long as the figure's count, four beats of 0.34 s */
   --duration-swap: 6800ms; /* a swap's two token logos in Activity (components.css, 39) trading places and back, twenty beats of 0.34 s: four to cross, six still, each way; never with reduced motion */
-  --beat: 340ms; /* the beat of the pictures drawn in characters: the intro pictures (V-43), whose characters change on it, and the check in the submitting strip (components.css, 60) */
+  --beat: 340ms; /* the beat of the pictures drawn in characters: the intro pictures (V-43), whose characters change on it */
 }
 
 /* ---- Contexts. A stratum sets the inks, rules, field edge and focus ring that sit on it;
