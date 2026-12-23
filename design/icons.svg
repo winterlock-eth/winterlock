@@ -59,9 +59,9 @@
     <path d="M3 5h18l-7 8v6l-4 2v-8Z" fill="none" stroke="currentColor" stroke-width="2"/>
   </symbol>
 
-  <!-- Whether this wallet signs for an account (extension, 22 Dec; tries, none in the wallet yet): a key, this wallet's
+  <!-- Whether this wallet signs for an account (extension, 23 Dec; components.css, 27): a key, this wallet's
        signer is one of the account's; the same key struck through, it isn't, the account is only watched. Always with
-       its words, or the words for a screen reader ("You can sign", "Watching only"): a key says who may sign, never
+       its words, or the words for a screen reader ("You can sign", "View only"): a key says who may sign, never
        that anything is protected or locked. -->
   <symbol id="signer-here" viewBox="0 0 24 24">
     <circle cx="8" cy="16" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/>

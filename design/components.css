@@ -4882,11 +4882,17 @@ html:has(.screen-foot),
    order (13 Dec): the person's wallet, one row (15 Dec, Max's Q63: a row an address, its networks'
    logos stacked on its second line, Ethereum first and on top as in the bar, 49, Q301; one
    Winterlock Wallet per signer, at the same address on every network); Check (63); a rule (.switcher__rule); "Safes" (.switcher__label) and
-   the three Safes used last, the one at hand first; "Show all" (.switcher__all), a disclosure's
+   the first three Safes, each always in its place; "Show all" (.switcher__all), a disclosure's
    button (aria-expanded; its chevron points down, up while open) over the others, the hidden
    ones last, each marked "Hidden" (.switcher__tag); "Add a Safe" (55); a rule; the person's
-   signer and keys. Each row is a list row that opens (11), the account at hand marked "Open"
-   beside its name (a state mark) and aria-current. A Safe's row is an entry (.switcher__entry):
+   signer and keys. Each row is a list row that opens (11), the account at hand filled with the
+   hover's tint and a bar at its edge in the main ink (.switcher__current; Max, 23 Dec, Q394; until
+   then an amber check and "Open", which read as "protected"), "Open now" for a screen reader, and
+   aria-current. Every account keeps its place in the menu, a new one last (23 Dec, Max; until then
+   the one chosen moved to the top); where the one open now is under "Show all", that is open.
+   A Safe the person only watches has the crossed-out key after its name, on the toggle and on its
+   row (.sign-key; Q374, Q395), "View only" in its tip and for a screen reader; one they sign for
+   has no key there, as amber beside a name would read as "this Safe is safe". A Safe's row is an entry (.switcher__entry):
    the row, and at its end the button of its own menu (.menu-button with nav-more, 44), which
    opens in place under the row (.menu--inline): the Safe's whole address in blocks at its head,
    then Rename, Exposure check (63, for this address on the row's network; 22 Dec, in the place of
@@ -5259,6 +5265,56 @@ html:has(.screen-foot),
   grid-template-columns: auto minmax(0, 1fr);
   padding-inline-end: 0;
   border-bottom: 0;
+}
+
+/* The account open now (23 Dec, Q394): its row filled, a bar at its edge. */
+.switcher__menu .switcher__current {
+  position: relative;
+  background: var(--tint-hover);
+}
+
+.switcher__menu .switcher__current::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--space-1);
+  background: var(--text-main);
+}
+
+/* Whether the person signs for a Safe (23 Dec, Q374 and Q395): signer-not-here in the quiet ink on
+   one they only watch; signer-here in amber only beside the words "You can sign" (.sign-key--signs;
+   the person's own row in a Safe's check, 37). Its foot stands on the words' baseline: the drawing
+   ends 2.5 of its 24 units over its box, so the box hangs under the line by that much.
+   <span class="sign-key" title="View only"><svg aria-hidden="true" focusable="false"><use href="icons.svg#signer-not-here"/></svg><span class="sr-only">View only</span></span>
+   <span class="sign-key sign-key--signs"><svg …><use href="icons.svg#signer-here"/></svg>You can sign</span> */
+.sign-key {
+  flex: none;
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sign-key--signs {
+  color: var(--text-amber);
+}
+
+.sign-key > svg {
+  display: inline-block;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-block-end: calc(var(--space-4) * -2.5 / 24);
+  vertical-align: baseline;
+}
+
+.sign-key--signs > svg {
+  margin-inline-end: var(--space-1);
+}
+
+.switcher__line:has(> .sign-key) > :is(:first-child, .sign-key) {
+  align-self: baseline;
 }
 
 /* "Hidden" beside a hidden Safe's name. */
@@ -12758,8 +12814,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    "Transaction details", 17 Dec; the turning field in the blocks' place, 22 Dec, his pick D7:
    "I like D7, but don't make it that dense - more space and wider, it should just not cover or go
    behind the number", "everything from the copy can come down on top of the buttons, to give more
-   space to the animation - center the animation then"): the screen a payment shows once it is
-   signed, until it is paid or failed, then the way back to Home. On night, the screen bar's title
+   space to the animation - center the animation then"): the screen a payment shows from the hold
+   on, until it is paid or failed, then the way back to Home; where it fails before the signed
+   payment is saved, its review comes back with why (23 Dec). On night, the screen bar's title
    "Payment".
    From the top (.send-result, a column as the details' (52), as tall as the body lets it be):
      the stage (.send-result__stage), all the height the rest leaves free, edge to edge, at least
@@ -12768,9 +12825,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
        recipient's 16 px picture (40) and its name, or its short address (.send-result__to);
      the state in words, a state mark (5), said as it changes (role="status",
        .send-result__state): "Sending", "Sent" (the relayer has put it on its way) and "In block
-       21,345,678" in violet with the half ring (pending), "Paid" in amber with the check, "Failed"
+       21,345,678" in violet with the half ring (pending), "Signing" where the hold only signs, "Paid" in amber with the check, "Failed"
        in red with the cross; a muted line under it (.send-result__note), one line at 320 px, so
-       nothing moves as the state changes: "Handing it to the relayer.", "Usually in a block within
+       nothing moves as the state changes: "Signing it, then on to the relayer.", "Handing it to the relayer.", "Usually in a block within
        a minute.", "Final in a few minutes.", a failure's why ("Nothing was sent."); its room kept
        where it has no words (min-height: 1lh). A host's longer why may take a second line;
      the facts (52's .tx-facts): Network, its logo and name; "Transaction hash", short, one copy
@@ -12778,7 +12835,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
        its page on the network's explorer, named "View on Etherscan" (.send-result__explorer;
        22 Dec, Max: "add an open link in tab icon right of the copy icon, and go straight to the
        explorer page of the network"); before a transaction hash is known, the Safe transaction
-       hash, without the explorer;
+       hash, the explorer's place empty (.send-result__room), so nothing moves as it comes; none
+       on a network without an explorer;
      the screen's foot (28): Back to Home, primary; "Transaction details" under it, secondary, a row
        of its own at every width (.send-result__details), the details a row of Activity opens (52):
        while it is sent the same button, disabled, holds its place, so the foot stays the same from
@@ -12786,18 +12844,23 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
        its own (.send-result__home) where no details follow it, so the foot keeps its two rows, as
        under Check receipt; where the host can send the same signed payment again, its hold primary.
    The picture (V-44, visuals/paid.js, paidPicture), one canvas, aria-hidden, the words beside it:
-   hex characters in the code face floating in a turning field, violet, the far ones muted, fading
-   before the stage's edges; how many and how large is LOOKS in paid.js, the one place to change it
+   the 64 hex characters of the hash shown under it (23 Dec, Max: "how long is a transaction hash. it
+   would be a nice gimick to use exactly this but randomized"), in the code face, each at a place of
+   its own in a turning field, violet, the far ones muted, fading before the stage's edges; as the
+   transaction's hash comes in the Safe transaction hash's place, each character that differs fades
+   into the new one where it is, one after another, within 1.35 s; how many and how large is LOOKS in paid.js, the one place to change it
    (64 at 11 px here, 14 at 8 px in the strip, 60). Waiting for signatures it turns slowly; Sending
    at its full pace; Sent (and in a block with another outcome than Paid) slower and part amber,
    within a second. Paid: every character flies to its place in the check, the state glyph's own
-   stroke (icons.svg, state-yes) in amber characters on the ramp " .:-=+*%#", whole after 0.7 s and
-   still after 1.35 s. Failed: the same into the cross (state-no) in the night's red; no shake.
-   The mark is as tall as the stage, at most 185 px. It draws only while something moves: not on a
+   stroke (icons.svg, state-yes) in the same 64 characters in amber and no other, whole after 0.7 s
+   and still after 1.35 s. Failed: the same into the cross (state-no) in the night's red; no shake.
+   The mark is as tall as the stage, at most 187 px. It draws only while something moves: not on a
    hidden page, nor once the mark stands. With reduced motion, one still frame a state.
    On a short panel (17 Dec, Max, Q191: nothing scrolls), a window under 700 px tall,
    (height < 43.75rem): the column's gaps --space-2 (--space-4 on a tall panel) and the facts'
-   padding --space-2 (--space-4), so the picture keeps its room at 320 × 600.
+   padding --space-2 (--space-4), and the foot's buttons --space-4 at their sides, so "Review again"
+   and Back to Home share a row at 320 px and the picture keeps its room at 320 × 600. A failure's
+   words under the facts (.error) keep their own line breaks.
    Contrast on night (#141929): the figure and the name --ink-on-dark, 15.3:1; "to", the note, the
    labels and the explorer's mark --ink-muted-night, 6.2:1; the state marks as 5; the picture is
    decoration: --state-violet-text-dark 12.0:1, --state-violet 3.3:1, --ink-muted-night 6.2:1, the
@@ -12875,12 +12938,16 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   gap: var(--space-1);
 }
 
-.send-result__explorer {
+.send-result__explorer,
+.send-result__room {
   display: inline-grid;
   place-items: center;
   width: var(--space-7);
   height: var(--space-7);
   margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) 0;
+}
+
+.send-result__explorer {
   border-radius: var(--radius);
   color: var(--text-muted);
   transition: background-color var(--duration) var(--ease);
@@ -12894,6 +12961,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 .send-result__explorer > svg {
   width: var(--text-mono);
   height: var(--text-mono);
+}
+
+/* Two short sentences, each on a line of its own (TEAM_TEXTS.again). */
+.send-result > .error {
+  white-space: pre-line;
 }
 
 /* "Transaction details", or Back to Home where it is the second of two, on a row of its own. */
@@ -12910,6 +12982,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
   .send-result .tx-facts__group {
     padding-block: var(--space-2);
+  }
+
+  .screen:has(.send-result) .screen-foot > .btn {
+    padding-inline: var(--space-4);
   }
 }
 
@@ -13041,7 +13117,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    Add a Safe (.join): two groups. "Safes you sign for" (22 Dec, Max: "the copy on top makes it
    look, secondary. make it shorter and a bit more prominent"): the screen's one heading
    (.join__lead), at the panel's heading size in the main ink, flush with the text under it, and
-   while there are Safes one line, "Your Winterlock signer is on these.", on one row at 320 px;
+   while there are Safes one line, "Your wallet here is one of their signers.", on one row at 320 px;
    until then a heading as Security's (54) over a sentence of three lines. Under it
    the Safes the relayer lists with the person's Winterlock signer, each a list row that opens,
    led by its address picture (40), its name over its networks' marks and short address as the
@@ -13133,7 +13209,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 /* Add a Safe's one heading (22 Dec): the first thing read under the bar, 20 px in the main ink,
    15.3:1 on night, its left edge the line's and the field's.
-   <h2 class="join__lead">Safes you sign for</h2><p class="t-small t-muted">Your Winterlock signer is on these.</p> */
+   <h2 class="join__lead">Safes you sign for</h2><p class="t-small t-muted">Your wallet here is one of their signers.</p> */
 .join__lead {
   margin: 0;
   font-family: var(--font-display);
@@ -13193,6 +13269,54 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 .safe-check__book > .to-recipient__naming {
   margin-bottom: 0;
+}
+
+/* The person's own signer to send to a Safe's signers (23 Dec, Q393): its 32 px picture and its name,
+   as Send's review shows a recipient, over its address in blocks (31), the copy icon right beside
+   them. In a row under 18rem the blocks take the small size, so the icon stays beside them in the
+   modal at 320 px.
+   <div class="signer-copy"><div class="signer-copy__row"><span class="addr-pic addr-pic--lg" …>…</span><p class="signer-copy__name">Your Winterlock signer</p><p class="addr-blocks">…</p><button class="menu-button addr-copy" …>…</button></div></div> */
+.signer-copy {
+  container-type: inline-size;
+}
+
+.signer-copy__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.signer-copy__name {
+  flex: 1 1 60%;
+  margin: 0;
+  margin-inline-start: var(--space-3);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+}
+
+/* the icon in the middle of its target: its own room stands between it and the address */
+.signer-copy__row > .addr-copy {
+  flex: none;
+  margin-inline-end: calc((var(--space-5) - var(--target)) / 2);
+}
+
+@container (width < 18rem) {
+  .signer-copy__row > .addr-blocks {
+    font-size: var(--text-small);
+  }
+}
+
+/* "Ask your team to add you" (23 Dec, Q393): what Send opens on the Home of a Safe the person only
+   watches, a dialog over Home as the guide's (56, 65), its words at the start edge. It leads into
+   no review: what it says, the signer to send, and Done. */
+.ready-over__panel.ask-over__panel {
+  align-items: stretch;
+  text-align: start;
+}
+
+.ask-over__panel > p {
+  margin: 0;
 }
 
 /* What this browser's key can and can't do, a state mark (5) a line, 8 px apart, no bullets.
@@ -14288,13 +14412,18 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    one line bar, when on another screen, put it on top of the "back" bar"): between the account's
    row and the screen's head, or over the row where the back control stands in it (a token's page,
    the join screens). Ruled below as the site bar is, on night with its grain. One line, --target
-   tall (44 px) in every state, so a change of state moves nothing: the picture (.submit-strip__mark, V-44,
-   visuals/paid.js: 14 characters, as 53's at its state), --space-2, then the words at the label size in
+   tall (44 px) in every state, so a change of state moves nothing: the picture (.submit-strip__mark, V-44, visuals/paid.js: 14
+   characters, as 53's at its state), --space-2, then the words at the label size in
    the main ink, on one line at 320 px and up, cut with "…" before they would wrap.
      Sending: "Sending transaction…".
-     Sent, once the relayer has put it on its way: "Sent, waiting for its block…".
-     Paid, once the wallet has verified its receipt: "Paid", semibold in the light amber, the
-       characters meeting in the middle and going as the check draws in, for 3 s; then the strip goes.
+     Sent, once the relayer has put it on its way: "Waiting for its block…"; not "Sent", which is an
+       end's word (23 Dec).
+     Done, once the wallet has verified its receipt, for 3 s; then the strip goes: what it did, in one
+       word, where the wallet knows it (23 Dec, Max: "Swapped or Paid or Staked or Sent or "Done" as a
+       fallback"): "Swapped", "Staked", "Sent", else "Done", semibold in the light amber. The
+       characters meet and go as the check draws in, and check and word move left together in one
+       motion (--duration-fill, --ease), the word to --space-2 from the check (23 Dec, Max: "it should
+       move closer in a nice smooth animation together when the "icon" appears").
      Cancelling: "Cancelling transaction…".
      Still pending, about 30 s on: "Still pending · Open", the whole row one link (or a button) to
        Pending transfer, Open semibold with the row's chevron (nav-next) --space-1 after it, one
@@ -14303,8 +14432,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    screen shows it in the same frame the sheet closes, so the screen comes back with the strip in
    place and nothing moves in sight; it goes in the same frame the transfer leaves pending (paid,
    failed or cancelled; the outcome takes over, 53), so the screen moves once, by the strip's own
-   height, 44 px and its rule, and never more. Its one motion is the picture's (V-44); with reduced
-   motion one still frame a state, and the check at once.
+   height, 44 px and its rule, and never more. Its motion is the picture's (V-44) and, at its end, the
+   check's and the word's; with reduced motion one still frame a state, the check and the word at once
+   where they end.
    Words: the strip is a polite status (.submit-strip, role="status"), there from the screen's
    first frame and empty while nothing goes out, so each state is said as it comes; empty, it
    takes no room and no rule. The picture is aria-hidden; the dot is aria-hidden, so the link reads
@@ -14317,7 +14447,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      <a class="submit-strip__row" href="#/pending"><span class="submit-strip__mark" aria-hidden="true"><canvas></canvas></span><span class="submit-strip__words">Sending transaction…</span></a>
    </div>
    Cancelling: the same, its words "Cancelling transaction…".
-   Paid: <span class="submit-strip__mark" aria-hidden="true"><canvas></canvas><svg class="submit-strip__check" viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5 9.5 17 19 7"/></svg></span><span class="submit-strip__words submit-strip__words--paid">Paid</span>
+   Done: <a class="submit-strip__row submit-strip__row--done" href="#/pending"><span class="submit-strip__mark" aria-hidden="true"><canvas></canvas><svg class="submit-strip__check" viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5 9.5 17 19 7"/></svg></span><span class="submit-strip__words">Swapped</span></a>
    Still pending:
      <a class="submit-strip__row" href="#/pending"><span class="submit-strip__mark" aria-hidden="true"><canvas></canvas></span>
        <span class="submit-strip__words">Still pending<span aria-hidden="true"> · </span><span class="submit-strip__open">Open<svg class="list-row__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span></span></a>
@@ -14367,7 +14497,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   outline-offset: calc(-1 * var(--focus-w));
 }
 
-/* The small picture (V-44), and at Paid the check over it, the state glyph's own stroke. */
+/* The small picture (V-44), and at its end the check over it, the state glyph's own stroke. */
 .submit-strip__mark {
   position: relative;
   display: grid;
@@ -14393,20 +14523,30 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   stroke-dasharray: 1;
 }
 
+/* Its end: the check, --space-6 wide in the middle of the picture, comes to the row's start, and the
+   word to --space-2 after it, both in one motion as the check draws in. */
+.submit-strip__row--done > .submit-strip__mark {
+  transform: translateX(calc((var(--space-6) - var(--space-10)) / 2));
+}
+
+.submit-strip__row--done > .submit-strip__words {
+  font-weight: var(--weight-semibold);
+  color: var(--text-amber);
+  transform: translateX(calc(var(--space-6) - var(--space-10)));
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  /* It draws in as the last characters go. */
+  .submit-strip__row--done > :is(.submit-strip__mark, .submit-strip__words) {
+    transition: transform var(--duration-fill) var(--ease);
+  }
+
   .submit-strip__check {
-    animation: submit-check var(--duration-fill) var(--ease) calc(var(--beat) * 1.35) backwards;
+    animation: submit-check var(--duration-fill) var(--ease) backwards;
   }
 }
 
 @keyframes submit-check {
   from { stroke-dashoffset: 1; }
-}
-
-.submit-strip__words--paid {
-  font-weight: var(--weight-semibold);
-  color: var(--text-amber);
 }
 
 .submit-strip__words {
@@ -14695,8 +14835,10 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
    night scrim (.ready-over, 56) asking whether the member already signs for the Safe and letting
    them choose a protection path; choosing a path opens full-screen steps using standard .screen,
    .screen-foot (28) and .step-bar (34). The recommended path stands first (22 Dec, Max: "agree with
-   the recommendation"), and on a Safe with several signers its line says how many are replaced
-   ("Stays 3 of 5, 3 signers replaced"). Under Rotate's change in Safe's app, what it means for the
+   the recommendation"). Under each path's name its numbers before and after, "3/5", the arrow
+   (nav-arrow), "4/6" (.guide-numbers; Max, 23 Dec, Q396), and under Rotate's how many are replaced;
+   the example's two cards write theirs the same way. A screen reader hears "3 of 5 to 4 of 6". Inside a
+   sentence they stay words. Under Rotate's change in Safe's app, what it means for the
    old signers stands in a pending block of its own (.note--pending in the card, at the card's
    small size), and the step itself is one short sentence. All spacing, sizes and colours come from tokens.css;
    works at 320 px and by keyboard.
@@ -14737,6 +14879,32 @@ body.stratum--night ::-webkit-scrollbar-thumb:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
+}
+
+/* <span class="guide-numbers"><span class="sr-only">3 of 5 to 4 of 6</span><span class="guide-numbers__pair" aria-hidden="true">3/5<svg …><use href="icons.svg#nav-arrow"/></svg>4/6</span></span> */
+.guide-numbers__pair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-label);
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.guide-numbers__pair > svg {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  color: var(--text-muted);
+}
+
+.guide-numbers__also {
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+  color: var(--text-muted);
 }
 
 .guide-over__tag {
