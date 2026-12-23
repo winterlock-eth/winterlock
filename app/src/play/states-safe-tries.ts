@@ -1,7 +1,7 @@
-// The play page's options for the Safe's screens (Max's answers of 23 Dec): each try-… state fills
-// one of the places src/tries.ts keeps on the wallet's own screens, drawn by play/safe-tries.tsx. The
-// others are what the wallet ships of the same screens: a Safe only watched, its Home, its Send and
-// the key that says so.
+// The play page's states for watching a Safe (Max's answers of 23 Dec): the way from Add a Safe with
+// none found to the guide, in order; the exposure check in the bar's menu; a Safe only watched, its
+// Home, its Send and the key that says so. Each try-… state fills the place src/tries.ts keeps on the
+// wallet's own Home, drawn by play/safe-tries.tsx.
 
 import { h } from 'preact'
 import { type Address, getAddress, keccak256, slice, toBytes } from 'viem'
@@ -9,21 +9,16 @@ import { renameSafe } from '../lib/account-menu'
 import { keepSafeNetworks } from '../lib/account-networks'
 import { chooseSafe } from '../lib/current'
 import { checkSafeSigners } from '../lib/safe-check'
-import { addSafe } from '../lib/safe-list'
+import { answerOf } from '../lib/exposure'
+import { addSafe, updateSafe } from '../lib/safe-list'
 import { joinGuideRoute, joinRoute } from '../screens/join'
-import { type Tries, TRIES } from '../tries'
-import { Exposure, ExposureInMenu, type ExposureRun, NoSafes, ViewOnly, type ViewOnlyLook, WATCHED } from './safe-tries'
+import { TRIES } from '../tries'
+import { ViewOnly, type ViewOnlyLook } from './safe-tries'
 import type { State } from './states'
-import { JOIN_FIND, REGULAR_FIVE_SAFE, REGULAR_ONE_SAFE, openMenu, regularOne, regularThreeOfFive, seed, shown } from './states-join'
+import { JOIN_FIND, REGULAR_FIVE_SAFE, openMenu, regularThreeOfFive, seed, shown } from './states-join'
 import { CHAIN, OWNER, PROPOSER, SAFE, TEAMMATE, THIRD_OWNER, type World, proposed } from './world'
 
 type Seed = NonNullable<State['seed']>
-
-/** The records of `from`, with `tries` in their places. */
-const tried = (tries: Tries, from: Seed = seed): Seed => async (db, w) => {
-  await from(db, w)
-  Object.assign(TRIES, tries)
-}
 
 const found = (as: 'none' | 'reading' | 'failed'): Seed => async (db, w) => {
   await seed(db, w)
@@ -57,48 +52,71 @@ const watched = (first?: Address, pending = false): Seed => async (db, w) => {
 const tap = (testid: string) => async () => (await shown(`[data-testid="${testid}"]`)).click()
 const DAYS_AGO = 3 * 24 * 60 * 60 * 1000
 
-/** The exposure as a row on Home, nothing checked yet, or an answer of three days ago (`kept`). */
-const row = (run: ExposureRun, from: Seed, kept = false): Seed => async (db, w) => {
-  await from(db, w)
-  const before = kept ? { result: await checkSafeSigners(CHAIN, REGULAR_FIVE_SAFE, { db, you: OWNER }), at: Date.now() - DAYS_AGO } : undefined
-  TRIES.exposure = (s) => h(Exposure, { run, kept: before, ...s })
-}
-const inMenu = (first: Address | undefined | 'none', old = false): Seed => async (db, w) => {
-  await watched(first === 'none' ? undefined : first)(db, w)
-  TRIES.exposureInMenu = h(ExposureInMenu, { found: first === 'none' ? 'none' : { result: await checkSafeSigners(CHAIN, REGULAR_FIVE_SAFE, { db, you: OWNER }), at: Date.now() - (old ? DAYS_AGO : 0), old } })
+/** The menu's "Exposure check" on “Treasury”, 3 of five ordinary keys or `first` and two keys: checked
+ * `ago` (null: never checked), and since then `changed`. */
+const checkedSafe = (o: { first?: Address; ago: number | null; changed?: boolean }): Seed => async (db, w) => {
+  await watched(o.first)(db, w)
+  if (o.ago === null) return
+  const result = await checkSafeSigners(CHAIN, REGULAR_FIVE_SAFE, { db, you: OWNER })
+  await updateSafe(db, CHAIN, REGULAR_FIVE_SAFE, { exposure: answerOf(result, Date.now() - o.ago) })
+  if (o.changed) w.chain.safe(REGULAR_FIVE_SAFE).threshold = 2
 }
 const openBarMenu = async () => {
   await shown('[data-testid="token-row"]')
   ;(await shown('[data-testid="safe"] [data-testid="bar-menu-button"]')).click()
 }
 
-const none = (look: 'field' | 'watch' | 'after') => tried({ noSafes: (at) => h(NoSafes, { look, at, signer: OWNER }) }, found('none'))
-const viewOnly = (look: ViewOnlyLook): Seed => tried({ viewOnly: (at, ask, signer) => h(ViewOnly, { look, at, ask, signer }) }, watched())
+const viewOnly = (look: ViewOnlyLook): Seed => async (db, w) => {
+  await watched()(db, w)
+  TRIES.viewOnly = (at, ask, signer) => h(ViewOnly, { look, at, ask, signer })
+}
+
+/** The state before, then `testids` tapped in their order. */
+const after = (...steps: (() => Promise<void>)[]) => async () => {
+  for (const s of steps) await s()
+}
+const typed = async () => {
+  const el = (await shown('[data-testid="join-safe-input"]')) as HTMLInputElement
+  el.value = REGULAR_FIVE_SAFE
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}
+const nameIt = async () => {
+  const el = (await shown('[data-testid="join-name"]')) as HTMLInputElement
+  el.value = 'Treasury'
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}
+const nothing: Seed = async (db, w) => {
+  await regularThreeOfFive(db, w)
+  JOIN_FIND.as = 'none'
+}
+const guide = (path?: 'rotate', step?: 1 | 2) => joinGuideRoute(CHAIN, REGULAR_FIVE_SAFE, path, step)
+
+/** Adding a Safe with none found, in the order a member meets it (Max, Q400). */
+const PATH: State[] = [
+  { id: 'watch-1', label: 'Watch a Safe, 1: none found: “Enter Safe address”, the field, Scan a QR code and Check, nothing else', route: '/join', seed: nothing },
+  { id: 'watch-2', label: 'Watch a Safe, 2: the Safe’s address typed', route: '/join', seed: nothing, then: typed },
+  { id: 'watch-3', label: 'Watch a Safe, 3: Check tapped: the Safe, a name for it, its signers and the quantum check; “Watch this Safe”', route: '/join', seed: nothing, then: after(typed, tap('join-check'), nameIt) },
+  { id: 'watch-4', label: 'Watch a Safe, 4: “Watch this Safe” tapped, over “Watching this Safe”: “Add your signer too?”, with “No, just watch”', route: '/join', seed: nothing, then: after(typed, tap('join-check'), nameIt, tap('join-watch')) },
+  { id: 'watch-5', label: 'Watch a Safe, 5: “No, just watch”: the Safe is watched; Open the Safe, or see how to protect it', route: guide(), seed: nothing, then: tap('guide-later') },
+  { id: 'watch-6', label: 'Watch a Safe, 6: “Ask its signers”: your signer to send to them, its copy icon beside it', route: guide(), seed: nothing, then: tap('guide-signer-no') },
+  { id: 'watch-7', label: 'Watch a Safe, 7: “I’m one of its signers”: the three ways, the recommended one first', route: guide(), seed: nothing, then: tap('guide-signer-yes') },
+  { id: 'watch-8', label: 'Watch a Safe, 8: the guide, Rotate a signer, step 1 of 2: what changes', route: guide('rotate', 1), seed: nothing },
+  { id: 'watch-9', label: 'Watch a Safe, 9: the guide, step 2 of 2: your signer to copy, and what to do in Safe’s app', route: guide('rotate', 2), seed: nothing },
+]
 
 export const SAFE_TRY_STATES: State[] = [
-  // Add a Safe, none found
-  { id: 'join-find-none', label: 'Add a Safe with none found, as the wallet has it today: “Safes you sign for”, “None yet. Once a Safe adds your Winterlock signer, it shows here.”, then the field', route: '/join', seed: found('none') },
-  { id: 'join-find-reading', label: 'Add a Safe while it looks for your Safes, the same in every option: the loading bands, never “None yet”', route: '/join', seed: found('reading') },
-  { id: 'join-find-failed', label: 'Add a Safe where the search failed, the same in every option: why, in red, never “None yet”', route: '/join', seed: found('failed') },
-  { id: 'try-none-field', label: 'None found, option 1: the address field first, no heading, and one quiet line under it', route: '/join', seed: none('field') },
-  { id: 'try-none-watch', label: 'None found, option 2A: “Start by watching a Safe”, the field, and small under it “Want to sign for one?”, which opens your signer’s address to send', route: '/join', seed: none('watch') },
-  { id: 'try-none-watch-open', label: 'None found, option 2A, “Want to sign for one?” opened: what to do, and your signer’s address to send', route: '/join', seed: none('watch'), then: async () => (await shown('[data-testid="try-none-later"] > summary')).click() },
-  { id: 'try-none-after', label: 'None found, option 2B: “Start by watching a Safe” and the field alone; one quiet line says that adding your signer comes after', route: '/join', seed: none('after') },
-  { id: 'try-watched-ask', label: 'Option 2, what follows “Watch this Safe”: “Add your signer too?”, with “No, just watch”', route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE), seed: tried({ watched: WATCHED }, regularOne) },
-  // a watched Safe's exposure, only when asked
-  { id: 'try-exposure-row', label: 'Exposure, option A, a row on a watched Safe’s Home: “Not checked yet” and Check; nothing is checked by itself', route: '/', seed: row('read', watched()) },
-  { id: 'try-exposure-row-checking', label: 'Exposure, option A, after a tap on Check, while it reads', route: '/', seed: row('reading', watched()), then: tap('try-check') },
-  { id: 'try-exposure-row-exposed', label: 'Exposure, option A, checked: “Not protected yet”, the way into the guide, the time and Check again', route: '/', seed: row('read', watched()), then: tap('try-check') },
-  { id: 'try-exposure-row-protected', label: 'Exposure, option A, checked: “A hash-based signer must sign”, the time and Check again', route: '/', seed: row('read', watched(TEAMMATE)), then: tap('try-check') },
-  { id: 'try-exposure-row-unknown', label: 'Exposure, option A, checked: the check can’t tell how a signer signs, and says so', route: '/', seed: row('read', watched(OTHER_CONTRACT)), then: tap('try-check') },
-  { id: 'try-exposure-row-failed', label: 'Exposure, option A, the check failed: why, and Check again', route: '/', seed: row('failed', watched()), then: tap('try-check') },
-  { id: 'try-exposure-row-old', label: 'Exposure, option A, an answer of three days ago: in the quiet ink, with its day, “It may have changed since.” and Check again', route: '/', seed: row('read', watched(), true) },
-  { id: 'try-exposure-row-pending', label: 'Exposure, option A, with a transaction that waits too: Pending transactions first, the exposure right under it, their chips on one edge', route: '/', seed: row('read', watched(undefined, true)), then: tap('try-check') },
-  { id: 'try-exposure-menu', label: 'Exposure, option B, under “This Safe” in the bar’s menu: “Exposure check” with an eye, “Not checked yet”; a tap opens the check', route: '/', seed: inMenu('none'), then: openBarMenu },
-  { id: 'try-exposure-menu-exposed', label: 'Exposure, option B, checked a moment ago: a red cross, “Not protected yet” and the time', route: '/', seed: inMenu(undefined), then: openBarMenu },
-  { id: 'try-exposure-menu-protected', label: 'Exposure, option B, checked a moment ago: an amber check, “A hash-based signer must sign” and the time', route: '/', seed: inMenu(TEAMMATE), then: openBarMenu },
-  { id: 'try-exposure-menu-unknown', label: 'Exposure, option B, checked a moment ago: a question mark, “Can’t tell” and the time', route: '/', seed: inMenu(OTHER_CONTRACT), then: openBarMenu },
-  { id: 'try-exposure-menu-old', label: 'Exposure, option B, an answer of three days ago: its mark in the quiet ink, its day, “It may have changed.”', route: '/', seed: inMenu(undefined, true), then: openBarMenu },
+  // Add a Safe, none found, and the way on from it
+  ...PATH,
+  { id: 'join-find-reading', label: 'Add a Safe while it looks for your Safes: the field first, the search under it, so nothing typed moves as it ends', route: '/join', seed: found('reading') },
+  { id: 'join-find-failed', label: 'Add a Safe where the search failed: under the field why, in red, never that there is none', route: '/join', seed: found('failed') },
+  // the exposure check in the bar's menu, under “This Safe”: it checks only when tapped
+  { id: 'exposure-none', label: 'The menu’s Exposure check, never checked: an eye, “Not checked yet”; a tap opens the check', route: '/', seed: checkedSafe({ ago: null }), then: openBarMenu },
+  { id: 'exposure-exposed', label: 'The menu’s Exposure check, checked today: a red cross, “Not protected” and the time', route: '/', seed: checkedSafe({ ago: 0 }), then: openBarMenu },
+  { id: 'exposure-protected', label: 'The menu’s Exposure check, checked today: an amber check, “Protected” and the time', route: '/', seed: checkedSafe({ first: TEAMMATE, ago: 0 }), then: openBarMenu },
+  { id: 'exposure-unknown', label: 'The menu’s Exposure check, checked today: a dashed ring, “Can’t tell” and the time', route: '/', seed: checkedSafe({ first: OTHER_CONTRACT, ago: 0 }), then: openBarMenu },
+  { id: 'exposure-old', label: 'The menu’s Exposure check, three days old: its cross in the quiet ink, “Not protected” and the day', route: '/', seed: checkedSafe({ ago: DAYS_AGO }), then: openBarMenu },
+  { id: 'exposure-old-protected', label: 'The menu’s Exposure check, three days old: a quiet dashed ring, “Was protected” and the day, never “Protected”', route: '/', seed: checkedSafe({ first: TEAMMATE, ago: DAYS_AGO }), then: openBarMenu },
+  { id: 'exposure-changed', label: 'The menu’s Exposure check, the Safe’s threshold changed since: a quiet dashed ring, “Safe changed since” and the day', route: '/', seed: checkedSafe({ first: TEAMMATE, ago: DAYS_AGO, changed: true }), then: openBarMenu },
   // a Safe only watched, as the wallet has it
   { id: 'watched-home', label: 'A watched Safe’s Home, as the wallet has it: the crossed-out key after its name; Send stays', route: '/', seed: watched() },
   { id: 'watched-send', label: 'A watched Safe, Send tapped: “Ask your team to add you”, your signer’s picture, name and address with the copy icon beside it; it leads into no payment', route: '/', seed: watched(), then: async () => {
@@ -110,7 +128,7 @@ export const SAFE_TRY_STATES: State[] = [
   { id: 'watched-menu-open', label: 'The account menu with the watched Safe open: the order is the same', route: '/', seed: watched(), then: openMenu },
   { id: 'key-signs', label: 'The amber key, only beside “You can sign”, on your own row among a Safe’s signers', route: joinRoute(CHAIN, SAFE), seed },
   // where "View only" stands, and how the end of Home asks
-  { id: 'try-view-above', label: 'View only, option A: small, right above the round buttons; at the end “Ask your team to add you” with your signer to send, as Send shows an address', route: '/', seed: viewOnly('above') },
-  { id: 'try-view-corner', label: 'View only, option B: at Home’s top right; at the end one row, “Ask your team to add you”, which opens what Send opens', route: '/', seed: viewOnly('corner') },
-  { id: 'try-view-row', label: 'View only, option C: one row above the round buttons, “View only” and “Ask to be added”; nothing at the end', route: '/', seed: viewOnly('row') },
+  { id: 'try-view-above', label: 'View only, option 1A: small, on a line of its own right above the round buttons, which move down by it; at the end “Ask your team to add you” with your signer to send', route: '/', seed: viewOnly('above') },
+  { id: 'try-view-free', label: 'View only, option 1B: the same words in the free room above the round buttons; nothing moves, every button where a normal Home has it (watched-home)', route: '/', seed: viewOnly('free') },
+  { id: 'try-view-corner', label: 'View only, option 2: at Home’s top right; at the end one row, “Ask your team to add you”, which opens what Send opens', route: '/', seed: viewOnly('corner') },
 ]

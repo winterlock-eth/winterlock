@@ -30,6 +30,7 @@ import { useApp } from '../app'
 import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/safe-list'
 import { COPY_TEXTS, type Lines, type MenuRow, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown, waitsAmong, waitsIn } from '../lib/account-menu'
 import { type SafeOn, accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/account-networks'
+import { cameFrom } from '../lib/came-from'
 import { ctxFor, short } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
@@ -486,7 +487,7 @@ export function SafeSwitch() {
     const of = {
       rename: { label: TEXTS.rename, moves: true, testid: 'safe-rename', run: () => setRenaming(k) },
       // the Check screen for this address on the row's network (screens/check.tsx)
-      exposure: { label: TEXTS.exposure, href: `#/check/${s.chain}/${address}`, testid: 'safe-exposure' },
+      exposure: { label: TEXTS.exposure, href: `#/check/${s.chain}/${address}`, testid: 'safe-exposure', run: () => cameFrom('check') },
       explorer: { label: TEXTS.explorer, href: explorerUrl(s.chain, address) ?? undefined, external: true, testid: 'safe-explorer' },
       hide: { label: TEXTS.hide, moves: true, testid: 'safe-hide', run: () => hidden(s, true) },
       show: { label: TEXTS.show, moves: true, testid: 'safe-show', run: () => hidden(s, false) },

@@ -8,7 +8,9 @@ import { type ComponentChildren, Fragment, createContext } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { chooseSafe } from '../lib/current'
+import { cameFrom } from '../lib/came-from'
 import { short } from '../lib/chain'
+import { exposureStatus } from '../lib/exposure'
 import { useApp } from '../app'
 import { TRIES } from '../tries'
 import { paysRelayer } from '../lib/safe-quote'
@@ -24,7 +26,7 @@ import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
 import { SAFE_ABI, type Decoded, allowedTokensOf, tokensOf } from '../lib/safe'
-import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection } from '../ui'
+import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection, icon } from '../ui'
 import { amountAttrs } from '../lib/amounts'
 import { amountFigure, usdFigure } from '../lib/poster-figure'
 import { SafeSettingsView, useSafeSettings } from './guards'
@@ -36,7 +38,7 @@ import type { Tokens } from './approvals'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, NoSafeApp } from './l2'
 import { AskTeam } from './ask-team'
-import { useSafeNames, useWaitsForYou, watchesOnly } from './switcher'
+import { useJoinedSafes, useWaitsForYou, watchesOnly } from './switcher'
 import { Away as AwayLines, usePartyNames } from './activity'
 import { TEXTS as MENU, waitsIn } from '../lib/account-menu'
 import { txPage } from '../lib/send-routes'
@@ -206,7 +208,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     chooseSafe(app.env.db, props.chain, props.safe).catch(() => {})
   }, [])
   // the name the member gave it in the switcher, in its title and address label (#145)
-  const name = useSafeNames()(props.chain, props.safe)
+  const inList = useJoinedSafes()?.find((s) => s.chain === props.chain && isAddressEqual(s.safe, props.safe))
+  const name = inList?.name
   // the names over the recipients the waiting screen lists, on this network, as Activity names a
   // party but for ENS names, which a list doesn't read (#283; screens/activity.tsx, usePartyNames),
   // read once for the screen
@@ -594,11 +597,16 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     details: { label: BAR_TEXTS.details, href: `#${here}/details`, testid: 'menu-details' },
     sites: { label: BAR_TEXTS.sites, href: `#${here}/sites`, testid: 'menu-sites' },
     'safe-app': { label: BAR_TEXTS.safeApp, href: `${c.safeApp}/home?safe=${c.shortName}:${props.safe}`, external: true, testid: 'wallet-is-safe' },
+    // the check runs on its own screen, once tapped; here what it last answered (lib/exposure.ts)
+    exposure: {
+      label: MENU.exposure,
+      href: `#/check/${props.chain}/${props.safe}`,
+      testid: 'menu-exposure',
+      run: () => cameFrom('check'),
+      aside: <ExposureLine {...exposureStatus(inList?.exposure, state && !viewRead?.failed ? { threshold: state.threshold, owners: state.owners, modules: settings.s && !settings.s.moreModules ? settings.s.modules.length : undefined } : null)} />,
+    },
   }
-  const menu = {
-    label: section.label,
-    actions: [...section.actions.map((k) => sectionActions[k]), ...(TRIES.exposureInMenu ? [{ label: MENU.exposure, href: `#/check/${props.chain}/${props.safe}`, aside: TRIES.exposureInMenu }] : [])],
-  }
+  const menu = { label: section.label, actions: section.actions.map((k) => sectionActions[k]) }
 
   // what waits for signatures, on its own screen: what waits for this browser's signer each in its
   // own box with the dot, what waits on the other signers with the "waiting" chip (EntryHead,
@@ -793,7 +801,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
       {waitingBlock}
-      {watching && TRIES.exposure?.(props)}
       {loadError && aview && <p class="error">{loadError}</p>}
       <AwayLines
         testid="home-away"
@@ -845,6 +852,29 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     </Screen>
   )
   return <AskTeam open={asking && watching} onClose={() => setAsking(false)} signer={account.owner} under={screen} />
+}
+
+/** The exposure check's last answer in the bar's menu (design/components.css, 44): its mark after the
+ * action's words, in the quiet ink where the answer is old, an eye where there is none; and under
+ * them its line. */
+function ExposureLine(props: ReturnType<typeof exposureStatus>) {
+  const { state, old, text } = props
+  return (
+    <>
+      <span class={`menu__mark${state === 'none' ? '' : ` state-mark state-mark--${old ? 'unknown' : state}`}`} data-testid="menu-exposure-mark" data-state={state} data-old={old ? 'yes' : undefined}>
+        {state === 'none' ? (
+          <svg aria-hidden="true" focusable="false">
+            <use href={icon('token-show')} />
+          </svg>
+        ) : (
+          <Glyph id={state === 'protected' ? 'state-yes' : state === 'danger' ? 'state-no' : 'state-unknown'} />
+        )}
+      </span>
+      <span class="menu__status" data-testid="menu-exposure-status">
+        {text}
+      </span>
+    </>
+  )
 }
 
 /** A poster figure's text, its decimals muted where the whole part carries the amount: a plain

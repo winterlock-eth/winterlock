@@ -1,4 +1,4 @@
-// What Add a Safe's search says (screens/wallet-team.tsx, walletJoin): with none found, "None yet"
+// What Add a Safe's search says (screens/wallet-team.tsx, walletJoin): that there are none
 // only where every way answered; one that didn't could have found a Safe, so its reason is said.
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Env } from '../src/lib/flows'

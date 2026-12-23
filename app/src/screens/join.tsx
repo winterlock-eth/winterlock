@@ -15,14 +15,15 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
-import { TRIES } from '../tries'
 import { COPY_TEXTS, TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { keepSafeNetworks, namesOf, readCtx, shownName } from '../lib/account-networks'
+import { cameFrom, wayBack } from '../lib/came-from'
 import { safeState } from '../lib/chain'
 import { chooseSafe } from '../lib/current'
 import { type BookEntry, addressBook, ownRows, recipientName, saveToBook } from '../lib/recipients'
 import { type SafeSigners, SafeCheckError, checkSafeSigners } from '../lib/safe-check'
-import { addSafe } from '../lib/safe-list'
+import { type ExposureAnswer, answerOf } from '../lib/exposure'
+import { addSafe, updateSafe } from '../lib/safe-list'
 import type { Env } from '../lib/flows'
 import { type SetupRefusal, readSafeSettings, setupRefusal } from '../lib/safe-settings'
 import { AddrBlocks, AddrPic, Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useAction, useCopy } from '../ui'
@@ -98,9 +99,6 @@ export const JOIN_TEXTS = {
   seeGuide: 'See how to protect it',
   yours: 'Safes you sign for',
   yoursLead: 'Your wallet here is one of their signers.',
-  none: 'None yet. Once a Safe adds your Winterlock signer, it shows here.',
-  /** Safes were found, each in the member's list */
-  noneNew: 'All of them are in your wallet already.',
   yoursReading: 'Looking for your Safes',
   of: (t: number, n: number) => `${t} of ${n}`,
   address: 'Enter Safe address',
@@ -185,6 +183,9 @@ function cacheCheck(db: IDBDatabase, key: string, value: { result: SafeSigners; 
   }
   bySafe.set(key, value)
 }
+/** What the check on a Safe's screen last answered, kept with the Safe once it is in the list
+ * (lib/exposure.ts), per database as `checked` is. */
+const answers = new WeakMap<IDBDatabase, Map<string, ExposureAnswer>>()
 /** The Safes whose name the ask's "Watch this Safe" found empty: their screen marks the name's field
  * missing as it shows. */
 const nameAsked = new Set<string>()
@@ -201,11 +202,13 @@ export const joinGuideRoute = (chain: number, safe: Address, sub?: 'choose' | Gu
 /** The networks the Safe is on: as the relayer listed it, else the network it was read on. */
 const chainsOf = (port: JoinPort, chain: number, safe: Address) => port.found?.find((f) => isAddressEqual(f.safe, safe))?.chains ?? [chain]
 
-/** Puts the Safe in the member's list, with the name typed. */
+/** Puts the Safe in the member's list, with the name typed and what its check answered. */
 async function listSafe(db: IDBDatabase, chain: number, safe: Address) {
   await addSafe(db, chain, safe)
   const name = names.get(keyOf(chain, safe))?.trim()
   if (name) await renameSafe(db, chain, safe, name)
+  const exposure = answers.get(db)?.get(keyOf(chain, safe))
+  if (exposure) await updateSafe(db, chain, safe, { exposure })
 }
 
 /** Puts the Safe in the member's list, with the name typed, chooses it, and opens its Home. */
@@ -304,9 +307,10 @@ const netList = (chains: number[], state?: (i: number) => 'sent' | 'done') => (
   </ul>
 )
 
-/** Add a Safe: the Safes found with your Winterlock signer, not in the list yet, under the screen's
- * one heading and its line; then the field for any Safe's address, its label the only words over it
- * (Max, 22 Dec), or its QR code. */
+/** Add a Safe: the field for any Safe's address, its label the only words over it (Max, 22 Dec), or
+ * its QR code; nothing else where the search found none (Max, Q400). Over it the Safes found with your
+ * Winterlock signer, not in the list yet, under a heading and its line; under it the search while it
+ * runs or once it failed. */
 function FindScreen(props: { port: JoinPort }) {
   const T = JOIN_TEXTS
   const { port } = props
@@ -336,58 +340,39 @@ function FindScreen(props: { port: JoinPort }) {
     }
   }, [searches])
   const found = (listed ?? []).filter((f) => !joined?.some((j) => j.chain === f.chain && isAddressEqual(j.safe, f.safe)))
-  const tried = listed && !found.length && !failed ? TRIES.noSafes : undefined
+  useEffect(() => cameFrom('join', '/join'), [])
   return (
     <Screen title={T.title} back="/" testid="join-find">
       <section class="join" aria-label={T.title}>
-        {tried ? tried('top') : (
+        {found.length > 0 && (
           <div class="join__group" data-testid="join-yours">
             <h2 class="join__lead">{T.yours}</h2>
-            {listed === null ? (
-              <Progress step={{ label: asking ?? T.yoursReading }} />
-            ) : found.length ? (
-              <>
-                <p class="t-small t-muted" data-testid="join-yours-lead">
-                  {T.yoursLead}
-                </p>
-                <ul class="list">
-                  {found.map((f) => (
-                    <li key={keyOf(f.chain, f.safe)}>
-                      <a class="list-row list-row--link" href={`#${joinRoute(f.chain, f.safe)}`} data-testid="join-found" data-safe={f.safe}>
-                        <AddrPic address={f.safe} />
-                        <span class="list-row__main">
-                          {/* the threshold beside the name, so the address keeps the row's width at 320 px */}
-                          <Who
-                            lines={{ name: MENU.team, chains: f.chains, said: `${namesOf(f.chains)} · ` }}
-                            address={f.safe}
-                            title="list-row__title"
-                            tags={
-                              <span class="switcher__tag" data-testid="join-found-threshold">
-                                {T.of(f.threshold, f.signers)}
-                              </span>
-                            }
-                          />
-                        </span>
-                        <Chevron />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              // a search that failed found nothing out: its error alone, never “None yet”
-              !failed && (
-                <p class="t-small t-muted" data-testid="join-none">
-                  {listed.length ? T.noneNew : T.none}
-                </p>
-              )
-            )}
-            <ErrorLine error={failed} />
-            {failed && (
-              <button type="button" class="btn btn--secondary" data-testid="join-search-again" onClick={() => setSearches(searches + 1)}>
-                {T.again}
-              </button>
-            )}
+            <p class="t-small t-muted" data-testid="join-yours-lead">
+              {T.yoursLead}
+            </p>
+            <ul class="list">
+              {found.map((f) => (
+                <li key={keyOf(f.chain, f.safe)}>
+                  <a class="list-row list-row--link" href={`#${joinRoute(f.chain, f.safe)}`} data-testid="join-found" data-safe={f.safe}>
+                    <AddrPic address={f.safe} />
+                    <span class="list-row__main">
+                      {/* the threshold beside the name, so the address keeps the row's width at 320 px */}
+                      <Who
+                        lines={{ name: MENU.team, chains: f.chains, said: `${namesOf(f.chains)} · ` }}
+                        address={f.safe}
+                        title="list-row__title"
+                        tags={
+                          <span class="switcher__tag" data-testid="join-found-threshold">
+                            {T.of(f.threshold, f.signers)}
+                          </span>
+                        }
+                      />
+                    </span>
+                    <Chevron />
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         <div class="join__group" data-testid="join-by-address">
@@ -414,7 +399,20 @@ function FindScreen(props: { port: JoinPort }) {
             </a>
           )}
         </div>
-        {tried?.('foot')}
+        {/* under the field, so nothing typed there moves as the search ends with none: a search that
+            failed says why, never that there is none */}
+        {(listed === null || failed) && (
+          <div class="join__group" data-testid="join-search">
+            <h2 class="join__lead">{T.yours}</h2>
+            {listed === null && <Progress step={{ label: asking ?? T.yoursReading }} />}
+            <ErrorLine error={failed} />
+            {failed && (
+              <button type="button" class="btn btn--secondary" data-testid="join-search-again" onClick={() => setSearches(searches + 1)}>
+                {T.again}
+              </button>
+            )}
+          </div>
+        )}
       </section>
       <ScreenFoot testid="join-foot">
         <SafeCheckButton named={false} form="join-form" />
@@ -481,6 +479,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
   const env = useApp().env
   const db = env.db
   const T = JOIN_TEXTS
+  const [back] = useState(() => wayBack('join'))
   const [check, setCheck] = useState<CheckState>({ kind: 'reading' })
   // its version and settings, and the port's own read, again with each "Check again"
   const [reads, setReads] = useState(0)
@@ -546,7 +545,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
     if (read && !refused && nameAsked.delete(key)) need.flag(true)
   }, [read])
   return (
-    <Screen title={name.trim() || MENU.team} back="/join" steps={refused || (read && !signer) ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '' }}>
+    <Screen title={name.trim() || MENU.team} back={back} steps={refused || (read && !signer) ? null : barAt(0)} testid="join-step" data={{ step: 'safe', signer: read ? (signer ? 'yes' : 'no') : '' }}>
       {read && !refused && officialSafe && (
         <NameField
           label={T.name}
@@ -599,6 +598,7 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
         onState={(s) => {
           // "Check again": its settings too
           if (s.kind === 'reading' && check.kind !== 'reading') setReads(reads + 1)
+          if (s.kind === 'read') answers.set(db, (answers.get(db) ?? new Map()).set(key, answerOf(s.result)))
           setCheck(s)
         }}
         modulesSaid={refused === 'module'}
@@ -889,8 +889,8 @@ function DoneScreen(props: { chain: number; safe: Address; owner: Address; port:
   )
 }
 
-/** The one-time modal over DoneScreen (watching mode or signer mode): asks whether you already sign
- * for this Safe with another wallet, then shows the three protection paths; choosing a path closes
+/** The one-time modal over DoneScreen (watching mode or signer mode): asks whether to add your
+ * signer too, then shows the three protection paths; choosing a path closes
  * the modal and navigates full-screen to the path's steps. */
 function GuideModalScreen(props: { chain: number; safe: Address; owner: Address; port: JoinPort; initialMode?: ModalMode }) {
   const { env } = useApp()

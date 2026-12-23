@@ -216,10 +216,10 @@ describe('the one-time modal and 2-step full-screen guide: 1 of 1 Safe (all thre
     expect(q('guide-over')!.getAttribute('data-view')).toBe('ask-signer')
     expect(under().inert).toBe(true)
     // the title asks; the line only says where you are (Max, 22 Dec)
-    expect(words('guide-ask-lead')).toBe('You’re watching this Safe now.')
-    expect(words('guide-signer-yes')).toContain('Yes, with another wallet')
-    expect(words('guide-signer-no')).toContain('No, I’m not a signer')
-    expect(words('guide-later')).toBe('Later')
+    expect(words('guide-ask-lead')).toBe('You’re watching this Safe now. You can see it, but not sign for it.')
+    expect(words('guide-signer-yes')).toContain('I’m one of its signers')
+    expect(words('guide-signer-no')).toContain('Ask its signers')
+    expect(words('guide-later')).toBe('No, just watch')
 
     await act(() => q('guide-signer-yes')!.click())
     expect(q('guide-over')!.getAttribute('data-view')).toBe('choose')
@@ -244,7 +244,7 @@ describe('the one-time modal and 2-step full-screen guide: 1 of 1 Safe (all thre
     expect(under().inert).toBe(false)
   })
 
-  it('clicking “No, I’m not a signer” closes the modal and calls onAskToBeAdded', async () => {
+  it('clicking “Ask its signers” closes the modal and calls onAskToBeAdded', async () => {
     const hdl = await renderModal(ONE_OF_ONE)
     await act(() => q('guide-signer-no')!.click())
     expect(hdl.askedToBeAdded).toBe(1)

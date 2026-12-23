@@ -261,16 +261,16 @@ describe('the menus', () => {
     expect(BAR_TEXTS.menu).toBe('Menu')
   })
 
-  it('on a team Safe’s home, “This Safe” first: Signers and threshold, Details, Connected sites, Open in Safe’s app', () => {
+  it('on a team Safe’s home, “This Safe” first: Signers and threshold, Details, Connected sites, Open in Safe’s app, Exposure check', () => {
     const words = (p: Parameters<typeof homeSection>[0]) => {
       const s = homeSection(p)
-      return [s.label, s.actions.map((k) => BAR_TEXTS[({ owners: 'owners', details: 'details', sites: 'sites', 'safe-app': 'safeApp', signer: 'signer' } as const)[k]])]
+      return [s.label, s.actions.map((k) => (k === 'exposure' ? TEXTS.exposure : BAR_TEXTS[({ owners: 'owners', details: 'details', sites: 'sites', 'safe-app': 'safeApp' } as const)[k]]))]
     }
-    expect(words({ wallet: false, member: true, safeApp: true })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites', 'Open in Safe’s app']])
+    expect(words({ wallet: false, member: true, safeApp: true })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites', 'Open in Safe’s app', 'Exposure check']])
     // a network Safe's app doesn't serve: no link to it
-    expect(words({ wallet: false, member: true, safeApp: false })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites']])
+    expect(words({ wallet: false, member: true, safeApp: false })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites', 'Exposure check']])
     // the member's Winterlock signer not one of its signers yet: nothing to change there
-    expect(words({ wallet: false, member: false, safeApp: true })).toEqual(['This Safe', ['Details', 'Connected sites', 'Open in Safe’s app']])
+    expect(words({ wallet: false, member: false, safeApp: true })).toEqual(['This Safe', ['Details', 'Connected sites', 'Open in Safe’s app', 'Exposure check']])
   })
 
   it('on the wallet’s home, “This wallet”: Details, then Connected sites, no link to Safe’s app', () => {

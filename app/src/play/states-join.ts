@@ -290,7 +290,7 @@ export const JOIN_STATES: State[] = [
   },
   {
     id: 'join-guide-ask',
-    label: 'Next steps modal, 1 (one-time modal): “Are you already a signer of this Safe?” — “Yes, with another wallet” opens the 3 paths; “No, I’m not a signer” opens Ask to be added; Later closes it',
+    label: 'Next steps modal, 1 (one-time modal): “Add your signer too?”: “I’m one of its signers” opens the 3 paths; “Ask its signers” opens Ask to be added; “No, just watch” closes it',
     route: joinGuideRoute(CHAIN, REGULAR_ONE_SAFE),
     seed: regularOne,
   },
@@ -374,7 +374,7 @@ export const JOIN_STATES: State[] = [
   },
   {
     id: 'join-ask',
-    label: 'Asking to be added (full screen, from “No, I’m not a signer”): your signer address in blocks to send, what to ask its signers, Copy address and Watch this Safe',
+    label: 'Asking to be added (full screen, from “Ask its signers”): your signer address in blocks to send, what to ask its signers, Copy address and Watch this Safe',
     route: outside('ask'),
     seed,
   },

@@ -13,10 +13,13 @@ import { useEffect, useId, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { COPY_TEXTS, TEXTS as MENU } from '../lib/account-menu'
+import { cameFrom, wayBack } from '../lib/came-from'
 import { short } from '../lib/chain'
+import { answerOf } from '../lib/exposure'
 import { type Migration, migration } from '../lib/migrate'
 import { type AddressCheck, type SafeSigners, checkAnyAddress } from '../lib/safe-check'
 import { type SetupRefusal, setupRefusal } from '../lib/safe-settings'
+import { updateSafe } from '../lib/safe-list'
 import { isSoloSafe } from '../lib/solo'
 import { AddrBlocks, AddrPic, ErrorLine, Glyph, NetworkMarks, Screen, ShortAddr, go, useCopy } from '../ui'
 import { useSafeSettings } from './guards'
@@ -77,6 +80,8 @@ function AskScreen(props: { port: JoinPort }) {
   const [draft, setDraft] = useState('')
   const need = useMissing()
   const [wrong, setWrong] = useState('')
+  // what is typed or scanned from here comes back here
+  useEffect(() => cameFrom('check', '/check'), [])
   return (
     <Screen title={T.title} back="/" testid="check-ask">
       <p>{T.lead}</p>
@@ -104,13 +109,16 @@ function AskScreen(props: { port: JoinPort }) {
   )
 }
 
-/** The address, its network, and what the check says of it; under a Safe's, the way to move it. */
+/** The address, its network, and what the check says of it; under a Safe's, the way to move it. Its
+ * back control leads to where it was opened from (lib/came-from.ts). A Safe of the member's list keeps
+ * the answer, for the menu's "This Safe" (lib/exposure.ts). */
 function ResultScreen(props: { chain: number; address: Address; owner: Address; port: JoinPort }) {
   const { chain, address, owner, port } = props
   const { env } = useApp()
   const [found, setFound] = useState<AddressCheck | null>(null)
   const [failure, setFailure] = useState<{ e: unknown } | null>(null)
   const [round, setRound] = useState(0)
+  const [back] = useState(() => wayBack('check'))
   // the wallet's own read of a Safe: what its signers are, and why it can't be added
   const [own, setOwn] = useState<JoinRead | { failed: string } | undefined>(undefined)
   useEffect(() => {
@@ -120,6 +128,7 @@ function ResultScreen(props: { chain: number; address: Address; owner: Address; 
     setOwn(undefined)
     checkAnyAddress(chain, address, { db: env.db, you: owner }).then(
       (r) => {
+        if (r.kind === 'safe' && !isSoloSafe(address, owner)) updateSafe(env.db, chain, address, { exposure: answerOf(r.result) }).catch(() => {})
         if (!live) return
         setFound(r)
         if (r.kind === 'safe')
@@ -138,7 +147,7 @@ function ResultScreen(props: { chain: number; address: Address; owner: Address; 
   const kinds = read?.kinds ?? port.kinds?.[address.toLowerCase()]
   const again = () => setRound(round + 1)
   return (
-    <Screen title={CHECK_TEXTS.title} back="/check" testid="check-result" data={{ found: found?.kind ?? '' }}>
+    <Screen title={CHECK_TEXTS.title} back={back} testid="check-result" data={{ found: found?.kind ?? '' }}>
       <div class="addr-pic-row" data-testid="check-address">
         <AddrPic address={address} size={32} />
         <AddrBlocks value={address} testid="check-address-blocks" />
@@ -253,7 +262,7 @@ export function MoveSteps(props: { result: SafeSigners; owner: Address; port: Jo
           <Step title={T.try.title} state={at.added && !at.replaced ? 'next' : undefined} testid="move-try">
             <p>{at.replaced ? T.try.after : T.try.how}</p>
             {at.added && (
-              <a class="btn btn--secondary" href={`#${opens ? `/safe/${chain}/${safe}` : joinRoute(chain, safe)}`} data-testid="move-open">
+              <a class="btn btn--secondary" href={`#${opens ? `/safe/${chain}/${safe}` : joinRoute(chain, safe)}`} data-testid="move-open" onClick={() => cameFrom('join')}>
                 {opens ? T.try.open : JOIN_TEXTS.use}
               </a>
             )}
