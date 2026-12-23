@@ -567,7 +567,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const detailsId = plain ? 'wallet-details' : 'safe-details'
   const details = (
     <>
-      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe, name), shownName(props.chain), wallet)} value={props.safe} testid="safe-address" />
+      <Addr label={TEXTS.addressLabel(wallet || name ? safeName(wallet, props.safe, name) : 'Safe', shownName(props.chain), wallet)} value={props.safe} testid="safe-address" />
       {wallet && (
         <>
           <Addr label={TEXTS.signerLabel} value={getAddress(account.owner)} testid="signer-address" />
