@@ -413,6 +413,9 @@ describe('a site’s request in the flat wallet', () => {
     const db = await show(h(FlatReader.Provider, { value: reader }, h(FlatSiteAsk, { ask: rejectedAsk, offline: false, wallet: WALLET, sheet: true })))
     for (let i = 0; i < 100 && q('balance-changes')?.getAttribute('data-state') !== 'ran'; i++) await act(() => new Promise((r) => setTimeout(r, 10)))
     expect(q('balance-changes')?.getAttribute('data-state')).toBe('ran')
+    // what moves is on the band: the heading stands in Details over the exact moves, never empty
+    expect(q('balance-changes')?.closest('details')).not.toBeNull()
+    expect(q('balance-changes')?.querySelector('[data-testid="flat-site-exact-moves"]')).not.toBeNull()
     await tap('dapp-reject')
     expect(rejectedAsk.rejected).toBe(1)
     expect(await seenTokens(db, chain.id, SAFE)).not.toContain(airdrop)
@@ -477,6 +480,8 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
       await act(() => new Promise((r) => setTimeout(r, 10)))
     }
     expect(q('balance-changes')?.getAttribute('data-state')).toBe(state)
+    // running, or no estimate: said on the review itself, not folded into Details
+    if (state !== 'ran') expect(q('balance-changes')?.closest('details')).toBeNull()
   }
   const makeSiteTx = (tx: ReturnType<typeof safeTx>, overrides?: Partial<SiteTx['review']>): SiteTx => ({
     review: {
