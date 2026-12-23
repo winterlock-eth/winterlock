@@ -51,6 +51,8 @@ export interface TxActions {
   send(hash: Hex, step: Step): Promise<void>
   /** whether the relayer's queue holds this browser's signature of it */
   held?(hash: Hex): Promise<boolean>
+  /** whether this browser's signature of it is saved: where it isn't, nothing was signed or sent */
+  kept?(hash: Hex): Promise<boolean>
   /** a new review of `tx` at today's fee, the same call at the same nonce: signs nothing */
   renew?(tx: SafeTx, step: Step): Promise<TeamProposal>
   /** signs and posts such a new review, once held */
@@ -80,9 +82,6 @@ export const TX_TEXTS = {
   fee: 'Fee, at most',
   sign: 'Hold to sign',
   send: 'Hold to send',
-  sending: `${RESULT_TEXTS.sending}: the relayer has it.`,
-  /** handed in behind the Safe's earlier transaction at `nonce` */
-  sendingBehind: (nonce: bigint) => `${RESULT_TEXTS.sending}: the relayer has it. ${RESULT_TEXTS.sendingBehind(nonce)}`,
 }
 
 /** The review's title: what it does. A transfer of ETH, or of a token the app knows, says what it
@@ -118,9 +117,10 @@ function Fee(props: { t: SafeTx; tokens: Tokens }) {
   )
 }
 
-/** Where it stands in words, once it is handed in or its nonce is used; nothing while it waits. */
+/** Where it stands in words, the payment screen's own (RESULT_TEXTS), once it is handed in or its
+ * nonce is used; nothing while it waits. */
 function standingWords(s: TeamStanding): string | null {
-  if (s.phase === 'sending') return s.behind !== undefined ? TX_TEXTS.sendingBehind(s.behind) : TX_TEXTS.sending
+  if (s.phase === 'sending') return s.behind !== undefined ? `${RESULT_TEXTS.sending}. ${RESULT_TEXTS.sendingBehind(s.behind)}` : `${s.sent ? RESULT_TEXTS.sent : RESULT_TEXTS.sending}. ${RESULT_TEXTS.sendingNote}`
   if (s.phase === 'included') return s.ok ? `${RESULT_TEXTS.paid}. ${RESULT_TEXTS.settling}` : RESULT_TEXTS.inBlock(s.block)
   if (s.phase === 'paid') return RESULT_TEXTS.paid
   if (s.phase === 'failed') return `${RESULT_TEXTS.failed}. ${s.why}`
@@ -174,8 +174,8 @@ function SignatureLines(props: { views: SignatureView[]; name: (a: Address) => s
  * adds: the queue's own lines (`children`) and its signatures, `have` of `of`. The hold (`hold`):
  * "Hold to sign", or "Hold to sign and send" where this browser's signature completes it (Q248);
  * "Hold to send" to hand in one fully signed. After the hold, the payment's result screen
- * (TeamResult), Transaction details opening `details` once Paid; after a refusal, its Try again
- * leads back here, read afresh (`onAgain`). */
+ * (TeamResult), Transaction details opening `details` once Paid; back here, read afresh (`onAgain`),
+ * with why where it failed before this browser's signature was saved, or by a refusal's Try again. */
 function TransferReview(props: {
   chain: number
   safe: Address
@@ -201,6 +201,7 @@ function TransferReview(props: {
   const [quotes, setQuotes] = useState<Quotes | null>(null)
   const [held, setHeld] = useState<'sign' | 'send' | null>(null)
   const [renewed, setRenewed] = useState<TeamProposal | null>(null)
+  const [unsent, setUnsent] = useState<string | null>(null)
   const load = useAction()
   useEffect(() => {
     quotesFor(app.env.db, chain).then(setQuotes, () => setQuotes(null))
@@ -229,6 +230,12 @@ function TransferReview(props: {
         standing={() => act.standing(tx, props.hash)}
         handIn={(step) => act.send(props.hash, step)}
         held={held === 'sign' ? async () => (await act.held?.(props.hash)) ?? false : undefined}
+        kept={held === 'sign' && act.kept ? () => act.kept!(props.hash) : undefined}
+        onUnsent={(why) => {
+          setUnsent(why)
+          setHeld(null)
+          props.onAgain()
+        }}
         recheck={act.recheck}
         onRefused={() => {
           setHeld(null)
@@ -277,6 +284,8 @@ function TransferReview(props: {
             </div>
             {props.hold && (
               <ScreenFoot testid="send-foot">
+                {/* in the foot, so it is seen beside the hold on a short panel too */}
+                <ErrorLine error={unsent && SEND_TEXTS.unsent(unsent)} />
                 {props.hold === 'sign' ? (
                   <HoldButton label={holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} testid="hold-send" signs look={SEND_HOLD} onDone={() => setHeld('sign')} />
                 ) : (

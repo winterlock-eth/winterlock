@@ -55,7 +55,7 @@ import type { Address } from 'viem'
 import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
 import { usdOf } from '../src/lib/prices'
 import { joinedOwn, needsHold } from '../src/lib/recipients'
-import { SENT_WAIT_MS, catalogPort } from '../src/play/catalog-send'
+import { catalogPort } from '../src/play/catalog-send'
 // a shared Safe's send beside the wallet's (Q300): imported apart, as the lines above
 import { STEP_MS, TEAM_STAND_IN_KEY, TX_ACTS, standInActs } from '../src/play/catalog-send'
 import { FeeMovedError, TEAM_TEXTS } from '../src/lib/team-send'
@@ -707,6 +707,7 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     'send-sending-blocks': pick(WALLET),
     'send-sent': pick(WALLET),
     'send-failed-blocks': pick(WALLET),
+    'send-unsent': pick(WALLET),
     'send-paid-blocks-still': pick(WALLET),
     // after a co-signer's hold on a shared Safe's payment, held behind the Safe's earlier transaction
     'send-sending-behind': STATES.find((x) => x.id === 'team-cosign-review')!.route,
@@ -784,14 +785,7 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     const all = await port.review({ to: BOB, amount: '0.42', token: null, max: true, balance: parseEther('0.42') }, step)
     expect([all.amount, all.less]).toEqual([parseEther('0.42') - 220_000_000_000_000n, true])
     // the hold's stand-in: nothing handed to the relayer
-    vi.useFakeTimers()
-    try {
-      const signing = port.sign!(r, step)
-      await vi.advanceTimersByTimeAsync(SENT_WAIT_MS)
-      await signing
-    } finally {
-      vi.useRealTimers()
-    }
+    await port.sign!(r, step)
     expect([sent.mock.calls.length, w.relayer.handIns.length]).toEqual([1, 0])
   })
 
@@ -923,7 +917,7 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
       expect(STATES.find((x) => x.id === 'sign-lost')!.label).toContain(POST_TEXTS.lost)
       await seeded('team-fee-moved')
       await expect(TX_ACTS.act!.sign(WAITING_HASH, () => {})).rejects.toBeInstanceOf(FeeMovedError)
-      expect(STATES.find((x) => x.id === 'team-fee-moved')!.label).toContain(TEAM_TEXTS.again)
+      expect(STATES.find((x) => x.id === 'team-fee-moved')!.label).toContain(TEAM_TEXTS.again.split('\n')[1])
     } finally {
       TX_ACTS.act = null
     }
@@ -936,14 +930,7 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
       const r = await port.review({ to, amount: '0.01', token: null, max: false, balance: parseEther('0.12') }, step)
       expect([r.to, r.amount, r.nonce, r.fee, r.less], `${id} on ${chain}`).toEqual([to, parseEther('0.01'), 0, { total: 220_000_000_000_000n, coin: 'ETH', receiver: w.relayer.feeAccount }, false])
       expect(w.relayer.quotes.at(-1), `${id} on ${chain}`).toMatchObject({ chainId: chain, safe: WALLET, to, value: parseEther('0.01').toString(), nonce: '0' })
-      vi.useFakeTimers()
-      try {
-        const signing = port.sign!(r, step)
-        await vi.advanceTimersByTimeAsync(SENT_WAIT_MS)
-        await signing
-      } finally {
-        vi.useRealTimers()
-      }
+      await port.sign!(r, step)
       expect([sent.mock.calls.length, w.relayer.handIns.length], `${id} on ${chain}`).toEqual([1, 0])
     }
   })

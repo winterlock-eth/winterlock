@@ -1,6 +1,7 @@
 // Our result screen over a flat payment (screens/flat-send.tsx, FlatResult), rendered into a small
 // DOM (test/mini-dom.ts) with the result screen itself a stand-in that keeps the props it is given:
-// each way flatPayment and the read after it can end, and the screen's own check of a payment in its
+// each way flatPayment and the read after it can end, back to the review with why where the payment
+// was never saved, and the screen's own check of a payment in its
 // block every RECHECK_MS until the wallet records it, and its Transaction details once Activity lists
 // it, opening that payment's details in the wallet (screens/wallet-shell.tsx, FlatDetail). Then the
 // flat wallet's payment that waits as the waiting screen lists it (screens/safe-home.tsx): a
@@ -92,6 +93,7 @@ beforeEach(() => {
   F.book = []
   for (const f of [F.readPendingFlat, F.lastFlatOutcome, F.resolveFlatPayment, F.recordRecipient, F.readFlatActivity]) f.mockReset()
   F.recordRecipient.mockResolvedValue(undefined)
+  onUnsent.mockReset()
 })
 afterEach(async () => {
   await act(() => render(null, root as never))
@@ -103,14 +105,15 @@ afterEach(async () => {
 const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
 
 /** The result screen over a payment of 0.001 ETH to TO whose run of flatPayment is `run`. */
-async function result(run: Promise<unknown>, onItsWay: Promise<void> = new Promise(() => {})) {
+async function result(run: Promise<unknown>, onItsWay: Promise<void> = new Promise(() => {}), saved: Promise<void> = Promise.resolve()) {
   run.catch(() => {})
-  const sent = { review: { to: TO, amount: 10n ** 15n, decimals: 18, unit: 'ETH' }, flat: { quote: { hash: HASH } }, run, onItsWay } as unknown as Sent
+  const sent = { review: { to: TO, amount: 10n ** 15n, decimals: 18, unit: 'ETH' }, flat: { quote: { hash: HASH } }, run, saved, onItsWay } as unknown as Sent
   // a screen of its own each time, as after each hold
   await act(() => render(null, root as never))
-  await act(() => render(h(FlatResult, { env: env as never, sent, chain: CHAIN, safe: SAFE, home: `/safe/${CHAIN}/${SAFE}`, own, onAgain: () => {} }), root as never))
+  await act(() => render(h(FlatResult, { env: env as never, sent, chain: CHAIN, safe: SAFE, home: `/safe/${CHAIN}/${SAFE}`, own, onAgain: () => {}, onUnsent }), root as never))
   for (let i = 0; i < 5; i++) await settle()
 }
+const onUnsent = vi.fn()
 const last = () => F.shown[F.shown.length - 1]
 /** The error line the screen shows under the result (ErrorLine), null where none. */
 const error = () => (last().children as { props: { error?: string | null } }[])[1].props.error
@@ -194,10 +197,39 @@ describe('the result after the hold', () => {
     expect(location.hash).toBe(WAITING)
   })
 
-  it('refused before it was signed: Failed, in the refusal’s words; a recorded outcome other than paid, in its own', async () => {
-    await result(Promise.reject(new Error('Check the pending payment first.')))
-    expect(last()).toMatchObject({ phase: 'failed', hash: null, why: 'Check the pending payment first.' })
+  it('signing until the signed payment is saved, then handing it on', async () => {
+    let kept = () => {}
+    await result(new Promise(() => {}), undefined, new Promise<void>((r) => (kept = r)))
+    expect(last()).toMatchObject({ phase: 'sending', signing: true })
+    kept()
+    await settle()
+    expect(last()).toMatchObject({ phase: 'sending', signing: false })
+  })
+
+  it('failing before the signed payment is saved: back to the review with why, once, never Failed nor Sent', async () => {
+    await result(Promise.reject(new Error('Check the pending payment first.')), undefined, new Promise(() => {}))
+    expect(onUnsent.mock.calls).toEqual([['Check the pending payment first.']])
+    expect(F.shown.map((p) => p.phase).filter((p) => p !== 'sending')).toEqual([])
     expect(location.hash).toBe('')
+    expect(F.recordRecipient).not.toHaveBeenCalled()
+  })
+
+  it('failing before it was saved, where the read after it fails too, or finds a payment pending: johba’s pending screen, not the review', async () => {
+    F.readPendingFlat.mockRejectedValue(new Error('RPC down'))
+    await result(Promise.reject(new Error('RPC down')), undefined, new Promise(() => {}))
+    expect(location.hash).toBe(WAITING)
+    location.hash = ''
+    F.readPendingFlat.mockResolvedValue({ hash: HASH, included: undefined })
+    await result(Promise.reject(new Error('Check the pending payment first.')), undefined, new Promise(() => {}))
+    expect(location.hash).toBe(WAITING)
+    expect(onUnsent).not.toHaveBeenCalled()
+  })
+
+  it('saved, and nothing of it left: Failed, in the failure’s words; a recorded outcome other than paid, in its own', async () => {
+    await result(Promise.reject(new Error('The relayer refused it.')))
+    expect(last()).toMatchObject({ phase: 'failed', hash: null, why: 'The relayer refused it.' })
+    expect(location.hash).toBe('')
+    expect(onUnsent).not.toHaveBeenCalled()
     F.lastFlatOutcome.mockResolvedValue({ status: 'superseded', hash: HASH, transaction: TX })
     await result(Promise.reject(new Error('Relayer refused')))
     expect(last()).toMatchObject({ phase: 'failed', hash: TX, why: 'A different transaction used this nonce. Check what executed before paying again.' })

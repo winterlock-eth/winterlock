@@ -54,7 +54,7 @@ export const TEAM_TEXTS = {
   /** the relayer refused the signed fee (FeeMovedError) */
   moved: 'ETH’s price moved since you signed, so this payment’s fee no longer covers the relayer.',
   /** what a new review at today's price is for (reviewAgain) */
-  again: 'ETH’s price moved since you signed. Review again at today’s price.',
+  again: 'ETH’s price moved since you signed.\nReview again at today’s price.',
   /** on that review: the one signed before stands */
   both: (nonce: bigint) => `The payment you signed before isn’t cancelled: it can still go through if ETH’s price recovers. Both use nonce ${nonce}, so only one of the two can. This one needs new signatures.`,
   /** a vote on a call to the Safe itself (teamSelfCall): `what`, the call as takeover.ts names it */
@@ -147,6 +147,10 @@ export async function proposeTeam(env: Env, local: Local, p: TeamProposal, step:
   const posted = await postProposal(await queuesFor(env.db, p.chain), p.safe, p.tx, hash, p.owner, signature, step)
   return { ...posted, hash, handed: await handInIfReady(env, local.chain, p.safe, p.tx, hash, step) }
 }
+
+/** Whether this browser has signed the SafeTx `hash` of `safe`: its vote is sealed before it is
+ * posted anywhere, so where there is none, nothing was signed or sent. */
+export const keepsVote = async (env: Env, chain: number, safe: Address, hash: Hex): Promise<boolean> => !!(await keptTeamVote(env.db, chain, safe, hash))
 
 /** Whether the relayer's queue holds this browser's vote, as `owner`, on the SafeTx `hash`: a post
  * whose answer was lost was taken after all. */

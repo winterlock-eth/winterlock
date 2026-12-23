@@ -2,7 +2,8 @@
 // (lib/send-port.ts): the list is ETH and the listed tokens the wallet holds (lib/flat-tokens.ts);
 // the review is johba's (lib/flat-transfer.ts, reviewTransfer: his checks and the relayer's quote)
 // with our recipient checks and the warning lists; the hold is his payment (lib/flat-owner.ts,
-// flatPayment). Then our result screen (screens/send-result.tsx) follows it: Sending, Sent once the
+// flatPayment). At the hold our result screen (screens/send-result.tsx) takes its place and follows it:
+// Sending while it is signed and saved, back to the review with why where that fails (nothing was sent), Sent once the
 // relayer has put it on its way, in its block, Paid or Failed, as the wallet records it (resolveFlatPayment), and once Activity lists it, the way
 // to its details (wallet-shell.tsx, FlatDetail). A payment left pending opens
 // johba's pending screen, with Check receipt and Cancel. While one isn't in
@@ -17,7 +18,7 @@ import { detailPage } from '../lib/activity'
 import { exactUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
 import type { Env } from '../lib/flows'
-import { type FlatAccount, PAYMENT_SENT, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNextPayment, requireReviewedAccount, resolveFlatPayment } from '../lib/flat-owner'
+import { type FlatAccount, PAYMENT_SAVED, PAYMENT_SENT, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNextPayment, requireReviewedAccount, resolveFlatPayment } from '../lib/flat-owner'
 import { LowEth } from '../lib/flat-relay'
 import { flatTokenBalances, listedToken } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
@@ -119,9 +120,10 @@ export async function withChecks(env: Env, at: { chain: number; safe: Address; o
   return { ...base, check: checked.check, ...(checked.away ? { checkAway: checked.away } : {}), listed }
 }
 
-/** A payment signed at the hold: its review, johba's, and the run of flatPayment that sends it;
- * `onItsWay` resolves once the relayer says it has put it on its way, for display only. */
-export type Sent = { review: SendReview; flat: TransferReview; run: Promise<unknown>; onItsWay: Promise<void> }
+/** A payment held to sign: its review, johba's, and the run of flatPayment that signs, saves and sends
+ * it; `saved` resolves once the signed payment is saved in this browser, before anything is sent;
+ * `onItsWay` once the relayer says it has put it on its way, for display only. */
+export type Sent = { review: SendReview; flat: TransferReview; run: Promise<unknown>; saved: Promise<void>; onItsWay: Promise<void> }
 
 /** The flat port for Send from the wallet `wallet` on `chain`; `own`, the person's own accounts;
  * `reviews`, johba's reviews by our review's key, kept from Review to the hold; `sent`, called
@@ -169,14 +171,17 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
       const fr = reviews.get(keyOf(r))
       reviews.delete(keyOf(r))
       if (!fr) throw new Error(TEXTS.again)
+      let kept!: () => void
       let way!: () => void
+      const saved = new Promise<void>((resolve) => (kept = resolve))
       const onItsWay = new Promise<void>((resolve) => (way = resolve))
       const step = (label: string) => {
+        if (label === PAYMENT_SAVED) kept()
         if (label === PAYMENT_SENT) way()
       }
       const run = connectFlat().then((local) => flatPayment(env, local, fr.intent, step, fr.quote, fr.tree, fr.wallet))
       run.catch(() => {})
-      sent({ review: r, flat: fr, run, onItsWay })
+      sent({ review: r, flat: fr, run, saved, onItsWay })
     },
   }
 }
@@ -199,21 +204,25 @@ export async function standing(env: Env, chain: number, safe: Address, expected:
   return out.status === 'paid' ? { phase: 'paid', hash: out.transaction ?? null, listed } : { phase: 'failed', hash: out.transaction ?? null, why: descriptions[out.status], listed }
 }
 
-/** Our result screen over a flat payment (`sent`): Sending while flatPayment runs, and Sent from the
+/** Our result screen over a flat payment (`sent`): Sending while flatPayment runs, `signing` until the
+ * signed payment is saved, and Sent from the
  * relayer's word that it is on its way; then Paid once
  * the wallet verified it in its block, or in its block with another outcome; checked again every
  * RECHECK_MS, and by Check receipt until it is Paid, until the wallet records its outcome. A
- * payment left pending without a block opens johba's pending screen; one refused before it was
- * signed ends Failed with the refusal's words, and Try again leads back to the form. Where the read
+ * payment left pending without a block opens johba's pending screen; one that failed before it was
+ * saved, nothing of it kept, leads back to the review with the failure's words (`onUnsent`): nothing was sent. Where the read
  * after flatPayment fails, the payment may be signed and saved, so it opens his pending screen too,
  * never Failed: a payment that may still execute can't be offered again. Transaction details once
  * Activity lists it: Paid, or Failed on chain. */
-export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: Address; home: string; own: OwnAccounts; onAgain: () => void }) {
+export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: Address; home: string; own: OwnAccounts; onAgain: () => void; onUnsent: (why: string) => void }) {
   const { env, chain, safe } = props
   const { review, flat } = props.sent
+  const [signing, setSigning] = useState(true)
   const [at, setAt] = useState<{ phase: ResultPhase; hash: Hex | null; block?: bigint; settling?: boolean; why?: string; pending?: Hex; listed?: boolean }>({ phase: 'sending', hash: null })
   const [name, setName] = useState<string | null>(null)
   const act = useAction()
+  // the signed payment is saved in this browser: from then on it may execute
+  const saved = useRef(false)
   const live = useRef(true)
   useEffect(
     () => () => {
@@ -222,12 +231,13 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
     [],
   )
   const expected = flat.quote!.hash
-  /** where it stands, or johba's pending screen where it was left pending; `why`: the refusal's
-   * words where nothing of it was kept */
+  /** where it stands, or johba's pending screen where it was left pending; `why`: the failure's
+   * words where nothing of it was kept, the review's again where it was never saved */
   const show = (s: Awaited<ReturnType<typeof standing>>, why?: string) => {
     if (!live.current) return
     if (s.phase === 'pending') return go(sendWaiting(chain, safe))
-    if (s.phase === 'none') return setAt({ phase: 'failed', hash: null, why })
+    if (s.phase === 'none') return why !== undefined && !saved.current ? props.onUnsent(why) : setAt({ phase: 'failed', hash: null, why })
+    setSigning(false)
     setAt({ phase: s.phase, hash: s.hash, block: s.block, settling: s.settling, why: s.why, pending: s.pending, listed: s.listed })
   }
   useEffect(() => {
@@ -237,6 +247,10 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
         const own = props.own.accounts.find((a) => a.name && isAddressEqual(a.address, review.to))
         if (live.current) setName(book.find((e) => isAddressEqual(e.address, review.to))?.name ?? own?.name ?? null)
       })
+    void props.sent.saved.then(() => {
+      saved.current = true
+      if (live.current) setSigning(false)
+    })
     void props.sent.onItsWay.then(() => live.current && setAt((now) => (now.phase === 'sending' ? { ...now, phase: 'sent' } : now)))
     props.sent.run.then(
       async () => {
@@ -285,6 +299,7 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
       block={at.block}
       settling={at.settling}
       relayed={!!flat.quote}
+      signing={signing}
       why={at.why}
       home={props.home}
       details={at.listed ? detailPage(chain, safe, chain, expected) : undefined}
@@ -300,12 +315,15 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
 
 /** Send at /safe/{chain}/{safe}/send… in the wallet (screens/wallet-shell.tsx), `rest` what follows
  * "send" (screens/send.tsx, sendRoute): its list, or its form on a token, through the flat port;
- * after the hold, the result. Nothing while the person's own accounts are read. */
+ * from the hold on, the result over it, or the review back with why nothing was sent. Nothing while the person's own accounts are read. */
 export function FlatSend(props: { wallet: FlatAccount; chain: number; rest: string[] }) {
   const app = useApp()
   const { own, error: ownError, retry: retryOwn } = useJoinedOwnState()
   const reviews = useRef(new Map<string, TransferReview>()).current
   const [sent, setSent] = useState<Sent | null>(null)
+  const [unsent, setUnsent] = useState<{ why: string } | null>(null)
+  // a payment after a failed one starts on a form of its own
+  const [n, setN] = useState(0)
   const route = sendRoute(props.rest)
   // a form opened from a token's page leads back to it; from the list, to the list
   const back = route.from === 'token' && route.token !== undefined ? tokenPage(props.chain, props.wallet.safe, route.token) : undefined
@@ -319,6 +337,23 @@ export function FlatSend(props: { wallet: FlatAccount; chain: number; rest: stri
       </Screen>
     ) : null
   const port = flatPort(app.env, { wallet: props.wallet, chain: props.chain, own }, reviews, setSent)
-  if (sent) return <FlatResult env={app.env} sent={sent} chain={props.chain} safe={props.wallet.safe} home={port.paths.home} own={own} onAgain={() => setSent(null)} />
-  return <Send port={port} token={route.token} back={back} />
+  const over = sent && (
+    <FlatResult
+      env={app.env}
+      sent={sent}
+      chain={props.chain}
+      safe={props.wallet.safe}
+      home={port.paths.home}
+      own={own}
+      onAgain={() => {
+        setSent(null)
+        setN(n + 1)
+      }}
+      onUnsent={(why) => {
+        setSent(null)
+        setUnsent({ why })
+      }}
+    />
+  )
+  return <Send key={n} port={port} token={route.token} back={back} over={over} unsent={unsent} />
 }

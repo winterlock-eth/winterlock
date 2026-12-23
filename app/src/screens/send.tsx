@@ -9,7 +9,7 @@
 // sweep crosses it (lib/send-hold.ts).
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress, zeroAddress } from 'viem'
 import { feeCeiling } from '../lib/amounts'
 import type { TokenInfo } from '../lib/balance-changes'
@@ -78,6 +78,8 @@ export const SEND_TEXTS = {
   holdSignAnyway: 'Hold to sign anyway',
   signElsewhere: 'Sign in the wallet',
   change: 'Change',
+  /** on the review, a payment that failed before the signed payment was saved: `why`, the reason */
+  unsent: (why: string) => `Nothing was sent. ${why}`,
 }
 
 const TEXTS = SEND_TEXTS
@@ -142,12 +144,21 @@ export function sendRoute(rest: string[]): { token?: Address | null; from?: 'lis
   return { token, from: rest[0] === 'token' ? 'token' : 'list', ...(home !== undefined ? { home } : {}) }
 }
 
+/** What the host shows over Send from the hold on: `over`, the payment's screen, in the place of the
+ * review, which keeps what it held; `unsent`, once that payment failed before the signed payment was
+ * saved: the review is back, with why, and its hold is gone until Change leads to a fresh one. A new
+ * object for each such failure. */
+export interface SendOver {
+  over?: ComponentChildren
+  unsent?: { why: string } | null
+}
+
 /** Send through `port`: its list where no token is chosen (`token` undefined), else the form on
  * `token` (null: ETH). `back`: where the form's way back leads, the list where none is given (a
  * token's page gives its own). */
-export function Send(props: { port: SendPort; token?: Address | null; back?: string }) {
-  if (props.token === undefined) return <SendList port={props.port} />
-  return <SendForm port={props.port} token={props.token} back={props.back ?? props.port.paths.list} />
+export function Send(props: { port: SendPort; token?: Address | null; back?: string } & SendOver) {
+  if (props.token === undefined) return props.over ? <>{props.over}</> : <SendList port={props.port} />
+  return <SendForm port={props.port} token={props.token} back={props.back ?? props.port.paths.list} over={props.over} unsent={props.unsent} />
 }
 
 /** A row's value in dollars on Send's list, as Home's row shows it: its balance at the price
@@ -672,7 +683,7 @@ export function LowGasChoice(props: { on: boolean; onChange: (on: boolean) => vo
  * amount (in dollars too, where the token has a price), the amount's line, the network, "To" with
  * the address book beside it, then Review in the foot; the review, then a hold to sign where the
  * host signs. `back`: where the screen's back control leads. */
-function SendForm(props: { port: SendPort; token: Address | null; back: string }) {
+function SendForm(props: { port: SendPort; token: Address | null; back: string } & SendOver) {
   const { port } = props
   const chain = port.chain
   const { env } = useWallet()
@@ -923,6 +934,12 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
     act.setError(null)
     setReview(null)
   }
+
+  // the payment came back before anything of it was saved: the review again, with why
+  useLayoutEffect(() => {
+    if (props.unsent) act.setError(TEXTS.unsent(props.unsent.why))
+  }, [props.unsent])
+  if (props.over) return <>{props.over}</>
 
   // a warning stands (a look-alike, an unrecognised contract, a warning list's entry): the hold says
   // "anyway", in the danger tone

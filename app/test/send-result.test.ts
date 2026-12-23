@@ -159,6 +159,22 @@ describe('the states, with the pending screen’s test ids', () => {
     expect(byId(t, 'result-explorer')).toEqual([])
   })
 
+  it('the explorer’s room stands before there is a transaction hash, hidden from a screen reader, and goes for the link; none on a network without an explorer', () => {
+    const room = (t: ReturnType<typeof view>) => els(t).filter((e) => e.props.class === 'send-result__room')
+    const waiting = room(view({ phase: 'sending', hash: null }))
+    expect(waiting.map((e) => e.props['aria-hidden'])).toEqual(['true'])
+    expect(room(view())).toEqual([])
+    expect(room(view({ phase: 'sending', hash: null, chain: 31337 }))).toEqual([])
+    expect(byId(view({ chain: 31337 }), 'result-explorer')).toEqual([])
+  })
+
+  it('while this browser signs it: “Signing it…” under Sending, and “Signing” where the hold only signs, never Sent nor Paid', () => {
+    const words = (o: object) => els(view(o)).filter((e) => ['pending-kind', 'pending-signing'].includes(e.props['data-testid'] as string)).map(text)
+    expect(words({ phase: 'sending', hash: null, relayed: true, signing: true }).join()).toBe(`${RESULT_TEXTS.sending}${RESULT_TEXTS.signingRelayed}`)
+    expect(words({ phase: 'sending', hash: null, signing: true }).join()).toBe(`${RESULT_TEXTS.sending}${RESULT_TEXTS.signingNote}`)
+    expect(words({ phase: 'signatures', hash: null, signing: true, signatures: { have: 1, of: 2 } }).join()).toBe(RESULT_TEXTS.signing)
+  })
+
   it('the hash copied whole, and right of it an icon alone, named “View on Etherscan”, to the network’s explorer in a new tab', () => {
     const t = view()
     expect(one(t, 'result-copy-hash').props['data-value']).toBe(HASH)
