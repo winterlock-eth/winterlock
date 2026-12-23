@@ -50,10 +50,10 @@ const RANGE_SPAN: Record<Range, string> = { '24h': '24 hours', '1w': '7 days', '
 
 /** The sentences this file adds or changes (#69, #70, #75, #88), in one place for the wording read. */
 const TEXTS = {
-  /** the address label above the Safe's address */
   /** the wallet's Details, under its address: the signer's, and what it is for */
   signerLabel: 'Your Winterlock signer',
   signerFor: 'It signs for your wallet. To sign for another Safe too, give this address to one of its signers.',
+  /** the address label above the Safe's address */
   addressLabel: (name: string, chain: string, wallet: boolean) => `${wallet ? `Your ${name}` : name} on ${chain}`,
   /** the line under the balance on a test network (data-testid="no-price") */
   testnet: 'Test tokens have no price.',
