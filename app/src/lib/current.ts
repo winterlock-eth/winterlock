@@ -24,7 +24,7 @@ export async function currentSafe(db: IDBDatabase, joined: JoinedSafe[]): Promis
   return s ? { chain: s.chain, safe: getAddress(s.safe) } : null
 }
 
-/** Chooses a Safe, and notes when, so the switcher lists the Safes used last first (lib/account-menu.ts). */
+/** Chooses a Safe, and notes when, so a Safe on several networks opens the one used last (lib/account-menu.ts, menuParts). */
 export async function chooseSafe(db: IDBDatabase, chain: number, safe: Address): Promise<void> {
   const c = { chain, safe: getAddress(safe) }
   // Home's kept choice changes now, before the write, so no way back opens the Safe chosen before

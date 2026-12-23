@@ -105,7 +105,7 @@ describe('Add a Safe', () => {
     expect(s.props.back).toBe('/')
     // one heading, one line (Max, 22 Dec); the field says what it takes, with no heading over it
     expect(find(s, (n) => n.type === 'h2').map((n) => [n.props.class, text(n)])).toEqual([['join__lead', 'Safes you sign for']])
-    expect(find(s, testid('join-yours-lead')).map(text)).toEqual(['Your Winterlock signer is on these.'])
+    expect(find(s, testid('join-yours-lead')).map(text)).toEqual(['Your wallet here is one of their signers.'])
     expect(find(s, testid('join-safe-label')).map(text)).toEqual(['Enter Safe address'])
     const rows = find(s, testid('join-found'))
     expect(rows.map((r) => r.props['data-safe'])).toEqual(JOIN_SAMPLE.found.map((f) => f.safe))
@@ -562,6 +562,9 @@ describe('the play states', () => {
       'join-guide-rotate-1',
       'join-guide-rotate-2',
       'join-guide-3of5',
+      'join-guide-raise-3of5',
+      'join-guide-5old',
+      'join-guide-raise-5old',
       'join-guide-added',
       'join-guide-module',
       'join-ask',

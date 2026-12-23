@@ -8,6 +8,7 @@ import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppContext } from '../src/app'
+import { REGULAR_FIVE_SAFE } from '../src/play/states-join'
 import { NETWORKS_STAND_IN } from '../src/lib/chain'
 import { MULTICALL3 } from '../src/lib/chains'
 import { openDb } from '../src/lib/db'
@@ -345,5 +346,44 @@ describe('a first read that hangs', () => {
     }
     await until('every row', () => rows().length === 8)
     expect($$('[data-testid="row-place"]')).toEqual([])
+  })
+})
+
+describe('Send on a Safe (Q393)', () => {
+  it('on one only watched opens “Ask your team to add you”, never Send, and once the signer is added it sends', async () => {
+    const { w, db } = await world('watched-home')
+    await home(db, w, REGULAR_FIVE_SAFE)
+    await until('Home read', () => !!$('not-owner'))
+    expect($('ask-team')).toBeNull()
+    await press('new-transfer')
+    expect([!!$('ask-team'), location.hash]).toEqual([true, '#/'])
+    await press('ask-team-done')
+    expect([$('ask-team'), location.hash]).toEqual([null, '#/'])
+    // the signer added on the chain: open, the dialog closes as Home reads it
+    await press('new-transfer')
+    w.chain.safe(REGULAR_FIVE_SAFE).owners.push(OWNER)
+    await home(db, w, REGULAR_FIVE_SAFE, 1)
+    await until('read as a signer', () => !$('not-owner'))
+    expect($('ask-team')).toBeNull()
+    await press('new-transfer')
+    expect(location.hash).toBe(`/safe/${CHAIN}/${REGULAR_FIVE_SAFE}/send`)
+  })
+
+  it('and before its signers are read, as they were last read here', async () => {
+    const { w, db } = await world('watched-home')
+    hold(w.chain)
+    await home(db, w, REGULAR_FIVE_SAFE)
+    for (let i = 0; i < 10; i++) await settle()
+    expect($('not-owner')).toBeNull()
+    await press('new-transfer')
+    expect([!!$('ask-team'), location.hash]).toEqual([true, '#/'])
+  })
+
+  it('on one the member signs for goes to Send', async () => {
+    const { w, db } = await world('home')
+    await home(db, w)
+    await until('Home read', () => !!$('balance-figure'))
+    await press('new-transfer')
+    expect([$('ask-team'), location.hash]).toEqual([null, `/safe/${CHAIN}/${SAFE}/send`])
   })
 })

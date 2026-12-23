@@ -9,7 +9,7 @@ import { lock } from '../lib/vault'
 import { UNISWAP, activeTabAt, browserAllows, siteAsks } from './chrome'
 import { STAND_IN_NETWORKS } from '../lib/site-chains'
 import { enqueue } from '../lib/dapp-ext'
-import { addSafe, updateSafe } from '../lib/safe-list'
+import { addSafe } from '../lib/safe-list'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
 import { hideToken } from '../lib/hidden-tokens'
@@ -196,10 +196,9 @@ const MORE_SAFES = ['0x2c9b40d1e5a7f3b8c6d9e0f1a2b3c4d5e67f1d3a', '0x8e4f1c2b3a5
 
 /** The same, with five team Safes: the sample's chosen, the all-sign one named "Treasury", one
  * hidden, so the switcher lists three, "Show all" and a hidden one under it. */
-async function manySafes(db: IDBDatabase, w: World) {
+async function manySafes(db: IDBDatabase, w: World, order: Address[] = [ALL_SIGN_SAFE, ...MORE_SAFES]) {
   await home(db, w)
-  await addSafe(db, CHAIN, ALL_SIGN_SAFE)
-  for (const s of MORE_SAFES) await addSafe(db, CHAIN, s)
+  for (const s of order) await addSafe(db, CHAIN, s)
   await renameSafe(db, CHAIN, ALL_SIGN_SAFE, 'Treasury')
   await hideSafe(db, CHAIN, MORE_SAFES[2], true)
 }
@@ -256,14 +255,12 @@ const scrolledAt = (css: string, top: number) => async () => {
 
 /** The count badge of what waits for your signature: the five team Safes of manySafes, the team
  * Safe's two transfers and Treasury's one waiting for you, as the background counted them; the
- * team Safe on screen, or your wallet (`wallet`). The team Safe used last, then the two others, so
- * Treasury is under "Show all". */
+ * team Safe on screen, or your wallet (`wallet`). Treasury was added last, so it
+ * is under "Show all". */
 const badged =
   (wallet = false) =>
   async (db: IDBDatabase, w: World) => {
-    await manySafes(db, w)
-    const now = Date.now()
-    for (const [i, s] of [SAFE, MORE_SAFES[0], MORE_SAFES[1], ALL_SIGN_SAFE].entries()) await updateSafe(db, CHAIN, s, { used: now - i * 1000 })
+    await manySafes(db, w, [...MORE_SAFES, ALL_SIGN_SAFE])
     await treasuryWaiting(w)
     await counted(db, w, [SAFE, ALL_SIGN_SAFE])
     if (wallet) await chooseSafe(db, CHAIN, WALLET)
@@ -1277,7 +1274,7 @@ export const STATES: State[] = [
   { id: 'queue-unchecked', label: 'Pending transactions on the shared Safe, the 0.25 ETH to Bob with a signer’s contract signature the RPC endpoint couldn’t check: “The queue lists a signature for it that your RPC endpoint couldn’t check.”', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: unchecked },
   { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
-  { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: menuOver('[data-testid="token-row"]') },
+  { id: 'switcher', label: 'The account menu open: your wallet, the first three Safes, each always in its place, the one open now filled with a bar at its edge, Show all over two more, one hidden', route: '/', seed: manySafes, then: menuOver('[data-testid="token-row"]') },
   { id: 'menu-open', label: 'The account menu open on the team Safe’s Activity: it hangs from the account’s row over the back control and “Activity”, and everything under the row is dimmed, the head and the history (Q239); a tap on the dimmed screen closes the menu and reaches nothing under it', route: `/safe/${CHAIN}/${SAFE}/activity`, seed: menuSafes, then: menuOver('[data-testid="activity-row"]') },
   { id: 'menu-open-home', label: 'The account menu open on the team Safe’s Home, everything under the account’s row dimmed (Q239)', route: '/', seed: menuSafes, then: menuOver('[data-testid="token-row"]') },
   { id: 'waiting-top', label: 'What waits, on top: the team Safe’s Home, “Pending transactions” right after the round actions, “2 to sign” in the amber chip with Review and its chevron beside it, then its five tokens, the first 28 px under the chip (Q104); no badge on Activity, the block marks what waits', route: '/', seed: waitingHome() },

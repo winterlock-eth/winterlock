@@ -1,6 +1,6 @@
 // What the switcher shows (screens/switcher.tsx), kept apart from the screen so it is tested: the
 // screens it stands on, the account's two lines, the parts of its menu (the member's wallet, then
-// the Safes used last and the others under "Show all", a row an address, #195), a Safe's own menu,
+// the first Safes and the others under "Show all", a row an address, #195), a Safe's own menu,
 // and its name and whether it is hidden, kept in the list of the member's Safes
 // (lib/safe-list.ts); and where something waits for the signer's signature, the count badge's
 // number.
@@ -39,6 +39,8 @@ export const TEXTS = {
   /** a Safe's own menu */
   rename: 'Rename',
   exposure: 'Exposure check',
+  /** the row of the account open now, for a screen reader: its fill and its bar say it (27) */
+  open: 'Open now',
   explorer: 'View on the explorer',
   hide: 'Hide from this list',
   show: 'Show again',
@@ -54,7 +56,7 @@ export const TEXTS = {
 }
 
 /** How many Safes the switcher lists before "Show all". */
-export const RECENT = 3
+export const FIRST = 3
 
 /** Keep a site's request, read-only Safe checks and token details on one account; none while a Safe
  * is added (screens/join.tsx) or an address checked (screens/check.tsx), as the member adds or
@@ -66,28 +68,30 @@ export const switcherShown = (hash: string) => hash !== '#/dapp' && !/^#\/safe\/
  * (`entries`, the one it opens first): the member may have it on more than one network. */
 export type MenuRow = JoinedSafe & { entries: JoinedSafe[] }
 
-/** The parts of the switcher's menu: the member's wallet, one row; the Safes used last, the one
- * chosen first; and under "Show all" the other Safes, the hidden ones last. A row an address. */
+/** The parts of the switcher's menu: the member's wallet, one row; the first Safes; and under "Show
+ * all" the other Safes, the hidden ones last. A row an address, each in the place it was added in
+ * whichever is chosen (Max, 23 Dec), so a new one is last. */
 export interface MenuParts {
   wallets: MenuRow[]
-  recent: MenuRow[]
+  first: MenuRow[]
   more: MenuRow[]
 }
 
 const same = (s: { chain: number; safe: Address }, c: Chosen | null) => !!c && s.chain === c.chain && isAddressEqual(s.safe, c.safe)
 
 export function menuParts(list: JoinedSafe[], owner: Address, chosen: Chosen | null): MenuParts {
-  // the one chosen is the one used last, also where it was chosen before the list noted its use
+  // the entry an address's row opens: the one chosen, else the one used last. The list itself is in
+  // the order its Safes were added in, and gives the rows theirs
   const last = (s: JoinedSafe) => (same(s, chosen) ? Infinity : (s.used ?? s.at))
   const rows: MenuRow[] = []
-  for (const s of [...list].sort((a, b) => last(b) - last(a))) {
-    const row = rows.find((r) => isAddressEqual(r.safe, s.safe))
-    if (row) row.entries.push(s)
-    else rows.push({ ...s, entries: [s] })
+  for (const s of list) {
+    if (rows.some((r) => isAddressEqual(r.safe, s.safe))) continue
+    const entries = list.filter((e) => isAddressEqual(e.safe, s.safe)).sort((a, b) => last(b) - last(a))
+    rows.push({ ...entries[0], entries })
   }
   const safes = rows.filter((s) => !isSoloSafe(s.safe, owner))
   const shown = safes.filter((s) => !s.hidden)
-  return { wallets: rows.filter((s) => isSoloSafe(s.safe, owner)), recent: shown.slice(0, RECENT), more: [...shown.slice(RECENT), ...safes.filter((s) => s.hidden)] }
+  return { wallets: rows.filter((s) => isSoloSafe(s.safe, owner)), first: shown.slice(0, FIRST), more: [...shown.slice(FIRST), ...safes.filter((s) => s.hidden)] }
 }
 
 /** An account's two lines in the switcher: its name (with the chevron, in the bar), then its

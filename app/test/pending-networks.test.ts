@@ -66,7 +66,8 @@ describe('Home’s block', () => {
   /** Home before its own read is back: what the block shows from the badge's counts alone, its
    * count a placeholder until the queue is read (design/components.css, 59). */
   const block = () => {
-    const tree = (SafeScreen as (p: unknown) => VNode)({ chain: CHAIN, safe: SAFE })
+    // Home under its dialog (screens/ask-team.tsx)
+    const tree = (SafeScreen as (p: unknown) => VNode<{ under: VNode }>)({ chain: CHAIN, safe: SAFE }).props.under
     const [go] = find(tree, (n) => n.props['data-testid'] === 'go-waiting')
     const [count] = find(tree, (n) => n.type === PendingCount)
     const reading = find(tree, (n) => typeof n.type === 'function' && n.type.name === 'CountReading').length === 1

@@ -14,7 +14,7 @@ import { TRIES } from '../tries'
 import { paysRelayer } from '../lib/safe-quote'
 import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
-import { type SafeOn, buildNetworks, byStanding, keepSafeNetworks, namesOf, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
+import { type SafeOn, buildNetworks, byStanding, keepSafeNetworks, keptSafeNetworks, namesOf, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
 import { chainOffer } from '../lib/relayer'
 import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, HeldApart, type Holdings, type Marker, TokenList, TokenRowsReading, holdsApart, marked } from './safe-shared'
@@ -35,9 +35,10 @@ import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSaf
 import type { Tokens } from './approvals'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, NoSafeApp } from './l2'
-import { useSafeNames, useWaitsForYou } from './switcher'
+import { AskTeam } from './ask-team'
+import { useSafeNames, useWaitsForYou, watchesOnly } from './switcher'
 import { Away as AwayLines, usePartyNames } from './activity'
-import { waitsIn } from '../lib/account-menu'
+import { TEXTS as MENU, waitsIn } from '../lib/account-menu'
 import { txPage } from '../lib/send-routes'
 import { activityShown, pendingGroups, pendingWords } from '../lib/activity'
 import { keepKnown, knownKey, lastKnown } from '../lib/last-known'
@@ -476,6 +477,16 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
 
   const state = aview?.state
   const isOwner = aview?.isOwner
+  // a Safe the member only watches (Max, 23 Dec, Q393): Send opens "Ask your team to add you", never a
+  // payment (AskTeam). Until its signers are read, as they were last read here
+  const [keptWatched, setKeptWatched] = useState(false)
+  useEffect(() => {
+    if (wallet || !homeView) return
+    keptSafeNetworks(app.env.db, props.safe).then((on) => setKeptWatched(watchesOnly(on.filter((s) => s.chain === props.chain), account.owner)))
+  }, [])
+  const watching = state ? !isOwner : keptWatched
+  const [asking, setAsking] = useState(false)
+  const ask = () => setAsking(true)
   // a team Safe on each network it stands on, this one's from its state (lib/account-networks.ts):
   // kept for the switcher's row; where its signers differ, the warning under the tokens (Q63)
   const on: SafeOn[] = state && !wallet && heldRead ? [{ chain: props.chain, threshold: state.threshold, owners: state.owners }, ...there.on.flatMap((r) => (r.on ? [r.on] : []))] : []
@@ -573,7 +584,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     sites: { label: BAR_TEXTS.sites, href: `#${here}/sites`, testid: 'menu-sites' },
     'safe-app': { label: BAR_TEXTS.safeApp, href: `${c.safeApp}/home?safe=${c.shortName}:${props.safe}`, external: true, testid: 'wallet-is-safe' },
   }
-  const menu = { label: section.label, actions: section.actions.map((k) => sectionActions[k]) }
+  const menu = {
+    label: section.label,
+    actions: [...section.actions.map((k) => sectionActions[k]), ...(TRIES.exposureInMenu ? [{ label: MENU.exposure, href: `#/check/${props.chain}/${props.safe}`, aside: TRIES.exposureInMenu }] : [])],
+  }
 
   // what waits for signatures, on its own screen: what waits for this browser's signer each in its
   // own box with the dot, what waits on the other signers with the "waiting" chip (EntryHead,
@@ -727,7 +741,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const oldTimes = [...new Set(oldCounted.map((o) => readAt(o.at)))]
   // read again behind values already shown, the last-known ones or a read before: the refresh line
   const refreshing = ready && inFlight > 0 && (!!last || k > 0)
-  return (
+  const screen = (
     <Screen title={safeName(wallet, props.safe, name)} testid="safe" switcher menu={menu}>
       <section class="poster poster--steady" aria-label="Balance" aria-busy={loading ? 'true' : undefined}>
         {ready ? (
@@ -758,16 +772,17 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
             {TEXTS.reading}
           </p>
         )}
-        {TRIES.exposure?.('poster', props)}
+        {watching && TRIES.viewOnly?.('corner', ask, account.owner)}
       </section>
       <Horizon points={ridge} range={range} loading={loading} refresh={refreshing} />
+      {watching && TRIES.viewOnly?.('actions', ask, account.owner)}
       <div class="wallet-actions wallet-actions--poster">
-        <RoundAction icon="send" label="Send" primary onClick={() => go(`${here}/send`)} testid="new-transfer" />
+        <RoundAction icon="send" label="Send" primary onClick={() => (watching ? ask() : go(`${here}/send`))} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
-      {TRIES.exposure?.('block', props)}
       {waitingBlock}
+      {watching && TRIES.exposure?.(props)}
       {loadError && aview && <p class="error">{loadError}</p>}
       <AwayLines
         testid="home-away"
@@ -793,7 +808,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={false} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
-      {state && !isOwner && (
+      {state && !isOwner && TRIES.viewOnly?.('foot', ask, account.owner)}
+      {state && !isOwner && !TRIES.viewOnly && (
         <Panel title="Ask your team to add you" tone="warn" testid="not-owner">
           <p>
             Your Winterlock signer isn’t <Term tip={TEXTS.addHow(!!c.safeApp)}>a signer of this Safe</Term> yet. Send its address to one of its signers.
@@ -817,6 +833,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </div>
     </Screen>
   )
+  return <AskTeam open={asking && watching} onClose={() => setAsking(false)} signer={account.owner} under={screen} />
 }
 
 /** A poster figure's text, its decimals muted where the whole part carries the amount: a plain

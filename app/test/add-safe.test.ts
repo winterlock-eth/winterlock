@@ -69,7 +69,7 @@ describe('the Safes you sign for', () => {
   it('found: one line over them; none: “None yet”; a search that failed: why, and never “None yet”', async () => {
     await open('/join', finds(async () => JOIN_SAMPLE.found))
     await until(() => q('join-found'))
-    expect(words('join-yours-lead')).toBe('Your Winterlock signer is on these.')
+    expect(words('join-yours-lead')).toBe('Your wallet here is one of their signers.')
     expect(q('join-none')).toBeNull()
     await act(() => render(null, root as never))
     await open('/join', finds(async () => []))

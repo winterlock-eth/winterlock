@@ -60,7 +60,7 @@ export const SAFE = address('team safe')
 export const ALL_SIGN_SAFE = address('second team safe')
 /** Public sample addresses for the Safe checks. */
 export const TEAMMATE = address('teammate')
-const SECOND_SIGNER = address('second verified signer')
+export const SECOND_SIGNER = address('second verified signer')
 export const FOURTH_OWNER = address('fourth owner')
 /** Read-only checks for Safes without the sample account. */
 export const NOT_LISTED = {
@@ -654,8 +654,11 @@ export async function moreTokens(db: IDBDatabase, w: World, who: Address, many: 
 export const TREASURY_WAITING: SafeTx = safeTx({ to: CAROL, value: parseEther('0.1'), nonce: 0n })
 export const TREASURY_WAITING_HASH = safeTxHashOf(CHAIN, ALL_SIGN_SAFE, TREASURY_WAITING)
 
-export async function treasuryWaiting(w: World) {
-  const hash = TREASURY_WAITING_HASH
-  const a = await w.relayer.queue.propose(ALL_SIGN_SAFE, { ...toService(TREASURY_WAITING), contractTransactionHash: hash, sender: PROPOSER.address, signature: await PROPOSER.sign({ hash }) })
+export const treasuryWaiting = (w: World) => proposed(w, ALL_SIGN_SAFE)
+
+/** A transfer waiting on `safe` at its nonce 0, 0.1 ETH to Carol, with the proposer's signature. */
+export async function proposed(w: World, safe: Address) {
+  const hash = safeTxHashOf(CHAIN, safe, TREASURY_WAITING)
+  const a = await w.relayer.queue.propose(safe, { ...toService(TREASURY_WAITING), contractTransactionHash: hash, sender: PROPOSER.address, signature: await PROPOSER.sign({ hash }) })
   if (a.status >= 300) throw new Error(`the relayer’s stand-in refused the proposal: ${JSON.stringify(a.body)}`)
 }

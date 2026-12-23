@@ -168,7 +168,7 @@ export const GUIDE_TEXTS = {
     return `This Safe is ${pair}, and ${g.old} old signers can still sign without one designed to resist quantum computers.`
   },
   add: {
-    meta: (f: GuideFacts, g: GuideNumbers) => (f.added ? 'Already in this Safe' : `${ofPair(g.t, g.n)} to ${ofPair(g.t, g.addAfterN)}`),
+    meta: 'Already in this Safe',
     step1: (f: GuideFacts, g: GuideNumbers) =>
       f.added
         ? `${CHECK_TEXTS.add.done(g.n)}${!f.replaced ? ` ${CHECK_TEXTS.add.alone(g.old)}` : ''}`
@@ -182,7 +182,6 @@ export const GUIDE_TEXTS = {
         : `${CHECK_TEXTS.add.how(g.t)} The change is made in Safe’s app, not here. Once added, come back to try a small payment with it.`,
   },
   raise: {
-    meta: (g: GuideNumbers) => `${ofPair(g.t, g.n)} to ${ofPair(g.raiseTo, g.raiseAfterN)}`,
     step1: (f: GuideFacts, g: GuideNumbers) =>
       f.added
         ? `Raising the threshold from ${ofPair(g.t, g.n)} to ${ofPair(g.raiseTo, g.raiseAfterN)} puts it higher than the number of old signers (${g.old}).`
@@ -198,11 +197,9 @@ export const GUIDE_TEXTS = {
         : `Add this address as a signer and raise the threshold to ${ofPair(g.raiseTo, g.raiseAfterN)} in Safe’s app. ${g.t === 1 ? '1 current signer' : `${g.t} current signers`} must approve it, and the wallet signs nothing here.`,
   },
   rotate: {
-    /** on a Safe with several signers, how many are replaced too */
-    meta: (f: GuideFacts, g: GuideNumbers) =>
-      f.added && g.n === 2 && g.t === 1 && g.old === 1
-        ? '1 of 2 to 1 of 1'
-        : `Stays ${ofPair(g.t, g.n)}${g.n > 1 && !f.replaced ? `, ${plural(g.toReplace, 'signer')} replaced` : ''}`,
+    meta: (g: GuideNumbers) => `Stays ${g.t}/${g.n}`,
+    /** after the numbers, which stay as they are */
+    also: (g: GuideNumbers) => `${g.toReplace} replaced`,
     step1: (f: GuideFacts, g: GuideNumbers) => {
       if (f.replaced) return CHECK_TEXTS.replace.done(g.old)
       if (!f.added && g.n === 1) return 'Your Winterlock signer takes the old one’s place, so 1 of 1 stays 1 of 1 and no old signer is left.'
@@ -228,13 +225,65 @@ export const GUIDE_TEXTS = {
   module: (m: number) => `${CHECK_SAFE.modules(m)}.`,
 }
 
+/** Your signer is in a 1 of 2 Safe beside one old one: taking the old one out leaves it 1 of 1. */
+const lastOldLeaves = (f: GuideFacts, g: GuideNumbers) => f.added && g.n === 2 && g.t === 1 && g.old === 1
+
+/** The threshold and the signers before a path and after it, as its steps leave the Safe
+ * (guideNumbers); null where the path has nothing left to change. */
+export function beforeAfter(path: GuidePath, f: GuideFacts, g: GuideNumbers): [[number, number], [number, number]] | null {
+  const now: [number, number] = [g.t, g.n]
+  if (path === 'add') return f.added ? null : [now, [g.t, g.addAfterN]]
+  if (path === 'raise') return [now, [g.raiseTo, g.raiseAfterN]]
+  if (f.replaced) return null
+  return [now, lastOldLeaves(f, g) ? [1, 1] : now]
+}
+
+/** A path's numbers under its name (Max, 23 Dec, Q396): "3/5", the arrow, "4/6", and on Rotate how
+ * many signers are replaced, as the numbers alone stay the same. A screen reader hears them in words. */
+function PathNumbers(props: { path: GuidePath; facts: GuideFacts; g: GuideNumbers }) {
+  const { path, facts: f, g } = props
+  const is = beforeAfter(path, f, g)
+  if (!is) return null
+  const [[t, n], [toT, toN]] = is
+  const also = path === 'rotate' && !lastOldLeaves(f, g) ? GUIDE_TEXTS.rotate.also(g) : null
+  return (
+    <span data-testid={`guide-numbers-${path}`}>
+      <span class="sr-only">{`${ofPair(t, n)} to ${ofPair(toT, toN)}${also ? `, ${also}` : ''}`}</span>
+      <span class="guide-numbers__pair" aria-hidden="true">
+        {t}/{n}
+        <svg focusable="false">
+          <use href={icon('nav-arrow')} />
+        </svg>
+        {toT}/{toN}
+        {also && <span class="guide-numbers__also">{also}</span>}
+      </span>
+    </span>
+  )
+}
+
+/** A card's threshold and signers, "3/5", "3 of 5" for a screen reader. */
+const Pair = (props: { value: [number, number] }) => (
+  <>
+    <span aria-hidden="true">{props.value.join('/')}</span>
+    <span class="sr-only">{ofPair(...props.value)}</span>
+  </>
+)
+
+interface Side {
+  label?: string
+  value: [number, number]
+  meta: string
+}
+
 /** One small before/after example card pair, using the Safe's real numbers. */
-function BeforeAfter(props: { before: { label?: string; value: string; meta: string }; after: { label?: string; value: string; meta: string }; pending?: boolean }) {
+function BeforeAfter(props: { before: Side; after: Side; pending?: boolean }) {
   return (
     <div class="guide-example" data-testid="guide-example">
       <div class="guide-example__card" data-testid="guide-example-before">
         <span class="guide-example__label">{props.before.label ?? GUIDE_TEXTS.before}</span>
-        <span class="guide-example__value">{props.before.value}</span>
+        <span class="guide-example__value">
+          <Pair value={props.before.value} />
+        </span>
         <span class="guide-example__meta">{props.before.meta}</span>
       </div>
       <svg class="guide-example__arrow" aria-hidden="true" focusable="false">
@@ -242,7 +291,9 @@ function BeforeAfter(props: { before: { label?: string; value: string; meta: str
       </svg>
       <div class={`guide-example__card ${props.pending ? 'guide-example__card--pending' : 'guide-example__card--after'}`} data-testid="guide-example-after">
         <span class="guide-example__label">{props.after.label ?? GUIDE_TEXTS.after}</span>
-        <span class="guide-example__value">{props.after.value}</span>
+        <span class="guide-example__value">
+          <Pair value={props.after.value} />
+        </span>
         <span class="guide-example__meta">{props.after.meta}</span>
       </div>
     </div>
@@ -262,22 +313,22 @@ function StepExample(props: { path: GuidePath; facts: GuideFacts; g: GuideNumber
     if (f.added) {
       return g.n === 1 ? (
         <BeforeAfter
-          before={{ label: GUIDE_TEXTS.before, value: '1 of 1', meta: '1 old' }}
-          after={{ label: GUIDE_TEXTS.now, value: '1 of 1', meta: '1 yours' }}
+          before={{ label: GUIDE_TEXTS.before, value: [1, 1], meta: '1 old' }}
+          after={{ label: GUIDE_TEXTS.now, value: [1, 1], meta: '1 yours' }}
           pending={!f.replaced}
         />
       ) : (
         <BeforeAfter
-          before={{ label: GUIDE_TEXTS.before, value: ofPair(g.t, g.n - 1), meta: signerSummary(g.old, Math.max(0, g.hash - 1), false) }}
-          after={{ label: GUIDE_TEXTS.now, value: ofPair(g.t, g.n), meta: signerSummary(g.old, g.hash, g.hash === 1) }}
+          before={{ label: GUIDE_TEXTS.before, value: [g.t, g.n - 1], meta: signerSummary(g.old, Math.max(0, g.hash - 1), false) }}
+          after={{ label: GUIDE_TEXTS.now, value: [g.t, g.n], meta: signerSummary(g.old, g.hash, g.hash === 1) }}
           pending={!f.replaced}
         />
       )
     }
     return (
       <BeforeAfter
-        before={{ value: ofPair(g.t, g.n), meta: signerSummary(g.old, g.hash, false) }}
-        after={{ value: ofPair(g.t, g.addAfterN), meta: signerSummary(g.old, g.hash + 1, g.hash === 0) }}
+        before={{ value: [g.t, g.n], meta: signerSummary(g.old, g.hash, false) }}
+        after={{ value: [g.t, g.addAfterN], meta: signerSummary(g.old, g.hash + 1, g.hash === 0) }}
         pending
       />
     )
@@ -286,24 +337,24 @@ function StepExample(props: { path: GuidePath; facts: GuideFacts; g: GuideNumber
     const afterHash = g.raiseAfterN - g.old
     return (
       <BeforeAfter
-        before={{ value: ofPair(g.t, g.n), meta: signerSummary(g.old, g.hash, f.added) }}
-        after={{ value: ofPair(g.raiseTo, g.raiseAfterN), meta: signerSummary(g.old, afterHash, afterHash === 1) }}
+        before={{ value: [g.t, g.n], meta: signerSummary(g.old, g.hash, f.added) }}
+        after={{ value: [g.raiseTo, g.raiseAfterN], meta: signerSummary(g.old, afterHash, afterHash === 1) }}
       />
     )
   }
-  if (f.added && g.n === 2 && g.t === 1 && g.old === 1) {
+  if (lastOldLeaves(f, g)) {
     return (
       <BeforeAfter
-        before={{ value: '1 of 2', meta: '1 yours, 1 old' }}
-        after={{ value: '1 of 1', meta: '1 yours' }}
+        before={{ value: [1, 2], meta: '1 yours, 1 old' }}
+        after={{ value: [1, 1], meta: '1 yours' }}
       />
     )
   }
   const afterHash = g.n - g.oldLeft
   return (
     <BeforeAfter
-      before={{ value: ofPair(g.t, g.n), meta: signerSummary(g.old, g.hash, f.added) }}
-      after={{ value: ofPair(g.t, g.n), meta: signerSummary(g.oldLeft, afterHash, afterHash === 1) }}
+      before={{ value: [g.t, g.n], meta: signerSummary(g.old, g.hash, f.added) }}
+      after={{ value: [g.t, g.n], meta: signerSummary(g.oldLeft, afterHash, afterHash === 1) }}
     />
   )
 }
@@ -348,6 +399,8 @@ export function ProtectModal(props: {
   const activeMode: ModalMode = facts?.added ? 'choose' : mode
   const titleId = 'guide-over-title'
   const g = facts ? guideNumbers(facts) : null
+  const T = GUIDE_TEXTS
+  const ask = TRIES.watched ?? { title: T.askTitle, lead: T.askLead, yes: T.askYes, yesMeta: T.askYesMeta, no: T.askNo, noMeta: T.askNoMeta, later: T.later }
 
   return (
     <OverModal
@@ -395,19 +448,18 @@ export function ProtectModal(props: {
         <>
           <div class="guide-over__head">
             <h2 class="ready-over__title" id={titleId}>
-              {GUIDE_TEXTS.askTitle}
+              {ask.title}
             </h2>
             <p class="ready-over__line" data-testid="guide-ask-lead">
-              {TRIES.signsHere?.('ask')}
-              {GUIDE_TEXTS.askLead}
+              {ask.lead}
             </p>
           </div>
           <ul class="list guide-over__choices" data-testid="guide-signer-choices">
             <li>
               <button type="button" class="list-row list-row--link" data-testid="guide-signer-yes" onClick={() => setMode('choose')}>
                 <span class="list-row__main">
-                  <span class="list-row__title">{GUIDE_TEXTS.askYes}</span>
-                  <span class="list-row__meta">{GUIDE_TEXTS.askYesMeta}</span>
+                  <span class="list-row__title">{ask.yes}</span>
+                  <span class="list-row__meta">{ask.yesMeta}</span>
                 </span>
                 <Chevron />
               </button>
@@ -415,8 +467,8 @@ export function ProtectModal(props: {
             <li>
               <button type="button" class="list-row list-row--link" data-testid="guide-signer-no" onClick={() => (onAskToBeAdded ? onAskToBeAdded() : onClose())}>
                 <span class="list-row__main">
-                  <span class="list-row__title">{GUIDE_TEXTS.askNo}</span>
-                  <span class="list-row__meta">{GUIDE_TEXTS.askNoMeta}</span>
+                  <span class="list-row__title">{ask.no}</span>
+                  <span class="list-row__meta">{ask.noMeta}</span>
                 </span>
                 <Chevron />
               </button>
@@ -424,7 +476,7 @@ export function ProtectModal(props: {
           </ul>
           <div class="guide-over__foot">
             <button type="button" class="btn btn--quiet" data-testid="guide-later" onClick={onClose}>
-              {GUIDE_TEXTS.later}
+              {ask.later}
             </button>
           </div>
         </>
@@ -449,7 +501,7 @@ export function ProtectModal(props: {
                       {GUIDE_TEXTS.recommended}
                     </span>
                   </span>
-                  <span class="list-row__meta">{TRIES.pathNumbers?.('rotate', facts, g) ?? GUIDE_TEXTS.rotate.meta(facts, g)}</span>
+                  <span class="list-row__meta">{beforeAfter('rotate', facts, g) ? <PathNumbers path="rotate" facts={facts} g={g} /> : GUIDE_TEXTS.rotate.meta(g)}</span>
                 </span>
                 <Chevron />
               </button>
@@ -466,7 +518,7 @@ export function ProtectModal(props: {
                       </span>
                     )}
                   </span>
-                  <span class="list-row__meta">{TRIES.pathNumbers?.('add', facts, g) ?? GUIDE_TEXTS.add.meta(facts, g)}</span>
+                  <span class="list-row__meta">{beforeAfter('add', facts, g) ? <PathNumbers path="add" facts={facts} g={g} /> : GUIDE_TEXTS.add.meta}</span>
                 </span>
                 <Chevron />
               </button>
@@ -475,7 +527,7 @@ export function ProtectModal(props: {
               <button type="button" class="list-row list-row--link" data-testid="guide-path-raise" onClick={() => onChoosePath('raise')}>
                 <span class="list-row__main">
                   <span class="list-row__title">{GUIDE_TEXTS.paths.raise}</span>
-                  <span class="list-row__meta">{TRIES.pathNumbers?.('raise', facts, g) ?? GUIDE_TEXTS.raise.meta(g)}</span>
+                  <span class="list-row__meta"><PathNumbers path="raise" facts={facts} g={g} /></span>
                 </span>
                 <Chevron />
               </button>

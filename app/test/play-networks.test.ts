@@ -160,7 +160,7 @@ describe('#195 on the play page', () => {
     const parts = menuParts(list, OWNER, await currentSafe(db, list))
     expect(parts.wallets).toHaveLength(1)
     expect(accountNetworks(parts.wallets[0].safe, OWNER, parts.wallets[0].entries.map((e) => e.chain))).toEqual([CHAIN, 42161, 8453])
-    const treasury = [...parts.recent, ...parts.more].find((r) => r.safe === ALL_SIGN_SAFE)!
+    const treasury = [...parts.first, ...parts.more].find((r) => r.safe === ALL_SIGN_SAFE)!
     const kept = (await keptSafeNetworks(db, ALL_SIGN_SAFE)).map((s) => s.chain)
     expect(accountNetworks(treasury.safe, OWNER, treasury.entries.map((e) => e.chain), kept)).toEqual([CHAIN, 42161])
     expect(accountNetworks(SAFE, OWNER, [CHAIN], (await keptSafeNetworks(db, SAFE)).map((s) => s.chain))).toEqual([CHAIN])
