@@ -47,21 +47,33 @@
     cleared: ['state-mark--danger', 'state-no']
   };
 
+  function icon(className, name) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    svg.setAttribute('class', className);
+    svg.setAttribute('focusable', 'false');
+    use.setAttribute('href', SPRITE + '#' + name);
+    svg.appendChild(use);
+    return svg;
+  }
+
   function showRecordState(el, state, text) {
     var mark = RECORD_MARKS[state];
     el.className = 'flow-record__state state-mark ' + (mark ? mark[0] : 't-muted');
     el.textContent = '';
     if (mark) {
-      var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-      svg.setAttribute('class', 'state-mark__glyph');
+      var svg = icon('state-mark__glyph', mark[1]);
       svg.setAttribute('aria-hidden', 'true');
-      svg.setAttribute('focusable', 'false');
-      use.setAttribute('href', SPRITE + '#' + mark[1]);
-      svg.appendChild(use);
       el.appendChild(svg);
     }
     el.appendChild(document.createTextNode(text));
+  }
+
+  // A link between two actors: an arrow from icons.svg, as none of the faces has one, or a sign.
+  function showLink(el, link) {
+    el.setAttribute('data-state', link.state);
+    el.textContent = link.glyph || '';
+    if (link.arrow) el.appendChild(icon('flow-link__arrow' + (link.arrow === 'back' ? ' flow-link__arrow--back' : ''), 'nav-arrow'));
   }
 
   var active = { state: 'active', text: 'Active' };
@@ -74,8 +86,8 @@
         browser: { active: false, tone: 'idle', status: 'Provides device key' }
       },
       links: {
-        managerRecords: { state: 'active', glyph: '→' },
-        recordsBrowser: { state: 'muted', glyph: '←' }
+        managerRecords: { state: 'active', arrow: 'to' },
+        recordsBrowser: { state: 'muted', arrow: 'back' }
       },
       records: { 1: active, 2: active, 3: { state: 'empty', text: 'Empty' } },
       announce: 'Step 1 of 4. The manager grants the device access to this Safe.'
@@ -87,8 +99,8 @@
         browser: { active: true, tone: 'active', status: 'Creates four one-time keys' }
       },
       links: {
-        managerRecords: { state: 'active', glyph: '→' },
-        recordsBrowser: { state: 'active', glyph: '←' }
+        managerRecords: { state: 'active', arrow: 'to' },
+        recordsBrowser: { state: 'active', arrow: 'back' }
       },
       records: { 1: active, 2: active, 3: active },
       announce: 'Step 2 of 4. The manager enrolls a tree for two Safe nonces.'
@@ -101,7 +113,7 @@
       },
       links: {
         managerRecords: { state: 'idle', glyph: '—' },
-        recordsBrowser: { state: 'active', glyph: '←' }
+        recordsBrowser: { state: 'active', arrow: 'back' }
       },
       records: { 1: active, 2: active, 3: { state: 'active', text: 'Verifies' } },
       announce: 'Step 3 of 4. The browser signs with a one-time key and the contract checks the approval.'
@@ -113,7 +125,7 @@
         browser: { active: false, tone: 'danger', status: 'Needs fresh credentials' }
       },
       links: {
-        managerRecords: { state: 'active', glyph: '→' },
+        managerRecords: { state: 'active', arrow: 'to' },
         recordsBrowser: { state: 'revoked', glyph: '×' }
       },
       records: { 1: active, 2: retired, 3: retired },
@@ -148,12 +160,10 @@
     }
 
     if (links.managerRecords) {
-      links.managerRecords.setAttribute('data-state', state.links.managerRecords.state);
-      links.managerRecords.textContent = state.links.managerRecords.glyph;
+      showLink(links.managerRecords, state.links.managerRecords);
     }
     if (links.recordsBrowser) {
-      links.recordsBrowser.setAttribute('data-state', state.links.recordsBrowser.state);
-      links.recordsBrowser.textContent = state.links.recordsBrowser.glyph;
+      showLink(links.recordsBrowser, state.links.recordsBrowser);
     }
 
     for (var s = 1; s <= 3; s++) {

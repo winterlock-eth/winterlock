@@ -166,6 +166,18 @@
       user-select: none;
     }
 
+    /* The arrows are the icon: none of the faces has them. Its left one is the right one, turned. */
+    .flow-link__arrow {
+      display: block;
+      width: 1em;
+      height: 1em;
+      margin-inline: auto;
+    }
+
+    .flow-link__arrow--back {
+      transform: scaleX(-1);
+    }
+
     .flow-link[data-state="active"] {
       color: var(--state-amber-text-dusk);
     }
@@ -405,7 +417,7 @@
               <p class="flow-actor__status" data-actor-status="manager">Authorizes the device</p>
             </div>
 
-            <span class="flow-link" data-link="manager-records" data-state="active" aria-hidden="true">&#8594;</span>
+            <span class="flow-link" data-link="manager-records" data-state="active" aria-hidden="true"><svg class="flow-link__arrow" focusable="false"><use href="../design/icons.svg#nav-arrow"/></svg></span>
 
             <div class="flow-actor" data-actor="records" data-active="true" data-tone="active">
               <div class="flow-actor__head">
@@ -429,7 +441,7 @@
               <p class="flow-actor__status" data-actor-status="records">Device active for this Safe</p>
             </div>
 
-            <span class="flow-link" data-link="records-browser" data-state="muted" aria-hidden="true">&#8592;</span>
+            <span class="flow-link" data-link="records-browser" data-state="muted" aria-hidden="true"><svg class="flow-link__arrow flow-link__arrow--back" focusable="false"><use href="../design/icons.svg#nav-arrow"/></svg></span>
 
             <div class="flow-actor" data-actor="browser" data-active="false" data-tone="idle">
               <div class="flow-actor__head">
@@ -534,7 +546,7 @@
           <p class="prose">For a height-two tree, the D6 verifier takes a 1,288-byte signature (plus 24 bytes per extra tree level), and reusable <code>leanSphincs-f</code> takes 4,660 bytes, compared with 65 bytes for ECDSA. The chart excludes surrounding Safe transaction and signature encoding.</p>
         </div>
         <p>Inside the D6 verifier alone, every valid call with enough gas uses 49,843 gas plus 261 per Merkle level, from Shanghai onward (<a href="../proof/#p-gas">proved in Lean</a>). Full payment cost also includes calldata and Safe execution; see the <a href="../compare/">comparison</a> and <a href="https://github.com/winterlock-eth/winterlock/tree/main/docs/gas">gas measurements</a>.</p>
-        <a class="more-link" href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/src/flat/Profiles.sol">Check the verifier input lengths →</a>
+        <a class="more-link" href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/src/flat/Profiles.sol">Check the verifier input lengths<span aria-hidden="true"> →</span></a>
       </div>
     </section>
 
