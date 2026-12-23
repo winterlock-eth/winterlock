@@ -79,6 +79,8 @@ import { STRIP_STATES } from './states-strip'
 import { PAID_STATES } from './states-paid'
 // The options for the Safe's screens, tries for the open decisions: apart, as the lines above
 import { SAFE_TRY_STATES } from './states-safe-tries'
+// Creating a wallet, the lock's change back to a password and a message under a passkey: apart, as the lines above
+import { SETUP_TRY_STATES } from './states-setup-tries'
 // The flat wallet's Activity, ours over what the wallet reads (#336): apart, as the lines above
 import { FLAT_ACTIVITY_STATES } from './states-flat-activity'
 // A vote the RPC endpoint couldn't check on the waiting list (#321): apart, as the lines above
@@ -1819,6 +1821,7 @@ export const STATES: State[] = [
   ...STRIP_STATES,
   ...PAID_STATES,
   ...SAFE_TRY_STATES,
+  ...SETUP_TRY_STATES,
 ]
 
 const safe = `/safe/${CHAIN}/${SAFE}`

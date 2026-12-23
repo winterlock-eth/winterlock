@@ -435,7 +435,7 @@ describe('before the wallet is read', () => {
     expect(at("if (view && 'wallet' in view) {")).toBeGreaterThan(at("if (view === 'choose')"))
     // Home for the reviewed Safe under the panel while the wallet is made (screens/ready-over.tsx)
     expect(at("<WalletShell path={standIn ? '/' : path} reload")).toBeGreaterThan(at("if (view && 'wallet' in view) {"))
-    expect(at('<HoldButton label="Hold to create wallet"')).toBeGreaterThan(at("<WalletShell path={standIn ? '/' : path} reload"))
+    expect(at('<SetupReview')).toBeGreaterThan(at("<WalletShell path={standIn ? '/' : path} reload"))
     expect(src.match(/<WalletShell /g)).toHaveLength(2)
     expect(at('<WalletShell key="settings" path={path} wallet={null}')).toBeGreaterThan(0)
     expect(at('<WalletShell key="settings" path={path} wallet={null}')).toBeLessThan(at("if (view === 'welcome')"))

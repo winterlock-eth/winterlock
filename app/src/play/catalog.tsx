@@ -29,6 +29,7 @@ import { FlatDetail, flatHistory, flatTokenPage } from '../screens/wallet-shell'
 import { WalletContext } from '../wallet-context'
 import { PAID, PaidBar, PaidScreen } from './catalog-paid'
 import { standInCore } from './core'
+import { SETUP_TRY, SETUP_TRY_ROUTE, SetupTry } from './setup-tries'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
 import { FLAT_TOKEN, SITE_ASK } from './states'
 import { JOIN_GRANT, JOIN_SAMPLE, joinSample } from './states-join'
@@ -83,7 +84,8 @@ export function Catalog({ db }: { db: IDBDatabase }) {
     <AppContext.Provider value={{ env, safeAccount: device, reload }}>
       <WalletContext.Provider value={{ env }}>
         <ScreenDb.Provider value={db}>
-          {device ? (
+          {/* the setup's review has no account yet, so no switcher and no site bar, as in the wallet */}
+          {device && !(path === SETUP_TRY_ROUTE && SETUP_TRY.look) ? (
             <VaultGate path={path} waiting={waiting}>
               <HeaderExtra.Provider value={<SafeSwitch />}>
                 {/* a site's request over the wallet's screen, where a state set one (siteAsk) */}
@@ -166,6 +168,7 @@ function siteAsk(db: IDBDatabase) {
 /** The catalog's screen at `path` (screens/router.tsx). */
 export function page(path: string, device: SafeAccount | null) {
   if (path === PAID_ROUTE && PAID.screen) return <PaidScreen spec={PAID.screen} />
+  if (path === SETUP_TRY_ROUTE && SETUP_TRY.look) return <SetupTry look={SETUP_TRY.look} />
   return welcomeOption(path, device) ?? route(path, device, CATALOG)
 }
 
