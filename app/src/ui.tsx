@@ -1119,10 +1119,11 @@ export function HoldButton(props: HoldProps & { signs?: boolean }) {
 }
 
 /** An ordinary message's Sign: one press; where a passkey locks the wallet, the press asks for it
- * (PasskeyButton), as everything that signs does (Q388). */
-export function SignButton(props: { label: string; onDone: () => void; disabled?: boolean; testid?: string }) {
+ * (PasskeyButton), as everything that signs does (Q388), with `asks` as its words, as long as the
+ * waiting's, so the icon stays beside them. */
+export function SignButton(props: { label: string; asks: string; onDone: () => void; disabled?: boolean; testid?: string }) {
   const locked = usePasskeyLock()
-  if (locked) return <PasskeyButton {...props} db={locked} />
+  if (locked) return <PasskeyButton {...props} label={props.asks} db={locked} />
   return (
     <button type="button" class="btn btn--primary" data-testid={props.testid} disabled={props.disabled} onClick={props.onDone}>
       {props.label}

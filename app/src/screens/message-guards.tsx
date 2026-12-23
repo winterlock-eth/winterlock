@@ -133,7 +133,7 @@ export function MessageButtons(props: { a: Ask; reads: PermitReads; onSign: () =
       {hold ? (
         <HoldButton key={props.a.id} label={TEXTS.hold} testid="dapp-sign-hold" signs tone="secondary" disabled={props.disabled} onDone={props.onSign} />
       ) : (
-        <SignButton key={props.a.id} label="Sign" testid="dapp-sign" disabled={waiting || props.disabled} onDone={props.onSign} />
+        <SignButton key={props.a.id} label="Sign" asks="Sign message" testid="dapp-sign" disabled={waiting || props.disabled} onDone={props.onSign} />
       )}
       {/* past the warning of 32 bytes or an unlimited permit, Reject is the first button */}
       <button type="button" class={hold ? 'btn btn--primary' : 'btn btn--secondary'} data-testid="dapp-reject" disabled={props.disabled} onClick={props.onReject ?? (() => reject(props.a))}>
