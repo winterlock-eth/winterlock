@@ -2,11 +2,13 @@
 // 24 words by default, numbered down each column, in DM Mono, under a lead that warns never to tell
 // anyone; one quiet button under the words switches to 12, and on 12 a line over the words says what
 // the shorter phrase means. Then the check, three words, a word at a time (lib/word-check.ts). The
-// design catalog routes here (play/catalog.tsx, /words/…): the words are sample words and no key
-// comes from them.
+// design catalog routes here (play/catalog.tsx, /words/…) with sample words, from which no key
+// comes. The wallet gives WordsView and WordCheckView its own words: they are drawn as text alone,
+// never in an attribute, a route or a title, and copying them is refused.
 
+import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import { wordCheck } from '../lib/word-check'
+import { type WordQuestion, wordCheck } from '../lib/word-check'
 import { ErrorLine, Screen, ScreenFoot, type StepSpec } from '../ui'
 
 export type WordCount = 24 | 12
@@ -36,9 +38,9 @@ export const SAMPLE_WORDS: Record<WordCount, string[]> = {
 const other = (n: WordCount): WordCount => (n === 24 ? 12 : 24)
 
 /** The setup's steps, the words' step named for their count; `at` the step at hand. */
-const setupSteps = (n: WordCount, at: number): StepSpec => ({
+export const setupSteps = (n: WordCount, at: number): StepSpec => ({
   label: 'Setting up your wallet',
-  steps: ['Choose a password', WORD_TEXTS.title(n), WORD_TEXTS.checkTitle, 'Your Winterlock Wallet'],
+  steps: ['Choose a lock', WORD_TEXTS.title(n), WORD_TEXTS.checkTitle, 'Your Winterlock Wallet'],
   at,
 })
 
@@ -54,11 +56,14 @@ export function WordsPage(props: { p: string[] }) {
   return r.check ? <WordCheckScreen count={r.count} /> : <WordsScreen start={r.count} />
 }
 
+/** The words never leave the screen for the clipboard, which other programs read. */
+const refuse = (e: Event) => e.preventDefault()
+
 /** The words, numbered 01 to 24 (or 12), in order; on night three columns, numbered down each
  * column (.word-grid, by its data-count). */
 export function WordGrid(props: { words: string[] }) {
   return (
-    <div class="word-grid" data-testid="words">
+    <div class="word-grid" data-testid="words" translate={false} onCopy={refuse} onCut={refuse} onDragStart={refuse}>
       <ol class="word-grid__list" data-count={props.words.length}>
         {props.words.map((w, i) => (
           <li key={i} class="word-grid__item">
@@ -81,17 +86,15 @@ export function Lead() {
   )
 }
 
-/** Setup's words, `start` words first, the other count one quiet button under them, and on 12 the
- * line over them. A switch says the count shown, and the line on 12, in a polite live region. */
-export function WordsScreen(props: { start: WordCount }) {
-  const [count, setCount] = useState<WordCount>(props.start)
-  const [said, setSaid] = useState('')
-  const pick = (n: WordCount) => {
-    setCount(n)
-    setSaid(n === 12 ? `${WORD_TEXTS.shown(n)} ${WORD_TEXTS.hint}` : WORD_TEXTS.shown(n))
-  }
+/** The words' screen: the lead with its warning, the `words`, and under them the other count's quiet
+ * button where it can still be chosen (`onSwap`), then `foot`. A switch says the count shown, and
+ * the line on 12, in a polite live region. */
+export function WordsView(props: { words: string[]; onSwap?: (n: WordCount) => void; busy?: boolean; back?: string; steps?: StepSpec; children?: ComponentChildren; foot: ComponentChildren }) {
+  const count: WordCount = props.words.length === 12 ? 12 : 24
+  const [swapped, setSwapped] = useState(false)
+  const said = swapped ? (count === 12 ? `${WORD_TEXTS.shown(count)} ${WORD_TEXTS.hint}` : WORD_TEXTS.shown(count)) : ''
   return (
-    <Screen title={WORD_TEXTS.title(count)} steps={setupSteps(count, 1)} testid="words-screen" data={{ count: String(count) }}>
+    <Screen title={WORD_TEXTS.title(count)} back={props.back} steps={props.steps} testid="words-screen" data={{ count: String(count) }}>
       <Lead />
       <span class="sr-only" aria-live="polite">
         {said}
@@ -101,16 +104,41 @@ export function WordsScreen(props: { start: WordCount }) {
           {WORD_TEXTS.hint}
         </p>
       )}
-      <WordGrid words={SAMPLE_WORDS[count]} />
-      <button type="button" class="word-length__swap" data-testid="word-swap" onClick={() => pick(other(count))}>
-        {WORD_TEXTS.swap(other(count))}
-      </button>
-      <ScreenFoot testid="words-actions">
+      <WordGrid words={props.words} />
+      {props.onSwap && (
+        <button
+          type="button"
+          class="word-length__swap"
+          data-testid="word-swap"
+          disabled={props.busy}
+          onClick={() => {
+            setSwapped(true)
+            props.onSwap!(other(count))
+          }}
+        >
+          {WORD_TEXTS.swap(other(count))}
+        </button>
+      )}
+      {props.children}
+      <ScreenFoot testid="words-actions">{props.foot}</ScreenFoot>
+    </Screen>
+  )
+}
+
+/** Setup's words in the catalog, sample words, `start` of them first. */
+export function WordsScreen(props: { start: WordCount }) {
+  const [count, setCount] = useState<WordCount>(props.start)
+  return (
+    <WordsView
+      words={SAMPLE_WORDS[count]}
+      onSwap={setCount}
+      steps={setupSteps(count, 1)}
+      foot={
         <a class="btn btn--primary" href={`#/words/${count}/confirm`} data-testid="words-written">
           {WORD_TEXTS.written}
         </a>
-      </ScreenFoot>
-    </Screen>
+      }
+    />
   )
 }
 
@@ -125,20 +153,18 @@ function fixedRandom(seed: number) {
   }
 }
 
-/** The check of the written words, a word at a time (.word-check): three of the `count` words, each
- * among four of the person's own; a wrong pick says so, and the way on is the words again. Setup's
- * by default; another flow's (screens/security.tsx) gives its words' route, `back`, its `steps`, and
- * `next`, the way on once all three match. */
-export function WordCheckScreen(props: { count: WordCount; back?: string; steps?: StepSpec; next?: { href: string; label: string } }) {
-  const questions = wordCheck(SAMPLE_WORDS[props.count], fixedRandom(CHECK_SEED[props.count]))
+/** The check of the written words, a word at a time (.word-check): `questions` (lib/word-check.ts),
+ * each a word among four of the person's own; a wrong pick says so, and the way on is `again`, the
+ * words once more. Once all match, `next`. `steps`: the step bar, by whether all match. */
+export function WordCheckView(props: { count: WordCount; questions: WordQuestion[]; back?: string; steps?: (done: boolean) => StepSpec | undefined; again: ComponentChildren; next?: ComponentChildren }) {
+  const { count, questions } = props
   const [at, setAt] = useState(0)
   const [wrong, setWrong] = useState<string | null>(null)
-  const words = props.back ?? `/words/${props.count}`
   const q = questions[at]
   return (
-    <Screen title={WORD_TEXTS.checkTitle} back={words} steps={props.steps ?? setupSteps(props.count, q ? 2 : 3)} testid="words-check" data={{ count: String(props.count) }}>
+    <Screen title={WORD_TEXTS.checkTitle} back={props.back} steps={props.steps?.(!q)} testid="words-check" data={{ count: String(count) }}>
       {q ? (
-        <fieldset key={q.position} class="word-check" data-testid="word-check" data-position={q.position} disabled={!!wrong}>
+        <fieldset key={q.position} class="word-check" data-testid="word-check" data-position={q.position} translate={false} disabled={!!wrong}>
           <legend class="word-check__ask">
             Word #{q.position}{' '}
             <span class="word-check__count">
@@ -148,30 +174,45 @@ export function WordCheckScreen(props: { count: WordCount; back?: string; steps?
           </legend>
           <div class="word-check__choices">
             {q.choices.map((c) => (
-              <button key={c} type="button" class="btn btn--secondary word-check__choice" data-testid="check-choice" value={c} onClick={() => (c === q.answer ? setAt(at + 1) : setWrong(WORD_TEXTS.wrong(q.position)))}>
+              <button key={c} type="button" class="btn btn--secondary word-check__choice" data-testid="check-choice" onClick={() => (c === q.answer ? setAt(at + 1) : setWrong(WORD_TEXTS.wrong(q.position)))}>
                 {c}
               </button>
             ))}
           </div>
         </fieldset>
       ) : (
-        <p data-testid="words-checked">{WORD_TEXTS.checked(props.count)}</p>
+        <p data-testid="words-checked">{WORD_TEXTS.checked(count)}</p>
       )}
       <ErrorLine error={wrong} />
-      {!q && props.next && (
-        <ScreenFoot testid="words-actions">
+      {!q && props.next && <ScreenFoot testid="words-actions">{props.next}</ScreenFoot>}
+      {wrong && <ScreenFoot testid="words-actions">{props.again}</ScreenFoot>}
+    </Screen>
+  )
+}
+
+/** The check in the catalog, of the sample words. Setup's by default; another flow's
+ * (screens/security.tsx) gives its words' route, `back`, its `steps`, and `next`, the way on once
+ * all three match. */
+export function WordCheckScreen(props: { count: WordCount; back?: string; steps?: StepSpec; next?: { href: string; label: string } }) {
+  const words = props.back ?? `/words/${props.count}`
+  return (
+    <WordCheckView
+      count={props.count}
+      questions={wordCheck(SAMPLE_WORDS[props.count], fixedRandom(CHECK_SEED[props.count]))}
+      back={words}
+      steps={(done) => props.steps ?? setupSteps(props.count, done ? 3 : 2)}
+      again={
+        <a class="btn btn--primary" href={`#${words}`} data-testid="check-show-again">
+          {WORD_TEXTS.again}
+        </a>
+      }
+      next={
+        props.next && (
           <a class="btn btn--primary" href={`#${props.next.href}`} data-testid="words-next">
             {props.next.label}
           </a>
-        </ScreenFoot>
-      )}
-      {wrong && (
-        <ScreenFoot testid="words-actions">
-          <a class="btn btn--primary" href={`#${words}`} data-testid="check-show-again">
-            {WORD_TEXTS.again}
-          </a>
-        </ScreenFoot>
-      )}
-    </Screen>
+        )
+      }
+    />
   )
 }
