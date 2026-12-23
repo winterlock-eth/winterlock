@@ -24,7 +24,7 @@ it('keeps production, missing endpoints and retired setup links closed', () => {
 })
 
 it('requires explicit, separate entry points for the wallet and guardian', () => {
-  expect(walletRoute('/setup/start/create', local, true)).toBe('ordinary')
+  for (const path of ['/setup/start/create', '/setup/start/words', '/security/words']) expect(walletRoute(path, local, true)).toBe('ordinary')
   expect(walletRoute('/setup/start/phone', local, true)).toBe('ordinary')
   expect(walletRoute('/setup/start/phone', local, false)).toBeNull()
   expect(walletRoute('/setup/start/phone', { ...local, VITE_FLAT_RELAYER: rpc }, true)).toBeNull()
@@ -55,7 +55,7 @@ it('keeps the production device and manager worker tables disjoint and flat-only
     'flatSignPossession', 'flatVoteDigest', 'flatSignVote', 'flatBuildTree', 'flatTreeUse', 'flatSignTree',
   ].sort())
   expect(Object.keys(flatManagerOps(wasm)).sort()).toEqual([
-    'forget', 'openFlatManager', 'flatSignConfigure', 'flatSignGrant', 'flatSignRetire',
+    'forget', 'openFlatManager', 'flatSignConfigure', 'flatSignGrant', 'flatSignRetire', 'managerWords', 'managerSeed',
   ].sort())
 })
 
