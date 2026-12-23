@@ -17,36 +17,32 @@
     /* The home page's layout. Values come from tokens.css and type-next.css; the components from
        components.css. One column to read down: a headline, a sentence, an action. */
 
-    main > .stratum {
+    main > .stratum:not(.home-hero) {
       padding-block: var(--space-section);
     }
 
-    /* Hero: the turning mark (V-42) stands beside the words from 900 px and leaves on phones,
-       where the address field comes first. */
-    main > .home-hero {
-      padding-block: clamp(var(--space-8), 6vw, var(--space-10)) var(--space-section);
-    }
-
+    /* Hero: one box (.hero-mark) for the turning mark (V-42), above the headline on narrow
+       screens and in the right column from 900 px, placed by grid areas. */
     .hero {
       display: grid;
-      gap: var(--space-9);
+      grid-template-areas: "mark" "text";
+      gap: var(--space-6);
       align-items: center;
     }
 
     .hero__text {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-6);
-      min-width: 0;
+      grid-area: text;
     }
 
-    .hero__text > .t-lead {
-      max-width: 34ch;
+    .hero__sub {
+      max-width: var(--measure);
     }
 
     .hero-mark {
-      display: none;
+      grid-area: mark;
       position: relative;
+      justify-self: center;
+      width: min(60vw, calc(var(--space-4) * 17.5));
       aspect-ratio: 1;
     }
 
@@ -55,9 +51,9 @@
       display: block;
     }
 
+    /* The check form: at most two thirds of the page wide, with the network select in its row. */
     .check-form {
-      max-width: none;
-      margin-top: var(--space-3);
+      max-width: calc(var(--wrap-max) * 2 / 3);
     }
 
     .check-form__row > .input {
@@ -137,7 +133,7 @@
       margin-bottom: var(--space-3);
       font-family: var(--font-display);
       font-size: var(--text-h3);
-      font-weight: var(--weight-heading);
+      font-weight: var(--weight-semibold);
       line-height: var(--leading-h3);
       letter-spacing: var(--tracking-h3);
       color: var(--heading-color);
@@ -159,15 +155,31 @@
       max-width: 18ch;
     }
 
+    /* Narrow: the mark sits close under the header. */
+    @media (width < 56.25em) {
+      .home-hero {
+        padding-top: var(--space-6);
+      }
+    }
+
+    @media (max-width: 37.5em) {
+      .hero-mark {
+        width: min(52vw, 13.5rem);
+        max-width: 100%;
+      }
+    }
+
     @media (min-width: 56.25em) {
       .hero {
-        grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-        gap: var(--space-10);
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-areas: "text mark";
+        gap: var(--space-9);
       }
 
       .hero-mark {
-        display: block;
+        justify-self: end;
         width: 100%;
+        max-width: calc(var(--space-4) * 30);
       }
 
       .home-section--split {
@@ -210,36 +222,46 @@
   </header>
 
   <main>
-    <section class="stratum stratum--snow stratum--grain home-hero" id="check" aria-labelledby="hero-title">
+    <section class="stratum stratum--snow stratum--flush stratum--grain home-hero" aria-labelledby="hero-title">
       <div class="wrap hero">
-        <div class="hero__text">
+        <div class="stack hero__text" id="try">
           <h1 id="hero-title" class="t-display">Check your wallet before quantum computers do.</h1>
-          <p class="t-lead">A quantum computer could one day work out the keys that sign for it. See which ones, and what to change.</p>
-          <form class="check-form" id="check-form" action="check/">
-            <label class="field__label" for="safe">Your Safe or wallet address</label>
-            <div class="check-form__row">
-              <input class="input input--mono" id="safe" name="safe" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…" aria-describedby="check-error">
-              <label class="sr-only" for="network">Network, for an address without a prefix</label>
-              <select class="input" id="network">
-                <option value="eth">Ethereum</option>
-                <option value="base">Base</option>
-                <option value="arb1">Arbitrum One</option>
-                <option value="oeth">OP Mainnet</option>
-                <option value="gno">Gnosis</option>
-                <option value="bnb">BNB Smart Chain</option>
-                <option value="sep">Sepolia (testnet)</option>
-              </select>
-              <button class="btn btn--primary" type="submit">Check</button>
-            </div>
-            <p class="field__error" id="check-error" role="alert" hidden></p>
-            <p class="check-form__foot"><span>Free. Nothing to connect or sign.</span><a href="check/#/eth:0xcA771eda0c70aA7d053aB1B25004559B918FE662">See an example result</a></p>
-          </form>
+          <p class="hero__sub">Stay ahead of <span class="term"><button type="button" class="term__label" aria-describedby="term-pqai">PQAI</button><span class="term__tip" role="tooltip" id="term-pqai">PQAI is the Ethereum Foundation’s term for post-quantum and post-AI security. Winterlock signers use hash-based keys, not elliptic-curve ones.</span></span> on Ethereum: check any address, watch your Safe and follow the newest research.</p>
+          <div class="cluster">
+            <a class="btn btn--primary" href="#check">Check an address</a>
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Get new updates first</a>
+          </div>
         </div>
         <div class="hero-mark" data-v="V-42" aria-hidden="true"></div>
       </div>
     </section>
 
-    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="steps-title">
+    <section id="check" class="stratum stratum--dusk stratum--grain" aria-labelledby="check-title">
+      <div class="wrap home-section">
+        <h2 id="check-title">Is your wallet or Safe exposed?</h2>
+        <form class="check-form" id="check-form" action="check/">
+          <label class="field__label" for="safe">Your Safe or wallet address</label>
+          <div class="check-form__row">
+            <input class="input input--mono" id="safe" name="safe" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…" aria-describedby="check-error">
+            <label class="sr-only" for="network">Network, for an address without a prefix</label>
+            <select class="input" id="network">
+              <option value="eth">Ethereum</option>
+              <option value="base">Base</option>
+              <option value="arb1">Arbitrum One</option>
+              <option value="oeth">OP Mainnet</option>
+              <option value="gno">Gnosis</option>
+              <option value="bnb">BNB Smart Chain</option>
+              <option value="sep">Sepolia (testnet)</option>
+            </select>
+            <button class="btn btn--primary" type="submit">Check</button>
+          </div>
+          <p class="field__error" id="check-error" role="alert" hidden></p>
+          <p class="check-form__foot"><span>Free. Nothing to connect or sign.</span><a href="check/#/eth:0xcA771eda0c70aA7d053aB1B25004559B918FE662">See an example result</a></p>
+        </form>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow stratum--grain" aria-labelledby="steps-title">
       <div class="wrap home-section">
         <h2 id="steps-title">New keys. Same Safe, same address.</h2>
         <ol class="home-steps">
@@ -262,7 +284,7 @@
       </div>
     </section>
 
-    <section class="stratum stratum--snow stratum--grain" aria-labelledby="why-title">
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="why-title">
       <div class="wrap home-section home-section--split">
         <h2 id="why-title">Why change a key that works?</h2>
         <dl class="home-answers">
@@ -285,7 +307,7 @@
     <section class="stratum stratum--sky stratum--grain" aria-labelledby="updates-title">
       <div class="wrap home-close">
         <h2 id="updates-title">Get our research first</h2>
-        <p class="t-lead">Stay ahead of <span class="term"><button type="button" class="term__label" aria-describedby="term-pqai">PQAI</button><span class="term__tip" role="tooltip" id="term-pqai">PQAI is the Ethereum Foundation’s term for post-quantum and post-AI security. Winterlock signers use hash-based keys, not elliptic-curve ones.</span></span> on Ethereum: new studies and new checks, on our Telegram channel.</p>
+        <p class="t-lead">New studies and new checks, on our Telegram channel.</p>
         <div class="cluster">
           <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
           <a class="btn btn--quiet" href="research/">Read our research</a>

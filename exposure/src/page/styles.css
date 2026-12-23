@@ -696,7 +696,7 @@ body.showing .check-toggles {
   color: var(--ink-on-dark);
   font-family: var(--font-display);
   font-size: var(--text-h3);
-  font-weight: var(--weight-heading);
+  font-weight: var(--weight-semibold);
 }
 
 .tile[data-state='exposed'] .tile__block { background: var(--state-danger); }
