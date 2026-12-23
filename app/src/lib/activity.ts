@@ -109,6 +109,9 @@ export interface ActivityEntry {
    * flat-home.ts), `ok` false: `instead`, the chain's transaction that ran in its place, null where
    * its signing keys were retired */
   never?: { instead: Hex | null }
+  /** the relayer was paid back in a token whose symbol or decimals couldn't be read (the flat
+   * wallet's own reads, flat-home.ts), so `moved` holds no amount for it */
+  feeUnread?: true
   /** a multisig transaction of the Safe's own (safeTxFacts); none for a module's or a transfer */
   safeTx?: SafeTxFacts
   /** for 'signers', the threshold the change sets, where it sets one, and the signer a replacement

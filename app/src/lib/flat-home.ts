@@ -202,7 +202,7 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
     const paid = fee > 0n ? (gasToken ? await label(gasToken).then((l) => l && { ...l, token: gasToken, value: fee }) : eth(fee)) : null
     const entry: ActivityEntry = {
       id: s.hash, ...did, at: await timeOf(receipt.blockNumber), hash: receipt.transactionHash as Hex, explorer: null, ok,
-      ...(paid ? { moved: [{ ...paid, way: 'out' as const, fee: true as const }] } : {}),
+      ...(paid ? { moved: [{ ...paid, way: 'out' as const, fee: true as const }] } : fee > 0n ? { feeUnread: true as const } : {}),
     }
     return { entry, block: receipt.blockNumber, index: receipt.transactionIndex, log: Number.MAX_SAFE_INTEGER }
   }

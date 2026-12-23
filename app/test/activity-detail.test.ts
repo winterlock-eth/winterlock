@@ -305,6 +305,9 @@ describe('the view', () => {
       expect(text(one(own(ok, IN_USDC), 'activity-detail-fee'))).toBe('Network fee0.54 USDC')
       expect(byId(own(ok, FEE), 'activity-detail-moved')).toEqual([])
     }
+    // paid in a token that couldn't be read: still paid by the wallet, never "Paid by the sender" (#394)
+    const unread = view({ entry: { ...SENT, safeTx: undefined, feeUnread: true }, fee: undefined, team: false })
+    expect(text(one(unread, 'activity-detail-fee'))).toBe('Network feePaid by this account. The amount couldn’t be read.')
     const amount = one(own(false, FEE), 'activity-detail-fee-amount')
     expect([amount.props['data-value'], amount.props['data-paid'], amount.props.title]).toEqual([FEE.value.toString(), 'account', '0.000031 ETH'])
   })

@@ -84,6 +84,8 @@ export const DETAIL_TEXTS = {
    * transaction's sender, the Safe nothing */
   feeRelayer: 'Paid by this account to the relayer',
   feeSender: 'Paid by the sender',
+  /** paid by the wallet, in a token it couldn't read */
+  feeOwnUnread: 'Paid by this account. The amount couldn’t be read.',
   hash: 'Transaction hash',
   copyAddress: COPY_TEXTS.copy,
   copyHash: 'Copy hash',
@@ -671,7 +673,7 @@ function ExplorerLink(props: { entry: ActivityEntry }) {
 
 /** The network fee: what the account paid the relayer back, or what the sender paid, in its coin and
  * dollars today, and who paid it; for a payment of the flat wallet's, the relayer's fee its entry
- * holds, alone; for a transfer or a module's transaction, which cost the Safe nothing, who paid
+ * holds, alone, or that it couldn't be read; for a transfer or a module's transaction, which cost the Safe nothing, who paid
  * alone. */
 function Fee(props: { entry: ActivityEntry; fee: FeePaid | null | undefined; chain: number; usd: (a: ActivityAmount) => number | null }) {
   const t = props.entry.safeTx
@@ -686,7 +688,7 @@ function Fee(props: { entry: ActivityEntry; fee: FeePaid | null | undefined; cha
     )
   }
   const own = props.entry.moved?.find((m) => m.fee)
-  if (!t) return own ? amount(own, 'account') : note(DETAIL_TEXTS.feeSender)
+  if (!t) return own ? amount(own, 'account') : note(props.entry.feeUnread ? DETAIL_TEXTS.feeOwnUnread : DETAIL_TEXTS.feeSender)
   if (props.fee === undefined) return note(DETAIL_TEXTS.feeReading)
   const f = props.fee
   // a refund in the transaction's gas token, its symbol and decimals as Activity read them, else as
