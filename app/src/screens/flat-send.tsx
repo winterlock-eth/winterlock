@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, type Hex, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { readCtx, shownName } from '../lib/account-networks'
-import { detailPage } from '../lib/activity'
+import { SIGNER_PARTY, detailPage } from '../lib/activity'
 import { exactUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
 import type { Env } from '../lib/flows'
@@ -204,6 +204,14 @@ export async function standing(env: Env, chain: number, safe: Address, expected:
   return out.status === 'paid' ? { phase: 'paid', hash: out.transaction ?? null, listed } : { phase: 'failed', hash: out.transaction ?? null, why: descriptions[out.status], listed }
 }
 
+/** The name over the result's recipient `to`, from the person's own records: their Winterlock signer's
+ * first, as Activity and the review name it (#394), then the address book's, then an account's of
+ * theirs; null for none. */
+export function resultName(to: Address, own: OwnAccounts, book: readonly { address: string; name: string }[]): string | null {
+  if (own.signer && isAddressEqual(own.signer, to)) return SIGNER_PARTY
+  return book.find((e) => e.address.toLowerCase() === to.toLowerCase())?.name ?? own.accounts.find((a) => a.name && isAddressEqual(a.address, to))?.name ?? null
+}
+
 /** Our result screen over a flat payment (`sent`): Sending while flatPayment runs, `signing` until the
  * signed payment is saved, and Sent from the
  * relayer's word that it is on its way; then Paid once
@@ -244,8 +252,7 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
     addressBook(env.db)
       .catch(() => [])
       .then((book) => {
-        const own = props.own.accounts.find((a) => a.name && isAddressEqual(a.address, review.to))
-        if (live.current) setName(book.find((e) => isAddressEqual(e.address, review.to))?.name ?? own?.name ?? null)
+        if (live.current) setName(resultName(review.to, props.own, book))
       })
     void props.sent.saved.then(() => {
       saved.current = true

@@ -11,7 +11,7 @@
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Address, type Hex, isAddressEqual } from 'viem'
+import { type Address, type Hex } from 'viem'
 import { useApp } from '../app'
 import { shownName } from '../lib/account-networks'
 import { detailPage } from '../lib/activity'
@@ -28,7 +28,7 @@ import type { SendPort, SendReview } from '../lib/send-port'
 import { sendList, sendPick } from '../lib/send-routes'
 import { FeeMovedError, RelayerStandingError, TEAM_TEXTS, type TeamProposal, type TeamStanding, keepsVote, proposeTeam, relayerHoldsVote, reviewAgain, reviewTeamTransfer, sendTeam, signTeam, teamSelfCall, teamStanding } from '../lib/team-send'
 import { ErrorLine, Progress, Screen, useAction } from '../ui'
-import { TEXTS as FLAT_TEXTS, keyOf, maxEth, safeRows, safeToken, sendReviewOf, withChecks } from './flat-send'
+import { TEXTS as FLAT_TEXTS, keyOf, maxEth, resultName, safeRows, safeToken, sendReviewOf, withChecks } from './flat-send'
 import { SEND_TEXTS, Send, sendRoute } from './send'
 import { type ResultPhase, SendResult } from './send-result'
 import { useJoinedOwnState } from './switcher'
@@ -216,8 +216,7 @@ export function TeamResult(props: {
     addressBook(env.db)
       .catch(() => [])
       .then((book) => {
-        const own = props.own.accounts.find((a) => a.name && isAddressEqual(a.address, review.to))
-        if (live.current) setName(book.find((e) => isAddressEqual(e.address, review.to))?.name ?? own?.name ?? null)
+        if (live.current) setName(resultName(review.to, props.own, book))
       })
     if (props.start) void post(false)
     else void follow().catch((e: unknown) => live.current && act.setError(short(e)))
