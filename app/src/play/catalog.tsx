@@ -24,7 +24,7 @@ import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar, flatAskTitle, isFullSiteA
 import { SiteBar } from '../screens/site-bar'
 import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
-import { SubmitStrip } from '../screens/submit-strip'
+import { SubmitStrip, useSubmitStrip } from '../screens/submit-strip'
 import { FlatDetail, flatHistory, flatTokenPage } from '../screens/wallet-shell'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
@@ -49,6 +49,8 @@ export function Catalog({ db }: { db: IDBDatabase }) {
   const [device, setDevice] = useState<SafeAccount | null>()
   const [path, setPath] = useState(location.hash.slice(1))
   const waiting = useCatalogWaiting()
+  // a site's request leaves as its transaction goes out (play/states-pay-tries.ts)
+  useSubmitStrip()
   const reload = async () => setDevice((await getSafeAccount(db)) ?? null)
   useEffect(() => {
     void reload()

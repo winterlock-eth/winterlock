@@ -18,14 +18,17 @@
 // done, with done (data-status) and paid-to.
 
 import type { ComponentChildren } from 'preact'
+import { useLayoutEffect } from 'preact/hooks'
 import type { Address, Hex } from 'viem'
 import { LOOKS } from '../../../design/visuals/paid.js'
 import { shownName } from '../lib/account-networks'
 import { explorerName } from '../lib/activity'
 import { CHAINS } from '../lib/chains'
+import { PAY_TRIES } from '../pay-tries'
 import { AddrPic, Glyph, HoldButton, NetworkMark, Screen, ScreenFoot, ShortAddr, icon } from '../ui'
 import { CopyValue, DETAIL_TEXTS } from './activity-detail'
 import { PaidPicture } from './paid-picture'
+import { endMotion } from './pay-motion'
 import { PosterFigure } from './safe-home'
 
 /** The sentences of this screen, in one place for the wording read. */
@@ -122,6 +125,8 @@ export interface SendResultProps {
 
 export function SendResult(props: SendResultProps) {
   const { phase, chain, hash } = props
+  // what is still on its way here from the review ends with this screen (pay-motion.ts)
+  useLayoutEffect(() => endMotion, [])
   const sending = phase === 'sending' || phase === 'sent' || phase === 'included'
   const waiting = phase === 'signatures' || sending
   const explorer = CHAINS.find((c) => c.id === chain)?.explorer
@@ -138,7 +143,7 @@ export function SendResult(props: SendResultProps) {
       <div class="send-result">
         <div class="send-result__stage" aria-hidden="true" data-testid="send-result-stage">
           {/* in a block with an outcome other than Paid, it still waits */}
-          <PaidPicture look={LOOKS.airy} phase={phase === 'included' ? 'sent' : phase} hash={hash ?? props.safeTxHash} still={props.still} />
+          <PaidPicture look={LOOKS.airy} phase={phase === 'included' ? 'sent' : phase} hash={hash ?? props.safeTxHash} still={props.still} fail={PAY_TRIES.failed} />
         </div>
         <section class="poster" aria-label={RESULT_TEXTS.title}>
           <PosterFigure value={props.amount.value} decimals={props.amount.decimals} unit={props.amount.unit} testid="result-amount" />

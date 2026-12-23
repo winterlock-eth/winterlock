@@ -30,6 +30,7 @@ import { tokenLogo } from '../lib/token-logos'
 import { AddrBlocks, AddrPic, Amount, ErrorLine, HASH_WORDS, HoldButton, NetworkMark, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, icon, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
 import { BookButton, ContractElsewhere, NAME_TEXTS, type NameShown, NameState, type NamedTo, OwnAccountsContext, RecipientBook, RecipientNotes, ToRecipient, TokenInstead, nameFailure, nameShown, useContractElsewhere } from './recipients'
+import { reviewLeaves } from './pay-motion'
 import { PosterAmount, RowAmount, TokenMark, TokenRow, TxDetails } from './safe-shared'
 import { knownLabel, routeNetwork, routeToken } from './token'
 import { ListWarning } from './warning-lists'
@@ -499,6 +500,20 @@ export function ReviewSummary(props: { review: SendReview; chain: number; networ
   )
 }
 
+/** In the review, nothing to see: where it leaves the page as its payment is `signed`, how it gives
+ * way to what follows (pay-motion.ts; the page still holds it as this cleans up). */
+function ReviewLeaves(props: { signed: { current: boolean } }) {
+  useLayoutEffect(
+    () => () => {
+      const el = document.querySelector<HTMLElement>('main.screen[data-testid="send"]')
+      if (props.signed.current && el) reviewLeaves(el)
+      props.signed.current = false
+    },
+    [],
+  )
+  return null
+}
+
 /** Under the review's Details: the nonce, the exact amount, who the fee pays and which key signs;
  * then what the host adds (`children`). */
 export function ReviewDetails(props: { review: SendReview; children?: ComponentChildren }) {
@@ -926,15 +941,19 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   function sign() {
     const r = review
     if (!r || !port.sign || busy) return
+    signed.current = true
     void act.run((step) => port.sign!(r, step, fees ? feeChoice : undefined))
   }
 
   /** Back to the form, every field as it stood. */
   function change() {
+    signed.current = false
     act.setError(null)
     setReview(null)
   }
 
+  // the hold was held to its end: the review then gives way to the payment's screen (ReviewLeaves)
+  const signed = useRef(false)
   // the payment came back before anything of it was saved: the review again, with why
   useLayoutEffect(() => {
     if (props.unsent) act.setError(TEXTS.unsent(props.unsent.why))
@@ -1038,6 +1057,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
           </form>
         ) : (
           <Panel title={TEXTS.check} testid="send-review" class="send-review">
+            <ReviewLeaves signed={signed} />
             <ReviewSummary review={review} chain={chain} network={port.network} name={rowName} source={reviewName} toWallet={toWallet} elsewhere={reviewElsewhere} />
             {/* a listing's warning first, then the recipient checks */}
             {review.listed.length > 0 && <ListWarning hits={review.listed} onAllowed={(h) => setReview({ ...review, listed: review.listed.filter((x) => x !== h) })} />}

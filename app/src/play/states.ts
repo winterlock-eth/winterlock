@@ -78,6 +78,7 @@ import { STRIP_STATES } from './states-strip'
 // The payment's end, tries for the open decisions: apart, as the lines above
 // The options for the Safe's screens, tries for the open decisions: apart, as the lines above
 import { SAFE_TRY_STATES } from './states-safe-tries'
+import { PAY_TRY_STATES } from './states-pay-tries'
 // Creating a wallet, the lock's change back to a password and a message under a passkey: apart, as the lines above
 import { SETUP_TRY_STATES } from './states-setup-tries'
 // The flat wallet's Activity, ours over what the wallet reads (#336): apart, as the lines above
@@ -464,7 +465,7 @@ const flatAsk = (want: 'connect' | 'tx' | 'message' | 'connected') => async (db:
 }
 
 /** The same Swap once the wallet is created, so the sample chain runs it: what it pays and gets. */
-async function flatSwap(db: IDBDatabase, w: World) {
+export async function flatSwap(db: IDBDatabase, w: World) {
   await walletCreated(db, w)
   w.chain.safe(WALLET).nonce = 0
   holds(w, WALLET, { eth: parseEther('0.3') })
@@ -484,7 +485,7 @@ const homeTap = (testid: string) => async () => {
 }
 
 /** Past the guard of a request that appeared by itself (screens/dapp-ask.tsx, AskGuard), a tap. */
-const guardedTap = (testid: string) => async () => {
+export const guardedTap = (testid: string) => async () => {
   await shown('[data-testid="dapp-guard"][data-guard="off"]')
   await click(`[data-testid="${testid}"]`)
 }
@@ -1130,14 +1131,14 @@ const lowGasChecked = async () => {
 
 /** Send's review as send-review seeds it and the play page's stand-in run `standIn` (play/catalog-
  * send.tsx, send:standIn). */
-const paidSeed = (standIn?: StandIn) => async (db: IDBDatabase, w: World) => {
+export const paidSeed = (standIn?: StandIn) => async (db: IDBDatabase, w: World) => {
   await pricedWeek(db, w)
   if (standIn) await putSetting(db, STAND_IN_KEY, standIn)
 }
 
 /** Send's review of 0.01 ETH to Bob, its hold pressed and held to the end, then `until` shown: the
  * stand-in run after the signature. */
-const heldUntil = (until: string) => async () => {
+export const heldUntil = (until: string) => async () => {
   await reviewTo(BOB)()
   ;(await shown('[data-testid="hold-send"]:not([disabled])')).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
   await shown(until)
@@ -1146,7 +1147,7 @@ const heldUntil = (until: string) => async () => {
 /** heldUntil Paid, then the stand-in payment at Safe's service stand-in, executed now under the
  * hashes the screen shows (its Transaction details' route and its transaction hash), so its details
  * open as a row of Activity opens them, and Activity lists it. */
-const heldToPaid = async (w: World) => {
+export const heldToPaid = async (w: World) => {
   await heldUntil('[data-testid="done"][data-status="paid"]')()
   const route = (await shown('[data-testid="result-details"]')).getAttribute('href')!
   const id = decodeURIComponent(route.split('/activity/tx/')[1].split('/')[0]) as Hex
@@ -1817,6 +1818,7 @@ export const STATES: State[] = [
   { id: 'flat-sites', label: 'The flat wallet’s Connected sites, from the menu on Home (local build, tester build): “https://app.example.org sees your wallet” and Disconnect, which ends the connection and tells the site; no WalletConnect, as the flat wallet has none', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([SITE]) },
   { id: 'flat-sites-none', label: 'The flat wallet’s Connected sites with none connected: “None yet”, as the test networks’ build always shows it (its extension gives sites no provider)', route: `/safe/${CHAIN}/${WALLET}/sites`, seed: flatSites([]) },
   ...STRIP_STATES,
+  ...PAY_TRY_STATES,
   ...SAFE_TRY_STATES,
   ...SETUP_TRY_STATES,
 ]

@@ -4,7 +4,7 @@
 // stopped, and one still frame a phase with reduced motion. The canvas is a stand-in that counts.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOOKS, type PaidMotion, type PaidPhase, advance, charAt, charsOf, isStill, markCells, motionAt, paidPicture, rgbOf } from '../../design/visuals/paid.js'
+import { FAILS, FLIGHT, LOOKS, type PaidFail, type PaidMotion, type PaidPhase, advance, charAt, charsOf, isStill, markCells, motionAt, paidPicture, rgbOf } from '../../design/visuals/paid.js'
 
 /** The picture `seconds` on at 60 frames a second. */
 const after = (from: PaidPhase | PaidMotion, to: PaidPhase, seconds: number) => {
@@ -123,7 +123,7 @@ describe('when it draws', () => {
       f(now)
     }
   }
-  const start = (phase: PaidPhase, o: { still?: boolean; drawn?: boolean } = {}) => paidPicture(canvas(), { look: LOOKS.airy, phase, hash: HASH, ...o })
+  const start = (phase: PaidPhase, o: { still?: boolean; drawn?: boolean; fail?: PaidFail; from?: PaidPhase } = {}) => paidPicture(canvas(), { look: LOOKS.airy, phase, hash: HASH, ...o })
   const shown = () => drawn.map((d) => d.ch).sort().join('')
   const colors: Record<string, string> = { 'var(--state-amber)': 'rgb(240, 162, 58)', 'var(--state-danger-night)': 'color(srgb 0.725 0.298 0.337)' }
 
@@ -187,6 +187,82 @@ describe('when it draws', () => {
     expect(frames.size).toBe(0)
     expect(drawn.length).toBe(markCells('failed').length)
     expect(new Set(drawn.map((d) => d.color))).toEqual(new Set(['rgba(185,76,86,1.000)']))
+  })
+
+  it('each way to the cross ends as the same cross in red, in its own time, and stops there', () => {
+    for (const fail of ['fall', 'quiet'] as const) {
+      const p = start('sent', { fail })
+      p.to('failed')
+      run(FAILS[fail] * 60 - 5)
+      expect(frames.size, fail).toBe(1)
+      run(20)
+      expect(frames.size, fail).toBe(0)
+      expect(shown(), fail).toBe(sorted(HASH))
+      expect(new Set(drawn.map((d) => d.color)), fail).toEqual(new Set(['rgba(185,76,86,1.000)']))
+    }
+  })
+
+  it('goes away from a drawn check, and nothing of it is left; comes from away into the field', () => {
+    const p = start('paid', { drawn: true })
+    p.to('away')
+    run(25)
+    expect(drawn.length).toBeGreaterThan(0)
+    run(60)
+    expect([frames.size, drawn.length]).toEqual([0, 0])
+    p.stop()
+    start('sending', { from: 'away' })
+    expect(drawn.length).toBe(0)
+    run(70)
+    expect(drawn.length).toBeGreaterThan(40)
+  })
+
+  describe('characters that fly into it', () => {
+    const from = Array.from({ length: 40 }, () => ({ ch: 'E', x: 10, y: 10, size: 15, color: [1, 2, 3] }))
+    beforeEach(() => {
+      vi.stubGlobal('innerWidth', 360)
+      vi.stubGlobal('innerHeight', 600)
+    })
+
+    it('start as they stood, are done once, and the picture goes on', () => {
+      const p = start('sending')
+      const done = vi.fn()
+      p.fly(from, canvas(), done)
+      expect(drawn.map((d) => d.ch).join('')).toBe('E'.repeat(40))
+      expect(new Set(drawn.map((d) => d.color))).toEqual(new Set(['rgba(1,2,3,1.000)']))
+      run(FLIGHT * 60 - 5)
+      expect(done).not.toHaveBeenCalled()
+      run(20)
+      expect(done).toHaveBeenCalledTimes(1)
+      expect(frames.size).toBe(1)
+      p.stop()
+      expect(done).toHaveBeenCalledTimes(1)
+    })
+
+    it('hold up no result: paid while they fly, the check stands as soon as without them', () => {
+      const p = start('sending')
+      p.fly(from, canvas(), () => {})
+      run(10)
+      p.to('paid')
+      run(85)
+      expect(frames.size).toBe(0)
+      expect(shown()).toBe(sorted(HASH))
+    })
+
+    it('are done at once as the picture stops, on a hidden page, and with reduced motion', () => {
+      for (const end of [(p: ReturnType<typeof start>) => p.stop(), () => ((page.hidden = true), page.seen!())]) {
+        const done = vi.fn()
+        const p = start('sending')
+        p.fly(from, canvas(), done)
+        run(5)
+        end(p)
+        expect(done).toHaveBeenCalledTimes(1)
+      }
+      reduced = true
+      page.hidden = false
+      const done = vi.fn()
+      start('sending').fly(from, canvas(), done)
+      expect(done).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('under a drawn check nothing of it is left', () => {

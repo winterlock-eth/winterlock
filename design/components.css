@@ -6493,6 +6493,169 @@ html:has(.screen-foot),
   color: var(--text-amber);
 }
 
+/* One format for an address, on every screen (23 Dec; Max: "check everywhere where an address is
+   shown and where there is enough space … use the format we have for reviewing when sending tokens
+   to an address. We are currently not consistent, and the copy icon is sometimes there, sometimes
+   not."). Two forms, no third, and never a "Copy" button under or beside an address:
+   Whole (.addr-full), wherever the address has a line of its own: its 32 px picture (40), then whose
+   it is, a role ("From", "Fee recipient": .addr-full__label, muted) or a name (.addr-full__name,
+   semibold) or both, over the address whole in blocks at the body size, and the copy icon
+   (.addr-copy, above) right beside the blocks, never under them. What belongs to the address stands
+   under it, from its first character (.addr-full__note). From 20rem the name and the blocks share
+   the picture's column; narrower (Chrome's 320 px side panel, a card) the picture and the name
+   share the first line and the blocks and their icon take the full width under them, at the small
+   size under 17rem. With no name the picture stays beside the blocks, at the small size under
+   20rem. The picture is left out only where the same address's picture stands right beside or over
+   it already (.addr-full--bare).
+   Short (.addr-short-copy), in a row, a bar or a list: the short address (.addr-short) and the copy
+   icon, one 24 px button, as the switcher's rows have it (27), its picture before it or leading the
+   row. A row that is one tap target itself (a link to a payment, a choice) has no copy in it: where
+   it leads shows the address whole. A sentence names an address by its picture and its short form
+   and has no copy where the same screen shows the address whole.
+   Every copy gives the whole checksummed address. A warning that belongs to an address stays with it.
+   <div class="addr-full addr-full--headed"><div class="addr-full__row"><span class="addr-pic addr-pic--lg" …>…</span>
+     <div class="addr-full__head"><p class="addr-full__label">Fee recipient</p><p class="addr-full__name">Alice</p></div>
+     <p class="addr-blocks" data-select="whole">…</p><button class="menu-button addr-copy" …>…</button><span class="sr-only" aria-live="polite"></span>
+     <div class="addr-full__note">…</div></div></div>
+   <button type="button" class="addr-short-copy" aria-label="Copy address: 0x7b7198…2A37cC" title="Copy address"><code class="addr-short">…</code><svg …><use href="icons.svg#addr-copy"/></svg></button> */
+.addr-full {
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+}
+
+.addr-full__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) auto;
+  grid-template-areas:
+    "pic head head"
+    "pic blocks copy"
+    ". note note";
+  align-items: center;
+  justify-content: start;
+}
+
+.addr-full__row > .addr-pic {
+  grid-area: pic;
+  align-self: start;
+  margin: var(--rule-w) var(--space-3) var(--rule-w) var(--rule-w);
+}
+
+/* A long name wraps over the address; it never pushes the icon away from the blocks. */
+.addr-full__head,
+.addr-full__note {
+  width: 0;
+  min-width: 100%;
+}
+
+.addr-full__head {
+  grid-area: head;
+  margin-block-end: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.addr-full__label,
+.addr-full__name {
+  margin: 0;
+  line-height: var(--leading-label);
+}
+
+.addr-full__label {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text-muted);
+}
+
+.addr-full__name {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  color: var(--text-main);
+}
+
+.addr-full__row > .addr-blocks {
+  grid-area: blocks;
+}
+
+.addr-full__row > .addr-copy {
+  grid-area: copy;
+  margin-inline-end: calc((var(--space-5) - var(--target)) / 2);
+}
+
+.addr-full__note {
+  grid-area: note;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin-block-start: var(--space-1);
+}
+
+.addr-full__note > * {
+  margin: 0;
+}
+
+@container (width < 20rem) {
+  .addr-full--headed:not(.addr-full--bare) > .addr-full__row {
+    grid-template-areas:
+      "pic head head"
+      "blocks blocks copy"
+      "note note note";
+    row-gap: var(--space-1);
+  }
+
+  .addr-full--headed:not(.addr-full--bare) > .addr-full__row > .addr-pic {
+    align-self: center;
+  }
+
+  .addr-full--headed:not(.addr-full--bare) > .addr-full__row > .addr-full__head {
+    margin-block-end: 0;
+  }
+
+  .addr-full:not(.addr-full--headed, .addr-full--bare) > .addr-full__row > .addr-blocks {
+    font-size: var(--text-small);
+  }
+}
+
+@container (width < 17rem) {
+  .addr-full > .addr-full__row > .addr-blocks {
+    font-size: var(--text-small);
+  }
+}
+
+/* The short address and its copy icon, one button as wide as they are, one tint over both. */
+.addr-short-copy {
+  display: inline-flex;
+  align-items: center;
+  height: var(--space-6);
+  margin-inline: calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.addr-short-copy:is(:hover, :focus-visible:is(:root[data-input="keys"] *), :active) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.addr-short-copy > svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin-inline-start: var(--space-1);
+  font-size: var(--text-mono);
+}
+
+.addr-short-copy.is-done > svg {
+  color: var(--text-amber);
+}
+
 /* =============================================================================================
    32. Switch (extension): a setting that is on or off and takes effect at once, as Settings'
    outside services. A native checkbox with role="switch", drawn as a flat track with a square
@@ -9714,6 +9877,14 @@ a.activity-row:is(:focus-visible, .is-focus) {
    right after its words (.menu__external: nav-external, aria-hidden, the words' size and colour),
    with "(opens in a new tab)" for a screen reader (.sr-only). Never "↗": none of the three faces
    has U+2197, so a browser would draw it from another font.
+   An action with a status (23 Dec, Max, Q401: "This Safe" ends with Exposure check, which checks
+   only once tapped): its mark after its words (.menu__mark, 16 px: a state mark's glyph, 5, or an
+   eye, token-show, where nothing was checked), and under both one line, small and muted
+   (.menu__status), never two, at 320 px either: "Not checked yet", "Not protected · 14:05" on the
+   day of the check, and once it is older its day: "Not protected · Dec 20", "Was protected · Dec
+   20", "Safe changed since Dec 20". An old answer's mark is in the quiet ink (--unknown), and an old
+   "Protected" is never said as one: its words are "Was protected", its mark the unknown's ring.
+   <a class="menu__item" …>Exposure check<span class="menu__mark state-mark state-mark--danger"><svg …><use href="icons.svg#state-no"/></svg></span><span class="menu__status">Not protected · 14:05</span></a>
    The bar's menu hangs from its button, under it, its end edge on the button's (.menu-anchor holds
    both); a row's menu opens in place under its row, inside the switcher's menu, which scrolls
    (.menu--inline). On night the menu is the night with its grain inside the field's edge on every
@@ -9887,6 +10058,36 @@ a.activity-row:is(:focus-visible, .is-focus) {
 /* The screen the link opens is the one shown. */
 .menu__item[aria-current="page"] {
   font-weight: var(--weight-semibold);
+}
+
+/* An action's last status: its mark after its words, one line under both. */
+.menu__item:has(> .menu__status) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: center;
+  column-gap: var(--space-2);
+}
+
+.menu__mark {
+  display: inline-flex;
+}
+
+.menu__mark:not(.state-mark) {
+  color: var(--text-muted);
+}
+
+.menu__mark > svg {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.menu__status {
+  grid-column: 1 / -1;
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-small);
+  white-space: nowrap;
+  color: var(--text-muted);
 }
 
 /* The new tab's mark (nav-external) right after the words of an action that opens one, in their
@@ -12989,6 +13190,59 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   }
 }
 
+/* What leaves, while the next screen of a payment takes its place: options for Max to pick from
+   (23 Dec, his notes on Q404 and Q405: smoother from the review to the payment's screen, and from a
+   site's review into the strip, 60). The next screen is there from the first frame; what was there
+   before stays as an inert picture of itself (.leaving), under the page's own content, whose parts
+   come on over it (--under: Send's review), or over the page (--over: a site's sheet), and the app's
+   script moves it by the motion tokens. Over both, until it is gone, a clear layer that takes the
+   presses (.leaving__shield), and where characters fly, their canvas (.leaving__flight). None of it
+   with reduced motion. */
+.leaving {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.leaving--under {
+  z-index: -1;
+  background: none;
+}
+
+.leaving--over {
+  z-index: 50;
+  container-type: inline-size;
+  background: var(--surface);
+}
+
+.leaving--over > .bar-sheet {
+  position: absolute;
+  z-index: auto;
+}
+
+.leaving__flight,
+.leaving__edge {
+  position: fixed;
+  inset: 0;
+  z-index: 51;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The lower edge of a sheet that folds up. */
+.leaving__edge {
+  bottom: auto;
+  height: var(--rule-w);
+  background: var(--rule-field);
+}
+
+.leaving__shield {
+  position: fixed;
+  inset: 0;
+  z-index: 52;
+}
+
 /* =============================================================================================
    54. Security (extension, 17 Dec; Max, Q186 and Q196: a Security section in the screen bar's
    menu, with every option the signer supports): the Security list, then each change's screens,
@@ -13126,7 +13380,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    chevron at the end.
    Then the Safe's address field (4), "Enter Safe address" over it and no heading of its own (22
    Dec, Max: "Remove the Add by address"), Check, and "Scan a QR code", whose screen
-   is the QR frame (13) as the camera's stage, the loading bands (V-36) in it while it looks.
+   is the QR frame (13) as the camera's stage, the loading bands (V-36) in it while it looks. None
+   found (23 Dec, Max, Q400): the field, the scan and Check alone, no heading and no "None yet".
+   While the search runs, or once it failed (why, in red, and "Try again"), "Safes you sign for"
+   stands under the scan, so the field doesn't move as the search ends with none.
    The Safe: its address in blocks (31), its networks (their logos stacked, Ethereum first and on
    top, then their names in the build's order, 49), then the Safe check (37): the threshold,
    the signers with the person's marked "You", the verdict. Once the check has read (Max, 17 Dec,
@@ -14570,6 +14827,128 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   .submit-strip__row {
     padding-inline: var(--screen-side-wide);
   }
+}
+
+/* How the strip comes and goes, three options for Max to pick from (23 Dec, his note on Q405: "it
+   should come in and leave smoothly"); without one of these classes it is there and gone at once, as
+   above. In each its height opens and closes, --duration-fill, so what stands under it moves along;
+   data-go says which way, and the row that goes is inert until it is gone.
+     --drawer: the row slides down from under the bar over it, and back up under it;
+     --characters: the height opens as its characters come out of nothing; at its end the check draws
+       itself back, its characters come out of it and drift apart, the word fades, and it closes;
+     --line: a line of light draws along the bar's foot, --bar-violet, and the row opens from it; at
+       its end the row closes into the line, amber after a verified end, which then runs out.
+   With reduced motion none of it. */
+@media (prefers-reduced-motion: no-preference) {
+  .submit-strip:is(.submit-strip--drawer, .submit-strip--characters, .submit-strip--line) {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: calc(var(--target) + var(--rule-w));
+    overflow: hidden;
+  }
+
+  .submit-strip:is(.submit-strip--drawer, .submit-strip--characters, .submit-strip--line) > .submit-strip__row {
+    flex: none;
+  }
+
+  .submit-strip--drawer {
+    justify-content: flex-end;
+  }
+
+  .submit-strip:is(.submit-strip--drawer, .submit-strip--characters)[data-go="in"] {
+    animation: strip-open var(--duration-fill) var(--ease) backwards;
+  }
+
+  .submit-strip--drawer[data-go="out"] {
+    animation: strip-close var(--duration-fill) var(--ease) forwards;
+  }
+
+  .submit-strip--characters[data-go="in"] .submit-strip__words {
+    animation: strip-fade var(--duration-fill) var(--ease) backwards;
+  }
+
+  .submit-strip--characters[data-go="out"] {
+    animation: strip-close var(--duration-fill) var(--ease) var(--duration-fill) forwards;
+  }
+
+  .submit-strip:is(.submit-strip--characters, .submit-strip--line)[data-go="out"] .submit-strip__words {
+    animation: strip-fade-out var(--duration-light) var(--ease) forwards;
+  }
+
+  .submit-strip--characters[data-go="out"] .submit-strip__check {
+    animation: strip-undraw var(--duration-light) var(--ease) forwards;
+  }
+
+  .submit-strip--line[data-go="in"] {
+    animation: strip-open var(--duration-fill) var(--ease) var(--duration) backwards;
+  }
+
+  .submit-strip--line[data-go="in"] > .submit-strip__row {
+    animation: strip-fade var(--duration-fill) var(--ease) var(--duration) backwards;
+  }
+
+  .submit-strip--line[data-go="out"] {
+    animation: strip-close var(--duration-fill) var(--ease) forwards;
+  }
+
+  .submit-strip--line[data-go="out"] .submit-strip__mark {
+    animation: strip-fade-out var(--duration-light) var(--ease) forwards;
+  }
+
+  .submit-strip--line::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--rule-w);
+    background: var(--bar-violet);
+    transform: scaleX(0);
+  }
+
+  .submit-strip--line:has(.submit-strip__row--done)::after {
+    background: var(--bar-amber);
+  }
+
+  .submit-strip--line[data-go="in"]::after {
+    animation: strip-line var(--duration-flat) var(--ease-light) backwards;
+    transform-origin: left;
+  }
+
+  .submit-strip--line[data-go="out"]::after {
+    animation: strip-line-out var(--duration-flat) var(--ease-light) forwards;
+    transform-origin: right;
+  }
+}
+
+@keyframes strip-open {
+  from { height: 0; border-color: transparent; }
+}
+
+@keyframes strip-close {
+  to { height: 0; border-color: transparent; }
+}
+
+@keyframes strip-fade {
+  from { opacity: 0; }
+}
+
+@keyframes strip-fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes strip-undraw {
+  to { stroke-dashoffset: 1; opacity: 0; }
+}
+
+@keyframes strip-line {
+  0% { transform: scaleX(0); opacity: 1; }
+  60% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+@keyframes strip-line-out {
+  0%, 40% { transform: scaleX(1); }
+  100% { transform: scaleX(0); }
 }
 
 /* =============================================================================================
