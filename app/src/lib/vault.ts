@@ -10,7 +10,7 @@
 // hashes are symmetric, so no elliptic curve is involved.
 //
 // Or a passkey is the lock, in the password's place (#114; lib/passkey.ts), never beside it, chosen
-// at the setup or later in Settings: the same record 'vault' then holds the passkey's id, the salt it is asked with and the
+// at the setup or later in Settings, which also puts a password back in its place: the same record 'vault' then holds the passkey's id, the salt it is asked with and the
 // main key wrapped under the 32-byte secret the passkey answers that salt with (WebAuthn's PRF).
 // HKDF expands the secret as it does the password's bits, under labels of its own, and the wrapped
 // key is bound to the passkey's id. The secret is never kept. What that rests on: whoever has a copy
@@ -331,6 +331,9 @@ function watchSession(db: IDBDatabase) {
       refresh(db)
     } else if (now && !keyOf(db)) {
       resumeVault(db)
+    } else if (now && now.salt !== (changes[keptName(db)].oldValue as Kept | undefined)?.salt) {
+      // another lock for the same key: a passkey's asks before anything signs (ui.tsx)
+      refresh(db)
     }
   })
 }
@@ -389,6 +392,45 @@ export async function changeToPasskey(db: IDBDatabase, password: string, passkey
   const main = await unwrap(rec, password)
   try {
     const now = await wrapPasskey(main, passkey, salt, secret)
+    await swapRecord(db, rec, now)
+    if (keyOf(db)) await keep(db, main, now)
+  } finally {
+    main.fill(0)
+  }
+  await refresh(db)
+}
+
+/** What the passkey's answer opens for a new password: the record its prompt was asked for and the
+ * key that opens its copy of the main key. Held by the screen that asks for the password, in memory;
+ * the key can't be exported. */
+export interface PasskeyOpened {
+  rec: PasskeyVault
+  kek: CryptoKey
+}
+
+/** `secret` as the passkey's that locks this browser, `rec`, for a new password in its place; null
+ * where it isn't, or the wallet isn't open under it. */
+export async function openForPassword(db: IDBDatabase, rec: PasskeyVault, secret: Uint8Array): Promise<PasskeyOpened | null> {
+  if (!(await isPasskeySecret(db, rec, secret))) return null
+  return { rec, kek: (await passkeyKeys(secret)).kek }
+}
+
+/** Puts a password in the passkey's place, for the same main key: from then on the passkey opens
+ * nothing here. The password's record is opened again with the password before it is written, and it
+ * takes the passkey's place in one transaction: stopped at any point, the browser has the one lock
+ * or the other, whole. */
+export async function changeToPassword(db: IDBDatabase, { rec, kek }: PasskeyOpened, password: string, again?: string, iterations = ITERATIONS): Promise<void> {
+  checkNewPassword(password, again)
+  const main = await openPasskeyCopy(rec, kek).catch(() => {
+    throw new Error('The copy of the key your passkey opens is damaged: nothing was changed.')
+  })
+  try {
+    const now = await wrap(main, password, iterations)
+    const opened = await unwrap(now, password)
+    const same = opened.every((b, i) => b === main[i])
+    opened.fill(0)
+    if (!same) throw new Error('The password didn’t open the key again: nothing was changed.')
+    if (!keyOf(db)) throw new Error('Winterlock locked in the meantime: nothing was changed.')
     await swapRecord(db, rec, now)
     if (keyOf(db)) await keep(db, main, now)
   } finally {
@@ -458,7 +500,7 @@ export async function changePassword(db: IDBDatabase, current: string, next: str
   }
 }
 
-/** Replaces the password record only if it is still `was` (another window may have changed it). */
+/** Replaces the lock's record only if it is still `was` (another window may have changed it). */
 function swapRecord(db: IDBDatabase, was: VaultRecord, now: VaultRecord): Promise<void> {
   return new Promise((resolve, reject) => {
     const t = db.transaction('settings', 'readwrite', { durability: 'strict' })
@@ -474,7 +516,7 @@ function swapRecord(db: IDBDatabase, was: VaultRecord, now: VaultRecord): Promis
       s.put({ key: RECORD, value: now })
     }
     t.oncomplete = () => resolve()
-    t.onabort = () => reject(changed ? new Error('The password was changed in another window just now: nothing changed here.') : (t.error ?? new Error('the password wasn’t changed')))
+    t.onabort = () => reject(changed ? new Error('The lock was changed in another window just now: nothing changed here.') : (t.error ?? new Error('the lock wasn’t changed')))
   })
 }
 

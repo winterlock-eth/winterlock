@@ -42,7 +42,7 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
     // an encoded ":"); the welcome's doors: the intros and the setups they and More options start
     // (screens/side-doors.tsx); Add a Safe at an address alone, on the wallet's network
     // (screens/join.tsx); Check, and what it found of an address (screens/check.tsx)
-    return ['/', '/settings', '/install', '/setup/start/create', '/security', '/security/lock', '/security/password', '/security/passkey'].includes(path) ||
+    return ['/', '/settings', '/install', '/setup/start/create', '/security', '/security/lock', '/security/password', '/security/passkey', '/security/use-password'].includes(path) ||
       /^\/settings\/[a-z-]+$/.test(path) || DOORS.test(path) ||
       /^\/safe\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(send(\/waiting|\/(pick|token)\/(native|0x[\da-fA-F]{40}))?|receive|activity(\/(back|native|0x[\da-fA-F]{40}|tx\/0x[\da-fA-F]{64}(%3A\d+)?))?|details|waiting|owners|sites|tx\/0x[\da-fA-F]{64}|token\/(native|0x[\da-fA-F]{40})))?$/.test(path) ||
       /^\/join(\/(84532|421614|11155111)\/0x[\da-fA-F]{40}(\/(key|review|sending|done|ask|guide(\/choose|\/(add|raise|rotate)\/[1-2])?))?|\/0x[\da-fA-F]{40})?$/.test(path) ||

@@ -10,14 +10,14 @@
 // one a forgotten password has (screens/lock.tsx, "Can't unlock?") — deleting this browser's keys
 // and starting a new wallet in NO_BACKUP builds (lib/flat-networks.ts, flatBuild), or setting this
 // browser up again from the manager key where one exists. Settings puts a passkey in the password's
-// place (screens/security.tsx), never the other way.
+// place, and a password in the passkey's once the passkey has answered (screens/security.tsx).
 //
-// With a passkey as the lock, it also confirms what the wallet signs, in the place of the hold
-// (ui.tsx, HoldButton's `signs`): the same secret, checked against the record, not a mere "user
+// With a passkey as the lock, it also confirms what the wallet signs, in the place of the hold, and
+// of a message's Sign (ui.tsx, HoldButton's `signs`, SignButton): the same secret, checked against the record, not a mere "user
 // verified". It is a consent: the keys are already open in this page, as while a password holds them.
 
 import { bytesToHex, hexToBytes } from 'viem'
-import { type PasskeyCredential, changeToPasskey, checkPassword, createPasskeyVault, isPasskeySecret, unlockWithPasskey, vaultRecord } from './vault'
+import { type PasskeyCredential, changeToPasskey, changeToPassword, checkPassword, createPasskeyVault, isPasskeySecret, openForPassword, unlockWithPasskey, vaultRecord } from './vault'
 
 /** What this browser can do with a passkey here. `yes`: make one that keeps a secret (PRF) and
  * lock the keys with it; `no`: it can't keep the keys safe with one (no PRF), which Settings says;
@@ -58,7 +58,13 @@ export interface Passkey {
    * the passkey that locks this browser, the wallet still open; false where the prompt was closed,
    * by the person or by `signal` */
   confirm(db: IDBDatabase, signal?: AbortSignal): Promise<boolean>
+  /** asks for the passkey to put a password in its place; what does so, once a new one is typed
+   * (both, checked as at the setup), or null where the prompt was closed. Nothing changes until it
+   * is called, and the passkey stays the lock if it fails. */
+  toPassword(db: IDBDatabase, signal?: AbortSignal): Promise<ToPassword | null>
 }
+
+export type ToPassword = (password: string, again: string) => Promise<void>
 
 /** What a passkey's failures say. */
 export const PASSKEY_ERRORS = {
@@ -70,6 +76,8 @@ export const PASSKEY_ERRORS = {
   failed: 'That passkey didn’t unlock Winterlock. Try again with the one you set up for it.',
   /** at a confirmation: no secret, or not this passkey's */
   unconfirmed: 'That passkey didn’t confirm it, so nothing was signed. Try again with the one you set up for Winterlock.',
+  /** at a new password in its place: no secret, or not this passkey's */
+  unchanged: 'That passkey isn’t the one that locks Winterlock, so nothing was changed. Try again with the one you set up for it.',
   /** at unlock: the passkey is right, its copy of the main key isn't */
   damaged: 'The passkey is right, but the copy of the key it opens is damaged. See “Can’t unlock?”.',
 }
@@ -195,6 +203,16 @@ const WEBAUTHN: Passkey = {
     asked.secret?.fill(0)
     if (!ok) throw new Error(PASSKEY_ERRORS.unconfirmed)
     return !signal?.aborted
+  },
+  toPassword: async (db, signal) => {
+    const rec = await vaultRecord(db)
+    if (rec?.kdf !== 'WebAuthn-PRF') throw new Error('No passkey is set in this browser.')
+    const asked = await askSecret(rec.passkey, bytesOf(rec.salt), signal)
+    if (!asked) return null
+    const opened = asked.secret && (await openForPassword(db, rec, asked.secret))
+    asked.secret?.fill(0)
+    if (!opened) throw new Error(PASSKEY_ERRORS.unchanged)
+    return signal?.aborted ? null : (password, again) => changeToPassword(db, opened, password, again)
   },
 }
 

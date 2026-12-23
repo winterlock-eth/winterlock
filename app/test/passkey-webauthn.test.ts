@@ -11,8 +11,10 @@ import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { all, get, openDb, writeStrict } from '../src/lib/db'
 import { PASSKEY_ERRORS, kindOf, passkey, setPasskey } from '../src/lib/passkey'
-import { WrongPassword, changePassword, createVault, deleteEverything, lock, unlock, vaultRecord, vaultView } from '../src/lib/vault'
+import { MIN_LENGTH, WrongPassword, changePassword, createVault, deleteEverything, lock, unlock, vaultRecord, vaultView } from '../src/lib/vault'
+import { PasskeyToPassword } from '../src/screens/lock'
 import { HoldButton, ScreenDb, TEXTS, pressLabel } from '../src/ui'
+import { WalletContext } from '../src/wallet-context'
 import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
 
 const real = passkey()
@@ -207,6 +209,162 @@ describe('in the password’s place', () => {
     const { setting } = await import('../src/lib/db')
     expect(await setting(db, 'flat-owner.v1')).toEqual({ seed: 'the same' })
   })
+})
+
+describe('a password in the passkey’s place (Q389)', () => {
+  const NEXT = 'another test password'
+  const keys = { seed: 'the same' }
+  async function withKeys() {
+    const db = await withPasskey()
+    await writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: keys }])
+    return db
+  }
+  const opens = async (db: IDBDatabase) => {
+    const { setting } = await import('../src/lib/db')
+    expect(await setting(db, 'flat-owner.v1')).toEqual(keys)
+  }
+  /** The passkey is the lock, as it was, and opens the same keys. */
+  async function untouched(db: IDBDatabase, before: unknown) {
+    expect(await vaultRecord(db)).toEqual(before)
+    await lock(db)
+    expect(vaultView(db)).toMatchObject({ status: 'locked', passkey: true })
+    expect(await real.unlock(db)).toBe(true)
+    await opens(db)
+  }
+
+  it('opens the same keys with the password alone, and nothing of the passkey is kept', async () => {
+    const db = await withKeys()
+    const to = await real.toPassword(db)
+    await to!(NEXT, NEXT)
+    expect(vaultView(db).passkey).toBeUndefined()
+    expect(vaultView(db).status).toBe('unlocked')
+    const [id] = [...device.keys.keys()]
+    expect(JSON.stringify(await all(db, 'settings'))).not.toContain(id)
+    await opens(db)
+    await lock(db)
+    await expect(real.unlock(db)).rejects.toThrow('No passkey is set')
+    await expect(unlock(db, PASSWORD)).rejects.toThrow(WrongPassword)
+    await unlock(db, NEXT)
+    await opens(db)
+    await changePassword(db, NEXT, PASSWORD)
+  }, 20_000)
+
+  it('a closed prompt, another passkey, and a password too short or typed differently change nothing', async () => {
+    const db = await withKeys()
+    const before = await vaultRecord(db)
+    device.closed = true
+    expect(await real.toPassword(db)).toBeNull()
+    device.closed = false
+    const [id, key] = [...device.keys][0]
+    device.keys.set(id, randomBytes(32))
+    await expect(real.toPassword(db)).rejects.toThrow(PASSKEY_ERRORS.unchanged)
+    device.keys.set(id, key)
+    device.gives = 'never'
+    await expect(real.toPassword(db)).rejects.toThrow(PASSKEY_ERRORS.unchanged)
+    device.gives = 'both'
+    const to = (await real.toPassword(db))!
+    await expect(to('short', 'short')).rejects.toThrow(`Use at least ${MIN_LENGTH} characters`)
+    await expect(to(NEXT, `${NEXT}.`)).rejects.toThrow('The two passwords differ.')
+    await untouched(db, before)
+  })
+
+  it('stopped halfway, at every point: the passkey still opens the keys', async () => {
+    const db = await withKeys()
+    const before = await vaultRecord(db)
+    // the browser closed once the passkey answered, the password never sent
+    await real.toPassword(db)
+    await untouched(db, before)
+    // as the password's record is made: nothing is written before it is proven
+    const to = (await real.toPassword(db))!
+    const once = crypto.subtle.decrypt.bind(crypto.subtle)
+    const decrypt = vi.spyOn(crypto.subtle, 'decrypt')
+    const transaction = vi.spyOn(db, 'transaction')
+    decrypt.mockImplementationOnce(once as never).mockRejectedValueOnce(new Error('stopped'))
+    await expect(to(NEXT, NEXT)).rejects.toThrow()
+    expect(transaction.mock.calls.filter(([, mode]) => mode === 'readwrite')).toEqual([])
+    decrypt.mockRestore()
+    transaction.mockRestore()
+    await untouched(db, before)
+    // as it is written: the transaction doesn't complete
+    const again = (await real.toPassword(db))!
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (this: IDBObjectStore, value: unknown) {
+      const r = this.add({ key: 'half', value })
+      this.transaction.abort()
+      return r
+    })
+    await expect(again(NEXT, NEXT)).rejects.toThrow()
+    expect(put).toHaveBeenCalled()
+    put.mockRestore()
+    await untouched(db, before)
+  }, 20_000)
+
+  it('a wallet locked, deleted or given another lock while the password is typed: nothing is written', async () => {
+    const locked = await withKeys()
+    const before = await vaultRecord(locked)
+    const one = (await real.toPassword(locked))!
+    await lock(locked)
+    await expect(one(NEXT, NEXT)).rejects.toThrow('nothing was changed')
+    await untouched(locked, before)
+
+    const deleted = await withKeys()
+    const two = (await real.toPassword(deleted))!
+    await deleteEverything(deleted)
+    await expect(two(NEXT, NEXT)).rejects.toThrow()
+    expect(await vaultRecord(deleted)).toBeUndefined()
+
+    const other = await withKeys()
+    const three = (await real.toPassword(other))!
+    await (await real.toPassword(other))!(PASSWORD, PASSWORD)
+    await expect(three(NEXT, NEXT)).rejects.toThrow('The lock was changed in another window')
+    await lock(other)
+    await unlock(other, PASSWORD)
+  }, 20_000)
+
+  it('the screen: the passkey first, then the password twice; a closed prompt leaves it as it was; the end says where the passkey stays', async () => {
+    const doc = new MiniDocument()
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('location', { hash: '#/' })
+    const root = doc.body.appendChild(doc.createElement('div'))
+    const db = await withKeys()
+    const q = (id: string) => root.querySelector(`[data-testid="${id}"]`)
+    const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))))
+    const type = (id: string, value: string) =>
+      act(() => {
+        Object.assign(q(id)!, { value })
+        q(id)!.dispatchEvent(new DomEvent('input', { bubbles: true }))
+      })
+    const send = () => act(() => void q('to-password-form')!.dispatchEvent(new DomEvent('submit', { bubbles: true })))
+    await act(() => render(h(WalletContext.Provider, { value: { env: { db } as never } }, h(PasskeyToPassword as never, {})), root as never))
+    expect(q('password-new')).toBeNull()
+    device.closed = true
+    await act(() => q('to-password-confirm')!.click())
+    await settle()
+    expect([q('password-new'), q('error')]).toEqual([null, null])
+    device.closed = false
+    await act(() => q('to-password-confirm')!.click())
+    await settle()
+    await type('password-new', 'short')
+    await type('password-again', 'short')
+    await send()
+    expect(q('password-problem')!.getAttribute('data-problem')).toBe('short')
+    await type('password-new', NEXT)
+    await type('password-again', `${NEXT}.`)
+    await send()
+    expect(q('password-problem')!.getAttribute('data-problem')).toBe('differ')
+    expect(vaultView(db).passkey).toBe(true)
+    await type('password-again', NEXT)
+    await send()
+    await vi.waitFor(async () => {
+      await settle()
+      expect(q('to-password-done')!.textContent).toBe('Your password is your lock now.')
+    }, 10_000)
+    expect(q('to-password-stays')!.textContent).toBe('The passkey itself stays saved on your device or in your password manager until you delete it there.')
+    expect(vaultView(db).passkey).toBeUndefined()
+    await act(() => q('to-password-lock')!.click())
+    await settle()
+    await unlock(db, NEXT)
+    await act(() => render(null, root as never))
+  }, 20_000)
 })
 
 describe('confirming what the wallet signs', () => {
