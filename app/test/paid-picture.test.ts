@@ -1,10 +1,10 @@
 // A payment's picture (design/visuals/paid.js, V-44; screens/paid-picture.tsx): how it moves from
-// phase to phase, the check's and the cross's characters, the tokens' colours as it reads them, and
+// phase to phase, whose characters it shows, the check's and the cross's cells, the tokens' colours as it reads them, and
 // when it draws: a frame loop that ends with the check or the cross, on a hidden page and once it is
 // stopped, and one still frame a phase with reduced motion. The canvas is a stand-in that counts.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOOKS, type PaidMotion, type PaidPhase, advance, isStill, markCells, motionAt, paidPicture, rgbOf } from '../../design/visuals/paid.js'
+import { LOOKS, type PaidMotion, type PaidPhase, advance, charAt, charsOf, isStill, markCells, motionAt, paidPicture, rgbOf } from '../../design/visuals/paid.js'
 
 /** The picture `seconds` on at 60 frames a second. */
 const after = (from: PaidPhase | PaidMotion, to: PaidPhase, seconds: number) => {
@@ -50,18 +50,40 @@ describe('the check and the cross', () => {
   it('the check is wider than tall and rises to the right; the cross mirrors itself left to right', () => {
     const at = (end: 'paid' | 'failed') => new Set(markCells(end).map(({ c, r }) => `${c},${r}`))
     const check = at('paid')
-    expect([check.has('22,3'), check.has('5,3'), check.has('5,7')]).toEqual([true, false, true])
+    expect([check.has('20,3'), check.has('3,3'), check.has('3,7')]).toEqual([true, false, true])
     const cross = at('failed')
     for (const cell of cross) {
       const [c, r] = cell.split(',').map(Number)
-      expect(cross.has(`${27 - c},${r}`), cell).toBe(true)
+      expect(cross.has(`${25 - c},${r}`), cell).toBe(true)
     }
-    expect([cross.has('4,2'), cross.has('13,6'), cross.has('23,11'), cross.has('1,7'), cross.has('14,1')]).toEqual([true, true, true, false, false])
-    for (const end of ['paid', 'failed'] as const) expect(markCells(end).every(({ mark }) => '.:-=+*%#'.includes(mark))).toBe(true)
+    expect([cross.has('12,6'), cross.has('1,6'), cross.has('12,1')]).toEqual([true, false, false])
   })
 
-  it('never floats more characters than either has, so each one has its place at the end', () => {
-    for (const look of Object.values(LOOKS)) for (const end of ['paid', 'failed'] as const) expect(look.floating).toBeLessThanOrEqual(markCells(end).length)
+  it('each is made of a hash’s 64 characters, no more and no fewer, so each one has its place at the end', () => {
+    expect(LOOKS.airy.floating).toBe(64)
+    for (const end of ['paid', 'failed'] as const) expect(new Set(markCells(end).map(({ c, r }) => `${c},${r}`)).size).toBe(64)
+  })
+})
+
+const HASH = `0x${'0123456789abcdef'.repeat(4)}`
+const NEXT = `0x${'fedcba9876543210'.repeat(4)}`
+const sorted = (hash: string) => [...hash.slice(2)].sort().join('')
+
+describe('whose characters it shows', () => {
+  it('exactly the 64 after 0x of the hash it is given', () => {
+    expect([...charsOf(HASH)].sort().join('')).toBe(sorted(HASH))
+  })
+
+  it('from one hash to the next each character that differs goes and the new one comes in its place, never both at once; one that is the same never fades', () => {
+    const [a, b] = ['a'.repeat(64), 'b'.repeat(64)]
+    for (let i = 0; i < 64; i++) {
+      expect(charAt(a, b, 0, i)).toEqual({ ch: 'a', shows: 1 })
+      expect(charAt(a, b, 1, i)).toEqual({ ch: 'b', shows: 1 })
+      for (let at = 0; at <= 1; at += 0.05) expect(charAt(a, a, at, i)).toEqual({ ch: 'a', shows: 1 })
+    }
+    const mid = Array.from({ length: 101 }, (_, k) => charAt(a, b, k / 100, 7))
+    expect(mid.findIndex((m) => m.ch === 'b')).toBeGreaterThan(0)
+    expect(Math.min(...mid.map((m) => m.shows))).toBeLessThan(0.2)
   })
 })
 
@@ -101,7 +123,8 @@ describe('when it draws', () => {
       f(now)
     }
   }
-  const start = (phase: PaidPhase, o: { still?: boolean; drawn?: boolean } = {}) => paidPicture(canvas(), { look: LOOKS.airy, phase, ...o })
+  const start = (phase: PaidPhase, o: { still?: boolean; drawn?: boolean } = {}) => paidPicture(canvas(), { look: LOOKS.airy, phase, hash: HASH, ...o })
+  const shown = () => drawn.map((d) => d.ch).sort().join('')
   const colors: Record<string, string> = { 'var(--state-amber)': 'rgb(240, 162, 58)', 'var(--state-danger-night)': 'color(srgb 0.725 0.298 0.337)' }
 
   beforeEach(() => {
@@ -143,6 +166,18 @@ describe('when it draws', () => {
     expect(frames.size).toBe(0)
     expect(drawn.length).toBe(markCells('paid').length)
     expect(new Set(drawn.map((d) => d.color))).toEqual(new Set(['rgba(240,162,58,1.000)']))
+  })
+
+  it('the hash that comes in while it turns takes the other’s place, and the check is made of it', () => {
+    const p = start('sending', { still: true })
+    expect(shown()).toBe(sorted(HASH))
+    p.stop()
+    const q = start('sent')
+    q.say(NEXT)
+    q.to('paid')
+    run(200)
+    expect(frames.size).toBe(0)
+    expect(shown()).toBe(sorted(NEXT))
   })
 
   it('a failure ends as the cross in the night’s red, and stops there', () => {

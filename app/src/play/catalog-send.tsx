@@ -4,10 +4,11 @@
 // relayer stand-in's quote for the transfer (lib/safe-quote.ts, quoteTransfer), Max less the fee
 // where the fee comes out of the amount (lib/send-max.ts), with the recipient checks and the
 // warning lists' entries, and the wallet's refusal where the Safe's ETH doesn't cover what it
-// sends and a fee in ETH (Q323). Signing is a stand-in: nothing is signed and nothing is sent. After the
-// hold the screen waits a moment, then shows what follows a signature (screens/send-result.tsx) on
-// a stand-in run: Sending, Sent, then in its block, then Paid, with the way to its details; the play
-// page's setting send:standIn may end it at Sending, at Sent or at a failure, or show one still
+// sends and a fee in ETH (Q323). Signing is a stand-in: nothing is signed and nothing is sent. The
+// hold leads straight to what follows it (screens/send-result.tsx) on
+// a stand-in run: Sending while it signs and after, Sent, then in its block, then Paid, with the way to its details; the play
+// page's setting send:standIn may end it at Sending, at Sent or at a failure, or lead back to the
+// review as a payment that failed before it was saved does, or show one still
 // picture a step. Sent with "Send when gas is low" checked, it waits instead (send:lowGasWaiting): Home's
 // block counts it, and its own screen, a stand-in of the wallet's pending screen, cancels it. From
 // a Safe that needs more than one signature the hold only signs ("Hold to sign"), and the run stops
@@ -54,18 +55,19 @@ import { catalogFees } from './catalog-fees'
 
 export const TEXTS = {
   quoting: 'Asking the relayer for its quote',
-  sending: 'Signing (play page only)',
+  /** why the stand-in payment came back to its review (send:standIn, its end at unsent) */
+  unsent: 'Your RPC endpoint didn’t answer.',
 }
 
-/** How long the stand-in signature takes before its result shows. */
-export const SENT_WAIT_MS = 1000
+/** How long the stand-in signature takes, on the payment's screen. */
+export const SIGN_MS = 700
 
 /** The play page's setting for the stand-in run after the signature: where it ends, Paid where
  * none is set, and `still`, one still picture a step, as with reduced motion; `behind`, the
  * Safe's nonce whose transaction goes first while a shared Safe's is sending (standInActs), as the
  * relayer holds it. */
 export const STAND_IN_KEY = 'send:standIn'
-export type StandIn = { end?: 'paid' | 'sending' | 'sent' | 'failed'; still?: boolean; behind?: number }
+export type StandIn = { end?: 'paid' | 'sending' | 'sent' | 'failed' | 'unsent'; still?: boolean; behind?: number }
 
 /** How long each step of the stand-in run stands before the next. */
 export const STEP_MS = 1500
@@ -79,7 +81,7 @@ export const STAND_IN_BLOCK = 21_345_678n
  * only signed, Waiting for signatures. */
 export function standInSteps(end: StandIn['end'] | 'signatures'): [ResultPhase, number][] {
   if (end === 'signatures') return [['signatures', 0]]
-  if (end === 'sending') return [['sending', 0]]
+  if (end === 'sending' || end === 'unsent') return [['sending', 0]]
   if (end === 'failed') return [['sending', 0], ['failed', STEP_MS]]
   if (end === 'sent') return [['sending', 0], ['sent', STEP_MS]]
   return [['sending', 0], ['sent', STEP_MS], ['included', 2 * STEP_MS], ['paid', 3 * STEP_MS]]
@@ -177,11 +179,9 @@ export function catalogPort(env: Env, at: { chain: number; safe: Address; homeCh
         listed,
       }
     },
-    // A stand-in for the signature: nothing is signed and nothing is sent. It waits a moment, as a
-    // signature would, then the host shows the stand-in run of what follows (StandInResult).
-    async sign(review, step, choice) {
-      step(TEXTS.sending)
-      await new Promise((r) => setTimeout(r, SENT_WAIT_MS))
+    // A stand-in for the signature: nothing is signed and nothing is sent. The host shows the
+    // stand-in run at once (StandInResult), as the wallet does.
+    async sign(review, _step, choice) {
       sent(review, choice)
     },
   }
@@ -264,13 +264,15 @@ export function StandInWaiting(props: { chain: number; safe: Address }) {
  * Safe transaction hash's) once Paid, as the wallet's own (screens/flat-send.tsx, FlatResult); none
  * after a failure, where nothing was sent. The recipient's name from
  * the address book, else from the person's own accounts. "Try again" after a failure runs it again,
- * to Paid, on a screen drawn anew, so the picture starts again too. Nothing until the settings are
- * read. */
-export function StandInResult(props: { db: IDBDatabase; review: SendReview; chain: number; safe: Address; home: string; details: string; own: OwnAccounts }) {
+ * to Paid, on a screen drawn anew, so the picture starts again too. It signs for SIGN_MS first, and
+ * where the setting ends it there, leads back to the review (`onUnsent`). Nothing until the settings
+ * are read. */
+export function StandInResult(props: { db: IDBDatabase; review: SendReview; chain: number; safe: Address; home: string; details: string; own: OwnAccounts; onUnsent?: (why: string) => void }) {
   const { review } = props
   const [set, setSet] = useState<{ standIn: StandIn; name: string | null; of: number } | null>(null)
   const [phase, setPhase] = useState<ResultPhase>(review.sends === false ? 'signatures' : 'sending')
   const [run, setRun] = useState(0)
+  const [signing, setSigning] = useState(true)
   useEffect(() => {
     let live = true
     void (async () => {
@@ -288,8 +290,10 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
   }, [])
   useEffect(() => {
     if (!set) return
+    setSigning(true)
+    const signed = setTimeout(() => (set.standIn.end === 'unsent' && props.onUnsent ? props.onUnsent(TEXTS.unsent) : setSigning(false)), SIGN_MS)
     const timers = standInSteps(review.sends === false ? 'signatures' : run > 0 ? 'paid' : set.standIn.end).map(([p, at]) => setTimeout(() => setPhase(p), at))
-    return () => timers.forEach(clearTimeout)
+    return () => [signed, ...timers].forEach(clearTimeout)
   }, [set, run])
   if (!set) return null
   // paid from its block on, as the wallet's own
@@ -303,11 +307,12 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
       to={review.to}
       name={set.name}
       chain={props.chain}
-      hash={phase === 'signatures' ? null : standInHash(review, 'tx')}
+      hash={phase === 'included' || phase === 'paid' ? standInHash(review, 'tx') : null}
       safeTxHash={standInHash(review, 'safe')}
       block={STAND_IN_BLOCK}
       signatures={{ have: 1, of: set.of }}
       relayed
+      signing={signing}
       still={!!set.standIn.still}
       home={props.home}
       details={phase === 'paid' || settling ? props.details : undefined}
@@ -320,12 +325,13 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
 }
 
 /** Send at /safe/{chain}/{safe}/send…, `rest` what follows "send" (screens/send.tsx, sendRoute):
- * its list, or its form on a token, through the catalog's port; after the stand-in signature, its
- * result. Nothing while the member's own accounts are read. */
+ * its list, or its form on a token, through the catalog's port; from the hold on, its result over it,
+ * or the review back with why nothing was sent. Nothing while the member's own accounts are read. */
 export function CatalogSend(props: { chain: number; safe: Address; rest: string[] }) {
   const app = useApp()
   const own = useJoinedOwn()
   const [sent, setSent] = useState<SendReview | null>(null)
+  const [unsent, setUnsent] = useState<{ why: string } | null>(null)
   if (props.rest[0] === 'waiting') return <StandInWaiting chain={props.chain} safe={props.safe} />
   if (!own) return null
   const route = sendRoute(props.rest)
@@ -339,10 +345,24 @@ export function CatalogSend(props: { chain: number; safe: Address; rest: string[
       .then(() => go(sendWaiting(props.chain, props.safe)))
   }
   const port = catalogPort(app.env, { chain: props.chain, safe: props.safe, homeChain, owner: app.safeAccount ? getAddress(app.safeAccount.owner) : null, own }, signed)
-  if (sent) return <StandInResult db={app.env.db} review={sent} chain={props.chain} safe={props.safe} home={port.paths.home} details={detailPage(homeChain, props.safe, props.chain, standInHash(sent, 'safe'))} own={own} />
+  const over = sent && (
+    <StandInResult
+      db={app.env.db}
+      review={sent}
+      chain={props.chain}
+      safe={props.safe}
+      home={port.paths.home}
+      details={detailPage(homeChain, props.safe, props.chain, standInHash(sent, 'safe'))}
+      own={own}
+      onUnsent={(why) => {
+        setSent(null)
+        setUnsent({ why })
+      }}
+    />
+  )
   // a form opened from a token's page leads back to it; from the list, to the list
   const back = route.from === 'token' && route.token !== undefined ? tokenPage(homeChain, props.safe, route.token, props.chain) : undefined
-  return <Send port={port} token={route.token} back={back} />
+  return <Send port={port} token={route.token} back={back} over={over} unsent={unsent} />
 }
 
 /** The play page's setting for the stand-in Sign and Send on a queued transaction's review: where
@@ -356,18 +376,19 @@ const held = new Map<string, { at: number; completes: boolean }>()
  * signed and nothing is sent. Before the hold, where it stands is the queue's count (flows.ts,
  * collect); after it, a signature that completes the threshold, or a hand-in, runs as Send's
  * stand-in run does (standInSteps, the setting send:standIn), its Sending held behind the Safe's
- * nonce `behind` where one is given, and one that doesn't waits with one more signature. A call to
+ * nonce `behind` where one is given, its end at unsent leading back to the review, and one that doesn't waits with one more signature. A call to
  * the Safe itself is refused as the wallet refuses it (teamSelfCall). */
 export function standInActs(env: Env, chain: number, safe: Address, end: StandIn['end'], behind?: number): TxActions {
-  const run = async (hash: Hex, step: (label: string) => void, send: boolean) => {
-    step(TEXTS.sending)
+  const run = async (hash: Hex, send: boolean) => {
     const c = await collect(env, chain, safe, hash)
-    await new Promise((r) => setTimeout(r, SENT_WAIT_MS))
+    await new Promise((r) => setTimeout(r, SIGN_MS))
+    if (end === 'unsent') throw new Error(TEXTS.unsent)
     held.set(hash.toLowerCase(), { at: Date.now(), completes: send || c.sigs.length + 1 >= c.threshold })
   }
   return {
-    sign: (hash, step) => run(hash, step, false),
-    send: (hash, step) => run(hash, step, true),
+    sign: (hash) => run(hash, false),
+    send: (hash) => run(hash, true),
+    kept: async (hash) => held.has(hash.toLowerCase()),
     refusal: (tx) => teamSelfCall(tx, safe),
     recheck: STEP_MS / 3,
     async standing(_tx, hash): Promise<TeamStanding> {

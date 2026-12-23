@@ -4,8 +4,8 @@
 // transaction (screens/team-send.tsx, TeamResult), rendered into a small DOM (test/mini-dom.ts) with
 // the result screen itself a stand-in that keeps the props it is given, as the wallet's own
 // payment's is (flat-result.test.ts): Waiting for signatures or Sending as the hold's run runs, its
-// steps unsaid; Check receipt in its block alone; a refusal before anything was signed ends Failed in
-// its words; a post that failed is held to send again; one already on its way is followed at once;
+// steps unsaid; Check receipt in its block alone; a failure before this browser's signature was saved leads back to the
+// review with why, a refusal after it ends Failed in its words; a post that failed is held to send again; one already on its way is followed at once;
 // Transaction details once Paid (its route opening it: flat-result.test.ts).
 
 import { h, render } from 'preact'
@@ -114,12 +114,12 @@ const lines = () => last().children as { props: { step?: unknown; error?: string
 
 /** The result after a hold whose run is `start` (none: already on its way), where it stands read by
  * `standing`; `sends`: the hold sends it. */
-async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; details?: string; recheck?: number; onAgain?: () => void; onRefused?: () => void; held?: () => Promise<boolean>; renew?: () => Promise<void> }) {
+async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; details?: string; recheck?: number; onAgain?: () => void; onRefused?: () => void; held?: () => Promise<boolean>; kept?: () => Promise<boolean>; onUnsent?: (why: string) => void; renew?: () => Promise<void> }) {
   const handIn = vi.fn(async () => {})
   const review = { to: TO, amount: 10n ** 16n, decimals: 18, unit: 'ETH', sends: o.sends }
   // a screen of its own each time, as after each hold
   await act(() => render(null, root as never))
-  await act(() => render(h(TeamResult, { env: env as never, chain: CHAIN, home: `/safe/${CHAIN}/${SAFE}`, own, review, hash: HASH, details: o.details, start: o.start, standing: o.standing, handIn, held: o.held, recheck: o.recheck, onAgain: o.onAgain, onRefused: o.onRefused, renew: o.renew }), root as never))
+  await act(() => render(h(TeamResult, { env: env as never, chain: CHAIN, home: `/safe/${CHAIN}/${SAFE}`, own, review, hash: HASH, details: o.details, start: o.start, standing: o.standing, handIn, held: o.held, kept: o.kept, onUnsent: o.onUnsent, recheck: o.recheck, onAgain: o.onAgain, onRefused: o.onRefused, renew: o.renew }), root as never))
   for (let i = 0; i < 5; i++) await settle()
   return handIn
 }
@@ -155,7 +155,36 @@ describe('the result after a hold on a team Safe’s transaction', () => {
     expect(last().onCheck).toBeTypeOf('function')
   })
 
-  it('refused before anything was signed: Failed in the refusal’s words; Try again back to the review after that refusal, to a new payment after any failure', async () => {
+  it('failing before this browser’s signature is saved: back to the review with why, never Failed, no hold to send again; Signing until then', async () => {
+    let fail = (_: Error) => {}
+    const start = vi.fn(() => new Promise<void>((_, no) => (fail = no)))
+    const onUnsent = vi.fn()
+    const standing = vi.fn(async (): Promise<TeamStanding> => ({ phase: 'signatures', have: 1, of: 2 }))
+    await result({ start, standing, sends: false, kept: async () => false, onUnsent })
+    expect(last()).toMatchObject({ phase: 'signatures', signing: true })
+    await act(async () => fail(new Error('RPC down')))
+    for (let i = 0; i < 3; i++) await settle()
+    expect(onUnsent.mock.calls).toEqual([['RPC down']])
+    expect(F.shown.some((p) => p.phase === 'failed' || p.onResend)).toBe(false)
+    expect([start.mock.calls.length, standing.mock.calls.length]).toEqual([1, 0])
+  })
+
+  it('failing after it is saved, or where that can’t be read: it stays here, the same signature held to send again', async () => {
+    const lost = async () => Promise.reject(new ServiceError(POST_TEXTS.lost))
+    for (const kept of [async () => true, async () => Promise.reject(new Error('The vault is locked.'))]) {
+      const onUnsent = vi.fn()
+      await result({ start: lost, standing: async () => ({ phase: 'signatures', have: 1, of: 2 }), sends: false, kept, onUnsent })
+      expect(onUnsent).not.toHaveBeenCalled()
+      expect(last()).toMatchObject({ phase: 'signatures', signing: false })
+      expect(last().onResend).toBeTypeOf('function')
+    }
+    // the relayer's queue refused it after it was signed: Failed, not "nothing was signed"
+    const onUnsent = vi.fn()
+    await result({ start: async () => Promise.reject(new Refused('full')), standing: async () => ({ phase: 'signatures', have: 1, of: 2 }), kept: async () => true, onUnsent })
+    expect([last().phase, onUnsent.mock.calls.length]).toEqual(['failed', 0])
+  })
+
+  it('refused with no signature of this browser to look for: Failed in the refusal’s words; Try again back to the review after that refusal, to a new payment after any failure', async () => {
     const onRefused = vi.fn()
     const standing = vi.fn(async (): Promise<TeamStanding> => ({ phase: 'signatures', have: 1, of: 2 }))
     await result({ start: async () => Promise.reject(new Refused('Winterlock doesn’t sign this. It pays a refund to someone other than the relayer.')), standing, onRefused })

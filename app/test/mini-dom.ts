@@ -284,6 +284,8 @@ export class MiniElement extends MiniNode {
     return null
   }
   querySelectorAll(selector: string): MiniElement[] {
+    // this element's own children alone
+    if (selector.startsWith(':scope > ')) return this.children.filter((c) => matchesSelector(c, selector.slice(9)))
     const out: MiniElement[] = []
     const walk = (n: MiniNode) => {
       for (const c of n.childNodes) {

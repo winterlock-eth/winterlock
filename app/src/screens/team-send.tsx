@@ -1,14 +1,15 @@
 // Send on a team Safe in the wallet (#275, S6): our Send (screens/send.tsx) through a team port, as
 // flat-send.tsx is the wallet's own Safe's (W2). The review is the wallet's transfer checks at the
 // Safe's next free nonce, quoted with no signers named (lib/team-send.ts); the hold proposes it:
-// this browser's vote, sealed, posted to the relayer's queue. Then our result screen follows it:
-// Waiting for signatures with its count, Sending once the signer who completed it handed it in, Sent
+// this browser's vote, sealed, posted to the relayer's queue. From the hold on our result screen
+// follows it, back to the review with why where nothing was signed: Waiting for signatures with its count, Sending once the signer who completed it handed it in, Sent
 // once the relayer has put it on its way, in
 // its block, Paid, and its details once Paid; Failed where another transaction used its nonce. A post whose answer was lost
 // goes again from there as the same bytes. A queued transaction's Sign and Send, on its review
 // (transaction.tsx), are the same library's (teamActions), and after their hold the same result
 // screen follows it (TeamResult), as the wallet's own payment's does (Q300).
 
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, type Hex, isAddressEqual } from 'viem'
 import { useApp } from '../app'
@@ -25,7 +26,7 @@ import { addressBook } from '../lib/recipient-book'
 import type { OwnAccounts } from '../lib/recipients'
 import type { SendPort, SendReview } from '../lib/send-port'
 import { sendList, sendPick } from '../lib/send-routes'
-import { FeeMovedError, RelayerStandingError, TEAM_TEXTS, type TeamProposal, type TeamStanding, proposeTeam, relayerHoldsVote, reviewAgain, reviewTeamTransfer, sendTeam, signTeam, teamSelfCall, teamStanding } from '../lib/team-send'
+import { FeeMovedError, RelayerStandingError, TEAM_TEXTS, type TeamProposal, type TeamStanding, keepsVote, proposeTeam, relayerHoldsVote, reviewAgain, reviewTeamTransfer, sendTeam, signTeam, teamSelfCall, teamStanding } from '../lib/team-send'
 import { ErrorLine, Progress, Screen, useAction } from '../ui'
 import { TEXTS as FLAT_TEXTS, keyOf, maxEth, safeRows, safeToken, sendReviewOf, withChecks } from './flat-send'
 import { SEND_TEXTS, Send, sendRoute } from './send'
@@ -109,11 +110,12 @@ function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?:
 /** Our result screen after a hold on a team Safe's transaction, as the wallet's own payment has it
  * (flat-send.tsx, FlatResult): `start`, what the hold does (the proposal, a signature, a hand-in),
  * run once as the screen opens, its steps unsaid as the wallet's are; none where it is already on
- * its way. Waiting for signatures as it counts them where it only signs (`review.sends` false),
+ * its way. Where the hold signs (`kept` given), Signing until it is posted. Waiting for signatures as it counts them where it only signs (`review.sends` false),
  * else Sending, and Sent once the relayer says it is on its way; then Paid from its block on, or Failed, where it stands (`standing`) read again
  * every `recheck` ms (RECHECK_MS where unsaid) until its block is final. Check receipt while it is
- * in its block with another outcome. A refusal before anything was signed ends Failed with its
- * words. Try again leads back: after any failure where it leads to a new payment (`onAgain`, the
+ * in its block with another outcome. A failure before this browser's signature was saved (`kept`
+ * false) leads back to the review with its words (`onUnsent`): nothing was sent. A refusal after it
+ * ends Failed with its words. Try again leads back: after any failure where it leads to a new payment (`onAgain`, the
  * proposer's form), after that refusal alone where it leads back to the review (`onRefused`). A
  * post that failed is held to send again, as the same bytes, unless the relayer's queue turns out
  * to hold this browser's vote (`held`): then it counts as posted; a fully signed one nobody handed
@@ -134,6 +136,9 @@ export function TeamResult(props: {
   standing: () => Promise<TeamStanding>
   handIn: (step: Step) => Promise<unknown>
   held?: () => Promise<boolean>
+  /** whether this browser's signature of it is saved, where the hold signs it */
+  kept?: () => Promise<boolean>
+  onUnsent?: (why: string) => void
   recheck?: number
   onAgain?: () => void
   onRefused?: () => void
@@ -183,10 +188,13 @@ export function TeamResult(props: {
       try {
         await props.start!(said ? step : () => {})
       } catch (e) {
+        // not saved, so not sent either; where that read fails it may be, and stays here
+        const unsent = !!props.onUnsent && !!props.kept && !(await props.kept().catch(() => true))
         if (!live.current) return
+        if (unsent) return props.onUnsent!(short(e))
         if (e instanceof FeeMovedError) setMoved(true)
         else {
-          // refused before anything was signed: Failed, in the refusal's words
+          // refused by the relayer's queue: Failed, in the refusal's words
           if (!(e instanceof Refused)) throw e
           setRefused(true)
           setAt({ phase: 'failed', hash: null, why: short(e) })
@@ -255,6 +263,7 @@ export function TeamResult(props: {
       unsent={at.ready}
       behind={at.behind}
       relayed
+      signing={!!props.kept && !posted && !act.error}
       home={props.home}
       details={at.phase === 'paid' || (at.phase === 'failed' && at.hash) ? props.details : undefined}
       busy={act.busy}
@@ -270,12 +279,16 @@ export function TeamResult(props: {
 }
 
 /** Send at /safe/{chain}/{safe}/send… for a team Safe in the wallet (screens/wallet-shell.tsx):
- * its list, or its form on a token, through the team port; after the hold, the result. */
+ * its list, or its form on a token, through the team port; from the hold on, the result over it, or
+ * the review back with why nothing was sent. */
 export function TeamSend(props: { wallet: FlatAccount; chain: number; safe: Address; rest: string[] }) {
   const app = useApp()
   const { own, error: ownError, retry: retryOwn } = useJoinedOwnState()
   const reviews = useRef(new Map<string, TeamProposal>()).current
   const [sent, setSent] = useState<Proposed | null>(null)
+  const [unsent, setUnsent] = useState<{ why: string } | null>(null)
+  // a payment after a failed one starts on a form of its own
+  const [n, setN] = useState(0)
   const [renewed, setRenewed] = useState<TeamProposal | null>(null)
   const home = `/safe/${props.chain}/${props.safe}`
   if (!own)
@@ -289,12 +302,13 @@ export function TeamSend(props: { wallet: FlatAccount; chain: number; safe: Addr
     ) : null
   const route = sendRoute(props.rest)
   const port = teamPort(app.env, { wallet: props.wallet, chain: props.chain, safe: props.safe, own }, reviews, setSent)
+  let over: ComponentChildren
   if (sent) {
     const { proposal } = sent
     const { env } = app
     const act = teamActions(env, props.chain, props.safe, proposal.owner)
     if (renewed) return <AgainReview p={renewed} transfer={sent.review} act={act} own={own} back={port.paths.home} details={(hash) => detailPage(props.chain, props.safe, props.chain, hash)} />
-    return (
+    over = (
       <TeamResult
         env={env}
         chain={props.chain}
@@ -310,12 +324,20 @@ export function TeamSend(props: { wallet: FlatAccount; chain: number; safe: Addr
         standing={async () => teamStanding(env, await connectFlat(), props.safe, proposal.tx, proposal.hash)}
         handIn={(step) => sendTeam(env, props.chain, props.safe, proposal.hash, step)}
         held={() => relayerHoldsVote(env, props.chain, props.safe, proposal.owner, proposal.hash)}
-        onAgain={() => setSent(null)}
+        kept={() => keepsVote(env, props.chain, props.safe, proposal.hash)}
+        onUnsent={(why) => {
+          setSent(null)
+          setUnsent({ why })
+        }}
+        onAgain={() => {
+          setSent(null)
+          setN(n + 1)
+        }}
         renew={async (step) => setRenewed(await act.renew!(proposal.tx, step))}
       />
     )
   }
-  return <Send port={port} token={route.token} />
+  return <Send key={n} port={port} token={route.token} over={over} unsent={unsent} />
 }
 
 /** A queued transaction's Sign and Send on its review (transaction.tsx), as the wallet's signer
@@ -340,6 +362,7 @@ export function teamActions(env: Env, chain: number, safe: Address, owner: Addre
       forgetWaits(env.db)
     },
     held: (hash) => relayerHoldsVote(env, chain, safe, owner, hash),
+    kept: (hash) => keepsVote(env, chain, safe, hash),
     refusal: (tx) => teamSelfCall(tx, safe),
     standing: async (tx, hash) => teamStanding(env, await connectFlat(), safe, tx, hash),
   }

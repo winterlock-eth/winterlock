@@ -1,7 +1,9 @@
 // A site's transaction in the unified Option D review layout (design/components.css, 58):
 // the Send dusk band (.tx-band) on top showing what leaves/arrives, who receives or is allowed, or
-// the call summary when no estimate is available; Balance changes heading and estimate status
-// shared with BalanceChanges; security-critical decoded calls (execTransaction, batch, approve,
+// the call summary when no estimate is available; under it the Balance changes heading and the
+// estimate's status, shared with BalanceChanges, while it runs, where there is none or it failed, and
+// where nothing moves: once the band shows what moves, nothing is left to say there, and the heading
+// stands over the exact moves in Details; security-critical decoded calls (execTransaction, batch, approve,
 // owners, self, a raw call whose moves aren't known) visible outside Details; warnings only when
 // present; and a compact structured receipt below (.tx-receipt: Wallet, Fee, Total at most, inline
 // Details dropdown with a contract call's reading once the band says what it moves, exact moves,
@@ -570,16 +572,25 @@ export function SiteTxReview({
     d.kind === 'self' ||
     d.kind === 'owners' ||
     hasRegistryReading
+  // what moves is on the band: no heading with nothing under it (Q398)
+  const onBand = estState === 'ran' && moves.length > 0
   // a call (a site's swap, mostly) whose moves the estimate shows, or is still reading: the band says
   // what leaves and arrives and the warnings stand under it, so how the call reads folds into Details
   const foldCall =
     d.kind === 'raw' &&
     tx.operation === 0 &&
     !reads?.found.parts.some(p => 'reading' in p.result && p.result.reading.warnings.length > 0) &&
-    (estState === 'running' || (estState === 'ran' && moves.length > 0))
+    (estState === 'running' || onBand)
   // the called contract in full where the band names it short: an approval's token or operator
   // contract, an unlisted token's (a hover title is no help on touch)
   const showTarget = !hasCallBox && (d.kind === 'allowance' || d.kind === 'approval' || directUnlistedToken !== null)
+
+  const changes = { 'data-testid': 'balance-changes', 'data-state': estState, 'data-method': s?.kind === 'ran' ? s.method : undefined }
+  const changesTitle = (
+    <p class="t-small t-muted">
+      <BalanceChangesTitle behind={s?.kind === 'ran' && !!s.behind} />
+    </p>
+  )
 
   const callBox = hasCallBox && (
     <div class="stack stack--sm" data-testid="flat-site-call">
@@ -614,22 +625,22 @@ export function SiteTxReview({
         {bandContent}
       </div>
 
-      <div class="stack stack--sm" data-testid="balance-changes" data-state={estState} data-method={s?.kind === 'ran' ? s.method : undefined}>
-        <p class="t-small t-muted">
-          <BalanceChangesTitle behind={s?.kind === 'ran' && !!s.behind} />
-        </p>
-        <EstimateStatusNote
-          state={estState}
-          est={est}
-          error={estError}
-          host={rpcHost}
-          chainName={network}
-          it="your wallet"
-          fixed
-          hasFee={hasFee}
-          bar
-        />
-      </div>
+      {!onBand && (
+        <div class="stack stack--sm" {...changes}>
+          {changesTitle}
+          <EstimateStatusNote
+            state={estState}
+            est={est}
+            error={estError}
+            host={rpcHost}
+            chainName={network}
+            it="your wallet"
+            fixed
+            hasFee={hasFee}
+            bar
+          />
+        </div>
+      )}
 
       {hasCallBox && !foldCall && <div class="note t-small">{callBox}</div>}
 
@@ -760,17 +771,20 @@ export function SiteTxReview({
                 <ReadableBlock reads={reads} />
               </>
             )}
-            {moves.length > 0 && (
-              <dl class="kv" data-testid="flat-site-exact-moves">
-                {moves.map(m => (
-                  <Fragment key={`${m.key}:${m.dir}`}>
-                    <dt>{m.dir === 'out' ? 'Leaves (exact)' : 'Enters (exact)'}</dt>
-                    <dd>
-                      <AmountOf a={m.asset} amount={m.amount} tokens={mergedTokens} round="exact" />
-                    </dd>
-                  </Fragment>
-                ))}
-              </dl>
+            {onBand && (
+              <div class="stack stack--sm" {...changes}>
+                {changesTitle}
+                <dl class="kv" data-testid="flat-site-exact-moves">
+                  {moves.map(m => (
+                    <Fragment key={`${m.key}:${m.dir}`}>
+                      <dt>{m.dir === 'out' ? 'Leaves (exact)' : 'Enters (exact)'}</dt>
+                      <dd>
+                        <AmountOf a={m.asset} amount={m.amount} tokens={mergedTokens} round="exact" />
+                      </dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              </div>
             )}
             {tx.value > 0n && d.kind !== 'eth' && d.kind !== 'raw' && (
               <p class="t-small">

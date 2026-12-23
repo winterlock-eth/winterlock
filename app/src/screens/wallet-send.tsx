@@ -340,7 +340,7 @@ export function WalletSend(props: Props) {
       // Once the signed cancellation is saved in this browser, its review closes and the wallet
       // goes back to Home (reopen), the strip saying it goes out while its delivery goes on
       // (lib/submit-strip.ts).
-      const out = submit('cancelling', chain, wallet.safe, s => cancelPendingFlat(env, local, pending.hash, s, cancel.quote, cancel.tree), step)
+      const out = submit('cancelling', chain, wallet.safe, s => cancelPendingFlat(env, local, pending.hash, s, cancel.quote, cancel.tree), step, { hash: cancel.quote?.hash })
       try {
         await out.saved
       } catch (e) {

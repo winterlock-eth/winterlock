@@ -27,13 +27,11 @@ import { SafeSwitch } from '../screens/switcher'
 import { SubmitStrip } from '../screens/submit-strip'
 import { FlatDetail, flatHistory, flatTokenPage } from '../screens/wallet-shell'
 import { WalletContext } from '../wallet-context'
-import { PAID, PaidBar, PaidScreen } from './catalog-paid'
 import { standInCore } from './core'
 import { SETUP_TRY, SETUP_TRY_ROUTE, SetupTry } from './setup-tries'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
 import { FLAT_TOKEN, SITE_ASK } from './states'
 import { JOIN_GRANT, JOIN_SAMPLE, joinSample } from './states-join'
-import { PAID_ROUTE } from './states-paid'
 import { TEAM, TEAM_SIGNERS } from './states-team'
 import { DOORS, READY_OVER } from './states-welcome'
 import { FLAT_LIST } from './states-flat-activity'
@@ -93,9 +91,8 @@ export function Catalog({ db }: { db: IDBDatabase }) {
                   <HeaderSheet.Provider value={siteAsk(db)}>
                     <SiteSlot.Provider value={{ bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
                       {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx); the
-                          submitting strip, where a state set one (play/states-strip.ts), or a try at the bar's end
-                          (play/states-paid.ts) */}
-                      <HeaderStrip.Provider value={PAID.bar ? <PaidBar spec={PAID.bar} /> : <SubmitStrip />}>
+                          submitting strip, where a state set one (play/states-strip.ts) */}
+                      <HeaderStrip.Provider value={<SubmitStrip />}>
                         <OwnWaitingContext.Provider value={standInWaiting}>{page(path, device)}</OwnWaitingContext.Provider>
                       </HeaderStrip.Provider>
                     </SiteSlot.Provider>
@@ -167,7 +164,6 @@ function siteAsk(db: IDBDatabase) {
 
 /** The catalog's screen at `path` (screens/router.tsx). */
 export function page(path: string, device: SafeAccount | null) {
-  if (path === PAID_ROUTE && PAID.screen) return <PaidScreen spec={PAID.screen} />
   if (path === SETUP_TRY_ROUTE && SETUP_TRY.look) return <SetupTry look={SETUP_TRY.look} />
   return welcomeOption(path, device) ?? route(path, device, CATALOG)
 }

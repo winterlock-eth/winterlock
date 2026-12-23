@@ -1,13 +1,14 @@
 // The screen after signing a payment (design/components.css, 53): what was sent and to whom, its
-// state in words, "Sending", "Sent" once the relayer has put it on its way, "In block 21,345,678",
+// state in words, "Sending" from the hold on, "Sent" once the relayer has put it on its way, "In block 21,345,678",
 // "Paid" or "Failed", the transaction's hash with its copy and, right of it, the way to its page on
 // the network's explorer, the way back to Home and, where the host gives it, the way to its details
 // as Activity opens them. All of it stands on the buttons; the height it leaves free over the amount
-// is the picture's (design/visuals/paid.js, V-44): hex characters floating in a turning field while
-// it is sent, which fly together into the check once paid, or into the cross on a failure. With
+// is the picture's (design/visuals/paid.js, V-44): the 64 characters of the hash shown, floating in a
+// turning field while it is sent, which fly together into the check once paid, or into the cross on a
+// failure. With
 // reduced motion, and where `still` asks for it, one still frame a phase. The line under the state
 // keeps its room in every phase, and the foot its rows from Sending to Paid, or to a failure's two
-// buttons, so nothing moves. A team Safe's payment waits for signatures first: "Waiting for
+// buttons, so nothing moves; the explorer's link has its room before there is a transaction hash. A team Safe's payment waits for signatures first: "Waiting for
 // signatures", with its count, the field turning slowly.
 //
 // Props only: the host reads the payment, checks its receipt and sends it again; this screen reads
@@ -37,6 +38,11 @@ export const RESULT_TEXTS = {
   unsent: 'Not sent',
   signaturesNote: (have: number, of: number) => `${have} of ${of} signatures`,
   sending: 'Sending',
+  /** a team Safe's payment while this browser signs it, before it waits for the other signatures */
+  signing: 'Signing',
+  /** under Sending, until the signed payment is saved in this browser */
+  signingNote: 'Signing it.',
+  signingRelayed: 'Signing it, then on to the relayer.',
   /** under Sending, through a relayer, until it says the payment is on its way (Sent) */
   handing: 'Handing it to the relayer.',
   /** the relayer has put it on its way: not in a block yet */
@@ -53,7 +59,8 @@ export const RESULT_TEXTS = {
   failedNote: 'Nothing was sent.',
   network: 'Network',
   hash: 'Transaction hash',
-  safeTxHash: 'Safe transaction hash',
+  /** short, so it clears the hash and the explorer's room at 320 px */
+  safeTxHash: 'Safe tx hash',
   check: 'Check receipt',
   resend: 'Hold to send it again',
   again: 'Try again',
@@ -87,6 +94,8 @@ export interface SendResultProps {
   signatures?: { have: number; of: number }
   /** it has them all, and it is still here: said in the place of Waiting for signatures */
   unsent?: boolean
+  /** this browser is still signing it: nothing was handed on yet */
+  signing?: boolean
   /** while it is sending: the Safe's nonce, where it waits behind that earlier transaction */
   behind?: bigint
   /** it goes out through a relayer, whose Sent follows Sending */
@@ -115,8 +124,8 @@ export function SendResult(props: SendResultProps) {
   const { phase, chain, hash } = props
   const sending = phase === 'sending' || phase === 'sent' || phase === 'included'
   const waiting = phase === 'signatures' || sending
-  const explorer = hash ? CHAINS.find((c) => c.id === chain)?.explorer : undefined
-  const url = explorer ? `${explorer}/tx/${hash}` : null
+  const explorer = CHAINS.find((c) => c.id === chain)?.explorer
+  const url = explorer && hash ? `${explorer}/tx/${hash}` : null
   const named = explorerName(url)
   const view = named ? DETAIL_TEXTS.view(named) : DETAIL_TEXTS.viewAny
   const primaryTaken = (phase === 'failed' && !!props.onAgain) || (waiting && (!!props.onResend || !!props.onReview))
@@ -129,7 +138,7 @@ export function SendResult(props: SendResultProps) {
       <div class="send-result">
         <div class="send-result__stage" aria-hidden="true" data-testid="send-result-stage">
           {/* in a block with an outcome other than Paid, it still waits */}
-          <PaidPicture look={LOOKS.airy} phase={phase === 'included' ? 'sent' : phase} still={props.still} />
+          <PaidPicture look={LOOKS.airy} phase={phase === 'included' ? 'sent' : phase} hash={hash ?? props.safeTxHash} still={props.still} />
         </div>
         <section class="poster" aria-label={RESULT_TEXTS.title}>
           <PosterFigure value={props.amount.value} decimals={props.amount.decimals} unit={props.amount.unit} testid="result-amount" />
@@ -156,6 +165,8 @@ export function SendResult(props: SendResultProps) {
                   <CopyValue text={hash ?? props.safeTxHash} label={DETAIL_TEXTS.copyHash} testid="result-copy-hash">
                     <ShortAddr value={hash ?? props.safeTxHash} />
                   </CopyValue>
+                  {/* its room from the start, so the hash stays where it is once there is a link */}
+                  {!url && explorer && <span class="send-result__room" aria-hidden="true" />}
                   {url && (
                     <a class="send-result__explorer" href={url} target="_blank" rel="noreferrer noopener" title={view} aria-label={`${view}${DETAIL_TEXTS.newTab}`} data-testid="result-explorer">
                       <svg aria-hidden="true" focusable="false">
@@ -210,10 +221,12 @@ export function SendResult(props: SendResultProps) {
 function State(props: SendResultProps) {
   const { phase } = props
   const [testid, mark, glyph, words, note] =
-    phase === 'signatures'
+    phase === 'signatures' && props.signing
+      ? (['pending-signing', 'pending', 'state-part', RESULT_TEXTS.signing, ''] as const)
+      : phase === 'signatures'
       ? (['pending-signatures', 'pending', 'state-part', props.unsent ? RESULT_TEXTS.unsent : RESULT_TEXTS.signatures, props.signatures ? RESULT_TEXTS.signaturesNote(props.signatures.have, props.signatures.of) : ''] as const)
       : phase === 'sending'
-      ? (['pending-kind', 'pending', 'state-part', RESULT_TEXTS.sending, props.behind !== undefined ? RESULT_TEXTS.sendingBehind(props.behind) : props.relayed ? RESULT_TEXTS.handing : RESULT_TEXTS.sendingNote] as const)
+      ? (['pending-kind', 'pending', 'state-part', RESULT_TEXTS.sending, props.signing ? (props.relayed ? RESULT_TEXTS.signingRelayed : RESULT_TEXTS.signingNote) : props.behind !== undefined ? RESULT_TEXTS.sendingBehind(props.behind) : props.relayed ? RESULT_TEXTS.handing : RESULT_TEXTS.sendingNote] as const)
       : phase === 'sent'
       ? (['pending-kind', 'pending', 'state-part', RESULT_TEXTS.sent, RESULT_TEXTS.sendingNote] as const)
       : phase === 'included'
