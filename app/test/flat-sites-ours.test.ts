@@ -16,6 +16,7 @@ import { PERMIT2 } from '../src/lib/approvals'
 import { ETH_LOG_SIMULATE } from '../src/lib/balance-changes'
 import { GUARD_MS } from '../src/lib/click-guard'
 import { openDb, putSetting } from '../src/lib/db'
+import { passkey, setPasskey } from '../src/lib/passkey'
 import { typedMessage } from '../src/lib/dapp-message'
 import type { FlatAsk, SiteTx } from '../src/lib/flat-dapps'
 import { flatTokens, readFlatHoldings } from '../src/lib/flat-home'
@@ -24,11 +25,12 @@ import { seenTokens } from '../src/lib/held-tokens'
 import { putBookEntry } from '../src/lib/recipient-book'
 import { ERC20_ABI, MAX_UINT256, batchTx, execCalldata, safeTx } from '../src/lib/safe'
 import { soloSafe } from '../src/lib/solo'
+import { createPasskeyVault, createVault } from '../src/lib/vault'
 import { AppContext } from '../src/app'
 import { ConnectedSiteRow, ConnectedSitesNone, MessageAsk } from '../src/screens/dapp-ask'
 import { FlatReader, TEXTS as REVIEW_TEXTS } from '../src/screens/flat-site-review'
 import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar, isFullSiteAsk } from '../src/screens/flat-sites'
-import { Addr, HOLD_MS } from '../src/ui'
+import { Addr, HOLD_MS, ScreenDb } from '../src/ui'
 import { WalletContext } from '../src/wallet-context'
 import { ChainStandIn, revert } from './chain-stand-in'
 import { DomEvent, MiniDocument, MiniElement, MiniNode } from './mini-dom'
@@ -367,6 +369,59 @@ describe('a site’s request in the flat wallet', () => {
     await tap('dapp-reject')
     expect(a.rejected).toBe(1)
   })
+
+  it('where a passkey locks the wallet, no message is signed without it: a sign-in, bytes, typed data, 32 bytes; a closed prompt signs nothing, and Reject closes an open one (Q388)', async () => {
+    const typed = { types: { Mail: [{ name: 'to', type: 'address' }] }, primaryType: 'Mail', domain: { name: 'Mail', chainId: 31337 }, message: { to: OWNER } }
+    const read = typedMessage([SAFE, JSON.stringify(typed)], SAFE, 31337)
+    const message = (o: object) => ({ method: 'personal_sign' as const, hash: hashMessage('x'), body: 'x', permit: false, ...o })
+    const hash = `0x${'ab'.repeat(32)}` as Hex
+    const messages = [
+      { sign: 'dapp-sign', message: message({ body: 'Sign in to App Example.' }) },
+      { sign: 'dapp-sign', message: message({ view: { hex: '0xdeadbeef' } }) },
+      { sign: 'dapp-sign', message: message({ method: 'eth_signTypedData_v4', hash: read.hash, view: read.view }) },
+      { sign: 'dapp-sign-hold', message: message({ hash, view: { hex: hash }, check: { hashLike: true } }) },
+    ]
+    const real = passkey()
+    const prompts: { answer: (ok: boolean) => void; signal?: AbortSignal }[] = []
+    setPasskey({ ...real, available: async () => 'yes', confirm: (_db, signal) => new Promise((answer) => prompts.push({ answer, signal })) })
+    try {
+      const db = await openDb(new IDBFactory())
+      await createPasskeyVault(db, { id: '0x01', transports: [], kind: 'platform' }, new Uint8Array(32), new Uint8Array(32).fill(7))
+      for (const m of messages) {
+        const a = ask({ message: m.message as never })
+        await show(h(ScreenDb.Provider, { value: db }, h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true })), db)
+        expect(q(m.sign)!.getAttribute('data-confirm')).toBe('passkey')
+        await act(() => new Promise((r) => setTimeout(r, GUARD_MS + 50)))
+        await tap(m.sign)
+        expect([prompts.length, a.approved]).toEqual([1, 0])
+        await act(async () => prompts.pop()!.answer(false))
+        expect(a.approved).toBe(0)
+        await tap(m.sign)
+        await act(async () => prompts.pop()!.answer(true))
+        expect(a.approved).toBe(1)
+        // the request answered on the other button while the prompt is open: the prompt goes with it
+        await tap(m.sign)
+        await tap('dapp-reject')
+        expect(a.rejected).toBe(1)
+        await act(() => render(null, root as never))
+        const { answer, signal } = prompts.pop()!
+        expect(signal!.aborted).toBe(true)
+        await act(async () => answer(true))
+        expect(a.approved).toBe(1)
+      }
+      // with a password, one press signs, as before
+      const other = await openDb(new IDBFactory())
+      await createVault(other, 'a test password', 1)
+      const a = ask({ message: messages[0].message as never })
+      await show(h(ScreenDb.Provider, { value: other }, h(FlatSiteAsk, { ask: a, offline: false, wallet: WALLET, sheet: true })), other)
+      expect(q('dapp-sign')!.getAttribute('data-confirm')).toBeNull()
+      await act(() => new Promise((r) => setTimeout(r, GUARD_MS + 50)))
+      await tap('dapp-sign')
+      expect([a.approved, prompts.length]).toEqual([1, 0])
+    } finally {
+      setPasskey(real)
+    }
+  }, 20_000)
 
   it('FlatSiteAsk never writes simulated tokens to Home on reject or approve (flat-dapps records from receipt.logs alone)', async () => {
     const airdrop = getAddress('0x00000000000000000000000000000000000a12d0')

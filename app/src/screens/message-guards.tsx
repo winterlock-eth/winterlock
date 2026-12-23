@@ -10,7 +10,7 @@ import { permitUnlimited, suppliesIn } from '../lib/approvals'
 import { type Ask, asksFor, reject } from '../lib/dapp-ext'
 import { closeRefused } from '../lib/message-guards'
 import { no1271For } from '../lib/no-1271'
-import { FootBox, HoldButton, Panel, ScreenFoot } from '../ui'
+import { FootBox, HoldButton, Panel, ScreenFoot, SignButton } from '../ui'
 import type { PermitReads } from './approvals'
 
 type MessageWant = Extract<Ask['want'], { kind: 'message' }>
@@ -118,7 +118,8 @@ export function RefusedMessage(props: { a: Ask; account: ComponentChildren; chil
 
 /** The buttons of a message Winterlock signs: hold to sign on 32 bytes and on an unlimited permit
  * (the largest numbers, or more than the token's total supply: #89), the hold a secondary button
- * beside a first Reject on both (#94 point 5); otherwise Sign. A permit's Sign waits, disabled, until its tokens'
+ * beside a first Reject on both (#94 point 5); otherwise Sign. Each asks for the passkey where one
+ * locks the wallet (ui.tsx). A permit's Sign waits, disabled, until its tokens'
  * supplies are read (`reads`): whether it is unlimited in practice isn't known before. `foot`: the
  * request's sheet, whose foot they are (ui.tsx, FootBox). */
 export function MessageButtons(props: { a: Ask; reads: PermitReads; onSign: () => void; onReject?: () => void; disabled?: boolean; foot?: boolean }) {
@@ -132,9 +133,7 @@ export function MessageButtons(props: { a: Ask; reads: PermitReads; onSign: () =
       {hold ? (
         <HoldButton key={props.a.id} label={TEXTS.hold} testid="dapp-sign-hold" signs tone="secondary" disabled={props.disabled} onDone={props.onSign} />
       ) : (
-        <button class="btn btn--primary" type="button" data-testid="dapp-sign" disabled={waiting || props.disabled} onClick={props.onSign}>
-          Sign
-        </button>
+        <SignButton key={props.a.id} label="Sign" testid="dapp-sign" disabled={waiting || props.disabled} onDone={props.onSign} />
       )}
       {/* past the warning of 32 bytes or an unlimited permit, Reject is the first button */}
       <button type="button" class={hold ? 'btn btn--primary' : 'btn btn--secondary'} data-testid="dapp-reject" disabled={props.disabled} onClick={props.onReject ?? (() => reject(props.a))}>

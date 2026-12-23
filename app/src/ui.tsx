@@ -14,7 +14,7 @@ import { networkLogo } from './lib/site-chains'
 import { addressGroups } from './lib/recipient-book'
 import type { HoldLook } from './lib/send-hold'
 import { passkey } from './lib/passkey'
-import { lock, vaultView } from './lib/vault'
+import { lock, vaultView, watchVault } from './lib/vault'
 import icons from '../../design/icons.svg'
 import { CUE, picture } from '../../design/visuals/addr-pic.js'
 
@@ -1114,9 +1114,29 @@ export const HOLD_TEXTS = { keep: 'Keep holding', about: 'Hold for about one sec
  * press asks for the passkey in the hold's place (PasskeyButton).
  */
 export function HoldButton(props: HoldProps & { signs?: boolean }) {
+  const locked = usePasskeyLock()
+  return props.signs && locked ? <PasskeyButton {...props} db={locked} /> : <Held {...props} />
+}
+
+/** An ordinary message's Sign: one press; where a passkey locks the wallet, the press asks for it
+ * (PasskeyButton), as everything that signs does (Q388). */
+export function SignButton(props: { label: string; onDone: () => void; disabled?: boolean; testid?: string }) {
+  const locked = usePasskeyLock()
+  if (locked) return <PasskeyButton {...props} db={locked} />
+  return (
+    <button type="button" class="btn btn--primary" data-testid={props.testid} disabled={props.disabled} onClick={props.onDone}>
+      {props.label}
+    </button>
+  )
+}
+
+/** The screen's database where a passkey locks it, else null; follows the lock, which Settings can
+ * change, in another window of the extension too. */
+function usePasskeyLock(): IDBDatabase | null {
   const db = useContext(ScreenDb)
-  // the lock is the wallet's for as long as its screens show, but for Settings' own change of it
-  return props.signs && db && vaultView(db).passkey ? <PasskeyButton {...props} db={db} /> : <Held {...props} />
+  const [, again] = useState(0)
+  useEffect(() => watchVault(() => again((n) => n + 1)), [])
+  return db && vaultView(db).passkey ? db : null
 }
 
 type HoldProps = { label: string; onDone: () => void; disabled?: boolean; testid?: string; tone?: 'danger' | 'secondary'; look?: HoldLook }
