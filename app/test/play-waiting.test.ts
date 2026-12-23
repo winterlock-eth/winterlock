@@ -75,10 +75,10 @@ describe('what waits: the play states', () => {
       const chosen = await currentSafe(db, list)
       expect(chosen?.safe, id).toBe(menu ? WALLET : SAFE)
       expect(waitsAmong(counts, list, chosen), id).toBe(menu ? 3 : 1)
-      // in the menu: the team Safe among the three used last, Treasury under "Show all"
+      // in the menu: the team Safe among the first three, Treasury, added last, under "Show all"
       const parts = menuParts(list, OWNER, chosen)
-      expect(parts.recent.map((s) => [s.safe, waitsIn(counts, s)]), id).toEqual([[SAFE, 2], expect.anything(), expect.anything()])
-      expect(parts.recent.slice(1).map((s) => waitsIn(counts, s)), id).toEqual([0, 0])
+      expect(parts.first.map((s) => [s.safe, waitsIn(counts, s)]), id).toEqual([[SAFE, 2], expect.anything(), expect.anything()])
+      expect(parts.first.slice(1).map((s) => waitsIn(counts, s)), id).toEqual([0, 0])
       expect(parts.more.map((s) => s.safe)[0], id).toBe(ALL_SIGN_SAFE)
       expect(waitsAmong(counts, parts.more), id).toBe(1)
       expect(state(id).then !== undefined, id).toBe(menu)

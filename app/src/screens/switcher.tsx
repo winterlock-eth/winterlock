@@ -3,8 +3,10 @@
 // logos and its short address: on its home and the screens that don't act, every network it is on
 // (lib/account-networks.ts), stacked; on a screen that acts, the one network it acts on
 // (lib/account-menu.ts, actsOn; #195). It opens a menu of the member's wallet and Safes
-// (lib/account-menu.ts), a row an address with its networks' logos: the wallet; the Safes used
-// last, the others under "Show all"; each row's address with its icon a button of its own that copies
+// (lib/account-menu.ts), a row an address with its networks' logos, each always in its place: the
+// wallet; the first Safes, the others under "Show all"; the one open now filled, a bar at its edge;
+// a Safe the member only watches with the crossed-out key after its name (screens/ask-team.tsx), as
+// its signers were last read; each row's address with its icon a button of its own that copies
 // it (RowCopy), the rest of the row opening the account; each Safe with its own menu (rename it, its
 // exposure check, see it on the explorer, hide it from the list, on each network the member has it on). Settings, the
 // lock and feedback are the screen bar's menu (ui.tsx). The
@@ -23,12 +25,11 @@
 
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
-import { type Address, getAddress } from 'viem'
+import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
-import { TRIES } from '../tries'
 import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/safe-list'
 import { COPY_TEXTS, type Lines, type MenuRow, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown, waitsAmong, waitsIn } from '../lib/account-menu'
-import { accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/account-networks'
+import { type SafeOn, accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/account-networks'
 import { ctxFor, short } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
@@ -36,7 +37,8 @@ import { type OwnAccounts, joinedOwn } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { shortAddress } from '../lib/wallet-view'
 import { waitingForYou } from '../lib/waiting-badge'
-import { AddrBlocks, AddrPic, Chevron, CopyIcon, CopyIconButton, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, icon, useCopy } from '../ui'
+import { AddrBlocks, AddrPic, Chevron, CopyIcon, CopyIconButton, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, icon, useCopy } from '../ui'
+import { SignKey } from './ask-team'
 import { NameField, hasName, useMissing } from './name-field'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
@@ -55,7 +57,7 @@ const WAITS_POLL_MS = 60_000
  * own (ui.tsx, Screen), made anew on each move between screens: it shows these at once while it
  * reads them again, so the bar keeps the account's name and picture from one screen to the next,
  * where it showed the # mark alone, then "No wallet or Safe yet", for a frame each (#295). */
-const lastRead = new WeakMap<IDBDatabase, { owner: Address | null; list: JoinedSafe[]; chosen: Chosen | null; stands: ReadonlyMap<string, number[]> }>()
+const lastRead = new WeakMap<IDBDatabase, { owner: Address | null; list: JoinedSafe[]; chosen: Chosen | null; stands: ReadonlyMap<string, SafeOn[]> }>()
 /** What the background counted, as each database's last read gave it (useWaitsForYou): the count
  * badge stays on the bar from one screen to the next. */
 const lastWaits = new WeakMap<IDBDatabase, ReadonlyMap<string, number>>()
@@ -120,8 +122,12 @@ export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
   return counts
 }
 
-/** A row's class; the account open now may have one more (tries.ts). */
-const rowClass = (base: string, open: unknown) => (open && TRIES.openRow?.class ? `${base} ${TRIES.openRow.class}` : base)
+/** A row's class: the account open now filled, a bar at its edge (design/components.css, 27). */
+const rowClass = (base: string, open: boolean) => (open ? `${base} switcher__current` : base)
+
+/** Whether the member only watches a team Safe: `owner` is none of its signers on any network it was
+ * read on (`on`, lib/account-networks.ts). Not said while it was read on none. */
+export const watchesOnly = (on: readonly SafeOn[], owner: Address) => on.length > 0 && !on.some((s) => s.owners.some((o) => isAddressEqual(o, owner)))
 
 /** An account's two lines: its name, with `tags` beside it and, where `chevron` (the toggle), the
  * chevron right after it and `after` after the chevron; then its networks' logos, Ethereum first
@@ -305,16 +311,16 @@ export function SafeSwitch() {
   /** whether the member's own wallets the switcher names are created (madeKey); missing: not read */
   const [made, setMade] = useState<{ [key: string]: boolean }>({})
   const [tick, setTick] = useState(0)
-  /** the Safes under "Show all" shown; the Safe whose own menu is open, or which is being renamed
+  /** the Safes under "Show all" shown, null until it is tapped; the Safe whose own menu is open, or which is being renamed
    * (madeKey) */
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useState<boolean | null>(null)
   const [menuOf, setMenuOf] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   /** after a change, where focus goes: a Safe's own menu's button, or "Show all" where it is gone */
   const [focusTo, setFocusTo] = useState<string | null>(null)
-  /** the networks each team Safe was read standing on (lib/account-networks.ts), by its address in
-   * lower case: its row shows their logos */
-  const [stands, setStands] = useState<ReadonlyMap<string, number[]>>(was?.stands ?? new Map())
+  /** the networks each team Safe was read standing on, with its signers (lib/account-networks.ts), by
+   * its address in lower case: its row shows their logos, and whether it is only watched */
+  const [stands, setStands] = useState<ReadonlyMap<string, SafeOn[]>>(was?.stands ?? new Map())
   const toggle = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const restId = useId()
@@ -338,6 +344,7 @@ export function SafeSwitch() {
   // closed, nothing in it stays open
   useEffect(() => {
     if (open) return
+    setAll(null)
     setMenuOf(null)
     setRenaming(null)
   }, [open])
@@ -351,7 +358,7 @@ export function SafeSwitch() {
       setChosen(c)
       if (!owner) return
       const teams = [...new Set(l.filter((s) => !isSoloSafe(s.safe, owner)).map((s) => s.safe.toLowerCase()))]
-      setStands(new Map(await Promise.all(teams.map(async (t) => [t, (await keptSafeNetworks(app.env.db, t)).map((n) => n.chain)] as const))))
+      setStands(new Map(await Promise.all(teams.map(async (t) => [t, await keptSafeNetworks(app.env.db, t)] as const))))
       // whether the member's own wallets are created: those in the list, or the one not in it yet
       const mine = l.filter((s) => isSoloSafe(s.safe, owner))
       const wallets = mine.length ? mine : [{ chain: enabledChains()[0].id, safe: soloSafe(owner) }]
@@ -430,11 +437,14 @@ export function SafeSwitch() {
   /** Whether it is the member's own wallet before its first transaction creates it (#99): in a test
    * id only, as its lines read the same either way. */
   const uncreated = (s: { chain: number; safe: Address }) => own(s) && made[madeKey(s)] === false
+  const standing = (s: { safe: Address }) => stands.get(s.safe.toLowerCase()) ?? []
+  /** the crossed-out key on a team Safe only watched, on `chain` alone where it is given */
+  const watchKey = (s: { safe: Address }, chain?: number) => !own(s) && watchesOnly(standing(s).filter((n) => chain === undefined || n.chain === chain), owner) && <SignKey />
   /** the networks an account is on (lib/account-networks.ts): the wallet every network of the build,
    * a team Safe those the member has it on and those it was read standing on */
   const chainsOf = (s: { chain: number; safe: Address }) => {
     const listed = list.filter((e) => e.safe.toLowerCase() === s.safe.toLowerCase()).map((e) => e.chain)
-    const on = accountNetworks(getAddress(s.safe), owner, listed.length ? listed : [s.chain], stands.get(s.safe.toLowerCase()) ?? [])
+    const on = accountNetworks(getAddress(s.safe), owner, listed.length ? listed : [s.chain], standing(s).map((n) => n.chain))
     return on.length ? on : [s.chain]
   }
   const lines = (s: { chain: number; safe: Address; name?: string }, chains = chainsOf(s)) => accountLines(s, owner, chains)
@@ -453,12 +463,9 @@ export function SafeSwitch() {
   }
   const elsewhere = waitsAmong(waits, list, chosen)
   const underAll = waitsAmong(waits, parts.more.flatMap((r) => r.entries))
-  const openMark = TRIES.openRow?.mark ?? (
-    <span class="state-mark state-mark--protected">
-      <Glyph id="state-yes" />
-      Open
-    </span>
-  )
+  const openMark = <span class="sr-only">{TEXTS.open}</span>
+  // "Show all" is open while the account open now is under it, until it is closed
+  const showAll = all ?? parts.more.some(here)
 
   /** Hides a Safe from the list, or shows it again, on each network the member has it on; focus then
    * goes to its menu's button, or to "Show all" where its row went under it. */
@@ -525,7 +532,7 @@ export function SafeSwitch() {
               rowCopy
               tags={
                 <>
-                  {TRIES.signsFor?.('row', s)}
+                  {watchKey(s)}
                   {here(s) && openMark}
                   {waitMark(s)}
                   {s.hidden && <span class="switcher__tag">{TEXTS.hidden}</span>}
@@ -576,7 +583,6 @@ export function SafeSwitch() {
               tags={
                 listed && (
                   <>
-                    {TRIES.signsFor?.('row', s)}
                     {here(s) && openMark}
                     {waitMark('entries' in s ? s : { entries: [s] })}
                   </>
@@ -618,7 +624,7 @@ export function SafeSwitch() {
                 lines={{ ...lines(shown, shownOn), name: barName(shown, owner) }}
                 address={getAddress(shown.safe)}
                 title="switcher__name"
-                tags={TRIES.signsFor?.('bar', shown)}
+                tags={watchKey(shown, acting ?? shown.chain)}
                 chevron
                 after={elsewhere > 0 && <WaitMark n={elsewhere} more={TEXTS.elsewhere} />}
                 copy
@@ -676,19 +682,19 @@ export function SafeSwitch() {
               {TEXTS.safes}
             </p>
             {list.length === 0 && !wallet && <p class="switcher__label">None yet.</p>}
-            {parts.recent.length > 0 && (
+            {parts.first.length > 0 && (
               <ul class="list" aria-labelledby={safesId}>
-                {parts.recent.map(entry)}
+                {parts.first.map(entry)}
               </ul>
             )}
             {parts.more.length > 0 && (
               <>
-                <button type="button" class="switcher__all" aria-expanded={all} aria-controls={restId} data-testid="safe-all" data-n={parts.more.length} onClick={() => setAll(!all)}>
+                <button type="button" class="switcher__all" aria-expanded={showAll} aria-controls={restId} data-testid="safe-all" data-n={parts.more.length} onClick={() => setAll(!showAll)}>
                   {TEXTS.all}
                   <Chevron class="switcher__all-chevron" />
                   {underAll > 0 && <WaitMark n={underAll} />}
                 </button>
-                {all && (
+                {showAll && (
                   <ul class="list" id={restId} aria-labelledby={safesId}>
                     {parts.more.map(entry)}
                   </ul>

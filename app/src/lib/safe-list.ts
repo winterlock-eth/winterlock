@@ -17,7 +17,7 @@ export interface JoinedSafe {
   name?: string
   /** left out of the switcher's list, where "Show all" shows it again */
   hidden?: boolean
-  /** when it was last chosen (lib/current.ts): the switcher lists the Safes used last first */
+  /** when it was last chosen (lib/current.ts): a Safe on several networks opens the one used last */
   used?: number
 }
 
