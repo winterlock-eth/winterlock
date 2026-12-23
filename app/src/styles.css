@@ -480,16 +480,6 @@ textarea.input {
   justify-content: center;
 }
 
-.owner-address code {
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-  word-break: break-all;
-}
-
-.owner-address .dim {
-  color: var(--text-muted);
-}
-
 .reader-video {
   width: 100%;
   max-height: var(--panel-narrow);
@@ -733,11 +723,7 @@ code.grouped .group {
 
 /* An address book entry: its picture, the name and address, Remove at the right. */
 .book-entry {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2);
-  margin-block: var(--space-2);
+  margin-block: var(--space-4);
 }
 
 /* ---- Settings, Networks (screens/settings.tsx) ----------------------------------------------- */

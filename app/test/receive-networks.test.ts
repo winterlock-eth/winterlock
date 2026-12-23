@@ -89,22 +89,19 @@ describe('Receive’s networks', () => {
     const tree = expand(Receive({ chain: SEPOLIA, safe: WALLET })) as Node
     const [section] = find(tree, classed('receive'))
     expect([section.props.class, section.props['aria-label']]).toEqual(['receive receive--d', 'Your Winterlock Wallet’s address'])
-    expect((kids(section) as Node[]).map((k) => k.props.class)).toEqual(['receive__poster', 'addr-copy-row', 'receive__on'])
+    expect((kids(section) as Node[]).map((k) => k.props.class)).toEqual(['receive__poster', 'addr-full addr-full--headed', 'receive__on'])
     // the code alone on the night ground (no bands of colour under it, Q289), 200 px
     const poster = kids(find(tree, classed('receive__poster'))[0]) as Node[]
     expect(poster.map((k) => [k.type, k.props.medium, k.props.small])).toEqual([[Qr, true, false]])
     // Send's named recipient (screens/send.tsx, the review): the 32 px picture with the # badge on
     // the member's own wallet, beside the name over the blocks
-    const [row] = find(tree, classed('addr-copy-row'))
-    const [picRow] = find(row, classed('addr-pic-row'))
-    expect((kids(picRow) as Node[]).map((k) => k.props.class)).toEqual([expect.stringContaining('addr-pic'), 'to-recipient__main'])
-    expect(find(picRow, byTestid('addr-pic'))[0].props['data-size']).toBe(32)
-    expect(find(picRow, byTestid('addr-cue'))).toHaveLength(1)
-    const [main] = find(picRow, classed('to-recipient__main'))
-    expect((kids(main) as Node[]).map((k) => k.props['data-testid'])).toEqual(['receive-name', 'receive-address'])
-    expect(find(main, byTestid('receive-name'))[0].props.class).toBe('to-recipient__name')
-    expect(text(find(main, byTestid('receive-name'))[0])).toBe('Winterlock Wallet, signs with hash-based keys')
-    expect(find(main, byTestid('receive-address'))[0].props).toMatchObject({ class: 'addr-blocks', 'data-value': WALLET, 'data-select': 'whole', onMouseDown: selectWhole, onCopy: copyBare })
+    const [row] = find(tree, classed('addr-full__row'))
+    expect((kids(row) as Node[]).map((k) => k.props.class)).toEqual([expect.stringContaining('addr-pic'), 'addr-full__head', 'addr-blocks', 'sr-only', 'menu-button addr-copy', 'sr-only'])
+    expect(find(row, byTestid('addr-pic'))[0].props['data-size']).toBe(32)
+    expect(find(row, byTestid('addr-cue'))).toHaveLength(1)
+    expect(text(find(row, byTestid('receive-name'))[0])).toBe('Winterlock Wallet')
+    expect(text(row)).toContain(', signs with hash-based keys')
+    expect(find(row, byTestid('receive-address'))[0].props).toMatchObject({ class: 'addr-blocks', 'data-value': WALLET, 'data-select': 'whole', onMouseDown: selectWhole, onCopy: copyBare })
     // the copy icon, the one thing that copies by itself
     const [button] = find(row, byTestid('receive-copy'))
     expect(button.props).toMatchObject({ type: 'button', class: 'menu-button addr-copy', 'aria-label': 'Copy address', title: 'Copy address', 'data-value': WALLET })
@@ -139,7 +136,7 @@ describe('Receive’s networks', () => {
 
   it('the local wallet’s Receive (browser-wallet.tsx): the same, its one network named in the line alone', () => {
     const tree = expand(ReceiveAddress({ safe: WALLET, label: 'Your Winterlock Wallet', name: 'Winterlock Wallet', network: 'Local Anvil · chain 31337' })) as Node
-    expect((kids(tree) as Node[]).map((k) => k.props.class)).toEqual(['receive__poster', 'addr-copy-row', 'receive__on'])
+    expect((kids(tree) as Node[]).map((k) => k.props.class)).toEqual(['receive__poster', 'addr-full addr-full--headed', 'receive__on'])
     expect(text(find(tree, byTestid('receive-name'))[0])).toBe('Winterlock Wallet')
     expect(find(tree, byTestid('addr-cue'))).toEqual([])
     expect(text(find(tree, byTestid('receive-network'))[0])).toBe('Send only on Local Anvil · chain 31337.')
@@ -185,12 +182,13 @@ describe('the design copy', () => {
     expect(CSS).not.toContain('.receive__strata')
   })
 
-  it('the copy icon beside the address, under it where the two don’t fit', () => {
-    expect(rule('.addr-copy-row')).toMatch(/flex-wrap: wrap/)
-    // a name longer than the row wraps beside the picture, never off the left edge (#334)
-    expect(rule('.addr-copy-row > :first-child')).toContain('flex: 1 1 auto;')
-    expect(rule('.addr-copy-row > :first-child')).toContain('min-width: 0;')
-    expect(rule('.to-recipient__name')).toContain('overflow-wrap: anywhere;')
+  it('the copy icon right beside the address at every width, never under it (Max, 23 Dec)', () => {
+    const areas = [...CSS.matchAll(/grid-template-areas:([^;]*blocks[^;]*);/g)].map((m) => m[1])
+    expect(areas).toHaveLength(3)
+    for (const a of areas) expect(a).toMatch(/blocks copy"/)
+    // a long name wraps over the address, never pushing the icon away (#334)
+    expect(CSS).toMatch(/\.addr-full__head,\s*\.addr-full__note \{\s*width: 0;\s*min-width: 100%;/)
+    expect(rule('.addr-full__head')).toContain('overflow-wrap: anywhere;')
   })
 })
 

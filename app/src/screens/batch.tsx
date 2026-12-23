@@ -21,7 +21,7 @@ import { type Call, allowedTokensOf, decode, safeTx, tokensOf } from '../lib/saf
 import { suppliesIn } from '../lib/approvals'
 import type { Tokens } from './approvals'
 import { isSoloSafe } from '../lib/solo'
-import { Amount, Chevron, ErrorLine, HoldButton, Panel, Screen, ScreenFoot, ShortAddr, Term, summaryClass, useAction } from '../ui'
+import { Amount, Chevron, ErrorLine, HoldButton, Panel, PicAddr, Screen, ScreenFoot, ShortAddr, Term, summaryClass, useAction } from '../ui'
 import { BalanceChanges } from './balance-changes'
 import { BatchHow, DecodeWarnings, Describe, TEXTS as SHARED, useTokens } from './safe-shared'
 import { ReadableBlock, type Reads, useReadable } from './readable'
@@ -269,7 +269,7 @@ export function CallsAsk(props: { a: Ask; dev: SafeAccount }) {
   return (
     <Panel title={`From ${wallet ? TEXTS.wallet : theSafe(name)}`}>
       <p class="t-small" data-testid="dapp-account">
-        <ShortAddr value={site.safe} /> on {chainById(site.chain).name}
+        <PicAddr value={site.safe} copy /> on {chainById(site.chain).name}
       </p>
       {/* what the calls do leads, on the dusk band as a transaction's summary does; each call's own
           summary in it stays plain (design/components.css, 35) */}

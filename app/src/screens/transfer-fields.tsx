@@ -1,9 +1,9 @@
 // Shared amount, recipient and review for a single transfer.
 import type { ComponentChildren } from 'preact'
 import { useId } from 'preact/hooks'
-import { type Address, getAddress } from 'viem'
+import type { Address } from 'viem'
 import { amountAttrs, exactUnits, outUnits } from '../lib/amounts'
-import { AddrBlocks, AddrPic, ShortAddr, posterFigureClass, summaryClass } from '../ui'
+import { AddrFull, PicAddr, posterFigureClass, summaryClass } from '../ui'
 
 export function TransferAmount({ amount, setAmount, unit, reviewing, children }: {
   amount: string; setAmount(value: string): void; unit: string; reviewing: boolean; children?: ComponentChildren
@@ -39,18 +39,6 @@ export function TransferAmount({ amount, setAmount, unit, reviewing, children }:
   )
 }
 
-/** A transfer's recipient under the address field, its picture beside it: grouped as the look-alike
- * warning speaks of it. */
-function RecipientAddress(props: { address: string; testid?: string }) {
-  const a = getAddress(props.address)
-  return (
-    <div class="addr-pic-row">
-      <AddrPic address={a} size={32} />
-      <AddrBlocks value={a} testid={props.testid} />
-    </div>
-  )
-}
-
 export function TransferRecipient({ to, setTo, reviewing, toAddress, list }: {
   to: string; setTo(value: string): void; reviewing: boolean; toAddress?: string | null; list?: string
 }) {
@@ -60,7 +48,8 @@ export function TransferRecipient({ to, setTo, reviewing, toAddress, list }: {
         To
         <input class="input" data-testid="to-input" disabled={reviewing} list={list} autocomplete="off" spellcheck={false} value={to} onInput={(e) => setTo((e.target as HTMLInputElement).value)} placeholder="0x…" />
       </label>
-      {toAddress && <RecipientAddress address={toAddress} testid="to-address" />}
+      {/* grouped as the look-alike warning speaks of it */}
+      {toAddress && <AddrFull value={toAddress} testid="to-address" />}
     </>
   )
 }
@@ -84,12 +73,9 @@ export function TransferSummary(review: { amount: bigint; decimals: number; unit
       <p class="tx-summary__poster">
         Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} exact /> to
       </p>
-      <div class="addr-pic-row">
-        <AddrPic address={review.to} size={32} />
-        <AddrBlocks value={review.to} />
-      </div>
+      <AddrFull value={review.to} />
       {review.token && (
-        <p class="t-small">Token contract <ShortAddr value={review.token} /></p>
+        <p class="t-small">Token contract <PicAddr value={review.token} copy /></p>
       )}
     </div>
   )

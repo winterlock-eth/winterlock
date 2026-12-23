@@ -252,6 +252,6 @@ describe('a site’s prompts', () => {
     const row = ConnectedSiteRow(item.props as never) as unknown as Node
     expect(row.props['data-testid']).toBe('dapp-site')
     expect(text(find(row, (n) => n.type === 'span')[0])).toMatch(/sees Treasury $/)
-    expect(find(row, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'ShortAddr')[0].props.value).toBe(safe)
+    expect(find(row, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'PicAddr')[0].props.value).toBe(safe)
   })
 })

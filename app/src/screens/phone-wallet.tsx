@@ -119,11 +119,11 @@ export default function PhoneWallet() {
       </>}
       {view && pair && <>
         <p data-testid="phone-profile">{profile(pair.cold)}</p>
-        <Addr value={pair.safe} label="Safe" testid="phone-safe" full />
+        <Addr value={pair.safe} label="Safe" testid="phone-safe" />
         {!wallet ? <>
           <p>Scan on Android. Compare all five values before approving payments for Safe nonces 0 and 1.</p>
           <Qr text={pair.request} alphanumeric label="Android pairing request" />
-          <Addr value={pair.owner} label="Owner" full />
+          <Addr value={pair.owner} label="Owner" />
           <Material value={pair.manager} label="Manager public key" />
           <Material value={pair.key.material} label="Payment key" />
           <Material value={pair.fingerprint} label="Registration fingerprint" testid="phone-registration" />
@@ -137,7 +137,7 @@ export default function PhoneWallet() {
         </> : <>
           <p data-testid="phone-balance">{eth(wallet.balance)} · Safe nonce {String(wallet.nonce)}</p>
           {pending ? <Panel title={pending.cancel ? 'Cancel this payment' : 'Send ETH'} key={view.id}>
-            <Addr value={pending.to} full label={pending.cancel ? 'Original recipient' : 'Recipient'} />
+            <Addr value={pending.to} label={pending.cancel ? 'Original recipient' : 'Recipient'} />
             <p>{pending.cancel ? 'Original amount ' : ''}{eth(BigInt(pending.wei))} · Nonce {pending.nonce} · No refund</p>
             {pending.cancel && <p>The cancellation sends 0 ETH to this Safe. It must execute before the original payment.</p>}
             {confirmCancel ? <>
@@ -162,7 +162,7 @@ export default function PhoneWallet() {
                 {wallet.balance === 0n && <button class="btn btn--secondary" type="button" disabled={busy} data-testid="phone-fund"
                   onClick={() => run({ kind: 'fund', id: view.id })}>Add 1 test ETH</button>}
                 {review ? <>
-                  <Addr label="Recipient" value={to} full />
+                  <Addr label="Recipient" value={to} />
                   <p>{amount} ETH · No refund. Once prepared, this request can only be repeated or cancelled.</p>
                   <button type="button" class="btn btn--primary" data-testid="phone-request" disabled={busy} onClick={() => run({ kind: 'prepare', id: view.id, to, amount, nonce: wallet.nonce })}>Prepare request</button>
                   <button type="button" class="btn btn--secondary" disabled={busy} onClick={() => setReview(false)}>Edit</button>

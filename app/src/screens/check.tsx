@@ -12,7 +12,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
-import { COPY_TEXTS, TEXTS as MENU } from '../lib/account-menu'
+import { TEXTS as MENU } from '../lib/account-menu'
 import { cameFrom, wayBack } from '../lib/came-from'
 import { short } from '../lib/chain'
 import { answerOf } from '../lib/exposure'
@@ -21,8 +21,9 @@ import { type AddressCheck, type SafeSigners, checkAnyAddress } from '../lib/saf
 import { type SetupRefusal, setupRefusal } from '../lib/safe-settings'
 import { updateSafe } from '../lib/safe-list'
 import { isSoloSafe } from '../lib/solo'
-import { AddrBlocks, AddrPic, ErrorLine, Glyph, NetworkMarks, Screen, ShortAddr, go, useCopy } from '../ui'
+import { AddrFull, ErrorLine, Glyph, NetworkMarks, PicAddr, Screen, go } from '../ui'
 import { useSafeSettings } from './guards'
+import { ASK_TEAM_TEXTS } from './ask-team'
 import { JOIN_TEXTS, type JoinPort, type JoinRead, Refused, ScanScreen, joinRoute } from './join'
 import { useMissing } from './name-field'
 import { SafeField, readAddress } from './safe-ask'
@@ -148,9 +149,8 @@ function ResultScreen(props: { chain: number; address: Address; owner: Address; 
   const again = () => setRound(round + 1)
   return (
     <Screen title={CHECK_TEXTS.title} back={back} testid="check-result" data={{ found: found?.kind ?? '' }}>
-      <div class="addr-pic-row" data-testid="check-address">
-        <AddrPic address={address} size={32} />
-        <AddrBlocks value={address} testid="check-address-blocks" />
+      <div data-testid="check-address">
+        <AddrFull value={address} testid="check-address-blocks" />
       </div>
       <p class="net-line t-small" data-testid="check-on">
         <NetworkMarks chains={[chain]} firstOnTop />
@@ -231,7 +231,6 @@ export function MoveSteps(props: { result: SafeSigners; owner: Address; port: Jo
     }
   }, [chain, safe])
   const opens = listed && keyed
-  const [copied, copy] = useCopy(owner)
   const old = at.old.length
   return (
     <section class="migrate" aria-labelledby={id} data-testid="check-move">
@@ -251,10 +250,7 @@ export function MoveSteps(props: { result: SafeSigners; owner: Address; port: Jo
             ) : (
               <>
                 <p>{T.add.how(threshold)}</p>
-                <AddrBlocks value={owner} testid="move-your-address" />
-                <button type="button" class="btn btn--secondary" data-testid="move-copy" onClick={copy}>
-                  {copied ? COPY_TEXTS.copied : COPY_TEXTS.copy}
-                </button>
+                <AddrFull value={owner} name={ASK_TEAM_TEXTS.signer} testid="move-your-address" copyTestid="move-copy" />
                 <p>{T.add.changes(threshold, n)}</p>
               </>
             )}
@@ -276,7 +272,7 @@ export function MoveSteps(props: { result: SafeSigners; owner: Address; port: Jo
                 <p>
                   {old === 1 ? (
                     <>
-                      {T.replace.one[0]} <ShortAddr value={at.old[0]} />
+                      {T.replace.one[0]} <PicAddr value={at.old[0]} copy />
                       {T.replace.one[1]}
                     </>
                   ) : (
@@ -289,9 +285,6 @@ export function MoveSteps(props: { result: SafeSigners; owner: Address; port: Jo
           </Step>
         </ol>
       )}
-      <span class="sr-only" aria-live="polite">
-        {copied ? COPY_TEXTS.copied : ''}
-      </span>
     </section>
   )
 }

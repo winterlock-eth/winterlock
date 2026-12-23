@@ -18,7 +18,7 @@ import { type BookEntry, type Known, type LookAlike, TEXTS as BOOK_CHECK_TEXTS, 
 import { TEXTS as RPC_TEXTS } from '../lib/rpc-errors'
 import { shortAddress } from '../lib/wallet-view'
 import { type AddressCheck, type SafeSigners, SafeCheckError, type ServiceHistory, type Signer, type Verdict, type WayForward, checkSafeSigners, signsHashBased } from '../lib/safe-check'
-import { AddrPic, ErrorLine, Glyph, HoldButton, ShortAddr, Term, icon } from '../ui'
+import { AddrCopy, AddrPic, ErrorLine, Glyph, HoldButton, Term, icon } from '../ui'
 import { SignKey } from './ask-team'
 import type { SignerKinds } from './owners'
 import { BOOK_TEXTS, BookNaming, Compare } from './recipients'
@@ -469,12 +469,12 @@ export function CheckView(props: { result: SafeSigners; you?: Address; act?: Che
                     <span class="safe-check__name" data-testid="safe-check-name">
                       {name}
                     </span>{' '}
-                    <ShortAddr value={s.address} />
+                    <AddrCopy value={s.address} />
                   </>
                 ) : s.you ? (
                   TEXTS.you
                 ) : (
-                  <ShortAddr value={s.address} />
+                  <AddrCopy value={s.address} />
                 )}
                 {s.you && props.signs && <SignKey signs />}
                 {s.toReplace && (

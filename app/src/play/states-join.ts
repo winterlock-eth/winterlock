@@ -131,6 +131,12 @@ async function joined(db: IDBDatabase, w: World) {
   await chooseSafe(db, CHAIN, SAFE)
 }
 
+/** The same with a module on the chain. */
+async function withModuleJoined(db: IDBDatabase, w: World) {
+  w.chain.safe(SAFE).modules = [MODULE]
+  await joined(db, w)
+}
+
 /** The first element `selector` finds, once there is one. */
 export async function shown(selector: string): Promise<HTMLElement> {
   for (let i = 0; i < 300; i++) {
@@ -395,4 +401,5 @@ export const JOIN_STATES: State[] = [
     route: team(),
     seed: withSetup({ fallbackHandler: DEFAULT_HANDLER['1.3.0'].address }),
   },
+  { id: 'watched-module', label: 'The team Safe in the list with a module: under its tokens what the module can do, and its address whole with the copy icon', route: `/safe/${CHAIN}/${SAFE}`, seed: withModuleJoined },
 ]

@@ -4,8 +4,8 @@
 
 import type { ComponentChildren } from 'preact'
 import type { Address } from 'viem'
-import { ASK_TEAM_TEXTS, KEY_TEXTS, SignerCopy } from '../screens/ask-team'
-import { Chevron, icon } from '../ui'
+import { ASK_TEAM_TEXTS, KEY_TEXTS } from '../screens/ask-team'
+import { AddrFull, Chevron, icon } from '../ui'
 
 const CSS = `
 .try-view { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); margin: 0; font-size: var(--text-small); line-height: var(--leading-small); color: var(--text-muted); }
@@ -55,7 +55,7 @@ export function ViewOnly(props: { look: ViewOnlyLook; at: 'corner' | 'actions' |
   return (
     <section class="try-ask" aria-label={ASK_TEAM_TEXTS.title} data-testid="try-ask">
       <h2 class="panel__title">{ASK_TEAM_TEXTS.title}</h2>
-      <SignerCopy signer={props.signer} />
+      <AddrFull value={props.signer} name={ASK_TEAM_TEXTS.signer} testid="signer-address" copyTestid="signer-copy-icon" />
       <p class="t-small t-muted">{ASK_TEAM_TEXTS.how}</p>
     </section>
   )

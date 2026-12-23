@@ -257,19 +257,19 @@ export default function FlatWallet() {
             <p class="t-muted t-small">Safe nonce {wallet.nonce.toString()} · <span data-testid="flat-scheme">{beforeTree ? 'Payments paused' : scheme(tree)}</span></p>
             {wallet.cosigner && <>
               <p>2 of 2 · This payment also requires an EOA co-signature.</p>
-              <Addr value={wallet.cosigner} full label="Second Safe owner" testid="flat-cosigner" />
+              <Addr value={wallet.cosigner} label="Second Safe owner" testid="flat-cosigner" />
             </>}
             {!wallet.cosigner && !sponsored && !pending && !review && !confirming && <button class="btn btn--secondary" type="button" disabled={act.busy} onClick={topUp} data-testid="flat-fund">Add 1 test ETH</button>}
           </Panel>
           {pending && !review && !confirming ? (
             <Panel title={pendingCancel ? 'Check a signed cancellation' : 'Check a signed payment'} testid="flat-pending">
               <p>{pendingCancel ? 'You signed a cancellation.' : <>You signed a payment of <strong>{formatEther(pending.value)} ETH</strong>.</>} Its receipt is still unconfirmed.</p>
-              <Addr label={pendingCancel ? 'Safe' : 'Recipient'} value={pending.to} full />
+              <Addr label={pendingCancel ? 'Safe' : 'Recipient'} value={pending.to} />
               <p>Safe nonce {pending.nonce.toString()} · Estimated refund {formatEther(pending.total)} ETH</p>
               <Addr label="Safe transaction hash" value={pending.hash} testid="flat-pending-hash" />
               {pending.original && <>
                 <p>The original payment of {formatEther(pending.original.value)} ETH can still win the race.</p>
-                <Addr label="Original recipient" value={pending.original.to} full />
+                <Addr label="Original recipient" value={pending.original.to} />
                 <Addr label="Original payment hash" value={pending.original.hash} />
               </>}
               <p class="t-small">A refusal or lost response leaves the signature valid. Check which transaction used the nonce, even if the relayer has no record.</p>
@@ -298,7 +298,7 @@ export default function FlatWallet() {
                 <p>Imported eth_sendTransaction · Chain {review.request.chain} · {wallet.cosigner ? '2 of 2' : '1 of 1'}</p>
                 <Addr value={review.request.hash} label="Safe transaction hash" testid="flat-request-hash" />
                 <Addr value={wallet.registration} label="Device registration" />
-                {wallet.cosigner && <Addr value={wallet.cosigner} label="Verified co-signature from" full />}
+                {wallet.cosigner && <Addr value={wallet.cosigner} label="Verified co-signature from" />}
               </>}
               {review.cancel ? (
                 <>
@@ -311,11 +311,11 @@ export default function FlatWallet() {
                   {review.tree && <p class="t-small">Signing reserves this nonce’s payment key for these exact details, including any refund. This applies even if you sign without sending.</p>}
                 </>
               )}
-              <Addr value={review.tx.to} label={review.cancel ? 'Safe' : 'Recipient'} full />
+              <Addr value={review.tx.to} label={review.cancel ? 'Safe' : 'Recipient'} />
               {review.quote ? (
                 <>
                   <p data-testid="flat-relayer">Local relayer at {review.quote.url}</p>
-                  <Addr value={review.quote.receiver} label="Refund recipient" full />
+                  <Addr value={review.quote.receiver} label="Refund recipient" />
                   <p data-testid="flat-fee" data-value={review.quote.total.toString()}>Estimated refund including fees {formatEther(review.quote.total)} ETH</p>
                   {review.tree && <p class="t-small">The local relayer estimates D6 fees using the reusable device key’s gas cost.</p>}
                   <p>Total estimated debit {formatEther(review.tx.value + review.quote.total)} ETH</p>
@@ -332,11 +332,11 @@ export default function FlatWallet() {
               {held && (
                 <Panel title="Signed without sending" tone="warn" testid="flat-held">
                   <p>You signed <strong>{formatEther(held.value)} ETH</strong> at Safe nonce {wallet.nonce.toString()}. This D6 payment key is spent. Send the original signature or review a cancellation using the reserved key.</p>
-                  <Addr label="Recipient" value={held.to} full testid="flat-held-to" />
+                  <Addr label="Recipient" value={held.to} testid="flat-held-to" />
                   <Addr label="Safe transaction hash" value={held.hash} testid="flat-held-hash" />
                   {held.total > 0n ? (
                     <>
-                      <Addr label="Refund recipient" value={held.receiver} full testid="flat-held-receiver" />
+                      <Addr label="Refund recipient" value={held.receiver} testid="flat-held-receiver" />
                       <p data-testid="flat-held-fee" data-value={held.total.toString()}>Estimated refund including fees {formatEther(held.total)} ETH</p>
                       <p>Total estimated debit {formatEther(held.value + held.total)} ETH</p>
                       <p class="t-small">The local relayer estimates D6 fees using the reusable device key’s gas cost. The final refund depends on gas used.</p>

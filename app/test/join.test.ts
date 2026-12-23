@@ -226,12 +226,11 @@ describe('joining a Safe you sign for', () => {
       .map((n) => (n.type === 'label' ? 'name' : n.type === SafeCheck ? 'check' : n.type === ScreenFoot ? 'foot' : n.props['data-testid']))
       .filter((p) => p !== 'join-refused-said')
     expect(parts).toEqual(['name', 'join-safe', 'join-on', 'check', 'foot'])
-    // the address in the wallet's format: its 32 px picture beside it in blocks, as Send's "To"
+    // the address in the wallet's one format (AddrFull): its 32 px picture, the blocks, the copy icon
     const safe = find(s, testid('join-safe'))[0]
-    expect(safe.props.class).toBe('addr-pic-row')
-    expect(kids(safe).map((n) => (n as Node).type)).toEqual([AddrPic, AddrBlocks])
-    expect(kids(safe).map((n) => (n as Node).props.address ?? (n as Node).props.value)).toEqual([SAFE, SAFE])
-    expect((kids(safe)[0] as Node).props.size).toBe(32)
+    expect(find(safe, (n) => n.type === AddrPic).map((n) => [n.props.address, n.props.size])).toEqual([[SAFE, 32]])
+    expect(find(safe, (n) => n.type === AddrBlocks).map((n) => n.props.value)).toEqual([SAFE])
+    expect(find(safe, testid('addr-copy')).map((n) => [n.props['aria-label'], n.props['data-value']])).toEqual([['Copy address', SAFE]])
     // one who isn't a signer: the note over the check, under the networks
     now.check = { kind: 'read', result: { signers: [{ address: SAFE }] } }
     const out = screenOf(joinRoute(CHAIN, NOT_LISTED.threeKeys))
@@ -575,6 +574,7 @@ describe('the play states', () => {
       'join-refused-module-guard',
       'join-refused-no-handler',
       'join-refused-handler-version',
+      'watched-module',
     ])
     for (const s of JOIN_STATES) expect(STATES.filter((t) => t.id === s.id), s.id).toHaveLength(1)
     expect(JOIN_STATES.find((s) => s.id === 'join-key')!.route).toBe(joinRoute(CHAIN, SAFE, 'key'))

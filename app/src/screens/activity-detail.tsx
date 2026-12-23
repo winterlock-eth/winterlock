@@ -33,9 +33,9 @@ import { type ActivityAmount, type ActivityEntry, type FeePaid, type PartyName, 
 import { exactUnits, feeUnits } from '../lib/amounts'
 import { ctxFor, short } from '../lib/chain'
 import { type Quotes, quotesFor, usdOf, usdText } from '../lib/prices'
-import { type BookEntry, type Known, type LookAlike, TEXTS as CHECK_TEXTS, addressGroups, bookName, howAlike, saveToBook } from '../lib/recipients'
+import { type BookEntry, type Known, type LookAlike, TEXTS as CHECK_TEXTS, bookName, howAlike, saveToBook } from '../lib/recipients'
 import { soloSafe } from '../lib/solo'
-import { AddrPic, COPY_TEXTS, CopyIconButton, ErrorLine, Glyph, HoldButton, NetworkMark, Screen, ShortAddr, copyBare, icon } from '../ui'
+import { AddrCopy, AddrFull, AddrPic, CopyIconButton, ErrorLine, Glyph, HoldButton, NetworkMark, Screen, ShortAddr, icon } from '../ui'
 import { Art, Away, TEXTS as ACTIVITY_TEXTS, activityBack, amountText, iconOf, titleOf, usePartyNames } from './activity'
 import { BOOK_TEXTS, BookNaming, Compare } from './recipients'
 import { knownLabel } from './token'
@@ -87,7 +87,6 @@ export const DETAIL_TEXTS = {
   /** paid by the wallet, in a token it couldn't read */
   feeOwnUnread: 'Paid by this account. The amount couldn’t be read.',
   hash: 'Transaction hash',
-  copyAddress: COPY_TEXTS.copy,
   copyHash: 'Copy hash',
   view: (name: string) => `View on ${name}`,
   viewAny: 'View on the explorer',
@@ -521,19 +520,19 @@ const FailedMark = () => (
   </span>
 )
 
-/** An account or a signer on one line: its picture, its name where it has one, its short address. */
+/** An account or a signer on one line: its picture, its name where it has one, its short address with
+ * its copy icon. */
 function Who(props: { address: Address; name: PartyName | null }) {
   return (
     <span class="tx-who" data-address={props.address}>
       <AddrPic address={props.address} size={16} />
       {props.name && <span class="tx-who__name">{props.name.name}</span>}
-      <ShortAddr value={props.address} />
+      <AddrCopy value={props.address} />
     </span>
   )
 }
 
-/** The other party: its picture and name, then its whole address in blocks of four, one button that
- * copies it. `book`: a party nothing names but its ENS name, offered for the address book with
+/** The other party: its address whole under its name (AddrFull). `book`: a party nothing names but its ENS name, offered for the address book with
  * "Add to address book" under the address, as under Send's "To". It opens Send's naming step (BookNaming) over the address, its ENS name offered: the name field,
  * Save, and the cross that cancels it, as Escape does, focus back on the offer; saved
  * (`book.save`, a contract tagged where `book.contract`), the name the screen gives it stands over
@@ -584,51 +583,42 @@ function Party(props: { address: Address; name: PartyName | null; book?: (Detail
   }
 
   const offered = !!b && !naming
-  const copy = (
-    <CopyValue text={props.address} label={DETAIL_TEXTS.copyAddress} testid="activity-detail-copy-address">
-      {/* a copy by hand without line breaks between the blocks (#329) */}
-      <span class="addr-blocks" onCopy={copyBare}>
-        {addressGroups(props.address).map((g, i) => (
-          <span key={g.at} class={g.bold ? 'addr-blocks__group addr-blocks__group--end' : 'addr-blocks__group'}>
-            {i === 0 && <span class="addr-blocks__prefix">0x</span>}
-            {g.text}
-          </span>
-        ))}
-      </span>
-    </CopyValue>
-  )
   return (
-    <span class="tx-party" data-address={props.address}>
-      <span class="tx-party__who">
-        <AddrPic address={props.address} size={24} />
-        {props.name && (
-          <span class="tx-who__name" data-testid="activity-detail-name" data-from={props.name.from}>
-            {props.name.name}
-          </span>
+    <div class="tx-party" data-address={props.address}>
+      <AddrFull
+        value={props.address}
+        copyTestid="activity-detail-copy-address"
+        name={
+          naming && b ? (
+            <BookNaming
+              name={name}
+              onName={(n) => {
+                setName(n)
+                setAlike(null)
+              }}
+              onSave={() => void save(false)}
+              onCancel={cancel}
+              alike={!!alike}
+              fieldRef={field}
+            />
+          ) : (
+            props.name && (
+              <span data-testid="activity-detail-name" data-from={props.name.from}>
+                {props.name.name}
+              </span>
+            )
+          )
+        }
+      >
+        {offered && (
+          <button ref={offer} type="button" class="to-hint" data-testid="activity-detail-book" onClick={open}>
+            <svg class="to-hint__icon" aria-hidden="true" focusable="false">
+              <use href={icon('addr-book')} />
+            </svg>
+            <span class="to-hint__words">{BOOK_TEXTS.hint}</span>
+          </button>
         )}
-      </span>
-      {naming && b && (
-        <BookNaming
-          name={name}
-          onName={(n) => {
-            setName(n)
-            setAlike(null)
-          }}
-          onSave={() => void save(false)}
-          onCancel={cancel}
-          alike={!!alike}
-          fieldRef={field}
-        />
-      )}
-      {copy}
-      {offered && (
-        <button ref={offer} type="button" class="to-hint" data-testid="activity-detail-book" onClick={open}>
-          <svg class="to-hint__icon" aria-hidden="true" focusable="false">
-            <use href={icon('addr-book')} />
-          </svg>
-          <span class="to-hint__words">{BOOK_TEXTS.hint}</span>
-        </button>
-      )}
+      </AddrFull>
       {/* the warning above the hold that answers it, as under Send's "To" */}
       {naming &&
         alike?.map((k) => (
@@ -639,7 +629,7 @@ function Party(props: { address: Address; name: PartyName | null; book?: (Detail
         ))}
       {naming && alike && <HoldButton label={BOOK_TEXTS.saveAnyway} tone="danger" testid="activity-detail-book-save-anyway" onDone={() => save(true)} />}
       <ErrorLine error={error} />
-    </span>
+    </div>
   )
 }
 

@@ -12,7 +12,7 @@ import { type Quoted } from '../lib/safe-quote'
 import { registry, registryName, registryOwner } from '../lib/erc7730'
 import { type UndoAsk, handlerRelease, settingCall } from '../lib/safe-undo'
 import { type UndoPlan, bookNameOf, planUndo, quoteUndo } from '../lib/safe-undo-flows'
-import { ErrorLine, summaryClass, useAction } from '../ui'
+import { AddrFull, ErrorLine, PicAddr, summaryClass, useAction } from '../ui'
 import { putsBack } from '../lib/safe'
 import { defaultHandler } from '../lib/safe-settings'
 import { TxDetails } from './safe-shared'
@@ -93,8 +93,8 @@ export function Names(props: { address: Address; chain?: number }) {
  * tag is red unless the call only puts a setting back (lib/safe.ts's putsBack), in the shape the
  * takeover rule passes (its shape only, not its reads of the chain): undoing isn't taking over
  * (#75). Safe's other 1.3.0 handler is named as one, but the rule refuses it, so its tag stays red.
- * `lead`: Describe's. */
-export function SelfCall(props: { d: { what: string; to: Address; value: bigint; data: Hex }; lead?: boolean }) {
+ * `lead`: Describe's. `whole`: on a screen that signs, the address whole under the line. */
+export function SelfCall(props: { d: { what: string; to: Address; value: bigint; data: Hex }; lead?: boolean; whole?: boolean }) {
   const d = props.d
   const cls = summaryClass(props.lead)
   const s = settingCall(d, d.to)
@@ -117,9 +117,10 @@ export function SelfCall(props: { d: { what: string; to: Address; value: bigint;
     return (
       <div class={cls} data-testid="tx-summary" data-undo="module">
         <p>
-          {tag} Removes the module <code>{s.module}</code>
+          {tag} Removes the module <PicAddr value={s.module} />
           <Names address={s.module} />: once it is executed, the module can no longer make the Safe’s transactions.
         </p>
+        {props.whole && <AddrFull value={s.module} label="Module" />}
       </div>
     )
   if (s.fn === 'setGuard' || s.fn === 'setModuleGuard') {
@@ -136,9 +137,10 @@ export function SelfCall(props: { d: { what: string; to: Address; value: bigint;
     return (
       <div class={cls} data-testid="tx-summary">
         <p>
-          {tag} Sets the Safe’s {module ? 'module guard' : 'guard'} to <code>{s.guard}</code>: the Safe would ask it about each transaction{' '}
+          {tag} Sets the Safe’s {module ? 'module guard' : 'guard'} to <PicAddr value={s.guard} />: the Safe would ask it about each transaction{' '}
           {module ? 'a module makes' : 'of the signers'}, and it could stop any of them.
         </p>
+        {props.whole && <AddrFull value={s.guard} label={module ? 'Module guard' : 'Guard'} />}
       </div>
     )
   }
@@ -147,8 +149,9 @@ export function SelfCall(props: { d: { what: string; to: Address; value: bigint;
     return (
       <div class={cls} data-testid="tx-summary" data-undo={back ? 'handler' : undefined}>
         <p>
-          {tag} Sets the Safe’s fallback handler to Safe’s CompatibilityFallbackHandler {release}, <code>{s.handler}</code>.
+          {tag} Sets the Safe’s fallback handler to Safe’s CompatibilityFallbackHandler {release}, <PicAddr value={s.handler} />.
         </p>
+        {props.whole && <AddrFull value={s.handler} label="Fallback handler" />}
       </div>
     )
   if (zero(s.handler))
@@ -162,9 +165,10 @@ export function SelfCall(props: { d: { what: string; to: Address; value: bigint;
   return (
     <div class={cls} data-testid="tx-summary">
       <p>
-        {tag} Sets the Safe’s fallback handler to <code>{s.handler}</code>, not Safe’s CompatibilityFallbackHandler: it would answer the calls the Safe doesn’t answer itself,
+        {tag} Sets the Safe’s fallback handler to <PicAddr value={s.handler} />, not Safe’s CompatibilityFallbackHandler: it would answer the calls the Safe doesn’t answer itself,
         message checks (EIP-1271) among them, so it would decide what counts as signed by the Safe.
       </p>
+      {props.whole && <AddrFull value={s.handler} label="Fallback handler" />}
     </div>
   )
 }
@@ -198,10 +202,13 @@ function UndoWhat(props: { plan: UndoPlan; chain: number }) {
   const u = props.plan.undo
   if (u.kind === 'module')
     return (
-      <p data-testid="undo-what">
-        Removes the module <code>{u.module}</code>
-        <Names address={u.module} chain={props.chain} /> from the Safe. Once it is executed, the module can no longer make the Safe’s transactions.
-      </p>
+      <>
+        <p data-testid="undo-what">
+          Removes this module
+          <Names address={u.module} chain={props.chain} /> from the Safe. Once it is executed, the module can no longer make the Safe’s transactions.
+        </p>
+        <AddrFull value={u.module} label="Module" />
+      </>
     )
   if (u.kind === 'guard' || u.kind === 'module-guard')
     return (
@@ -213,10 +220,13 @@ function UndoWhat(props: { plan: UndoPlan; chain: number }) {
       </>
     )
   return (
-    <p data-testid="undo-what">
-      Makes <code>{u.handler}</code> the Safe’s fallback handler: Safe’s CompatibilityFallbackHandler {handlerRelease(u.handler)}, the default for a Safe of this version (v{props.plan.version}).
-      The code at that address has that release’s hash.
-    </p>
+    <>
+      <p data-testid="undo-what">
+        Makes this the Safe’s fallback handler: Safe’s CompatibilityFallbackHandler {handlerRelease(u.handler)}, the default for a Safe of this version (v{props.plan.version}).
+        The code at that address has that release’s hash.
+      </p>
+      <AddrFull value={u.handler} label="Fallback handler" />
+    </>
   )
 }
 

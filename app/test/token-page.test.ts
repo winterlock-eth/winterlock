@@ -186,7 +186,7 @@ describe('a priced token: USDC on Ethereum', () => {
     expect([flat.props.role, flat.props['aria-label'], flat.props.title]).toEqual([undefined, undefined, undefined])
   })
 
-  it('Send with the token chosen, Receive; the network and the contract whole as the explorer link; Activity at the foot', () => {
+  it('Send with the token chosen, Receive; the network and the contract whole over the explorer link; Activity at the foot', () => {
     expect(one(tree, 'token-send').props).toMatchObject({ href: `#/safe/1/${SAFE}/send/token/${USDC_1}`, class: 'wallet-action wallet-action--primary' })
     expect(one(tree, 'token-receive').props.href).toBe(`#/safe/1/${SAFE}/receive`)
     const net = one(tree, 'token-network')
@@ -197,7 +197,8 @@ describe('a priced token: USDC on Ethereum', () => {
     const [a] = find(contract, (n) => n.type === 'a')
     expect(a.props.href).toBe(`https://etherscan.io/address/${USDC_1}`)
     expect(a.props.target).toBe('_blank')
-    expect(text(a)).toBe(USDC_1)
+    expect(text(a)).toBe('View on the explorer')
+    expect(find(contract, classed('addr-blocks')).map(text)).toEqual([USDC_1])
     expect(find(tree, (n) => n.type === 'dt').map(text)).toEqual(['Network', 'Contract'])
     // Activity filtered to the token on its network (#195)
     expect(one(tree, 'token-activity').props.href).toBe(`#/safe/1/${SAFE}/activity/${USDC_1}`)
@@ -540,7 +541,7 @@ describe('a token without a price', () => {
     // its letter disc, the actions, the contract
     expect(text(find(tree, classed('token-row__mark'))[0])).toBe('F')
     expect(one(tree, 'token-send').props.href).toBe(`#/safe/1/${SAFE}/send/token/${OTHER}`)
-    expect(text(find(one(tree, 'token-contract'), (n) => n.type === 'a')[0])).toBe(OTHER)
+    expect(find(one(tree, 'token-contract'), classed('addr-blocks')).map(text)).toEqual([OTHER])
   })
 
   it('on a test network: “Test tokens have no price.”, the network named', () => {

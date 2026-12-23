@@ -38,7 +38,7 @@ import { type OwnAccounts, joinedOwn } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { shortAddress } from '../lib/wallet-view'
 import { waitingForYou } from '../lib/waiting-badge'
-import { AddrBlocks, AddrPic, Chevron, CopyIcon, CopyIconButton, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, icon, useCopy } from '../ui'
+import { AddrFull, AddrPic, Chevron, CopyIcon, CopyIconButton, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, icon, useCopy } from '../ui'
 import { SignKey } from './ask-team'
 import { NameField, hasName, useMissing } from './name-field'
 
@@ -549,7 +549,7 @@ export function SafeSwitch() {
           inline
           open={menuOf === k}
           onOpen={(o) => setMenuOf(o ? k : null)}
-          head={<AddrBlocks value={address} testid="safe-menu-address" />}
+          head={<AddrFull value={address} picture={false} testid="safe-menu-address" copyTestid="safe-menu-copy" />}
           actions={actionsOf(s)}
           testid="safe-own-menu"
           buttonTestid="safe-more"

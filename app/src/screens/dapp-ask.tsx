@@ -20,7 +20,7 @@ import { GUARD_MS, ignored, lastPointerDown } from '../lib/click-guard'
 import { ext } from '../lib/extension'
 import { type Call, decode, safeTx } from '../lib/safe'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
-import { AddrPic, Chevron, ErrorLine, Explorer, Panel, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrCopy, AddrPic, Chevron, ErrorLine, Explorer, Panel, PicAddr, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
 import { PermitFacts, type PermitReads, usePermitReads } from './approvals'
 import { MessageNotes, RefusedMessage, TEXTS as GUARD_TEXTS, asksOrRefused } from './message-guards'
 import { TypedMessage } from './typed-message'
@@ -566,10 +566,10 @@ export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; 
   // a permit's tokens and what the Safe holds of them: whether it is unlimited in practice (#89)
   const ownReads = usePermitReads(site.chain, site.safe, props.reads ? undefined : w.view.typed?.permit)
   const reads = props.reads ?? ownReads
-  // the account, short (#81): its whole address on hover
+  // the account, short (#81): its whole address on hover and copied by its icon
   const account = (
     <p class="t-small" data-testid="dapp-account">
-      <ShortAddr value={site.safe} /> on {network}
+      <PicAddr value={site.safe} copy /> on {network}
     </p>
   )
   // what the site asks to sign; `open`: a refused request's, itself in a fold, has no fold of its own
@@ -594,7 +594,7 @@ export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; 
         a={a}
         account={
           <p class="t-small" data-testid="dapp-account">
-            {GUARD_TEXTS.askedOf(label)} <ShortAddr value={site.safe} /> on {network}
+            {GUARD_TEXTS.askedOf(label)} <PicAddr value={site.safe} copy /> on {network}
           </p>
         }
       >
@@ -628,7 +628,7 @@ export function MessageAsk(props: { a: Ask; dev: SafeAccount; wallet?: boolean; 
             <span class="tx-receipt__k">Wallet</span>
             <span class="tx-receipt__v">
               <AddrPic address={site.safe} size={16} />
-              <span>Winterlock Wallet · <ShortAddr value={site.safe} /></span>
+              <span>Winterlock Wallet · <AddrCopy value={site.safe} /></span>
             </span>
           </div>
           {/* the EIP-1271 line in view as the fold's summary, as the release's */}
@@ -692,7 +692,7 @@ export function ConnectedSiteRow(props: {
         {props.safe && (
           <>
             {' '}
-            <ShortAddr value={props.safe} />
+            <PicAddr value={props.safe} copy />
           </>
         )}
       </span>{' '}

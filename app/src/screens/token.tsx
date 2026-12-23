@@ -429,7 +429,7 @@ export function TokenView(props: {
         <div class="kv__row">
           <dt>{TEXTS.contract}</dt>
           <dd data-testid="token-contract" data-token={token ?? undefined}>
-            {token ? <ExplorerAddr chain={chain} address={token} full /> : TEXTS.native(symbol ?? 'ETH')}
+            {token ? <ExplorerAddr chain={chain} address={token} /> : TEXTS.native(symbol ?? 'ETH')}
           </dd>
         </div>
         {/* last, so once the amount is read it moves neither fact over it */}

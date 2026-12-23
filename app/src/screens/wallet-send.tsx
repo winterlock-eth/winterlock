@@ -183,9 +183,9 @@ function Terms({ wallet, chain, nonce, value, total, receiver, token }: Pick<Pro
   return (
     <>
       <p data-testid="send-network">{flatNetworkName(chain)} · Safe nonce {String(nonce)}</p>
-      <Addr label="From" value={wallet.safe} full iconCopy />
+      <Addr label="From" value={wallet.safe} />
       <p data-testid="relayer-cost">Maximum fee <Fee value={total} />.{!token && <> Total at most <Amount value={value + feeCeiling(total, 18)} decimals={18} unit="ETH" round="exact" />.</>}</p>
-      {receiver && receiver !== zeroAddress && <Addr label="Fee recipient" value={receiver} full iconCopy />}
+      {receiver && receiver !== zeroAddress && <Addr label="Fee recipient" value={receiver} />}
     </>
   )
 }
@@ -195,7 +195,7 @@ function PendingSummary({ chain, safe, intent, to, value }: { chain: number; saf
   if (intent.kind !== 'call') return <TransferSummary {...sent(intent, to, value)} />
   return (
     <div data-testid="pending-call">
-      <Addr label="Calls" value={intent.to} full testid="pending-call-to" iconCopy />
+      <Addr label="Calls" value={intent.to} testid="pending-call-to" />
       <CallLine chain={chain} d={decode(safeTx({ to: intent.to, value: intent.value, data: intent.data, nonce: intent.nonce }), safe).decoded} />
       <p>Sends {eth(intent.value)} with the call · {(intent.data.length - 2) / 2} bytes of call data</p>
       <details class="disclosure">
@@ -388,8 +388,8 @@ export function WalletSend(props: Props) {
           {pending.other && <p class="t-small" data-testid="pending-other" data-nonce={String(pending.other.nonce)}>{otherText(pending.other)}</p>}
           <PendingSummary chain={chain} safe={wallet.safe} intent={shown.intent} to={shown.to} value={shown.value} />
           <Terms {...props} nonce={pending.nonce} value={cancelling ? 0n : pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />
-          <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" iconCopy />
-          {pending.original && <Addr value={pending.original.hash} label="Original Safe transaction hash" testid="pending-original-hash" iconCopy />}
+          <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" />
+          {pending.original && <Addr value={pending.original.hash} label="Original Safe transaction hash" testid="pending-original-hash" />}
           {open && !reviewing && <p class="t-small t-muted" data-testid="pending-resend-note">Holding resend {relayed ? 'asks the relayer to send' : 'submits'} the same signed {resent} again without a new signature.</p>}
         </Panel>
         {reviewing && (
@@ -400,7 +400,7 @@ export function WalletSend(props: Props) {
                 <p data-testid="cancel-later">It does not cancel your {pending.other.intent.kind === 'call' ? 'transaction' : 'payment'} at Safe nonce {String(pending.other.nonce)}: that one stays signed and can still execute after the cancellation.</p>
               )}
               <p data-testid="cancel-fee">{reviewing.quote ? <>Maximum fee <Fee value={reviewing.quote.total} />.</> : 'Anvil pays for execution. No fee is charged.'}</p>
-              {reviewing.quote && <Addr label="Fee recipient" value={reviewing.quote.receiver} full iconCopy />}
+              {reviewing.quote && <Addr label="Fee recipient" value={reviewing.quote.receiver} />}
               <p class="t-small">{reviewing.tree ? 'The cancellation uses this nonce’s reserved D6 cancellation key.' : 'The cancellation uses the reusable device key.'}</p>
               <button type="button" class="btn btn--secondary" disabled={act.busy} onClick={() => setCancel(undefined)}>Keep the transaction</button>
             </Panel>
@@ -455,7 +455,7 @@ export function WalletSend(props: Props) {
           {review.similar.map(address => (
             <div class="note note--pending" key={address} data-testid="look-alike">
               <p>This is a different address from one this browser knows. Check for a copying mistake.</p>
-              <Addr label="Similar address" value={address} full />
+              <Addr label="Similar address" value={address} />
             </div>
           ))}
           <Terms {...props} nonce={review.tx.nonce} value={review.tx.value} total={review.quote?.total ?? 0n} receiver={review.quote?.receiver} token={review.intent.kind === 'erc20'} />
@@ -485,11 +485,11 @@ export function TransferResult({ result, earlier, onDismiss }: { result: FlatOut
   return (
     <Panel title={earlier ? 'Earlier transfer' : 'Last transfer'} testid="send-result">
       <p data-testid="done" data-status={result.status} data-hash={result.transaction}>{descriptions[result.status]}</p>
-      {result.status === 'paid' && result.payment && <Addr value={result.payment.to} testid="paid-to" full iconCopy
+      {result.status === 'paid' && result.payment && <Addr value={result.payment.to} testid="paid-to"
         label={result.payment.kind === 'call' ? 'Called' : `Paid ${units(BigInt(result.payment.value), result.payment.token)} to`} />}
       <p>Safe nonce {result.nonce}{result.refund != null && <> · Fee <Fee value={BigInt(result.refund)} /></>}</p>
-      {result.transaction && <Addr value={result.transaction} label="Transaction hash" iconCopy />}
-      <Addr value={result.hash} label="Safe transaction hash" iconCopy />
+      {result.transaction && <Addr value={result.transaction} label="Transaction hash" />}
+      <Addr value={result.hash} label="Safe transaction hash" />
       {onDismiss && (
         <div class="actions row">
           <button type="button" class="btn btn--secondary" data-testid="result-dismiss" onClick={onDismiss}>Close</button>

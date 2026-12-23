@@ -16,7 +16,8 @@ import type { Address } from 'viem'
 import { chainById } from '../lib/chains'
 import { migration } from '../lib/migrate'
 import type { SafeSigners } from '../lib/safe-check'
-import { AddrBlocks, Chevron, Glyph, Progress, Screen, ScreenFoot, ShortAddr, StepBar, icon, useCopy } from '../ui'
+import { AddrFull, Chevron, Glyph, PicAddr, Progress, Screen, ScreenFoot, StepBar, icon } from '../ui'
+import { ASK_TEAM_TEXTS } from './ask-team'
 import { CHECK_TEXTS } from './check'
 import type { SignerKinds } from './owners'
 import { OVER_TEXTS, OverModal } from './ready-over'
@@ -146,8 +147,6 @@ export const GUIDE_TEXTS = {
   stepLabels: ['What changes', 'Make the change in Safe’s app'],
   copyStepTitle: '1. Copy your Winterlock signer',
   copyStepDoneTitle: '1. Your Winterlock signer',
-  copyAddress: 'Copy address',
-  copyAgain: 'Copy again',
   copied: 'Copied',
   exposureLink: 'See this Safe’s exposure',
   safeAppLink: 'Open this Safe in Safe’s app',
@@ -566,9 +565,7 @@ export function GuideStepScreen(props: {
   onOpenSafe: () => void
 }) {
   const { path, step, facts, owner, loading, backRoute, nextRoute, onClose, onOpenSafe } = props
-  const [copiedNow, copy] = useCopy(owner)
-  const [everCopied, setEverCopied] = useState(false)
-  const copied = everCopied || copiedNow
+  const [copied, setCopied] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -636,18 +633,7 @@ export function GuideStepScreen(props: {
                       </span>
                     ) : null}
                   </div>
-                  <AddrBlocks value={owner} testid="guide-your-address" />
-                  <button
-                    type="button"
-                    class="btn btn--secondary"
-                    data-testid="guide-copy"
-                    onClick={() => {
-                      copy()
-                      setEverCopied(true)
-                    }}
-                  >
-                    {copied ? GUIDE_TEXTS.copyAgain : GUIDE_TEXTS.copyAddress}
-                  </button>
+                  <AddrFull value={owner} name={ASK_TEAM_TEXTS.signer} testid="guide-your-address" copyTestid="guide-copy" onCopied={() => setCopied(true)} />
                 </li>
                 <li class={`guide-check-card${step1Done ? ' guide-check-card--active' : ''}`} data-testid="guide-check-2">
                   <span class="guide-check-card__title">
@@ -666,13 +652,13 @@ export function GuideStepScreen(props: {
                       GUIDE_TEXTS.rotate.step2.done(g.old)
                     ) : !facts.added && g.old === 1 ? (
                       <>
-                        {GUIDE_TEXTS.rotate.step2.oneBefore} <ShortAddr value={facts.old[0]} /> {GUIDE_TEXTS.rotate.step2.oneAfter(g.t)}
+                        {GUIDE_TEXTS.rotate.step2.oneBefore} <PicAddr value={facts.old[0]} copy /> {GUIDE_TEXTS.rotate.step2.oneAfter(g.t)}
                       </>
                     ) : !facts.added ? (
                       GUIDE_TEXTS.rotate.step2.many(g.t, g.toReplace)
                     ) : g.old === 1 ? (
                       <>
-                        {GUIDE_TEXTS.rotate.step2.addedOneBefore} <ShortAddr value={facts.old[0]} />
+                        {GUIDE_TEXTS.rotate.step2.addedOneBefore} <PicAddr value={facts.old[0]} copy />
                         {GUIDE_TEXTS.rotate.step2.addedOneAfter(g.t)}
                       </>
                     ) : (

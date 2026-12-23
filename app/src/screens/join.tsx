@@ -15,7 +15,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
-import { COPY_TEXTS, TEXTS as MENU, renameSafe } from '../lib/account-menu'
+import { TEXTS as MENU, renameSafe } from '../lib/account-menu'
 import { keepSafeNetworks, namesOf, readCtx, shownName } from '../lib/account-networks'
 import { cameFrom, wayBack } from '../lib/came-from'
 import { safeState } from '../lib/chain'
@@ -26,8 +26,9 @@ import { type ExposureAnswer, answerOf } from '../lib/exposure'
 import { addSafe, updateSafe } from '../lib/safe-list'
 import type { Env } from '../lib/flows'
 import { type SetupRefusal, readSafeSettings, setupRefusal } from '../lib/safe-settings'
-import { AddrBlocks, AddrPic, Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useAction, useCopy } from '../ui'
+import { AddrFull, AddrPic, Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, NetworkMarks, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useAction } from '../ui'
 import type { SignerKinds } from './owners'
+import { ASK_TEAM_TEXTS } from './ask-team'
 import { type GuideFacts, type GuidePath, GuideStepScreen, type ModalMode, ProtectModal, guideFacts, parseGuideStep } from './join-guide'
 import { keyTerms } from './key-terms'
 import { NameField, hasName, useMissing } from './name-field'
@@ -155,9 +156,6 @@ export const JOIN_TEXTS = {
   again: 'Try again',
   unheld: 'Adding the key starts with the hold on its review.',
   askLead: 'Send the Safe’s signers your signer address. Once one of them adds it, the Safe is under “Safes you sign for” here.',
-  yourAddress: 'Your signer address',
-  copy: COPY_TEXTS.copy,
-  copied: COPY_TEXTS.copied,
   askReading: 'Checking the Safe’s signers…',
   askFailed: 'What to ask couldn’t be worked out: its signers couldn’t be checked.',
 }
@@ -560,9 +558,8 @@ function SafeScreen(props: { chain: number; safe: Address; owner: Address; port:
           testid="join-name"
         />
       )}
-      <div class="addr-pic-row" data-testid="join-safe">
-        <AddrPic address={safe} size={32} />
-        <AddrBlocks value={safe} testid="join-address" />
+      <div data-testid="join-safe">
+        <AddrFull value={safe} testid="join-address" />
       </div>
       <p class="net-line t-small" data-testid="join-on">
         <NetworkMarks chains={chains} firstOnTop />
@@ -978,15 +975,11 @@ function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
   const T = JOIN_TEXTS
   const db = useApp().env.db
   const ask = useAsk(props.chain, props.safe, props.owner)
-  const [copied, copy] = useCopy(props.owner)
   const asked = ask.kind === 'reading' || ask.kind === 'failed' ? null : askWords(ask, false)
   return (
     <Screen title={T.ask} back={joinRoute(props.chain, props.safe)} testid="join-step" data={{ step: 'ask' }}>
       <p>{T.askLead}</p>
-      <div class="field">
-        <span class="field__label">{T.yourAddress}</span>
-        <AddrBlocks value={props.owner} testid="join-your-address" />
-      </div>
+      <AddrFull value={props.owner} name={ASK_TEAM_TEXTS.signer} testid="join-your-address" copyTestid="join-copy" />
       <p data-testid="join-ask-signers" data-ask={ask.kind}>
         {asked ? (
           <Term tip={asked.tip}>
@@ -1009,12 +1002,9 @@ function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
         )}
       </p>
       <ScreenFoot testid="join-foot">
-        <button type="button" class="btn btn--primary" data-testid="join-copy" onClick={copy}>
-          {copied ? T.copied : T.copy}
-        </button>
         <button
           type="button"
-          class="btn btn--secondary"
+          class="btn btn--primary"
           data-testid="join-watch"
           onClick={() => {
             // without a name, back to the Safe's screen, its name's field marked there (Q243)

@@ -71,7 +71,7 @@ export default function FlatGuardian() {
                 <p key={chain} data-testid={'guardian-era-' + chain}>Chain {chain} · era {String(INITIAL_ERA)} → {String(review.nextEra)}</p>
               ))}
               {skips && <p role="alert">This request skips eras. This guardian only signs the next era. Ask for a new request.</p>}
-              <Addr full label="Member contract" value={review.owner} />
+              <Addr label="Member contract" value={review.owner} />
               <PublicKey label="Current manager public key · original leanSphincs" value={review.rotated} />
               <p>Group 2, row 0 · RECOVER only · All accounts using this member. No direct payments or messages.</p>
               {review.successor ? (

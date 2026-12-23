@@ -26,7 +26,7 @@ import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
 import { SAFE_ABI, type Decoded, allowedTokensOf, tokensOf } from '../lib/safe'
-import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection, icon } from '../ui'
+import { Addr, AddrFull, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection, icon } from '../ui'
 import { amountAttrs } from '../lib/amounts'
 import { amountFigure, usdFigure } from '../lib/poster-figure'
 import { SafeSettingsView, useSafeSettings } from './guards'
@@ -37,7 +37,7 @@ import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSaf
 import type { Tokens } from './approvals'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, NoSafeApp } from './l2'
-import { AskTeam } from './ask-team'
+import { ASK_TEAM_TEXTS, AskTeam } from './ask-team'
 import { useJoinedSafes, useWaitsForYou, watchesOnly } from './switcher'
 import { Away as AwayLines, usePartyNames } from './activity'
 import { TEXTS as MENU, waitsIn } from '../lib/account-menu'
@@ -567,10 +567,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const detailsId = plain ? 'wallet-details' : 'safe-details'
   const details = (
     <>
-      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe, name), shownName(props.chain), wallet)} value={props.safe} testid="safe-address" full />
+      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe, name), shownName(props.chain), wallet)} value={props.safe} testid="safe-address" />
       {wallet && (
         <>
-          <Addr label={TEXTS.signerLabel} value={getAddress(account.owner)} testid="signer-address" full />
+          <Addr label={TEXTS.signerLabel} value={getAddress(account.owner)} testid="signer-address" />
           <p class="t-small t-muted" data-testid="signer-for">
             {TEXTS.signerFor}
           </p>
@@ -832,7 +832,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           <p>
             Your Winterlock signer isn’t <Term tip={TEXTS.addHow(!!c.safeApp)}>a signer of this Safe</Term> yet. Send its address to one of its signers.
           </p>
-          <Addr value={account.owner} full picture />
+          <AddrFull value={account.owner} name={ASK_TEAM_TEXTS.signer} testid="not-owner-signer" />
           {c.safeApp && (
             <a class="more-link" href={`${c.safeApp}/settings/setup?safe=${c.shortName}:${props.safe}`} target="_blank" rel="noreferrer noopener">
               Its Settings, Setup in Safe’s app

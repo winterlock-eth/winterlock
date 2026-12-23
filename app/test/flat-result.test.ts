@@ -399,7 +399,7 @@ describe('the flat wallet’s payment that waits, on the waiting screen', () => 
   it('a site’s call as the decoder reads it, and a cancellation as one: never “Send 0 ETH”', async () => {
     const call = await row({ ...base, to: TOKEN, value: 0n, intent: { kind: 'call', nonce: 3n, to: TOKEN, value: 0n, data: '0xdeadbeef' } } as PendingTransfer)
     expect(call.text).toContain('raw call')
-    expect(call.text).toContain(`Calls ${TOKEN}`)
+    expect(call.text).toContain(`Calls ${TOKEN.slice(0, 8)}…${TOKEN.slice(-6)}`)
     expect(call.text).not.toContain('Send')
     await act(() => render(null, root as never))
     const cancel = await row({ ...base, to: SAFE, value: 0n, intent: { kind: 'cancel', nonce: 3n } } as PendingTransfer)

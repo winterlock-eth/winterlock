@@ -285,8 +285,9 @@ describe('the one-time modal and 2-step full-screen guide: 1 of 1 Safe (all thre
     expect(q('guide-check-1')!.getAttribute('class')).toContain('guide-check-card--active')
     expect(q('guide-check-2')!.getAttribute('class')).not.toContain('guide-check-card--active')
     await act(() => q('guide-copy')!.click())
+    await until(() => q('guide-copied'))
     expect(words('guide-copied')).toBe('Copied')
-    expect(words('guide-copy')).toBe('Copy again')
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(OWNER)
     expect(q('guide-check-1')!.getAttribute('class')).not.toContain('guide-check-card--active')
     expect(q('guide-check-2')!.getAttribute('class')).toContain('guide-check-card--active')
 
