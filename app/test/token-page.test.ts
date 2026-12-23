@@ -70,11 +70,11 @@ const QUOTES: Quotes = {
   hours: { 'coingecko:ethereum': ramp(3180, 1, HOURS), 'coingecko:usd-coin': ramp(0.9999, 0, HOURS) },
 }
 
-function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; activity?: string; place?: Place | null; toggle?: () => void; at?: number | null; point?: (i: number | null) => void; now?: number }) {
+function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; place?: Place | null; toggle?: () => void; at?: number | null; point?: (i: number | null) => void; now?: number; error?: string }) {
   const chain = p.chain ?? 1
   const label = p.label === undefined ? knownLabel(chain, p.token) : p.label
   return expand(
-    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, activity: p.activity, place: p.place, toggle: p.toggle, at: p.at, point: p.point ?? (() => {}), now: p.now }),
+    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, place: p.place, toggle: p.toggle, at: p.at, point: p.point ?? (() => {}), now: p.now, error: p.error }),
   ) as Node
 }
 
@@ -96,7 +96,7 @@ describe('the route', () => {
     FLAT_TOKEN.on = true
     try {
       const usdc = page(`/safe/${CHAIN}/${WALLET}/token/${PLAY_USDC}/${CHAIN}`, dev) as VNode<Record<string, unknown>>
-      expect([usdc.type, usdc.key, usdc.props.token, usdc.props.noSend, usdc.props.activity]).toEqual([TokenScreen, `${CHAIN}/${WALLET}/token/${PLAY_USDC}`, PLAY_USDC, null, undefined])
+      expect([usdc.type, usdc.key, usdc.props.token, usdc.props.noSend]).toEqual([TokenScreen, `${CHAIN}/${WALLET}/token/${PLAY_USDC}`, PLAY_USDC, null])
       const frost = page(`/safe/${CHAIN}/${WALLET}/token/${FROST}/${CHAIN}`, dev) as VNode<Record<string, unknown>>
       expect([frost.key, frost.props.noSend]).toEqual([`${CHAIN}/${WALLET}/token/${FROST}`, 'This wallet sends ETH and its listed tokens only.'])
     } finally {
@@ -186,7 +186,7 @@ describe('a priced token: USDC on Ethereum', () => {
     expect([flat.props.role, flat.props['aria-label'], flat.props.title]).toEqual([undefined, undefined, undefined])
   })
 
-  it('Send with the token chosen, Receive; the network and the contract whole as the explorer link; Activity at the foot', () => {
+  it('Send with the token chosen, Receive; the network and the contract whole over the explorer link; Activity at the foot', () => {
     expect(one(tree, 'token-send').props).toMatchObject({ href: `#/safe/1/${SAFE}/send/token/${USDC_1}`, class: 'wallet-action wallet-action--primary' })
     expect(one(tree, 'token-receive').props.href).toBe(`#/safe/1/${SAFE}/receive`)
     const net = one(tree, 'token-network')
@@ -197,7 +197,8 @@ describe('a priced token: USDC on Ethereum', () => {
     const [a] = find(contract, (n) => n.type === 'a')
     expect(a.props.href).toBe(`https://etherscan.io/address/${USDC_1}`)
     expect(a.props.target).toBe('_blank')
-    expect(text(a)).toBe(USDC_1)
+    expect(text(a)).toBe('View on the explorer')
+    expect(find(contract, classed('addr-blocks')).map(text)).toEqual([USDC_1])
     expect(find(tree, (n) => n.type === 'dt').map(text)).toEqual(['Network', 'Contract'])
     // Activity filtered to the token on its network (#195)
     expect(one(tree, 'token-activity').props.href).toBe(`#/safe/1/${SAFE}/activity/${USDC_1}`)
@@ -234,16 +235,14 @@ describe('Send off where this browser can’t sign, as on Home (#192)', () => {
     }
   })
 
-  it('in the flat wallet, which pays from the page (screens/wallet-shell.tsx): Send as it says, on or off with why; the foot’s Activity its own route', () => {
-    const own = `/safe/1/${SAFE}/activity`
-    const on = TokenScreen({ chain: 1, safe: SAFE, token: USDC_1, noSend: null, activity: own }) as VNode<{ noSend?: string | null; activity?: string }>
-    expect([on.type, on.props.noSend, on.props.activity]).toEqual([TokenView, null, own])
+  it('in the flat wallet, which pays from the page (screens/wallet-shell.tsx): Send as it says, on or off with why', () => {
+    const on = TokenScreen({ chain: 1, safe: SAFE, token: USDC_1, noSend: null }) as VNode<{ noSend?: string | null }>
+    expect([on.type, on.props.noSend]).toEqual([TokenView, null])
     const off = TokenScreen({ chain: 1, safe: SAFE, token: USDC_1, noSend: 'This wallet sends ETH and its listed tokens only.' }) as VNode<{ noSend?: string | null }>
     expect(off.props.noSend).toBe('This wallet sends ETH and its listed tokens only.')
-    const tree = view({ token: USDC_1, activity: own })
+    const tree = view({ token: USDC_1 })
     expect(one(tree, 'token-send').props.href).toBe(`#/safe/1/${SAFE}/send/token/${USDC_1}`)
     expect(find(tree, byTestid('token-send-why'))).toEqual([])
-    expect(one(tree, 'token-activity').props.href).toBe(`#${own}`)
     // the band and the price line as anywhere else
     expect(one(tree, 'horizon').props.role).toBe('slider')
     expect(one(tree, 'token-price')).toBeDefined()
@@ -279,6 +278,7 @@ describe('hiding a token (#171): a quiet action at the foot', () => {
     const hide = one(tree, 'token-hide')
     expect(hide.type).toBe('button')
     expect(hide.props.class).toBe('btn btn--quiet')
+    expect(hide.props.disabled).toBe(false)
     expect(text(hide)).toBe('Hide this token')
     expect(iconOf(hide)).toBe('token-hide')
     const activity = one(tree, 'token-activity')
@@ -317,12 +317,13 @@ describe('hiding a token (#171): a quiet action at the foot', () => {
     expect(text(one(other, 'token-place'))).toBe('Under “Other tokens” on Home, as it looks like spam.')
   })
 
-  it('none for ETH, nor while the choice is read', () => {
-    for (const tree of [view({ token: null, place: null }), view({ token: USDC_1 }), view({ token: USDC_1, place: null })]) {
-      expect(find(tree, byTestid('token-hide'))).toEqual([])
-      expect(find(tree, byTestid('token-place'))).toEqual([])
-    }
-    // the screen reads the choice first: none at its first render
+  it('none for ETH, nor where the token can’t be read; off while the choice is read, in its place', () => {
+    for (const tree of [view({ token: null, place: null }), view({ token: USDC_1, place: null, error: 'no answer' })]) expect(find(tree, byTestid('token-hide'))).toEqual([])
+    const reading = view({ token: USDC_1, place: null })
+    expect(one(reading, 'token-hide').props.disabled).toBe(true)
+    expect(text(one(reading, 'token-hide'))).toBe('Hide this token')
+    expect(find(reading, byTestid('token-place'))).toEqual([])
+    // the screen reads the choice first: not known at its first render
     expect((TokenScreen({ chain: 1, safe: SAFE, token: USDC_1 }) as VNode<{ place?: Place | null }>).props.place).toBeNull()
     expect((TokenScreen({ chain: 1, safe: SAFE, token: 'native' }) as VNode<{ place?: Place | null }>).props.place).toBeNull()
   })
@@ -352,7 +353,7 @@ describe('ETH', () => {
   })
 
   // Max, 15 Dec (Q65): the exact amount "in the details"
-  it('where the figure isn’t the amount held, the facts list it first, every digit in DM Mono, as a transaction’s Details do', () => {
+  it('where the figure isn’t the amount held, the facts list it last, so its arrival moves neither, every digit in DM Mono, as a transaction’s Details do', () => {
     const facts = (balance: bigint, label?: { symbol: string; decimals: number }) => one(view({ token: label ? OTHER : null, balance, ...(label ? { label } : {}) }), 'token-facts')
     const exactOf = (f: Node) => find(f, byTestid('token-exact-amount'))
     // dust, rounded, compact: listed
@@ -366,7 +367,7 @@ describe('ETH', () => {
       expect(text(row), whole).toBe(whole)
       expect(row.props['data-value']).toBe(balance.toString())
       expect(text(find(row, (n) => n.type === 'code')[0])).toBe(whole.split(' ')[0])
-      expect(find(f, (n) => n.type === 'dt').map(text)).toEqual(['Exact amount', 'Network', 'Contract'])
+      expect(find(f, (n) => n.type === 'dt').map(text)).toEqual(['Network', 'Contract', 'Exact amount'])
     }
     // the figure is the amount: no row
     expect(exactOf(facts(420_000_000_000_000_000n))).toEqual([])
@@ -540,13 +541,13 @@ describe('a token without a price', () => {
     // its letter disc, the actions, the contract
     expect(text(find(tree, classed('token-row__mark'))[0])).toBe('F')
     expect(one(tree, 'token-send').props.href).toBe(`#/safe/1/${SAFE}/send/token/${OTHER}`)
-    expect(text(find(one(tree, 'token-contract'), (n) => n.type === 'a')[0])).toBe(OTHER)
+    expect(find(one(tree, 'token-contract'), classed('addr-blocks')).map(text)).toEqual([OTHER])
   })
 
-  it('on a test network: “Test tokens have no price.”, the network named', () => {
+  it('on a test network: no word on a price, the network named', () => {
     const weth = getAddress('0xfff9976782d46cc05630d1f6ebab18b2324d6b14')
     const tree = view({ chain: SEPOLIA, token: weth, balance: 10n ** 16n, quotes: null, label: { symbol: 'WETH', decimals: 18 } })
-    expect(text(one(tree, 'no-price'))).toBe('Test tokens have no price.')
+    expect(find(tree, byTestid('no-price'))).toEqual([])
     expect(text(one(tree, 'token-network'))).toBe('Sepolia')
     expect(find(tree, byTestid('horizon'))).toEqual([])
     expect(find(one(tree, 'token-contract'), (n) => n.type === 'a')[0].props.href).toBe(`https://sepolia.etherscan.io/address/${weth}`)
@@ -583,8 +584,8 @@ describe('while it reads, and with the price service off', () => {
     const reading = view({ chain: SEPOLIA, token: OTHER, label: null, balance: null, quotes: null })
     expect(find(find(one(reading, 'token-head'), classed('token-head__mark'))[0], classed('placeholder')).map((p) => p.props.class)).toEqual(['placeholder placeholder--disc'])
     expect(one(reading, 'token-head').props['aria-busy']).toBe('true')
-    // a test network's words known from the first frame, no lines held for a price
-    expect(text(one(reading, 'no-price'))).toBe('Test tokens have no price.')
+    // a test network: no lines held for a price, and no word on one
+    expect(find(reading, byTestid('no-price'))).toEqual([])
     expect(find(reading, byTestid('sub-reading'))).toEqual([])
     const read = view({ token: USDC_1, balance: 5_000_000n })
     expect(one(read, 'token-head').props['aria-busy']).toBeUndefined()

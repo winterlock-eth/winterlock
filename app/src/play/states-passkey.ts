@@ -1,16 +1,18 @@
 // Unlocking with a passkey (#114; screens/passkey.tsx; design/components.css, 36): the setup's
 // choice of the lock (1B) and the passkey's lock (2A6), on the play page's stand-in passkey
-// (play/passkey.ts), as the app's stub shows no passkey until the browser's passkey code is
-// written; and the password's lock as 2A6 too (Q320), on the stub. Each lock state starts from the
+// (play/passkey.ts); the browser's own passkey, asked for real, in passkey-real; and the password's
+// lock as 2A6 too (Q320), with no passkey offered. Each lock state starts from the
 // sample's password, records and team Safe, the vault under the sample password, which the
 // stand-in's passkey opens. The states are the play page's older stand-ins, whose manager key sets
-// this browser up again, except those named -flat: the flat wallet's, with no backup (NO_BACKUP).
+// this browser up again, except those named -flat: the flat wallet's, which only its recovery words restore (NO_BACKUP).
 
 import { enqueue } from '../lib/dapp-ext'
-import { lock } from '../lib/vault'
+import { setPasskey } from '../lib/passkey'
+import { lock, vaultView } from '../lib/vault'
 import { NO_BACKUP } from '../screens/passkey'
 import { UNISWAP } from './chrome'
-import { type PasskeyAnswers, type PasskeyDevice, seedPasskey } from './passkey'
+import { go } from '../ui'
+import { type PasskeyAnswers, type PasskeyDevice, REAL_PASSKEY, seedPasskey } from './passkey'
 import type { State } from './states'
 import { password, safes, sampleAccount, settings, type World } from './world'
 
@@ -42,7 +44,7 @@ const locked = (device: PasskeyDevice, answers?: PasskeyAnswers) => async (db: I
   await lock(db)
 }
 
-/** The password's lock by the auto-lock, on the stub, which offers no passkey. */
+/** The password's lock by the auto-lock, with no passkey offered. */
 const lockedPassword = async (db: IDBDatabase, w: World) => {
   await password(db)
   await settings(db, w)
@@ -51,10 +53,25 @@ const lockedPassword = async (db: IDBDatabase, w: World) => {
   await lock(db)
 }
 
-/** The flat wallet's: no backup. */
+/** The flat wallet's: its recovery words alone. */
 const flat = (seed: (db: IDBDatabase, w: World) => Promise<void>) => async (db: IDBDatabase, w: World) => {
   NO_BACKUP.on = true
   await seed(db, w)
+}
+
+/** The sample wallet with no lock yet and the browser's own passkeys: once one is set, Home. */
+const realPasskey: { db: IDBDatabase | null } = { db: null }
+const forReal = async (db: IDBDatabase, w: World) => {
+  NO_BACKUP.on = true
+  await settings(db, w)
+  await sampleAccount(db)
+  await safes(db)
+  setPasskey(REAL_PASSKEY)
+  realPasskey.db = db
+}
+const homeOnceSet = async () => {
+  while (realPasskey.db && vaultView(realPasskey.db).status !== 'unlocked') await new Promise((r) => setTimeout(r, 100))
+  go('/')
 }
 
 /** A site's request, once the lock shows. */
@@ -66,6 +83,13 @@ const siteWaits = async (selector: string) => {
 const LOCK = '[data-testid="unlock-passkey"]'
 
 export const PASSKEY_STATES: State[] = [
+  {
+    id: 'passkey-real',
+    label: 'For real, with this browser’s own passkeys (#114): set one up in the password’s place, land on Home, then send: “Sign and send” asks for the passkey and nothing is held; Lock now in the bar’s menu, then unlock with it. The wallet’s money is the sample’s, and nothing is sent',
+    route: '/setup/start/create',
+    seed: forReal,
+    then: homeOnceSet,
+  },
   {
     id: 'signup-lock-choice',
     label: 'The setup’s first screen where this browser can keep a passkey (1B, #114): “Choose a lock”, the fingerprint icon at 48 px, “Unlock with a passkey”, “Touch ID, Face ID, Windows Hello, or a phone’s fingerprint or face. No password is set.”, “Use a passkey” in amber at 56 px with the icon, “Use a password instead” under it; at the foot “One lock only. If you lose it, set this browser up again from your recovery words.” and the fold “If a passkey can’t be used”. Use a passkey: the stand-in makes it and the setup goes on with no password',
@@ -84,7 +108,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'signup-lock-choice-flat',
-    label: 'The setup’s choice in the flat wallet, which has no backup (Q320): the foot’s line “One lock only. If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.”',
+    label: 'The setup’s choice in the flat wallet, which only its recovery words restore (Q320): the foot’s line “One lock only. If you lose it, only your recovery words can restore this wallet.”',
     route: '/setup/start/create',
     seed: flat(setup()),
   },
@@ -133,7 +157,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'locked-passkey-stuck-flat',
-    label: 'The passkey’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your passkey, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.” and the hold to delete; no manager key, no recovery words, no fold under the lead',
+    label: 'The passkey’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your passkey, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have a wallet”. Without them, it can’t be opened again.” and the hold to delete; no manager key, no recovery words, no fold under the lead',
     route: '/',
     seed: flat(locked('with')),
     then: () => click('[data-testid="forgot"]'),
@@ -174,7 +198,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'locked-stuck-flat',
-    label: 'The password’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.” and the hold to delete',
+    label: 'The password’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your password, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have a wallet”. Without them, it can’t be opened again.” and the hold to delete',
     route: '/',
     seed: flat(lockedPassword),
     then: () => click('[data-testid="forgot"]'),

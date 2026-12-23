@@ -174,7 +174,7 @@ describe('the hosted relayer’s answers', () => {
     expect(say(403, 'setup_off')).toBe('The relayer doesn’t set up wallets on Base Sepolia.')
     expect(say(503, 'chain_not_served', {}, 30)).toBe('The relayer doesn’t serve Base Sepolia right now. Try again in 30 seconds.')
     expect(say(503, 'setup_pending', {}, 30)).toBe('Your setup was sent and isn’t confirmed yet. Try again in 30 seconds.')
-    expect(say(503, 'setup_not_sent', {}, 30)).toBe('The relayer couldn’t send your setup. Try again in 30 seconds.')
+    expect(say(503, 'setup_not_sent', {}, 30)).toBe('Your wallet isn’t set up yet: our service couldn’t send it to the network. Try again in 30 seconds.')
     expect(say(413, 'setup_too_large')).toBe('This setup is too large for the relayer.')
     expect(say(422, 'setup_too_much_gas')).toBe('This setup needs more gas than the relayer allows on Base Sepolia.')
     expect(say(422, undefined, {}, undefined, 'Invalid flat member or device')).toBe('The relayer found this request invalid (Invalid flat member or device).')

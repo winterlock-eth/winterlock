@@ -59,9 +59,8 @@ describe('the address “To” holds', () => {
   it('insets its picture by the ring the picture draws outside its box, so the outline lines up with the fields', () => {
     const ring = /box-shadow:\s*0 0 0 (var\(--[\w-]+\))/.exec(ruleOf('.addr-pic'))?.[1]
     expect(ring).toBe('var(--rule-w)')
-    const inset = ruleOf('.to-recipient > .addr-pic-row > .addr-pic')
-    expect(inset).toMatch(new RegExp(`margin-block-start:\\s*${ring!.replace(/[()]/g, '\\$&')}`))
-    expect(inset).toMatch(new RegExp(`margin-inline-start:\\s*${ring!.replace(/[()]/g, '\\$&')}`))
+    const inset = ruleOf('.addr-full__row > .addr-pic')
+    expect(inset).toMatch(/margin:\s*var\(--rule-w\) var\(--space-3\) var\(--rule-w\) var\(--rule-w\);/)
     // the fields' edge is the border inside their box, as wide as the ring
     expect(ruleOf('.input')).toMatch(/border:\s*var\(--rule-w\) solid/)
   })

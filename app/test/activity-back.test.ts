@@ -45,7 +45,7 @@ const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type'
 const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat().filter((c) => c !== undefined && c !== null && c !== false) : [])
 const find = (n: unknown, f: (x: Node) => boolean): Node[] => [...(isNode(n) && f(n) ? [n] : []), ...(Array.isArray(n) ? n : kids(n)).flatMap((x) => find(x, f))]
 
-const page = { scrollTop: 0, scrollTo: vi.fn((_x: number, y: number) => void (page.scrollTop = y)) }
+const page = { scrollTop: 0, scrollTo: vi.fn((to: { top: number }) => void (page.scrollTop = to.top)) }
 /** Activity on `safe`: the details' way back (`back`), else opened afresh, filtered as its route sets it (`filter`). */
 const screen = (safe = SAFE, more: { back?: boolean; filter?: typeof USDC } = { back: true }) => {
   effects.layout = []
@@ -73,7 +73,7 @@ describe('back from a transaction’s details', () => {
     const [head] = find(tree, (n) => n.type === Head && !!n.props.filter)
     expect([head.props.filter.type, head.props.filter.props.filter]).toEqual([Filter, FILTER])
     expect(find(tree, (n) => n.props['data-testid'] === 'activity-more')[0].props['data-chains']).toBe(String(CHAIN))
-    expect(page.scrollTo).toHaveBeenCalledWith(0, 480)
+    expect(page.scrollTo).toHaveBeenCalledWith({ top: 480, behavior: 'instant' })
   })
 
   it('a row keeps the list, its filter and its scroll as it opens the details; taken once', () => {

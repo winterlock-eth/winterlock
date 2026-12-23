@@ -1,0 +1,58 @@
+// The play page's states for watching a Safe (play/states-safe-tries.ts); and on a Safe only watched,
+// Send leads into no payment.
+
+import { h, render } from 'preact'
+import { act } from 'preact/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { STATES } from '../src/play/states'
+import { JOIN_FIND } from '../src/play/states-join'
+import { SAFE_TRY_STATES } from '../src/play/states-safe-tries'
+import { OWNER } from '../src/play/world'
+import { AskTeam, SignKey } from '../src/screens/ask-team'
+import { MiniDocument, type MiniElement } from './mini-dom'
+
+let doc: MiniDocument
+let root: MiniElement
+beforeEach(() => {
+  doc = new MiniDocument()
+  vi.stubGlobal('document', doc)
+  vi.stubGlobal('addEventListener', doc.addEventListener.bind(doc))
+  vi.stubGlobal('removeEventListener', doc.removeEventListener.bind(doc))
+  root = doc.body.appendChild(doc.createElement('div'))
+})
+afterEach(async () => {
+  await act(() => render(null, root as never))
+  vi.unstubAllGlobals()
+  JOIN_FIND.as = null
+})
+
+const q = (id: string) => doc.querySelector(`[data-testid="${id}"]`)
+
+describe('the states', () => {
+  it('each is in the catalog once and has a label of its own', () => {
+    expect(new Set(SAFE_TRY_STATES.map((s) => s.label)).size).toBe(SAFE_TRY_STATES.length)
+    for (const s of SAFE_TRY_STATES) expect(STATES.filter((t) => t.id === s.id), s.id).toHaveLength(1)
+  })
+})
+
+describe('a Safe only watched', () => {
+  it('“Ask your team to add you” holds the signer’s address to copy and Done, nothing that leads into a payment (Home opens it: home-reads.test.ts)', async () => {
+    let closed = 0
+    await act(() => render(h(AskTeam, { open: true, onClose: () => closed++, signer: OWNER, under: h('p', null, 'Home') }), root as never))
+    const over = q('ask-team')!
+    expect(over.textContent).toContain('You only watch this Safe, so you can’t send from it.')
+    expect(over.textContent.replace(/[^0-9a-zA-Z]/g, '')).toContain(OWNER)
+    // the copy icon and Done, nothing that leads on
+    expect(over.querySelectorAll('button').map((b) => b.getAttribute('data-testid'))).toEqual(['signer-copy-icon', 'ask-team-done'])
+    expect(over.querySelectorAll('a')).toEqual([])
+    await act(() => q('ask-team-done')!.click())
+    expect(closed).toBe(1)
+  })
+
+  it('the key: crossed out and named “View only”; amber only beside “You can sign”', async () => {
+    await act(() => render(h('div', null, h(SignKey, { signs: false }), h(SignKey, { signs: true })), root as never))
+    const [watching, signs] = doc.querySelectorAll('[data-testid="sign-key"]')
+    expect([watching.getAttribute('class'), watching.textContent, watching.querySelector('use')!.getAttribute('href')]).toEqual(['sign-key', 'View only', expect.stringContaining('#signer-not-here')])
+    expect([signs.getAttribute('class'), signs.textContent, signs.querySelector('use')!.getAttribute('href')]).toEqual(['sign-key sign-key--signs', 'You can sign', expect.stringContaining('#signer-here')])
+  })
+})

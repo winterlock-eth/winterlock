@@ -8,12 +8,14 @@ import { type ComponentChildren, Fragment, createContext } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { chooseSafe } from '../lib/current'
+import { cameFrom } from '../lib/came-from'
 import { short } from '../lib/chain'
+import { exposureStatus } from '../lib/exposure'
 import { useApp } from '../app'
 import { paysRelayer } from '../lib/safe-quote'
 import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
-import { type SafeOn, buildNetworks, byStanding, keepSafeNetworks, namesOf, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
+import { type SafeOn, buildNetworks, byStanding, keepSafeNetworks, keptSafeNetworks, namesOf, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
 import { chainOffer } from '../lib/relayer'
 import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, HeldApart, type Holdings, type Marker, TokenList, TokenRowsReading, holdsApart, marked } from './safe-shared'
@@ -22,8 +24,8 @@ import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
-import { type Decoded, allowedTokensOf, tokensOf } from '../lib/safe'
-import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection } from '../ui'
+import { SAFE_ABI, type Decoded, allowedTokensOf, tokensOf } from '../lib/safe'
+import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, type MenuAction, NetworkMark, Panel, PicAddr, RoundAction, Screen, go, homeSection, icon } from '../ui'
 import { amountAttrs } from '../lib/amounts'
 import { amountFigure, usdFigure } from '../lib/poster-figure'
 import { SafeSettingsView, useSafeSettings } from './guards'
@@ -34,9 +36,10 @@ import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSaf
 import type { Tokens } from './approvals'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, NoSafeApp } from './l2'
-import { useSafeNames, useWaitsForYou } from './switcher'
+import { AskTeam, AskTeamPanel, ViewOnly } from './ask-team'
+import { useJoinedSafes, useWaitsForYou, watchesOnly } from './switcher'
 import { Away as AwayLines, usePartyNames } from './activity'
-import { waitsIn } from '../lib/account-menu'
+import { TEXTS as MENU, waitsIn } from '../lib/account-menu'
 import { txPage } from '../lib/send-routes'
 import { activityShown, pendingGroups, pendingWords } from '../lib/activity'
 import { keepKnown, knownKey, lastKnown } from '../lib/last-known'
@@ -48,10 +51,12 @@ const RANGE_SPAN: Record<Range, string> = { '24h': '24 hours', '1w': '7 days', '
 
 /** The sentences this file adds or changes (#69, #70, #75, #88), in one place for the wording read. */
 const TEXTS = {
+  /** the wallet's Details, under its address: the signer's, and what it is for */
+  signerLabel: 'Your Winterlock signer',
+  signerFor: 'It signs for your wallet. To sign for another Safe too, give this address to one of its signers.',
   /** the address label above the Safe's address */
   addressLabel: (name: string, chain: string, wallet: boolean) => `${wallet ? `Your ${name}` : name} on ${chain}`,
   /** the line under the balance on a test network (data-testid="no-price") */
-  testnet: 'Test tokens have no price.',
   /** the line under the balance in dollars: the balance's change, then the range it is over (#178),
    * until the range can be chosen there. No tip on it or on the figure (Max, 14 Dec). */
   changeAfter: (r: Range) => ` · ${RANGE_WORDS[r]}`,
@@ -61,9 +66,6 @@ const TEXTS = {
   rangeCycle: (r: Range) => `, change over ${RANGE_SPAN[r]}; show ${RANGE_SPAN[nextRange(r)]}`,
   /** the range's live region once it has stepped on: the range and its change, where there is one */
   rangeNow: (r: Range, change: number | null) => `Change over ${RANGE_SPAN[r]}${change !== null ? `: ${changeText(change).text}` : ''}`,
-  /** data-testid="not-owner": how a signer of the Safe adds the member's Winterlock signer */
-  addHow: (safeApp: boolean) =>
-    `One of its current signers adds your Winterlock signer’s address: in their Winterlock extension, under the Safe’s Signers and threshold${safeApp ? ', or in Safe’s app under Settings, Setup, choosing the threshold the team agrees on' : ''}. The signers sign and execute that change as usual.`,
   /** #70: a queue entry with enough signatures (data-testid="queue-ready", its data-state) */
   readyTag: 'ready',
   ready: {
@@ -102,6 +104,10 @@ const TEXTS = {
   old: (names: string | null, at: string | null) => `Not up to date${names ? `: ${names}` : ''}${at ? `${names ? '' : ':'} read ${at}` : ''}.`,
   /** a line for those networks, over Try again (data-testid="home-away") */
   oldFrom: (names: string, n: number, at: string) => `${names} couldn’t be read. ${n > 1 ? 'Their' : 'Its'} amounts are from ${at.replace(/^(at|on) /, '')}.`,
+  /** the same line for networks that never answered here, whose amounts Home doesn't know (#385); and
+   * for Home's own, where its ETH came with the Safe and its tokens didn't */
+  notIn: (names: string, n: number) => `${names} couldn’t be read. ${n > 1 ? 'Their' : 'Its'} amounts aren’t in the total.`,
+  tokensNotIn: (name: string) => `Your tokens on ${name} couldn’t be read. They aren’t in the total.`,
   /** on the waiting screen, on an entry that waits for this browser's signer: the dot's words for a
    * screen reader (Q148); on one that waits on the other signers, its chip (Q157) */
   yours: 'Your signature',
@@ -134,9 +140,13 @@ export const OwnWaitingContext = createContext<(db: IDBDatabase) => Promise<OwnW
  * in the wallet (wallet-shell.tsx, #324): Home reads everything again with each rise. */
 export const ReadAgainContext = createContext(0)
 
-/** Where the host has a transaction's screen (screens/transaction.tsx) for Review to open: null, on
- * every network, as the play page has; else on that network only, as the wallet has on its own
- * (screens/wallet-shell.tsx). */
+/** How often a screen with something in its Safe's queue reads the Safe's nonce again. */
+const NONCE_POLL_MS = 20_000
+
+/** Where the host has a transaction's screen (screens/transaction.tsx) for Review to open, and a
+ * Safe's Activity: null, on every network, as the play page has, Activity where Safe's service gives
+ * one (activityShown); else on that network only, as the wallet has on its own, its Activity read
+ * from the chain, so on every network it works on (screens/wallet-shell.tsx, walletRoutes; #347). */
 export const TxPagesContext = createContext<number | null>(null)
 
 /** What a network's read gave Home: the account's holdings there and the relayer's USDC; on another
@@ -193,7 +203,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     chooseSafe(app.env.db, props.chain, props.safe).catch(() => {})
   }, [])
   // the name the member gave it in the switcher, in its title and address label (#145)
-  const name = useSafeNames()(props.chain, props.safe)
+  const inList = useJoinedSafes()?.find((s) => s.chain === props.chain && isAddressEqual(s.safe, props.safe))
+  const name = inList?.name
   // the names over the recipients the waiting screen lists, on this network, as Activity names a
   // party but for ENS names, which a list doesn't read (#283; screens/activity.tsx, usePartyNames),
   // read once for the screen
@@ -341,7 +352,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       // shown on its own; on another network, a team Safe's threshold and signers in the same read
       // (lib/account-networks.ts, safeReads), and its balances there wherever it stands or not: where
       // none stands they are listed apart (byStanding, #200). Each shows as it comes. A network that
-      // doesn't answer keeps what it last gave (`unread`); one that never answered isn't shown.
+      // doesn't answer keeps what it last gave (`unread`); of one that never answered a line says so.
       const nets = [props.chain, ...buildNetworks().filter((c) => c !== props.chain)]
       await Promise.all(
         nets.map(async (chain) => {
@@ -450,8 +461,33 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     return () => clearTimeout(t)
   }, [aview])
 
+  // while something waits in the queue of a screen left open: read again once the Safe's nonce moved,
+  // so a transaction that went through waits no more
+  const nonce = aview?.state.nonce
+  const waitsOn = !!items?.length && nonce !== undefined
+  useEffect(() => {
+    if (!waitsOn) return
+    const t = setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      readCtx(app.env.db, props.chain)
+        .then((ctx) => ctx.client.readContract({ address: props.safe, abi: SAFE_ABI, functionName: 'nonce' }))
+        .then((n) => Number(n) !== nonce && setK((x) => x + 1), () => {})
+    }, NONCE_POLL_MS)
+    return () => clearInterval(t)
+  }, [waitsOn, nonce])
+
   const state = aview?.state
   const isOwner = aview?.isOwner
+  // a Safe the member only watches (Max, 23 Dec, Q393): Send opens "Ask your team to add you", never a
+  // payment (AskTeam). Until its signers are read, as they were last read here
+  const [keptWatched, setKeptWatched] = useState(false)
+  useEffect(() => {
+    if (wallet || !homeView) return
+    keptSafeNetworks(app.env.db, props.safe).then((on) => setKeptWatched(watchesOnly(on.filter((s) => s.chain === props.chain), account.owner)))
+  }, [])
+  const watching = state ? !isOwner : keptWatched
+  const [asking, setAsking] = useState(false)
+  const ask = () => setAsking(true)
   // a team Safe on each network it stands on, this one's from its state (lib/account-networks.ts):
   // kept for the switcher's row; where its signers differ, the warning under the tokens (Q63)
   const on: SafeOn[] = state && !wallet && heldRead ? [{ chain: props.chain, threshold: state.threshold, owners: state.owners }, ...there.on.flatMap((r) => (r.on ? [r.on] : []))] : []
@@ -475,8 +511,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // Activity, as a round action (no row under the tokens): where Safe's Transaction Service keeps
   // something of the account's on any network it is on (lib/activity.ts, activityShown), this one
   // once the Safe is created, a team Safe's others, where it stands, the wallet's where it holds
-  // something
-  const hasActivity = activityShown(props.chain, !aview?.toCreate, others, wallet)
+  // something; in the wallet, on its own network (TxPagesContext)
+  const hasActivity = txOn === null ? activityShown(props.chain, !aview?.toCreate, others, wallet) : txPages
   // what it holds on every network it is on (#195), valued where there are prices: the balance in
   // dollars, its change, its 30 days; the tokens hidden and those that look like spam left out (#171)
   const assets = aview
@@ -526,7 +562,15 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const detailsId = plain ? 'wallet-details' : 'safe-details'
   const details = (
     <>
-      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe, name), shownName(props.chain), wallet)} value={props.safe} testid="safe-address" full />
+      <Addr label={TEXTS.addressLabel(wallet || name ? safeName(wallet, props.safe, name) : 'Safe', shownName(props.chain), wallet)} value={props.safe} testid="safe-address" />
+      {wallet && (
+        <>
+          <Addr label={TEXTS.signerLabel} value={getAddress(account.owner)} testid="signer-address" />
+          <p class="t-small t-muted" data-testid="signer-for">
+            {TEXTS.signerFor}
+          </p>
+        </>
+      )}
       {stateLine}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} part="default" />}
       {plain && <L2Long chain={c} whose="wallet" />}
@@ -548,13 +592,23 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     details: { label: BAR_TEXTS.details, href: `#${here}/details`, testid: 'menu-details' },
     sites: { label: BAR_TEXTS.sites, href: `#${here}/sites`, testid: 'menu-sites' },
     'safe-app': { label: BAR_TEXTS.safeApp, href: `${c.safeApp}/home?safe=${c.shortName}:${props.safe}`, external: true, testid: 'wallet-is-safe' },
+    // the check runs on its own screen, once tapped; here what it last answered (lib/exposure.ts)
+    exposure: {
+      label: MENU.exposure,
+      href: `#/check/${props.chain}/${props.safe}`,
+      testid: 'menu-exposure',
+      run: () => cameFrom('check'),
+      aside: <ExposureLine {...exposureStatus(inList?.exposure, state && !viewRead?.failed ? { threshold: state.threshold, owners: state.owners, modules: settings.s && !settings.s.moreModules ? settings.s.modules.length : undefined } : null)} />,
+    },
   }
   const menu = { label: section.label, actions: section.actions.map((k) => sectionActions[k]) }
 
   // what waits for signatures, on its own screen: what waits for this browser's signer each in its
   // own box with the dot, what waits on the other signers with the "waiting" chip (EntryHead,
   // entryClass, entryMark; Q148, Q157)
-  if (props.view === 'waiting')
+  if (props.view === 'waiting') {
+    // a queued transaction's row opens its screen where the host has one there, else it is no link (#326)
+    const Entry = (txPages ? 'a' : 'div') as 'a'
     return (
       <Screen title={TEXTS.pendingHead} back={`/safe/${props.home ?? props.chain}/${props.safe}`} testid="waiting">
         {loadError && <p class="error">{loadError}</p>}
@@ -579,7 +633,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                 {/* the entries at one nonce compete: said once, before the first of them (#75) */}
                 {state && items && (i === 0 || listed[i - 1].tx.nonce !== it.tx.nonce) && <Competing split={splitCancelApprovals(props.safe, items, it.tx.nonce)} n={countingAt(state.nonce, items, Number(it.tx.nonce)).length} nonce={Number(it.tx.nonce)} />}
                 <li class={entryClass(entryMark(it, !!grouped?.toSign.includes(it), state?.threshold))}>
-                  <a class="list-row list-row--link" href={`#${txPage(props.chain, props.safe, it.hashOk ? it.hash : it.service.safeTxHash, props.home)}`} data-testid="queue-item" data-hash={it.hash}>
+                  <Entry {...(txPages ? { class: 'list-row list-row--link', href: `#${txPage(props.chain, props.safe, it.hashOk ? it.hash : it.service.safeTxHash, props.home)}` } : { class: 'list-row' })} data-testid="queue-item" data-hash={it.hash}>
                     <span class="list-row__main">
                       <EntryHead nonce={it.tx.nonce} mark={entryMark(it, !!grouped?.toSign.includes(it), state?.threshold)} />
                       {it.hashOk ? (
@@ -616,7 +670,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                       {it.hashOk && <NotCounted n={it.notCounted} counts={listedCounts(it.signatures)} />}
                       {(state?.threshold ?? 1) > 1 && !!c.service && <NotAtService held={it.held} signatures={it.signatures} service={service} />}
                     </span>
-                  </a>
+                  </Entry>
                   {/* #88: only on an entry the app judged broken or forged (lib/queue-view.ts's hideable) */}
                   {split?.hidden.includes(it) ? (
                     <button type="button" class="btn btn--quiet" data-testid="queue-unhide" onClick={() => hide(it, false)}>
@@ -646,6 +700,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         </section>
       </Screen>
     )
+  }
 
   // what waits for signatures (design/components.css, 51), on top, after the round actions: a heading
   // over the count (PendingCount), then Review and its chevron
@@ -692,11 +747,15 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     ...[...there.on, ...there.apart].filter((r) => unread.includes(r.chain)).map((r) => ({ chain: r.chain, at: r.at })),
   ]
   const oldCounted = old.filter((o) => !there.apart.some((r) => r.chain === o.chain))
+  // the networks that never answered here (#385): nothing of theirs is in the total
+  const never = unread.filter((n) => !reads.some((r) => r.chain === n))
+  const neverOthers = buildNetworks().filter((n) => n !== props.chain && never.includes(n))
+  const by = (chains: number[]) => (chains.length === 1 ? { chain: chains[0] } : { chains })
   const times = [...new Set(old.map((o) => readAt(o.at)))]
   const oldTimes = [...new Set(oldCounted.map((o) => readAt(o.at)))]
   // read again behind values already shown, the last-known ones or a read before: the refresh line
   const refreshing = ready && inFlight > 0 && (!!last || k > 0)
-  return (
+  const screen = (
     <Screen title={safeName(wallet, props.safe, name)} testid="safe" switcher menu={menu}>
       <section class="poster poster--steady" aria-label="Balance" aria-busy={loading ? 'true' : undefined}>
         {ready ? (
@@ -712,11 +771,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           <p class="poster__sub" data-testid="balance-old">
             {TEXTS.old(oldCounted.length <= there.on.length ? namesOf(oldCounted.map((o) => o.chain)) : null, oldTimes.length === 1 ? oldTimes[0] : null)}
           </p>
-        ) : noPrice ? (
-          <p class="poster__sub" data-testid="no-price">
-            {TEXTS.testnet}
-          </p>
-        ) : loading ? (
+        ) : noPrice ? null : loading ? (
           <SubReading />
         ) : (
           range &&
@@ -729,19 +784,29 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         )}
       </section>
       <Horizon points={ridge} range={range} loading={loading} refresh={refreshing} />
+      {watching && <ViewOnly />}
       <div class="wallet-actions wallet-actions--poster">
-        <RoundAction icon="send" label="Send" primary onClick={() => go(`${here}/send`)} testid="new-transfer" />
+        <RoundAction icon="send" label="Send" primary onClick={() => (watching ? ask() : go(`${here}/send`))} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
       {waitingBlock}
-      {loadError && <p class="error">{loadError}</p>}
+      {loadError && aview && <p class="error">{loadError}</p>}
       <AwayLines
         testid="home-away"
-        lines={times.map((t) => {
-          const chains = old.filter((o) => readAt(o.at) === t).map((o) => o.chain)
-          return { ...(chains.length === 1 ? { chain: chains[0] } : { chains }), text: TEXTS.oldFrom(namesOf(chains), chains.length, t), error: true }
-        })}
+        lines={
+          aview
+            ? [
+                ...times.map((t) => {
+                  const chains = old.filter((o) => readAt(o.at) === t).map((o) => o.chain)
+                  return { ...by(chains), text: TEXTS.oldFrom(namesOf(chains), chains.length, t), error: true }
+                }),
+                ...(never.includes(props.chain) ? [{ chain: props.chain, text: TEXTS.tokensNotIn(shownName(props.chain)), error: true }] : []),
+                ...(neverOthers.length ? [{ ...by(neverOthers), text: TEXTS.notIn(namesOf(neverOthers), neverOthers.length), error: true }] : []),
+              ]
+            : // the Safe never read: why, and the same way to ask again
+              loadError ? [{ chain: props.chain, text: loadError, error: true }] : []
+        }
         again={() => setK((n) => n + 1)}
         busy={inFlight > 0}
       />
@@ -751,22 +816,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={false} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
-      {state && !isOwner && (
-        <Panel title="Ask your team to add you" tone="warn" testid="not-owner">
-          <p>
-            Your Winterlock signer isn’t <Term tip={TEXTS.addHow(!!c.safeApp)}>a signer of this Safe</Term> yet. Send its address to one of its signers.
-          </p>
-          <Addr value={account.owner} full picture />
-          {c.safeApp && (
-            <a class="more-link" href={`${c.safeApp}/settings/setup?safe=${c.shortName}:${props.safe}`} target="_blank" rel="noreferrer noopener">
-              Its Settings, Setup in Safe’s app
-            </a>
-          )}
-          <button type="button" class="btn btn--secondary" data-testid="check-again" onClick={() => setK(k + 1)}>
-            Check again
-          </button>
-        </Panel>
-      )}
+      {state && !isOwner && <AskTeamPanel signer={account.owner} />}
       {!aview?.toCreate && !c.safeApp && !wallet && <NoSafeApp chain={c} />}
       {/* Details' lines in the page, unseen, as the closed fold kept them: the browser checks read
           the account's address, state  from its home (#149) */}
@@ -774,6 +824,30 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         {details}
       </div>
     </Screen>
+  )
+  return <AskTeam open={asking && watching} onClose={() => setAsking(false)} signer={account.owner} under={screen} />
+}
+
+/** The exposure check's last answer in the bar's menu (design/components.css, 44): its mark after the
+ * action's words, in the quiet ink where the answer is old, an eye where there is none; and under
+ * them its line. */
+function ExposureLine(props: ReturnType<typeof exposureStatus>) {
+  const { state, old, text } = props
+  return (
+    <>
+      <span class={`menu__mark${state === 'none' ? '' : ` state-mark state-mark--${old ? 'unknown' : state}`}`} data-testid="menu-exposure-mark" data-state={state} data-old={old ? 'yes' : undefined}>
+        {state === 'none' ? (
+          <svg aria-hidden="true" focusable="false">
+            <use href={icon('token-show')} />
+          </svg>
+        ) : (
+          <Glyph id={state === 'protected' ? 'state-yes' : state === 'danger' ? 'state-no' : 'state-unknown'} />
+        )}
+      </span>
+      <span class="menu__status" data-testid="menu-exposure-status">
+        {text}
+      </span>
+    </>
   )
 }
 

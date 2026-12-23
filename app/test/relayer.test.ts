@@ -237,6 +237,10 @@ describe('relayed() distinguishes 404 from outages so callers never treat an unr
     const local = { chain: CHAIN, client: chain.ctx().client } as never
     stubNetwork(chain, relayer, service)
     expect(await teamStanding(env, local, SAFE, tx, hash)).toEqual({ phase: 'sending' })
+    // the relayer has put it on its way: its word alone, no more than that
+    const view = vi.spyOn(relayer as unknown as { view(h: unknown): object }, 'view').mockReturnValue({ id: hash, chainId: CHAIN, safe: SAFE, nonce: '0', status: 'sent', currency: 'ETH', safeTx: toJson(tx) })
+    expect(await teamStanding(env, local, SAFE, tx, hash)).toEqual({ phase: 'sending', sent: true })
+    view.mockRestore()
     relayer.down = true
     const relayerErr = await teamStanding(env, local, SAFE, tx, hash).catch((e: unknown) => e)
     expect(relayerErr).toBeInstanceOf(RelayerStandingError)

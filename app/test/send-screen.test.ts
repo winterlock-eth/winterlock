@@ -374,6 +374,21 @@ describe('Send’s review', () => {
     expect(one(one(s.tree, 'send-foot'), 'edit-payment')).toBeDefined()
   })
 
+  it('stopped by the RPC endpoint: Try again and Change RPC, which opens Settings’ networks; no way back to the form (Q406)', async () => {
+    const { s } = await reviewed({
+      sign: async () => {
+        throw new Error('Your RPC endpoint didn’t answer.')
+      },
+    })
+    await s.act(() => hold('hold-send')!.onDone())
+    const foot = one(s.tree, 'send-foot')
+    expect([one(foot, 'hold-send'), one(foot, 'edit-payment')]).toEqual([undefined, undefined])
+    expect([text(one(foot, 'change-rpc')), one(foot, 'change-rpc').props.href]).toEqual(['Change RPC', '#/settings/networks'])
+    // a fresh review, its hold back, the error gone
+    await s.act((t) => click(t, 'send-again'))
+    expect([!!one(s.tree, 'send-review'), !!one(s.tree, 'hold-send'), one(s.tree, 'error')]).toEqual([true, true, undefined])
+  })
+
   it('Change (edit-payment) leads back to the form, every field as it stood', async () => {
     const { s } = await reviewed()
     expect(text(one(s.tree, 'edit-payment'))).toBe('Change')
@@ -458,10 +473,9 @@ describe('Send’s review', () => {
     const { s } = await reviewed({ review: { check: check({ to: TO, known }) } })
     const summary = one(s.tree, 'review-summary')
     const name = one(summary, 'review-name')
-    expect([text(name), name.props['data-kind'], name.props.class]).toEqual(['Bob', 'book', 'to-recipient__name'])
+    expect([text(name), name.props['data-kind']]).toEqual(['Bob', 'book'])
     // over the address, beside the picture
-    const main = find(summary, (n) => n.props.class === 'to-recipient__main')[0]
-    expect(kids(main).map((k) => (k as Node).props['data-testid'] ?? (k as Node).props.class)).toEqual(['review-name', 'addr-blocks'])
+    expect(find(summary, (n) => typeof n.props.class === 'string' && /^addr-(full__name|blocks)( |$)/.test(n.props.class)).map((n) => (n.props.class as string).split(' ')[0])).toEqual(['addr-full__name', 'addr-blocks'])
     expect(one(s.tree, 'recipient-known')).toBeUndefined()
     // a name the records don't give (no address book entry now): no name, and the checks' own line stays
     H.db = (await freshDb()).db

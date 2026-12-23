@@ -34,6 +34,7 @@ import {
   changesFor,
   checkSafe,
   chainById as checkedChain,
+  checkAddress,
   exposingCount,
   verdictOf as verdictOfClasses,
 } from '../../../exposure/src/lib'
@@ -156,10 +157,10 @@ export class SafeCheckError extends Error {
   }
 }
 
-/** Reads the Safe `safe` on chain `chain` and its signers. `you`: the member's own Winterlock
- * signer address. A prediction alone cannot establish protection. Throws SafeCheckError. */
-export async function checkSafeSigners(chain: number, safe: Address, deps: { db: IDBDatabase; you?: Address }): Promise<SafeSigners> {
-  const { db, you } = deps
+/** What a check on `chain` reads with: a client on the network's endpoint, Safe's service where it is
+ * asked, and `said`, a CheckError as this file's own. Throws SafeCheckError for a network the check
+ * doesn't cover. */
+async function readerFor(chain: number, db: IDBDatabase) {
   // the networks both lists have: the app's, on in this build, and the check's
   const config = CHAINS.find((c) => c.id === chain)
   if (!config || !chainOn(config) || !checkedChain(chain)) throw new SafeCheckError('unsupported-network')
@@ -188,12 +189,20 @@ export async function checkSafeSigners(chain: number, safe: Address, deps: { db:
         },
       }
     : null
+  const said = (e: unknown) => (e instanceof CheckError ? new SafeCheckError(e.code, e.code === 'rpc' ? (failure === undefined ? 'other' : rpcReason(failure)) : undefined) : e)
+  return { client, service, asked, said }
+}
+
+/** Reads the Safe `safe` on chain `chain` and its signers. `you`: the member's own Winterlock
+ * signer address. A prediction alone cannot establish protection. Throws SafeCheckError. */
+export async function checkSafeSigners(chain: number, safe: Address, deps: { db: IDBDatabase; you?: Address }): Promise<SafeSigners> {
+  const { db, you } = deps
+  const { client, service, asked, said } = await readerFor(chain, db)
   let report: SafeReport
   try {
     report = await checkSafe(safe, { client, chainId: chain, service, lag: 0 })
   } catch (e) {
-    if (e instanceof CheckError) throw new SafeCheckError(e.code, e.code === 'rpc' ? (failure === undefined ? 'other' : rpcReason(failure)) : undefined)
-    throw e
+    throw said(e)
   }
   report = withYours(report, you)
   return {
@@ -206,6 +215,38 @@ export async function checkSafeSigners(chain: number, safe: Address, deps: { db:
     wayForward: wayForwardOf(report, you),
     serviceHistory: historyOf(report, asked, you),
     modules: report.modules.length,
+  }
+}
+
+/** Any address, as the check answers for it: a Safe with its signers, or another address read as one
+ * signer. */
+export type AddressCheck = { kind: 'safe'; result: SafeSigners } | { kind: 'account'; chain: number; signer: Signer }
+
+/** Reads `address` on `chain`, whatever it is (the menu's Check, screens/check.tsx): a Safe as
+ * checkSafeSigners does; any other address from the chain alone, as Safe's service holds signatures
+ * for a Safe only, so it isn't asked about a key. Throws SafeCheckError. */
+export async function checkAnyAddress(chain: number, address: Address, deps: { db: IDBDatabase; you?: Address }): Promise<AddressCheck> {
+  const { client, said } = await readerFor(chain, deps.db)
+  try {
+    const code = await client.getCode({ address }).catch(() => {
+      throw new CheckError('rpc', 'getCode')
+    })
+    // no code, or a key's EIP-7702 delegation: no Safe
+    if (code && code !== '0x' && !code.toLowerCase().startsWith('0xef0100')) {
+      try {
+        return { kind: 'safe', result: await checkSafeSigners(chain, address, deps) }
+      } catch (e) {
+        if (!(e instanceof SafeCheckError) || e.code !== 'not-a-safe') throw e
+      }
+    }
+    const found = await checkAddress(address, { client, chainId: chain, service: null, lag: 0 })
+    // a Safe created since its code was read: read as one
+    if (found.kind === 'safe') return { kind: 'safe', result: await checkSafeSigners(chain, address, deps) }
+    const { report } = found
+    if (report.facts.kind === 'unread') throw new CheckError('rpc', report.facts.error)
+    return { kind: 'account', chain, signer: signerOf(undeployed(report, deps.you) ? { ...report, class: 'unknown' } : report, deps.you) }
+  } catch (e) {
+    throw said(e)
   }
 }
 

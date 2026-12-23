@@ -15,7 +15,7 @@ import { VaultGate } from '../screens/lock'
 import { OwnersScreen } from '../screens/owners'
 import { type Routes, route } from '../screens/router'
 import { Welcome } from '../screens/onboarding'
-import { Intro, introAt } from '../screens/side-doors'
+import { HAVE_ROUTE, HaveWallet, Intro, introAt } from '../screens/side-doors'
 import { ReadyOver } from '../screens/ready-over'
 import { TokenScreen, routeNetwork } from '../screens/token'
 import { ctxFor } from '../lib/chain'
@@ -24,13 +24,15 @@ import { FlatConnectedSites, FlatSiteAsk, FlatSiteBar, flatAskTitle, isFullSiteA
 import { SiteBar } from '../screens/site-bar'
 import { OwnWaitingContext } from '../screens/safe-home'
 import { SafeSwitch } from '../screens/switcher'
-import { SubmitStrip } from '../screens/submit-strip'
+import { SubmitStrip, useSubmitStrip } from '../screens/submit-strip'
 import { FlatDetail, flatHistory, flatTokenPage } from '../screens/wallet-shell'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
+import { WordsReminder } from '../screens/own-words'
+import { SETUP_STEP, SETUP_STEP_ROUTE, SetupSteps } from './setup-steps'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
 import { FLAT_TOKEN, SITE_ASK } from './states'
-import { JOIN_GRANT, JOIN_SAMPLE } from './states-join'
+import { JOIN_GRANT, JOIN_SAMPLE, joinSample } from './states-join'
 import { TEAM, TEAM_SIGNERS } from './states-team'
 import { DOORS, READY_OVER } from './states-welcome'
 import { FLAT_LIST } from './states-flat-activity'
@@ -48,10 +50,16 @@ export function Catalog({ db }: { db: IDBDatabase }) {
   const [device, setDevice] = useState<SafeAccount | null>()
   const [path, setPath] = useState(location.hash.slice(1))
   const waiting = useCatalogWaiting()
+  // a site's request leaves as its transaction goes out (play/states-pay-tries.ts)
+  useSubmitStrip()
   const reload = async () => setDevice((await getSafeAccount(db)) ?? null)
   useEffect(() => {
     void reload()
-    const navigate = () => setPath(location.hash.slice(1))
+    const navigate = () => {
+      setPath(location.hash.slice(1))
+      // as the app does (src/main.tsx)
+      scrollTo({ top: 0, behavior: 'instant' })
+    }
     addEventListener('hashchange', navigate)
     return () => removeEventListener('hashchange', navigate)
   }, [])
@@ -77,13 +85,14 @@ export function Catalog({ db }: { db: IDBDatabase }) {
     <AppContext.Provider value={{ env, safeAccount: device, reload }}>
       <WalletContext.Provider value={{ env }}>
         <ScreenDb.Provider value={db}>
-          {device ? (
+          {/* the setup's review has no account yet, so no switcher and no site bar, as in the wallet */}
+          {device && !(path === SETUP_STEP_ROUTE && SETUP_STEP.at) ? (
             <VaultGate path={path} waiting={waiting}>
               <HeaderExtra.Provider value={<SafeSwitch />}>
                 {/* a site's request over the wallet's screen, where a state set one (siteAsk) */}
                 <HeaderAlerts.Provider value={SITE_ASK.ask ? null : <><AskBar /><RefusedBar /></>}>
                   <HeaderSheet.Provider value={siteAsk(db)}>
-                    <SiteSlot.Provider value={{ bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
+                    <SiteSlot.Provider value={{ below: SETUP_STEP.at === 'reminder' ? <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}><WordsReminder backup={{ words: 12, checked: false }} /></div> : undefined, bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
                       {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx); the
                           submitting strip, where a state set one (play/states-strip.ts) */}
                       <HeaderStrip.Provider value={<SubmitStrip />}>
@@ -134,7 +143,7 @@ const CATALOG: Routes = {
   tx: (chain, safe, hash, home) => <CatalogTx key={`${chain}/${safe}/${hash}`} chain={chain} safe={safe} hash={hash} home={home} />,
   // the sample; with the wallet's grant where a state asks for it (play/states-join.ts, JOIN_GRANT)
   get join() {
-    return JOIN_GRANT.on ? { ...JOIN_SAMPLE, grant: async () => {} } : JOIN_SAMPLE
+    return JOIN_GRANT.on ? { ...JOIN_SAMPLE, grant: async () => {} } : joinSample()
   },
 }
 
@@ -158,6 +167,7 @@ function siteAsk(db: IDBDatabase) {
 
 /** The catalog's screen at `path` (screens/router.tsx). */
 export function page(path: string, device: SafeAccount | null) {
+  if (path === SETUP_STEP_ROUTE && SETUP_STEP.at) return <SetupSteps at={SETUP_STEP.at} />
   return welcomeOption(path, device) ?? route(path, device, CATALOG)
 }
 
@@ -175,6 +185,7 @@ function welcomeOption(path: string, device: SafeAccount | null) {
   }
   // Back to the welcome, from the doors' paths: the one with the doors (play/states-welcome.ts)
   if (!p.length && !device && DOORS.on) return <Welcome doors />
+  if (path === HAVE_ROUTE) return <HaveWallet />
   const intro = introAt(path)
   if (intro) return <Intro key={intro} kind={intro} />
   if (p.length) READY_OVER.at = null

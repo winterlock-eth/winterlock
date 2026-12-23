@@ -6,7 +6,9 @@
 // readHistories and mergeHistory), each row opening the transaction's details here
 // (screens/activity-detail.tsx, historyRow), its hash and explorer there; the details' own way back
 // finds the list as it left it, what it read, its filter and its scroll, with no read (Kept; #292),
-// and Activity opened any other way reads afresh. A network whose
+// and Activity opened any other way reads afresh. The first pages show together, once every network
+// has answered; where one is slow (SLOW_MS), what the others gave shows, by time, with a line that
+// names the one still read, and its rows take their places as they come (#386). A network whose
 // service doesn't answer says so on its own line, at the top where nothing of it is read, under the
 // days where a later page didn't come, with "Try again". Home's Activity round action leads here.
 //
@@ -68,7 +70,7 @@ import { ENS_RESOLVER } from '../lib/ens'
 import { addressBook } from '../lib/recipients'
 import { SAFE_SERVICE_ID } from '../lib/services'
 import { tokenLogo } from '../lib/token-logos'
-import { AddrPic, Glyph, NetworkMark, NetworkMarks, Screen, ShortAddr, icon } from '../ui'
+import { AddrPic, Glyph, NetworkMark, NetworkMarks, Screen, ShortAddr, Term, icon } from '../ui'
 import { ReadAgainContext } from './safe-home'
 import { TokenMark } from './safe-shared'
 import { useJoinedSafesState } from './switcher'
@@ -81,6 +83,8 @@ export const TEXTS = {
   history: 'History',
   /** beside the signer bands while a page is read */
   reading: 'Reading your activity',
+  /** over the list, where the others' rows show while these networks' first pages are still read */
+  still: (chains: string) => `Still reading ${chains}…`,
   /** a Safe with no transaction or transfer at the service */
   empty: 'Nothing yet',
   /** Safe's service switched off in Settings, and the link there */
@@ -112,9 +116,13 @@ export const TEXTS = {
   http: (code?: number) => `Safe’s Transaction Service failed${code ? ` (HTTP ${code})` : ''}.`,
   unreadable: 'Safe’s Transaction Service sent something that isn’t a list.',
   again: 'Try again',
+  /** after a line whose reason is in a tip */
+  why: 'Why?',
   more: 'Show more',
   /** a transaction whose call failed, where its amount would be */
   failed: 'Failed',
+  /** a payment signed here that never ran and can't any more */
+  never: 'Not sent',
   /** a transaction of the Safe's own that swapped one token for another */
   swapped: 'Swapped',
   /** before what a swap brought in, under what left */
@@ -133,7 +141,8 @@ export const TEXTS = {
 }
 
 /** A row's title: what happened. */
-export function titleOf(e: Pick<ActivityEntry, 'kind' | 'change' | 'calls'> & { swap?: ActivitySwap | null }): string {
+export function titleOf(e: Pick<ActivityEntry, 'kind' | 'change' | 'calls' | 'never'> & { swap?: ActivitySwap | null }): string {
+  if (e.never) return TEXTS.never
   if (e.swap) return TEXTS.swapped
   switch (e.kind) {
     case 'received':
@@ -267,6 +276,10 @@ let kept: Kept | null = null
  * a route of its own, apart from the one Home's Activity opens afresh. */
 export const BACK = 'back'
 
+/** How long the first pages wait for each other, so that they show at once and no row moves; after it,
+ * what has come shows, and a slow network's rows once they do. */
+export const SLOW_MS = 2_000
+
 /** Keeps `k` for the way back from the details a row opens (Kept). */
 export function keepActivity(k: Kept) {
   kept = k
@@ -308,43 +321,50 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   })
   // the networks it lists, in the build's order (lib/activity.ts, activityNetworks)
   const [nets, setNets] = useState<number[] | null>(back?.nets ?? null)
-  // each network's History as read so far; null while the first pages are read
-  const [history, setHistory] = useState<NetHistory[] | null>(back?.history ?? null)
+  // each network's History as read so far, as they came; null until one has
+  const [read, setRead] = useState<NetHistory[] | null>(back?.history ?? null)
+  // whether what has come shows while another network's first page is still read (SLOW_MS)
+  const [late, setLate] = useState(!!back)
   // the networks whose page is being read
   const [reading, setReading] = useState<number[]>([])
   const [filter, setFilter] = useState<ActivityFilter>(back?.filter ?? props.filter ?? NO_FILTER)
   // set by a choice in the filter's menu, so the button takes focus back wherever it stands next
   const refocus = useRef(false)
-  // the reads started, so the last one's answer stands
-  const turns = useRef(0)
+  // the reads started on each network, so the last one's answer stands
+  const turns = useRef(new Map<number, number>())
 
-  /** A page of each network in `chains`: the first, or the next (readHistories). */
-  async function readPages(chains: number[], had: NetHistory[]) {
-    if (!chains.length) return
-    const turn = ++turns.current
-    setReading(chains)
-    const got = props.read ? [await props.read(app.env.db)] : await readHistories(app.env.db, props.safe, chains, had)
+  /** A page of each network in `chains`, the first or the next (readHistories), each kept as it
+   * comes: one that hangs holds up no other. */
+  function readPages(chains: number[], had: NetHistory[]) {
+    setReading((r) => [...r.filter((c) => !chains.includes(c)), ...chains])
+    for (const chain of chains) void readPage(chain, had.filter((n) => n.chain === chain))
+  }
+  async function readPage(chain: number, had: NetHistory[]) {
+    const turn = (turns.current.get(chain) ?? 0) + 1
+    turns.current.set(chain, turn)
+    const [got] = props.read ? [await props.read(app.env.db)] : await readHistories(app.env.db, props.safe, [chain], had)
     // a later read (the host's, below) answers for this one
-    if (turn !== turns.current) return
-    setReading([])
+    if (turn !== turns.current.get(chain)) return
+    setReading((r) => r.filter((c) => c !== chain))
     // a host's read again that failed, or read a part, keeps the rows it had, its words under them
-    const next = (n: NetHistory) => {
-      const g = got.find((x) => x.chain === n.chain) ?? n
-      if (!props.read || !g.stop) return g
-      const ids = new Set(g.entries.map((e) => e.id))
-      return { ...n, ...g, entries: [...g.entries, ...n.entries.filter((e) => !ids.has(e.id))] }
+    const next = (n: NetHistory | undefined) => {
+      if (!n || !props.read || !got.stop) return got
+      const ids = new Set(got.entries.map((e) => e.id))
+      return { ...n, ...got, entries: [...got.entries, ...n.entries.filter((e) => !ids.has(e.id))] }
     }
-    setHistory((h) => (h ? h.map((n) => (chains.includes(n.chain) ? next(n) : n)) : got))
+    setRead((h) => [...(h ?? []).filter((n) => n.chain !== chain), next(h?.find((n) => n.chain === chain))])
   }
 
   // back from a row's details, scrolled as it was, before it is painted
   useLayoutEffect(() => {
-    if (back) scroller()?.scrollTo(0, back.scroll)
+    if (back) scroller()?.scrollTo({ top: back.scroll, behavior: 'instant' })
   }, [])
 
   useEffect(() => {
-    if (back) return
+    // a network still read as the row was opened is asked again
+    if (back) return readPages(back.nets.filter((c) => !back.history.some((n) => n.chain === c)), back.history)
     let live = true
+    const slow = setTimeout(() => setLate(true), SLOW_MS)
     const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
     ;(props.read ? Promise.resolve([props.chain]) : activityNetworks(app.env.db, props.chain, props.safe, owner))
       .catch(() => [props.chain])
@@ -355,6 +375,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
       })
     return () => {
       live = false
+      clearTimeout(slow)
     }
   }, [])
 
@@ -370,7 +391,10 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
 
   const order = nets ?? [props.chain]
   const several = order.length > 1
-  const merged = history ? mergeHistory(history, filter) : null
+  const history = read && order.flatMap((c) => read.filter((n) => n.chain === c))
+  // the networks whose first page hasn't come
+  const awaited = order.filter((c) => !history?.some((n) => n.chain === c))
+  const merged = history && (late || !awaited.length) ? mergeHistory(history, filter) : null
   const onNet = <T,>(chain: number, rows: T[]) => rows.map((r) => ({ ...r, chain }))
   // the tokens the menu offers: those every row read moved, on the network chosen
   const loaded = (history ?? []).flatMap((n) => onNet(n.chain, n.entries))
@@ -378,7 +402,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const nameOf = usePartyNames(props.chain, loaded)
   const home = `/safe/${props.chain}/${props.safe}`
   const you = app.safeAccount?.owner as Address | undefined
-  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && (nameOf.reading(r.party) ? 'reading' : nameOf(r.party, chain))} />
+  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && (nameOf.reading(r.party) ? 'reading' : nameOf(r.party, chain, r.kind === 'signers'))} />
   // as a row opens its details: what the way back finds (Kept)
   const keep = (e: OnNet<ActivityEntry>) =>
     history && keepActivity({ chain: props.chain, safe: props.safe, nets: order, history, filter, scroll: scroller()?.scrollTop ?? 0, opened: { on: e.chain, id: e.id }, again: props.read && !reading.length ? seen.current : undefined })
@@ -388,6 +412,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const stops = history ?? []
   const off = stops.find((n) => n.stop?.status === 'off')?.stop ?? null
   const unserved = stops.filter((n) => n.stop?.status === 'unserved').map((n) => n.chain)
+  const busy = (nets: { chain: number }[]) => nets.some((n) => reading.includes(n.chain))
   const failedFirst = stops.filter((n) => n.stop?.status === 'failed' && !n.entries.length)
   const failedLater = stops.filter((n) => n.stop?.status === 'failed' && n.entries.length)
   const line = (chain: number, text: string) => (several ? TEXTS.onNet(shownName(chain), text) : text)
@@ -401,14 +426,16 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
       testid="activity-away"
       lines={[
         ...failedFirst.map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true })),
-        ...(unserved.length && unserved.length < stops.length ? [{ chains: unserved, text: TEXTS.unservedSome(namesOf(unserved)), error: false }] : []),
+        ...(unserved.length && unserved.length < order.length ? [{ chains: unserved, text: TEXTS.unservedSome(namesOf(unserved)), error: false }] : []),
       ]}
       again={failedFirst.length ? retry(failedFirst) : null}
-      busy={reading.length > 0}
+      busy={busy(failedFirst)}
     />
   )
-  const shownIn = (n: NetHistory) => filter.chain === null || n.chain === filter.chain
-  const foot = <Away testid="activity-away-later" lines={failedLater.filter(shownIn).map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true }))} again={retry(failedLater)} busy={reading.length > 0} />
+  const shownIn = (n: { chain: number }) => filter.chain === null || n.chain === filter.chain
+  const foot = <Away testid="activity-away-later" lines={failedLater.filter(shownIn).map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true }))} again={retry(failedLater)} busy={busy(failedLater)} />
+  // the networks shown whose rows are still to come, said while the others' show
+  const still = merged ? awaited.filter((chain) => shownIn({ chain })) : []
   // what a reader leaves out on a network shown, under the list (NetHistory, note)
   const notes = stops.filter((n) => n.note && shownIn(n))
   const answered = stops.every((n) => !n.stop || n.stop.status === 'unserved')
@@ -416,13 +443,14 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   // own where no day shows
   const offered = several || tokens.length > 1 || filtering(filter)
   const filterButton = offered ? <Filter nets={order} tokens={tokens} filter={filter} set={setFilter} refocus={refocus} /> : null
-  const dated = !!merged && !off && unserved.length !== stops.length && merged.entries.length > 0
+  const dated = !!merged && !off && unserved.length !== order.length && merged.entries.length > 0
   const filterOn = dated || !merged ? 'day' : 'alone'
+  const moreBusy = !!merged && merged.more.some((c) => reading.includes(c))
   const historyPart = !merged ? (
     <ActivityReading>{filterButton}</ActivityReading>
   ) : off ? (
     <Stopped stop={off} chain={shownName(props.chain)} />
-  ) : unserved.length === stops.length ? (
+  ) : unserved.length === order.length ? (
     <Stopped stop={{ status: 'unserved' }} chain={namesOf(unserved)} />
   ) : (
     <>
@@ -443,13 +471,15 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
               </ul>
             </section>
           ))
-        : filtering(filter)
-          ? (
+        : still.length
+          ? <ActivityReading />
+          : filtering(filter)
+            ? (
               <p class="activity__note" data-testid="activity-none">
                 {TEXTS.none}
               </p>
             )
-          : answered &&
+            : answered &&
             !merged.more.length && (
               <p class="activity__empty" data-testid="activity-empty">
                 {TEXTS.empty}
@@ -468,9 +498,9 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
             class="btn btn--secondary"
             data-testid="activity-more"
             data-chains={merged.more.join(' ')}
-            aria-busy={reading.length ? 'true' : undefined}
-            aria-disabled={reading.length ? 'true' : undefined}
-            onClick={() => !reading.length && readPages(merged.more, history ?? [])}
+            aria-busy={moreBusy ? 'true' : undefined}
+            aria-disabled={moreBusy ? 'true' : undefined}
+            onClick={() => !moreBusy && readPages(merged.more, history ?? [])}
           >
             {TEXTS.more}
           </button>
@@ -483,6 +513,12 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
       <section class="activity" aria-label={TEXTS.title} aria-busy={merged ? undefined : 'true'} data-testid="activity-list" data-n={merged?.entries.length} data-chains={order.join(' ')}>
         {filterButton && filterOn === 'alone' && <div class="activity__head">{filterButton}</div>}
         {top}
+        {!!still.length && (
+          <p class="activity__note activity__on" role="status" data-testid="activity-still" data-chain={still.join(' ')}>
+            <NetworkMarks chains={still} />
+            <span>{TEXTS.still(namesOf(still))}</span>
+          </p>
+        )}
         <section class="activity__group" aria-labelledby="activity-history" data-testid="activity-history">
           {/* the screen's title says it */}
           <h2 class="sr-only" id="activity-history">
@@ -598,11 +634,12 @@ function Stopped(props: { stop: ActivityStop; chain: string }) {
 }
 
 /** A line about a network: its logo (or several networks' stacked) and its sentence, in the danger
- * text where something didn't answer. */
+ * text where something didn't answer; `why`, its reason, behind "Why?". */
 export interface AwayLine {
   chain?: number
   chains?: number[]
   text: string
+  why?: string
   error: boolean
 }
 
@@ -621,7 +658,17 @@ export function Away(props: { lines: AwayLine[]; again: (() => void) | null; bus
           data-chain={l.chain ?? l.chains?.join(' ')}
         >
           {l.chain !== undefined ? <NetworkMark chain={l.chain} /> : <NetworkMarks chains={l.chains ?? []} />}
-          <span>{l.text}</span>
+          <span>
+            {l.text}
+            {l.why && (
+              <>
+                {' '}
+                <Term tip={l.why} testid="activity-why">
+                  {TEXTS.why}
+                </Term>
+              </>
+            )}
+          </span>
         </p>
       ))}
       {props.again && (
@@ -862,10 +909,10 @@ export function FilterView(props: {
 
 /** The names over the other parties of `entries` (lib/activity.ts, partyName): the member's own
  * accounts on each row's network (their list of Safes there, and their own Winterlock Wallet) and
- * their Winterlock signer (ownParties), their address book, read once, and the ENS names of the
+ * their Winterlock signer (ownParties; `signs`: named as one who signs), their address book, read once, and the ENS names of the
  * parties neither names, each address read once on `chain`, the network the screen opened on
  * (partyEnsNames). */
-export function usePartyNames(chain: number, entries: { party: Address | null }[]): ((party: Address, on: number) => PartyName | null) & { reading: (party: Address) => boolean } {
+export function usePartyNames(chain: number, entries: { party: Address | null }[]): ((party: Address, on: number, signs?: boolean) => PartyName | null) & { reading: (party: Address) => boolean } {
   const app = useApp()
   const owner = app.safeAccount?.owner
   const { list: safes, error: safesError } = useJoinedSafesState()
@@ -896,7 +943,7 @@ export function usePartyNames(chain: number, entries: { party: Address | null }[
       live = false
     }
   }, [key, book, accountsOn, safesReady])
-  const name = (party: Address, on: number) => partyName(party, accountsOn(on), book ?? new Map(), ens)
+  const name = (party: Address, on: number, signs?: boolean) => partyName(party, accountsOn(on), book ?? new Map(), ens, signs)
   // a party's name still read (design/components.css, 59): none of the member's own names it yet,
   // and its ENS name, on a network ENS is on, hasn't come
   const reading = (party: Address) => !!ENS_RESOLVER[chain] && !ens.has(party.toLowerCase()) && (!book || !safesReady || !partyName(party, accountsOn(chain), book, ens))
@@ -915,6 +962,8 @@ export interface RowModel {
   swap: ActivitySwap | null
   party: Address | null
   ok: boolean
+  /** it never ran: its amount without a sign, as nothing left, and no "Failed" */
+  never?: boolean
   /** when it was executed */
   when: { at: number }
   /** where it opens: the explorer's page in a new tab (`external`), or its screen here */
@@ -934,16 +983,17 @@ export function pastRow(e: ActivityEntry): RowModel {
     key: e.id,
     kind: e.kind,
     title: titleOf(e),
-    amounts: [...(e.amount ? [{ a: e.amount, out, signed: true }] : []), ...moved],
+    amounts: [...(e.amount ? [{ a: e.amount, out, signed: !e.never }] : []), ...moved],
     ...(moved.length ? { moved } : {}),
     swap: e.swap ?? null,
     party: e.party,
     ok: e.ok,
+    ...(e.never ? { never: true } : {}),
     when: { at: e.at },
     href: e.explorer,
     external: true,
     short: e.kind === 'received' || e.kind === 'sent',
-    hash: e.hash,
+    hash: e.hash ?? undefined,
   }
 }
 
@@ -1045,7 +1095,7 @@ function Count(props: { rest: Shown[] }) {
  * screen reader and on hover. */
 function Lead(props: { r: RowModel }) {
   const { r } = props
-  if (!r.ok)
+  if (!r.ok && !r.never)
     return (
       <>
         <span class="state-mark state-mark--danger" data-testid="activity-failed">

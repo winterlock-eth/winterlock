@@ -1,13 +1,15 @@
 // A site's transaction in the unified Option D review layout (design/components.css, 58):
 // the Send dusk band (.tx-band) on top showing what leaves/arrives, who receives or is allowed, or
-// the call summary when no estimate is available; Balance changes heading and estimate status
-// shared with BalanceChanges; security-critical decoded calls (raw call, execTransaction, batch,
-// approve, owners, self, verified ERC-7730 readings) visible outside Details; warnings only when
+// the call summary when no estimate is available; under it the Balance changes heading and the
+// estimate's status, shared with BalanceChanges, while it runs, where there is none or it failed, and
+// where nothing moves: once the band shows what moves, nothing is left to say there, and the heading
+// stands over the exact moves in Details; security-critical decoded calls (execTransaction, batch, approve,
+// owners, self, a raw call whose moves aren't known) visible outside Details; warnings only when
 // present; and a compact structured receipt below (.tx-receipt: Wallet, Fee, Total at most, inline
-// Details dropdown with exact moves, network, nonce, fee receiver, ignored fields, signing key and
-// calldata).
+// Details dropdown with a contract call's reading once the band says what it moves, exact moves,
+// network, nonce, fee receiver, ignored fields, signing key and calldata).
 import { Fragment, createContext } from 'preact'
-import { useContext, useEffect, useMemo, useState } from 'preact/hooks'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, isAddressEqual, zeroAddress } from 'viem'
 import { type Approval, TEXTS as APPROVAL_TEXTS, suppliesIn } from '../lib/approvals'
 import { exactUnits, feeCeiling } from '../lib/amounts'
@@ -24,9 +26,10 @@ import { bundledSelectors } from '../lib/selectors'
 import { type Registry, registry } from '../lib/erc7730'
 import { addressesIn, addressesOfTx, callKey, callNames, namedInline, parts, undescribed } from '../lib/readable'
 import { type Decoded, type SafeTx, decode, tokensOf as decodedTokensOf } from '../lib/safe'
+import { submitStrip } from '../lib/submit-strip'
 import { tokenLogo } from '../lib/token-logos'
 import { type Hit, listHits, targetsOf } from '../lib/warning-lists'
-import { Addr, AddrBlocks, AddrPic, Amount, ShortAddr } from '../ui'
+import { Addr, AddrCopy, AddrFull, AddrPic, Amount, PicAddr, ShortAddr } from '../ui'
 import { useWallet } from '../wallet-context'
 import type { Tokens } from './approvals'
 import {
@@ -38,6 +41,7 @@ import {
   outflowText,
   useBalanceEstimate,
 } from './balance-changes'
+import { sheetLeaves } from './pay-motion'
 import { CallReading, type Reads, ReadableBlock } from './readable'
 import { DecodeWarnings, Describe, TokenMark } from './safe-shared'
 
@@ -324,7 +328,7 @@ export function SiteTxReview({
           </span>
           {m.token && (
             <span class="tx-band__token-meta">
-              {m.asset.kind === 'erc20' ? 'token' : 'collection'} <ShortAddr value={m.token} />
+              {m.asset.kind === 'erc20' ? 'token' : 'collection'} <PicAddr value={m.token} copy />
               {unlisted && ', not on the wallet’s list'}
             </span>
           )}
@@ -379,20 +383,14 @@ export function SiteTxReview({
             </span>
             {token && (
               <span class="tx-band__token-meta">
-                token <ShortAddr value={token} />
+                token <PicAddr value={token} copy />
                 {!listed && ', not on the wallet’s list'}
               </span>
             )}
           </div>
         </div>
         <p class="tx-band__verb">to</p>
-        <div class="tx-band__party">
-          <AddrPic address={to} size={32} />
-          <div class="tx-band__party-text">
-            {!recipientKnown && <p class="tx-band__party-name">New address</p>}
-            <AddrBlocks value={to} />
-          </div>
-        </div>
+        <AddrFull value={to} name={recipientKnown ? undefined : 'New address'} />
         {extraOuts.length > 0 && (
           <>
             <p class="tx-band__verb">Also leaves</p>
@@ -418,7 +416,7 @@ export function SiteTxReview({
         <p class="tx-band__verb">{verb2}</p>
         {ins.map(m => renderMove(m, ' tx-band__fig--in'))}
         <p class="tx-band__verb">via</p>
-        <span class="t-small t-muted"><ShortAddr value={tx.to} /></span>
+        <span class="t-small t-muted"><PicAddr value={tx.to} copy /></span>
       </>
     )
   } else if (outs.length === 0 && ins.length > 0) {
@@ -427,7 +425,7 @@ export function SiteTxReview({
         <p class="tx-band__verb">Receive</p>
         {ins.map(m => renderMove(m, ' tx-band__fig--in'))}
         <p class="tx-band__verb">via</p>
-        <span class="t-small t-muted"><ShortAddr value={tx.to} /></span>
+        <span class="t-small t-muted"><PicAddr value={tx.to} copy /></span>
       </>
     )
   } else if (outs.length > 0 && ins.length === 0) {
@@ -436,7 +434,7 @@ export function SiteTxReview({
         <p class="tx-band__verb">{allowances.length > 0 ? 'Approve & send' : 'Send'}</p>
         {outs.map(m => renderMove(m))}
         <p class="tx-band__verb">via</p>
-        <span class="t-small t-muted"><ShortAddr value={tx.to} /></span>
+        <span class="t-small t-muted"><PicAddr value={tx.to} copy /></span>
       </>
     )
   } else if (singleApproval) {
@@ -451,7 +449,7 @@ export function SiteTxReview({
               {singleApproval.bandFigure}
             </span>
             <span class="tx-band__token-meta">
-              {singleApproval.metaKind} <ShortAddr value={singleApproval.target} />
+              {singleApproval.metaKind} <PicAddr value={singleApproval.target} copy />
               {unlisted && ', not on the wallet’s list'}
             </span>
             {singleApproval.onTop && <span class="tx-band__token-meta">on top of its allowance</span>}
@@ -459,13 +457,7 @@ export function SiteTxReview({
           </div>
         </div>
         <p class="tx-band__verb">{singleApproval.partyVerb}</p>
-        <div class="tx-band__party">
-          <AddrPic address={singleApproval.spender} size={32} />
-          <div class="tx-band__party-text">
-            <p class="tx-band__party-name">{singleApproval.partyRole}</p>
-            <span class="t-small t-muted"><ShortAddr value={singleApproval.spender} /></span>
-          </div>
-        </div>
+        <AddrFull value={singleApproval.spender} label={singleApproval.partyRole} />
       </>
     )
   } else if (d.kind === 'approve') {
@@ -474,7 +466,7 @@ export function SiteTxReview({
         <p class="tx-band__verb">Safe approval · approveHash</p>
         <p class="tx-band__fn">Approve Safe transaction</p>
         <span class="t-small t-muted">
-          Hash <code>{d.hash.slice(0, 10)}…</code> on Safe <ShortAddr value={d.to} />
+          Hash <code>{d.hash.slice(0, 10)}…</code> on Safe <PicAddr value={d.to} copy />
         </span>
       </>
     )
@@ -484,7 +476,7 @@ export function SiteTxReview({
         <p class="tx-band__verb">Safe execution · execTransaction</p>
         <p class="tx-band__fn">Execute Safe transaction</p>
         <span class="t-small t-muted">
-          Safe <ShortAddr value={d.to} />
+          Safe <PicAddr value={d.to} copy />
         </span>
       </>
     )
@@ -503,13 +495,13 @@ export function SiteTxReview({
         </p>
         <span class="t-small t-muted">
           {d.change.kind === 'add' || d.change.kind === 'remove' ? (
-            <ShortAddr value={d.change.owner} />
+            <PicAddr value={d.change.owner} copy />
           ) : d.change.kind === 'swap' ? (
             <>
-              <ShortAddr value={d.change.oldOwner} /> with <ShortAddr value={d.change.newOwner} />
+              <PicAddr value={d.change.oldOwner} copy /> with <PicAddr value={d.change.newOwner} copy />
             </>
           ) : (
-            <ShortAddr value={wallet.safe} />
+            <PicAddr value={wallet.safe} copy />
           )}
         </span>
       </>
@@ -519,7 +511,7 @@ export function SiteTxReview({
       <>
         <p class="tx-band__verb">Call to this Safe</p>
         <p class="tx-band__fn">{d.what}</p>
-        <span class="t-small t-muted"><ShortAddr value={d.to} /></span>
+        <span class="t-small t-muted"><PicAddr value={d.to} copy /></span>
       </>
     )
   } else if (d.kind === 'batch') {
@@ -548,7 +540,7 @@ export function SiteTxReview({
           {tx.value > 0n ? ` · ${exactUnits(tx.value, 18)} ETH sent` : ' · 0 ETH sent'}
         </p>
         <p class="tx-band__fn">{fnLabel}</p>
-        <span class="t-small t-muted"><ShortAddr value={tx.to} /></span>
+        <span class="t-small t-muted"><PicAddr value={tx.to} copy /></span>
       </>
     )
   }
@@ -562,7 +554,7 @@ export function SiteTxReview({
   const rawKey = d.kind === 'raw' ? callKey(d.to, d.value, d.data) : null
   const rawDescribed = rawKey !== null && !!reads?.names.get(rawKey)?.described
   const hasRegistryReading = !!reads?.found.parts.some(p => 'reading' in p.result)
-  const showCallOutside =
+  const hasCallBox =
     d.kind === 'raw' ||
     d.kind === 'exec' ||
     d.kind === 'batch' ||
@@ -570,63 +562,93 @@ export function SiteTxReview({
     d.kind === 'self' ||
     d.kind === 'owners' ||
     hasRegistryReading
+  // what moves is on the band: no heading with nothing under it (Q398)
+  const onBand = estState === 'ran' && moves.length > 0
+  // a call (a site's swap, mostly) whose moves the estimate shows, or is still reading: the band says
+  // what leaves and arrives and the warnings stand under it, so how the call reads folds into Details
+  const foldCall =
+    d.kind === 'raw' &&
+    tx.operation === 0 &&
+    !reads?.found.parts.some(p => 'reading' in p.result && p.result.reading.warnings.length > 0) &&
+    (estState === 'running' || onBand)
   // the called contract in full where the band names it short: an approval's token or operator
   // contract, an unlisted token's (a hover title is no help on touch)
-  const showTarget = !showCallOutside && (d.kind === 'allowance' || d.kind === 'approval' || directUnlistedToken !== null)
+  const showTarget = !hasCallBox && (d.kind === 'allowance' || d.kind === 'approval' || directUnlistedToken !== null)
+
+  const changes = { 'data-testid': 'balance-changes', 'data-state': estState, 'data-method': s?.kind === 'ran' ? s.method : undefined }
+  const changesTitle = (
+    <p class="t-small t-muted">
+      <BalanceChangesTitle behind={s?.kind === 'ran' && !!s.behind} />
+    </p>
+  )
+
+  const callBox = hasCallBox && (
+    <div class="stack stack--sm" data-testid="flat-site-call">
+      {d.kind === 'raw' ? (
+        <>
+          {!rawDescribed && (
+            <>
+              <p>
+                <span class="state-mark state-mark--chip state-mark--danger">raw call</span>
+              </p>
+              <CallLine chain={chain} d={d} />
+            </>
+          )}
+          <CallReading reads={reads} k={rawKey!} />
+          <Addr label="Calls" value={d.to} testid="flat-site-target" />
+          <ReadableBlock reads={reads} />
+        </>
+      ) : (
+        <>
+          <Describe d={d} tokens={detailTokens} safe={wallet.safe} reads={reads} wallet />
+          <Addr label="Calls" value={tx.to} testid="flat-site-target" />
+          <ReadableBlock reads={reads} />
+        </>
+      )}
+    </div>
+  )
+
+  // where its transaction, signed and saved, goes out as this leaves (lib/submit-strip.ts), how its
+  // sheet gives way to the strip (pay-motion.ts); the page still holds it as this cleans up
+  const at = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const [el, before] = [at.current!, submitStrip()?.hash]
+    return () => {
+      const strip = submitStrip()
+      const sheet = el.closest?.<HTMLElement>('.bar-sheet')
+      if (strip?.delivering && strip.hash !== before && sheet) sheetLeaves(sheet)
+    }
+  }, [])
 
   return (
-    <div class="tx-review" data-testid="flat-site-tx" data-kind={intent.kind}>
+    <div ref={at} class="tx-review" data-testid="flat-site-tx" data-kind={intent.kind}>
       <h2 class="sr-only">Review transaction</h2>
       <div class="tx-band" data-testid="tx-summary" data-approval={approvalAttr}>
         {bandContent}
       </div>
 
-      <div class="stack stack--sm" data-testid="balance-changes" data-state={estState} data-method={s?.kind === 'ran' ? s.method : undefined}>
-        <p class="t-small t-muted">
-          <BalanceChangesTitle behind={s?.kind === 'ran' && !!s.behind} />
-        </p>
-        <EstimateStatusNote
-          state={estState}
-          est={est}
-          error={estError}
-          host={rpcHost}
-          chainName={network}
-          it="your wallet"
-          fixed
-          hasFee={hasFee}
-          bar
-        />
-      </div>
-
-      {showCallOutside && (
-        <div class="note t-small stack stack--sm" data-testid="flat-site-call">
-          {d.kind === 'raw' ? (
-            <>
-              {!rawDescribed && (
-                <>
-                  <p>
-                    <span class="state-mark state-mark--chip state-mark--danger">raw call</span>
-                  </p>
-                  <CallLine chain={chain} d={d} />
-                </>
-              )}
-              <CallReading reads={reads} k={rawKey!} />
-              <Addr label="Calls" value={d.to} full testid="flat-site-target" />
-              <ReadableBlock reads={reads} />
-            </>
-          ) : (
-            <>
-              <Describe d={d} tokens={detailTokens} safe={wallet.safe} reads={reads} wallet />
-              <Addr label="Calls" value={tx.to} full testid="flat-site-target" />
-              <ReadableBlock reads={reads} />
-            </>
-          )}
+      {!onBand && (
+        <div class="stack stack--sm" {...changes}>
+          {changesTitle}
+          <EstimateStatusNote
+            state={estState}
+            est={est}
+            error={estError}
+            host={rpcHost}
+            chainName={network}
+            it="your wallet"
+            fixed
+            hasFee={hasFee}
+            bar
+          />
         </div>
       )}
 
+      {hasCallBox && !foldCall && <div class="note t-small">{callBox}</div>}
+
       {showTarget && (
         <div class="note t-small stack stack--sm">
-          <Addr label="Calls" value={tx.to} full testid="flat-site-target" />
+          <Addr label="Calls" value={tx.to} testid="flat-site-target" />
         </div>
       )}
 
@@ -675,7 +697,7 @@ export function SiteTxReview({
         <div class="tx-warn-bar" data-testid="unlisted-token">
           <p>
             <strong>Unlisted token.</strong>{' '}
-            <ShortAddr value={directUnlistedToken} /> is not on the wallet’s list
+            <PicAddr value={directUnlistedToken} /> is not on the wallet’s list
             {intent.kind === 'call' && !review.known ? ', and this token contract is a new address' : ''}.
             Its symbol and decimals come from the contract itself.
           </p>
@@ -691,7 +713,7 @@ export function SiteTxReview({
       {similarAddresses.map(address => (
         <div class="tx-warn-bar" key={address} data-testid="look-alike">
           <p><strong>Similar address.</strong> {TEXTS.similar}</p>
-          <Addr label="Similar address" value={address} full />
+          <Addr label="Similar address" value={address} />
         </div>
       ))}
 
@@ -714,7 +736,7 @@ export function SiteTxReview({
 
       {!review.known && d.kind !== 'eth' && d.kind !== 'erc20' && !isDanger && (
         <div class="tx-warn-bar">
-          <p>First time calling <ShortAddr value={tx.to} />. Check Details if you don’t recognise this contract.</p>
+          <p>First time calling <PicAddr value={tx.to} />. Check Details if you don’t recognise this contract.</p>
         </div>
       )}
 
@@ -723,7 +745,7 @@ export function SiteTxReview({
           <span class="tx-receipt__k">Wallet</span>
           <span class="tx-receipt__v">
             <AddrPic address={wallet.safe} size={16} />
-            <span>Winterlock Wallet · <ShortAddr value={wallet.safe} /></span>
+            <span>Winterlock Wallet · <AddrCopy value={wallet.safe} /></span>
           </span>
         </div>
         <div class="tx-receipt__kv">
@@ -742,25 +764,29 @@ export function SiteTxReview({
           <summary class="disclosure__summary">{TEXTS.details} · {detailsTag}</summary>
           <div class="disclosure__body stack stack--sm">
             <p class="t-small" data-testid="dapp-account">
-              <ShortAddr value={wallet.safe} /> on {network} · Safe nonce {String(tx.nonce)}
+              <PicAddr value={wallet.safe} copy /> on {network} · Safe nonce {String(tx.nonce)}
             </p>
-            {!showCallOutside && (
+            {foldCall && callBox}
+            {!hasCallBox && (
               <>
                 <Describe d={d} tokens={detailTokens} safe={wallet.safe} reads={reads} wallet />
                 <ReadableBlock reads={reads} />
               </>
             )}
-            {moves.length > 0 && (
-              <dl class="kv" data-testid="flat-site-exact-moves">
-                {moves.map(m => (
-                  <Fragment key={`${m.key}:${m.dir}`}>
-                    <dt>{m.dir === 'out' ? 'Leaves (exact)' : 'Enters (exact)'}</dt>
-                    <dd>
-                      <AmountOf a={m.asset} amount={m.amount} tokens={mergedTokens} round="exact" />
-                    </dd>
-                  </Fragment>
-                ))}
-              </dl>
+            {onBand && (
+              <div class="stack stack--sm" {...changes}>
+                {changesTitle}
+                <dl class="kv" data-testid="flat-site-exact-moves">
+                  {moves.map(m => (
+                    <Fragment key={`${m.key}:${m.dir}`}>
+                      <dt>{m.dir === 'out' ? 'Leaves (exact)' : 'Enters (exact)'}</dt>
+                      <dd>
+                        <AmountOf a={m.asset} amount={m.amount} tokens={mergedTokens} round="exact" />
+                      </dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              </div>
             )}
             {tx.value > 0n && d.kind !== 'eth' && d.kind !== 'raw' && (
               <p class="t-small">
@@ -771,9 +797,9 @@ export function SiteTxReview({
                 .
               </p>
             )}
-            <Addr label="From" value={wallet.safe} full />
+            <Addr label="From" value={wallet.safe} />
             {quote ? (
-              <Addr label="Fee recipient" value={quote.receiver} full />
+              <Addr label="Fee recipient" value={quote.receiver} />
             ) : (
               <p>{TEXTS.noFee}</p>
             )}

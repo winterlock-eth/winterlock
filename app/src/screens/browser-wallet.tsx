@@ -4,97 +4,62 @@ import type { VNode } from 'preact'
 import { lazy } from 'preact/compat'
 import { get, putSetting, setting } from '../lib/db'
 import { PHONE_PROFILE } from '../lib/sealed'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Address } from 'viem'
 import { useWallet } from '../wallet-context'
 import { flatManagerSession } from '../core/flat-manager-client'
+import type { Core } from '../lib/keylog'
 import { assertWalletProfile } from '../lib/browser-profile'
 import { inActivity } from '../lib/flat-home'
-import { DEFAULT_FLAT_TESTNET, FLAT_TESTNETS, flatNetworkName, flatTestnets } from '../lib/flat-networks'
+import { flatNetworkName, flatTestnets } from '../lib/flat-networks'
 import {
-  type Enrollment, type FlatAccount, closeFlatNotice, confirmEnrollment, connectFlat,
-  flatNotices, lastFlatOutcome, prepareEnrollment, readFlat, readPendingFlat, selectFlatNetwork, stored,
+  type Enrollment, type FlatAccount, type WordCount, chooseWords, closeFlatNotice, confirmEnrollment, connectFlat,
+  findFromWords, finishRestore, flatNotices, forgetFound, lastFlatOutcome, markWordsChecked, prepareEnrollment, readFlat, readPendingFlat, recoveryWords, restoreWallet, restoringWallet, selectFlatNetwork, stored, walletKeys,
 } from '../lib/flat-owner'
-import { termsText } from '../lib/flat-refusals'
-import { flatRelayerTerms } from '../lib/flat-relay'
 import { type FlatOutcome, isNotice, outcomeId } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
 import { onSubmitSettled, submitClock, submitSeen, submitStrip } from '../lib/submit-strip'
-import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HeaderStrip, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
+import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HeaderStrip, Progress, Screen, go, useAction } from '../ui'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
 import { FlatConnectedSites, FlatSiteBar, useFlatSiteAsk, useFlatSites } from './flat-sites'
 import { hasLocalWallet } from './intro'
 import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
+import { type Backup, OwnWords, WordsReminder, type WordsSource } from './own-words'
+import { FinishRestore, RestoreWallet, type Restorer } from './restore-wallet'
 import { type ReadyAt, type ReadyPath, ReadyOver } from './ready-over'
 import { ReceiveAddress } from './receive-address'
+import { setupSteps } from './recovery-words'
 import Security from './security'
-import { Intro, introAt, setupAt } from './side-doors'
+import { ChooseNetwork, useSetupClosed } from './setup-network'
+import { SetupReview } from './setup-review'
+import { HAVE_ROUTE, HaveWallet, Intro, RESTORE_ROUTE, introAt, setupAt } from './side-doors'
 import { SubmitStrip } from './submit-strip'
 import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
 import { WalletShell } from './wallet-shell'
 
 const PhoneWallet = lazy(() => import('./phone-wallet'))
 // `standIn`: Home for the Safe the review showed, not read, under the panel while the wallet is made
-type View = 'phone' | 'welcome' | 'choose' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcomes?: { last?: FlatOutcome; earlier: FlatOutcome[] }; standIn?: true }
+// `words`: a setup's recovery words, `made` once something may have been sent with them, as in an
+// earlier version's setup
+type View = 'phone' | 'welcome' | 'choose' | 'restore' | { half: Address } | { words: true; made: boolean } | { review: Enrollment; count: WordCount } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcomes?: { last?: FlatOutcome; earlier: FlatOutcome[] }; standIn?: true }
 
 const testnets = flatTestnets()
 const dismissedOutcomeKey = (chain: number, safe: string) => `flat-outcome-dismissed.v1:${chain}:${safe.toLowerCase()}`
 
+/** `f` with the manager's worker, ended after it. */
+async function withManager<T>(f: (manager: Core) => Promise<T>) {
+  const manager = flatManagerSession()
+  try {
+    return await f(manager)
+  } finally {
+    manager.end()
+  }
+}
+
 /** The reviewed Safe as Home shows it before it is read: nothing in it yet. */
 const reviewed = (review: Enrollment): FlatAccount => ({ owner: review.owner, safe: review.safe, nonce: 0n, balance: 0n, registration: '0x' })
-
-/** On the test networks: what the relayer offers a setup on `chain` today, in short lines; null
- * while it is read. A failed read says so, and the setup can still be tried. */
-function useSetupTerms(chain: number | undefined) {
-  const [terms, setTerms] = useState<{ chain: number; open: boolean; lines: string[] } | null>(null)
-  useEffect(() => {
-    if (!testnets || chain === undefined) return
-    let live = true
-    setTerms(null)
-    const name = flatNetworkName(chain)
-    flatRelayerTerms(chain).then(
-      t => live && setTerms({ chain, ...termsText(t, name) }),
-      e => live && setTerms({ chain, open: true, lines: [`Couldn’t read the relayer’s terms for ${name}: ${e instanceof Error ? e.message : e}`] }),
-    )
-    return () => { live = false }
-  }, [chain])
-  return terms?.chain === chain ? terms : null
-}
-
-function SetupTerms({ chain }: { chain: number }) {
-  const terms = useSetupTerms(chain)
-  if (!terms) return <p class="t-small t-muted" data-testid="setup-terms" data-state="reading">Reading the relayer’s terms…</p>
-  return (
-    <div class={`note${terms.open ? '' : ' note--pending'}`} data-testid="setup-terms" data-state={terms.open ? 'open' : 'closed'}>
-      {terms.lines.map(line => <p key={line} class="t-small">{line}</p>)}
-    </div>
-  )
-}
-
-/** The network a new wallet works on (test networks only). Its address is the same on each. */
-function ChooseNetwork({ onChoose }: { onChoose: (chain: number) => void }) {
-  const [chain, setChain] = useState(DEFAULT_FLAT_TESTNET)
-  return (
-    <Screen title="Choose a network" back="/" testid="network-choice">
-      <fieldset class="choice-group" data-testid="network-options">
-        <legend class="field__label">Network</legend>
-        {FLAT_TESTNETS.map(id => (
-          <label key={id} class="choice">
-            <input type="radio" name="flat-network" data-testid="network-option" data-chain={id} checked={chain === id} onChange={() => setChain(id)} />
-            <span>{flatNetworkName(id)}</span>
-          </label>
-        ))}
-      </fieldset>
-      <p class="t-small">This wallet works on this network only. Test funds only.</p>
-      <SetupTerms chain={chain} />
-      <ScreenFoot testid="network-foot">
-        <button class="btn btn--primary" type="button" data-testid="network-continue" onClick={() => onChoose(chain)}>Continue</button>
-      </ScreenFoot>
-    </Screen>
-  )
-}
 
 /** A pending approval this screen resolves: a payment or a site's call (#271), or a cancellation
  * of one, never another wallet's. */
@@ -133,7 +98,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   useEffect(() => {
     const moved = last.current !== path
     last.current = path
-    if (path === '/install' || settings || security || intro) {
+    if (path === '/install' || path === HAVE_ROUTE || settings || security || intro) {
       // the wallet isn't read here; a strip whose delivery is over still learns whether its payment is
       // pending. A read that fails (locked) leaves it.
       const at = submitClock()
@@ -156,9 +121,17 @@ export default function BrowserWallet({ path }: { path: string }) {
         }
         await assertWalletProfile(env.db)
         const exists = await hasLocalWallet(env.db)
+        const setup = exists ? await walletKeys(env.db) : null
+        if (path === RESTORE_ROUTE && mayHoldKeys()) {
+          // typed words take the place of a setup that has made nothing, never of a wallet
+          if (exists && !setup?.unwritten) go('/')
+          else if (active) setView('restore')
+          return
+        }
         // a setup starts on "Create a new wallet", the intros' Create wallet and More options'
-        // phone and board (setupAt)
-        if (!exists && (setupAt(path) === null || !mayHoldKeys())) {
+        // phone and board (setupAt); one whose words aren't checked has made nothing yet, and goes on
+        // there with the same words
+        if ((!exists || setup?.unwritten) && (setupAt(path) === null || !mayHoldKeys())) {
           if (active) setView('welcome')
           return
         }
@@ -173,11 +146,18 @@ export default function BrowserWallet({ path }: { path: string }) {
         }
         const local = await connectFlat()
         if (!active) return
+        if (setup?.restoring) {
+          const { safe } = await restoringWallet(env.db, local)
+          if (active) setView({ half: safe })
+          return
+        }
         if (!exists || keys?.enrolling) {
           const manager = flatManagerSession()
           try {
             const review = await prepareEnrollment(env, manager, local, step)
-            if (active) setView({ review })
+            const now = await walletKeys(env.db)
+            // no wallet is made from words the person hasn't written down and checked
+            if (active) setView(now?.checked ? { review, count: now.words } : { words: true, made: !now?.unwritten })
           } finally {
             manager.end()
           }
@@ -214,8 +194,12 @@ export default function BrowserWallet({ path }: { path: string }) {
     return () => { active = false }
   }, [env, path, refresh, picked])
   const reload = (soft: boolean) => setRefresh(r => ({ n: r.n + 1, soft }))
-  // a transaction or cancellation the submitting strip shows, delivered: the wallet read again
-  useEffect(() => onSubmitSettled(() => reload(true)), [])
+  // a transaction or cancellation the submitting strip shows, delivered: the wallet read again, and
+  // our Home's reads (#324)
+  useEffect(() => onSubmitSettled(() => {
+    setEnded(n => n + 1)
+    reload(true)
+  }), [])
   /** Closes an outcome's notice, the last one's or an earlier one's. */
   const close = (chain: number, safe: Address, outcome: FlatOutcome, earlier: boolean) => {
     const others = (o?: FlatOutcome) => !!o && outcomeId(o) !== outcomeId(outcome)
@@ -228,7 +212,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     void closeFlatNotice(env.db, chain, safe, outcome).catch(() => {})
   }
   /** Last transfer, and the earlier ones still to be told of (flatNotices). The last one has a Close
-   * where Activity lists it, so its notice stays there, or once a newer payment waits. */
+   * where Activity lists it (inActivity), so its notice stays there, or once a newer payment waits. */
   const results = ({ wallet: { safe }, chain, pending, outcomes }: Extract<View, { wallet: FlatAccount }>) => {
     const { last, earlier = [] } = outcomes ?? {}
     if (!last && !earlier.length) return undefined
@@ -244,8 +228,8 @@ export default function BrowserWallet({ path }: { path: string }) {
   // sites (scripts/build-extension.mjs), so nothing listens there.
   const shown = view && typeof view === 'object' && 'wallet' in view ? view : undefined
   const listening = !testnets && shown && !shown.standIn
-  // a site's request that ended (sent, paid or refused after the hold): the wallet read again, and
-  // on the test networks our Home's reads too (wallet-shell.tsx, #324)
+  // a site's request that ended (sent, paid or refused after the hold), or a delivery (above): the
+  // wallet read again, and on the test networks our Home's reads too (wallet-shell.tsx, #324)
   const [ended, setEnded] = useState(0)
   const sites = useFlatSites(listening ? shown.wallet : undefined, () => {
     setEnded(n => n + 1)
@@ -263,22 +247,61 @@ export default function BrowserWallet({ path }: { path: string }) {
     </HeaderAlerts.Provider>
   )
 
+  const closed = useSetupClosed(view && typeof view === 'object' && 'review' in view ? view.review.chain : undefined)
+  // this wallet's words, read anew for each screen that shows them (screens/own-words.tsx)
+  const ownWords = useMemo<WordsSource>(() => {
+    return {
+      read: () => withManager((manager) => recoveryWords(env, manager)),
+      choose: (n) => withManager(async (manager) => chooseWords(env, manager, await connectFlat(), n)),
+      checked: async () => { await markWordsChecked(env.db) },
+    }
+  }, [env])
+  // a made wallet's words, for Security's row and Home's one reminder until they are checked; read
+  // again on each route, as the check ends on Security
+  const [backup, setBackup] = useState<Backup | null>(null)
+  useEffect(() => {
+    let live = true
+    walletKeys(env.db).then(
+      k => live && setBackup(k && !k.enrolling && !k.restoring ? { words: k.words, checked: k.checked } : null),
+      () => live && setBackup(null),
+    )
+    return () => { live = false }
+  }, [env, path, view])
+  // a wallet back from typed words; only `restore` writes or sends (screens/restore-wallet.tsx)
+  const restorer = useMemo<Restorer>(() => ({
+    find: (text, chain, step) => withManager(async manager => findFromWords(env, manager, await connectFlat(chain), text, step)),
+    restore: async (found, step) => {
+      if (testnets) selectFlatNetwork(found.chain)
+      await withManager(async manager => restoreWallet(env, manager, await connectFlat(), found, step))
+    },
+    forget: forgetFound,
+  }), [env])
+  /** Restored: Home under "Your wallet is ready."; one still to be made, its last screen. */
+  const restored = () => {
+    made.current = 'create'
+    if (path === '/') return reload(false)
+    go('/')
+  }
+
   if (path === '/install') return <Install />
+  if (path === HAVE_ROUTE) return <HaveWallet />
   if (intro) return <Intro kind={intro} />
-  if (security) return withAlerts(<Security path={path} />)
+  if (security) return withAlerts(<Security path={path} backup={backup} words={ownWords} />)
   // on the test networks, our Settings (screens/wallet-shell.tsx); a shell of its own, so the
   // wallet's sets its network again before its screens read (WalletShell, ready)
   if (settings && testnets) return <WalletShell key="settings" path={path} wallet={null} reload={() => reload(true)} asks={alerts} sheet={sheet} />
   if (path === '/settings') return withAlerts(
     <Screen title="Settings" back="/" testid="settings">
       <LockSettings />
-      <p class="t-small">{testnets ? 'Test networks' : 'Local Anvil'} · Test funds only · No backup</p>
       <ExtensionVersion />
     </Screen>
   )
   if (view === 'phone') return <PhoneWallet />
   if (view === 'welcome') return <Welcome phone={!import.meta.env.VITE_FLAT_RELAYER && !testnets} doors />
   if (view === 'choose') return <ChooseNetwork onChoose={setPicked} />
+  if (view === 'restore') return <RestoreWallet by={restorer} networks={testnets} networkName={flatNetworkName} onDone={restored} />
+  if (view && 'half' in view) return <FinishRestore safe={view.half} onDone={restored} finish={async step => { await withManager(async manager => finishRestore(env, manager, await connectFlat(), step)) }} />
+  if (view && 'words' in view) return <OwnWords source={ownWords} back={view.made ? undefined : '/'} steps={setupSteps} onDone={() => reload(false)} />
   if (view && 'wallet' in view) {
     const { wallet, chain, pending, standIn } = view
     function reopen() {
@@ -293,6 +316,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     const walletSend = <WalletSend key={path} {...view} reopen={reopen} reload={() => reload(true)} back={testnets ? home : undefined} />
     // Home under the panel after a setup (screens/ready-over.tsx), which stays once closed so Home
     // stays as it is
+    const reminder = backup && !backup.checked && !standIn ? <WordsReminder backup={backup} /> : undefined
     const under = (screen: VNode) => over ? <ReadyOver at={over} receive={receive}>{screen}</ReadyOver> : screen
     // on the test networks, our screens over this wallet (screens/wallet-shell.tsx); Home for the
     // reviewed Safe under the panel
@@ -300,7 +324,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       <WalletShell path={standIn ? '/' : path} reload={() => reload(true)} wallet={{
         account: wallet, chain, pending, send: walletSend, asks: alerts, sheet, ended, connected: sites.connected,
         siteBar: <FlatSiteBar connection={sites.connection} />,
-        outcome: results(view),
+        outcome: reminder ? <div class="stack">{reminder}{results(view)}</div> : results(view),
       }} />
     )
     if (pending || path === send) return withAlerts(walletSend)
@@ -325,23 +349,24 @@ export default function BrowserWallet({ path }: { path: string }) {
       <Screen title="Winterlock Wallet" testid="safe" menu={menu}>
         <FlatSiteBar connection={sites.connection} />
         <FlatHome wallet={wallet} chain={chain} network={network} />
+        {reminder}
         {results(view)}
-        <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
-        <p class="t-small">No backup. Deleting your browser data loses this wallet.</p>
+        <Addr value={wallet.safe} verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" />
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>
       </Screen>
     ))
   }
   const review = view?.review
+  const count = view?.count ?? 24
   function confirm() {
     if (!review || act.busy) return
     void act.run(step => createUnder(review, step))
   }
-  /** The Hold (Max, Q276, Q290, Q298): Home for the reviewed Safe under the panel, "Creating your
+  /** Start (Max, Q276, Q290, Q298, Q399): Home for the reviewed Safe under the panel, "Creating your
    * wallet…" while the wallet is made, then, once it is read, the end of the path the setup started
    * on (setupAt). Where the build has no Add a Safe (the local Anvil wallet), "I have a Safe" ends
    * as "Create a new wallet" does. A creation that fails shows the review again with its error, and
-   * the Hold resumes it. */
+   * Start resumes it. */
   async function createUnder(review: Enrollment, step: (label: string) => void) {
     const at = setupAt(path) ?? 'create'
     const end = at === 'safe' && !testnets ? 'create' : at
@@ -358,7 +383,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       }
     } catch (e) {
       setOver(null)
-      setView({ review })
+      setView({ review, count })
       throw e
     }
     // Reopen through the same Safe checks after a resumed enrollment, the reviewed Safe's Home kept
@@ -367,20 +392,15 @@ export default function BrowserWallet({ path }: { path: string }) {
     if (path === '/') return reload(true)
     go('/')
   }
+  if (review)
+    return (
+      <SetupReview safe={review.safe} words={count} closed={closed} act={act} onStart={confirm} />
+    )
   return (
-    <Screen title={review ? 'Create a new wallet' : 'Opening wallet'} testid="wallet-setup">
-      {review && <>
-        <p class="note note--pending" data-testid="setup-network" data-chain={review.chain}>{flatNetworkName(review.chain)} · Test funds only</p>
-        {testnets && <SetupTerms chain={review.chain} />}
-        <p>This creates a Safe with one owner. This browser holds the manager key and a reusable device key that can sign transactions and messages for this Safe.</p>
-        <Addr value={review.safe} label="Safe" testid="wallet-safe" full />
-        <Addr value={review.owner} label="Winterlock owner" testid="wallet-owner" full />
-        <p>No backup. Losing the password or deleting this browser’s data loses access to this wallet.</p>
-        <HoldButton label="Hold to create wallet" testid="wallet-confirm" disabled={act.busy} onDone={confirm} />
-      </>}
+    <Screen title="Opening wallet" testid="wallet-setup">
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
-      {!review && act.error && <button class="btn btn--secondary" type="button" onClick={() => reload(false)}>Try again</button>}
+      {act.error && <button class="btn btn--secondary" type="button" onClick={() => reload(false)}>Try again</button>}
     </Screen>
   )
 }

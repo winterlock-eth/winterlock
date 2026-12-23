@@ -7,7 +7,7 @@ import { useApp } from '../app'
 import { ctxFor, safeState, short } from '../lib/chain'
 import { type OwnerChange, ownerChangeData } from '../lib/owner-calls'
 import { type OwnerChangeView, explainOwnerChange, kindText } from '../lib/owners'
-import { AddrPic, HASH_WORDS, Screen, ShortAddr } from '../ui'
+import { AddrCopy, AddrFull, AddrPic, HASH_WORDS, Screen } from '../ui'
 import type { TeamOwner } from '../lib/flat-owner'
 import { type CheckActions, NO_CODE } from './safe-check'
 
@@ -32,14 +32,11 @@ export function OwnerChangeFacts(props: { view: OwnerChangeView }) {
               const kind = v.kinds.get(o.toLowerCase())
               return (
                 <li key={o} class="list-row" data-testid="after-owner" data-kind={kind}>
-                  <AddrPic address={o} />
-                  {/* the address over what it is, one item (design/components.css, 11) */}
-                  <span class="list-row__main list-row__main--tight">
-                    <code>{o}</code>
+                  <AddrFull value={o}>
                     <span>
                       {kindText[kind ?? 'no-code']} {isNew(o) && <span class="state-mark state-mark--chip state-mark--pending">new</span>}
                     </span>
-                  </span>
+                  </AddrFull>
                 </li>
               )
             })}
@@ -113,7 +110,7 @@ export type SignerKinds = Record<string, { name?: string; kind: TeamOwner['kind'
  * network yet, as the Safe check says (safe-check.tsx, NO_CODE). */
 export const KIND_WORDS: Record<TeamOwner['kind'], string> = { winterlock: 'Winterlock signer', key: `${NO_CODE[0].toUpperCase()}${NO_CODE.slice(1)}`, contract: 'Contract' }
 
-/** The signers as list rows (11): the picture, the name over the short address, and the kind on a
+/** The signers as list rows (11): the picture, the name over the short address to copy, and the kind on a
  * muted line. */
 function SignerRows(props: { owners: Address[]; kinds?: SignerKinds }) {
   return (
@@ -125,7 +122,7 @@ function SignerRows(props: { owners: Address[]; kinds?: SignerKinds }) {
             <AddrPic address={o} hash={s?.yours} />
             <span class="list-row__main">
               {s?.name && <span class="list-row__title">{s.name}</span>}
-              {s?.name ? <span class="list-row__meta"><ShortAddr value={o} /></span> : <ShortAddr value={o} />}
+              {s?.name ? <span class="list-row__meta"><AddrCopy value={o} /></span> : <span><AddrCopy value={o} /></span>}
               {s && (
                 <span class="list-row__meta">
                   {KIND_WORDS[s.kind]}

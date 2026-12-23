@@ -17,7 +17,7 @@
 // contracts are compiled.
 
 import { type ChildProcess, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,7 +30,7 @@ import { flatManagerOps } from '../src/core/ops'
 import { flatNetwork } from '../src/lib/account-networks'
 import { NETWORKS_STAND_IN } from '../src/lib/chain'
 import { type StatelessRecord, all, get } from '../src/lib/db'
-import { readFlatActivity } from '../src/lib/flat-home'
+import { flatRecords, readFlatActivity } from '../src/lib/flat-home'
 import { exactUnits } from '../src/lib/amounts'
 import { FACTORY_ABI, connectFlat, readFlat, selectFlatNetwork, setupFlat, teamState, teamVote } from '../src/lib/flat-owner'
 import { LOW_ETH, LowEth } from '../src/lib/flat-relay'
@@ -38,11 +38,11 @@ import { reviewTransfer } from '../src/lib/flat-transfer'
 import { collect, safeTxHash } from '../src/lib/flows'
 import { type Core, Refused } from '../src/lib/keylog'
 import { POST_TEXTS, postProposal, queuesFor } from '../src/lib/queues'
-import { SAFE_ABI, batchTx, execCalldata, pack, safeTx } from '../src/lib/safe'
+import { SAFE_ABI, type SafeTx, batchTx, execCalldata, pack, safeTx } from '../src/lib/safe'
 import { addSafe } from '../src/lib/safe-list'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
 import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
-import { TEAM_TEXTS, proposeTeam, queuedTx, reviewTeamTransfer, sendTeam, signTeam, teamStanding } from '../src/lib/team-send'
+import { FeeMovedError, TEAM_TEXTS, proposeTeam, queuedTx, reviewAgain, reviewTeamTransfer, sendTeam, signTeam, teamStanding } from '../src/lib/team-send'
 import { waitsForYou, walletJoin } from '../src/screens/wallet-team'
 import { directCore, freshDb, wasm } from './flat-helpers'
 
@@ -244,15 +244,21 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     const local = await connectFlat()
     const tx = await queuedTx(a.env, CHAIN, team, first)
     let at = await settled(a, tx, first)
-    expect(at.phase).toBe('included')
+    expect(at).toMatchObject({ phase: 'included', ok: true })
+    // in its block: Activity lists it, final in a few minutes, and nothing is recorded yet
+    const sent = async () => (await readFlatActivity(a.env.db, local, team)).entries.find((e) => e.id === first)
+    expect(await sent()).toMatchObject({ kind: 'sent', party: to, ok: true, settling: true })
+    expect(await flatRecords(a.env.db, CHAIN, team)).toEqual([])
     await finalize()
+    // the outcome is recorded only as a screen sees it final; till then the hint says it is
+    expect((await sent())!.settling).toBeUndefined()
     at = await teamStanding(a.env, local, team, tx, first)
     expect(at.phase).toBe('paid')
     const [paid, refunded] = balances
     expect(await client.getBalance({ address: to })).toBe(paid + parseEther('0.01'))
     expect(await client.getBalance({ address: fee })).toBeGreaterThan(refunded)
     const activity = await readFlatActivity(a.env.db, local, team)
-    expect(activity.entries.some((e) => e.kind === 'sent' && e.party === to)).toBe(true)
+    expect(activity.entries.filter((e) => e.kind === 'sent' && e.party === to)).toHaveLength(1)
     const registration = (await teamState(a.env, local, team)).registration
     expect(registration).toMatch(/^0x[0-9a-f]{64}$/)
     expect(await get(a.env.db, 'settings', `flat-outcome.v1:${CHAIN}:${team}:${first}:${registration}`)).toBeDefined()
@@ -311,6 +317,61 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     expect((await teamStanding(c.env, local, team, p.tx, p.hash)).phase).toBe('paid')
   })
 
+  it('a signed fee the relayer no longer takes, as ETH’s price moved: said so, not sent again for nothing; the same call at the same nonce reviewed again at a new quote, signed only when proposed; one of the two goes through', async () => {
+    const local = await connectFlat()
+    // the words are the relayer's own
+    const words = 'the refund doesn’t cover this relayer’s fee: ask for a quote'
+    expect(readFileSync(join(RELAYER_DIR!, 'src/handin.ts'), 'utf8')).toContain(words)
+    /** the gas price moves, so a new quote is another transaction */
+    const gasMoves = async (gwei: number) => {
+      await client.transport.request({ method: 'anvil_setNextBlockBaseFeePerGas', params: [toHex(gwei * 1e9)] })
+      await client.transport.request({ method: 'anvil_mine', params: ['0x1'] })
+    }
+    const p = await reviewTeamTransfer(c.env, local, team, to, '0.0035')
+    await proposeTeam(c.env, local, p, none)
+    const realFetch = globalThis.fetch
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (/\/transactions$/.test(url) && init?.method === 'POST') return Response.json({ error: words }, { status: 400 })
+      return realFetch(input, init)
+    })
+    try {
+      await expect(signTeam(a.env, local, team, a.owner, p.hash, none)).rejects.toBeInstanceOf(FeeMovedError)
+      expect(await teamStanding(c.env, local, team, p.tx, p.hash)).toEqual({ phase: 'ready', have: 2, of: 2 })
+      await expect(sendTeam(c.env, CHAIN, team, p.hash, none)).rejects.toThrow(TEAM_TEXTS.moved)
+    } finally {
+      spy.mockRestore()
+    }
+    await gasMoves(3)
+    const before = await signed(c)
+    const again = await reviewAgain(c.env, local, team, p.tx)
+    // the review signs nothing and posts nothing
+    expect(await signed(c)).toBe(before)
+    await expect(collect(a.env, CHAIN, team, again.hash)).rejects.toThrow()
+    expect(again.hash).not.toBe(p.hash)
+    const call = ({ to, value, data, operation, nonce }: SafeTx) => ({ to, value, data, operation, nonce })
+    expect(call(again.tx)).toEqual(call(p.tx))
+    expect(again.quote.total).not.toBe(p.quote.total)
+    await proposeTeam(c.env, local, again, none)
+    expect(await signed(c)).toBe(before + 1)
+    expect(await teamStanding(c.env, local, team, again.tx, again.hash)).toEqual({ phase: 'signatures', have: 1, of: 2 })
+    // the first isn't cancelled
+    expect(await teamStanding(c.env, local, team, p.tx, p.hash)).toEqual({ phase: 'ready', have: 2, of: 2 })
+    // the queue takes two of one signer at a nonce: a third is refused before anything is signed
+    await gasMoves(5)
+    await expect(reviewAgain(c.env, local, team, p.tx)).rejects.toThrow(/its most for one signer/)
+    expect(await signed(c)).toBe(before + 1)
+    // anything but a plain transfer isn't built again
+    await expect(reviewAgain(c.env, local, team, safeTx({ to, data: '0x12345678', nonce: p.tx.nonce }))).rejects.toThrow(TEAM_TEXTS.notAgain)
+    await gasMoves(1)
+    await signTeam(a.env, local, team, a.owner, again.hash, none)
+    await settled(c, again.tx, again.hash)
+    await finalize()
+    expect((await teamStanding(c.env, local, team, again.tx, again.hash)).phase).toBe('paid')
+    expect(await teamStanding(c.env, local, team, p.tx, p.hash)).toEqual({ phase: 'failed', why: TEAM_TEXTS.replaced })
+    await expect(reviewAgain(c.env, local, team, p.tx)).rejects.toThrow(TEAM_TEXTS.replaced)
+  })
+
   it('one executed directly with the queue’s signatures, never handed in: paid, not replaced', async () => {
     const local = await connectFlat()
     const p = await reviewTeamTransfer(c.env, local, team, to, '0.004')
@@ -335,6 +396,33 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     } finally {
       spy.mockRestore()
     }
+  })
+
+  it('one that fails on chain: Activity lists it as failed once its block is final, with its fee, for its details to open (#336)', async () => {
+    const local = await connectFlat()
+    const p = await reviewTeamTransfer(c.env, local, team, to, '0.004')
+    await proposeTeam(c.env, local, p, none)
+    loseOnce(/\/transactions$/, 'before')
+    await expect(signTeam(a.env, local, team, a.owner, p.hash, none)).rejects.toThrow()
+    const { sigs } = await collect(c.env, CHAIN, team, p.hash)
+    const [sender] = await client.getAddresses()
+    const setCode = (code: Hex) => client.transport.request({ method: 'anvil_setCode', params: [to, code] })
+    await setCode('0x60006000fd') // the recipient refuses it: the Safe's call reverts
+    // refusing until its block is made, which can be after the send answers
+    const run = async () => {
+      const hash = await client.sendTransaction({ chain: null, account: sender, to: team, data: execCalldata(p.tx, pack(sigs)) })
+      expect((await client.waitForTransactionReceipt({ hash })).status).toBe('success')
+      return hash
+    }
+    const sent = await run().finally(() => setCode('0x'))
+    const listed = async () => (await readFlatActivity(c.env.db, local, team)).entries.find((e) => e.id === p.hash)
+    expect(await teamStanding(c.env, local, team, p.tx, p.hash)).toMatchObject({ phase: 'included', transaction: sent, ok: false })
+    expect(await listed()).toBeUndefined()
+    await finalize()
+    expect(await teamStanding(c.env, local, team, p.tx, p.hash)).toEqual({ phase: 'failed', transaction: sent, why: TEAM_TEXTS.failed })
+    const entry = await listed()
+    expect(entry).toMatchObject({ kind: 'sent', party: to, ok: false, hash: sent, moved: [{ fee: true, way: 'out', symbol: 'ETH' }] })
+    expect(entry!.moved![0].value).toBeGreaterThan(0n)
   })
 
   it('a vote on a call to the Safe itself, a delegatecall or a batch is refused before B’s key signs; a later payment handed in waits for that nonce and rejects during a relayer outage', async () => {

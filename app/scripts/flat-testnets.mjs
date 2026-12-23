@@ -29,7 +29,7 @@ import { createInterface } from 'node:readline'
 import { expect } from '@playwright/test'
 import { getAddress, parseAbi, parseEther, parseEventLogs, toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
+import { buildLocalExtension, el, openSidePanel, writeDownWords } from './flat-panel.mjs'
 import { startTestnetCopy } from './flat-testnet-local.mjs'
 
 const RELAYER_DIR = process.env.RELAYER_DIR
@@ -222,13 +222,14 @@ try {
     await open(profile)
     await panel.click('welcome-create')
     await panel.until("location.hash === '#/setup/start/create'", 'creation route')
+    await panel.until(el('lock-choice-password') + ' !== null', 'passkey or password')
+    await panel.click('lock-choice-password')
     await panel.until(el('password-new') + ' !== null', 'fresh vault')
     for (const id of ['password-new', 'password-again']) await set(id, PASSWORD)
     await panel.click('password-set')
     await panel.until(el('network-choice') + ' !== null', 'network choice', 90_000)
     assert.deepEqual(await panel.eval(`[...document.querySelectorAll('[data-testid="network-option"]')].map(o => [o.dataset.chain, o.checked])`),
       [['84532', true], ['421614', false], ['11155111', false]])
-    await panel.until(`${el('setup-terms')}?.dataset.state !== 'reading'`, 'relayer terms')
   }
   async function close() {
     assert.deepEqual(panel.problems, [])
@@ -239,19 +240,15 @@ try {
 
   // 1. Setup through the relayer on Base Sepolia, with its terms shown first.
   await start('first')
-  const terms = ['Setup is free: 1 of 1 left today on Base Sepolia.', 'A new wallet comes with 0.01 test ETH for fees and 2 test USDC (1 left today).']
-  assert.deepEqual(await lines('setup-terms'), terms)
+  assert.equal(await panel.eval(el('setup-closed')), null)
   await panel.click('network-continue')
+  await writeDownWords(panel)
   await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
-  assert.equal(await text('setup-network'), 'Base Sepolia · Test funds only')
-  await panel.until(`${el('setup-terms')}?.dataset.state === 'open'`, 'terms on the review')
-  assert.deepEqual(await lines('setup-terms'), terms)
   const safe = getAddress(await value('wallet-safe'))
-  const owner = getAddress(await value('wallet-owner'))
   assert.equal(await client.getCode({ address: safe }), undefined)
   // Nothing funds the Safe but the relayer's first ETH.
   assert.equal(await client.getBalance({ address: safe }), 0n)
-  await hold('wallet-confirm')
+  await panel.click('wallet-confirm')
   // the panel over Home ends on "Your wallet is ready." once the wallet is read (screens/ready-over.tsx)
   await panel.until(el('ready-over-done') + ' !== null', 'wallet ready', 90_000)
   await panel.click('ready-over-done')
@@ -259,7 +256,7 @@ try {
   const [setup] = sent('/flat/setup')
   assert.equal(setup.status, 200, JSON.stringify(setup.json))
   assert.equal(setup.json.safe, safe)
-  assert.equal(setup.json.owner, owner)
+  const owner = getAddress(setup.json.owner)
   assert.equal(JSON.parse(setup.body).chainId, CHAIN)
   const setupTx = await client.getTransaction({ hash: setup.json.txHash })
   assert.equal(getAddress(setupTx.from), setupAccount)
@@ -283,7 +280,6 @@ try {
   assert.equal(await panel.eval(usdcRow + `.querySelector('.token-row__amount').textContent`), '2 USDC')
   assert.deepEqual(await panel.eval(`[...document.querySelectorAll('[data-testid="token-row"] .list-row__title')].map(t => t.textContent)`), ['ETH', 'USDC'])
   await shot('home')
-  assert.ok((await panel.eval('document.body.innerText')).includes('Base Sepolia · Test funds only'))
   await noSites('the home')
   await panel.click('go-receive')
   await panel.until(el('receive-address') + ' !== null', 'receive')
@@ -358,11 +354,13 @@ try {
   // 3. The day's one free setup is used: a second wallet's setup is refused in plain words.
   await start('second')
   const used = /^Today’s free setups on Base Sepolia are used up\. They reset at \d\d:\d\d your time\.$/
-  assert.match(await text('setup-terms'), used)
+  await panel.until(el('setup-closed') + ' !== null', 'used-up terms')
+  assert.match(await text('setup-closed'), used)
   await panel.click('network-continue')
+  await writeDownWords(panel)
   await panel.until(el('wallet-confirm') + ' !== null', 'second review', 90_000)
-  await panel.until(`${el('setup-terms')}?.dataset.state === 'closed'`, 'used-up terms on the review')
-  await hold('wallet-confirm')
+  await panel.until(el('setup-closed') + ' !== null', 'used-up terms on the review')
+  await panel.click('wallet-confirm')
   await error('Today’s free setups on Base Sepolia are used up.')
   assert.match(await text('error'), used)
   const refused = sent('/flat/setup')
@@ -372,9 +370,9 @@ try {
   assert.ok(Number(refused[1].retryAfter) > 0)
   const signed = await keylog(['flat-grant', 'flat-possession'])
   assert.equal(signed, 2)
-  // Holding again waits for Retry-After: nothing is sent and no key signs.
+  // Pressing again waits for Retry-After: nothing is sent and no key signs.
   await panel.eval(`window.firstRefusal = ${el('error')}`)
-  await hold('wallet-confirm')
+  await panel.click('wallet-confirm')
   await panel.until(`${el('error')} && ${el('error')} !== window.firstRefusal`, 'the second refusal')
   assert.match(await text('error'), used)
   assert.equal(sent('/flat/setup').length, 2)

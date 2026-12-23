@@ -19,6 +19,7 @@ import { noteTokens } from './held-tokens'
 import { quietRefusal, noteRejected } from './quiet'
 import { type SafeTx, mostPaid } from './safe'
 import { assertUnlocked, isLocked } from './sealed'
+import { doneWord } from './site-done'
 import { submit } from './submit-strip'
 
 type Message = {
@@ -204,7 +205,10 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
             // Once the signed payment is saved in this browser, the sheet closes and the strip
             // says it goes out (submit-strip.ts); the delivery goes on here, and the page hears
             // its outcome when it ends: the hash, or, however the delivery failed, that it is pending.
-            const out = submit('sending', local.chain, wallet.safe, s => flatPayment(env, local, tx.review.intent, s, tx.review.quote, tx.review.tree, tx.review.wallet), step)
+            const out = submit('sending', local.chain, wallet.safe, s => flatPayment(env, local, tx.review.intent, s, tx.review.quote, tx.review.tree, tx.review.wallet), step, {
+              hash: tx.review.quote?.hash,
+              word: receipt => doneWord(local.chain, wallet.safe, tx.tx, receipt.logs),
+            })
             out.saved.then(() => { if (pending === current && shown === id) show() }, () => {})
             try {
               const receipt = await out.done

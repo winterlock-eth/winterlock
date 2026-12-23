@@ -60,7 +60,7 @@ export const SAFE = address('team safe')
 export const ALL_SIGN_SAFE = address('second team safe')
 /** Public sample addresses for the Safe checks. */
 export const TEAMMATE = address('teammate')
-const SECOND_SIGNER = address('second verified signer')
+export const SECOND_SIGNER = address('second verified signer')
 export const FOURTH_OWNER = address('fourth owner')
 /** Read-only checks for Safes without the sample account. */
 export const NOT_LISTED = {
@@ -225,9 +225,13 @@ const transferLog = (address: string, from: Address, to: Address, amount: bigint
   data: padHex(`0x${amount.toString(16)}`, { size: 32 }),
 })
 
+/** Uniswap's SwapRouter02 on Sepolia, the tester page's Swap, and the USDC it pays out in a run. */
+export const SWAP_ROUTER: Address = '0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E'
+const SWAP_OUT = parseUnits('365.3', 6)
+
 /** eth_simulateV1 as Sepolia's public endpoint answers the app's run of a SafeTx (lib/balance-
  * changes.ts): execTransaction succeeds; each ETH transfer is logged at 0xEeee…EEeE, and a token's
- * transfer by the token. The Safe's call is one call, or MultiSendCallOnly's calls. */
+ * transfer by the token; the swap router pays SWAP_OUT back. The Safe's call is one call, or MultiSendCallOnly's calls. */
 function simulateV1(method: string, params: any[]): unknown {
   if (method !== 'eth_simulateV1') return undefined
   const call = params[0].blockStateCalls[0].calls[0] as { to: Address; data: Hex }
@@ -237,6 +241,7 @@ function simulateV1(method: string, params: any[]): unknown {
   const logs = calls.flatMap((c) => [
     ...(c.value > 0n ? [transferLog(ETH_LOG_SIMULATE, safe, c.to, c.value)] : []),
     ...(c.data.startsWith('0xa9059cbb') ? (([r, amount]) => [transferLog(c.to.toLowerCase(), safe, r, amount)])(decodeFunctionData({ abi: ERC20, data: c.data }).args as [Address, bigint]) : []),
+    ...(isAddressEqual(c.to, SWAP_ROUTER) ? [transferLog(USDC.toLowerCase(), c.to, safe, SWAP_OUT)] : []),
   ])
   return [{ calls: [{ status: '0x1', returnData: padHex('0x1', { size: 32 }), gasUsed: '0x186a0', logs }] }]
 }
@@ -649,8 +654,11 @@ export async function moreTokens(db: IDBDatabase, w: World, who: Address, many: 
 export const TREASURY_WAITING: SafeTx = safeTx({ to: CAROL, value: parseEther('0.1'), nonce: 0n })
 export const TREASURY_WAITING_HASH = safeTxHashOf(CHAIN, ALL_SIGN_SAFE, TREASURY_WAITING)
 
-export async function treasuryWaiting(w: World) {
-  const hash = TREASURY_WAITING_HASH
-  const a = await w.relayer.queue.propose(ALL_SIGN_SAFE, { ...toService(TREASURY_WAITING), contractTransactionHash: hash, sender: PROPOSER.address, signature: await PROPOSER.sign({ hash }) })
+export const treasuryWaiting = (w: World) => proposed(w, ALL_SIGN_SAFE)
+
+/** A transfer waiting on `safe` at its nonce 0, 0.1 ETH to Carol, with the proposer's signature. */
+export async function proposed(w: World, safe: Address) {
+  const hash = safeTxHashOf(CHAIN, safe, TREASURY_WAITING)
+  const a = await w.relayer.queue.propose(safe, { ...toService(TREASURY_WAITING), contractTransactionHash: hash, sender: PROPOSER.address, signature: await PROPOSER.sign({ hash }) })
   if (a.status >= 300) throw new Error(`the relayer’s stand-in refused the proposal: ${JSON.stringify(a.body)}`)
 }

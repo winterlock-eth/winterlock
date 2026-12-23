@@ -52,9 +52,8 @@ export const TEXTS = {
   now: 'Now',
   /** the band's value for a screen reader at each point: "3 Dec, 14:00: $3,412.50" */
   point: (time: string, usd: string) => `${time}: $${usd}`,
-  /** under the amount of a token the chain doesn't price, and on a test network */
+  /** under the amount of a token the chain doesn't price; a test network, with no prices at all, says nothing */
   noPrice: 'No price, so not in your dollar balance.',
-  testnet: 'Test tokens have no price.',
   network: 'Network',
   contract: 'Contract',
   /** the contract's line for the chain's own coin */
@@ -119,8 +118,6 @@ export function TokenScreen(props: {
   /** why Send is off, null where it is on: the host's, where it pays from the page (the flat
    * wallet, screens/wallet-shell.tsx); where none is given, the read-only preview's */
   noSend?: string | null
-  /** the foot's Activity, where the host's has no token filter: its route */
-  activity?: string
   /** whether the host has an Activity of its own, whether or not Safe's Transaction Service runs on
    * the token's network */
   hasActivity?: boolean
@@ -202,7 +199,7 @@ export function TokenScreen(props: {
     ;(place === 'main' ? hideToken : showToken)(app.env.db, on, props.safe, token).then(setChoice, () => {})
   }
 
-  return <TokenView chain={props.chain} on={on} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} at={at} point={setAt} noSend={noSend} activity={props.activity} hasActivity={props.hasActivity} error={error} place={place} toggle={toggle} />
+  return <TokenView chain={props.chain} on={on} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} at={at} point={setAt} noSend={noSend} hasActivity={props.hasActivity} error={error} place={place} toggle={toggle} />
 }
 
 /** A foot button's icon (design/icons.svg), before its words. */
@@ -312,9 +309,6 @@ export function TokenView(props: {
   range: Range | undefined
   choose: (r: Range) => void
   noSend: string | null | undefined
-  /** the foot's Activity: its route where the host gives one, else the account's, filtered to
-   * the token */
-  activity?: string
   /** the host has an Activity of its own (TokenScreen): the foot's stands on any network */
   hasActivity?: boolean
   error?: string | null
@@ -352,12 +346,16 @@ export function TokenView(props: {
   const at = points && props.at != null && props.at >= 0 && props.at <= last ? props.at : null
   const shownChange = at === null || at === last ? change : pointChange(series!, at, coin!)
   const timeText = (i: number) => (i === last ? TEXTS.now : pointTimeText(pointTime(range!, i, props.now ?? Date.now()), range!))
-  // a test network: its tokens have no price (Home says the same)
+  // a test network: its tokens have no price, and nothing says so (Home neither; Max, 23 Dec)
   const testnet = !c.mainnet && !pricedTokens(chain).length
   // where Safe's Transaction Service runs, or the host has its own
   const activity = !!c.service || !!props.hasActivity
   // the poster's figure isn't the amount held (rounded, dust, compact or cut): the facts list it whole
   const inexact = !!props.label && props.balance !== null && amountFigure(props.balance, props.label.decimals, props.label.symbol).rounded
+  // Hide this token, from the first frame, off until where Home lists it is read; none for ETH, nor
+  // where that can't be read
+  const hides = !!token && (!!props.place || !props.error)
+  const shows = !!props.place && props.place !== 'main'
   // while the amount or the prices are read (design/components.css, 59): each line of the head held
   // in its place with a placeholder in it, the band flat at its height, the head busy; the mark the
   // token's logo where the route names one, else a disc until the symbol is read
@@ -382,9 +380,9 @@ export function TokenView(props: {
           ) : (
             lines && <SubReading />
           )}
-          {!coin && (
+          {!coin && !testnet && (
             <p class="poster__sub" data-testid="no-price">
-              {testnet ? TEXTS.testnet : TEXTS.noPrice}
+              {TEXTS.noPrice}
             </p>
           )}
           {price !== null && range && symbol ? (
@@ -420,11 +418,6 @@ export function TokenView(props: {
         </p>
       )}
       <dl class="kv token-facts" data-testid="token-facts">
-        {inexact && (
-          <div class="kv__row">
-            <ExactAmount value={props.balance!} decimals={props.label!.decimals} unit={props.label!.symbol} testid="token-exact-amount" />
-          </div>
-        )}
         <div class="kv__row">
           <dt>{TEXTS.network}</dt>
           <dd data-testid="token-network" data-chain={chain}>
@@ -435,11 +428,17 @@ export function TokenView(props: {
         <div class="kv__row">
           <dt>{TEXTS.contract}</dt>
           <dd data-testid="token-contract" data-token={token ?? undefined}>
-            {token ? <ExplorerAddr chain={chain} address={token} full /> : TEXTS.native(symbol ?? 'ETH')}
+            {token ? <ExplorerAddr chain={chain} address={token} /> : TEXTS.native(symbol ?? 'ETH')}
           </dd>
         </div>
+        {/* last, so once the amount is read it moves neither fact over it */}
+        {inexact && (
+          <div class="kv__row token-facts__exact">
+            <ExactAmount value={props.balance!} decimals={props.label!.decimals} unit={props.label!.symbol} testid="token-exact-amount" />
+          </div>
+        )}
       </dl>
-      {(activity || props.place) && (
+      {(activity || hides) && (
         <div class="token-foot">
           {props.place && props.place !== 'main' && (
             <p class="t-small t-muted" data-testid="token-place" data-place={props.place}>
@@ -448,15 +447,15 @@ export function TokenView(props: {
           )}
           <div class="token-foot__actions">
             {activity && (
-              <a class="btn btn--quiet" href={`#${props.activity ?? activityPage(props.chain, props.safe, { chain, token })}`} data-testid="token-activity">
+              <a class="btn btn--quiet" href={`#${activityPage(props.chain, props.safe, { chain, token })}`} data-testid="token-activity">
                 {footIcon(ACTION_ICONS.activity)}
                 {TEXTS.activity}
               </a>
             )}
-            {props.place && (
-              <button type="button" class="btn btn--quiet" data-testid="token-hide" data-place={props.place} onClick={props.toggle}>
-                {footIcon(props.place === 'main' ? 'token-hide' : 'token-show')}
-                {props.place === 'main' ? TEXTS.hide : TEXTS.show}
+            {hides && (
+              <button type="button" class="btn btn--quiet" data-testid="token-hide" data-place={props.place ?? undefined} disabled={!props.place} onClick={props.toggle}>
+                {footIcon(shows ? 'token-show' : 'token-hide')}
+                {shows ? TEXTS.show : TEXTS.hide}
               </button>
             )}
           </div>

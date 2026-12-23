@@ -3,7 +3,7 @@
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
-import { type Address, type Hex, keccak256 } from 'viem'
+import { type Address, type Hex, getAddress, isAddress, keccak256 } from 'viem'
 import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from './feedback'
 import { COPY_TEXTS, explorerUrl, switcherShown } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
@@ -13,7 +13,8 @@ import { netMarkOf } from './lib/chains'
 import { networkLogo } from './lib/site-chains'
 import { addressGroups } from './lib/recipient-book'
 import type { HoldLook } from './lib/send-hold'
-import { lock, vaultView } from './lib/vault'
+import { passkey } from './lib/passkey'
+import { lock, vaultView, watchVault } from './lib/vault'
 import icons from '../../design/icons.svg'
 import { CUE, picture } from '../../design/visuals/addr-pic.js'
 
@@ -33,8 +34,8 @@ export const HeaderAlerts = createContext<ComponentChildren>(null)
  * request in the flat wallet (BarSheet; screens/flat-sites.tsx). */
 export const HeaderSheet = createContext<ComponentChildren>(null)
 
-/** What the app puts at the foot of each screen's bar, directly under the site bar or, where a
- * screen has none, under the bar's row and head: the flat wallet's submitting strip
+/** What the app puts in each screen's bar, directly over the back control and the title, or on an
+ * account's home, which has none, under the site bar: the flat wallet's submitting strip
  * (screens/submit-strip.tsx; design/components.css, 60). */
 export const HeaderStrip = createContext<ComponentChildren>(null)
 
@@ -200,9 +201,34 @@ export function useSteps(spec: StepSpec | null, deps: unknown[]) {
  * step bar is its last line and the screen draws no foot of its own. */
 const FootSteps = createContext<{ steps: StepSpec | null; held(by: number): void } | null>(null)
 
-/** The last call on a request or a signing screen, pinned to the bottom while the details scroll
- * (design/components.css, "The screen's foot"), on night with its grain, as the screen is. Only
- * there. The screen's step bar, if it has one, is its last line, under the buttons. */
+/** The foot's element, on night with its grain, as the screen is. While it stands, its height is the
+ * scroll padding at the bottom of what scrolls it, the page or a request's full sheet
+ * (design/components.css, 28, --screen-foot-stuck), so what takes focus scrolls into view over it. */
+export function FootBox(props: { children: ComponentChildren; testid?: string; class?: string; data?: Record<string, string | undefined> }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const scroller = el.closest<HTMLElement>('.bar-sheet') ?? document.documentElement
+    // not while it is hidden (a screen kept under a site's request), as the bar (stuckPadding)
+    const watch = new ResizeObserver(() => el.offsetHeight && scroller.style.setProperty('--screen-foot-stuck', `${el.offsetHeight}px`))
+    watch.observe(el)
+    return () => {
+      watch.disconnect()
+      scroller.style.removeProperty('--screen-foot-stuck')
+    }
+  }, [])
+  const data = Object.fromEntries(Object.entries(props.data ?? {}).map(([k, v]) => [`data-${k}`, v]))
+  return (
+    <div ref={ref} class={`screen-foot stratum--night stratum--grain${props.class ? ` ${props.class}` : ''}`} data-testid={props.testid} {...data}>
+      {props.children}
+    </div>
+  )
+}
+
+/** A screen's last call, its body's last child: at the panel's foot on a short screen, pinned there
+ * while a long one scrolls under it (design/components.css, "The screen's foot"). The screen's step
+ * bar, if it has one, is its last line, under the buttons. */
 export function ScreenFoot(props: { children: ComponentChildren; testid?: string }) {
   const foot = useContext(FootSteps)
   useLayoutEffect(() => {
@@ -210,10 +236,10 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
     return () => foot?.held(-1)
   }, [])
   return (
-    <div class="screen-foot stratum--night stratum--grain" data-testid={props.testid}>
+    <FootBox testid={props.testid}>
       {props.children}
       {foot?.steps && <StepBar {...foot.steps} />}
-    </div>
+    </FootBox>
   )
 }
 
@@ -232,7 +258,8 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
  * the bar's row, as the switcher's menu does. `switcher`: the account's home, with no head: its title is
  * there for screen readers only. `menu`: the bar's menu's first section, the account's (an
  * account's home only). `data`: data-* attributes for the screen's element, as tests read them. */
-export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
+/** `onBack`: Back within the screen's own steps, which have no route of their own. */
+export function Screen(props: { title: string; back?: string; onBack?: () => void; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
   const extra = useContext(HeaderExtra)
   const alerts = useContext(HeaderAlerts)
   const sheet = useContext(HeaderSheet)
@@ -260,8 +287,9 @@ export function Screen(props: { title: string; back?: string; children: Componen
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  const back = props.back !== undefined && (
-    <a class="screen-bar__back" href={`#${props.back}`} aria-label="Back">
+  const onBack = props.onBack
+  const back = (props.back !== undefined || onBack) && (
+    <a class="screen-bar__back" href={`#${props.back ?? '/'}`} aria-label="Back" onClick={onBack && ((e: MouseEvent) => (e.preventDefault(), onBack()))}>
       <Chevron back class="screen-bar__icon" />
     </a>
   )
@@ -275,6 +303,8 @@ export function Screen(props: { title: string; back?: string; children: Componen
     <FootSteps.Provider value={{ steps, held: (by) => setFeet((n) => n + by) }}>
     <main class="screen" data-testid={props.testid} {...data}>
       <div ref={bar} class="screen-bar screen-bar--sticky stratum--night stratum--grain">
+        {/* the back control and the title are in the row: the strip over it */}
+        {!inBar && strip}
         <header class="screen-bar__row">
           {/* in the bar the switcher puts the account's picture in the mark's place */}
           {!head && (back || (!inBar && <Mark />))}
@@ -291,6 +321,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
           {sheet}
         </header>
         {alerts}
+        {head && strip}
         {head && (
           <div class="screen-head" data-testid="screen-head">
             {back}
@@ -298,15 +329,15 @@ export function Screen(props: { title: string; back?: string; children: Componen
           </div>
         )}
         {siteIn && site!.bar}
-        {strip}
+        {props.switcher && inBar && strip}
       </div>
       {siteIn && site!.below}
       <div class="body">
         {props.children}
         {steps && feet === 0 && (
-          <div class="screen-foot stratum--night stratum--grain" data-testid="step-foot">
+          <FootBox testid="step-foot">
             <StepBar {...steps} />
-          </div>
+          </FootBox>
         )}
       </div>
     </main>
@@ -342,11 +373,11 @@ export const BAR_TEXTS = {
 
 /** The account's section of the bar's menu on its home, its label and its actions in order: a team
  * Safe's, "This Safe", Signers and threshold where the member's Winterlock signer is one of its
- * signers, Details, Connected sites, and Safe's app where `safeApp` (a network it serves, the Safe
- * created); the member's own wallet's, "This wallet", Details, then Connected sites. */
-export function homeSection(p: { wallet: boolean; member: boolean; safeApp: boolean }): { label: string; actions: ('owners' | 'details' | 'sites' | 'safe-app')[] } {
+ * signers, Details, Connected sites, Safe's app where `safeApp` (a network it serves, the Safe
+ * created), and Exposure check (Max, Q401); the member's own wallet's, "This wallet", Details, then Connected sites. */
+export function homeSection(p: { wallet: boolean; member: boolean; safeApp: boolean }): { label: string; actions: ('owners' | 'details' | 'sites' | 'safe-app' | 'exposure')[] } {
   if (p.wallet) return { label: BAR_TEXTS.thisWallet, actions: ['details', 'sites'] }
-  return { label: BAR_TEXTS.thisSafe, actions: [...(p.member ? (['owners'] as const) : []), 'details', 'sites', ...(p.safeApp ? (['safe-app'] as const) : [])] }
+  return { label: BAR_TEXTS.thisSafe, actions: [...(p.member ? (['owners'] as const) : []), 'details', 'sites', ...(p.safeApp ? (['safe-app'] as const) : []), 'exposure'] }
 }
 
 /** What the screen bar's menu holds, in order: Settings and, while there is a key to lock, Security
@@ -439,6 +470,8 @@ export interface MenuAction {
   current?: boolean
   run?: () => void
   moves?: boolean
+  /** after its words, at the item's end */
+  aside?: ComponentChildren
   testid?: string
 }
 
@@ -504,6 +537,7 @@ export function Menu(props: { label: string; icon: 'nav-menu-2' | 'nav-more'; op
       {a.href ? (
         <a class="menu__item" role="menuitem" tabIndex={-1} href={a.href} target={a.external ? '_blank' : undefined} rel={a.external ? 'noreferrer noopener' : undefined} aria-current={a.current ? 'page' : undefined} data-testid={a.testid} onClick={() => choose(a)}>
           {a.label}
+          {a.aside}
           {a.external && (
             <>
               <svg class="menu__external" aria-hidden="true" focusable="false">
@@ -655,13 +689,14 @@ export const summaryClass = (lead?: boolean) => (lead ? 'tx-summary tx-summary--
 
 export { COPY_TEXTS }
 
-/** Copies `text`; true for 1.6 s after it worked (the button's done state). */
-export function useCopy(text: string): [boolean, () => Promise<void>] {
+/** Copies `text`; true for 1.6 s after it worked (the button's done state), and `onCopied` told. */
+export function useCopy(text: string, onCopied?: () => void): [boolean, () => Promise<void>] {
   const [done, setDone] = useState(false)
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text)
       setDone(true)
+      onCopied?.()
       setTimeout(() => setDone(false), 1600)
     } catch {
       /* no clipboard: the text is selectable */
@@ -725,8 +760,8 @@ export function CopyIconButton(props: {
 
 /** A Copy button with its done state, said in a polite live region. `primary`: the amber primary,
  * where copying is the screen's one action (Receive). */
-export function CopyButton(props: { text: string; testid?: string; label?: string; primary?: boolean }) {
-  const [done, copy] = useCopy(props.text)
+export function CopyButton(props: { text: string; testid?: string; label?: string; primary?: boolean; onCopied?: () => void }) {
+  const [done, copy] = useCopy(props.text, props.onCopied)
   return (
     <>
       <button type="button" class={`btn ${props.primary ? 'btn--primary' : 'btn--secondary'} addr__copy${done ? ' is-done' : ''}`} data-testid={props.testid} onClick={copy}>
@@ -742,29 +777,70 @@ export function CopyButton(props: { text: string; testid?: string; label?: strin
   )
 }
 
-/** An address with a Copy button: `full`, whole in blocks of four (AddrBlocks), where the member
- * acts on it; else cut short with both ends (ShortAddr). `iconCopy`: a compact copy icon beside the
- * address instead of a Copy chip. A picture alone says nothing about who can sign. */
+/** An address whole, the one way a screen shows it where it has a line of its own (design/components.css,
+ * 31, .addr-full; Max, 23 Dec), as Send's review shows a recipient: its picture, whose it is over it
+ * (`label`, a role as "From"; `name`), the address in blocks, and the copy icon right beside them,
+ * which copies it whole and checksummed. `children`: what belongs to it, under it. `picture` false:
+ * only where its picture stands right beside or over it already. `hash`: the badge on the picture
+ * and its words. `onCopied`: told once a copy worked. `copy` false: a button under it copies it. */
+export function AddrFull(props: {
+  value: string
+  label?: ComponentChildren
+  name?: ComponentChildren
+  picture?: boolean
+  hash?: boolean
+  testid?: string
+  copyTestid?: string
+  copy?: false
+  onCopied?: () => void
+  children?: ComponentChildren
+}) {
+  const value = getAddress(props.value)
+  const [done, copy] = useCopy(value, props.onCopied)
+  const bare = props.picture === false
+  const headed = !!props.label || !!props.name
+  return (
+    <div class={`addr-full${headed ? ' addr-full--headed' : ''}${bare ? ' addr-full--bare' : ''}`} data-address={value}>
+      <div class="addr-full__row">
+        {!bare && <AddrPic address={value} size={32} hash={props.hash} />}
+        {headed && (
+          <div class="addr-full__head">
+            {props.label && <p class="addr-full__label">{props.label}</p>}
+            {props.name && <div class="addr-full__name">{props.name}</div>}
+          </div>
+        )}
+        <AddrBlocks value={value} testid={props.testid} whole />
+        {props.hash && <span class="sr-only">, {HASH_WORDS}</span>}
+        {props.copy !== false && <CopyIcon text={value} done={done} copy={copy} class="menu-button addr-copy" iconClass="menu-button__icon" testid={props.copyTestid ?? 'addr-copy'} />}
+        {props.children && <div class="addr-full__note">{props.children}</div>}
+      </div>
+    </div>
+  )
+}
+
+/** An address cut short with its copy icon, one button (design/components.css, 31, .addr-short-copy):
+ * in a row, a bar or a list that isn't itself one tap target. It copies the whole address. */
+export function AddrCopy(props: { value: string; testid?: string }) {
+  const value = getAddress(props.value)
+  return (
+    <CopyIconButton text={value} class="addr-short-copy" iconClass="" ariaLabel={`${COPY_TEXTS.copy}: ${value.slice(0, 8)}…${value.slice(-6)}`} testid={props.testid ?? 'addr-copy'}>
+      <ShortAddr value={value} />
+    </CopyIconButton>
+  )
+}
+
+/** A labelled address (AddrFull), or a hash cut short with its copy icon. */
 export function Addr(props: { value: string; label?: ComponentChildren; testid?: string; full?: boolean; picture?: boolean; verifiedQuorum?: boolean; iconCopy?: boolean }) {
   const v = props.value
+  if (isAddress(v, { strict: false })) return <AddrFull value={v} label={props.label} testid={props.testid} hash={props.verifiedQuorum} />
   return (
     <div class="addr">
       {props.label && <span class="addr__label">{props.label}</span>}
       <div class="addr__row">
-        {props.full && (props.picture || props.verifiedQuorum) ? (
-          <div class="addr-pic-row">
-            <AddrPic address={v} size={32} hash={props.verifiedQuorum} />
-            <AddrBlocks value={v} testid={props.testid} />
-            {props.verifiedQuorum && <span class="sr-only">, {HASH_WORDS}</span>}
-          </div>
-        ) : props.full ? (
-          <AddrBlocks value={v} testid={props.testid} />
-        ) : (
-          <span class="addr__value" data-testid={props.testid} data-value={v}>
-            <ShortAddr value={v} />
-          </span>
-        )}
-        {props.iconCopy ? <CopyIconButton text={v} class="addr__copy--icon" iconClass="" label="Copy" /> : <CopyButton text={v} />}
+        <span class="addr__value" data-testid={props.testid} data-value={v}>
+          <ShortAddr value={v} />
+        </span>
+        <CopyIconButton text={v} class="menu-button addr-copy" iconClass="menu-button__icon" label="Copy" />
       </div>
     </div>
   )
@@ -793,7 +869,7 @@ export function copyBare(e: ClipboardEvent) {
 /** An address whole, where the member acts on it (design/components.css, "Addresses"): DM Mono in
  * blocks of four, five a line, the first and last eight characters after 0x stressed. Its text is
  * the address itself, and a copy by hand gives its characters without line breaks (copyBare,
- * #329). `whole` (Receive, with the copy icon beside it): a double- or triple-click selects the
+ * #329). `whole` (AddrFull, with the copy icon beside it): a double- or triple-click selects the
  * whole address (selectWhole); only the icon copies by itself. */
 export function AddrBlocks(props: { value: string; testid?: string; whole?: boolean }) {
   const groups = addressGroups(props.value)
@@ -1037,21 +1113,22 @@ export function Explorer(props: { base: string; tx?: string; address?: string })
   )
 }
 
-/** An address cut short (ShortAddr), a link to its page on `chain`'s explorer in a new tab, the new
- * tab's mark after it; the link's name says the whole address. The address alone on a chain with no
- * explorer. */
-/** `full`: the whole address, as a signing screen shows what is signed; else the short form. */
-export function ExplorerAddr(props: { chain: number; address: Address; full?: boolean }) {
+/** A contract's address whole (AddrFull) with a link to its page on `chain`'s explorer under it, in a
+ * new tab, the new tab's mark after it; the link's name says the whole address. No link on a chain
+ * with no explorer. */
+export function ExplorerAddr(props: { chain: number; address: Address; label?: string }) {
   const href = explorerUrl(props.chain, props.address)
-  const shown = props.full ? <code>{props.address}</code> : <ShortAddr value={props.address} />
-  if (!href) return shown
   return (
-    <a href={href} target="_blank" rel="noreferrer noopener" aria-label={`${props.address} on the explorer (opens in a new tab)`} data-testid="explorer-addr">
-      {shown}
-      <svg class="menu__external" aria-hidden="true" focusable="false">
-        <use href={icon('nav-external')} />
-      </svg>
-    </a>
+    <AddrFull value={props.address} label={props.label}>
+      {href && (
+        <a href={href} target="_blank" rel="noreferrer noopener" aria-label={`${props.address} on the explorer (opens in a new tab)`} data-testid="explorer-addr">
+          View on the explorer
+          <svg class="menu__external" aria-hidden="true" focusable="false">
+            <use href={icon('nav-external')} />
+          </svg>
+        </a>
+      )}
+    </AddrFull>
   )
 }
 
@@ -1064,6 +1141,8 @@ export const TEXTS = {
   /** a hold button let go too early, a click say: its label until it is pressed again
    * (data-testid of the button, data-hint="yes") */
   holdHint: (seconds: string) => `Keep it pressed for ${seconds} seconds`,
+  /** while the browser's passkey prompt is open (PasskeyButton) */
+  asking: 'Waiting…',
 }
 
 /** Send's hold: let go early, a short hint in the button's words until the next press; for a
@@ -1079,8 +1158,87 @@ export const HOLD_TEXTS = { keep: 'Keep holding', about: 'Hold for about one sec
  * With `look` (lib/send-hold.ts; components.css, "Hold to send"), it is held for the look's
  * length, its words stay while it is held, and amber fills it from its start behind the words;
  * let go early, the fill drains back and the words say "Keep holding" until the next press.
+ * With `signs`, what it does signs or sends: where a passkey locks the wallet (lib/passkey.ts), one
+ * press asks for the passkey in the hold's place (PasskeyButton).
  */
-export function HoldButton(props: { label: string; onDone: () => void; disabled?: boolean; testid?: string; tone?: 'danger' | 'secondary'; look?: HoldLook }) {
+export function HoldButton(props: HoldProps & { signs?: boolean }) {
+  const locked = usePasskeyLock()
+  return props.signs && locked ? <PasskeyButton {...props} db={locked} /> : <Held {...props} />
+}
+
+/** An ordinary message's Sign: one press; where a passkey locks the wallet, the press asks for it
+ * (PasskeyButton), as everything that signs does (Q388), with `asks` as its words, as long as the
+ * waiting's, so the icon stays beside them. */
+export function SignButton(props: { label: string; asks: string; onDone: () => void; disabled?: boolean; testid?: string }) {
+  const locked = usePasskeyLock()
+  if (locked) return <PasskeyButton {...props} label={props.asks} db={locked} />
+  return (
+    <button type="button" class="btn btn--primary" data-testid={props.testid} disabled={props.disabled} onClick={props.onDone}>
+      {props.label}
+    </button>
+  )
+}
+
+/** The screen's database where a passkey locks it, else null; follows the lock, which Settings can
+ * change, in another window of the extension too. */
+function usePasskeyLock(): IDBDatabase | null {
+  const db = useContext(ScreenDb)
+  const [, again] = useState(0)
+  useEffect(() => watchVault(() => again((n) => n + 1)), [])
+  return db && vaultView(db).passkey ? db : null
+}
+
+type HoldProps = { label: string; onDone: () => void; disabled?: boolean; testid?: string; tone?: 'danger' | 'secondary'; look?: HoldLook }
+
+const toneClass = (tone: HoldProps['tone']) => (tone === 'danger' ? 'btn--danger' : tone === 'secondary' ? 'btn--secondary' : 'btn--primary')
+
+/** The hold's words for a press: "Hold to sign and send" is "Sign and send". */
+export const pressLabel = (label: string) => label.replace(/^Hold to (.)/, (_, c: string) => c.toUpperCase())
+
+/** Signing confirmed with the passkey: a press opens the browser's prompt, and `onDone` runs only
+ * once the passkey that locks this wallet has answered, and as it stood at the press: what the
+ * screen showed then is what was confirmed. A closed prompt leaves the button as it was; leaving the
+ * screen closes the prompt, and nothing is signed. */
+function PasskeyButton(props: HoldProps & { db: IDBDatabase }) {
+  const [asking, setAsking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const prompt = useRef<AbortController | null>(null)
+  const disabled = useRef(props.disabled)
+  disabled.current = props.disabled
+  useEffect(() => () => prompt.current?.abort(), [])
+  async function press() {
+    if (prompt.current) return
+    const { onDone } = props
+    const p = (prompt.current = new AbortController())
+    setError(null)
+    setAsking(true)
+    try {
+      if ((await passkey().confirm(props.db, p.signal)) && !p.signal.aborted && !disabled.current) onDone()
+    } catch (e) {
+      if (!p.signal.aborted) setError(short(e))
+    } finally {
+      prompt.current = null
+      if (!p.signal.aborted) setAsking(false)
+    }
+  }
+  return (
+    <>
+      <ErrorLine error={error} />
+      <button type="button" class={`btn ${toneClass(props.tone)}`} data-testid={props.testid} data-confirm="passkey" aria-busy={asking} disabled={props.disabled || asking} onClick={press}>
+        <svg class="btn__icon" aria-hidden="true" focusable="false">
+          <use href={icon('lock-biometric')} />
+        </svg>
+        {/* both in one cell, so the button and the foot keep their size */}
+        <span class="btn__labels" aria-live="polite">
+          <span data-s="rest">{pressLabel(props.label)}</span>
+          <span data-s="busy">{TEXTS.asking}</span>
+        </span>
+      </button>
+    </>
+  )
+}
+
+function Held(props: HoldProps) {
   const [holding, setHolding] = useState(false)
   // let go before the hold was done: the label says how long to hold, until the next press
   const [hint, setHint] = useState(false)
@@ -1107,7 +1265,7 @@ export function HoldButton(props: { label: string; onDone: () => void; disabled?
     }, ms)
   }
   useEffect(() => stop, [])
-  const tone = props.tone === 'danger' ? 'btn--danger' : props.tone === 'secondary' ? 'btn--secondary' : 'btn--primary'
+  const tone = toneClass(props.tone)
   const hands = {
     onPointerDown: start,
     onPointerUp: stop,
@@ -1235,12 +1393,13 @@ export function AddrPic(props: { address: string; size?: PicSize; hash?: boolean
 
 /** An address cut short in a line of text, its picture before it, the two on one line
  * (design/components.css, 40, .addr-pic-inline): 16 px, or where `hash`, 24 px with the badge and
- * the cue's words for a screen reader after the address. */
-export function PicAddr(props: { value: string; hash?: boolean }) {
+ * the cue's words for a screen reader after the address. `copy`: with its copy icon (AddrCopy), where
+ * the screen shows the address nowhere whole and the line isn't one tap target. */
+export function PicAddr(props: { value: string; hash?: boolean; copy?: boolean }) {
   return (
     <span class="addr-pic-inline">
       <AddrPic address={props.value} size={props.hash ? 24 : 16} hash={props.hash} />
-      <ShortAddr value={props.value} />
+      {props.copy ? <AddrCopy value={props.value} /> : <ShortAddr value={props.value} />}
       {props.hash && <span class="sr-only">, {HASH_WORDS}</span>}
     </span>
   )

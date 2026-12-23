@@ -11,7 +11,7 @@ import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { asks, enqueue, reject } from '../src/lib/dapp-ext'
 import { openDb } from '../src/lib/db'
-import { PASSKEY_ERRORS, type Passkey, offersPasskey, passkey, setPasskey } from '../src/lib/passkey'
+import { PASSKEY_ERRORS, type Passkey, offersPasskey, passkey, readPasskey, setPasskey } from '../src/lib/passkey'
 import { osOf } from '../src/lib/platform'
 import { createVault, lock, vaultView, watchVaultDeletion } from '../src/lib/vault'
 import { type PasskeyAnswers, type PasskeyDevice, standInPasskey } from '../src/play/passkey'
@@ -19,7 +19,7 @@ import { PASSKEY_STATES } from '../src/play/states-passkey'
 import { STATES } from '../src/play/states'
 import { PASSWORD } from '../src/play/world'
 import { CreatePassword, Unlock } from '../src/screens/lock'
-import { NO_BACKUP, TEXTS, lockFace, setupPlace, unlockName } from '../src/screens/passkey'
+import { NO_BACKUP, TEXTS, lockFace, setupPlace, withoutWords, unlockName } from '../src/screens/passkey'
 import { WalletContext } from '../src/wallet-context'
 import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
 
@@ -44,15 +44,13 @@ async function use(p: Passkey) {
   await Promise.resolve()
 }
 
-describe('the stub', () => {
-  it('shows no passkey and offers none: the setup and the lock keep to the password', async () => {
+describe('a browser without passkeys', () => {
+  it('offers none: the setup and the lock keep to the password', async () => {
     const db = await locked()
     expect(await stub.available()).toBe('hidden')
     expect(await stub.registered(db)).toBeNull()
+    await readPasskey()
     expect(offersPasskey()).toBe(false)
-    await expect(stub.register(db)).rejects.toThrow('isn’t built yet')
-    await expect(stub.unlock(db)).rejects.toThrow('isn’t built yet')
-    await expect(stub.remove(db, 'a new password')).rejects.toThrow('isn’t built yet')
     expect(vaultView(db).status).toBe('locked')
   })
 })
@@ -103,14 +101,16 @@ describe('the words', () => {
     expect(line('/setup/start/phone')).toBe('One lock only. If you lose it, pair your phone with this browser again.')
   })
 
-  it('the flat wallet, which has no backup: the setup’s line and the lock’s say so on every path, nothing of a manager key or recovery words', () => {
+  it('the flat wallet, which only its recovery words restore: the setup’s line and the lock’s say so; a paired phone’s setup, which has none, says there is no way back', () => {
     expect(NO_BACKUP.on).toBe(false)
     NO_BACKUP.on = true
-    for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/device/phone', '/setup/start/phone'])
-      expect(`${TEXTS.oneLock} ${TEXTS.lost(setupPlace(path))}`).toBe('One lock only. If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.')
-    expect(TEXTS.forgotLead('passkey')).toBe('Without your passkey, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
-    expect(TEXTS.forgotLead('password')).toBe('Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
-    for (const t of [TEXTS.lost('words'), TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')]) expect(t).not.toMatch(/manager key|recovery words|phone|board/)
+    for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/device/phone', '/setup/start/words'])
+      expect(`${TEXTS.oneLock} ${TEXTS.lost(setupPlace(path), false, withoutWords(path))}`).toBe('One lock only. If you lose it, only your recovery words can restore this wallet.')
+    for (const path of ['/setup/start/phone', '/flat', '/flat/chains'])
+      expect(TEXTS.lost(setupPlace(path), false, withoutWords(path))).toBe('If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.')
+    expect(TEXTS.forgotLead('passkey')).toBe('Without your passkey, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have a wallet”. Without them, it can’t be opened again.')
+    expect(TEXTS.forgotLead('password')).toBe('Without your password, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have a wallet”. Without them, it can’t be opened again.')
+    for (const t of [TEXTS.lost('words'), TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')]) expect(t).not.toMatch(/manager key|phone|board|no backup/)
   })
 
   it('with a manager key, the password’s lock says the passkey’s sentences with the password', () => {
@@ -318,7 +318,7 @@ describe('in a page', () => {
     expect(doc.activeElement).toBe(square)
   })
 
-  it('Can’t unlock? on the password’s lock: with a manager key its sentences and fold; in the flat wallet no backup, and no fold', async () => {
+  it('Can’t unlock? on the password’s lock: with a manager key its sentences and fold; in the flat wallet its recovery words alone, and no fold', async () => {
     let db = await locked()
     await use(stub)
     await show(db, Unlock)
@@ -330,7 +330,7 @@ describe('in a page', () => {
     db = await locked()
     await show(db, Unlock)
     await act(() => q('forgot')!.click())
-    expect(q('forgot-lead')!.textContent).toBe('Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
+    expect(q('forgot-lead')!.textContent).toBe('Without your password, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have a wallet”. Without them, it can’t be opened again.')
     expect(q('forgot-details')).toBeNull()
     expect(q('forget-all')).not.toBeNull()
   })
@@ -430,19 +430,21 @@ describe('in a page', () => {
     })
   })
 
-  it('a failed held delete leaves the read error its alert on a passkey-only vault', async () => {
-    const db = await openDb(new IDBFactory())
-    await use({
-      ...standInPasskey('with'),
-      available: async () => 'yes',
-      registered: async () => {
-        throw new Error('passkey storage unavailable')
-      },
-    })
+  const unread = async () => {
+    throw new Error('passkey storage unavailable')
+  }
+  it.each([
+    ['passkey-only vault whose lock can’t be read', 'with', unread, false],
+    ['password vault whose lock can’t be read', 'without', unread, true],
+    ['passkey vault', 'with', undefined, false],
+    ['password vault', 'without', undefined, true],
+  ] as const)('a failed held delete says so once, under its own button, never as a wrong password: a %s (#365)', async (_, kind, registered, password) => {
+    const db = password ? await locked() : await openDb(new IDBFactory())
+    await use({ ...standInPasskey(kind), ...(registered ? { available: async () => 'yes', registered } : {}) })
     await show(db, Unlock)
     await vi.waitFor(async () => {
       await settle()
-      expect(q('lock-retry')).not.toBeNull()
+      expect(q(registered ? 'lock-retry' : password ? 'password' : 'unlock-passkey')).not.toBeNull()
     })
     await act(() => q('forgot')!.click())
     const wipe = vi.spyOn(db, 'transaction').mockImplementation(() => {
@@ -459,7 +461,11 @@ describe('in a page', () => {
     }
     await settle()
     expect(wipe).toHaveBeenCalled()
-    expect(q('lock-read-error')!.getAttribute('role')).toBe('alert')
+    expect(doc.querySelectorAll('[role="alert"]').map((el) => el.textContent)).toEqual(['delete failed'])
+    expect(q('forgot-fold')!.querySelector('[data-testid="delete-error"]')).not.toBeNull()
+    expect(q('lock-read-error')?.textContent).toBe(registered && 'passkey storage unavailable')
+    if (password) expect(q('password')!.getAttribute('aria-invalid')).toBeNull()
+    expect(q('forget-all')!.hasAttribute('disabled')).toBe(false)
   })
 
   it('a failed passkey read on a password vault keeps the password field beside retry, mentions it in Can’t unlock?, keeps a single alert on wrong password, and unlocks the vault', async () => {
@@ -555,13 +561,14 @@ describe('in a page', () => {
     expect(TEXTS.readForgotLead(true, true)).toContain('your password above')
     expect(TEXTS.readForgotLead(true, true)).toContain('recovery guardian')
     expect(TEXTS.readForgotLead(false, true)).toContain('your password above')
-    expect(TEXTS.readForgotLead(false, true)).toContain('has no backup')
+    expect(TEXTS.readForgotLead(false, true)).toContain('only if you have its recovery words')
   })
 })
 
 describe('the play states', () => {
   it('list the setup’s choice and the passkey’s lock, each once in the catalog', () => {
     expect(PASSKEY_STATES.map((s) => s.id)).toEqual([
+      'passkey-real',
       'signup-lock-choice',
       'signup-lock-choice-refused',
       'signup-lock-choice-flat',

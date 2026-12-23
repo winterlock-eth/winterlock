@@ -1,15 +1,13 @@
-// The screen after signing a payment (screens/send-result.tsx; design/components.css, 53): its four
+// The screen after signing a payment (screens/send-result.tsx; design/components.css, 53): its
 // states and the flat wallet's pending screen's test ids (screens/wallet-send.tsx), the line under
-// the state, the hash and its explorer, the foot's buttons and the way to the details, the blocks
-// (design/visuals/paid.js, V-44) from the moment it is sent to the check or the cross, their times,
-// classes and animations in the design copy, the end frame at once with reduced motion, and the play
-// page's stand-in run and states. The screen is called as a function, its tree walked with the frame
-// left out.
+// the state, the hash and its explorer, the foot's buttons and its two rows, the way to the details,
+// the picture's phase (design/visuals/paid.js, V-44; how it moves: paid-picture.test.ts), and the
+// play page's stand-in run and states. The screen is called as a function, its tree walked with the
+// frame left out.
 
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, getAddress, keccak256, parseEther, toBytes } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
-import { BEAT, COLS, ROWS, blocksArt } from '../../design/visuals/paid.js'
 import { IDBFactory } from 'fake-indexeddb'
 import { detailPage } from '../src/lib/activity'
 import { openDb, setting } from '../src/lib/db'
@@ -79,10 +77,10 @@ const rule = (sel: string) => {
   return section.slice(at, section.indexOf('}', at))
 }
 const DETAILS = detailPage(CHAIN, WALLET, CHAIN, SAFE_TX)
-const PHASES: ResultPhase[] = ['sending', 'included', 'paid', 'failed']
+const PHASES: ResultPhase[] = ['signatures', 'sending', 'sent', 'included', 'paid', 'failed']
 
 describe('the states, with the pending screen’s test ids', () => {
-  it('Sending: send-pending, pending-kind, the hash as pending-hash, the blocks waiting', () => {
+  it('Sending: send-pending, pending-kind, the hash as pending-hash, its words without a relayer as before', () => {
     const t = view({ phase: 'sending', onCheck: () => {}, onResend: () => {} })
     expect(els(t)[0].props.testid).toBe('send-pending')
     expect(text(one(t, 'pending-kind'))).toBe('SendingUsually in a block within a minute.')
@@ -91,7 +89,16 @@ describe('the states, with the pending screen’s test ids', () => {
     expect(byId(t, 'check-receipt')).toHaveLength(1)
     expect(one(t, 'retry-payment').tag).toBe('hold')
     expect(byId(t, 'done')).toEqual([])
-    expect(els([one(t, 'send-result-stage')])[1].props.class).toBe('paid-art is-waiting')
+  })
+
+  it('through a relayer: Sending hands it to the relayer; Sent, its word alone, waits as Sending does, never Paid', () => {
+    expect(text(one(view({ phase: 'sending', relayed: true }), 'pending-kind'))).toBe('SendingHanding it to the relayer.')
+    const t = view({ phase: 'sent', relayed: true })
+    expect(els(t)[0].props.testid).toBe('send-pending')
+    expect(text(one(t, 'pending-kind'))).toBe('SentUsually in a block within a minute.')
+    expect(els([one(t, 'pending-kind')])[1].props.class).toBe('state-mark state-mark--pending')
+    expect(byId(t, 'done')).toEqual([])
+    expect(text(one(view({ phase: 'sending', relayed: true, behind: 3n }), 'pending-kind'))).toBe('SendingWaits for the Safe’s transaction at nonce 3 to go first.')
   })
 
   it('in its block: pending-included and its block, its words with the thousands marked', () => {
@@ -102,6 +109,21 @@ describe('the states, with the pending screen’s test ids', () => {
     expect(byId(t, 'check-receipt')).toHaveLength(1)
     // no resend where the host offers none
     expect(byId(t, 'retry-payment')).toEqual([])
+  })
+
+  it('Review again, where the signed fee no longer does: the one primary, in the place of Hold to resend', () => {
+    const t = view({ phase: 'signatures', hash: null, signatures: { have: 2, of: 2 }, onReview: () => {} })
+    expect(text(one(t, 'review-again'))).toBe('Review again')
+    expect(one(t, 'review-again').props.class).toBe('btn btn--primary')
+    expect(one(t, 'result-home').props.class).toContain('btn--secondary')
+    expect(byId(t, 'retry-payment')).toEqual([])
+  })
+
+  it('Paid in a block not final yet: Paid all the same, a quiet line under it says final in a few minutes', () => {
+    expect(text(one(view(), 'done'))).toBe('Paid')
+    const t = view({ settling: true })
+    expect(text(one(t, 'done'))).toBe('PaidFinal in a few minutes.')
+    expect(byId(t, 'send-pending')).toHaveLength(0)
   })
 
   it('Paid: send-result, done with its status and hash, paid-to, Back to Home the one primary', () => {
@@ -118,16 +140,15 @@ describe('the states, with the pending screen’s test ids', () => {
     expect([home.props.href, home.props.class, text(home)]).toEqual([`#/safe/${CHAIN}/0xhome`, 'btn btn--primary', 'Back to Home'])
   })
 
-  it('Failed: done failed, why, the blocks failed, Try again primary and Home secondary', () => {
+  it('Failed: done failed, why, Try again primary and Home secondary', () => {
     const again = vi.fn()
     const t = view({ phase: 'failed', onAgain: again })
     expect(one(t, 'done').props['data-status']).toBe('failed')
     expect(text(one(t, 'done'))).toBe('FailedNothing was sent.')
     expect(text(one(view({ phase: 'failed', why: 'The relayer refused it.' }), 'done'))).toBe('FailedThe relayer refused it.')
-    expect(els([one(t, 'send-result-stage')])[1].props.class).toBe('paid-art is-failed')
     one(t, 'try-again').props.onClick()
     expect(again).toHaveBeenCalledOnce()
-    expect(one(t, 'result-home').props.class).toBe('btn btn--secondary')
+    expect(one(t, 'result-home').props.class).toBe('btn btn--secondary send-result__home')
   })
 
   it('the recipient’s short address where it has no name; the Safe transaction hash, without the explorer, before a transaction hash', () => {
@@ -138,19 +159,37 @@ describe('the states, with the pending screen’s test ids', () => {
     expect(byId(t, 'result-explorer')).toEqual([])
   })
 
-  it('the hash copied whole, and “View on Etherscan” on the network’s explorer, in a new tab', () => {
+  it('the explorer’s room stands before there is a transaction hash, hidden from a screen reader, and goes for the link; none on a network without an explorer', () => {
+    const room = (t: ReturnType<typeof view>) => els(t).filter((e) => e.props.class === 'send-result__room')
+    const waiting = room(view({ phase: 'sending', hash: null }))
+    expect(waiting.map((e) => e.props['aria-hidden'])).toEqual(['true'])
+    expect(room(view())).toEqual([])
+    expect(room(view({ phase: 'sending', hash: null, chain: 31337 }))).toEqual([])
+    expect(byId(view({ chain: 31337 }), 'result-explorer')).toEqual([])
+  })
+
+  it('while this browser signs it: “Signing it…” under Sending, and “Signing” where the hold only signs, never Sent nor Paid', () => {
+    const words = (o: object) => els(view(o)).filter((e) => ['pending-kind', 'pending-signing'].includes(e.props['data-testid'] as string)).map(text)
+    expect(words({ phase: 'sending', hash: null, relayed: true, signing: true }).join()).toBe(`${RESULT_TEXTS.sending}${RESULT_TEXTS.signingRelayed}`)
+    expect(words({ phase: 'sending', hash: null, signing: true }).join()).toBe(`${RESULT_TEXTS.sending}${RESULT_TEXTS.signingNote}`)
+    expect(words({ phase: 'signatures', hash: null, signing: true, signatures: { have: 1, of: 2 } }).join()).toBe(RESULT_TEXTS.signing)
+  })
+
+  it('the hash copied whole, and right of it an icon alone, named “View on Etherscan”, to the network’s explorer in a new tab', () => {
     const t = view()
     expect(one(t, 'result-copy-hash').props['data-value']).toBe(HASH)
     const link = one(t, 'result-explorer')
-    expect([link.props.href, link.props.target, text(link)]).toEqual([`https://sepolia.etherscan.io/tx/${HASH}`, '_blank', 'View on Etherscan'])
+    expect([link.props.href, link.props.target, text(link)]).toEqual([`https://sepolia.etherscan.io/tx/${HASH}`, '_blank', ''])
+    expect(link.props['aria-label']).toMatch(/^View on Etherscan/)
+    const row = els([one(t, 'result-hash')]).map((e) => e.props['data-testid']).filter(Boolean)
+    expect(row.indexOf('result-explorer')).toBeGreaterThan(row.indexOf('result-copy-hash'))
     expect(one(view({ chain: 42161 }), 'result-explorer').props.href).toBe(`https://arbiscan.io/tx/${HASH}`)
-    expect(text(one(view({ chain: 8453 }), 'result-explorer'))).toBe('View on Basescan')
+    expect(one(view({ chain: 8453 }), 'result-explorer').props['aria-label']).toMatch(/^View on Basescan/)
   })
-  it('the line under the state: one line of short words, its room kept under Paid, so nothing under it moves', () => {
-    const notes = PHASES.map((phase) => els([one(view({ phase }), phase === 'sending' ? 'pending-kind' : phase === 'included' ? 'pending-included' : 'done')]).filter((e) => e.props.class === 'send-result__note'))
-    expect(notes.map((n) => n.length)).toEqual([1, 1, 1, 1])
-    // 194 and 176 px of the 288 at 320 px, measured with the fonts; the line before took two
-    expect(notes.map((n) => text(n[0]))).toEqual(['Usually in a block within a minute.', 'Usually final within 15 minutes.', '', 'Nothing was sent.'])
+  it('the line under the state: one line of short words, its room kept under Paid, so nothing moves', () => {
+    const notes = PHASES.map((phase) => els(view({ phase, relayed: true, signatures: { have: 1, of: 2 } })).filter((e) => e.props.class === 'send-result__note'))
+    expect(notes.map((n) => n.length)).toEqual([1, 1, 1, 1, 1, 1])
+    expect(notes.map((n) => text(n[0]))).toEqual(['1 of 2 signatures', 'Handing it to the relayer.', 'Usually in a block within a minute.', 'Usually final within 15 minutes.', '', 'Nothing was sent.'])
     expect(rule('.send-result__note')).toContain('min-height: 1lh;')
   })
 
@@ -165,201 +204,70 @@ describe('the states, with the pending screen’s test ids', () => {
     expect(DETAILS).toBe(`/safe/${CHAIN}/${WALLET}/activity/tx/${SAFE_TX}`)
     expect(byId(view(), 'result-details')).toEqual([])
     // its own row at every width
-    expect(rule('.screen-foot > .btn.send-result__details')).toContain('flex-basis: 100%;')
+    expect(rule('.screen-foot > .btn:is(.send-result__details, .send-result__home)')).toContain('flex-basis: 100%;')
+  })
+
+  it('the foot keeps its two rows from Sending to Paid or to Failed: the details’ place held by the same button, disabled, never a way to details that aren’t there', () => {
+    const rows = (o: Partial<SendResultProps>) => {
+      const t = view(o)
+      return els(els(t).filter((e) => e.props.testid === 'send-result-foot')).slice(1).filter((e) => e.props['data-testid'] ?? e.props.testid).map((e) => [e.props['data-testid'], /send-result__(details|home)/.test(e.props.class ?? '')])
+    }
+    const waits = [['result-home', false], ['result-details-later', true]]
+    expect(rows({ phase: 'sending' })).toEqual(waits)
+    expect(rows({ phase: 'sent' })).toEqual(waits)
+    const later = one(view({ phase: 'sent' }), 'result-details-later')
+    expect([later.tag, later.props.disabled, later.props.href, text(later)]).toEqual(['button', true, undefined, 'Transaction details'])
+    expect(rows({ phase: 'paid', details: DETAILS })).toEqual([['result-home', false], ['result-details', true]])
+    // under another button Back to Home takes the second row itself
+    expect(rows({ phase: 'included', onCheck: () => {} })).toEqual([['check-receipt', false], ['result-home', true]])
+    expect(rows({ phase: 'failed', onAgain: () => {} })).toEqual([['try-again', false], ['result-home', true]])
+    // a failure on chain, listed: the two side by side over its details, as before
+    expect(rows({ phase: 'failed', onAgain: () => {}, details: DETAILS })).toEqual([['try-again', false], ['result-home', false], ['result-details', true]])
+    // Waiting for signatures may stand for days: no place held
+    expect(rows({ phase: 'signatures' })).toEqual([['result-home', false]])
   })
 })
 
-describe('the blocks', () => {
-  const cellsOf = (t: (El | string)[]) => els([one(t, 'paid-art')]).filter((e) => String(e.props.class).startsWith('paid-art__cell'))
-
-  it('the one picture, from the moment it is sent, its state on the picture; the test ids stay', () => {
-    for (const [phase, end, testid] of [
-      ['sending', 'waiting', 'pending-kind'],
-      ['included', 'waiting', 'pending-included'],
-      ['paid', 'paid', 'done'],
-      ['failed', 'failed', 'done'],
-    ] as const) {
+describe('the picture', () => {
+  it('one, over the amount in a stage of its own, hidden from screen readers, at the payment’s phase; in a block with another outcome than Paid it still waits', () => {
+    const shown = PHASES.map((phase) => {
       const t = view({ phase })
-      const art = one(t, 'paid-art')
-      expect([art.props.class, art.props['aria-hidden']]).toEqual([`paid-art is-${end}`, 'true'])
-      expect(els([one(t, 'send-result-stage')]).filter((e) => String(e.props.class).startsWith('bands'))).toEqual([])
-      expect(byId(t, testid)).toHaveLength(1)
-      expect(els(t)[0].props.testid).toBe(end === 'waiting' ? 'send-pending' : 'send-result')
       expect(els(t)[0].props.data).toEqual({ phase })
-    }
-    // no other look: no setting, no other picture's rules or keyframes in the design copy
-    expect(css).not.toMatch(/paid-art--(?!short\b)|paid-glow|paid-ring|paid-rise|paid-out|successLook/)
+      expect(one(t, 'send-result-stage').props['aria-hidden']).toBe('true')
+      return els([one(t, 'send-result-stage')]).filter((e) => e.tag === 'canvas').map((e) => e.props['data-phase'])
+    })
+    expect(shown).toEqual([['signatures'], ['sending'], ['sent'], ['sent'], ['paid'], ['failed']])
+    const parts = els(view()).filter((e) => e.props.class === 'send-result')[0].kids.map((k) => (k as El).props.class)
+    expect(parts).toEqual(['send-result__stage', 'poster', 'send-result__state', 'tx-facts'])
   })
 
-  it('every class the screen uses is one the design copy’s CSS names, and the blocks’ animations are there', () => {
+  it('every class the screen uses is one the design copy’s CSS names, and the blocks’ rules are gone', () => {
     const classes = new Set(
       PHASES.flatMap((phase) => els(view({ phase, details: DETAILS, onAgain: () => {}, onCheck: () => {} }))).flatMap((e) => String(e.props.class ?? '').split(/\s+/).filter(Boolean)),
     )
     expect([...classes].filter((c) => !css.includes(`.${c}`))).toEqual([])
-    for (const k of ['paid-in', 'blocks-swap', 'blocks-go']) {
-      expect(section).toContain(`@keyframes ${k} {`)
-      expect(section).toMatch(new RegExp(`animation:[^;]*\\b${k}\\b`))
-    }
-    expect(readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')).toContain('--beat: 340ms;')
-    expect(BEAT).toBe(340)
+    expect(css).not.toMatch(/paid-art|blocks-swap|blocks-go/)
   })
 
-  it('while it waits: a hex and another for each cell, never the same; it fills in a beat and a half and first switches a beat or more after', () => {
-    const cells = cellsOf(view({ phase: 'sending' }))
-    expect(cells.length).toBe(COLS * ROWS)
-    expect([COLS, ROWS]).toEqual([28, 14])
-    for (const e of cells) {
-      expect([e.props.class, text(e)]).toEqual(['paid-art__cell', ' '])
-      expect(e.props['data-h']).toMatch(/^[0-9a-f]$/)
-      expect(e.props['data-alt']).toMatch(/^[0-9a-f]$/)
-      expect(e.props['data-alt']).not.toBe(e.props['data-h'])
-      const [fill, swap] = [Number(e.props.style['--fill']), Number(e.props.style['--swap'])]
-      expect(fill).toBeGreaterThanOrEqual(0)
-      expect(fill).toBeLessThanOrEqual(1.5 * BEAT)
-      expect(swap - fill).toBeGreaterThanOrEqual(BEAT)
-      expect(swap - fill).toBeLessThanOrEqual(10 * BEAT)
-    }
-    // 17 Dec: the front across the field in a beat and a half, where it took three
-    expect(Math.max(...blocksArt('waiting').map((c) => c.fill))).toBe(1.5 * BEAT)
-    // the same cells, in the same places, from one phase to the next
-    const style = ({ props }: El) => [props['data-h'], props['data-alt'], props.style['--fill'], props.style['--swap']]
-    for (const phase of ['included', 'paid', 'failed'] as const) expect(cellsOf(view({ phase })).map(style)).toEqual(cells.map(style))
-    // a loop of 18 beats, its hex the first half, the other the second: a character changes every 9 beats
-    expect(section).toMatch(/@keyframes blocks-swap \{\s*0% \{ content: attr\(data-h\); \}\s*50%, 100% \{ content: attr\(data-alt\); \}\s*\}/)
-    const fill = 'paid-in var(--duration) var(--ease) calc(var(--fill) * 1ms) backwards'
-    const loop = 'blocks-swap calc(var(--beat) * 18) steps(1) calc(var(--swap) * 1ms - var(--beat) * 9) infinite'
-    expect(rule('  .paid-art:not(.is-still) .paid-art__cell[data-h]::before')).toContain(`${fill},\n      ${loop};`)
-    // once it ends the same, the loop paused where it is, so a character changes a beat or more after its last switch
-    expect(rule('  .paid-art:not(.is-waiting):not(.is-still) .paid-art__cell[data-h]::before')).toContain(`${fill},\n      ${loop} paused,\n      blocks-go`)
-    expect(rule('  .paid-art:not(.is-waiting):not(.is-still) .paid-art__cell')).toContain('animation: paid-in var(--paid-go)')
-    // only content and colour move, never opacity: 392 cells and no compositor layer each
-    const keyframes = (k: string) => section.slice(section.indexOf(`@keyframes ${k} {`), section.indexOf('\n}', section.indexOf(`@keyframes ${k} {`)))
-    for (const k of ['paid-in', 'blocks-swap', 'blocks-go']) expect(keyframes(k), k).not.toContain('opacity')
-  })
-
-  it('paid: a beat after, the block resolves into the check, in amber, behind a front of a beat and a half (1.0 s, 1.5 before)', () => {
-    const cells = cellsOf(view())
-    const art = blocksArt('paid')
-    expect(cells.map((e) => [text(e), e.props.class === 'paid-art__cell is-amber', e.props.style['--at']])).toEqual(art.map((c) => [c.ch, c.amber, String(c.at)]))
-    expect(cells.some((e) => e.props.class.includes('is-danger'))).toBe(false)
-    // the check: amber characters on the ramp, the field's left, middle and right rows
-    const amber = art.filter((c) => c.amber)
-    expect(amber.length).toBeGreaterThan(40)
-    expect(amber.every((c) => ' .:-=+*%#'.slice(1).includes(c.ch))).toBe(true)
-    expect(art.filter((c) => !c.amber).every((c) => c.ch === ' ')).toBe(true)
-    const at = art.map((c) => c.at)
-    expect([Math.min(...at), Math.max(...at)]).toEqual([BEAT, BEAT + 1.5 * BEAT])
-    expect(rule('.paid-art')).toContain('--paid-go: var(--duration);')
-  })
-
-  it('failed: the block dims into the cross in the night’s red, slower, a front of two beats and a beat to dim (1.4 s, 2.4 before); Try again stays', () => {
-    const again = vi.fn()
-    const t = view({ phase: 'failed', onAgain: again })
-    const cells = cellsOf(t)
-    const red = cells.map((e) => e.props.class === 'paid-art__cell is-danger')
-    expect(cells.some((e) => e.props.class.includes('is-amber'))).toBe(false)
-    expect(cells.filter((e, i) => red[i] !== (text(e) !== ' '))).toEqual([])
-    // a cross: both diagonals of the square, the same mirrored left to right
-    const on = (c: number, r: number) => red[r * COLS + c]
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) expect(on(c, r), `${c},${r}`).toBe(on(COLS - 1 - c, r))
-    expect([on(4, 2), on(13, 6), on(14, 7), on(23, 11), on(1, 7), on(14, 1)]).toEqual([true, true, true, true, false, false])
-    const at = blocksArt('failed').map((c) => c.at)
-    expect([Math.min(...at), Math.max(...at)]).toEqual([BEAT, BEAT + 2 * BEAT])
-    expect(rule('.paid-art__cell.is-danger')).toContain('color: var(--bar-danger);')
-    expect(rule('.paid-art.is-failed')).toContain('--paid-go: var(--beat);')
-    expect([one(t, 'done').props['data-status'], text(one(t, 'try-again'))]).toEqual(['failed', 'Try again'])
-    one(t, 'try-again').props.onClick()
-    expect(again).toHaveBeenCalledOnce()
-  })
-
-  it('on a short panel, under 700 px tall, the same picture on half the grid, 14 × 7 at the same characters, the gaps a step tighter, so nothing scrolls at 320 × 600 (Q191)', () => {
-    for (const [phase, end] of [['sending', 'waiting'], ['included', 'waiting'], ['paid', 'paid'], ['failed', 'failed']] as const) {
-      for (const still of [false, true]) {
-        const t = view({ phase, still })
-        const is = `is-${end}${still ? ' is-still' : ''}`
-        // both in the stage, aria-hidden, the full grid first; the design copy shows one
-        const arts = els([one(t, 'send-result-stage')]).filter((e) => e.tag === 'p')
-        expect(arts.map((e) => [e.props['data-testid'], e.props.class, e.props['aria-hidden']])).toEqual([
-          ['paid-art', `paid-art ${is}`, 'true'],
-          ['paid-art-short', `paid-art paid-art--short ${is}`, 'true'],
-        ])
-        const cells = els([arts[1]]).filter((e) => String(e.props.class).startsWith('paid-art__cell'))
-        const art = blocksArt(end, COLS / 2, ROWS / 2)
-        expect(cells.map((e) => [text(e), e.props.class, e.props['data-h'], e.props['data-alt'], e.props.style['--fill'], e.props.style['--swap'], e.props.style['--at']])).toEqual(
-          art.map((c) => [c.ch, c.amber ? 'paid-art__cell is-amber' : c.danger ? 'paid-art__cell is-danger' : 'paid-art__cell', c.hex, c.alt, String(c.fill), String(c.swap), String(c.at)]),
-        )
-        expect(els([arts[1]]).filter((e) => e.props.class === 'paid-art__row')).toHaveLength(7)
-      }
-    }
-    // drawn anew on 14 × 7: the check in amber, the cross mirrored left to right; the fronts the same beats
-    const [waiting, paid, failed] = (['waiting', 'paid', 'failed'] as const).map((end) => blocksArt(end, 14, 7))
-    expect([waiting.length, paid.filter((c) => c.amber).length > 10, failed.filter((c) => c.danger).length > 10]).toEqual([98, true, true])
-    for (let r = 0; r < 7; r++) for (let c = 0; c < 14; c++) expect(failed[r * 14 + c].danger, `${c},${r}`).toBe(failed[r * 14 + 13 - c].danger)
-    expect(waiting.every((c) => c.hex !== c.alt && c.ch === ' ')).toBe(true)
-    expect([Math.max(...waiting.map((c) => c.fill)), Math.max(...paid.map((c) => c.at)), Math.max(...failed.map((c) => c.at))]).toEqual([1.5 * BEAT, 2.5 * BEAT, 3 * BEAT])
-    // the full grid as before
-    expect(blocksArt('paid', COLS, ROWS)).toEqual(blocksArt('paid'))
-    // the design copy: the short picture hidden on a tall panel, the stage 14 rows tall
-    expect(rule('.send-result__stage > .paid-art--short')).toContain('display: none;')
-    expect(rule('.send-result__stage')).toContain('height: calc(14 * var(--leading-tight) * var(--text-glyph-fine));')
-    // under 700 px tall: the short picture alone, the stage 7 rows tall, the column's gaps and the facts' padding 8 px
-    const open = section.indexOf('@media (height < 43.75rem) {')
-    expect(open).toBeGreaterThan(0)
-    const short = section.slice(open, section.indexOf('\n}', open))
-    const inShort = (sel: string) => {
-      const at = short.indexOf(`\n  ${sel} {`)
-      expect(at, sel).toBeGreaterThan(0)
-      return short.slice(at, short.indexOf('}', at))
-    }
-    expect(inShort('.send-result')).toContain('gap: var(--space-2);')
-    expect(inShort('.send-result__stage')).toContain('height: calc(7 * var(--leading-tight) * var(--text-glyph-fine));')
-    expect(inShort('.send-result__stage > .paid-art:not(.paid-art--short)')).toContain('display: none;')
-    expect(inShort('.send-result__stage > .paid-art--short')).toContain('display: block;')
-    expect(inShort('.send-result .tx-facts__group')).toContain('padding-block: var(--space-2);')
-    expect(short).not.toContain('animation')
-  })
-
-  it('with reduced motion, or still: a still block while it waits, the check or the cross at once', () => {
-    // each rule that animates sits in the one block for no preference, each selector :not(.is-still)
-    const open = section.indexOf('@media (prefers-reduced-motion: no-preference) {')
-    expect(open).toBeGreaterThan(0)
-    let depth = 0
-    let end = open
-    for (let i = section.indexOf('{', open); i < section.length; i++) {
-      if (section[i] === '{') depth++
-      if (section[i] === '}' && --depth === 0) {
-        end = i
-        break
-      }
-    }
-    const block = section.slice(open, end)
-    expect(section.slice(0, open) + section.slice(end)).not.toMatch(/animation:/)
-    const selectors = [...block.matchAll(/\n {2}([^{}\n][^{}]*)\{/g)].map((m) => m[1].trim())
-    expect(selectors.length).toBe(3)
-    for (const sel of selectors) expect(sel).toContain(':not(.is-still)')
-    // the keyframes start from their first frame and end on the element's own style: the end frame
-    expect(section).toMatch(/@keyframes paid-in \{\s*from \{ color: transparent; \}\s*\}/)
-    expect(section).toMatch(/@keyframes blocks-go \{\s*from \{ color: var\(--text-muted\); \}\s*\}/)
-    // what shows without an animation: the hex while it waits, then the check's or the cross's characters alone
-    expect(rule('.paid-art__cell[data-h]::before')).toContain('content: attr(data-h);')
-    expect(rule('.paid-art:not(.is-waiting) .paid-art__cell::before')).toContain('color: transparent;')
-    for (const [phase, end] of [['sending', 'waiting'], ['paid', 'paid'], ['failed', 'failed']] as const) {
-      expect(one(view({ phase, still: true }), 'paid-art').props.class).toBe(`paid-art is-${end} is-still`)
-    }
-    expect(one(view(), 'paid-art').props.class).not.toContain('is-still')
+  it('the stage takes the height the rest leaves free, never none; tighter gaps on a short panel', () => {
+    expect(rule('.send-result')).toContain('flex: 1 0 auto;')
+    expect(rule('.send-result__stage')).toContain('flex: 1 0 var(--space-9);')
+    const short = section.slice(section.indexOf('@media (height < 43.75rem) {'))
+    expect(short).toMatch(/\.send-result \{\s*gap: var\(--space-2\);/)
   })
 })
 
 describe('the play page', () => {
-  it('the stand-in run: Sending, in its block, Paid; or Sending alone; or Sending, then Failed', () => {
-    expect(standInSteps(undefined)).toEqual([['sending', 0], ['included', STEP_MS], ['paid', 2 * STEP_MS]])
+  it('the stand-in run: Sending, Sent, in its block, Paid; or Sending alone; or no further than Sent; or Sending, then Failed', () => {
+    expect(standInSteps(undefined)).toEqual([['sending', 0], ['sent', STEP_MS], ['included', 2 * STEP_MS], ['paid', 3 * STEP_MS]])
+    expect(standInSteps('sent')).toEqual([['sending', 0], ['sent', STEP_MS]])
     expect(standInSteps('paid')).toEqual(standInSteps(undefined))
     expect(standInSteps('sending')).toEqual([['sending', 0]])
     expect(standInSteps('failed')).toEqual([['sending', 0], ['failed', STEP_MS]])
   })
 
-  it('a state for Paid, for Sending, for a failure and for reduced motion, each from Send’s review; no other picture’s', { timeout: 30_000 }, async () => {
-    const ids = ['send-paid-blocks', 'send-sending-blocks', 'send-failed-blocks', 'send-paid-blocks-still']
+  it('a state for Paid, for Sending, for Sent, for a failure and for reduced motion, each from Send’s review; no other picture’s', { timeout: 30_000 }, async () => {
+    const ids = ['send-paid-blocks', 'send-sending-blocks', 'send-failed-blocks', 'send-paid-blocks-still', 'send-sent']
     const states = ids.map((id) => STATES.find((s) => s.id === id)!)
     expect(states.every((s) => s && s.route.endsWith('/send/pick/native') && s.seed && s.then)).toBe(true)
     for (const id of ['send-paid-mark', 'send-paid-ridge', 'send-paid-check', 'send-sending', 'send-failed', 'send-paid-still']) expect(STATES.find((s) => s.id === id), id).toBeUndefined()
@@ -376,6 +284,7 @@ describe('the play page', () => {
       [{ end: 'sending' }, undefined],
       [{ end: 'failed' }, undefined],
       [{ still: true }, undefined],
+      [{ end: 'sent' }, undefined],
     ])
   })
 })

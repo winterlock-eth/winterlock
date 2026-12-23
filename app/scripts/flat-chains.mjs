@@ -58,6 +58,7 @@ async function smoke(wallet, guardian) {
     page.setDefaultTimeout(90_000)
     page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
     await page.goto(url)
+    await page.getByTestId('lock-choice-password').click()
     await page.getByTestId('password-new').fill(password)
     await page.getByTestId('password-again').fill(password)
     await page.getByTestId('password-set').click()

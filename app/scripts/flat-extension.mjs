@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { hashMessage, hashTypedData, keccak256, parseAbi, parseEther, toHex, zeroHash } from 'viem'
 import { startFlatLocal } from './flat-local.mjs'
-import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
+import { buildLocalExtension, el, openSidePanel, writeDownWords } from './flat-panel.mjs'
 import { exerciseSiteTransactions } from './flat-site-tx.mjs'
 import { exerciseWalletTransfer } from './flat-transfer.mjs'
 
@@ -33,6 +33,8 @@ try {
   await panel.click('welcome-create')
   const creation = ordinary ? '#/setup/start/create' : '#/flat'
   await panel.until(`location.hash === ${JSON.stringify(creation)}`, 'creation route')
+  await panel.until(el('lock-choice-password') + ' !== null', 'passkey or password')
+  await panel.click('lock-choice-password')
   await panel.until(el('password-new') + ' !== null', 'fresh vault')
   for (const id of ['password-new', 'password-again']) {
     await panel.eval(`${el(id)}.value = 'disposable local test'\n${el(id)}.dispatchEvent(new Event('input', { bubbles: true }))`)
@@ -56,29 +58,29 @@ try {
   let safe
   if (ordinary) {
     const value = id => panel.eval(el(id) + '.dataset.value')
+    await writeDownWords(panel)
     await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
-    const badge = id => panel.eval(el(id) + ".closest('.addr, .addr-copy-row').querySelector('.addr-pic__cue') !== null")
+    const badge = id => panel.eval(el(id) + ".closest('.addr, .addr-full').querySelector('.addr-pic__cue') !== null")
     safe = await value('wallet-safe')
     assert.equal(await badge('wallet-safe'), false)
-    const owner = await value('wallet-owner')
     const before = await client.getBlockNumber()
     assert.equal(await client.getCode({ address: safe }), undefined)
-    assert.equal(await client.getCode({ address: owner }), undefined)
     await panel.eval("window.previousReview = " + el('wallet-confirm') + "; location.hash = '#/'")
     await panel.until(el('wallet-confirm') + ' !== null && ' + el('wallet-confirm') + ' !== window.previousReview', 'resume review')
     assert.equal(await value('wallet-safe'), safe)
-    assert.equal(await value('wallet-owner'), owner)
     assert.equal(await client.getBlockNumber(), before)
-    await panel.eval(el('wallet-confirm') + ".dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))", true)
+    await panel.click('wallet-confirm')
     // the panel over Home ends on "Your wallet is ready." once the wallet is read (screens/ready-over.tsx)
     await panel.until(el('ready-over-done') + ' !== null', 'wallet ready', 90_000)
     await panel.click('ready-over-done')
     await panel.until(el('safe') + ' !== null && ' + el('ready-over') + ' === null', 'wallet home')
     assert.equal(await badge('wallet-safe'), true)
     const deployed = await client.getBlockNumber()
-    assert.deepEqual(await client.readContract({
+    const [owner, ...others] = await client.readContract({
       address: safe, abi: parseAbi(['function getOwners() view returns (address[])']), functionName: 'getOwners',
-    }), [owner])
+    })
+    assert.deepEqual(others, [])
+    assert.notEqual(await client.getCode({ address: owner }), undefined)
     await panel.click('go-receive')
     await panel.until(el('receive-address') + ' !== null', 'Safe receive address')
     assert.equal(await value('receive-address'), safe)

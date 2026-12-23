@@ -143,6 +143,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('shows an ETH paym
     // A failed call still pays the relayer's refund (Safe 1.4.1 ExecutionFailure), in ETH or a token
     const failedEth = keccak256(toHex('a failed call')) as Hex
     const failedToken = keccak256(toHex('a failed call with token fee')) as Hex
+    const feeUnread = keccak256(toHex('a failed call with a fee in no token we can read')) as Hex
     await writeStrict(db, 'settings', [
       {
         key: `flat-outcome.v1:${local.chain}:${safe}:${failedEth}:${registration}`,
@@ -158,6 +159,13 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('shows an ETH paym
           summary: { status: 'failed', hash: failedToken, safe, nonce: '3', transaction: paid.transactionHash, refund: '500000' },
         },
       },
+      {
+        key: `flat-outcome.v1:${local.chain}:${safe}:${feeUnread}:${registration}`,
+        value: {
+          saved: { hash: feeUnread, safe, chain: local.chain, registration, safeTx: flatTxJson(safeTx({ to: RECIPIENT, data: '0x12345678', nonce: 4n, gasPrice: 1n, gasToken: RECIPIENT })) },
+          summary: { status: 'failed', hash: feeUnread, safe, nonce: '4', transaction: paid.transactionHash, refund: '500000' },
+        },
+      },
     ])
     const withFailed = await readFlatActivity(db, local, safe)
     expect(withFailed.entries.find((e) => e.id === failedEth)).toMatchObject({
@@ -168,6 +176,9 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('shows an ETH paym
       kind: 'call', party: RECIPIENT, ok: false,
       moved: [{ value: 500_000n, decimals: 6, symbol: 'TST', token, way: 'out', fee: true }],
     })
+    const unreadFee = withFailed.entries.find((e) => e.id === feeUnread)
+    expect(unreadFee).toMatchObject({ kind: 'call', ok: false, feeUnread: true })
+    expect(unreadFee?.moved).toBeUndefined()
 
     // a token the Safe was seen with (held-tokens.ts) is read too
     await noteTokens(db, local.chain, safe, [token])

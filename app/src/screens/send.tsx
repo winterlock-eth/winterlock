@@ -9,15 +9,17 @@
 // sweep crosses it (lib/send-hold.ts).
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress, zeroAddress } from 'viem'
 import { feeCeiling } from '../lib/amounts'
 import type { TokenInfo } from '../lib/balance-changes'
 import { short } from '../lib/chain'
+import { flatTestnets } from '../lib/flat-networks'
 import { ensAddress, nameChainOf, namesOn } from '../lib/ens'
 import { type Transfer, parseAddress } from '../lib/flows'
 import { type Quotes, coinOf, feeUsdText, oneOf, usdOf, usdText } from '../lib/prices'
 import { isOwnWallet, needsHold } from '../lib/recipients'
+import { aboutEndpoint } from '../lib/rpc-errors'
 import { SEND_HOLD } from '../lib/send-hold'
 import { FEE_TEXTS, type FeeChoice, NORMAL, SPEEDS, type SendFees, choiceWords, feeFor, lowGasOn, tipGwei, waitWords } from '../lib/send-fees'
 import { type TokenAt, TokenRefused } from '../lib/recipient-wallets'
@@ -27,9 +29,10 @@ import { AMOUNT_FIELD, MAX, balanceUnits, balanceUsd, shareFill, shareOf, snapSh
 import type { FeeCoin } from '../lib/send-max'
 import type { ListRow, SendPort, SendReview } from '../lib/send-port'
 import { tokenLogo } from '../lib/token-logos'
-import { AddrBlocks, AddrPic, Amount, ErrorLine, HASH_WORDS, HoldButton, NetworkMark, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, icon, useAction } from '../ui'
+import { AddrFull, Amount, ErrorLine, HoldButton, NetworkMark, Panel, PicAddr, Progress, Screen, ScreenFoot, Term, go, icon, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
 import { BookButton, ContractElsewhere, NAME_TEXTS, type NameShown, NameState, type NamedTo, OwnAccountsContext, RecipientBook, RecipientNotes, ToRecipient, TokenInstead, nameFailure, nameShown, useContractElsewhere } from './recipients'
+import { reviewLeaves } from './pay-motion'
 import { PosterAmount, RowAmount, TokenMark, TokenRow, TxDetails } from './safe-shared'
 import { knownLabel, routeNetwork, routeToken } from './token'
 import { ListWarning } from './warning-lists'
@@ -78,6 +81,10 @@ export const SEND_TEXTS = {
   holdSignAnyway: 'Hold to sign anyway',
   signElsewhere: 'Sign in the wallet',
   change: 'Change',
+  /** after a payment the RPC endpoint stopped before anything was sent (Max, Q406) */
+  again: 'Try again',
+  changeRpc: 'Change RPC',
+  /** on the review, a payment that failed before the signed payment was saved: `why`, the reason */
 }
 
 const TEXTS = SEND_TEXTS
@@ -142,12 +149,20 @@ export function sendRoute(rest: string[]): { token?: Address | null; from?: 'lis
   return { token, from: rest[0] === 'token' ? 'token' : 'list', ...(home !== undefined ? { home } : {}) }
 }
 
+/** What the host shows over Send from the hold on: `over`, the payment's screen, in the place of the
+ * review, which keeps what it held; `again`, one more each time a payment that never left is tried
+ * again there: a fresh review of the same. */
+export interface SendOver {
+  over?: ComponentChildren
+  again?: number
+}
+
 /** Send through `port`: its list where no token is chosen (`token` undefined), else the form on
  * `token` (null: ETH). `back`: where the form's way back leads, the list where none is given (a
  * token's page gives its own). */
-export function Send(props: { port: SendPort; token?: Address | null; back?: string }) {
-  if (props.token === undefined) return <SendList port={props.port} />
-  return <SendForm port={props.port} token={props.token} back={props.back ?? props.port.paths.list} />
+export function Send(props: { port: SendPort; token?: Address | null; back?: string } & SendOver) {
+  if (props.token === undefined) return props.over ? <>{props.over}</> : <SendList port={props.port} />
+  return <SendForm port={props.port} token={props.token} back={props.back ?? props.port.paths.list} over={props.over} again={props.again} />
 }
 
 /** A row's value in dollars on Send's list, as Home's row shows it: its balance at the price
@@ -451,28 +466,28 @@ export function ReviewSummary(props: { review: SendReview; chain: number; networ
       {/* the name over the address (rowName), never in its place, and where a typed name came
           from under the address; the form's warning of a contract on another network under
           it (#201) */}
-      <div class="addr-pic-row">
-        <AddrPic address={review.to} size={32} hash={toWallet} />
-        {rowName || reviewElsewhere.length ? (
-          <div class="to-recipient__main">
-            {rowName && (
-              <p class="to-recipient__name" data-testid="review-name" data-kind={rowName.kind}>
-                {rowName.name}
-              </p>
-            )}
-            <AddrBlocks value={review.to} />
+      <AddrFull
+        value={review.to}
+        hash={toWallet}
+        name={
+          rowName && (
+            <span data-testid="review-name" data-kind={rowName.kind}>
+              {rowName.name}
+            </span>
+          )
+        }
+      >
+        {(reviewName || reviewElsewhere.length > 0) && (
+          <>
             {reviewName && (
               <p class="t-small t-muted" data-testid="review-name-source" data-from={reviewName.from}>
                 {reviewName.line}
               </p>
             )}
             <ContractElsewhere chain={chain} on={reviewElsewhere} testid="review-elsewhere" />
-          </div>
-        ) : (
-          <AddrBlocks value={review.to} />
+          </>
         )}
-        {toWallet && <span class="sr-only">{HASH_WORDS}</span>}
-      </div>
+      </AddrFull>
       <ReviewNetwork chain={chain} name={props.network} />
       {review.less && (
         <p class="t-small" data-testid="send-max-less">
@@ -481,11 +496,25 @@ export function ReviewSummary(props: { review: SendReview; chain: number; networ
       )}
       {review.token && (
         <p class="t-small">
-          Token contract <ShortAddr value={review.token} />
+          Token contract <PicAddr value={review.token} copy />
         </p>
       )}
     </div>
   )
+}
+
+/** In the review, nothing to see: where it leaves the page as its payment is `signed`, how it gives
+ * way to what follows (pay-motion.ts; the page still holds it as this cleans up). */
+function ReviewLeaves(props: { signed: { current: boolean } }) {
+  useLayoutEffect(
+    () => () => {
+      const el = document.querySelector<HTMLElement>('main.screen[data-testid="send"]')
+      if (props.signed.current && el) reviewLeaves(el)
+      props.signed.current = false
+    },
+    [],
+  )
+  return null
 }
 
 /** Under the review's Details: the nonce, the exact amount, who the fee pays and which key signs;
@@ -498,7 +527,7 @@ export function ReviewDetails(props: { review: SendReview; children?: ComponentC
         <>
           <dt>{TEXTS.feeTo}</dt>
           <dd>
-            <AddrBlocks value={review.fee.receiver} testid="fee-receiver" />
+            <AddrFull value={review.fee.receiver} testid="fee-receiver" />
           </dd>
         </>
       )}
@@ -672,7 +701,7 @@ export function LowGasChoice(props: { on: boolean; onChange: (on: boolean) => vo
  * amount (in dollars too, where the token has a price), the amount's line, the network, "To" with
  * the address book beside it, then Review in the foot; the review, then a hold to sign where the
  * host signs. `back`: where the screen's back control leads. */
-function SendForm(props: { port: SendPort; token: Address | null; back: string }) {
+function SendForm(props: { port: SendPort; token: Address | null; back: string } & SendOver) {
   const { port } = props
   const chain = port.chain
   const { env } = useWallet()
@@ -881,8 +910,8 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   }
 
   /** The host's review of what the form holds: the amount as typed, never parsed here. */
-  async function next(e: Event) {
-    e.preventDefault()
+  async function next(e?: Event) {
+    e?.preventDefault()
     if (busy) return
     setInstead(null)
     const shownName = toName ?? null
@@ -915,14 +944,28 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
   function sign() {
     const r = review
     if (!r || !port.sign || busy) return
+    signed.current = true
     void act.run((step) => port.sign!(r, step, fees ? feeChoice : undefined))
   }
 
   /** Back to the form, every field as it stood. */
   function change() {
+    signed.current = false
     act.setError(null)
     setReview(null)
   }
+
+  // the hold was held to its end: the review then gives way to the payment's screen (ReviewLeaves)
+  const signed = useRef(false)
+  // it never left, and Try again was pressed on its screen: a fresh review
+  useEffect(() => {
+    if (!props.again) return
+    signed.current = false
+    void next()
+  }, [props.again])
+  if (props.over) return <>{props.over}</>
+  // the endpoint is what to change then, not the payment; a build that sets it has nothing to change
+  const endpoint = !!act.error && aboutEndpoint(act.error)
 
   // a warning stands (a look-alike, an unrecognised contract, a warning list's entry): the hold says
   // "anyway", in the danger tone
@@ -1021,6 +1064,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
           </form>
         ) : (
           <Panel title={TEXTS.check} testid="send-review" class="send-review">
+            <ReviewLeaves signed={signed} />
             <ReviewSummary review={review} chain={chain} network={port.network} name={rowName} source={reviewName} toWallet={toWallet} elsewhere={reviewElsewhere} />
             {/* a listing's warning first, then the recipient checks */}
             {review.listed.length > 0 && <ListWarning hits={review.listed} onAllowed={(h) => setReview({ ...review, listed: review.listed.filter((x) => x !== h) })} />}
@@ -1041,17 +1085,29 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
                 <ReviewDetails review={review} />
               </ReviewFolds>
             </div>
-            <ErrorLine error={act.error} />
             <ScreenFoot testid="send-foot">
+              {/* in the foot, so it is seen beside its buttons on a short panel too */}
+              <ErrorLine error={act.error} />
               {busy ? (
                 <Progress step={act.step} started={act.started} />
               ) : (
                 <>
                   {/* after a failed signature, Change leads back to a fresh review */}
-                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
-                  <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
-                    {TEXTS.change}
-                  </button>
+                  {!act.error && <HoldButton signs label={!port.sign ? TEXTS.signElsewhere : holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
+                  {endpoint && (
+                    <button type="button" class="btn btn--primary" data-testid="send-again" onClick={() => next()}>
+                      {TEXTS.again}
+                    </button>
+                  )}
+                  {endpoint && !flatTestnets() ? (
+                    <a class="btn btn--secondary" href="#/settings/networks" data-testid="change-rpc">
+                      {TEXTS.changeRpc}
+                    </a>
+                  ) : (
+                    <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
+                      {TEXTS.change}
+                    </button>
+                  )}
                 </>
               )}
             </ScreenFoot>

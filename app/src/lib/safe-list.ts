@@ -2,6 +2,7 @@ import { type Address, getAddress, isAddressEqual } from 'viem'
 import type { Ctx } from './chain'
 import { chainEnabled, enabledChains } from './chains'
 import { putSetting, setting } from './db'
+import type { ExposureAnswer } from './exposure'
 import { dropChosen } from './last-known'
 import { soloSafe } from './solo'
 import { syncWatch } from './waiting-badge'
@@ -17,12 +18,14 @@ export interface JoinedSafe {
   name?: string
   /** left out of the switcher's list, where "Show all" shows it again */
   hidden?: boolean
-  /** when it was last chosen (lib/current.ts): the switcher lists the Safes used last first */
+  /** when it was last chosen (lib/current.ts): a Safe on several networks opens the one used last */
   used?: number
+  /** what its last exposure check answered (lib/exposure.ts), for the menu's "This Safe" */
+  exposure?: ExposureAnswer
 }
 
 /** What the member changes of a Safe in the list (updateSafe); a field set to undefined goes. */
-export type SafeChange = Partial<Pick<JoinedSafe, 'name' | 'hidden' | 'used'>>
+export type SafeChange = Partial<Pick<JoinedSafe, 'name' | 'hidden' | 'used' | 'exposure'>>
 
 // Keep records for disabled networks intact when this build joins another Safe.
 async function savedSafes(db: IDBDatabase): Promise<JoinedSafe[]> {

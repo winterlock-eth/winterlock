@@ -23,7 +23,7 @@ vi.mock('../src/screens/switcher', async (orig) => ({ ...(await orig<typeof impo
 
 import { detailPage } from '../src/lib/activity'
 import type { SendPort, SendReview } from '../src/lib/send-port'
-import { CatalogSend, SENT_WAIT_MS, StandInResult, TEXTS, listRows, standInHash } from '../src/play/catalog-send'
+import { CatalogSend, StandInResult, listRows, standInHash } from '../src/play/catalog-send'
 import { Send } from '../src/screens/send'
 
 const CHAIN = 11155111
@@ -77,8 +77,7 @@ describe('the catalog’s stand-in signature', () => {
     expect(draw()).toBeNull()
   })
 
-  it('gives Send a port that signs, so the hold is on; after the hold and a moment, the stand-in run of the review, its way back to Home', async () => {
-    vi.useFakeTimers()
+  it('gives Send a port that signs, so the hold is on; straight after the hold, the stand-in run over the review, its way back to Home', async () => {
     H.own = { wallet: SAFE, accounts: [] }
     H.app = { env: { db: null, core: null }, safeAccount: null }
     const form = draw()!
@@ -87,14 +86,22 @@ describe('the catalog’s stand-in signature', () => {
     expect([port.chain, port.safe, port.homeChain, port.paths.home]).toEqual([CHAIN, SAFE, CHAIN, `/safe/${CHAIN}/${SAFE}`])
     expect(port.sign).toBeTypeOf('function')
     const steps: string[] = []
-    const signing = port.sign!(review, (s) => steps.push(s))
-    expect(steps).toEqual([TEXTS.sending])
-    await vi.advanceTimersByTimeAsync(SENT_WAIT_MS - 1)
-    expect(draw()!.type).toBe(Send)
-    await vi.advanceTimersByTimeAsync(1)
-    await signing
-    const done = draw()!
+    void port.sign!(review, (s) => steps.push(s))
+    // no step under the review: the payment's screen is there at once, over the review it keeps
+    expect(steps).toEqual([])
+    const held = draw()!
+    expect(held.type).toBe(Send)
+    const done = held.props.over as El
     expect([done.type, done.props.home, done.props.review, done.props.chain, done.props.details]).toEqual([StandInResult, `/safe/${CHAIN}/${SAFE}`, review, CHAIN, detailPage(CHAIN, SAFE, CHAIN, standInHash(review, 'safe'))])
+  })
+
+  it('Try again on a stand-in payment that never left: a fresh review', () => {
+    H.own = { wallet: SAFE, accounts: [] }
+    H.app = { env: { db: null, core: null }, safeAccount: null }
+    void (draw()!.props.port as SendPort).sign!(review, () => {})
+    ;((draw()!.props.over as El).props.onUnsent as () => void)()
+    const back = draw()!
+    expect([back.type, back.props.over, back.props.again]).toEqual([Send, null, 1])
   })
 
   it('a form on another network leads back to the list on the Home’s network; one from a token’s page, to that page', () => {

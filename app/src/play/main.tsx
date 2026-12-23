@@ -11,6 +11,8 @@ import { openDb } from '../lib/db'
 import { trackInput } from '../lib/input-mode'
 import { type PlayBuild, TOOLBAR, installPanel } from './chrome'
 import { type Decisions, type Link, type Spot, MIN_WIDTH, decisionKey, parseDecisions, parseLink, spots, step, viewLabel } from './decisions'
+import { readPasskey } from '../lib/passkey'
+import { hidePasskey } from './passkey'
 import { type Notes, type Where, byState, follow, noteKey, noteLabel, notesMd, screenKey, screenOf } from './notes'
 import { SCREENS, STATES } from './states'
 import { network, standIns } from './world'
@@ -62,7 +64,9 @@ async function frame(id: string, ns: string | null) {
         r.onblocked = () => (blocked.push(d.name!), done(undefined))
       })
   const db = await openDb()
+  hidePasskey()
   await state.seed?.(db, w)
+  await readPasskey()
   const kept = Object.keys(await g.chrome.storage.session.get(null))
   report(id, 'seeded', { blocked, session: kept, standIn: g.browser === g.chrome })
   history.replaceState(null, '', `#${state.route}`)

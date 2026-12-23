@@ -1,6 +1,6 @@
 // The switcher's pieces (lib/account-menu.ts) and the screen bar's menu (ui.tsx, barActions and
 // homeSection): the account's two lines on each network, a team Safe as "Safe: Name" on the toggle
-// and its cut, the three Safes used last and "Show all", hiding a Safe and showing it again,
+// and its cut, the first three Safes, each always in its place, and "Show all", hiding a Safe and showing it again,
 // renaming it, and what each menu holds, in order: on an account's home its section first, with
 // Connected sites on a screen of its own (app.tsx, page).
 
@@ -9,7 +9,7 @@ import type { VNode } from 'preact'
 import { getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
-import { RECENT, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../src/lib/account-menu'
+import { FIRST, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../src/lib/account-menu'
 import { networkLogo } from '../src/lib/site-chains'
 import { type JoinedSafe, addSafe, joinedSafes, updateSafe } from '../src/lib/safe-list'
 import { CHAINS } from '../src/lib/chains'
@@ -18,7 +18,7 @@ import type { SafeAccount } from '../src/lib/db'
 import { soloSafe } from '../src/lib/solo'
 import { ConnectedSites } from '../src/screens/dapp-ask'
 import { SafeScreen } from '../src/screens/safe-home'
-import { CopyAddress, Who } from '../src/screens/switcher'
+import { CopyAddress, Who, watchesOnly } from '../src/screens/switcher'
 import { NETWORKS_STAND_IN, barOrder } from '../src/lib/account-networks'
 import { WalletConnectPanel } from '../src/screens/walletconnect'
 import { BAR_TEXTS, NetworkMarks, Screen, barActions, homeSection } from '../src/ui'
@@ -126,8 +126,8 @@ describe('the account at hand in the bar', () => {
   })
 })
 
-describe('the Safes used last', () => {
-  it(`lists the wallet apart, one row for its networks, then the ${RECENT} Safes used last, the one chosen first, and the rest under “Show all”`, () => {
+describe('the Safes in the menu', () => {
+  it(`lists the wallet apart, one row for its networks, then the first ${FIRST} Safes in the order they were added, and the rest under “Show all”`, () => {
     const safes = team(5)
     safes[1].used = 100
     safes[3].used = 50
@@ -135,43 +135,61 @@ describe('the Safes used last', () => {
     const p = menuParts([...own, ...safes], owner, { chain: SEPOLIA, safe: safes[0].safe })
     // one row an address (#195, Q63): it opens the network used last, and holds both
     expect(p.wallets).toEqual([{ ...own[1], entries: [own[1], own[0]] }])
-    // chosen first, then by when they were used, a Safe never chosen by when it was joined
-    expect(p.recent.map((s) => s.safe)).toEqual([safes[0].safe, safes[1].safe, safes[3].safe])
-    expect(p.more.map((s) => s.safe)).toEqual([safes[4].safe, safes[2].safe])
+    expect(p.first.map((s) => s.safe)).toEqual(safes.slice(0, 3).map((s) => s.safe))
+    expect(p.more.map((s) => s.safe)).toEqual(safes.slice(3).map((s) => s.safe))
   })
 
   it('a Safe the member has on two networks is one row (#195, Q63): it opens the network used last, or the one chosen', () => {
     const safe = randAddress()
     const a: JoinedSafe = { chain: SEPOLIA, safe, at: 1 }
     const b: JoinedSafe = { chain: 421614, safe, at: 2, used: 50 }
-    expect(menuParts([a, b], owner, null).recent).toEqual([{ ...b, entries: [b, a] }])
-    expect(menuParts([a, b], owner, { chain: SEPOLIA, safe }).recent).toEqual([{ ...a, entries: [a, b] }])
+    expect(menuParts([a, b], owner, null).first).toEqual([{ ...b, entries: [b, a] }])
+    expect(menuParts([a, b], owner, { chain: SEPOLIA, safe }).first).toEqual([{ ...a, entries: [a, b] }])
   })
 
   it('three or fewer: nothing under “Show all”', () => {
-    const p = menuParts(team(RECENT), owner, null)
-    expect(p.recent).toHaveLength(RECENT)
+    const p = menuParts(team(FIRST), owner, null)
+    expect(p.first).toHaveLength(FIRST)
     expect(p.more).toEqual([])
   })
 
-  it('choosing a Safe notes it, so it leads the list from then on', async () => {
+  it('choosing a Safe moves none: each keeps its place, and a new one goes last (Max, 23 Dec)', async () => {
     const { db } = await freshDb()
-    const [a, b, c, d] = team(4).map((s) => s.safe)
+    const [a, b, c, d, e] = team(5).map((s) => s.safe)
     for (const s of [a, b, c, d]) await addSafe(db, SEPOLIA, s)
+    const order = async (chosen: string) => {
+      const p = menuParts(await joinedSafes(db), owner, { chain: SEPOLIA, safe: getAddress(chosen) })
+      return [...p.first, ...p.more].map((s) => s.safe)
+    }
+    const before = await order(a)
+    expect(before).toEqual([a, b, c, d])
     let now = Date.now()
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1_000))
-    await chooseSafe(db, SEPOLIA, a)
-    await chooseSafe(db, SEPOLIA, d)
-    clock.mockRestore()
+    for (const s of [d, b, c, a, d]) {
+      await chooseSafe(db, SEPOLIA, s)
+      expect(await order(s)).toEqual(before)
+    }
+    // also with a second network of one of them, used last, and once one is renamed
     const l = await joinedSafes(db)
-    expect(l.find((s) => s.safe === d)!.used).toBeGreaterThan(l.find((s) => s.safe === a)!.used!)
-    // with the chosen one forgotten, the notes alone order them
-    expect(menuParts(l, owner, null).recent[0].safe).toBe(d)
+    expect(menuParts([...l, { chain: 84532, safe: b, at: now, used: now }], owner, null).first.map((s) => [s.safe, s.chain])).toEqual([[a, SEPOLIA], [b, 84532], [c, SEPOLIA]])
+    await renameSafe(db, SEPOLIA, c, 'Treasury')
+    expect(await order(c)).toEqual(before)
+    await addSafe(db, SEPOLIA, e)
+    await chooseSafe(db, SEPOLIA, e)
+    clock.mockRestore()
+    expect(await order(e)).toEqual([...before, e])
+  })
+
+  it('a Safe is only watched where the signer is on none of the networks it was read on; not said while unread', () => {
+    const on = (chain: number, owners: `0x${string}`[]) => ({ chain, threshold: 1, owners })
+    expect(watchesOnly([], owner)).toBe(false)
+    expect(watchesOnly([on(SEPOLIA, [randAddress()])], owner)).toBe(true)
+    expect(watchesOnly([on(SEPOLIA, [randAddress()]), on(1, [randAddress(), owner])], owner)).toBe(false)
   })
 })
 
 describe('hiding a Safe and showing it again', () => {
-  it('a hidden Safe leaves the three, comes back under “Show all” marked hidden, and Show again puts it back', async () => {
+  it('a hidden Safe leaves the first ones, comes back under “Show all” marked hidden, and Show again puts it back', async () => {
     const { db } = await freshDb()
     const safes = team(2, 10)
     for (const s of safes) await addSafe(db, SEPOLIA, s.safe)
@@ -179,24 +197,24 @@ describe('hiding a Safe and showing it again', () => {
     let l = await joinedSafes(db)
     expect(l.find((s) => s.safe === safes[0].safe)?.hidden).toBe(true)
     let p = menuParts(l, owner, null)
-    expect(p.recent.map((s) => s.safe)).toEqual([safes[1].safe])
+    expect(p.first.map((s) => s.safe)).toEqual([safes[1].safe])
     expect(p.more.map((s) => [s.safe, s.hidden])).toEqual([[safes[0].safe, true]])
-    expect(safeActions(p.more[0])).toEqual(['rename', 'copy', 'explorer', 'show'])
+    expect(safeActions(p.more[0])).toEqual(['rename', 'exposure', 'explorer', 'show'])
 
     await hideSafe(db, SEPOLIA, safes[0].safe, false)
     l = await joinedSafes(db)
     expect(l.find((s) => s.safe === safes[0].safe)).not.toHaveProperty('hidden')
     p = menuParts(l, owner, null)
-    expect(p.recent).toHaveLength(2)
+    expect(p.first).toHaveLength(2)
     expect(p.more).toEqual([])
   })
 
-  it('hidden after the three: the visible ones first, the hidden last', () => {
+  it('hidden after the first three: the visible ones first, the hidden last', () => {
     const safes = team(5)
     safes[4].hidden = true
     const p = menuParts(safes, owner, null)
-    expect(p.recent.map((s) => s.safe)).toEqual([safes[3].safe, safes[2].safe, safes[1].safe])
-    expect(p.more.map((s) => s.safe)).toEqual([safes[0].safe, safes[4].safe])
+    expect(p.first.map((s) => s.safe)).toEqual([safes[0].safe, safes[1].safe, safes[2].safe])
+    expect(p.more.map((s) => s.safe)).toEqual([safes[3].safe, safes[4].safe])
   })
 })
 
@@ -243,16 +261,16 @@ describe('the menus', () => {
     expect(BAR_TEXTS.menu).toBe('Menu')
   })
 
-  it('on a team Safe’s home, “This Safe” first: Signers and threshold, Details, Connected sites, Open in Safe’s app', () => {
+  it('on a team Safe’s home, “This Safe” first: Signers and threshold, Details, Connected sites, Open in Safe’s app, Exposure check', () => {
     const words = (p: Parameters<typeof homeSection>[0]) => {
       const s = homeSection(p)
-      return [s.label, s.actions.map((k) => BAR_TEXTS[({ owners: 'owners', details: 'details', sites: 'sites', 'safe-app': 'safeApp', signer: 'signer' } as const)[k]])]
+      return [s.label, s.actions.map((k) => (k === 'exposure' ? TEXTS.exposure : BAR_TEXTS[({ owners: 'owners', details: 'details', sites: 'sites', 'safe-app': 'safeApp' } as const)[k]]))]
     }
-    expect(words({ wallet: false, member: true, safeApp: true })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites', 'Open in Safe’s app']])
+    expect(words({ wallet: false, member: true, safeApp: true })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites', 'Open in Safe’s app', 'Exposure check']])
     // a network Safe's app doesn't serve: no link to it
-    expect(words({ wallet: false, member: true, safeApp: false })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites']])
+    expect(words({ wallet: false, member: true, safeApp: false })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites', 'Exposure check']])
     // the member's Winterlock signer not one of its signers yet: nothing to change there
-    expect(words({ wallet: false, member: false, safeApp: true })).toEqual(['This Safe', ['Details', 'Connected sites', 'Open in Safe’s app']])
+    expect(words({ wallet: false, member: false, safeApp: true })).toEqual(['This Safe', ['Details', 'Connected sites', 'Open in Safe’s app', 'Exposure check']])
   })
 
   it('on the wallet’s home, “This wallet”: Details, then Connected sites, no link to Safe’s app', () => {
@@ -286,10 +304,10 @@ describe('the menus', () => {
     expect(readFileSync(new URL('../src/ui.tsx', import.meta.url), 'utf8')).not.toContain('↗')
   })
 
-  it('a Safe’s own: Rename, Copy address, View on the explorer, Hide from this list, in that order', () => {
-    const labels = { rename: TEXTS.rename, copy: TEXTS.copy, explorer: TEXTS.explorer, hide: TEXTS.hide, show: TEXTS.show }
-    expect(safeActions({ chain: SEPOLIA }).map((a) => labels[a])).toEqual(['Rename', 'Copy address', 'View on the explorer', 'Hide from this list'])
-    expect(safeActions({ chain: SEPOLIA, hidden: true }).map((a) => labels[a])).toEqual(['Rename', 'Copy address', 'View on the explorer', 'Show again'])
+  it('a Safe’s own: Rename, Exposure check (Max, 22 Dec: its address is copied from its row), View on the explorer, Hide from this list, in that order', () => {
+    const labels = { rename: TEXTS.rename, exposure: TEXTS.exposure, explorer: TEXTS.explorer, hide: TEXTS.hide, show: TEXTS.show }
+    expect(safeActions({ chain: SEPOLIA }).map((a) => labels[a])).toEqual(['Rename', 'Exposure check', 'View on the explorer', 'Hide from this list'])
+    expect(safeActions({ chain: SEPOLIA, hidden: true }).map((a) => labels[a])).toEqual(['Rename', 'Exposure check', 'View on the explorer', 'Show again'])
     expect(TEXTS.options('Treasury')).toBe('Options for Treasury')
   })
 

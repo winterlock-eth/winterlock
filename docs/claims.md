@@ -70,7 +70,7 @@ No theorem here establishes a security level. These are the sizes the current ca
 |---|---|---:|
 | One-time WOTS trees (D6 profile) | Keccak-256 truncated to 24 bytes | 192 |
 | Reusable keys (leanSphincs-f profile) | Keccak-256 truncated to 16 bytes | 128 |
-| A manager key derived from recovery words | 12 words of entropy | 128 |
+| A manager key derived from recovery words | 12 words of entropy, or the key's 16-byte hashes with 24 | 128 |
 
 A manager can replace every other credential, so its key and its recovery words bound the member. Treat the current candidate as built for 128 bits.
 

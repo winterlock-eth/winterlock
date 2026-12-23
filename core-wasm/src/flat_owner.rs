@@ -5,7 +5,7 @@ use super::{Derivation, DurableUses, StatelessKey, TreeBuilder, arr, budget_sign
 use wasm_bindgen::prelude::*;
 use winterlock_core::flat_owner::{self, Address, Context, Vote};
 use winterlock_core::stateless::Signer;
-use winterlock_core::{derive::erc8499, keylog, leansphincs, leansphincs_f, wots};
+use winterlock_core::{derive::erc8499, keylog, leansphincs, leansphincs_f, phrase, wots};
 
 /// Context is abi.encode(chain, owner, planHash, signerRow, signerStamp).
 /// Body is the static ABI tuple in SOLIDITY.md. Op 0..5 never accepts a vote.
@@ -54,13 +54,73 @@ pub struct FlatManagerKey {
     key: leansphincs_f::Key,
 }
 
+/// A manager seed: the BIP-39 entropy of 12 or 24 recovery words. Its length selects the path.
+enum ManagerSeed {
+    Words12([u8; 16]),
+    Words24([u8; 32]),
+}
+
+impl ManagerSeed {
+    fn read(seed: &[u8]) -> Result<ManagerSeed, JsError> {
+        match seed.len() {
+            16 => Ok(ManagerSeed::Words12(arr(seed, "manager seed")?)),
+            32 => Ok(ManagerSeed::Words24(arr(seed, "manager seed")?)),
+            n => Err(JsError::new(&format!("manager seed: expected 16 or 32 bytes, got {n}"))),
+        }
+    }
+
+    fn wipe(&mut self) {
+        match self {
+            ManagerSeed::Words12(s) => wipe(s),
+            ManagerSeed::Words24(s) => wipe(s),
+        }
+    }
+}
+
+/// The recovery words of a manager seed, separated by single spaces: 12 for 16 bytes, 24 for 32.
+#[wasm_bindgen]
+pub fn flat_manager_words(seed: &[u8]) -> Result<String, JsError> {
+    let mut seed = ManagerSeed::read(seed)?;
+    let words = match &seed {
+        ManagerSeed::Words12(s) => phrase::to_phrase_12(s).join(" "),
+        ManagerSeed::Words24(s) => phrase::to_phrase(s).join(" "),
+    };
+    seed.wipe();
+    Ok(words)
+}
+
+/// The manager seed 12 or 24 recovery words encode, as typed (forgiving as phrase_to_seed is, and
+/// no hex form). A refusal is a code that never repeats a word: `count:<words>`, `word:<position>`
+/// or `checksum`.
+#[wasm_bindgen]
+pub fn flat_manager_seed(text: &str) -> Result<Vec<u8>, JsError> {
+    let seed = match phrase::parse(text) {
+        Ok(words) => phrase::from_words(&words).map(|s| s.to_vec()),
+        Err(phrase::PhraseError::WordCount(phrase::WORDS_12)) => {
+            phrase::parse_12(text).and_then(|words| phrase::from_words_12(&words)).map(|s| s.to_vec())
+        }
+        Err(e) => Err(e),
+    };
+    seed.map_err(|e| {
+        JsError::new(&match e {
+            phrase::PhraseError::WordCount(got) | phrase::PhraseError::WordCountOf { got, .. } => format!("count:{got}"),
+            phrase::PhraseError::UnknownWord { position, .. } => format!("word:{position}"),
+            phrase::PhraseError::Checksum => "checksum".into(),
+        })
+    })
+}
+
 #[wasm_bindgen]
 impl FlatManagerKey {
     pub fn from_seed_versioned(seed: &[u8], id: &str) -> Result<FlatManagerKey, JsError> {
         let derivation = Derivation::from_id(id).map_err(js)?;
-        let mut entropy = arr::<16>(seed, "manager seed")?;
-        let key = derivation.phrase_key_12(&entropy).map_err(js);
-        wipe(&mut entropy);
+        let mut entropy = ManagerSeed::read(seed)?;
+        let key = match &entropy {
+            ManagerSeed::Words12(s) => derivation.phrase_key_12(s),
+            ManagerSeed::Words24(s) => derivation.phrase_key(s),
+        }
+        .map_err(js);
+        entropy.wipe();
         Ok(FlatManagerKey { key: key? })
     }
 

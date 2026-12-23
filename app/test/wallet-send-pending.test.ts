@@ -45,9 +45,14 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   readFlat: vi.fn(),
   readPendingFlat: vi.fn(),
 }))
+vi.mock('../src/lib/flat-relay', async (orig) => ({
+  ...(await orig<typeof import('../src/lib/flat-relay')>()),
+  quoteFlat: vi.fn(),
+}))
 
-import { PAYMENT_SAVED, cancelPendingFlat, flatPayment, readPendingFlat, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
+import { PAYMENT_SAVED, cancelPendingFlat, flatPayment, readFlat, readPendingFlat, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
 import { FlatWaitingError } from '../src/lib/flat-receipt'
+import { quoteFlat } from '../src/lib/flat-relay'
 import { recordRecipient } from '../src/lib/recipient-book'
 import { sendWaiting } from '../src/lib/send-routes'
 import { submit, submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
@@ -117,10 +122,11 @@ afterEach(() => {
 describe('the pending screen, its transaction on chain', () => {
   const included = { transaction: `0x${'cd'.repeat(32)}` as Hex, block: 72269714n, status: 'paid' as const }
 
-  it('says in one sentence that it paid and waits for the network, and no more that it may still execute', () => {
+  it('says in one sentence that it paid, final in a few minutes, and no more that it may still execute', () => {
     const { tree, close } = open(pending(included))
     close()
-    expect(text(one(tree, 'pending-included'))).toBe('Paid in block 72269714. Waiting for the network to confirm it, usually within 15 minutes.')
+    expect(text(one(tree, 'pending-included'))).toBe('Paid in block 72269714. Final in a few minutes.')
+    expect(text(tree)).not.toContain('Already signed')
     expect(one(tree, 'pending-kind')).toBeUndefined()
     expect(text(tree)).not.toContain('may still execute')
     // the button stays, for whoever wants to check now
@@ -134,6 +140,15 @@ describe('the pending screen, its transaction on chain', () => {
       'Paid in block 5', 'Executed in block 5', 'Cancelled in block 5', 'Failed in block 5, and its nonce is used',
       'Another transaction used this nonce in block 5', 'A transaction used this nonce in block 5',
     ])
+  })
+
+  it('one that failed there, or was replaced, still waits: nothing says it is done', () => {
+    for (const status of ['failed', 'superseded', undefined] as const) {
+      const { tree, close } = open(pending({ ...included, status }))
+      close()
+      expect(text(one(tree, 'pending-included')), String(status)).toContain('Waiting for the network to confirm it')
+      expect(text(tree)).not.toContain('Final in a few minutes')
+    }
   })
 
   it('checks the receipt again by itself, read-only, and moves on once it is final', async () => {
@@ -268,7 +283,7 @@ describe('the pending screen, its transaction on chain', () => {
     const review = one(tree, 'cancel-review')
     expect(review).toBeDefined()
     // the cancellation fee's recipient, with the copy icon as the other addresses
-    expect(find(review, (n) => String(n.props.class ?? '').split(' ').includes('addr__copy--icon'))).toHaveLength(1)
+    expect(find(review, (n) => String(n.props.class ?? '').split(' ').includes('addr-copy'))).toHaveLength(1)
     const foot = one(tree, 'pending-foot')
     expect(foot).toBeDefined()
     expect(text(one(foot, 'check-receipt'))).toBe('Check receipt')
@@ -300,7 +315,7 @@ describe('the pending screen, its transaction on chain', () => {
     close()
     // Calls, From, Fee recipient, Safe transaction hash, Original Safe transaction hash
     expect(find(tree, hasClass('addr__copy'))).toHaveLength(0)
-    expect(find(tree, hasClass('addr__copy--icon'))).toHaveLength(5)
+    expect(find(tree, hasClass('addr-copy'))).toHaveLength(5)
 
     const result = {
       status: 'paid' as const,
@@ -314,7 +329,7 @@ describe('the pending screen, its transaction on chain', () => {
     const withoutDismiss = expand(TransferResult({ result }))
     expect(find(withoutDismiss, hasClass('addr__copy'))).toHaveLength(0)
     // Paid to, Transaction hash, Safe transaction hash
-    expect(find(withoutDismiss, hasClass('addr__copy--icon'))).toHaveLength(3)
+    expect(find(withoutDismiss, hasClass('addr-copy'))).toHaveLength(3)
     expect(one(withoutDismiss, 'result-dismiss')).toBeUndefined()
 
     const onDismiss = vi.fn()
@@ -353,7 +368,7 @@ describe('fees', () => {
 describe('the second signed payment, on the pending screen (#364)', () => {
   it('in a block: what it did, by its nonce, and the wait; behind one a reorganization dropped: still signed, and after it', () => {
     const at = { ...pending(), nonce: 4n }
-    expect(otherText({ ...at, included: { transaction: HASH, block: 7n, status: 'paid' } })).toBe('Safe nonce 4: Paid in block 7. Waiting for the network to confirm it, usually within 15 minutes.')
+    expect(otherText({ ...at, included: { transaction: HASH, block: 7n, status: 'paid' } })).toBe('Safe nonce 4: Paid in block 7. Final in a few minutes.')
     expect(otherText(at)).toBe('Your payment at Safe nonce 4 stays signed. It can execute only after this one.')
   })
 })
@@ -392,7 +407,7 @@ describe('two signed payments saved, the pending screen’s own checks (#364)', 
     })
     const reload = vi.fn()
     const { tree, reopen, close } = open(two, vi.fn(), past, reload)
-    expect(text(one(tree, 'pending-other'))).toBe('Safe nonce 0: Paid in block 7. Waiting for the network to confirm it, usually within 15 minutes.')
+    expect(text(one(tree, 'pending-other'))).toBe('Safe nonce 0: Paid in block 7. Final in a few minutes.')
     await vi.advanceTimersByTimeAsync(3 * RECHECK_MS)
     close()
     expect(at).toEqual({ [FIRST]: [20], [HASH]: [20, 40, 60] })
@@ -598,16 +613,38 @@ describe('a cancellation, once signed (the submitting strip, #364)', () => {
     expect(one(after, 'retry-payment')).toBeUndefined()
   })
 
-  it('a cancellation that fails before it is saved stays on its review, with no strip', async () => {
+  /** The cancellation under review held, its signing failing; what its review was set to since. */
+  async function failed() {
     vi.mocked(cancelPendingFlat).mockImplementation(async (_env, _local, _hash, step = () => {}) => {
       step('Signing the payment')
       throw new Error('The relayer or wallet changed. Review the payment again.')
     })
+    vi.mocked(readFlat).mockResolvedValue(openWallet)
     const { part, reopen } = reviewing()
     ;(part('hold-cancel').props.onDone as () => void)()
     await vi.advanceTimersByTimeAsync(0)
     expect(cancelPendingFlat).toHaveBeenCalledOnce()
     expect(reopen).not.toHaveBeenCalled()
     expect(submitStrip()).toBeNull()
+    expect(hooks.sets.filter(([i, v]) => i === 1 && v).map(([, v]) => v)).toEqual(['The relayer or wallet changed. Review the payment again.'])
+    return hooks.sets.filter(([i]) => i === CANCEL_STATE).map(([, v]) => v)
+  }
+
+  it('a cancellation that fails before it is saved stays on its review, at the fee read again, with no strip: never Hold to resend where its hold was (#381)', async () => {
+    vi.mocked(quoteFlat).mockResolvedValueOnce({ total: 2n * FEE, receiver: TO } as never)
+    const reviews = await failed()
+    expect(reviews).toEqual([{ wallet: openWallet, quote: { total: 2n * FEE, receiver: TO }, tree: undefined }])
+    hooks.seed.set(CANCEL_STATE, reviews[0])
+    hooks.seed.set(1, 'The relayer or wallet changed. Review the payment again.')
+    const tree = openAt(pending())
+    expect(text(one(tree, 'cancel-fee'))).toBe('Maximum fee 0.000726 ETH.')
+    expect(text(one(one(tree, 'pending-foot'), 'error'))).toBe('The relayer or wallet changed. Review the payment again.')
+    expect(one(tree, 'hold-cancel').props.disabled).toBe(false)
+    expect(one(tree, 'retry-payment')).toBeUndefined()
+  })
+
+  it('where the fee can’t be read again either, the review stays as it was', async () => {
+    vi.mocked(quoteFlat).mockRejectedValueOnce(new Error('The relayer didn’t answer.'))
+    expect(await failed()).toEqual([])
   })
 })

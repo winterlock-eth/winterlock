@@ -217,9 +217,9 @@ describe('an existing wallet', () => {
     // our token page: Send on for ETH and a listed token, the foot's Activity the wallet's own, filtered to the token
     const token = shell(`${HOME}/token/${TOKEN}`).screen
     expect([token.type, token.props.chain, token.props.safe, token.props.token, token.props.on]).toEqual([TokenScreen, CHAIN, SAFE, TOKEN, undefined])
-    expect([token.props.noSend, token.props.activity]).toEqual([null, undefined])
+    expect(token.props.noSend).toBeNull()
     const eth = shell(`${HOME}/token/native`).screen
-    expect([eth.type, eth.props.token, eth.props.noSend, eth.props.activity]).toEqual([TokenScreen, 'native', null, undefined])
+    expect([eth.type, eth.props.token, eth.props.noSend]).toEqual([TokenScreen, 'native', null])
     const list = shell(`${HOME}/send`).screen
     expect([list.type, list.props.wallet, list.props.chain, list.props.rest]).toEqual([FlatSend, account, CHAIN, []])
     expect(shell(`${HOME}/send/pick/native`).screen.props.rest).toEqual(['pick', 'native'])
@@ -276,6 +276,15 @@ describe('an existing wallet', () => {
     expect(at(`${HOME}/send`, { pending: { ...next, included }, account: { ...account, nonce: 5n } })).toBe('pending')
   })
 
+  it('Home’s block counts no payment done in a block, final or not; one that failed there, or was replaced, still', async () => {
+    const waits = async (pending: PendingTransfer) => (await (shell('/', { pending }).own.props.value as (db: IDBDatabase) => Promise<{ nonce: bigint }[]>)({} as IDBDatabase)).map((x) => x.nonce)
+    const inBlock = (status?: 'paid' | 'cancelled' | 'failed' | 'superseded') => ({ ...PENDING, included: { transaction: TX_HASH, block: 7n, status } })
+    for (const status of ['paid', 'cancelled'] as const) expect(await waits(inBlock(status)), status).toEqual([])
+    for (const status of ['failed', 'superseded', undefined] as const) expect(await waits(inBlock(status)), status).toEqual([3n])
+    // one behind it waits on
+    expect(await waits({ ...PENDING, nonce: 4n, other: inBlock('paid') })).toEqual([4n])
+  })
+
   it('a token payment that waits shows its token; a cancellation, the payment it cancels', () => {
     const usdc = { address: TOKEN, symbol: 'USDC', decimals: 6 }
     const token = { ...PENDING, to: TOKEN, value: 0n, intent: { kind: 'erc20', nonce: 3n, token: usdc, to: TO, amount: 2_000_000n } } as PendingTransfer
@@ -325,7 +334,7 @@ describe('an existing wallet', () => {
   it('a team Safe’s queued transaction on the wallet’s network: its review (screens/transaction.tsx), with Sign and Send', () => {
     const tx = shell(`/safe/${CHAIN}/${OTHER}/tx/${TX_HASH}`).screen
     expect([tx.type, tx.props.chain, tx.props.safe, tx.props.hash, tx.key]).toEqual([TxScreen, CHAIN, OTHER, TX_HASH, `${CHAIN}/${OTHER}/${TX_HASH}`])
-    expect(Object.keys(tx.props.act ?? {}).sort()).toEqual(['held', 'refusal', 'send', 'sign', 'standing'])
+    expect(Object.keys(tx.props.act ?? {}).sort()).toEqual(['held', 'kept', 'propose', 'refusal', 'renew', 'send', 'sign', 'standing'])
   })
 
   it('a team Safe’s Send through the team port, whether the wallet’s own payment waits or not; its Activity', () => {
@@ -426,7 +435,7 @@ describe('before the wallet is read', () => {
     expect(at("if (view && 'wallet' in view) {")).toBeGreaterThan(at("if (view === 'choose')"))
     // Home for the reviewed Safe under the panel while the wallet is made (screens/ready-over.tsx)
     expect(at("<WalletShell path={standIn ? '/' : path} reload")).toBeGreaterThan(at("if (view && 'wallet' in view) {"))
-    expect(at('<HoldButton label="Hold to create wallet"')).toBeGreaterThan(at("<WalletShell path={standIn ? '/' : path} reload"))
+    expect(at('<SetupReview')).toBeGreaterThan(at("<WalletShell path={standIn ? '/' : path} reload"))
     expect(src.match(/<WalletShell /g)).toHaveLength(2)
     expect(at('<WalletShell key="settings" path={path} wallet={null}')).toBeGreaterThan(0)
     expect(at('<WalletShell key="settings" path={path} wallet={null}')).toBeLessThan(at("if (view === 'welcome')"))
@@ -438,17 +447,18 @@ describe('the routes the test networks’ wallet takes', () => {
   const local = { DEV: true, VITE_FLAT_RPC: 'http://127.0.0.1:8545' }
 
   it('our screens’ routes on the test networks; the local chain’s as before', () => {
-    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/activity/back`, `${HOME}/activity/native`, `${HOME}/activity/${TOKEN}`, `${HOME}/activity/tx/${TX_HASH}`, `${HOME}/activity/tx/${TX_HASH}%3A7`, `${HOME}/token/native`, `${HOME}/owners`, `${HOME}/tx/${TX_HASH}`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`, `/join/${SAFE}`, `${HOME}/sites`, `/safe/84532/${OTHER}/sites`])
+    for (const path of ['/', '/settings', '/settings/lock', '/settings/password', '/settings/networks', '/security', '/security/lock', '/security/password', '/security/use-password', '/security/words', '/setup/start/words', '/settings/use-password', HOME, `${HOME}/details`, `${HOME}/waiting`, `${HOME}/receive`, `${HOME}/send`, `${HOME}/send/pick/native`, `${HOME}/send/token/${TOKEN}`, `${HOME}/send/waiting`, `${HOME}/activity`, `${HOME}/activity/back`, `${HOME}/activity/native`, `${HOME}/activity/${TOKEN}`, `${HOME}/activity/tx/${TX_HASH}`, `${HOME}/activity/tx/${TX_HASH}%3A7`, `${HOME}/token/native`, `${HOME}/owners`, `${HOME}/tx/${TX_HASH}`, '/join', `/join/${CHAIN}/${SAFE}`, `/join/${CHAIN}/${SAFE}/sending`, `/join/${CHAIN}/${SAFE}/guide`, `/join/${CHAIN}/${SAFE}/guide/choose`, `/join/${CHAIN}/${SAFE}/guide/rotate/1`, `/join/421614/${SAFE}/guide/add/2`, `/join/${SAFE}`, `${HOME}/sites`, `/safe/84532/${OTHER}/sites`, '/check', `/check/${CHAIN}/${SAFE}`])
       expect(walletRoute(path, testnets, true), path).toBe('ordinary')
-    for (const path of ['/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, '/join/0xab', `/join/${SAFE}/key`, '/words', `${HOME}/tx/0xab`, `${HOME}/activity/usdc`, `${HOME}/activity/back/native`, `${HOME}/activity/native/84532`, `${HOME}/activity/tx`, `${HOME}/activity/tx/0xab`, `${HOME}/activity/tx/${TX_HASH}%3A`, `${HOME}/activity/tx/${TX_HASH}/84532`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24', `${HOME}/sites/x`, `/safe/1/${SAFE}/sites`])
+    for (const path of ['/join/test', '/join/regular', '/join/scan', `/join/31337/${SAFE}`, `/join/${CHAIN}/${SAFE}/refused`, `/join/${CHAIN}/${SAFE}/guide/add`, `/join/${CHAIN}/${SAFE}/guide/bogus/1`, `/join/${CHAIN}/${SAFE}/guide/add/3`, '/join/0xab', `/join/${SAFE}/key`, '/words', `${HOME}/tx/0xab`, `${HOME}/activity/usdc`, `${HOME}/activity/back/native`, `${HOME}/activity/native/84532`, `${HOME}/activity/tx`, `${HOME}/activity/tx/0xab`, `${HOME}/activity/tx/${TX_HASH}%3A`, `${HOME}/activity/tx/${TX_HASH}/84532`, `${HOME}/send/pick/usdc`, `${HOME}/send/waiting/0xab`, `/safe/31337/${SAFE}`, `/safe/1/${SAFE}/details`, '/settings/Networks', '/security/words24', `${HOME}/sites/x`, `/safe/1/${SAFE}/sites`, '/check/scan', `/check/1/${SAFE}`, `/check/${SAFE}`, `/check/${CHAIN}/0xab`])
       expect(walletRoute(path, testnets, true), path).toBeNull()
-    for (const path of [`/safe/31337/${SAFE}`, `/safe/31337/${SAFE}/details`, `${HOME}/sites`, '/settings/lock', '/security'])
+    for (const path of [`/safe/31337/${SAFE}`, `/safe/31337/${SAFE}/details`, `${HOME}/sites`, '/settings/lock', '/security/lock'])
       expect(walletRoute(path, local, true), path).toBeNull()
-    for (const path of [`/safe/31337/${SAFE}/receive`, `/safe/31337/${SAFE}/sites`]) expect(walletRoute(path, local, true), path).toBe('ordinary')
+    // Security for its recovery words, which the local wallet has too (#274)
+    for (const path of [`/safe/31337/${SAFE}/receive`, `/safe/31337/${SAFE}/sites`, '/security', '/security/words', '/setup/start/words']) expect(walletRoute(path, local, true), path).toBe('ordinary')
   })
 
   it('the welcome’s doors in both: the intros and the setups they and More options start (Q290, Q298)', () => {
-    const doors = ['/setup/start/wallet', '/setup/start/safe', '/setup/start/wallet/next', '/setup/start/safe/next', '/setup/device/phone', '/setup/device/board']
+    const doors = ['/setup/start/wallet', '/setup/start/wallet/other', '/setup/start/safe', '/setup/start/wallet/next', '/setup/start/safe/next', '/setup/device/phone', '/setup/device/board']
     for (const path of doors) {
       expect(walletRoute(path, testnets, true), path).toBe('ordinary')
       expect(walletRoute(path, local, true), path).toBe('ordinary')
@@ -720,6 +730,46 @@ describe('WalletShell auto-check for pending transfers', () => {
       expect(asked.filter((h) => h === SECOND).length).toBeGreaterThan(6)
       expect(waits.filter((n) => n > 1)).toEqual([2, 4, 8, 16, 32])
       expect(reload).not.toHaveBeenCalled()
+    } finally {
+      await unmount()
+    }
+  })
+
+  it('a payment in no block when the wallet was read: the Safe’s nonce is watched, and the wallet read again once it moved past', async () => {
+    // each wait of RECHECK_MS ends when `next` says so
+    const waits: (() => void)[] = []
+    const real = globalThis.setTimeout
+    vi.stubGlobal('setTimeout', (f: () => void, ms = 0, ...rest: unknown[]) => (ms === RECHECK_MS ? waits.push(f) : real(f, ms, ...rest)))
+    const next = () => act(async () => {
+      expect(waits).toHaveLength(1)
+      waits.shift()!()
+      await new Promise((r) => real(r, 5))
+    })
+    let nonce = 3n
+    const readContract = vi.fn(async () => nonce)
+    const resolve = vi.fn()
+    flatOwnerMocks.connectFlat = async () => ({ chain: CHAIN, client: { readContract } })
+    flatOwnerMocks.resolveFlatPayment = resolve
+    const w: ShellWallet = {
+      account: { ...account, nonce: 3n },
+      chain: CHAIN,
+      pending: { ...PENDING, nonce: 3n, included: undefined },
+      send: h('main', null) as VNode,
+      siteBar: null,
+      asks: null,
+    }
+    const { reload, unmount } = await mountShell(w)
+    try {
+      await next()
+      expect(readContract).toHaveBeenCalled()
+      expect(reload).not.toHaveBeenCalled()
+      readContract.mockRejectedValueOnce(new Error('HTTP request failed.'))
+      await next()
+      expect(reload).not.toHaveBeenCalled()
+      nonce = 4n
+      await next()
+      expect(reload).toHaveBeenCalledOnce()
+      expect(resolve).not.toHaveBeenCalled()
     } finally {
       await unmount()
     }

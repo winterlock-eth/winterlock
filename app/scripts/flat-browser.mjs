@@ -93,6 +93,7 @@ try {
     await by('welcome-flat-open').click()
     await by('flat-open').click()
   }
+  await by('lock-choice-password').click()
   await by('password-new').fill('local test password')
   await by('password-again').fill('local test password')
   await by('password-set').click()

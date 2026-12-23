@@ -244,6 +244,35 @@ export async function reserveFlatUse(db: IDBDatabase, key: string, previous: Sea
   await fin
 }
 
+/** Writes settings of the wallet whose keys are in the record `keys`, only while that record is
+ * there, in one transaction: a wallet deleted meanwhile (wipe) leaves nothing to the next one. The
+ * caller holds the lock under which `keys` is first written, so the record is its own wallet's.
+ * `sent`: what the error adds where a payment may be on its way. */
+export async function writeOfWallet(db: IDBDatabase, keys: string, records: { key: string; value: unknown }[], mode: 'put' | 'add' = 'put',
+  sent = ' A payment it already sent may still go through.'): Promise<void> {
+  const sealed = await Promise.all(records.map((r) => sealRecord(db, 'settings', r)))
+  const t = db.transaction('settings', 'readwrite', STRICT)
+  const fin = done(t)
+  const store = t.objectStore('settings')
+  let deleted = false
+  const read = store.getKey(keys)
+  read.onsuccess = () => {
+    if (read.result === undefined) {
+      deleted = true
+      t.abort()
+      return
+    }
+    for (const r of sealed) {
+      const req = mode === 'add' ? store.add(r) : store.put(r)
+      // an error aborts the transaction; the abort is what rejects
+      req.onerror = (e) => e.preventDefault()
+    }
+  }
+  await fin.catch((e) => {
+    throw deleted ? new Error(`This wallet was deleted from this browser.${sent}`) : e
+  })
+}
+
 /** A setting's value. Sealed settings are undefined while locked. */
 export async function setting<T>(db: IDBDatabase, key: string): Promise<T | undefined> {
   const r = await get<{ key: string; value: T; sealed?: Sealed }>(db, 'settings', key)

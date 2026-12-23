@@ -16,7 +16,7 @@ import { safeState } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import { type ChainResult, findByRelayer, findByService, findOnChain } from '../lib/find-safes'
 import { flatNetworkName } from '../lib/flat-networks'
-import { type FlatAccount, type TeamOwner, connectFlat, grantTeamKey, readJoin, teamState } from '../lib/flat-owner'
+import { type FlatAccount, type TeamOwner, connectFlat, grantTeamKey, readJoin, teamRegistration, teamState } from '../lib/flat-owner'
 import { type Env, isOwnerOf, queue } from '../lib/flows'
 import type { Core } from '../lib/keylog'
 import { hiddenHashes } from '../lib/queue-hidden'
@@ -121,9 +121,9 @@ export function walletJoin(wallet: Wallet, chain: number, manager: () => Core & 
         ])
       ).flat()
       const found = foundSafes(results, wallet)
-      // nothing found, and no way answered: say why
-      const errors = results.filter((r) => r.error)
-      if (!found.length && errors.length === results.length && errors[0]) throw new Error(errors[0].error)
+      // nothing found, and a way that didn't answer could have one: say why, never as if there were none
+      const error = results.find((r) => r.error)?.error
+      if (!found.length && error) throw new Error(error)
       return found
     },
     async read(_env, c, safe) {
@@ -140,6 +140,7 @@ export function walletJoin(wallet: Wallet, chain: number, manager: () => Core & 
         session.end()
       }
     },
+    keyed: async (env, c, safe) => (await teamRegistration(env.db, c, safe)) !== null,
     async waits(env, c, safe) {
       here(c)
       return waitsForYou(env, wallet.owner, c, getAddress(safe))

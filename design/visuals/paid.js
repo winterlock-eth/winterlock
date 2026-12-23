@@ -1,101 +1,367 @@
-// V-44: the blocks (components.css, 53; 16 Dec, the one picture since 17 Dec): a payment from the
-// moment it is sent to its end, drawn in DM Mono characters on a grid of COLS × ROWS, square at DM
-// Mono's advance (0.6 em) and the grid's row (--leading-tight, 1.2 em); on a short panel the same
-// picture on half the grid, 14 × 7, at the same character size (17 Dec). An ES module with nothing
-// to load: it returns each character, what it shows first and when it changes; components.css moves
-// them, in CSS alone, and draws the end frame at once with reduced motion.
-//   A field of hex fills from left to right, a front at the slant (--slant, 18.3°) crossing it in
-//   a beat and a half, and while the payment waits each character switches to another hex and
-//   back, 9 beats apart (a loop of 18 beats, 6.1 s). Once paid, a beat after, it resolves into the
-//   check, the state glyph's own stroke (icons.svg, state-yes) in amber characters, behind a front
-//   of a beat and a half; on a failure it stops switching, and behind a slower front (two beats)
-//   each character dims away or becomes the cross, the state glyph state-no, in the night's red.
-// The times are in ms, on the beat of the system's characters (BEAT, 0.34 s). A character changes at
-// least a beat apart: it first switches a beat or more after it shows, then 9 beats apart, and once
-// it ends a beat or more after its last switch; so nothing changes more than 3 times a second.
+// V-44: a payment's picture from the moment it is signed to its end (components.css, 53 and 60;
+// 22 Dec, Max's pick D7, in the place of the blocks of 16 Dec): the 64 hex characters of the
+// payment's own hash (23 Dec: "use exactly those"), each at a place of its own in a turning field
+// while it is sent, slower and warmer once the relayer has put it on its way, then flying together
+// into the check in amber once it is paid, or into the cross in the night's red on a failure; while
+// a shared Safe's payment waits for signatures the field turns slowly. The check and the cross are
+// the state glyphs' own strokes (icons.svg, state-yes and state-no), each made of the same 64
+// characters and no other. Another hash (the transaction's, once it is known) takes the first one's
+// place character by character, each where it is. An ES module with nothing to load: paidPicture
+// draws on a canvas in the tokens' colours, read from the canvas's own style. It draws only while
+// something moves: not on a hidden page, nor once the check or the cross stands; with reduced
+// motion one still frame a phase.
+//
+// Characters that stood elsewhere on the page can fly into the field (`fly`; 23 Dec, Max, Q406, Q409).
 
-export const COLS = 28;
-export const ROWS = 14;
-export const BEAT = 340;
-
-const RAMP = ' .:-=+*%#';
-const HEX = '0123456789abcdef';
-const ADVANCE = 0.6, LINE = 1.2; // a cell's width and height, in em
-const SLANT = Math.tan((18.3 * Math.PI) / 180);
-// How many beats each front takes to cross the field: the fill, the check's, the cross's.
-const FRONT = { waiting: 1.5, paid: 1.5, failed: 2 };
-
-// The check and the cross: icons.svg's state-yes, M5 12.5 9.5 17 19 7, and state-no, M6.5 6.5
-// 17.5 17.5 M17.5 6.5 6.5 17.5, as their strokes, at a stroke of 3, seen through 2 2 20 20 so they
-// fill more of the square.
-const CHECK = [[[5, 12.5], [9.5, 17]], [[9.5, 17], [19, 7]]];
-const CROSS = [[[6.5, 6.5], [17.5, 17.5]], [[17.5, 6.5], [6.5, 17.5]]];
-const GLYPH_HALF = 1.5, GLYPH_BOX = [2, 2, 20];
-
-const toSegment = (px, py, [ax, ay], [bx, by]) => {
-  const dx = bx - ax, dy = by - ay;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+/** How full the field is: the characters floating while it waits, and their size in px. The one
+ * place to change it: `airy` on the Payment screen, `bar` in the submitting strip. */
+export const LOOKS = {
+  airy: { floating: 64, size: 11 },
+  bar: { floating: 14, size: 8 },
 };
 
+/** How many seconds the way to a failure's cross takes: the characters drop to the picture's foot,
+ * red as they land, lie there a moment, then rise into it, quicker than they fell (23 Dec, Max, Q407). */
+export const FAIL = 1.95;
+/** How many seconds a flight into the field takes (`fly`). */
+export const FLIGHT = 1.1;
+
+// The strokes of state-yes and state-no, seen through 2 2 20 20 on a grid of characters, each 0.6
+// of its size wide and its row 1.2 of it tall; HALF, half a stroke's width: with these, each mark
+// takes exactly a hash's 64 characters.
+const STROKES = {
+  paid: [[[5, 12.5], [9.5, 17]], [[9.5, 17], [19, 7]]],
+  failed: [[[6.5, 6.5], [17.5, 17.5]], [[17.5, 6.5], [6.5, 17.5]]],
+};
+const HALF = { paid: 1.2, failed: 0.8 };
+const COLS = 26, ROWS = 13, WIDE = 0.6, TALL = 1.2;
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const smoothstep = (a, b, x) => {
+  const t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
 // A number from 0 to 1 for two integers, the same every time.
 const hash = (a, b) => {
   let x = Math.imul(a + 1, 374761393) ^ Math.imul(b + 1, 668265263);
   x = Math.imul(x ^ (x >>> 13), 1274126177);
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 };
-
-// How many of a cell's 3 × 3 samples are inside `hit(u, v)`, u and v from 0 to 1 across the square
-// of `cols` × `rows` cells.
-const sample = (c, r, cols, rows, hit) => {
-  let n = 0;
-  for (let sy = 0; sy < 3; sy++) {
-    for (let sx = 0; sx < 3; sx++) if (hit((c + (sx + 0.5) / 3) / cols, (r + (sy + 0.5) / 3) / rows)) n++;
-  }
-  return n;
+const toSegment = (px, py, [ax, ay], [bx, by]) => {
+  const dx = bx - ax, dy = by - ay;
+  const t = clamp01(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 };
 
-const rampOf = (n) => RAMP[Math.max(1, Math.round((n / 9) * 8))];
-
-// A state glyph's strokes on a grid of `cols` × `rows`, row by row: each cell's share of its samples
-// on a stroke (0 to 9) and how far the front at the slant has to come to reach it (0 to 1; it leans
-// as the slant does, its top ahead, so a cell lower down is reached later).
-function glyph(strokes, cols, rows) {
-  const [bx, by, size] = GLYPH_BOX;
-  const wide = (cols - 1) * ADVANCE + (rows - 1) * LINE * SLANT;
+/** The cells of the check ('paid') or the cross ('failed') on the grid of 26 × 13, one for each of
+ * a hash's 64 characters: those the strokes reach. */
+export function markCells(end) {
   const cells = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const hits = sample(c, r, cols, rows, (u, v) => {
-        const px = bx + u * size, py = by + v * size;
-        return Math.min(...strokes.map(([a, b]) => toSegment(px, py, a, b))) <= GLYPH_HALF;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const reached = Array.from({ length: 9 }).some((_, i) => {
+        const px = 2 + ((c + ((i % 3) + 0.5) / 3) / COLS) * 20;
+        const py = 2 + ((r + (Math.floor(i / 3) + 0.5) / 3) / ROWS) * 20;
+        return STROKES[end].some(([a, b]) => toSegment(px, py, a, b) <= HALF[end]);
       });
-      cells.push({ c, r, hits, along: (c * ADVANCE + r * LINE * SLANT) / wide });
+      if (reached) cells.push({ c, r });
     }
   }
   return cells;
 }
 
-/** The blocks at `end` ('waiting', 'paid' or 'failed') as their cells, `rows` rows of `cols` (ROWS
- * of COLS; a short panel's half the grid, COLS / 2 × ROWS / 2), row by row, each with its hex (hex)
- * and the hex it switches to while it waits (alt, never the same), when it shows (fill) and first
- * switches (swap), in ms from the picture's start; and, once it ends, its character then (the
- * check's in amber, the cross's in red, or a space) and when it changes (at), in ms from the end.
- * While it waits every character is a space. On any grid the fronts take the same beats. */
-export function blocksArt(end, cols = COLS, rows = ROWS) {
-  return glyph(end === 'failed' ? CROSS : CHECK, cols, rows).map(({ c, r, hits: on, along }) => {
-    const h = Math.floor(hash(c, r) * 16);
-    const hits = end === 'waiting' ? 0 : on;
-    const fill = Math.round(FRONT.waiting * BEAT * along);
-    return {
-      ch: hits ? rampOf(hits) : ' ',
-      amber: end === 'paid' && hits > 0,
-      danger: end === 'failed' && hits > 0,
-      hex: HEX[h],
-      alt: HEX[(h + 1 + Math.floor(hash(r + cols, c + rows) * 15)) % 16],
-      fill,
-      swap: fill + BEAT + Math.round(9 * BEAT * hash(c + rows, r + cols)),
-      at: BEAT + Math.round(FRONT[end === 'failed' ? 'failed' : 'paid'] * BEAT * along),
-    };
+// A mark's places, in an order that spreads any first part of them over the whole mark.
+const places = (end) =>
+  markCells(end)
+    .map((cell, i) => ({ cell, order: hash(i, 97) }))
+    .sort((a, b) => a.order - b.order)
+    .map(({ cell: { c, r } }) => ({ x: (c + 0.5 - COLS / 2) * WIDE, y: (r + 0.5 - ROWS / 2) * TALL }));
+const PLACES = { paid: places('paid'), failed: places('failed') };
+
+// A hash's 64 characters: each one's place in the field, spread through a ball by a sequence that
+// leaves no gaps and no clumps, however few of the first ones show.
+const FIELD = Array.from({ length: 64 }, (_, i) => {
+  const at = (step) => (0.5 + (i + 1) * step) % 1;
+  const around = at(0.8191725134) * Math.PI * 2;
+  const up = Math.acos(2 * at(0.6710436067) - 1);
+  const out = Math.cbrt(at(0.5497004779));
+  return {
+    x: out * Math.sin(up) * Math.cos(around),
+    y: out * Math.cos(up),
+    z: out * Math.sin(up) * Math.sin(around),
+    warm: hash(i, 41), speed: 0.35 + hash(i, 53) * 0.55, phase: hash(i, 61) * Math.PI * 2,
+  };
+});
+
+/** The picture at rest in `phase`: 'signatures', 'sending', 'sent', 'paid' or 'failed'; its
+ * still frame, too. `t` and `turn` are its clocks; `calm`, `sent` and `end` how far it is into the
+ * wait for signatures, into Sent and into its end (0 to 1); `mark`, the end it comes to. */
+export const motionAt = (phase) => ({
+  t: 0.8, turn: 0.4,
+  calm: phase === 'signatures' ? 1 : 0,
+  sent: phase === 'sent' || phase === 'paid' ? 1 : 0,
+  end: phase === 'paid' || phase === 'failed' ? 1 : 0,
+  mark: phase === 'failed' ? 'failed' : 'paid',
+});
+
+const toward = (v, to, by) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
+
+/** The picture `dt` seconds on, moving toward `phase`: about 1 s into Sent, 1.35 s to the end's
+ * last frame, its mark whole after half of that; a failure takes FAIL.
+ * The mark changes only while none stands. */
+export function advance(s, phase, dt) {
+  const to = motionAt(phase);
+  const mark = s.end === 0 ? to.mark : s.mark;
+  const calm = toward(s.calm, to.calm, dt / 0.95);
+  // a failure keeps the colour it came with
+  const sent = toward(s.sent, phase === 'failed' ? s.sent : to.sent, dt / 0.95);
+  const endTo = mark === to.mark ? to.end : 0;
+  const end = toward(s.end, endTo, dt / (endTo > s.end ? (mark === 'failed' ? FAIL : 1.35) : 0.65));
+  const slow = lerp(1, 0.4, calm);
+  const pace = lerp(1, 0.42, sent) * slow * (1 - smoothstep(0, 0.2, end));
+  return { t: s.t + dt * slow, turn: s.turn + dt * 0.6 * pace, calm, sent, end, mark };
+}
+
+/** Whether nothing moves any more: the check or the cross of `phase` stands. */
+export const isStill = (s, phase) => (phase === 'paid' || phase === 'failed') && s.end === 1 && s.mark === phase;
+
+const mix = (a, b, t) => [0, 1, 2].map((i) => lerp(a[i], b[i], clamp01(t)));
+
+/** A hash's 64 hex characters, without its 0x, in lower case. */
+export const charsOf = (hash) => hash.replace(/^0x/, '').toLowerCase();
+
+/** The character at place `i` while the text `from` turns into `to`, `at` of the way (0 to 1), and
+ * how much of it shows: each one that differs fades out, then in as the new one where it is, one
+ * after another; one that stays the same never fades. */
+export function charAt(from, to, at, i) {
+  if (from[i] === to[i]) return { ch: to[i], shows: 1 };
+  const own = clamp01(at * 2 - hash(i, 17));
+  return { ch: own < 0.5 ? from[i] : to[i], shows: Math.abs(1 - 2 * own) };
+}
+
+// Where each character stands on `w` × `h`, from its middle: the look's first characters float over
+// the whole of it, fading before its edges; at the end every character comes to its cell of the
+// mark, or, where a drawn check ends it (`drawn`), they meet in the middle and go. `said`: the text,
+// and the one it takes the place of. `all`: the ones that don't float too, unseen.
+function characters(w, h, look, s, said, ink, drawn, all) {
+  const falls = s.mark === 'failed' && !drawn;
+  const home = falls ? 0 : smoothstep(0, 0.5, s.end);
+  const yaw = s.turn * (1 - home);
+  const pitch = (0.26 * Math.sin(s.t * 0.55) + 0.14) * (1 - home);
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw), cosX = Math.cos(pitch), sinX = Math.sin(pitch);
+  // the mark as tall as the room lets it be, and no larger than reads as one picture
+  const mark = Math.min(12, (h * 0.98) / (ROWS * TALL), (w * 0.8) / (COLS * WIDE));
+  const out = [];
+  FIELD.forEach((p, i) => {
+    const floats = i < look.floating;
+    const place = drawn ? { x: 0, y: 0 } : PLACES[s.mark][i];
+    if (!floats && !all && (drawn || (home === 0 && !falls))) return;
+    const sway = 0.05 * (1 - 0.55 * s.sent) * (1 - (falls ? smoothstep(0, 0.1, s.end) : home));
+    const x0 = p.x + Math.sin(s.t * p.speed + p.phase) * sway;
+    const y0 = p.y + Math.cos(s.t * p.speed * 0.85 + p.phase) * sway;
+    const x1 = x0 * cosY + p.z * sinY;
+    const z1 = p.z * cosY - x0 * sinY;
+    const y1 = y0 * cosX - z1 * sinX;
+    const z = (y0 * sinX + z1 * cosX) * (1 - home);
+    const near = 3.4 / (3.4 + z);
+    const close = clamp01((1 - z) / 2);
+    const at = { x: x1 * near * w * 0.38, y: y1 * near * h * 0.4 };
+    const end = { x: place.x * mark, y: place.y * mark };
+    const edge = 1 - smoothstep(0.82, 1, Math.max(Math.abs(at.x) / (w / 2), Math.abs(at.y) / (h / 2)));
+    const waits = lerp(0.28, 1, close ** 1.2) * edge;
+    const { ch, shows } = charAt(said.from, said.to, said.at, i);
+    const cool = close > 0.6 ? ink.bright : close > 0.3 ? ink.violet : ink.muted;
+    const warm = mix(cool, ink.amber, s.sent * smoothstep(0.35, 0.8, close) * (p.warm > 0.45 ? 1 : 0.25));
+    const small = look.size * lerp(0.75, 1.25, close);
+    const c = { i, ch, z };
+    if (falls) {
+      const way = falling(i, s.end, at, end, h, look.size);
+      out.push({ ...c, x: way.x, y: way.y, size: lerp(small, mark, way.home), color: mix(warm, ink.danger, way.red), alpha: shows * way.shows(floats ? waits : 0) });
+      return;
+    }
+    out.push({
+      ...c,
+      x: lerp(at.x, end.x, home), y: lerp(at.y, end.y, home),
+      size: lerp(small, drawn ? look.size : mark, home),
+      color: mix(warm, s.mark === 'failed' ? ink.danger : ink.amber, smoothstep(0.02, 0.3, s.end)),
+      alpha: shows * (!floats && drawn ? 0 : drawn ? waits * (1 - smoothstep(0.2, 0.45, s.end)) : lerp(floats ? waits : 0, 1, home)),
+    });
   });
+  return out;
+}
+
+// The way to a failure's cross, for character `i`, `e` of the way (0 to 1), from
+// its place in the field `at` to its cell `to`: how far it is into its cell's size (`home`), how red,
+// and how much of it shows, from how much did in the field.
+function falling(i, e, at, to, h, size) {
+  const t = e * FAIL;
+  const down = clamp01((t - hash(i, 71) * 0.38) / 0.65);
+  const rise = smoothstep(0, 1, (t - 1.2 - hash(i, 83) * 0.24) / 0.5);
+  // a low heap on the picture's foot, no row of it
+  const foot = { x: at.x + (hash(i, 79) - 0.5) * size * 2, y: h / 2 - size * (0.8 + hash(i, 73) * 2) };
+  const x = lerp(at.x, foot.x, down), y = lerp(at.y, foot.y, down * down);
+  return { x: lerp(x, to.x, rise), y: lerp(y, to.y, rise), home: rise, red: smoothstep(0.2, 1, down), shows: (was) => lerp(lerp(was, 0.85, down), 1, rise) };
+}
+
+// A flight's character on its way (0 to 1), from where it stood in the window to its place in the
+// field `c`, whose middle is at `mid`: one lifts off after another, each on a path of its own, and
+// takes the field's character half way. One that stood nowhere comes on as the others arrive.
+function flown(c, from, way, mid) {
+  const to = { ...c, x: mid.x + c.x, y: mid.y + c.y };
+  if (!from) return { ...to, alpha: c.alpha * smoothstep(0.5, 1, way) };
+  const own = clamp01((way - 0.3 * (c.i / FIELD.length)) / 0.7);
+  const e = smoothstep(0, 1, own);
+  const turns = clamp01((own - 0.35) / 0.3);
+  const bow = Math.sin(e * Math.PI) * (hash(c.i, 89) - 0.5) * 48;
+  return {
+    ...to,
+    x: lerp(from.x, to.x, e) + bow, y: lerp(from.y, to.y, e),
+    size: lerp(from.size, c.size, e),
+    color: mix(from.color, c.color, e),
+    ch: turns < 0.5 ? from.ch : c.ch,
+    alpha: lerp(1, c.alpha, smoothstep(0.55, 1, own)) * (from.ch === c.ch ? 1 : Math.abs(1 - 2 * turns)),
+  };
+}
+
+// The characters on `ctx`, whose own middle is at `mid`, the nearer over the farther.
+function paint(ctx, list, mid, font) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const f of list.filter((c) => c.alpha > 0.02).sort((a, b) => b.z - a.z)) {
+    ctx.font = `500 ${f.size.toFixed(1)}px ${font}`;
+    ctx.fillStyle = `rgba(${f.color.map(Math.round).join(',')},${clamp01(f.alpha).toFixed(3)})`;
+    ctx.fillText(f.ch, mid.x + f.x, mid.y + f.y);
+  }
+}
+
+/** A computed colour's red, green and blue, 0 to 255: "rgb(240, 162, 58)", or a mixed token's
+ * "color(srgb 0.6 0.6 0.65)", whose parts go from 0 to 1. */
+export const rgbOf = (color) =>
+  color.match(/[\d.]+(?:e-?\d+)?/g).slice(0, 3).map((n) => Number(n) * (color.startsWith('color(') ? 255 : 1));
+
+// The tokens' colours on the canvas's own ground, and the code face.
+function readInk(canvas) {
+  const style = getComputedStyle(canvas);
+  const rgb = (token) => {
+    canvas.style.color = `var(${token})`;
+    return rgbOf(style.color);
+  };
+  const ink = {
+    bright: rgb('--state-violet-text-dark'), violet: rgb('--state-violet'), muted: rgb('--ink-muted-night'),
+    amber: rgb('--state-amber'), danger: rgb('--state-danger-night'), font: style.getPropertyValue('--font-mono'),
+  };
+  canvas.style.color = '';
+  return ink;
+}
+
+/** Starts the picture on `canvas` at `phase`, in `look` (LOOKS), of the 64 hex characters of `hash`:
+ * `to` moves it to another phase, `say` to another hash, `stop` ends it. `drawn`: the characters meet
+ * in the middle and go at Paid, where a check is drawn over them. `still`: one still frame a phase, as
+ * with reduced motion. `fly`: the characters come from `from`, their places in the window (`{ ch, x, y, size,
+ * color }`), into the field, wherever that then is, drawn on
+ * `over`, a canvas over the whole window, until they are in it; `done` is called once then, or as the
+ * picture is stopped or the page hidden before. */
+export function paidPicture(canvas, { look, phase, hash: first, drawn = false, still = false }) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { to() {}, say() {}, fly(_, __, done) { done(); }, stop() {} };
+  const quiet = still || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let motion = motionAt(phase);
+  let said = { from: charsOf(first), to: charsOf(first), at: 1 };
+  let ink, w, h, last;
+  let id = 0;
+  let flight = null;
+  const show = () => {
+    ink ??= readInk(canvas);
+    const list = characters(w, h, look, motion, said, ink, drawn, !!flight);
+    ctx.clearRect(0, 0, w, h);
+    if (!flight) return paint(ctx, list, { x: w / 2, y: h / 2 }, ink.font);
+    const box = canvas.getBoundingClientRect();
+    const mid = { x: box.left + w / 2, y: box.top + h / 2 };
+    flight.ctx.clearRect(0, 0, innerWidth, innerHeight);
+    paint(flight.ctx, list.map((c) => flown(c, flight.from[c.i], flight.at, mid)), { x: 0, y: 0 }, ink.font);
+  };
+  const size = (el, on, wide, tall) => {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    el.width = Math.round(wide * dpr);
+    el.height = Math.round(tall * dpr);
+    on.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  const fit = () => {
+    ({ width: w, height: h } = canvas.getBoundingClientRect());
+    size(canvas, ctx, w, h);
+    show();
+  };
+  const land = () => {
+    if (!flight) return;
+    const { done } = flight;
+    flight = null;
+    show();
+    done();
+  };
+  const stands = () => isStill(motion, phase) && said.at === 1 && !flight;
+  const frame = (now) => {
+    // the wait for signatures may be long: half the frames are enough for its slow turn
+    if (motion.calm === 1 && phase === 'signatures' && said.at === 1 && !flight && now - last < 30) {
+      id = requestAnimationFrame(frame);
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    motion = advance(motion, phase, dt);
+    said = { ...said, at: Math.min(1, said.at + dt / 1.35) };
+    last = now;
+    if (flight) flight.at = Math.min(1, flight.at + dt / FLIGHT);
+    if (flight?.at === 1) land();
+    else show();
+    id = stands() ? 0 : requestAnimationFrame(frame);
+  };
+  const run = () => {
+    if (quiet) {
+      motion = motionAt(phase);
+      said = { ...said, at: 1 };
+      show();
+    } else if (!id && !document.hidden && !stands()) {
+      last = performance.now();
+      id = requestAnimationFrame(frame);
+    }
+  };
+  const rest = () => {
+    cancelAnimationFrame(id);
+    id = 0;
+    land();
+  };
+  const seen = () => (document.hidden ? rest() : run());
+  fit();
+  run();
+  const watch = new ResizeObserver(fit);
+  watch.observe(canvas);
+  document.addEventListener('visibilitychange', seen);
+  // the code face may come after the first frame, which a still picture would keep
+  void document.fonts.ready.then(show);
+  return {
+    to(next) {
+      phase = next;
+      run();
+    },
+    say(next) {
+      const to = charsOf(next);
+      if (to === said.to) return;
+      said = { from: Array.from(to, (_, i) => charAt(said.from, said.to, said.at, i).ch).join(''), to, at: 0 };
+      run();
+    },
+    fly(from, over, done) {
+      const on = over.getContext('2d');
+      if (quiet || document.hidden || !on) return done();
+      land();
+      size(over, on, innerWidth, innerHeight);
+      flight = { from, ctx: on, at: 0, done };
+      show();
+      run();
+    },
+    stop() {
+      rest();
+      watch.disconnect();
+      document.removeEventListener('visibilitychange', seen);
+    },
+  };
 }

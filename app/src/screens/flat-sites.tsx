@@ -22,7 +22,7 @@ import { type FlatAsk, flatDapps } from '../lib/flat-dapps'
 import { type FlatAccount, connectFlat } from '../lib/flat-owner'
 import { STILL_PENDING } from '../lib/flat-relay'
 import { loadSuffixes, suffixesNow } from '../lib/site-name'
-import { BarSheet, ErrorLine, HoldButton, NetworkMark, Panel, Progress, type StepState } from '../ui'
+import { BarSheet, ErrorLine, FootBox, HoldButton, NetworkMark, Panel, Progress, type StepState } from '../ui'
 import { usePermitReads } from './approvals'
 import { signLabel } from './balance-changes'
 import { AskGuard, ConnectedSiteRow, ConnectedSitesNone, MessageAsk, TEXTS as ASK_TEXTS } from './dapp-ask'
@@ -305,11 +305,19 @@ function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatA
     <button type="button" class={cls} disabled={req.busy} onClick={ask.reject} data-testid="dapp-reject">Reject</button>
   )
   const isFullScreen = isFullSiteAsk(ask)
-  const foot = sheet
-    ? `screen-foot stratum--night stratum--grain${warned ? ' screen-foot--stack' : ''}`
-    : 'actions row'
 
   if (isFullScreen) {
+    const txButtons = warned ? (
+      <>
+        {reject('btn btn--primary')}
+        <HoldButton key={ask.id} disabled={req.busy} tone="danger" testid="flat-site-approve" signs label="Hold to sign anyway" onDone={approve} />
+      </>
+    ) : (
+      <>
+        <HoldButton key={ask.id} disabled={req.busy} testid="flat-site-approve" signs label={signLabel('Hold to sign and send', estimate)} onDone={approve} />
+        {reject()}
+      </>
+    )
     return (
       <AskGuard key={ask.id} id={ask.id} guarded>
         <div ref={at} style={{ display: 'flex', flexDirection: 'column', flex: '1 0 auto' }} data-testid="flat-site" data-kind={kind} data-origin={ask.origin}>
@@ -331,22 +339,8 @@ function FlatSiteBody({ ask, wallet, act, sheet }: { ask: FlatAsk; wallet: FlatA
             </div>
           )}
         </div>
-        {tx && tx !== 'checking' && (
-          <div class={foot} data-testid="dapp-buttons">
-            {warned ? (
-              <>
-                {reject('btn btn--primary')}
-                <HoldButton key={ask.id} disabled={req.busy} tone="danger" testid="flat-site-approve" label="Hold to sign anyway" onDone={approve} />
-              </>
-            ) : (
-              <>
-                <HoldButton key={ask.id} disabled={req.busy} testid="flat-site-approve" label={signLabel('Hold to sign and send', estimate)} onDone={approve} />
-                {reject()}
-              </>
-            )}
-          </div>
-        )}
-        {msgAsk && <MessageButtons a={msgAsk} reads={permitReads} onSign={approve} onReject={ask.reject} disabled={req.busy} class={foot} />}
+        {tx && tx !== 'checking' && (sheet ? <FootBox testid="dapp-buttons" class={warned ? 'screen-foot--stack' : undefined}>{txButtons}</FootBox> : <div class="actions row" data-testid="dapp-buttons">{txButtons}</div>)}
+        {msgAsk && <MessageButtons a={msgAsk} reads={permitReads} onSign={approve} onReject={ask.reject} disabled={req.busy} foot={sheet} />}
       </AskGuard>
     )
   }

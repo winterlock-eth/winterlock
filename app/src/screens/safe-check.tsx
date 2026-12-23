@@ -16,8 +16,10 @@ import { short } from '../lib/chain'
 import { CHAINS } from '../lib/chains'
 import { type BookEntry, type Known, type LookAlike, TEXTS as BOOK_CHECK_TEXTS, bookName, howAlike } from '../lib/recipients'
 import { TEXTS as RPC_TEXTS } from '../lib/rpc-errors'
-import { type SafeSigners, SafeCheckError, type ServiceHistory, type Signer, type Verdict, type WayForward, checkSafeSigners, signsHashBased } from '../lib/safe-check'
-import { AddrPic, ErrorLine, Glyph, HoldButton, ShortAddr, Term, icon } from '../ui'
+import { shortAddress } from '../lib/wallet-view'
+import { type AddressCheck, type SafeSigners, SafeCheckError, type ServiceHistory, type Signer, type Verdict, type WayForward, checkSafeSigners, signsHashBased } from '../lib/safe-check'
+import { AddrCopy, AddrPic, ErrorLine, Glyph, HoldButton, Term, icon } from '../ui'
+import { SignKey } from './ask-team'
 import type { SignerKinds } from './owners'
 import { BOOK_TEXTS, BookNaming, Compare } from './recipients'
 
@@ -84,6 +86,13 @@ export const TEXTS = {
   /** the member's own, as the wallet's read labels it: the same label, said as theirs */
   yourWinterlock: { text: 'Your Winterlock signer', tip: 'The wallet recognises a Winterlock signer by its code. That’s a label: the check can’t tell how it signs.' },
   unread: { text: 'Signer · not checked', tip: 'Your RPC endpoint didn’t answer for this signer.' },
+  /** an address checked on its own, not as a Safe's signer (accountWords): where the tips above name
+   * "this Safe" */
+  account: {
+    notKnownTip: (chain: string) =>
+      `There’s no code at this address on ${chain}: an ordinary key, or a Safe or Winterlock signer not created here yet. No transaction by it on ${chain}. “Not seen” isn’t “never signed”: it may have signed on another network, for a Safe, or off chain, as a sign-in or a permit, which leaves no trace.`,
+    passkeyShared: { text: 'Passkey', tip: 'Safe’s shared passkey signer: each Safe that uses it has a key of its own in it, so on its own it can’t be judged.' },
+  },
   /** the verdict's title, and its tip */
   protected: 'A hash-based signer must sign',
   protectedTip: (t: number, n: number, which: string) =>
@@ -176,7 +185,7 @@ export interface CheckWords {
   warning: string | null
 }
 
-function signerWords(s: Signer, r: SafeSigners, chain: string, you?: Address, kinds?: SignerKinds): Omit<SignerWords, 'toReplace'> {
+function signerWords(s: Signer, r: Pick<SafeSigners, 'serviceHistory'>, chain: string, you?: Address, kinds?: SignerKinds): Omit<SignerWords, 'toReplace'> {
   const own = !!you && isAddressEqual(s.address, you)
   const out = (state: MarkState, line: Words) => ({ address: s.address, you: own, state, line })
   // protected only where the library classes it hash-based
@@ -277,6 +286,19 @@ export function checkWords(r: SafeSigners, opts: { you?: Address; kinds?: Signer
   }
 }
 
+/** What the check says of an address that isn't a Safe, in a signer's own words (signerWords): the
+ * same line and state, its tip the whole reason. `you`: the member's Winterlock signer. */
+export function accountWords(a: Extract<AddressCheck, { kind: 'account' }>, you?: Address): { state: MarkState; line: Words } {
+  const { signer } = a
+  const chain = chainName(a.chain)
+  if (signer.kind === 'key' && !signer.published && !signer.delegated && signer.signed.state === 'not-known') return { state: 'pending', line: { text: TEXTS.notKnown, tip: TEXTS.account.notKnownTip(chain) } }
+  if (signer.kind === 'passkey' && signer.quantumSafe === null) return { state: 'unknown', line: TEXTS.account.passkeyShared }
+  // the wallet knows its own signer: the label its own checks gave it
+  if (signer.kind === 'contract' && you && isAddressEqual(signer.address, you)) return { state: 'unknown', line: TEXTS.yourWinterlock }
+  const { state, line } = signerWords(signer, { serviceHistory: { state: 'not-needed' } }, chain, you)
+  return { state, line }
+}
+
 /** Why there is no answer, in one sentence; `retry`: checking again may answer; `failed`: a
  * failure (in the danger text), not an answer that the check can't give here. */
 export function failureWords(e: unknown, chain: number): { text: string; retry: boolean; failed: boolean } {
@@ -309,6 +331,56 @@ const BANDS = 5
  * (`retry`: it shows "Check again"). */
 export type CheckState = { kind: 'reading' } | { kind: 'read'; result: SafeSigners } | { kind: 'failed'; retry: boolean }
 
+/** The check while it reads, saying `what`. */
+export const checkReading = (what: string) => (
+  <section class="safe-check" aria-label="Quantum check" data-testid="safe-check" data-state="reading">
+    <p class="safe-check__reading" role="status">
+      <span class="bands bands--small bands--loading" aria-hidden="true">
+        {Array.from({ length: BANDS }, (_, i) => (
+          <span key={i} class="band" />
+        ))}
+      </span>
+      <span>{what}…</span>
+    </p>
+  </section>
+)
+
+/** The check with no answer: why, and "Check again" (`again`) where that may give one. */
+export function checkFailed(e: unknown, chain: number, again: () => void) {
+  const f = failureWords(e, chain)
+  return (
+    <section class="safe-check" aria-label="Quantum check" data-testid="safe-check" data-state="failed" data-code={e instanceof SafeCheckError ? e.code : 'other'}>
+      <p class={f.failed ? 'safe-check__error' : 't-muted'} role={f.failed ? 'alert' : undefined} data-testid="safe-check-failure">
+        {f.text}
+      </p>
+      {f.retry && (
+        <button type="button" class="btn btn--secondary" data-testid="safe-check-again" onClick={again}>
+          {TEXTS.checkAgain}
+        </button>
+      )}
+    </section>
+  )
+}
+
+/** What the check found of an address that isn't a Safe (design/components.css, 63): the line a
+ * signer's row would have, as the heading, and its reason under it, open, as there is nothing else
+ * to read. */
+export function AccountView(props: { check: Extract<AddressCheck, { kind: 'account' }>; you?: Address }) {
+  const { state, line } = accountWords(props.check, props.you)
+  return (
+    <section class="safe-check" aria-label="Quantum check" data-testid="account-check" data-state={state}>
+      <h2 class="safe-check__verdict" data-testid="account-check-line">
+        <span class="safe-check__label">{TEXTS.label}</span>{' '}
+        <span class={`state-mark state-mark--${state}`}>
+          <Glyph id={GLYPH[state]} />
+          {line.text}
+        </span>
+      </h2>
+      <p data-testid="account-check-why">{line.tip}</p>
+    </section>
+  )
+}
+
 /** Reads the Safe's signers and shows the check. `you`: the member's Winterlock signer. `act`: the
  * way forward as buttons that start the change here; without it none, the change being the Safe's
  * other signers' to make and the screen's own call to action the way on, the verdict's tip saying
@@ -317,8 +389,9 @@ export type CheckState = { kind: 'reading' } | { kind: 'read'; result: SafeSigne
  * is read or fails, for a screen whose words wait on the check. `modulesSaid`: the screen says the
  * Safe has a module itself (joining's refusal), so the note under the verdict is left out. `kinds`:
  * what the wallet's own read says each signer is, a label for a contract the check can't tell.
- * `book`: the signers named from the address book, and named there from their rows (CheckView). */
-export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void; onState?: (s: CheckState) => void; modulesSaid?: boolean; kinds?: SignerKinds; book?: SignerBook }) {
+ * `book`: the signers named from the address book, and named there from their rows (CheckView).
+ * `signs`: the wallet signs for this Safe, said on the member's own row (CheckView). */
+export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void; onState?: (s: CheckState) => void; modulesSaid?: boolean; kinds?: SignerKinds; book?: SignerBook; signs?: boolean }) {
   const { env } = useApp()
   const [result, setResult] = useState<SafeSigners | null>(null)
   const [failure, setFailure] = useState<{ e: unknown } | null>(null)
@@ -346,52 +419,31 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
     }
   }, [props.chain, props.safe, props.you, round])
 
-  if (failure) {
-    const f = failureWords(failure.e, props.chain)
-    return (
-      <section class="safe-check" aria-label="Quantum check" data-testid="safe-check" data-state="failed" data-code={failure.e instanceof SafeCheckError ? failure.e.code : 'other'}>
-        <p class={f.failed ? 'safe-check__error' : 't-muted'} role={f.failed ? 'alert' : undefined} data-testid="safe-check-failure">
-          {f.text}
-        </p>
-        {f.retry && (
-          <button type="button" class="btn btn--secondary" data-testid="safe-check-again" onClick={() => setRound(round + 1)}>
-            {TEXTS.checkAgain}
-          </button>
-        )}
-      </section>
-    )
-  }
-  if (!result)
-    return (
-      <section class="safe-check" aria-label="Quantum check" data-testid="safe-check" data-state="reading">
-        <p class="safe-check__reading" role="status">
-          <span class="bands bands--small bands--loading" aria-hidden="true">
-            {Array.from({ length: BANDS }, (_, i) => (
-              <span key={i} class="band" />
-            ))}
-          </span>
-          <span>{TEXTS.reading}…</span>
-        </p>
-      </section>
-    )
-  return <CheckView result={result} you={props.you} act={props.act} modulesSaid={props.modulesSaid} kinds={props.kinds} book={props.book} />
+  if (failure) return checkFailed(failure.e, props.chain, () => setRound(round + 1))
+  if (!result) return checkReading(TEXTS.reading)
+  return <CheckView result={result} you={props.you} act={props.act} modulesSaid={props.modulesSaid} kinds={props.kinds} book={props.book} signs={props.signs} />
 }
 
 /** The address book from the check's rows, on Adding a Safe (design/components.css, 55): `name`,
- * what the address book calls a signer, null where nothing does; `save`, a signer saved under
- * `name`, or the look-alikes of addresses already known while not `anyway` (lib/recipients.ts,
+ * what the person's own accounts or the address book call a signer, null where nothing does; `save`,
+ * a signer saved under `name` (`contract`: tagged as a contract), or the look-alikes of addresses already known while not `anyway` (lib/recipients.ts,
  * saveToBook); `said`, the last save's words for a screen reader. */
 export interface SignerBook {
   name: (a: Address) => string | null
-  save: (a: Address, name: string, anyway: boolean) => Promise<{ entry: BookEntry } | { alike: (Known & LookAlike)[] }>
+  save: (a: Address, name: string, anyway: boolean, contract: boolean) => Promise<{ entry: BookEntry } | { alike: (Known & LookAlike)[] }>
   said: string
 }
+
+/** Whether the check read code at a signer's address, so the address book tags it as a contract; a
+ * key with an EIP-7702 delegation stays a key. */
+const isContract = (s: Signer) => s.kind !== 'key' && s.kind !== 'undeployed' && s.kind !== 'unknown'
 
 /** The check as read: the threshold, each signer's row, the verdict, the way forward where `act`
  * starts it, and a module's note. `book`: each signer's name from the address book before its short
  * address, "You" before the member's own, and for one nothing names Send's "Add to address book"
- * under its line (BookOffer). */
-export function CheckView(props: { result: SafeSigners; you?: Address; act?: CheckActions; modulesSaid?: boolean; kinds?: SignerKinds; book?: SignerBook }) {
+ * under its line (BookOffer). `signs`: "You can sign" with the amber key on the member's own row,
+ * where the screen knows the wallet signs for a Safe set up as this one (Max, 23 Dec, Q395). */
+export function CheckView(props: { result: SafeSigners; you?: Address; act?: CheckActions; modulesSaid?: boolean; kinds?: SignerKinds; book?: SignerBook; signs?: boolean }) {
   const { result, book } = props
   const w = checkWords(result, { you: props.you, kinds: props.kinds })
   const replace = w.way?.replace
@@ -417,13 +469,14 @@ export function CheckView(props: { result: SafeSigners; you?: Address; act?: Che
                     <span class="safe-check__name" data-testid="safe-check-name">
                       {name}
                     </span>{' '}
-                    <ShortAddr value={s.address} />
+                    <AddrCopy value={s.address} />
                   </>
                 ) : s.you ? (
                   TEXTS.you
                 ) : (
-                  <ShortAddr value={s.address} />
+                  <AddrCopy value={s.address} />
                 )}
+                {s.you && props.signs && <SignKey signs />}
                 {s.toReplace && (
                   <span class="safe-check__tag" data-testid="safe-check-to-replace">
                     {TEXTS.toReplace}
@@ -434,7 +487,7 @@ export function CheckView(props: { result: SafeSigners; you?: Address; act?: Che
                 <Glyph id={GLYPH[s.state]} />
                 {s.line.tip ? <Term tip={s.line.tip}>{s.line.text}</Term> : s.line.text}
               </span>
-              {book && !name && <BookOffer address={s.address} book={book} />}
+              {book && !name && <BookOffer address={s.address} contract={isContract(result.signers[i])} book={book} />}
             </li>
           )
         })}
@@ -472,8 +525,10 @@ export function CheckView(props: { result: SafeSigners; you?: Address; act?: Che
  * Send's naming step (recipients.tsx, BookNaming) in its place for the signer's address: the name
  * field, Save, and the cross that cancels it, as Escape does, focus back on the hint. Saved
  * (`book.save`), the row names the signer and the hint is gone; a look-alike of an address already
- * known shows its warning and a hold to save it anyway, as under Send's "To". */
-function BookOffer(props: { address: Address; book: SignerBook }) {
+ * known shows its warning and a hold to save it anyway, as under Send's "To". The hint and the name
+ * field say which signer they are for: a check has several. */
+function BookOffer(props: { address: Address; contract: boolean; book: SignerBook }) {
+  const of = shortAddress(props.address)
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
   const [alike, setAlike] = useState<(Known & LookAlike)[] | null>(null)
@@ -499,7 +554,7 @@ function BookOffer(props: { address: Address; book: SignerBook }) {
   async function save(anyway: boolean) {
     if (!bookName(name)) return
     try {
-      const got = await props.book.save(props.address, name, anyway)
+      const got = await props.book.save(props.address, name, anyway, props.contract)
       if ('alike' in got) return setAlike(got.alike)
       setNaming(false)
       setAlike(null)
@@ -513,6 +568,7 @@ function BookOffer(props: { address: Address; book: SignerBook }) {
     <div class="safe-check__book" data-testid="safe-check-book" data-address={props.address}>
       {naming ? (
         <BookNaming
+          of={of}
           name={name}
           onName={(n) => {
             setName(n)
@@ -524,7 +580,7 @@ function BookOffer(props: { address: Address; book: SignerBook }) {
           fieldRef={field}
         />
       ) : (
-        <button ref={hint} type="button" class="to-hint" data-testid="safe-check-book-hint" onClick={() => setNaming(true)}>
+        <button ref={hint} type="button" class="to-hint" aria-label={`${BOOK_TEXTS.hint}: ${of}`} data-testid="safe-check-book-hint" onClick={() => setNaming(true)}>
           <svg class="to-hint__icon" aria-hidden="true" focusable="false">
             <use href={icon('addr-book')} />
           </svg>

@@ -43,6 +43,7 @@ describe('the play states', () => {
     expect(WELCOME_STATES.map((s) => s.id)).toEqual([
       'welcome-doors',
       'welcome-doors-more',
+      'have-wallet',
       'intro-wallet',
       'intro-safe',
       'home-ready-creating',
@@ -78,7 +79,7 @@ describe('the play states', () => {
       const back = page('/', null) as Node
       expect([back.type, back.props.doors], id).toEqual([Welcome, true])
     }
-    expect([introWays('wallet').back, introWays('safe').back]).toEqual(['/', '/'])
+    expect([introWays('wallet').back, introWays('safe').back]).toEqual(['/setup/start/wallet', '/'])
     // or once the welcome with its doors has shown
     DOORS.on = false
     page('/welcome/doors', null)
@@ -117,7 +118,7 @@ describe('the welcome', () => {
   it('with its doors: round 3’s two side doors, each opening its intro, and More options cleaned up: one question, the phone and the board, no tips, no notes', () => {
     const w = expand(Welcome({ doors: true })) as Node
     expect(find(w, (n) => n.props.class === 'welcome__doors').map(text)).toEqual(['I have a walletI have a Safe'])
-    expect(['/setup/start/wallet', '/setup/start/safe'].map(introAt)).toEqual(['wallet', 'safe'])
+    expect(['/setup/start/wallet', '/setup/start/wallet/other', '/setup/start/safe'].map(introAt)).toEqual([null, 'wallet', 'safe'])
     // each door's setup (Q290): the path it came from, through the password and the review, for
     // the panel's end; More options' phone and board make the wallet in this browser too (Q285)
     expect(['/setup/start/create', introWays('wallet').next, introWays('safe').next, '/setup/device/phone', '/setup/device/board'].map(setupAt)).toEqual(['create', 'wallet', 'safe', 'more', 'more'])

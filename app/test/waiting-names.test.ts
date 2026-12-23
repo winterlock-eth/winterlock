@@ -92,7 +92,7 @@ describe('the waiting screen’s recipients', () => {
   it('names the member’s own accounts first, and their Winterlock signer', () => {
     expect(line(soloSafe(OWNER)).name).toEqual({ name: 'Winterlock Wallet', from: 'account' })
     expect(line(TREASURY).name).toEqual({ name: 'Treasury', from: 'account' })
-    expect(line(OWNER).name).toEqual({ name: 'You', from: 'account' })
+    expect(line(OWNER).name).toEqual({ name: 'Your signer', from: 'account' })
   })
 
   it('names a Safe of theirs only on its own network: on another, its address is no account of theirs there', () => {
@@ -103,7 +103,7 @@ describe('the waiting screen’s recipients', () => {
     expect(line(TREASURY, true, BASE).name).toBeUndefined()
     // their Winterlock Wallet and signer are theirs on every network
     expect(line(soloSafe(OWNER), false, BASE).name).toEqual({ name: 'Winterlock Wallet', from: 'account' })
-    expect(line(OWNER, false, BASE).name).toEqual({ name: 'You', from: 'account' })
+    expect(line(OWNER, false, BASE).name).toEqual({ name: 'Your signer', from: 'account' })
     // the address book names an address on every network
     expect(line(BOB, false, BASE).name).toEqual({ name: 'Bob', from: 'book' })
   })

@@ -10,7 +10,7 @@ import { page } from '../src/play/catalog'
 import { SECURITY_STATES } from '../src/play/states-security'
 import { STATES } from '../src/play/states'
 import { KEY_TIPS, keyTerms } from '../src/screens/key-terms'
-import { FLOWS, LockPanel, ONETIME_PAYMENTS, SAMPLES, SECURITY_TEXTS, SecurityPage, WordEntry, codeBlocks, feeTotal, flowRoute, securityGroups, typedWords } from '../src/screens/security'
+import { FLOWS, LockPanel, ONETIME_PAYMENTS, SAMPLES, SECURITY_TEXTS, SecurityPage, WordEntry, browserRows, codeBlocks, feeTotal, flowRoute, securityGroups, typedWords } from '../src/screens/security'
 import { BAR_TEXTS, HoldButton, NetworkMark, Progress, Qr, Screen, ScreenFoot, Term, barActions } from '../src/ui'
 
 vi.mock('preact/hooks', async (orig) => ({
@@ -57,7 +57,7 @@ describe('the bar’s menu', () => {
     // routes, in its one screen across routes, so a connected site stays connected (browser-wallet.tsx)
     const wallet = readFileSync(new URL('../src/screens/browser-wallet.tsx', import.meta.url), 'utf8')
     expect(wallet).toContain("const security = path === '/security' || path.startsWith('/security/')")
-    expect(wallet).toMatch(/if \(intro\) return <Intro kind=\{intro\} \/>\n {2}if \(security\) return withAlerts\(<Security path=\{path\} \/>\)\n/)
+    expect(wallet).toMatch(/if \(intro\) return <Intro kind=\{intro\} \/>\n {2}if \(security\) return withAlerts\(<Security path=\{path\} backup=\{backup\} words=\{ownWords\} \/>\)\n/)
   })
 })
 
@@ -250,10 +250,23 @@ describe('Settings’ Password and lock', () => {
     expect(screenOf('/settings/lock').props).toMatchObject({ title: 'Lock automatically', back: '/settings', testid: 'security-auto-lock' })
     expect(screenOf('/settings/password').props).toMatchObject({ title: 'Change your password', back: '/settings', testid: 'security-password' })
     expect(screenOf('/security/lock').props.back).toBe('/security')
-    for (const route of ['/settings/lock', '/settings/password']) expect((page(route, null) as Node).type, route).toBe(SecurityPage)
+    for (const route of ['/settings/lock', '/settings/password', '/settings/passkey', '/settings/use-password']) expect((page(route, null) as Node).type, route).toBe(SecurityPage)
     const settings = readFileSync(new URL('../src/screens/settings.tsx', import.meta.url), 'utf8')
     expect(settings).toContain('<LockPanel />')
     expect(settings).not.toContain('LockSettings')
+  })
+})
+
+describe('This browser with a passkey as its lock (Q389)', () => {
+  it('offers a password in its place, never a change of a password there isn’t', () => {
+    const lock = () => {}
+    for (const from of [undefined, '/settings'])
+      expect(browserRows({ autoLock: 10, lock, from, passkey: true }).map((r) => [r.id, r.title, r.href])).toEqual([
+        ['lock', 'Lock now', undefined],
+        ['auto-lock', 'Lock automatically', `${from ?? '/security'}/lock`],
+        ['use-password', 'Use a password instead', `${from ?? '/security'}/use-password`],
+      ])
+    expect(securityGroups({ live: true, autoLock: 10, sample: SAMPLES.a, lock, passkey: true })[0].rows.map((r) => r.id)).toEqual(['lock', 'auto-lock', 'use-password'])
   })
 })
 

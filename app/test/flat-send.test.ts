@@ -86,6 +86,14 @@ beforeEach(() => {
   F.balance = parseEther('0.01')
 })
 
+it('the result names its recipient from the person’s own records: “Your signer” for their Winterlock signer, before the book (#394)', async () => {
+  const { resultName } = await import('../src/screens/flat-send')
+  const at = (n: number) => getAddress(`0x${String(n).repeat(40)}`)
+  const own: OwnAccounts = { wallet: at(1), signer: at(2), accounts: [{ chain: 1, address: at(3), name: 'Treasury' }, { chain: 1, address: at(4) }] }
+  const book = [{ address: at(2), name: 'Mine' }, { address: at(5), name: 'Bob' }]
+  expect([2, 5, 3, 4, 6].map((n) => resultName(at(n), own, book))).toEqual(['Your signer', 'Bob', 'Treasury', null, null])
+})
+
 describe('the flat port', () => {
   it('reviews ETH as johba’s review does: the transfer, its nonce, the relayer’s fee in ETH, our checks, which key signs', async () => {
     F.reviewTransfer.mockResolvedValue(flatReview({ kind: 'eth', nonce: 4n, to: TO, value: 10n ** 14n }))
@@ -219,7 +227,7 @@ describe('the flat port', () => {
     await expect(p.sign!(r, () => {})).rejects.toThrow(TEXTS.again)
     await sent.mock.calls[0][0].run
     expect(F.flatPayment).toHaveBeenCalledOnce()
-    expect(F.flatPayment.mock.calls[0].slice(2)).toEqual([fr.intent, undefined, fr.quote, fr.tree, fr.wallet])
+    expect(F.flatPayment.mock.calls[0].slice(2)).toEqual([fr.intent, expect.any(Function), fr.quote, fr.tree, fr.wallet])
     expect(sent).toHaveBeenCalledOnce()
     expect(sent.mock.calls[0][0]).toMatchObject({ review: r, flat: fr })
   })

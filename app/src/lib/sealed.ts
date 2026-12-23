@@ -85,6 +85,8 @@ export const PHONE_PROFILE = 'flat-phone.v1'
 export const FLAT_TREE_PREFIX = 'flat-tree.v1:'
 /** A team Safe's vote, sealed before it is posted (flat-owner.ts, teamVote). */
 export const FLAT_TEAM_VOTE_PREFIX = 'flat-team-vote.v1:'
+/** A team Safe's payment seen paid in a block that isn't final yet (team-send.ts, keepRun). */
+export const FLAT_INCLUDED_PREFIX = 'flat-included.v1:'
 
 /** The fields of a record in `store` that are secret. */
 export function secretFields(store: string, rec: any): string[] {
@@ -92,7 +94,7 @@ export function secretFields(store: string, rec: any): string[] {
   if (store === 'settings') {
     const local = rec.key === PHONE_PROFILE || rec.key === 'flat-chains.v1' || rec.key === 'flat-guardian.v1' || rec.key === 'flat-payment.v1' || rec.key === 'flat-payment.v1:2' ||
       (typeof rec.key === 'string' && (rec.key.startsWith('flat-outcome.v1:') || rec.key.startsWith('flat-notices.v1:'))) ||
-      (typeof rec.key === 'string' && (rec.key.startsWith(FLAT_TREE_PREFIX) || rec.key.startsWith(FLAT_TEAM_VOTE_PREFIX)))
+      (typeof rec.key === 'string' && (rec.key.startsWith(FLAT_TREE_PREFIX) || rec.key.startsWith(FLAT_TEAM_VOTE_PREFIX) || rec.key.startsWith(FLAT_INCLUDED_PREFIX)))
     return local || rec.key === 'flat-owner.v1' ? ['value'] : []
   }
   return []

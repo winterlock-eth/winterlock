@@ -15,7 +15,7 @@ import { type SafeSettings, type SettingKind, MODULES_PAGE, allDefault, defaultH
 import type { UndoAsk } from '../lib/safe-undo'
 import { isSoloSafe } from '../lib/solo'
 import { RULE_FOLD, SIGNED_SELF_CALLS, refuseTakeover, splitRule } from '../lib/takeover'
-import { Panel } from '../ui'
+import { AddrFull, Panel } from '../ui'
 import { Names, UndoButton, UndoPanel } from './safe-undo'
 
 export const TEXTS = {
@@ -93,21 +93,24 @@ function SettingsLines(props: { chain: number; s: SafeSettings; onUndo?: (a: Und
     <ul class="warnings t-small">
       {s.modules.map((m) => (
         <li key={m} data-testid="safe-module" data-address={m}>
-          Module <code>{m}</code>
+          Module
           <Names address={m} chain={props.chain} />: it can make the Safe’s transactions without the signers’ signatures.
+          <AddrFull value={m} label="Address" />
           {undo({ kind: 'module', module: m })}
         </li>
       ))}
       {s.moreModules && <li>More modules than the first {MODULES_PAGE} listed here.</li>}
       {s.guard && (
         <li data-testid="safe-guard">
-          Guard <code>{s.guard}</code>: the Safe asks it about each transaction of the signers, and it can stop any of them.
+          Guard: the Safe asks it about each transaction of the signers, and it can stop any of them.
+          <AddrFull value={s.guard} label="Address" />
           {undo({ kind: 'guard' })}
         </li>
       )}
       {s.moduleGuard && (
         <li data-testid="safe-module-guard">
-          Module guard <code>{s.moduleGuard}</code>: the Safe asks it about each transaction a module makes, and it can stop any of them.
+          Module guard: the Safe asks it about each transaction a module makes, and it can stop any of them.
+          <AddrFull value={s.moduleGuard} label="Address" />
           {undo({ kind: 'module-guard' })}
         </li>
       )}
@@ -119,7 +122,8 @@ function SettingsLines(props: { chain: number; s: SafeSettings; onUndo?: (a: Und
       )}
       {s.fallbackHandler && !handler && (
         <li data-testid="safe-handler">
-          Fallback handler <code>{s.fallbackHandler}</code>, not Safe’s CompatibilityFallbackHandler: it answers the calls the Safe doesn’t answer itself, message checks (EIP-1271) among them, so it decides what counts as signed by the Safe.
+          Fallback handler, not Safe’s CompatibilityFallbackHandler: it answers the calls the Safe doesn’t answer itself, message checks (EIP-1271) among them, so it decides what counts as signed by the Safe.
+          <AddrFull value={s.fallbackHandler} label="Address" />
           {undo({ kind: 'handler' })}
         </li>
       )}

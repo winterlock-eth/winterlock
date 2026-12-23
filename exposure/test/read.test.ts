@@ -401,7 +401,8 @@ describe("Safe's Transaction Service", () => {
     const t0 = Date.now()
     await run(SAFE, { service: { url: SERVICE_URL, fetch: service.fetch, interval: 50 } })
     expect(service.urls).toHaveLength(3)
-    expect(Date.now() - t0).toBeGreaterThanOrEqual(100)
+    // two waits of 50 ms; a timer can round each a millisecond short of the clock
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(98)
   })
 })
 

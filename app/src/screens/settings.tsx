@@ -17,7 +17,7 @@ import { HOSTED_RELAYER } from '../lib/flat-relay'
 import { persisted } from '../lib/platform'
 import { queueHosts } from '../lib/queues'
 import { DEFAULT_RELAYER, putRelayerUrl, relayerUrl } from '../lib/relayer'
-import { CONNECTED_SITES, type OutsideService, PRIVACY_PAGE, SAFE_SERVICE_ID, SERVICES, serviceOn, setServiceOn } from '../lib/services'
+import { CONNECTED_SITES, DEFAULT_NODES, type OutsideService, PRIVACY_PAGE, SAFE_SERVICE_ID, SERVICES, serviceOn, setServiceOn } from '../lib/services'
 import { WAITING_EVERY, askNotifications, notifyOn, setNotify, syncWatch } from '../lib/waiting-badge'
 import { ErrorLine, Panel, Progress, Screen, Switch, Term, useAction } from '../ui'
 import { LockPanel } from './security'
@@ -37,6 +37,9 @@ export const TEXTS = {
   /** under the networks, in the test networks' build, which sets each one's RPC (lib/chain.ts,
    * rpcUrlFor; data-testid="rpc-fixed") */
   rpcFixed: 'This build sets each network’s RPC.',
+  /** the node's fold there, in place of the defaults (lib/services.ts, DEFAULT_NODES): the nodes the
+   * wallet reads. `nodes`: each host and its network */
+  rpcNodes: (nodes: string) => `This build sets the node: ${nodes}.`,
   /** under the relayer, in a flat wallet's build, which sets it (lib/relayer.ts, relayerUrl;
    * data-testid="relayer-fixed") */
   relayerFixed: 'This build sets the relayer.',
@@ -277,6 +280,7 @@ export function Settings(props: { at?: string }) {
       <OutsideServices
         at={props.at}
         fixed={fixed}
+        nodes={fixed ? enabledChains().filter((c) => urls[c.id]).map((c) => `${host(urls[c.id])} on ${c.name}`).join('; ') : undefined}
         ready={Object.keys(urls).length > 0}
         onFlip={(id, on) => {
           if (id !== SAFE_SERVICE_ID) return
@@ -487,7 +491,7 @@ function WaitingSetting(props: { safeOn: boolean | undefined }) {
 /** Every service outside this browser that the app talks to (lib/services.ts), in the privacy
  * page's order: what it gets and when, the rest behind a fold, and a switch where the member may
  * turn it off. Once it and the panels above it are `ready`, it scrolls to the part `at` names. */
-function OutsideServices(props: { at?: string; ready: boolean; fixed?: boolean; onFlip?: (id: string, on: boolean) => void }) {
+function OutsideServices(props: { at?: string; ready: boolean; fixed?: boolean; nodes?: string; onFlip?: (id: string, on: boolean) => void }) {
   const app = useApp()
   const [on, setOn] = useState<Record<string, boolean>>({})
   const [saved, setSaved] = useState<string | null>(null)
@@ -532,6 +536,7 @@ function OutsideServices(props: { at?: string; ready: boolean; fixed?: boolean; 
   const whenOff = (s: OutsideService) => s.whenOff
   const entry = (s: OutsideService) => {
     const isOn = on[s.id] ?? s.defaultOn
+    const more = s.id === 'rpc' && props.nodes ? [...s.more.filter((m) => !DEFAULT_NODES.includes(m)), TEXTS.rpcNodes(props.nodes)] : s.more
     return (
       <div key={s.id} class="service" data-testid={`service-${s.id}`} data-on={String(isOn)}>
         <h3>{s.name}</h3>
@@ -588,7 +593,7 @@ function OutsideServices(props: { at?: string; ready: boolean; fixed?: boolean; 
                 </ul>
               </>
             ) : (
-              s.more.map((m) => <p key={m}>{m}</p>)
+              more.map((m) => <p key={m}>{m}</p>)
             )}
             {s.switchable && isOn && s.whenOff && <p>While it is off: {whenOff(s)}</p>}
           </div>

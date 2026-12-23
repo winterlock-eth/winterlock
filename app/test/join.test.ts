@@ -64,6 +64,8 @@ afterEach(() => {
   now.effects = false
 })
 vi.mock('../src/app', async (orig) => ({ ...(await orig<typeof import('../src/app')>()), useApp: () => ({ env: { db: {} } }) }))
+// the person's own accounts read: none but their wallet's
+vi.mock('../src/screens/switcher', async (orig) => ({ ...(await orig<typeof import('../src/screens/switcher')>()), useJoinedOwnState: () => ({ own: { wallet: null, accounts: [] }, error: null, retry: () => {} }) }))
 vi.mock('../src/screens/guards', async (orig) => ({ ...(await orig<typeof import('../src/screens/guards')>()), useSafeSettings: () => ({ s: now.settings, error: now.settingsError, reread: () => {} }) }))
 
 type Node = { type: unknown; props: { children?: unknown; class?: string; [k: string]: unknown } }
@@ -100,11 +102,15 @@ describe('Add a Safe', () => {
     const s = screenOf('/join')
     expect(s.type).toBe(Screen)
     expect(s.props.title).toBe('Add a Safe')
-    expect(find(s, (n) => n.props.class === 'join__head').map(text)).toEqual(['Safes you sign for', 'Add by address'])
+    expect(s.props.back).toBe('/')
+    // one heading, one line (Max, 22 Dec); the field says what it takes, with no heading over it
+    expect(find(s, (n) => n.type === 'h2').map((n) => [n.props.class, text(n)])).toEqual([['join__lead', 'Safes you sign for']])
+    expect(find(s, testid('join-yours-lead')).map(text)).toEqual(['Your wallet here is one of their signers.'])
+    expect(find(s, testid('join-safe-label')).map(text)).toEqual(['Enter Safe address'])
     const rows = find(s, testid('join-found'))
     expect(rows.map((r) => r.props['data-safe'])).toEqual(JOIN_SAMPLE.found.map((f) => f.safe))
     expect(rows.map((r) => r.props.href)).toEqual(JOIN_SAMPLE.found.map((f) => `#${joinRoute(f.chain, f.safe)}`))
-    expect(find(s, testid('join-found-threshold')).map(text)).toEqual(['2 of 3', '3 of 3'])
+    expect(find(s, (n) => n.type === Who).map((n) => text(n.props.tags as Node))).toEqual(['2 of 3', '3 of 3'])
     expect(find(s, (n) => n.type === Who).map((n) => (n.props.lines as { chains: number[] }).chains)).toEqual([[CHAIN, 84532], [CHAIN]])
     expect(find(s, testid('join-safe-input'))).toHaveLength(1)
     expect(find(s, testid('join-scan'))[0].props.href).toBe('#/join/scan')
@@ -220,12 +226,11 @@ describe('joining a Safe you sign for', () => {
       .map((n) => (n.type === 'label' ? 'name' : n.type === SafeCheck ? 'check' : n.type === ScreenFoot ? 'foot' : n.props['data-testid']))
       .filter((p) => p !== 'join-refused-said')
     expect(parts).toEqual(['name', 'join-safe', 'join-on', 'check', 'foot'])
-    // the address in the wallet's format: its 32 px picture beside it in blocks, as Send's "To"
+    // the address in the wallet's one format (AddrFull): its 32 px picture, the blocks, the copy icon
     const safe = find(s, testid('join-safe'))[0]
-    expect(safe.props.class).toBe('addr-pic-row')
-    expect(kids(safe).map((n) => (n as Node).type)).toEqual([AddrPic, AddrBlocks])
-    expect(kids(safe).map((n) => (n as Node).props.address ?? (n as Node).props.value)).toEqual([SAFE, SAFE])
-    expect((kids(safe)[0] as Node).props.size).toBe(32)
+    expect(find(safe, (n) => n.type === AddrPic).map((n) => [n.props.address, n.props.size])).toEqual([[SAFE, 32]])
+    expect(find(safe, (n) => n.type === AddrBlocks).map((n) => n.props.value)).toEqual([SAFE])
+    expect(find(safe, testid('addr-copy')).map((n) => [n.props['aria-label'], n.props['data-value']])).toEqual([['Copy address', SAFE]])
     // one who isn't a signer: the note over the check, under the networks
     now.check = { kind: 'read', result: { signers: [{ address: SAFE }] } }
     const out = screenOf(joinRoute(CHAIN, NOT_LISTED.threeKeys))
@@ -308,7 +313,6 @@ describe('a Safe you aren’t a signer of', () => {
     expect(s.props.steps).toBeNull()
     expect(text(find(s, testid('join-not-signer'))[0])).toBe(`${T.notSigner} ${T.notSignerLead}`)
     expect(find(s, testid('join-name'))).toHaveLength(1)
-    expect(find(s, testid('join-ask'))[0].props.href).toBe(`#${joinRoute(CHAIN, NOT_LISTED.threeKeys, 'ask')}`)
     const watch = find(s, testid('join-watch'))[0]
     expect([text(watch), watch.props.disabled]).toEqual(['Watch this Safe', undefined])
     ;(watch.props.onClick as () => void)()
@@ -501,11 +505,12 @@ describe('the words', () => {
     }
   }
   const all = (v: unknown): string[] => (typeof v === 'string' ? [v] : typeof v === 'function' ? all(call(v as (...a: unknown[]) => unknown)) : Array.isArray(v) ? v.flatMap(all) : v && typeof v === 'object' ? Object.values(v).flatMap(all) : [])
-  it('say signer and never owner or swap, and never call a key a signer', () => {
+  it('say signer and never owner, swap or “test Safe”, and never call a key a signer', () => {
     const words = all(T)
     for (const w of words) {
       expect(w, w).not.toMatch(/\bowners?\b|\bswap/i)
       expect(w, w).not.toMatch(/\b(signer key|key signer|signing key)\b/i)
+      expect(w, w).not.toMatch(/\btest Safe\b/i)
     }
   })
 })
@@ -513,7 +518,7 @@ describe('the words', () => {
 describe('the design copy', () => {
   it('has Adding a Safe (55): the groups, their heading, a row led by a test network’s mark', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
-    for (const rule of ['.join {', '.join__group {', '.join__head {', '.join__group > .list {', '.list-row:has(> .net-mark) {', '.key-can {']) expect(css, rule).toContain(rule)
+    for (const rule of ['.join {', '.join__group {', '.join__head {', '.join__lead {', '.join__group > .list {', '.list-row:has(> .net-mark) {', '.key-can {']) expect(css, rule).toContain(rule)
     // a name missing (4; Q243): the label red, the shake, never with reduced motion
     for (const rule of ['.field--missing > .field__label {', '.field.is-shaking {', '@keyframes field-shake {']) expect(css, rule).toContain(rule)
     const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
@@ -528,6 +533,8 @@ describe('the play states', () => {
     expect(JOIN_STATES.map((s) => s.id)).toEqual([
       'join-menu',
       'join-find',
+      'join-find-empty',
+      'join-find-wrong',
       'join-scan',
       'join-name-empty',
       'join-name-missing',
@@ -542,7 +549,23 @@ describe('the play states', () => {
       'join-done',
       'join-home',
       'join-switched',
+      'join-switched-menu',
       'join-not-signer',
+      'join-one-key',
+      'join-guide-ask',
+      'join-guide',
+      'join-guide-add-1',
+      'join-guide-add-2',
+      'join-guide-raise-1',
+      'join-guide-raise-2',
+      'join-guide-rotate-1',
+      'join-guide-rotate-2',
+      'join-guide-3of5',
+      'join-guide-raise-3of5',
+      'join-guide-5old',
+      'join-guide-raise-5old',
+      'join-guide-added',
+      'join-guide-module',
       'join-ask',
       'join-refused',
       'join-refused-guard',
@@ -551,6 +574,7 @@ describe('the play states', () => {
       'join-refused-module-guard',
       'join-refused-no-handler',
       'join-refused-handler-version',
+      'watched-module',
     ])
     for (const s of JOIN_STATES) expect(STATES.filter((t) => t.id === s.id), s.id).toHaveLength(1)
     expect(JOIN_STATES.find((s) => s.id === 'join-key')!.route).toBe(joinRoute(CHAIN, SAFE, 'key'))
@@ -635,11 +659,11 @@ describe('the wallet’s port (screens/wallet-team.tsx)', () => {
     expect(s.props.steps).toBeNull()
   })
 
-  it('a Safe you aren’t a signer of, by its read: Ask to be added and Watch this Safe', () => {
+  it('a Safe you aren’t a signer of, by its read: Watch this Safe (then next-steps modal)', () => {
     now.own = { signer: false, kinds: {} }
     const s = walletScreen(joinRoute(CHAIN, SAFE))
     expect(find(s, testid('join-not-signer'))).toHaveLength(1)
-    expect(find(s, testid('join-ask'))).toHaveLength(1)
+    expect(find(s, testid('join-watch'))).toHaveLength(1)
   })
 
   it('a read that failed says why, with no way on', () => {

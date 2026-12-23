@@ -14,7 +14,7 @@ import { type FlatAccount, connectFlat } from '../lib/flat-owner'
 import type { Held } from '../lib/held-tokens'
 import { type Asset, type Quotes, coinOf, pricedTokens, quotesFor, totalOf, usdOf, usdText } from '../lib/prices'
 import { tokenLogo } from '../lib/token-logos'
-import { RoundAction, Screen } from '../ui'
+import { AddrFull, RoundAction, Screen } from '../ui'
 import { useWallet } from '../wallet-context'
 import { ActivityReading, Row, TEXTS as ACTIVITY_TEXTS, pastRow } from './activity'
 import { DollarFigure, FigureReading, Horizon, PosterFigure } from './safe-home'
@@ -23,8 +23,6 @@ import { TEXTS as TOKEN_TEXTS, knownLabel, routeToken } from './token'
 
 /** The sentences this file adds, in one place for the wording read. */
 export const TEXTS = {
-  /** under the balance: where the wallet is */
-  where: (network: string) => `${network} · Test funds only`,
   /** under Activity's list, where the transfers in weren't read from the chain's start */
   range: (blocks: bigint) => `Transfers into this Safe are read from the last ${blocks.toLocaleString('en-US')} blocks.`,
 }
@@ -78,12 +76,7 @@ export function FlatHomeView(props: { chain: number; safe: Address; eth: bigint;
     <>
       <section class="poster poster--steady" aria-label="Balance">
         {total ? <DollarFigure usd={total.usd} left={total.left} /> : <PosterFigure value={eth} decimals={18} unit="ETH" testid="balance-figure" />}
-        <p class="poster__sub">{TEXTS.where(props.network)}</p>
-        {unpriced(chain) && (
-          <p class="poster__sub" data-testid="no-price">
-            {TOKEN_TEXTS.testnet}
-          </p>
-        )}
+        <p class="poster__sub">{props.network}</p>
       </section>
       <Horizon points={null} />
       <div class="wallet-actions wallet-actions--poster">
@@ -160,9 +153,9 @@ export function FlatTokenView(props: { chain: number; safe: Address; token: Addr
               ${usdText(value)}
             </p>
           )}
-          {!coinOf(chain, token) && (
+          {!coinOf(chain, token) && !unpriced(chain) && (
             <p class="poster__sub" data-testid="no-price">
-              {unpriced(chain) ? TOKEN_TEXTS.testnet : TOKEN_TEXTS.noPrice}
+              {TOKEN_TEXTS.noPrice}
             </p>
           )}
           {reading && (
@@ -186,7 +179,7 @@ export function FlatTokenView(props: { chain: number; safe: Address; token: Addr
         <div class="kv__row">
           <dt>{TOKEN_TEXTS.contract}</dt>
           <dd data-testid="token-contract" data-token={token ?? undefined}>
-            {token ? <code>{token}</code> : TOKEN_TEXTS.native(symbol ?? 'ETH')}
+            {token ? <AddrFull value={token} /> : TOKEN_TEXTS.native(symbol ?? 'ETH')}
           </dd>
         </div>
       </dl>

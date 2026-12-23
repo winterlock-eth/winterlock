@@ -119,16 +119,16 @@ export default function PhoneWallet() {
       </>}
       {view && pair && <>
         <p data-testid="phone-profile">{profile(pair.cold)}</p>
-        <Addr value={pair.safe} label="Safe" testid="phone-safe" full />
+        <Addr value={pair.safe} label="Safe" testid="phone-safe" />
         {!wallet ? <>
           <p>Scan on Android. Compare all five values before approving payments for Safe nonces 0 and 1.</p>
           <Qr text={pair.request} alphanumeric label="Android pairing request" />
-          <Addr value={pair.owner} label="Owner" full />
+          <Addr value={pair.owner} label="Owner" />
           <Material value={pair.manager} label="Manager public key" />
           <Material value={pair.key.material} label="Payment key" />
           <Material value={pair.fingerprint} label="Registration fingerprint" testid="phone-registration" />
           {reply ? <>
-            <HoldButton testid="phone-install" label="Verify and enable payments" disabled={busy} onDone={() => run({ kind: 'pair', id: view.id, reply })} />
+            <HoldButton signs testid="phone-install" label="Verify and enable payments" disabled={busy} onDone={() => run({ kind: 'pair', id: view.id, reply })} />
             <button type="button" class="btn btn--secondary" disabled={busy} onClick={() => setReply(undefined)}>Listen again</button>
           </> : <>
             <p>The pairing reply takes up to five minutes. If interrupted, reopen this profile and replay the same reply.</p>
@@ -137,22 +137,22 @@ export default function PhoneWallet() {
         </> : <>
           <p data-testid="phone-balance">{eth(wallet.balance)} · Safe nonce {String(wallet.nonce)}</p>
           {pending ? <Panel title={pending.cancel ? 'Cancel this payment' : 'Send ETH'} key={view.id}>
-            <Addr value={pending.to} full label={pending.cancel ? 'Original recipient' : 'Recipient'} />
+            <Addr value={pending.to} label={pending.cancel ? 'Original recipient' : 'Recipient'} />
             <p>{pending.cancel ? 'Original amount ' : ''}{eth(BigInt(pending.wei))} · Nonce {pending.nonce} · No refund</p>
             {pending.cancel && <p>The cancellation sends 0 ETH to this Safe. It must execute before the original payment.</p>}
             {confirmCancel ? <>
               <p>Keep this nonce for a cancellation. You will no longer be able to submit this payment here.</p>
-              <HoldButton testid="phone-confirm-cancel" label="Prepare cancellation" disabled={busy} onDone={() => run({ kind: 'cancel', id: view.id })} />
+              <HoldButton signs testid="phone-confirm-cancel" label="Prepare cancellation" disabled={busy} onDone={() => run({ kind: 'cancel', id: view.id })} />
               <button type="button" class="btn btn--secondary" onClick={() => setConfirmCancel(false)}>Back</button>
             </> : <>
               {pending.signed ? <>
                 <p>Signed and saved. You can reopen this profile to submit it later.</p>
-                <HoldButton label={pending.cancel ? 'Send cancellation' : 'Send payment'} testid="phone-send" disabled={busy} onDone={() => run({ kind: 'send', id: view.id })} />
+                <HoldButton label={pending.cancel ? 'Send cancellation' : 'Send payment'} testid="phone-send" signs disabled={busy} onDone={() => run({ kind: 'send', id: view.id })} />
               </> : pair.cold ? <>
                 <p>Scan this request, check it on Android, then play the signed reply. Anyone with the reply can submit this transaction.</p>
                 <Qr text={pending.request} alphanumeric label="Android signing request" />
                 <Listen size={1704} disabled={busy} receive={bytes => run({ kind: 'receive', id: view.id, reply: bytes })} />
-              </> : <HoldButton label={pending.cancel ? 'Sign cancellation' : 'Sign payment'} testid="phone-sign" disabled={busy} onDone={() => run({ kind: 'sign', id: view.id })} />}
+              </> : <HoldButton label={pending.cancel ? 'Sign cancellation' : 'Sign payment'} testid="phone-sign" signs disabled={busy} onDone={() => run({ kind: 'sign', id: view.id })} />}
               {!pending.cancel && <button class="btn btn--secondary" data-testid="phone-cancel" type="button" disabled={busy} onClick={() => setConfirmCancel(true)}>Review cancellation</button>}
             </>}
           </Panel> : <>
@@ -162,7 +162,7 @@ export default function PhoneWallet() {
                 {wallet.balance === 0n && <button class="btn btn--secondary" type="button" disabled={busy} data-testid="phone-fund"
                   onClick={() => run({ kind: 'fund', id: view.id })}>Add 1 test ETH</button>}
                 {review ? <>
-                  <Addr label="Recipient" value={to} full />
+                  <Addr label="Recipient" value={to} />
                   <p>{amount} ETH · No refund. Once prepared, this request can only be repeated or cancelled.</p>
                   <button type="button" class="btn btn--primary" data-testid="phone-request" disabled={busy} onClick={() => run({ kind: 'prepare', id: view.id, to, amount, nonce: wallet.nonce })}>Prepare request</button>
                   <button type="button" class="btn btn--secondary" disabled={busy} onClick={() => setReview(false)}>Edit</button>

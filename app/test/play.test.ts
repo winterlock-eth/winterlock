@@ -10,7 +10,9 @@ import { joinedSafes } from '../src/lib/safe-list'
 import { addressBook } from '../src/lib/recipients'
 import { partyEnsNames, partyName, readActivity } from '../src/lib/activity'
 import { quoteCall } from '../src/lib/safe-quote'
+import { simulate } from '../src/lib/balance-changes'
 import { ctxFor } from '../src/lib/chain'
+import type { SiteTx } from '../src/lib/flat-dapps'
 import { sendCallsWant } from '../src/lib/batch'
 import { ensName } from '../src/lib/ens'
 import { heldTokens, knownHoldings, seenTokens } from '../src/lib/held-tokens'
@@ -53,9 +55,10 @@ import type { Address } from 'viem'
 import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
 import { usdOf } from '../src/lib/prices'
 import { joinedOwn, needsHold } from '../src/lib/recipients'
-import { SENT_WAIT_MS, catalogPort } from '../src/play/catalog-send'
+import { catalogPort } from '../src/play/catalog-send'
 // a shared Safe's send beside the wallet's (Q300): imported apart, as the lines above
 import { STEP_MS, TEAM_STAND_IN_KEY, TX_ACTS, standInActs } from '../src/play/catalog-send'
+import { FeeMovedError, TEAM_TEXTS } from '../src/lib/team-send'
 import { ADD_OWNER_HASH } from '../src/play/states'
 import { POST_TEXTS } from '../src/lib/queues'
 import { Refused } from '../src/lib/keylog'
@@ -702,7 +705,9 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     // after signing (screens/send-result.tsx): the review held to the end, the stand-in run after it
     'send-paid-blocks': pick(WALLET),
     'send-sending-blocks': pick(WALLET),
+    'send-sent': pick(WALLET),
     'send-failed-blocks': pick(WALLET),
+    'send-unsent': pick(WALLET),
     'send-paid-blocks-still': pick(WALLET),
     // after a co-signer's hold on a shared Safe's payment, held behind the Safe's earlier transaction
     'send-sending-behind': STATES.find((x) => x.id === 'team-cosign-review')!.route,
@@ -780,14 +785,7 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     const all = await port.review({ to: BOB, amount: '0.42', token: null, max: true, balance: parseEther('0.42') }, step)
     expect([all.amount, all.less]).toEqual([parseEther('0.42') - 220_000_000_000_000n, true])
     // the hold's stand-in: nothing handed to the relayer
-    vi.useFakeTimers()
-    try {
-      const signing = port.sign!(r, step)
-      await vi.advanceTimersByTimeAsync(SENT_WAIT_MS)
-      await signing
-    } finally {
-      vi.useRealTimers()
-    }
+    await port.sign!(r, step)
     expect([sent.mock.calls.length, w.relayer.handIns.length]).toEqual([1, 0])
   })
 
@@ -847,6 +845,17 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     expect(await (await ctxFor(db, CHAIN)).client.getBalance({ address: WALLET })).toBe(LOW_ETH_SAMPLE.balance)
   })
 
+  it('flat-site-swap: the sample chain runs the Swap, 0.01 ETH out and USDC in; flat-site-tx, no wallet created there, has no estimate, as its label says (#357)', async () => {
+    const run = async (id: string) => {
+      const { db } = await seeded(id)
+      return simulate(await ctxFor(db, CHAIN), WALLET, (SITE_ASK.ask!.tx as SiteTx).tx).catch(() => null)
+    }
+    const ran = await run('flat-site-swap')
+    expect(ran?.kind === 'ran' && ran.success && ran.moves.map((m) => [m.asset.kind === 'eth' ? 'ETH' : m.asset.token.toLowerCase(), m.out, m.in])).toEqual([['ETH', parseEther('0.01'), 0n], [USDC.toLowerCase(), 0n, 365_300_000n]])
+    expect(await run('flat-site-tx')).toBeNull()
+    expect(STATES.find((x) => x.id === 'flat-site-tx')!.label).toContain('“Could not estimate balance changes.”')
+  })
+
   it('flat-sites and flat-sites-none: the flat wallet’s Connected sites at the wallet’s route, the sample site seeing the wallet in one, none in the other', async () => {
     await seeded('flat-sites')
     expect(SITE_ASK.connected!.map((c) => [c.origin, c.chain, c.safe])).toEqual([[SITE, CHAIN, WALLET]])
@@ -869,7 +878,9 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
     await acts.sign(hash, () => {})
     expect(await acts.standing(t, hash)).toEqual({ phase: 'sending' })
     const now = Date.now()
-    vi.spyOn(Date, 'now').mockReturnValue(now + 2 * STEP_MS)
+    vi.spyOn(Date, 'now').mockReturnValue(now + STEP_MS)
+    expect(await acts.standing(t, hash)).toEqual({ phase: 'sending', sent: true })
+    vi.mocked(Date.now).mockReturnValue(now + 3 * STEP_MS)
     expect(await acts.standing(t, hash)).toMatchObject({ phase: 'paid' })
     vi.restoreAllMocks()
     expect(w.relayer.handIns.length).toBe(0)
@@ -904,6 +915,9 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
       expect(err).not.toBeInstanceOf(Refused)
       expect((err as Error).message).toContain(POST_TEXTS.lost)
       expect(STATES.find((x) => x.id === 'sign-lost')!.label).toContain(POST_TEXTS.lost)
+      await seeded('team-fee-moved')
+      await expect(TX_ACTS.act!.sign(WAITING_HASH, () => {})).rejects.toBeInstanceOf(FeeMovedError)
+      expect(STATES.find((x) => x.id === 'team-fee-moved')!.label).toContain(TEAM_TEXTS.again.split('\n')[1])
     } finally {
       TX_ACTS.act = null
     }
@@ -916,14 +930,7 @@ describe('play states: Send through the catalog’s port (play/catalog-send.tsx)
       const r = await port.review({ to, amount: '0.01', token: null, max: false, balance: parseEther('0.12') }, step)
       expect([r.to, r.amount, r.nonce, r.fee, r.less], `${id} on ${chain}`).toEqual([to, parseEther('0.01'), 0, { total: 220_000_000_000_000n, coin: 'ETH', receiver: w.relayer.feeAccount }, false])
       expect(w.relayer.quotes.at(-1), `${id} on ${chain}`).toMatchObject({ chainId: chain, safe: WALLET, to, value: parseEther('0.01').toString(), nonce: '0' })
-      vi.useFakeTimers()
-      try {
-        const signing = port.sign!(r, step)
-        await vi.advanceTimersByTimeAsync(SENT_WAIT_MS)
-        await signing
-      } finally {
-        vi.useRealTimers()
-      }
+      await port.sign!(r, step)
       expect([sent.mock.calls.length, w.relayer.handIns.length], `${id} on ${chain}`).toEqual([1, 0])
     }
   })

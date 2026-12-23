@@ -1,11 +1,12 @@
 // A token's contract, where a screen names a token by its symbol: in a transaction's details a
 // described amount names its token by a link beside it (readable.tsx, CallReading), and a token's
 // page shows it whole (token.tsx); Home's token rows have no tip since 14 Dec, each row one link to
-// the token's page (safe-shared.tsx, TokenList). The link (ui.tsx, ExplorerAddr) shows the address
-// cut short or whole, says it whole in its name, and opens a new tab. Nothing here renders preact: the components are called as functions
+// the token's page (safe-shared.tsx, TokenList). The address stands whole with its copy icon, the
+// link to the explorer under it (ui.tsx, ExplorerAddr) says it whole in its name and opens a new tab. Nothing here renders preact: the components are called as functions
 // and their trees walked.
 
 import { readFileSync } from 'node:fs'
+import { h } from 'preact'
 import { encodeFunctionData, getAddress, parseAbi } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { chainById } from '../src/lib/chains'
@@ -21,6 +22,7 @@ import { randAddress } from './helpers'
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
   useId: () => 'tip-id',
+  useState: (v: unknown) => [v, () => {}],
 }))
 
 const SEPOLIA = 11155111
@@ -51,19 +53,13 @@ const classed = (c: string) => (n: Node) => String(n.props.class ?? '').split(' 
 const links = (n: unknown) => find(n, (x) => x.type === 'a')
 
 /** The link to `token` on `base`'s explorer, as ExplorerAddr draws it. */
-function expectLink(a: Node, base: string, token: string, full = false) {
+function expectLink(a: Node, base: string, token: string) {
   expect(a.props.href).toBe(`${base}/address/${token}`)
   expect(a.props.target).toBe('_blank')
   expect(String(a.props.rel).split(' ').sort()).toEqual(['noopener', 'noreferrer'])
-  // the whole address in its name; the short form on the screen, the new tab's mark after it
+  // the whole address in its name, the new tab's mark after its words
   expect(a.props['aria-label']).toBe(`${token} on the explorer (opens in a new tab)`)
-  if (full) {
-    expect(text(a)).toBe(token)
-  } else {
-    expect(text(a)).toBe(`${token.slice(0, 8)}…${token.slice(-6)}`)
-    const [short] = find(a, classed('addr-short'))
-    expect(short.props.title).toBe(token)
-  }
+  expect(text(a)).toBe('View on the explorer')
   const [mark] = find(a, (x) => x.type === 'svg')
   expect(mark.props['aria-hidden']).toBe('true')
   expect(String((find(mark, (x) => x.type === 'use')[0].props as { href: string }).href)).toMatch(/#nav-external$/)
@@ -74,8 +70,10 @@ describe('the link to a token’s contract', () => {
     for (const c of CHAINS) {
       const token = randAddress()
       expect(chainById(c.id).explorer).toBe(c.base)
-      const [a] = links(expand(ExplorerAddr({ chain: c.id, address: token })))
-      expectLink(a, c.base, token)
+      const tree = expand(h(ExplorerAddr, { chain: c.id, address: token }))
+      // whole over the link
+      expect(find(tree, classed('addr-blocks')).map(text)).toEqual([token])
+      expectLink(links(tree)[0], c.base, token)
     }
   })
 })
@@ -149,10 +147,11 @@ describe('a transaction’s details', () => {
       const tree = expand(CallReading({ reads: reads(c.id, reg, part), k: callKey(part.to, part.value, part.data) }))
       const [own] = find(tree, (n) => n.props['data-testid'] === 'readable-token-own')
       // whole, as a signing screen shows what is signed
-      expect(text(own)).toBe(`0.01 WETH (token ${WETH})`)
+      expect(text(find(own, (n) => n.type === 'strong')[0])).toBe('0.01 WETH')
+      expect(find(own, classed('addr-blocks')).map(text)).toEqual([WETH])
       expect(text(tree)).not.toMatch(OLD)
       const [a] = links(own)
-      expectLink(a, c.base, WETH, true)
+      expectLink(a, c.base, WETH)
     }
   })
 })

@@ -2,7 +2,8 @@
 // #364): a site's transaction's sheet closes once its signed payment is saved in this browser, not
 // before it is signed nor after it is delivered, and the page still hears its outcome when the
 // delivery ends; the strip says "Sending transaction…" or "Cancelling transaction…", "Still pending ·
-// Open" about 30 s on, opens Pending transfer in every state, and leaves once a read of the wallet
+// Open" about 30 s on, "Waiting for its block…" on the relayer's word and what it did for about 3 s on
+// the verified receipt alone, opens Pending transfer in every state, and leaves once a read of the wallet
 // finds the payment pending no more. The wallet's reads, the review and the payment are stand-ins.
 import { IDBFactory } from 'fake-indexeddb'
 import { type VNode, h, render } from 'preact'
@@ -10,10 +11,11 @@ import { act } from 'preact/test-utils'
 import { type Address, type Hex, getAddress, zeroHash } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDb } from '../src/lib/db'
-import { type FlatAccount, type Local, PAYMENT_SAVED } from '../src/lib/flat-owner'
+import { type FlatAccount, type Local, PAYMENT_SAVED, PAYMENT_SENT } from '../src/lib/flat-owner'
 import { STILL_PENDING } from '../src/lib/flat-relay'
 import { sendWaiting } from '../src/lib/send-routes'
-import { STILL_MS, onSubmitSettled, submit, submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
+import { DONE_MS, STILL_MS, onSubmitSettled, submit, submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
+import { createVault, deleteEverything } from '../src/lib/vault'
 import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
 /** A promise and its resolve, to hold a stand-in at a step. */
@@ -78,7 +80,8 @@ beforeEach(async () => {
   pay.intent = undefined
 })
 afterEach(async () => {
-  // what a test left going out ends: a read finds nothing pending
+  // what a test left going out ends: pending again, where it says Paid, then nothing pending
+  submitSeen(true, submitClock())
   submitSeen(false, submitClock())
   await act(() => render(null, root as never))
   vi.useRealTimers()
@@ -113,11 +116,106 @@ describe('the strip', () => {
     expect(row()!.tagName.toLowerCase()).toBe('a')
     expect(row()!.getAttribute('href')).toBe(PENDING)
     expect(row()!.getAttribute('data-state')).toBe('sending')
-    expect(row()!.querySelectorAll('.bands.bands--small.bands--loading .band')).toHaveLength(3)
-    expect(row()!.querySelector('.bands')!.getAttribute('aria-hidden')).toBe('true')
+    expect(row()!.querySelector('.submit-strip__mark')!.getAttribute('aria-hidden')).toBe('true')
+    expect(row()!.querySelector('.submit-strip__mark canvas')!.getAttribute('data-phase')).toBe('sending')
+    expect(row()!.querySelector('.submit-strip__check')).toBeNull()
     expect(row()!.querySelector('.submit-strip__words')!.textContent).toBe('Sending transaction…')
     delivered.open()
     expect(await out.done).toBe(HASH)
+  })
+
+  const words = () => row()?.querySelector('.submit-strip__words')!.textContent
+  /** A site's transaction going out, its delivery held at each step. */
+  async function going() {
+    const sent = gate()
+    const landed = gate()
+    let end: () => unknown = () => ({ status: 'success', transactionHash: HASH })
+    const out = submit('sending', CHAIN, wallet.safe, async (step) => {
+      step(PAYMENT_SAVED)
+      await sent.shut
+      step(PAYMENT_SENT)
+      step('Checking the receipt')
+      await landed.shut
+      return end()
+    })
+    await out.saved
+    return { out, sent, landed, ends: (f: () => unknown) => (end = f) }
+  }
+
+  it('waits for its block once the relayer has put it on its way, never “Sent”; Done with the check once its receipt is verified, for about 3 s, whatever the wallet’s read finds meanwhile', async () => {
+    vi.useFakeTimers()
+    const { out, sent, landed } = await going()
+    const reads: number[] = []
+    const undo = onSubmitSettled(() => reads.push(submitClock()))
+    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+    expect(words()).toBe('Sending transaction…')
+    sent.open()
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    expect([words(), row()!.getAttribute('data-state'), row()!.querySelector('canvas')!.getAttribute('data-phase')]).toEqual(['Waiting for its block…', 'sent', 'sent'])
+    expect(submitStrip()?.done).toBeUndefined()
+    landed.open()
+    await act(async () => { await out.done })
+    expect([words(), row()!.getAttribute('data-state'), row()!.querySelector('canvas')!.getAttribute('data-phase')]).toEqual(['Done', 'done', 'paid'])
+    expect(row()!.querySelector('.submit-strip__check')).not.toBeNull()
+    // the wallet is read again all the same, and finds nothing pending
+    expect(reads).toHaveLength(1)
+    await act(async () => submitSeen(false, reads[0]))
+    await act(async () => { await vi.advanceTimersByTimeAsync(DONE_MS - 1) })
+    expect(words()).toBe('Done')
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    expect(row()).toBeNull()
+    undo()
+  })
+
+  it('says what it did as the caller reads its receipt, and Done where that can’t be read; the picture takes the transaction’s hash', async () => {
+    for (const [word, says] of [[async () => 'swapped' as const, 'Swapped'], [async () => 'staked' as const, 'Staked'], [async () => 'sent' as const, 'Sent'], [async () => Promise.reject(new Error('RPC down')), 'Done']] as const) {
+      const out = submit('sending', CHAIN, wallet.safe, async (step) => {
+        step(PAYMENT_SAVED)
+        return { status: 'success', transactionHash: HASH }
+      }, () => {}, { hash: zeroHash, word })
+      await out.done
+      await flush()
+      expect([words(), submitStrip()?.hash]).toEqual([says, HASH])
+    }
+  })
+
+  it('a payment sent whose delivery ends without a verified receipt is never Done', async () => {
+    const a = await going()
+    a.ends(() => { throw new Error(STILL_PENDING) })
+    a.sent.open()
+    a.landed.open()
+    await expect(a.out.done).rejects.toThrow(STILL_PENDING)
+    await flush()
+    expect([submitStrip()?.done, words()]).toEqual([undefined, 'Waiting for its block…'])
+    submitSeen(true, submitClock())
+    await flush()
+    expect(words()).toBe('Still pending · Open')
+  })
+
+  it('Done, then pending again as the wallet reads it: says it is still pending, and stays', async () => {
+    vi.useFakeTimers()
+    const { out, sent, landed } = await going()
+    sent.open()
+    landed.open()
+    await act(async () => { await out.done })
+    expect(words()).toBe('Done')
+    await act(async () => submitSeen(true, submitClock()))
+    await act(async () => { await vi.advanceTimersByTimeAsync(DONE_MS * 2) })
+    expect([words(), row()!.querySelector('.submit-strip__check')]).toEqual(['Still pending · Open', null])
+  })
+
+  it('a cancellation that went through goes as before, never says what it did', async () => {
+    const out = submit('cancelling', CHAIN, wallet.safe, async (step) => {
+      step(PAYMENT_SAVED)
+      step(PAYMENT_SENT)
+      return { status: 'success' }
+    })
+    await out.done
+    await flush()
+    expect(words()).toBe('Cancelling transaction…')
+    submitSeen(false, submitClock())
+    await flush()
+    expect(row()).toBeNull()
   })
 
   it('says a cancellation as one', async () => {
@@ -190,6 +288,22 @@ describe('the strip', () => {
     expect(row()).toBeNull()
     expect(strip()).not.toBeNull()
     undo()
+  })
+
+  it('goes with its wallet: deleted during the delivery, the next wallet shows no strip, then or once it ends (#387)', async () => {
+    const delivered = gate()
+    const out = submit('sending', CHAIN, wallet.safe, async (step) => {
+      step(PAYMENT_SAVED)
+      await delivered.shut
+    })
+    await out.saved
+    const db = await openDb(new IDBFactory())
+    await createVault(db, 'a test password', 1)
+    await deleteEverything(db)
+    expect(submitStrip()).toBeNull()
+    delivered.open()
+    await out.done
+    expect(submitStrip()).toBeNull()
   })
 
   it('never shows where the work fails before its payment is saved', async () => {

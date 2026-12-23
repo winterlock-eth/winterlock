@@ -9,6 +9,7 @@ import {
   cancelPendingFlat, connectFlat, flatPayment, holdFlatPayment, lastFlatOutcome, readFlat, readPendingFlat,
   resolveFlatPayment, resumeFlatPayment, retirePendingFlat, setupFlat, stored,
 } from '../src/lib/flat-owner'
+import { readFlatActivity } from '../src/lib/flat-home'
 import type { Core } from '../src/lib/keylog'
 import { cancelTx, execCalldata, fromService, safeTx } from '../src/lib/safe'
 import { lock, unlock } from '../src/lib/vault'
@@ -70,7 +71,15 @@ localTest('a refused approval stays sealed until a verified retirement, includin
   const key = 'flat-outcome.v1:' + local.chain + ':' + safe + ':' + hash + ':' + wallet.registration
   expect(await get(db, 'settings', key)).not.toHaveProperty('value')
   expect(await setting(db, key)).toMatchObject({ saved: { hash, treeStamp: tree.stamp }, summary: outcome })
+  // Activity lists it, though it never ran: when it was signed, with no transaction of its own (#382)
+  const listed = async () => (await readFlatActivity(db, local, safe)).entries.filter(e => e.id === hash)
+  const { saved } = (await setting<{ saved: { block: string; signed?: string } }>(db, key))!
+  const signedAt = Number((await local.client.getBlock({ blockNumber: BigInt(saved.signed ?? saved.block) })).timestamp) * 1000
+  expect(await listed()).toEqual([{ id: hash, kind: 'sent', amount: { value: 100n, decimals: 18, symbol: 'ETH', token: null }, party: tx().to, at: signedAt, hash: null, explorer: null, ok: false, never: { instead: null } }])
   await flatPayment(env, local, tx())
+  // the same payment signed again has the same hash: listed once, as it ran
+  expect(await listed()).toMatchObject([{ ok: true }])
+  expect((await listed())[0]).not.toHaveProperty('never')
 }, 120_000)
 
 localTest('a pending D6 cancellation retains both approvals and determines which won after 1,024 blocks', async () => {
@@ -112,14 +121,19 @@ localTest('a pending D6 cancellation retains both approvals and determines which
 }, 120_000)
 
 localTest('distinguishes a different nonce consumer and recovers after simulation disclosed bytes', async () => {
-  const { env, local, refused, wallet, manager, safe, tx, pending, check } = await fixture()
+  const { db, env, local, refused, wallet, manager, safe, tx, pending, check } = await fixture()
   const tree = (await enrollFlatTree(env, manager, local, wallet)).tree!
   await holdFlatPayment(env, local, tx(), undefined, undefined, tree)
   const held = (await stored(env.db)).tree!.held!
   await expect(flatPayment(env, refused, cancelTx(safe, 0n), undefined, undefined, tree)).rejects.toThrow('refused')
   const cancel = (await pending())!
   await local.send(safe, execCalldata(fromService(held.safeTx), held.signatures))
-  expect(await check(cancel.hash)).toMatchObject({ status: 'superseded', winner: held.hash })
+  const superseded = await check(cancel.hash)
+  expect(superseded).toMatchObject({ status: 'superseded', winner: held.hash })
+  // Activity lists it as never run, with the transaction that ran in its place, and not that one's fee as its own (#382)
+  const listed = (await readFlatActivity(db, local, safe)).entries.find(e => e.id === cancel.hash)
+  expect(listed).toMatchObject({ kind: 'other', change: 'rejection', hash: null, ok: false, never: { instead: superseded.transaction } })
+  expect(listed).not.toHaveProperty('moved')
   const simulate = vi.spyOn(local.client, 'call').mockImplementationOnce(async ({ data }) => {
     expect(await pending()).toBeDefined()
     await local.send(safe, data!)

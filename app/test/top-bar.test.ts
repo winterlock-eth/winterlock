@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { FeedbackDialog } from '../src/feedback'
-import { TEXTS, accountLines } from '../src/lib/account-menu'
+import { COPY_TEXTS, accountLines } from '../src/lib/account-menu'
 import { STATES } from '../src/play/states'
 import { CopyAddress, Who } from '../src/screens/switcher'
 import { BAR_TEXTS, stuckPadding } from '../src/ui'
@@ -116,7 +116,7 @@ describe('the address line one copy target (“make the clickable part of the co
     }
     const rest = at(false)
     expect(rest.button.props).toMatchObject({ type: 'button', class: 'switcher__meta switcher__copy', 'aria-label': 'Copy address', title: 'Copy address', 'data-testid': 'switcher-copy', 'data-value': safe, onClick: copy })
-    expect(TEXTS.copy).toBe('Copy address')
+    expect(COPY_TEXTS.copy).toBe('Copy address')
     expect(rest.parts.map((p) => p.props.class ?? p.props['data-testid'])).toEqual(['net-mark net-mark--sepolia', 'switcher-address', 'switcher__copy-icon'])
     expect(text(rest.parts[1])).toBe(short)
     expect(String(rest.use.props.href)).toMatch(/#addr-copy$/)

@@ -18,7 +18,7 @@ import { type Ctx, ctxFor, short } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import { flatTestnets } from '../lib/flat-networks'
 import { type SafeTx, formatUnits } from '../lib/safe'
-import { Amount, ShortAddr, Term } from '../ui'
+import { Amount, PicAddr, Term } from '../ui'
 
 export const BALANCE_CHANGES_TITLE = 'Balance changes'
 
@@ -365,16 +365,16 @@ export function AllowanceLine(props: { a: Approval; tokens: Record<string, Token
   if (info.kind === 'all') {
     return (
       <li {...info.attrs}>
-        {before} <ShortAddr value={info.spender} /> {after} <ShortAddr value={info.target} />
+        {before} <PicAddr value={info.spender} copy /> {after} <PicAddr value={info.target} copy />
       </li>
     )
   }
   return (
     <li {...info.attrs}>
-      {before} <ShortAddr value={info.spender} /> {after} <strong>{info.revoke ? info.symbol : info.lineAmount}</strong>
+      {before} <PicAddr value={info.spender} copy /> {after} <strong>{info.revoke ? info.symbol : info.lineAmount}</strong>
       {info.expiry && TEXTS.until(info.expiry)}{' '}
       <span class="t-muted">
-        ({TEXTS.token} <ShortAddr value={info.target} />
+        ({TEXTS.token} <PicAddr value={info.target} copy />
         {props.unlisted ? ', not on the wallet’s list' : ''})
       </span>
       {info.above && (
@@ -492,7 +492,7 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
                   {m.asset.kind !== 'eth' && (
                     <span class="t-muted">
                       {' '}
-                      ({TEXTS.token} <ShortAddr value={m.asset.token} />)
+                      ({TEXTS.token} <PicAddr value={m.asset.token} copy />)
                     </span>
                   )}
                 </li>
@@ -507,7 +507,7 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
                 TEXTS.feeToRelayer
               ) : (
                 <>
-                  {TEXTS.feeToRefund} <ShortAddr value={props.tx.refundReceiver} />
+                  {TEXTS.feeToRefund} <PicAddr value={props.tx.refundReceiver} copy />
                 </>
               )}
             </li>

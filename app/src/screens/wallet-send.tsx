@@ -6,12 +6,12 @@ import { short } from '../lib/chain'
 import type { FlatIntent } from '../lib/flat-intent'
 import { flatNetworkName } from '../lib/flat-networks'
 import {
-  type FlatAccount, cancelPendingFlat, connectFlat, flatPayment, readFlat, readPendingFlat, requireNoPayment,
+  type FlatAccount, TwoUnconfirmedError, cancelPendingFlat, connectFlat, doneInBlock, flatPayment, readFlat, readPendingFlat, requireNoPayment,
   requireReviewedAccount, resolveFlatPayment, resumeFlatPayment,
 } from '../lib/flat-owner'
 import { type FlatOutcome, FlatWaitingError } from '../lib/flat-receipt'
 import { type FlatQuote, quoteFlat } from '../lib/flat-relay'
-import { cancelTx, decode, safeTx } from '../lib/safe'
+import { SAFE_ABI, cancelTx, decode, safeTx } from '../lib/safe'
 import { type FlatToken, flatTokenBalances } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
 import type { Env } from '../lib/flows'
@@ -19,6 +19,7 @@ import { recordRecipient } from '../lib/recipient-book'
 import { submit } from '../lib/submit-strip'
 import { Addr, Amount, ErrorLine, HoldButton, Panel, Progress, Screen, ScreenFoot, useAction } from '../ui'
 import { CallLine } from './flat-site-review'
+import { RESULT_TEXTS } from './send-result'
 import { useSubmitStrip } from './submit-strip'
 import { TransferAmount, TransferRecipient, TransferSummary } from './transfer-fields'
 
@@ -85,6 +86,18 @@ export async function checkWaiting(env: Env, w: { chain: number; account: FlatAc
   return 'recorded'
 }
 
+/** Whether the Safe's nonce has moved past a payment that waited in no block when the wallet was read:
+ * `changed` then, so the wallet is read again and the payment checked; false while it is open, or
+ * where the read fails, to be asked again. */
+async function nonceMoved(pending: PendingTransfer): Promise<Checked | false> {
+  try {
+    const { client } = await connectFlat()
+    return await client.readContract({ address: pending.safe, abi: SAFE_ABI, functionName: 'nonce' }) > pending.nonce && 'changed'
+  } catch {
+    return false
+  }
+}
+
 /** Runs `check` after `first` ms and then every RECHECK_MS until it isn't false (`done`). After a
  * failure the wait doubles; after RECHECK_FAILURES in a row it stops, with the last error
  * (`stopped`). Returns the way to end it. */
@@ -112,18 +125,21 @@ export function keepChecking<T>(check: () => Promise<T | false>, first: number, 
   }
 }
 
-/** Checks each signed payment of `pending` that may settle by itself (keepChecking): one timer for
- * the earlier one and one for the later, each with its own waits and its own stop, begun again once
- * the wallet as read shows that one of the two changed. `w`, the wallet read; none, no checks. */
+/** Checks each signed payment of `pending` that may settle by itself (keepChecking), and watches the
+ * Safe's nonce for one that waits in no block yet (nonceMoved), so it doesn't stay pending on a
+ * screen left open once it is in one: one timer for the earlier one and one for the later, each
+ * with its own waits and its own stop, begun again once the wallet as read shows that one of the
+ * two changed. `w`, the wallet read; none, no checks. */
 export function useWaitingChecks(env: Env, w: { chain: number; account: FlatAccount } | undefined, pending: PendingTransfer | undefined, first: number,
   done: (p: PendingTransfer, how: Checked) => void, stopped?: (p: PendingTransfer, e: unknown) => void) {
   const all = waitingPayments(pending)
   const start = (p: PendingTransfer | undefined) => {
-    const on = !!w && !!p && maySettle(w.account, p)
+    const settles = !!w && !!p && maySettle(w.account, p)
     useEffect(() => {
-      if (!on) return
+      if (!w || !p) return
+      if (!settles) return keepChecking(() => nonceMoved(p), RECHECK_MS, how => done(p, how))
       return keepChecking(() => checkWaiting(env, w, p), first, how => done(p, how), e => stopped?.(p, e))
-    }, [env, on, p && standing(p)])
+    }, [env, settles || w?.account, p && standing(p)])
   }
   start(all[0])
   start(all[1])
@@ -133,7 +149,8 @@ export function useWaitingChecks(env: Env, w: { chain: number; account: FlatAcco
 export const CHECKING = 'Checking the recipient, available balance and fee'
 
 /** The pending screen's one sentence for a transaction on chain whose block isn't final yet: what
- * it did, as the wallet will record it (`status`, missing in older records), and the wait. `kind`:
+ * it did, as the wallet will record it (`status`, missing in older records), and the wait, a quiet
+ * one where it did what it was signed for (doneInBlock). `kind`:
  * what the approval shown does. */
 export function includedText(kind: FlatIntent['kind'], included: NonNullable<PendingTransfer['included']>) {
   const at = `in block ${included.block}`
@@ -142,7 +159,7 @@ export function includedText(kind: FlatIntent['kind'], included: NonNullable<Pen
     : included.status === 'failed' ? `Failed ${at}, and its nonce is used`
     : included.status === 'superseded' ? `Another transaction used this nonce ${at}`
     : `A transaction used this nonce ${at}`
-  return `${did}. Waiting for the network to confirm it, usually within 15 minutes.`
+  return `${did}. ${doneInBlock({ included }) ? RESULT_TEXTS.settling : 'Waiting for the network to confirm it, usually within 15 minutes.'}`
 }
 
 /** The second signed payment, on the pending screen of the first or the next: in a block, as
@@ -166,9 +183,9 @@ function Terms({ wallet, chain, nonce, value, total, receiver, token }: Pick<Pro
   return (
     <>
       <p data-testid="send-network">{flatNetworkName(chain)} · Safe nonce {String(nonce)}</p>
-      <Addr label="From" value={wallet.safe} full iconCopy />
+      <Addr label="From" value={wallet.safe} />
       <p data-testid="relayer-cost">Maximum fee <Fee value={total} />.{!token && <> Total at most <Amount value={value + feeCeiling(total, 18)} decimals={18} unit="ETH" round="exact" />.</>}</p>
-      {receiver && receiver !== zeroAddress && <Addr label="Fee recipient" value={receiver} full iconCopy />}
+      {receiver && receiver !== zeroAddress && <Addr label="Fee recipient" value={receiver} />}
     </>
   )
 }
@@ -178,7 +195,7 @@ function PendingSummary({ chain, safe, intent, to, value }: { chain: number; saf
   if (intent.kind !== 'call') return <TransferSummary {...sent(intent, to, value)} />
   return (
     <div data-testid="pending-call">
-      <Addr label="Calls" value={intent.to} full testid="pending-call-to" iconCopy />
+      <Addr label="Calls" value={intent.to} testid="pending-call-to" />
       <CallLine chain={chain} d={decode(safeTx({ to: intent.to, value: intent.value, data: intent.data, nonce: intent.nonce }), safe).decoded} />
       <p>Sends {eth(intent.value)} with the call · {(intent.data.length - 2) / 2} bytes of call data</p>
       <details class="disclosure">
@@ -299,17 +316,21 @@ export function WalletSend(props: Props) {
       reopen()
     })
   }
+  /** The cancellation of `p` to review: the Safe and the fee as they are now. */
+  async function cancelNow(p: PendingTransfer) {
+    const local = await connectFlat()
+    const current = await readFlat(env, local)
+    requireReviewedAccount(wallet, current)
+    if (current.nonce < p.nonce) throw new Error('The chain moved backwards. The transaction is still pending.')
+    if (current.nonce !== p.nonce) throw new Error('The nonce is used already. Check the receipt.')
+    const quote = await quoteFlat(local.chain, current, cancelTx(current.safe, p.nonce))
+    return { wallet: current, quote, tree: treeAt(current, p.nonce) }
+  }
   function reviewCancel() {
     if (!pending || act.busy) return
     void act.run(async step => {
       step('Checking the Safe and the fee for a cancellation')
-      const local = await connectFlat()
-      const current = await readFlat(env, local)
-      requireReviewedAccount(wallet, current)
-      if (current.nonce < pending.nonce) throw new Error('The chain moved backwards. The transaction is still pending.')
-      if (current.nonce !== pending.nonce) throw new Error('The nonce is used already. Check the receipt.')
-      const quote = await quoteFlat(local.chain, current, cancelTx(current.safe, pending.nonce))
-      setCancel({ wallet: current, quote, tree: treeAt(current, pending.nonce) })
+      setCancel(await cancelNow(pending))
     })
   }
   function sendCancel() {
@@ -319,17 +340,23 @@ export function WalletSend(props: Props) {
       // Once the signed cancellation is saved in this browser, its review closes and the wallet
       // goes back to Home (reopen), the strip saying it goes out while its delivery goes on
       // (lib/submit-strip.ts).
-      const out = submit('cancelling', chain, wallet.safe, s => cancelPendingFlat(env, local, pending.hash, s, cancel.quote, cancel.tree), step)
+      const out = submit('cancelling', chain, wallet.safe, s => cancelPendingFlat(env, local, pending.hash, s, cancel.quote, cancel.tree), step, { hash: cancel.quote?.hash })
       try {
         await out.saved
       } catch (e) {
         // A signed cancellation that is pending now shows as such.
         const now = await readPendingFlat(env, local, pending.hash).catch(() => undefined)
-        if (now && now.hash !== pending.hash) return reopen()
+        if (now && now.hash !== pending.hash) {
+          setCancel(undefined)
+          return reopen()
+        }
+        // Not sent: its review stays, with why and today's fee, so the hold in the foot is still the
+        // cancellation's. Hold to resend is back only by "Keep the transaction" (#381).
+        step('Checking the Safe and the fee for a cancellation')
+        await cancelNow(pending).then(setCancel, () => {})
         throw e
-      } finally {
-        setCancel(undefined)
       }
+      setCancel(undefined)
       reopen()
     })
   }
@@ -339,6 +366,7 @@ export function WalletSend(props: Props) {
   </>
   if (pending) {
     const cancelling = pending.intent.kind === 'cancel'
+    const done = doneInBlock(pending)
     // A pending cancellation keeps the payment it cancels: that one can still win the nonce.
     const shown = cancelling && pending.original ? pending.original : pending
     const open = wallet.nonce === pending.nonce
@@ -348,18 +376,20 @@ export function WalletSend(props: Props) {
     // what a resend submits again, as the release's hold said it
     const resent = cancelling ? 'cancellation' : pending.intent.kind === 'call' ? 'transaction' : 'payment'
     return (
-      <Screen title="Pending transfer" back={props.back} testid="send-pending">
-        <Panel title={cancelling ? 'Cancellation signed' : 'Already signed'} testid="pending-panel" >
+      <Screen title={done ? RESULT_TEXTS.title : 'Pending transfer'} back={props.back} testid="send-pending">
+        <Panel title={done ? 'Done' : cancelling ? 'Cancellation signed' : 'Already signed'} testid="pending-panel" >
           {pending.included
             ? <p data-testid="pending-included" data-kind={pending.intent.kind} data-status={pending.included.status}>{includedText(shown.intent.kind, pending.included)}</p>
             : <p data-testid="pending-kind" data-kind={pending.intent.kind}>{cancelling
               ? 'You signed a cancellation of this transaction. Either can still execute at this nonce, not both. Check the receipt before paying again.'
               : `This ${pending.intent.kind === 'call' ? 'transaction' : 'payment'} may still execute. Check its receipt before sending again.`}</p>}
+          {/* both in a block: Send leads here, as the next payment waits for the first to be final */}
+          {pending.included && pending.other?.included && <p data-testid="pending-two">{new TwoUnconfirmedError().message}</p>}
           {pending.other && <p class="t-small" data-testid="pending-other" data-nonce={String(pending.other.nonce)}>{otherText(pending.other)}</p>}
           <PendingSummary chain={chain} safe={wallet.safe} intent={shown.intent} to={shown.to} value={shown.value} />
           <Terms {...props} nonce={pending.nonce} value={cancelling ? 0n : pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />
-          <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" iconCopy />
-          {pending.original && <Addr value={pending.original.hash} label="Original Safe transaction hash" testid="pending-original-hash" iconCopy />}
+          <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" />
+          {pending.original && <Addr value={pending.original.hash} label="Original Safe transaction hash" testid="pending-original-hash" />}
           {open && !reviewing && <p class="t-small t-muted" data-testid="pending-resend-note">Holding resend {relayed ? 'asks the relayer to send' : 'submits'} the same signed {resent} again without a new signature.</p>}
         </Panel>
         {reviewing && (
@@ -370,7 +400,7 @@ export function WalletSend(props: Props) {
                 <p data-testid="cancel-later">It does not cancel your {pending.other.intent.kind === 'call' ? 'transaction' : 'payment'} at Safe nonce {String(pending.other.nonce)}: that one stays signed and can still execute after the cancellation.</p>
               )}
               <p data-testid="cancel-fee">{reviewing.quote ? <>Maximum fee <Fee value={reviewing.quote.total} />.</> : 'Anvil pays for execution. No fee is charged.'}</p>
-              {reviewing.quote && <Addr label="Fee recipient" value={reviewing.quote.receiver} full iconCopy />}
+              {reviewing.quote && <Addr label="Fee recipient" value={reviewing.quote.receiver} />}
               <p class="t-small">{reviewing.tree ? 'The cancellation uses this nonce’s reserved D6 cancellation key.' : 'The cancellation uses the reusable device key.'}</p>
               <button type="button" class="btn btn--secondary" disabled={act.busy} onClick={() => setCancel(undefined)}>Keep the transaction</button>
             </Panel>
@@ -383,8 +413,8 @@ export function WalletSend(props: Props) {
           {status}
           <div ref={footAt} class="screen-foot--pending">
             {reviewing
-              ? <HoldButton key={`cancel:${pending.hash}`} label="Hold to sign the cancellation" disabled={act.busy || delivering} testid="hold-cancel" onDone={sendCancel} />
-              : open && <HoldButton key={`resend:${pending.hash}`} label="Hold to resend" disabled={act.busy || delivering} testid="retry-payment" onDone={() => check(true)} />}
+              ? <HoldButton key={`cancel:${pending.hash}`} label="Hold to sign the cancellation" disabled={act.busy || delivering} testid="hold-cancel" signs onDone={sendCancel} />
+              : open && <HoldButton key={`resend:${pending.hash}`} label="Hold to resend" disabled={act.busy || delivering} testid="retry-payment" signs onDone={() => check(true)} />}
             <button class="btn btn--secondary" type="button" disabled={act.busy || delivering} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
             {open && !cancelling && !reviewing && (
               <button class="btn btn--secondary" type="button" disabled={act.busy || delivering} data-testid="review-cancel" onClick={reviewCancel}>Cancel tx</button>
@@ -412,7 +442,7 @@ export function WalletSend(props: Props) {
             Your wallet holds {chosen ? units(chosen.balance, chosen.token) : eth(wallet.balance)}.
           </TransferAmount>
           <TransferRecipient to={to} setTo={setTo} reviewing={act.busy} toAddress={isAddress(to.trim()) ? to.trim() : null} />
-          <p class="t-small">{flatNetworkName(chain)} · Test funds only</p>
+          <p class="t-small">{flatNetworkName(chain)}</p>
           {status}
           <ScreenFoot testid="send-form-foot">
             <button type="submit" class="btn btn--primary" disabled={act.busy} data-testid="review">Review</button>
@@ -425,7 +455,7 @@ export function WalletSend(props: Props) {
           {review.similar.map(address => (
             <div class="note note--pending" key={address} data-testid="look-alike">
               <p>This is a different address from one this browser knows. Check for a copying mistake.</p>
-              <Addr label="Similar address" value={address} full />
+              <Addr label="Similar address" value={address} />
             </div>
           ))}
           <Terms {...props} nonce={review.tx.nonce} value={review.tx.value} total={review.quote?.total ?? 0n} receiver={review.quote?.receiver} token={review.intent.kind === 'erc20'} />
@@ -433,7 +463,7 @@ export function WalletSend(props: Props) {
           {status}
           <ScreenFoot testid="send-foot">
             <button type="button" class="btn btn--secondary" disabled={act.busy} data-testid="edit-payment" onClick={() => { act.setError(null); setReview(undefined) }}>Edit</button>
-            {!act.error && <HoldButton label="Hold to sign and send" testid="hold-send" disabled={act.busy} onDone={send} />}
+            {!act.error && <HoldButton label="Hold to sign and send" testid="hold-send" signs disabled={act.busy} onDone={send} />}
           </ScreenFoot>
         </Panel>
       )}
@@ -455,11 +485,11 @@ export function TransferResult({ result, earlier, onDismiss }: { result: FlatOut
   return (
     <Panel title={earlier ? 'Earlier transfer' : 'Last transfer'} testid="send-result">
       <p data-testid="done" data-status={result.status} data-hash={result.transaction}>{descriptions[result.status]}</p>
-      {result.status === 'paid' && result.payment && <Addr value={result.payment.to} testid="paid-to" full iconCopy
+      {result.status === 'paid' && result.payment && <Addr value={result.payment.to} testid="paid-to"
         label={result.payment.kind === 'call' ? 'Called' : `Paid ${units(BigInt(result.payment.value), result.payment.token)} to`} />}
       <p>Safe nonce {result.nonce}{result.refund != null && <> · Fee <Fee value={BigInt(result.refund)} /></>}</p>
-      {result.transaction && <Addr value={result.transaction} label="Transaction hash" iconCopy />}
-      <Addr value={result.hash} label="Safe transaction hash" iconCopy />
+      {result.transaction && <Addr value={result.transaction} label="Transaction hash" />}
+      <Addr value={result.hash} label="Safe transaction hash" />
       {onDismiss && (
         <div class="actions row">
           <button type="button" class="btn btn--secondary" data-testid="result-dismiss" onClick={onDismiss}>Close</button>
