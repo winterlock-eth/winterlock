@@ -13,7 +13,7 @@ import { type Availability, type PasskeyRecord, passkey } from '../lib/passkey'
 import type { Os } from '../lib/platform'
 import { vaultRecord } from '../lib/vault'
 import { ErrorLine, Progress, Screen, ScreenFoot, icon, useAction } from '../ui'
-import { setupAt } from './side-doors'
+import { RESTORE_ROUTE, setupAt } from './side-doors'
 
 /** The platform's own name for its unlock with a passkey made on the device. */
 const PLATFORMS: Record<Exclude<Os, 'other'>, string> = { mac: 'Touch ID', windows: 'Windows Hello' }
@@ -39,18 +39,22 @@ export function setupPlace(path: string): ManagerPlace {
   if (path === '/setup/start/phone') return 'companion'
   const p = path.split('/').filter(Boolean)
   if (p[0] === 'setup' && p[1] === 'device' && (p[2] === 'phone' || p[2] === 'board')) return p[2]
-  return setupAt(path) === null ? 'manager' : 'words'
+  return setupAt(path) === null && path !== RESTORE_ROUTE ? 'manager' : 'words'
 }
 
-/** Whether this wallet has no backup: no manager key, no recovery words, no second device, so a lost
- * lock loses it. The flat wallet's (flatBuild: the test networks' build, the tester build, the local
- * one), the only wallet a build opens (main.tsx); its setup says "No backup". Elsewhere, the play
+/** Whether nothing but this wallet's own recovery words brings it back once its lock is lost: no
+ * phone or board, no second device. The lock can't say whether the person has the words, as their
+ * mark is sealed (lib/flat-owner.ts, wordsChecked). The flat wallet's (flatBuild: the test networks' build, the tester build, the local
+ * one), the only wallet a build opens (main.tsx). Elsewhere, the play
  * page's older stand-ins, the manager key sets this browser up again; the play page's states of the
  * flat wallet turn this on (play/states-passkey.ts). */
 export const NO_BACKUP = { on: flatBuild() }
 
 /** Whether this route or build offers an independent recovery guardian (`screens/flat-chains.tsx`). */
 export const hasGuardianOption = (path?: string): boolean => path === '/flat/chains' || !!import.meta.env.VITE_FLAT_SECOND_RPC
+
+/** Whether a setup at `path` shows no recovery words: a paired phone's and the developer pages'. */
+export const withoutWords = (path = '') => path === '/setup/start/phone' || path === '/flat' || path.startsWith('/flat/')
 
 /** The way this browser's keys are locked, chosen at the setup. */
 export type LockWay = 'passkey' | 'password'
@@ -76,11 +80,13 @@ export const TEXTS = {
   oneLock: 'One lock only.',
   /** the trade-off in one line: without a password, a lost passkey means the setup again, or, where
    * the wallet has no backup, a new wallet (unless a recovery guardian is offered) */
-  lost: (a: ManagerPlace, guardian = false) =>
+  lost: (a: ManagerPlace, guardian = false, noWords = false) =>
     NO_BACKUP.on
       ? guardian
         ? 'If you lose it, this browser’s keys can’t be opened again. If you enrolled a recovery guardian, delete Winterlock’s keys here or open a fresh profile and reset with the guardian; otherwise start a new wallet.'
-        : 'If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.'
+        : noWords
+          ? 'If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.'
+          : 'If you lose it, only your recovery words can restore this wallet.'
       : a === 'companion'
         ? 'If you lose it, pair your phone with this browser again.'
         : `If you lose it, set this browser up again ${AGAIN[a]}.`,
@@ -102,7 +108,7 @@ export const TEXTS = {
     NO_BACKUP.on
       ? guardian
         ? `Without ${YOUR[way]}, this browser’s keys can’t be opened again. If you enrolled a recovery guardian, delete Winterlock’s keys here or open a fresh profile and reset with the guardian; otherwise the only way on is to start a new wallet.`
-        : `Without ${YOUR[way]}, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.`
+        : `Without ${YOUR[way]}, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have recovery words”. Without them, it can’t be opened again.`
       : `Without ${YOUR[way]}, nobody can open this browser’s keys. To go on, delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.`,
   /** what "Can't unlock?" opens with when reading how this browser is locked failed */
   readForgotLead: (guardian = false, hasPassword = false) =>
@@ -110,12 +116,12 @@ export const TEXTS = {
       ? NO_BACKUP.on
         ? guardian
           ? 'Winterlock couldn’t check for a passkey, but you can unlock with your password above. If you don’t have it, try again or delete Winterlock’s keys here; if you enrolled a recovery guardian, you can reset the identity in a fresh profile with the guardian.'
-          : 'Winterlock couldn’t check for a passkey, and this wallet has no backup. Unlock with your password above, try again, or delete it here and start a new wallet.'
+          : 'Winterlock couldn’t check for a passkey. Unlock with your password above, or try again. Delete this wallet here only if you have its recovery words: nothing else can restore it.'
         : 'Winterlock couldn’t check for a passkey, but you can unlock with your password above. If you don’t have it, try again or delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.'
       : NO_BACKUP.on
         ? guardian
           ? 'Winterlock couldn’t read how this wallet is locked. Try again, or delete Winterlock’s keys here; if you enrolled a recovery guardian, you can reset the identity in a fresh profile with the guardian.'
-          : 'Winterlock couldn’t read how this wallet is locked, and this wallet has no backup. Try again, or delete it here and start a new wallet.'
+          : 'Winterlock couldn’t read how this wallet is locked. Try again. Delete it here only if you have its recovery words: nothing else can restore it.'
         : 'Winterlock couldn’t read how this wallet is locked. Try again, or delete Winterlock’s keys here, then set this browser up again with your manager key: your recovery words, or the phone or board that holds it. Make sure you have it before you delete. Your Safes and their funds stay where they are.',
   /** a fold under the lead where the wallet has a manager key */
   forgotMore: 'What is lost, and why',
@@ -204,7 +210,7 @@ export function LockChoice(props: { path: string; onPassword: () => void }) {
         <Progress step={act.step} started={act.started} />
         <div class="lock-choice__notes">
           <p class="t-muted t-small" data-testid="lock-choice-lost" data-place={place}>
-            {TEXTS.oneLock} {TEXTS.lost(place, guardian)}
+            {TEXTS.oneLock} {TEXTS.lost(place, guardian, withoutWords(props.path))}
           </p>
           <details class="disclosure" data-testid="lock-choice-cant">
             <summary class="disclosure__summary">{TEXTS.cantLabel}</summary>

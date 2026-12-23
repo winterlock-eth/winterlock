@@ -28,7 +28,7 @@ import {
 } from '../lib/vault'
 import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Mark, Panel, Progress, Screen, ScreenFoot, SiteSlot, Term, TurningMark, go, icon, useAction } from '../ui'
 import { passwordFirst } from './intro'
-import { LockChoice, type LockWay, NO_BACKUP, TEXTS as PASSKEY, hasGuardianOption, lockFace, useLockWay } from './passkey'
+import { LockChoice, type LockWay, NO_BACKUP, TEXTS as PASSKEY, hasGuardianOption, withoutWords, lockFace, useLockWay } from './passkey'
 import { Feedback } from '../feedback'
 
 /** The sentences of these screens, in one place. */
@@ -243,7 +243,9 @@ export function CreatePassword(props: { path?: string }) {
             <p>
               {NO_BACKUP.on && hasGuardianOption(props.path)
                 ? 'This browser’s keys have no backup. Unless you enroll a recovery guardian, losing the password loses this wallet.'
-                : 'This browser wallet has no backup. Losing the password loses its keys.'}
+                : withoutWords(props.path)
+                  ? 'This browser wallet has no backup. Losing the password loses its keys.'
+                  : 'If you forget it, only your recovery words can restore this wallet.'}
             </p>
           </div>
         </div>

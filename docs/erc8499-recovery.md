@@ -3,8 +3,11 @@
 **Never restore a one-time tree.** A recovery phrase can reproduce a manager key
 only if that key was derived from the phrase and the exact derivation is known.
 It cannot recover the record of which WOTS leaves have already signed.
-The [browser wallet](../app/README.md) generates fresh keys and has no recovery
-phrase, backup or import feature.
+The [browser wallet](../app/README.md) derives its manager key from 24 recovery words
+(12 if the person chooses), shows them at setup and restores a wallet from them. Restoring
+retires the payment key registered on that network and enrolls a fresh one. It never makes a
+payment or one-time key from the words, and refuses a wallet whose manager or signers changed
+since. The phone pairing and the `/flat` development pages show no words.
 If a profile or device was copied, lost or rolled back, retire its registrations on
 every affected chain. Enroll a fresh device and tree with independent randomness.
 See [signing assumptions](../formal/flat-owner/SIGNING.md) and

@@ -28,7 +28,8 @@ import { SubmitStrip, useSubmitStrip } from '../screens/submit-strip'
 import { FlatDetail, flatHistory, flatTokenPage } from '../screens/wallet-shell'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
-import { SETUP_TRY, SETUP_TRY_ROUTE, SetupTry } from './setup-tries'
+import { WordsReminder } from '../screens/own-words'
+import { SETUP_STEP, SETUP_STEP_ROUTE, SetupSteps } from './setup-steps'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
 import { FLAT_TOKEN, SITE_ASK } from './states'
 import { JOIN_GRANT, JOIN_SAMPLE, joinSample } from './states-join'
@@ -85,13 +86,13 @@ export function Catalog({ db }: { db: IDBDatabase }) {
       <WalletContext.Provider value={{ env }}>
         <ScreenDb.Provider value={db}>
           {/* the setup's review has no account yet, so no switcher and no site bar, as in the wallet */}
-          {device && !(path === SETUP_TRY_ROUTE && SETUP_TRY.look) ? (
+          {device && !(path === SETUP_STEP_ROUTE && SETUP_STEP.at) ? (
             <VaultGate path={path} waiting={waiting}>
               <HeaderExtra.Provider value={<SafeSwitch />}>
                 {/* a site's request over the wallet's screen, where a state set one (siteAsk) */}
                 <HeaderAlerts.Provider value={SITE_ASK.ask ? null : <><AskBar /><RefusedBar /></>}>
                   <HeaderSheet.Provider value={siteAsk(db)}>
-                    <SiteSlot.Provider value={{ bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
+                    <SiteSlot.Provider value={{ below: SETUP_STEP.at === 'reminder' ? <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}><WordsReminder backup={{ words: 12, checked: false }} /></div> : undefined, bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
                       {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx); the
                           submitting strip, where a state set one (play/states-strip.ts) */}
                       <HeaderStrip.Provider value={<SubmitStrip />}>
@@ -166,7 +167,7 @@ function siteAsk(db: IDBDatabase) {
 
 /** The catalog's screen at `path` (screens/router.tsx). */
 export function page(path: string, device: SafeAccount | null) {
-  if (path === SETUP_TRY_ROUTE && SETUP_TRY.look) return <SetupTry look={SETUP_TRY.look} />
+  if (path === SETUP_STEP_ROUTE && SETUP_STEP.at) return <SetupSteps at={SETUP_STEP.at} />
   return welcomeOption(path, device) ?? route(path, device, CATALOG)
 }
 

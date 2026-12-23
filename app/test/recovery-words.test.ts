@@ -96,7 +96,7 @@ describe('the recovery words', () => {
       expect(items.map((i) => text(find(i, classed('word-grid__num'))[0]))).toEqual(SAMPLE_WORDS[n].map((_, i) => String(i + 1).padStart(2, '0')))
       expect(items.map((i) => text(find(i, classed('word-grid__word'))[0]))).toEqual(SAMPLE_WORDS[n])
       // the setup's steps, at the words' step, named for the count
-      expect(s.props.steps).toMatchObject({ at: 1, steps: ['Choose a password', `Your ${n} words`, 'Check your words', 'Your Winterlock Wallet'] })
+      expect(s.props.steps).toMatchObject({ at: 1, steps: ['Choose a lock', `Your ${n} words`, 'Check your words', 'Your Winterlock Wallet'] })
     }
   })
 
@@ -152,6 +152,22 @@ describe('the recovery words', () => {
     expect(hint[0].props.class).toBe('word-length__hint')
     // the live region is there from the first render, empty until a switch
     for (const n of [24, 12] as const) expect(find(words(n), (x) => x.props['aria-live'] === 'polite').map(text)).toEqual([''])
+  })
+
+  it('draws the words as text alone: in no attribute, title or route of the words or their check, and refuses to copy them', () => {
+    for (const count of [24, 12] as WordCount[])
+      for (const screen of [words(count), expand(WordCheckScreen({ count })) as Node])
+        for (const n of find(screen, () => true)) {
+          const { children: _, ...attrs } = n.props
+          const said = JSON.stringify(attrs, (_k, v) => (typeof v === 'function' ? undefined : v))
+          for (const w of SAMPLE_WORDS[count]) expect(said).not.toMatch(new RegExp(`\\b${w}\\b`))
+        }
+    const grid = find(words(24), testid('words'))[0].props as Record<string, (e: unknown) => void>
+    for (const on of ['onCopy', 'onCut', 'onDragStart']) {
+      let refused = false
+      grid[on]({ preventDefault: () => (refused = true) })
+      expect(refused, on).toBe(true)
+    }
   })
 
   it('goes on to the check of the same count', () => {

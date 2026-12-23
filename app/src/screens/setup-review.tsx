@@ -1,39 +1,59 @@
-// The last screen before a new wallet is made: what is made, on which network, that there is no
-// backup, and the hold that makes it (screens/browser-wallet.tsx). `children`: other words in the
-// place of the wallet's own, where the play page shows an option (play/setup-tries.tsx).
+// The last screen before a new wallet is made, its words written down and checked
+// (screens/own-words.tsx): the wallet's address with its picture, what alone restores it, and Start,
+// one press, which makes it (screens/browser-wallet.tsx). Making it spends nothing and signs
+// nothing of the person's, so nothing is held and no passkey is asked for (Max, Q399).
 
-import type { ComponentChildren } from 'preact'
 import type { Address } from 'viem'
-import { Addr, ErrorLine, HoldButton, Progress, Screen, ScreenFoot, type useAction } from '../ui'
+import { TEXTS as ACCOUNT } from '../lib/account-menu'
+import { AddrBlocks, AddrPic, ErrorLine, Progress, Screen, ScreenFoot, type useAction } from '../ui'
+import { type WordCount, setupSteps } from './recovery-words'
+import { SetupClosed } from './setup-network'
 
-export const SETUP_TITLE = 'Create a new wallet'
+export const REVIEW_TEXTS = {
+  title: 'Your Winterlock Wallet',
+  address: 'This will be your wallet’s address.',
+  only: (n: WordCount) => `Only your ${n} words can restore this wallet.`,
+  lose: 'Lose them and this browser’s data, and it’s gone.',
+  start: 'Start',
+}
 
+/** A wallet's address with its picture, as Receive shows it. */
+export function WalletAddress(props: { safe: Address }) {
+  return (
+    <div class="addr-pic-row">
+      <AddrPic address={props.safe} size={32} />
+      <div class="to-recipient__main">
+        <p class="to-recipient__name">{ACCOUNT.wallet}</p>
+        <AddrBlocks value={props.safe} testid="wallet-safe" whole />
+      </div>
+    </div>
+  )
+}
+
+/** `closed`: why no wallet can be made on its network today (screens/setup-network.tsx). */
 export function SetupReview(props: {
-  network: { chain: number; name: string }
   safe: Address
-  owner: Address
-  passkey: boolean
+  words: WordCount
+  closed: string[] | null
   act: Pick<ReturnType<typeof useAction>, 'busy' | 'step' | 'started' | 'error'>
-  onConfirm: () => unknown
-  /** the relayer's terms, on the test networks */
-  terms?: ComponentChildren
-  children?: ComponentChildren
+  onStart: () => unknown
 }) {
   const { act } = props
   return (
-    <Screen title={SETUP_TITLE} testid="wallet-setup">
-      {props.children ?? <>
-        <p class="note note--pending" data-testid="setup-network" data-chain={props.network.chain}>{props.network.name} · Test funds only</p>
-        {props.terms}
-        <p>This creates a Safe with one owner. This browser holds the manager key and a reusable device key that can sign transactions and messages for this Safe.</p>
-        <Addr value={props.safe} label="Safe" testid="wallet-safe" full />
-        <Addr value={props.owner} label="Winterlock owner" testid="wallet-owner" full />
-        <p>No backup. Losing {props.passkey ? 'the passkey' : 'the password'} or deleting this browser’s data loses access to this wallet.</p>
-      </>}
+    <Screen title={REVIEW_TEXTS.title} steps={setupSteps(props.words, 3)} testid="wallet-setup">
+      <p>{REVIEW_TEXTS.address}</p>
+      <WalletAddress safe={props.safe} />
+      <div class="note note--danger" data-testid="setup-words-only">
+        <p class="note__title">{REVIEW_TEXTS.only(props.words)}</p>
+        <p>{REVIEW_TEXTS.lose}</p>
+      </div>
+      <SetupClosed lines={props.closed} />
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
       <ScreenFoot testid="wallet-setup-foot">
-        <HoldButton label="Hold to create wallet" testid="wallet-confirm" signs disabled={act.busy} onDone={props.onConfirm} />
+        <button type="button" class="btn btn--primary" data-testid="wallet-confirm" disabled={act.busy} onClick={props.onStart}>
+          {REVIEW_TEXTS.start}
+        </button>
       </ScreenFoot>
     </Screen>
   )

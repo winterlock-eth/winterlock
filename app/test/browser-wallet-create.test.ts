@@ -5,7 +5,7 @@
 //     /setup/device/phone, /setup/device/board) reaches confirmEnrollment and carries ReadyOver
 //     over the reviewed Safe to /, then ends on its own ReadyAt once readFlat finishes;
 //   - a failed creation drops the panel back to the review with its error, ends the manager
-//     session, and leaves Hold ready to run again and succeed.
+//     session, and leaves Start ready to run again and succeed.
 
 import { type VNode, h, render } from 'preact'
 import { act } from 'preact/test-utils'
@@ -14,15 +14,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setting, writeStrict } from '../src/lib/db'
 import { type Enrollment, type FlatAccount } from '../src/lib/flat-owner'
 import type { FlatOutcome } from '../src/lib/flat-receipt'
-import { HOLD_MS } from '../src/ui'
 import { freshDb } from './flat-helpers'
-import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
+import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
 const F = vi.hoisted(() => ({
   connectFlat: vi.fn(),
   prepareEnrollment: vi.fn(),
   confirmEnrollment: vi.fn(),
   stored: vi.fn(),
+  walletKeys: vi.fn(),
+  recoveryWords: vi.fn(),
+  chooseWords: vi.fn(),
+  markWordsChecked: vi.fn(),
   readFlat: vi.fn(),
   readPendingFlat: vi.fn(),
   lastFlatOutcome: vi.fn(),
@@ -48,6 +51,10 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   prepareEnrollment: F.prepareEnrollment,
   confirmEnrollment: F.confirmEnrollment,
   stored: F.stored,
+  walletKeys: F.walletKeys,
+  recoveryWords: F.recoveryWords,
+  chooseWords: F.chooseWords,
+  markWordsChecked: F.markWordsChecked,
   readFlat: F.readFlat,
   readPendingFlat: F.readPendingFlat,
   lastFlatOutcome: F.lastFlatOutcome,
@@ -78,6 +85,10 @@ const DEVICE = '0x1234' as const
 const REVIEW: Enrollment = { chain: CHAIN, owner: OWNER, safe: SAFE, device: DEVICE }
 const ACCOUNT: FlatAccount = { owner: OWNER, safe: SAFE, nonce: 1n, balance: parseEther('0.05'), registration: '0x01' }
 const LOCAL = { chain: CHAIN, client: {} as never, send: {} as never }
+
+/** What the sealed keys say of the setup, and sample words, none in another's place. */
+const KEYS = { words: 24 as 24 | 12, checked: false, unwritten: false }
+const sample = (n: number) => Array.from({ length: n }, (_, i) => `w${n}x${i + 1}`)
 
 function deferred<T>() {
   let resolve!: (v: T) => void
@@ -115,17 +126,18 @@ async function mount(path: string) {
   await settle()
 }
 
-async function holdConfirm() {
+async function start() {
   const btn = q('wallet-confirm')
-  expect(btn, 'Hold button').not.toBeNull()
-  vi.useFakeTimers()
-  try {
-    await act(async () => {
-      btn!.dispatchEvent(new DomEvent('pointerdown', { bubbles: true }))
-      await vi.advanceTimersByTimeAsync(HOLD_MS)
-    })
-  } finally {
-    vi.useRealTimers()
+  expect(btn?.textContent, 'Start').toBe('Start')
+  await act(async () => btn!.click())
+}
+
+/** Answers the check: each asked word from its own choices. */
+async function check(n: number) {
+  for (let i = 0; i < 3; i++) {
+    const at = q('word-check')!.getAttribute('data-position')
+    const right = doc.querySelectorAll('[data-testid="check-choice"]').find((b) => b.textContent === `w${n}x${at}`)!
+    await act(() => right.click())
   }
 }
 
@@ -136,6 +148,10 @@ async function reachReview(path: string) {
   await act(() => {
     q('network-continue')!.click()
   })
+  await until(() => q('words-written') !== null, `words on ${path}`)
+  await act(() => q('words-written')!.click())
+  await check(24)
+  await act(() => q('words-next')!.click())
   await until(() => q('wallet-confirm') !== null, `review on ${path}`)
   expect(q('wallet-safe')!.textContent).toContain(SAFE)
 }
@@ -151,10 +167,20 @@ beforeEach(async () => {
   vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
   root = doc.body.appendChild(doc.createElement('div'))
   F.shells.length = 0
-  for (const fn of [F.connectFlat, F.prepareEnrollment, F.confirmEnrollment, F.stored, F.readFlat, F.readPendingFlat, F.lastFlatOutcome, F.selectFlatNetwork, F.flatRelayerTerms, F.managerEnd])
+  for (const fn of [F.connectFlat, F.prepareEnrollment, F.confirmEnrollment, F.stored, F.walletKeys, F.recoveryWords, F.chooseWords, F.markWordsChecked, F.readFlat, F.readPendingFlat, F.lastFlatOutcome, F.selectFlatNetwork, F.flatRelayerTerms, F.managerEnd])
     fn.mockReset()
   F.connectFlat.mockResolvedValue(LOCAL)
+  KEYS.words = 24
+  KEYS.checked = false
+  KEYS.unwritten = false
   F.prepareEnrollment.mockResolvedValue(REVIEW)
+  F.walletKeys.mockImplementation(async () => ({ chain: CHAIN, enrolling: true, restoring: false, ...KEYS }))
+  F.recoveryWords.mockImplementation(async () => ({ words: sample(KEYS.words), checked: KEYS.checked, replaceable: KEYS.unwritten }))
+  F.chooseWords.mockImplementation(async (_env, _manager, _local, n) => void (KEYS.words = n))
+  F.markWordsChecked.mockImplementation(async () => {
+    KEYS.checked = true
+    KEYS.unwritten = false
+  })
   F.flatRelayerTerms.mockResolvedValue({ served: true, setups: { perDay: 10, leftToday: 10, resetsAt: '2026-12-20T00:00:00Z' } })
   F.readPendingFlat.mockResolvedValue(undefined)
   F.lastFlatOutcome.mockResolvedValue(undefined)
@@ -189,7 +215,7 @@ describe('createUnder and the welcome doors', () => {
     await reachReview(path)
     location.hash = `#${path}`
     const endsBefore = F.managerEnd.mock.calls.length
-    await holdConfirm()
+    await start()
 
     // While confirmEnrollment runs on the setup route: ReadyOver shows 'creating' over the reviewed Safe's Home.
     await until(() => F.confirmEnrollment.mock.calls.length === 1, 'confirmEnrollment call')
@@ -219,7 +245,7 @@ describe('createUnder and the welcome doors', () => {
     expect(q('ready-over')).toBeNull()
   })
 
-  it('returns to the review on a failed creation with Hold able to run again', async () => {
+  it('returns to the review on a failed creation with Start able to run again', async () => {
     const first = deferred<FlatAccount>()
     const second = deferred<FlatAccount>()
     F.confirmEnrollment
@@ -235,7 +261,7 @@ describe('createUnder and the welcome doors', () => {
     await reachReview('/setup/start/create')
     location.hash = '#/setup/start/create'
     const endsBefore = F.managerEnd.mock.calls.length
-    await holdConfirm()
+    await start()
     await until(() => F.confirmEnrollment.mock.calls.length === 1, 'first confirmEnrollment')
     expect(q('ready-over')?.getAttribute('data-at')).toBe('creating')
 
@@ -250,7 +276,7 @@ describe('createUnder and the welcome doors', () => {
     expect(q('wallet-confirm')?.hasAttribute('disabled')).toBe(false)
 
     // Hold runs again after the failure and completes the creation.
-    await holdConfirm()
+    await start()
     await until(() => F.confirmEnrollment.mock.calls.length === 2, 'second confirmEnrollment')
     expect(q('ready-over')?.getAttribute('data-at')).toBe('creating')
 
@@ -260,6 +286,42 @@ describe('createUnder and the welcome doors', () => {
 
     await mount('/')
     await until(() => q('ready-over')?.getAttribute('data-at') === 'create', 'ReadyOver end create')
+  })
+})
+
+describe('a setup and its words', () => {
+  const saved = () => writeStrict(db, 'settings', [{ key: 'flat-owner.v1', value: { chain: CHAIN } }])
+  const words = () => doc.querySelectorAll('.word-grid__word').map((w) => w.textContent)
+
+  it('nothing is made before the words are checked: / is the welcome, and the setup goes on with the same words', async () => {
+    await saved()
+    KEYS.unwritten = true
+    F.stored.mockResolvedValue({ chain: CHAIN, enrolling: true })
+    await mount('/')
+    await until(() => q('welcome') !== null, 'welcome')
+    expect(F.recoveryWords).not.toHaveBeenCalled()
+    await mount('/setup/start/create')
+    await until(() => q('words-written') !== null, 'words')
+    expect(q('network-choice')).toBeNull()
+    expect(words()).toEqual(sample(24))
+    expect(F.confirmEnrollment).not.toHaveBeenCalled()
+    // words checked: the last screen, at / too
+    KEYS.checked = true
+    KEYS.unwritten = false
+    await act(() => render(null, root as never))
+    await mount('/')
+    await until(() => q('wallet-confirm') !== null, 'the last screen')
+  })
+
+  it('an earlier version’s half-made wallet: its 12 words, no other count, no way past the check', async () => {
+    await saved()
+    F.stored.mockResolvedValue({ chain: CHAIN, enrolling: true })
+    Object.assign(KEYS, { words: 12, checked: false, unwritten: false })
+    await mount('/')
+    await until(() => q('words-written') !== null, 'words')
+    expect(words()).toEqual(sample(12))
+    expect(q('word-swap')).toBeNull()
+    expect(q('wallet-confirm')).toBeNull()
   })
 })
 
