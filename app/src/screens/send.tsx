@@ -27,7 +27,7 @@ import { AMOUNT_FIELD, MAX, balanceUnits, balanceUsd, shareFill, shareOf, snapSh
 import type { FeeCoin } from '../lib/send-max'
 import type { ListRow, SendPort, SendReview } from '../lib/send-port'
 import { tokenLogo } from '../lib/token-logos'
-import { AddrBlocks, AddrPic, Amount, ErrorLine, HASH_WORDS, HoldButton, NetworkMark, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, icon, useAction } from '../ui'
+import { AddrFull, Amount, ErrorLine, HoldButton, NetworkMark, Panel, PicAddr, Progress, Screen, ScreenFoot, Term, go, icon, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
 import { BookButton, ContractElsewhere, NAME_TEXTS, type NameShown, NameState, type NamedTo, OwnAccountsContext, RecipientBook, RecipientNotes, ToRecipient, TokenInstead, nameFailure, nameShown, useContractElsewhere } from './recipients'
 import { reviewLeaves } from './pay-motion'
@@ -463,28 +463,28 @@ export function ReviewSummary(props: { review: SendReview; chain: number; networ
       {/* the name over the address (rowName), never in its place, and where a typed name came
           from under the address; the form's warning of a contract on another network under
           it (#201) */}
-      <div class="addr-pic-row">
-        <AddrPic address={review.to} size={32} hash={toWallet} />
-        {rowName || reviewElsewhere.length ? (
-          <div class="to-recipient__main">
-            {rowName && (
-              <p class="to-recipient__name" data-testid="review-name" data-kind={rowName.kind}>
-                {rowName.name}
-              </p>
-            )}
-            <AddrBlocks value={review.to} />
+      <AddrFull
+        value={review.to}
+        hash={toWallet}
+        name={
+          rowName && (
+            <span data-testid="review-name" data-kind={rowName.kind}>
+              {rowName.name}
+            </span>
+          )
+        }
+      >
+        {(reviewName || reviewElsewhere.length > 0) && (
+          <>
             {reviewName && (
               <p class="t-small t-muted" data-testid="review-name-source" data-from={reviewName.from}>
                 {reviewName.line}
               </p>
             )}
             <ContractElsewhere chain={chain} on={reviewElsewhere} testid="review-elsewhere" />
-          </div>
-        ) : (
-          <AddrBlocks value={review.to} />
+          </>
         )}
-        {toWallet && <span class="sr-only">{HASH_WORDS}</span>}
-      </div>
+      </AddrFull>
       <ReviewNetwork chain={chain} name={props.network} />
       {review.less && (
         <p class="t-small" data-testid="send-max-less">
@@ -493,7 +493,7 @@ export function ReviewSummary(props: { review: SendReview; chain: number; networ
       )}
       {review.token && (
         <p class="t-small">
-          Token contract <ShortAddr value={review.token} />
+          Token contract <PicAddr value={review.token} copy />
         </p>
       )}
     </div>
@@ -524,7 +524,7 @@ export function ReviewDetails(props: { review: SendReview; children?: ComponentC
         <>
           <dt>{TEXTS.feeTo}</dt>
           <dd>
-            <AddrBlocks value={review.fee.receiver} testid="fee-receiver" />
+            <AddrFull value={review.fee.receiver} testid="fee-receiver" />
           </dd>
         </>
       )}

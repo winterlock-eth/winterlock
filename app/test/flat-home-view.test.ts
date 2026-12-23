@@ -59,7 +59,7 @@ describe('Home', () => {
   it('shows the ETH and each token held, without dollar values on a test network', () => {
     const tree = home()
     expect(one(tree, 'balance-figure').props['data-value']).toBe(parseEther('0.9').toString())
-    expect(text(one(tree, 'no-price'))).toBe(TOKEN_TEXTS.testnet)
+    expect(all(tree, 'no-price')).toEqual([])
     expect(one(tree, 'safe-balance').props['data-wei']).toBe(parseEther('0.9').toString())
     const rows = all(tree, 'token-row')
     const inRow = (c: string) => rows.map((r) => text(find(r, (n) => String(n.props.class ?? '').split(' ').includes(c))[0]))
@@ -86,7 +86,7 @@ describe('a token’s page', () => {
     const tree = page(TOKEN, { symbol: 'TST', decimals: 6 }, 2_500_000n)
     expect(tree.props).toMatchObject({ title: 'TST', back: '/', testid: 'token' })
     expect(one(tree, 'token-amount').props['data-value']).toBe('2500000')
-    expect(text(one(tree, 'no-price'))).toBe(TOKEN_TEXTS.testnet)
+    expect(all(tree, 'no-price')).toEqual([])
     expect(all(tree, 'token-usd')).toEqual([])
     expect(text(one(tree, 'token-network'))).toBe(NETWORK)
     expect(text(one(tree, 'token-contract'))).toBe(TOKEN)

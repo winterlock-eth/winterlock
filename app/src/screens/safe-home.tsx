@@ -58,7 +58,6 @@ const TEXTS = {
   /** the address label above the Safe's address */
   addressLabel: (name: string, chain: string, wallet: boolean) => `${wallet ? `Your ${name}` : name} on ${chain}`,
   /** the line under the balance on a test network (data-testid="no-price") */
-  testnet: 'Test tokens have no price.',
   /** the line under the balance in dollars: the balance's change, then the range it is over (#178),
    * until the range can be chosen there. No tip on it or on the figure (Max, 14 Dec). */
   changeAfter: (r: Range) => ` · ${RANGE_WORDS[r]}`,
@@ -776,11 +775,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           <p class="poster__sub" data-testid="balance-old">
             {TEXTS.old(oldCounted.length <= there.on.length ? namesOf(oldCounted.map((o) => o.chain)) : null, oldTimes.length === 1 ? oldTimes[0] : null)}
           </p>
-        ) : noPrice ? (
-          <p class="poster__sub" data-testid="no-price">
-            {TEXTS.testnet}
-          </p>
-        ) : loading ? (
+        ) : noPrice ? null : loading ? (
           <SubReading />
         ) : (
           range &&

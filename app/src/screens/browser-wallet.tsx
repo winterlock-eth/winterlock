@@ -350,7 +350,7 @@ export default function BrowserWallet({ path }: { path: string }) {
         <FlatHome wallet={wallet} chain={chain} network={network} />
         {reminder}
         {results(view)}
-        <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
+        <Addr value={wallet.safe} verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" />
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>
       </Screen>
     ))

@@ -975,6 +975,8 @@ function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
   const T = JOIN_TEXTS
   const db = useApp().env.db
   const ask = useAsk(props.chain, props.safe, props.owner)
+  // already in the person's list (from "Watching this Safe"): the way on opens it
+  const listed = !!useJoinedSafes()?.some((s) => s.chain === props.chain && isAddressEqual(s.safe, props.safe))
   const asked = ask.kind === 'reading' || ask.kind === 'failed' ? null : askWords(ask, false)
   return (
     <Screen title={T.ask} back={joinRoute(props.chain, props.safe)} testid="join-step" data={{ step: 'ask' }}>
@@ -1008,12 +1010,12 @@ function AskScreen(props: { chain: number; safe: Address; owner: Address }) {
           data-testid="join-watch"
           onClick={() => {
             // without a name, back to the Safe's screen, its name's field marked there (Q243)
-            if (hasName(names.get(keyOf(props.chain, props.safe)) ?? '')) return openSafe(db, props.chain, props.safe)
+            if (listed || hasName(names.get(keyOf(props.chain, props.safe)) ?? '')) return openSafe(db, props.chain, props.safe)
             nameAsked.add(keyOf(props.chain, props.safe))
             go(joinRoute(props.chain, props.safe))
           }}
         >
-          {T.watch}
+          {listed ? T.open : T.watch}
         </button>
       </ScreenFoot>
     </Screen>

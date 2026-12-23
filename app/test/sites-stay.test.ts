@@ -55,6 +55,12 @@ vi.mock('preact/hooks', async (orig) => ({
     if (!(i in c.slots)) c.slots[i] = { current }
     return c.slots[i]
   },
+  useMemo: (make: () => unknown) => {
+    const c = H.at!
+    const i = c.i++
+    if (!(i in c.slots)) c.slots[i] = make()
+    return c.slots[i]
+  },
   useContext: (ctx: unknown) => H.contexts.get(ctx) ?? null,
 }))
 
@@ -67,6 +73,7 @@ const HOME = `/safe/31337/${SAFE}`
 vi.mock('../src/lib/flat-owner', async (orig) => ({
   ...(await orig<typeof import('../src/lib/flat-owner')>()),
   stored: async () => ({ chain: 31337 }),
+  walletKeys: async () => null,
   connectFlat: async () => ({ chain: 31337 }),
   readFlat: async () => ({ owner: OWNER, safe: SAFE, nonce: 0n, balance: 0n, registration: '0x01' }),
   readPendingFlat: async () => undefined,

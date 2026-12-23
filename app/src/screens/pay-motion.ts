@@ -212,7 +212,7 @@ export function reviewLeaves(el: HTMLElement) {
     // its word "to" comes on in place; the picture and the name come from the review's
     m.move(to, { color: ['transparent', getComputedStyle(to).color] }, '--duration-light', later)
     glide(q(was, '.review-summary .addr-pic'), q(to, '.addr-pic'), false)
-    glide(q(was, '.to-recipient__name'), q(to, ':scope > :last-child'), true)
+    glide(q(was, '.review-summary .addr-full__name'), q(to, ':scope > :last-child'), true)
     m.end()
   })
 }

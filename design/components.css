@@ -6646,169 +6646,6 @@ html:has(.screen-foot),
   color: var(--text-amber);
 }
 
-/* One format for an address, on every screen (23 Dec; Max: "check everywhere where an address is
-   shown and where there is enough space … use the format we have for reviewing when sending tokens
-   to an address. We are currently not consistent, and the copy icon is sometimes there, sometimes
-   not."). Two forms, no third, and never a "Copy" button under or beside an address:
-   Whole (.addr-full), wherever the address has a line of its own: its 32 px picture (40), then whose
-   it is, a role ("From", "Fee recipient": .addr-full__label, muted) or a name (.addr-full__name,
-   semibold) or both, over the address whole in blocks at the body size, and the copy icon
-   (.addr-copy, above) right beside the blocks, never under them. What belongs to the address stands
-   under it, from its first character (.addr-full__note). From 20rem the name and the blocks share
-   the picture's column; narrower (Chrome's 320 px side panel, a card) the picture and the name
-   share the first line and the blocks and their icon take the full width under them, at the small
-   size under 17rem. With no name the picture stays beside the blocks, at the small size under
-   20rem. The picture is left out only where the same address's picture stands right beside or over
-   it already (.addr-full--bare).
-   Short (.addr-short-copy), in a row, a bar or a list: the short address (.addr-short) and the copy
-   icon, one 24 px button, as the switcher's rows have it (27), its picture before it or leading the
-   row. A row that is one tap target itself (a link to a payment, a choice) has no copy in it: where
-   it leads shows the address whole. A sentence names an address by its picture and its short form
-   and has no copy where the same screen shows the address whole.
-   Every copy gives the whole checksummed address. A warning that belongs to an address stays with it.
-   <div class="addr-full addr-full--headed"><div class="addr-full__row"><span class="addr-pic addr-pic--lg" …>…</span>
-     <div class="addr-full__head"><p class="addr-full__label">Fee recipient</p><p class="addr-full__name">Alice</p></div>
-     <p class="addr-blocks" data-select="whole">…</p><button class="menu-button addr-copy" …>…</button><span class="sr-only" aria-live="polite"></span>
-     <div class="addr-full__note">…</div></div></div>
-   <button type="button" class="addr-short-copy" aria-label="Copy address: 0x7b7198…2A37cC" title="Copy address"><code class="addr-short">…</code><svg …><use href="icons.svg#addr-copy"/></svg></button> */
-.addr-full {
-  container-type: inline-size;
-  width: 100%;
-  min-width: 0;
-}
-
-.addr-full__row {
-  display: grid;
-  grid-template-columns: auto minmax(0, max-content) auto;
-  grid-template-areas:
-    "pic head head"
-    "pic blocks copy"
-    ". note note";
-  align-items: center;
-  justify-content: start;
-}
-
-.addr-full__row > .addr-pic {
-  grid-area: pic;
-  align-self: start;
-  margin: var(--rule-w) var(--space-3) var(--rule-w) var(--rule-w);
-}
-
-/* A long name wraps over the address; it never pushes the icon away from the blocks. */
-.addr-full__head,
-.addr-full__note {
-  width: 0;
-  min-width: 100%;
-}
-
-.addr-full__head {
-  grid-area: head;
-  margin-block-end: var(--space-1);
-  overflow-wrap: anywhere;
-}
-
-.addr-full__label,
-.addr-full__name {
-  margin: 0;
-  line-height: var(--leading-label);
-}
-
-.addr-full__label {
-  font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
-  color: var(--text-muted);
-}
-
-.addr-full__name {
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
-  color: var(--text-main);
-}
-
-.addr-full__row > .addr-blocks {
-  grid-area: blocks;
-}
-
-.addr-full__row > .addr-copy {
-  grid-area: copy;
-  margin-inline-end: calc((var(--space-5) - var(--target)) / 2);
-}
-
-.addr-full__note {
-  grid-area: note;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-  margin-block-start: var(--space-1);
-}
-
-.addr-full__note > * {
-  margin: 0;
-}
-
-@container (width < 20rem) {
-  .addr-full--headed:not(.addr-full--bare) > .addr-full__row {
-    grid-template-areas:
-      "pic head head"
-      "blocks blocks copy"
-      "note note note";
-    row-gap: var(--space-1);
-  }
-
-  .addr-full--headed:not(.addr-full--bare) > .addr-full__row > .addr-pic {
-    align-self: center;
-  }
-
-  .addr-full--headed:not(.addr-full--bare) > .addr-full__row > .addr-full__head {
-    margin-block-end: 0;
-  }
-
-  .addr-full:not(.addr-full--headed, .addr-full--bare) > .addr-full__row > .addr-blocks {
-    font-size: var(--text-small);
-  }
-}
-
-@container (width < 17rem) {
-  .addr-full > .addr-full__row > .addr-blocks {
-    font-size: var(--text-small);
-  }
-}
-
-/* The short address and its copy icon, one button as wide as they are, one tint over both. */
-.addr-short-copy {
-  display: inline-flex;
-  align-items: center;
-  height: var(--space-6);
-  margin-inline: calc(-1 * var(--space-1));
-  padding: 0 var(--space-1);
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  vertical-align: middle;
-  cursor: pointer;
-  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
-}
-
-.addr-short-copy:is(:hover, :focus-visible:is(:root[data-input="keys"] *), :active) {
-  background: var(--tint-hover);
-  color: var(--text-main);
-}
-
-.addr-short-copy > svg {
-  flex: none;
-  width: 1em;
-  height: 1em;
-  margin-inline-start: var(--space-1);
-  font-size: var(--text-mono);
-}
-
-.addr-short-copy.is-done > svg {
-  color: var(--text-amber);
-}
-
 /* =============================================================================================
    32. Switch (extension): a setting that is on or off and takes effect at once, as Settings'
    outside services. A native checkbox with role="switch", drawn as a flat track with a square
@@ -9277,6 +9114,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
    and its address on the next. */
 .addr-pic-inline {
   white-space: nowrap;
+}
+
+/* After a word ("token", "First time calling"), the picture stands clear of it by the same 4 px as
+   of its address. */
+:is(.tx-band__token-meta, .tx-warn-bar) .addr-pic-inline {
+  margin-inline-start: var(--space-1);
 }
 
 /* There a 24 px picture, one that takes the cue (14 Dec), stands 8 px before its address: the

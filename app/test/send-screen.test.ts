@@ -458,10 +458,9 @@ describe('Send’s review', () => {
     const { s } = await reviewed({ review: { check: check({ to: TO, known }) } })
     const summary = one(s.tree, 'review-summary')
     const name = one(summary, 'review-name')
-    expect([text(name), name.props['data-kind'], name.props.class]).toEqual(['Bob', 'book', 'to-recipient__name'])
+    expect([text(name), name.props['data-kind']]).toEqual(['Bob', 'book'])
     // over the address, beside the picture
-    const main = find(summary, (n) => n.props.class === 'to-recipient__main')[0]
-    expect(kids(main).map((k) => (k as Node).props['data-testid'] ?? (k as Node).props.class)).toEqual(['review-name', 'addr-blocks'])
+    expect(find(summary, (n) => typeof n.props.class === 'string' && /^addr-(full__name|blocks)( |$)/.test(n.props.class)).map((n) => (n.props.class as string).split(' ')[0])).toEqual(['addr-full__name', 'addr-blocks'])
     expect(one(s.tree, 'recipient-known')).toBeUndefined()
     // a name the records don't give (no address book entry now): no name, and the checks' own line stays
     H.db = (await freshDb()).db

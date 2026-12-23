@@ -5,7 +5,7 @@
 
 import type { Address } from 'viem'
 import { TEXTS as ACCOUNT } from '../lib/account-menu'
-import { AddrBlocks, AddrPic, ErrorLine, Progress, Screen, ScreenFoot, type useAction } from '../ui'
+import { AddrFull, ErrorLine, Progress, Screen, ScreenFoot, type useAction } from '../ui'
 import { type WordCount, setupSteps } from './recovery-words'
 import { SetupClosed } from './setup-network'
 
@@ -20,13 +20,7 @@ export const REVIEW_TEXTS = {
 /** A wallet's address with its picture, as Receive shows it. */
 export function WalletAddress(props: { safe: Address }) {
   return (
-    <div class="addr-pic-row">
-      <AddrPic address={props.safe} size={32} />
-      <div class="to-recipient__main">
-        <p class="to-recipient__name">{ACCOUNT.wallet}</p>
-        <AddrBlocks value={props.safe} testid="wallet-safe" whole />
-      </div>
-    </div>
+    <AddrFull value={props.safe} name={ACCOUNT.wallet} testid="wallet-safe" />
   )
 }
 

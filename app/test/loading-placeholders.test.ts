@@ -89,12 +89,12 @@ describe('Home while it is read', () => {
       for (let i = 0; i < 5; i++) await settle()
       const poster = $('section.poster')!
       expect(poster.getAttribute('aria-busy')).toBe('true')
-      // a test network: the amount and its unit, no "$"; its line's words known from the first frame
+      // a test network: the amount and its unit, no "$", and no word on a price
       const figure = $('[data-testid="figure-reading"]')!
       expect(figure.getAttribute('class')).toBe('poster__figure poster__figure--loading')
       expect(figure.getAttribute('aria-hidden')).toBe('true')
       expect(figure.querySelectorAll('.placeholder').map((p) => p.getAttribute('class'))).toEqual(['placeholder', 'placeholder placeholder--muted poster__unit'])
-      expect($('[data-testid="no-price"]')!.textContent).toBe('Test tokens have no price.')
+      expect($('[data-testid="no-price"]')).toBeNull()
       expect($('[data-testid="poster-status"]')!.getAttribute('role')).toBe('status')
       expect($('[data-testid="poster-status"]')!.textContent).toBe('Reading…')
       expect($('[data-testid="poster-status"]')!.getAttribute('class')).toBe('sr-only')

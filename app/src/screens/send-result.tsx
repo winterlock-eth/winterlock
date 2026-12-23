@@ -25,7 +25,7 @@ import { shownName } from '../lib/account-networks'
 import { explorerName } from '../lib/activity'
 import { CHAINS } from '../lib/chains'
 import { PAY_TRIES } from '../pay-tries'
-import { AddrPic, Glyph, HoldButton, NetworkMark, Screen, ScreenFoot, ShortAddr, icon } from '../ui'
+import { AddrPic, Glyph, HoldButton, NetworkMark, PicAddr, Screen, ScreenFoot, ShortAddr, icon } from '../ui'
 import { CopyValue, DETAIL_TEXTS } from './activity-detail'
 import { PaidPicture } from './paid-picture'
 import { endMotion } from './pay-motion'
@@ -149,8 +149,14 @@ export function SendResult(props: SendResultProps) {
           <PosterFigure value={props.amount.value} decimals={props.amount.decimals} unit={props.amount.unit} testid="result-amount" />
           <p class="send-result__to" data-testid={phase === 'paid' ? 'paid-to' : 'result-to'} data-address={props.to}>
             {RESULT_TEXTS.to}
-            <AddrPic address={props.to} size={16} />
-            {props.name ? <span class="send-result__name">{props.name}</span> : <ShortAddr value={props.to} />}
+            {props.name ? (
+              <>
+                <AddrPic address={props.to} size={16} />
+                <span class="send-result__name">{props.name}</span>
+              </>
+            ) : (
+              <PicAddr value={props.to} copy />
+            )}
           </p>
         </section>
         <State {...props} />

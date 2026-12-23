@@ -1452,7 +1452,7 @@ export const STATES: State[] = [
   },
   {
     id: 'flat-token-unlisted',
-    label: 'The flat wallet’s token page as the test networks’ build shows it: 1,500 FROST on Sepolia, a token the wallet doesn’t list: “Test tokens have no price.”, no chart; Send off with Send’s own line, “This wallet sends ETH and its listed tokens only.”; Receive, the network and the contract, Activity and Hide this token',
+    label: 'The flat wallet’s token page as the test networks’ build shows it: 1,500 FROST on Sepolia, a token the wallet doesn’t list: no price, no chart; Send off with Send’s own line, “This wallet sends ETH and its listed tokens only.”; Receive, the network and the contract, Activity and Hide this token',
     route: `/safe/${CHAIN}/${WALLET}/token/${FROST}/${CHAIN}`,
     seed: flatTestnetWeek,
   },

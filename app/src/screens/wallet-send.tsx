@@ -442,7 +442,7 @@ export function WalletSend(props: Props) {
             Your wallet holds {chosen ? units(chosen.balance, chosen.token) : eth(wallet.balance)}.
           </TransferAmount>
           <TransferRecipient to={to} setTo={setTo} reviewing={act.busy} toAddress={isAddress(to.trim()) ? to.trim() : null} />
-          <p class="t-small">{flatNetworkName(chain)} · Test funds only</p>
+          <p class="t-small">{flatNetworkName(chain)}</p>
           {status}
           <ScreenFoot testid="send-form-foot">
             <button type="submit" class="btn btn--primary" disabled={act.busy} data-testid="review">Review</button>
