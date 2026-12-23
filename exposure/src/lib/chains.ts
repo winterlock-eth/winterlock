@@ -110,6 +110,19 @@ export const CHAINS: readonly Chain[] = [
     tokens: [],
     testnet: false,
   },
+  {
+    // added 2026-12-23: the RPC endpoint answered the right chain ID, JSON-RPC batches and CORS; the
+    // service has the network, but refused with "Monthly quota exceeded" that day
+    id: 56,
+    shortName: 'bnb',
+    name: 'BNB Smart Chain',
+    native: 'BNB',
+    service: service('bnb'),
+    rpc: 'https://bsc-rpc.publicnode.com',
+    explorer: 'https://bscscan.com',
+    tokens: [],
+    testnet: false,
+  },
 ]
 
 export function chainById(id: number): Chain | undefined {

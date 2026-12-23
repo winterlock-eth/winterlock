@@ -67,8 +67,8 @@ Checked on 2026-11-16; `test/live.test.ts` re-checks the derived ones.
 - **The transaction list, for the rotation state** (live Sepolia service, 2026-12-05): each transaction in the v2 list carries `nonce`, `isExecuted`, `isSuccessful`, `to`, `data` and `operation`, and the list comes latest nonce first. A transaction executed without the service still appears with its signers: the service reads them from the chain.
 - **Safe recognition** uses [full runtime checks](RUNTIMES.md) for the proxy, singleton and fallback handler. Each scan pins the chain, block number and deployment registry revision.
 - **Passkey signers:** factories, singletons and the shared signer from `safe-global/safe-modules-deployments` (`safe-passkey-module` v0.2.0, v0.2.1), the factories' `SINGLETON()` on Ethereum and Sepolia, and the contracts in `@safe-global/safe-passkey`.
-- **Networks:** Ethereum (`eth`), Sepolia (`sep`), Base (`base`), Arbitrum One (`arb1`), OP Mainnet (`oeth`) and Gnosis (`gno`). Each service URL answered; each default RPC endpoint answered the right chain ID and JSON-RPC batches, with CORS for any site.
-- **Tokens:** USDC and WETH addresses from the board's list (`hardware/board-signer/logic/src/decode.rs`), plus USDC on OP Mainnet from Circle's "USDC contract addresses" page. Gnosis has none: only xDAI is shown.
+- **Networks:** Ethereum (`eth`), Sepolia (`sep`), Base (`base`), Arbitrum One (`arb1`), OP Mainnet (`oeth`), Gnosis (`gno`) and, since 2026-12-23, BNB Smart Chain (`bnb`). Each service URL answered, but for BNB Smart Chain's, which refused that day with "Monthly quota exceeded"; each default RPC endpoint answered the right chain ID and JSON-RPC batches, with CORS for any site.
+- **Tokens:** USDC and WETH addresses from the board's list (`hardware/board-signer/logic/src/decode.rs`), plus USDC on OP Mainnet from Circle's "USDC contract addresses" page. Gnosis and BNB Smart Chain have none: only xDAI and BNB are shown.
 
 ## The library
 

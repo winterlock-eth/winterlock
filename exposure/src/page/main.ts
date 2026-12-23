@@ -31,14 +31,12 @@ const go = $<HTMLButtonElement>('go')
 
 // --- signer bands (V-36 loading, V-38 failed) ---
 
-function bandsEl(variant: 'loading' | 'failed' | 'idle', small = false): HTMLElement {
-  const classes = ['bands']
-  if (small) classes.push('bands--small')
-  else classes.push('check-bands')
+function bandsEl(variant: 'loading' | 'failed' | 'idle'): HTMLElement {
+  const classes = ['bands', 'check-bands']
   if (variant === 'loading') classes.push('bands--loading')
   else if (variant === 'failed') classes.push('bands--failed')
   return h(
-    small ? 'span' : 'div',
+    'div',
     { class: classes.join(' '), 'aria-hidden': 'true' },
     ...Array.from({ length: 5 }, () => h('span', { class: 'band' })),
   )
@@ -144,11 +142,8 @@ async function run(chain: Chain, address: Address, path: Address[]) {
   window.WLV?.mountAll?.(result)
   result.setAttribute('aria-busy', 'true')
   reveal()
+  // one loading animation only, the result's own: the button just waits
   go.disabled = true
-  go.setAttribute('aria-busy', 'true')
-  go.setAttribute('aria-disabled', 'true')
-  go.replaceChildren(bandsEl('loading', true), 'Checking')
-  window.WLV?.mountAll?.(go)
   try {
     const client = createPublicClient({ transport: http(rpcFor(chain), { batch: { batchSize: 40 }, retryCount: 1, timeout: 20_000 }) })
     const r = await checkAddress(address, {
@@ -176,9 +171,6 @@ async function run(chain: Chain, address: Address, path: Address[]) {
     if (id === current) {
       result.setAttribute('aria-busy', 'false')
       go.disabled = false
-      go.removeAttribute('aria-busy')
-      go.removeAttribute('aria-disabled')
-      go.textContent = 'Check'
     }
   }
 }

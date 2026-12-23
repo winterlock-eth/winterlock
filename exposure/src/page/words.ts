@@ -3,7 +3,7 @@
 // functions of a report, no DOM.
 
 import { type Finding } from '../lib/findings'
-import type { SafeReport } from '../lib/types'
+import type { AccountReport, SafeReport } from '../lib/types'
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -27,6 +27,69 @@ export function findingMeaning(f: Finding): string {
       }
       return 'Something besides a plain key can act or sign here, by rules the check doesn’t read.'
   }
+}
+
+/** The answer as the page's headline says it: what it means for the reader, not the check's name
+ * for it, which stands above it. Null where that name already says all the check knows. */
+export function safeHeadline(r: SafeReport): string | null {
+  switch (r.verdict.kind) {
+    case 'exposed':
+      return r.owners.some((o) => o.class === 'exposed' && 'published' in o.facts && o.facts.published)
+        ? 'Some of this Safe’s private keys are public'
+        : 'A quantum computer could sign for this Safe'
+    case 'exposed-as-owners-sign':
+      return 'Too few keys are exposed yet. Signing will change that.'
+    case 'protected':
+      return 'A hash-based key must always sign'
+    case 'cannot-tell':
+      return null
+  }
+}
+
+export function accountHeadline(r: AccountReport): string | null {
+  const f = r.facts
+  if (f.kind !== 'key' && f.kind !== 'delegated-key') return null
+  if (f.published) return 'Anyone can sign for this wallet'
+  if (r.class === 'exposed') return 'A quantum computer could sign for this wallet'
+  return r.class === 'not-known' ? 'We found no public key for this address here' : null
+}
+
+/** Under the headline: the numbers behind it, and that nobody is known to be able to do it. */
+export function safeLine(r: SafeReport): string | null {
+  const v = r.verdict
+  if (v.kind !== 'exposed' || r.owners.some((o) => o.facts.kind === 'safe')) return null
+  if (v.owners === 1) return 'Its only signer has already shown its public key. A strong enough computer could work out the private key from it. None that we know of can.'
+  return `It needs ${v.threshold} of its ${v.owners} signers, and ${v.exposed} ${v.exposed === 1 ? 'has' : 'have'} already shown ${v.exposed === 1 ? 'its' : 'their'} public key. A strong enough computer could work out the private ${v.exposed === 1 ? 'key' : 'keys'} from that. None that we know of can.`
+}
+
+/** The same for a wallet of one key; null leaves it to the library's sentence. */
+export function accountLineFor(r: AccountReport): string | null {
+  const f = r.facts
+  if ((f.kind !== 'key' && f.kind !== 'delegated-key') || f.published || r.class !== 'exposed') return null
+  return 'Its key has already shown its public key. A strong enough computer could work out the private key from it. None that we know of can.'
+}
+
+export interface Next {
+  title: string
+  text: string
+}
+
+/** What to do, for a Safe whose old keys can sign alone: the one way that keeps the threshold, in
+ * numbers. The other ways are folded under it. */
+export function nextFor(r: SafeReport, p: Paths): Next {
+  const n = p.replace
+  const all = n === r.owners.length
+  return {
+    title: all ? (n === 1 ? 'Replace its signer' : `Replace all ${n} signers`) : `Replace ${n} of its ${r.owners.length} signers`,
+    text: `Swap ${n === 1 ? (all ? 'it for a hash-based key' : 'one for a hash-based key') : `${all ? 'them' : n} for hash-based keys`}, and the old keys can’t sign on their own any more. The address, the funds and the threshold stay the same.${r.owners.some((o) => o.facts.kind === 'safe') ? ' A signer that is a Safe can change its own signers instead.' : ''}`,
+  }
+}
+
+/** Beside the steps, where a module could act whatever the signers are. */
+export function moduleLine(r: SafeReport): string | null {
+  if (!r.modulesComplete) return 'We couldn’t read this Safe’s modules. A module can act without any signer.'
+  if (r.modules.length === 0) return null
+  return `Look at its ${r.modules.length === 1 ? 'module' : `${r.modules.length} modules`} too: a module can act without any signer.`
 }
 
 /** The answer in a sentence or two when a Safe among the owners is exposed: a Safe has no public
@@ -60,6 +123,8 @@ export interface Path {
 export interface Paths {
   /** The owners and threshold path 2 arrives at. */
   raised: { threshold: number; owners: number }
+  /** How many old keys path 3 has to replace. */
+  replace: number
   paths: Path[]
   modules: string
 }
@@ -81,6 +146,7 @@ export function pathsFor(r: SafeReport): Paths | null {
   const unclassified = r.verdict.unknown > 0 ? [`This counts ${count(r.verdict.unknown, 'owner')} the check can’t classify as ${r.verdict.unknown === 1 ? 'an old key' : 'old keys'}, to be careful.`] : []
   return {
     raised: { threshold, owners },
+    replace,
     paths: [
       {
         id: 'add',
