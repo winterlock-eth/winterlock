@@ -408,8 +408,13 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     const [sender] = await client.getAddresses()
     const setCode = (code: Hex) => client.transport.request({ method: 'anvil_setCode', params: [to, code] })
     await setCode('0x60006000fd') // the recipient refuses it: the Safe's call reverts
-    const sent = await client.sendTransaction({ chain: null, account: sender, to: team, data: execCalldata(p.tx, pack(sigs)) }).finally(() => setCode('0x'))
-    expect((await client.waitForTransactionReceipt({ hash: sent })).status).toBe('success')
+    // refusing until its block is made, which can be after the send answers
+    const run = async () => {
+      const hash = await client.sendTransaction({ chain: null, account: sender, to: team, data: execCalldata(p.tx, pack(sigs)) })
+      expect((await client.waitForTransactionReceipt({ hash })).status).toBe('success')
+      return hash
+    }
+    const sent = await run().finally(() => setCode('0x'))
     const listed = async () => (await readFlatActivity(c.env.db, local, team)).entries.find((e) => e.id === p.hash)
     expect(await teamStanding(c.env, local, team, p.tx, p.hash)).toMatchObject({ phase: 'included', transaction: sent, ok: false })
     expect(await listed()).toBeUndefined()
