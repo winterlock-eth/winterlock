@@ -89,6 +89,12 @@ const nothing: Seed = async (db, w) => {
   await regularThreeOfFive(db, w)
   JOIN_FIND.as = 'none'
 }
+/** Then on the person's list, as "Watch this Safe" leaves it. */
+const listed: Seed = async (db, w) => {
+  await nothing(db, w)
+  await addSafe(db, CHAIN, REGULAR_FIVE_SAFE)
+  await updateSafe(db, CHAIN, REGULAR_FIVE_SAFE, { name: 'Treasury' })
+}
 const guide = (path?: 'rotate', step?: 1 | 2) => joinGuideRoute(CHAIN, REGULAR_FIVE_SAFE, path, step)
 
 /** Adding a Safe with none found, in the order a member meets it (Max, Q400). */
@@ -97,11 +103,11 @@ const PATH: State[] = [
   { id: 'watch-2', label: 'Watch a Safe, 2: the Safe’s address typed', route: '/join', seed: nothing, then: typed },
   { id: 'watch-3', label: 'Watch a Safe, 3: Check tapped: the Safe, a name for it, its signers and the quantum check; “Watch this Safe”', route: '/join', seed: nothing, then: after(typed, tap('join-check'), nameIt) },
   { id: 'watch-4', label: 'Watch a Safe, 4: “Watch this Safe” tapped, over “Watching this Safe”: “Add your signer too?”, with “No, just watch”', route: '/join', seed: nothing, then: after(typed, tap('join-check'), nameIt, tap('join-watch')) },
-  { id: 'watch-5', label: 'Watch a Safe, 5: “No, just watch”: the Safe is watched; Open the Safe, or see how to protect it', route: guide(), seed: nothing, then: tap('guide-later') },
-  { id: 'watch-6', label: 'Watch a Safe, 6: “Ask its signers”: your signer to send to them, its copy icon beside it', route: guide(), seed: nothing, then: tap('guide-signer-no') },
-  { id: 'watch-7', label: 'Watch a Safe, 7: “I’m one of its signers”: the three ways, the recommended one first', route: guide(), seed: nothing, then: tap('guide-signer-yes') },
-  { id: 'watch-8', label: 'Watch a Safe, 8: the guide, Rotate a signer, step 1 of 2: what changes', route: guide('rotate', 1), seed: nothing },
-  { id: 'watch-9', label: 'Watch a Safe, 9: the guide, step 2 of 2: your signer to copy, and what to do in Safe’s app', route: guide('rotate', 2), seed: nothing },
+  { id: 'watch-5', label: 'Watch a Safe, 5: “No, just watch”: the Safe is watched; Open the Safe, or see how to protect it', route: guide(), seed: listed, then: tap('guide-later') },
+  { id: 'watch-6', label: 'Watch a Safe, 6: “Ask its signers”: your signer to send to them, its copy icon beside it; Open the Safe', route: guide(), seed: listed, then: tap('guide-signer-no') },
+  { id: 'watch-7', label: 'Watch a Safe, 7: “I’m one of its signers”: the three ways, the recommended one first', route: guide(), seed: listed, then: tap('guide-signer-yes') },
+  { id: 'watch-8', label: 'Watch a Safe, 8: the guide, Rotate a signer, step 1 of 2: what changes', route: guide('rotate', 1), seed: listed },
+  { id: 'watch-9', label: 'Watch a Safe, 9: the guide, step 2 of 2: your signer to copy, and what to do in Safe’s app', route: guide('rotate', 2), seed: listed },
 ]
 
 export const SAFE_TRY_STATES: State[] = [
