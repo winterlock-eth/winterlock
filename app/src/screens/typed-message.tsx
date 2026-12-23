@@ -10,7 +10,7 @@ import type { Address } from 'viem'
 import { readTyped, registry, registryName } from '../lib/erc7730'
 import type { MessageView } from '../lib/dapp-ext'
 import { MAX_ROWS, type Row, type Value, cut, domainRows, messageRows } from '../lib/typed-view'
-import { ShortAddr } from '../ui'
+import { PicAddr } from '../ui'
 import { type PermitReads, PermitView } from './approvals'
 import { Readable } from './readable'
 
@@ -54,7 +54,7 @@ function ValueView(props: { v: Value; wallet: boolean; name?: (a: Address) => st
       const name = v.own ? (props.wallet ? TEXTS.ownWallet : TEXTS.ownSafe) : (v.name ?? props.name?.(v.address))
       return (
         <>
-          {name && <strong>{name}</strong>} <ShortAddr value={v.address} />
+          {name && <strong>{name}</strong>} <PicAddr value={v.address} copy />
         </>
       )
     }

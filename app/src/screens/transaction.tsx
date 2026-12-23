@@ -147,7 +147,7 @@ function SignatureLines(props: { views: SignatureView[]; name: (a: Address) => s
     <>
       {props.views.map((v, i) => {
         const name = signerName(v, props.name)
-        const who = name ? <strong>{name}</strong> : isAddress(v.shown) ? <PicAddr value={v.shown} /> : <code>{v.shown}</code>
+        const who = name ? <strong>{name}</strong> : isAddress(v.shown) ? <PicAddr value={v.shown} copy /> : <code>{v.shown}</code>
         return (
           <p key={i} data-testid="tx-signature" data-verdict={v.verdict} data-address={v.shown}>
             {v.verdict === 'counts' ? (

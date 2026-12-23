@@ -1,5 +1,5 @@
 // Add a Safe's screens in a page (screens/join.tsx; design/components.css, 55), over the play page's
-// chain, relayer and service: the first screen, its search that failed never read as "None yet" and
+// chain, relayer and service: the first screen, its search that failed never read as none found and
 // its field; then the Safe's own screen, its signers as the person's records name them.
 
 import { IDBFactory } from 'fake-indexeddb'
@@ -66,27 +66,33 @@ const open = (route: string, port: JoinPort = JOIN_SAMPLE, also?: Parameters<typ
 describe('the Safes you sign for', () => {
   const finds = (find: NonNullable<JoinPort['find']>): JoinPort => ({ chain: JOIN_SAMPLE.chain, find })
 
-  it('found: one line over them; none: “None yet”; a search that failed: why, and never “None yet”', async () => {
+  it('found: one line over them; none: the address field and the scan alone (Max, Q400); a search that failed: why, under the field, never as if there were none', async () => {
     await open('/join', finds(async () => JOIN_SAMPLE.found))
     await until(() => q('join-found'))
     expect(words('join-yours-lead')).toBe('Your wallet here is one of their signers.')
-    expect(q('join-none')).toBeNull()
+    expect(q('join-search')).toBeNull()
     await act(() => render(null, root as never))
-    await open('/join', finds(async () => []))
-    await until(() => q('join-none'))
-    expect(words('join-none')).toContain('None yet.')
-    expect([q('join-yours-lead'), q('error')]).toEqual([null, null])
+    let answer = (_: NonNullable<JoinPort['found']>) => {}
+    await open('/join', { ...finds(() => new Promise((r) => (answer = r))), scanned: SAFE })
+    // while it looks: under the field, so the field doesn't move as the search ends with none
+    expect(q('join-search')!.textContent).toContain('Looking for your Safes…')
+    const main = () => q('join-find')!.textContent
+    expect(main().indexOf('Enter Safe address')).toBeLessThan(main().indexOf('Safes you sign for'))
+    await act(() => answer([]))
+    await until(() => !q('join-search'))
+    expect([q('join-yours'), q('error')]).toEqual([null, null])
+    expect(main()).not.toMatch(/None yet|Safes you sign for|Start by watching/)
+    expect([q('join-safe-input'), q('join-scan'), q('join-check')]).not.toContain(null)
     await act(() => render(null, root as never))
-    // every Safe found is in the list already: never “None yet”
+    // every Safe found is in the list already: the same
     await open('/join', finds(async () => JOIN_SAMPLE.found!.slice(0, 1)), (db) => addSafe(db, CHAIN, SAFE))
-    await until(() => q('join-none'))
-    expect(words('join-none')).toBe('All of them are in your wallet already.')
+    await until(() => !q('join-search') && !q('join-yours'))
     await act(() => render(null, root as never))
     let asked = 0
     await open('/join', finds(async () => (asked++ ? JOIN_SAMPLE.found! : Promise.reject(new Error('The relayer didn’t answer.')))))
     await until(() => q('error'))
     expect(words('error')).toBe('The relayer didn’t answer.')
-    expect([q('join-none'), q('join-yours-lead')]).toEqual([null, null])
+    expect(q('join-yours')).toBeNull()
     // “Try again” asks once more, and the error goes
     await act(() => q('join-search-again')!.click())
     await until(() => q('join-found'))

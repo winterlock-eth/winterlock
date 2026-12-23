@@ -283,7 +283,7 @@ describe('the pending screen, its transaction on chain', () => {
     const review = one(tree, 'cancel-review')
     expect(review).toBeDefined()
     // the cancellation fee's recipient, with the copy icon as the other addresses
-    expect(find(review, (n) => String(n.props.class ?? '').split(' ').includes('addr__copy--icon'))).toHaveLength(1)
+    expect(find(review, (n) => String(n.props.class ?? '').split(' ').includes('addr-copy'))).toHaveLength(1)
     const foot = one(tree, 'pending-foot')
     expect(foot).toBeDefined()
     expect(text(one(foot, 'check-receipt'))).toBe('Check receipt')
@@ -315,7 +315,7 @@ describe('the pending screen, its transaction on chain', () => {
     close()
     // Calls, From, Fee recipient, Safe transaction hash, Original Safe transaction hash
     expect(find(tree, hasClass('addr__copy'))).toHaveLength(0)
-    expect(find(tree, hasClass('addr__copy--icon'))).toHaveLength(5)
+    expect(find(tree, hasClass('addr-copy'))).toHaveLength(5)
 
     const result = {
       status: 'paid' as const,
@@ -329,7 +329,7 @@ describe('the pending screen, its transaction on chain', () => {
     const withoutDismiss = expand(TransferResult({ result }))
     expect(find(withoutDismiss, hasClass('addr__copy'))).toHaveLength(0)
     // Paid to, Transaction hash, Safe transaction hash
-    expect(find(withoutDismiss, hasClass('addr__copy--icon'))).toHaveLength(3)
+    expect(find(withoutDismiss, hasClass('addr-copy'))).toHaveLength(3)
     expect(one(withoutDismiss, 'result-dismiss')).toBeUndefined()
 
     const onDismiss = vi.fn()

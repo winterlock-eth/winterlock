@@ -14,7 +14,7 @@ import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
 import { type BookEntry, NAME_MAX, type OwnAccounts, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, bookName, contractElsewhere, howAlike, ownRows, putBookEntry, recipientName, removeBookEntry, saveToBook } from '../lib/recipients'
 import { shortAddress } from '../lib/wallet-view'
-import { AddrBlocks, AddrPic, ErrorLine, HoldButton, Panel, ShortAddr, icon } from '../ui'
+import { AddrFull, AddrPic, ErrorLine, HoldButton, Panel, ShortAddr, icon } from '../ui'
 import { useWallet } from '../wallet-context'
 
 export const TEXTS = {
@@ -576,8 +576,8 @@ export function BookNaming(props: { of?: string; name: string; onName: (name: st
   )
 }
 
-/** The address "To" holds, under the field (design/components.css, 50): its picture beside it in
- * blocks, as RecipientAddress, and over it the name the person's own records give it, one of their
+/** The address "To" holds, under the field (design/components.css, 50): whole (AddrFull), and over
+ * it the name the person's own records give it, one of their
  * accounts' or the address book's (lib/recipients.ts, recipientName). Where neither knows it, a
  * small hint under it, "Add to address book", opens in place a name field over the address, where
  * the name will stand, and Save beside it: saved (lib/recipients.ts, saveToBook), the name stands
@@ -645,10 +645,11 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
 
   return (
     <div class="to-recipient" data-testid="to-recipient" data-known={shown === undefined ? 'reading' : shown ? shown.kind : 'none'}>
-      <div class="addr-pic-row">
-        <AddrPic address={a} size={32} />
-        <div class="to-recipient__main">
-          {naming ? (
+      <AddrFull
+        value={a}
+        testid={props.testid}
+        name={
+          naming ? (
             <BookNaming
               name={name}
               onName={(n) => {
@@ -662,44 +663,44 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
               fieldRef={field}
             />
           ) : props.ens ? (
-            <p class="to-recipient__name" data-testid="to-name" data-kind={props.ens.kind}>
+            <span data-testid="to-name" data-kind={props.ens.kind}>
               {props.ens.name}
-            </p>
+            </span>
           ) : (
             shown?.name && (
-              <p class="to-recipient__name" data-testid="to-name" data-kind={shown.kind}>
+              <span data-testid="to-name" data-kind={shown.kind}>
                 {shown.name}
-              </p>
+              </span>
             )
-          )}
-          <AddrBlocks value={a} testid={props.testid} />
-          {props.ens && (
-            <p class="field__hint" data-testid="to-name-source" data-from={props.ens.from}>
-              {props.ens.line}
-            </p>
-          )}
-          <ContractElsewhere chain={props.chain} on={props.elsewhere ?? []} testid="to-elsewhere" />
-          {shown === null && !naming && (
-            <button
-              ref={hint}
-              type="button"
-              class="to-hint"
-              data-testid="to-book-hint"
-              disabled={props.disabled}
-              onClick={() => {
-                // a typed ENS name is the name offered
-                setName(bookName(props.ens?.ens ?? ''))
-                setNaming(true)
-              }}
-            >
-              <svg class="to-hint__icon" aria-hidden="true" focusable="false">
-                <use href={icon('addr-book')} />
-              </svg>
-              <span class="to-hint__words">{BOOK_TEXTS.hint}</span>
-            </button>
-          )}
-        </div>
-      </div>
+          )
+        }
+      >
+        {props.ens && (
+          <p class="field__hint" data-testid="to-name-source" data-from={props.ens.from}>
+            {props.ens.line}
+          </p>
+        )}
+        <ContractElsewhere chain={props.chain} on={props.elsewhere ?? []} testid="to-elsewhere" />
+        {shown === null && !naming && (
+          <button
+            ref={hint}
+            type="button"
+            class="to-hint"
+            data-testid="to-book-hint"
+            disabled={props.disabled}
+            onClick={() => {
+              // a typed ENS name is the name offered
+              setName(bookName(props.ens?.ens ?? ''))
+              setNaming(true)
+            }}
+          >
+            <svg class="to-hint__icon" aria-hidden="true" focusable="false">
+              <use href={icon('addr-book')} />
+            </svg>
+            <span class="to-hint__words">{BOOK_TEXTS.hint}</span>
+          </button>
+        )}
+      </AddrFull>
       {/* the warning above the hold that answers it, as in Settings */}
       {naming &&
         alike?.map((k) => (
@@ -759,28 +760,29 @@ export function AddressBookSetting() {
       {book?.length === 0 && <p class="t-muted t-small">None yet.</p>}
       {book?.map((e) => (
         <div key={e.address} class="t-small book-entry" data-testid="book-entry" data-address={e.address}>
-          <AddrPic address={e.address} />
-          <p>
-            {(e.name || e.contract) && (
-              <>
-                {e.name && <strong>{e.name}</strong>}
-                {e.contract && <BookTag />}
-                <br />
-              </>
-            )}
-            <code>{e.address}</code>
-          </p>
-          <button
-            type="button"
-            class="btn btn--secondary"
-            data-testid="book-remove"
-            onClick={async () => {
-              await removeBookEntry(env.db, e.address)
-              setK(k + 1)
-            }}
+          <AddrFull
+            value={e.address}
+            name={
+              (e.name || e.contract) && (
+                <>
+                  {e.name}
+                  {e.contract && <BookTag />}
+                </>
+              )
+            }
           >
-            Remove
-          </button>
+            <button
+              type="button"
+              class="btn btn--secondary"
+              data-testid="book-remove"
+              onClick={async () => {
+                await removeBookEntry(env.db, e.address)
+                setK(k + 1)
+              }}
+            >
+              Remove
+            </button>
+          </AddrFull>
         </div>
       ))}
       <form class="actions" onSubmit={add}>

@@ -5,7 +5,7 @@
 
 import type { ComponentChildren } from 'preact'
 import type { Address } from 'viem'
-import { AddrBlocks, AddrPic, CopyIconButton, icon } from '../ui'
+import { AddrFull, icon } from '../ui'
 import { OverModal } from './ready-over'
 
 export const ASK_TEAM_TEXTS = {
@@ -32,21 +32,6 @@ export function SignKey(props: { signs?: boolean }) {
   )
 }
 
-/** The member's signer to send, as Send's review shows a recipient: its picture, its name, its
- * address whole, and the copy icon right beside it. */
-export function SignerCopy(props: { signer: Address }) {
-  return (
-    <div class="signer-copy" data-testid="signer-copy">
-      <div class="signer-copy__row">
-        <AddrPic address={props.signer} size={32} />
-        <p class="signer-copy__name">{ASK_TEAM_TEXTS.signer}</p>
-        <AddrBlocks value={props.signer} testid="signer-address" whole />
-        <CopyIconButton text={props.signer} class="menu-button addr-copy" iconClass="menu-button__icon" testid="signer-copy-icon" />
-      </div>
-    </div>
-  )
-}
-
 /** The dialog over Home (`under`), closed by Done or Escape. */
 export function AskTeam(props: { open: boolean; onClose: () => void; signer: Address; under: ComponentChildren }) {
   const T = ASK_TEAM_TEXTS
@@ -56,7 +41,7 @@ export function AskTeam(props: { open: boolean; onClose: () => void; signer: Add
         {T.title}
       </h2>
       <p>{T.why}</p>
-      <SignerCopy signer={props.signer} />
+      <AddrFull value={props.signer} name={T.signer} testid="signer-address" copyTestid="signer-copy-icon" />
       <p>{T.how}</p>
       <button type="button" class="btn btn--primary" data-testid="ask-team-done" onClick={props.onClose}>
         {T.done}

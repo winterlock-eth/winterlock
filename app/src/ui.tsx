@@ -3,7 +3,7 @@
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
-import { type Address, type Hex, keccak256 } from 'viem'
+import { type Address, type Hex, getAddress, isAddress, keccak256 } from 'viem'
 import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from './feedback'
 import { COPY_TEXTS, explorerUrl, switcherShown } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
@@ -373,11 +373,11 @@ export const BAR_TEXTS = {
 
 /** The account's section of the bar's menu on its home, its label and its actions in order: a team
  * Safe's, "This Safe", Signers and threshold where the member's Winterlock signer is one of its
- * signers, Details, Connected sites, and Safe's app where `safeApp` (a network it serves, the Safe
- * created); the member's own wallet's, "This wallet", Details, then Connected sites. */
-export function homeSection(p: { wallet: boolean; member: boolean; safeApp: boolean }): { label: string; actions: ('owners' | 'details' | 'sites' | 'safe-app')[] } {
+ * signers, Details, Connected sites, Safe's app where `safeApp` (a network it serves, the Safe
+ * created), and Exposure check (Max, Q401); the member's own wallet's, "This wallet", Details, then Connected sites. */
+export function homeSection(p: { wallet: boolean; member: boolean; safeApp: boolean }): { label: string; actions: ('owners' | 'details' | 'sites' | 'safe-app' | 'exposure')[] } {
   if (p.wallet) return { label: BAR_TEXTS.thisWallet, actions: ['details', 'sites'] }
-  return { label: BAR_TEXTS.thisSafe, actions: [...(p.member ? (['owners'] as const) : []), 'details', 'sites', ...(p.safeApp ? (['safe-app'] as const) : [])] }
+  return { label: BAR_TEXTS.thisSafe, actions: [...(p.member ? (['owners'] as const) : []), 'details', 'sites', ...(p.safeApp ? (['safe-app'] as const) : []), 'exposure'] }
 }
 
 /** What the screen bar's menu holds, in order: Settings and, while there is a key to lock, Security
@@ -689,13 +689,14 @@ export const summaryClass = (lead?: boolean) => (lead ? 'tx-summary tx-summary--
 
 export { COPY_TEXTS }
 
-/** Copies `text`; true for 1.6 s after it worked (the button's done state). */
-export function useCopy(text: string): [boolean, () => Promise<void>] {
+/** Copies `text`; true for 1.6 s after it worked (the button's done state), and `onCopied` told. */
+export function useCopy(text: string, onCopied?: () => void): [boolean, () => Promise<void>] {
   const [done, setDone] = useState(false)
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text)
       setDone(true)
+      onCopied?.()
       setTimeout(() => setDone(false), 1600)
     } catch {
       /* no clipboard: the text is selectable */
@@ -776,29 +777,69 @@ export function CopyButton(props: { text: string; testid?: string; label?: strin
   )
 }
 
-/** An address with a Copy button: `full`, whole in blocks of four (AddrBlocks), where the member
- * acts on it; else cut short with both ends (ShortAddr). `iconCopy`: a compact copy icon beside the
- * address instead of a Copy chip. A picture alone says nothing about who can sign. */
+/** An address whole, the one way a screen shows it where it has a line of its own (design/components.css,
+ * 31, .addr-full; Max, 23 Dec), as Send's review shows a recipient: its picture, whose it is over it
+ * (`label`, a role as "From"; `name`), the address in blocks, and the copy icon right beside them,
+ * which copies it whole and checksummed. `children`: what belongs to it, under it. `picture` false:
+ * only where its picture stands right beside or over it already. `hash`: the badge on the picture
+ * and its words. `onCopied`: told once a copy worked. */
+export function AddrFull(props: {
+  value: string
+  label?: ComponentChildren
+  name?: ComponentChildren
+  picture?: boolean
+  hash?: boolean
+  testid?: string
+  copyTestid?: string
+  onCopied?: () => void
+  children?: ComponentChildren
+}) {
+  const value = getAddress(props.value)
+  const [done, copy] = useCopy(value, props.onCopied)
+  const bare = props.picture === false
+  const headed = !!props.label || !!props.name
+  return (
+    <div class={`addr-full${headed ? ' addr-full--headed' : ''}${bare ? ' addr-full--bare' : ''}`} data-address={value}>
+      <div class="addr-full__row">
+        {!bare && <AddrPic address={value} size={32} hash={props.hash} />}
+        {headed && (
+          <div class="addr-full__head">
+            {props.label && <p class="addr-full__label">{props.label}</p>}
+            {props.name && <div class="addr-full__name">{props.name}</div>}
+          </div>
+        )}
+        <AddrBlocks value={value} testid={props.testid} whole />
+        {props.hash && <span class="sr-only">, {HASH_WORDS}</span>}
+        <CopyIcon text={value} done={done} copy={copy} class="menu-button addr-copy" iconClass="menu-button__icon" testid={props.copyTestid ?? 'addr-copy'} />
+        {props.children && <div class="addr-full__note">{props.children}</div>}
+      </div>
+    </div>
+  )
+}
+
+/** An address cut short with its copy icon, one button (design/components.css, 31, .addr-short-copy):
+ * in a row, a bar or a list that isn't itself one tap target. It copies the whole address. */
+export function AddrCopy(props: { value: string; testid?: string }) {
+  const value = getAddress(props.value)
+  return (
+    <CopyIconButton text={value} class="addr-short-copy" iconClass="" ariaLabel={`${COPY_TEXTS.copy}: ${value.slice(0, 8)}…${value.slice(-6)}`} testid={props.testid ?? 'addr-copy'}>
+      <ShortAddr value={value} />
+    </CopyIconButton>
+  )
+}
+
+/** A labelled address (AddrFull), or a hash cut short with its copy icon. */
 export function Addr(props: { value: string; label?: ComponentChildren; testid?: string; full?: boolean; picture?: boolean; verifiedQuorum?: boolean; iconCopy?: boolean }) {
   const v = props.value
+  if (isAddress(v, { strict: false })) return <AddrFull value={v} label={props.label} testid={props.testid} hash={props.verifiedQuorum} />
   return (
     <div class="addr">
       {props.label && <span class="addr__label">{props.label}</span>}
       <div class="addr__row">
-        {props.full && (props.picture || props.verifiedQuorum) ? (
-          <div class="addr-pic-row">
-            <AddrPic address={v} size={32} hash={props.verifiedQuorum} />
-            <AddrBlocks value={v} testid={props.testid} />
-            {props.verifiedQuorum && <span class="sr-only">, {HASH_WORDS}</span>}
-          </div>
-        ) : props.full ? (
-          <AddrBlocks value={v} testid={props.testid} />
-        ) : (
-          <span class="addr__value" data-testid={props.testid} data-value={v}>
-            <ShortAddr value={v} />
-          </span>
-        )}
-        {props.iconCopy ? <CopyIconButton text={v} class="addr__copy--icon" iconClass="" label="Copy" /> : <CopyButton text={v} />}
+        <span class="addr__value" data-testid={props.testid} data-value={v}>
+          <ShortAddr value={v} />
+        </span>
+        <CopyIconButton text={v} class="menu-button addr-copy" iconClass="menu-button__icon" label="Copy" />
       </div>
     </div>
   )
@@ -827,7 +868,7 @@ export function copyBare(e: ClipboardEvent) {
 /** An address whole, where the member acts on it (design/components.css, "Addresses"): DM Mono in
  * blocks of four, five a line, the first and last eight characters after 0x stressed. Its text is
  * the address itself, and a copy by hand gives its characters without line breaks (copyBare,
- * #329). `whole` (Receive, with the copy icon beside it): a double- or triple-click selects the
+ * #329). `whole` (AddrFull, with the copy icon beside it): a double- or triple-click selects the
  * whole address (selectWhole); only the icon copies by itself. */
 export function AddrBlocks(props: { value: string; testid?: string; whole?: boolean }) {
   const groups = addressGroups(props.value)
@@ -1071,21 +1112,22 @@ export function Explorer(props: { base: string; tx?: string; address?: string })
   )
 }
 
-/** An address cut short (ShortAddr), a link to its page on `chain`'s explorer in a new tab, the new
- * tab's mark after it; the link's name says the whole address. The address alone on a chain with no
- * explorer. */
-/** `full`: the whole address, as a signing screen shows what is signed; else the short form. */
-export function ExplorerAddr(props: { chain: number; address: Address; full?: boolean }) {
+/** A contract's address whole (AddrFull) with a link to its page on `chain`'s explorer under it, in a
+ * new tab, the new tab's mark after it; the link's name says the whole address. No link on a chain
+ * with no explorer. */
+export function ExplorerAddr(props: { chain: number; address: Address; label?: string }) {
   const href = explorerUrl(props.chain, props.address)
-  const shown = props.full ? <code>{props.address}</code> : <ShortAddr value={props.address} />
-  if (!href) return shown
   return (
-    <a href={href} target="_blank" rel="noreferrer noopener" aria-label={`${props.address} on the explorer (opens in a new tab)`} data-testid="explorer-addr">
-      {shown}
-      <svg class="menu__external" aria-hidden="true" focusable="false">
-        <use href={icon('nav-external')} />
-      </svg>
-    </a>
+    <AddrFull value={props.address} label={props.label}>
+      {href && (
+        <a href={href} target="_blank" rel="noreferrer noopener" aria-label={`${props.address} on the explorer (opens in a new tab)`} data-testid="explorer-addr">
+          View on the explorer
+          <svg class="menu__external" aria-hidden="true" focusable="false">
+            <use href={icon('nav-external')} />
+          </svg>
+        </a>
+      )}
+    </AddrFull>
   )
 }
 
@@ -1350,12 +1392,13 @@ export function AddrPic(props: { address: string; size?: PicSize; hash?: boolean
 
 /** An address cut short in a line of text, its picture before it, the two on one line
  * (design/components.css, 40, .addr-pic-inline): 16 px, or where `hash`, 24 px with the badge and
- * the cue's words for a screen reader after the address. */
-export function PicAddr(props: { value: string; hash?: boolean }) {
+ * the cue's words for a screen reader after the address. `copy`: with its copy icon (AddrCopy), where
+ * the screen shows the address nowhere whole and the line isn't one tap target. */
+export function PicAddr(props: { value: string; hash?: boolean; copy?: boolean }) {
   return (
     <span class="addr-pic-inline">
       <AddrPic address={props.value} size={props.hash ? 24 : 16} hash={props.hash} />
-      <ShortAddr value={props.value} />
+      {props.copy ? <AddrCopy value={props.value} /> : <ShortAddr value={props.value} />}
       {props.hash && <span class="sr-only">, {HASH_WORDS}</span>}
     </span>
   )

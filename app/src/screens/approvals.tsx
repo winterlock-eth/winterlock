@@ -40,7 +40,7 @@ import { infoOf } from '../lib/flows'
 import { labelsWith } from '../lib/held-tokens'
 import { type RecipientCheck, addressBook, checkRecipient, howAlike } from '../lib/recipients'
 import { type Call, fmtOut, parseUnits } from '../lib/safe'
-import { ShortAddr, Term, summaryClass } from '../ui'
+import { AddrFull, PicAddr, Term, summaryClass } from '../ui'
 import { TEXTS as READABLE_TEXTS } from './readable'
 import { Compare } from './recipients'
 import { useListHits } from './warning-lists'
@@ -175,16 +175,16 @@ function nameOf(a: Address, s: Spender | null): string | undefined {
   return s?.reg?.name ?? s?.ens ?? (isAddressEqual(a, PERMIT2) ? 'Permit2' : undefined)
 }
 
-/** A spender or operator in a summary: its name where one is known (nameOf), and its short address,
- * the whole of it on hover. */
+/** A spender or operator in a summary: its name where one is known (nameOf), and its short address
+ * with its picture; whole under the summary (SpenderNotes) on a screen that signs. */
 function Who(props: { a: Address; s: Spender | null }) {
   const name = nameOf(props.a, props.s)
   return name ? (
     <>
-      <strong data-testid="spender-name">{name}</strong> (<ShortAddr value={props.a} />)
+      <strong data-testid="spender-name">{name}</strong> (<PicAddr value={props.a} />)
     </>
   ) : (
-    <ShortAddr value={props.a} />
+    <PicAddr value={props.a} />
   )
 }
 
@@ -194,13 +194,18 @@ function Who(props: { a: Address; s: Spender | null }) {
 function SpenderNotes(props: { a: Address; s: Spender | null; role: Role }) {
   const { hits } = useListHits(null, [props.a])
   const s = props.s
-  if (!s) return null
   const { role } = props
+  const label = role === 'spender' ? 'Spender' : 'Operator'
+  const whole = <AddrFull value={props.a} label={label} name={nameOf(props.a, s)} testid="spender-address" />
+  if (!s) return whole
   if (s.away)
     return (
-      <p class="error t-small" data-testid="spender-away">
-        {TEXTS.away(role, s.away)}
-      </p>
+      <>
+        {whole}
+        <p class="error t-small" data-testid="spender-away">
+          {TEXTS.away(role, s.away)}
+        </p>
+      </>
     )
   const c = s.check!
   const k = c.known?.kind === 'sent' ? undefined : c.known
@@ -218,9 +223,9 @@ function SpenderNotes(props: { a: Address; s: Spender | null; role: Role }) {
   const code = k?.kind === 'own' ? 'own' : c.codeAway ? 'away' : !c.code ? 'account' : (c.wallet ?? 'contract')
   const words: Record<string, string> = { own: '', away: TEXTS.codeAway(c.codeAway ?? ''), account: TEXTS.account, contract: TEXTS.contract, ...TEXTS.wallet }
   const what = words[code] ?? TEXTS.contract
-  const label = role === 'spender' ? 'Spender' : 'Operator'
   return (
     <div class="t-small" data-testid="spender" data-address={props.a} data-source={source} data-code={code}>
+      {whole}
       {c.lookAlikes.map((x) => (
         <div key={x.address} class="error" data-testid="spender-look-alike" data-address={x.address}>
           <p>{TEXTS.lookAlike(role, x.label, howAlike(x))}</p>
@@ -251,12 +256,13 @@ function amountText(amount: bigint, token: Address, tokens: Tokens, kind: Amount
   return t ? `${fmtOut(amount, t.decimals)} ${t.symbol}` : `${amount} units of the token`
 }
 
-/** The token's address after its symbol, short, the whole of it on hover (#76, #81). */
-function TokenNote(props: { token: Address }) {
+/** The token's address after its symbol, short, the whole of it on hover (#76, #81); `copy`, with its
+ * copy icon, but in a list, whose rows are links. */
+function TokenNote(props: { token: Address; copy?: boolean }) {
   return (
     <span class="t-muted t-small">
       {' '}
-      (token <ShortAddr value={props.token} />)
+      (token <PicAddr value={props.token} copy={props.copy} />)
     </span>
   )
 }
@@ -278,14 +284,15 @@ export function ApprovalLine(props: { approval: Approval; tokens: Tokens; wallet
           <p>
             {a.approved ? (
               <>
-                Allow <Who a={a.operator} s={s} /> to transfer every item of the collection <code>{a.collection}</code> {TEXTS.holds(it)} (setApprovalForAll)
+                Allow <Who a={a.operator} s={s} /> to transfer every item of the collection <PicAddr value={a.collection} /> {TEXTS.holds(it)} (setApprovalForAll)
               </>
             ) : (
               <>
-                Withdraw the approval of <Who a={a.operator} s={s} /> for every item of the collection <code>{a.collection}</code> (setApprovalForAll)
+                Withdraw the approval of <Who a={a.operator} s={s} /> for every item of the collection <PicAddr value={a.collection} /> (setApprovalForAll)
               </>
             )}
           </p>
+          {props.chain !== undefined && <AddrFull value={a.collection} label="Collection" testid="approval-collection" />}
         </div>
         {notes}
       </>
@@ -302,7 +309,7 @@ export function ApprovalLine(props: { approval: Approval; tokens: Tokens; wallet
         <div class={cls} data-testid="tx-summary" data-approval="permit2" data-unlimited={unlimited} data-unlimited-by={by}>
           <p>
             Allow {who} to take {amount} {TEXTS.from(it)} through Permit2, {a.expiration === 0n ? 'only within the block that sets it (expiration 0)' : `until ${when(a.expiration)}`} (Permit2’s approve)
-            <TokenNote token={a.token} />
+            <TokenNote token={a.token} copy={props.chain !== undefined} />
           </p>
         </div>
         {notes}
@@ -330,7 +337,7 @@ export function ApprovalLine(props: { approval: Approval; tokens: Tokens; wallet
               Lower the allowance of {who} by {amount} (decreaseAllowance)
             </>
           )}
-          <TokenNote token={a.token} />
+          <TokenNote token={a.token} copy={props.chain !== undefined} />
         </p>
       </div>
       {notes}
@@ -568,7 +575,7 @@ export function PermitView(props: { permit: Permit; chain: number; safe: Address
           <div class={lead}>
             <p>
               <strong>A permit (EIP-2612).</strong> It allows {who} to take <strong class="tx-summary__amount">{amountText(p.value, p.token, tokens, 'token')}</strong>
-              <TokenNote token={p.token} /> {TEXTS.from(it)}.{aboveHeld(p.value, p.token, 'token')}
+              <TokenNote token={p.token} copy /> {TEXTS.from(it)}.{aboveHeld(p.value, p.token, 'token')}
             </p>
           </div>
           {notes}
@@ -583,12 +590,12 @@ export function PermitView(props: { permit: Permit; chain: number; safe: Address
               {p.allowed ? (
                 <>
                   It allows {who} to take <strong class="tx-summary__amount">{amountText(2n ** 256n - 1n, p.token, tokens, 'token')}</strong>
-                  <TokenNote token={p.token} /> {TEXTS.from(it)}.
+                  <TokenNote token={p.token} copy /> {TEXTS.from(it)}.
                 </>
               ) : (
                 <>
                   It withdraws the allowance of {who}
-                  <TokenNote token={p.token} />.
+                  <TokenNote token={p.token} copy />.
                 </>
               )}
             </p>
@@ -607,7 +614,7 @@ export function PermitView(props: { permit: Permit; chain: number; safe: Address
               {p.details.map((d, i) => (
                 <li key={i} data-testid="permit-detail">
                   <strong>{amountText(d.amount, d.token, tokens, 'permit2')}</strong>
-                  <TokenNote token={d.token} />
+                  <TokenNote token={d.token} copy />
                   {!oneEnd && TEXTS.detailEnds(ends(d.expiration))}
                   {aboveHeld(d.amount, d.token, 'permit2')}
                 </li>
@@ -628,7 +635,7 @@ export function PermitView(props: { permit: Permit; chain: number; safe: Address
               {p.permitted.map((x, i) => (
                 <li key={i} data-testid="permit-detail">
                   up to <strong>{amountText(x.amount, x.token, tokens, 'token')}</strong>
-                  <TokenNote token={x.token} />
+                  <TokenNote token={x.token} copy />
                   {aboveHeld(x.amount, x.token, 'token')}
                 </li>
               ))}

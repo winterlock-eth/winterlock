@@ -62,17 +62,17 @@ vi.mock('preact/hooks', async (orig) => ({
 // the Safes' names' effects run: they read the list and watch it
 vi.mock('../src/screens/switcher', async (orig) => {
   const m = await orig<typeof import('../src/screens/switcher')>()
-  return {
-    ...m,
-    useSafeNames: () => {
+  const running =
+    <T>(hook: () => T) =>
+    () => {
       hooks.names++
       try {
-        return m.useSafeNames()
+        return hook()
       } finally {
         hooks.names--
       }
-    },
-  }
+    }
+  return { ...m, useSafeNames: running(m.useSafeNames), useJoinedSafes: running(m.useJoinedSafes) }
 })
 
 /** A new component's hooks, which stop the last one's watching. */
@@ -252,6 +252,6 @@ describe('a site’s prompts', () => {
     const row = ConnectedSiteRow(item.props as never) as unknown as Node
     expect(row.props['data-testid']).toBe('dapp-site')
     expect(text(find(row, (n) => n.type === 'span')[0])).toMatch(/sees Treasury $/)
-    expect(find(row, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'ShortAddr')[0].props.value).toBe(safe)
+    expect(find(row, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'PicAddr')[0].props.value).toBe(safe)
   })
 })

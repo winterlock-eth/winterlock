@@ -1,6 +1,6 @@
 // The protection guide (design/components.css, 65): text only, the wallet signs nothing here.
-// One-time modal (ProtectModal, reusing OverModal from ready-over.tsx): asks whether you already
-// sign for this Safe with another wallet, then shows the three example paths (Rotate a signer ·
+// One-time modal (ProtectModal, reusing OverModal from ready-over.tsx): asks whether the member
+// wants to add their signer too (Max, Q400), then shows the three example paths (Rotate a signer ·
 // Recommended, Add a key, Add a key and raise the threshold; the recommended one first, Max, 22 Dec). Choosing a path closes the modal and
 // opens a 2-step full-screen guide (GuideStepScreen):
 //   Step 1 of 2: What changes (real numbers + before/after example)
@@ -16,8 +16,8 @@ import type { Address } from 'viem'
 import { chainById } from '../lib/chains'
 import { migration } from '../lib/migrate'
 import type { SafeSigners } from '../lib/safe-check'
-import { TRIES } from '../tries'
-import { AddrBlocks, Chevron, Glyph, Progress, Screen, ScreenFoot, ShortAddr, StepBar, icon, useCopy } from '../ui'
+import { AddrFull, Chevron, Glyph, PicAddr, Progress, Screen, ScreenFoot, StepBar, icon } from '../ui'
+import { ASK_TEAM_TEXTS } from './ask-team'
 import { CHECK_TEXTS } from './check'
 import type { SignerKinds } from './owners'
 import { OVER_TEXTS, OverModal } from './ready-over'
@@ -124,12 +124,14 @@ const ofPair = (t: number, n: number) => `${t} of ${n}`
 
 /** Every sentence of the guide modal and 2-step full-screen guide, in one place. */
 export const GUIDE_TEXTS = {
-  askTitle: 'Are you already a signer of this Safe?',
-  askLead: 'You’re watching this Safe now.',
-  askYes: 'Yes, with another wallet',
-  askYesMeta: 'See how to protect this Safe with your Winterlock signer.',
-  askNo: 'No, I’m not a signer',
-  askNoMeta: 'Ask its signers to add your Winterlock signer, or just watch it.',
+  /** the question once a Safe is watched (Max, Q400) */
+  askTitle: 'Add your signer too?',
+  askLead: 'You’re watching this Safe now. You can see it, but not sign for it.',
+  askYes: 'I’m one of its signers',
+  askYesMeta: 'See how to add your Winterlock signer with the wallet you sign with today.',
+  askNo: 'Ask its signers',
+  askNoMeta: 'Get your signer’s address to send to them.',
+  askLater: 'No, just watch',
   title: 'How to protect this Safe',
   reading: 'Checking the Safe’s signers',
   failed: 'The Safe’s signers couldn’t be checked right now.',
@@ -145,8 +147,6 @@ export const GUIDE_TEXTS = {
   stepLabels: ['What changes', 'Make the change in Safe’s app'],
   copyStepTitle: '1. Copy your Winterlock signer',
   copyStepDoneTitle: '1. Your Winterlock signer',
-  copyAddress: 'Copy address',
-  copyAgain: 'Copy again',
   copied: 'Copied',
   exposureLink: 'See this Safe’s exposure',
   safeAppLink: 'Open this Safe in Safe’s app',
@@ -400,7 +400,6 @@ export function ProtectModal(props: {
   const titleId = 'guide-over-title'
   const g = facts ? guideNumbers(facts) : null
   const T = GUIDE_TEXTS
-  const ask = TRIES.watched ?? { title: T.askTitle, lead: T.askLead, yes: T.askYes, yesMeta: T.askYesMeta, no: T.askNo, noMeta: T.askNoMeta, later: T.later }
 
   return (
     <OverModal
@@ -448,18 +447,18 @@ export function ProtectModal(props: {
         <>
           <div class="guide-over__head">
             <h2 class="ready-over__title" id={titleId}>
-              {ask.title}
+              {T.askTitle}
             </h2>
             <p class="ready-over__line" data-testid="guide-ask-lead">
-              {ask.lead}
+              {T.askLead}
             </p>
           </div>
           <ul class="list guide-over__choices" data-testid="guide-signer-choices">
             <li>
               <button type="button" class="list-row list-row--link" data-testid="guide-signer-yes" onClick={() => setMode('choose')}>
                 <span class="list-row__main">
-                  <span class="list-row__title">{ask.yes}</span>
-                  <span class="list-row__meta">{ask.yesMeta}</span>
+                  <span class="list-row__title">{T.askYes}</span>
+                  <span class="list-row__meta">{T.askYesMeta}</span>
                 </span>
                 <Chevron />
               </button>
@@ -467,8 +466,8 @@ export function ProtectModal(props: {
             <li>
               <button type="button" class="list-row list-row--link" data-testid="guide-signer-no" onClick={() => (onAskToBeAdded ? onAskToBeAdded() : onClose())}>
                 <span class="list-row__main">
-                  <span class="list-row__title">{ask.no}</span>
-                  <span class="list-row__meta">{ask.noMeta}</span>
+                  <span class="list-row__title">{T.askNo}</span>
+                  <span class="list-row__meta">{T.askNoMeta}</span>
                 </span>
                 <Chevron />
               </button>
@@ -476,7 +475,7 @@ export function ProtectModal(props: {
           </ul>
           <div class="guide-over__foot">
             <button type="button" class="btn btn--quiet" data-testid="guide-later" onClick={onClose}>
-              {ask.later}
+              {T.askLater}
             </button>
           </div>
         </>
@@ -566,9 +565,7 @@ export function GuideStepScreen(props: {
   onOpenSafe: () => void
 }) {
   const { path, step, facts, owner, loading, backRoute, nextRoute, onClose, onOpenSafe } = props
-  const [copiedNow, copy] = useCopy(owner)
-  const [everCopied, setEverCopied] = useState(false)
-  const copied = everCopied || copiedNow
+  const [copied, setCopied] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -636,18 +633,7 @@ export function GuideStepScreen(props: {
                       </span>
                     ) : null}
                   </div>
-                  <AddrBlocks value={owner} testid="guide-your-address" />
-                  <button
-                    type="button"
-                    class="btn btn--secondary"
-                    data-testid="guide-copy"
-                    onClick={() => {
-                      copy()
-                      setEverCopied(true)
-                    }}
-                  >
-                    {copied ? GUIDE_TEXTS.copyAgain : GUIDE_TEXTS.copyAddress}
-                  </button>
+                  <AddrFull value={owner} name={ASK_TEAM_TEXTS.signer} testid="guide-your-address" copyTestid="guide-copy" onCopied={() => setCopied(true)} />
                 </li>
                 <li class={`guide-check-card${step1Done ? ' guide-check-card--active' : ''}`} data-testid="guide-check-2">
                   <span class="guide-check-card__title">
@@ -666,13 +652,13 @@ export function GuideStepScreen(props: {
                       GUIDE_TEXTS.rotate.step2.done(g.old)
                     ) : !facts.added && g.old === 1 ? (
                       <>
-                        {GUIDE_TEXTS.rotate.step2.oneBefore} <ShortAddr value={facts.old[0]} /> {GUIDE_TEXTS.rotate.step2.oneAfter(g.t)}
+                        {GUIDE_TEXTS.rotate.step2.oneBefore} <PicAddr value={facts.old[0]} copy /> {GUIDE_TEXTS.rotate.step2.oneAfter(g.t)}
                       </>
                     ) : !facts.added ? (
                       GUIDE_TEXTS.rotate.step2.many(g.t, g.toReplace)
                     ) : g.old === 1 ? (
                       <>
-                        {GUIDE_TEXTS.rotate.step2.addedOneBefore} <ShortAddr value={facts.old[0]} />
+                        {GUIDE_TEXTS.rotate.step2.addedOneBefore} <PicAddr value={facts.old[0]} copy />
                         {GUIDE_TEXTS.rotate.step2.addedOneAfter(g.t)}
                       </>
                     ) : (

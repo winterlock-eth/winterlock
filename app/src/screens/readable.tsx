@@ -11,7 +11,7 @@ import { Fragment } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
-import { ctxFor, short } from '../lib/chain'
+import { ctxFor } from '../lib/chain'
 import { ENS_RESOLVER, ensName } from '../lib/ens'
 import { type Line, type NotRead, type Reading, type Registry, type Result, type Shown, type TokenMeta, type TypedData, readTyped, registry, registryName, registryOwner } from '../lib/erc7730'
 import { printable } from '../lib/dapp'
@@ -21,7 +21,7 @@ import { type Guess, bundledSelectors, guesses, lookUpNames } from '../lib/selec
 import { type SafeTx, formatUnits } from '../lib/safe'
 import { SELECTOR_SERVICE_ID, serviceOn } from '../lib/services'
 import { isSoloSafe } from '../lib/solo'
-import { ExplorerAddr, ShortAddr, Term } from '../ui'
+import { AddrFull, ExplorerAddr, PicAddr, Term } from '../ui'
 
 /** The sentences #78 and #80 changed here, in one place (wl-market reads them). */
 export const TEXTS = {
@@ -216,7 +216,7 @@ export function ReadableBlock(props: { reads: Reads | null }) {
           <ul>
             {named.map(({ a, ens, r, owner }) => (
               <li key={a} data-testid="readable-name" data-address={a}>
-                <ShortAddr value={a} />
+                <PicAddr value={a} copy />
                 {ens && (
                   <>
                     {' '}
@@ -319,7 +319,7 @@ function ReadingView(props: { r: Reading; ctx: Ctx }) {
       <p>
         <span class="state-mark state-mark--chip">{TEXTS.tag}</span> <strong data-testid="readable-intent">{r.intent || 'No intent given'}</strong>,{' '}
         {r.who ? <RegistryName name={r.who} owner={registryOwner(ctx.reg, ctx.chain, r.to)} /> : 'the contract'} at{' '}
-        <code>{short(r.to)}</code>
+        <PicAddr value={r.to} copy />
       </p>
       {r.lines.length > 0 && (
         <dl class="kv t-small">
@@ -381,22 +381,25 @@ function ShownView(props: { s: Shown; ctx: Ctx }) {
       const ens = ctx.names[s.address.toLowerCase()]
       const r = registryName(ctx.reg, ctx.chain, s.address)
       return (
-        <>
-          <code>{s.address}</code>
-          {self ? (
-            TEXTS.self(ctx.wallet)
-          ) : (
-            <>
-              {ens && <> (ENS: {ens})</>}
-              {r && (
+        <AddrFull value={s.address}>
+          {(self || ens || r) && (
+            <span>
+              {self ? (
+                TEXTS.self(ctx.wallet)
+              ) : (
                 <>
-                  {' '}
-                  (registry: <RegistryName name={r} owner={registryOwner(ctx.reg, ctx.chain, s.address)} />)
+                  {ens && <>ENS: {ens}</>}
+                  {ens && r && ' · '}
+                  {r && (
+                    <>
+                      registry: <RegistryName name={r} owner={registryOwner(ctx.reg, ctx.chain, s.address)} />
+                    </>
+                  )}
                 </>
               )}
-            </>
+            </span>
           )}
-        </>
+        </AddrFull>
       )
     }
     case 'amount': {
@@ -408,36 +411,35 @@ function ShownView(props: { s: Shown; ctx: Ctx }) {
       if (known && s.token) {
         const symbol = printable(known.symbol, 20)
         return (
-          <span data-testid="readable-token-own">
-            <strong>{s.over ? `${s.over} ${symbol}` : `${formatUnits(s.amount, known.decimals)} ${symbol}`}</strong> (token <ExplorerAddr chain={ctx.chain} address={s.token} full />)
-          </span>
+          <div data-testid="readable-token-own">
+            <strong>{s.over ? `${s.over} ${symbol}` : `${formatUnits(s.amount, known.decimals)} ${symbol}`}</strong>
+            <ExplorerAddr chain={ctx.chain} address={s.token} label="Token" />
+          </div>
         )
       }
       if (s.token && known === undefined)
         return (
-          <span class="t-muted">
-            {s.over ?? formatUnits(s.amount, 0)} units of <code>{s.token}</code>, reading the token…
-          </span>
+          <div class="t-muted">
+            {s.over ?? formatUnits(s.amount, 0)} units, reading the token…
+            <AddrFull value={s.token} label="Token" />
+          </div>
         )
       return (
-        <span data-testid="readable-unknown-token">
-          {s.over ?? formatUnits(s.amount, 0)} {s.token ? <>units of the token <code>{s.token}</code></> : 'units of a token the description doesn’t name'}{' '}
+        <div data-testid="readable-unknown-token">
+          {s.over ?? formatUnits(s.amount, 0)} {s.token ? 'units of' : 'units of a token the description doesn’t name'}{' '}
           <span class="state-mark state-mark--chip state-mark--danger">unknown token</span>
-        </span>
+          {s.token && <AddrFull value={s.token} label="Token" />}
+        </div>
       )
     }
     case 'ticker': {
       const known = ctx.tokens[s.token.toLowerCase()]
       const meta = s.meta ?? known
-      if (!meta && known === undefined) return <code>{s.token}</code>
-      return meta ? (
-        <>
-          {s.meta ? meta.symbol : printable(meta.symbol, 20)} <code>{s.token}</code>
-        </>
-      ) : (
-        <>
-          <code>{s.token}</code> <span class="state-mark state-mark--chip state-mark--danger">unknown token</span>
-        </>
+      const symbol = s.meta?.symbol ?? (known && printable(known.symbol, 20))
+      return (
+        <AddrFull value={s.token} name={symbol}>
+          {!meta && known !== undefined && <span class="state-mark state-mark--chip state-mark--danger">unknown token</span>}
+        </AddrFull>
       )
     }
     case 'call':
@@ -451,10 +453,11 @@ function ShownView(props: { s: Shown; ctx: Ctx }) {
         <details class="disclosure">
           <summary class="disclosure__summary">
             <span>
-              Calls {s.to ? <code>{short(s.to)}</code> : 'a contract'}, function <code>{selectorOf(s.data) ?? 'none'}</code>: not read
+              Calls {s.to ? <PicAddr value={s.to} /> : 'a contract'}, function <code>{selectorOf(s.data) ?? 'none'}</code>: not read
             </span>
           </summary>
           <div class="disclosure__body">
+            {s.to && <AddrFull value={s.to} label="Contract" />}
             <p>{s.why}</p>
             <code class="t-small">{s.data}</code>
           </div>

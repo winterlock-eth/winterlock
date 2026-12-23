@@ -1251,18 +1251,18 @@ describe('Option D site transaction review (PR #345 review findings)', () => {
     expect(isFullSiteAsk(ask({ tx: makeSiteTx(safeTx({ to: OWNER, nonce: 0n })) }))).toBe(true)
   })
 
-  it('Addr with iconCopy uses static aria-label "Copy" and announces "Copied" once in the live region', async () => {
+  it('Addr has a copy icon, “Copy address” its static label, and announces "Copied" once in the live region', async () => {
     const writeText = vi.fn(async () => {})
     vi.stubGlobal('navigator', { clipboard: { writeText } })
-    await show(h(Addr, { value: SAFE, label: 'Safe', iconCopy: true }))
-    const btn = root.querySelector('button.addr__copy--icon') as MiniElement
+    await show(h(Addr, { value: SAFE, label: 'Safe' }))
+    const btn = root.querySelector('button.addr-copy') as MiniElement
     const live = root.querySelector('[aria-live="polite"]') as MiniElement
-    expect(btn.getAttribute('aria-label')).toBe('Copy')
+    expect(btn.getAttribute('aria-label')).toBe('Copy address')
     expect(live.textContent).toBe('')
     await act(() => btn.click())
     await act(() => new Promise((r) => setTimeout(r, 0)))
     expect(writeText).toHaveBeenCalledWith(SAFE)
-    expect(btn.getAttribute('aria-label')).toBe('Copy')
+    expect(btn.getAttribute('aria-label')).toBe('Copy address')
     expect(btn.getAttribute('class')).toContain('is-done')
     expect(live.textContent).toBe('Copied')
   })

@@ -54,8 +54,8 @@ export default function FlatChains() {
           <p data-testid="chains-status" data-value={report.complete ? report.goal : 'pending'}>
             {report.complete ? 'Both chains agree on the current keys and profiles.' : 'Only verified chains show current inclusion.'}
           </p>
-          <Addr value={report.owner} full label="Signing identity" testid="chains-owner" />
-          {report.safe && <Addr value={report.safe} full label="Safe" testid="chains-safe" />}
+          <Addr value={report.owner} label="Signing identity" testid="chains-owner" />
+          {report.safe && <Addr value={report.safe} label="Safe" testid="chains-safe" />}
         </Panel>
         {report.views.map(({ chain, state, remaining, error, simulated }) => (
           <Panel key={chain} title={'Chain ' + chain} tone={error ? 'warn' : undefined}>

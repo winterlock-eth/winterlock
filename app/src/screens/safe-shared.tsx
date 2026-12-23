@@ -22,14 +22,13 @@ import type { Held } from '../lib/held-tokens'
 import { isIn, namedTokens } from '../lib/hidden-tokens'
 import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
 import { tokenLogo } from '../lib/token-logos'
-import { AddrBlocks, AddrPic, Amount, NetworkMark, Panel, PicAddr, ShortAddr, Term, summaryClass } from '../ui'
+import { AddrFull, Amount, NetworkMark, Panel, PicAddr, Term, summaryClass } from '../ui'
 import { namesOf, shownName } from '../lib/account-networks'
 import { amountAttrs, rowUnits } from '../lib/amounts'
 import { amountFigure } from '../lib/poster-figure'
 import { callKey, undescribed } from '../lib/readable'
 import { isSoloSafe } from '../lib/solo'
 import { CallReading, type Reads } from './readable'
-import { OwnerAddress } from './owner-address'
 import { SelfCall } from './safe-undo'
 
 /** How a batch's calls are made, after their count. */
@@ -234,7 +233,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
         {t && (
           <span class="t-muted t-small">
             {' '}
-            (token <ShortAddr value={d.token} />)
+            (token <PicAddr value={d.token} copy={!!props.reads} />)
           </span>
         )}{' '}
         to
@@ -245,9 +244,10 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
     return (
       <div class={cls} data-testid="tx-summary">
         <p>
-          <span class="state-mark state-mark--chip state-mark--pending">approval</span> Approves transaction <code>{d.hash.slice(0, 10)}…</code> of the Safe at <code>{d.to}</code> (approveHash): the board shows that
+          <span class="state-mark state-mark--chip state-mark--pending">approval</span> Approves transaction <code>{d.hash.slice(0, 10)}…</code> of the Safe <PicAddr value={d.to} /> (approveHash): the board shows that
           transaction before it signs.
         </p>
+        {props.reads && <AddrFull value={d.to} label="Safe" />}
       </div>
     )
   // the spender checked and named where the screen read the transaction (#92, #87)
@@ -275,9 +275,10 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
     return (
       <div class={cls} data-testid="tx-summary">
         <p>
-          <span class="state-mark state-mark--chip state-mark--pending">execution</span> Executes a transaction of the Safe at <code>{d.to}</code> (execTransaction, with {d.signatures} bytes of signatures), at that
+          <span class="state-mark state-mark--chip state-mark--pending">execution</span> Executes a transaction of the Safe <PicAddr value={d.to} /> (execTransaction, with {d.signatures} bytes of signatures), at that
           Safe’s nonce when it runs:
         </p>
+        {props.reads && <AddrFull value={d.to} label="Safe" />}
         <div data-testid="tx-executed">
           <Describe d={d.inner.decoded} tokens={props.tokens} safe={d.to} reads={props.reads} names={props.names} />
         </div>
@@ -285,14 +286,16 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
     )
   if (d.kind === 'owners') {
     const ch = d.change
-    const signer = (a: Address, testid: string) => {
-      return (
-        <div class="addr-pic-row">
-          <AddrPic address={a} />
-          <OwnerAddress address={a} testid={testid} />
-        </div>
+    // a list's rows are links, so there it is short
+    const signer = (a: Address, testid: string, label?: string) =>
+      props.reads ? (
+        <AddrFull value={a} label={label} testid={testid} />
+      ) : (
+        <p class="t-small" data-testid={testid} data-value={a}>
+          {label && `${label}: `}
+          <PicAddr value={a} />
+        </p>
       )
-    }
     return (
       <div class={cls} data-testid="tx-summary" data-change={ch.kind}>
         <p>
@@ -308,21 +311,21 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
         {(ch.kind === 'add' || ch.kind === 'remove') && signer(ch.owner, 'change-owner')}
         {ch.kind === 'swap' && (
           <>
-            <p class="t-small">Out:</p>
-            {signer(ch.oldOwner, 'change-old-owner')}
-            <p class="t-small">In:</p>
-            {signer(ch.newOwner, 'change-owner')}
+            {signer(ch.oldOwner, 'change-old-owner', 'Out')}
+            {signer(ch.newOwner, 'change-owner', 'In')}
           </>
         )}
       </div>
     )
   }
-  if (d.kind === 'self') return <SelfCall d={d} lead={props.lead} />
+  if (d.kind === 'self') return <SelfCall d={d} lead={props.lead} whole={!!props.reads} />
   const k = callKey(d.to, d.value, d.data)
   const name = props.reads?.names.get(k)
+  // where it signs, the contract whole under the line
+  const contract = props.reads && <AddrFull value={d.to} label="Contract" testid="raw-call-to" />
   const call = (
     <>
-      Calls <code>{d.to}</code>
+      Calls <PicAddr value={d.to} />
       {d.value > 0n && (
         <>
           {' '}
@@ -343,6 +346,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
             <summary class="disclosure__summary">{TEXTS.rawCall}</summary>
             <div class="disclosure__body">
               <p class="t-small t-muted">{call}</p>
+              {contract}
               {/* its data where it is more than the function's selector, said above (#87) */}
               {d.data.length > d.selector.length && (
                 <p class="t-small" data-testid="raw-call-data">
@@ -358,6 +362,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
             <span class="state-mark state-mark--chip state-mark--danger">raw call</span> {call}
             {name?.guesses.length ? '' : ` ${TEXTS.cantSay}`}
           </p>
+          {contract}
           <CallReading reads={props.reads} k={k} />
           <details class="disclosure" data-testid="raw-call">
             <summary class="disclosure__summary">{TEXTS.rawData((d.data.length - 2) / 2)}</summary>
@@ -529,23 +534,20 @@ function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentC
   return (
     <div class={summaryClass(props.lead)} data-testid="tx-summary">
       <p class={line}>{props.children}</p>
-      <div class="addr-pic-row" data-testid="tx-to" data-address={props.to}>
-        <AddrPic address={props.to} size={32} />
-        <div>
-          {/* the member's own name for it (Describe's `names`) before its ENS name */}
-          {props.name && props.name.from !== 'ens' ? (
-            <p class="named__name" data-testid="tx-to-name" data-from={props.name.from}>
-              {props.name.name}
-            </p>
-          ) : (
-            ens && (
-              <p class="named__name">
-                <Term tip={TEXTS.ens}>{ens}</Term>
-              </p>
+      <div data-testid="tx-to" data-address={props.to}>
+        <AddrFull
+          value={props.to}
+          name={
+            // the member's own name for it (Describe's `names`) before its ENS name
+            props.name && props.name.from !== 'ens' ? (
+              <span data-testid="tx-to-name" data-from={props.name.from}>
+                {props.name.name}
+              </span>
+            ) : (
+              ens && <Term tip={TEXTS.ens}>{ens}</Term>
             )
-          )}
-          <AddrBlocks value={props.to} />
-        </div>
+          }
+        />
       </div>
     </div>
   )

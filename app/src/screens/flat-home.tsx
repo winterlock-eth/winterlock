@@ -14,7 +14,7 @@ import { type FlatAccount, connectFlat } from '../lib/flat-owner'
 import type { Held } from '../lib/held-tokens'
 import { type Asset, type Quotes, coinOf, pricedTokens, quotesFor, totalOf, usdOf, usdText } from '../lib/prices'
 import { tokenLogo } from '../lib/token-logos'
-import { RoundAction, Screen } from '../ui'
+import { AddrFull, RoundAction, Screen } from '../ui'
 import { useWallet } from '../wallet-context'
 import { ActivityReading, Row, TEXTS as ACTIVITY_TEXTS, pastRow } from './activity'
 import { DollarFigure, FigureReading, Horizon, PosterFigure } from './safe-home'
@@ -186,7 +186,7 @@ export function FlatTokenView(props: { chain: number; safe: Address; token: Addr
         <div class="kv__row">
           <dt>{TOKEN_TEXTS.contract}</dt>
           <dd data-testid="token-contract" data-token={token ?? undefined}>
-            {token ? <code>{token}</code> : TOKEN_TEXTS.native(symbol ?? 'ETH')}
+            {token ? <AddrFull value={token} /> : TOKEN_TEXTS.native(symbol ?? 'ETH')}
           </dd>
         </div>
       </dl>

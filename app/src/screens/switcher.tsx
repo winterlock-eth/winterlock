@@ -30,6 +30,7 @@ import { useApp } from '../app'
 import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/safe-list'
 import { COPY_TEXTS, type Lines, type MenuRow, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown, waitsAmong, waitsIn } from '../lib/account-menu'
 import { type SafeOn, accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/account-networks'
+import { cameFrom } from '../lib/came-from'
 import { ctxFor, short } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
@@ -37,7 +38,7 @@ import { type OwnAccounts, joinedOwn } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { shortAddress } from '../lib/wallet-view'
 import { waitingForYou } from '../lib/waiting-badge'
-import { AddrBlocks, AddrPic, Chevron, CopyIcon, CopyIconButton, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, icon, useCopy } from '../ui'
+import { AddrFull, AddrPic, Chevron, CopyIcon, CopyIconButton, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, coverUnder, go, icon, useCopy } from '../ui'
 import { SignKey } from './ask-team'
 import { NameField, hasName, useMissing } from './name-field'
 
@@ -486,7 +487,7 @@ export function SafeSwitch() {
     const of = {
       rename: { label: TEXTS.rename, moves: true, testid: 'safe-rename', run: () => setRenaming(k) },
       // the Check screen for this address on the row's network (screens/check.tsx)
-      exposure: { label: TEXTS.exposure, href: `#/check/${s.chain}/${address}`, testid: 'safe-exposure' },
+      exposure: { label: TEXTS.exposure, href: `#/check/${s.chain}/${address}`, testid: 'safe-exposure', run: () => cameFrom('check') },
       explorer: { label: TEXTS.explorer, href: explorerUrl(s.chain, address) ?? undefined, external: true, testid: 'safe-explorer' },
       hide: { label: TEXTS.hide, moves: true, testid: 'safe-hide', run: () => hidden(s, true) },
       show: { label: TEXTS.show, moves: true, testid: 'safe-show', run: () => hidden(s, false) },
@@ -548,7 +549,7 @@ export function SafeSwitch() {
           inline
           open={menuOf === k}
           onOpen={(o) => setMenuOf(o ? k : null)}
-          head={<AddrBlocks value={address} testid="safe-menu-address" />}
+          head={<AddrFull value={address} picture={false} testid="safe-menu-address" copyTestid="safe-menu-copy" />}
           actions={actionsOf(s)}
           testid="safe-own-menu"
           buttonTestid="safe-more"

@@ -6445,51 +6445,204 @@ html:has(.screen-foot),
   line-height: var(--leading-small);
 }
 
-/* An address whole with its copy icon beside it (18 Dec; Max's note on Neon's Receive options:
-   "have the copy icon there on the side of the address"; built for him to see on Receive's options
-   D and E, 42): .addr-copy-row holds the address, its blocks or the blocks beside their picture
-   (.addr-pic-row, 40), then the copy icon (addr-copy) as an icon button (.menu-button, 44;
-   .addr-copy), named "Copy address" for a screen reader and in its tip. The icon's edge stands on the content's
+/* The copy icon beside an address (18 Dec; Max's note on Neon's Receive options: "have the copy icon
+   there on the side of the address"): addr-copy as an icon button (.menu-button, 44; .addr-copy),
+   named "Copy address" for a screen reader and in its tip. The icon's edge stands on the content's
    edge, the rest of its 44 px target in the screen's side space, as the bar's menu control's does.
    A tap copies the address whole; copied, the check (state-yes) in the amber text for 1.6 s, as a
-   Copy button's "Copied" (3), and "Copied" said in a polite live region. Where the two don't fit
-   on one line, the icon goes under the address at the row's end: the blocks at the body size
-   beside their picture take 287 px and the icon 34 px more, so at 360 px (328 px of row) it stands
-   beside them, in Chrome's 320 px side panel (288 px) under them. The blocks alone keep it beside
-   them at both: at the lead size at 360 px (317 px with the icon), at the body's at 320 (277 px).
-   The address on this row is selected whole (data-select="whole" on .addr-blocks): a double-click
+   Copy button's "Copied" (3), and "Copied" said in a polite live region.
+   The address beside it is selected whole (data-select="whole" on .addr-blocks): a double-click
    or a triple-click on any of its blocks selects all of it, never the one block a double-click
    takes, so a copy by hand takes the whole address; a drag still selects any part. A copy of a selection
    inside it copies its characters alone, as the blocks are a grid's cells, between which a browser
    copies a line break. Only the icon copies by itself: the address is no button.
-   <div class="addr-copy-row">
-     <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="addr-blocks" data-select="whole">…</p></div>
-     <button class="menu-button addr-copy" type="button" aria-label="Copy address" title="Copy address"><svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="icons.svg#addr-copy"/></svg></button>
-     <span class="sr-only" aria-live="polite"></span></div>
-   Copied: <button class="menu-button addr-copy is-done" …><svg …><use href="icons.svg#state-yes"/></svg></button>
    Contrast on night (#141929): the icon --ink-on-dark, 15.3:1; copied, the check --text-amber
    (--state-amber-text-dark), 12.1:1, as the switcher's (27). */
-.addr-copy-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
+
+/* (over the icon button's hover colour, 44, while the pointer is still on it) */
+.menu-button.addr-copy.is-done {
+  color: var(--text-amber);
+}
+
+/* One format for an address, on every screen (23 Dec; Max: "check everywhere where an address is
+   shown and where there is enough space … use the format we have for reviewing when sending tokens
+   to an address. We are currently not consistent, and the copy icon is sometimes there, sometimes
+   not."). Two forms, no third, and never a "Copy" button under or beside an address:
+   Whole (.addr-full), wherever the address has a line of its own: its 32 px picture (40), then whose
+   it is, a role ("From", "Fee recipient": .addr-full__label, muted) or a name (.addr-full__name,
+   semibold) or both, over the address whole in blocks at the body size, and the copy icon
+   (.addr-copy, above) right beside the blocks, never under them. What belongs to the address stands
+   under it, from its first character (.addr-full__note). From 20rem the name and the blocks share
+   the picture's column; narrower (Chrome's 320 px side panel, a card) the picture and the name
+   share the first line and the blocks and their icon take the full width under them, at the small
+   size under 17rem. With no name the picture stays beside the blocks, at the small size under
+   20rem, and over them under 17rem. The picture is left out only where the same address's picture stands right beside or over
+   it already (.addr-full--bare).
+   Short (.addr-short-copy), in a row, a bar or a list: the short address (.addr-short) and the copy
+   icon, one 24 px button, as the switcher's rows have it (27), its picture before it or leading the
+   row. A row that is one tap target itself (a link to a payment, a choice) has no copy in it: where
+   it leads shows the address whole. A sentence names an address by its picture and its short form
+   and has no copy where the same screen shows the address whole.
+   Every copy gives the whole checksummed address. A warning that belongs to an address stays with it.
+   <div class="addr-full addr-full--headed"><div class="addr-full__row"><span class="addr-pic addr-pic--lg" …>…</span>
+     <div class="addr-full__head"><p class="addr-full__label">Fee recipient</p><p class="addr-full__name">Alice</p></div>
+     <p class="addr-blocks" data-select="whole">…</p><button class="menu-button addr-copy" …>…</button><span class="sr-only" aria-live="polite"></span>
+     <div class="addr-full__note">…</div></div></div>
+   <button type="button" class="addr-short-copy" aria-label="Copy address: 0x7b7198…2A37cC" title="Copy address"><code class="addr-short">…</code><svg …><use href="icons.svg#addr-copy"/></svg></button> */
+.addr-full {
+  container-type: inline-size;
   width: 100%;
   min-width: 0;
 }
 
-/* (a name longer than the row wraps beside its picture instead of pushing it off the left edge) */
-.addr-copy-row > :first-child {
-  flex: 1 1 auto;
-  min-width: 0;
+.addr-full__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) auto;
+  grid-template-areas:
+    "pic head head"
+    "pic blocks copy"
+    ". note note";
+  align-items: center;
+  justify-content: start;
 }
 
-.addr-copy-row > .addr-copy {
+.addr-full__row > .addr-pic {
+  grid-area: pic;
+  align-self: start;
+  margin: var(--rule-w) var(--space-3) var(--rule-w) var(--rule-w);
+}
+
+/* A long name wraps over the address; it never pushes the icon away from the blocks. */
+.addr-full__head,
+.addr-full__note {
+  width: 0;
+  min-width: 100%;
+}
+
+.addr-full__head {
+  grid-area: head;
+  margin-block-end: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.addr-full__label,
+.addr-full__name {
+  margin: 0;
+  line-height: var(--leading-label);
+}
+
+.addr-full__label {
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text-muted);
+}
+
+.addr-full__name {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  color: var(--text-main);
+}
+
+.addr-full__row > .addr-blocks {
+  grid-area: blocks;
+}
+
+.addr-full__row > .addr-copy {
+  grid-area: copy;
   margin-inline-end: calc((var(--space-5) - var(--target)) / 2);
 }
 
-/* (over the icon button's hover colour, 44, while the pointer is still on it) */
-.menu-button.addr-copy.is-done {
+.addr-full__note {
+  grid-area: note;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin-block-start: var(--space-1);
+}
+
+.addr-full__note:empty {
+  display: none;
+}
+
+.addr-full__note > * {
+  margin: 0;
+}
+
+@container (width < 20rem) {
+  .addr-full--headed:not(.addr-full--bare) > .addr-full__row {
+    grid-template-columns: calc(var(--picture-lg) + var(--rule-w) * 2 + var(--space-3)) minmax(0, max-content) auto;
+    grid-template-areas:
+      "pic head head"
+      "blocks blocks copy"
+      "note note note";
+    row-gap: var(--space-1);
+  }
+
+  .addr-full--headed:not(.addr-full--bare) > .addr-full__row > .addr-pic {
+    align-self: center;
+  }
+
+  .addr-full--headed:not(.addr-full--bare) > .addr-full__row > .addr-full__head {
+    margin-block-end: 0;
+  }
+
+  .addr-full:not(.addr-full--headed, .addr-full--bare) > .addr-full__row > .addr-blocks {
+    font-size: var(--text-small);
+  }
+}
+
+@container (width < 17rem) {
+  .addr-full > .addr-full__row > .addr-blocks {
+    font-size: var(--text-small);
+  }
+
+  .addr-full:not(.addr-full--headed, .addr-full--bare) > .addr-full__row {
+    grid-template-columns: calc(var(--picture-lg) + var(--rule-w) * 2 + var(--space-3)) minmax(0, max-content) auto;
+    grid-template-areas:
+      "pic . ."
+      "blocks blocks copy"
+      "note note note";
+    row-gap: var(--space-1);
+  }
+}
+
+/* The short address and its copy icon, one button as wide as they are, one tint over both. */
+.addr-short-copy {
+  display: inline-flex;
+  align-items: center;
+  height: var(--space-6);
+  margin-inline: calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+/* after its picture the picture's own room stays */
+:is(.addr-pic-inline, .tx-who) > .addr-short-copy {
+  margin-inline-start: 0;
+}
+
+.addr-short-copy:is(:hover, :focus-visible:is(:root[data-input="keys"] *), :active) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.addr-short-copy > svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin-inline-start: var(--space-1);
+  font-size: var(--text-mono);
+}
+
+.addr-short-copy.is-done > svg {
   color: var(--text-amber);
 }
 
@@ -7251,7 +7404,7 @@ html:has(.screen-foot),
   color: var(--heading-color);
 }
 
-.tx-summary--lead .addr-blocks:not(.tx-summary .tx-summary *) {
+.tx-summary--lead .addr-blocks:not(.tx-summary .tx-summary *, .addr-full *) {
   font-size: var(--text-lead);
 }
 
@@ -9545,9 +9698,8 @@ a.activity-row:is(:focus-visible, .is-focus) {
      D (.receive--d, Neon's A): the code on the middle stage (13, --qr-size-medium), centred; under
        it the address as Send shows a named recipient's (50, the review): its 32 px picture
        (.addr-pic-row, 40) beside the account's name, "Winterlock Wallet" or the Safe's, semibold
-       in the main ink (.to-recipient__name), over the address whole in blocks at the body size
-       (.to-recipient__main; Max, Q301: "show the wallet name on top of the address and address
-       picture - like from sent"), and its copy icon beside them (.addr-copy-row, 31), the one
+       in the main ink, over the address whole in blocks at the body size (.addr-full, 31; Max, Q301: "show the wallet name on top of the address and address
+       picture - like from sent"), and its copy icon beside them, the one
        thing on the screen that copies by itself, the address selected whole on a double-click;
        in Chrome's 320 px side panel the picture and the name on one line and the blocks under
        them at the row's full width, the icon under the address at the row's end (#331, Q307);
@@ -9559,7 +9711,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
        account (.receive__head): its 32 px picture, its name in the display face at --text-h3, on
        as many lines as it needs, and "Scan to send here, or copy the address below." at the small
        size, muted (.receive__who); then a key-value list (.kv, 11): "Address", the address whole
-       in blocks with its copy icon beside it (.addr-copy-row, 31), at the lead size where the list
+       in blocks with its copy icon beside it, at the lead size where the list
        is 20.5rem or wider and the body's under it, so the icon stays beside it at 320 px;
        "Networks", B's row: each network's logo in grey, 16 px, and its name at the label size,
        medium, in the main ink, in one row that wraps, a name never broken (.receive__networks
@@ -9571,16 +9723,14 @@ a.activity-row:is(:focus-visible, .is-focus) {
      not yet decided.
    <section class="receive receive--d" aria-label="Your Winterlock Wallet’s address">
      <div class="receive__poster"><div class="qr-frame qr-frame--medium">…</div></div>
-     <div class="addr-copy-row"><div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span>
-       <div class="to-recipient__main"><p class="to-recipient__name">Winterlock Wallet</p><p class="addr-blocks" data-select="whole">…</p></div></div>
-       <button class="menu-button addr-copy" …>…</button></div>
+     <div class="addr-full addr-full--headed">…</div>
      <div class="receive__on"><ul class="receive__networks receive__networks--quiet" role="list"><li><img class="net-logo" …>Ethereum</li>…</ul>
        <p class="t-small t-muted">Same address. Send only on these networks.</p></div>
    </section>
    <section class="receive receive--e" aria-label="Your Winterlock Wallet’s address">
      <div class="receive__head"><div class="qr-frame qr-frame--small">…</div>
        <div class="receive__who"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="receive__who-name">Winterlock Wallet</p><p class="t-small t-muted">Scan to send here, or copy the address below.</p></div></div>
-     <dl class="kv"><div class="kv__row"><dt>Address</dt><dd><div class="addr-copy-row"><p class="addr-blocks" data-select="whole">…</p><button class="menu-button addr-copy" …>…</button></div></dd></div>
+     <dl class="kv"><div class="kv__row"><dt>Address</dt><dd><div class="addr-full addr-full--bare">…</div></dd></div>
        <div class="kv__row"><dt>Networks</dt><dd><ul class="receive__networks receive__networks--quiet" role="list"><li><img class="net-logo" …>Ethereum</li>…</ul>
          <p class="t-small t-muted">Same address. Send only on these networks.</p></dd></div></dl>
    </section>
@@ -9658,40 +9808,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-}
-
-/* D in Chrome's 320 px side panel (#331; Max, Q307): the picture and the blocks beside it take 287
-   px, a pixel under the panel's row, 288 px (--panel-narrow less two --screen-side), and 14 px over
-   it where the screen scrolls with a classic scrollbar (273 px). So in a row of 18rem or less the
-   picture and the name share the first line, the name's middle on the picture's, and the blocks go
-   under them at the row's full width, at the body size still; the copy icon stays under the
-   address at the row's end. Wider (the 360 px window's row, 328 px, 313 with a scrollbar), as
-   above. */
-.receive--d .addr-copy-row {
-  container-type: inline-size;
-}
-
-@container (width <= 18rem) {
-  .receive--d .addr-copy-row > .addr-pic-row {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    align-items: center;
-    row-gap: var(--space-2);
-  }
-
-  .receive--d .addr-copy-row .to-recipient__main {
-    display: contents;
-  }
-
-  .receive--d .addr-copy-row .to-recipient__name {
-    flex: 1 1 0;
-    min-width: 0;
-    margin: 0;
-  }
-
-  .receive--d .addr-copy-row .addr-blocks {
-    flex-basis: 100%;
-  }
 }
 
 /* Option E (as built for Max to see): the small code beside the account, then the list. */
@@ -10563,6 +10679,11 @@ a.activity-row:is(:focus-visible, .is-focus) {
    two keep theirs. */
 .token-facts > .token-facts__exact {
   grid-template-columns: max-content minmax(0, 1fr);
+}
+
+/* The contract's address whole (.addr-full, 31), under its label at the row's width. */
+.token-facts > .kv__row:has(> dd > .addr-full) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* The foot's own room follows the last. */
@@ -11894,11 +12015,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   overflow-wrap: anywhere;
 }
 
-.to-recipient > .addr-pic-row > .addr-pic {
-  margin-block-start: var(--rule-w);
-  margin-inline-start: var(--rule-w);
-}
-
 /* The lookup's three dots (Max, 15 Dec: "make a small looking up animation of the three dots -> so
    the user see its working"): after "Looking up dave.eth", each dot lit in the violet text,
    pending's colour, in turn, every 1.6 s, the loading button's tempo (3), linear, for as long as
@@ -12685,9 +12801,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      Date, in full, "Wed, 16 Dec 2026, 14:34"; Account, its picture (16 px), name and short
        address (.tx-who); Network, its logo and name;
      then what it did, by kind: the other party, "From", "To", "Contract", "Signer added", "Signer
-       removed" or "New signer" (and "Replaced"), on a row of its own (.tx-facts__row--wide): its
-       24 px picture and name on the label's line, its whole address in blocks under it (31: the
-       person may act on it), the row's width; a swap's "Paid" and "Got"; "Also moved", each
+       removed" or "New signer" (and "Replaced"), on a row of its own (.tx-facts__row--wide): under the
+       label its address whole with its picture, name and copy icon (.addr-full, 31), from the
+       row's start; a swap's "Paid" and "Got"; "Also moved", each
        token's net; "Calls", a batch's count; "Threshold", the signatures a change sets;
      then "Network fee": what the account paid the relayer back (its refund, the relayer's fee in
        it), or what the sender paid, in its coin and today's dollars, and who paid it on a muted line
@@ -12732,9 +12848,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    <div class="tx-facts">
      <dl class="tx-facts__group">
        <div class="tx-facts__row"><dt>Status</dt><dd><span class="state-mark state-mark--protected">…Confirmed</span></dd></div> …</dl>
-     <dl class="tx-facts__group"><div class="tx-facts__row tx-facts__row--wide"><dt>To</dt><dd><span class="tx-party">
-       <span class="tx-party__who"><span class="addr-pic">…</span><span class="tx-who__name">Bob</span></span>
-       <button class="tx-copy" type="button" aria-label="Copy address: 0x…"><span class="addr-blocks">…</span><svg class="tx-copy__icon">…</svg></button></span></dd></div></dl>
+     <dl class="tx-facts__group"><div class="tx-facts__row tx-facts__row--wide"><dt>To</dt><dd><div class="tx-party"><div class="addr-full addr-full--headed">…</div></div></dd></div></dl>
      <dl class="tx-facts__group"><div class="tx-facts__row"><dt>Network fee</dt><dd><span>0.00042 ETH<span class="tx-facts__usd"> · $1.34</span></span><span class="tx-facts__note">Paid by this account to the relayer</span></dd></div>
        <div class="tx-facts__row"><dt>Transaction hash</dt><dd><button class="tx-copy" …><code class="addr-short">…</code><svg class="tx-copy__icon">…</svg></button>
        <a class="tx-explorer" href="https://etherscan.io/tx/0x…" target="_blank" rel="noreferrer noopener">View on Etherscan<svg class="tx-explorer__icon">…</svg></a></dd></div></dl>
@@ -12847,18 +12961,14 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   overflow-wrap: anywhere;
 }
 
-/* A whole address: the party's picture and name on the label's line, the address under them, the
-   row's width. */
+/* A whole address (.addr-full, 31) under its label, from the row's start. */
 .tx-facts__row--wide > :is(dt, dd) {
-  grid-row: 1;
-}
-
-.tx-facts__row--wide > dt {
-  grid-column: 1;
+  grid-column: 1 / -1;
 }
 
 .tx-facts__row--wide > dd {
-  grid-column: 1 / -1;
+  display: block;
+  text-align: start;
 }
 
 /* Facts with a list of networks after or before them, as a change's review (54, 55) has: the two
@@ -12930,33 +13040,13 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   font-weight: var(--weight-semibold);
 }
 
-/* The other party: its picture and name, its whole address under them. */
+/* The other party: its address whole under its name (.addr-full, 31). */
 .tx-party {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: stretch;
   gap: var(--space-2);
   min-width: 0;
-}
-
-.tx-party__who {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* The naming step over the address, a look-alike's warning and its hold under it: the row's width,
-   the warning's words from the start. */
-.tx-party > :is(.to-recipient__naming, .error, .btn) {
-  align-self: stretch;
-}
-
-.tx-party > .to-recipient__naming {
-  margin-bottom: 0;
-}
-
-.tx-party > .error {
-  text-align: start;
 }
 
 /* A value and its copy icon, one button: one tint over both on hover and focus. */
@@ -13528,45 +13618,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   margin-bottom: 0;
 }
 
-/* The person's own signer to send to a Safe's signers (23 Dec, Q393): its 32 px picture and its name,
-   as Send's review shows a recipient, over its address in blocks (31), the copy icon right beside
-   them. In a row under 18rem the blocks take the small size, so the icon stays beside them in the
-   modal at 320 px.
-   <div class="signer-copy"><div class="signer-copy__row"><span class="addr-pic addr-pic--lg" …>…</span><p class="signer-copy__name">Your Winterlock signer</p><p class="addr-blocks">…</p><button class="menu-button addr-copy" …>…</button></div></div> */
-.signer-copy {
-  container-type: inline-size;
-}
-
-.signer-copy__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.signer-copy__name {
-  flex: 1 1 60%;
-  margin: 0;
-  margin-inline-start: var(--space-3);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-label);
-  color: var(--text-main);
-}
-
-/* the icon in the middle of its target: its own room stands between it and the address */
-.signer-copy__row > .addr-copy {
-  flex: none;
-  margin-inline-end: calc((var(--space-5) - var(--target)) / 2);
-}
-
-@container (width < 18rem) {
-  .signer-copy__row > .addr-blocks {
-    font-size: var(--text-small);
-  }
-}
-
 /* "Ask your team to add you" (23 Dec, Q393): what Send opens on the Home of a Safe the person only
    watches, a dialog over Home as the guide's (56, 65), its words at the start edge. It leads into
-   no review: what it says, the signer to send, and Done. */
+   no review: what it says, the signer to send (.addr-full, 31), and Done. */
 .ready-over__panel.ask-over__panel {
   align-items: stretch;
   text-align: start;
@@ -14313,34 +14367,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   margin-inline-start: auto;
   white-space: nowrap;
   flex: none;
-}
-
-.addr__copy--icon {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: var(--target);
-  height: var(--target);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--ink-muted-night);
-  cursor: pointer;
-}
-
-.addr__copy--icon:hover {
-  background: var(--tint-hover);
-  color: var(--ink-on-dark);
-}
-
-.addr__copy--icon.is-done {
-  color: var(--state-amber-text-dark);
-}
-
-.addr__copy--icon svg {
-  width: var(--space-4);
-  height: var(--space-4);
 }
 
 .screen-foot--pending {
