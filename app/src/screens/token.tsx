@@ -119,8 +119,6 @@ export function TokenScreen(props: {
   /** why Send is off, null where it is on: the host's, where it pays from the page (the flat
    * wallet, screens/wallet-shell.tsx); where none is given, the read-only preview's */
   noSend?: string | null
-  /** the foot's Activity, where the host's has no token filter: its route */
-  activity?: string
   /** whether the host has an Activity of its own, whether or not Safe's Transaction Service runs on
    * the token's network */
   hasActivity?: boolean
@@ -202,7 +200,7 @@ export function TokenScreen(props: {
     ;(place === 'main' ? hideToken : showToken)(app.env.db, on, props.safe, token).then(setChoice, () => {})
   }
 
-  return <TokenView chain={props.chain} on={on} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} at={at} point={setAt} noSend={noSend} activity={props.activity} hasActivity={props.hasActivity} error={error} place={place} toggle={toggle} />
+  return <TokenView chain={props.chain} on={on} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} at={at} point={setAt} noSend={noSend} hasActivity={props.hasActivity} error={error} place={place} toggle={toggle} />
 }
 
 /** A foot button's icon (design/icons.svg), before its words. */
@@ -312,9 +310,6 @@ export function TokenView(props: {
   range: Range | undefined
   choose: (r: Range) => void
   noSend: string | null | undefined
-  /** the foot's Activity: its route where the host gives one, else the account's, filtered to
-   * the token */
-  activity?: string
   /** the host has an Activity of its own (TokenScreen): the foot's stands on any network */
   hasActivity?: boolean
   error?: string | null
@@ -453,7 +448,7 @@ export function TokenView(props: {
           )}
           <div class="token-foot__actions">
             {activity && (
-              <a class="btn btn--quiet" href={`#${props.activity ?? activityPage(props.chain, props.safe, { chain, token })}`} data-testid="token-activity">
+              <a class="btn btn--quiet" href={`#${activityPage(props.chain, props.safe, { chain, token })}`} data-testid="token-activity">
                 {footIcon(ACTION_ICONS.activity)}
                 {TEXTS.activity}
               </a>

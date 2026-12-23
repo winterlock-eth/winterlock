@@ -1445,7 +1445,7 @@ export const STATES: State[] = [
   { id: 'token-hidden', label: 'A token’s page: the 250 USDT, hidden: “Hidden from Home and your balance.” over “Show this token”', route: `/safe/${CHAIN}/${WALLET}/token/${USDT}`, seed: usdtHidden },
   {
     id: 'flat-token-usdc',
-    label: 'The flat wallet’s token page, ours, as the tester build shows it (Q325, #328): your 320 USDC on Ethereum, priced as on mainnet; its value, the price with its change and the range, the price over the range on the token’s band, read by hover, drag or the arrow keys (Q142); Send on, to Send’s form on USDC; Receive; the network and the contract; at the foot Activity, the wallet’s own, which has no token filter, and Hide this token',
+    label: 'The flat wallet’s token page, ours, as the tester build shows it (Q325, #328): your 320 USDC on Ethereum, priced as on mainnet; its value, the price with its change and the range, the price over the range on the token’s band, read by hover, drag or the arrow keys (Q142); Send on, to Send’s form on USDC; Receive; the network and the contract; at the foot Activity, the wallet’s own, filtered to USDC, and Hide this token',
     route: `/safe/${CHAIN}/${WALLET}/token/${USDC}/${CHAIN}`,
     seed: flatTesterWeek,
   },

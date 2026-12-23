@@ -66,7 +66,7 @@ export interface ActivityAmount {
 /** An amount that moved in or out of the Safe in its own transaction, beside the one its call makes. */
 export interface ActivityMove extends ActivityAmount {
   way: 'in' | 'out'
-  /** the relayer's fee: a failed transaction's details already say that it was paid */
+  /** the relayer's fee: the transaction's details show it as its network fee, not as moved */
   fee?: true
 }
 
@@ -472,9 +472,14 @@ export interface PartyName {
   from: 'account' | 'book' | 'ens'
 }
 
-/** The name over the member's own Winterlock signer, wherever it is a party (partyName), as the
- * Safe check names it and Home's "By you" says it: short enough for a row's second line at 320 px. */
+/** The name over the member's own Winterlock signer where it signs, or is made a signer (partyName),
+ * as the Safe check names it and Home's "By you" says it: short enough for a row's second line at
+ * 320 px. */
 export const SIGNER_NAME = 'You'
+
+/** The name over its contract as the other party of a transfer or a call: what goes there isn't in
+ * the Safe. */
+export const SIGNER_PARTY = 'Your signer'
 
 /** One of the member's own addresses as partyName names it: a Safe in their list (`name`, the one
  * they gave it), their Winterlock Wallet (`solo`), or the Winterlock signer that signs for it
@@ -498,13 +503,14 @@ export function ownParties(safes: readonly JoinedSafe[], owner: Address | null, 
 
 /** The name over a party's short address, from the member's own records first: one of their
  * accounts on the chain or their Winterlock signer (`accounts`, ownParties: a Safe by its name as
- * the switcher gives it, wallet-view.ts, accountName; the signer as SIGNER_NAME); else its name in
- * their address book (`book`, by address in lower case); else its ENS name (`ens`, by address in
- * lower case, as lib/ens.ts reads and checks it); null for none. */
-export function partyName(party: string, accounts: readonly OwnParty[], book: ReadonlyMap<string, string>, ens: ReadonlyMap<string, string | null>): PartyName | null {
+ * the switcher gives it, wallet-view.ts, accountName; the signer as SIGNER_PARTY, or where the
+ * party signs, `signs`, as SIGNER_NAME); else its name in their address book (`book`, by address in
+ * lower case); else its ENS name (`ens`, by address in lower case, as lib/ens.ts reads and checks
+ * it); null for none. */
+export function partyName(party: string, accounts: readonly OwnParty[], book: ReadonlyMap<string, string>, ens: ReadonlyMap<string, string | null>, signs = false): PartyName | null {
   const k = party.toLowerCase()
   const own = accounts.find((a) => a.safe.toLowerCase() === k)
-  if (own) return { name: own.signer ? SIGNER_NAME : accountName(!!own.solo, own.name), from: 'account' }
+  if (own) return { name: own.signer ? (signs ? SIGNER_NAME : SIGNER_PARTY) : accountName(!!own.solo, own.name), from: 'account' }
   const b = book.get(k)
   if (b) return { name: b, from: 'book' }
   const e = ens.get(k)

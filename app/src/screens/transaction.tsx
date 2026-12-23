@@ -241,7 +241,7 @@ function TransferReview(props: {
   const warned = !!review && needsHold(review.check, review.listed.length > 0)
   const rowName = props.name ? { name: props.name.name, kind: props.name.from === 'account' ? 'own' : props.name.from } : null
   // with that name over the address, the recipient checks don't say again that it is known; but for the
-  // member's own signer contract, which "You" alone doesn't tell from their wallet
+  // member's own signer contract, which isn't their wallet
   const toSigner = !!props.own.signer && isAddressEqual(props.own.signer, transfer.to)
   const notesCheck = review?.check && rowName && !toSigner ? { ...review.check, known: undefined } : (review?.check ?? null)
   return (
@@ -339,9 +339,10 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
   const [k, setK] = useState(0)
   const action = useAction()
   const { own, error: ownError, retry: retryOwn } = useJoinedOwnState()
-  // the names the member's records give a party (Activity's): own accounts, the address book
+  // the names the member's records give a party (Activity's): own accounts, the address book;
+  // `signs`: the party as a signer
   const partyNames = usePartyNames(props.chain, [])
-  const nameOf = (a: Address) => partyNames(a, props.chain)
+  const nameOf = (a: Address, signs?: boolean) => partyNames(a, props.chain, signs)
 
   useEffect(() => {
     ;(async () => {
@@ -442,7 +443,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
         details={details}
         own={own}
         name={nameOf(transfer.to)}
-        signatures={views && <SignatureLines views={views} name={(a) => nameOf(a)?.name} />}
+        signatures={views && <SignatureLines views={views} name={(a) => nameOf(a, true)?.name} />}
         onAgain={again}
       >
         <FieldsDiffer other={rec.otherFields} panel />
@@ -484,7 +485,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
       )}
       <QueuesAway away={away} shared={(col?.threshold ?? 1) > 1} />
       {hashOk && col && <p data-testid="tx-verified">{TX_TEXTS.verified(col.sigs.length, col.threshold)}</p>}
-      {hashOk && views && <SignatureLines views={views} name={(a) => nameOf(a)?.name} />}
+      {hashOk && views && <SignatureLines views={views} name={(a) => nameOf(a, true)?.name} />}
       {hashOk && words && (
         <p role="status" data-testid="tx-standing" data-phase={standing?.phase}>
           {words}

@@ -32,7 +32,7 @@ import { sendWaiting } from '../lib/send-routes'
 import { HeaderAlerts, HeaderExtra, HeaderSheet, HeaderStrip, Screen, SiteSlot } from '../ui'
 import { useWallet } from '../wallet-context'
 import { ActivityScreen, BACK, activityRoute } from './activity'
-import { ActivityDetail } from './activity-detail'
+import { ActivityDetail, NotFound } from './activity-detail'
 import { TEXTS as FLAT_TEXTS } from './flat-home'
 import { FlatSend, TEXTS as FLAT_SEND_TEXTS } from './flat-send'
 import { type FlatConnection, FlatConnectedSites } from './flat-sites'
@@ -90,6 +90,9 @@ export function ownWaiting(w: Pick<ShellWallet, 'chain' | 'account'>, pending: P
 export const SHELL_TEXTS = {
   /** a transaction's details where the Safe's Activity doesn't list it */
   missing: 'This transaction isn’t in this account’s Activity now.',
+  /** a transfer in that the blocks read don't hold, and behind "Why?" how far back they go */
+  notFound: 'We couldn’t find this transfer.',
+  searched: (blocks: bigint) => `Only the last ${blocks.toLocaleString('en-US')} blocks are searched.`,
 }
 
 /** A read of `safe`'s Activity as johba's gives it: his, on the wallet's connection; on the play
@@ -120,7 +123,7 @@ export const flatHistory =
  * a payment of the wallet's, or of a team Safe's through it, by its SafeTx hash, from the moment the
  * wallet records it; a transfer in, by its transaction's hash and its log's index. An entry isn't
  * there only where the read that lacks it was whole: a payment's receipt that couldn't be read, or
- * for a transfer in, the blocks not read, are said instead. */
+ * for a transfer in, how few blocks were read, are said instead. */
 export function FlatDetail(props: { chain: number; safe: Address; id: string; list?: FlatList }) {
   const { chain, safe, id } = props
   const read = async (db: IDBDatabase) => {
@@ -133,7 +136,7 @@ export function FlatDetail(props: { chain: number; safe: Address; id: string; li
     if (entry) return entry
     const transfer = id.includes(':')
     if (l.unread && !transfer) throw l.unread
-    if (!l.complete && transfer) throw new Error(FLAT_TEXTS.range(l.blocks))
+    if (!l.complete && transfer) throw new NotFound(SHELL_TEXTS.notFound, SHELL_TEXTS.searched(l.blocks))
     return null
   }
   return <ActivityDetail chain={chain} safe={safe} on={chain} id={id} read={read} missing={SHELL_TEXTS.missing} />

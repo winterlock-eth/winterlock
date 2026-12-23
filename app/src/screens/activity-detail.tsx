@@ -12,6 +12,7 @@
 // one request of its own, for a multisig transaction alone: the chain's receipt of the transaction,
 // for its fee and who sent it (lib/activity.ts, readFee). A transfer in or out of the Safe in
 // another's transaction, or a module's, cost the Safe nothing: its sender paid, and nothing is read.
+// A payment of the flat wallet's holds the relayer's fee it paid already (lib/flat-home.ts).
 //
 // A team Safe's multisig transaction (any account but the person's own Winterlock Wallet) adds a
 // Details fold: its nonce, its SafeTx hash, who signed ("2 of 2 signed", the service's record of the
@@ -104,12 +105,12 @@ export const DETAIL_TEXTS = {
 export const offersBook = (name: PartyName | null): boolean => !name || name.from === 'ens'
 
 /** A party's name as the details show it: an entry saved here (`saved`) first, as the address book
- * names it, else `nameOf`'s. */
+ * names it, else `nameOf`'s (`signs`: the party signs). */
 export const namedWith =
-  (saved: readonly BookEntry[], nameOf: (a: Address) => PartyName | null) =>
-  (a: Address): PartyName | null => {
+  (saved: readonly BookEntry[], nameOf: (a: Address, signs?: boolean) => PartyName | null) =>
+  (a: Address, signs?: boolean): PartyName | null => {
     const e = saved.find((x) => isAddressEqual(x.address, a))
-    return e?.name ? { name: e.name, from: 'book' } : nameOf(a)
+    return e?.name ? { name: e.name, from: 'book' } : nameOf(a, signs)
   }
 
 /** The address book as the details reach it: `save`, `party` saved under
@@ -120,17 +121,28 @@ export interface DetailBook {
   said: string
 }
 
+/** Thrown by a reader whose read was cut short and lacks the entry: `message` says it wasn't found,
+ * `why`, how far it looked, behind "Why?". */
+export class NotFound extends Error {
+  constructor(
+    message: string,
+    readonly why: string,
+  ) {
+    super(message)
+  }
+}
+
 /** The details of entry `id` of `safe` on network `on`, from Activity on `chain`: the way back leads
  * there. `read`: where another Activity lists it, its reader of the entry, and `missing` its words
  * where the entry isn't there; else Safe's service's (entryOf). Where the read failed, why, and Try
- * again, as Activity says it. */
+ * again, as Activity says it; a read that threw NotFound, its sentence and its reason. */
 export function ActivityDetail(props: { chain: number; safe: Address; on: number; id: string; read?: (db: IDBDatabase) => Promise<ActivityEntry | null>; missing?: string }) {
   const app = useApp()
   const { on, safe } = props
   // undefined while it is read; null where it can't be found
   const [entry, setEntry] = useState<ActivityEntry | null | undefined>(undefined)
   // why it couldn't be read, kept while it is read again; the reads asked for
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ text: string; why?: string } | null>(null)
   const [k, setK] = useState(0)
   const [reading, setReading] = useState(true)
   const [quotes, setQuotes] = useState<Quotes | null>(null)
@@ -166,7 +178,7 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
       (e) => {
         if (!live) return
         setReading(false)
-        setError(short(e))
+        setError({ text: short(e), ...(e instanceof NotFound ? { why: e.why } : {}) })
       },
     )
     return () => {
@@ -180,7 +192,7 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
     return (
       <Screen title={DETAIL_TEXTS.title} back={back} testid="activity-detail">
         {error !== null ? (
-          <Away testid="activity-detail-away" lines={[{ chain: on, text: error, error: true }]} again={() => setK((n) => n + 1)} busy={reading} />
+          <Away testid="activity-detail-away" lines={[{ chain: on, ...error, error: true }]} again={() => setK((n) => n + 1)} busy={reading} />
         ) : entry === undefined ? (
           <p class="t-muted" role="status" data-testid="activity-detail-reading">
             {DETAIL_TEXTS.reading}…
@@ -209,12 +221,12 @@ export function ActivityDetail(props: { chain: number; safe: Address; on: number
       return got
     },
   }
-  return <DetailView entry={entry} fee={fee} safe={safe} on={on} back={back} team={team} nameOf={namedWith(saved, (a) => nameOf(a, on))} usd={usd} book={book} />
+  return <DetailView entry={entry} fee={fee} safe={safe} on={on} back={back} team={team} nameOf={namedWith(saved, (a, signs) => nameOf(a, on, signs))} usd={usd} book={book} />
 }
 
 /** The details of `entry` on network `on`, as ActivityDetail reads them: `fee`, a multisig
  * transaction's (undefined while it is read); `team`, a team Safe's multisig transaction, with its
- * Details fold; `nameOf`, a party's name; `usd`, an amount's value today, null without a price;
+ * Details fold; `nameOf`, a party's name (`signs`: as one who signs); `usd`, an amount's value today, null without a price;
  * `book`, the address book, where the other party can be added to it. */
 export function DetailView(props: {
   entry: ActivityEntry
@@ -223,7 +235,7 @@ export function DetailView(props: {
   on: number
   back: string
   team: boolean
-  nameOf: (a: Address) => PartyName | null
+  nameOf: (a: Address, signs?: boolean) => PartyName | null
   usd: (a: ActivityAmount) => number | null
   book?: DetailBook
 }) {
@@ -341,7 +353,7 @@ function Head(props: { entry: ActivityEntry; chain: number; usd: (a: ActivityAmo
  * address book ("From", "To" or "Contract", a contract's entry tagged as one; never a signer); a
  * signer change's signer, the one it replaced and the threshold it set; a swap's two legs; what else
  * moved; a batch's count. Nothing where it has none of these. */
-function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address) => PartyName | null; book?: DetailBook }) {
+function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address, signs?: boolean) => PartyName | null; book?: DetailBook }) {
   const e = props.entry
   const T = DETAIL_TEXTS
   const partyLabel =
@@ -360,7 +372,7 @@ function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address) => PartyN
             : null
   const rows: ComponentChildren[] = []
   if (e.party && partyLabel) {
-    const name = props.nameOf(e.party)
+    const name = props.nameOf(e.party, e.kind === 'signers')
     const book = props.book && e.kind !== 'signers' && offersBook(name) ? { ...props.book, contract: e.kind === 'call' } : null
     rows.push(
       <Fact key="party" label={partyLabel} wide testid="activity-detail-party">
@@ -371,7 +383,7 @@ function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address) => PartyN
   if (e.replaced)
     rows.push(
       <Fact key="replaced" label={T.replaced} wide testid="activity-detail-replaced">
-        <Party address={e.replaced} name={props.nameOf(e.replaced)} />
+        <Party address={e.replaced} name={props.nameOf(e.replaced, true)} />
       </Fact>,
     )
   if (e.threshold !== undefined)
@@ -389,8 +401,8 @@ function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address) => PartyN
         <AmountText a={e.swap.in} out={false} />
       </Fact>,
     )
-  // a failed call's fee isn't what it moved: its status says the fee was paid (failedWhy)
-  const moved = (e.moved ?? []).filter((m) => e.ok || !m.fee)
+  // the relayer's fee stands in the Network fee line (Fee)
+  const moved = (e.moved ?? []).filter((m) => !m.fee)
   if (!e.swap && moved.length)
     rows.push(
       <Fact key="moved" label={T.alsoMoved} testid="activity-detail-moved">
@@ -412,7 +424,7 @@ function WhatItDid(props: { entry: ActivityEntry; nameOf: (a: Address) => PartyN
 
 /** A team Safe's multisig transaction's fold: its nonce, its SafeTx hash, who signed it and how many
  * of the threshold, and once its receipt is read, who sent it. */
-function TeamDetails(props: { entry: ActivityEntry; fee: FeePaid | null | undefined; nameOf: (a: Address) => PartyName | null }) {
+function TeamDetails(props: { entry: ActivityEntry; fee: FeePaid | null | undefined; nameOf: (a: Address, signs?: boolean) => PartyName | null }) {
   const t = props.entry.safeTx!
   const T = DETAIL_TEXTS
   return (
@@ -432,7 +444,7 @@ function TeamDetails(props: { entry: ActivityEntry; fee: FeePaid | null | undefi
             <span class="tx-facts__lines">
               {t.threshold !== null && <span class="tx-facts__note">{ACTIVITY_TEXTS.signed(t.signed.length, t.threshold)}</span>}
               {t.signed.map((s) => (
-                <Who key={s} address={s} name={props.nameOf(s)} />
+                <Who key={s} address={s} name={props.nameOf(s, true)} />
               ))}
             </span>
           </Fact>
@@ -658,12 +670,23 @@ function ExplorerLink(props: { entry: ActivityEntry }) {
 }
 
 /** The network fee: what the account paid the relayer back, or what the sender paid, in its coin and
- * dollars today, and who paid it; for a transfer or a module's transaction, which cost the Safe
- * nothing, who paid alone. */
+ * dollars today, and who paid it; for a payment of the flat wallet's, the relayer's fee its entry
+ * holds, alone; for a transfer or a module's transaction, which cost the Safe nothing, who paid
+ * alone. */
 function Fee(props: { entry: ActivityEntry; fee: FeePaid | null | undefined; chain: number; usd: (a: ActivityAmount) => number | null }) {
   const t = props.entry.safeTx
   const note = (words: string) => <span class="tx-facts__note">{words}</span>
-  if (!t) return note(DETAIL_TEXTS.feeSender)
+  const amount = (a: ActivityAmount, paid: 'account' | 'sender') => {
+    const v = props.usd(a)
+    return (
+      <span data-testid="activity-detail-fee-amount" data-value={a.value.toString()} data-paid={paid} title={exactOf(a)}>
+        {feeUnits(a.value, a.decimals)} {a.symbol}
+        {v !== null && <span class="tx-facts__usd"> · ${usdText(v)}</span>}
+      </span>
+    )
+  }
+  const own = props.entry.moved?.find((m) => m.fee)
+  if (!t) return own ? amount(own, 'account') : note(DETAIL_TEXTS.feeSender)
   if (props.fee === undefined) return note(DETAIL_TEXTS.feeReading)
   const f = props.fee
   // a refund in the transaction's gas token, its symbol and decimals as Activity read them, else as
@@ -673,13 +696,9 @@ function Fee(props: { entry: ActivityEntry; fee: FeePaid | null | undefined; cha
   if (!f || !coin) return note(DETAIL_TEXTS.feeUnread)
   const refund = f.refund > 0n
   const a: ActivityAmount = { value: refund ? f.refund : f.network, decimals: coin.decimals, symbol: coin.symbol, token: refund ? (t.refund?.token ?? null) : null }
-  const v = props.usd(a)
   return (
     <>
-      <span data-testid="activity-detail-fee-amount" data-value={a.value.toString()} data-paid={refund ? 'account' : 'sender'} title={exactOf(a)}>
-        {feeUnits(a.value, a.decimals)} {a.symbol}
-        {v !== null && <span class="tx-facts__usd"> · ${usdText(v)}</span>}
-      </span>
+      {amount(a, refund ? 'account' : 'sender')}
       {note(refund ? DETAIL_TEXTS.feeRelayer : DETAIL_TEXTS.feeSender)}
     </>
   )

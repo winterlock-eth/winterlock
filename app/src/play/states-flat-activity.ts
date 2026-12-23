@@ -2,7 +2,8 @@
 // Activity over a sample of what the wallet reads on Sepolia (lib/flat-home.ts, readFlatActivity),
 // through the wallet's own reader and details (play/catalog.tsx, FLAT_LIST): a tester's first
 // balances from the relayer's setup account, two payments, each with the relayer's fee, and a site's
-// call that failed; the filter's tokens, a token's Activity, a row's details, and a read that failed.
+// call that failed; the filter's tokens, a token's Activity, a row's details, a payment to your own
+// signer contract, a transfer in not found, and a read that failed.
 // Each starts from the sample's password and records with your wallet alone in the list.
 
 import { type Hex, getAddress, keccak256, parseEther, parseUnits, slice, toBytes } from 'viem'
@@ -12,7 +13,7 @@ import type { FlatActivity } from '../lib/flat-home'
 import { addSafe } from '../lib/safe-list'
 import type { FlatList } from '../screens/wallet-shell'
 import type { State } from './states'
-import { BOB, CAROL, CHAIN, SITE_CONTRACT, USDC, WALLET, type World, password, sampleAccount, settings } from './world'
+import { BOB, CAROL, CHAIN, OWNER, SITE_CONTRACT, USDC, WALLET, type World, password, sampleAccount, settings } from './world'
 
 /** The flat wallet's read of its Activity on the play page, where a state set one; null elsewhere. */
 export const FLAT_LIST: { read: FlatList | null } = { read: null }
@@ -62,8 +63,10 @@ const flatNever = (): FlatActivity => {
   return { ...rest, entries: entries.map((e, i) => (i === 0 ? never(e, fixed('ran in its place')) : i === 1 ? never(e, null) : e)) }
 }
 
-/** The payment to Bob, as its row opens it; the first USDC, a transfer in, as its row opens it. */
+/** The payment to Bob, as its row opens it; the site's call that failed; the first USDC, a transfer
+ * in, as its row opens it. */
 export const FLAT_SENT = (): string => flatSample().entries[0].id
+const FLAT_FAILED = (): string => flatSample().entries[2].id
 export const FLAT_RECEIVED = (): string => flatSample().entries[3].id
 
 /** The wallet alone in the list, chosen; its Activity read as `read` gives it. */
@@ -111,7 +114,7 @@ export const FLAT_ACTIVITY_STATES: State[] = [
   },
   {
     id: 'flat-activity-detail-sent',
-    label: 'A row of the flat wallet’s Activity opened: the payment of 0.0005 ETH to Bob, its details over the entry the list read (Send’s result opens the same, #333)',
+    label: 'A row of the flat wallet’s Activity opened: the payment of 0.0005 ETH to Bob, its details over the entry the list read (Send’s result opens the same, #333); “Network fee” 0.000041 ETH, what the wallet paid the relayer (#346)',
     route: details(FLAT_SENT()),
     seed: wallet(sample),
   },
@@ -143,9 +146,30 @@ export const FLAT_ACTIVITY_STATES: State[] = [
     seed: wallet(async () => flatNever()),
   },
   {
+    id: 'flat-activity-detail-failed',
+    label: 'The site’s call that failed, opened: Failed and why; “Network fee” 0.000031 ETH, which the wallet still paid; nothing under “Also moved” (#346)',
+    route: details(FLAT_FAILED()),
+    seed: wallet(sample),
+  },
+  {
+    id: 'flat-activity-signer',
+    label: 'The flat wallet’s Activity with a payment of 1 USDC to your own Winterlock signer contract, named “Your signer”: it isn’t your wallet',
+    route: `${HOME}/activity`,
+    seed: wallet(async () => {
+      const s = flatSample()
+      return { ...s, entries: s.entries.map((e, i) => (i === 1 ? { ...e, party: OWNER } : e)) }
+    }),
+  },
+  {
     id: 'flat-activity-detail-received',
     label: 'A transfer in opened: the first 2 USDC from the relayer’s setup account, by its transaction’s hash and log index',
     route: details(FLAT_RECEIVED()),
+    seed: wallet(sample),
+  },
+  {
+    id: 'flat-activity-detail-missing',
+    label: 'A transfer in opened that the last 10,000 blocks don’t hold: “We couldn’t find this transfer.”, how far back it looked behind “Why?”, and Try again',
+    route: details(`${fixed('an older transfer')}:0`),
     seed: wallet(sample),
   },
   {
