@@ -1,0 +1,68 @@
+/* The website's next type (23 Dec, after the first user test: "the font is bad", "bigger headlines
+   when changing structures", "less lines"). Load after components.css. A first approach on the home
+   page and the check only, until the font is picked: then these values move into tokens.css and
+   base.css and this file goes. The options beside it: explorations/type-options/.
+   One family for headlines and text, as both references have: Koto's AWS (a slightly narrow, sturdy
+   sans, huge and tight) and Mouthwash Studio (Suisse, regular weight, tracking -0.03em, leading
+   0.9 to 1). README.md, "Type references". */
+
+@font-face {
+  font-family: 'Instrument Sans Narrow';
+  src: url('../fonts/instrument-sans-narrow.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('../fonts/instrument-sans.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-display: 'Instrument Sans Narrow', 'Instrument Sans', 'Atkinson Next', sans-serif;
+  --font-sans: 'Instrument Sans', 'Atkinson Next', system-ui, sans-serif;
+  --weight-heading: 600;
+
+  --text-display: clamp(2.75rem, 7.2vw, 6rem);
+  --leading-display: 0.96;
+  --tracking-display: -0.024em;
+  --text-h1: clamp(2.5rem, 5.4vw, 4.5rem);
+  --leading-h1: 0.98;
+  --tracking-h1: -0.022em;
+  --text-h2: clamp(2.125rem, 4.4vw, 3.5rem);
+  --leading-h2: 1;
+  --tracking-h2: -0.02em;
+  --text-h3: clamp(1.5rem, 2.2vw, 1.75rem);
+  --leading-h3: 1.1;
+  --tracking-h3: -0.012em;
+  --text-lead: clamp(1.125rem, 1.6vw, 1.3125rem);
+  --leading-lead: 1.4;
+
+  --space-section: clamp(var(--space-10), 11vw, 9rem);
+}
+
+h1,
+h2,
+h3,
+h4,
+.t-display,
+.t-h1,
+.t-h2,
+.t-h3 {
+  font-weight: var(--weight-heading);
+  word-spacing: 0.03em; /* the narrow width closes the gaps between words */
+}
+
+/* Fewer lines: a band's colour is its edge, and folds are set apart by space. */
+.stratum {
+  border-top: 0;
+}
+
+.disclosure,
+.disclosure + .disclosure {
+  border-block: 0;
+}

@@ -22,7 +22,7 @@ describe('reading what the reader typed', () => {
     expect(ok(`sep:${A}`)).toBe(`sep:${A}`)
     expect(ok(`  eth:${A.toLowerCase()} `)).toBe(`eth:${A}`)
     expect(ok(`SEP:${A}`)).toBe(`sep:${A}`)
-    for (const s of ['eth', 'sep', 'base', 'arb1', 'oeth', 'gno']) expect(ok(`${s}:${A}`)).toBe(`${s}:${A}`)
+    for (const s of ['eth', 'sep', 'base', 'arb1', 'oeth', 'gno', 'bnb']) expect(ok(`${s}:${A}`)).toBe(`${s}:${A}`)
   })
   it('a bare address with the chosen network', () => {
     expect(ok(A, 1)).toBe(`eth:${A}`)
@@ -55,6 +55,6 @@ describe('reading what the reader typed', () => {
     expect(err(`eth:${bad}`)).toMatch(/checksum/)
   })
   it('names the networks it knows when the prefix is another', () => {
-    expect(err(`matic:${A}`)).toMatch(/“matic” isn’t a network this check knows\. It knows eth, sep, base, arb1, oeth, gno\./)
+    expect(err(`matic:${A}`)).toMatch(/“matic” isn’t a network this check knows\. It knows eth, sep, base, arb1, oeth, gno, bnb\./)
   })
 })

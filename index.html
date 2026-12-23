@@ -4,39 +4,49 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Winterlock: post-quantum research, checks and a wallet for Ethereum</title>
-  <meta name="description" content="See which public keys your wallet or Safe has already revealed, watch a Safe for changes and read our research, free. And see the post-quantum wallet we’re building from it.">
+  <meta name="description" content="See which keys put your wallet or Safe at risk from quantum computers, replace them, and watch your Safe for changes. Free, nothing to connect.">
   <meta property="og:title" content="Winterlock: post-quantum research, checks and a wallet for Ethereum">
-  <meta property="og:description" content="See which public keys your wallet or Safe has already revealed, watch a Safe for changes and read our research, free. And see the post-quantum wallet we’re building from it.">
+  <meta property="og:description" content="See which keys put your wallet or Safe at risk from quantum computers, replace them, and watch your Safe for changes. Free, nothing to connect.">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="design/tokens.css">
   <link rel="stylesheet" href="design/base.css">
   <link rel="stylesheet" href="design/components.css">
+  <link rel="stylesheet" href="design/type-next.css">
   <style>
-    /* The home page's layout. Values come from tokens.css; the components from components.css. */
+    /* The home page's layout. Values come from tokens.css and type-next.css; the components from
+       components.css. One column to read down: a headline, a sentence, an action. */
 
-    /* Hero: one box (.hero-mark) for the turning mark (V-42), above the headline on narrow
-       screens and in the right column from 900 px, placed by grid areas. */
+    main > .stratum {
+      padding-block: var(--space-section);
+    }
+
+    /* Hero: the turning mark (V-42) stands beside the words from 900 px and leaves on phones,
+       where the address field comes first. */
+    main > .home-hero {
+      padding-block: clamp(var(--space-8), 6vw, var(--space-10)) var(--space-section);
+    }
+
     .hero {
       display: grid;
-      grid-template-areas: "mark" "text";
-      gap: var(--space-6);
+      gap: var(--space-9);
       align-items: center;
     }
 
     .hero__text {
-      grid-area: text;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-6);
+      min-width: 0;
     }
 
-    .hero__sub {
-      max-width: var(--measure);
+    .hero__text > .t-lead {
+      max-width: 34ch;
     }
 
     .hero-mark {
-      grid-area: mark;
+      display: none;
       position: relative;
-      justify-self: center;
-      width: min(60vw, calc(var(--space-4) * 17.5));
       aspect-ratio: 1;
     }
 
@@ -45,9 +55,13 @@
       display: block;
     }
 
-    /* The check form: at most two thirds of the page wide, with the network select in its row. */
     .check-form {
-      max-width: calc(var(--wrap-max) * 2 / 3);
+      max-width: none;
+      margin-top: var(--space-3);
+    }
+
+    .check-form__row > .input {
+      min-height: var(--action-disc);
     }
 
     .check-form__row > select.input {
@@ -55,115 +69,110 @@
       width: auto;
     }
 
-    /* The fold of public Safes is as wide as the form, its chevron beside its words. */
-    .home-examples {
-      max-width: calc(var(--wrap-max) * 2 / 3);
+    .check-form__row > .btn {
+      min-height: var(--action-disc);
+      padding-inline: var(--space-7);
     }
-    .home-examples > .disclosure__summary {
-      justify-content: flex-start;
-      gap: var(--space-2);
+
+    .check-form__foot {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 var(--space-5);
+      align-items: center;
+      margin-top: var(--space-2);
+      font-size: var(--text-label);
+      color: var(--text-muted);
     }
-    /* The example Safes under the form, as the Check page shows them (exposure/src/page/styles.css). */
-    .examples {
+
+    .check-form__foot a {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--target);
+    }
+
+    /* A section: its headline, then what it says. */
+    .home-section {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--space-4) * 20)), 1fr));
-      gap: var(--space-3);
+      gap: var(--space-9);
+    }
+
+    .home-section > h2 {
+      max-width: 20ch;
+    }
+
+    .home-steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+      gap: var(--space-9);
       margin: 0;
       padding: 0;
       list-style: none;
     }
 
-    .examples li {
+    .home-steps > li {
       display: flex;
       flex-direction: column;
-      min-width: 0;
-    }
-
-    .ex {
-      display: flex;
-      flex: 1;
-      align-items: flex-start;
       gap: var(--space-3);
-      padding: var(--space-3);
-      border: var(--rule-w) solid var(--field-edge);
-      border-radius: var(--radius);
-      background: var(--stratum-snow);
-      color: var(--ink);
-      font-size: var(--text-small);
-      line-height: var(--leading-small);
-      text-decoration: none;
-      transition: background-color var(--duration) var(--ease), border-color var(--duration) var(--ease);
     }
 
-    .ex:hover {
-      background: var(--stratum-snow-alt);
-      border-color: var(--ink-headline-dusk);
-      color: var(--ink);
+    .home-steps p {
+      max-width: 32ch;
     }
 
-    .ex .blk {
-      flex: none;
-      border-radius: 50%;
-      box-shadow: 0 0 0 var(--rule-w) var(--rule);
-    }
-
-    .ex__body {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-1);
-      min-width: 0;
-    }
-
-    .ex__title {
-      font-size: var(--text-label);
-      font-weight: var(--weight-semibold);
-    }
-
-    .ex__note,
-    .ex__addr {
-      color: var(--ink-muted);
-    }
-
-    .ex__src {
+    .home-steps a {
       display: inline-flex;
       align-items: center;
       align-self: flex-start;
       min-height: var(--target);
-      font-size: var(--text-small);
     }
 
-    /* What a watch lists: three across, where there’s room. */
-    .home-watch {
+    /* A question, its answer under it. */
+    .home-answers {
+      display: grid;
+      gap: var(--space-9);
       margin: 0;
-      padding: 0;
-      list-style: none;
     }
 
-    /* Narrow: the mark sits close under the header. */
-    @media (width < 56.25em) {
-      .home-hero {
-        padding-top: var(--space-6);
-      }
+    .home-answers dt {
+      margin-bottom: var(--space-3);
+      font-family: var(--font-display);
+      font-size: var(--text-h3);
+      font-weight: var(--weight-heading);
+      line-height: var(--leading-h3);
+      letter-spacing: var(--tracking-h3);
+      color: var(--heading-color);
     }
 
-    @media (max-width: 37.5em) {
-      .hero-mark {
-        width: min(52vw, 13.5rem);
-        max-width: 100%;
-      }
+    .home-answers dd {
+      max-width: 44ch;
+      font-size: var(--text-lead);
+      line-height: var(--leading-lead);
+    }
+
+    .home-close {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-6);
+    }
+
+    .home-close > h2 {
+      max-width: 18ch;
     }
 
     @media (min-width: 56.25em) {
       .hero {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        grid-template-areas: "text mark";
-        gap: var(--space-9);
+        grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+        gap: var(--space-10);
       }
 
       .hero-mark {
-        justify-self: end;
+        display: block;
         width: 100%;
-        max-width: calc(var(--space-4) * 30);
+      }
+
+      .home-section--split {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: var(--space-10);
       }
     }
   </style>
@@ -201,203 +210,93 @@
   </header>
 
   <main>
-    <section class="stratum stratum--snow stratum--flush stratum--grain home-hero" aria-labelledby="hero-title">
+    <section class="stratum stratum--snow stratum--grain home-hero" id="check" aria-labelledby="hero-title">
       <div class="wrap hero">
-        <div class="stack hero__text" id="try">
-          <h1 id="hero-title" class="t-display">Check your wallet before quantum computers do.</h1>
-          <p class="hero__sub">Stay ahead of <span class="term"><button type="button" class="term__label" aria-describedby="term-pqai">PQAI</button><span class="term__tip" role="tooltip" id="term-pqai">PQAI is the Ethereum Foundation’s term for post-quantum and post-AI security. Winterlock signers use hash-based keys, not elliptic-curve ones.</span></span> on Ethereum: check any address, watch your Safe and follow the newest research.</p>
-          <div class="cluster">
-            <a class="btn btn--primary" href="#check">Check an address</a>
-            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Get new updates first</a>
-          </div>
+        <div class="hero__text">
+          <h1 id="hero-title" class="t-display">Find the weak keys in your Safe. Then replace them.</h1>
+          <p class="t-lead">A quantum computer could one day work out the keys that sign for it. See which ones, and what to change.</p>
+          <form class="check-form" id="check-form" action="check/">
+            <label class="field__label" for="safe">Your Safe or wallet address</label>
+            <div class="check-form__row">
+              <input class="input input--mono" id="safe" name="safe" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…" aria-describedby="check-error">
+              <label class="sr-only" for="network">Network, for an address without a prefix</label>
+              <select class="input" id="network">
+                <option value="eth">Ethereum</option>
+                <option value="base">Base</option>
+                <option value="arb1">Arbitrum One</option>
+                <option value="oeth">OP Mainnet</option>
+                <option value="gno">Gnosis</option>
+                <option value="bnb">BNB Smart Chain</option>
+                <option value="sep">Sepolia (testnet)</option>
+              </select>
+              <button class="btn btn--primary" type="submit">Check</button>
+            </div>
+            <p class="field__error" id="check-error" role="alert" hidden></p>
+            <p class="check-form__foot"><span>Free. Nothing to connect or sign.</span><a href="check/#/eth:0xcA771eda0c70aA7d053aB1B25004559B918FE662">See an example result</a></p>
+          </form>
         </div>
         <div class="hero-mark" data-v="V-42" aria-hidden="true"></div>
       </div>
     </section>
 
-    <section id="check" class="stratum stratum--dusk stratum--grain" aria-labelledby="check-title">
-      <div class="wrap stack">
-        <div class="stack stack--sm">
-          <h2 id="check-title">Is your wallet or Safe exposed?</h2>
-          <p class="t-lead">See which of its keys would fall if <span class="term"><button type="button" class="term__label" aria-describedby="term-elliptic-curve">elliptic curves</button><span class="term__tip" role="tooltip" id="term-elliptic-curve">How Ethereum accounts sign today (ECDSA). Each signature reveals its public key; if elliptic curves broke, the private key could be computed from it.</span></span> broke. Nothing to sign.</p>
-        </div>
-        <form class="check-form" id="check-form" action="check/">
-          <label class="field__label" for="safe">Wallet or Safe address, or a link from Safe’s app</label>
-          <div class="check-form__row">
-            <input class="input input--mono" id="safe" name="safe" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…, eth:0x… or a link from app.safe.global" aria-describedby="check-error">
-            <label class="sr-only" for="network">Network, for an address without a prefix</label>
-            <select class="input" id="network">
-              <option value="eth">Ethereum</option>
-              <option value="base">Base</option>
-              <option value="arb1">Arbitrum One</option>
-              <option value="oeth">OP Mainnet</option>
-              <option value="gno">Gnosis</option>
-              <option value="sep">Sepolia (testnet)</option>
-            </select>
-            <button class="btn btn--primary" type="submit">Check</button>
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="steps-title">
+      <div class="wrap home-section">
+        <h2 id="steps-title">New keys. Same Safe, same address.</h2>
+        <ol class="home-steps">
+          <li>
+            <h3>1. Check</h3>
+            <p>We show which signers have already revealed their public key.</p>
+            <a href="#check">Check an address</a>
+          </li>
+          <li>
+            <h3>2. Replace</h3>
+            <p>Swap those signers for <span class="term"><button type="button" class="term__label" aria-describedby="term-hash-based">hash-based keys</button><span class="term__tip" role="tooltip" id="term-hash-based">Built on a hash function alone, with no elliptic curve, so breaking elliptic curves gives nothing to sign with. Winterlock’s keys use keccak.</span></span> in Safe’s app. Your funds don’t move.</p>
+            <a href="docs/">Learn how</a>
+          </li>
+          <li>
+            <h3>3. Watch</h3>
+            <p>We keep checking your Safe and show you what changed.</p>
+            <a href="watch/">Watch a Safe</a>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow stratum--grain" aria-labelledby="why-title">
+      <div class="wrap home-section home-section--split">
+        <h2 id="why-title">Why change a key that works?</h2>
+        <dl class="home-answers">
+          <div>
+            <dt>What’s wrong with today’s keys?</dt>
+            <dd>Every signature shows your public key. A strong enough quantum computer could work out the private key from it, and sign as you.</dd>
           </div>
-          <p class="field__error" id="check-error" role="alert" hidden></p>
-        </form>
-        <details class="disclosure home-examples">
-          <summary class="disclosure__summary">Look at a public Safe</summary>
-          <div class="disclosure__body stack stack--sm">
-              <ul class="examples examples--public">
-                <li>
-                  <a class="ex" href="check/#/eth:0xA1cb7762F40318ee0260F53e15De835fF001cb7E">
-                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(42,51.1%,66.1%)" d="M0 0h8v8H0z"/><path fill="hsl(359,89.5%,74.6%)" d="M0 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM7 0h1v1h-1zM0 1h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM6 1h1v1h-1zM7 1h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM2 3h1v1h-1zM5 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM7 5h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1z"/></svg>
-                    <span class="ex__body">
-                      <span class="ex__title">CoW DAO USDC</span>
-                      <span class="ex__note">Ethereum · needs 1 of 1</span>
-                      <span class="ex__note">Its only owner is another Safe, which needs 3 of 5.</span>
-                      <span class="ex__addr mono">0xA1cb…cb7E</span>
-                    </span>
-                  </a>
-                  <a class="ex__src" href="https://docs.cow.fi/governance/multisigs" rel="noopener noreferrer">Source<span class="sr-only"> for CoW DAO USDC</span></a>
-                </li>
-                <li>
-                  <a class="ex" href="check/#/eth:0x2686A8919Df194aA7673244549E68D42C1685d03">
-                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(177,63.8%,36.9%)" d="M0 0h8v8H0z"/><path fill="hsl(144,80.2%,57.3%)" d="M0 0h1v1h-1zM2 0h1v1h-1zM5 0h1v1h-1zM7 0h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM1 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1z"/><path fill="hsl(63,43.1%,36.1%)" d="M2 1h1v1h-1zM5 1h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM0 4h1v1h-1zM7 4h1v1h-1zM0 6h1v1h-1zM7 6h1v1h-1zM0 7h1v1h-1zM7 7h1v1h-1z"/></svg>
-                    <span class="ex__body">
-                      <span class="ex__title">ENS Ecosystem</span>
-                      <span class="ex__note">Ethereum · needs 3 of 4</span>
-                      <span class="ex__note">One owner is a Safe. The other three can sign without it.</span>
-                      <span class="ex__addr mono">0x2686…5d03</span>
-                    </span>
-                  </a>
-                  <a class="ex__src" href="https://docs.ens.domains/dao/proposals/6.29/" rel="noopener noreferrer">Source<span class="sr-only"> for ENS Ecosystem</span></a>
-                </li>
-                <li>
-                  <a class="ex" href="check/#/eth:0x0EFcCBb9E2C09Ea29551879bd9Da32362b32fc89">
-                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(344,93.5%,44.8%)" d="M0 0h8v8H0z"/><path fill="hsl(313,75.4%,46.2%)" d="M0 0h1v1h-1zM7 0h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM1 6h1v1h-1zM6 6h1v1h-1zM0 7h1v1h-1zM7 7h1v1h-1z"/><path fill="hsl(278,89.4%,47.5%)" d="M1 0h1v1h-1zM6 0h1v1h-1zM0 1h1v1h-1zM7 1h1v1h-1zM0 5h1v1h-1zM7 5h1v1h-1z"/></svg>
-                    <span class="ex__body">
-                      <span class="ex__title">Balancer Treasury</span>
-                      <span class="ex__note">Ethereum · needs 5 of 7</span>
-                      <span class="ex__note">A module, Zodiac Roles, can act beside the owners.</span>
-                      <span class="ex__addr mono">0x0EFc…fc89</span>
-                    </span>
-                  </a>
-                  <a class="ex__src" href="https://docs.balancer.fi/concepts/governance/multisig.html" rel="noopener noreferrer">Source<span class="sr-only"> for Balancer Treasury</span></a>
-                </li>
-                <li>
-                  <a class="ex" href="check/#/eth:0x2CFe3ec4d5a6811f4B8067F0DE7e47DfA938Aa30">
-                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(143,73.4%,51.3%)" d="M0 0h8v8H0z"/><path fill="hsl(31,64.6%,56.5%)" d="M2 0h1v1h-1zM5 0h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM6 1h1v1h-1zM1 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM1 3h1v1h-1zM6 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM1 5h1v1h-1zM6 5h1v1h-1zM0 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM7 7h1v1h-1z"/><path fill="hsl(18,78.9%,32.8%)" d="M1 0h1v1h-1zM6 0h1v1h-1zM0 3h1v1h-1zM7 3h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM2 6h1v1h-1zM5 6h1v1h-1zM1 7h1v1h-1zM6 7h1v1h-1z"/></svg>
-                    <span class="ex__body">
-                      <span class="ex__title">Aave Guardian</span>
-                      <span class="ex__note">Ethereum · needs 4 of 7</span>
-                      <span class="ex__note">It holds an emergency role at Aave: power, not only funds.</span>
-                      <span class="ex__addr mono">0x2CFe…Aa30</span>
-                    </span>
-                  </a>
-                  <a class="ex__src" href="https://github.com/bgd-labs/aave-address-book/blob/main/src/MiscEthereum.sol" rel="noopener noreferrer">Source<span class="sr-only"> for Aave Guardian</span></a>
-                </li>
-                <li>
-                  <a class="ex" href="check/#/eth:0xcA771eda0c70aA7d053aB1B25004559B918FE662">
-                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(191,81.6%,39.2%)" d="M0 0h8v8H0z"/><path fill="hsl(35,65.4%,35.6%)" d="M2 0h1v1h-1zM5 0h1v1h-1zM0 1h1v1h-1zM7 1h1v1h-1zM1 2h1v1h-1zM6 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM0 5h1v1h-1zM7 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1z"/><path fill="hsl(11,96.7%,59.6%)" d="M2 1h1v1h-1zM5 1h1v1h-1zM0 4h1v1h-1zM7 4h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1z"/></svg>
-                    <span class="ex__body">
-                      <span class="ex__title">CoW DAO</span>
-                      <span class="ex__note">Ethereum · needs 3 of 5</span>
-                      <span class="ex__note">Five plain keys own it, and it owns CoW DAO USDC.</span>
-                      <span class="ex__addr mono">0xcA77…E662</span>
-                    </span>
-                  </a>
-                  <a class="ex__src" href="https://docs.cow.fi/governance/multisigs" rel="noopener noreferrer">Source<span class="sr-only"> for CoW DAO</span></a>
-                </li>
-                <li>
-                  <a class="ex" href="check/#/gno:0x32Fb338c1f9705b505D603F2f1b0a893362c85c0">
-                    <svg class="blk" width="24" height="24" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="hsl(79,73%,71%)" d="M0 0h8v8H0z"/><path fill="hsl(193,94.4%,62.3%)" d="M0 1h1v1h-1zM2 1h1v1h-1zM5 1h1v1h-1zM7 1h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM2 3h1v1h-1zM5 3h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1z"/><path fill="hsl(338,51.1%,19.5%)" d="M1 1h1v1h-1zM6 1h1v1h-1zM2 2h1v1h-1zM5 2h1v1h-1zM0 4h1v1h-1zM7 4h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1z"/></svg>
-                    <span class="ex__body">
-                      <span class="ex__title">Guarded Safe</span>
-                      <span class="ex__note">Gnosis · needs 1 of 2</span>
-                      <span class="ex__note">Guards, extra contracts, check what it may do.</span>
-                      <span class="ex__addr mono">0x32Fb…85c0</span>
-                    </span>
-                  </a>
-                  <a class="ex__src" href="https://gnosisscan.io/tx/0x9ada2a8413b9faa474d028a71bf4ef06c9f0aceb7b5454fec4b20c03480a4355?tab=logs" rel="noopener noreferrer">Source<span class="sr-only"> for Guarded Safe</span></a>
-                </li>
-              </ul>
-            <p class="t-small t-muted">Details as read on 22 December 2026, at Ethereum block 26,685,851 and Gnosis block 49,919,564. Opening one checks it again.</p>
+          <div>
+            <dt>How does a hash-based key help?</dt>
+            <dd>It’s designed to resist quantum computers: seeing its public key gives them nothing to sign with.</dd>
           </div>
-        </details>
+          <div>
+            <dt>Is it urgent?</dt>
+            <dd>No computer we know of can do this today. But a public key you’ve shown stays public, so it’s worth knowing which of yours are.</dd>
+          </div>
+        </dl>
       </div>
     </section>
 
-
-    <section class="stratum stratum--sky stratum--grain" aria-labelledby="watch-title">
-      <div class="wrap stack stack--lg">
-        <div class="stack stack--sm">
-          <h2 id="watch-title">Let us watch your Safe</h2>
-          <p class="t-lead prose">We keep checking it and show you what changed:</p>
-        </div>
-        <ul class="columns home-watch">
-          <li>
-            <h3>A key</h3>
-            <p>A signer’s public key became visible.</p>
-          </li>
-          <li>
-            <h3>A guard</h3>
-            <p>The contract that checks its payments was changed.</p>
-          </li>
-          <li>
-            <h3>Control</h3>
-            <p>The Safe gained or lost power over something.</p>
-          </li>
-        </ul>
-        <div class="cluster">
-          <a class="btn btn--secondary" href="https://exposure.winterlock.app/monitoring" rel="noopener noreferrer">Watch a Safe</a>
-          <a class="more-link" href="watch/">How a watch works, and for how long<span aria-hidden="true"> →</span></a>
-        </div>
-      </div>
-    </section>
-
-    <section class="stratum stratum--snow stratum--grain" aria-labelledby="questions-title">
-      <div class="wrap">
-        <div class="questions">
-          <h2 class="sr-only" id="questions-title">Questions and short answers</h2>
-          <ul class="questions__list" aria-labelledby="questions-title">
-            <li class="questions__item">
-              <h3 class="questions__q">Can a quantum computer empty my wallet today?</h3>
-              <div class="questions__a">
-                <p><strong>None that we know of.</strong> But a public key you’ve shown stays public, so it’s worth knowing which of yours are.</p>
-                <a class="more-link" href="how-it-works/#reveal">What a signature reveals<span aria-hidden="true"> →</span></a>
-              </div>
-            </li>
-            <li class="questions__item">
-              <h3 class="questions__q">What is Ethereum doing about it?</h3>
-              <div class="questions__a">
-                <p><strong>Drafting a way out.</strong> Accounts could one day sign without elliptic curves. We read the drafts and work out what they’d cost you.</p>
-                <a class="more-link" href="research/">Read our research<span aria-hidden="true"> →</span></a>
-              </div>
-            </li>
-            <li class="questions__item">
-              <h3 class="questions__q">What can I do now?</h3>
-              <div class="questions__a">
-                <p><strong>Check, then learn your options.</strong> A Safe can change its signers and keep its address. Our course explains how, for free.</p>
-                <a class="more-link" href="docs/">Start learning<span aria-hidden="true"> →</span></a>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </section>
-
-    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="updates-title">
-      <div class="wrap stack">
-        <div class="stack stack--sm">
-          <h2 id="updates-title">Get new research first</h2>
-          <p class="t-lead prose">New studies, new checks and how the wallet is coming along, on our Telegram channel.</p>
-        </div>
+    <section class="stratum stratum--sky stratum--grain" aria-labelledby="updates-title">
+      <div class="wrap home-close">
+        <h2 id="updates-title">Get our research first</h2>
+        <p class="t-lead">Stay ahead of <span class="term"><button type="button" class="term__label" aria-describedby="term-pqai">PQAI</button><span class="term__tip" role="tooltip" id="term-pqai">PQAI is the Ethereum Foundation’s term for post-quantum and post-AI security. Winterlock signers use hash-based keys, not elliptic-curve ones.</span></span> on Ethereum: new studies and new checks, on our Telegram channel.</p>
         <div class="cluster">
           <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          <a class="btn btn--quiet" href="research/">Read our research</a>
         </div>
       </div>
     </section>
 
     <section class="stratum stratum--snow stratum--grain" aria-labelledby="wallet-title">
-      <div class="wrap stack">
-        <div class="stack stack--sm">
-          <h2 id="wallet-title">We’re building our research into a wallet</h2>
-          <p class="t-lead prose">It runs on Safe and signs with hash-based keys. It’s designed for either road Ethereum may take, a freeze or a fork: your signers can change, your address stays.</p>
-        </div>
+      <div class="wrap home-close">
+        <h2 id="wallet-title">We’re building a wallet with these keys</h2>
+        <p class="t-lead">It runs on Safe, so your signers can change and your address stays.</p>
         <div class="cluster">
           <a class="btn btn--secondary" href="wallet/">See what we’re building</a>
         </div>

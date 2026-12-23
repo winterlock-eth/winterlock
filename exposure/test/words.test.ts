@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { FINDING_ORDER } from '../src/lib'
 import { parseSafeInput, routeFor } from '../src/lib/input'
 import { changesFor, verdictOf } from '../src/lib/model'
-import type { OwnerClass, OwnerFacts, OwnerReport, SafeReport } from '../src/lib/types'
-import { findingMeaning, nestedLine, pathsFor } from '../src/page/words'
+import type { AccountReport, OwnerClass, OwnerFacts, OwnerReport, SafeReport } from '../src/lib/types'
+import { accountHeadline, findingMeaning, moduleLine, nestedLine, nextFor, pathsFor, safeHeadline, safeLine } from '../src/page/words'
 
 const A = '0x1111111111111111111111111111111111111111' as const
 
@@ -91,6 +91,61 @@ describe('the three paths', () => {
   })
 })
 
+describe('the answer and what to do', () => {
+  const five = safe(3, ['exposed', 'exposed', 'exposed', 'not-known', 'not-known'])
+
+  it('an exposed Safe: what it means, the numbers, and that nobody is known to be able to', () => {
+    expect(safeHeadline(five)).toBe('A quantum computer could sign for this Safe')
+    expect(safeLine(five)).toBe('It needs 3 of its 5 signers, and 3 have already shown their public key. A strong enough computer could work out the private keys from that. None that we know of can.')
+    expect(safeLine(safe(1, ['exposed', 'not-known']))).toContain('1 has already shown its public key. A strong enough computer could work out the private key from that.')
+    expect(safeLine(safe(1, ['exposed']))).toContain('Its only signer has already shown its public key.')
+  })
+
+  it('leaves the numbers to the other sentences where a Safe is among the signers', () => {
+    expect(safeLine(safe(1, ['exposed'], 0, {}, [{ kind: 'safe', report: five } as OwnerFacts]))).toBeNull()
+  })
+
+  it('the next step replaces as many as the library says are needed', () => {
+    for (const [r, title] of [
+      [five, 'Replace 3 of its 5 signers'],
+      [safe(1, ['exposed']), 'Replace its signer'],
+      [safe(1, ['exposed', 'exposed']), 'Replace all 2 signers'],
+      [safe(2, ['exposed', 'exposed', 'hash-based']), 'Replace 1 of its 3 signers'],
+    ] as const) {
+      const p = pathsFor(r)!
+      const change = changesFor(r.verdict).find((x) => x.type === 'replace-owners')!
+      expect(p.replace).toBe(change.type === 'replace-owners' && change.count)
+      expect(nextFor(r, p).title).toBe(title)
+    }
+  })
+
+  it('names modules only where there are some, or where they couldn’t be read', () => {
+    expect(moduleLine(five)).toBeNull()
+    expect(moduleLine(safe(1, ['exposed'], 1))).toBe('Look at its module too: a module can act without any signer.')
+    expect(moduleLine(safe(1, ['exposed'], 2))).toContain('its 2 modules')
+    expect(moduleLine(safe(1, ['exposed'], 0, { modulesComplete: false }))).toContain('couldn’t read')
+  })
+
+  it('a wallet: exposed, published, or nothing found here', () => {
+    const wallet = (cls: OwnerClass, facts: Partial<OwnerFacts>) => accountHeadline({ class: cls, facts: { kind: 'key', nonce: 1, ...facts } } as AccountReport)
+    expect(wallet('exposed', {})).toBe('A quantum computer could sign for this wallet')
+    expect(wallet('exposed', { published: 'a list' } as Partial<OwnerFacts>)).toBe('Anyone can sign for this wallet')
+    expect(wallet('not-known', { nonce: 0 } as Partial<OwnerFacts>)).toBe('We found no public key for this address here')
+  })
+
+  it('keeps to the page’s wording rules', () => {
+    for (const s of [safeHeadline(five)!, safeLine(five)!, nextFor(five, pathsFor(five)!).text]) expect(s.replace(/Safe’s|Safes?\b/g, '')).not.toMatch(/\bsafe\b|\bsecure\b|quantum-proof|quantum-safe|\bnow\b|\burgent/i)
+  })
+})
+
+describe('the check button', () => {
+  it('has no loading animation of its own: the result shows the only one', () => {
+    const main = readFileSync(new URL('../src/page/main.ts', import.meta.url), 'utf8')
+    expect(main.match(/bandsEl\('loading'\)/g)).toHaveLength(1)
+    expect(main).not.toMatch(/go\.setAttribute\('aria-busy'/)
+  })
+})
+
 describe('an exposed Safe among the owners', () => {
   const inner = safe(3, ['exposed', 'exposed', 'exposed', 'not-known', 'not-known'])
   const nested: OwnerFacts = { kind: 'safe', report: inner }
@@ -128,7 +183,9 @@ describe('the public Safes on the page', () => {
       expect(c).toContain(`data-blockie="${p.address}"`)
       expect(c).toContain(`${p.address.slice(0, 6)}…${p.address.slice(-4)}`)
       expect(c).toMatch(new RegExp(`${p.chain.name} · needs \\d of \\d`))
-      expect(c).toMatch(/class="ex__src" href="https:\/\/[^"]+" rel="noopener noreferrer"/)
+      // the source is in the fold under the cards
+      const name = /ex__title">([^<]+)</.exec(c)![1]
+      expect(html).toMatch(new RegExp(`<li><strong>${name}\\.</strong> [^<]+<a href="https://[^"]+" rel="noopener noreferrer">Source`))
     }
   })
 

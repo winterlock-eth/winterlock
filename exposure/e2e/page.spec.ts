@@ -24,7 +24,7 @@ test('loads under its CSP with nothing from other servers', async ({ page, baseU
   const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')
   expect(csp).toContain("script-src 'self'")
   expect(csp).toContain("default-src 'none'")
-  await expect(page.locator('h1')).toHaveText('Check if your Safe or personal wallet is exposed')
+  await expect(page.locator('h1')).toHaveText('Which of your keys could a quantum computer break?')
   await expect(page.locator('#background')).toContainText('doesn’t say whether such an attacker exists; it says which keys would be open to one')
   await expect(page.locator('#peers')).toContainText('https://ethereum-rpc.publicnode.com')
   await expect(page.locator('#peers')).toContainText('https://api.safe.global')
@@ -36,7 +36,7 @@ test('loads under its CSP with nothing from other servers', async ({ page, baseU
   await expect(page.locator('.examples a.ex')).toHaveCount(12)
   // the fonts are the page's own
   await page.evaluate(() => document.fonts.ready)
-  expect(await page.evaluate(() => document.fonts.check('16px "Atkinson Next"'))).toBe(true)
+  expect(await page.evaluate(() => document.fonts.check('16px "Instrument Sans"'))).toBe(true)
   // a bad address is refused before anything is sent
   await page.fill('#safe', '0x1234')
   await page.click('#go')
@@ -137,7 +137,7 @@ test.describe('live lookups on Sepolia', () => {
   test('a Safe that replaced its signers in each of its latest transactions: rotates its keys', async ({ page, baseURL }) => {
     const w = watch(page)
     await page.goto('/#/sep:0x6e2B7cB71259E3Fc7CF87636E75bf85D9ba6B2c9')
-    await expect(page.locator('#verdict')).toHaveText('Exposed as owners sign', { timeout: 90_000 })
+    await expect(page.locator('.answer__label').first()).toHaveText('Exposed as owners sign', { timeout: 90_000 })
     await expect(page.locator('#rotation-title')).toHaveText('Rotates its keys.')
     await expect(page.locator('.rotation')).toContainText('The latest 3 transactions with key signatures each removed the owners that signed them.')
     expect(new Set(w.origins)).toEqual(new Set([baseURL, 'https://ethereum-sepolia-rpc.publicnode.com', 'https://api.safe.global']))
@@ -151,9 +151,9 @@ test.describe('live lookups on Sepolia', () => {
     await page.fill('#safe', 'https://app.safe.global/home?safe=sep:0xb0ad7064b7fa1FFF27611DC800CF85D70C861075')
     await page.click('#go')
     await expect(page).toHaveURL(/#\/sep:0xb0ad7064b7fa1FFF27611DC800CF85D70C861075$/)
-    await expect(page.locator('#verdict')).toHaveText('Exposed', { timeout: 60_000 })
+    await expect(page.locator('.answer__label').first()).toHaveText('Exposed', { timeout: 60_000 })
     await expect(page.locator('.c-signer .snote', { hasText: /^Sent \d+ transactions? on Sepolia$/ })).toHaveCount(1)
-    await expect(page.locator('.finds li[data-finding="signed-on-chain"]')).toBeVisible()
+    await expect(page.locator('.finds li[data-finding="signed-on-chain"]')).toHaveCount(1)
     expect(new Set(w.origins)).toEqual(new Set([baseURL, 'https://ethereum-sepolia-rpc.publicnode.com']))
     expect(w.errors).toEqual([])
   })
@@ -161,8 +161,8 @@ test.describe('live lookups on Sepolia', () => {
   test('a plain key that has sent transactions: exposed, with the Safe it is an owner of', async ({ page, baseURL }) => {
     const w = watch(page)
     await page.goto('/#/sep:0x8db6B632D743aef641146DC943acb64957155388')
-    await expect(page.locator('#verdict')).toHaveText('Exposed', { timeout: 60_000 })
-    await expect(page.locator('#sentence')).toHaveText('One elliptic-curve key signs for this account, and its public key is known.')
+    await expect(page.locator('.answer__label').first()).toHaveText('Exposed', { timeout: 60_000 })
+    await expect(page.locator('#sentence')).toContainText('Its key has already shown its public key.')
     await expect(page.locator('.finds li[data-finding="signed-on-chain"] .fline')).toContainText('transactions sent on Sepolia; its public key can be computed from any of them.')
     await expect(page.locator('.c-key .klabel')).toHaveText('Elliptic-curve key')
     await expect(page.locator('#result')).toContainText('This address is a key (ECDSA)')
@@ -172,10 +172,12 @@ test.describe('live lookups on Sepolia', () => {
     await expect(page.locator('.sf-list li')).toHaveCount(1)
     // the user's test Safe gains owners as boards are added
     await expect(page.locator('.sf-list li')).toContainText(/A Safe that needs 1 of its \d+ owners/)
+    await page.locator('#signing > summary').click()
     await page.locator('.sf-list a').click()
     await expect(page).toHaveURL(/#\/sep:0xb0ad7064b7fa1FFF27611DC800CF85D70C861075$/)
-    await expect(page.locator('#verdict')).toHaveText('Exposed', { timeout: 60_000 })
+    await expect(page.locator('.answer__label').first()).toHaveText('Exposed', { timeout: 60_000 })
     // its key owner, opened on the way down, links to a lookup of its own
+    await page.locator('#signing > summary').click()
     await page.locator('.c-signer a.who', { hasText: '0x8db6' }).click()
     await expect(page.locator('.signs-for a')).toHaveAttribute('href', '#/sep:0x8db6B632D743aef641146DC943acb64957155388')
     expect(new Set(w.origins)).toEqual(new Set([baseURL, 'https://ethereum-sepolia-rpc.publicnode.com', 'https://api.safe.global']))
@@ -184,23 +186,24 @@ test.describe('live lookups on Sepolia', () => {
 
   test('a Safe with a passkey owner: its findings link to their pages, and back', async ({ page }) => {
     await page.goto('/#/sep:0xfAE87C85C189593f18bd71ffda9b8C19fA3ceEA6')
-    await expect(page.locator('#verdict')).toHaveText('Exposed', { timeout: 60_000 })
+    await expect(page.locator('.answer__label').first()).toHaveText('Exposed', { timeout: 60_000 })
     expect(await page.locator('.finds li').evaluateAll((ls) => ls.map((l) => l.getAttribute('data-finding')))).toEqual(['signed-on-chain', 'written-in'])
+    await page.locator('#why > summary').click()
     await page.locator('.finds li[data-finding="written-in"] a.ftitle').click()
     await expect(page.locator('h1')).toHaveText('Written in at setup')
     await page.locator('#back').click()
-    await expect(page.locator('#verdict')).toHaveText('Exposed', { timeout: 60_000 })
+    await expect(page.locator('.answer__label').first()).toHaveText('Exposed', { timeout: 60_000 })
   })
 
   test('published private keys: red signals, and the finding first', async ({ page }) => {
     await page.goto('/#/sep:0x89A697b609d18FDD9F4EAAD7A037E83a74dF5687')
-    await expect(page.locator('#verdict')).toHaveText('Exposed', { timeout: 90_000 })
+    await expect(page.locator('.answer__label').first()).toHaveText('Exposed', { timeout: 90_000 })
     await expect(page.locator('.c-signer svg.sig-private')).toHaveCount(3)
     await expect(page.locator('.finds li').first()).toHaveAttribute('data-finding', 'private-key-known')
     await expect(page.locator('.finds li').first().locator('.fline')).toHaveText('3 owners’ private keys are published, as one of the keys that are the numbers 1 to 10: anyone can sign for them.')
     await page.goto('/#/sep:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266')
-    await expect(page.locator('#verdict')).toHaveText('Private key known', { timeout: 60_000 })
-    await expect(page.locator('.answer .title .sig-private')).toHaveCount(1)
+    await expect(page.locator('.answer__label').first()).toHaveText('Private key known', { timeout: 60_000 })
+    await expect(page.locator('.answer__label.sig-private')).toHaveCount(1)
     // anyone can change this account (it has carried an EIP-7702 delegation): only the part that stays
     await expect(page.locator('#sentence')).toContainText('its private key is published: anyone can sign for it.')
     await expect(page.locator('.finds li').first().locator('.fline')).toHaveText('Its private key is published, as one of Hardhat’s and Anvil’s default accounts: anyone can sign for it.')
@@ -208,7 +211,7 @@ test.describe('live lookups on Sepolia', () => {
 
   test('a Safe with a standard owner: protected', async ({ page }) => {
     await page.goto('/#/sep:0x4C242C29c0052717266bd647836472221819c714')
-    await expect(page.locator('#verdict')).toHaveText('Protected by hash-based owners', { timeout: 90_000 })
+    await expect(page.locator('.answer__label').first()).toHaveText('Protected by hash-based owners', { timeout: 90_000 })
     await expect(page.locator('.owners td.evidence').nth(1)).toContainText('a leanSphincs-f verifier')
   })
 
@@ -217,7 +220,7 @@ test.describe('live lookups on Sepolia', () => {
     await page.goto('/#/sep:0xA8B1581F7DDF0DE335828Ba68aEBb4C0D53A1Cc5')
     await expect(page.locator('#verdict')).toHaveText('Can’t tell', { timeout: 90_000 })
     await expect(page.locator('#result')).toContainText('Safe’s Transaction Service holds')
-    await expect(page.locator('.finds li[data-finding="signed-in-public"]')).toBeVisible()
+    await expect(page.locator('.finds li[data-finding="signed-in-public"]')).toHaveCount(1)
     await expect(page.locator('.c-band .sigchip')).toHaveCount(1)
     expect(new Set(w.origins)).toEqual(new Set([baseURL, 'https://ethereum-sepolia-rpc.publicnode.com', 'https://api.safe.global']))
     expect(w.errors).toEqual([])

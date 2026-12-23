@@ -13,7 +13,7 @@ describe('the tables', () => {
       expect(c.rpc).toMatch(/^https:\/\//)
       for (const t of c.tokens) expect(getAddress(t.address)).toBe(t.address)
     }
-    expect(CHAINS.map((c) => c.shortName)).toEqual(['eth', 'sep', 'base', 'arb1', 'oeth', 'gno'])
+    expect(CHAINS.map((c) => c.shortName)).toEqual(['eth', 'sep', 'base', 'arb1', 'oeth', 'gno', 'bnb'])
   })
 
   it('singletons: checksummed, on known chains, each version with a Safe and an L2 one from 1.3.0', () => {

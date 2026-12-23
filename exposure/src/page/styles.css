@@ -1,6 +1,7 @@
 @import "../../../design/tokens.css";
 @import "../../../design/base.css";
 @import "../../../design/components.css";
+@import "../../../design/type-next.css";
 
 /* Exposure check (/check/) and finding pages (findings/*.html): Alpenglow tokens only. */
 
@@ -32,46 +33,41 @@
   min-height: var(--target);
 }
 
+/* The page reads down one column: the question and its field, then the answer, what to do, and the
+   rest folded (after the user test, 23 Dec: "the eye flow is difficult to follow", "less lines"). */
 .lookup-band {
-  padding-block: clamp(var(--space-8), 10vh, var(--space-10)) var(--space-8);
+  padding-block: clamp(var(--space-9), 7vw, var(--space-10)) var(--space-10);
 }
 
 .check-stage {
-  max-width: 52rem;
-  margin-inline: auto;
-}
-
-.check-stage__kicker {
-  color: var(--text-muted);
-  margin-bottom: var(--space-1);
-}
-
-.lookup-band .lookup {
-  max-width: none;
+  gap: var(--space-9);
 }
 
 .check-stage__sub {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  margin-top: var(--space-4);
+  gap: var(--space-5);
+  margin-bottom: var(--space-7);
 }
 
-.check-stage__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-h3);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-h3);
-  letter-spacing: var(--tracking-h3);
-  color: var(--heading-color);
+.check-stage__sub > h1 {
+  max-width: 16ch;
 }
 
-.check-stage__lead {
-  margin: 0;
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-  color: var(--text-muted);
+.check-stage__sub > .t-lead {
+  max-width: 44ch;
+}
+
+.lookup {
+  max-width: none;
+}
+
+.lookup .check-form__row > :is(.input, .btn) {
+  min-height: var(--action-disc);
+}
+
+.lookup .check-form__row > .btn {
+  padding-inline: var(--space-7);
 }
 
 .check-form__row > select.input {
@@ -101,38 +97,8 @@
   border-bottom-color: transparent;
 }
 
-/* Wide: the row's three columns carry on under it, so the settings' button starts under the network
-   picker, on the title's line. */
-@media (min-width: 45em) {
-  .lookup {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    column-gap: var(--space-3);
-  }
-
-  .lookup > * {
-    grid-column: 1 / -1;
-  }
-
-  .lookup > .check-form__row {
-    display: contents;
-  }
-
-  .lookup > .check-stage__sub {
-    grid-column: 1;
-  }
-
-  .lookup > .check-toggles {
-    grid-column: 2 / -1;
-    align-self: start;
-    margin-top: var(--space-2);
-  }
-}
-
 .settings-panel {
   margin-top: var(--space-3);
-  padding-top: var(--space-4);
-  border-top: var(--rule-w) solid var(--rule);
 }
 
 .settings__field {
@@ -160,8 +126,6 @@
 
 .fineprint {
   margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: var(--rule-w) solid var(--rule);
   max-width: var(--measure);
 }
 
@@ -172,7 +136,7 @@
 
 /* Public Safes to click through, on the dusk lookup stratum; the Sepolia samples fold beneath. */
 .presets {
-  margin-top: var(--space-8);
+  margin-top: 0;
 }
 
 .presets__title {
@@ -257,7 +221,6 @@
 }
 
 /* Result shown: hide the secondary intro, explainer below and compact the dusk check bar. */
-body.showing .check-stage__kicker,
 body.showing .check-stage__sub,
 body.showing .how-band {
   display: none;
@@ -284,7 +247,32 @@ body.showing .how-band {
   font-size: var(--text-small);
 }
 
-/* With a result open the cards shrink to their names, to step from one to the next. */
+/* The cards are names only, to step from one to the next; what each shows is its result. */
+.examples--public {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.examples--public a.ex {
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
+}
+
+.examples--public :is(.ex__addr, .ex__note, .ex__src) {
+  display: none;
+}
+
+.examples--public a.ex[aria-current] {
+  border-color: var(--state-amber);
+  background: var(--state-amber);
+}
+
+.examples--public a.ex[aria-current] .ex__title {
+  color: var(--state-amber-ink);
+}
+
 body.showing .check-stage {
   gap: var(--space-2);
 }
@@ -293,31 +281,8 @@ body.showing .presets {
   margin-top: 0;
 }
 
-body.showing .examples--public {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-body.showing .examples--public a.ex {
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
-}
-
-body.showing .examples--public a.ex[aria-current] {
-  border-color: var(--state-amber);
-  background: var(--state-amber);
-}
-
-body.showing .examples--public a.ex[aria-current] .ex__title {
-  color: var(--state-amber-ink);
-}
-
 body.showing .presets__title,
-body.showing .presets__asof,
-body.showing .presets .disclosure,
-body.showing .examples--public :is(.ex__addr, .ex__note, .ex__src) {
+body.showing .presets .disclosure {
   display: none;
 }
 
@@ -350,7 +315,28 @@ body.showing .check-toggles {
 
 .result-band {
   scroll-margin-top: var(--space-4);
-  padding-block: var(--space-5) var(--space-8);
+  padding-block: var(--space-9) var(--space-10);
+}
+
+.result-inner {
+  gap: var(--space-section);
+}
+
+.check-state {
+  gap: var(--space-4);
+}
+
+.result-folds > h2,
+.how-folds {
+  margin-top: 0;
+}
+
+.result-folds > .talk {
+  margin-top: var(--space-7);
+}
+
+.result-folds > h2 {
+  margin-bottom: var(--space-3);
 }
 
 .result-band:empty {
@@ -392,7 +378,6 @@ body.showing .check-toggles {
 .rotation,
 .signs-for {
   padding-top: var(--space-7);
-  border-top: var(--rule-w) solid var(--rule);
 }
 
 /* =============================================================================================
@@ -596,81 +581,23 @@ body.showing .check-toggles {
   font-size: var(--text-small);
 }
 
-.plate {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-7) var(--space-9);
-  align-items: start;
-}
-
-.answer {
-  flex: 999 1 28rem;
-  min-width: 0;
+/* The answer: which address, what it means, the numbers behind it, the signers at a glance. */
+.answer,
+.next {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-}
-
-.plate__side {
-  flex: 1 1 var(--slab-max);
-  max-width: var(--slab-max);
-  min-width: 0;
-}
-
-.answer .kick,
-.stake .kick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-  align-items: center;
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-label);
-  color: var(--text-muted);
-}
-
-.answer .kick .at-block {
-  font-weight: var(--weight-regular);
-}
-
-.answer .title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.answer .title h2 {
-  min-width: 0;
-  font-size: var(--text-h1);
-  line-height: var(--leading-h1);
-  letter-spacing: var(--tracking-h1);
-  color: var(--state, var(--heading-color));
+  gap: var(--space-5);
 }
 
 .answer .addr {
   display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  width: auto;
-  container-type: normal;
+  flex-flow: row wrap;
   gap: var(--space-2) var(--space-3);
   align-items: center;
-  padding-top: var(--space-1);
+  width: auto;
+  margin-bottom: var(--space-6);
+  container-type: normal;
   font-size: var(--text-label);
-}
-
-.answer .addr .full {
-  font-size: var(--text-mono);
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-
-.answer .addr a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
 }
 
 .copy {
@@ -678,21 +605,154 @@ body.showing .check-toggles {
   font-size: var(--text-label);
 }
 
-.sentence {
+.answer__label {
   font-size: var(--text-lead);
-  line-height: var(--leading-lead);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--state, var(--text-muted));
+}
+
+.answer > h1 {
+  max-width: 15ch;
+  color: var(--heading-color);
+}
+
+.next > h2 {
+  max-width: 24ch;
+}
+
+.sentence {
+  max-width: 48ch;
+}
+
+.next > .t-lead {
+  max-width: 48ch;
+}
+
+.next__steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-8) var(--space-9);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.next__steps > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  counter-increment: step;
+}
+
+.next__steps h3::before {
+  content: counter(step) '. ';
+}
+
+.next__steps > li > a {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--target);
+}
+
+.next__also {
+  max-width: 60ch;
+  color: var(--text-muted);
+}
+
+/* The signers as tiles in their state's colour; the state is also in words under each. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: var(--space-5) var(--space-3);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--text-label);
+}
+
+.tile__link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--text-main);
+}
+
+.tile__block {
+  display: grid;
+  place-items: center;
+  height: var(--space-10);
+  border-radius: var(--radius);
+  background: var(--owner-unknown);
+  color: var(--ink-on-dark);
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-heading);
+}
+
+.tile[data-state='exposed'] .tile__block { background: var(--state-danger); }
+.tile[data-state='not-known'] .tile__block { background: var(--state-violet); }
+.tile[data-state='hash-based'] .tile__block { background: var(--state-amber); color: var(--state-amber-ink); }
+
+.tile__state {
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.tile[data-state='exposed'] .tile__state { color: var(--text-danger); }
+
+/* The other ways, folded: each its outcome beside it. */
+.paths__lead {
   max-width: var(--measure);
 }
 
-.answer h3.kick {
-  margin-top: var(--space-2);
+.paths__list {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paths__list > li {
+  display: grid;
+  gap: var(--space-3) var(--space-8);
+}
+
+.paths__list h4 {
+  font-size: var(--text-h3);
+}
+
+.paths__outcome {
+  color: var(--text-muted);
+}
+
+.paths__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--measure);
+}
+
+@media (min-width: 52em) {
+  .paths__list > li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
 }
 
 .finds {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: var(--rule-w) solid var(--rule);
   max-width: var(--measure);
 }
 
@@ -711,7 +771,6 @@ body.showing .check-toggles {
   gap: var(--space-1) var(--space-3);
   align-items: baseline;
   padding-block: var(--space-3);
-  border-bottom: var(--rule-w) solid var(--rule);
 }
 
 .finds .ftitle {
@@ -754,23 +813,6 @@ body.showing .check-toggles {
 .chip:hover {
   border-color: var(--heading-color);
   background: var(--tint-hover);
-}
-
-.answer .none {
-  color: var(--text-muted);
-}
-
-.answer .more {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-5);
-  font-size: var(--text-label);
-}
-
-.answer .more a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
 }
 
 /* Linkable owner addresses and signer kind inside the V-09 exposure slab. */
@@ -846,106 +888,6 @@ body.showing .check-toggles {
     margin-inline-start: calc(-1 * (var(--slab-block) + var(--space-3)));
     padding: var(--space-2);
   }
-}
-
-/* Three ways to change who can sign: one row each, its name and outcome beside its sentences. */
-.paths {
-  padding-top: var(--space-5);
-  border-top: var(--rule-w) solid var(--rule);
-}
-
-.paths__lead {
-  max-width: var(--measure);
-}
-
-.paths__list {
-  list-style: none;
-  counter-reset: path;
-  margin: 0;
-  padding: 0;
-  border-top: var(--rule-w) solid var(--rule);
-}
-
-.paths__list > li {
-  display: grid;
-  gap: var(--space-2) var(--space-7);
-  padding-block: var(--space-4);
-  border-bottom: var(--rule-w) solid var(--rule);
-  counter-increment: path;
-}
-
-.paths__head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.paths__head h4 {
-  margin: 0;
-}
-
-.paths__head h4::before {
-  content: counter(path) ". ";
-}
-
-.paths__body {
-  max-width: var(--measure);
-}
-
-.paths__go {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-4);
-}
-
-.paths__go a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
-  font-weight: var(--weight-semibold);
-}
-
-@media (min-width: 52em) {
-  .paths__list > li {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  }
-}
-
-.stake {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding-top: var(--space-4);
-  border-top: var(--rule-w) solid var(--rule);
-}
-
-.stake:first-child {
-  padding-top: 0;
-  border-top: 0;
-  padding-inline-start: var(--space-5);
-  border-inline-start: var(--rule-w) solid var(--rule);
-}
-
-.stake dl {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
-  gap: var(--space-3) var(--space-5);
-}
-
-.stake dt {
-  font-size: var(--text-small);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-small);
-  color: var(--text-muted);
-}
-
-.stake dd {
-  margin: 0;
-  font-size: var(--text-h3);
-  font-weight: var(--weight-semibold);
-  color: var(--text-main);
 }
 
 /* =============================================================================================
