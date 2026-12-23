@@ -26,7 +26,7 @@ import { FlatConnectedSites, FlatSiteBar, useFlatSiteAsk, useFlatSites } from '.
 import { hasLocalWallet } from './intro'
 import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
-import { OwnWords, type WordsSource } from './own-words'
+import { type Backup, OwnWords, WordsReminder, type WordsSource } from './own-words'
 import { FinishRestore, RestoreWallet, type Restorer } from './restore-wallet'
 import { type ReadyAt, type ReadyPath, ReadyOver } from './ready-over'
 import { ReceiveAddress } from './receive-address'
@@ -256,6 +256,17 @@ export default function BrowserWallet({ path }: { path: string }) {
       checked: async () => { await markWordsChecked(env.db) },
     }
   }, [env])
+  // a made wallet's words, for Security's row and Home's one reminder until they are checked; read
+  // again on each route, as the check ends on Security
+  const [backup, setBackup] = useState<Backup | null>(null)
+  useEffect(() => {
+    let live = true
+    walletKeys(env.db).then(
+      k => live && setBackup(k && !k.enrolling && !k.restoring ? { words: k.words, checked: k.checked } : null),
+      () => live && setBackup(null),
+    )
+    return () => { live = false }
+  }, [env, path, view])
   // a wallet back from typed words; only `restore` writes or sends (screens/restore-wallet.tsx)
   const restorer = useMemo<Restorer>(() => ({
     find: (text, chain, step) => withManager(async manager => findFromWords(env, manager, await connectFlat(chain), text, step)),
@@ -274,7 +285,7 @@ export default function BrowserWallet({ path }: { path: string }) {
 
   if (path === '/install') return <Install />
   if (intro) return <Intro kind={intro} />
-  if (security) return withAlerts(<Security path={path} />)
+  if (security) return withAlerts(<Security path={path} backup={backup} words={ownWords} />)
   // on the test networks, our Settings (screens/wallet-shell.tsx); a shell of its own, so the
   // wallet's sets its network again before its screens read (WalletShell, ready)
   if (settings && testnets) return <WalletShell key="settings" path={path} wallet={null} reload={() => reload(true)} asks={alerts} sheet={sheet} />
@@ -305,6 +316,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     const walletSend = <WalletSend key={path} {...view} reopen={reopen} reload={() => reload(true)} back={testnets ? home : undefined} />
     // Home under the panel after a setup (screens/ready-over.tsx), which stays once closed so Home
     // stays as it is
+    const reminder = backup && !backup.checked && !standIn ? <WordsReminder backup={backup} /> : undefined
     const under = (screen: VNode) => over ? <ReadyOver at={over} receive={receive}>{screen}</ReadyOver> : screen
     // on the test networks, our screens over this wallet (screens/wallet-shell.tsx); Home for the
     // reviewed Safe under the panel
@@ -312,7 +324,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       <WalletShell path={standIn ? '/' : path} reload={() => reload(true)} wallet={{
         account: wallet, chain, pending, send: walletSend, asks: alerts, sheet, ended, connected: sites.connected,
         siteBar: <FlatSiteBar connection={sites.connection} />,
-        outcome: results(view),
+        outcome: reminder ? <div class="stack">{reminder}{results(view)}</div> : results(view),
       }} />
     )
     if (pending || path === send) return withAlerts(walletSend)
@@ -337,6 +349,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       <Screen title="Winterlock Wallet" testid="safe" menu={menu}>
         <FlatSiteBar connection={sites.connection} />
         <FlatHome wallet={wallet} chain={chain} network={network} />
+        {reminder}
         {results(view)}
         <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
         <p class="t-small">No backup. Deleting your browser data loses this wallet.</p>

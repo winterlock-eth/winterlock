@@ -28,6 +28,7 @@ import { SubmitStrip } from '../screens/submit-strip'
 import { FlatDetail, flatHistory, flatTokenPage } from '../screens/wallet-shell'
 import { WalletContext } from '../wallet-context'
 import { standInCore } from './core'
+import { WordsReminder } from '../screens/own-words'
 import { SETUP_STEP, SETUP_STEP_ROUTE, SetupSteps } from './setup-steps'
 import { CatalogSend, CatalogTx, standInWaiting } from './catalog-send'
 import { FLAT_TOKEN, SITE_ASK } from './states'
@@ -89,7 +90,7 @@ export function Catalog({ db }: { db: IDBDatabase }) {
                 {/* a site's request over the wallet's screen, where a state set one (siteAsk) */}
                 <HeaderAlerts.Provider value={SITE_ASK.ask ? null : <><AskBar /><RefusedBar /></>}>
                   <HeaderSheet.Provider value={siteAsk(db)}>
-                    <SiteSlot.Provider value={{ bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
+                    <SiteSlot.Provider value={{ below: SETUP_STEP.at === 'reminder' ? <div style={{ padding: 'var(--space-4) var(--screen-side) 0' }}><WordsReminder backup={{ words: 12, checked: false }} /></div> : undefined, bar: SITE_ASK.connection ? <FlatSiteBar connection={SITE_ASK.connection} /> : <SiteBar /> }}>
                       {/* the payment sent when gas is low, on Home's block (play/catalog-send.tsx); the
                           submitting strip, where a state set one (play/states-strip.ts) */}
                       <HeaderStrip.Provider value={<SubmitStrip />}>

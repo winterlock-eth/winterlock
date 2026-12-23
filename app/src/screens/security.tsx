@@ -18,6 +18,7 @@ import { PasskeyToPassword, TO_PASSWORD } from './lock'
 import { TEXTS as PASSKEY_TEXTS } from './passkey'
 import { useWallet } from '../wallet-context'
 import { keyTerms } from './key-terms'
+import { type Backup, GuardedWords, OWN_TEXTS, WORDS_ROUTE, type WordsSource } from './own-words'
 import { Lead, SAMPLE_WORDS, WordCheckScreen, WordGrid, type WordCount } from './recovery-words'
 
 /** One-time keys left for payments, a network's by its chain id; null where none are set up. */
@@ -188,12 +189,15 @@ export function browserRows(p: { autoLock: number; lock: () => void; from?: stri
   ]
 }
 
-/** The Security list's groups and rows, in order. `live`: the wallet's, This browser alone, as only
- * it acts here; else the catalog's for `sample`, every group. `autoLock`: the minutes chosen. */
-export function securityGroups(p: { live: boolean; autoLock: number; sample: Sample; lock: () => void; passkey?: boolean }): SecurityGroup[] {
+/** The Security list's groups and rows, in order. `live`: the wallet's, This browser and, for a made
+ * wallet (`backup`), its recovery words, as only they act here; else the catalog's for `sample`, every group. `autoLock`: the minutes chosen. */
+export function securityGroups(p: { live: boolean; autoLock: number; sample: Sample; lock: () => void; passkey?: boolean; backup?: Backup | null }): SecurityGroup[] {
   const T = SECURITY_TEXTS
   const browser: SecurityGroup = { id: 'browser', rows: browserRows(p) }
-  if (p.live) return [browser]
+  if (p.live)
+    return p.backup
+      ? [browser, { id: 'words', rows: [{ id: 'show', title: OWN_TEXTS.show, meta: (p.backup.checked ? OWN_TEXTS.rowMeta : OWN_TEXTS.rowUnchecked)(p.backup.words), href: WORDS_ROUTE }] }]
+      : [browser]
   const s = p.sample
   const g = s.guardian
   return [
@@ -273,9 +277,9 @@ export function LockPanel() {
 }
 
 /** The Security list. */
-function SecurityList(props: { live: boolean; sample: Sample }) {
+function SecurityList(props: { live: boolean; sample: Sample; backup?: Backup | null }) {
   const db = useWallet().env.db
-  const groups = securityGroups({ live: props.live, autoLock: autoLockOf(db), sample: props.sample, lock: () => lock(db), passkey: vaultView(db).passkey })
+  const groups = securityGroups({ live: props.live, autoLock: autoLockOf(db), sample: props.sample, lock: () => lock(db), passkey: vaultView(db).passkey, backup: props.backup })
   return (
     <Screen title={SECURITY_TEXTS.title} back="/" testid="security" data={{ words: props.live ? '' : String(props.sample.words) }}>
       {vaultView(db).status !== 'none' && (
@@ -1132,14 +1136,16 @@ function CheckScreen(props: { sample: Sample; result?: 'match' | 'differ' }) {
 }
 
 /** The screen a /security/… route opens, and /settings/lock, /settings/password, /settings/passkey
- * and /settings/use-password, which go back to Settings. `live`: the wallet's, This browser alone. */
-export function SecurityPage(props: { p: string[]; live?: boolean }) {
+ * and /settings/use-password, which go back to Settings. `live`: the wallet's, This browser and its
+ * recovery words. */
+export function SecurityPage(props: { p: string[]; live?: boolean; backup?: Backup | null; words?: WordsSource }) {
   const p = props.p
   if (p[1] === 'lock') return <AutoLockScreen back={`/${p[0]}`} />
   if (p[1] === 'password') return <PasswordScreen back={`/${p[0]}`} />
   if (p[1] === 'passkey') return <PasskeyScreen back={`/${p[0]}`} />
   if (p[1] === 'use-password') return <UsePasswordScreen back={`/${p[0]}`} />
-  if (props.live) return <SecurityList live sample={A} />
+  if (props.live && p[1] === 'words' && props.backup && props.words) return <GuardedWords source={props.words} backup={props.backup} />
+  if (props.live) return <SecurityList live sample={A} backup={props.backup} />
   const sample = p[1] === '24' ? B : A
   const rest = p.slice(sample === B ? 2 : 1)
   if (rest[0] === 'check-words') return <CheckScreen key={p.join('/')} sample={sample} result={rest[1] === 'match' || rest[1] === 'differ' ? rest[1] : undefined} />
@@ -1150,7 +1156,7 @@ export function SecurityPage(props: { p: string[]; live?: boolean }) {
   return <SecurityList live={false} sample={sample} />
 }
 
-/** The wallet's Security (wallet.tsx): This browser alone. */
-export default function LiveSecurity(props: { path: string }) {
-  return <SecurityPage key={props.path} p={props.path.split('/').filter(Boolean)} live />
+/** The wallet's Security (browser-wallet.tsx): This browser, and a made wallet's recovery words. */
+export default function LiveSecurity(props: { path: string; backup?: Backup | null; words?: WordsSource }) {
+  return <SecurityPage key={props.path} p={props.path.split('/').filter(Boolean)} live backup={props.backup} words={props.words} />
 }

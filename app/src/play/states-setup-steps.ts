@@ -41,6 +41,8 @@ const STEPS: [SetupStep, string, string][] = [
   ['safe', 'restore-safe', 'The wallet’s signers or settings were changed since: said, with no way round'],
   ['other', 'restore-other', 'A state of the wallet with no safe way on: said'],
   ['finish', 'restore-half', 'A restoring that stopped midway, on the next opening: finish it'],
+  ['gate', 'security-show-words', 'Security’s “Show my recovery words”: the lock again, though the wallet is open, then the words and their check (the page’s password, or its passkey)'],
+  ['reminder', 'home-words-reminder', 'Home until the words are checked, in a wallet made before it had them: one reminder, leading to them'],
   ['failed', 'setup-last-failed', 'The same after a Start that failed: why, and Start again'],
 ]
 
@@ -59,7 +61,7 @@ const message = (closes: boolean) => async (db: IDBDatabase, w: World) => {
 }
 
 export const SETUP_STEP_STATES: State[] = [
-  ...STEPS.flatMap(([at, id, what]) => (['password', 'passkey'] as const).map((lock) => ({ id: `${id}-${lock}`, label: `${what}. With a ${lock} as the lock`, route: SETUP_STEP_ROUTE, seed: setup(at, lock) }))),
+  ...STEPS.flatMap(([at, id, what]) => (['password', 'passkey'] as const).map((lock) => ({ id: `${id}-${lock}`, label: `${what}. With a ${lock} as the lock`, route: at === 'reminder' ? '/' : SETUP_STEP_ROUTE, seed: setup(at, lock) }))),
   { id: 'wallet-details-signer', label: 'Your wallet’s Details, from the menu on Home: your address, then your Winterlock signer’s address and what it is for. What the setup leaves out is found here', route: `/safe/${CHAIN}/${WALLET}/details`, seed: alone('password') },
   { id: 'passkey-message', label: 'A site asks for a sign-in message in a wallet with a passkey (Q388): Sign asks for the passkey too', route: '/', seed: message(false) },
   { id: 'passkey-message-closed', label: 'The same with the passkey’s prompt closed: nothing is signed, and Sign can be pressed again', route: '/', seed: message(true) },

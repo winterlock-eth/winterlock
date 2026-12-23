@@ -3,9 +3,13 @@
 import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OwnWords, type WordsSource } from '../src/screens/own-words'
+import { GuardedWords, OwnWords, type WordsSource } from '../src/screens/own-words'
 import { WORD_TEXTS, setupSteps } from '../src/screens/recovery-words'
-import { MiniDocument, type MiniElement } from './mini-dom'
+import { IDBFactory } from 'fake-indexeddb'
+import { openDb } from '../src/lib/db'
+import { createVault } from '../src/lib/vault'
+import { WalletContext } from '../src/wallet-context'
+import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
 
 let doc: MiniDocument, root: MiniElement
 beforeEach(() => {
@@ -49,6 +53,31 @@ const answer = async (right: boolean) => {
   const choices = doc.querySelectorAll('[data-testid="check-choice"]')
   await act(async () => choices.find((b) => b.textContent!.endsWith(`x${at}`) === right)!.click())
 }
+
+describe('Security’s words', () => {
+  it('reads them only after the password, which a wrong one doesn’t pass, and offers no other count', async () => {
+    const db = await openDb(new IDBFactory())
+    await createVault(db, 'a long password', 1)
+    const { src } = source()
+    const read = vi.fn(src.read)
+    await act(async () => render(h(WalletContext.Provider, { value: { env: { db } as never } }, h(GuardedWords, { source: { ...src, read }, backup: { words: 24, checked: false } })), root as never))
+    const tryWith = async (password: string) => {
+      const field = q('words-password')! as MiniElement & { value: string }
+      field.value = password
+      await act(async () => void root.querySelector('form')!.dispatchEvent(new DomEvent('submit', { bubbles: true })))
+      await vi.waitFor(() => expect(q('error') ?? q('words-screen')).not.toBeNull())
+      await settled()
+      return field.value
+    }
+    expect(await tryWith('not the password')).toBe('')
+    expect(q('error')!.textContent).toBe('That password is wrong.')
+    expect(read).not.toHaveBeenCalled()
+    await tryWith('a long password')
+    await vi.waitFor(() => expect(shown()).toHaveLength(24))
+    expect(q('word-swap')).toBeNull()
+    db.close()
+  })
+})
 
 describe('a wallet’s own words', () => {
   it('shows them, asks three, and goes on once the check is saved', async () => {

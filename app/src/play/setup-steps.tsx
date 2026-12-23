@@ -6,7 +6,7 @@ import { useMemo, useState } from 'preact/hooks'
 import type { Found, FoundState } from '../lib/flat-owner'
 import { WordsError } from '../lib/flat-owner'
 import { FinishRestore, RestoreWallet, type Restorer } from '../screens/restore-wallet'
-import { OwnWords, type WordsSource } from '../screens/own-words'
+import { GuardedWords, OwnWords, type WordsSource } from '../screens/own-words'
 import { SAMPLE_WORDS, type WordCount, setupSteps } from '../screens/recovery-words'
 import { SetupReview } from '../screens/setup-review'
 import { go, useAction } from '../ui'
@@ -15,8 +15,9 @@ import { CHAIN, OWNER, WALLET } from './world'
 
 /** `words`: from the words on; `half`: an earlier version's half-made wallet; `last`: the last
  * screen; `restore`: the words typed in, a FoundState the wallet they rule, `finish` a restoring
- * that stopped midway; the last screen `closed` with no setup to be had today, `failed` after a Start that failed. */
-export type SetupStep = 'words' | 'half' | 'last' | 'closed' | 'failed' | 'restore' | FoundState | 'finish'
+ * that stopped midway; `gate`: Security's words behind the lock; `reminder`: on Home
+ * (play/catalog.tsx); the last screen `closed` with no setup to be had today, `failed` after a Start that failed. */
+export type SetupStep = 'words' | 'half' | 'last' | 'closed' | 'failed' | 'restore' | FoundState | 'finish' | 'gate' | 'reminder'
 export const SETUP_STEP: { at: SetupStep | null } = { at: null }
 export const SETUP_STEP_ROUTE = '/setup/review'
 
@@ -53,6 +54,7 @@ export function SetupSteps({ at }: { at: SetupStep }) {
     READY_OVER.at = 'create'
     go('/')
   }
+  if (step === 'gate') return <GuardedWords source={sampleSource(12, false)} backup={{ words: 12, checked: false }} />
   if (step === 'finish') return <FinishRestore safe={WALLET} finish={async () => {}} onDone={home} />
   if (step === 'restore' || step === 'live' || step === 'absent' || step === 'manager' || step === 'safe' || step === 'other')
     return <RestoreWallet by={SAMPLE_RESTORER} networks={step === 'absent'} networkName={() => 'Ethereum'} start={step === 'restore' ? undefined : foundAs(step)} onDone={step === 'absent' ? () => setStep('last') : home} />
