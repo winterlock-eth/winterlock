@@ -201,7 +201,6 @@ function TransferReview(props: {
   const [quotes, setQuotes] = useState<Quotes | null>(null)
   const [held, setHeld] = useState<'sign' | 'send' | null>(null)
   const [renewed, setRenewed] = useState<TeamProposal | null>(null)
-  const [unsent, setUnsent] = useState<string | null>(null)
   const load = useAction()
   useEffect(() => {
     quotesFor(app.env.db, chain).then(setQuotes, () => setQuotes(null))
@@ -231,8 +230,7 @@ function TransferReview(props: {
         handIn={(step) => act.send(props.hash, step)}
         held={held === 'sign' ? async () => (await act.held?.(props.hash)) ?? false : undefined}
         kept={held === 'sign' && act.kept ? () => act.kept!(props.hash) : undefined}
-        onUnsent={(why) => {
-          setUnsent(why)
+        onUnsent={() => {
           setHeld(null)
           props.onAgain()
         }}
@@ -284,8 +282,6 @@ function TransferReview(props: {
             </div>
             {props.hold && (
               <ScreenFoot testid="send-foot">
-                {/* in the foot, so it is seen beside the hold on a short panel too */}
-                <ErrorLine error={unsent && SEND_TEXTS.unsent(unsent)} />
                 {props.hold === 'sign' ? (
                   <HoldButton label={holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} testid="hold-send" signs look={SEND_HOLD} onDone={() => setHeld('sign')} />
                 ) : (

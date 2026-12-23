@@ -17,7 +17,8 @@ import { readCtx, shownName } from '../lib/account-networks'
 import { SIGNER_PARTY, detailPage } from '../lib/activity'
 import { exactUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
-import { failedWords } from '../lib/rpc-errors'
+import { flatTestnets } from '../lib/flat-networks'
+import { aboutEndpoint, failedWords, unsentWords } from '../lib/rpc-errors'
 import type { Env } from '../lib/flows'
 import { type FlatAccount, PAYMENT_SAVED, PAYMENT_SENT, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNextPayment, requireReviewedAccount, resolveFlatPayment } from '../lib/flat-owner'
 import { LowEth } from '../lib/flat-relay'
@@ -219,15 +220,16 @@ export function resultName(to: Address, own: OwnAccounts, book: readonly { addre
  * the wallet verified it in its block, or in its block with another outcome; checked again every
  * RECHECK_MS, and by Check receipt until it is Paid, until the wallet records its outcome. A
  * payment left pending without a block opens johba's pending screen; one that failed before it was
- * saved, nothing of it kept, leads back to the review with the failure's words (`onUnsent`): nothing was sent. Where the read
+ * saved, nothing of it kept, ends Failed with the failure's words, and Try again leads to a fresh
+ * review of it (`onUnsent`; Max, Q420), with Change RPC where the endpoint stopped it. Where the read
  * after flatPayment fails, the payment may be signed and saved, so it opens his pending screen too,
  * never Failed: a payment that may still execute can't be offered again. Transaction details once
  * Activity lists it: Paid, or Failed on chain. */
-export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: Address; home: string; own: OwnAccounts; onAgain: () => void; onUnsent: (why: string) => void }) {
+export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: Address; home: string; own: OwnAccounts; onAgain: () => void; onUnsent: () => void }) {
   const { env, chain, safe } = props
   const { review, flat } = props.sent
   const [signing, setSigning] = useState(true)
-  const [at, setAt] = useState<{ phase: ResultPhase; hash: Hex | null; block?: bigint; settling?: boolean; why?: string; pending?: Hex; listed?: boolean }>({ phase: 'sending', hash: null })
+  const [at, setAt] = useState<{ phase: ResultPhase; hash: Hex | null; block?: bigint; settling?: boolean; why?: string; pending?: Hex; listed?: boolean; unsent?: boolean }>({ phase: 'sending', hash: null })
   const [name, setName] = useState<string | null>(null)
   const act = useAction()
   // the signed payment is saved in this browser: from then on it may execute
@@ -241,11 +243,11 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
   )
   const expected = flat.quote!.hash
   /** where it stands, or johba's pending screen where it was left pending; `why`: the failure's
-   * words where nothing of it was kept, the review's again where it was never saved */
+   * words where nothing of it was kept; `unsent` where it was never saved */
   const show = (s: Awaited<ReturnType<typeof standing>>, why?: string) => {
     if (!live.current) return
     if (s.phase === 'pending') return go(sendWaiting(chain, safe))
-    if (s.phase === 'none') return why !== undefined && !saved.current ? props.onUnsent(why) : setAt({ phase: 'failed', hash: null, why })
+    if (s.phase === 'none') return setAt({ phase: 'failed', hash: null, why: why && unsentWords(why), unsent: why !== undefined && !saved.current })
     setSigning(false)
     setAt({ phase: s.phase, hash: s.hash, block: s.block, settling: s.settling, why: s.why, pending: s.pending, listed: s.listed })
   }
@@ -313,7 +315,8 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
       details={at.listed ? detailPage(chain, safe, chain, expected) : undefined}
       busy={act.busy}
       onCheck={at.phase === 'included' ? () => check(false) : undefined}
-      onAgain={props.onAgain}
+      onAgain={at.unsent ? props.onUnsent : props.onAgain}
+      changeRpc={at.unsent && !!at.why && aboutEndpoint(at.why) && !flatTestnets()}
     >
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
@@ -323,13 +326,14 @@ export function FlatResult(props: { env: Env; sent: Sent; chain: number; safe: A
 
 /** Send at /safe/{chain}/{safe}/send… in the wallet (screens/wallet-shell.tsx), `rest` what follows
  * "send" (screens/send.tsx, sendRoute): its list, or its form on a token, through the flat port;
- * from the hold on, the result over it, or the review back with why nothing was sent. Nothing while the person's own accounts are read. */
+ * from the hold on, the result over it. Nothing while the person's own accounts are read. */
 export function FlatSend(props: { wallet: FlatAccount; chain: number; rest: string[] }) {
   const app = useApp()
   const { own, error: ownError, retry: retryOwn } = useJoinedOwnState()
   const reviews = useRef(new Map<string, TransferReview>()).current
   const [sent, setSent] = useState<Sent | null>(null)
-  const [unsent, setUnsent] = useState<{ why: string } | null>(null)
+  // a fresh review of a payment that never left
+  const [again, setAgain] = useState(0)
   // a payment after a failed one starts on a form of its own
   const [n, setN] = useState(0)
   const route = sendRoute(props.rest)
@@ -357,11 +361,11 @@ export function FlatSend(props: { wallet: FlatAccount; chain: number; rest: stri
         setSent(null)
         setN(n + 1)
       }}
-      onUnsent={(why) => {
+      onUnsent={() => {
         setSent(null)
-        setUnsent({ why })
+        setAgain(again + 1)
       }}
     />
   )
-  return <Send key={n} port={port} token={route.token} back={back} over={over} unsent={unsent} />
+  return <Send key={n} port={port} token={route.token} back={back} over={over} again={again} />
 }

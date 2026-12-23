@@ -48,6 +48,7 @@ import { type ResultPhase, SendResult } from '../screens/send-result'
 import { txScreen } from '../screens/router'
 import type { TxActions } from '../screens/transaction'
 import { collect } from '../lib/flows'
+import { unsentWords } from '../lib/rpc-errors'
 import { TEAM_TEXTS, type TeamStanding, teamSelfCall } from '../lib/team-send'
 import { useJoinedOwn } from '../screens/switcher'
 import { knownLabel, readToken } from '../screens/token'
@@ -55,7 +56,7 @@ import { catalogFees } from './catalog-fees'
 
 export const TEXTS = {
   quoting: 'Asking the relayer for its quote',
-  /** why the stand-in payment came back to its review (send:standIn, its end at unsent) */
+  /** why the stand-in payment never left (send:standIn, its end at unsent) */
   unsent: 'Your RPC endpoint didn’t answer.',
 }
 
@@ -81,7 +82,8 @@ export const STAND_IN_BLOCK = 21_345_678n
  * only signed, Waiting for signatures. */
 export function standInSteps(end: StandIn['end'] | 'signatures'): [ResultPhase, number][] {
   if (end === 'signatures') return [['signatures', 0]]
-  if (end === 'sending' || end === 'unsent') return [['sending', 0]]
+  if (end === 'sending') return [['sending', 0]]
+  if (end === 'unsent') return [['sending', 0], ['failed', SIGN_MS]]
   if (end === 'failed') return [['sending', 0], ['failed', STEP_MS]]
   if (end === 'sent') return [['sending', 0], ['sent', STEP_MS]]
   return [['sending', 0], ['sent', STEP_MS], ['included', 2 * STEP_MS], ['paid', 3 * STEP_MS]]
@@ -265,9 +267,9 @@ export function StandInWaiting(props: { chain: number; safe: Address }) {
  * after a failure, where nothing was sent. The recipient's name from
  * the address book, else from the person's own accounts. "Try again" after a failure runs it again,
  * to Paid, on a screen drawn anew, so the picture starts again too. It signs for SIGN_MS first, and
- * where the setting ends it there, leads back to the review (`onUnsent`). Nothing until the settings
+ * where the setting ends it there, Failed, whose Try again leads to a fresh review (`onUnsent`). Nothing until the settings
  * are read. */
-export function StandInResult(props: { db: IDBDatabase; review: SendReview; chain: number; safe: Address; home: string; details: string; own: OwnAccounts; onUnsent?: (why: string) => void }) {
+export function StandInResult(props: { db: IDBDatabase; review: SendReview; chain: number; safe: Address; home: string; details: string; own: OwnAccounts; onUnsent?: () => void }) {
   const { review } = props
   const [set, setSet] = useState<{ standIn: StandIn; name: string | null; of: number } | null>(null)
   const [phase, setPhase] = useState<ResultPhase>(review.sends === false ? 'signatures' : 'sending')
@@ -291,12 +293,13 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
   useEffect(() => {
     if (!set) return
     setSigning(true)
-    const signed = setTimeout(() => (set.standIn.end === 'unsent' && props.onUnsent ? props.onUnsent(TEXTS.unsent) : setSigning(false)), SIGN_MS)
+    const signed = setTimeout(() => setSigning(false), SIGN_MS)
     const timers = standInSteps(review.sends === false ? 'signatures' : run > 0 ? 'paid' : set.standIn.end).map(([p, at]) => setTimeout(() => setPhase(p), at))
     return () => [signed, ...timers].forEach(clearTimeout)
   }, [set, run])
   if (!set) return null
   // paid from its block on, as the wallet's own
+  const unsent = phase === 'failed' && set.standIn.end === 'unsent'
   const settling = phase === 'included' && set.standIn.end !== 'failed'
   return (
     <SendResult
@@ -316,7 +319,10 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
       still={!!set.standIn.still}
       home={props.home}
       details={phase === 'paid' || settling ? props.details : undefined}
+      why={unsent ? unsentWords(TEXTS.unsent) : undefined}
+      changeRpc={unsent}
       onAgain={() => {
+        if (unsent && props.onUnsent) return props.onUnsent()
         setPhase('sending')
         setRun((n) => n + 1)
       }}
@@ -325,13 +331,12 @@ export function StandInResult(props: { db: IDBDatabase; review: SendReview; chai
 }
 
 /** Send at /safe/{chain}/{safe}/send…, `rest` what follows "send" (screens/send.tsx, sendRoute):
- * its list, or its form on a token, through the catalog's port; from the hold on, its result over it,
- * or the review back with why nothing was sent. Nothing while the member's own accounts are read. */
+ * its list, or its form on a token, through the catalog's port; from the hold on, its result over it. Nothing while the member's own accounts are read. */
 export function CatalogSend(props: { chain: number; safe: Address; rest: string[] }) {
   const app = useApp()
   const own = useJoinedOwn()
   const [sent, setSent] = useState<SendReview | null>(null)
-  const [unsent, setUnsent] = useState<{ why: string } | null>(null)
+  const [again, setAgain] = useState(0)
   if (props.rest[0] === 'waiting') return <StandInWaiting chain={props.chain} safe={props.safe} />
   if (!own) return null
   const route = sendRoute(props.rest)
@@ -354,15 +359,15 @@ export function CatalogSend(props: { chain: number; safe: Address; rest: string[
       home={port.paths.home}
       details={detailPage(homeChain, props.safe, props.chain, standInHash(sent, 'safe'))}
       own={own}
-      onUnsent={(why) => {
+      onUnsent={() => {
         setSent(null)
-        setUnsent({ why })
+        setAgain(again + 1)
       }}
     />
   )
   // a form opened from a token's page leads back to it; from the list, to the list
   const back = route.from === 'token' && route.token !== undefined ? tokenPage(homeChain, props.safe, route.token, props.chain) : undefined
-  return <Send port={port} token={route.token} back={back} over={over} unsent={unsent} />
+  return <Send port={port} token={route.token} back={back} over={over} again={again} />
 }
 
 /** The play page's setting for the stand-in Sign and Send on a queued transaction's review: where
@@ -376,7 +381,7 @@ const held = new Map<string, { at: number; completes: boolean }>()
  * signed and nothing is sent. Before the hold, where it stands is the queue's count (flows.ts,
  * collect); after it, a signature that completes the threshold, or a hand-in, runs as Send's
  * stand-in run does (standInSteps, the setting send:standIn), its Sending held behind the Safe's
- * nonce `behind` where one is given, its end at unsent leading back to the review, and one that doesn't waits with one more signature. A call to
+ * nonce `behind` where one is given, its end at unsent a failure before anything is saved, and one that doesn't waits with one more signature. A call to
  * the Safe itself is refused as the wallet refuses it (teamSelfCall). */
 export function standInActs(env: Env, chain: number, safe: Address, end: StandIn['end'], behind?: number): TxActions {
   const run = async (hash: Hex, send: boolean) => {

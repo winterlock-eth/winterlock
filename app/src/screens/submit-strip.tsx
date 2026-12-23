@@ -11,7 +11,7 @@ import { LOOKS } from '../../../design/visuals/paid.js'
 import { type SubmitState, submitStrip, watchSubmitStrip } from '../lib/submit-strip'
 import { Chevron } from '../ui'
 import { PaidPicture } from './paid-picture'
-import { foldsIn, reducedMotion } from './pay-motion'
+import { reducedMotion } from './pay-motion'
 
 export const SUBMIT_TEXTS = {
   sending: 'Sending transaction…',
@@ -75,7 +75,7 @@ function useComingAndGoing(strip: SubmitState | null, at: { current: HTMLElement
   const was = kept.current
   if (!moves) kept.current = { row: strip }
   // under a site's review that folds into it, it is there from the start
-  else if (strip) kept.current = { row: strip, go: was.row && was.go !== 'out' ? was.go : strip.kind === 'sending' && foldsIn() ? undefined : 'in' }
+  else if (strip) kept.current = { row: strip, go: was.row && was.go !== 'out' ? was.go : strip.kind === 'sending' ? undefined : 'in' }
   else if (was.row) kept.current = { row: was.row, go: 'out' }
   const { go } = kept.current
   useEffect(() => {

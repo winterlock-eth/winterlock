@@ -616,7 +616,7 @@ export function SiteTxReview({
     return () => {
       const strip = submitStrip()
       const sheet = el.closest?.<HTMLElement>('.bar-sheet')
-      if (strip?.delivering && strip.hash !== before && sheet) sheetLeaves(sheet, strip.hash)
+      if (strip?.delivering && strip.hash !== before && sheet) sheetLeaves(sheet)
     }
   }, [])
 

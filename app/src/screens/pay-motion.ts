@@ -7,8 +7,7 @@
 // there is none. Times and curves are the design system's tokens (design/components.css, 53 and 60).
 
 import type { PaidFrom } from '../../../design/visuals/paid.js'
-import { charsOf, rgbOf } from '../../../design/visuals/paid.js'
-import { PAY_TRIES } from '../pay-tries'
+import { rgbOf } from '../../../design/visuals/paid.js'
 import { pictureOf } from './paid-picture'
 
 type Box = { left: number; top: number; width: number; height: number }
@@ -130,20 +129,6 @@ function charactersIn(at: Element, skip?: string): PaidFrom[] {
   return out
 }
 
-/** The 64 characters of `hash` in even rows in the middle of `box`, coming on there first. */
-function rowsIn(box: Box, hash: string, color: number[]): PaidFrom[] {
-  const chars = [...charsOf(hash)]
-  const size = 11
-  const wide = size * 0.62
-  const cols = Math.min(32, Math.floor((box.width * 0.88) / wide))
-  const rows = Math.ceil(chars.length / cols)
-  return chars.map((ch, i) => {
-    const row = Math.floor(i / cols)
-    const inRow = Math.min(cols, chars.length - row * cols)
-    return { ch, size, color, fresh: true, x: box.left + box.width / 2 + ((i % cols) - (inRow - 1) / 2) * wide, y: box.top + box.height / 2 + (row - (rows - 1) / 2) * size * 1.3 }
-  })
-}
-
 /** The characters fly from `from` into the picture on `canvas`; resolves once they are in it. */
 function fly(m: ReturnType<typeof motion>, canvas: HTMLCanvasElement | null, from: PaidFrom[]): Promise<void> {
   const picture = canvas && pictureOf(canvas)
@@ -176,71 +161,29 @@ export function reviewLeaves(el: HTMLElement) {
   })
 }
 
-/** The characters of the address a site's review deals with, from where it stands cut short in the
- * picture `at` of that review: those shown from their places, the rest from its "…". */
-function addressIn(at: Element): PaidFrom[] {
-  // the band's last: the contract or the person it goes to, after a token's own
-  const short = [...at.querySelectorAll<HTMLElement>('.tx-band .addr-short')].at(-1)
-  if (!short) return []
-  const shown = charactersIn(short)
-  short.style.visibility = 'hidden'
-  const gap = shown.findIndex((c) => c.ch === '…')
-  if (gap < 0) return shown
-  const whole = short.dataset.address!
-  const inside = [...whole.slice(gap, whole.length - (shown.length - gap - 1))].map((ch) => ({ ...shown[gap], ch }))
-  // its 0x stays behind
-  return [...shown.slice(2, gap), ...inside, ...shown.slice(gap + 1)]
-}
-
-/** Whether a site's review folds up into the strip, which is then there under it from the start. */
-export const foldsIn = () => !PAY_TRIES.sheet || PAY_TRIES.sheet === 'fold'
-
 /** A site's review's sheet `el`, still on the page, as its transaction, signed and saved, goes out: it
- * folds up into the strip that says so, and the characters of the address it deals with fly into the
- * strip's picture (Max, Q409); or in the way the play page asks for (src/pay-tries.ts). `hash`: the
- * Safe transaction's. */
-export function sheetLeaves(el: HTMLElement, hash: string | undefined) {
-  const way = PAY_TRIES.sheet
+ * folds up into the strip that says so (Max, Q409, Q419). */
+export function sheetLeaves(el: HTMLElement) {
   if (reducedMotion()) return
   const m = motion()
   const box = el.getBoundingClientRect()
-  const hold = q(el, '[data-testid="flat-site-approve"]')
-  const button = hold?.getBoundingClientRect()
-  const ink = hold && rgbOf(getComputedStyle(hold).color)
   const was = m.add(pictureOfScreen(el, box, 0, 'over'))
   const copy = was.firstElementChild as HTMLElement
   copy.scrollTop = el.scrollTop
   once(m, () => q(document, '.submit-strip__row'), (row) => {
     const strip = row.closest<HTMLElement>('.submit-strip')!
-    if (foldsIn()) {
-      const address = way ? [] : addressIn(copy)
-      const top = Math.max(0, strip.getBoundingClientRect().top - box.top)
-      const bottom = Math.max(0, box.height - top - row.getBoundingClientRect().height)
-      const edge = m.add(document.createElement('div'))
-      edge.className = 'leaving__edge'
-      document.body.append(edge)
-      m.move(copy, { opacity: [1, 0] }, '--duration-light')
-      m.move(copy, { transform: ['none', `translateY(calc(-1 * ${token('--space-7')}))`] }, '--duration-stack')
-      m.move(was, { clipPath: ['inset(0 0 0 0)', `inset(${top}px 0 ${bottom}px 0)`] }, '--duration-stack')
-      // by its place, not a transform, so it keeps to the clip's edge in every frame
-      m.move(edge, { top: [`${box.bottom}px`, `${box.bottom - bottom}px`] }, '--duration-stack')
-      // what it folded into shows once it is as small as the strip
-      for (const e of [was, edge]) m.move(e, { opacity: [1, 0] }, '--duration', { delay: msOf('--duration-stack') - msOf('--duration'), composite: 'replace' })
-      return m.end(address.length ? fly(m, q<HTMLCanvasElement>(row, 'canvas'), address) : undefined)
-    }
-    /** what the sheet says goes first, then its ground, so two screens' words never stand together */
-    const fade = (delay: number) => {
-      m.move(copy, { opacity: [1, 0] }, '--duration-light', { delay })
-      m.move(was, { opacity: [1, 0] }, '--duration-light', { delay: delay + msOf('--duration') })
-    }
-    if (way === 'rise' || !button || !hash) {
-      m.move(copy, { transform: ['none', `translateY(calc(-1 * ${token('--space-5')}))`] }, '--duration-stack')
-      fade(0)
-      return m.end()
-    }
-    const label = q(copy, '.screen-foot .btn--primary, .screen-foot .btn--danger')
-    if (label) m.move(label, { color: [getComputedStyle(label).color, 'transparent'] }, '--duration')
-    fade(msOf('--duration'))
-    m.end(fly(m, q<HTMLCanvasElement>(row, 'canvas'), rowsIn(button, hash, ink!)))
+    const top = Math.max(0, strip.getBoundingClientRect().top - box.top)
+    const bottom = Math.max(0, box.height - top - row.getBoundingClientRect().height)
+    const edge = m.add(document.createElement('div'))
+    edge.className = 'leaving__edge'
+    document.body.append(edge)
+    m.move(copy, { opacity: [1, 0] }, '--duration-light')
+    m.move(copy, { transform: ['none', `translateY(calc(-1 * ${token('--space-7')}))`] }, '--duration-stack')
+    m.move(was, { clipPath: ['inset(0 0 0 0)', `inset(${top}px 0 ${bottom}px 0)`] }, '--duration-stack')
+    // by its place, not a transform, so it keeps to the clip's edge in every frame
+    m.move(edge, { top: [`${box.bottom}px`, `${box.bottom - bottom}px`] }, '--duration-stack')
+    // what it folded into shows once it is as small as the strip
+    for (const e of [was, edge]) m.move(e, { opacity: [1, 0] }, '--duration', { delay: msOf('--duration-stack') - msOf('--duration'), composite: 'replace' })
+    m.end()
   })
 }

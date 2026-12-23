@@ -8,6 +8,7 @@
 // review with why, a refusal after it ends Failed in its words; a post that failed is held to send again; one already on its way is followed at once;
 // Transaction details once Paid (its route opening it: flat-result.test.ts).
 
+import { flatTestnets } from '../src/lib/flat-networks'
 import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { encodeFunctionData, getAddress, parseAbi } from 'viem'
@@ -114,7 +115,7 @@ const lines = () => last().children as { props: { step?: unknown; error?: string
 
 /** The result after a hold whose run is `start` (none: already on its way), where it stands read by
  * `standing`; `sends`: the hold sends it. */
-async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; details?: string; recheck?: number; onAgain?: () => void; onRefused?: () => void; held?: () => Promise<boolean>; kept?: () => Promise<boolean>; onUnsent?: (why: string) => void; renew?: () => Promise<void> }) {
+async function result(o: { start?: (step: (s: string) => void) => Promise<unknown>; standing: () => Promise<TeamStanding>; sends?: boolean; details?: string; recheck?: number; onAgain?: () => void; onRefused?: () => void; held?: () => Promise<boolean>; kept?: () => Promise<boolean>; onUnsent?: () => void; renew?: () => Promise<void> }) {
   const handIn = vi.fn(async () => {})
   const review = { to: TO, amount: 10n ** 16n, decimals: 18, unit: 'ETH', sends: o.sends }
   // a screen of its own each time, as after each hold
@@ -155,17 +156,20 @@ describe('the result after a hold on a team Safe’s transaction', () => {
     expect(last().onCheck).toBeTypeOf('function')
   })
 
-  it('failing before this browser’s signature is saved: back to the review with why, never Failed, no hold to send again; Signing until then', async () => {
+  it('failing before this browser’s signature is saved: Failed with why, no hold to send again, and Try again leads to its review; Signing until then', async () => {
     let fail = (_: Error) => {}
     const start = vi.fn(() => new Promise<void>((_, no) => (fail = no)))
     const onUnsent = vi.fn()
     const standing = vi.fn(async (): Promise<TeamStanding> => ({ phase: 'signatures', have: 1, of: 2 }))
     await result({ start, standing, sends: false, kept: async () => false, onUnsent })
     expect(last()).toMatchObject({ phase: 'signatures', signing: true })
-    await act(async () => fail(new Error('RPC down')))
+    await act(async () => fail(new Error('Your RPC endpoint didn’t answer. You can set another one in Settings, then Networks.')))
     for (let i = 0; i < 3; i++) await settle()
-    expect(onUnsent.mock.calls).toEqual([['RPC down']])
-    expect(F.shown.some((p) => p.phase === 'failed' || p.onResend)).toBe(false)
+    // the endpoint's trouble in a few words, with the way to set another
+    expect(last()).toMatchObject({ phase: 'failed', hash: null, why: 'RPC endpoint didn’t answer.', changeRpc: !flatTestnets(), onResend: undefined })
+    expect(onUnsent).not.toHaveBeenCalled()
+    ;(last().onAgain as () => void)()
+    expect(onUnsent).toHaveBeenCalledTimes(1)
     expect([start.mock.calls.length, standing.mock.calls.length]).toEqual([1, 0])
   })
 

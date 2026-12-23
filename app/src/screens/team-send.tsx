@@ -20,7 +20,8 @@ import { connectFlat } from '../lib/flat-owner'
 import { listedToken } from '../lib/flat-tokens'
 import type { Env, Step } from '../lib/flows'
 import { short } from '../lib/chain'
-import { failedWords } from '../lib/rpc-errors'
+import { flatTestnets } from '../lib/flat-networks'
+import { aboutEndpoint, failedWords, unsentWords } from '../lib/rpc-errors'
 import { Refused } from '../lib/keylog'
 import { quotesFor } from '../lib/prices'
 import { addressBook } from '../lib/recipient-book'
@@ -115,8 +116,8 @@ function shown(s: TeamStanding): { phase: ResultPhase; hash: Hex | null; block?:
  * else Sending, and Sent once the relayer says it is on its way; then Paid from its block on, or Failed, where it stands (`standing`) read again
  * every `recheck` ms (RECHECK_MS where unsaid) until its block is final. Check receipt while it is
  * in its block with another outcome. A failure before this browser's signature was saved (`kept`
- * false) leads back to the review with its words (`onUnsent`): nothing was sent. A refusal after it
- * ends Failed with its words. Try again leads back: after any failure where it leads to a new payment (`onAgain`, the
+ * false) ends Failed with its words, and Try again leads to its review again (`onUnsent`), with
+ * Change RPC where the endpoint stopped it. A refusal after it ends Failed with its words. Try again leads back: after any failure where it leads to a new payment (`onAgain`, the
  * proposer's form), after that refusal alone where it leads back to the review (`onRefused`). A
  * post that failed is held to send again, as the same bytes, unless the relayer's queue turns out
  * to hold this browser's vote (`held`): then it counts as posted; a fully signed one nobody handed
@@ -139,7 +140,7 @@ export function TeamResult(props: {
   held?: () => Promise<boolean>
   /** whether this browser's signature of it is saved, where the hold signs it */
   kept?: () => Promise<boolean>
-  onUnsent?: (why: string) => void
+  onUnsent?: () => void
   recheck?: number
   onAgain?: () => void
   onRefused?: () => void
@@ -151,6 +152,8 @@ export function TeamResult(props: {
   const [at, setAt] = useState<ReturnType<typeof shown>>({ phase: review.sends === false ? 'signatures' : 'sending', hash: null })
   const [posted, setPosted] = useState(!props.start)
   const [refused, setRefused] = useState(false)
+  // it failed before this browser's signature was saved: nothing was sent
+  const [never, setNever] = useState(false)
   // the relayer refused the signed fee: signed and posted, but sending it again gives the same answer
   const [moved, setMoved] = useState(false)
   const [name, setName] = useState<string | null>(null)
@@ -192,7 +195,11 @@ export function TeamResult(props: {
         // not saved, so not sent either; where that read fails it may be, and stays here
         const unsent = !!props.onUnsent && !!props.kept && !(await props.kept().catch(() => true))
         if (!live.current) return
-        if (unsent) return props.onUnsent!(failedWords(e))
+        if (unsent) {
+          setNever(true)
+          setAt({ phase: 'failed', hash: null, why: unsentWords(failedWords(e)) })
+          return
+        }
         if (e instanceof FeeMovedError) setMoved(true)
         else {
           // refused by the relayer's queue: Failed, in the refusal's words
@@ -270,7 +277,8 @@ export function TeamResult(props: {
       onCheck={posted && at.phase === 'included' ? () => void act.run(follow) : undefined}
       onResend={!posted && act.error ? () => void post(true) : at.ready && !stuck ? () => void handIn() : undefined}
       onReview={stuck && renew ? () => void act.run(renew) : undefined}
-      onAgain={props.onAgain ?? (refused ? props.onRefused : undefined)}
+      onAgain={never ? props.onUnsent : (props.onAgain ?? (refused ? props.onRefused : undefined))}
+      changeRpc={never && !!at.why && aboutEndpoint(at.why) && !flatTestnets()}
     >
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error ?? (stuck ? (renew ? TEAM_TEXTS.again : TEAM_TEXTS.moved) : at.ready ? (at.why ?? null) : null)} />
@@ -279,14 +287,14 @@ export function TeamResult(props: {
 }
 
 /** Send at /safe/{chain}/{safe}/send… for a team Safe in the wallet (screens/wallet-shell.tsx):
- * its list, or its form on a token, through the team port; from the hold on, the result over it, or
- * the review back with why nothing was sent. */
+ * its list, or its form on a token, through the team port; from the hold on, the result over it. */
 export function TeamSend(props: { wallet: FlatAccount; chain: number; safe: Address; rest: string[] }) {
   const app = useApp()
   const { own, error: ownError, retry: retryOwn } = useJoinedOwnState()
   const reviews = useRef(new Map<string, TeamProposal>()).current
   const [sent, setSent] = useState<Proposed | null>(null)
-  const [unsent, setUnsent] = useState<{ why: string } | null>(null)
+  // a fresh review of a payment that never left
+  const [again, setAgain] = useState(0)
   // a payment after a failed one starts on a form of its own
   const [n, setN] = useState(0)
   const [renewed, setRenewed] = useState<TeamProposal | null>(null)
@@ -325,9 +333,9 @@ export function TeamSend(props: { wallet: FlatAccount; chain: number; safe: Addr
         handIn={(step) => sendTeam(env, props.chain, props.safe, proposal.hash, step)}
         held={() => relayerHoldsVote(env, props.chain, props.safe, proposal.owner, proposal.hash)}
         kept={() => keepsVote(env, props.chain, props.safe, proposal.hash)}
-        onUnsent={(why) => {
+        onUnsent={() => {
           setSent(null)
-          setUnsent({ why })
+          setAgain(again + 1)
         }}
         onAgain={() => {
           setSent(null)
@@ -337,7 +345,7 @@ export function TeamSend(props: { wallet: FlatAccount; chain: number; safe: Addr
       />
     )
   }
-  return <Send key={n} port={port} token={route.token} over={over} unsent={unsent} />
+  return <Send key={n} port={port} token={route.token} over={over} again={again} />
 }
 
 /** A queued transaction's Sign and Send on its review (transaction.tsx), as the wallet's signer

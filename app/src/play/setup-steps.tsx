@@ -67,7 +67,7 @@ export function SetupSteps({ at }: { at: SetupStep }) {
       safe={WALLET}
       words={count}
       closed={step === 'closed' ? CLOSED : null}
-      act={step === 'failed' ? { ...act, error: 'The relayer couldn’t send your setup. Try again shortly.' } : act}
+      act={step === 'failed' ? { ...act, error: 'Your wallet isn’t set up yet: our service couldn’t send it to the network. Try again shortly.' } : act}
       onStart={home}
     />
   )

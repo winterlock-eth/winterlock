@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { createPublicClient, formatEther, getAddress, http, parseAbi, parseEther, parseEventLogs, zeroHash } from 'viem'
 import { rowStampSlot } from './flat-local.mjs'
-import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
+import { buildLocalExtension, el, openSidePanel, writeDownWords } from './flat-panel.mjs'
 
 const { VITE_FLAT_RPC: rpc, VITE_FLAT_RELAYER: relayer, FLAT_TEST_SPONSOR, FLAT_TEST_SENDER, FLAT_TEST_RECEIVER } = process.env
 for (const url of [rpc, relayer]) assert.match(url ?? '', /^http:\/\/127\.0\.0\.1:[0-9]+$/)
@@ -162,17 +162,17 @@ try {
   await panel.until(el('password-new') + ' !== null', 'fresh vault')
   for (const id of ['password-new', 'password-again']) await set(id, PASSWORD)
   await panel.click('password-set')
+  await writeDownWords(panel)
   await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
   const safe = getAddress(await value('wallet-safe'))
-  const owner = getAddress(await value('wallet-owner'))
   assert.equal(await client.getCode({ address: safe }), undefined)
   plan.set('/flat/setup', 'lose')
-  await hold('wallet-confirm')
+  await panel.click('wallet-confirm')
   await error('Lost /flat/setup response')
   assert.equal(sent('/flat/setup').length, 1)
   const [{ json: setup }] = sent('/flat/setup')
   assert.equal(setup.safe, safe)
-  assert.equal(setup.owner, owner)
+  const owner = getAddress(setup.owner)
   const funding = await client.getTransaction({ hash: setup.txHash })
   assert.equal(getAddress(funding.from), FLAT_TEST_SPONSOR)
   assert.equal(funding.value, parseEther('1'))
@@ -181,8 +181,7 @@ try {
   await panel.eval("window.previousReview = " + el('wallet-confirm') + "; location.hash = '#/'")
   await panel.until(el('wallet-confirm') + ' !== null && ' + el('wallet-confirm') + ' !== window.previousReview', 'resumed review')
   assert.equal(await value('wallet-safe'), safe)
-  assert.equal(await value('wallet-owner'), owner)
-  await hold('wallet-confirm')
+  await panel.click('wallet-confirm')
   // the panel over Home ends on "Your wallet is ready." once the wallet is read (screens/ready-over.tsx)
   await panel.until(el('ready-over-done') + ' !== null', 'wallet ready', 90_000)
   await panel.click('ready-over-done')

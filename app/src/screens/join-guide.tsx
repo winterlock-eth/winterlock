@@ -634,8 +634,8 @@ export function GuideStepScreen(props: {
                       </span>
                     ) : null}
                   </div>
-                  <AddrFull value={owner} name={ASK_TEAM_TEXTS.signer} testid="guide-your-address" copyTestid="guide-copy" onCopied={() => setCopied(true)} />
-                  {/* a button too, only here: it is this step's action (Max, Q413) */}
+                  <AddrFull value={owner} name={ASK_TEAM_TEXTS.signer} testid="guide-your-address" copy={false} />
+                  {/* a button in the icon's place, only here: it is this step's action (Max, Q413, Q422) */}
                   <CopyButton text={getAddress(owner)} label={GUIDE_TEXTS.copyAddress} testid="guide-copy-button" onCopied={() => setCopied(true)} />
                 </li>
                 <li class={`guide-check-card${step1Done ? ' guide-check-card--active' : ''}`} data-testid="guide-check-2">

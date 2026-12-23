@@ -206,10 +206,11 @@ describe('the result after the hold', () => {
     expect(last()).toMatchObject({ phase: 'sending', signing: false })
   })
 
-  it('failing before the signed payment is saved: back to the review with why, once, never Failed nor Sent', async () => {
+  it('failing before the signed payment is saved: Failed with why, in few words, and Try again to a fresh review', async () => {
     await result(Promise.reject(new Error('Check the pending payment first.')), undefined, new Promise(() => {}))
-    expect(onUnsent.mock.calls).toEqual([['Check the pending payment first.']])
-    expect(F.shown.map((p) => p.phase).filter((p) => p !== 'sending')).toEqual([])
+    expect(last()).toMatchObject({ phase: 'failed', hash: null, why: 'Check the pending payment first.', changeRpc: false })
+    expect(last().onAgain).toBe(onUnsent)
+    expect(onUnsent).not.toHaveBeenCalled()
     expect(location.hash).toBe('')
     expect(F.recordRecipient).not.toHaveBeenCalled()
   })

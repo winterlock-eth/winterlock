@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createPublicClient, formatEther, formatUnits, getAddress, http, parseAbi, parseEther, parseEventLogs } from 'viem'
 import { chainById } from '../src/lib/chains.ts'
-import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
+import { buildLocalExtension, el, openSidePanel, writeDownWords } from './flat-panel.mjs'
 
 const CHAIN = 84532
 const { defaultRpc: RPC, explorer: EXPLORER, name: NETWORK } = chainById(CHAIN)
@@ -275,19 +275,15 @@ try {
   await panel.until(el('network-choice') + ' !== null', 'network choice', 120_000)
   const options = await panel.eval(`[...document.querySelectorAll('[data-testid="network-option"]')].map(o => [o.dataset.chain, o.checked])`)
   assert.deepEqual(options.find(([, on]) => on), [String(CHAIN), true])
-  await panel.until(`${el('setup-terms')}?.dataset.state !== 'reading'`, 'relayer terms', 60_000)
-  report.terms = await lines('setup-terms')
   await show('network choice')
-  if (await panel.eval(`${el('setup-terms')}.dataset.state`) !== 'open') stop(`The panel's terms say no setup now: ${report.terms.join(' ')}`)
-  if (!report.terms.some(l => l.includes(`${formatEther(eth.wei)} test ETH`))) note(`The terms don't name the first ETH: ${report.terms.join(' / ')}`)
-  took('password, network choice and the relayer’s terms in the panel')
+  if (await panel.eval(el('setup-closed') + ' !== null')) stop(`The panel says no setup now: ${(await lines('setup-closed')).join(' ')}`)
+  took('password and network choice in the panel')
 
   step = 'the setup review'
   await panel.click('network-continue')
+  await writeDownWords(panel)
   await either('wallet-confirm', 'the setup review', 180_000)
-  await panel.until(`${el('setup-terms')}?.dataset.state === 'open'`, 'terms on the review', 60_000)
   const safe = getAddress(await value('wallet-safe'))
-  const owner = getAddress(await value('wallet-owner'))
   report.safe = safe
   assert.equal(await client.getCode({ address: safe }), undefined, 'the Safe exists before its setup')
   const empty = await client.getBalance({ address: safe })
@@ -300,7 +296,7 @@ try {
   // 1. The setup through the relayer.
   step = 'the setup'
   const before = await client.getBlockNumber()
-  await hold('wallet-confirm')
+  await panel.click('wallet-confirm')
   // the panel over Home ends on "Your wallet is ready." once the wallet is read (screens/ready-over.tsx)
   await either('ready-over-done', 'the setup', 300_000)
   took('the setup, from the hold to the wallet’s home')
@@ -310,7 +306,7 @@ try {
   assert.equal(more.length, 0)
   assert.equal(setupAnswer?.status, 200, `the relayer's setup answer: ${JSON.stringify(setupAnswer)}`)
   assert.equal(setupAnswer.json.safe, safe)
-  assert.equal(setupAnswer.json.owner, owner)
+  const owner = getAddress(setupAnswer.json.owner)
   const setupHash = setupAnswer.json.txHash
   report.setup = setupHash
   const [setupTx, setupReceipt] = await Promise.all([client.getTransaction({ hash: setupHash }), client.getTransactionReceipt({ hash: setupHash })])

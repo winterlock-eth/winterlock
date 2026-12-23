@@ -8,14 +8,13 @@ export declare const FAIL: number
 /** How many seconds a flight into the field takes. */
 export declare const FLIGHT: number
 /** Where a character stood in the window before it flies into the field: its middle, its size in px
- * and its colour; `fresh`: it comes on there first. */
+ * and its colour. */
 export interface PaidFrom {
   ch: string
   x: number
   y: number
   size: number
   color: number[]
-  fresh?: boolean
 }
 
 /** How full the field is: the characters floating while it waits, and their size in px. */

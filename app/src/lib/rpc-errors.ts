@@ -98,7 +98,11 @@ export function chainTrouble(e: unknown): string {
 export const failedWords = (e: unknown): string => (reverted(e) ? short(e) : chainTrouble(e))
 
 /** Whether `why`, with one of these sentences in it, is about the RPC endpoint, which the member can set. */
-export const aboutEndpoint = (why: string): boolean => /\b(Your|The) RPC endpoint/.test(why)
+export const aboutEndpoint = (why: string): boolean => /\bRPC endpoint\b/.test(why)
+
+/** `why` on the payment's screen, under Failed: an endpoint's trouble in a few words, as the button
+ * beside it leads to where another is set. */
+export const unsentWords = (why: string): string => (aboutEndpoint(why) ? why.replace(/^(Your|The) /, '').replace(/ You can set another one in Settings, then Networks\.$/, '') : why)
 
 /** Runs `f`, its endpoint's errors turned into the app's sentences (chainTrouble): for an action
  * whose error the screen shows as it is (useAction). */

@@ -95,13 +95,13 @@ describe('the catalog’s stand-in signature', () => {
     expect([done.type, done.props.home, done.props.review, done.props.chain, done.props.details]).toEqual([StandInResult, `/safe/${CHAIN}/${SAFE}`, review, CHAIN, detailPage(CHAIN, SAFE, CHAIN, standInHash(review, 'safe'))])
   })
 
-  it('a stand-in payment that came back unsaved: the review again, with why', () => {
+  it('Try again on a stand-in payment that never left: a fresh review', () => {
     H.own = { wallet: SAFE, accounts: [] }
     H.app = { env: { db: null, core: null }, safeAccount: null }
     void (draw()!.props.port as SendPort).sign!(review, () => {})
-    ;((draw()!.props.over as El).props.onUnsent as (why: string) => void)('RPC down')
+    ;((draw()!.props.over as El).props.onUnsent as () => void)()
     const back = draw()!
-    expect([back.type, back.props.over, back.props.unsent]).toEqual([Send, null, { why: 'RPC down' }])
+    expect([back.type, back.props.over, back.props.again]).toEqual([Send, null, 1])
   })
 
   it('a form on another network leads back to the list on the Home’s network; one from a token’s page, to that page', () => {

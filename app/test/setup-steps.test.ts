@@ -69,7 +69,7 @@ describe('creating a wallet: its last screen', () => {
     expect(q('setup-closed')!.textContent).toContain('used up')
     expect(q('wallet-confirm')!.hasAttribute('disabled')).toBe(false)
     await show('setup-last-failed-password')
-    expect(q('error')!.textContent).toContain('couldn’t send your setup')
+    expect(q('error')!.textContent).toContain('isn’t set up yet')
     expect(q('wallet-confirm')!.hasAttribute('disabled')).toBe(false)
   })
 

@@ -210,9 +210,7 @@ function falling(i, e, at, to, h, size) {
 function flown(c, from, way, mid) {
   const to = { ...c, x: mid.x + c.x, y: mid.y + c.y };
   if (!from) return { ...to, alpha: c.alpha * smoothstep(0.5, 1, way) };
-  // one that comes on there first stands a moment, to be seen
-  const first = from.fresh ? 0.16 : 0;
-  const own = clamp01((way - first - 0.3 * (c.i / FIELD.length)) / (0.7 - first));
+  const own = clamp01((way - 0.3 * (c.i / FIELD.length)) / 0.7);
   const e = smoothstep(0, 1, own);
   const turns = clamp01((own - 0.35) / 0.3);
   const bow = Math.sin(e * Math.PI) * (hash(c.i, 89) - 0.5) * 48;
@@ -222,7 +220,7 @@ function flown(c, from, way, mid) {
     size: lerp(from.size, c.size, e),
     color: mix(from.color, c.color, e),
     ch: turns < 0.5 ? from.ch : c.ch,
-    alpha: lerp(1, c.alpha, smoothstep(0.55, 1, own)) * (from.ch === c.ch ? 1 : Math.abs(1 - 2 * turns)) * (from.fresh ? smoothstep(0, 0.12, way) : 1),
+    alpha: lerp(1, c.alpha, smoothstep(0.55, 1, own)) * (from.ch === c.ch ? 1 : Math.abs(1 - 2 * turns)),
   };
 }
 
@@ -261,7 +259,7 @@ function readInk(canvas) {
  * `to` moves it to another phase, `say` to another hash, `stop` ends it. `drawn`: the characters meet
  * in the middle and go at Paid, where a check is drawn over them. `still`: one still frame a phase, as
  * with reduced motion. `fly`: the characters come from `from`, their places in the window (`{ ch, x, y, size,
- * color }`, `fresh` where they come on there first), into the field, wherever that then is, drawn on
+ * color }`), into the field, wherever that then is, drawn on
  * `over`, a canvas over the whole window, until they are in it; `done` is called once then, or as the
  * picture is stopped or the page hidden before. */
 export function paidPicture(canvas, { look, phase, hash: first, drawn = false, still = false }) {

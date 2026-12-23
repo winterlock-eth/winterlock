@@ -85,7 +85,6 @@ export const SEND_TEXTS = {
   again: 'Try again',
   changeRpc: 'Change RPC',
   /** on the review, a payment that failed before the signed payment was saved: `why`, the reason */
-  unsent: (why: string) => `Nothing was sent. ${why}`,
 }
 
 const TEXTS = SEND_TEXTS
@@ -151,12 +150,11 @@ export function sendRoute(rest: string[]): { token?: Address | null; from?: 'lis
 }
 
 /** What the host shows over Send from the hold on: `over`, the payment's screen, in the place of the
- * review, which keeps what it held; `unsent`, once that payment failed before the signed payment was
- * saved: the review is back, with why, and its hold is gone until Change leads to a fresh one. A new
- * object for each such failure. */
+ * review, which keeps what it held; `again`, one more each time a payment that never left is tried
+ * again there: a fresh review of the same. */
 export interface SendOver {
   over?: ComponentChildren
-  unsent?: { why: string } | null
+  again?: number
 }
 
 /** Send through `port`: its list where no token is chosen (`token` undefined), else the form on
@@ -164,7 +162,7 @@ export interface SendOver {
  * token's page gives its own). */
 export function Send(props: { port: SendPort; token?: Address | null; back?: string } & SendOver) {
   if (props.token === undefined) return props.over ? <>{props.over}</> : <SendList port={props.port} />
-  return <SendForm port={props.port} token={props.token} back={props.back ?? props.port.paths.list} over={props.over} unsent={props.unsent} />
+  return <SendForm port={props.port} token={props.token} back={props.back ?? props.port.paths.list} over={props.over} again={props.again} />
 }
 
 /** A row's value in dollars on Send's list, as Home's row shows it: its balance at the price
@@ -959,10 +957,12 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
 
   // the hold was held to its end: the review then gives way to the payment's screen (ReviewLeaves)
   const signed = useRef(false)
-  // the payment came back before anything of it was saved: the review again, with why
-  useLayoutEffect(() => {
-    if (props.unsent) act.setError(TEXTS.unsent(props.unsent.why))
-  }, [props.unsent])
+  // it never left, and Try again was pressed on its screen: a fresh review
+  useEffect(() => {
+    if (!props.again) return
+    signed.current = false
+    void next()
+  }, [props.again])
   if (props.over) return <>{props.over}</>
   // the endpoint is what to change then, not the payment; a build that sets it has nothing to change
   const endpoint = !!act.error && aboutEndpoint(act.error)

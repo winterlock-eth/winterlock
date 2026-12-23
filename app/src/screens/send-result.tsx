@@ -66,6 +66,7 @@ export const RESULT_TEXTS = {
   check: 'Check receipt',
   resend: 'Hold to send it again',
   again: 'Try again',
+  changeRpc: 'Change RPC',
   review: 'Review again',
   home: 'Back to Home',
   details: 'Transaction details',
@@ -116,6 +117,8 @@ export interface SendResultProps {
   onResend?: () => void
   /** "Try again", after a failure */
   onAgain?: () => void
+  /** the RPC endpoint stopped it, and the member can set another: Change RPC in the place of Back to Home */
+  changeRpc?: boolean
   /** "Review again", in the place of Hold to resend: a new review at today's price */
   onReview?: () => void
   /** the host's progress and error lines */
@@ -208,9 +211,15 @@ export function SendResult(props: SendResultProps) {
             {RESULT_TEXTS.review}
           </button>
         )}
-        <a class={`btn ${primaryTaken ? 'btn--secondary' : 'btn--primary'}${second === 'home' ? ' send-result__home' : ''}`} href={`#${props.home}`} data-testid="result-home">
-          {RESULT_TEXTS.home}
-        </a>
+        {props.changeRpc ? (
+          <a class="btn btn--secondary" href="#/settings/networks" data-testid="change-rpc">
+            {RESULT_TEXTS.changeRpc}
+          </a>
+        ) : (
+          <a class={`btn ${primaryTaken ? 'btn--secondary' : 'btn--primary'}${second === 'home' ? ' send-result__home' : ''}`} href={`#${props.home}`} data-testid="result-home">
+            {RESULT_TEXTS.home}
+          </a>
+        )}
         {props.details && (
           <a class="btn btn--secondary send-result__details" href={`#${props.details}`} data-testid="result-details">
             {RESULT_TEXTS.details}

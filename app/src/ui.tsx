@@ -782,7 +782,7 @@ export function CopyButton(props: { text: string; testid?: string; label?: strin
  * (`label`, a role as "From"; `name`), the address in blocks, and the copy icon right beside them,
  * which copies it whole and checksummed. `children`: what belongs to it, under it. `picture` false:
  * only where its picture stands right beside or over it already. `hash`: the badge on the picture
- * and its words. `onCopied`: told once a copy worked. */
+ * and its words. `onCopied`: told once a copy worked. `copy` false: a button under it copies it. */
 export function AddrFull(props: {
   value: string
   label?: ComponentChildren
@@ -791,6 +791,7 @@ export function AddrFull(props: {
   hash?: boolean
   testid?: string
   copyTestid?: string
+  copy?: false
   onCopied?: () => void
   children?: ComponentChildren
 }) {
@@ -810,7 +811,7 @@ export function AddrFull(props: {
         )}
         <AddrBlocks value={value} testid={props.testid} whole />
         {props.hash && <span class="sr-only">, {HASH_WORDS}</span>}
-        <CopyIcon text={value} done={done} copy={copy} class="menu-button addr-copy" iconClass="menu-button__icon" testid={props.copyTestid ?? 'addr-copy'} />
+        {props.copy !== false && <CopyIcon text={value} done={done} copy={copy} class="menu-button addr-copy" iconClass="menu-button__icon" testid={props.copyTestid ?? 'addr-copy'} />}
         {props.children && <div class="addr-full__note">{props.children}</div>}
       </div>
     </div>
