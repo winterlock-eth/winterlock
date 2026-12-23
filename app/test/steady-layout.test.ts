@@ -84,7 +84,7 @@ describe('a flow’s action stands in the screen’s foot (Max: “make the CTA 
       security: ['password-change-submit'],
       lock: ['password-set'],
       passkey: ['lock-choice-passkey', 'lock-choice-password'],
-      'browser-wallet': ['wallet-confirm'],
+      'setup-review': ['wallet-confirm'],
       receive: ['receive-done'],
     })) {
       const feet = [...read(`../src/screens/${file}.tsx`).matchAll(/<ScreenFoot[\s\S]*?<\/ScreenFoot>/g)].map((m) => m[0]).join('\n')
