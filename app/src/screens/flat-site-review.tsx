@@ -9,7 +9,7 @@
 // Details dropdown with a contract call's reading once the band says what it moves, exact moves,
 // network, nonce, fee receiver, ignored fields, signing key and calldata).
 import { Fragment, createContext } from 'preact'
-import { useContext, useEffect, useMemo, useState } from 'preact/hooks'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, isAddressEqual, zeroAddress } from 'viem'
 import { type Approval, TEXTS as APPROVAL_TEXTS, suppliesIn } from '../lib/approvals'
 import { exactUnits, feeCeiling } from '../lib/amounts'
@@ -26,6 +26,7 @@ import { bundledSelectors } from '../lib/selectors'
 import { type Registry, registry } from '../lib/erc7730'
 import { addressesIn, addressesOfTx, callKey, callNames, namedInline, parts, undescribed } from '../lib/readable'
 import { type Decoded, type SafeTx, decode, tokensOf as decodedTokensOf } from '../lib/safe'
+import { submitStrip } from '../lib/submit-strip'
 import { tokenLogo } from '../lib/token-logos'
 import { type Hit, listHits, targetsOf } from '../lib/warning-lists'
 import { Addr, AddrBlocks, AddrPic, Amount, ShortAddr } from '../ui'
@@ -40,6 +41,7 @@ import {
   outflowText,
   useBalanceEstimate,
 } from './balance-changes'
+import { sheetLeaves } from './pay-motion'
 import { CallReading, type Reads, ReadableBlock } from './readable'
 import { DecodeWarnings, Describe, TokenMark } from './safe-shared'
 
@@ -618,8 +620,20 @@ export function SiteTxReview({
     </div>
   )
 
+  // where its transaction, signed and saved, goes out as this leaves (lib/submit-strip.ts), how its
+  // sheet gives way to the strip (pay-motion.ts); the page still holds it as this cleans up
+  const at = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const [el, before] = [at.current!, submitStrip()?.hash]
+    return () => {
+      const strip = submitStrip()
+      const sheet = el.closest?.<HTMLElement>('.bar-sheet')
+      if (strip?.delivering && strip.hash !== before && sheet) sheetLeaves(sheet, strip.hash)
+    }
+  }, [])
+
   return (
-    <div class="tx-review" data-testid="flat-site-tx" data-kind={intent.kind}>
+    <div ref={at} class="tx-review" data-testid="flat-site-tx" data-kind={intent.kind}>
       <h2 class="sr-only">Review transaction</h2>
       <div class="tx-band" data-testid="tx-summary" data-approval={approvalAttr}>
         {bandContent}
