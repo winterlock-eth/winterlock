@@ -13,7 +13,7 @@ import { type Availability, type PasskeyRecord, passkey } from '../lib/passkey'
 import type { Os } from '../lib/platform'
 import { vaultRecord } from '../lib/vault'
 import { ErrorLine, Progress, Screen, ScreenFoot, icon, useAction } from '../ui'
-import { setupAt } from './side-doors'
+import { RESTORE_ROUTE, setupAt } from './side-doors'
 
 /** The platform's own name for its unlock with a passkey made on the device. */
 const PLATFORMS: Record<Exclude<Os, 'other'>, string> = { mac: 'Touch ID', windows: 'Windows Hello' }
@@ -39,7 +39,7 @@ export function setupPlace(path: string): ManagerPlace {
   if (path === '/setup/start/phone') return 'companion'
   const p = path.split('/').filter(Boolean)
   if (p[0] === 'setup' && p[1] === 'device' && (p[2] === 'phone' || p[2] === 'board')) return p[2]
-  return setupAt(path) === null ? 'manager' : 'words'
+  return setupAt(path) === null && path !== RESTORE_ROUTE ? 'manager' : 'words'
 }
 
 /** Whether this wallet has no backup: no manager key, no recovery words, no second device, so a lost

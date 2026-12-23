@@ -14,7 +14,7 @@ import { inActivity } from '../lib/flat-home'
 import { flatNetworkName, flatTestnets } from '../lib/flat-networks'
 import {
   type Enrollment, type FlatAccount, type WordCount, chooseWords, closeFlatNotice, confirmEnrollment, connectFlat,
-  flatNotices, lastFlatOutcome, markWordsChecked, prepareEnrollment, readFlat, readPendingFlat, recoveryWords, selectFlatNetwork, stored, walletKeys,
+  findFromWords, finishRestore, flatNotices, forgetFound, lastFlatOutcome, markWordsChecked, prepareEnrollment, readFlat, readPendingFlat, recoveryWords, restoreWallet, restoringWallet, selectFlatNetwork, stored, walletKeys,
 } from '../lib/flat-owner'
 import { type FlatOutcome, isNotice, outcomeId } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
@@ -27,13 +27,14 @@ import { hasLocalWallet } from './intro'
 import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
 import { OwnWords, type WordsSource } from './own-words'
+import { FinishRestore, RestoreWallet, type Restorer } from './restore-wallet'
 import { type ReadyAt, type ReadyPath, ReadyOver } from './ready-over'
 import { ReceiveAddress } from './receive-address'
 import { setupSteps } from './recovery-words'
 import Security from './security'
 import { ChooseNetwork, useSetupClosed } from './setup-network'
 import { SetupReview } from './setup-review'
-import { Intro, introAt, setupAt } from './side-doors'
+import { Intro, RESTORE_ROUTE, introAt, setupAt } from './side-doors'
 import { SubmitStrip } from './submit-strip'
 import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
 import { WalletShell } from './wallet-shell'
@@ -42,10 +43,20 @@ const PhoneWallet = lazy(() => import('./phone-wallet'))
 // `standIn`: Home for the Safe the review showed, not read, under the panel while the wallet is made
 // `words`: a setup's recovery words, `made` once something may have been sent with them, as in an
 // earlier version's setup
-type View = 'phone' | 'welcome' | 'choose' | { words: true; made: boolean } | { review: Enrollment; count: WordCount } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcomes?: { last?: FlatOutcome; earlier: FlatOutcome[] }; standIn?: true }
+type View = 'phone' | 'welcome' | 'choose' | 'restore' | { half: Address } | { words: true; made: boolean } | { review: Enrollment; count: WordCount } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcomes?: { last?: FlatOutcome; earlier: FlatOutcome[] }; standIn?: true }
 
 const testnets = flatTestnets()
 const dismissedOutcomeKey = (chain: number, safe: string) => `flat-outcome-dismissed.v1:${chain}:${safe.toLowerCase()}`
+
+/** `f` with the manager's worker, ended after it. */
+async function withManager<T>(f: (manager: Core) => Promise<T>) {
+  const manager = flatManagerSession()
+  try {
+    return await f(manager)
+  } finally {
+    manager.end()
+  }
+}
 
 /** The reviewed Safe as Home shows it before it is read: nothing in it yet. */
 const reviewed = (review: Enrollment): FlatAccount => ({ owner: review.owner, safe: review.safe, nonce: 0n, balance: 0n, registration: '0x' })
@@ -111,6 +122,12 @@ export default function BrowserWallet({ path }: { path: string }) {
         await assertWalletProfile(env.db)
         const exists = await hasLocalWallet(env.db)
         const setup = exists ? await walletKeys(env.db) : null
+        if (path === RESTORE_ROUTE && mayHoldKeys()) {
+          // typed words take the place of a setup that has made nothing, never of a wallet
+          if (exists && !setup?.unwritten) go('/')
+          else if (active) setView('restore')
+          return
+        }
         // a setup starts on "Create a new wallet", the intros' Create wallet and More options'
         // phone and board (setupAt); one whose words aren't checked has made nothing yet, and goes on
         // there with the same words
@@ -129,6 +146,11 @@ export default function BrowserWallet({ path }: { path: string }) {
         }
         const local = await connectFlat()
         if (!active) return
+        if (setup?.restoring) {
+          const { safe } = await restoringWallet(env.db, local)
+          if (active) setView({ half: safe })
+          return
+        }
         if (!exists || keys?.enrolling) {
           const manager = flatManagerSession()
           try {
@@ -228,20 +250,27 @@ export default function BrowserWallet({ path }: { path: string }) {
   const closed = useSetupClosed(view && typeof view === 'object' && 'review' in view ? view.review.chain : undefined)
   // this wallet's words, read anew for each screen that shows them (screens/own-words.tsx)
   const ownWords = useMemo<WordsSource>(() => {
-    const withManager = async <T,>(f: (manager: Core) => Promise<T>) => {
-      const manager = flatManagerSession()
-      try {
-        return await f(manager)
-      } finally {
-        manager.end()
-      }
-    }
     return {
       read: () => withManager((manager) => recoveryWords(env, manager)),
       choose: (n) => withManager(async (manager) => chooseWords(env, manager, await connectFlat(), n)),
       checked: async () => { await markWordsChecked(env.db) },
     }
   }, [env])
+  // a wallet back from typed words; only `restore` writes or sends (screens/restore-wallet.tsx)
+  const restorer = useMemo<Restorer>(() => ({
+    find: (text, chain, step) => withManager(async manager => findFromWords(env, manager, await connectFlat(chain), text, step)),
+    restore: async (found, step) => {
+      if (testnets) selectFlatNetwork(found.chain)
+      await withManager(async manager => restoreWallet(env, manager, await connectFlat(), found, step))
+    },
+    forget: forgetFound,
+  }), [env])
+  /** Restored: Home under "Your wallet is ready."; one still to be made, its last screen. */
+  const restored = () => {
+    made.current = 'create'
+    if (path === '/') return reload(false)
+    go('/')
+  }
 
   if (path === '/install') return <Install />
   if (intro) return <Intro kind={intro} />
@@ -259,6 +288,8 @@ export default function BrowserWallet({ path }: { path: string }) {
   if (view === 'phone') return <PhoneWallet />
   if (view === 'welcome') return <Welcome phone={!import.meta.env.VITE_FLAT_RELAYER && !testnets} doors />
   if (view === 'choose') return <ChooseNetwork onChoose={setPicked} />
+  if (view === 'restore') return <RestoreWallet by={restorer} networks={testnets} networkName={flatNetworkName} onDone={restored} />
+  if (view && 'half' in view) return <FinishRestore safe={view.half} onDone={restored} finish={async step => { await withManager(async manager => finishRestore(env, manager, await connectFlat(), step)) }} />
   if (view && 'words' in view) return <OwnWords source={ownWords} back={view.made ? undefined : '/'} steps={setupSteps} onDone={() => reload(false)} />
   if (view && 'wallet' in view) {
     const { wallet, chain, pending, standIn } = view

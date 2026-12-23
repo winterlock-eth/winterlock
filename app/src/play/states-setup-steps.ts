@@ -34,6 +34,13 @@ const STEPS: [SetupStep, string, string][] = [
   ['half', 'setup-words-half', 'A wallet an earlier version left half made: its 12 words, with no other count, and no way past their check'],
   ['last', 'setup-last', 'Creating a wallet, the last screen: your address with its picture, what alone restores it, and Start, one press with nothing to hold and no passkey asked for'],
   ['closed', 'setup-last-closed', 'The same on a day no wallet can be made: the reason, over Start'],
+  ['restore', 'restore-words', 'A wallet back from its words, from the welcome’s “I have recovery words”: the words typed in; a wrong count is refused, repeating none of them'],
+  ['live', 'restore-found', 'The wallet the words rule, its address before anything is written: other browsers can’t pay from it afterwards; hold to restore'],
+  ['absent', 'restore-absent', 'No wallet of these words yet: the address it would have, and Create it, which leads to the last screen'],
+  ['manager', 'restore-manager', 'The words’ manager key was changed since: said, with no way round'],
+  ['safe', 'restore-safe', 'The wallet’s signers or settings were changed since: said, with no way round'],
+  ['other', 'restore-other', 'A state of the wallet with no safe way on: said'],
+  ['finish', 'restore-half', 'A restoring that stopped midway, on the next opening: finish it'],
   ['failed', 'setup-last-failed', 'The same after a Start that failed: why, and Start again'],
 ]
 

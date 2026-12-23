@@ -38,6 +38,10 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice): void; disa
   )
 }
 
+/** The welcome's "I have recovery words" (screens/restore-wallet.tsx); the lock comes first
+ * (screens/intro.tsx, passwordFirst). */
+export const RESTORE_ROUTE = '/setup/start/words'
+
 /** The welcome's choices that open on an intro. */
 export type IntroKind = 'wallet' | 'safe'
 
