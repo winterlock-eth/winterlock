@@ -5,7 +5,7 @@
 //     /setup/device/phone, /setup/device/board) reaches confirmEnrollment and carries ReadyOver
 //     over the reviewed Safe to /, then ends on its own ReadyAt once readFlat finishes;
 //   - a failed creation drops the panel back to the review with its error, ends the manager
-//     session, and leaves Hold ready to run again and succeed.
+//     session, and leaves Start ready to run again and succeed.
 
 import { type VNode, h, render } from 'preact'
 import { act } from 'preact/test-utils'
@@ -14,9 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setting, writeStrict } from '../src/lib/db'
 import { type Enrollment, type FlatAccount } from '../src/lib/flat-owner'
 import type { FlatOutcome } from '../src/lib/flat-receipt'
-import { HOLD_MS } from '../src/ui'
 import { freshDb } from './flat-helpers'
-import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
+import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
 const F = vi.hoisted(() => ({
   connectFlat: vi.fn(),
@@ -127,18 +126,10 @@ async function mount(path: string) {
   await settle()
 }
 
-async function holdConfirm() {
+async function start() {
   const btn = q('wallet-confirm')
-  expect(btn, 'Hold button').not.toBeNull()
-  vi.useFakeTimers()
-  try {
-    await act(async () => {
-      btn!.dispatchEvent(new DomEvent('pointerdown', { bubbles: true }))
-      await vi.advanceTimersByTimeAsync(HOLD_MS)
-    })
-  } finally {
-    vi.useRealTimers()
-  }
+  expect(btn?.textContent, 'Start').toBe('Start')
+  await act(async () => btn!.click())
 }
 
 /** Answers the check: each asked word from its own choices. */
@@ -224,7 +215,7 @@ describe('createUnder and the welcome doors', () => {
     await reachReview(path)
     location.hash = `#${path}`
     const endsBefore = F.managerEnd.mock.calls.length
-    await holdConfirm()
+    await start()
 
     // While confirmEnrollment runs on the setup route: ReadyOver shows 'creating' over the reviewed Safe's Home.
     await until(() => F.confirmEnrollment.mock.calls.length === 1, 'confirmEnrollment call')
@@ -254,7 +245,7 @@ describe('createUnder and the welcome doors', () => {
     expect(q('ready-over')).toBeNull()
   })
 
-  it('returns to the review on a failed creation with Hold able to run again', async () => {
+  it('returns to the review on a failed creation with Start able to run again', async () => {
     const first = deferred<FlatAccount>()
     const second = deferred<FlatAccount>()
     F.confirmEnrollment
@@ -270,7 +261,7 @@ describe('createUnder and the welcome doors', () => {
     await reachReview('/setup/start/create')
     location.hash = '#/setup/start/create'
     const endsBefore = F.managerEnd.mock.calls.length
-    await holdConfirm()
+    await start()
     await until(() => F.confirmEnrollment.mock.calls.length === 1, 'first confirmEnrollment')
     expect(q('ready-over')?.getAttribute('data-at')).toBe('creating')
 
@@ -285,7 +276,7 @@ describe('createUnder and the welcome doors', () => {
     expect(q('wallet-confirm')?.hasAttribute('disabled')).toBe(false)
 
     // Hold runs again after the failure and completes the creation.
-    await holdConfirm()
+    await start()
     await until(() => F.confirmEnrollment.mock.calls.length === 2, 'second confirmEnrollment')
     expect(q('ready-over')?.getAttribute('data-at')).toBe('creating')
 

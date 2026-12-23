@@ -6,7 +6,6 @@ import { get, putSetting, setting } from '../lib/db'
 import { PHONE_PROFILE } from '../lib/sealed'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Address } from 'viem'
-import { vaultView } from '../lib/vault'
 import { useWallet } from '../wallet-context'
 import { flatManagerSession } from '../core/flat-manager-client'
 import type { Core } from '../lib/keylog'
@@ -32,7 +31,7 @@ import { type ReadyAt, type ReadyPath, ReadyOver } from './ready-over'
 import { ReceiveAddress } from './receive-address'
 import { setupSteps } from './recovery-words'
 import Security from './security'
-import { ChooseNetwork, SetupClosed, useSetupClosed } from './setup-network'
+import { ChooseNetwork, useSetupClosed } from './setup-network'
 import { SetupReview } from './setup-review'
 import { Intro, introAt, setupAt } from './side-doors'
 import { SubmitStrip } from './submit-strip'
@@ -320,11 +319,11 @@ export default function BrowserWallet({ path }: { path: string }) {
     if (!review || act.busy) return
     void act.run(step => createUnder(review, step))
   }
-  /** The Hold (Max, Q276, Q290, Q298): Home for the reviewed Safe under the panel, "Creating your
+  /** Start (Max, Q276, Q290, Q298, Q399): Home for the reviewed Safe under the panel, "Creating your
    * wallet…" while the wallet is made, then, once it is read, the end of the path the setup started
    * on (setupAt). Where the build has no Add a Safe (the local Anvil wallet), "I have a Safe" ends
    * as "Create a new wallet" does. A creation that fails shows the review again with its error, and
-   * the Hold resumes it. */
+   * Start resumes it. */
   async function createUnder(review: Enrollment, step: (label: string) => void) {
     const at = setupAt(path) ?? 'create'
     const end = at === 'safe' && !testnets ? 'create' : at
@@ -352,15 +351,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   }
   if (review)
     return (
-      <SetupReview
-        network={{ chain: review.chain, name: flatNetworkName(review.chain) }}
-        safe={review.safe}
-        owner={review.owner}
-        passkey={!!vaultView(env.db).passkey}
-        act={act}
-        onConfirm={confirm}
-        terms={<SetupClosed lines={closed} />}
-      />
+      <SetupReview safe={review.safe} words={count} closed={closed} act={act} onStart={confirm} />
     )
   return (
     <Screen title="Opening wallet" testid="wallet-setup">
