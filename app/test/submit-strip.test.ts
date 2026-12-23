@@ -2,8 +2,8 @@
 // #364): a site's transaction's sheet closes once its signed payment is saved in this browser, not
 // before it is signed nor after it is delivered, and the page still hears its outcome when the
 // delivery ends; the strip says "Sending transaction…" or "Cancelling transaction…", "Still pending ·
-// Open" about 30 s on, "Sent" on the relayer's word and "Paid" for about 3 s on the verified receipt
-// alone, opens Pending transfer in every state, and leaves once a read of the wallet
+// Open" about 30 s on, "Waiting for its block…" on the relayer's word and what it did for about 3 s on
+// the verified receipt alone, opens Pending transfer in every state, and leaves once a read of the wallet
 // finds the payment pending no more. The wallet's reads, the review and the payment are stand-ins.
 import { IDBFactory } from 'fake-indexeddb'
 import { type VNode, h, render } from 'preact'
@@ -14,7 +14,7 @@ import { openDb } from '../src/lib/db'
 import { type FlatAccount, type Local, PAYMENT_SAVED, PAYMENT_SENT } from '../src/lib/flat-owner'
 import { STILL_PENDING } from '../src/lib/flat-relay'
 import { sendWaiting } from '../src/lib/send-routes'
-import { PAID_MS, STILL_MS, onSubmitSettled, submit, submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
+import { DONE_MS, STILL_MS, onSubmitSettled, submit, submitClock, submitSeen, submitStrip } from '../src/lib/submit-strip'
 import { createVault, deleteEverything } from '../src/lib/vault'
 import { MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 
@@ -142,7 +142,7 @@ describe('the strip', () => {
     return { out, sent, landed, ends: (f: () => unknown) => (end = f) }
   }
 
-  it('says Sent once the relayer has put it on its way, not Paid; Paid with the check once its receipt is verified, for about 3 s, whatever the wallet’s read finds meanwhile', async () => {
+  it('waits for its block once the relayer has put it on its way, never “Sent”; Done with the check once its receipt is verified, for about 3 s, whatever the wallet’s read finds meanwhile', async () => {
     vi.useFakeTimers()
     const { out, sent, landed } = await going()
     const reads: number[] = []
@@ -151,48 +151,60 @@ describe('the strip', () => {
     expect(words()).toBe('Sending transaction…')
     sent.open()
     await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
-    expect([words(), row()!.getAttribute('data-state'), row()!.querySelector('canvas')!.getAttribute('data-phase')]).toEqual(['Sent, waiting for its block…', 'sent', 'sent'])
-    expect(submitStrip()?.paid).toBeUndefined()
+    expect([words(), row()!.getAttribute('data-state'), row()!.querySelector('canvas')!.getAttribute('data-phase')]).toEqual(['Waiting for its block…', 'sent', 'sent'])
+    expect(submitStrip()?.done).toBeUndefined()
     landed.open()
     await act(async () => { await out.done })
-    expect([words(), row()!.getAttribute('data-state'), row()!.querySelector('canvas')!.getAttribute('data-phase')]).toEqual(['Paid', 'paid', 'paid'])
+    expect([words(), row()!.getAttribute('data-state'), row()!.querySelector('canvas')!.getAttribute('data-phase')]).toEqual(['Done', 'done', 'paid'])
     expect(row()!.querySelector('.submit-strip__check')).not.toBeNull()
     // the wallet is read again all the same, and finds nothing pending
     expect(reads).toHaveLength(1)
     await act(async () => submitSeen(false, reads[0]))
-    await act(async () => { await vi.advanceTimersByTimeAsync(PAID_MS - 1) })
-    expect(words()).toBe('Paid')
+    await act(async () => { await vi.advanceTimersByTimeAsync(DONE_MS - 1) })
+    expect(words()).toBe('Done')
     await act(async () => { await vi.advanceTimersByTimeAsync(1) })
     expect(row()).toBeNull()
     undo()
   })
 
-  it('a payment sent whose delivery ends without a verified receipt is never Paid', async () => {
+  it('says what it did as the caller reads its receipt, and Done where that can’t be read; the picture takes the transaction’s hash', async () => {
+    for (const [word, says] of [[async () => 'swapped' as const, 'Swapped'], [async () => 'staked' as const, 'Staked'], [async () => 'sent' as const, 'Sent'], [async () => Promise.reject(new Error('RPC down')), 'Done']] as const) {
+      const out = submit('sending', CHAIN, wallet.safe, async (step) => {
+        step(PAYMENT_SAVED)
+        return { status: 'success', transactionHash: HASH }
+      }, () => {}, { hash: zeroHash, word })
+      await out.done
+      await flush()
+      expect([words(), submitStrip()?.hash]).toEqual([says, HASH])
+    }
+  })
+
+  it('a payment sent whose delivery ends without a verified receipt is never Done', async () => {
     const a = await going()
     a.ends(() => { throw new Error(STILL_PENDING) })
     a.sent.open()
     a.landed.open()
     await expect(a.out.done).rejects.toThrow(STILL_PENDING)
     await flush()
-    expect([submitStrip()?.paid, words()]).toEqual([undefined, 'Sent, waiting for its block…'])
+    expect([submitStrip()?.done, words()]).toEqual([undefined, 'Waiting for its block…'])
     submitSeen(true, submitClock())
     await flush()
     expect(words()).toBe('Still pending · Open')
   })
 
-  it('Paid, then pending again as the wallet reads it: says it is still pending, and stays', async () => {
+  it('Done, then pending again as the wallet reads it: says it is still pending, and stays', async () => {
     vi.useFakeTimers()
     const { out, sent, landed } = await going()
     sent.open()
     landed.open()
     await act(async () => { await out.done })
-    expect(words()).toBe('Paid')
+    expect(words()).toBe('Done')
     await act(async () => submitSeen(true, submitClock()))
-    await act(async () => { await vi.advanceTimersByTimeAsync(PAID_MS * 2) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(DONE_MS * 2) })
     expect([words(), row()!.querySelector('.submit-strip__check')]).toEqual(['Still pending · Open', null])
   })
 
-  it('a cancellation that went through goes as before, never Sent nor Paid', async () => {
+  it('a cancellation that went through goes as before, never says what it did', async () => {
     const out = submit('cancelling', CHAIN, wallet.safe, async (step) => {
       step(PAYMENT_SAVED)
       step(PAYMENT_SENT)
