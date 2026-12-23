@@ -22,6 +22,8 @@ export const WORD_TEXTS = {
   hint: '12 words: shorter, not ready for stronger keys.',
   swap: (n: WordCount) => `Use ${n} words instead`,
   shown: (n: WordCount) => `Showing ${n} words.`,
+  // after a switch in the wallet, which draws a new seed
+  fresh: 'These words are new. Any you wrote down before won’t work.',
   written: 'I wrote them down',
   checkTitle: 'Check your words',
   wrong: (at: number) => `That isn’t word #${at}. Look at your words again.`,
@@ -87,18 +89,24 @@ export function Lead() {
 }
 
 /** The words' screen: the lead with its warning, the `words`, and under them the other count's quiet
- * button where it can still be chosen (`onSwap`), then `foot`. A switch says the count shown, and
+ * button where it can still be chosen (`onSwap`), then `foot`. `fresh`: a switch drew these words
+ * anew, said over them. A switch says the count shown, and
  * the line on 12, in a polite live region. */
-export function WordsView(props: { words: string[]; onSwap?: (n: WordCount) => void; busy?: boolean; back?: string; steps?: StepSpec; children?: ComponentChildren; foot: ComponentChildren }) {
+export function WordsView(props: { words: string[]; onSwap?: (n: WordCount) => void; fresh?: boolean; busy?: boolean; back?: string; steps?: StepSpec; children?: ComponentChildren; foot: ComponentChildren }) {
   const count: WordCount = props.words.length === 12 ? 12 : 24
   const [swapped, setSwapped] = useState(false)
-  const said = swapped ? (count === 12 ? `${WORD_TEXTS.shown(count)} ${WORD_TEXTS.hint}` : WORD_TEXTS.shown(count)) : ''
+  const said = swapped ? [WORD_TEXTS.shown(count), props.fresh && WORD_TEXTS.fresh, count === 12 && WORD_TEXTS.hint].filter(Boolean).join(' ') : ''
   return (
     <Screen title={WORD_TEXTS.title(count)} back={props.back} steps={props.steps} testid="words-screen" data={{ count: String(count) }}>
       <Lead />
       <span class="sr-only" aria-live="polite">
         {said}
       </span>
+      {props.fresh && (
+        <p class="word-length__hint" data-testid="words-fresh">
+          {WORD_TEXTS.fresh}
+        </p>
+      )}
       {count === 12 && (
         <p class="word-length__hint" data-testid="word-hint">
           {WORD_TEXTS.hint}
@@ -156,13 +164,13 @@ function fixedRandom(seed: number) {
 /** The check of the written words, a word at a time (.word-check): `questions` (lib/word-check.ts),
  * each a word among four of the person's own; a wrong pick says so, and the way on is `again`, the
  * words once more. Once all match, `next`. `steps`: the step bar, by whether all match. */
-export function WordCheckView(props: { count: WordCount; questions: WordQuestion[]; back?: string; steps?: (done: boolean) => StepSpec | undefined; again: ComponentChildren; next?: ComponentChildren }) {
+export function WordCheckView(props: { count: WordCount; questions: WordQuestion[]; back?: string; onBack?: () => void; steps?: (done: boolean) => StepSpec | undefined; again: ComponentChildren; next?: ComponentChildren }) {
   const { count, questions } = props
   const [at, setAt] = useState(0)
   const [wrong, setWrong] = useState<string | null>(null)
   const q = questions[at]
   return (
-    <Screen title={WORD_TEXTS.checkTitle} back={props.back} steps={props.steps?.(!q)} testid="words-check" data={{ count: String(count) }}>
+    <Screen title={WORD_TEXTS.checkTitle} back={props.back} onBack={props.onBack} steps={props.steps?.(!q)} testid="words-check" data={{ count: String(count) }}>
       {q ? (
         <fieldset key={q.position} class="word-check" data-testid="word-check" data-position={q.position} translate={false} disabled={!!wrong}>
           <legend class="word-check__ask">

@@ -258,7 +258,8 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
  * the bar's row, as the switcher's menu does. `switcher`: the account's home, with no head: its title is
  * there for screen readers only. `menu`: the bar's menu's first section, the account's (an
  * account's home only). `data`: data-* attributes for the screen's element, as tests read them. */
-export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
+/** `onBack`: Back within the screen's own steps, which have no route of their own. */
+export function Screen(props: { title: string; back?: string; onBack?: () => void; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
   const extra = useContext(HeaderExtra)
   const alerts = useContext(HeaderAlerts)
   const sheet = useContext(HeaderSheet)
@@ -286,8 +287,9 @@ export function Screen(props: { title: string; back?: string; children: Componen
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  const back = props.back !== undefined && (
-    <a class="screen-bar__back" href={`#${props.back}`} aria-label="Back">
+  const onBack = props.onBack
+  const back = (props.back !== undefined || onBack) && (
+    <a class="screen-bar__back" href={`#${props.back ?? '/'}`} aria-label="Back" onClick={onBack && ((e: MouseEvent) => (e.preventDefault(), onBack()))}>
       <Chevron back class="screen-bar__icon" />
     </a>
   )
