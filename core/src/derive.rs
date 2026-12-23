@@ -29,7 +29,7 @@ pub fn check_secp256k1_key(key: &[u8; 32]) -> Result<(), Error> {
 ///   device root   R = HKDF-Extract("HBKD/v1", 32 random bytes): a random root; a device has no phrase
 ///   key input     K = sub-root of R under "slip44:60" for every EVM chain, or R for legacy keys
 ///
-///   manager key   stateless, 12-word phrase K, key type KEY_TYPE_F, L = 32, account 0
+///   manager key   stateless, 12- or 24-word phrase K, key type KEY_TYPE_F, L = 32, account 0
 ///   member key    stateless, 24-word phrase K, key type KEY_TYPE, L = 32, account 0
 ///   device key    stateless, device K, key type KEY_TYPE or KEY_TYPE_F, L = 32, account 0
 ///   tree secret   stateful, device K, tree_key_type(height), L = 32, account 0
