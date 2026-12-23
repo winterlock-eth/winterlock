@@ -1,6 +1,7 @@
 // Security, from the screen bar's menu (design/components.css, 54): the list in four groups, This
 // browser, Recovery words, Devices and Recovery, then each change's screens to its end. The wallet
-// opens the list with This browser alone (Lock now, Lock automatically, Change your password),
+// opens the list with This browser alone (Lock now, Lock automatically, Change your password or, for a
+// passkey, Use a password instead),
 // which act on this browser's vault (lib/vault.ts); the play page's Settings shows the same rows
 // (LockPanel), their screens going back to Settings. The play page's catalog (play/catalog.tsx,
 // /security/…) shows every group and every change with sample data, one-time keys too: there,
@@ -13,6 +14,7 @@ import { short } from '../lib/chain'
 import { offersPasskey, passkey } from '../lib/passkey'
 import { AUTO_LOCK_CHOICES, autoLockOf, changePassword, lock, setAutoLock, vaultView } from '../lib/vault'
 import { Chevron, ErrorLine, Glyph, HoldButton, NetworkMark, Panel, Progress, Qr, Screen, ScreenFoot, type StepSpec, Term, go, icon, useAction } from '../ui'
+import { PasskeyToPassword, TO_PASSWORD } from './lock'
 import { TEXTS as PASSKEY_TEXTS } from './passkey'
 import { useWallet } from '../wallet-context'
 import { keyTerms } from './key-terms'
@@ -170,22 +172,25 @@ export interface SecurityGroup {
 }
 
 /** This browser's rows: Lock now, Lock automatically and, with a password as the lock, Change your
- * password and, where this browser can keep one, Use a passkey instead; their screens under `from`,
- * /security or /settings, so each goes back where it was opened. */
+ * password and, where this browser can keep one, Use a passkey instead; with a passkey as the lock,
+ * Use a password instead (Q389); their screens under `from`, /security or /settings, so each goes
+ * back where it was opened. */
 export function browserRows(p: { autoLock: number; lock: () => void; from?: string; passkey?: boolean }): SecurityRow[] {
   const T = SECURITY_TEXTS
   const from = p.from ?? '/security'
   return [
     { id: 'lock', title: T.lock, meta: T.lockMeta, run: p.lock },
     { id: 'auto-lock', title: T.autoLock, meta: T.autoLockMeta(p.autoLock), href: `${from}/lock` },
-    ...(p.passkey ? [] : [{ id: 'password', title: T.password, meta: T.passwordMeta, href: `${from}/password` }]),
+    p.passkey
+      ? { id: 'use-password', title: TO_PASSWORD.title, meta: TO_PASSWORD.meta, href: `${from}/use-password` }
+      : { id: 'password', title: T.password, meta: T.passwordMeta, href: `${from}/password` },
     ...(!p.passkey && offersPasskey() ? [{ id: 'passkey', title: T.passkey, meta: T.passkeyMeta, href: `${from}/passkey` }] : []),
   ]
 }
 
 /** The Security list's groups and rows, in order. `live`: the wallet's, This browser alone, as only
  * it acts here; else the catalog's for `sample`, every group. `autoLock`: the minutes chosen. */
-export function securityGroups(p: { live: boolean; autoLock: number; sample: Sample; lock: () => void }): SecurityGroup[] {
+export function securityGroups(p: { live: boolean; autoLock: number; sample: Sample; lock: () => void; passkey?: boolean }): SecurityGroup[] {
   const T = SECURITY_TEXTS
   const browser: SecurityGroup = { id: 'browser', rows: browserRows(p) }
   if (p.live) return [browser]
@@ -270,7 +275,7 @@ export function LockPanel() {
 /** The Security list. */
 function SecurityList(props: { live: boolean; sample: Sample }) {
   const db = useWallet().env.db
-  const groups = securityGroups({ live: props.live, autoLock: autoLockOf(db), sample: props.sample, lock: () => lock(db) })
+  const groups = securityGroups({ live: props.live, autoLock: autoLockOf(db), sample: props.sample, lock: () => lock(db), passkey: vaultView(db).passkey })
   return (
     <Screen title={SECURITY_TEXTS.title} back="/" testid="security" data={{ words: props.live ? '' : String(props.sample.words) }}>
       {vaultView(db).status !== 'none' && (
@@ -430,6 +435,20 @@ function PasskeyScreen(props: { back: string }) {
           </ScreenFoot>
         </form>
       )}
+    </Screen>
+  )
+}
+
+/** Use a password instead: the passkey, then a new password twice; `back`, Security or Settings. With
+ * a password as the lock already, Change your password. */
+function UsePasswordScreen(props: { back: string }) {
+  const db = useWallet().env.db
+  // the way as the screen opened: once the password is set, the screen stays and says so
+  const [had] = useState(vaultView(db).passkey)
+  if (!had) return <PasswordScreen back={props.back} />
+  return (
+    <Screen title={TO_PASSWORD.title} back={props.back} testid="security-use-password">
+      <PasskeyToPassword foot />
     </Screen>
   )
 }
@@ -1112,13 +1131,14 @@ function CheckScreen(props: { sample: Sample; result?: 'match' | 'differ' }) {
   )
 }
 
-/** The screen a /security/… route opens, and /settings/lock, /settings/password and
- * /settings/passkey, which go back to Settings. `live`: the wallet's, This browser alone. */
+/** The screen a /security/… route opens, and /settings/lock, /settings/password, /settings/passkey
+ * and /settings/use-password, which go back to Settings. `live`: the wallet's, This browser alone. */
 export function SecurityPage(props: { p: string[]; live?: boolean }) {
   const p = props.p
   if (p[1] === 'lock') return <AutoLockScreen back={`/${p[0]}`} />
   if (p[1] === 'password') return <PasswordScreen back={`/${p[0]}`} />
   if (p[1] === 'passkey') return <PasskeyScreen back={`/${p[0]}`} />
+  if (p[1] === 'use-password') return <UsePasswordScreen back={`/${p[0]}`} />
   if (props.live) return <SecurityList live sample={A} />
   const sample = p[1] === '24' ? B : A
   const rest = p.slice(sample === B ? 2 : 1)

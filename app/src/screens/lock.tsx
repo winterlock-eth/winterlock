@@ -4,7 +4,7 @@ import type { ComponentChildren, RefObject } from 'preact'
 import { useEffect, useId, useRef, useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
 import { short } from '../lib/chain'
-import { offersPasskey, passkey } from '../lib/passkey'
+import { type ToPassword, offersPasskey, passkey } from '../lib/passkey'
 import { osOf } from '../lib/platform'
 import {
   AUTO_LOCK_CHOICES,
@@ -46,8 +46,27 @@ const TEXTS = {
   settingsIntro: 'Choose when Winterlock locks by itself, lock it now, or change your password.',
   settingsRiskLabel: 'What the lock protects',
   settingsRisk: 'The keys Winterlock keeps in this browser are encrypted with your lock. While it is unlocked, malware on this computer or anything that takes over this browser can use them.',
+  settingsIntroPasskey: 'Choose when Winterlock locks by itself, lock it now, or use a password instead of your passkey.',
   autoLockLabel: 'Lock automatically',
   saved: 'Saved',
+}
+
+/** A password in the passkey's place (PasskeyToPassword), under Security, in Settings too. */
+export const TO_PASSWORD = {
+  title: 'Use a password instead',
+  meta: 'Unlock with a password you choose.',
+  lead: 'You’ll unlock with a password, and hold a button to confirm what you send. Your passkey no longer opens this wallet here.',
+  first: 'First, confirm with your passkey. It stays your lock until the new password is set.',
+  confirm: 'Confirm with your passkey',
+  asking: 'Waiting for your passkey',
+  copy: 'It protects the same keys. An old copy of this browser’s data still opens with your passkey.',
+  setting: 'Setting your password',
+  set: 'Set the password',
+  done: 'Your password is your lock now.',
+  /** the wallet can't delete it: only where it is saved can */
+  stays: 'The passkey itself stays saved on your device or in your password manager until you delete it there.',
+  home: 'Back to Home',
+  lock: 'Lock now',
 }
 
 function useVault(db: IDBDatabase) {
@@ -142,6 +161,48 @@ function AutoLock() {
   return null
 }
 
+/** A new password, typed twice, by the setup's rules: the fields with their hint and what is wrong,
+ * and `ready`, which says it when the form is sent. */
+function useNewPassword() {
+  const [a, setA] = useState('')
+  const [b, setB] = useState('')
+  const [problem, setProblem] = useState<PasswordProblem | null>(null)
+  // what is typed now, both fields read after the render (a password manager fills both at once)
+  useEffect(() => {
+    if (problem && newPasswordProblem(a, b) !== problem) setProblem(null)
+  }, [a, b])
+  const long = (s: string) => [...s].length >= MIN_LENGTH
+  const hint = !(long(a) && long(b)) && problem !== 'short'
+  const ready = () => {
+    const p = newPasswordProblem(a, b)
+    setProblem(p)
+    return !p
+  }
+  const fields = (
+    <>
+      <label class="lock__field">
+        Password
+        <input class="input lock__input" type="password" data-testid="password-new" autocomplete="new-password" value={a} onInput={(e) => setA((e.target as HTMLInputElement).value)} />
+      </label>
+      <label class="lock__field">
+        The same again
+        <input class="input lock__input" type="password" data-testid="password-again" autocomplete="new-password" value={b} onInput={(e) => setB((e.target as HTMLInputElement).value)} />
+      </label>
+      {hint && (
+        <p class="t-muted t-small" data-testid="password-hint">
+          {TEXTS.length} {TEXTS.longer}.
+        </p>
+      )}
+      {problem && (
+        <p class="error" role="alert" data-testid="password-problem" data-problem={problem}>
+          {TEXTS.problem[problem]}
+        </p>
+      )}
+    </>
+  )
+  return { a, b, fields, ready }
+}
+
 /** The first password, before a setup starts. Where this browser can keep a passkey, the setup asks
  * first how to lock it (screens/passkey.tsx, LockChoice); "Use a password instead" there leads here.
  * `path`: the setup's route, for the choice's line on a lost passkey. */
@@ -149,21 +210,11 @@ export function CreatePassword(props: { path?: string }) {
   const db = useWallet().env.db
   // the setup's choice of the lock first, where this browser can keep a passkey
   const [chosen, setChosen] = useState(false)
-  const [a, setA] = useState('')
-  const [b, setB] = useState('')
-  const [problem, setProblem] = useState<PasswordProblem | null>(null)
+  const { a, b, fields, ready } = useNewPassword()
   const act = useAction()
-  // what is typed now, both fields read after the render (a password manager fills both at once)
-  useEffect(() => {
-    if (problem && newPasswordProblem(a, b) !== problem) setProblem(null)
-  }, [a, b])
-  const long = (s: string) => [...s].length >= MIN_LENGTH
-  const hint = !(long(a) && long(b)) && problem !== 'short'
   async function submit(e: Event) {
     e.preventDefault()
-    const p = newPasswordProblem(a, b)
-    setProblem(p)
-    if (p) return
+    if (!ready()) return
     await act.run(async (step) => {
       checkNewPassword(a, b)
       step('Setting your password')
@@ -177,24 +228,7 @@ export function CreatePassword(props: { path?: string }) {
         <p data-testid="password-lead">{TEXTS.createLead}</p>
       </div>
       <form class="spaced" id="password-new" onSubmit={submit}>
-        <label class="lock__field">
-          Password
-          <input class="input lock__input" type="password" data-testid="password-new" autocomplete="new-password" value={a} onInput={(e) => setA((e.target as HTMLInputElement).value)} />
-        </label>
-        <label class="lock__field">
-          The same again
-          <input class="input lock__input" type="password" data-testid="password-again" autocomplete="new-password" value={b} onInput={(e) => setB((e.target as HTMLInputElement).value)} />
-        </label>
-        {hint && (
-          <p class="t-muted t-small" data-testid="password-hint">
-            {TEXTS.length} {TEXTS.longer}.
-          </p>
-        )}
-        {problem && (
-          <p class="error" role="alert" data-testid="password-problem" data-problem={problem}>
-            {TEXTS.problem[problem]}
-          </p>
-        )}
+        {fields}
         <ErrorLine error={act.error} />
         <Progress step={act.step} started={act.started} />
       </form>
@@ -220,6 +254,90 @@ export function CreatePassword(props: { path?: string }) {
         </button>
       </ScreenFoot>
     </Screen>
+  )
+}
+
+/** A password in the passkey's place (Q389), Security's screen (screens/security.tsx) and a fold of
+ * the local build's Settings: the passkey first, then the new password twice, by the setup's rules.
+ * The passkey stays the lock until the password is set (lib/vault.ts, changeToPassword). Leaving
+ * forgets the passkey's answer. `foot`: the buttons as the screen's foot. */
+export function PasskeyToPassword(props: { foot?: boolean }) {
+  const db = useWallet().env.db
+  const act = useAction()
+  const { a, b, fields, ready } = useNewPassword()
+  const [change, setChange] = useState<{ to: ToPassword } | null>(null)
+  const [done, setDone] = useState(false)
+  const prompt = useRef<AbortController | null>(null)
+  useEffect(() => () => prompt.current?.abort(), [])
+  async function confirm() {
+    if (act.busy) return
+    const p = (prompt.current = new AbortController())
+    const to = await act.run(() => passkey().toPassword(db, p.signal))
+    if (to && !p.signal.aborted) setChange({ to })
+  }
+  async function submit(e: Event) {
+    e.preventDefault()
+    if (!change || act.busy || !ready()) return
+    if (await act.run(async (step) => (step(TO_PASSWORD.setting), await change.to(a, b), true))) {
+      setChange(null)
+      setDone(true)
+    }
+  }
+  const buttons = (children: ComponentChildren) => (props.foot ? <ScreenFoot testid="security-foot">{children}</ScreenFoot> : <div class="actions">{children}</div>)
+  if (done)
+    return (
+      <>
+        <p class="okline" role="status" data-testid="to-password-done">
+          {TO_PASSWORD.done}
+        </p>
+        <p data-testid="to-password-stays">{TO_PASSWORD.stays}</p>
+        {buttons(
+          <>
+            <a class="btn btn--primary" href="#/" data-testid="to-password-home">
+              {TO_PASSWORD.home}
+            </a>
+            <button type="button" class="btn btn--secondary" data-testid="to-password-lock" onClick={() => lock(db)}>
+              {TO_PASSWORD.lock}
+            </button>
+          </>,
+        )}
+      </>
+    )
+  if (!change)
+    return (
+      <>
+        <p>{TO_PASSWORD.lead}</p>
+        <p>{TO_PASSWORD.first}</p>
+        <ErrorLine error={act.error} />
+        <p class="sr-only" role="status" aria-live="polite">
+          {act.busy ? TO_PASSWORD.asking : ''}
+        </p>
+        {buttons(
+          <button type="button" class="btn btn--primary" data-testid="to-password-confirm" aria-busy={act.busy} disabled={act.busy} onClick={confirm}>
+            <svg class="btn__icon" aria-hidden="true" focusable="false">
+              <use href={icon('lock-biometric')} />
+            </svg>
+            <span class="btn__labels">
+              <span data-s="rest">{TO_PASSWORD.confirm}</span>
+              <span data-s="busy">{PASSKEY.waitingWord}</span>
+            </span>
+          </button>,
+        )}
+      </>
+    )
+  return (
+    <form class="spaced" data-testid="to-password-form" onSubmit={submit}>
+      <p>{TEXTS.createLead}</p>
+      {fields}
+      <ErrorLine error={act.error} />
+      <Progress step={act.step} started={act.started} />
+      <p class="t-muted t-small">{TO_PASSWORD.copy}</p>
+      {buttons(
+        <button type="submit" class="btn btn--primary" data-testid="to-password-set" disabled={act.busy}>
+          {TO_PASSWORD.set}
+        </button>,
+      )}
+    </form>
   )
 }
 
@@ -490,7 +608,8 @@ function LockScreen(props: {
 
 const LOCK_LABELS: Record<number, string> = { 10: 'after 10 minutes without use', 60: 'after 1 hour without use', 480: 'after 8 hours without use', 0: 'only when the browser closes' }
 
-/** Settings: the auto-lock, the lock now, and a new password. Nothing before a password is set. */
+/** Settings: the auto-lock, the lock now, and a new password, in the passkey's place where one is
+ * the lock. Nothing before there is a lock. */
 export function LockSettings() {
   const app = useWallet()
   const db = app.env.db
@@ -503,6 +622,8 @@ export function LockSettings() {
   const [changed, setChanged] = useState(false)
   const [saved, setSaved] = useState(false)
   const act = useAction()
+  // the fold that puts a password in the passkey's place stays once it has, for what it says then
+  const [hadPasskey] = useState(v.passkey)
   if (v.status === 'none') return null
   async function choose(n: number) {
     setSaved(false)
@@ -534,7 +655,7 @@ export function LockSettings() {
   return (
     <Panel title="Password and lock" testid="lock-panel">
       <p class="t-small">
-        {TEXTS.settingsIntro} <Term tip={TEXTS.settingsRisk}>{TEXTS.settingsRiskLabel}</Term>
+        {v.passkey ? TEXTS.settingsIntroPasskey : TEXTS.settingsIntro} <Term tip={TEXTS.settingsRisk}>{TEXTS.settingsRiskLabel}</Term>
       </p>
       <label>
         {TEXTS.autoLockLabel}
@@ -557,6 +678,12 @@ export function LockSettings() {
           Lock now
         </button>
       </div>
+      {hadPasskey && <details class="disclosure" data-testid="to-password">
+        <summary class="disclosure__summary">{TO_PASSWORD.title}</summary>
+        <div class="disclosure__body">
+          <PasskeyToPassword />
+        </div>
+      </details>}
       {!v.passkey && <details class="disclosure" data-testid="password-change">
         <summary class="disclosure__summary">Change your password</summary>
         <form class="disclosure__body" onSubmit={change}>

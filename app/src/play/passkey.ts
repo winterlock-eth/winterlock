@@ -9,7 +9,7 @@
 // doesn't unlock (`unlock: 'fails'`).
 
 import { PASSKEY_ERRORS, type Passkey, type PasskeyKind, type PasskeyRecord, passkey, setPasskey } from '../lib/passkey'
-import { changePassword, createVault, unlock, vaultView } from '../lib/vault'
+import { type PasskeyVault, changePassword, changeToPassword, createPasskeyVault, createVault, isPasskeySecret, openForPassword, unlock, unlockWithPasskey, vaultRecord, vaultView } from '../lib/vault'
 import { PASSWORD } from './world'
 
 /** The three devices: with a passkey as the lock, with the password and able to keep a passkey,
@@ -58,7 +58,38 @@ export function standInPasskey(device: PasskeyDevice, answers: PasskeyAnswers = 
       if (!made || answers.unlock === 'fails') throw new Error(PASSKEY_ERRORS.unconfirmed)
       return true
     },
+    toPassword: async (db, signal) => {
+      if (answers.unlock === 'waits') return new Promise<null>((done) => signal?.addEventListener('abort', () => done(null)))
+      if (!made || answers.unlock === 'fails') throw new Error(PASSKEY_ERRORS.unchanged)
+      return async (password, again) => {
+        await changePassword(db, PASSWORD, password, again)
+        made = null
+      }
+    },
   }
+}
+
+/** The sample wallet with a passkey as its lock in the vault itself, where password() (play/world.ts)
+ * gives it the sample password: its screens then say and ask what a passkey's wallet does. The
+ * passkey answers with a secret of this page's, at once; `closes`: its prompt is closed each time. */
+export async function lockWithPasskey(db: IDBDatabase, closes = false) {
+  const secret = () => new Uint8Array(32).fill(7)
+  await createPasskeyVault(db, { id: '0x01', transports: ['internal'], kind: 'platform' }, crypto.getRandomValues(new Uint8Array(32)), secret())
+  const kept = async (at: IDBDatabase) => {
+    const rec = await vaultRecord(at)
+    if (rec?.kdf !== 'WebAuthn-PRF') throw new Error('No passkey is set in this browser.')
+    return rec as PasskeyVault
+  }
+  setPasskey({
+    ...standInPasskey('without'),
+    registered: async (at) => ((await vaultRecord(at))?.kdf === 'WebAuthn-PRF' ? { kind: 'platform' } : null),
+    unlock: async (at) => !closes && (await unlockWithPasskey(at, await kept(at), secret())) === 'opened',
+    confirm: async (at) => !closes && (await isPasskeySecret(at, await kept(at), secret())),
+    toPassword: async (at) => {
+      const opened = closes ? null : await openForPassword(at, await kept(at), secret())
+      return opened && ((password, again) => changeToPassword(at, opened, password, again))
+    },
+  })
 }
 
 /** A seed's step: the stand-in for `device` in the stub's place, before the app opens. */

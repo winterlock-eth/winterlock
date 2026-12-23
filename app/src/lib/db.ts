@@ -246,8 +246,10 @@ export async function reserveFlatUse(db: IDBDatabase, key: string, previous: Sea
 
 /** Writes settings of the wallet whose keys are in the record `keys`, only while that record is
  * there, in one transaction: a wallet deleted meanwhile (wipe) leaves nothing to the next one. The
- * caller holds the lock under which `keys` is first written, so the record is its own wallet's. */
-export async function writeOfWallet(db: IDBDatabase, keys: string, records: { key: string; value: unknown }[], mode: 'put' | 'add' = 'put'): Promise<void> {
+ * caller holds the lock under which `keys` is first written, so the record is its own wallet's.
+ * `sent`: what the error adds where a payment may be on its way. */
+export async function writeOfWallet(db: IDBDatabase, keys: string, records: { key: string; value: unknown }[], mode: 'put' | 'add' = 'put',
+  sent = ' A payment it already sent may still go through.'): Promise<void> {
   const sealed = await Promise.all(records.map((r) => sealRecord(db, 'settings', r)))
   const t = db.transaction('settings', 'readwrite', STRICT)
   const fin = done(t)
@@ -267,7 +269,7 @@ export async function writeOfWallet(db: IDBDatabase, keys: string, records: { ke
     }
   }
   await fin.catch((e) => {
-    throw deleted ? new Error('This wallet was deleted from this browser. A payment it already sent may still go through.') : e
+    throw deleted ? new Error(`This wallet was deleted from this browser.${sent}`) : e
   })
 }
 

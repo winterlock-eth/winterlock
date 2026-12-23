@@ -21,7 +21,7 @@ import { flatRelayerTerms } from '../lib/flat-relay'
 import { type FlatOutcome, isNotice, outcomeId } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
 import { onSubmitSettled, submitClock, submitSeen, submitStrip } from '../lib/submit-strip'
-import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HeaderStrip, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
+import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HeaderStrip, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
 import { FlatConnectedSites, FlatSiteBar, useFlatSiteAsk, useFlatSites } from './flat-sites'
@@ -31,6 +31,7 @@ import { Install, Welcome } from './onboarding'
 import { type ReadyAt, type ReadyPath, ReadyOver } from './ready-over'
 import { ReceiveAddress } from './receive-address'
 import Security from './security'
+import { SetupReview } from './setup-review'
 import { Intro, introAt, setupAt } from './side-doors'
 import { SubmitStrip } from './submit-strip'
 import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
@@ -372,22 +373,23 @@ export default function BrowserWallet({ path }: { path: string }) {
     if (path === '/') return reload(true)
     go('/')
   }
+  if (review)
+    return (
+      <SetupReview
+        network={{ chain: review.chain, name: flatNetworkName(review.chain) }}
+        safe={review.safe}
+        owner={review.owner}
+        passkey={!!vaultView(env.db).passkey}
+        act={act}
+        onConfirm={confirm}
+        terms={testnets && <SetupTerms chain={review.chain} />}
+      />
+    )
   return (
-    <Screen title={review ? 'Create a new wallet' : 'Opening wallet'} testid="wallet-setup">
-      {review && <>
-        <p class="note note--pending" data-testid="setup-network" data-chain={review.chain}>{flatNetworkName(review.chain)} · Test funds only</p>
-        {testnets && <SetupTerms chain={review.chain} />}
-        <p>This creates a Safe with one owner. This browser holds the manager key and a reusable device key that can sign transactions and messages for this Safe.</p>
-        <Addr value={review.safe} label="Safe" testid="wallet-safe" full />
-        <Addr value={review.owner} label="Winterlock owner" testid="wallet-owner" full />
-        <p>No backup. Losing {vaultView(env.db).passkey ? 'the passkey' : 'the password'} or deleting this browser’s data loses access to this wallet.</p>
-      </>}
+    <Screen title="Opening wallet" testid="wallet-setup">
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
-      {!review && act.error && <button class="btn btn--secondary" type="button" onClick={() => reload(false)}>Try again</button>}
-      {review && <ScreenFoot testid="wallet-setup-foot">
-        <HoldButton label="Hold to create wallet" testid="wallet-confirm" signs disabled={act.busy} onDone={confirm} />
-      </ScreenFoot>}
+      {act.error && <button class="btn btn--secondary" type="button" onClick={() => reload(false)}>Try again</button>}
     </Screen>
   )
 }

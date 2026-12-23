@@ -14,6 +14,7 @@ import { isMemberCode } from './chain'
 import { get, remove, setting, writeOfWallet, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatMemberRuntime, flatWallet } from './flat-address'
+import { ext } from './extension'
 import { flatDeadline } from './flat-deadline'
 import { checkTestnetCode, flatNetworkName, flatRpcUrl, flatTestnets, isFlatTestnet } from './flat-networks'
 import {
@@ -240,6 +241,7 @@ async function connectTestnet(chain: number | undefined) {
   const client = clientFor(url, 1_000, 2)
   const id = await client.getChainId()
   if (id !== chain) throw new Error(`The RPC for ${flatNetworkName(chain)} is on chain ${id}.`)
+  await readWritten(chain)
   const account: Address = zeroAddress
   const send = async (_to: Address, _data: Hex, _value = 0n): Promise<TransactionReceipt> => {
     throw new Error('Direct sends are disabled on the test networks.')
@@ -299,15 +301,44 @@ export async function whenShown<T>(
   }
 }
 
-/** The block of the last write each connection waited for on a test network. A node behind it still
- * has the state from before the write. */
-const written = new WeakMap<Local, bigint>()
+/** The block of the last write the wallet waited for on each test network, and when: for every
+ * connection of this page, and in the extension for its other pages too (storage.session: a public
+ * block number). A node behind it still has the state from before the write. */
+const written = new Map<number, { block: bigint; at: number }>()
+/** How long a write's block counts. A network still behind it then has dropped it, or its node has
+ * stopped: the wallet reads what there is, rather than refuse for as long as the browser is open. */
+export const WRITTEN_MS = 5 * 60_000
+const writtenName = (chain: number) => `winterlock-written:${chain}`
 
-/** The latest block, never one before the connection's last write (`written`): a node behind it
- * doesn't show the write yet (NotShownError). */
+/** Keeps the later of `block` and the one kept for `chain`. */
+function keepWritten(chain: number, block: bigint, at: number) {
+  const kept = written.get(chain)
+  if (!kept || block > kept.block || at - kept.at >= WRITTEN_MS) written.set(chain, { block, at })
+}
+
+/** A write of `local`'s that this page waited for, in the block `block`. */
+async function noteWritten(local: Local, block: bigint) {
+  if (!local.testnet) return
+  const at = Date.now()
+  keepWritten(local.chain, block, at)
+  // only the other pages lose it if this fails
+  await ext()?.storage?.session?.set({ [writtenName(local.chain)]: { block: String(block), at } }).catch(() => {})
+}
+
+/** What another page of the extension kept for `chain`, for a new connection. */
+async function readWritten(chain: number) {
+  const name = writtenName(chain)
+  const got = await ext()?.storage?.session?.get([name]).catch(() => undefined)
+  const kept = got?.[name] as { block?: unknown; at?: unknown } | undefined
+  if (typeof kept?.block === 'string' && /^\d+$/.test(kept.block) && typeof kept.at === 'number') keepWritten(chain, BigInt(kept.block), kept.at)
+}
+
+/** The latest block, never one before the network's last write (`written`): a node behind it
+ * doesn't show the write yet (NotShownError, which whenShown waits out for a bounded time). */
 async function shownBlock(local: Local): Promise<bigint> {
   const blockNumber = await local.client.getBlockNumber()
-  if (blockNumber < (written.get(local) ?? 0n)) throw new NotShownError(local.chain)
+  const kept = local.testnet ? written.get(local.chain) : undefined
+  if (kept && blockNumber < kept.block && Date.now() - kept.at < WRITTEN_MS) throw new NotShownError(local.chain)
   return blockNumber
 }
 
@@ -646,6 +677,10 @@ export function replaceFlatDevice(env: Env, manager: Core, local: Local, reviewe
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => enroll(env, manager, local, step, reviewed))
 }
 
+/** Writes the wallet's keys again, only while they are still in this browser: a wallet deleted in
+ * another tab, while this one waited for the chain or the relayer, stays deleted (#396). */
+const saveKeys = (db: IDBDatabase, value: Keys) => writeOfWallet(db, SETTING, [{ key: SETTING, value }], 'put', '')
+
 async function newDevice(core: Core): Promise<Device> {
   const seed = crypto.getRandomValues(new Uint8Array(32))
   const device = await core.call<{ publicKey: Uint8Array; keptLeaves: Uint8Array }>('newDeviceKey', { seed, derivation: EVM })
@@ -663,7 +698,8 @@ async function createKeys({ db, core }: Env, manager: Core, local: Local, step: 
     ...(review ? { enrolling: true as const } : {}),
     manager: bytesToHex(material), managerDerivation: EVM, managerSeed: bytesToHex(managerSeed), chain, since, ...await newDevice(core),
   }
-  await writeStrict(db, 'settings', [{ key: SETTING, value }], 'add')
+  // nothing in a browser whose lock was deleted meanwhile
+  await writeOfWallet(db, 'vault', [{ key: SETTING, value }], 'add', '')
   return stored(db)
 }
 
@@ -693,7 +729,7 @@ export function confirmEnrollment(env: Env, manager: Core, local: Local, review:
     const keys = await stored(env.db)
     if (!keys.enrolling || keys.publicKey !== review.device) throw new Error('The reviewed enrollment changed.')
     delete keys.enrolling
-    await writeStrict(env.db, 'settings', [{ key: SETTING, value: keys }])
+    await saveKeys(env.db, keys)
     return state
   })
 }
@@ -752,7 +788,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   if (enrollment) {
     // Refuse to deploy the counterpart of an unexpected existing contract.
     await whenShown(local, async () => {
-      const block = await client.getBlockNumber()
+      const block = await shownBlock(local)
       if (ownerCode) await readMember(local, owner, initial.manager, block)
       if (safeCode) await readSafe(local, safe, owner, block)
     })
@@ -778,7 +814,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   // and another still a block behind it.
   const hasSafe = !!safeCode || !relayer
   const { block, existing } = await whenShown(local, async () => {
-    const block = await client.getBlockNumber()
+    const block = await shownBlock(local)
     const existing = ownerCode || !relayer ? await readMember(local, owner, initial.manager, block) : undefined
     if (hasSafe) await readSafe(local, safe, owner, block)
     return { block, existing }
@@ -814,7 +850,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     if (state.registration !== expected) throw new Error('The expected replacement registration is missing.')
     assertUnlocked(db)
     if (!keyOf(db)) throw new Error('Unlock the wallet first.')
-    await writeStrict(db, 'settings', [{ key: SETTING, value }])
+    await saveKeys(db, value)
     await core.call('forgetKeys')
     return readFlat(env, local)
   }
@@ -834,7 +870,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
       pending = { device, registration, invalidate, head: current.digest, expected: bootstrap.grantStamp(DEVICE, head, deviceGrant(device)) }
       assertUnlocked(db)
       if (!keyOf(db)) throw new Error('Unlock the wallet first.')
-      await writeStrict(db, 'settings', [{ key: SETTING, value: { ...initial, pending } }])
+      await saveKeys(db, { ...initial, pending })
     }
     if (pending.expected !== bootstrap.grantStamp(DEVICE, head, deviceGrant(pending.device)))
       throw new Error('The expected replacement registration changed.')
@@ -893,7 +929,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
         : await client.getTransactionReceipt({ hash })
       if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.to?.toLowerCase() !== MULTISEND.address.toLowerCase())
         throw new Error('Unexpected sponsored setup receipt.')
-      if (local.testnet) written.set(local, receipt.blockNumber)
+      await noteWritten(local, receipt.blockNumber)
       if (retire) {
         const events = parseEventLogs({ abi: OWNER_ABI, eventName: 'GroupRetired', logs: receipt.logs })
         if (!events.some(l => getAddress(l.address) === owner && l.args.group === 1n && l.args.epoch === head.epoch))
@@ -951,17 +987,21 @@ export async function flatMessage(env: Env, local: Local, hash: Hex, reviewed?: 
   return signature
 }
 
-/** A team Safe at one block, and this browser's live payment key for it with its row's context. */
+/** A team Safe at one block, and this browser's live payment key for it with its row's context;
+ * never at a block before the wallet's last write (shownBlock), which it waits for. */
 async function readTeam(local: Local, k: Keys, safe: Address) {
   if (k.enrolling) throw new Error('Confirm the wallet setup first.')
   if (k.pending) throw new Error('Open the local wallet again to finish device replacement.')
   if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
   const { owner, safe: own } = await addresses(local, k.manager)
   if (safe === own) throw new Error('This is the wallet’s own Safe.')
-  const blockNumber = await shownBlock(local)
-  const [{ member, plan }, read] = await Promise.all([
-    readMember(local, owner, k.manager, blockNumber), readTeamSafe(local, safe, owner, blockNumber),
-  ])
+  const { blockNumber, member, plan, read } = await whenShown(local, async () => {
+    const blockNumber = await shownBlock(local)
+    const [{ member, plan }, read] = await Promise.all([
+      readMember(local, owner, k.manager, blockNumber), readTeamSafe(local, safe, owner, blockNumber),
+    ])
+    return { blockNumber, member, plan, read }
+  })
   const state: TeamAccount = { owner, safe, ...read }
   const team = k.teams?.find(t => t.chain === local.chain && t.safe === safe && !t.retired)
   if (!team) return { blockNumber, member, state }
@@ -1016,7 +1056,7 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
     const entry: Team = { chain, safe: state.safe, row: String(row), registration: bootstrap.grantStamp(row, head, next), key }
     k = { ...k, teams: team ? teams.map(t => t === team ? entry : t) : [...teams, entry] }
     assertUnlocked(db)
-    await writeStrict(db, 'settings', [{ key: SETTING, value: k }])
+    await saveKeys(db, k)
     const deadline = await flatDeadline(client, blockNumber)
     const ctx = context(chain, owner, bootstrap.plan, 0n, bootstrap.stamp)
     const body = hexToBytes(encodeAbiParameters(
@@ -1054,7 +1094,7 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
           : await client.getTransactionReceipt({ hash })
         if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.to?.toLowerCase() !== MULTISEND.address.toLowerCase())
           throw new Error('Unexpected sponsored grant receipt.')
-        if (local.testnet) written.set(local, receipt.blockNumber)
+        await noteWritten(local, receipt.blockNumber)
         const events = parseEventLogs({ abi: OWNER_ABI, eventName: 'Written', logs: receipt.logs })
         if (!events.some(l => getAddress(l.address) === owner && l.args.row === row && l.args.stamp === entry.registration))
           throw new Error('No matching payment key registration receipt.')
@@ -1062,8 +1102,7 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
     } else await local.send(owner, encodeFunctionData({
       abi: OWNER_ABI, functionName: 'edit', args: [0n, row, next, { deadline, proof: grant }, possession, 0n],
     }))
-    const done = await stored(db)
-    const granted = (await whenShown(local, () => readTeam(local, done, state.safe))).state
+    const granted = (await readTeam(local, await stored(db), state.safe)).state
     if (granted.registration !== entry.registration) throw new Error('The expected payment key registration is missing.')
     return granted
   })
@@ -1104,7 +1143,7 @@ export function teamVote(env: Env, local: Local, safe: Address, tx: SafeTx) {
     const envelope = await vote(env, team.key, chain, state.safe, ctx, false, payload)
     const signature = contractSignature(state.owner, envelope)
     const value: TeamVote = { registration: team.registration, signature }
-    await writeStrict(env.db, 'settings', [{ key, value }])
+    await writeOfWallet(env.db, SETTING, [{ key, value }], 'put', '')
     return { hash, signature }
   })
 }
@@ -1383,7 +1422,7 @@ export async function holdFlatPayment(env: Env, local: Local, intent: FlatIntent
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     if (!tree) throw new Error('Only D6 payments can be held.')
     const { k, approval } = await approvePayment(env, local, intent, step, quote, tree, { hold: true })
-    await writeStrict(env.db, 'settings', [{ key: SETTING, value: { ...k, tree: { ...k.tree, held: approval } } }])
+    await saveKeys(env.db, { ...k, tree: { ...k.tree!, held: approval } })
   })
 }
 
