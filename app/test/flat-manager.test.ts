@@ -41,7 +41,7 @@ it('clears the previous manager even on a failed reopen and rejects unknown path
 })
 
 it('derives the public vectors’ manager keys of 12 and of 24 words, by the seed’s length', () => {
-  const ops = flatManagerOps(core)
+  const ops = flatManagerOps(wasm)
   for (const [path, derivation] of [['direct', DIRECT], ['subroot', EVM]] as const) {
     const cases = vectors[path].winterlock.managers
     expect(new Set(cases.map(c => c.entropy.length))).toEqual(new Set([34, 66]))
@@ -51,7 +51,7 @@ it('derives the public vectors’ manager keys of 12 and of 24 words, by the see
 })
 
 it('writes a seed as BIP-39’s words and reads them back, and refuses others without repeating a word', () => {
-  const ops = flatManagerOps(core)
+  const ops = flatManagerOps(wasm)
   const words = (seed: Hex) => (ops.managerWords({ seed: hexToBytes(seed) }, noop) as string[]).join(' ')
   const seed = (text: string) => toHex(ops.managerSeed({ text }, noop) as Uint8Array)
   // BIP-39's own vectors (trezor/python-mnemonic, vectors.json)

@@ -12,7 +12,7 @@ import { shownName } from './account-networks'
 import { assertWalletProfile, browserWallet } from './browser-profile'
 import { isMemberCode } from './chain'
 import { get, remove, setting, writeOfWallet, writeStrict } from './db'
-import { EVM, type Derivation, derivation } from './derivation'
+import { DIRECT, EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatMemberRuntime, flatWallet } from './flat-address'
 import { ext } from './extension'
 import { flatDeadline } from './flat-deadline'
@@ -92,9 +92,18 @@ interface Keys extends Device {
   // A prepared identity is not yet a wallet. Only explicit confirmation
   // of these addresses can submit or resume the initial enrollment.
   enrolling?: true
+  /** The manager seed was drawn here and nothing has been sent with it yet: until its words are
+   * checked, another length or a restored wallet can still take its place. */
+  fresh?: true
+  /** The person has written down this seed's recovery words and checked them, or typed them in. */
+  wordsChecked?: true
+  /** A wallet brought back by its words whose fresh payment key isn't on the network yet. Until
+   * then the device fields hold the public key on the network alone, without its secret. */
+  restoring?: true
   tree?: FlatTree & { held?: Held; installing?: boolean }
   manager: Hex
   managerDerivation?: Derivation
+  /** The BIP-39 entropy of the recovery words: 32 bytes for 24 words, 16 for 12. */
   managerSeed: Hex
   chain: number
   /** A final block of the chain when these keys were made (finalBlock), so before the owner and
@@ -438,6 +447,14 @@ export function context(chain: number, owner: Address, plan: Hex, row: bigint, s
   return hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,address,bytes32,uint128,bytes32'), [BigInt(chain), owner, plan, row, stamp]))
 }
 
+/** The wallet on the network isn't as its keys made it: its `manager` (or how it checks signatures),
+ * or its `safe`'s signers. */
+export class WalletChangedError extends Error {
+  constructor(readonly what: 'manager' | 'safe', message: string) {
+    super(message)
+  }
+}
+
 export async function readMember(local: Local, owner: Address, manager: Hex, blockNumber: bigint) {
   const { client, chain } = local
   await checkedMember(local, owner, manager, blockNumber)
@@ -450,7 +467,7 @@ export async function readMember(local: Local, owner: Address, manager: Hex, blo
   ])
   const bootstrap = flatBootstrap(chain, owner, profile, manager)
   if (!active || plan !== bootstrap.plan || root.key.material !== manager || root.key.profile !== profile ||
-      root.key.rights !== 3 || root.stamp !== bootstrap.stamp) throw new Error('The flat manager or verifier changed.')
+      root.key.rights !== 3 || root.stamp !== bootstrap.stamp) throw new WalletChangedError('manager', 'The flat manager or verifier changed.')
   return { member, row, plan }
 }
 
@@ -503,7 +520,7 @@ export async function readSafe(local: Local, safe: Address, owner: Address, bloc
   ])
   const expected = cosigner ? [owner, cosigner] : [owner]
   if (cosigner === owner || owners.length !== expected.length || !expected.every(a => owners.includes(a)) ||
-      threshold !== BigInt(expected.length)) throw new Error('The Safe owner or threshold changed.')
+      threshold !== BigInt(expected.length)) throw new WalletChangedError('safe', 'The Safe owner or threshold changed.')
   if (cosigner && await client.getCode({ address: cosigner, blockNumber }))
     throw new Error('Expected an EOA co-signer.')
   return { nonce, balance }
@@ -687,33 +704,88 @@ async function newDevice(core: Core): Promise<Device> {
   return { deviceDerivation: EVM, publicKey: bytesToHex(device.publicKey), seed: bytesToHex(seed), keptLeaves: bytesToHex(device.keptLeaves) }
 }
 
-async function createKeys({ db, core }: Env, manager: Core, local: Local, step: typeof stepNone, review = false) {
+export type WordCount = 12 | 24
+const seedWords = (k: Pick<Keys, 'managerSeed'>): WordCount => hexToBytes(k.managerSeed).length === 32 ? 24 : 12
+
+/** A new manager key from the seed of `words` recovery words, 24 unless the person chose 12. */
+async function newManager(manager: Core, words: WordCount) {
+  const seed = crypto.getRandomValues(new Uint8Array(words === 24 ? 32 : 16))
+  const material = await manager.call<Uint8Array>('openFlatManager', { seed, derivation: EVM })
+  const made = { manager: bytesToHex(material), managerDerivation: EVM as Derivation, managerSeed: bytesToHex(seed) }
+  seed.fill(0)
+  return made
+}
+
+async function createKeys({ db, core }: Env, manager: Core, local: Local, step: typeof stepNone, review = false, words: WordCount = 24) {
   step('Creating and encrypting the manager and device keys')
   const { chain } = local
   // Read before the keys exist: no contract of theirs can be in a block at or under it.
   const since = String(await finalBlock(local.client, chain))
-  const managerSeed = crypto.getRandomValues(new Uint8Array(16))
-  const material = await manager.call<Uint8Array>('openFlatManager', { seed: managerSeed, derivation: EVM })
   const value: Keys = {
-    ...(review ? { enrolling: true as const } : {}),
-    manager: bytesToHex(material), managerDerivation: EVM, managerSeed: bytesToHex(managerSeed), chain, since, ...await newDevice(core),
+    ...(review ? { enrolling: true as const, fresh: true as const } : {}), ...await newManager(manager, words), chain, since, ...await newDevice(core),
   }
   // nothing in a browser whose lock was deleted meanwhile
   await writeOfWallet(db, 'vault', [{ key: SETTING, value }], 'add', '')
   return stored(db)
 }
 
+/** Whether the keys' seed can still be replaced: made here, its words not checked, so its address
+ * was never shown, and nothing sent with it. */
+const replaceable = (k: Keys) => !!k.enrolling && !!k.fresh && !k.wordsChecked && !k.pending && !k.tree
+
+/** What the screens need to know of the keys in this browser, without a secret: null before there
+ * are any. `unwritten`: a setup whose words aren't checked yet, so nothing has been made. */
+export async function walletKeys(db: IDBDatabase) {
+  const k = await savedKeys(db)
+  return k ? { chain: k.chain, words: seedWords(k), checked: !!k.wordsChecked, enrolling: !!k.enrolling, restoring: !!k.restoring, unwritten: replaceable(k) } : null
+}
+
+/** This wallet's recovery words, from the seed its manager key is derived from, checked against that
+ * key first. `replaceable`: another length can still be chosen (chooseWords). The caller shows them
+ * and keeps them nowhere. */
+export async function recoveryWords(env: Env, manager: Core) {
+  const k = await stored(env.db)
+  const seed = hexToBytes(k.managerSeed)
+  try {
+    await manager.call('openFlatManager', { seed, derivation: k.managerDerivation, expected: hexToBytes(k.manager) })
+    return { words: await manager.call<string[]>('managerWords', { seed }), checked: !!k.wordsChecked, replaceable: replaceable(k) }
+  } finally {
+    seed.fill(0)
+  }
+}
+
+/** A setup's seed drawn again for `words` words, while it can still be replaced. */
+export function chooseWords(env: Env, manager: Core, local: Local, words: WordCount) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const k = await stored(env.db)
+    if (seedWords(k) === words) return
+    if (!replaceable(k) || k.chain !== local.chain) throw new Error('This wallet’s recovery words can’t be changed any more.')
+    const since = String(await finalBlock(local.client, local.chain))
+    const value: Keys = { ...k, ...await newManager(manager, words), since }
+    assertUnlocked(env.db)
+    await saveKeys(env.db, value)
+  })
+}
+
+/** Keeps, sealed, that the person has checked the written words. */
+export function markWordsChecked(db: IDBDatabase) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const k = await stored(db)
+    if (!k.wordsChecked) await saveKeys(db, { ...k, wordsChecked: true })
+  })
+}
+
 export type Enrollment = { chain: number; owner: Address; safe: Address; device: Hex }
 
 /** Prepare keys under the same lock as enrollment, without any chain write.
  * A reload always reviews the same sealed identity, even after a lost reply. */
-export async function prepareEnrollment(env: Env, manager: Core, local: Local, step = stepNone): Promise<Enrollment> {
+export async function prepareEnrollment(env: Env, manager: Core, local: Local, step = stepNone, words: WordCount = 24): Promise<Enrollment> {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     await assertWalletProfile(env.db)
     assertUnlocked(env.db)
     if (!keyOf(env.db)) throw new Error('Unlock the wallet first.')
     await requireNoPayment(env.db)
-    const keys = await savedKeys(env.db) ?? await createKeys(env, manager, local, step, true)
+    const keys = await savedKeys(env.db) ?? await createKeys(env, manager, local, step, true, words)
     if (!keys.enrolling || keys.chain !== local.chain || keys.pending || keys.tree)
       throw new Error('This profile cannot start a new enrollment.')
     const { owner, safe } = await addresses(local, keys.manager)
@@ -725,6 +797,9 @@ export function confirmEnrollment(env: Env, manager: Core, local: Local, review:
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     await assertWalletProfile(env.db)
     await requireNoPayment(env.db)
+    // before anything is sent: from here the seed stays, even if the reply is lost
+    const prepared = await stored(env.db)
+    if (prepared.fresh && prepared.publicKey === review.device) await saveKeys(env.db, { ...prepared, fresh: undefined })
     const state = await enroll(env, manager, local, step, undefined, undefined, review)
     const keys = await stored(env.db)
     if (!keys.enrolling || keys.publicKey !== review.device) throw new Error('The reviewed enrollment changed.')
@@ -845,7 +920,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   const activate = async ({ device, expected }: NonNullable<Keys['pending']>) => {
     // The retirement of group 1 took every team key with it.
     const teams = initial.teams?.map(({ key: _, ...team }): Team => ({ ...team, retired: true }))
-    const value = { ...initial, ...device, pending: undefined, tree: undefined, teams }
+    const value = { ...initial, ...device, pending: undefined, restoring: undefined, tree: undefined, teams }
     const { state } = await signingState(local, value)
     if (state.registration !== expected) throw new Error('The expected replacement registration is missing.')
     assertUnlocked(db)
@@ -956,6 +1031,158 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   }
   if ((await live(local, k)).state.registration !== stamp) throw new Error('The expected device registration is missing.')
   return pending ? activate(pending) : verify()
+}
+
+/** Typed recovery words refused: `count` of them, the word at a position, or their checksum. The
+ * words themselves are never in it. */
+export class WordsError extends Error {
+  constructor(readonly reason: 'count' | 'word' | 'checksum', readonly n = 0) {
+    super('These aren’t the recovery words of a wallet.')
+  }
+}
+
+/** What the typed words rule on the network: `absent`, no wallet of theirs yet; `live`, a wallet
+ * this browser can pay from once it has a fresh key; `manager`, their key was replaced since;
+ * `safe`, the wallet's signers or settings were changed since; `other`, a state this wallet has no
+ * safe way on from. */
+export type FoundState = 'absent' | 'live' | 'manager' | 'safe' | 'other'
+export interface Found { chain: number; owner: Address; safe: Address; words: WordCount; state: FoundState }
+
+type Ruled = Omit<Found, 'chain' | 'words'> & { material?: Hex; registration: Hex; head: { digest: Hex; epoch: bigint; writes: bigint } }
+
+/** The wallet of the manager key `manager` on the network, at one block. */
+async function ruledBy(local: Local, manager: Hex): Promise<Ruled> {
+  const { client } = local
+  const { owner, safe } = await addresses(local, manager)
+  const at = { owner, safe, registration: zeroHash as Hex, head: EMPTY_HEAD }
+  return whenShown(local, async () => {
+    const blockNumber = await shownBlock(local)
+    const [ownerCode, safeCode] = await Promise.all([client.getCode({ address: owner, blockNumber }), client.getCode({ address: safe, blockNumber })])
+    if (!ownerCode) return { ...at, state: 'absent' }
+    try {
+      const { member, row } = await readMember(local, owner, manager, blockNumber)
+      const head = await client.readContract({ ...member, functionName: 'head', args: [1n] })
+      const now = { ...at, registration: row.stamp, material: row.key.material, head }
+      const empty = head.digest === zeroHash && head.writes === 0n
+      const none = row.stamp === zeroHash && empty && head.epoch === 0n
+      if (safeCode) await readSafe(local, safe, owner, blockNumber)
+      if (none) return { ...now, state: 'absent' }
+      // a payment key as this wallet grants it, or a group retired and granted nothing since
+      const granted = row.stamp !== zeroHash && row.key.profile === profile && row.key.scope === safe && row.key.rights === RIGHTS
+      const retired = row.stamp === zeroHash && empty && head.epoch > 0n
+      return { ...now, state: safeCode && (granted || retired) ? 'live' : 'other' }
+    } catch (e) {
+      if (e instanceof WalletChangedError) return { ...at, state: e.what }
+      if (e instanceof SafeSetupError) return { ...at, state: 'safe' }
+      throw e
+    }
+  })
+}
+
+// The seed behind a Found, kept beside it: never on an object a screen holds, shows or logs.
+const foundSeeds = new WeakMap<Found, { seed: Uint8Array; derivation: Derivation; manager: Hex }>()
+
+/** Clears the seed of the words typed for `found`. */
+export function forgetFound(found: Found) {
+  foundSeeds.get(found)?.seed.fill(0)
+  foundSeeds.delete(found)
+}
+
+/** The wallet that 12 or 24 typed words rule on this network, by both derivations a wallet of this
+ * browser can have. Reads only: nothing is written here or on the network. */
+export async function findFromWords(env: Env, manager: Core, local: Local, text: string, step = stepNone): Promise<Found> {
+  await assertWalletProfile(env.db)
+  assertUnlocked(env.db)
+  let seed: Uint8Array
+  try {
+    seed = await manager.call<Uint8Array>('managerSeed', { text })
+  } catch (e) {
+    const code = /\b(count|word|checksum)(?::(\d+))?$/.exec((e as Error).message)
+    if (!code) throw new Error('Couldn’t read these words. Try again.')
+    throw new WordsError(code[1] as WordsError['reason'], Number(code[2] ?? 0))
+  }
+  try {
+    step('Looking for your wallet')
+    let first: { found: Found; key: { derivation: Derivation; manager: Hex } } | undefined
+    for (const path of [EVM, DIRECT] as Derivation[]) {
+      const material = bytesToHex(await manager.call<Uint8Array>('openFlatManager', { seed, derivation: path }))
+      const { owner, safe, state } = await ruledBy(local, material)
+      const found: Found = { chain: local.chain, owner, safe, words: seed.length === 32 ? 24 : 12, state }
+      if (!first || state !== 'absent') first = { found, key: { derivation: path, manager: material } }
+      if (state !== 'absent') break
+    }
+    foundSeeds.set(first!.found, { seed: seed.slice(), ...first!.key })
+    return first!.found
+  } finally {
+    seed.fill(0)
+  }
+}
+
+/** Brings back the reviewed wallet `found` in this browser. Its keys are sealed first, with a fresh
+ * payment key; then, where the wallet is on the network, every payment key granted before is retired
+ * and the fresh one granted, as a replaced device's is. Where it isn't, the prepared enrollment is
+ * returned, for confirmEnrollment. No one-time or payment key is ever made from the words. */
+export async function restoreWallet(env: Env, manager: Core, local: Local, found: Found, step = stepNone): Promise<Enrollment | FlatAccount> {
+  return await navigator.locks.request(SETTING, { mode: 'exclusive' }, async (): Promise<Enrollment | FlatAccount> => {
+    const { db, core } = env
+    await assertWalletProfile(db)
+    assertUnlocked(db)
+    if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+    await requireNoPayment(db)
+    const secret = foundSeeds.get(found)
+    if (!secret || found.chain !== local.chain || (found.state !== 'absent' && found.state !== 'live')) throw new Error('Type your recovery words again.')
+    const there = await savedKeys(db)
+    if (there && !replaceable(there)) throw new Error('This browser already has a wallet.')
+    const now = await ruledBy(local, secret.manager)
+    if (now.owner !== found.owner || now.safe !== found.safe || now.state !== found.state) throw new Error('The wallet changed on the network just now. Type your recovery words again.')
+    step('Creating and encrypting this browser’s new payment key')
+    const device = await newDevice(core)
+    // `since` is left out: the wallet may be older than this browser's first look at it
+    const base = { manager: secret.manager, managerDerivation: secret.derivation, managerSeed: bytesToHex(secret.seed), chain: local.chain, wordsChecked: true as const }
+    const value: Keys = now.state === 'absent' ? { ...base, enrolling: true, ...device } : { ...base, restoring: true, ...freshGrant(local.chain, now, secret.manager, device) }
+    assertUnlocked(db)
+    if (there) await saveKeys(db, value)
+    else await writeOfWallet(db, 'vault', [{ key: SETTING, value }], 'add', '')
+    forgetFound(found)
+    if (now.state === 'absent') return { chain: local.chain, owner: now.owner, safe: now.safe, device: device.publicKey }
+    return enroll(env, manager, local, step)
+  })
+}
+
+/** The keys' part for a fresh `device` in the place of the payment key on the network, whose public
+ * key alone is known: enroll takes it as a replacement already sealed. */
+function freshGrant(chain: number, now: Ruled, manager: Hex, device: Device) {
+  const stamp = now.registration
+  const head = stamp === zeroHash ? now.head : { ...EMPTY_HEAD, epoch: now.head.epoch + 1n }
+  const expected = flatBootstrap(chain, now.owner, profile, manager)
+    .grantStamp(DEVICE, head, { profile, material: device.publicKey, scope: now.safe, start: 0n, height: 0, rights: RIGHTS })
+  return {
+    deviceDerivation: EVM as Derivation, publicKey: stamp === zeroHash ? '0x' as Hex : now.material!, seed: '0x' as Hex, keptLeaves: '0x' as Hex,
+    pending: { device, registration: stamp, head: now.head.digest, expected },
+  }
+}
+
+/** The address of a wallet whose restoring stopped midway, read from the keys alone. */
+export async function restoringWallet(db: IDBDatabase, local: Local) {
+  const k = await stored(db)
+  return { chain: k.chain, ...await addresses(local, k.manager).then(({ owner, safe }) => ({ owner, safe })) }
+}
+
+/** Finishes a restoring that stopped midway, with the payment key already sealed for it, against the
+ * network as it is now: another browser may have restored the wallet meanwhile. */
+export function finishRestore(env: Env, manager: Core, local: Local, step = stepNone) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const k = await stored(env.db)
+    if (!k.restoring || !k.pending || k.chain !== local.chain) throw new Error('There is no wallet to finish restoring.')
+    const now = await ruledBy(local, k.manager)
+    if (now.state !== 'live') throw new WalletChangedError(now.state === 'safe' ? 'safe' : 'manager', 'This wallet was changed on the network since you typed its words.')
+    const { device } = k.pending
+    if (now.material !== device.publicKey || now.registration === zeroHash) {
+      assertUnlocked(env.db)
+      await saveKeys(env.db, { ...k, ...freshGrant(local.chain, now, k.manager, device) })
+    }
+    return enroll(env, manager, local, step)
+  })
 }
 
 async function vote(env: Env, k: Device, chain: number, safe: Address, ctx: Uint8Array, message: boolean, payload: Uint8Array) {
