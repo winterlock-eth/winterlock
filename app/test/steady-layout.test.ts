@@ -80,7 +80,8 @@ describe('a flow’s action stands in the screen’s foot (Max: “make the CTA 
 
   it('each flow’s screen keeps its action there', () => {
     for (const [file, ids] of Object.entries({
-      'recovery-words': ['words-written', 'words-next', 'check-show-again'],
+      'own-words': ['words-show'],
+      'restore-wallet': ['restore-find', 'restore-go', 'restore-create', 'restore-again', 'restore-finish'],
       security: ['password-change-submit'],
       lock: ['password-set'],
       passkey: ['lock-choice-passkey', 'lock-choice-password'],
@@ -90,6 +91,8 @@ describe('a flow’s action stands in the screen’s foot (Max: “make the CTA 
       const feet = [...read(`../src/screens/${file}.tsx`).matchAll(/<ScreenFoot[\s\S]*?<\/ScreenFoot>/g)].map((m) => m[0]).join('\n')
       for (const id of ids) expect(feet, id).toContain(`"${id}"`)
     }
+    // the words' screens take their buttons from the setup, Security or the catalog
+    for (const slot of ['foot', 'next', 'again']) expect(read('../src/screens/recovery-words.tsx')).toContain(`<ScreenFoot testid="words-actions">{props.${slot}}</ScreenFoot>`)
   })
 
   it('at the panel’s foot on a short screen, stuck there on a long one; what takes focus scrolls clear of it', () => {

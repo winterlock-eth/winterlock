@@ -4,7 +4,7 @@
 // lock as 2A6 too (Q320), with no passkey offered. Each lock state starts from the
 // sample's password, records and team Safe, the vault under the sample password, which the
 // stand-in's passkey opens. The states are the play page's older stand-ins, whose manager key sets
-// this browser up again, except those named -flat: the flat wallet's, with no backup (NO_BACKUP).
+// this browser up again, except those named -flat: the flat wallet's, which only its recovery words restore (NO_BACKUP).
 
 import { enqueue } from '../lib/dapp-ext'
 import { setPasskey } from '../lib/passkey'
@@ -53,7 +53,7 @@ const lockedPassword = async (db: IDBDatabase, w: World) => {
   await lock(db)
 }
 
-/** The flat wallet's: no backup. */
+/** The flat wallet's: its recovery words alone. */
 const flat = (seed: (db: IDBDatabase, w: World) => Promise<void>) => async (db: IDBDatabase, w: World) => {
   NO_BACKUP.on = true
   await seed(db, w)
@@ -108,7 +108,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'signup-lock-choice-flat',
-    label: 'The setup’s choice in the flat wallet, which has no backup (Q320): the foot’s line “One lock only. If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.”',
+    label: 'The setup’s choice in the flat wallet, which only its recovery words restore (Q320): the foot’s line “One lock only. If you lose it, only your recovery words can restore this wallet.”',
     route: '/setup/start/create',
     seed: flat(setup()),
   },
@@ -157,7 +157,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'locked-passkey-stuck-flat',
-    label: 'The passkey’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your passkey, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.” and the hold to delete; no manager key, no recovery words, no fold under the lead',
+    label: 'The passkey’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your passkey, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have recovery words”. Without them, it can’t be opened again.” and the hold to delete; no manager key, no recovery words, no fold under the lead',
     route: '/',
     seed: flat(locked('with')),
     then: () => click('[data-testid="forgot"]'),
@@ -198,7 +198,7 @@ export const PASSKEY_STATES: State[] = [
   },
   {
     id: 'locked-stuck-flat',
-    label: 'The password’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.” and the hold to delete',
+    label: 'The password’s lock in the flat wallet, “Can’t unlock?” open (Q320): “Without your password, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have recovery words”. Without them, it can’t be opened again.” and the hold to delete',
     route: '/',
     seed: flat(lockedPassword),
     then: () => click('[data-testid="forgot"]'),

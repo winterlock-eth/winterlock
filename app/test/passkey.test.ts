@@ -19,7 +19,7 @@ import { PASSKEY_STATES } from '../src/play/states-passkey'
 import { STATES } from '../src/play/states'
 import { PASSWORD } from '../src/play/world'
 import { CreatePassword, Unlock } from '../src/screens/lock'
-import { NO_BACKUP, TEXTS, lockFace, setupPlace, unlockName } from '../src/screens/passkey'
+import { NO_BACKUP, TEXTS, lockFace, setupPlace, withoutWords, unlockName } from '../src/screens/passkey'
 import { WalletContext } from '../src/wallet-context'
 import { DomEvent, MiniDocument, type MiniElement } from './mini-dom'
 
@@ -101,14 +101,16 @@ describe('the words', () => {
     expect(line('/setup/start/phone')).toBe('One lock only. If you lose it, pair your phone with this browser again.')
   })
 
-  it('the flat wallet, which has no backup: the setup’s line and the lock’s say so on every path, nothing of a manager key or recovery words', () => {
+  it('the flat wallet, which only its recovery words restore: the setup’s line and the lock’s say so; a paired phone’s setup, which has none, says there is no way back', () => {
     expect(NO_BACKUP.on).toBe(false)
     NO_BACKUP.on = true
-    for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/device/phone', '/setup/start/phone'])
-      expect(`${TEXTS.oneLock} ${TEXTS.lost(setupPlace(path))}`).toBe('One lock only. If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.')
-    expect(TEXTS.forgotLead('passkey')).toBe('Without your passkey, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
-    expect(TEXTS.forgotLead('password')).toBe('Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
-    for (const t of [TEXTS.lost('words'), TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')]) expect(t).not.toMatch(/manager key|recovery words|phone|board/)
+    for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/device/phone', '/setup/start/words'])
+      expect(`${TEXTS.oneLock} ${TEXTS.lost(setupPlace(path), false, withoutWords(path))}`).toBe('One lock only. If you lose it, only your recovery words can restore this wallet.')
+    for (const path of ['/setup/start/phone', '/flat', '/flat/chains'])
+      expect(TEXTS.lost(setupPlace(path), false, withoutWords(path))).toBe('If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.')
+    expect(TEXTS.forgotLead('passkey')).toBe('Without your passkey, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have recovery words”. Without them, it can’t be opened again.')
+    expect(TEXTS.forgotLead('password')).toBe('Without your password, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have recovery words”. Without them, it can’t be opened again.')
+    for (const t of [TEXTS.lost('words'), TEXTS.forgotLead('passkey'), TEXTS.forgotLead('password')]) expect(t).not.toMatch(/manager key|phone|board|no backup/)
   })
 
   it('with a manager key, the password’s lock says the passkey’s sentences with the password', () => {
@@ -316,7 +318,7 @@ describe('in a page', () => {
     expect(doc.activeElement).toBe(square)
   })
 
-  it('Can’t unlock? on the password’s lock: with a manager key its sentences and fold; in the flat wallet no backup, and no fold', async () => {
+  it('Can’t unlock? on the password’s lock: with a manager key its sentences and fold; in the flat wallet its recovery words alone, and no fold', async () => {
     let db = await locked()
     await use(stub)
     await show(db, Unlock)
@@ -328,7 +330,7 @@ describe('in a page', () => {
     db = await locked()
     await show(db, Unlock)
     await act(() => q('forgot')!.click())
-    expect(q('forgot-lead')!.textContent).toBe('Without your password, this wallet can’t be opened again: it has no backup. The only way on is to delete it here and start a new wallet.')
+    expect(q('forgot-lead')!.textContent).toBe('Without your password, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have recovery words”. Without them, it can’t be opened again.')
     expect(q('forgot-details')).toBeNull()
     expect(q('forget-all')).not.toBeNull()
   })
@@ -559,7 +561,7 @@ describe('in a page', () => {
     expect(TEXTS.readForgotLead(true, true)).toContain('your password above')
     expect(TEXTS.readForgotLead(true, true)).toContain('recovery guardian')
     expect(TEXTS.readForgotLead(false, true)).toContain('your password above')
-    expect(TEXTS.readForgotLead(false, true)).toContain('has no backup')
+    expect(TEXTS.readForgotLead(false, true)).toContain('only if you have its recovery words')
   })
 })
 

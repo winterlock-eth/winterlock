@@ -292,7 +292,6 @@ export default function BrowserWallet({ path }: { path: string }) {
   if (path === '/settings') return withAlerts(
     <Screen title="Settings" back="/" testid="settings">
       <LockSettings />
-      <p class="t-small">{testnets ? 'Test networks' : 'Local Anvil'} · Test funds only · No backup</p>
       <ExtensionVersion />
     </Screen>
   )
@@ -352,7 +351,6 @@ export default function BrowserWallet({ path }: { path: string }) {
         {reminder}
         {results(view)}
         <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
-        <p class="t-small">No backup. Deleting your browser data loses this wallet.</p>
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>
       </Screen>
     ))
