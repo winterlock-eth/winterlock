@@ -157,6 +157,8 @@ try {
   await open()
   await panel.click('welcome-create')
   await panel.until("location.hash === '#/setup/start/create'", 'creation route')
+  await panel.until(el('lock-choice-password') + ' !== null', 'passkey or password')
+  await panel.click('lock-choice-password')
   await panel.until(el('password-new') + ' !== null', 'fresh vault')
   for (const id of ['password-new', 'password-again']) await set(id, PASSWORD)
   await panel.click('password-set')

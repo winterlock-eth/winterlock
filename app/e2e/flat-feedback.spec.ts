@@ -38,6 +38,7 @@ test('feedback warns before leaving the extension and sends no wallet or screen 
     await expect(warning).not.toBeVisible()
     await expect(feedback).toBeFocused()
     await page.getByTestId('welcome-create').click()
+    await page.getByTestId('lock-choice-password').click()
     await page.getByTestId('password-new').fill('disposable test text')
     // on a screen with a bar, Feedback is in the bar's menu, which hands focus back to its button
     const menu = page.getByRole('button', { name: 'Menu' })
