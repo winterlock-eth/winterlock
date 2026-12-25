@@ -3,7 +3,7 @@
 //!
 //! Experimental. Upstream is under audit and may change, and a change there changes keys and
 //! signatures here. This signer is tested against the reference signer, not proved. It is a key
-//! type of its own: it shares no key, no address and no code with [`crate::leansphincs`] and
+//! type of its own: its keys, its hashes and its code are not those of [`crate::leansphincs`] and
 //! [`crate::leansphincs_f`], and [`crate::stateless`] does not know it.
 //!
 //! Parameters: n = 20; a hypertree of three layers of heights 5, 5 and 20 from the bottom (30 in
@@ -37,10 +37,11 @@
 //! What a signer stores, as in [`crate::leansphincs_f`]: one level of the kept part of the top
 //! tree. Level c has 2^(b - c) nodes of 20 bytes, and a signature computes the 2^c one-time keys
 //! under the kept node above its leaf anew (613 permutations each) and checks that they hash to
-//! that node. [`DEFAULT_KEPT_LEVEL`] is 1 for the standard profile: 512 nodes, 10,240 bytes, and
-//! 1,227 permutations more for a signature, which is about 85,000 without them. [`plan`] and
-//! [`nodes`] compute any range of the kept nodes, so a platform can split the work of a key (two
-//! cores, workers) and pass them to [`Key::from_nodes`], or cache them ([`Key::kept_nodes`]).
+//! that node. [`DEFAULT_KEPT_LEVEL`] is 1 for the standard profile: 512 nodes, 10,240 bytes. A
+//! signature then takes about 86,100 permutations on average, of which 1,227 are those two
+//! one-time keys and their node. [`plan`] and [`nodes`] compute any range of the kept nodes, so a
+//! platform can split the work of a key (two cores, workers) and pass them to
+//! [`Key::from_nodes`], or cache them ([`Key::kept_nodes`]).
 //!
 //! Signing is deterministic: a key and a message give one signature. Each of its four searches
 //! (the randomizer, and the counter of each layer's WOTS+C signature) stops after [`ATTEMPTS`]
