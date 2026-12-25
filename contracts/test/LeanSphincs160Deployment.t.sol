@@ -147,10 +147,19 @@ contract LeanSphincs160DeploymentTest is Test {
         }
     }
 
-    /// The verifier is already at the shared address, as after another project's deployment of the same bytes
-    /// through the same proxy with the same salt. The script keeps it and sends the adapter alone.
+    /// The verifier is already at the shared address, created by another sender with the plain call that Safe's
+    /// and lean-account's deployments make: the proxy, the zero salt and upstream's creation bytecode. The script
+    /// keeps it and sends the adapter alone.
     function test_existing_verifier_is_kept() public {
-        Create2._deploy(Deployment.VERIFIER_SALT, Deployment.vendored(Deployment.VERIFIER_INITCODE));
+        bytes memory code = Deployment.vendored(Deployment.VERIFIER_INITCODE);
+        vm.prank(makeAddr("another project"));
+        (bool ok, bytes memory created) = Create2.DEPLOYER.call(bytes.concat(bytes32(0), code));
+        assertTrue(ok);
+        assertEq(address(bytes20(created)), 0x65af858d458f0ddD3191473930570205fA8c065F);
+        assertEq(Deployment.VERIFIER, address(bytes20(created)));
+        assertEq(
+            Deployment.VERIFIER.codehash, bytes32(0x7f4f01064748f915da5d2761162d0899c90e50e4071630be24cde7e2200375ba)
+        );
         assertEq(Deployment.VERIFIER.codehash, LeanSphincs.RUNTIME_CODEHASH);
         script.preflight(31337);
         vm.expectRevert("LeanSphincs160Profile deployed code");
@@ -159,6 +168,7 @@ contract LeanSphincs160DeploymentTest is Test {
         new DeployLeanSphincs160().run();
         assertEq(vm.getNonce(Create2.DEPLOYER) - before, 1);
         script.verifyDeployed(31337);
+        assertEq(Deployment.profile().dependency, address(bytes20(created)));
     }
 
     function test_existing_adapter_is_kept() public {

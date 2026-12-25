@@ -1029,10 +1029,24 @@ abstract contract LeanSphincs160RehearsalTest is FlatMigrationFixture, LeanSphin
         proof = bytes.concat(pk, signature(perSafe(what), digest));
     }
 
+    /// Safe's own LeanSphincsSigner gives the same verifier a Safe transaction hash followed by eight zero bytes,
+    /// and one key could sit there and here. A signature of the Safe's hash is valid for that signer and no
+    /// approval for the member, whose digest is another hash.
+    function refuseSafeHash(Profile memory p, SafeTx memory t, bytes memory pk, bytes32 digest) private {
+        bytes32 safeHash = safe.hash(t);
+        bytes memory foreign = signature(perSafe("device/safe-hash"), safeHash);
+        if (stale) return;
+        assertNotEq(safeHash, digest);
+        assertTrue(ILeanSphincs(p.dependency).verify(pk, messageOf(safeHash), foreign));
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        safe.exec(t, pack(envelope(t, bytes.concat(pk, foreign))));
+    }
+
     /// 3. That credential alone approves a payment from the Safe. Verification gas and calldata cost, apart.
     function pay(Profile memory p, bytes memory pk, bytes memory possession) private {
         SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 0);
         (bytes32 digest, bytes memory proof) = approval(t, pk, "device/approval");
+        refuseSafeHash(p, t, pk, digest);
         if (stale) return;
         // The proof of possession is no approval.
         bytes memory signatures = pack(envelope(t, possession));

@@ -141,7 +141,8 @@ def adapter(signer):
 def rehearsal(signer, digests):
     keys = Keys(signer)
     out = header("Signatures of the digests test/flat/LeanSphincs160.t.sol computes for its local Safes (proofs of "
-                 "possession, a payment approval, a manager's statements), each as digest || 8 zero bytes. A label "
+                 "possession, payment approvals, a manager's statements, and under safe-hash a Safe transaction "
+                 "hash itself, which the member must refuse), each as digest || 8 zero bytes. A label "
                  "starts with the name of the key that signs. The digests depend on the test's addresses, chain "
                  "and deadlines: when they change, the test prints the new ones and "
                  "contracts/script/leansphincs160-vectors.py signs them. Public test seeds: never use these keys.")
