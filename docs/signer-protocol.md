@@ -8,7 +8,7 @@ The extension sends the phone one request with the full contents of what it want
 
 | Key | Where it lives | Signs |
 |---|---|---|
-| Manager | Derived from the recovery words, typed for each management request. The phone stores only its public key and signing log, one of each for every set of words the wallet has had. | Grants, retirement, verifier changes, rotation, acceptance of a reset |
+| Manager | Derived from the recovery words, typed for each management request. The one exception: straight after setup, while the app stays open, the grant of the phone's own payment key (kind `01`, holder `0`, row `1 << 64`) is signed with the key of the words just entered. The phone stores only its public key and signing log, one of each for every set of words the wallet has had. | Grants, retirement, verifier changes, rotation, acceptance of a reset |
 | Payment key | Random, encrypted on the phone. A separate one for each chain, Safe and row. | Payments, calls and cancellations. For the wallet's own Safe, also messages. |
 | Guardian key | Random leanSPHINCS-f key, encrypted on a phone set up as a guardian only. That phone holds no wallet and has no words. | Its own enrolment and the release of a reset |
 

@@ -248,6 +248,18 @@ fn risky_management_is_confirmed_twice() {
         assert!(r.needs_words && r.confirm_twice && !r.warnings.is_empty(), "{}", r.title);
     }
     assert!(!review(f.grant(DEVICE, f.safe, 0, false, NOW + 60)).confirm_twice);
+    // Only this phone's key for the wallet's own Safe may skip a second typing after setup.
+    assert!(review(f.grant(DEVICE, f.safe, 0, false, NOW + 60)).own_payment_key);
+    assert!(review(f.grant(DEVICE, f.safe, 2, true, NOW + 60)).own_payment_key);
+    for other in [
+        f.grant(TEAM, SHARED, 0, false, NOW + 60),
+        f.manage(1, &[&[1, 1], &DEVICE.to_be_bytes(), &head, &[0], &[6; 32], &f.safe, &[24]], NOW + 60),
+        f.manage(4, &[&1u64.to_be_bytes(), &0u64.to_be_bytes()], NOW + 60),
+        f.manage(2, &[&[3, 0]], NOW + 60),
+        f.manage(3, &[&WRITTEN, &[1]], NOW + 60),
+    ] {
+        assert!(!review(other).own_payment_key);
+    }
 }
 
 #[test]

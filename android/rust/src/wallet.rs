@@ -702,6 +702,9 @@ pub struct WalletReview {
     pub words_note: String,
     /// A change of the recovery words: whether the app makes the new ones now or asks for them.
     pub next_words: NextWords,
+    /// A payment key on this phone for the wallet's own Safe. Straight after setup, the app may
+    /// approve this one request with the key of the words it was just given.
+    pub own_payment_key: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
@@ -875,6 +878,10 @@ pub fn wallet_review(state: Vec<u8>, request: Vec<u8>, now: u64) -> Result<Walle
         confirm_twice: false,
         words_note: String::new(),
         next_words: NextWords::None,
+        own_payment_key: matches!(
+            &r.body,
+            Body::Management { action: Management::Grant(Grant { holder: Holder::Phone, row: DEVICE, .. }), .. }
+        ),
     });
     match &r.body {
         Body::Management { by, action, .. } => {

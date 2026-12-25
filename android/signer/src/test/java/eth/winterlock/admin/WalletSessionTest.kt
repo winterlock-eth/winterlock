@@ -40,6 +40,7 @@ class WalletSessionTest {
         val review = session.review(grant(5))
         assertEquals("Sign for a shared Safe", review.display.title)
         assertTrue(review.display.needsWords)
+        assertFalse(review.display.ownPaymentKey)
         val reply = words { session.approve(review, it) }
         assertEquals("WLA1", String(reply.copyOf(4)))
         // The reply was lost. The same request, reviewed again, gives the same bytes.
