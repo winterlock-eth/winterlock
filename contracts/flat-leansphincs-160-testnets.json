@@ -1,0 +1,25 @@
+{
+  "status": "experimental",
+  "note": "Testnet record of the experimental leanSPHINCS 160 profile listed in flat-leansphincs-160.json. Both contracts are tested, not proved, and upstream is under audit and may change. The adapter was deployed for a test run. This record approves nothing and grants no mainnet approval.",
+  "chains": {
+    "11155111": {
+      "chainId": 11155111,
+      "name": "Sepolia",
+      "deployer": "0x2B3eC779E37489357070fC8B1a029580057e3eAe",
+      "contracts": {
+        "LeanSphincs": {
+          "address": "0x65af858d458f0ddD3191473930570205fA8c065F",
+          "txHash": "",
+          "block": "",
+          "note": "created by another sender before this record; the runtime hash matched the listing when read on 2026-12-25"
+        },
+        "LeanSphincs160Profile": {
+          "address": "0x323E94759a3bf4ae981d370Fab63D6C50631B116",
+          "txHash": "0xcf5c7fc0bd1dd9137d0346688fe10441bd96a7cd5d7fe215749b73e910e334b4",
+          "block": 12410668
+        }
+      },
+      "status": "deployed"
+    }
+  }
+}

@@ -1,11 +1,12 @@
-//! Native speed of the core, with the inputs of the Python signer's signer/tools/bench.py.
+//! Native speed of the core, with the inputs of the Python signer's signer/tools/bench.py. The last
+//! part, the experimental leanSPHINCS:160-v1 signer, has no counterpart there.
 //! usage: cargo run --release --example speed [--features count]
 
 use std::time::Instant;
 
 use winterlock_core::keccak::{self, keccak256};
 use winterlock_core::keylog::{self, MemoryLog, TreeRef};
-use winterlock_core::{leansphincs, wots};
+use winterlock_core::{leansphincs, leansphincs160, wots};
 
 fn perms() -> String {
     #[cfg(feature = "count")]
@@ -114,6 +115,47 @@ fn main() {
     }
     let (min, med, mean, max) = stats(ts);
     println!("leanSphincs signature: median {med:.0} ms, mean {mean:.0}, min {min:.0}, max {max:.0} (10 signatures)");
+    #[cfg(feature = "count")]
+    println!("  permutations per signature: {}", counts.join(" ").replace(", ", "").replace(" permutations", ""));
+    let _ = counts;
+
+    // leanSPHINCS:160-v1 (experimental), standard profile, stored from the default level
+    let (profile, level) = (leansphincs160::Profile::Standard, leansphincs160::DEFAULT_KEPT_LEVEL);
+    let t = Instant::now();
+    let key = leansphincs160::Key::new(&ks, profile, level).unwrap();
+    println!("leanSPHINCS:160-v1 key, standard profile: {:.0} ms on one thread{}", ms(t), perms());
+    let t = Instant::now();
+    let plan = leansphincs160::plan(&ks, profile, level).unwrap();
+    let mut ns = vec![[0u8; 20]; plan.count as usize];
+    let (a, b) = ns.split_at_mut(plan.count as usize / 2);
+    std::thread::scope(|s| {
+        s.spawn(|| leansphincs160::nodes(&plan.p, &ks, level, plan.count / 2, b));
+        leansphincs160::nodes(&plan.p, &ks, level, 0, a);
+    });
+    let key2 = leansphincs160::Key::from_nodes(&ks, profile, level, ns).unwrap();
+    assert_eq!(key2.public_key(), key.public_key());
+    println!("leanSPHINCS:160-v1 key, standard profile: {:.0} ms on two threads", ms(t));
+    let _ = perms();
+
+    let mut ts = vec![];
+    let mut counts = vec![];
+    for i in 0..10 {
+        let m = leansphincs160::message(&keccak256(format!("m{i}").as_bytes()));
+        let t = Instant::now();
+        let sig = key.sign(&m).unwrap();
+        ts.push(ms(t));
+        counts.push(perms());
+        let t = Instant::now();
+        assert!(leansphincs160::verify(&key.public_key(), &m, &sig));
+        if i == 0 {
+            println!("leanSPHINCS:160-v1 verify: {:.2} ms{}", ms(t), perms());
+        }
+        let _ = perms();
+    }
+    let (min, med, mean, max) = stats(ts);
+    println!(
+        "leanSPHINCS:160-v1 signature: median {med:.0} ms, mean {mean:.0}, min {min:.0}, max {max:.0} (10 signatures)"
+    );
     #[cfg(feature = "count")]
     println!("  permutations per signature: {}", counts.join(" ").replace(", ", "").replace(" permutations", ""));
     let _ = counts;
