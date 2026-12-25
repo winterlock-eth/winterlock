@@ -149,9 +149,11 @@ class SignerActivity : ComponentActivity() {
             p.button("Scan a request") { withCamera(::scanRequest) }.filterTouchesWhenObscured = true
             p.button("Connect a computer", primary = false) { runTask("Opening the wallet", ::identity, ::connect) }
         } else {
-            p.text("This phone approves payments for your wallet. It never goes online.")
-            p.button("Make new words") { newWords(24, NEW_WALLET, ::create) }.filterTouchesWhenObscured = true
-            p.button("I have words", primary = false) { restore() }.filterTouchesWhenObscured = true
+            p.text("This phone approves payments for your wallet. It never goes online. It reads the computer's codes with its camera.")
+            // The camera is asked for here, before any words exist: Android's question would
+            // otherwise come up at the first scan, when leaving the app forgets the words.
+            p.button("Make new words") { withCamera { newWords(24, NEW_WALLET, ::create) } }.filterTouchesWhenObscured = true
+            p.button("I have words", primary = false) { withCamera(::restore) }.filterTouchesWhenObscured = true
             p.button("Guard someone's wallet", primary = false) { guardian() }.filterTouchesWhenObscured = true
         }
         p.warn("For test networks only. Don't use the words of a wallet that holds real money.")
@@ -184,7 +186,7 @@ class SignerActivity : ComponentActivity() {
         p.mono(addressText(about.key), 13f)
         reply(p, code, audio = false) {
             if (held != null) {
-                p.text("Keep the app open. When the computer shows its request, scan it here. If you leave the app first, you will type your words again.")
+                p.text("Keep the app open. When the computer shows its request for this phone's payment key, scan it here. If you leave the app first, or for any other request, you will type your words again.")
                 p.button("Scan the computer's request") { withCamera(::scanRequest) }.filterTouchesWhenObscured = true
             }
         }
@@ -431,9 +433,9 @@ class SignerActivity : ComponentActivity() {
         if (!d.needsWords) {
             return runTask("Signing", { session.approve(request, null) }) { signed(it, single = true) }
         }
-        // Straight after setup, the words' key is still here.
+        // Straight after setup the words' key is still here, for this phone's own payment key only.
         val manager = held
-        if (manager != null && d.nextWords == NextWords.NONE) {
+        if (manager != null && d.ownPaymentKey) {
             return runTask("Signing", { session.approve(request, manager) }) { signed(it, single = false) }
         }
         when (d.nextWords) {

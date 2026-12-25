@@ -24,7 +24,9 @@ guardian's release. A phone set up as a guardian holds one guardian key and no w
 its enrolment and a release, and nothing else. One-time trees (kind `08`) are not built.
 It has its own directory and Keystore aliases, and never opens an earlier version's data.
 The words are never stored. Straight after setup their key stays in memory until the app is
-left, so that the computer's first request can be scanned without typing the words again.
+left, so that the request for this phone's own payment key can be scanned without typing the
+words again. Every other management request asks for the words. The camera permission is asked
+for before any words exist, so that Android's question never interrupts that first scan.
 Its stored state has the mark `WLP2`. The first trial build wrote `WLP1`, which is still read.
 
 In both packages the camera permission limit and the network and backup exclusions remain.
