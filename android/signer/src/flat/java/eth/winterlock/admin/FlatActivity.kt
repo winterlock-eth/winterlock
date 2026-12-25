@@ -132,7 +132,7 @@ class FlatActivity : ComponentActivity() {
         p.title(getString(R.string.app_name))
         p.warn("Anvil • Chain 31337. Use test ETH only. Never enter words from a real wallet or another installation.")
         if (profile == null) {
-            p.text("Make 12 new words for the manager key. The manager approves which key can sign payments. This installation supports one profile and one pairing.")
+            p.text("Make new words for the manager key. The manager approves which key can sign payments. This installation supports one profile and one pairing.")
             p.button("Make new words") { chooseProfile() }.filterTouchesWhenObscured = true
         } else {
             val (cold, paired) = profile
@@ -143,7 +143,7 @@ class FlatActivity : ComponentActivity() {
             } else if (paired) {
                 p.text("This phone is paired. The browser holds the payment key and signs payments and cancellations.")
             }
-            p.text(if (paired) "To repeat this pairing, enter the same 12 manager words made here." else "Enter the 12 manager words made here to complete pairing.")
+            p.text(if (paired) "To repeat this pairing, enter the same manager words made here." else "Enter the manager words made here to complete pairing.")
             p.button("Type my words", primary = !paired || !cold) { typeWords() }.filterTouchesWhenObscured = true
         }
         p.note("Use a secure lock screen. Unlock with a PIN or password within 15 minutes of signing. Only the camera needs permission.")
@@ -166,9 +166,9 @@ class FlatActivity : ComponentActivity() {
     }
 
     // Only the fresh-word flow calls create. Retyping always checks the existing manager.
-    private fun newWords(cold: Boolean) {
+    private fun newWords(cold: Boolean, count: Int = 24) {
         sensitive = true
-        val seed = ByteArray(16)
+        val seed = ByteArray(count * 4 / 3)
         val words = try {
             random.nextBytes(seed)
             wordsOfSeed(seed)
@@ -182,17 +182,20 @@ class FlatActivity : ComponentActivity() {
         val p = Page(this)
         p.title("Your new manager words")
         p.heading(profileName(cold))
-        p.text("Write these 12 words on paper, in order. Keep the paper off the computer. This phone won’t save the words.")
-        p.mono((0 until 6).joinToString("\n") { i ->
-            "%2d %-9s %2d %s".format(i + 1, words[i], i + 7, words[i + 6])
+        p.text("Write these ${words.size} words on paper, in order. Keep the paper off the computer. This phone won’t save the words.")
+        val half = words.size / 2
+        p.mono((0 until half).joinToString("\n") { i ->
+            "%2d %-9s %2d %s".format(i + 1, words[i], i + half + 1, words[i + half])
         }, 18f)
         p.button("I wrote them down") { checkWords(cold, words) }.filterTouchesWhenObscured = true
+        val other = if (words.size == 24) 12 else 24
+        p.button("Make $other words instead", primary = false) { newWords(cold, other) }.filterTouchesWhenObscured = true
         p.button("Forget the words and close", primary = false) { forget() }
         show(p, ::forget)
     }
 
     private fun checkWords(cold: Boolean, words: List<String>) {
-        val positions = (1..12).shuffled(random).take(3).sorted()
+        val positions = (1..words.size).shuffled(random).take(3).sorted()
         val p = Page(this)
         p.title("Check your paper")
         p.text("Type these three words from what you wrote down. This confirms your choice of profile.")
@@ -213,19 +216,19 @@ class FlatActivity : ComponentActivity() {
         show(p) { showWords(cold, words) }
     }
 
-    private fun typeWords() {
+    private fun typeWords(count: Int = 24) {
         sensitive = true
         val p = Page(this)
-        p.title("Your 12 manager words")
+        p.title("Your $count manager words")
         p.warn("Only enter the words made by this installation. Never enter real wallet words.")
         p.text("Type the first letters on these keys. Four letters are enough.")
-        val pad = WordPad(this, (1..12).map { "Word $it" }) { words ->
+        val pad = WordPad(this, (1..count).map { "Word $it" }) { words ->
             val seed = try {
                 seedOfWords(words.joinToString(" "))
             } catch (_: InputException) {
                 val q = Page(this)
                 q.title("Check the words and their order")
-                q.button("Type them again") { typeWords() }
+                q.button("Type them again") { typeWords(count) }
                 q.button("Forget the words and close", primary = false) { forget() }
                 show(q, ::forget)
                 return@WordPad
@@ -233,6 +236,8 @@ class FlatActivity : ComponentActivity() {
             unlock(seed, null)
         }
         p.add(pad.view)
+        val other = if (count == 24) 12 else 24
+        p.button("I have $other words", primary = false) { typeWords(other) }
         show(p, ::forget)
     }
 
@@ -455,8 +460,7 @@ class FlatActivity : ComponentActivity() {
 
     private fun sendReply(p: Page, reply: ByteArray, cold: Boolean) {
         val qr = QrView(this)
-        // The desktop takes raw audio. UR:BYTES wraps the envelope as a CBOR byte string.
-        val codes = QrParts(byteArrayOf(0x59, (reply.size shr 8).toByte(), reply.size.toByte()) + reply)
+        val codes = QrParts(reply)
         val audio = CompanionPlayback(p, reply, worker)
         if (cold) p.button("Scan next request", primary = false) { askCamera() }
         p.button(if (sensitive) "Forget the words and close" else "Done", primary = false) { home() }

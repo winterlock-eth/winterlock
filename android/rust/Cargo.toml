@@ -24,8 +24,7 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 winterlock-core = { path = "../../core", features = ["std"] }
+winterlock-parts = { path = "../testtool/parts" }
 uniffi          = "0.33.0"
 ur              = "0.5.2"
-
-[target.'cfg(not(target_os = "android"))'.dependencies]
 serde_json      = "1"

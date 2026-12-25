@@ -10,7 +10,7 @@ import { flatBootstrap } from './flat-bootstrap'
 import { flatDeadline } from './flat-deadline'
 import {
   DEVICE, OWNER_ABI, type Env, type FlatAccount, type Local,
-  checkedCode, context, readFlat, requireNoPayment, sendFlatBatch, signingState, stored,
+  browserKeys, checkedCode, context, readFlat, requireNoPayment, sendFlatBatch, signingState, stored,
 } from './flat-owner'
 import { flatRelayUrl, sponsorFlat } from './flat-relay'
 import { createFlatTree } from './flat-tree'
@@ -35,7 +35,7 @@ export function enrollFlatTree(env: Env, manager: Core, local: Local, reviewed: 
     const { db } = env
     const { client, chain, relayer } = local
     await requireNoPayment(db)
-    const keys = await stored(db)
+    const keys = browserKeys(await stored(db))
     const { state, blockNumber } = await signingState(local, keys)
     const { safe, owner, registration, nonce } = state
     if (reviewed.owner !== owner || reviewed.safe !== safe || reviewed.registration !== registration ||

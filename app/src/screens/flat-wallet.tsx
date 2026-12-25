@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import { type Hex, formatEther, getAddress, hashMessage, isAddress, parseEther } from 'viem'
 import { useWallet } from '../wallet-context'
 import { FlatSites } from './flat-sites'
+import { SignerTest } from './signer-test'
 import { flatManagerSession } from '../core/flat-manager-client'
 import { enrollFlatTree } from '../lib/flat-d6'
 import {
@@ -401,6 +402,7 @@ export default function FlatWallet() {
           <button class="btn btn--secondary" type="button" disabled={act.busy || !raw} onClick={importPayment} data-testid="flat-import">Review imported payment</button>
         </Panel>
       )}
+      <SignerTest />
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
     </Screen>

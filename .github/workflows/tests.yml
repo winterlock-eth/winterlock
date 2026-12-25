@@ -221,10 +221,14 @@ jobs:
         run: |
           python3 -B -m unittest discover -s app/scripts -p test_store_release.py
           node --test app/scripts/submit-stores.test.mjs
+      - name: The signer app's core as a phone on local chains, for flat-phone-core.test.ts
+        run: cargo build --locked --release -p winterlock-admin-tool --example signer_phone --features winterlock-admin/flat-prototype
       - name: The app
         working-directory: app
         env:
           FLAT_OWNER_TESTS: "1"
+          # A missing phone fails flat-phone-core.test.ts where it would skip it.
+          PHONE_CORE_TESTS: "1"
         run: |
           npm ci --no-audit --no-fund
           npm run wasm

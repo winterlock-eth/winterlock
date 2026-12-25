@@ -2,33 +2,25 @@
 // the local chain (FLAT_READS), ask for guarded Safe messages and send one transaction at a time
 // (flat-site-tx.ts says what it hears). Every request is bound to the page's origin and tab, and
 // each message or transaction gets its own review and hold in the side panel.
-import { type Hex, getTypesForEIP712Domain, toHex } from 'viem'
+import { type Hex, toHex } from 'viem'
 import { WETH, movesOf, transfersOf } from './balance-changes'
-import { type MessageCheck, type MessageView, checkTypedAccounts, personalBytes, personalMessage, typedMessage } from './dapp-message'
 import { type DappListener, broadcast } from './dapp-port'
 import { CODE, RpcFail, USER_REJECTED, printable } from './dapp-rpc'
 import { checkedIntent } from './flat-intent'
 import {
   type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, TwoUnconfirmedError, flatMessage, flatPayment, readFlat,
-  requireNextPayment, requireReviewedAccount,
+  checkPhoneVote, requireNextPayment, requireReviewedAccount,
 } from './flat-owner'
 import { LOW_ETH, LowEth, withFlatRefund } from './flat-relay'
+import { type SiteMessage as Message, flatSiteMessage } from './flat-site-message'
 import { type SiteCall, FLAT_READS, SITE_TX, flatRead, parseSiteTx, siteIntent } from './flat-site-tx'
 import { type CallReview, reviewCall, reviewTokenCall } from './flat-transfer'
 import { noteTokens } from './held-tokens'
 import { quietRefusal, noteRejected } from './quiet'
 import { type SafeTx, mostPaid } from './safe'
+import { PhoneCancelled, refuseWhilePhoneAsks } from './signer-exchange'
 import { assertUnlocked, isLocked } from './sealed'
 import { submit } from './submit-strip'
-
-type Message = {
-  method: 'personal_sign' | 'eth_signTypedData_v4'
-  hash: Hex
-  body: string
-  permit: boolean
-  view?: MessageView
-  check?: MessageCheck
-}
 
 /** A site's transaction as the member reviews it: the wallet's own review of its intent (the
  * relayer's quote, the one-time key, the address book), the Safe transaction with the quoted
@@ -38,6 +30,9 @@ export interface SiteTx {
   tx: SafeTx
   ignored: string[]
 }
+
+// The phone's request reads a site's message from its own module (flat-site-message.ts).
+export { flatSiteMessage }
 
 type Step = (label: string) => void
 
@@ -80,45 +75,15 @@ export const lowEth = (balance: bigint, value: bigint, fee?: bigint) => new Refu
 /** The wallet's own refusals (a plain Error, written for the member) reach the page with their
  * words; an RPC, relayer or network failure as a generic refusal. */
 function refusal(e: unknown, code: number = SITE_TX.refused) {
+  if (e instanceof PhoneCancelled) return rejected()
   if (e instanceof RpcFail) return e
   return new RpcFail(code, e instanceof Error && e.constructor === Error ? e.message : 'The wallet could not check this transaction. See the wallet for details.')
-}
-
-/** Use the same decoder as the side panel. Never display a truncated
- * message, sign a bare hash, or accept a typed request for another network. */
-export function flatSiteMessage(wallet: Pick<FlatAccount, 'safe' | 'owner'>, chain: number, method: string, params: unknown): Message {
-  if (method !== 'personal_sign' && method !== 'eth_signTypedData_v4')
-    throw new RpcFail(CODE.unsupported, 'The local wallet supports only personal_sign and eth_signTypedData_v4.')
-  if (!Array.isArray(params) || params.length !== 2)
-    throw new RpcFail(CODE.params, 'Expected one message and the connected Safe.')
-  if (method === 'personal_sign') {
-    const { hash, view } = personalMessage(params, wallet.safe)
-    const bytes = personalBytes(params, wallet.safe)
-    if (!bytes.length || bytes.length === 32 || bytes.length > 2000)
-      throw new RpcFail(CODE.params, 'Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.')
-    return { method, hash, body: view.text ?? view.hex!, permit: false, view }
-  }
-  const { hash, view } = typedMessage(params, wallet.safe, chain)
-  const data = view.typed!.data!
-  if (data.domain.chainId == null) throw new RpcFail(CODE.params, 'The local wallet requires a chainId in the typed domain.')
-  // viem uses an explicit EIP712Domain if supplied. With an inferred
-  // domain a string-valued chainId can be omitted from the signed hash.
-  const fields = data.types.EIP712Domain ?? getTypesForEIP712Domain({ domain: data.domain })
-  const chainFields = fields.filter(f => f.name === 'chainId')
-  if (chainFields.length !== 1 || chainFields[0].type !== 'uint256' || data.primaryType === 'EIP712Domain')
-    throw new RpcFail(CODE.params, 'The signed domain must include the local chainId as uint256.')
-  const check = checkTypedAccounts({ wallet: true, accounts: [[wallet.safe, 'site'], [wallet.owner, 'owner']] }, data)
-  if (check?.privately) throw rejected()
-  if (check?.refused) throw new RpcFail(CODE.params, check.told ?? check.refused)
-  const raw = JSON.stringify(data, null, 2)
-  if (raw.length > 8000) throw new RpcFail(CODE.params, 'The typed request is too large to review.')
-  return { method, hash, body: raw.split('\n').map(line => printable(line, 8001)).join('\n'), permit: !!view.typed?.permit, view }
 }
 
 /** The wallet's checks of a site's call before the member sees it, as for its own payments: the
  * Safe and its key as reviewed, no pending payment that blocks the next (requireNextPayment), the intent's own rules, the live checks, the
  * relayer's quote, and value plus fee within the balance. */
-async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: SiteCall): Promise<SiteTx> {
+async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: SiteCall, site: string): Promise<SiteTx> {
   const current = await readFlat(env, local)
   await requireNextPayment(env, local, current.nonce).catch(e => {
     throw e instanceof TwoUnconfirmedError ? new RpcFail(SITE_TX.busy, e.message) : busy()
@@ -133,8 +98,8 @@ async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: S
   if (intent.kind === 'call' && intent.value > current.balance)
     throw new RpcFail(SITE_TX.refused, 'The Safe’s balance does not cover the value of this transaction.')
   const review = await (intent.kind === 'erc20'
-    ? reviewTokenCall(env.db, local, current, intent.token, intent.to, intent.amount)
-    : reviewCall(env.db, local, current, { to: intent.to, value: intent.value, data: intent.data })
+    ? reviewTokenCall(env.db, local, current, intent.token, intent.to, intent.amount, site)
+    : reviewCall(env.db, local, current, { to: intent.to, value: intent.value, data: intent.data }, site)
   ).catch(e => { throw e instanceof LowEth ? lowEth(e.balance, e.value, e.fee) : e })
   const tx = review.quote ? withFlatRefund(review.tx, review.quote) : review.tx
   if (tx.value + mostPaid(tx) > current.balance) throw lowEth(current.balance, tx.value, mostPaid(tx))
@@ -194,7 +159,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
         current.cancel(rejected())
       }
       show({ ...base, tx: 'checking', reject: reject_, async approve() {} })
-      reviewSiteTx(env, local, wallet, call).then(tx => {
+      reviewSiteTx(env, local, wallet, call, origin).then(tx => {
         if (pending !== current) return
         show({
           ...base, tx, reject: reject_,
@@ -204,7 +169,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
             // Once the signed payment is saved in this browser, the sheet closes and the strip
             // says it goes out (submit-strip.ts); the delivery goes on here, and the page hears
             // its outcome when it ends: the hash, or, however the delivery failed, that it is pending.
-            const out = submit('sending', local.chain, wallet.safe, s => flatPayment(env, local, tx.review.intent, s, tx.review.quote, tx.review.tree, tx.review.wallet), step)
+            const out = submit('sending', local.chain, wallet.safe, s => flatPayment(env, local, tx.review.intent, s, tx.review.quote, tx.review.tree, tx.review.wallet, origin), step)
             out.saved.then(() => { if (pending === current && shown === id) show() }, () => {})
             try {
               const receipt = await out.done
@@ -231,23 +196,25 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
     })
   }
 
-  function ask(origin: string, tab: number, message: Message | undefined) {
+  function ask(origin: string, tab: number, message?: Message, params: unknown[] = []) {
     return new Promise((resolve, reject) => {
       const current = reserve(origin, tab, reject)
       show({
         id: ++next, origin, chain: local.chain, message,
         reject() {
           if (current.started || pending !== current) return
-          noteRejected(origin)
-          current.cancel(rejected())
+          const refused = message?.check?.refused
+          if (!refused) noteRejected(origin)
+          current.cancel(refused ? new RpcFail(CODE.params, `Winterlock doesn’t sign this: ${refused}`) : rejected())
         },
         async approve() {
-          if (current.started || pending !== current) return
+          if (message && wallet.holder) await refuseWhilePhoneAsks()
+          if (current.started || pending !== current || message?.check?.refused) return
           current.started = true
           try {
             const result = await navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
               if (pending !== current) throw closed()
-              if (message) return flatMessage(env, local, message.hash, wallet)
+              if (message) return flatMessage(env, local, message.hash, wallet, { site: origin, content: { method: message.method, params } })
               requireReviewedAccount(wallet, await readFlat(env, local))
               return [wallet.safe]
             })
@@ -264,6 +231,11 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
             resolve(result)
             if (!message) broadcast()
           } catch (e) {
+            // The phone's request was closed: a rejection of this message, and the page stays connected.
+            if (e instanceof PhoneCancelled) {
+              current.cancel(rejected())
+              throw e
+            }
             if (pending === current && connections.delete(tab)) {
               changed()
               broadcast()
@@ -306,7 +278,10 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
       if (method === 'eth_requestAccounts') return ask(origin, tab, undefined)
       if (method === 'eth_sendTransaction') return transaction(origin, tab, params)
       if (FLAT_READS.has(method)) return flatRead(local.client.transport.url!, method, params)
-      return ask(origin, tab, flatSiteMessage(wallet, local.chain, method, params))
+      const message = flatSiteMessage(wallet, local.chain, method, params)
+      // What the phone doesn't sign opens as a refusal, with its reason.
+      if (wallet.holder) await checkPhoneVote(env.db, local.chain, wallet, { method: message.method, params: params as unknown[] }, origin).catch((e: Error) => { message.check = { refused: e.message } })
+      return ask(origin, tab, message, params as unknown[])
     },
     error(e) {
       // The page may hear parameter errors, never details of a stored key or RPC failure.

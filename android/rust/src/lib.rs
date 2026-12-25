@@ -1,17 +1,20 @@
-//! Offline input and QR helpers for Android diagnostics. Only the opt-in local
-//! laboratory build includes the separate, chain-31337 signing prototype.
+//! The offline signer app's Rust side: words, QR codes, and the wallet that reviews and signs the
+//! extension's requests (docs/signer-protocol.md). Only the opt-in local laboratory build includes
+//! the separate, chain-31337 signing prototype.
 
 use std::{
     fmt,
     sync::{Arc, Mutex},
 };
 use winterlock_core::{hex, phrase};
+use winterlock_parts::Sender;
 
 uniffi::setup_scaffolding!();
 
-#[cfg(not(target_os = "android"))]
-pub mod companion_message;
 pub mod companion_transfer;
+pub mod request;
+pub mod typed_data;
+pub mod wallet;
 pub use companion_transfer::TransferReview;
 #[cfg(any(not(target_os = "android"), feature = "flat-prototype"))]
 pub use companion_transfer::flat_review;
@@ -24,10 +27,6 @@ pub use flat_prototype::*;
 mod flat_manager;
 #[cfg(feature = "flat-prototype")]
 pub use flat_manager::*;
-
-/// Bytes of the payload in each part of an animated QR code: with the part's header and
-/// bytewords' two letters a byte, about 470 characters, a QR code of version 13 to 15.
-pub const FRAGMENT_BYTES: usize = 200;
 
 /// Why something was refused, in words for the screen.
 #[derive(Debug, uniffi::Error)]
@@ -51,30 +50,39 @@ fn words_err(e: phrase::PhraseError) -> InputError {
     InputError::Words(e.to_string())
 }
 
-fn seed16(seed: &[u8]) -> Result<[u8; 16], InputError> {
-    seed.try_into()
-        .map_err(|_| InputError::Words("a 12-word phrase holds 16 bytes".into()))
-}
+const LENGTHS: &str = "a recovery phrase has 24 or 12 words";
 
 // --- words ---
 
-/// The 12 words of 16 bytes of entropy.
+/// The 24 words of 32 bytes of entropy, or the 12 words of 16.
 #[uniffi::export]
 pub fn words_of_seed(seed: Vec<u8>) -> Result<Vec<String>, InputError> {
-    Ok(phrase::to_phrase_12(&seed16(&seed)?)
-        .iter()
-        .map(|w| w.to_string())
-        .collect())
+    let words = if let Ok(seed) = seed.as_slice().try_into() {
+        phrase::to_phrase(seed).to_vec()
+    } else if let Ok(seed) = seed.as_slice().try_into() {
+        phrase::to_phrase_12(seed).to_vec()
+    } else {
+        return Err(InputError::Words(LENGTHS.into()));
+    };
+    Ok(words.into_iter().map(String::from).collect())
 }
 
-/// The 16-byte seed of 12 words as typed (abbreviations of four letters or more, any case,
-/// numbering and punctuation), or what is wrong with them.
+/// The seed of 24 or 12 words as typed (abbreviations of four letters or more, any case,
+/// numbering and punctuation), or what is wrong with them. Words only, no hex form.
 #[uniffi::export]
 pub fn seed_of_words(text: String) -> Result<Vec<u8>, InputError> {
-    Ok(phrase::to_seed_12(&text).map_err(words_err)?.to_vec())
+    use phrase::PhraseError::WordCount;
+    match phrase::parse(&text) {
+        Ok(words) => Ok(phrase::from_words(&words).map_err(words_err)?.to_vec()),
+        Err(WordCount(phrase::WORDS_12)) => {
+            Ok(phrase::to_seed_12(&text).map_err(words_err)?.to_vec())
+        }
+        Err(WordCount(got)) => Err(InputError::Words(format!("{LENGTHS}; this has {got}"))),
+        Err(e) => Err(words_err(e)),
+    }
 }
 
-/// Whether `answer` is word `position` (1 to 12) of `words`, as typed: the backup check.
+/// Whether `answer` is word `position` (from 1) of `words`, as typed: the backup check.
 #[uniffi::export]
 pub fn word_matches(words: Vec<String>, position: u32, answer: String) -> bool {
     position >= 1
@@ -100,30 +108,30 @@ pub fn words_starting(prefix: String, limit: u32) -> Vec<String> {
         .collect()
 }
 
-/// The 16 bytes of a CompactSeedQR for 12 words: the code's byte-mode data itself.
+/// The bytes of a CompactSeedQR for 24 or 12 words: the code's byte-mode data itself.
 #[uniffi::export]
 pub fn seed_of_compact_seed_qr(data: Vec<u8>) -> Result<Vec<u8>, InputError> {
-    if data.len() != 16 {
+    if !matches!(data.len(), 16 | 32) {
         return Err(InputError::Words(format!(
-            "a CompactSeedQR of 12 words holds 16 bytes; this one holds {}",
+            "a CompactSeedQR holds 32 bytes for 24 words or 16 for 12; this one holds {}",
             data.len()
         )));
     }
     Ok(data)
 }
 
-/// The 16-byte seed of a standard SeedQR of 12 words: 48 digits, each word's number in the list
-/// in four.
+/// The seed of a standard SeedQR of 24 or 12 words: 96 or 48 digits, each word's number in the
+/// list in four.
 #[uniffi::export]
 pub fn seed_of_seed_qr(digits: String) -> Result<Vec<u8>, InputError> {
     let d = digits.trim();
-    if d.len() != 48 || !d.bytes().all(|b| b.is_ascii_digit()) {
+    if !matches!(d.len(), 48 | 96) || !d.bytes().all(|b| b.is_ascii_digit()) {
         return Err(InputError::Words(
-            "a SeedQR of 12 words holds 48 digits".into(),
+            "a SeedQR holds 96 digits for 24 words or 48 for 12".into(),
         ));
     }
     let list = phrase::wordlist();
-    let mut words = [""; phrase::WORDS_12];
+    let mut words = vec![""; d.len() / 4];
     for (i, w) in words.iter_mut().enumerate() {
         let n: usize = d[4 * i..4 * i + 4].parse().expect("four digits");
         *w = list.get(n).ok_or_else(|| {
@@ -133,7 +141,12 @@ pub fn seed_of_seed_qr(digits: String) -> Result<Vec<u8>, InputError> {
             ))
         })?;
     }
-    Ok(phrase::from_words_12(&words).map_err(words_err)?.to_vec())
+    if let Ok(words) = words.as_slice().try_into() {
+        Ok(phrase::from_words(words).map_err(words_err)?.to_vec())
+    } else {
+        let words = words.as_slice().try_into().expect("12 words");
+        Ok(phrase::from_words_12(words).map_err(words_err)?.to_vec())
+    }
 }
 
 /// A fixed public sample. The app can check the native bridge and display
@@ -145,37 +158,57 @@ pub fn diagnostic_code() -> String {
     ur::ur::encode(&sample, &ur::Type::Bytes).to_uppercase()
 }
 
-/// Multipart transport for an already encoded CBOR byte string. Codes carry
-/// no authority. The diagnostic activity never passes user data here.
+/// A message as an animated QR code. Codes carry no authority.
 #[derive(uniffi::Object)]
-pub struct QrParts {
-    encoder: Mutex<ur::Encoder<'static>>,
-}
+pub struct QrParts(Mutex<Sender>);
 
 #[uniffi::export]
 impl QrParts {
     #[uniffi::constructor]
-    pub fn new(cbor: Vec<u8>) -> Result<Arc<Self>, InputError> {
-        let encoder = ur::Encoder::new(&cbor, FRAGMENT_BYTES, "bytes")
-            .map_err(|e| InputError::Payload(e.to_string()))?;
-        Ok(Arc::new(Self {
-            encoder: Mutex::new(encoder),
-        }))
+    pub fn new(message: Vec<u8>) -> Result<Arc<Self>, InputError> {
+        let sender = Sender::new(&message).map_err(InputError::Payload)?;
+        Ok(Arc::new(Self(Mutex::new(sender))))
     }
 
     /// The number of fragments before fountain-code redundancy.
     pub fn fragments(&self) -> u32 {
-        self.encoder.lock().unwrap().fragment_count() as u32
+        self.0.lock().unwrap().parts() as u32
     }
 
     /// The next part's text, in capitals (a QR code's alphanumeric mode).
     pub fn next_part(&self) -> String {
-        self.encoder
-            .lock()
-            .unwrap()
-            .next_part()
-            .expect("a part of an encoder that was made")
-            .to_uppercase()
+        self.0.lock().unwrap().next_part().expect("a part of an encoder that was made")
+    }
+}
+
+/// How far an animated code has been read. `of` is 0 before the first part.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct Progress {
+    pub have: u32,
+    pub of: u32,
+    pub done: bool,
+}
+
+/// Reads one code after another, in any order, until an animated code is whole.
+#[derive(Default, uniffi::Object)]
+pub struct Collector(Mutex<winterlock_parts::Collector>);
+
+#[uniffi::export]
+impl Collector {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::default()
+    }
+
+    /// Takes one code's text. Parts of another message start over with it.
+    pub fn take(&self, text: String) -> Result<Progress, InputError> {
+        let p = self.0.lock().unwrap().take(&text).map_err(InputError::Payload)?;
+        Ok(Progress { have: p.have as u32, of: p.of as u32, done: p.done })
+    }
+
+    /// The message, once every part is in.
+    pub fn message(&self) -> Option<Vec<u8>> {
+        self.0.lock().unwrap().message().ok().map(<[u8]>::to_vec)
     }
 }
 
@@ -234,7 +267,20 @@ mod tests {
                 .contains("12 words")
         );
         assert_eq!(words_starting("zo".into(), 5), vec!["zone", "zoo"]);
-        assert!(words_of_seed(vec![0; 32]).is_err());
+        let long = words_of_seed(vec![0x9e; 32]).unwrap();
+        assert_eq!(long.len(), 24);
+        assert_eq!(seed_of_words(long.join(" ")).unwrap(), vec![0x9e; 32]);
+        assert!(word_matches(long.clone(), 24, long[23].clone()));
+        // a changed word fails the checksum at either length, and nothing else is a phrase
+        for mut words in [words, long] {
+            words[0] = if words[0] == "zoo" { "abandon" } else { "zoo" }.into();
+            let swapped = seed_of_words(words.join(" "));
+            assert!(swapped.is_err() || swapped.unwrap() != vec![0x9e; words.len() * 4 / 3]);
+        }
+        for size in [0, 15, 17, 24, 31, 33] {
+            assert!(words_of_seed(vec![0; size]).is_err());
+        }
+        assert!(seed_of_words("9e".repeat(32)).is_err());
     }
 
     #[test]
@@ -247,9 +293,21 @@ mod tests {
         // the checksum still counts: "abandon" 12 times is no phrase
         assert!(seed_of_seed_qr("0000".repeat(12)).is_err());
         assert!(seed_of_seed_qr(format!("{}2048", "0000".repeat(11))).is_err());
+        // 24 words of zeros end in "art", number 102
+        assert_eq!(
+            seed_of_seed_qr(format!("{}0102", "0000".repeat(23))).unwrap(),
+            vec![0; 32]
+        );
         assert!(seed_of_seed_qr("0000".repeat(24)).is_err());
-        // a CompactSeedQR is the 16 bytes themselves
-        assert_eq!(seed_of_compact_seed_qr(vec![7; 16]).unwrap(), vec![7; 16]);
+        assert!(seed_of_seed_qr("0000".repeat(18)).is_err());
+        // a CompactSeedQR is the bytes themselves
+        for size in [16, 32] {
+            assert_eq!(
+                seed_of_compact_seed_qr(vec![7; size]).unwrap(),
+                vec![7; size]
+            );
+        }
+        assert!(seed_of_compact_seed_qr(vec![7; 24]).is_err());
     }
 
     #[test]
@@ -278,22 +336,22 @@ mod tests {
         assert!(single_part(&text[..text.len() - 2], "bytes").is_err());
     }
 
+    /// winterlock-parts tests the transport itself. This covers the phone's wrapper.
     #[test]
     fn multipart_transport_tolerates_missed_frames() {
-        let mut sample = vec![0x59, 0x10, 0x00];
-        sample.extend((0..=255).cycle().take(4096));
+        let sample: Vec<u8> = (0..=255).cycle().take(4096).collect();
         let parts = QrParts::new(sample.clone()).unwrap();
-        let mut decoder = ur::Decoder::default();
+        let collector = Collector::new();
+        assert!(collector.take("UR:OTHER/AEAE".into()).is_err());
+        assert_eq!(collector.message(), None);
         for index in 0..parts.fragments() * 6 {
             let code = parts.next_part();
             assert!(single_part(&code, "bytes").is_err());
-            if index % 3 != 0 {
-                decoder.receive(&code.to_ascii_lowercase()).unwrap();
-                if decoder.complete() {
-                    break;
-                }
+            if index % 3 != 0 && collector.take(code).unwrap().done {
+                break;
             }
         }
-        assert_eq!(decoder.message().unwrap(), Some(sample));
+        assert_eq!(collector.message(), Some(sample));
+        assert!(QrParts::new(vec![0; request::MAX_BYTES + 1]).is_err());
     }
 }

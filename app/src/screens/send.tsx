@@ -26,6 +26,7 @@ import { exactUnits, parseUnits } from '../lib/safe'
 import { AMOUNT_FIELD, MAX, balanceUnits, balanceUsd, shareFill, shareOf, snapShare, tokensFor, usdFor, widestUnits } from '../lib/send-amount'
 import type { FeeCoin } from '../lib/send-max'
 import type { ListRow, SendPort, SendReview } from '../lib/send-port'
+import { PHONE_CLOSED } from '../lib/signer-exchange'
 import { tokenLogo } from '../lib/token-logos'
 import { AddrBlocks, AddrPic, Amount, ErrorLine, HASH_WORDS, HoldButton, NetworkMark, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, icon, useAction } from '../ui'
 import { useWallet } from '../wallet-context'
@@ -1048,7 +1049,7 @@ function SendForm(props: { port: SendPort; token: Address | null; back: string }
               ) : (
                 <>
                   {/* after a failed signature, Change leads back to a fresh review */}
-                  {!act.error && <HoldButton label={!port.sign ? TEXTS.signElsewhere : holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
+                  {(!act.error || act.error === PHONE_CLOSED) && <HoldButton label={!port.sign ? TEXTS.signElsewhere : holdLabel(review.sends, warned)} tone={warned ? 'danger' : undefined} disabled={!port.sign} testid="hold-send" look={SEND_HOLD} onDone={sign} />}
                   <button type="button" class="btn btn--secondary" data-testid="edit-payment" onClick={change}>
                     {TEXTS.change}
                   </button>

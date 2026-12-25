@@ -2,8 +2,9 @@
 // rendered in a small DOM (test/mini-dom.ts) with the flat-owner calls, the manager worker, the
 // relayer's terms and WalletShell as stand-ins, and a fresh IndexedDB vault:
 //   - each welcome door (/setup/start/create, /setup/start/wallet/next, /setup/start/safe/next,
-//     /setup/device/phone, /setup/device/board) reaches confirmEnrollment and carries ReadyOver
+//     /setup/device/board) reaches confirmEnrollment and carries ReadyOver
 //     over the reviewed Safe to /, then ends on its own ReadyAt once readFlat finishes;
+//   - /setup/device/phone reads the phone's setup code first, and starts no manager session;
 //   - a failed creation drops the panel back to the review with its error, ends the manager
 //     session, and leaves Hold ready to run again and succeed.
 
@@ -21,6 +22,7 @@ import { DomEvent, MiniDocument, type MiniElement, MiniNode } from './mini-dom'
 const F = vi.hoisted(() => ({
   connectFlat: vi.fn(),
   prepareEnrollment: vi.fn(),
+  preparePhoneEnrollment: vi.fn(),
   confirmEnrollment: vi.fn(),
   stored: vi.fn(),
   readFlat: vi.fn(),
@@ -46,12 +48,18 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
   ...(await orig<typeof import('../src/lib/flat-owner')>()),
   connectFlat: F.connectFlat,
   prepareEnrollment: F.prepareEnrollment,
+  preparePhoneEnrollment: F.preparePhoneEnrollment,
   confirmEnrollment: F.confirmEnrollment,
   stored: F.stored,
   readFlat: F.readFlat,
   readPendingFlat: F.readPendingFlat,
   lastFlatOutcome: F.lastFlatOutcome,
   selectFlatNetwork: F.selectFlatNetwork,
+}))
+vi.mock('../src/screens/signer-exchange', () => ({
+  SignerExchange: () => null,
+  SetupCodeReader: ({ onRead }: { onRead: (manager: string) => void }) =>
+    h('button', { type: 'button', 'data-testid': 'read-code', onClick: () => onRead('0x5678') }, 'Read'),
 }))
 vi.mock('../src/screens/wallet-shell', async (orig) => ({
   ...(await orig<typeof import('../src/screens/wallet-shell')>()),
@@ -98,10 +106,12 @@ const q = (id: string) => doc.querySelector(`[data-testid="${id}"]`)
 const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
 
 async function until(ready: () => boolean, label: string) {
-  for (let i = 0; i < 60; i++) {
+  // by the clock, not by turns: a busy host gives other work many turns first
+  const end = Date.now() + 4_000
+  do {
     if (ready()) return
     await settle()
-  }
+  } while (Date.now() < end)
   throw new Error(`timed out waiting for ${label}`)
 }
 
@@ -151,7 +161,7 @@ beforeEach(async () => {
   vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
   root = doc.body.appendChild(doc.createElement('div'))
   F.shells.length = 0
-  for (const fn of [F.connectFlat, F.prepareEnrollment, F.confirmEnrollment, F.stored, F.readFlat, F.readPendingFlat, F.lastFlatOutcome, F.selectFlatNetwork, F.flatRelayerTerms, F.managerEnd])
+  for (const fn of [F.connectFlat, F.prepareEnrollment, F.preparePhoneEnrollment, F.confirmEnrollment, F.stored, F.readFlat, F.readPendingFlat, F.lastFlatOutcome, F.selectFlatNetwork, F.flatRelayerTerms, F.managerEnd])
     fn.mockReset()
   F.connectFlat.mockResolvedValue(LOCAL)
   F.prepareEnrollment.mockResolvedValue(REVIEW)
@@ -173,7 +183,6 @@ describe('createUnder and the welcome doors', () => {
     ['/setup/start/create', 'create'],
     ['/setup/start/wallet/next', 'wallet'],
     ['/setup/start/safe/next', 'safe'],
-    ['/setup/device/phone', 'more'],
     ['/setup/device/board', 'more'],
   ] as const)('%s reaches confirmEnrollment and carries ReadyOver (%s) to /', async (path, wantEnd) => {
     const enroll = deferred<FlatAccount>()
@@ -217,6 +226,34 @@ describe('createUnder and the welcome doors', () => {
     await mount('/')
     await until(() => F.readFlat.mock.calls.length === 2, 'second readFlat on /')
     expect(q('ready-over')).toBeNull()
+  })
+
+  it('the phone’s setup reads its code first and signs nothing here', async () => {
+    const review: Enrollment = { chain: CHAIN, owner: OWNER, safe: SAFE, phone: '0x5678' }
+    F.preparePhoneEnrollment.mockResolvedValue(review)
+    F.confirmEnrollment.mockImplementation(async (env, _manager, _local, { chain }) => {
+      await writeStrict(env.db, 'settings', [{ key: 'flat-owner.v1', value: { chain } }])
+      return { ...ACCOUNT, holder: 'phone' }
+    })
+    F.stored.mockResolvedValue({ chain: CHAIN })
+    F.readFlat.mockResolvedValue({ ...ACCOUNT, holder: 'phone' })
+    await mount('/setup/device/phone')
+    await until(() => q('network-continue') !== null, 'network choice')
+    await act(() => q('network-continue')!.click())
+    await until(() => q('read-code') !== null, 'the setup code’s reader')
+    expect(F.prepareEnrollment).not.toHaveBeenCalled()
+    await act(() => q('read-code')!.click())
+    await until(() => q('wallet-confirm') !== null, 'review')
+    expect(F.preparePhoneEnrollment.mock.calls[0][2]).toBe('0x5678')
+    expect(root.textContent).toContain('This browser stores no signing key.')
+    expect(root.textContent).not.toContain('This browser holds the manager key')
+    location.hash = '#/setup/device/phone'
+    await holdConfirm()
+    await until(() => location.hash === '/', 'navigation to /')
+    expect(F.confirmEnrollment.mock.calls[0][3]).toEqual(review)
+    await mount('/')
+    await until(() => q('ready-over')?.getAttribute('data-at') === 'phone', 'ReadyOver end phone')
+    expect(F.managerEnd).not.toHaveBeenCalled()
   })
 
   it('returns to the review on a failed creation with Hold able to run again', async () => {

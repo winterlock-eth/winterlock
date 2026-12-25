@@ -75,9 +75,10 @@ export const TEXTS = {
   making: 'Setting up your passkey',
   oneLock: 'One lock only.',
   /** the trade-off in one line: without a password, a lost passkey means the setup again, or, where
-   * the wallet has no backup, a new wallet (unless a recovery guardian is offered) */
+   * the wallet has no backup, a new wallet (unless a recovery guardian is offered); a wallet with
+   * its keys on the phone is set up again from the phone */
   lost: (a: ManagerPlace, guardian = false) =>
-    NO_BACKUP.on
+    NO_BACKUP.on && a !== 'phone'
       ? guardian
         ? 'If you lose it, this browser’s keys can’t be opened again. If you enrolled a recovery guardian, delete Winterlock’s keys here or open a fresh profile and reset with the guardian; otherwise start a new wallet.'
         : 'If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.'

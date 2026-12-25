@@ -27,7 +27,11 @@ android {
         // A separate installation for invited testers, outside both release signing histories.
         val preview = providers.gradleProperty("testerPreview").orNull == "true"
         require(!preview || companion) { "A tester preview requires -PcompanionPhone=true" }
-        manifestPlaceholders["signerActivity"] = if (flatPrototype) "eth.winterlock.admin.FlatActivity" else "eth.winterlock.admin.MainActivity"
+        manifestPlaceholders["signerActivity"] = when {
+            flatPrototype -> "eth.winterlock.admin.FlatActivity"
+            companion -> "eth.winterlock.admin.SignerActivity"
+            else -> "eth.winterlock.admin.MainActivity"
+        }
         applicationId = when {
             flatPrototype -> "eth.winterlock.admin.flatlab"
             preview -> "eth.winterlock.admin.testnet.preview"
@@ -108,7 +112,6 @@ val buildRust by tasks.registering(Exec::class) {
     commandLine("./build-rust.sh")
     if (flatPrototype) args("--flat-prototype")
     inputs.property("flatPrototype", flatPrototype)
-    if (flatPrototype) inputs.file("../../contracts/flat-owner.json")
     environment("ANDROID_HOME", android.sdkDirectory.path)
     inputs.files(
         fileTree("../rust") { exclude("target") },
@@ -121,6 +124,10 @@ val buildRust by tasks.registering(Exec::class) {
         "../release/toolchain.json",
         "../build-rust.sh",
         "../rust/fixtures",
+        fileTree("../testtool/parts/src"),
+        "../testtool/parts/Cargo.toml",
+        "../../contracts/flat-owner.json",
+        "../../contracts/flat-tokens.json",
         "../rust/uniffi.toml",
     )
     outputs.dir(layout.buildDirectory.dir("rust"))
