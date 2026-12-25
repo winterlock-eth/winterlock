@@ -1,0 +1,90 @@
+{
+  "status": "Test only.",
+  "scheme": "leanSPHINCS:160-v1",
+  "profile": "standard (b = 10)",
+  "source": "ethereum/lean-sphincs at 395169fc92c7c378aa7f39ef9c06af38a2ace67c, evm/sphincs.py: keygen(seed, 10)",
+  "path_format": "One string per label through the key index. Append the label \"seed\" for key generation.",
+  "public_key_encoding": "The 40 raw public key bytes, PK.seed then PK.root, in lowercase hex.",
+  "vectors": [
+    {
+      "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art",
+      "passphrase": "",
+      "wallet_identifier_display": "e43d47b6",
+      "cases": [
+        {
+          "path": [
+            "SLIP-0028",
+            "60",
+            "0",
+            "default",
+            "leanSPHINCS:160-v1",
+            "0"
+          ],
+          "public_key": "c285e3b706252a6dc552f27363c3f22480ac3d5d1006ffed64e9401431b441f118845176b7afd8c5"
+        },
+        {
+          "path": [
+            "SLIP-0028",
+            "60",
+            "0",
+            "default",
+            "leanSPHINCS:160-v1",
+            "1"
+          ],
+          "public_key": "050c06d557a802fb65a63b86cc6d0a217f38cf6610084fe58f03a8ab44de91fc441a94107c9780d4"
+        },
+        {
+          "path": [
+            "SLIP-0028",
+            "60",
+            "1",
+            "default",
+            "leanSPHINCS:160-v1",
+            "0"
+          ],
+          "public_key": "92c9b47d44eeb4fb80ae1a6a6e073483d53145dc79f48fd453ec94dd5c73433efc5984cb15efdbb1"
+        }
+      ]
+    },
+    {
+      "mnemonic": "all all all all all all all all all all all all",
+      "passphrase": "",
+      "wallet_identifier_display": "7db4931e",
+      "cases": [
+        {
+          "path": [
+            "SLIP-0028",
+            "60",
+            "0",
+            "default",
+            "leanSPHINCS:160-v1",
+            "0"
+          ],
+          "public_key": "e982f319d4fd9df96f9d29b47f434b1814fb1f2b6c27abff6e17bb2132dc9344d7cf2ffcd10d2aac"
+        },
+        {
+          "path": [
+            "SLIP-0028",
+            "60",
+            "0",
+            "default",
+            "leanSPHINCS:160-v1",
+            "1"
+          ],
+          "public_key": "a1ff8039cefd92d7f5a2bf7395271616a158851aa26173cde7c73bfc2dde88fe8ea491bc83126c4e"
+        },
+        {
+          "path": [
+            "SLIP-0028",
+            "60",
+            "1",
+            "default",
+            "leanSPHINCS:160-v1",
+            "0"
+          ],
+          "public_key": "9360a99ef135a8bfdae1ce2b7a7fc7f760bd3069f269f91382c70befa7474ef6797c0cc3fa177a5f"
+        }
+      ]
+    }
+  ]
+}
