@@ -183,6 +183,14 @@ async function run(chain: Chain, address: Address, path: Address[]) {
   }
 }
 
+/** Marks the example whose result is open, so a reader can step to the next. */
+function markExample(route: string) {
+  for (const a of document.querySelectorAll('.examples--public a.ex')) {
+    if (a.getAttribute('href') === route) a.setAttribute('aria-current', 'true')
+    else a.removeAttribute('aria-current')
+  }
+}
+
 function fromHash() {
   const route = decodeURIComponent(location.hash)
   if (!/^#\/?[a-z0-9-]+:/i.test(route)) {
@@ -202,6 +210,8 @@ function fromHash() {
   formError.hidden = true
   input.removeAttribute('aria-invalid')
   document.body.classList.add('showing')
+  markExample(routeFor(p.chain, p.address))
+  showSettings(false)
   input.value = `${p.chain.shortName}:${p.address}`
   select.value = p.chain.shortName
   showPeers()
@@ -226,6 +236,16 @@ $('rotation-kinds').replaceChildren(...explain.ROTATION_LEGEND.map((k) => h('div
 for (const c of CHAINS) select.append(h('option', { value: c.shortName }, c.testnet ? `${c.name} (testnet)` : c.name))
 select.value = CHAINS[0].shortName
 showPeers()
+
+const toggleSettings = $<HTMLButtonElement>('toggle-settings')
+const panelSettings = $<HTMLElement>('settings')
+
+function showSettings(open: boolean) {
+  toggleSettings.setAttribute('aria-expanded', String(open))
+  panelSettings.hidden = !open
+}
+
+toggleSettings.addEventListener('click', () => showSettings(panelSettings.hidden))
 
 select.addEventListener('change', () => {
   if (rpcInput.getAttribute('aria-invalid') === 'true') {

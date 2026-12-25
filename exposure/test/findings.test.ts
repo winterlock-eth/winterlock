@@ -69,7 +69,7 @@ describe('findings', () => {
     const r = safe(a(1), [{ kind: 'contract', size: 12, codeHash: '0x00' }, { kind: 'cycle' }, STANDARD], { threshold: 2 })
     const f = safeFindings(r)
     expect(f.map((x) => x.id)).toEqual(['another-way-in'])
-    expect(explain.findingLine(f[0], 1, 'safe')).toBe('2 owners are contracts the check doesn’t recognise or couldn’t read.')
+    expect(explain.findingLine(f[0], 1, 'safe')).toBe('2 owners are contracts with unresolved approval rules.')
   })
 
   it('passkeys are written in; a hash-based Safe has no findings', () => {
@@ -126,8 +126,8 @@ describe('the short answers', () => {
     )
     expect(explain.verdictLine(safe(a(1), [KEY, STANDARD, STANDARD], { threshold: 2 }))).toBe('This Safe needs 2 of its 3 owners, and every set of owners that reaches the threshold includes a hash-based owner.')
     expect(explain.verdictLine(safe(a(1), [STANDARD]))).toBe('This Safe has one owner, and it is hash-based.')
-    expect(explain.verdictLine(safe(a(1), [STANDARD], { modules: 1 }))).toBe('1 module is enabled, which can act without the owners.')
-    expect(explain.verdictLine(safe(a(1), [KEY], { official: false }))).toBe('This contract answers like a Safe, but isn’t made of Safe’s official contracts.')
+    expect(explain.verdictLine(safe(a(1), [STANDARD], { modules: 1 }))).toBe('1 module is enabled. Module permissions are unassessed.')
+    expect(explain.verdictLine(safe(a(1), [KEY], { official: false }))).toBe('This contract answers like a Safe. Its proxy or singleton code could not be verified.')
   })
 
   it('one sentence per kind of address', () => {

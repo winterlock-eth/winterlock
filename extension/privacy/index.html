@@ -7,6 +7,7 @@
   <meta name="description" content="What Winterlock stores in your browser, how it uses the microphone and which transaction details leave your device.">
   <meta property="og:title" content="Browser privacy · Winterlock">
   <meta property="og:description" content="What Winterlock stores in your browser, how it uses the microphone and which transaction details leave your device.">
+  <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../../design/tokens.css">
   <link rel="stylesheet" href="../../design/base.css">
@@ -30,37 +31,43 @@
       </button>
       <div class="site-header__menu" id="site-menu">
         <nav class="site-nav" aria-label="Site">
-          <a href="../../wallet/">Wallet</a>
-          <a href="../../security/">Security</a>
-          <a href="../../compare/">Compare</a>
           <a href="../../check/">Check</a>
-          <a href="../../docs/" aria-current="page">Docs</a>
+          <a href="../../watch/">Watch</a>
+          <a href="../../research/">Research</a>
+          <a href="../../docs/" aria-current="page">Learn</a>
+          <a href="../../wallet/">Wallet</a>
+          <a href="../../about/">About</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../../wallet/">Get the wallet</a>
+          <a class="btn btn--secondary" href="#updates">Get updates</a>
         </div>
       </div>
     </div>
   </header>
 
   <div class="docs">
-    <aside class="docs__side" aria-label="Docs navigation">
+    <aside class="docs__side" aria-label="Learn navigation">
       <details class="docs__drawer">
-        <summary class="docs__toggle">In Docs</summary>
-        <nav class="docs__nav" aria-label="Docs">
+        <summary class="docs__toggle">In Learn</summary>
+        <nav class="docs__nav" aria-label="Learn">
           <ul class="docs__list">
             <li><a href="../../docs/">Overview</a></li>
-            <li><a href="../../how-it-works/">How it works</a></li>
+            <li><a href="../../how-it-works/#reveal">What a signature reveals</a></li>
+            <li><a href="../../docs/findings/">How a public key becomes known</a></li>
             <li><a href="../../freeze-or-fork/">Freeze or fork</a></li>
-            <li><a href="../../freeze/">The freeze in detail</a></li>
-            <li><a href="../../proof/">The proof</a></li>
+            <li><a href="../../freeze/">The freeze, step by step</a></li>
             <li><a href="../../docs/glossary/">Glossary</a></li>
           </ul>
-          <p class="docs__group">Device status</p>
+          <p class="docs__group">The wallet</p>
           <ul class="docs__list">
-            <li><a href="../../extension/">The extension</a></li>
+            <li><a href="../../how-it-works/">How it works</a></li>
+            <li><a href="../../security/">Security</a></li>
+            <li><a href="../../proof/">The proof</a></li>
+            <li><a href="../">The extension</a></li>
+            <li><a href="./" aria-current="page">Extension privacy</a></li>
             <li><a href="../../hardware-wallet/">Hardware wallet</a></li>
             <li><a href="../../board/">The board</a></li>
+            <li><a href="../../signer/">Android</a></li>
           </ul>
         </nav>
       </details>
@@ -83,6 +90,7 @@
             <p>The browser-only wallet keeps its manager and device keys in this browser, encrypted with your password. It also keeps settings, transaction records and reservations for one-time keys. While the wallet is unlocked, the key that opens them waits in the browser’s session storage until the auto-lock, and the browser clears it when it closes.</p>
             <p>With the <a href="../../signer/">Android companion</a>, the phone holds the manager key. The browser saves pairing details and signed transactions. It also stores an encrypted device key if you choose browser payments.</p>
           </div>
+          <p class="prose">Never copy a browser profile or restore a one-time tree from backup.</p>
         </div>
       </section>
 
@@ -90,7 +98,7 @@
         <div class="wrap stack">
           <h2 id="h-audio">Camera and microphone</h2>
           <p>The phone scans QR codes showing pairing or transaction details. Choose <b>Listen for audio</b> and allow microphone access on the computer to receive a reply. The extension decodes audio locally without saving a recording. Choose <b>Stop listening</b> to turn off the microphone.</p>
-          <p>Anyone nearby could record a signed reply. Keep the phone’s recovery words off the computer. Never copy a profile or restore a one-time tree from backup.</p>
+          <p>Anyone nearby could record a signed reply. Keep the phone’s recovery words off the computer.</p>
         </div>
       </section>
 
@@ -100,7 +108,7 @@
           <p>The wallet sends requests to these services and no others. Each sees your IP address when it is asked.</p>
           <ul class="ruled-list">
             <li><b>Ethereum node (RPC).</b> The app reads each network through a node. On Ethereum, Arbitrum One and Base, that is a public node unless you choose your own: ethereum-rpc.publicnode.com on Ethereum, arb1.arbitrum.io on Arbitrum One and mainnet.base.org on Base. Test-network builds use their built-in test endpoints (by default ethereum-sepolia-rpc.publicnode.com on Sepolia, sepolia-rollup.arbitrum.io on Arbitrum Sepolia and sepolia.base.org on Base Sepolia). The node gets the addresses of your Safes and your signer, and each transaction before you sign it, as the app runs it there first to show what it would change. When a site you connect asks to read the chain, the node gets that request as it is. Ethereum’s node also gets the ENS names you type into Send and the addresses whose names the app shows. On Ethereum, Arbitrum One and Base, to use a node of your own, set its endpoint under <b>Networks</b> in Settings; test-network builds show the build’s endpoint under <b>Networks</b> and can’t change it.</li>
-            <li><b>The relayer.</b> The relayer sets up your wallet and sends your Safes’ transactions to the network. When you create your wallet, it gets the wallet’s addresses and the public keys of your manager and device keys, with the signatures that register them. Then it gets each transaction you review, to quote its fee, and each one you approve, with its signatures, which it keeps in its queue for co-signers to confirm. It keeps these records while the service runs, and its backups keep a copy for 14 days; most of its queue can be read by anyone. The app also reads your Safes’ pending transactions there. When you open <b>Add a Safe</b>, it gets your signer’s address and answers with the Safes it knows for it. It uses your IP address only to limit how often one address may call it, in memory, and doesn’t store it; the web server in front of it keeps no logs. When the relayer or its node fails on a request, the relayer’s log can hold the request’s URL, which can name a Safe, a signer or a transaction, for about eight weeks. To use another relayer, name it under <b>Relayer</b> in Settings.</li>
+            <li><b>The relayer.</b><div class="stack stack--sm"><p>The relayer sets up your wallet and sends your Safes’ transactions to the network. When you create your wallet, it gets the wallet’s addresses and the public keys of your manager and device keys, with the signatures that register them. Then it gets each transaction you review, to quote its fee, and each one you approve, with its signatures, which it keeps in its queue for co-signers to confirm.</p><p>It keeps these records while the service runs, and its backups keep a copy for 14 days; most of its queue can be read by anyone. The app also reads your Safes’ pending transactions there. When you open <b>Add a Safe</b>, it gets your signer’s address and answers with the Safes it knows for it.</p><p>It uses your IP address only to limit how often one address may call it, in memory, and doesn’t store it; the web server in front of it keeps no logs. When the relayer or its node fails on a request, the relayer’s log can hold the request’s URL, which can name a Safe, a signer or a transaction, for about eight weeks. To use another relayer, name it under <b>Relayer</b> in Settings.</p></div></li>
             <li><b>Safe’s Transaction Service.</b> Safe runs it, at api.safe.global. It gets your Safes’ addresses when the app reads their queues and Activity or checks their signers, and your signer’s address when you ask it which Safes are yours. In a Safe that needs more than one signature, it also gets a copy of each proposal and confirmation you sign, for co-signers who use Safe’s app. What it keeps is public. To avoid it, switch off <b>Safe’s Transaction Service</b> in Settings: co-signers who use Safe’s app then don’t see your proposals and confirmations, and Activity doesn’t show past transactions.</li>
             <li><b>DefiLlama’s price API.</b> When the app shows values in dollars on Ethereum, Arbitrum One or Base, coins.llama.fi gets a request for the prices of a fixed list of common tokens, the same from everyone. It never gets your addresses or what you hold: the app works out your tokens’ values itself. To avoid it, switch off <b>DefiLlama’s price API</b> in Settings; Home then shows amounts without dollar values.</li>
             <li><b>ENS gateways for offchain names.</b> When you type an ENS name kept offchain into Send, such as one ending in cb.id or base.eth, the gateway its resolver names receives the name and the network you send on. For those names, that is Coinbase’s, at api.coinbase.com. Names shown for addresses never contact a gateway. To avoid it, switch off <b>ENS gateways for offchain names</b> in Settings and type the address instead.</li>
@@ -117,18 +125,18 @@
       <section class="stratum stratum--snow" aria-labelledby="h-contact">
         <div class="wrap stack">
           <h2 id="h-contact">Questions and changes</h2>
-          <p class="prose">See the <a href="https://github.com/winterlock-eth/winterlock/tree/main/app/extension">extension source</a> or <a href="#contact">contact us</a>. Report vulnerabilities through the <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md">security policy</a>.</p>
+          <p class="prose">See the <a href="https://github.com/winterlock-eth/winterlock/tree/main/app/extension" rel="noopener noreferrer">extension source</a> or <a href="#contact">contact us</a>. Report vulnerabilities through the <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">security policy</a>.</p>
         </div>
       </section>
     </main>
   </div>
 
-  <div class="page-end stratum--dusk" data-v="V-17"></div>
+  <div class="page-end stratum--dusk" data-v="V-17" aria-hidden="true"></div>
 
   <footer class="stratum stratum--conifer stratum--grain site-footer">
     <div class="wrap">
       <div class="site-footer__grid">
-        <div class="stack stack--sm">
+        <div class="stack stack--sm" id="updates">
           <a class="brand" href="../../">
             <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
               <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
@@ -136,13 +144,18 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+          <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and news of the wallet we’re building.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          </div>
         </div>
         <nav class="footer-links" aria-label="Footer">
+          <a href="../../compare/">Compare</a>
+          <a href="../../about/">About</a>
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../../hardware-wallet/">Hardware wallet</a>
           <a href="../../board/">Board diagnostics</a>
-          <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
         </nav>

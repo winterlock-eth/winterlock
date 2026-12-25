@@ -27,14 +27,15 @@
     </button>
     <div class="site-header__menu" id="site-menu">
       <nav class="site-nav" aria-label="Main">
-        <a href="../../wallet/">Wallet</a>
-        <a href="../../security/">Security</a>
-        <a href="../../compare/">Compare</a>
         <a href="../" aria-current="page">Check</a>
-        <a href="../../docs/">Docs</a>
+        <a href="../../watch/">Watch</a>
+        <a href="../../research/">Research</a>
+        <a href="../../docs/">Learn</a>
+        <a href="../../wallet/">Wallet</a>
+        <a href="../../about/">About</a>
       </nav>
       <div class="site-header__actions">
-        <a class="btn btn--secondary" href="../../wallet/">Get the wallet</a>
+        <a class="btn btn--secondary" href="#updates">Get updates</a>
       </div>
     </div>
   </div>
@@ -42,6 +43,7 @@
 
 <main class="wrap finding">
 <p class="back"><a id="back" href="../" hidden>Back to the result</a></p>
+<p class="back"><a href="../../docs/findings/">Learn: all seven findings</a></p>
 <p class="kicker">Finding</p>
 <div class="f-title sig-known"><svg class="sig sig-known" width="56" height="56" viewBox="0 0 44 44" role="img" aria-label="Public key known"><circle class="sig-body" cx="22" cy="22" r="21.25"/><circle class="sig-on" cx="22.00" cy="22.00" r="4.5"/><circle class="sig-on" cx="9.40" cy="22.00" r="4.5"/><circle class="sig-on" cx="34.60" cy="22.00" r="4.5"/><circle class="sig-off" cx="13.09" cy="30.91" r="4.5"/><circle class="sig-off" cx="30.91" cy="13.09" r="4.5"/><circle class="sig-off" cx="22.00" cy="9.40" r="4.5"/><circle class="sig-off" cx="22.00" cy="34.60" r="4.5"/><circle class="sig-off" cx="13.09" cy="13.09" r="4.5"/><circle class="sig-off" cx="30.91" cy="30.91" r="4.5"/></svg><h1>Written in at setup</h1></div>
 <p class="lede">A passkey signer’s public key is stored on the chain when it is set up, before it signs anything.</p>
@@ -49,15 +51,16 @@
 
 <section><h2>What it means</h2><p>A passkey signs with an elliptic curve too, the one phones and browsers use for passkeys. An account that accepts a passkey stores the passkey’s public key on the chain, so that it can check its signatures.</p><p>So the public key is known from the moment the passkey is added. Unlike the key behind a key account’s address, it was never hidden.</p></section>
 <section><h2>How the check sees it</h2><ul class="plain"><li>For a Safe, it recognises Safe’s passkey signer contracts, which hold the public key in their code, and Safe’s shared passkey signer, which holds it in the Safe’s storage once a key is set up.</li><li>Other smart accounts with passkeys need a reader of their own. Until the check has one, it says it can’t tell who signs for them.</li></ul></section>
-<section id="change"><h2>What changes it</h2><p class="change-lead">A passkey stays convenient, and its public key stays known. What can change is whether passkeys and other elliptic-curve signers can reach the threshold alone.</p><div class="cases"><div class="case"><h3>If the passkey is a Safe owner</h3><p class="case-lead">A threshold that elliptic-curve owners, passkeys included, can’t reach alone.</p><ol class="steps"><li>Verify the owner and verifier code before adding hash-based owners.</li><li>Set the threshold above the number of elliptic-curve owners and passkeys.</li><li>Check the Safe here again.</li></ol><p class="ctas"><a class="cta" href="../../extension/">Get Winterlock’s extension</a><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If it is a smart account</h3><p class="case-lead">A signer that isn’t an elliptic-curve key.</p><ol class="steps"><li>Find out from the account’s own app which signers it takes besides passkeys.</li><li>Where it takes a hash-based signer, require it for the account’s transactions.</li></ol><p class="ctas"><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If the result is a key account</h3><p class="case-lead">Not this finding.</p><ol class="steps"><li>A key account has no passkey: its one key signs for it. Its finding is <a href="signed-on-chain.html">signed on the chain</a>, once it has signed.</li></ol><p class="ctas"></p></div></div><p class="hint">To plan a change with someone, or to ask which of these applies, <a href="../../#contact">get in contact</a>.</p></section>
+<section id="change"><h2>What changes it</h2><p class="change-lead">A passkey stays convenient, and its public key stays known. What can change is whether passkeys and other elliptic-curve signers can reach the threshold alone.</p><div class="cases"><div class="case"><h3>If the passkey is a Safe owner</h3><p class="case-lead">A threshold that elliptic-curve owners, passkeys included, can’t reach alone.</p><ol class="steps"><li>Verify the owner and verifier code before adding hash-based owners.</li><li>Set the threshold above the number of elliptic-curve owners and passkeys.</li><li>Check the Safe here again.</li></ol><p class="ctas"><a class="cta" href="../../wallet/">Get early access to the wallet</a><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If it is a smart account</h3><p class="case-lead">A signer that isn’t an elliptic-curve key.</p><ol class="steps"><li>Find out from the account’s own app which signers it takes besides passkeys.</li><li>Where it takes a hash-based signer, require it for the account’s transactions.</li></ol><p class="ctas"><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If the result is a key account</h3><p class="case-lead">Not this finding.</p><ol class="steps"><li>A key account has no passkey: its one key signs for it. Its finding is <a href="signed-on-chain.html">signed on the chain</a>, once it has signed.</li></ol><p class="ctas"></p></div></div><p class="hint">To plan a change with someone, or to ask which of these applies, <a href="../../#contact">get in contact</a>.</p></section>
 <section class="seen"><h2>Seen on Sepolia</h2><ul class="plain"><li><a class="mono" href="../#/sep:0xfAE87C85C189593f18bd71ffda9b8C19fA3ceEA6">0xfAE8…eEA6</a> <span>A Safe with a passkey owner</span></li></ul></section>
-<nav class="others" aria-label="The other findings"><h2>Other findings</h2><ul><li><a href="signed-on-chain.html">Signed on the chain</a></li><li><a href="signed-in-public.html">Signed in public, off the chain</a></li><li><a href="same-key.html">Same key elsewhere</a></li><li><a href="another-way-in.html">Another way in</a></li><li><a href="private-key-known.html">Private key known</a></li><li><a href="cant-see.html">What the check can’t see</a></li></ul></nav>
+<nav class="others" aria-label="The other findings"><h2>Other findings</h2><ul><li><a href="signed-on-chain.html">Signed on the chain</a></li><li><a href="signed-in-public.html">Signed in public, off the chain</a></li><li><a href="same-key.html">Same key elsewhere</a></li><li><a href="another-way-in.html">Another way in</a></li><li><a href="private-key-known.html">Private key known</a></li><li><a href="cant-see.html">What the check can’t see</a></li></ul><p><a href="same-key.html">Next finding: Same key elsewhere</a></p></nav>
 </main>
 
-<footer>
+<footer id="updates">
   <div class="wrap">
     <p>Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads no trackers, no external fonts and no scripts from other servers.</p>
     <div class="links">
+      <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
       <a href="https://github.com/winterlock-eth/winterlock/tree/main/exposure" rel="noopener noreferrer">Source</a>
     </div>
   </div>

@@ -68,7 +68,7 @@ jobs:
         run: python3 docs/check-claims.py
       - name: Browser download links and unpublished store fallbacks
         run: node --test extension/stores.test.mjs
-      - name: The Wallet page's install button for each browser
+      - name: Early access in place of install buttons
         run: node --test wallet/cta.test.mjs
 
   contracts:

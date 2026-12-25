@@ -3,6 +3,7 @@
 // functions of a report; explain.ts words them.
 
 import type { Address } from 'viem'
+import { ownersAnswer } from './approval'
 import { exposingCount } from './model'
 import type { AccountReport, OwnerFacts, SafeReport } from './types'
 
@@ -74,6 +75,7 @@ function signerFindings(address: Address, facts: OwnerFacts, via: Address[], add
       if (!/^0x0{40}$/.test(facts.frameModule)) add('another-way-in', { address, via, way: 'frame-module' })
       break
     case 'safe':
+      if (facts.validation && !ownersAnswer(facts.report)) add('another-way-in', { address, via, way: 'unknown-signer' })
       safeFindingsInto(facts.report, [...via, address], add)
       break
     case 'cycle':

@@ -3,6 +3,7 @@
 // known, which happens when it signs. Each owner gets a class; the Safe's threshold and the
 // classes give the verdict.
 
+import { ownersAnswer } from './approval'
 import type { Change, OwnerClass, OwnerFacts, Rotation, SafeReport, SigningHistory, Verdict, VerdictKind } from './types'
 
 /** Signature types at Safe's service that carry or reveal the signer's public key: an ECDSA
@@ -15,7 +16,8 @@ export function exposingCount(byType: Record<string, number>): number {
   return EXPOSING_TYPES.reduce((n, t) => n + (byType[t] ?? 0), 0)
 }
 
-/** A nested Safe counts for its parent by its own verdict. */
+/** What a nested Safe's own verdict makes of it as an owner. It can always approve through its own
+ * transactions, at its own threshold, whether or not its handler answers signature requests. */
 export function nestedClass(kind: VerdictKind): OwnerClass {
   switch (kind) {
     case 'exposed':
@@ -47,6 +49,8 @@ export function classify(facts: OwnerFacts): OwnerClass {
       // unconfigured, it can't sign for this Safe until a Safe transaction configures a key
       return facts.configured ? 'exposed' : 'unknown'
     case 'safe':
+      // a handler with rules of its own can't make an exposed Safe safer, but a protected one less so
+      if (facts.report.verdict.kind === 'protected' && facts.validation?.status !== 'supported' && !(facts.validation && ownersAnswer(facts.report))) return 'unknown'
       return nestedClass(facts.report.verdict.kind)
     case 'cycle':
     case 'not-read':

@@ -5,7 +5,7 @@ import { type Address, formatUnits } from 'viem'
 import { chainById } from './chains'
 import { nameOf } from './known'
 import type { Finding, FindingId } from './findings'
-import { exposingCount, nestedClass } from './model'
+import { classify, exposingCount, nestedClass } from './model'
 import type { AccountReport, Change, Limit, OwnerClass, OwnerFacts, RotationKind, SafeReport, Verdict, VerdictKind } from './types'
 
 export const BACKGROUND =
@@ -87,13 +87,13 @@ function needs(v: Verdict): string {
 export function verdictText(r: SafeReport): string[] {
   const v = r.verdict
   const out: string[] = []
-  const modules = v.modules > 0 ? `${plural(v.modules, 'module')} ${isAre(v.modules)} also enabled, which can act without the owners’ signatures; this check doesn’t analyse modules.` : ''
+  const modules = v.modules > 0 ? `${plural(v.modules, 'module')} ${isAre(v.modules)} also enabled. Module permissions are unassessed.` : ''
   const owners = (n: number) => `${plural(n, 'owner')} ${isAre(n)}`
   switch (v.kind) {
     case 'exposed': {
       const e = v.exposed
       out.push(
-        `${needs(v)} ${owners(e)} exposed: ${e === 1 ? 'the public key behind it is' : 'the public keys behind them are'} already known. An attacker able to derive private keys from public keys could sign as ${e === 1 ? 'that owner' : e === v.threshold ? 'them' : `${v.threshold} of them`} and move the Safe’s funds without any owner signing.`,
+        `${needs(v)} ${owners(e)} exposed: ${e === 1 ? 'the public key behind it is' : 'the public keys behind them are'} already known. An attacker able to derive private keys from public keys could sign as ${e === 1 ? 'that owner' : e === v.threshold ? 'them' : `${v.threshold} of them`} and reach the owner threshold. Guards and policies may still restrict payments.`,
       )
       if (modules) out.push(modules)
       break
@@ -101,7 +101,7 @@ export function verdictText(r: SafeReport): string[] {
     case 'exposed-as-owners-sign': {
       const none = v.vulnerable === 1 ? 'It isn’t' : 'None of them is'
       out.push(
-        `${needs(v)} ${curveOwners(v.vulnerable)}, enough to reach that threshold. ${v.exposed === 0 ? none : owners(v.exposed)} known to be exposed today. Each signature makes its key’s public key known, so as these owners sign, the Safe becomes open to an attacker able to derive private keys from public keys.`,
+        `${needs(v)} ${curveOwners(v.vulnerable)}, enough to reach that threshold. ${v.exposed === 0 ? none : owners(v.exposed)} known to be exposed today. Each signature makes its key’s public key known, so as these owners sign, an attacker able to derive private keys from public keys could reach the owner threshold.`,
       )
       if (modules) out.push(modules)
       break
@@ -119,8 +119,7 @@ export function verdictText(r: SafeReport): string[] {
     case 'cannot-tell':
       for (const reason of v.reasons) {
         if (reason === 'unofficial-safe') {
-          const which = !r.official.proxy && !r.official.singleton ? 'its proxy and its singleton are' : !r.official.proxy ? 'its proxy is' : 'its singleton is'
-          out.push(`This contract answers like a Safe, but ${which} not among Safe’s official contracts on this network, so its owners and threshold may not mean what they mean in a Safe. The check stops there.`)
+          out.push('The check could not verify the proxy and singleton together. The reported owners and threshold may have different meanings in this contract.')
         } else if (reason === 'no-threshold') {
           out.push('Its threshold is 0: the Safe was never set up.')
         } else if (reason === 'unknown-owners') {
@@ -129,7 +128,7 @@ export function verdictText(r: SafeReport): string[] {
             `${needs(v)} ${vulnerable}, but this check can’t classify ${plural(v.unknown, 'owner')}. If ${v.unknown === 1 ? 'it' : 'they'} can be signed for with elliptic-curve keys, the threshold could be reached that way; if not, it couldn’t.`,
           )
         } else if (reason === 'modules') {
-          out.push(`${plural(v.modules, 'module')} ${isAre(v.modules)} enabled. A module can move funds without the owners’ signatures, and this check doesn’t analyse modules.`)
+          out.push(`${plural(v.modules, 'module')} ${isAre(v.modules)} enabled. Modules may authorize actions separately. This check doesn’t evaluate their permissions.`)
         }
       }
       break
@@ -170,7 +169,7 @@ export function rotationMeaning(kind: RotationKind): string {
     case 'no-keys':
       return 'No owner is a plain key, so there is no key to replace.'
     case 'unknown':
-      return 'The signing history couldn’t be read, or the contract isn’t one of Safe’s official ones.'
+      return 'The signing history couldn’t be read, or the Safe’s code could not be verified.'
   }
 }
 
@@ -207,7 +206,7 @@ export function rotationText(r: SafeReport): string {
     case 'unknown':
       return r.official.proxy && r.official.singleton
         ? 'The Safe’s signing history at Safe’s Transaction Service couldn’t be read, so the check can’t say whether this Safe replaces the owners that sign.'
-        : 'This contract isn’t made of Safe’s official contracts, so the check doesn’t judge its signing history.'
+        : 'The check could not verify this Safe’s code, so it leaves the signing history unassessed.'
   }
 }
 
@@ -230,7 +229,7 @@ export function ownerKind(f: OwnerFacts): string {
     case 'not-read':
       return 'Safe'
     case 'contract':
-      return 'Contract'
+      return f.flat?.matched ? 'Winterlock flat member' : 'Contract'
     case 'unread':
       return 'Not read'
   }
@@ -276,6 +275,9 @@ export function ownerEvidence(f: OwnerFacts, chainId: number): string {
         : 'Safe’s shared passkey signer, with no key set up for this Safe: it can’t sign until a Safe transaction sets one.'
     case 'safe': {
       const r = f.report
+      if (f.validation && r.verdict.kind === 'protected' && classify(f) === 'unknown') {
+        return `The nested Safe requires ${r.threshold} of ${r.owners.length} owners. ${approvalReason('unverified-handler')} Its approval remains unresolved.`
+      }
       return `A Safe${r.version ? ` ${r.version}` : ''} that needs ${r.threshold} of its ${plural(r.owners.length, 'owner')}. Read in turn, its own verdict is “${verdictTitle(r.verdict.kind)}”, and it counts here as “${classLabel(nestedClass(r.verdict.kind))}”.`
     }
     case 'cycle':
@@ -283,6 +285,8 @@ export function ownerEvidence(f: OwnerFacts, chainId: number): string {
     case 'not-read':
       return f.why === 'depth' ? 'A Safe nested deeper than the check follows. Not read.' : 'A Safe past the number of Safes the check reads. Not read.'
     case 'contract':
+      if (f.flat?.matched) return 'Winterlock flat member. The member address and implementation match. Only selected credential rows were checked, so other signing and management rights remain unresolved.'
+      if (f.flat) return 'Winterlock member address with an unverified implementation. Signing rights are unknown.'
       return `A contract this check doesn’t recognise (${f.size} bytes of code).`
     case 'unread':
       return `The RPC endpoint didn’t answer for this owner (${f.error}).`
@@ -326,6 +330,7 @@ export function accountText(r: AccountReport): string[] {
       return [`${ownerOnly ? 'This address is made to be one of a Safe’s owners, not a wallet of its own. ' : ''}${ownerEvidence(f, r.chainId)}`]
     }
     case 'contract':
+      if (f.flat) return [ownerEvidence(f, r.chainId)]
       return [`This address is a contract this check doesn’t recognise (${f.size} bytes of code): a smart account other than Safe, or another contract. Who can sign for it depends on that code, which the check doesn’t read.`]
     case 'unread':
       return [`The RPC endpoint didn’t answer for this address (${f.error}). Try again, or set another RPC endpoint for this network.`]
@@ -366,7 +371,7 @@ export function changeText(c: Change, v: Verdict): string {
       return `It would no longer be protected with ${parts.length === 3 ? `${parts[0]}, ${parts[1]} ${parts[2]}` : `${parts[0]} ${parts[1]}`}.`
     }
     case 'official-safe':
-      return 'This check reads only Safes made of Safe’s official contracts.'
+      return 'Check the proxy and singleton code against the published Safe deployments for this network.'
   }
 }
 
@@ -388,7 +393,7 @@ export function limitText(l: Limit): string {
     case 'cycle':
       return `${shortAddress(l.owner)} owns ${shortAddress(l.safe)} and is already on the path: Safes that own each other. It counts as “Can’t tell”.`
     case 'modules-page':
-      return `${shortAddress(l.safe)} has more than ${l.shown} modules; the check listed the first ${l.shown}.`
+      return `${shortAddress(l.safe)} has an incomplete module list. The check read ${l.shown}.`
   }
 }
 
@@ -428,10 +433,10 @@ export function verdictLine(r: SafeReport): string {
       return `${needs}, and every set of owners that reaches the threshold includes a hash-based owner.`
     case 'cannot-tell': {
       const reason = v.reasons[0]
-      if (reason === 'unofficial-safe') return 'This contract answers like a Safe, but isn’t made of Safe’s official contracts.'
+      if (reason === 'unofficial-safe') return 'This contract answers like a Safe. Its proxy or singleton code could not be verified.'
       if (reason === 'no-threshold') return 'Its threshold is 0: the Safe was never set up.'
       if (reason === 'unknown-owners') return `${needs}, and the check can’t classify ${plural(v.unknown, 'owner')} that could make the difference.`
-      return `${plural(v.modules, 'module')} ${isAre(v.modules)} enabled, which can act without the owners.`
+      return `${plural(v.modules, 'module')} ${isAre(v.modules)} enabled. Module permissions are unassessed.`
     }
   }
 }
@@ -456,6 +461,7 @@ export function accountLine(r: AccountReport): string {
     case 'passkey-shared':
       return f.configured ? 'A shared passkey signer: its elliptic-curve public key is stored on the chain.' : 'A shared passkey signer with no key set up: it can’t sign until one is.'
     case 'contract':
+      if (f.flat) return ownerEvidence(f, r.chainId)
       return 'A contract the check doesn’t recognise: who can sign for it depends on its code.'
     case 'unread':
       return 'The RPC endpoint didn’t answer for this address.'
@@ -516,9 +522,9 @@ export function findingLine(f: Finding, chainId: number, top: 'safe' | 'account'
       const of = (w: string) => items.filter((i) => i.way === w)
       const modules = of('modules').reduce((n, i) => n + (i.count ?? 0), 0)
       if (modules > 0) parts.push(`${plural(modules, 'module')} ${isAre(modules)} enabled, and the check doesn’t analyse what ${modules === 1 ? 'it' : 'they'} can do.`)
-      if (of('unofficial-safe').length > 0) parts.push(of('unofficial-safe').some((i) => i.via.length > 0) ? 'A nested Safe isn’t made of Safe’s official contracts.' : 'It isn’t made of Safe’s official contracts.')
+      if (of('unofficial-safe').length > 0) parts.push(of('unofficial-safe').some((i) => i.via.length > 0) ? 'A nested Safe’s code could not be verified.' : 'The Safe’s code could not be verified.')
       const unknown = of('unknown-signer').length
-      if (unknown > 0) parts.push(top === 'account' ? 'Its code isn’t one the check recognises.' : `${plural(unknown, 'owner')} ${unknown === 1 ? 'is a contract' : 'are contracts'} the check doesn’t recognise or couldn’t read.`)
+      if (unknown > 0) parts.push(top === 'account' ? 'Its code isn’t one the check recognises.' : `${plural(unknown, 'owner')} ${unknown === 1 ? 'is a contract' : 'are contracts'} with unresolved approval rules.`)
       if (of('delegation').length > 0) parts.push('An EIP-7702 delegation runs its delegate’s code for the key.')
       if (of('unknown-verifier').length > 0) parts.push('Its verifier isn’t one the check knows.')
       if (of('frame-module').length > 0) parts.push('A frame module can sign for it through EIP-8141 transactions.')
@@ -548,7 +554,7 @@ export function accountKind(f: OwnerFacts): string {
     case 'not-read':
       return 'Safe, not read'
     case 'contract':
-      return 'Contract'
+      return f.flat?.matched ? 'Winterlock flat member' : 'Contract'
     case 'unread':
       return 'Address, not read'
   }
@@ -595,6 +601,7 @@ export function signerNote(f: OwnerFacts, chainId: number): string {
     case 'not-read':
       return f.why === 'depth' ? 'Nested deeper than the check follows' : 'Past the number of Safes the check reads'
     case 'contract':
+      if (f.flat?.matched) return 'Winterlock flat member with partial credential coverage'
       return `${f.size} bytes of code the check doesn’t recognise`
     case 'unread':
       return 'The RPC endpoint didn’t answer'
@@ -615,4 +622,35 @@ export function keyKind(f: OwnerFacts): { glyph: 'ec' | 'hash'; label: string } 
     default:
       return null
   }
+}
+
+
+export function approvalReason(reason: string): string {
+  const text: Record<string, string> = {
+    'safe-message': 'The child handler accepts this request and checks a Safe message.',
+    'unsupported-parent': 'The parent Safe version is unverified or unsupported.',
+    'unsupported-child': 'The nested Safe version is unverified or unsupported.',
+    'missing-handler': 'The nested Safe has no handler for this signature request.',
+    'unverified-handler': 'The nested Safe’s handler could not be verified.',
+    'unsupported-handler': 'The handler’s signature behavior is unknown.',
+    'handler-requires-bytes32': 'The parent sends bytes. The child handler only accepts a hash.',
+    'unsupported-handler-pair': 'This combination of handler and Safe versions has not been evaluated.',
+    'unset-threshold': 'The nested Safe has no active threshold.',
+    'flat-member-cap': 'The scan reached its limit of 16 Winterlock members.',
+    'flat-rows-incomplete': 'Only selected Winterlock credential rows were checked.',
+    'unverified-flat-implementation': 'The Winterlock implementation could not be verified.',
+    'unknown-contract': 'The signing rules for this contract are unknown.',
+    'unconfirmed-key': 'The address could be an unused key or an undeployed contract.',
+    'passkey-verifier-unassessed': 'A passkey was observed. Its verifier has not been evaluated.',
+    'unconfigured-passkey': 'No passkey is configured for this Safe.',
+    'unsupported-verifier': 'The owner uses an unknown verifier.',
+    'unassessed-frame-module': 'The frame module adds an unresolved route.',
+    'ecdsa-with-unassessed-delegate': 'The ECDSA key can sign directly. Delegated permissions remain unassessed.',
+    'standard-owner': 'The standard owner and its verifier match known code.',
+    cycle: 'The same Safe already appears on this path.',
+    depth: 'The scan reached its depth limit.',
+    'safes-cap': 'The scan reached its Safe count limit.',
+    unread: 'The owner could not be read.',
+  }
+  return text[reason] ?? 'The approval route is unresolved.'
 }

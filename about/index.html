@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About · Winterlock</title>
+  <meta name="description" content="The team behind Winterlock: cryptography researchers, protocol engineers and designers. Co-authors of ERC-8499 and, as LeapDAO, operators of an early live Plasma chain on Ethereum mainnet.">
+  <meta property="og:title" content="About · Winterlock">
+  <meta property="og:description" content="Cryptography researchers, protocol engineers and designers building Winterlock, a post-quantum Ethereum wallet on Safe, and open key-derivation standards.">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../design/tokens.css">
+  <link rel="stylesheet" href="../design/base.css">
+  <link rel="stylesheet" href="../design/components.css">
+  <link rel="stylesheet" href="about.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="../">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+          <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+        </svg>
+        <span>Winterlock</span>
+      </a>
+      <button type="button" class="site-header__toggle" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
+        <span class="site-header__lines" aria-hidden="true">
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+      <div class="site-header__menu" id="site-menu">
+        <nav class="site-nav" aria-label="Site">
+          <a href="../check/">Check</a>
+          <a href="../watch/">Watch</a>
+          <a href="../research/">Research</a>
+          <a href="../docs/">Learn</a>
+          <a href="../wallet/">Wallet</a>
+          <a href="./" aria-current="page">About</a>
+        </nav>
+        <div class="site-header__actions">
+          <a class="btn btn--secondary" href="#updates">Get updates</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="h-title">
+      <div class="wrap stack">
+        <p class="t-label">About</p>
+        <h1 id="h-title" class="t-display">Post-quantum research from an early Ethereum team.</h1>
+        <p class="t-lead">We’re an independent team of cryptography researchers, protocol engineers and designers who have built on Ethereum since its early days. Today we study how Ethereum can move past elliptic curves, and build what we learn into Winterlock, a wallet on Safe whose signers use hash-based keys.</p>
+      </div>
+    </section>
+
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-standards">
+      <div class="wrap stack">
+        <div class="stack stack--sm">
+          <h2 id="h-standards">We help write the standards</h2>
+          <p class="t-lead">If elliptic curves broke, a recovery phrase should still work in more than one wallet.</p>
+        </div>
+        <ul class="ruled-list">
+          <li>
+            <b>ERC-8499</b>
+            <a href="https://ercs.ethereum.org/ERCS/erc-8499" rel="noopener noreferrer"><em>Post-Quantum Key Paths for Ethereum Wallets</em></a>, a draft our team co-authored: how wallets derive post-quantum keys from a recovery phrase.
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="stratum stratum--sky stratum--grain" aria-labelledby="h-leapdao">
+      <div class="wrap about-leap">
+        <div class="stack about-leap__text">
+          <h2 id="h-leapdao">Before Winterlock: LeapDAO</h2>
+          <p class="t-lead">Our earlier team ran a live Plasma chain on Ethereum mainnet.</p>
+          <div class="stack stack--sm prose">
+            <p>As Parsec Labs, then <a href="https://github.com/leapdao" rel="noopener noreferrer">LeapDAO</a>, we built smart-contract execution for a non-custodial layer-2. Ethereum Foundation grants funded the work, including <code>solEVM-enforcer</code>, an EVM verification game, and Status Incubate took the project in.</p>
+            <p><em>Driftwood</em>, our More Viable Plasma chain, carried ERC-20 and ERC-721 tokens on mainnet. We shut it down as Ethereum’s scaling moved to rollups, and left the contracts, node and research public.</p>
+          </div>
+        </div>
+        <div class="about-media">
+          <div class="about-stage">
+            <div class="about-blob" data-v="leap-amoeba" aria-hidden="true"></div>
+            <svg class="about-wordmark" viewBox="-12 12 474 114" aria-hidden="true" focusable="false">
+              <path d="M26.9 77.2L51.8 77.2L53.8 94.0L5.7 94.0L5.7 25.4L26.9 25.4ZM85.7 41.9Q93.4 41.9 99.0 44.9Q104.5 47.8 107.5 53.0Q110.4 58.2 110.4 64.9L110.4 71.1L77.1 71.1L77.1 75.9Q77.1 79.3 79.2 81.1Q81.4 82.9 84.8 82.9Q88.3 82.9 90.2 80.8Q92.0 78.6 92.0 74.8L110.3 74.8Q110.3 80.5 107.4 85.1Q104.4 89.7 98.8 92.4Q93.1 95.0 85.4 95.0L83.9 95.0Q75.9 95.0 69.5 92.1Q63.2 89.1 59.6 83.5Q55.9 77.8 55.9 70.0L55.9 66.9Q55.9 59.1 59.4 53.5Q62.8 47.8 69.0 44.9Q75.2 41.9 83.2 41.9ZM84.0 54.0Q81.1 54.0 79.1 56.1Q77.1 58.1 77.1 61.0L77.1 62.4L90.9 62.4L90.9 61.0Q90.9 58.1 88.9 56.1Q86.9 54.0 84.0 54.0ZM144.5 41.9Q156.1 41.9 162.2 46.4Q168.4 50.9 168.4 58.1L168.4 79.2Q168.4 81.1 169.3 82.0Q170.2 82.9 171.5 82.9Q173.4 82.9 175.0 82.0L175.0 92.7Q171.8 95.0 164.9 95.0Q158.5 95.0 154.8 92.9Q151.1 90.7 150.2 86.9Q147.0 90.6 143.2 92.8Q139.3 95.0 133.7 95.0Q125.7 95.0 120.7 91.9Q115.7 88.8 115.7 79.7Q115.7 72.8 119.6 69.0Q123.5 65.3 130.8 63.9Q138.0 62.4 149.2 62.4L149.2 59.5Q149.2 56.7 147.3 55.1Q145.5 53.5 142.7 53.5Q140.4 53.5 138.3 54.9Q136.3 56.2 136.3 58.2L136.3 58.6L117.3 58.6Q117.2 58.3 117.2 57.2Q117.2 52.9 120.2 49.5Q123.1 46.0 128.6 44.0Q134.0 41.9 141.2 41.9ZM149.2 71.5Q142.6 71.5 139.5 73.2Q136.4 75.0 136.4 78.1Q136.4 82.9 142.4 82.9Q145.2 82.9 147.2 81.0Q149.2 79.0 149.2 75.9ZM211.2 41.9Q217.4 41.9 222.4 44.8Q227.3 47.7 230.2 53.6Q233.0 59.4 233.0 67.9L233.0 69.0Q233.0 77.5 230.5 83.4Q227.9 89.2 223.6 92.1Q219.2 95.0 213.7 95.0Q204.3 95.0 200.5 88.7L200.5 112.1L180.7 112.1L180.7 42.9L196.5 42.9L198.3 48.8Q203.6 41.9 211.2 41.9ZM206.7 54.0Q204.1 54.0 202.3 56.1Q200.5 58.1 200.5 61.0L200.5 75.5Q200.5 78.4 202.3 80.5Q204.1 82.5 206.7 82.5Q209.3 82.5 211.1 80.5Q212.9 78.4 212.9 75.5L212.9 61.0Q212.9 58.1 211.1 56.1Q209.3 54.0 206.7 54.0ZM272.4 25.4Q280.6 25.4 287.4 29.5Q294.3 33.5 298.4 40.4Q302.4 47.2 302.4 55.4L302.4 64.0Q302.4 72.2 298.4 79.1Q294.3 85.9 287.4 90.0Q280.6 94.0 272.4 94.0L241.5 94.0L241.5 25.4ZM262.7 78.1L270.4 78.1Q274.6 78.1 277.5 75.2Q280.4 72.3 280.4 68.1L280.4 51.0Q280.4 46.8 277.5 43.9Q274.6 41.0 270.4 41.0L262.7 41.0ZM376.8 94.0L355.0 94.0L350.9 81.8L329.1 81.8L325.1 94.0L304.9 94.0L327.8 25.4L353.9 25.4ZM339.8 46.5L333.9 67.3L346.1 67.3L340.3 46.5ZM415.0 24.6Q423.2 24.6 430.1 28.7Q436.9 32.7 441.0 39.6Q445.0 46.4 445.0 54.6L445.0 65.0Q445.0 73.2 441.0 80.1Q436.9 86.9 430.1 91.0Q423.2 95.0 415.0 95.0L409.4 95.0Q401.2 95.0 394.4 91.0Q387.5 86.9 383.5 80.1Q379.4 73.2 379.4 65.0L379.4 54.6Q379.4 46.4 383.5 39.6Q387.5 32.7 394.4 28.7Q401.2 24.6 409.4 24.6ZM412.0 40.0Q407.8 40.0 404.9 42.9Q402.0 45.8 402.0 50.0L402.0 69.3Q402.0 73.5 404.9 76.4Q407.8 79.3 412.0 79.3L412.5 79.3Q416.7 79.3 419.6 76.4Q422.5 73.5 422.5 69.3L422.5 50.0Q422.5 45.8 419.6 42.9Q416.7 40.0 412.5 40.0Z"/>
+            </svg>
+            <button type="button" class="about-motion" aria-label="Pause LeapDAO blob" hidden>
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path class="about-pause" d="M5 4h3v12H5zM12 4h3v12h-3z"/>
+                <path class="about-play" d="M6 3l11 7-11 7z"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow stratum--compact" aria-labelledby="h-work">
+      <div class="wrap stack">
+        <h2 id="h-work">See the work</h2>
+        <div class="cluster about-links">
+          <a class="more-link" href="../security/">How security is verified<span aria-hidden="true"> →</span></a>
+          <a class="more-link" href="../compare/">Compare with other wallets<span aria-hidden="true"> →</span></a>
+          <a class="more-link" href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">Read the code on GitHub<span aria-hidden="true"> →</span></a>
+        </div>
+        <details class="sources disclosure">
+          <summary class="disclosure__summary">What this page rests on (6 sources)</summary>
+          <div class="disclosure__body">
+            <ol class="sources-list">
+              <li>Ethereum ERCs, <a href="https://ercs.ethereum.org/ERCS/erc-8499" rel="noopener noreferrer">ERC-8499: Post-Quantum Key Paths for Ethereum Wallets</a> (draft), with its authors.</li>
+              <li>Ethereum Foundation Blog, <a href="https://blog.ethereum.org/2018/05/02/announcing-may-2018-cohort-ef-grants" rel="noopener noreferrer">Announcing May 2018 Cohort of EF Grants</a>: scaling grant to Parsec Labs for general computation on Plasma.</li>
+              <li>LeapDAO, <a href="https://github.com/leapdao/leapdao-website/blob/master/src/posts/Parsec-Labs-to-Leap-DAO.md" rel="noopener noreferrer">From Parsec Labs to LeapDAO</a>, and <a href="https://ethresear.ch/t/plasma-leap-a-state-enabled-computing-model-for-plasma/3539" rel="noopener noreferrer">Plasma Leap on ethresear.ch</a>.</li>
+              <li>Status Blog, <a href="https://our.status.im/leapdao-to-join-incubate-family-as-our-fourth-incubatee/" rel="noopener noreferrer">LeapDAO to join Incubate family as our fourth incubatee</a>.</li>
+              <li>Ethereum Foundation Blog, <a href="https://blog.ethereum.org/2019/02/21/ethereum-foundation-grants-program-wave-5" rel="noopener noreferrer">Ethereum Foundation Grants Program Wave 5</a>: grant to LeapDAO for Plasma Leap, alongside <a href="https://github.com/leapdao/solEVM-enforcer" rel="noopener noreferrer">solEVM-enforcer</a>.</li>
+              <li>LeapDAO, <a href="https://github.com/leapdao/leapdao-website/blob/master/src/posts/Plasma-Mainnet-Launched.md" rel="noopener noreferrer">Plasma Mainnet Launched!</a> and <a href="https://github.com/leapdao/leapdao-website/blob/master/src/posts/mainnet-shutdown.md" rel="noopener noreferrer">Plasma Mainnet Shutdown</a>; the repositories at <a href="https://github.com/leapdao" rel="noopener noreferrer">github.com/leapdao</a>.</li>
+            </ol>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <div class="page-end stratum--dusk" data-v="V-17" aria-hidden="true"></div>
+
+  <footer class="stratum stratum--conifer stratum--grain site-footer">
+    <div class="wrap">
+      <div class="site-footer__grid">
+        <div class="stack stack--sm" id="updates">
+          <a class="brand" href="../">
+            <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+              <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+            </svg>
+            <span>Winterlock</span>
+          </a>
+          <p class="t-small t-muted">Research, checks and a wallet for post-quantum Ethereum</p>
+          <p class="t-small"><strong>Get updates.</strong> New research and checks, and news of the wallet we’re building.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
+          </div>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="../compare/">Compare</a>
+          <a href="./" aria-current="page">About</a>
+          <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
+          <a href="../hardware-wallet/">Hardware wallet</a>
+          <a href="../board/">Board diagnostics</a>
+          <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
+          <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
+        </nav>
+        <div class="stack stack--sm" id="contact">
+          <p class="t-small">Managing a treasury or DAO? We can review your Safe and help plan your signer migration.</p>
+          <div class="cluster about-links">
+            <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call</a>
+            <a class="btn btn--quiet" href="https://forum.safefoundation.org/t/post-quantum-owners-for-safe-hash-based-signers-winterlock/7165" rel="noopener noreferrer">Discuss on the Safe forum</a>
+          </div>
+        </div>
+      </div>
+      <div class="site-footer__base">
+        <p class="t-small t-muted">Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads nothing from other servers: no trackers, no external fonts or scripts.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../design/visuals/kit.js"></script>
+  <script src="../design/visuals/mountain.js"></script>
+  <script src="amoeba.js"></script>
+</body>
+</html>

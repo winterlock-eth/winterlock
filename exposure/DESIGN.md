@@ -80,7 +80,7 @@ This is the order of a railway position-light signal: horizontal for stop, diago
 
 ## Alpenglow surfaces
 
-- **Exposure slab (V-09):** Safe results pair the answer with a graded exposure slab in a frosted resin case (`.slab`), showing the Safe's state mark and one cast layer per owner (`red` exposed, `violet` not-known, `amber` hash-based, neutral unknown) alongside each owner's short address, kind and state label.
+- **Exposure slab (V-09):** Safe results pair the answer with a graded exposure slab in a frosted resin case (`.slab`), showing the Safe's state mark and one cast layer per owner (`red` exposed, `violet` not-known, `amber` hash-based, neutral unknown) alongside each owner's short address, kind and state label. An owner that is a Safe shows its own threshold and owners beneath it, and links to its own check.
 - **Loading bands (V-36):** While a check runs, five slanted signer bands (`.bands--loading`) sweep a band of amber light on a 6 s loop above the live status line, with a compact row inside the Check button.
 - **Failed bands (V-38):** When a check fails, the five slanted bands collapse smoothly over 700 ms into one flat red bar (`.bands--failed`) with no shake above the error message.
 
@@ -101,7 +101,7 @@ A result states each finding in one short line, and links to the finding's page.
 - how the check sees it;
 - what changes it: the steps, and a call to action.
 
-The result itself states facts. Steps and calls to action live on the finding pages, with no urgency, no countdown and no "now".
+The result itself states facts, with one sentence on what each finding means. Under a Safe whose elliptic-curve or unclassified owners can reach the threshold, it gives three ways to change who can sign, with that Safe's numbers (`src/page/words.ts`): add a key, add a key and raise the threshold, replace a signer. Each says when it helps, and that a module can bypass the owners. Further steps and calls to action live on the finding pages, with no urgency, no countdown and no "now".
 
 The findings:
 

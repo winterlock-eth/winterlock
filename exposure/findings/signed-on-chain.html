@@ -27,14 +27,15 @@
     </button>
     <div class="site-header__menu" id="site-menu">
       <nav class="site-nav" aria-label="Main">
-        <a href="../../wallet/">Wallet</a>
-        <a href="../../security/">Security</a>
-        <a href="../../compare/">Compare</a>
         <a href="../" aria-current="page">Check</a>
-        <a href="../../docs/">Docs</a>
+        <a href="../../watch/">Watch</a>
+        <a href="../../research/">Research</a>
+        <a href="../../docs/">Learn</a>
+        <a href="../../wallet/">Wallet</a>
+        <a href="../../about/">About</a>
       </nav>
       <div class="site-header__actions">
-        <a class="btn btn--secondary" href="../../wallet/">Get the wallet</a>
+        <a class="btn btn--secondary" href="#updates">Get updates</a>
       </div>
     </div>
   </div>
@@ -42,6 +43,7 @@
 
 <main class="wrap finding">
 <p class="back"><a id="back" href="../" hidden>Back to the result</a></p>
+<p class="back"><a href="../../docs/findings/">Learn: all seven findings</a></p>
 <p class="kicker">Finding</p>
 <div class="f-title sig-known"><svg class="sig sig-known" width="56" height="56" viewBox="0 0 44 44" role="img" aria-label="Public key known"><circle class="sig-body" cx="22" cy="22" r="21.25"/><circle class="sig-on" cx="22.00" cy="22.00" r="4.5"/><circle class="sig-on" cx="9.40" cy="22.00" r="4.5"/><circle class="sig-on" cx="34.60" cy="22.00" r="4.5"/><circle class="sig-off" cx="13.09" cy="30.91" r="4.5"/><circle class="sig-off" cx="30.91" cy="13.09" r="4.5"/><circle class="sig-off" cx="22.00" cy="9.40" r="4.5"/><circle class="sig-off" cx="22.00" cy="34.60" r="4.5"/><circle class="sig-off" cx="13.09" cy="13.09" r="4.5"/><circle class="sig-off" cx="30.91" cy="30.91" r="4.5"/></svg><h1>Signed on the chain</h1></div>
 <p class="lede">An elliptic-curve key has sent a transaction, so its public key can be computed from it.</p>
@@ -49,15 +51,16 @@
 
 <section><h2>What it means</h2><p>Every transaction carries a signature from the key that sent it. From an elliptic-curve signature, anyone can compute the public key of the key that made it. So a key’s first transaction puts its public key on the chain, and the chain keeps it for good.</p><p>The address stays the same and nothing is lost. One fact changes: the public key is known.</p><p>Deriving a private key from its public key is what breaking elliptic curves would allow. A key whose public key is known has given that input already; a key that has never signed has not.</p></section>
 <section><h2>How the check sees it</h2><ul class="plain"><li>It reads the address’s transaction count on the network chosen. Above zero, its key has signed at least once.</li><li>A key has the same address on every network, so a transaction on any one of them makes its public key known on all. The check reads one network at a time.</li><li>An EIP-7702 delegation counts too: the key signs it, and that raises the key’s transaction count.</li><li>For a Safe, it does this for each owner that is a key, and lights that owner’s signal.</li></ul></section>
-<section id="change"><h2>What changes it</h2><p class="change-lead">A public key that is known stays known: no step undoes that. What can change is whether that key alone decides over the funds.</p><div class="cases"><div class="case"><h3>If the result is a key account</h3><p class="case-lead">Funds held by an account whose signers’ public keys aren’t known.</p><ol class="steps"><li>Choose the account that will hold them. A key that has never signed keeps its public key unknown until its first transaction. A Safe whose threshold needs a hash-based owner keeps that after it signs.</li><li>Check that account here first, and choose it only if none of its signers shows a known public key.</li><li>Sending the funds there is one more transaction from this key. Its public key is known already, so that signature adds nothing new.</li></ol><p class="ctas"><a class="cta" href="../../extension/">Set up a Safe with hash-based signers</a><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If it is a smart account</h3><p class="case-lead">A signer whose public key isn’t known, in place of the one that is.</p><ol class="steps"><li>Find out from the account’s own app how it changes its signers. Smart accounts set them in their code, and each kind does it its own way.</li><li>Replace the signer whose public key is known with a key that has never signed, or with a hash-based signer if the account takes one.</li><li>Check the account here again.</li></ol><p class="ctas"><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If the key is a Safe owner</h3><p class="case-lead">A threshold that elliptic-curve owners can’t reach alone.</p><ol class="steps"><li>Verify the owner and verifier code before adding hash-based owners.</li><li>Set the threshold above the number of elliptic-curve owners. With 1 elliptic-curve owner and 2 verified hash-based owners, that is 2 of 3.</li><li>Check the Safe here again. An unclassified signer or enabled module can still leave the result uncertain.</li></ol><p class="ctas"><a class="cta" href="../../extension/">Get Winterlock’s extension</a><a class="cta-2" href="../../#contact">Get in contact</a></p></div></div><p class="hint">To plan a change with someone, or to ask which of these applies, <a href="../../#contact">get in contact</a>.</p></section>
+<section id="change"><h2>What changes it</h2><p class="change-lead">A public key that is known stays known: no step undoes that. What can change is whether that key alone decides over the funds.</p><div class="cases"><div class="case"><h3>If the result is a key account</h3><p class="case-lead">Funds held by an account whose signers’ public keys aren’t known.</p><ol class="steps"><li>Choose the account that will hold them. A key that has never signed keeps its public key unknown until its first transaction. A Safe whose threshold needs a hash-based owner keeps that after it signs.</li><li>Check that account here first, and choose it only if none of its signers shows a known public key.</li><li>Sending the funds there is one more transaction from this key. Its public key is known already, so that signature adds nothing new.</li></ol><p class="ctas"><a class="cta" href="../../wallet/#h-ways">Set up a Safe with hash-based signers</a><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If it is a smart account</h3><p class="case-lead">A signer whose public key isn’t known, in place of the one that is.</p><ol class="steps"><li>Find out from the account’s own app how it changes its signers. Smart accounts set them in their code, and each kind does it its own way.</li><li>Replace the signer whose public key is known with a key that has never signed, or with a hash-based signer if the account takes one.</li><li>Check the account here again.</li></ol><p class="ctas"><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If the key is a Safe owner</h3><p class="case-lead">A threshold that elliptic-curve owners can’t reach alone.</p><ol class="steps"><li>Verify the owner and verifier code before adding hash-based owners.</li><li>Set the threshold above the number of elliptic-curve owners. With 1 elliptic-curve owner and 2 verified hash-based owners, that is 2 of 3.</li><li>Check the Safe here again. An unclassified signer or enabled module can still leave the result uncertain.</li></ol><p class="ctas"><a class="cta" href="../../wallet/">Get early access to the wallet</a><a class="cta-2" href="../../#contact">Get in contact</a></p></div></div><p class="hint">To plan a change with someone, or to ask which of these applies, <a href="../../#contact">get in contact</a>.</p></section>
 <section class="seen"><h2>Seen on Sepolia</h2><ul class="plain"><li><a class="mono" href="../#/sep:0x8db6B632D743aef641146DC943acb64957155388">0x8db6…5388</a> <span>A key account that has sent transactions</span></li><li><a class="mono" href="../#/sep:0xb0ad7064b7fa1FFF27611DC800CF85D70C861075">0xb0ad…1075</a> <span>A Safe with a threshold of 1, whose owner is a key that has sent transactions</span></li></ul></section>
-<nav class="others" aria-label="The other findings"><h2>Other findings</h2><ul><li><a href="signed-in-public.html">Signed in public, off the chain</a></li><li><a href="written-in.html">Written in at setup</a></li><li><a href="same-key.html">Same key elsewhere</a></li><li><a href="another-way-in.html">Another way in</a></li><li><a href="private-key-known.html">Private key known</a></li><li><a href="cant-see.html">What the check can’t see</a></li></ul></nav>
+<nav class="others" aria-label="The other findings"><h2>Other findings</h2><ul><li><a href="signed-in-public.html">Signed in public, off the chain</a></li><li><a href="written-in.html">Written in at setup</a></li><li><a href="same-key.html">Same key elsewhere</a></li><li><a href="another-way-in.html">Another way in</a></li><li><a href="private-key-known.html">Private key known</a></li><li><a href="cant-see.html">What the check can’t see</a></li></ul><p><a href="signed-in-public.html">Next finding: Signed in public, off the chain</a></p></nav>
 </main>
 
-<footer>
+<footer id="updates">
   <div class="wrap">
     <p>Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads no trackers, no external fonts and no scripts from other servers.</p>
     <div class="links">
+      <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
       <a href="https://github.com/winterlock-eth/winterlock/tree/main/exposure" rel="noopener noreferrer">Source</a>
     </div>
   </div>

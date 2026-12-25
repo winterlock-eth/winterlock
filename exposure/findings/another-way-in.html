@@ -27,14 +27,15 @@
     </button>
     <div class="site-header__menu" id="site-menu">
       <nav class="site-nav" aria-label="Main">
-        <a href="../../wallet/">Wallet</a>
-        <a href="../../security/">Security</a>
-        <a href="../../compare/">Compare</a>
         <a href="../" aria-current="page">Check</a>
-        <a href="../../docs/">Docs</a>
+        <a href="../../watch/">Watch</a>
+        <a href="../../research/">Research</a>
+        <a href="../../docs/">Learn</a>
+        <a href="../../wallet/">Wallet</a>
+        <a href="../../about/">About</a>
       </nav>
       <div class="site-header__actions">
-        <a class="btn btn--secondary" href="../../wallet/">Get the wallet</a>
+        <a class="btn btn--secondary" href="#updates">Get updates</a>
       </div>
     </div>
   </div>
@@ -42,6 +43,7 @@
 
 <main class="wrap finding">
 <p class="back"><a id="back" href="../" hidden>Back to the result</a></p>
+<p class="back"><a href="../../docs/findings/">Learn: all seven findings</a></p>
 <p class="kicker">Finding</p>
 <div class="f-title sig-caution"><svg class="sig sig-caution" width="56" height="56" viewBox="0 0 44 44" role="img" aria-label="Not known, or another way in"><circle class="sig-body" cx="22" cy="22" r="21.25"/><circle class="sig-on" cx="22.00" cy="22.00" r="4.5"/><circle class="sig-off" cx="9.40" cy="22.00" r="4.5"/><circle class="sig-off" cx="34.60" cy="22.00" r="4.5"/><circle class="sig-on" cx="13.09" cy="30.91" r="4.5"/><circle class="sig-on" cx="30.91" cy="13.09" r="4.5"/><circle class="sig-off" cx="22.00" cy="9.40" r="4.5"/><circle class="sig-off" cx="22.00" cy="34.60" r="4.5"/><circle class="sig-off" cx="13.09" cy="13.09" r="4.5"/><circle class="sig-off" cx="30.91" cy="30.91" r="4.5"/></svg><h1>Another way in</h1></div>
 <p class="lede">Something besides the signers can act for the account, and the check can’t tell what it allows.</p>
@@ -51,13 +53,14 @@
 <section><h2>How the check sees it</h2><ul class="plain"><li>It lists a Safe’s enabled modules, and checks that the Safe’s proxy and singleton are Safe’s official contracts on that network.</li><li>It reads each owner’s code and recognises keys, EIP-7702 delegations, standard owners, Safe’s passkey signers and nested Safes. Anything else is a contract it doesn’t recognise.</li><li>A Safe nested deeper than three levels, past ten Safes in all, or already on the path is not read, and counts the same way.</li></ul></section>
 <section id="change"><h2>What changes it</h2><p class="change-lead">The check can’t judge this code; someone has to. What can change is whether it is there at all.</p><div class="cases"><div class="case"><h3>If it is a Safe</h3><p class="case-lead">Only the ways in the Safe uses.</p><ol class="steps"><li>Find out what each module does. Safe’s app shows a Safe’s enabled modules in its settings.</li><li>Disable the modules the Safe doesn’t use. Each one that stays can act without the owners.</li><li>Check the Safe here again.</li></ol><p class="ctas"><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If the result is a key account</h3><p class="case-lead">A delegation you know, or none.</p><ol class="steps"><li>An EIP-7702 delegation runs its delegate’s code whenever the account is called. Find out what that code allows.</li><li>A new delegation, to no code, removes it. That is one more signature from the key.</li></ol><p class="ctas"><a class="cta-2" href="../../#contact">Get in contact</a></p></div><div class="case"><h3>If it is a smart account</h3><p class="case-lead">Code someone has checked.</p><ol class="steps"><li>Who signs for a smart account is in its code. The account’s own app or documentation says who can sign and who can upgrade it.</li><li>Check its signers here, each one on its own.</li></ol><p class="ctas"><a class="cta-2" href="../../#contact">Get in contact</a></p></div></div></section>
 
-<nav class="others" aria-label="The other findings"><h2>Other findings</h2><ul><li><a href="signed-on-chain.html">Signed on the chain</a></li><li><a href="signed-in-public.html">Signed in public, off the chain</a></li><li><a href="written-in.html">Written in at setup</a></li><li><a href="same-key.html">Same key elsewhere</a></li><li><a href="private-key-known.html">Private key known</a></li><li><a href="cant-see.html">What the check can’t see</a></li></ul></nav>
+<nav class="others" aria-label="The other findings"><h2>Other findings</h2><ul><li><a href="signed-on-chain.html">Signed on the chain</a></li><li><a href="signed-in-public.html">Signed in public, off the chain</a></li><li><a href="written-in.html">Written in at setup</a></li><li><a href="same-key.html">Same key elsewhere</a></li><li><a href="private-key-known.html">Private key known</a></li><li><a href="cant-see.html">What the check can’t see</a></li></ul><p><a href="private-key-known.html">Next finding: Private key known</a></p></nav>
 </main>
 
-<footer>
+<footer id="updates">
   <div class="wrap">
     <p>Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads no trackers, no external fonts and no scripts from other servers.</p>
     <div class="links">
+      <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
       <a href="https://github.com/winterlock-eth/winterlock/tree/main/exposure" rel="noopener noreferrer">Source</a>
     </div>
   </div>
