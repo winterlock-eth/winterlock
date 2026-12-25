@@ -14,12 +14,13 @@ import { inActivity } from '../lib/flat-home'
 import { flatNetworkName, flatTestnets } from '../lib/flat-networks'
 import {
   type Enrollment, type FlatAccount, type WordCount, chooseWords, closeFlatNotice, confirmEnrollment, connectFlat,
-  findFromWords, finishRestore, flatNotices, forgetFound, lastFlatOutcome, markWordsChecked, prepareEnrollment, readFlat, readPendingFlat, recoveryWords, restoreWallet, restoringWallet, selectFlatNetwork, stored, walletKeys,
+  dropPhoneEnrollment, findFromWords, finishRestore, flatNotices, forgetFound, lastFlatOutcome, markWordsChecked, prepareEnrollment, preparePhoneEnrollment, readFlat, readPendingFlat, recoveryWords, restoreWallet, restoringWallet, selectFlatNetwork, stored, walletKeys,
 } from '../lib/flat-owner'
+import { noManager } from '../lib/flat-phone'
 import { type FlatOutcome, isNotice, outcomeId } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
 import { onSubmitSettled, submitClock, submitSeen, submitStrip } from '../lib/submit-strip'
-import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HeaderStrip, Progress, Screen, go, useAction } from '../ui'
+import { Addr, BAR_TEXTS, ErrorLine, HeaderAlerts, HeaderSheet, HeaderStrip, HoldButton, Progress, Screen, go, useAction } from '../ui'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
 import { FlatConnectedSites, FlatSiteBar, useFlatSiteAsk, useFlatSites } from './flat-sites'
@@ -32,9 +33,10 @@ import { type ReadyAt, type ReadyPath, ReadyOver } from './ready-over'
 import { ReceiveAddress } from './receive-address'
 import { setupSteps } from './recovery-words'
 import Security from './security'
-import { ChooseNetwork, useSetupClosed } from './setup-network'
+import { ChooseNetwork, SetupClosed, useSetupClosed } from './setup-network'
 import { SetupReview } from './setup-review'
-import { HAVE_ROUTE, HaveWallet, Intro, RESTORE_ROUTE, introAt, setupAt } from './side-doors'
+import { SetupCodeReader } from './signer-exchange'
+import { HAVE_ROUTE, HaveWallet, Intro, PHONE_SETUP, RESTORE_ROUTE, introAt, setupAt } from './side-doors'
 import { SubmitStrip } from './submit-strip'
 import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
 import { WalletShell } from './wallet-shell'
@@ -42,8 +44,9 @@ import { WalletShell } from './wallet-shell'
 const PhoneWallet = lazy(() => import('./phone-wallet'))
 // `standIn`: Home for the Safe the review showed, not read, under the panel while the wallet is made
 // `words`: a setup's recovery words, `made` once something may have been sent with them, as in an
-// earlier version's setup
-type View = 'phone' | 'welcome' | 'choose' | 'restore' | { half: Address } | { words: true; made: boolean } | { review: Enrollment; count: WordCount } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcomes?: { last?: FlatOutcome; earlier: FlatOutcome[] }; standIn?: true }
+// earlier version's setup. `setup-code`: the reader of a phone's setup code; a phone's review has
+// no `count`, as its words are the phone's
+type View = 'phone' | 'setup-code' | 'welcome' | 'choose' | 'restore' | { half: Address } | { words: true; made: boolean } | { review: Enrollment; count?: WordCount } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcomes?: { last?: FlatOutcome; earlier: FlatOutcome[] }; standIn?: true }
 
 const testnets = flatTestnets()
 const dismissedOutcomeKey = (chain: number, safe: string) => `flat-outcome-dismissed.v1:${chain}:${safe.toLowerCase()}`
@@ -151,13 +154,17 @@ export default function BrowserWallet({ path }: { path: string }) {
           if (active) setView({ half: safe })
           return
         }
+        if (!exists && path === PHONE_SETUP) {
+          setView('setup-code')
+          return
+        }
         if (!exists || keys?.enrolling) {
-          const manager = flatManagerSession()
+          const manager = keys?.holder ? noManager : flatManagerSession()
           try {
             const review = await prepareEnrollment(env, manager, local, step)
             const now = await walletKeys(env.db)
             // no wallet is made from words the person hasn't written down and checked
-            if (active) setView(now?.checked ? { review, count: now.words } : { words: true, made: !now?.unwritten })
+            if (active) setView(now?.checked ? { review, count: now.words ?? undefined } : { words: true, made: !now?.unwritten })
           } finally {
             manager.end()
           }
@@ -262,7 +269,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   useEffect(() => {
     let live = true
     walletKeys(env.db).then(
-      k => live && setBackup(k && !k.enrolling && !k.restoring ? { words: k.words, checked: k.checked } : null),
+      k => live && setBackup(k && k.words && !k.enrolling && !k.restoring ? { words: k.words, checked: k.checked } : null),
       () => live && setBackup(null),
     )
     return () => { live = false }
@@ -299,6 +306,14 @@ export default function BrowserWallet({ path }: { path: string }) {
   if (view === 'phone') return <PhoneWallet />
   if (view === 'welcome') return <Welcome phone={!import.meta.env.VITE_FLAT_RELAYER && !testnets} doors />
   if (view === 'choose') return <ChooseNetwork onChoose={setPicked} />
+  if (view === 'setup-code') return (
+    <Screen title="Create a new wallet" back="/" testid="phone-setup">
+      <p>Open Winterlock Signer on your offline phone and show its setup code. Read it here.</p>
+      <SetupCodeReader onRead={manager => void act.run(async () =>
+        setView({ review: await preparePhoneEnrollment(env, await connectFlat(), manager) }))} />
+      <ErrorLine error={act.error} />
+    </Screen>
+  )
   if (view === 'restore') return <RestoreWallet by={restorer} networks={testnets} networkName={flatNetworkName} onDone={restored} />
   if (view && 'half' in view) return <FinishRestore safe={view.half} onDone={restored} finish={async step => { await withManager(async manager => finishRestore(env, manager, await connectFlat(), step)) }} />
   if (view && 'words' in view) return <OwnWords source={ownWords} back={view.made ? undefined : '/'} steps={setupSteps} onDone={() => reload(false)} />
@@ -352,6 +367,7 @@ export default function BrowserWallet({ path }: { path: string }) {
         {reminder}
         {results(view)}
         <Addr value={wallet.safe} verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" />
+        {wallet.holder && <p class="t-small">Your keys are on your phone. This browser stores no signing key.</p>}
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>
       </Screen>
     ))
@@ -362,20 +378,29 @@ export default function BrowserWallet({ path }: { path: string }) {
     if (!review || act.busy) return
     void act.run(step => createUnder(review, step))
   }
+  /** Another phone, or the same one set up anew, while nothing came back from this one. */
+  function readAgain() {
+    if (!review || act.busy) return
+    void act.run(async () => {
+      await dropPhoneEnrollment(env, review)
+      if (path === PHONE_SETUP) reload(false)
+      else go(PHONE_SETUP)
+    })
+  }
   /** Start (Max, Q276, Q290, Q298, Q399): Home for the reviewed Safe under the panel, "Creating your
    * wallet…" while the wallet is made, then, once it is read, the end of the path the setup started
    * on (setupAt). Where the build has no Add a Safe (the local Anvil wallet), "I have a Safe" ends
    * as "Create a new wallet" does. A creation that fails shows the review again with its error, and
    * Start resumes it. */
   async function createUnder(review: Enrollment, step: (label: string) => void) {
-    const at = setupAt(path) ?? 'create'
+    const at = review.phone ? 'phone' : setupAt(path) ?? 'create'
     const end = at === 'safe' && !testnets ? 'create' : at
     const stand = { wallet: reviewed(review), chain: review.chain }
     setOver('creating')
     setView({ ...stand, standIn: true })
     try {
       const local = await connectFlat()
-      const manager = flatManagerSession()
+      const manager = review.phone ? noManager : flatManagerSession()
       try {
         await confirmEnrollment(env, manager, local, review, step)
       } finally {
@@ -392,6 +417,22 @@ export default function BrowserWallet({ path }: { path: string }) {
     if (path === '/') return reload(true)
     go('/')
   }
+  // a phone's setup: the words are the phone's, so no step for them here, and a hold starts it
+  if (review?.phone)
+    return (
+      <Screen title="Create a new wallet" testid="wallet-setup">
+        <p class="note note--pending" data-testid="setup-network" data-chain={review.chain}>{flatNetworkName(review.chain)} · Test funds only</p>
+        <SetupClosed lines={closed} />
+        <p>This creates a Safe with one owner. Your phone holds the manager key and a reusable payment key that can sign transactions and messages for this Safe. This browser stores no signing key.</p>
+        <Addr value={review.safe} label="Safe" testid="wallet-safe" full />
+        <Addr value={review.owner} label="Winterlock owner" testid="wallet-owner" full />
+        <p>Keep the recovery words you wrote down. You need them if you lose the phone.</p>
+        <HoldButton label="Hold to create wallet" testid="wallet-confirm" disabled={act.busy} onDone={confirm} />
+        <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="phone-setup-again" onClick={readAgain}>Read another setup code</button>
+        <Progress step={act.step} started={act.started} />
+        <ErrorLine error={act.error} />
+      </Screen>
+    )
   if (review)
     return (
       <SetupReview safe={review.safe} words={count} closed={closed} act={act} onStart={confirm} />

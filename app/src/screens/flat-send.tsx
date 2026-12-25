@@ -31,6 +31,8 @@ import { ERC20_ABI } from '../lib/safe'
 import { TEXTS as MAX_TEXTS } from '../lib/send-max'
 import type { ListRow, SendPort, SendReview } from '../lib/send-port'
 import { sendList, sendPick, sendWaiting } from '../lib/send-routes'
+import { PHONE_STEP } from '../lib/flat-phone'
+import { PhoneCancelled } from '../lib/signer-exchange'
 import { listHits } from '../lib/warning-lists'
 import { ErrorLine, Progress, Screen, go, useAction } from '../ui'
 import { tokenPage } from './safe-shared'
@@ -47,6 +49,7 @@ export const TEXTS = {
   /** which key signs, under the review's Details */
   d6: 'A D6 one-time key',
   device: 'The reusable device key',
+  phone: 'The payment key on your phone',
 }
 
 /** Max of ETH where the relayer's fee alone is more than the ETH: the relayer's refusal of the
@@ -79,11 +82,11 @@ export const keyOf = (r: Pick<SendReview, 'to' | 'token' | 'amount' | 'nonce'>) 
 
 /** What johba's review signs, as a review of ours: the transfer, its nonce, the relayer's fee in
  * ETH, `less` where the fee came out of Max. The checks are added after. */
-export function sendReviewOf(fr: Pick<TransferReview, 'intent' | 'quote' | 'tree'>, less: boolean): Omit<SendReview, 'check' | 'listed'> {
+export function sendReviewOf(fr: Pick<TransferReview, 'intent' | 'quote' | 'tree'> & { wallet?: Pick<FlatAccount, 'holder'> }, less: boolean): Omit<SendReview, 'check' | 'listed'> {
   const { intent, quote } = fr
   if (intent.kind !== 'eth' && intent.kind !== 'erc20') throw new Error(TEXTS.again)
   const fee = quote ? { total: quote.total, coin: 'ETH' as const, receiver: quote.receiver } : null
-  const at = { nonce: Number(intent.nonce), fee, less, key: fr.tree ? TEXTS.d6 : TEXTS.device }
+  const at = { nonce: Number(intent.nonce), fee, less, key: fr.tree ? TEXTS.d6 : fr.wallet?.holder ? TEXTS.phone : TEXTS.device }
   return intent.kind === 'eth'
     ? { to: intent.to, amount: intent.value, decimals: 18, unit: 'ETH', ...at }
     : { to: intent.to, token: intent.token.address, amount: intent.amount, decimals: intent.token.decimals, unit: intent.token.symbol, ...at }
@@ -130,6 +133,28 @@ export type Sent = { review: SendReview; flat: TransferReview; run: Promise<unkn
 /** The flat port for Send from the wallet `wallet` on `chain`; `own`, the person's own accounts;
  * `reviews`, johba's reviews by our review's key, kept from Review to the hold; `sent`, called
  * once the hold starts the payment. */
+/** A payment the phone signs: its request shows over the review, so this waits for the reply.
+ * Closed, `again` keeps the review, which asks for the same bytes. In an object, as a promise's
+ * result would be waited for. */
+async function overReview(pay: (step: (label: string) => void) => Promise<unknown>, step: (label: string) => void, again: () => void) {
+  let run!: Promise<unknown>
+  await new Promise<void>((resolve, reject) => {
+    let asked = false
+    run = pay((label) => {
+      // the step after the phone's: the reply is in, and the payment on record
+      if (asked) resolve()
+      asked ||= label === PHONE_STEP
+      step(label)
+    })
+    run.then(() => resolve(), (e) => {
+      if (!(e instanceof PhoneCancelled)) return resolve()
+      again()
+      reject(e)
+    })
+  })
+  return { run }
+}
+
 export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own: OwnAccounts }, reviews: Map<string, TransferReview>, sent: (s: Sent) => void): SendPort {
   const { wallet, chain } = at
   const safe = wallet.safe
@@ -169,7 +194,7 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
     },
     // johba's payment, once for each review: it signs, hands the payment to the relayer and waits
     // for its receipt while our result screen follows it
-    async sign(r) {
+    async sign(r, step) {
       const fr = reviews.get(keyOf(r))
       reviews.delete(keyOf(r))
       if (!fr) throw new Error(TEXTS.again)
@@ -177,12 +202,17 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
       let way!: () => void
       const saved = new Promise<void>((resolve) => (kept = resolve))
       const onItsWay = new Promise<void>((resolve) => (way = resolve))
-      const step = (label: string) => {
+      const marks = (label: string) => {
         if (label === PAYMENT_SAVED) kept()
         if (label === PAYMENT_SENT) way()
       }
-      const run = connectFlat().then((local) => flatPayment(env, local, fr.intent, step, fr.quote, fr.tree, fr.wallet))
-      run.catch(() => {})
+      // `shown`: the review's own steps, while a phone's request shows over it (overReview)
+      const pay = (shown?: (label: string) => void) => {
+        const run = connectFlat().then((local) => flatPayment(env, local, fr.intent, (label) => { marks(label); shown?.(label) }, fr.quote, fr.tree, fr.wallet))
+        run.catch(() => {})
+        return run
+      }
+      const { run } = fr.wallet.holder ? await overReview(pay, step, () => reviews.set(keyOf(r), fr)) : { run: pay() }
       sent({ review: r, flat: fr, run, saved, onItsWay })
     },
   }

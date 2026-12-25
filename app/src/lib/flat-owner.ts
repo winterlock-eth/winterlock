@@ -15,12 +15,13 @@ import { get, remove, setting, writeOfWallet, writeStrict } from './db'
 import { DIRECT, EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatMemberRuntime, flatWallet } from './flat-address'
 import { ext } from './extension'
-import { flatDeadline } from './flat-deadline'
+import { blockTime, flatDeadline } from './flat-deadline'
 import { checkTestnetCode, flatNetworkName, flatRpcUrl, flatTestnets, isFlatTestnet } from './flat-networks'
 import {
   type FlatIntent, type StoredIntent, bareIntent, checkIntentLive, checkIntentTarget, checkedIntent, intentOutcome,
   intentTx, loadIntent, paidSummary, storeIntent,
 } from './flat-intent'
+import { type PhoneKeys, PHONE_STEP, noManager, phoneGrant, phoneVote, phoneVoteRequest } from './flat-phone'
 import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
@@ -31,6 +32,8 @@ import { type Core, Refused, recordStatelessThen } from './keylog'
 import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, isPrunedHistory, readChainLogs } from './log-range'
 import { FLAT_TEAM_VOTE_PREFIX, LockedError, type Sealed, assertUnlocked, isLocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
+import { refuseWhilePhoneAsks } from './signer-exchange'
+import type { VoteAsk } from './signer-request'
 import { MODULES_ABI, SENTINEL, SLOTS, type SetupRefusal, settingRefusal, slotAddress } from './safe-settings'
 import { SAFE_141, SAFE_141_CODE, initializer } from './solo'
 import { teamSelfCall } from './takeover'
@@ -89,6 +92,8 @@ type Held = { hash: Hex; safeTx: ReturnType<typeof flatTxJson>; signatures: Hex;
 type Team = { chain: number; safe: Address; row: string; registration: Hex; key?: Device; retired?: true }
 
 interface Keys extends Device {
+  /** Only a phone's record names a holder (flat-phone.ts, PhoneKeys). */
+  holder?: undefined
   // A prepared identity is not yet a wallet. Only explicit confirmation
   // of these addresses can submit or resume the initial enrollment.
   enrolling?: true
@@ -115,10 +120,21 @@ interface Keys extends Device {
   teams?: Team[]
 }
 
+/** This wallet's record: the keys in this browser, or public keys of an offline phone. */
+type Saved = Keys | PhoneKeys
+
+/** The keys of a wallet that signs in this browser. */
+export function browserKeys(k: Saved): Keys {
+  if (k.holder === 'phone') throw new Refused('This wallet’s keys are on the phone. It can’t do this yet.')
+  return k
+}
+
 export type Env = { db: IDBDatabase; core: Core }
 
 export interface FlatAccount {
   verifiedQuorum?: boolean
+  /** the offline phone holds the keys */
+  holder?: 'phone'
   cosigner?: Address
   tree?: FlatTree
   held?: { hash: Hex; to: Address; value: bigint; total: bigint; receiver: Address }
@@ -392,12 +408,19 @@ export async function addresses(local: Local, manager: Hex, requireBootstrap = t
   return flatWallet(manager, code)
 }
 
+const incomplete = () => new Error('The saved keys are incomplete. Nothing was signed.')
+/** A browser's record without its device key: only a replacement, which the manager signs, goes on. */
+const lacksDevice = (k: Saved) => k.holder !== 'phone' && !k.pending && !(k.seed && k.keptLeaves)
+
 async function savedKeys(db: IDBDatabase) {
-  const raw = await get<{ key: string; sealed?: Sealed; value?: Keys }>(db, 'settings', SETTING)
+  const raw = await get<{ key: string; sealed?: Sealed; value?: Saved }>(db, 'settings', SETTING)
   if (!raw) return
   if (!raw.sealed || 'value' in raw) throw new Error('Invalid local device seal.')
   const { value } = await openRecord(db, 'settings', raw)
   if (!value) throw new Error('Missing local device keys.')
+  const { managerSeed, seed, keptLeaves } = value as Partial<Keys>
+  // A missing seed never makes a phone's wallet, and a phone's wallet never has one.
+  if (value.holder === undefined ? !managerSeed : value.holder !== 'phone' || managerSeed || seed || keptLeaves) throw incomplete()
   return value
 }
 
@@ -413,6 +436,7 @@ export async function stored(db: IDBDatabase) {
   if (!keyOf(db)) throw new Error('Unlock the wallet first.')
   const keys = await savedKeys(db)
   if (!keys) throw new Error('Create a flat wallet first.')
+  if (lacksDevice(keys)) throw incomplete()
   return keys
 }
 
@@ -583,7 +607,7 @@ export async function readJoin(local: Local, safe: Address, owner: Address): Pro
   return { ...refused ? { refused } : {}, owners, threshold: Number(threshold), signer: owners.some(o => o.address === owner) }
 }
 
-async function live(local: Local, k: Keys, cosigner?: Address) {
+async function live(local: Local, k: Saved, cosigner?: Address) {
   if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
   const { owner, safe } = await addresses(local, k.manager)
   // The contracts exist, so a block without them is one the endpoint's node hadn't seen yet.
@@ -596,15 +620,16 @@ async function live(local: Local, k: Keys, cosigner?: Address) {
   })
   const state: FlatAccount = { owner, safe, ...wallet, registration: row.stamp }
   if (cosigner) state.cosigner = cosigner
+  if (k.holder) state.holder = k.holder
   return { blockNumber, state, row, ctx: context(local.chain, owner, plan, DEVICE, row.stamp) }
 }
 
-export async function signingState(local: Local, k: Keys, cosigner?: Address) {
+export async function signingState(local: Local, k: Saved, cosigner?: Address) {
   if (k.enrolling) throw new Error('Confirm the wallet setup first.')
   return registrationState(local, k, cosigner)
 }
 
-async function registrationState(local: Local, k: Keys, cosigner?: Address) {
+async function registrationState(local: Local, k: Saved, cosigner?: Address) {
   if (k.pending) throw new Error('Open the local wallet again to finish device replacement.')
   const { blockNumber, row, state, ctx } = await live(local, k, cosigner)
   if (row.stamp === zeroHash || row.key.profile !== profile || row.key.material !== k.publicKey || row.key.rights !== RIGHTS || row.key.scope !== state.safe)
@@ -696,7 +721,7 @@ export function replaceFlatDevice(env: Env, manager: Core, local: Local, reviewe
 
 /** Writes the wallet's keys again, only while they are still in this browser: a wallet deleted in
  * another tab, while this one waited for the chain or the relayer, stays deleted (#396). */
-const saveKeys = (db: IDBDatabase, value: Keys) => writeOfWallet(db, SETTING, [{ key: SETTING, value }], 'put', '')
+const saveKeys = (db: IDBDatabase, value: Saved) => writeOfWallet(db, SETTING, [{ key: SETTING, value }], 'put', '')
 
 async function newDevice(core: Core): Promise<Device> {
   const seed = crypto.getRandomValues(new Uint8Array(32))
@@ -731,20 +756,24 @@ async function createKeys({ db, core }: Env, manager: Core, local: Local, step: 
 
 /** Whether the keys' seed can still be replaced: made here, its words not checked, so its address
  * was never shown, and nothing sent with it. */
-const replaceable = (k: Keys) => !!k.enrolling && !!k.fresh && !k.wordsChecked && !k.pending && !k.tree
+const replaceable = (k: Saved) => k.holder !== 'phone' && !!k.enrolling && !!k.fresh && !k.wordsChecked && !k.pending && !k.tree
 
 /** What the screens need to know of the keys in this browser, without a secret: null before there
- * are any. `unwritten`: a setup whose words aren't checked yet, so nothing has been made. */
-export async function walletKeys(db: IDBDatabase) {
+ * are any. `unwritten`: a setup whose words aren't checked yet, so nothing has been made. `words`:
+ * null where a phone holds the keys (flat-phone.ts): their words are the phone's, and this browser
+ * has none to show, check or choose. */
+export async function walletKeys(db: IDBDatabase): Promise<{ chain: number; words: WordCount | null; checked: boolean; enrolling: boolean; restoring: boolean; unwritten: boolean } | null> {
   const k = await savedKeys(db)
-  return k ? { chain: k.chain, words: seedWords(k), checked: !!k.wordsChecked, enrolling: !!k.enrolling, restoring: !!k.restoring, unwritten: replaceable(k) } : null
+  if (!k) return null
+  if (k.holder === 'phone') return { chain: k.chain, words: null, checked: true, enrolling: !!k.enrolling, restoring: false, unwritten: false }
+  return { chain: k.chain, words: seedWords(k), checked: !!k.wordsChecked, enrolling: !!k.enrolling, restoring: !!k.restoring, unwritten: replaceable(k) }
 }
 
 /** This wallet's recovery words, from the seed its manager key is derived from, checked against that
  * key first. `replaceable`: another length can still be chosen (chooseWords). The caller shows them
  * and keeps them nowhere. */
 export async function recoveryWords(env: Env, manager: Core) {
-  const k = await stored(env.db)
+  const k = browserKeys(await stored(env.db))
   const seed = hexToBytes(k.managerSeed)
   try {
     await manager.call('openFlatManager', { seed, derivation: k.managerDerivation, expected: hexToBytes(k.manager) })
@@ -757,7 +786,7 @@ export async function recoveryWords(env: Env, manager: Core) {
 /** A setup's seed drawn again for `words` words, while it can still be replaced. */
 export function chooseWords(env: Env, manager: Core, local: Local, words: WordCount) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
-    const k = await stored(env.db)
+    const k = browserKeys(await stored(env.db))
     if (seedWords(k) === words) return
     if (!replaceable(k) || k.chain !== local.chain) throw new Error('This wallet’s recovery words can’t be changed any more.')
     const since = String(await finalBlock(local.client, local.chain))
@@ -770,12 +799,18 @@ export function chooseWords(env: Env, manager: Core, local: Local, words: WordCo
 /** Keeps, sealed, that the person has checked the written words. */
 export function markWordsChecked(db: IDBDatabase) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
-    const k = await stored(db)
+    const k = browserKeys(await stored(db))
     if (!k.wordsChecked) await saveKeys(db, { ...k, wordsChecked: true })
   })
 }
 
-export type Enrollment = { chain: number; owner: Address; safe: Address; device: Hex }
+/** What a setup's review names: this browser's device key, or the manager of the phone that keeps
+ * the keys. */
+export type Enrollment = { chain: number; owner: Address; safe: Address; device?: Hex; phone?: Hex }
+
+const reviewedKey = (k: Saved) => k.holder === 'phone' ? { phone: k.manager } : { device: k.publicKey }
+const isReviewed = (k: Saved, { chain, device, phone }: Enrollment) =>
+  !!k.enrolling && k.chain === chain && (k.holder === 'phone' ? k.manager === phone : k.publicKey === device)
 
 /** Prepare keys under the same lock as enrollment, without any chain write.
  * A reload always reviews the same sealed identity, even after a lost reply. */
@@ -789,21 +824,66 @@ export async function prepareEnrollment(env: Env, manager: Core, local: Local, s
     if (!keys.enrolling || keys.chain !== local.chain || keys.pending || keys.tree)
       throw new Error('This profile cannot start a new enrollment.')
     const { owner, safe } = await addresses(local, keys.manager)
-    return { chain: local.chain, owner, safe, device: keys.publicKey }
+    return { chain: local.chain, owner, safe, ...reviewedKey(keys) }
   })
 }
 
-export function confirmEnrollment(env: Env, manager: Core, local: Local, review: Enrollment, step = stepNone) {
+/** The wallet of the phone whose setup code gave `manager`, for review. Nothing is kept until the
+ * setup is confirmed. */
+export async function preparePhoneEnrollment(env: Env, local: Local, manager: Hex): Promise<Enrollment> {
+  await requireNewWallet(env.db)
+  const { owner, safe } = await addresses(local, manager)
+  return { chain: local.chain, owner, safe, phone: manager }
+}
+
+async function requireNewWallet(db: IDBDatabase) {
+  await assertWalletProfile(db)
+  assertUnlocked(db)
+  if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+  await requireNoPayment(db)
+  if (await savedKeys(db)) throw new Error('This profile cannot start a new enrollment.')
+}
+
+/** Drop a phone's setup that no reply has come back for: nothing of it was submitted. */
+export function dropPhoneEnrollment(env: Env, review: Enrollment) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    assertUnlocked(env.db)
+    const keys = await savedKeys(env.db)
+    if (!keys) return
+    if (keys.holder !== 'phone' || !isReviewed(keys, review)) throw new Error('The reviewed enrollment changed.')
+    if (keys.publicKey) throw new Error('Your phone approved this wallet already. Hold to create it.')
+    await remove(env.db, 'settings', SETTING)
+  })
+}
+
+async function savePhone({ db }: Env, local: Local, { owner, safe, phone }: Enrollment) {
+  await requireNewWallet(db)
+  const { client, chain } = local
+  const since = String(await finalBlock(client, chain))
+  // Set up before, perhaps with another browser: the wallet's history is older than this record.
+  const codes = await Promise.all([owner, safe].map(address => client.getCode({ address })))
+  const value: PhoneKeys = { holder: 'phone', enrolling: true, manager: phone!, chain, ...(codes.some(Boolean) ? {} : { since }) }
+  // as a browser's own keys are first written (createKeys): only into a vault that is still there
+  await writeOfWallet(db, 'vault', [{ key: SETTING, value }], 'add', '')
+}
+
+export async function confirmEnrollment(env: Env, manager: Core, local: Local, review: Enrollment, step = stepNone) {
+  await refuseWhilePhoneAsks()
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     await assertWalletProfile(env.db)
     await requireNoPayment(env.db)
+    if (review.phone && !await savedKeys(env.db)) await savePhone(env, local, review)
     // before anything is sent: from here the seed stays, even if the reply is lost
     const prepared = await stored(env.db)
-    if (prepared.fresh && prepared.publicKey === review.device) await saveKeys(env.db, { ...prepared, fresh: undefined })
-    const state = await enroll(env, manager, local, step, undefined, undefined, review)
+    if (prepared.holder !== 'phone' && prepared.fresh && prepared.publicKey === review.device) await saveKeys(env.db, { ...prepared, fresh: undefined })
+    const state = await enroll(env, review.phone ? noManager : manager, local, step, undefined, undefined, review)
     const keys = await stored(env.db)
-    if (!keys.enrolling || keys.publicKey !== review.device) throw new Error('The reviewed enrollment changed.')
+    if (!isReviewed(keys, review)) throw new Error('The reviewed enrollment changed.')
     delete keys.enrolling
+    if (keys.holder === 'phone') {
+      delete keys.asked
+      delete keys.granted
+    }
     await saveKeys(env.db, keys)
     return state
   })
@@ -818,7 +898,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   if (await get(db, 'settings', 'flat-guardian.v1')) throw new Error('Keep the guardian in a separate vault.')
   let keys = await savedKeys(db)
   if (enrollment) {
-    if (!keys?.enrolling || keys.pending || keys.tree || keys.chain !== enrollment.chain || keys.publicKey !== enrollment.device)
+    if (!keys || keys.pending || keys.tree || !isReviewed(keys, enrollment))
       throw new Error('The reviewed enrollment changed.')
   } else if (keys?.enrolling) throw new Error('Confirm the wallet setup first.')
   if (!keys) {
@@ -826,7 +906,8 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     keys = await createKeys(env, manager, local, step)
   } else {
     if (keys.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
-    await manager.call('openFlatManager', {
+    if (!enrollment) browserKeys(keys)
+    if (keys.holder !== 'phone') await manager.call('openFlatManager', {
       seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager),
     })
   }
@@ -836,6 +917,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   if (enrollment && (enrollment.owner !== owner || enrollment.safe !== safe))
     throw new Error('The reviewed wallet address changed.')
   const replacing = !!(reviewed || initial.pending)
+  if (!replacing && lacksDevice(initial)) throw incomplete()
   if (replacing) {
     // Only the specifically reviewed revocation may proceed while its
     // approval is outstanding. An interrupted replacement carries that hash.
@@ -898,17 +980,19 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   if (reviewed && (reviewed.owner !== owner || reviewed.safe !== safe || reviewed.registration !== registration))
     throw new Error('The device registration changed. Open the wallet again.')
   const verify = async () => (await registrationState(local, await stored(db))).state
-  if (!replacing && registration !== zeroHash && hasSafe) return verify()
+  // A phone set up before, perhaps with another browser, answers with the key it made then.
+  const unread = initial.holder === 'phone' && !initial.publicKey
+  if (!replacing && registration !== zeroHash && hasSafe && !unread) return verify()
   // Retirement, grant and possession all name this one deadline.
-  const deadline = await flatDeadline(client, block)
+  let deadline = await flatDeadline(client, block)
   const bootstrap = flatBootstrap(chain, owner, profile, initial.manager)
   const ctx = context(chain, owner, bootstrap.plan, 0n, bootstrap.stamp)
   // A grant can predate Safe creation. Only sign its already consumed
   // original head again in that case, never another live edit for repair.
-  const repairSafe = !hasSafe && registration !== zeroHash
+  const repairSafe = (!hasSafe || unread) && registration !== zeroHash
   const current = existing && !repairSafe
     ? await client.readContract({ ...existing.member, functionName: 'head', args: [1n] }) : EMPTY_HEAD
-  const deviceGrant = (device: Device) => ({
+  const deviceGrant = (device: Pick<Device, 'publicKey'>) => ({
     profile, material: device.publicKey, scope: safe, start: 0n, height: 0, rights: RIGHTS,
   })
   let pending = initial.pending
@@ -920,7 +1004,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   const activate = async ({ device, expected }: NonNullable<Keys['pending']>) => {
     // The retirement of group 1 took every team key with it.
     const teams = initial.teams?.map(({ key: _, ...team }): Team => ({ ...team, retired: true }))
-    const value = { ...initial, ...device, pending: undefined, restoring: undefined, tree: undefined, teams }
+    const value = { ...browserKeys(initial), ...device, pending: undefined, restoring: undefined, tree: undefined, teams }
     const { state } = await signingState(local, value)
     if (state.registration !== expected) throw new Error('The expected replacement registration is missing.')
     assertUnlocked(db)
@@ -945,7 +1029,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
       pending = { device, registration, invalidate, head: current.digest, expected: bootstrap.grantStamp(DEVICE, head, deviceGrant(device)) }
       assertUnlocked(db)
       if (!keyOf(db)) throw new Error('Unlock the wallet first.')
-      await saveKeys(db, { ...initial, pending })
+      await saveKeys(db, { ...browserKeys(initial), pending })
     }
     if (pending.expected !== bootstrap.grantStamp(DEVICE, head, deviceGrant(pending.device)))
       throw new Error('The expected replacement registration changed.')
@@ -962,9 +1046,20 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   } else if (!resumeRetired && (head.writes !== 0n || head.epoch !== 0n || head.digest !== zeroHash)) {
     throw new Error('The device group was changed or retired. Refusing to restore it.')
   }
-  const k = pending ? { ...initial, ...pending.device } : initial
+  let k = pending ? { ...browserKeys(initial), ...pending.device } : initial
+  if (k.holder === 'phone') {
+    if (repairSafe && existing!.row.epoch !== 0n) throw new Error('The device group was changed or retired. Refusing to restore it.')
+    // A refusal whose Retry-After hasn't passed refuses again before the phone is asked.
+    if (relayer && local.testnet) heldRefusal('/flat/setup', true, chain)
+    step(PHONE_STEP)
+    const asked = await phoneGrant(env, k, owner, safe, await blockTime(client, block), repairSafe ? registration : undefined,
+      value => saveKeys(db, value))
+    if (repairSafe && hasSafe) return verify()
+    deadline = BigInt(asked.granted.deadline)
+    k = asked
+  }
   step('Granting payment and message rights for this Safe')
-  const next = deviceGrant(k)
+  const next = deviceGrant(k as { publicKey: Hex })
   const stamp = bootstrap.grantStamp(DEVICE, head, next)
   if (repairSafe && registration !== stamp) throw new Error('The preexisting grant does not match this wallet.')
   const body = hexToBytes(encodeAbiParameters(
@@ -979,11 +1074,20 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
       const onchain = await client.readContract({ ...existing.member, functionName: 'editDigest', args: [0n, DEVICE, next, possession, deadline] })
       if (onchain !== bytesToHex(digest)) throw new Error('The flat owner disagrees with the grant digest.')
     }
+    if (k.holder === 'phone') {
+      const signed = hexToBytes(k.granted![possession ? 'possession' : 'grant'])
+      const publicKey = hexToBytes(possession ? k.publicKey! : k.manager)
+      if (await core.call('flatOriginalVerify', { publicKey, digest, proof: signed }) !== true)
+        throw new Error('The phone’s saved approval doesn’t hold. Nothing was submitted.')
+      return signed
+    }
+    const { publicKey, manager: root } = k
+    const device = deviceKey(k)
     return recordStatelessThen(
-      db, core, { kind: 'flat', signer: possession ? 'device' : 'member', publicKey: possession ? k.publicKey : k.manager }, digest,
+      db, core, { kind: 'flat', signer: possession ? 'device' : 'member', publicKey: possession ? publicKey : root }, digest,
       { kind: possession ? 'flat-possession' : 'flat-grant', chain, detail: safe },
       records => possession
-        ? core.call<Uint8Array>('flatSignPossession', { ...deviceKey(k), ...intent, records })
+        ? core.call<Uint8Array>('flatSignPossession', { ...device, ...intent, records })
         : manager.call<Uint8Array>('flatSignGrant', { ...intent, records }),
     )
   }
@@ -994,7 +1098,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   if (relayer) {
     step(local.testnet ? 'Requesting the sponsored setup from the relayer' : 'Requesting sponsored setup from the local relayer')
     const hash = await sponsorFlat(relayer, {
-      chainId: chain, owner, safe, manager: k.manager, device: k.publicKey, deadline: String(deadline), grant, possession, retire,
+      chainId: chain, owner, safe, manager: k.manager, device: k.publicKey!, deadline: String(deadline), grant, possession, retire,
       resumeRetired: resumeRetired || undefined,
     })
     if (hash) {
@@ -1173,7 +1277,7 @@ export async function restoringWallet(db: IDBDatabase, local: Local) {
 export function finishRestore(env: Env, manager: Core, local: Local, step = stepNone) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     const k = await stored(env.db)
-    if (!k.restoring || !k.pending || k.chain !== local.chain) throw new Error('There is no wallet to finish restoring.')
+    if (k.holder === 'phone' || !k.restoring || !k.pending || k.chain !== local.chain) throw new Error('There is no wallet to finish restoring.')
     const now = await ruledBy(local, k.manager)
     if (now.state !== 'live') throw new WalletChangedError(now.state === 'safe' ? 'safe' : 'manager', 'This wallet was changed on the network since you typed its words.')
     const { device } = k.pending
@@ -1183,6 +1287,24 @@ export function finishRestore(env: Env, manager: Core, local: Local, step = step
     }
     return enroll(env, manager, local, step)
   })
+}
+
+/** For a review: throws, in the review's words, where the phone that holds this wallet's keys would
+ * refuse to sign `content`. A wallet that signs in this browser has nothing to check. */
+export async function checkPhoneVote(db: IDBDatabase, chain: number, wallet: FlatAccount, content: VoteAsk['content'], site?: string) {
+  if (wallet.holder !== 'phone') return
+  const k = await stored(db)
+  if (k.holder !== 'phone') throw new Error('The Safe or device registration changed. Open the wallet again.')
+  phoneVoteRequest(k, { chain, ...wallet }, content, site)
+}
+
+/** A vote for the wallet's own Safe, by whoever holds its key: this browser, or the phone, which
+ * signs the full `content` and never a hash. */
+async function ownVote(env: Env, k: Saved, chain: number, state: FlatAccount, ctx: Uint8Array, message: boolean, payload: Uint8Array,
+  content?: VoteAsk['content'], site?: string, cancels?: boolean) {
+  if (k.holder !== 'phone') return vote(env, k, chain, state.safe, ctx, message, payload)
+  if (!content) throw new Refused('The phone signs only a message it can show.')
+  return phoneVote(env, k, { chain, ...state }, content, { ctx, safe: hexToBytes(state.safe), message, payload }, site, cancels)
 }
 
 async function vote(env: Env, k: Device, chain: number, safe: Address, ctx: Uint8Array, message: boolean, payload: Uint8Array) {
@@ -1201,14 +1323,16 @@ export function requireReviewedAccount(reviewed: FlatAccount, actual: FlatAccoun
     throw new Error('The Safe or device registration changed. Open the wallet again.')
 }
 
-/** Sign a bytes32 EIP-1271 message, checked by the Safe's fallback handler. */
-export async function flatMessage(env: Env, local: Local, hash: Hex, reviewed?: FlatAccount) {
+/** Sign a bytes32 EIP-1271 message, checked by the Safe's fallback handler. `asked`: the message as
+ * its site asked for it, which a phone needs. */
+export async function flatMessage(env: Env, local: Local, hash: Hex, reviewed?: FlatAccount,
+  asked?: { site: string; content: Extract<VoteAsk['content'], { method: string }> }) {
   if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw new Error('Expected a 32-byte message hash.')
   const k = await stored(env.db)
   const { state, ctx } = await signingState(local, k)
   if (reviewed) requireReviewedAccount(reviewed, state)
   const { owner, safe } = state
-  const signature = contractSignature(owner, await vote(env, k, local.chain, safe, ctx, true, hexToBytes(hash)))
+  const signature = contractSignature(owner, await ownVote(env, k, local.chain, state, ctx, true, hexToBytes(hash), asked?.content, asked?.site))
   const magic = await local.client.readContract({ address: safe, abi: MESSAGE_ABI, functionName: 'isValidSignature', args: [hash, signature] })
   if (magic !== '0x1626ba7e') throw new Error('The Safe rejected the message signature.')
   return signature
@@ -1216,7 +1340,7 @@ export async function flatMessage(env: Env, local: Local, hash: Hex, reviewed?: 
 
 /** A team Safe at one block, and this browser's live payment key for it with its row's context;
  * never at a block before the wallet's last write (shownBlock), which it waits for. */
-async function readTeam(local: Local, k: Keys, safe: Address) {
+async function readTeam(local: Local, k: Saved, safe: Address) {
   if (k.enrolling) throw new Error('Confirm the wallet setup first.')
   if (k.pending) throw new Error('Open the local wallet again to finish device replacement.')
   if (k.chain !== local.chain) throw new Error('This test profile belongs to a different local chain.')
@@ -1263,7 +1387,7 @@ export function grantTeamKey(env: Env, manager: Core, local: Local, safe: Addres
     const { db, core } = env
     const { client, chain, relayer } = local
     if (relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
-    let k = await stored(db)
+    let k = browserKeys(await stored(db))
     const { state, member, team, row: live, blockNumber } = await readTeam(local, k, getAddress(safe))
     if (state.registration) return state
     if (team && (!team.key || live?.stamp !== zeroHash)) throw new Error('The row of this Safe’s payment key changed.')
@@ -1347,7 +1471,7 @@ export function teamVote(env: Env, local: Local, safe: Address, tx: SafeTx) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     const { client, chain } = local
     assertUnlocked(env.db)
-    const { state, team, ctx } = await readTeam(local, await stored(env.db), getAddress(safe))
+    const { state, team, ctx } = await readTeam(local, browserKeys(await stored(env.db)), getAddress(safe))
     if (!ctx || !team?.key) throw new Error('This browser has no payment key for this Safe.')
     if (tx.nonce < state.nonce) throw new Error('The Safe nonce changed. Review the transaction again.')
     const refused = teamSelfCall(tx, state.safe)
@@ -1636,9 +1760,10 @@ async function recordFinal(env: Env, local: Local, saved: PendingPayment, run: P
 /** Enrollment, replacement, payment and recovery share this profile's lock.
  * A second tab cannot replace an outstanding signature or its registration.
  * A bare Safe transaction is an ETH payment or a cancellation (bareIntent). */
-export async function flatPayment(env: Env, local: Local, intent: FlatIntent | SafeTx, step = stepNone, quote?: FlatQuote, tree?: FlatTree, reviewed?: Hex | FlatAccount) {
+export async function flatPayment(env: Env, local: Local, intent: FlatIntent | SafeTx, step = stepNone, quote?: FlatQuote, tree?: FlatTree, reviewed?: Hex | FlatAccount, site?: string) {
+  await refuseWhilePhoneAsks()
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
-    const { state, approval, signed } = await approvePayment(env, local, intent, step, quote, tree, { reviewed })
+    const { state, approval, signed } = await approvePayment(env, local, intent, step, quote, tree, { reviewed, site })
     return sendApproval(env, local, state, approval, signed, step)
   })
 }
@@ -1649,7 +1774,7 @@ export async function holdFlatPayment(env: Env, local: Local, intent: FlatIntent
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     if (!tree) throw new Error('Only D6 payments can be held.')
     const { k, approval } = await approvePayment(env, local, intent, step, quote, tree, { hold: true })
-    await saveKeys(env.db, { ...k, tree: { ...k.tree!, held: approval } })
+    await saveKeys(env.db, { ...browserKeys(k), tree: { ...k.tree!, held: approval } })
   })
 }
 
@@ -1667,7 +1792,7 @@ export async function sendHeldFlatPayment(env: Env, local: Local, reviewed: Flat
   })
 }
 
-async function validateTree(local: Local, k: Keys, reviewed: FlatTree, nonce: bigint, issuer?: Hex) {
+async function validateTree(local: Local, k: Saved, reviewed: FlatTree, nonce: bigint, issuer?: Hex) {
   const { state, blockNumber } = await signingState(local, k)
   const { tree, safe, owner, registration } = state
   const root = flatBootstrap(local.chain, owner, profile, k.manager)
@@ -1720,8 +1845,8 @@ export function sendFlatRequest(env: Env, local: Local, request: FlatRequest, st
 }
 
 async function approvePayment(env: Env, local: Local, input: FlatIntent | SafeTx, step: typeof stepNone, quote?: FlatQuote, tree?: FlatTree,
-  options: { original?: PendingPayment; reviewed?: Hex | FlatAccount; request?: FlatRequest; hold?: true } = {}) {
-  const { original, reviewed, request, hold } = options
+  options: { original?: PendingPayment; reviewed?: Hex | FlatAccount; request?: FlatRequest; hold?: true; site?: string } = {}) {
+  const { original, reviewed, request, hold, site } = options
   const co = request?.approval
   if (hold || request) await requireNoPayment(env.db)
   const { client, chain } = local
@@ -1767,7 +1892,7 @@ async function approvePayment(env: Env, local: Local, input: FlatIntent | SafeTx
     if (co) await checkCoApproval(co, hash)
   }
   const signed = { block: blockNumber, head: await deviceHead(local, owner, blockNumber) }
-  step('Signing the payment')
+  step(k.holder === 'phone' ? PHONE_STEP : 'Signing the payment')
   let envelope: Uint8Array
   if (tree) {
     const placement = { ...tree, safe, height: 2, ctx: await validateTree(local, k, tree, nonce) }
@@ -1776,7 +1901,7 @@ async function approvePayment(env: Env, local: Local, input: FlatIntent | SafeTx
       await validateTree(local, k, tree, nonce, issuer)
     })
     envelope = leaf.data
-  } else envelope = await vote(env, k, chain, safe, ctx, false, payload)
+  } else envelope = await ownVote(env, k, chain, state, ctx, false, payload, tx, site, !!original)
   const signatures = co ? pack([
     { owner, contract: true, data: envelope },
     { owner: co.owner, contract: false, data: hexToBytes(co.signature) },
@@ -1788,6 +1913,7 @@ async function approvePayment(env: Env, local: Local, input: FlatIntent | SafeTx
 // The only allowed replacement at a pending nonce is an explicit zero-value
 // self-call. The original signed bytes survive even if the cancellation wins.
 export async function cancelPendingFlat(env: Env, local: Local, expected: Hex, step = stepNone, quote?: FlatQuote, tree?: FlatTree) {
+  await refuseWhilePhoneAsks()
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     const saved = await pendingPayment(env.db, local, expected)
     if (!saved) throw new Error('Review the current signed payment before cancelling.')

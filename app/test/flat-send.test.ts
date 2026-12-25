@@ -6,6 +6,8 @@
 // host has its screen; more, the waiting screen. And the play page's payment sent when gas is low
 // (play/catalog-send.tsx). FlatResult itself: test/flat-result.test.ts.
 
+import { PHONE_STEP } from '../src/lib/flat-phone'
+import { PHONE_CLOSED, PhoneCancelled } from '../src/lib/signer-exchange'
 import { getAddress, parseEther } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FlatAccount } from '../src/lib/flat-owner'
@@ -230,6 +232,24 @@ describe('the flat port', () => {
     expect(F.flatPayment.mock.calls[0].slice(2)).toEqual([fr.intent, expect.any(Function), fr.quote, fr.tree, fr.wallet])
     expect(sent).toHaveBeenCalledOnce()
     expect(sent.mock.calls[0][0]).toMatchObject({ review: r, flat: fr })
+  })
+
+  it('a phone signs over the review: closed, the same review asks again; signed, the result follows', async () => {
+    const fr = flatReview({ kind: 'eth', nonce: 4n, to: TO, value: 10n ** 14n })
+    fr.wallet = { ...fr.wallet, holder: 'phone' }
+    F.reviewTransfer.mockResolvedValue(fr)
+    const { p, sent } = port()
+    const r = await p.review({ to: TO, amount: '0.0001', token: null, max: false, balance: F.balance }, () => {})
+    F.flatPayment.mockImplementationOnce(async (...a: any[]) => { a[3](PHONE_STEP); throw new PhoneCancelled() })
+    await expect(p.sign!(r, () => {})).rejects.toThrow(PHONE_CLOSED)
+    expect(sent).not.toHaveBeenCalled()
+    let paid!: () => void
+    F.flatPayment.mockImplementationOnce(async (...a: any[]) => { a[3](PHONE_STEP); a[3]('Preparing the signed transaction'); await new Promise<void>(ok => { paid = ok }) })
+    await p.sign!(r, () => {})
+    expect(sent).toHaveBeenCalledOnce()
+    expect(F.reviewTransfer).toHaveBeenCalledOnce()
+    expect(F.flatPayment.mock.calls[1].slice(4)).toEqual(F.flatPayment.mock.calls[0].slice(4))
+    paid()
   })
 
   it('signs only what it reviewed: a review it didn’t give is refused', async () => {

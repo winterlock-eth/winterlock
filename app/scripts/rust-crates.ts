@@ -23,9 +23,15 @@ export const LIST = 'app/third-party/rust-crates.json'
 /** Each module build-wasm.sh builds, by its file's name: the crate it's built from and that crate's folder. */
 export const WASM: Record<string, { crate: string; from: string }> = {
   'core_bg.wasm': { crate: 'winterlock-core-wasm', from: 'core-wasm/' },
+  'admin_bg.wasm': { crate: 'winterlock-admin-tool', from: 'android/testtool/' },
 }
 /** Crates, by name@version, that ship no licence file, and the notice that stands for it. */
-export const RUST_NOTICES: Record<string, string> = {}
+export const RUST_NOTICES: Record<string, string> = {
+  'bitcoin-consensus-encoding@1.3.0': 'app/third-party/rust-bitcoin.txt',
+  'bitcoin-internals@0.6.0': 'app/third-party/rust-bitcoin.txt',
+  'bitcoin-internals@0.7.0': 'app/third-party/rust-bitcoin.txt',
+  'bitcoin_hashes@1.2.0': 'app/third-party/rust-bitcoin.txt',
+}
 
 /** Order by name, then version: name@version as "name version". */
 export const byName = (a: string, b: string) => (a.replace('@', ' ') < b.replace('@', ' ') ? -1 : 1)

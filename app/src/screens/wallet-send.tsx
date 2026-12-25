@@ -6,12 +6,13 @@ import { short } from '../lib/chain'
 import type { FlatIntent } from '../lib/flat-intent'
 import { flatNetworkName } from '../lib/flat-networks'
 import {
-  type FlatAccount, TwoUnconfirmedError, cancelPendingFlat, connectFlat, doneInBlock, flatPayment, readFlat, readPendingFlat, requireNoPayment,
+  type FlatAccount, TwoUnconfirmedError, cancelPendingFlat, checkPhoneVote, connectFlat, doneInBlock, flatPayment, readFlat, readPendingFlat, requireNoPayment,
   requireReviewedAccount, resolveFlatPayment, resumeFlatPayment,
 } from '../lib/flat-owner'
 import { type FlatOutcome, FlatWaitingError } from '../lib/flat-receipt'
-import { type FlatQuote, quoteFlat } from '../lib/flat-relay'
+import { type FlatQuote, quoteFlat, withFlatRefund } from '../lib/flat-relay'
 import { SAFE_ABI, cancelTx, decode, safeTx } from '../lib/safe'
+import { PHONE_CLOSED, PhoneCancelled } from '../lib/signer-exchange'
 import { type FlatToken, flatTokenBalances } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
 import type { Env } from '../lib/flows'
@@ -323,7 +324,10 @@ export function WalletSend(props: Props) {
     requireReviewedAccount(wallet, current)
     if (current.nonce < p.nonce) throw new Error('The chain moved backwards. The transaction is still pending.')
     if (current.nonce !== p.nonce) throw new Error('The nonce is used already. Check the receipt.')
-    const quote = await quoteFlat(local.chain, current, cancelTx(current.safe, p.nonce))
+    const tx = cancelTx(current.safe, p.nonce)
+    const quote = await quoteFlat(local.chain, current, tx)
+    // where the phone holds the key: what it would refuse to sign, said here
+    await checkPhoneVote(env.db, local.chain, current, quote ? withFlatRefund(tx, quote) : tx)
     return { wallet: current, quote, tree: treeAt(current, p.nonce) }
   }
   function reviewCancel() {
@@ -344,6 +348,8 @@ export function WalletSend(props: Props) {
       try {
         await out.saved
       } catch (e) {
+        // The phone's request was closed: the same review can ask again.
+        if (e instanceof PhoneCancelled) throw e
         // A signed cancellation that is pending now shows as such.
         const now = await readPendingFlat(env, local, pending.hash).catch(() => undefined)
         if (now && now.hash !== pending.hash) {
@@ -401,7 +407,7 @@ export function WalletSend(props: Props) {
               )}
               <p data-testid="cancel-fee">{reviewing.quote ? <>Maximum fee <Fee value={reviewing.quote.total} />.</> : 'Anvil pays for execution. No fee is charged.'}</p>
               {reviewing.quote && <Addr label="Fee recipient" value={reviewing.quote.receiver} />}
-              <p class="t-small">{reviewing.tree ? 'The cancellation uses this nonce’s reserved D6 cancellation key.' : 'The cancellation uses the reusable device key.'}</p>
+              <p class="t-small">{reviewing.tree ? 'The cancellation uses this nonce’s reserved D6 cancellation key.' : reviewing.wallet.holder ? 'The cancellation uses the payment key on your phone.' : 'The cancellation uses the reusable device key.'}</p>
               <button type="button" class="btn btn--secondary" disabled={act.busy} onClick={() => setCancel(undefined)}>Keep the transaction</button>
             </Panel>
           </div>
@@ -459,11 +465,11 @@ export function WalletSend(props: Props) {
             </div>
           ))}
           <Terms {...props} nonce={review.tx.nonce} value={review.tx.value} total={review.quote?.total ?? 0n} receiver={review.quote?.receiver} token={review.intent.kind === 'erc20'} />
-          <p class="t-small">{review.tree ? 'This payment uses a D6 one-time key.' : 'This payment uses the reusable device key.'}</p>
+          <p class="t-small">{review.tree ? 'This payment uses a D6 one-time key.' : review.wallet.holder ? 'This payment uses the payment key on your phone.' : 'This payment uses the reusable device key.'}</p>
           {status}
           <ScreenFoot testid="send-foot">
             <button type="button" class="btn btn--secondary" disabled={act.busy} data-testid="edit-payment" onClick={() => { act.setError(null); setReview(undefined) }}>Edit</button>
-            {!act.error && <HoldButton label="Hold to sign and send" testid="hold-send" signs disabled={act.busy} onDone={send} />}
+            {(!act.error || act.error === PHONE_CLOSED) && <HoldButton label="Hold to sign and send" testid="hold-send" signs disabled={act.busy} onDone={send} />}
           </ScreenFoot>
         </Panel>
       )}

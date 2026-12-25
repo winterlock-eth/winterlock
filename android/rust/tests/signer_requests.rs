@@ -1,0 +1,75 @@
+//! The phone's parser against requests and digests that viem made (fixtures/signer_requests.mjs).
+use serde_json::Value;
+use winterlock_admin::request::{MAX_BYTES, Profile, Request};
+use winterlock_core::hex;
+
+const FIXTURE: &str = include_str!("../fixtures/signer_requests.json");
+
+fn text<'a>(v: &'a Value, k: &str) -> &'a str {
+    v[k].as_str().unwrap_or_else(|| panic!("{k} in {}", v["name"]))
+}
+
+fn bytes(v: &Value, k: &str) -> Vec<u8> {
+    hex::decode(text(v, k)).unwrap()
+}
+
+#[test]
+fn accepted_requests_give_the_same_digests() {
+    let f: Value = serde_json::from_str(FIXTURE).unwrap();
+    let now = f["now"].as_u64().unwrap();
+    assert_eq!(f["maxBytes"], MAX_BYTES as u64);
+    let cases = f["accepted"].as_array().unwrap();
+    for case in cases {
+        let raw = bytes(case, "request");
+        let r = Request::parse(&raw, now).unwrap_or_else(|e| panic!("{}: {e}", case["name"]));
+        assert_eq!(hex::encode0x(&r.owner), text(&f, "owner").to_lowercase());
+        assert_eq!(hex::encode0x(&r.own_safe.unwrap()), text(&f, "safe").to_lowercase());
+        if case["vote"].is_string() {
+            assert_eq!(r.vote_digest().unwrap().1.as_slice(), bytes(case, "vote"), "{}", case["name"]);
+            assert!(r.statements(None).is_err());
+        } else {
+            let made = case["made"].is_string().then(|| bytes(case, "made").try_into().unwrap());
+            let got: Vec<_> = r.statements(made).unwrap().iter().map(|s| (s.op, s.digest.to_vec())).collect();
+            let want: Vec<_> = case["statements"].as_array().unwrap().iter()
+                .map(|s| (s["op"].as_u64().unwrap() as u8, bytes(s, "digest"))).collect();
+            assert_eq!(got, want, "{}", case["name"]);
+            if case["registration"].is_string() {
+                let material = made.unwrap_or_else(|| {
+                    let at = raw.len() - 8 - 1 - 20 - 32;
+                    raw[at..at + 32].try_into().unwrap()
+                });
+                assert_eq!(r.registration(material).unwrap().as_slice(), bytes(case, "registration"));
+            }
+            // A key the phone must make can't be left out, and one it doesn't make can't be added.
+            assert!(r.statements(if made.is_some() { None } else { Some([9; 32]) }).is_err());
+        }
+        // No cut or extended request passes.
+        for n in 0..raw.len() {
+            assert!(Request::parse(&raw[..n], now).is_err(), "{} cut at {n}", case["name"]);
+        }
+        assert!(Request::parse(&[raw.as_slice(), &[0]].concat(), now).is_err());
+    }
+}
+
+#[test]
+fn refused_requests_say_why() {
+    let f: Value = serde_json::from_str(FIXTURE).unwrap();
+    let now = f["now"].as_u64().unwrap();
+    for case in f["refused"].as_array().unwrap() {
+        let why = Request::parse(&bytes(case, "request"), now)
+            .expect_err(&format!("{} must be refused", case["name"]));
+        assert!(why.contains(text(case, "why")), "{}: {why}", case["name"]);
+    }
+}
+
+#[test]
+fn pins_match_the_manifest() {
+    let m: Value = serde_json::from_str(include_str!("../../../contracts/flat-owner.json")).unwrap();
+    for (name, p) in [
+        ("leanSphincsF", Profile::LeanSphincsF),
+        ("leanSphincsOriginal", Profile::LeanSphincs),
+        ("d6", Profile::D6),
+    ] {
+        assert_eq!(hex::encode0x(&p.id()), text(&m["profiles"][name], "id"));
+    }
+}

@@ -2,123 +2,37 @@
 // against a local relayer on loopback Anvil. The relayer's browser check starts
 // both and supplies the environment below (see e2e/flat-relay.spec.ts).
 //
-// Two loopback proxies stand between the panel and its endpoints. One passes
-// only RPC reads, so the panel never writes to the chain itself. The other can
-// withhold or drop one relayer response. The browser restarts while a payment
+// Two loopback proxies stand between the panel and its endpoints
+// (flat-relay-proxies.mjs). The browser restarts while a payment
 // is pending, and the panel then resolves it from the chain or resends the same
 // signed bytes. Run with Node's --experimental-transform-types.
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
-import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { createPublicClient, formatEther, getAddress, http, parseAbi, parseEther, parseEventLogs, zeroHash } from 'viem'
 import { rowStampSlot } from './flat-local.mjs'
 import { buildLocalExtension, el, openSidePanel, writeDownWords } from './flat-panel.mjs'
+import { relayProxies } from './flat-relay-proxies.mjs'
 
 const { VITE_FLAT_RPC: rpc, VITE_FLAT_RELAYER: relayer, FLAT_TEST_SPONSOR, FLAT_TEST_SENDER, FLAT_TEST_RECEIVER } = process.env
 for (const url of [rpc, relayer]) assert.match(url ?? '', /^http:\/\/127\.0\.0\.1:[0-9]+$/)
 assert.ok(FLAT_TEST_SPONSOR && FLAT_TEST_SENDER && FLAT_TEST_RECEIVER)
 
 const PASSWORD = 'disposable local test'
-// Reads only. The relayer signs and sends from its own accounts.
-const READS = new Set(['web3_clientVersion', 'eth_chainId', 'eth_getCode', 'eth_call', 'eth_blockNumber',
-  'eth_getBalance', 'eth_getStorageAt', 'eth_gasPrice', 'eth_getBlockByNumber', 'eth_getBlockByHash',
-  'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getLogs', 'eth_estimateGas', 'eth_feeHistory',
-  'eth_maxPriorityFeePerGas'])
-const SKIP = new Set(['host', 'connection', 'content-length', 'content-encoding', 'transfer-encoding', 'keep-alive'])
-const CORS = { 'access-control-allow-origin': '*', 'content-type': 'application/json' }
-const failures = []
-let reads = 0
-
-async function forward(target, req, body) {
-  const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !SKIP.has(k)))
-  const response = await fetch(target + req.url, {
-    method: req.method, headers, redirect: 'manual', body: req.method === 'POST' ? body : undefined,
-  })
-  return {
-    status: response.status,
-    headers: Object.fromEntries([...response.headers].filter(([k]) => !SKIP.has(k))),
-    body: Buffer.from(await response.arrayBuffer()),
-  }
-}
-
-function reply(res, { status, headers, body }) {
-  res.writeHead(status, headers)
-  res.end(body)
-}
-
-const lost = error => ({ status: 503, headers: CORS, body: JSON.stringify({ error }) })
-
-async function proxy(handle) {
-  const sockets = new Set()
-  const server = createServer(async (req, res) => {
-    try {
-      const chunks = []
-      for await (const chunk of req) chunks.push(chunk)
-      await handle(req, Buffer.concat(chunks), res)
-    } catch (e) {
-      failures.push('Proxy: ' + e.message)
-      res.destroy()
-    }
-  })
-  server.on('connection', socket => {
-    sockets.add(socket)
-    socket.on('close', () => sockets.delete(socket))
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  return {
-    url: 'http://127.0.0.1:' + server.address().port,
-    close() {
-      for (const socket of sockets) socket.destroy()
-      return new Promise(resolve => server.close(resolve))
-    },
-  }
-}
-
 // Only the test talks to Anvil directly: checks and storage edits.
 const client = createPublicClient({ transport: http(rpc), cacheTime: 0 })
 const dir = mkdtempSync(join(tmpdir(), 'flat-relay-ext-'))
 const profile = join(dir, 'profile')
 const out = join(dir, 'package')
-/** Relayer POSTs the panel made: path, exact body, and the relayer's answer if it got the request. */
-const posts = []
-/** One-time handling of the next POST to a path: lose the answer, hold it, or never deliver. */
-const plan = new Map()
-let rpcProxy, relayProxy, browser, panel
+let proxies, browser, panel
 try {
-  rpcProxy = await proxy(async (req, body, res) => {
-    if (req.method === 'POST') {
-      for (const { method } of [JSON.parse(String(body))].flat()) {
-        if (!READS.has(method)) {
-          failures.push('Unexpected browser RPC ' + method)
-          return res.destroy()
-        }
-        reads++
-      }
-    }
-    reply(res, await forward(rpc, req, body))
-  })
-  relayProxy = await proxy(async (req, body, res) => {
-    const path = new URL(req.url, relayer).pathname
-    // Preflight requests pass. Only the POST itself takes the planned action.
-    const action = req.method === 'POST' ? plan.get(path) : undefined
-    if (action) plan.delete(path)
-    const post = { path, body: String(body) }
-    if (req.method === 'POST') posts.push(post)
-    if (action === 'drop') return reply(res, lost('Lost before delivery'))
-    const answer = await forward(relayer, req, body)
-    if (req.method === 'POST') Object.assign(post, { status: answer.status, json: JSON.parse(String(answer.body)) })
-    if (action === 'lose') return reply(res, lost('Lost ' + path + ' response'))
-    if (action === 'hold') return // Closed with the browser.
-    reply(res, answer)
-  })
+  proxies = await relayProxies(rpc, relayer)
+  const { posts, plan, failures } = proxies
   const sent = path => posts.filter(p => p.path === path)
 
-  buildLocalExtension(out, { wallet: true, rpc: rpcProxy.url, relayer: relayProxy.url })
+  buildLocalExtension(out, { wallet: true, rpc: proxies.rpc, relayer: proxies.relay })
   async function open() {
     ({ browser, panel } = await openSidePanel(profile, out))
   }
@@ -311,15 +225,14 @@ try {
 
   assert.deepEqual(panel.problems, [])
   assert.deepEqual(failures, [])
-  assert.ok(reads > 0)
+  assert.ok(proxies.reads > 0)
   console.log('Sponsored side panel setup, payment, restart with a pending payment and its resolution passed.')
 } catch (e) {
-  if (panel) console.error(panel.problems, failures, await panel.eval('document.body.innerText.slice(0, 1000)').catch(() => 'closed'))
+  if (panel) console.error(panel.problems, proxies.failures, await panel.eval('document.body.innerText.slice(0, 1000)').catch(() => 'closed'))
   throw e
 } finally {
   panel?.close()
   await browser?.close()
-  await relayProxy?.close()
-  await rpcProxy?.close()
+  await proxies?.close()
   rmSync(dir, { recursive: true, force: true })
 }

@@ -172,7 +172,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('binds creation to
     const profile = manifest.profiles.leanSphincsF.id as Hex
     const bootstrap = flatBootstrap(review.chain, review.owner, profile, (await stored(db)).manager)
     const predicted = bootstrap.grantStamp(DEVICE, EMPTY_HEAD, {
-      profile, material: review.device, scope: review.safe, start: 0n, height: 0, rights: 24,
+      profile, material: review.device!, scope: review.safe, start: 0n, height: 0, rights: 24,
     })
     const interrupted = {
       ...local,

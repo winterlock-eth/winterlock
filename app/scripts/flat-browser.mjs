@@ -15,9 +15,11 @@ if (paid) {
   assert.match(VITE_FLAT_RPC, /^http:\/\/127\.0\.0\.1:[0-9]+$/)
   assert.ok(FLAT_TEST_SPONSOR && FLAT_TEST_SENDER && FLAT_TEST_RECEIVER)
   // The relayer's browser check starts this script. Select the packaged side
-  // panel exercise against the same relayer with FLAT_RELAY_EXERCISE=extension.
-  if (process.env.FLAT_RELAY_EXERCISE === 'extension') {
-    const script = fileURLToPath(new URL('flat-relay-extension.mjs', import.meta.url))
+  // panel exercise against the same relayer with FLAT_RELAY_EXERCISE=extension,
+  // or =phone for a wallet whose keys the offline phone holds.
+  const exercise = process.env.FLAT_RELAY_EXERCISE
+  if (exercise === 'extension' || exercise === 'phone') {
+    const script = fileURLToPath(new URL(`flat-relay-${exercise}.mjs`, import.meta.url))
     const run = spawnSync(process.execPath, ['--experimental-transform-types', script], {
       cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: 'inherit',
     })

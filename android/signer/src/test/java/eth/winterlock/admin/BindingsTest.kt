@@ -22,6 +22,9 @@ class BindingsTest {
         assertTrue(wordMatches(words, 5u, words[4].take(4).uppercase()))
         assertEquals(listOf("zone", "zoo"), wordsStarting("zo", 5u))
         assertArrayEquals(ByteArray(16), seedOfSeedQr("0000".repeat(11) + "0003"))
+        val long = ByteArray(32) { 0x9e.toByte() }
+        assertEquals(24, wordsOfSeed(long).size)
+        assertArrayEquals(long, seedOfWords(wordsOfSeed(long).joinToString(" ")))
         val e = assertThrows(InputException.Words::class.java) { seedOfWords("abandon abandon") }
         assertTrue(e.message!!.contains("12 words"))
         assertThrows(InputException.Words::class.java) { seedOfSeedQr("0000".repeat(12)) }

@@ -1,0 +1,147 @@
+# Signer requests and replies
+
+**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25. The phone's parser exists (`android/rust/src/request.rs`). The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
+
+The extension sends the phone one request with the full contents of what it wants signed. The phone rebuilds every digest from those contents, shows them, and signs only after approval. A request never carries a digest, an ABI body or an operation number from the contract.
+
+## Keys
+
+| Key | Where it lives | Signs |
+|---|---|---|
+| Manager | Derived from the recovery words, typed for each management request. The one exception: straight after setup, while the app stays open, the grant of the phone's own payment key (kind `01`, holder `0`, row `1 << 64`) is signed with the key of the words just entered. The phone stores only its public key and signing log, one of each for every set of words the wallet has had. | Grants, retirement, verifier changes, rotation, acceptance of a reset |
+| Payment key | Random, encrypted on the phone. A separate one for each chain, Safe and row. | Payments, calls and cancellations. For the wallet's own Safe, also messages. |
+| Guardian key | Random leanSPHINCS-f key, encrypted on a phone set up as a guardian only. That phone holds no wallet and has no words. | Its own enrolment and the release of a reset |
+
+Payment keys are reusable leanSPHINCS-f keys. One-time D6 trees can't sign messages and cover a limited range of nonces, so they can't carry the extension's full scope alone. Kind `08` is reserved for them.
+
+After losing the phone, the user enters the words on another device and retires group 1. That ends every payment key in the group, including the ones for shared Safes, but only on that network. It must be repeated on each network.
+
+Row `1 << 64` has one holder, the phone or the computer. Switching between them retires the group first.
+
+The phone accepts Sepolia, Arbitrum Sepolia and Base Sepolia. A lab build also accepts local chains. Listing a token for a chain doesn't enable the chain.
+
+## Transport
+
+Requests go to the phone as an animated QR code: `ur:bytes`, 200-byte fragments, the existing fountain code. The code carries the message as one CBOR byte string with the shortest header, and a reader refuses anything else. Replies return the same way, which needs a camera reader in the extension. Audio stays for single proofs: a replacement grant is about 14 KB, too long to play. A request is at most 24,576 bytes and is refused whole if longer. Both sides read this limit from the vectors file. There is one request per approval.
+
+Integers are big-endian. `text` is a `u16` length and UTF-8 bytes. `bytes` is a `u32` length and contents. A decoder must refuse trailing bytes, unknown kinds and nonzero reserved values.
+
+### Setup code, phone to extension
+
+`"WLS1"` · the wallet's first manager public key (32). The extension derives the owner and the Safe from it for any chain. It names no chain and grants nothing. On a new phone this key is also the current manager. After a change of words or a reset it isn't, and the extension reads the current manager from row 0 on each chain.
+
+`"WLG1"` · guardian public key (32), from a guardian's phone. The key's profile is `1`. It is the material of the guardian's grant (kind `01`, holder `2`) and of kinds `05` and `06`.
+
+### Request header
+
+`"WLQ1"` · kind (1) · chain (`u64`) · genesis manager public key (32)
+
+The phone derives the owner address from the genesis key and the pinned deployment. The request doesn't state it.
+
+### Management requests
+
+Each starts with plan (32) · signer stamp (32) · signer profile (1) · signer public key (32), and ends with a deadline (`u64`). The signer row is 0, except in kinds `06` and `07`. The signer is the current manager, except in kind `06` (the guardian) and kind `07` (the successor). It signs every proof except a possession proof, which the key being enrolled signs. The phone refuses to sign with any other key.
+
+| Kind | Fields in between | Reply body |
+|---|---|---|
+| `01` grant | holder (1) · profile (1) · target row (16) · head · retire first (1) · material (32) · scope (20) · rights (1) | material · grant proof · possession proof if the phone holds the key · retirement proof if asked |
+| `02` configure | profile (1) · enable (1) | proof |
+| `03` rotate manager | head of group 0 · next profile (1) | material · grant proof · possession proof |
+| `04` retire group | group (`u64`) · epoch (`u64`) | proof |
+| `05` guardian possession | head of group 2 · guardian profile (1) · guardian material (32) | proof |
+| `06` release | head of group 2 · next era (`u64`) · next profile (1) · next material (32) | proof |
+| `07` accept | as `06` | proof |
+| `08` one-time tree | reserved | |
+
+- `head` is digest (32) · epoch (`u64`) · writes (`u64`).
+- Profile: `1` leanSPHINCS-f, `2` original leanSPHINCS, `3` D6. The phone pins the identifiers.
+- Kind `05`: the header names the current manager, because the possession is signed in the manager's context. The guardian's key, the material in the request, makes the only proof. The phone refuses if it doesn't hold that key.
+- Holder: `0` this phone, `1` the computer, `2` a guardian. Material is zero exactly when the phone will make the key.
+- Kind `03`: the phone makes the next manager's words during the approval and checks the user's written copy before it signs. It stores the next public key first. A retry needs both sets of words. The next profile must be `1`.
+  - The signer is whichever of the wallet's manager keys the request names. If that is the newest, the phone makes new words. If it is an older one, as on a network that hasn't changed yet or in a retry, the phone signs the change to the newest key it has, so every network ends on the same words.
+- Kinds `05` and `06` are signed only by a guardian's phone, and it signs nothing else. It guards one wallet: the first whose enrolment it signs. It warns before a second release, on the same chain and era, to a different key.
+- Kind `07`: the successor's words are made on a phone beforehand, and its setup code supplies the next material in `06` and `07`.
+- A phone that has signed nothing yet takes over the wallet that its first management request names, if the request's signer is the phone's own key. This is how a successor's phone becomes the wallet's phone in kind `07`, and how a new phone is restored from words that replaced the wallet's first ones. The phone says so and asks twice. A phone already in use refuses a request for another wallet.
+- Kinds `06` and `07` sign in the context of the guardian's row, `2 << 64`, whose stamp is the signer stamp.
+
+The phone accepts these grants only:
+
+| Row | Rights | Scope |
+|---|---|---|
+| `1 << 64` | payments and messages (24) | the wallet's own Safe |
+| `(1 << 64) + 2` and up | payments (8) | one shared Safe |
+| `2 << 64` | recovery (32) | none |
+
+With "retire first", the target is row `1 << 64` and `head` is group 1's head before retirement. The retirement names its epoch, and the grant names the empty head of the next epoch. If only the retirement landed, the extension asks again without "retire first" and with that empty head.
+
+The phone refuses to retire group 0 or to disable the current manager's profile. Disabling a profile is permanent, and the phone says so. A grant to the computer (holder `1`) gets its own warning, because it lets the computer pay without the phone.
+
+### Votes
+
+Each starts with plan (32) · row (16) · stamp (32) · Safe (20) · site (`text`, at most 200 bytes, empty if none).
+
+The proof is raw. The extension builds the Safe's signature around it from the row, the leaf selector and the contents.
+
+| Kind | Rest | Reply body |
+|---|---|---|
+| `10` transaction | the ten SafeTx fields in the core's encoding, `bytes` | proof |
+| `11` personal message | the message, `bytes`, at most 2,000 | proof |
+| `12` typed data | JSON with `domain`, `types`, `primaryType` and `message`, `bytes` | proof |
+
+The phone hashes a message first, as EIP-191 or EIP-712 defines. That 32-byte hash is the content of the `SafeMessage` it signs.
+
+Typed data must list `EIP712Domain` in `types`. Large integers are decimal strings. The extension normalises the site's JSON, hashes the normalised form and sends exactly that. It also hashes the site's original and refuses the request if the two differ.
+
+### Reply
+
+`"WLA1"` · kind (1) · keccak256 of the request (32) · body. The extension checks that the hash matches its request and verifies every proof against its own digest before using it.
+
+## What the phone knows
+
+**Recomputed or fixed on the phone:** the owner, the wallet's own Safe, SafeTx and message hashes, every statement digest, profile identifiers, the token list for each supported chain, and the binding of each payment key to its chain, Safe, row and registration. A vote must match the stored binding exactly.
+
+**Claimed by the computer:** plan, stamps, heads and epochs, whether something is on chain yet, the Safe nonce, balances, and the site name. A signature over a false plan, stamp, head or epoch is rejected while the claim is false, but could count if the chain later reaches that state. Management signatures end with their deadline. Votes have none, and a vote for a future nonce stays usable. So the phone always shows the nonce, and warns if it has already approved a different transaction for the same chain, Safe and nonce.
+
+The phone labels the site name as the computer's claim. It shows no balances, no balance changes and no names from the computer.
+
+**Checked only by the computer:** whether a target is the Safe's guard, a module or its fallback handler, warning lists, and whether an address has code.
+
+For a shared Safe, the phone says that this is one approval and that it can't see the other signers or the threshold.
+
+## Rules for transactions
+
+- Only plain calls. Delegatecalls and batches are refused until the extension supports them with its own checks.
+- A call to the Safe itself passes only as a cancellation. A call to the owner or the zero address is refused, and so is a call with neither value nor data.
+- A token transfer of 0 is refused, and so is one to the zero address, the Safe, the owner or the token.
+- `transfer(address,uint256)` to a token on the phone's list shows the token and amount. Any other calldata is shown as a contract call, with target, value, selector and full data, and needs a second approval.
+- The refund is always shown with its receiver and highest expected amount. The refund is in ETH with a gas price of 1, or there is none. One without a receiver is refused, because the Safe would pay whoever submits. This also applies to a shared Safe's proposal made elsewhere, so the extension explains the refusal before it shows a code.
+- Changes to Safe owners, the threshold, modules, guards and the fallback handler are calls to the Safe, so they are refused.
+
+## Rules for messages
+
+- Only a payment key with message rights signs them, so never one for a shared Safe.
+- Personal messages must be nonempty and at most 2,000 bytes. A message of exactly 32 bytes is refused. Bytes that aren't readable text are shown as hex.
+- The typed data's domain must have exactly one `chainId`, of type `uint256`, equal to the request's chain. Its message may take at most 8,000 characters as `JSON.stringify(message, null, 2).length` counts them.
+- A typed value may sit inside at most 32 arrays and structs, not counting the message itself. `uint8` with 32 pairs of brackets passes, and with 33 it is refused.
+- The phone shows one line for each value and for each empty array. All lines of the message together may take at most 16,000 bytes, and so may all lines of the domain. A line counts the UTF-8 bytes of its path, its type as written in `types`, and its value:
+  - The path joins names with `.` and indexes with `[n]` from 0: `others[1].wallet`. It leaves out the message itself.
+  - A string counts its own bytes, without quotes or escapes. `bytes`, `bytesN` and `address` count as hex with `0x`, integers as decimal digits with any minus sign, `bool` as `true` or `false`, and an empty array as 2.
+- `SafeTx`, `SafeMessage`, `SafeOp` and `EIP712Domain` are refused as primary types, as is a `verifyingContract` that is the Safe, the owner or another account the phone knows.
+
+## Deadlines and retries
+
+The request names the deadline: the latest block's time plus 3,600 seconds. The phone refuses one that has passed by its own clock, or that is more than 4,200 seconds ahead, and asks the user to check the clock. One rule covers all management requests, because a guardian's possession and the manager's grant must name the same deadline.
+
+Signing is deterministic, so the same request gives the same bytes. Before signing, the phone writes each digest to that key's log and reads it back. Each reusable key has a budget of 20,000 digests.
+
+For a key it makes, the phone stores the key before replying and finds it again by chain, owner, plan, signer stamp, row, scope, rights and the head the grant writes on. That is the head after retirement, so a repeated request finds the same key whether or not the retirement landed. An extension that lost the reply can ask again, with a new deadline, and gets the same key.
+
+One phone holds many payment keys, and the extension may ask for a new one at any time. The words are needed only for management requests.
+
+## Tokens
+
+One JSON file lists the tokens of each chain. Both sides test against it.
+
+## Vectors
+
+`android/rust/fixtures/signer_requests.json` holds accepted requests of each kind with their digests, refused requests with the reason, and the typed-data limits exactly at and one over. It holds no replies. The Rust parser and the extension's encoder both run against it. `android/rust/tests/wallet.rs` makes replies and verifies the proofs of grants, payments, personal messages, a change of words, a guardian's enrolment and release, and a successor's acceptance.

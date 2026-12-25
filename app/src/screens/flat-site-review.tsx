@@ -55,6 +55,7 @@ export const TEXTS = {
   similar: 'This is a different address from one this browser knows. Check for a copying mistake.',
   tree: 'This transaction uses a D6 one-time key.',
   device: 'This transaction uses the reusable device key.',
+  phone: 'This transaction uses the payment key on your phone.',
   details: 'Details',
   checking: 'Checking the transaction, the Safe and the fee…',
 }
@@ -806,7 +807,7 @@ export function SiteTxReview({
             <p data-testid="flat-site-ignored" data-fields={ignored.join(',')}>
               {TEXTS.ignored}{ignored.length > 0 && TEXTS.ignoredHere(ignored)}
             </p>
-            <p>{review.tree ? TEXTS.tree : TEXTS.device}</p>
+            <p>{review.tree ? TEXTS.tree : review.wallet.holder ? TEXTS.phone : TEXTS.device}</p>
             <p>Call data ({(tx.data.length - 2) / 2} bytes)</p>
             <code data-testid="flat-site-data" style={{ overflowWrap: 'anywhere' }}>{tx.data}</code>
           </div>

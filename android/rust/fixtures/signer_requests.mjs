@@ -1,0 +1,243 @@
+// Writes signer_requests.json: requests as docs/signer-protocol.md defines them, with digests from
+// viem and the contract's ABI, independent of the phone's Rust. Public test values only.
+//   node android/rust/fixtures/signer_requests.mjs
+// APP_PACKAGE names another app/package.json whose node_modules has viem.
+import { readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+const here = path => fileURLToPath(new URL(path, import.meta.url))
+const {
+  concatHex, encodeAbiParameters, encodeFunctionData, encodePacked, getContractAddress, hashMessage,
+  hashTypedData, keccak256, padHex, parseAbi, parseAbiParameters, size, stringToHex, toHex, zeroAddress, zeroHash,
+} = createRequire(process.env.APP_PACKAGE ?? here('../../../app/package.json'))('viem')
+const manifest = JSON.parse(readFileSync(here('../../../contracts/flat-owner.json')))
+
+const F = manifest.profiles.leanSphincsF.id, ORIGINAL = manifest.profiles.leanSphincsOriginal.id, D6 = manifest.profiles.d6.id
+const ids = { 1: F, 2: ORIGINAL, 3: D6 }
+const tag = s => keccak256(stringToHex(s))
+const key = s => tag(`signer request test key ${s}`)
+const abi = (types, values) => encodeAbiParameters(parseAbiParameters(types), values)
+const NOW = 1_800_000_000n, DEADLINE = NOW + 3600n, SEPOLIA = 11155111, MAX = 24_576
+const EMPTY = { digest: zeroHash, epoch: 0n, writes: 0n }
+const DEVICE = 1n << 64n, TEAM = DEVICE + 2n, GUARDIAN = 2n << 64n
+
+// --- the wallet: genesis key, member and its own Safe
+const genesis = key('manager')
+const owner = getContractAddress({
+  opcode: 'CREATE2', from: manifest.deployer, salt: manifest.member.salt, bytecode: concatHex([manifest.member.initCodePrefix, genesis]),
+})
+const SAFE = { l2: '0x29fcB43b46531BcA003ddC8FCB67FFE91900C762', factory: '0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67', handler: '0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99' }
+const setup = encodeFunctionData({
+  abi: parseAbi(['function setup(address[],uint256,address,bytes,address,address,uint256,address)']),
+  args: [[owner], 1n, zeroAddress, '0x', SAFE.handler, zeroAddress, 0n, zeroAddress],
+})
+const proxy = /PROXY_CREATION_CODE: Hex = '(0x[0-9a-f]+)'/.exec(readFileSync(here('../../../app/src/lib/solo.ts'), 'utf8'))[1]
+const safe = getContractAddress({
+  opcode: 'CREATE2', from: SAFE.factory, bytecode: concatHex([proxy, padHex(SAFE.l2, { size: 32 })]),
+  salt: keccak256(encodePacked(['bytes32', 'uint256'], [keccak256(setup), BigInt(tag('winterlock.solo-safe.v1'))])),
+})
+const shared = '0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe'
+
+// --- the contract's statements
+const domain = chain => keccak256(abi('bytes32,uint256,address,bytes32', [tag('Winterlock.flat.v1'), BigInt(chain), owner, plan]))
+const statement = (chain, op, row, stamp, body) =>
+  keccak256(abi('bytes32,uint8,uint128,bytes32,bytes32', [domain(chain), op, row, stamp, keccak256(body)]))
+const plan = keccak256(abi('uint64,uint128,bytes32,bytes32', [1n, 0n, F, genesis]))
+const fact = (role, profile) => keccak256(abi('bytes32,uint8,bytes32', [tag('Winterlock.fact.v1'), role, profile]))
+const KEY = 'bytes32,bytes32,address,uint64,uint8,uint8'
+const editBody = (row, h, k, deadline) => abi(`uint128,bytes32,uint64,uint64,${KEY},uint64`,
+  [row, h.digest, h.epoch, h.writes, k.profile, k.material, k.scope, 0n, 0, k.rights, deadline])
+const register = (chain, row, h, k, prior, authority, acceptance) => {
+  const write = keccak256(abi(`bytes32,bytes32,uint64,uint64,uint128,${KEY}`,
+    [tag('Winterlock.write.v1'), h.digest, h.epoch, h.writes, row, k.profile, k.material, k.scope, 0n, 0, k.rights]))
+  const place = keccak256(abi('bytes32,uint128,bytes32,uint64,uint64', [domain(chain), row, write, h.epoch, h.writes + 1n]))
+  return keccak256(abi('bytes32,bytes32,bytes32,bytes32,bytes32', [tag('Winterlock.registration.v1'), prior, place, authority, acceptance]))
+}
+const rootStamp = chain => register(chain, 0n, EMPTY, { profile: F, material: genesis, scope: zeroAddress, rights: 3 }, zeroHash, fact(0, F), zeroHash)
+
+// --- encoding
+const u = (n, bytes) => toHex(n, { size: bytes })
+const bytes = b => concatHex([u(size(b), 4), b])
+const head = h => concatHex([h.digest, u(h.epoch, 8), u(h.writes, 8)])
+const request = (kind, chain, ...parts) => concatHex([stringToHex('WLQ1'), u(kind, 1), u(chain, 8), genesis, ...parts])
+const manage = (kind, parts, { chain = SEPOLIA, stamp = rootStamp(chain), profile = 1, signer = genesis, deadline = DEADLINE } = {}) =>
+  request(kind, chain, plan, stamp, u(profile, 1), signer, ...parts, u(deadline, 8))
+const vote = (kind, content, { chain = SEPOLIA, row = DEVICE, to = safe, stamp = key('stamp'), site = '' } = {}) =>
+  request(kind, chain, plan, u(row, 16), stamp, to, u(size(stringToHex(site)), 2), stringToHex(site), bytes(content))
+
+const accepted = [], refused = []
+const refuse = (name, why, hex) => refused.push({ name, why, request: hex })
+
+function grant(name, g, options = {}) {
+  const chain = options.chain ?? SEPOLIA, stamp = rootStamp(chain)
+  const phone = g.holder === 0
+  const material = phone ? key('made by the phone') : g.material
+  const effective = g.retire ? { digest: zeroHash, epoch: g.head.epoch + 1n, writes: 0n } : g.head
+  const k = { profile: ids[g.profile ?? 1], material, scope: g.scope, rights: g.rights }
+  const body = editBody(g.row, effective, k, DEADLINE)
+  const statements = [{ op: 1, digest: statement(chain, 1, 0n, stamp, body) }]
+  if (phone) statements.push({ op: 2, digest: statement(chain, 2, 0n, stamp, body) })
+  if (g.retire) statements.push({ op: 3, digest: statement(chain, 3, 0n, stamp, abi('uint64,uint64,uint64', [g.row >> 64n, g.head.epoch, DEADLINE])) })
+  accepted.push({
+    name, request: grantRequest(g, options), ...(phone && { made: material }), statements,
+    registration: register(chain, g.row, effective, k, stamp, fact(1, F), fact(2, k.profile)),
+  })
+}
+const grantRequest = (g, options) => manage(1, [
+  u(g.holder, 1), u(g.profile ?? 1, 1), u(g.row, 16), head(g.head), u(g.retire ? 1 : 0, 1), g.holder ? g.material : zeroHash, g.scope, u(g.rights, 1),
+], options)
+const own = { holder: 0, row: DEVICE, head: EMPTY, scope: safe, rights: 24 }
+const used = { digest: key('head'), epoch: 3n, writes: 2n }
+for (const chain of [11155111, 421614, 84532]) grant(`first payment key on ${chain}`, own, { chain })
+grant('payment key held by the computer', { ...own, holder: 1, material: key('computer') })
+grant('replacement that retires first', { ...own, head: used, retire: true })
+grant('replacement after the retirement landed', { ...own, head: { digest: zeroHash, epoch: 4n, writes: 0n } })
+grant('shared Safe', { ...own, row: TEAM, head: used, scope: shared, rights: 8 })
+grant('guardian', { holder: 2, profile: 2, row: GUARDIAN, head: EMPTY, material: key('guardian'), scope: zeroAddress, rights: 32 })
+
+const simple = (name, kind, parts, op, row, body, options = {}) => accepted.push({
+  name, request: manage(kind, parts, options), ...(options.made && { made: options.made }),
+  statements: (Array.isArray(op) ? op : [op]).map(o => ({ op: o, digest: statement(SEPOLIA, o, row, options.stamp ?? rootStamp(SEPOLIA), body) })),
+})
+for (const [profile, enable] of [[3, true], [2, true], [2, false]])
+  simple(`${enable ? 'enable' : 'disable'} key type ${profile}`, 2, [u(profile, 1), u(enable ? 1 : 0, 1)], 0, 0n, abi('bytes32,bool,uint64', [ids[profile], enable, DEADLINE]))
+simple('rotate the manager', 3, [head(used), u(1, 1)], [1, 2], 0n,
+  editBody(0n, used, { profile: F, material: key('next manager'), scope: zeroAddress, rights: 3 }, DEADLINE), { made: key('next manager') })
+simple('retire the payment keys', 4, [u(1n, 8), u(3n, 8)], 3, 0n, abi('uint64,uint64,uint64', [1n, 3n, DEADLINE]))
+simple('guardian possession', 5, [head(EMPTY), u(2, 1), key('guardian')], 2, 0n,
+  editBody(GUARDIAN, EMPTY, { profile: ORIGINAL, material: key('guardian'), scope: zeroAddress, rights: 32 }, DEADLINE))
+const next = [head(used), u(2n, 8), u(1, 1), key('successor')]
+const reset = abi('bytes32,uint64,uint64,uint64,uint128,bytes32,bytes32,uint64', [used.digest, used.epoch, used.writes, 2n, 0n, F, key('successor'), DEADLINE])
+simple('release', 6, next, 4, GUARDIAN, reset, { stamp: key('guardian stamp'), profile: 2, signer: key('guardian') })
+simple('accept', 7, next, 5, GUARDIAN, reset, { stamp: key('guardian stamp'), signer: key('successor') })
+
+// --- votes
+const SAFE_TX = [['to', 'address'], ['value', 'uint256'], ['data', 'bytes'], ['operation', 'uint8'], ['safeTxGas', 'uint256'], ['baseGas', 'uint256'],
+  ['gasPrice', 'uint256'], ['gasToken', 'address'], ['refundReceiver', 'address'], ['nonce', 'uint256']].map(([name, type]) => ({ name, type }))
+const PLAIN = { to: '0x1111111111111111111111111111111111111111', value: 0n, data: '0x', operation: 0, safeTxGas: 0n, baseGas: 0n, gasPrice: 0n, gasToken: zeroAddress, refundReceiver: zeroAddress, nonce: 7n }
+const packed = t => concatHex([t.to, u(t.value, 32), u(t.operation, 1), u(t.safeTxGas, 32), u(t.baseGas, 32), u(t.gasPrice, 32), t.gasToken, t.refundReceiver, u(t.nonce, 32), t.data])
+const at = (chain, account) => ({ chainId: chain, verifyingContract: account })
+function voted(name, kind, content, digest, message, nonce, options = {}) {
+  const { chain = SEPOLIA, row = DEVICE, to = safe, stamp = key('stamp') } = options
+  const body = abi('uint128,address,bytes32,bool,uint256,uint8', [row, to, digest, message, nonce, 0])
+  accepted.push({ name, request: vote(kind, content, options), vote: statement(chain, 6, row, stamp, body) })
+}
+function pay(name, fields, options = {}) {
+  const t = { ...PLAIN, ...fields }
+  const digest = hashTypedData({ domain: at(options.chain ?? SEPOLIA, options.to ?? safe), types: { SafeTx: SAFE_TX }, primaryType: 'SafeTx', message: t })
+  voted(name, 0x10, packed(t), digest, false, t.nonce, options)
+}
+const say = (name, kind, content, hash, options = {}) => voted(name, kind, content, hashTypedData({
+  domain: at(options.chain ?? SEPOLIA, safe), types: { SafeMessage: [{ name: 'message', type: 'bytes' }] }, primaryType: 'SafeMessage', message: { message: hash },
+}), true, 0n, options)
+const USDC = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238', friend = '0x2222222222222222222222222222222222222222'
+const transfer = (to, amount) => encodeFunctionData({ abi: parseAbi(['function transfer(address,uint256)']), args: [to, amount] })
+const FEE = { safeTxGas: 60_000n, baseGas: 150_000n, gasPrice: 1n, refundReceiver: friend }
+pay('ETH payment', { value: 10n ** 16n })
+pay('ETH payment with a network fee', { value: 1n, ...FEE })
+pay('token payment', { to: USDC, data: transfer(friend, 2_500_000n) })
+pay('contract call', { value: 5n, data: '0xdeadbeef00' }, { site: 'app.example.org' })
+pay('cancellation', { to: safe })
+pay('approval in a shared Safe', { value: 1n }, { row: TEAM + 4n, to: shared, chain: 84532 })
+for (const [name, text] of [['text', 'Sign in to example.org\nNonce: 4217'], ['non-ASCII text', 'Gr\u00fc\u00dfe \u{1f44b}']])
+  say(`personal message, ${name}`, 0x11, stringToHex(text), hashMessage(text), { site: 'example.org' })
+say('personal message, bytes', 0x11, '0x00ff10', hashMessage({ raw: '0x00ff10' }))
+
+const DOMAIN = [{ name: 'name', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }]
+const permit = {
+  types: {
+    EIP712Domain: DOMAIN,
+    Order: [{ name: 'maker', type: 'Person' }, { name: 'others', type: 'Person[]' }, { name: 'pair', type: 'uint8[2]' }, { name: 'delta', type: 'int64' },
+      { name: 'limit', type: 'uint256' }, { name: 'open', type: 'bool' }, { name: 'id', type: 'bytes4' }, { name: 'extra', type: 'bytes' }, { name: 'none', type: 'string[]' }],
+    Person: [{ name: 'name', type: 'string' }, { name: 'wallet', type: 'address' }],
+  },
+  primaryType: 'Order',
+  domain: { name: 'Example', chainId: SEPOLIA, verifyingContract: friend },
+  message: {
+    maker: { name: 'Ada', wallet: friend }, others: [{ name: 'Bob', wallet: PLAIN.to }, { name: '\u00c7em \u202e', wallet: friend }], pair: [1, 255], delta: '-9223372036854775808',
+    limit: '115792089237316195423570985008687907853269984665640564039457584007913129639935', open: true, id: '0x01020304', extra: '0xabcdef', none: [],
+  },
+}
+const json = td => stringToHex(JSON.stringify(td))
+const typedHash = td => hashTypedData({ ...td, message: { ...td.message } })
+say('typed data', 0x12, json(permit), typedHash(permit), { site: 'example.org' })
+const { EIP712Domain: _, ...bare } = permit.types
+if (typedHash(permit) !== typedHash({ ...permit, types: bare })) throw new Error('viem infers another domain')
+
+// Exactly at each limit, and one over it. docs/signer-protocol.md, Rules for messages, says how to count.
+const only = (fields, message) => ({ types: { EIP712Domain: DOMAIN, Limit: fields }, primaryType: 'Limit', domain: permit.domain, message })
+const utf8 = s => size(stringToHex(s))
+// \u202e is 3 bytes, 1 UTF-16 unit and 8 characters when escaped, so only the documented count passes.
+const pretty = over => {
+  const td = pad => only([{ name: 'text', type: 'string' }], { text: '\u202e' + 'a'.repeat(pad) })
+  return td(8_000 + over - JSON.stringify(td(0).message, null, 2).length)
+}
+const shown = over => {
+  const list = 'l'.repeat(120), items = Array(120).fill(1)
+  const used = items.reduce((n, _, i) => n + utf8(`${list}[${i}]`) + utf8('uint8') + 1, utf8('text') + utf8('string'))
+  const text = '\u202e', left = 16_000 + over - used - utf8(text)
+  return only([{ name: list, type: 'uint8[]' }, { name: 'text', type: 'string' }], { [list]: items, text: text + 'a'.repeat(left) })
+}
+const nested = n => only([{ name: 'deep', type: 'uint8' + '[]'.repeat(n) }], { deep: Array(n).fill(0).reduce(v => [v], 1) })
+const SITE = 'a'.repeat(198) + '\u00e9' // 199 characters, 200 bytes
+for (const [name, td, options] of [['8,000 characters', pretty(0)], ['16,000 bytes shown', shown(0)], ['32 levels', nested(32)], ['a 200-byte site name', permit, { site: SITE }]])
+  say(`typed data, ${name}`, 0x12, json(td), typedHash(td), options)
+
+// --- refused, with words the phone's reason contains
+refuse('empty', 'complete', '0x')
+refuse('other format', 'newer app', concatHex([stringToHex('WLQ2'), '0x01']))
+refuse('unknown kind', 'newer app', request(0x20, SEPOLIA))
+refuse('one-time tree is reserved', 'newer app', request(0x08, SEPOLIA))
+refuse('mainnet', 'network', grantRequest(own, { chain: 1, stamp: key('stamp') }))
+refuse('trailing byte', 'complete', concatHex([grantRequest(own), '0x00']))
+refuse('cut short', 'complete', grantRequest(own).slice(0, -2))
+refuse('too large', 'too large', concatHex([grantRequest(own), '0x' + '00'.repeat(MAX)]))
+refuse('expired', 'expired', grantRequest(own, { deadline: NOW }))
+refuse('deadline too far ahead', 'too far', grantRequest(own, { deadline: NOW + 4201n }))
+refuse("another Safe as the wallet's own", 'own Safe', grantRequest({ ...own, scope: shared }))
+refuse('own Safe at a shared row', 'own Safe', grantRequest({ ...own, row: TEAM, rights: 8 }))
+refuse('row of the one-time tree', 'place', grantRequest({ ...own, row: DEVICE + 1n, scope: shared, rights: 8 }))
+refuse('manager rights for a payment key', 'rights', grantRequest({ ...own, rights: 3 }))
+refuse('message rights for a shared Safe', 'rights', grantRequest({ ...own, row: TEAM, scope: shared, rights: 24 }))
+refuse('retirement for a shared Safe', 'replace', grantRequest({ ...own, row: TEAM, scope: shared, rights: 8, head: used, retire: true }))
+refuse('guardian with manager rights', 'guardian', grantRequest({ holder: 2, profile: 2, row: GUARDIAN, head: EMPTY, material: key('guardian'), scope: zeroAddress, rights: 33 }))
+refuse('disable the manager key type', 'lock', manage(2, [u(1, 1), u(0, 1)]))
+refuse('retire the manager', 'retired', manage(4, [u(0n, 8), u(0n, 8)]))
+refuse('accept by another key', 'successor', manage(7, next, { stamp: key('guardian stamp') }))
+const badPay = (name, why, fields, options) => refuse(name, why, vote(0x10, packed({ ...PLAIN, ...fields }), options))
+badPay('zero-value call with no data', 'no amount', {})
+badPay('delegatecall', 'code', { operation: 1, value: 1n })
+badPay('enable a module', 'controls', { to: safe, data: '0x610b5925' })
+badPay('owner change', 'controls', { to: safe, data: '0x0d582f13' })
+badPay('call to the owner', 'paid or called', { to: owner, value: 1n })
+badPay('token amount of 0', 'no amount', { to: USDC, data: transfer(friend, 0n) })
+badPay('tokens to the token', 'receive', { to: USDC, data: transfer(USDC, 1n) })
+badPay('short token transfer', 'malformed', { to: USDC, data: '0xa9059cbb00' })
+badPay('fee without a receiver', 'fee', { value: 1n, ...FEE, refundReceiver: zeroAddress })
+badPay('shared Safe, fee in a token', 'fee', { value: 1n, ...FEE, gasToken: USDC }, { row: TEAM, to: shared })
+badPay('shared Safe, another gas price', 'fee', { value: 1n, ...FEE, gasPrice: 2n }, { row: TEAM, to: shared })
+badPay('shared Safe, fee without a receiver', 'fee', { value: 1n, ...FEE, refundReceiver: zeroAddress }, { row: TEAM, to: shared })
+refuse('message for a shared Safe', 'shared', vote(0x11, stringToHex('hi'), { row: TEAM, to: shared }))
+for (const [name, n] of [['empty', 0], ['32-byte', 32], ['long', 2001]]) refuse(`${name} personal message`, 'message', vote(0x11, '0x' + '61'.repeat(n)))
+const badTyped = (name, why, td) => refuse(name, why, vote(0x12, json(td)))
+badTyped('typed data without EIP712Domain', "isn't valid", { ...permit, types: bare })
+badTyped('typed data for another network', 'different network', { ...permit, domain: { ...permit.domain, chainId: 1 } })
+badTyped('typed data without a chain', 'which network', { ...permit, types: { ...permit.types, EIP712Domain: [DOMAIN[0], DOMAIN[2]] }, domain: { name: 'Example', verifyingContract: friend } })
+badTyped('unsigned domain value', 'which network', { ...permit, domain: { ...permit.domain, version: '1' } })
+badTyped("typed data for the wallet's Safe", 'own accounts', { ...permit, domain: { ...permit.domain, verifyingContract: safe } })
+badTyped('typed data for the owner', 'own accounts', { ...permit, domain: { ...permit.domain, verifyingContract: owner } })
+badTyped('missing field', "isn't valid", { ...permit, message: { ...permit.message, open: undefined } })
+badTyped('integer too wide', "isn't valid", { ...permit, message: { ...permit.message, pair: [1, 256] } })
+badTyped('integer with a leading zero', "isn't valid", { ...permit, message: { ...permit.message, limit: '01' } })
+badTyped('very long typed data', 'too long', { ...permit, message: { ...permit.message, extra: '0x' + 'ab'.repeat(4000) } })
+badTyped('typed data, 8,001 characters', 'too long', pretty(1))
+badTyped('typed data, 16,001 bytes shown', 'too long', shown(1))
+badTyped('typed data, 33 levels', "isn't valid", nested(33))
+refuse('a 201-byte site name', 'site', vote(0x12, json(permit), { site: SITE + 'a' }))
+for (const primaryType of ['SafeTx', 'SafeMessage', 'SafeOp', 'EIP712Domain'])
+  badTyped(`typed data of type ${primaryType}`, 'approval', { ...permit, primaryType, types: { ...permit.types, [primaryType]: permit.types[primaryType] ?? permit.types.Order } })
+
+writeFileSync(here('signer_requests.json'), JSON.stringify({
+  note: 'Written by signer_requests.mjs. Public test values only.', maxBytes: MAX, now: Number(NOW), genesis, owner, safe, accepted, refused,
+}, null, 1) + '\n')
+console.log(`${accepted.length} accepted, ${refused.length} refused`)

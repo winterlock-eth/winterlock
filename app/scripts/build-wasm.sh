@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds the WebAssembly the app runs into src/wasm/:
 #   core.js, core_bg.wasm     the core's bindings (core-wasm/)
+#   admin.js, admin_bg.wasm   the computer's side of the signer phone: requests, replies, QR codes
+#                             (android/testtool/), loaded only when a phone is asked
 # Needs the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130, the version the crates pin.
 # FEATURES=sha3 builds the core with RustCrypto's Keccak-f instead of tiny-keccak.
 # Then it checks that app/third-party/rust-crates.json, the crates the package's third-party/ names
@@ -19,7 +21,7 @@ fi
 # those, not absolute paths, into symbols' names and the order of the code. The other absolute paths
 # are remapped: the checkout's root (target/, where build scripts write) becomes /winterlock and
 # cargo's home (crates.io sources) /cargo. CARGO_ENCODED_RUSTFLAGS replaces any RUSTFLAGS, so the
-# build doesn't depend on those either. The module keeps its debug `name` section (function names
+# build doesn't depend on those either. Both files keep their debug `name` section (function names
 # in stack traces): it is the same in any folder too.
 root="$(cd "$here/.." && pwd -P)"
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$root=/winterlock"$'\x1f'"--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
@@ -32,6 +34,10 @@ crate="$here/../core-wasm"
 wasm-bindgen --target web --out-dir "$here/src/wasm" --out-name core \
   "$root/target/wasm32-unknown-unknown/release/winterlock_core_wasm.wasm"
 echo "built src/wasm/core_bg.wasm: $(wc -c < "$here/src/wasm/core_bg.wasm") bytes"
+(cd "$root" && cargo build --locked --quiet --release -p winterlock-admin-tool --lib --target wasm32-unknown-unknown)
+wasm-bindgen --target web --out-dir "$here/src/wasm" --out-name admin \
+  "$root/target/wasm32-unknown-unknown/release/winterlock_admin_tool.wasm"
+echo "built src/wasm/admin_bg.wasm: $(wc -c < "$here/src/wasm/admin_bg.wasm") bytes"
 # the list is the default build's: a FEATURES build compiles in other crates
 if [ -n "${FEATURES:-}" ]; then
   echo "FEATURES=$FEATURES: not checked against third-party/rust-crates.json, which lists the default build's crates" >&2

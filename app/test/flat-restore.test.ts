@@ -9,7 +9,7 @@ import { flatManagerOps } from '../src/core/ops'
 import { EVM } from '../src/lib/derivation'
 import {
   type Enrollment, type Found, type Local, type WordCount, WordsError, chooseWords, confirmEnrollment, connectFlat, findFromWords, finishRestore,
-  flatPayment, markWordsChecked, prepareEnrollment, readFlat, recoveryWords, restoreWallet, restoringWallet, setupFlat, stored, walletKeys,
+  browserKeys, flatPayment, markWordsChecked, prepareEnrollment, readFlat, recoveryWords, restoreWallet, restoringWallet, setupFlat, stored, walletKeys,
 } from '../src/lib/flat-owner'
 import type { Core } from '../src/lib/keylog'
 import { safeTx } from '../src/lib/safe'
@@ -22,6 +22,8 @@ const session = (): Core => {
   return { call: async (method, args, progress) => ops[method](args, progress ?? (() => {})) as any }
 }
 const browser = async () => ({ db: (await freshDb()).db, core: directCore() })
+/** The record of a wallet whose keys are in this browser. */
+const keysOf = async (db: IDBDatabase) => browserKeys(await stored(db))
 
 /** Every string in the browser's database, as stored: sealed records as their ciphertext. */
 async function onDisk(db: IDBDatabase): Promise<string> {
@@ -79,7 +81,7 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovery wo
     expect(await walletKeys(second.db)).toBeNull()
     const back = await restoreWallet(second, other, local, found)
     expect(back).toMatchObject({ owner, safe })
-    const [a, b] = await Promise.all([stored(first.db), stored(second.db)])
+    const [a, b] = await Promise.all([keysOf(first.db), keysOf(second.db)])
     expect(b.manager).toBe(a.manager)
     expect(b.publicKey).not.toBe(a.publicKey)
     expect(b.seed === a.seed).toBe(false)
@@ -125,11 +127,11 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovery wo
     expect(await walletKeys(second.db)).toMatchObject({ restoring: true, checked: true })
     await expect(readFlat(second, local)).rejects.toThrow('finish device replacement')
     expect((await restoringWallet(second.db, local)).safe).toBe(safe)
-    const kept = (await stored(second.db)).pending!.device.publicKey
+    const kept = (await keysOf(second.db)).pending!.device.publicKey
 
     expect(await restoreWallet(third, manager, local, await findFromWords(third, manager, local, text))).toMatchObject({ safe })
     expect(await finishRestore(second, manager, local)).toMatchObject({ safe })
-    const { publicKey, pending, restoring } = await stored(second.db)
+    const { publicKey, pending, restoring } = await keysOf(second.db)
     expect([publicKey, pending === undefined, restoring === undefined]).toEqual([kept, true, true])
     await expect(readFlat(third, local)).rejects.toThrow('no longer authorized')
     await expect(finishRestore(second, manager, local)).rejects.toThrow('no wallet to finish')
@@ -163,7 +165,7 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovery wo
     const review = await restoreWallet(env, manager, local, found) as Enrollment
     // as an earlier version saved it: no marks beside the seed
     const { writeStrict } = await import('../src/lib/db')
-    const { wordsChecked: _, ...old } = await stored(env.db)
+    const { wordsChecked: _, ...old } = await keysOf(env.db)
     await writeStrict(env.db, 'settings', [{ key: 'flat-owner.v1', value: old }])
     expect(old.manager).toBe(key)
     const { words, checked, replaceable } = await recoveryWords(env, manager)
@@ -171,7 +173,7 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovery wo
     const again = await prepareEnrollment(env, manager, local)
     expect(again).toEqual(review)
     await confirmEnrollment(env, manager, local, again)
-    expect((await stored(env.db)).managerSeed === bytesToHex(seed)).toBe(true)
+    expect((await keysOf(env.db)).managerSeed === bytesToHex(seed)).toBe(true)
     expect((await walletKeys(env.db))!.checked).toBe(false)
     await markWordsChecked(env.db)
     expect((await walletKeys(env.db))!.checked).toBe(true)

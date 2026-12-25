@@ -15,25 +15,21 @@
 //      plain sentence, and holding again sends nothing and signs nothing until its Retry-After.
 //
 // The panel reads the chain through a proxy that passes reads only, and any https request it
-// makes fails the run. Run with Node's --experimental-transform-types (npm run flat:testnets).
+// makes fails the run, but for those to Safe's service and for prices, which get no answer.
+// Run with Node's --experimental-transform-types (npm run flat:testnets).
 // Relayer output stays out of the log unless FLAT_TESTNETS_VERBOSE=1. FLAT_TESTNETS_SHOTS=<dir>
 // keeps screenshots of Home, the pending screen and the paid payment there.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
 import { expect } from '@playwright/test'
 import { getAddress, parseAbi, parseEther, parseEventLogs, toHex } from 'viem'
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { buildLocalExtension, el, openSidePanel, writeDownWords } from './flat-panel.mjs'
-import { startTestnetCopy } from './flat-testnet-local.mjs'
+import { buildLocalExtension, el, keepLocal, openSend, openSidePanel, writeDownWords } from './flat-panel.mjs'
+import { startTestnetCopy, startTestnetRelayer } from './flat-testnet-local.mjs'
 
-const RELAYER_DIR = process.env.RELAYER_DIR
-assert.ok(RELAYER_DIR, 'Set RELAYER_DIR to a relayer checkout with testnet mode.')
 const PASSWORD = 'disposable local test'
 const CHAIN = 84532
 /** The relayer's first ETH, given with one setup a day. Anvil's gas price (its tip alone is 1 gwei)
@@ -89,66 +85,15 @@ async function proxy(target, check) {
   }
 }
 
-async function freePort() {
-  const s = createServer().listen(0, '127.0.0.1')
-  await once(s, 'listening')
-  const { port } = s.address()
-  await new Promise(resolve => s.close(resolve))
-  return port
-}
-
-/** The relayer checkout's testnet mode on the local copy, until its first line says it listens. */
-async function startRelayer(rpc, keys, standIns) {
-  const port = await freePort()
-  const env = {
-    ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('RELAYER_') && !k.startsWith('VITE_'))),
-    RELAYER_DIR, RELAYER_MODE: 'testnet', RELAYER_ENV_FILE: join(dir, 'no-env-file'), RELAYER_HOST: '127.0.0.1',
-    RELAYER_PORT: String(port), RELAYER_DB: join(dir, 'relayer', 'relayer.sqlite'),
-    [`RELAYER_RPC_${CHAIN}`]: rpc, RELAYER_SENDER_KEY: keys.sender, RELAYER_SETUP_KEY: keys.setup, RELAYER_FEE_ACCOUNT: keys.fee,
-    // one free setup a day, so that a second wallet meets the cap; the first ETH comes from the
-    // setup account's ETH, and its test USDC from the copy's stand-in at the real address
-    [`RELAYER_SETUPS_PER_DAY_${CHAIN}`]: '1', [`RELAYER_FIRST_BALANCES_PER_DAY_${CHAIN}`]: '1',
-    [`RELAYER_FIRST_ETH_WEI_${CHAIN}`]: String(FIRST_ETH), [`RELAYER_FIRST_ETH_PER_DAY_${CHAIN}`]: '1',
-    ...standIns,
-  }
-  const child = spawn(process.execPath, ['scripts/flat-testnet-relayer.mjs'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
-  const lines = []
-  child.stderr.on('data', d => { lines.push(String(d)); if (verbose) process.stderr.write(d) })
-  const output = createInterface({ input: child.stdout })
-  const ready = (async () => {
-    for await (const line of output) {
-      lines.push(line)
-      if (verbose) console.log('relayer: ' + line)
-      if (line.startsWith('relayer on http://127.0.0.1:')) return
-    }
-    throw new Error('The relayer stopped before it listened')
-  })()
-  const timeout = new Promise((_, fail) => setTimeout(() => fail(new Error('The relayer did not start in 90 s')), 90_000).unref())
-  try {
-    await Promise.race([ready, timeout])
-  } catch (e) {
-    child.kill()
-    throw new Error(e.message + (verbose ? '' : ' (FLAT_TESTNETS_VERBOSE=1 shows its output)'))
-  }
-  // keep reading, so that its output never blocks it
-  void ready.then(async () => { for await (const line of output) { lines.push(line); if (verbose) console.log('relayer: ' + line) } }).catch(() => {})
-  return { child, url: 'http://127.0.0.1:' + port, lines }
-}
-
 const dir = mkdtempSync(join(tmpdir(), 'flat-testnets-'))
 const out = join(dir, 'package')
 let chain, relayer, rpcProxy, relayProxy, browser, panel
 try {
   chain = await startTestnetCopy(CHAIN)
   const { client } = chain
-  const keys = { sender: generatePrivateKey(), setup: generatePrivateKey(), fee: getAddress(toHex(crypto.getRandomValues(new Uint8Array(20)))) }
-  const setupAccount = privateKeyToAccount(keys.setup).address
-  const senderAccount = privateKeyToAccount(keys.sender).address
-  for (const address of [setupAccount, senderAccount])
-    await client.request({ method: 'anvil_setBalance', params: [address, toHex(parseEther('100'))] })
-  // the setup account's test USDC, for one first balance and more
-  await chain.giveUsdc(setupAccount, 10n * FIRST_USDC)
-  relayer = await startRelayer(chain.url, keys, chain.relayerEnv)
+  // one free setup a day, so that a second wallet meets the cap
+  relayer = await startTestnetRelayer(chain, CHAIN, dir, { SETUPS_PER_DAY: 1, FIRST_BALANCES_PER_DAY: 1, FIRST_ETH_WEI: FIRST_ETH, FIRST_ETH_PER_DAY: 1 })
+  const { setupAccount, senderAccount, feeAccount } = relayer
 
   // The panel's endpoints: chain reads only, and the relayer with each POST and answer recorded.
   rpcProxy = await proxy(chain.url, (req, body) => {
@@ -213,10 +158,7 @@ try {
   })`)
   async function open(profile) {
     ({ browser, panel } = await openSidePanel(join(dir, profile), out))
-    await panel.route('https://*', route => {
-      failures.push('Public request from the panel: ' + route.request().url())
-      return route.fulfill({ status: 599, body: '' })
-    })
+    await keepLocal(panel, failures)
   }
   async function start(profile) {
     await open(profile)
@@ -274,10 +216,9 @@ try {
   assert.equal(getAddress(served.currencies.USDC), chain.usdc)
   const usdcOf = address => client.readContract({ address: chain.usdc, abi: parseAbi(['function balanceOf(address) view returns (uint256)']), functionName: 'balanceOf', args: [address] })
   assert.equal(await usdcOf(safe), FIRST_USDC)
-  const usdcRow = `document.querySelector('[data-testid="held-token"][data-token="${chain.usdc}"]')`
-  await panel.until(usdcRow + ' !== null', 'the test USDC on Home')
-  assert.equal(await panel.eval(usdcRow + `.querySelector('[data-value]').dataset.value`), String(FIRST_USDC))
-  assert.equal(await panel.eval(usdcRow + `.querySelector('.token-row__amount').textContent`), '2 USDC')
+  await panel.until(el('held-usdc') + ' !== null', 'the test USDC on Home')
+  assert.equal(await panel.eval(el('safe-balance') + '.dataset.usdc'), String(FIRST_USDC))
+  assert.equal(await panel.eval(el('held-usdc') + ".closest('.token-row__amount').textContent"), '2 USDC')
   assert.deepEqual(await panel.eval(`[...document.querySelectorAll('[data-testid="token-row"] .list-row__title')].map(t => t.textContent)`), ['ETH', 'USDC'])
   await shot('home')
   await noSites('the home')
@@ -292,19 +233,18 @@ try {
   // 2. A payment through the relayer, its fee in ETH paid from the first ETH alone.
   const to = '0x2222222222222222222222222222222222222222'
   const balance = address => client.getBalance({ address, blockTag: 'latest' })
-  const before = { to: await balance(to), fee: await balance(keys.fee), safe: await balance(safe) }
+  const before = { to: await balance(to), fee: await balance(feeAccount), safe: await balance(safe) }
   assert.equal(before.safe, FIRST_ETH)
-  await panel.click('new-transfer')
-  await panel.until(el('amount-input') + ' !== null', 'transfer form')
+  await openSend(panel)
   await set('to-input', to)
   await set('amount-input', '0.0001')
   await panel.click('review')
   await panel.until(el('hold-send') + ' !== null', 'payment review', 90_000)
-  assert.equal(await text('send-network'), 'Base Sepolia · Safe nonce 0')
+  assert.equal(await panel.eval(el('review-network') + '.dataset.chain'), String(CHAIN))
   const quote = sent('/quote').at(-1).json
   assert.equal(quote.safe, safe)
   assert.equal(quote.currency, 'ETH')
-  assert.equal(getAddress(quote.safeTx.refundReceiver), keys.fee)
+  assert.equal(getAddress(quote.safeTx.refundReceiver), feeAccount)
   await hold('hold-send')
   // Base Sepolia records an outcome once its block is under the chain's safe block
   // (src/lib/flat-chain-params.ts): the payment waits on the pending screen until then.
@@ -317,7 +257,7 @@ try {
     args: { txHash: sent('/transactions')[0].json.id }, fromBlock: setupTx.blockNumber,
   })
   const inBlock = ran.blockNumber
-  assert.equal(await text('pending-included'), `Paid in block ${inBlock}. Waiting for the network to confirm it, usually within 15 minutes.`)
+  assert.deepEqual(await lines('pending-included'), [`In block ${inBlock.toLocaleString('en-US')}`, 'Usually final within 15 minutes.'])
   assert.equal(await panel.eval(el('pending-kind') + ' === null'), true)
   assert.ok(!(await panel.eval('document.body.innerText')).includes('may still execute'))
   await shot('pending')
@@ -342,7 +282,7 @@ try {
   const fee = event.args.payment
   assert.ok(fee > 0n && fee <= BigInt(quote.total))
   assert.equal(await balance(to), before.to + PAYMENT)
-  assert.equal(await balance(keys.fee), before.fee + fee)
+  assert.equal(await balance(feeAccount), before.fee + fee)
   // the fee came out of the first ETH: what is left of it is the Safe's whole balance
   assert.equal(await balance(safe), FIRST_ETH - PAYMENT - fee)
   console.log(`The fee, ${fee} wei, came out of the ${FIRST_ETH} wei of first ETH.`)
@@ -393,10 +333,7 @@ try {
   await browser?.close()
   await relayProxy?.close()
   await rpcProxy?.close()
-  if (relayer) {
-    relayer.child.kill('SIGTERM')
-    await Promise.race([once(relayer.child, 'exit'), new Promise(resolve => setTimeout(resolve, 5_000))])
-  }
+  await relayer?.stop()
   chain?.proc.kill()
   rmSync(dir, { recursive: true, force: true })
 }

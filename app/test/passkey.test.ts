@@ -104,8 +104,10 @@ describe('the words', () => {
   it('the flat wallet, which only its recovery words restore: the setup’s line and the lock’s say so; a paired phone’s setup, which has none, says there is no way back', () => {
     expect(NO_BACKUP.on).toBe(false)
     NO_BACKUP.on = true
-    for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/device/phone', '/setup/start/words'])
+    for (const path of ['/setup/start/create', '/setup/start/wallet/next', '/setup/start/words'])
       expect(`${TEXTS.oneLock} ${TEXTS.lost(setupPlace(path), false, withoutWords(path))}`).toBe('One lock only. If you lose it, only your recovery words can restore this wallet.')
+    // its keys are on the phone, whose setup code sets a browser up again
+    expect(TEXTS.lost(setupPlace('/setup/device/phone'), false, withoutWords('/setup/device/phone'))).toBe('If you lose it, set this browser up again with your phone.')
     for (const path of ['/setup/start/phone', '/flat', '/flat/chains'])
       expect(TEXTS.lost(setupPlace(path), false, withoutWords(path))).toBe('If you lose it, this wallet can’t be opened again: the only way on is to delete it and start a new wallet.')
     expect(TEXTS.forgotLead('passkey')).toBe('Without your passkey, only its recovery words can restore this wallet. If you have them, delete it here, then choose “I have a wallet”. Without them, it can’t be opened again.')
