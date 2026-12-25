@@ -42,7 +42,17 @@ class SignerActivity : ComponentActivity() {
     /** Once words were on screen, leaving the app ends the whole process. */
     private var sensitive = false
 
+    /** The key of the words that just set this phone up, kept only until the app is left, so that
+     * the computer's first request needs no second typing. Never stored. */
+    private var held: Manager? = null
+
+    private fun drop() {
+        held?.close()
+        held = null
+    }
+
     private fun forget() {
+        drop()
         clearScreen()
         finishAndRemoveTask()
         Process.killProcess(Process.myPid())
@@ -90,6 +100,7 @@ class SignerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        drop()
         clearScreen()
         worker.shutdown()
         super.onDestroy()
@@ -171,7 +182,12 @@ class SignerActivity : ComponentActivity() {
             p.heading("Key of your current words")
         }
         p.mono(addressText(about.key), 13f)
-        reply(p, code, audio = false)
+        reply(p, code, audio = false) {
+            if (held != null) {
+                p.text("Keep the app open. When the computer shows its request, scan it here. If you leave the app first, you will type your words again.")
+                p.button("Scan the computer's request") { withCamera(::scanRequest) }.filterTouchesWhenObscured = true
+            }
+        }
     }
 
     private fun guardian() {
@@ -313,9 +329,24 @@ class SignerActivity : ComponentActivity() {
     }.use(use)
 
     private fun create(seed: ByteArray) = runTask("Making the key", {
-        withManager(seed) { session.create(it) }
-        identity()
-    }, ::connect)
+        // Kept past this task. Whatever drops the result closes it.
+        val manager = try {
+            Manager(seed)
+        } finally {
+            seed.fill(0)
+        }
+        try {
+            session.create(manager)
+            manager to identity()
+        } catch (e: Throwable) {
+            manager.close()
+            throw e
+        }
+    }, { (manager, _) -> manager.close() }) { (manager, phone) ->
+        drop()
+        held = manager
+        connect(phone)
+    }
 
     // --- requests ---
 
@@ -400,6 +431,11 @@ class SignerActivity : ComponentActivity() {
         if (!d.needsWords) {
             return runTask("Signing", { session.approve(request, null) }) { signed(it, single = true) }
         }
+        // Straight after setup, the words' key is still here.
+        val manager = held
+        if (manager != null && d.nextWords == NextWords.NONE) {
+            return runTask("Signing", { session.approve(request, manager) }) { signed(it, single = false) }
+        }
         when (d.nextWords) {
             // The new words first, while the paper is at hand. Nothing is stored until both are in.
             NextWords.MAKE -> newWords(24, NEW_WORDS) { next -> currentWords(request, next) }
@@ -447,11 +483,12 @@ class SignerActivity : ComponentActivity() {
         reply(p, bytes, audio = single)
     }
 
-    private fun reply(p: Page, bytes: ByteArray, audio: Boolean) {
+    private fun reply(p: Page, bytes: ByteArray, audio: Boolean, more: () -> Unit = {}) {
         val codes = QrParts(bytes)
         val qr = p.add(QrView(this), bottom = 8)
         val shown = p.note("")
         val sound = if (audio) CompanionPlayback(p, bytes, worker) else null
+        more()
         leave(p, "Done")
         show(p)
         brightness(true)
@@ -463,9 +500,11 @@ class SignerActivity : ComponentActivity() {
 
     // --- work and trouble ---
 
-    /** Navigation or backgrounding drops the result. A recorded approval is recovered by scanning
-     * the same request again. No failure path makes a replacement key. */
-    private fun <T> runTask(title: String, action: () -> T, done: (T) -> Unit) {
+    /** Navigation or backgrounding drops the result, which [dropped] then gets. A recorded approval
+     * is recovered by scanning the same request again. No failure path makes a replacement key. */
+    private fun <T> runTask(title: String, action: () -> T, done: (T) -> Unit) = runTask(title, action, {}, done)
+
+    private fun <T> runTask(title: String, action: () -> T, dropped: (T) -> Unit, done: (T) -> Unit) {
         val lock = getSystemService(KeyguardManager::class.java)
         if (lock == null || !lock.isDeviceSecure || lock.isDeviceLocked) {
             return problem("Set a screen lock and unlock the phone before using the signer.")
@@ -478,7 +517,10 @@ class SignerActivity : ComponentActivity() {
         worker.execute {
             val result = runCatching(action)
             runOnUiThread {
-                if (screen != current || isFinishing || isDestroyed) return@runOnUiThread
+                if (screen != current || isFinishing || isDestroyed) {
+                    result.onSuccess(dropped)
+                    return@runOnUiThread
+                }
                 result.fold(done) { error ->
                     problem(when (error) {
                         is WalletSession.WrongWords -> "These words belong to a different wallet. Check your paper and scan the request again."
