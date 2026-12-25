@@ -143,7 +143,7 @@ The verifier's hash is the constant `RUNTIME_CODEHASH` of upstream's `LeanSphinc
 
 **Size.** The proof alone is 6,812 bytes. Safe's Transaction Service caps a confirmation and a message signature at 5,000 bytes, counting the whole signature entry ([decision log](../docs/decisions.md), "Size limits"). So an approval of this profile cannot be queued there as a confirmation.
 
-**Signing limit.** Upstream gives 130,687 signing requests for a key of its standard signing profile. Neither the verifier nor the adapter counts signatures. No Winterlock signer makes these signatures yet: the tests use upstream's Python reference signer.
+**Signing limit.** Upstream gives 130,687 signing requests for a key of its standard signing profile. Neither the verifier nor the adapter counts signatures. The tests here use upstream's Python reference signer. The core has an experimental signer for this set ([leansphincs160](../core/README.md#leansphincs160-v1)), tested against that reference signer, not proved. Its tests make the proofs of the three fixtures again from their seeds and digests. It does not count signatures either, and no app, phone or board uses it yet.
 
 ```sh
 forge test --offline --match-path 'test/flat/LeanSphincs160*.t.sol' -vv
