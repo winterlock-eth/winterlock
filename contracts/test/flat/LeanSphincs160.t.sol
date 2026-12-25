@@ -871,26 +871,32 @@ contract LeanSphincs160Test is LeanSphincs160Fixture {
 /// Forge's disposable state only: the candidate's shared code and a member at the addresses flat-owner.json
 /// pins, then the experimental profile at the addresses flat-leansphincs-160.json lists, admitted by that member.
 /// Public fixture keys and locally built Safe releases. The signatures of the two 20-byte keys come from
-/// upstream's reference signer (REHEARSAL_FIXTURE).
-abstract contract LeanSphincs160RehearsalTest is FlatMigrationFixture, LeanSphincs160Fixture {
+/// upstream's reference signer (REHEARSAL_FIXTURE). LeanSphincs160Exit.t.sol takes the same steps with a
+/// fixture of its own.
+abstract contract LeanSphincs160RehearsalFixture is FlatMigrationFixture, LeanSphincs160Fixture {
     using SafeHarness for ISafe;
     using Profiles for Profile;
 
     /// The time of the rehearsal's blocks, and the last second at which its management statements may land.
-    uint64 private constant NOW = 1_800_000_000;
-    uint64 private constant UNTIL = NOW + 1 hours;
+    uint64 internal constant NOW = 1_800_000_000;
+    uint64 internal constant UNTIL = NOW + 1 hours;
 
-    string private json;
-    bool private stale;
+    string internal json;
+    bool internal stale;
+
+    /// The file of signatures, and the mode of script/leansphincs160-vectors.py that writes it.
+    function fixture() internal pure virtual returns (string memory path, string memory mode) {
+        return (REHEARSAL_FIXTURE, "rehearsal");
+    }
 
     /// The label of a statement that names this test's Safe. The other statements are the same for both releases.
-    function perSafe(string memory what) private pure returns (string memory) {
+    function perSafe(string memory what) internal pure returns (string memory) {
         return string.concat(what, "-", version());
     }
 
     /// The fixture's signature of `digest`. If the fixture has another digest under this label, prints the
     /// argument that makes script/leansphincs160-vectors.py sign this one.
-    function signature(string memory label, bytes32 digest) private returns (bytes memory sig) {
+    function signature(string memory label, bytes32 digest) internal returns (bytes memory sig) {
         for (uint256 i; vm.keyExistsJson(json, at("signatures", i)); ++i) {
             string memory item = at("signatures", i);
             if (keccak256(bytes(vm.parseJsonString(json, string.concat(item, ".label")))) != keccak256(bytes(label))) {
@@ -906,25 +912,28 @@ abstract contract LeanSphincs160RehearsalTest is FlatMigrationFixture, LeanSphin
     }
 
     /// Only to reach the next digest when the fixture is stale: the test fails before it ends.
-    function reach(Profile memory p) private {
+    function reach(Profile memory p) internal {
         if (stale) vm.mockCall(p.adapter, bytes(""), abi.encode(true));
     }
 
     /// Whether the fixture is stale. Then the test has failed, and the caller ends it.
-    function finish() private returns (bool) {
+    function finish() internal returns (bool) {
         if (!stale) return false;
-        console.log("stale fixture: pass what follows each 'sign:' to script/leansphincs160-vectors.py rehearsal");
+        (, string memory mode) = fixture();
+        console.log(
+            string.concat("stale fixture: pass what follows each 'sign:' to script/leansphincs160-vectors.py ", mode)
+        );
         fail();
         return true;
     }
 
-    function publicKey(string memory name) private view returns (bytes memory pk) {
+    function publicKey(string memory name) internal view returns (bytes memory pk) {
         pk = vm.parseJsonBytes(json, string.concat(".keys.", name, ".pk"));
         assertEq(pk.length, PK_BYTES);
     }
 
     function by(StatelessKey memory manager, bytes32 digest, uint64 deadline)
-        private
+        internal
         pure
         returns (FlatOwner.Signed memory)
     {
@@ -933,9 +942,10 @@ abstract contract LeanSphincs160RehearsalTest is FlatMigrationFixture, LeanSphin
 
     /// The candidate as flat-owner.json pins it: shared code, a member with a leanSphincs-f manager, and a Safe
     /// whose only owner is that member.
-    function candidate(StatelessKey memory manager) private {
+    function candidate(StatelessKey memory manager) internal {
         vm.warp(NOW);
-        json = load(REHEARSAL_FIXTURE);
+        (string memory path,) = fixture();
+        json = load(path);
         vm.etch(Create2.DEPLOYER, Create2.DEPLOYER_CODE);
         string memory manifest = vm.readFile("flat-owner.json");
         address implementation = FlatOwnerDeployment.deployShared();
@@ -960,7 +970,7 @@ abstract contract LeanSphincs160RehearsalTest is FlatMigrationFixture, LeanSphin
     /// 1. The manager admits the experimental profile with a signed deadline. Both contracts are at the listed
     /// addresses and hold the pinned runtimes. After the deadline, or with another deadline than the signed one,
     /// the statement is refused.
-    function admit(StatelessKey memory manager) private returns (Profile memory p) {
+    function admit(StatelessKey memory manager) internal returns (Profile memory p) {
         string memory listing = vm.readFile("flat-leansphincs-160.json");
         p = deployProfile();
         assertEq(p.id(), vm.parseJsonBytes32(listing, ".profile.id"));
@@ -990,7 +1000,7 @@ abstract contract LeanSphincs160RehearsalTest is FlatMigrationFixture, LeanSphin
     /// 2. A fresh credential for this Safe's transactions, installed with its own proof of possession. The proof
     /// signs the grant's deadline.
     function install(StatelessKey memory manager, Profile memory p, bytes memory pk)
-        private
+        internal
         returns (bytes memory possession)
     {
         FlatOwner.Key memory next = FlatOwner.Key(p.id(), keccak256(pk), address(safe), 0, 0, owner.TX());
@@ -1017,12 +1027,12 @@ abstract contract LeanSphincs160RehearsalTest is FlatMigrationFixture, LeanSphin
         assertEq(owner.rowAt(DEVICE).key.profile, p.id());
     }
 
-    function envelope(SafeTx memory t, bytes memory proof) private pure returns (bytes memory) {
+    function envelope(SafeTx memory t, bytes memory proof) internal pure returns (bytes memory) {
         return bytes.concat(abi.encode(DEVICE, uint8(0)), SafeHarness.words(t), abi.encode(proof.length), proof);
     }
 
     function approval(SafeTx memory t, bytes memory pk, string memory what)
-        private
+        internal
         returns (bytes32 digest, bytes memory proof)
     {
         digest = owner.approvalDigest(FlatOwner.Vote(DEVICE, address(safe), safe.hash(t), false, t.nonce, 0));
@@ -1032,7 +1042,7 @@ abstract contract LeanSphincs160RehearsalTest is FlatMigrationFixture, LeanSphin
     /// Safe's own LeanSphincsSigner gives the same verifier a Safe transaction hash followed by eight zero bytes,
     /// and one key could sit there and here. A signature of the Safe's hash is valid for that signer and no
     /// approval for the member, whose digest is another hash.
-    function refuseSafeHash(Profile memory p, SafeTx memory t, bytes memory pk, bytes32 digest) private {
+    function refuseSafeHash(Profile memory p, SafeTx memory t, bytes memory pk, bytes32 digest) internal {
         bytes32 safeHash = safe.hash(t);
         bytes memory foreign = signature(perSafe("device/safe-hash"), safeHash);
         if (stale) return;
@@ -1043,7 +1053,7 @@ abstract contract LeanSphincs160RehearsalTest is FlatMigrationFixture, LeanSphin
     }
 
     /// 3. That credential alone approves a payment from the Safe. Verification gas and calldata cost, apart.
-    function pay(Profile memory p, bytes memory pk, bytes memory possession) private {
+    function pay(Profile memory p, bytes memory pk, bytes memory possession) internal {
         SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 0);
         (bytes32 digest, bytes memory proof) = approval(t, pk, "device/approval");
         refuseSafeHash(p, t, pk, digest);
@@ -1070,6 +1080,12 @@ abstract contract LeanSphincs160RehearsalTest is FlatMigrationFixture, LeanSphin
         assertTrue(first && second);
         console.log("  Profiles.check gas for the approval: adapter and verifier cold, then warm", cold, warm);
     }
+}
+
+/// The rehearsal on a Safe of one release.
+abstract contract LeanSphincs160RehearsalTest is LeanSphincs160RehearsalFixture {
+    using SafeHarness for ISafe;
+    using Profiles for Profile;
 
     function admitInstallPay(StatelessKey memory manager) private returns (Profile memory p, bytes memory pk) {
         candidate(manager);
