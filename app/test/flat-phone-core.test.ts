@@ -7,10 +7,12 @@
 //   cargo build --locked --release -p winterlock-admin-tool --example signer_phone \
 //     --features winterlock-admin/flat-prototype
 // and, like the other Anvil tests, where the contracts were built or FLAT_OWNER_TESTS=1.
+// With PHONE_CORE_TESTS=1, as in CI, a missing phone fails the test where it would skip it.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { type Address, type Hex, encodeFunctionData, getAddress, hexToBytes, parseAbi, toHex, zeroAddress, zeroHash } from 'viem'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
@@ -26,9 +28,10 @@ import * as admin from '../src/wasm/admin.js'
 import { directCore } from './flat-helpers'
 
 const core = directCore()
-const binary = resolve('../target/release/examples/signer_phone')
+const binary = fileURLToPath(new URL('../../target/release/examples/signer_phone', import.meta.url))
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
-const anvil = it.skipIf(!existsSync(binary) || (!artifacts && process.env.FLAT_OWNER_TESTS !== '1'))
+const required = process.env.PHONE_CORE_TESTS === '1'
+const anvil = it.skipIf(!required && (!existsSync(binary) || (!artifacts && process.env.FLAT_OWNER_TESTS !== '1')))
 const F = 'leanSphincsF' as const
 const profile = manifest.profiles.leanSphincsF.id as Hex
 const to = getAddress('0x00000000000000000000000000000000000000ab')
@@ -37,6 +40,12 @@ const RESET_ABI = parseAbi([
   'struct Signed { uint64 deadline; bytes proof; }',
   'function era() view returns (uint64)',
   'function reset(uint128,Plan,Signed,Signed)',
+])
+/** With the owner's error, so that a simulated call names why it reverts. */
+const RETIRE_ABI = parseAbi([
+  'struct Signed { uint64 deadline; bytes proof; }',
+  'function retireGroup(uint128,uint64,Signed,uint128)',
+  'error InvalidProof()',
 ])
 const folders: string[] = []
 
@@ -89,6 +98,7 @@ function phone(mode: 'setup' | 'guardian') {
 }
 
 anvil('changes the words, enrols a guardian and hands the wallet to a new phone, on chain', async () => {
+  expect(existsSync(binary), 'the phone is not built: see the cargo line at the top of this file').toBe(true)
   vi.stubEnv('VITE_FLAT_RELAYER', '')
   const { proc, url, client } = await startFlatLocal()
   try {
@@ -155,17 +165,20 @@ anvil('changes the words, enrols a guardian and hands the wallet to a new phone,
     expect((await row(0n)).key.material).toBe(second)
     // The payment key outlives the change, and the old words now sign nothing the chain takes.
     await pay(wallet, first)
-    // The same retirement, signed by each set of words. Only simulated, so that nothing is retired.
+    // The same retirement, signed by each set of words. The phone signs both: the old words are
+    // still this wallet's on a network that hasn't changed. Only simulated, so nothing is retired.
     const stale = await deadline()
     const retirement = async (signer: Hex) => {
       const request = signerRequest({ ...await by(signer), kind: 'retire', group: 1n, epoch: 0n, deadline: stale })
       const { proofs: [{ proof }] } = await wallet.answer(request)
-      return client.call({ account: local.account, to: owner, data: encodeFunctionData({
-        abi: OWNER_ABI, functionName: 'retireGroup', args: [0n, 1n, { deadline: stale, proof }, 0n],
-      }) })
+      return () => client.simulateContract({
+        account: local.account, address: owner, abi: RETIRE_ABI, functionName: 'retireGroup', args: [0n, 1n, { deadline: stale, proof }, 0n],
+      })
     }
-    await retirement(second!)
-    await expect(retirement(genesis)).rejects.toThrow()
+    const byNew = await retirement(second!)
+    const byOld = await retirement(genesis)
+    await byNew()
+    await expect(byOld()).rejects.toThrow('InvalidProof')
 
     // Kinds 01 and 05: the new words grant a guardian, whose own phone proves possession. Both
     // name the same deadline.
@@ -209,8 +222,11 @@ anvil('changes the words, enrols a guardian and hands the wallet to a new phone,
     expect(await plan()).not.toBe(earlier.plan)
 
     // The earlier payment key went with the reset. Its phone still signs in the place it knows,
-    // as it did for the payment above, and the Safe refuses the result.
-    await expect(local.send(safe, await payment(wallet, first, earlier))).rejects.toThrow()
+    // as it did for the payment above, and the Safe passes on the owner's Forbidden() (0xee90c468):
+    // the key's row is from before the reset.
+    const outdated = await payment(wallet, first, earlier)
+    await expect(client.call({ account: local.account, to: safe, data: outdated })).rejects.toThrow(/0xee90c468/)
+    await expect(local.send(safe, outdated)).rejects.toThrow()
 
     // The successor's phone is now the wallet's phone: its words grant its own payment key, which pays.
     const fresh = await pair(successor, successor.key)
