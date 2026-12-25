@@ -1,0 +1,39 @@
+{
+  "status": "experimental",
+  "note": "Experimental profile for a FlatOwner member: LeanSphincs160Profile with Ethereum's standalone leanSPHINCS verifier, 20-byte parameter set. Both contracts are tested, not proved, and upstream is under audit and may change. This file lists salts, predicted addresses and code hashes. It approves no deployment on any chain and records none. The profile is not part of the candidate in flat-owner.json.",
+  "upstream": {
+    "repository": "https://github.com/ethereum/lean-sphincs",
+    "tag": "v0.2",
+    "commit": "395169fc92c7c378aa7f39ef9c06af38a2ace67c"
+  },
+  "deployer": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+  "deployerRuntimeKeccak256": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989",
+  "contracts": {
+    "LeanSphincs": {
+      "address": "0x65af858d458f0ddD3191473930570205fA8c065F",
+      "salt": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "runtimeKeccak256": "0x7f4f01064748f915da5d2761162d0899c90e50e4071630be24cde7e2200375ba",
+      "creationCodeKeccak256": "0x9fcb03c933fd8ac29bfe772c8a364251a62022f2e58598d7fc67d029854a058c",
+      "source": "vendor/lean-sphincs/evm/bytecode/leansphincs_initcode.hex",
+      "runtime": "vendor/lean-sphincs/evm/bytecode/leansphincs.hex",
+      "sharedWith": "kassandraoftroy/lean-account at commit c437b9a216da10c164e4237b40bff6ab5d026d02: script/Deploy.s.sol sends the same creation bytecode through the same proxy with the zero salt, and DefaultAuthenticators.LEAN_SPHINCS_EVM is this address"
+    },
+    "LeanSphincs160Profile": {
+      "address": "0x323E94759a3bf4ae981d370Fab63D6C50631B116",
+      "salt": "0xc172089124ce301dc411d87f3274d645a9a287ad650af491a416eee3a6d4e4a3",
+      "runtimeKeccak256": "0x5f38a21cf53f059716b1062ae3fbc018ee860399deeb6a78e76ca0fc7aa059fe",
+      "saltLabel": "Winterlock.flat.lean-sphincs-160.v1",
+      "creationCodeKeccak256": "0x54d0ca648863dc7a3212af674738838a0ca751dde40b65af76bc60fe3a197203",
+      "source": "src/flat/LeanSphincs160Profile.sol"
+    }
+  },
+  "profile": {
+    "id": "0x74243644039c4ae8ac0830a06dc0536f66f8ea3da79889af76133e445ec30eba",
+    "adapter": "0x323E94759a3bf4ae981d370Fab63D6C50631B116",
+    "runtime": "0x5f38a21cf53f059716b1062ae3fbc018ee860399deeb6a78e76ca0fc7aa059fe",
+    "dependency": "0x65af858d458f0ddD3191473930570205fA8c065F",
+    "dependencyRuntime": "0x7f4f01064748f915da5d2761162d0899c90e50e4071630be24cde7e2200375ba",
+    "parameters": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "oneTime": false
+  }
+}

@@ -30,6 +30,10 @@ fs_permissions = [
   # Safe's contracts, built with their release settings by setup.sh (solc 0.7.6, optimizer off)
   { access = "read", path = "./lib/safe-smart-account-v1.4.1/build/forge-out" },
   { access = "read", path = "./lib/safe-smart-account-v1.5.0/build/forge-out" },
+  # Ethereum's standalone leanSPHINCS verifier as upstream assembled it (vendor/lean-sphincs/README.md)
+  { access = "read", path = "./vendor/lean-sphincs/evm/bytecode" },
+  # The listing of the experimental leanSPHINCS 20-byte profile. It is not part of the candidate.
+  { access = "read", path = "./flat-leansphincs-160.json" },
 ]
 additional_compiler_profiles = [{ name = "via-ir", via_ir = true }]
 compilation_restrictions = [
