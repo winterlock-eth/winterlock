@@ -17,6 +17,7 @@ Use the [deployment checks](../../contracts/FLAT-DEPLOYMENT.md) to reproduce the
 | [FlatOwner](../../contracts/src/flat/FlatOwner.sol) | Credentials, limited delegation, group retirement, atomic reset, admission and permanent retirement of verifier profiles |
 | [Registration](../../contracts/src/flat/Registration.sol) | Role and profile facts, linked registration stamp and dated history commitment |
 | [Profiles](../../contracts/src/flat/Profiles.sol) | Fixed verifier interface, code checks, leanSPHINCS-f, original leanSPHINCS and WOTS D6 |
+| [LeanSphincs160Profile](../../contracts/src/flat/LeanSphincs160Profile.sol) | Experimental adapter for [Ethereum's standalone leanSPHINCS verifier](../../contracts/FLAT-DEPLOYMENT.md#experimental-profile-for-ethereums-leansphincs-verifier), 20-byte set. Tested, not proved: no result in this folder covers it. Outside the candidate manifest, [listed in a file of its own](../../contracts/FLAT-DEPLOYMENT.md#the-listing-of-the-experimental-profile) that approves no deployment |
 | [FlatSafeOwner](../../contracts/src/flat/FlatSafeOwner.sol) | Safe transaction and message preimages, caller binding and both validation selectors |
 | [FlatMember](../../contracts/src/flat/FlatMember.sol) | Optional shared code with a separate address and storage per member |
 | [FlatTransactionGuard](../../contracts/src/flat/FlatTransactionGuard.sol) | Optional Safe transaction policy with a role and profile allowlist and a bounded history check |
