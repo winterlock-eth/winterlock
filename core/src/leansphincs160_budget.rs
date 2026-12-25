@@ -55,9 +55,10 @@
 //! What is proved, and what is not. `formal/device` proves about the machine that from a key with
 //! no signature given, in every run of its model (writes that complete, writes that fail, restarts
 //! that read every record again), every digest it says to sign is one of at most `limit` digests.
-//! That proof assumes one history with every record of the key. Nothing is proved about this
-//! module, about the signer (tested against upstream's reference signer), or about the limits,
-//! which are upstream's numbers.
+//! That proof assumes one history with every record of the key, and its restarts read every
+//! record again: that a stored count and last digest are what the records would give is the
+//! caller's. Nothing is proved about this module, about the signer (tested against upstream's
+//! reference signer), or about the limits, which are upstream's numbers.
 
 use alloc::vec::Vec;
 
