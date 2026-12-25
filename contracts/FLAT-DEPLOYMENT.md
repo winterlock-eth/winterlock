@@ -139,7 +139,7 @@ The verifier's hash is the constant `RUNTIME_CODEHASH` of upstream's `LeanSphinc
 
 **Relation to EIP-8141.** The [draft](https://eips.ethereum.org/EIPS/eip-8141#protocol-verifiers), read on 25 December 2026, names the same sizes for its protocol verifier (40-byte key, 40-byte message, 6,772-byte signature) and pins the scheme to upstream commit `27c690a`, an ancestor of `v0.2` from before this verifier existed. The draft says that the parameters may change before activation. This profile checks a signature in a contract. It makes no claim under that draft ([frame analysis](../formal/flat-owner/FRAMES.md)).
 
-**Size.** The proof alone is 6,812 bytes. Safe's Transaction Service caps a confirmation and a message signature at 5,000 bytes, counting the whole signature entry ([decision log](../docs/decisions.md), "Size limits"). So an approval of this profile cannot be queued there as a confirmation. An entry with a leanSPHINCS-f proof of 4,660 bytes stays under that cap.
+**Size.** The proof alone is 6,812 bytes. Safe's Transaction Service caps a confirmation and a message signature at 5,000 bytes, counting the whole signature entry ([decision log](../docs/decisions.md), "Size limits"). So an approval of this profile cannot be queued there as a confirmation.
 
 **Signing limit.** Upstream gives 130,687 signing requests for a key of its standard signing profile. Neither the verifier nor the adapter counts signatures. No Winterlock signer makes these signatures yet: the tests use upstream's Python reference signer.
 
