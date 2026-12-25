@@ -16,8 +16,8 @@ import { type Asset, type Quotes, coinOf, pricedTokens, quotesFor, totalOf, usdO
 import { tokenLogo } from '../lib/token-logos'
 import { RoundAction, Screen } from '../ui'
 import { useWallet } from '../wallet-context'
-import { Row, TEXTS as ACTIVITY_TEXTS, pastRow } from './activity'
-import { DollarFigure, Horizon, PosterFigure } from './safe-home'
+import { ActivityReading, Row, TEXTS as ACTIVITY_TEXTS, pastRow } from './activity'
+import { DollarFigure, FigureReading, Horizon, PosterFigure } from './safe-home'
 import { TokenList, TokenMark } from './safe-shared'
 import { TEXTS as TOKEN_TEXTS, knownLabel, routeToken } from './token'
 
@@ -76,7 +76,7 @@ export function FlatHomeView(props: { chain: number; safe: Address; eth: bigint;
   const total = quotes && props.read ? totalOf(chain, assets, quotes) : null
   return (
     <>
-      <section class="poster" aria-label="Balance">
+      <section class="poster poster--steady" aria-label="Balance">
         {total ? <DollarFigure usd={total.usd} left={total.left} /> : <PosterFigure value={eth} decimals={18} unit="ETH" testid="balance-figure" />}
         <p class="poster__sub">{TEXTS.where(props.network)}</p>
         {unpriced(chain) && (
@@ -141,6 +141,8 @@ export function FlatTokenView(props: { chain: number; safe: Address; token: Addr
   const here = homeOf(chain, props.safe)
   const symbol = label?.symbol
   const value = props.quotes && label && balance !== null ? usdOf(chain, { token, symbol: label.symbol, decimals: label.decimals, balance }, props.quotes) : null
+  // the amount held while it is read: its figure's place held (design/components.css, 59)
+  const reading = !props.error && (!label || balance === null)
   return (
     <Screen title={symbol ?? TOKEN_TEXTS.title} back="/" testid="token" data={{ token: token ?? 'native', chain: String(chain) }}>
       {props.error ? (
@@ -148,11 +150,11 @@ export function FlatTokenView(props: { chain: number; safe: Address; token: Addr
           {props.error}
         </p>
       ) : (
-        <section class="poster token-head" aria-label={TOKEN_TEXTS.head(symbol ?? TOKEN_TEXTS.title)} data-testid="token-head">
+        <section class="poster poster--steady token-head" aria-label={TOKEN_TEXTS.head(symbol ?? TOKEN_TEXTS.title)} data-testid="token-head" aria-busy={reading ? 'true' : undefined}>
           <span class="token-head__mark">
             <TokenMark symbol={symbol ?? '?'} logo={tokenLogo(chain, token)} />
           </span>
-          {label && balance !== null ? <PosterFigure value={balance} decimals={label.decimals} unit={label.symbol} testid="token-amount" /> : <p class="poster__loading">{TOKEN_TEXTS.reading}</p>}
+          {label && balance !== null ? <PosterFigure value={balance} decimals={label.decimals} unit={label.symbol} testid="token-amount" /> : <FigureReading />}
           {value !== null && (
             <p class="poster__sub" data-testid="token-usd" data-usd={value.toFixed(2)}>
               ${usdText(value)}
@@ -161,6 +163,11 @@ export function FlatTokenView(props: { chain: number; safe: Address; token: Addr
           {!coinOf(chain, token) && (
             <p class="poster__sub" data-testid="no-price">
               {unpriced(chain) ? TOKEN_TEXTS.testnet : TOKEN_TEXTS.noPrice}
+            </p>
+          )}
+          {reading && (
+            <p class="sr-only" role="status" data-testid="token-status">
+              {TOKEN_TEXTS.reading}
             </p>
           )}
         </section>
@@ -217,7 +224,8 @@ export function FlatActivity(props: { wallet: FlatAccount; chain: number }) {
 }
 
 /** Activity's list, newest first and by day, in the redesign's rows (activity.tsx, Row); while it
- * is read, the signer bands; where it couldn't be read, why, and a way to ask again. */
+ * is read, a day of rows not read yet in the list's place (ActivityReading); where it couldn't be
+ * read, why, and a way to ask again. */
 export function FlatActivityView(props: { chain: number; list: FlatActivityData | null; error: string; again: () => void; now?: number }) {
   const { list } = props
   const entries: ActivityEntry[] = list?.entries ?? []
@@ -233,14 +241,9 @@ export function FlatActivityView(props: { chain: number; list: FlatActivityData 
           </button>
         </div>
       ) : !list ? (
-        <p class="activity__reading" role="status" data-testid="activity-reading">
-          <span class="bands bands--small bands--loading" aria-hidden="true">
-            {Array.from({ length: 5 }, (_, i) => (
-              <span key={i} class="band" />
-            ))}
-          </span>
-          <span>{ACTIVITY_TEXTS.reading}…</span>
-        </p>
+        <section class="activity" aria-label={ACTIVITY_TEXTS.title} aria-busy="true">
+          <ActivityReading />
+        </section>
       ) : !entries.length ? (
         <p class="activity__empty" data-testid="activity-empty">
           {ACTIVITY_TEXTS.empty}

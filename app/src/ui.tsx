@@ -33,6 +33,11 @@ export const HeaderAlerts = createContext<ComponentChildren>(null)
  * request in the flat wallet (BarSheet; screens/flat-sites.tsx). */
 export const HeaderSheet = createContext<ComponentChildren>(null)
 
+/** What the app puts at the foot of each screen's bar, directly under the site bar or, where a
+ * screen has none, under the bar's row and head: the flat wallet's submitting strip
+ * (screens/submit-strip.tsx; design/components.css, 60). */
+export const HeaderStrip = createContext<ComponentChildren>(null)
+
 /** What a layer opened from the screen bar's `row` covers, made inert until the returned undo, so
  * neither focus nor a screen reader's cursor reaches it: the rest of the bar under the row (the
  * head, a note) and the screen under the bar (the site bar, the body); with `own`, the layer's own
@@ -231,6 +236,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
   const extra = useContext(HeaderExtra)
   const alerts = useContext(HeaderAlerts)
   const sheet = useContext(HeaderSheet)
+  const strip = useContext(HeaderStrip)
   const site = useContext(SiteSlot)
   const inBar = !!extra && (!!props.switcher || switcherShown(location.hash))
   /** the back control and the title under the bar's row: wherever the switcher is in it, but the home */
@@ -292,6 +298,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
           </div>
         )}
         {siteIn && site!.bar}
+        {strip}
       </div>
       {siteIn && site!.below}
       <div class="body">

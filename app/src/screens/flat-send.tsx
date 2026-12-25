@@ -5,8 +5,8 @@
 // flatPayment). Then our result screen (screens/send-result.tsx) follows it: Sending, in its block,
 // Paid or Failed, as the wallet records it (resolveFlatPayment), and once Activity lists it, the way
 // to its details (wallet-shell.tsx, FlatDetail). A payment left pending opens
-// johba's pending screen, with Check receipt and Cancel. While one waits, the next can't start
-// (#281): the review says so. No fee options: sending when gas is low needs a relayer quote at a
+// johba's pending screen, with Check receipt and Cancel. While one isn't in
+// a block yet, the next can't start (#281, #364): the review says so. No fee options: sending when gas is low needs a relayer quote at a
 // target price (#290).
 
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -17,7 +17,7 @@ import { detailPage } from '../lib/activity'
 import { exactUnits } from '../lib/amounts'
 import { short } from '../lib/chain'
 import type { Env } from '../lib/flows'
-import { type FlatAccount, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNoPayment, requireReviewedAccount, resolveFlatPayment } from '../lib/flat-owner'
+import { type FlatAccount, connectFlat, flatPayment, lastFlatOutcome, readFlat, readPendingFlat, requireNextPayment, requireReviewedAccount, resolveFlatPayment } from '../lib/flat-owner'
 import { LowEth } from '../lib/flat-relay'
 import { flatTokenBalances, listedToken } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
@@ -155,10 +155,10 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
   const safe = wallet.safe
   /** johba's review of `amount` (as typed) of `token` to `to`, on the wallet as it reads now */
   async function flatReview(to: Address, amount: string, token: Address | null, max: boolean) {
-    // one payment blocks the next (#281)
-    await requireNoPayment(env.db)
     const local = await connectFlat()
     const current = await readFlat(env, local)
+    // one payment blocks the next until it is in a block (#281, #364)
+    await requireNextPayment(env, local, current.nonce)
     requireReviewedAccount(wallet, current)
     const listed = token === null ? undefined : listedToken(chain, token)
     if (token !== null && !listed) throw new Error(TEXTS.unlisted)
@@ -210,7 +210,7 @@ export function flatPort(env: Env, at: { wallet: FlatAccount; chain: number; own
  * lists it (lib/flat-home.ts: paid, or failed on chain); else none: nothing of it was kept. */
 export async function standing(env: Env, chain: number, safe: Address, expected: Hex): Promise<{ phase: ResultPhase | 'pending' | 'none'; hash: Hex | null; block?: bigint; why?: string; pending?: Hex; listed?: boolean }> {
   const local = await connectFlat()
-  const pending = await readPendingFlat(env, local)
+  const pending = await readPendingFlat(env, local, expected)
   if (pending?.included) return { phase: 'included', hash: pending.included.transaction, block: pending.included.block, pending: pending.hash }
   if (pending) return { phase: 'pending', hash: null, pending: pending.hash }
   const out = await lastFlatOutcome(env.db, chain, safe)

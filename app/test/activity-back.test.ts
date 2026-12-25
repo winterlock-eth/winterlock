@@ -9,7 +9,7 @@ import type { VNode } from 'preact'
 import { type Address, type Hex, getAddress, keccak256, parseEther, toBytes } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ActivityEntry, NetHistory } from '../src/lib/activity'
-import { ActivityScreen, Filter, Head, Row, activityBack, keepActivity, takeKept } from '../src/screens/activity'
+import { ActivityReading, ActivityScreen, Filter, Head, Row, activityBack, keepActivity, takeKept } from '../src/screens/activity'
 
 const effects = vi.hoisted(() => ({ layout: [] as (() => void)[] }))
 vi.mock('preact/hooks', async (orig) => ({
@@ -68,7 +68,7 @@ describe('back from a transaction’s details', () => {
     expect(activityBack(CHAIN, SAFE, CHAIN, entry(40).id)).toBe(`${LIST}/back`)
     const tree = screen()
     expect(find(tree, (n) => n.type === Row)).toHaveLength(40)
-    expect(find(tree, (n) => n.props['data-testid'] === 'activity-reading')).toEqual([])
+    expect(find(tree, (n) => n.type === ActivityReading)).toEqual([])
     // the filter's button at the end of the first day's line
     const [head] = find(tree, (n) => n.type === Head && !!n.props.filter)
     expect([head.props.filter.type, head.props.filter.props.filter]).toEqual([Filter, FILTER])
@@ -89,7 +89,7 @@ describe('back from a transaction’s details', () => {
   })
 
   it('opened afresh, or for another Safe or network, it reads afresh and scrolls nowhere', () => {
-    expect(find(screen(), (n) => n.props['data-testid'] === 'activity-reading')).toHaveLength(1)
+    expect(find(screen(), (n) => n.type === ActivityReading)).toHaveLength(1)
     keepActivity(KEPT)
     expect(find(screen(OTHER), (n) => n.type === Row)).toEqual([])
     expect(takeKept(CHAIN, SAFE)).toBeNull()
@@ -102,19 +102,19 @@ describe('back from a transaction’s details', () => {
     keepActivity(KEPT)
     // left the details through Home, then Home's Activity, on the same route the way back once shared
     const tree = screen(SAFE, {})
-    expect(find(tree, (n) => n.props['data-testid'] === 'activity-reading')).toHaveLength(1)
+    expect(find(tree, (n) => n.type === ActivityReading)).toHaveLength(1)
     expect(find(tree, (n) => n.type === Row)).toEqual([])
     expect(page.scrollTo).not.toHaveBeenCalled()
     // nothing left for a later way back: those details lead to Activity afresh, and it reads afresh
     expect(activityBack(CHAIN, SAFE, CHAIN, entry(40).id)).toBe(LIST)
-    expect(find(screen(), (n) => n.props['data-testid'] === 'activity-reading')).toHaveLength(1)
+    expect(find(screen(), (n) => n.type === ActivityReading)).toHaveLength(1)
   })
 
   it('a token’s Activity after another token’s details: the token’s own filter, read afresh', () => {
     keepActivity(KEPT)
     const tree = screen(SAFE, { filter: USDC })
     expect(find(tree, (n) => n.type === Filter).map((n) => n.props.filter)).toEqual([USDC])
-    expect(find(tree, (n) => n.props['data-testid'] === 'activity-reading')).toHaveLength(1)
+    expect(find(tree, (n) => n.type === ActivityReading)).toHaveLength(1)
     expect(takeKept(CHAIN, SAFE)).toBeNull()
   })
 

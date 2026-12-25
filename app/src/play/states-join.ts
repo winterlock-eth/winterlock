@@ -5,7 +5,8 @@
 // to be added; then a Safe that can't be added, each reason: as the play page's route names it, or
 // as read from the chain (screens/join.tsx, setupRefusal). Each starts from the sample's password
 // and records with your wallet alone in the list, the team Safe's two transfers waiting at the
-// relayer.
+// relayer. The Safe's screen in Max's order (21 Dec, #372): the name on top, the address with its
+// picture, its networks, its check, a signer named from its row.
 
 import { type Address, getAddress, keccak256, slice, toBytes } from 'viem'
 import { chooseSafe } from '../lib/current'
@@ -13,14 +14,18 @@ import { DEFAULT_HANDLER } from '../lib/safe-settings'
 import { addSafe } from '../lib/safe-list'
 import { type JoinSample, joinRoute } from '../screens/join'
 import type { State } from './states'
-import { ALL_SIGN_SAFE, CHAIN, NOT_LISTED, SAFE, WALLET, type World, password, sampleAccount, settings, waiting } from './world'
+import { ALL_SIGN_SAFE, CHAIN, NOT_LISTED, OWNER, PROPOSER, SAFE, THIRD_OWNER, WALLET, type World, password, sampleAccount, settings, waiting } from './world'
 
 /** Base Sepolia: the sample's second network for the team Safe. */
 const BASE_SEPOLIA = 84532
 
+/** Each signer of the Safes with your signer as the wallet's read labels it (screens/join.tsx,
+ * JoinRead.kinds): your Winterlock signer, and the two keys. */
+const LABELS = { [OWNER.toLowerCase()]: { kind: 'winterlock' as const }, [PROPOSER.address.toLowerCase()]: { kind: 'key' as const }, [THIRD_OWNER.toLowerCase()]: { kind: 'key' as const } }
+
 /** The catalog's sample (play/catalog.tsx): the team Safe, 2 of 3 on Sepolia and Base Sepolia with
  * its two transfers waiting, and the all-sign Safe, 3 of 3 on Sepolia, as the relayer lists them;
- * a scanned code names the team Safe. */
+ * a scanned code names the team Safe; their signers labelled as the wallet's read labels them. */
 export const JOIN_SAMPLE: JoinSample = {
   chain: CHAIN,
   found: [
@@ -28,6 +33,7 @@ export const JOIN_SAMPLE: JoinSample = {
     { chain: CHAIN, safe: ALL_SIGN_SAFE, chains: [CHAIN], threshold: 3, signers: 3, waits: 0 },
   ],
   scanned: SAFE,
+  kinds: { [SAFE.toLowerCase()]: LABELS, [ALL_SIGN_SAFE.toLowerCase()]: LABELS },
 }
 
 /** The sample's password and records, your wallet alone in the list and chosen; the team Safe's
@@ -86,7 +92,7 @@ async function shown(selector: string): Promise<HTMLElement> {
 
 const openMenu = async () => (await shown('[data-testid="safe-switch"]')).click()
 
-/** Taps "Use this Safe here" once the name's field shows, after the check, with no name typed. */
+/** Taps "Add this Safe" once the name's field shows, after the check, with no name typed. */
 async function useUnnamed() {
   await shown('[data-testid="join-name"]')
   ;(await shown('[data-testid="join-use"]')).click()
@@ -98,7 +104,22 @@ async function typeName() {
   el.value = 'Treasury'
   el.dispatchEvent(new Event('input', { bubbles: true }))
 }
+
+/** Taps "Add to address book" on the first signer nothing names, once the check has read. */
+const nameSigner = async () => (await shown('[data-testid="safe-check-book-hint"]')).click()
+
+/** The same, then types "Alice" for it and saves, as a person does. */
+async function namedSigner() {
+  await nameSigner()
+  const el = (await shown('[data-testid="to-book-name"]')) as HTMLInputElement
+  el.value = 'Alice'
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  ;(await shown('[data-testid="to-book-save"]:not([disabled])')).click()
+  // saved: the second row, the first key's, names it
+  await shown('[data-testid="safe-check-signer"]:nth-child(2) [data-testid="safe-check-name"]')
+}
 const team = (step?: string) => joinRoute(CHAIN, SAFE, step)
+const allSign = () => joinRoute(CHAIN, ALL_SIGN_SAFE)
 const outside = (step?: string) => joinRoute(CHAIN, NOT_LISTED.threeKeys, step)
 /** The team Safe refused for `why`, a module where none is given (screens/join.tsx, routeRefusal). */
 const refused = (why?: string) => team(`refused${why ? `/${why}` : ''}`)
@@ -114,18 +135,38 @@ export const JOIN_STATES: State[] = [
   { id: 'join-scan', label: 'Adding a Safe, by its QR code: the camera’s stage while it looks, “Looking for a code”; the team Safe after 5 s', route: '/join/scan', seed },
   {
     id: 'join-name-empty',
-    label: 'Adding a Safe, 3: the team Safe, its address in blocks, “On Sepolia and Base Sepolia”, its check (2 of 3, you marked); once it has read, “Name” over the check, empty; “Use this Safe here” goes on only with a name, step 1 of 3',
+    label: 'Adding a Safe, 3: the team Safe in Max’s order (#372): once the check has read, “Name” on top, empty; its address in blocks beside its picture; “On Sepolia and Base Sepolia”; its check, 2 of 3: “You” and your short address, “Your Winterlock signer” (the wallet’s label, its band dashed, never amber), the two keys each with “Add to address book” under its line; “Add this Safe” goes on only with a name, step 1 of 3',
     route: team(),
     seed,
   },
   {
     id: 'join-name-missing',
-    label: 'Adding a Safe, 3: the same after a tap on “Use this Safe here” with no name (Q243): at the top, the field’s edge red, “Enter Name” in red, focus in it, after one shake (tap Use again to see it); typing a name takes the red away',
+    label: 'Adding a Safe, 3: the same after a tap on “Add this Safe” with no name (Q243): at the top, the field’s edge red, “Enter Name” in red, focus in it, after one shake (tap Add this Safe again to see it); typing a name takes the red away',
     route: team(),
     seed,
     then: useUnnamed,
   },
-  { id: 'join-name-filled', label: 'Adding a Safe, 3: the same, named “Treasury”, the title too; “Use this Safe here” goes on', route: team(), seed, then: typeName },
+  { id: 'join-name-filled', label: 'Adding a Safe, 3: the same, named “Treasury”, the title too; “Add this Safe” goes on', route: team(), seed, then: typeName },
+  {
+    id: 'join-yours',
+    label: 'Adding a Safe you already sign for: the all-sign Safe, 3 of 3 on Sepolia, your Winterlock signer one of its three; your row first, “You” and your short address, “Your Winterlock signer” (a label, never a check, so its band stays dashed); the two keys offered to the address book',
+    route: allSign(),
+    seed,
+  },
+  {
+    id: 'join-signer-naming',
+    label: 'Adding a Safe, naming a signer from its row: “Add to address book” tapped on the first key, Send’s naming step in its place, for that key’s address (the name field, Save, the cross)',
+    route: team(),
+    seed,
+    then: nameSigner,
+  },
+  {
+    id: 'join-signer-named',
+    label: 'Adding a Safe, a signer just named: the first key saved as “Alice”, its row “Alice” and its short address, muted, the hint gone; in the address book, as in Send’s',
+    route: team(),
+    seed,
+    then: namedSigner,
+  },
   {
     id: 'join-key',
     label: 'Adding a Safe, 4: this browser’s key for this Safe in one sentence, a new payment key that signs for this Safe alone, then a line each: ✓ “This key can sign this Safe’s transactions.”, ✗ “This key can’t sign for your wallet or any other Safe.”; step 2 of 3',
@@ -150,7 +191,7 @@ export const JOIN_STATES: State[] = [
   { id: 'join-switched', label: 'Adding a Safe, 9: the account menu, your wallet, then the joined Safe under Safes, open, its 2 to sign', route: '/', seed: joined, then: openMenu },
   {
     id: 'join-not-signer',
-    label: 'Adding a Safe you aren’t a signer of: a 2 of 3 Safe of three keys, its check with no “You”; “You’re not one of its signers.” and “Name”; ask to be added, or watch it once it has a name (Q242)',
+    label: 'Adding a Safe you aren’t a signer of: a 2 of 3 Safe of three keys; “Name” on top, “You’re not one of its signers.” over its check, which has no “You”, each key offered to the address book; ask to be added, or watch it once it has a name (Q242)',
     route: outside(),
     seed,
   },
