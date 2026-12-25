@@ -1,0 +1,222 @@
+// The signer app's own Rust core as three phones, against the real contracts on Anvil: the wallet's
+// phone changes its recovery words, a guardian's phone enrols and releases, and a successor's phone
+// takes the wallet over and pays from it. Every proof here is checked by the contract, not only
+// against a digest computed beside it.
+//
+// It runs only where the phone was built for local chains beforehand:
+//   cargo build --locked --release -p winterlock-admin-tool --example signer_phone \
+//     --features winterlock-admin/flat-prototype
+// and, like the other Anvil tests, where the contracts were built or FLAT_OWNER_TESTS=1.
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { type Address, type Hex, encodeFunctionData, getAddress, hexToBytes, parseAbi, toHex, zeroAddress, zeroHash } from 'viem'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import manifest from '../../contracts/flat-owner.json'
+import { startFlatLocal } from '../scripts/flat-local.mjs'
+import { FLAT_DEPLOYER } from '../src/lib/flat-address'
+import { flatDeadline } from '../src/lib/flat-deadline'
+import { DEVICE, FACTORY_ABI, OWNER_ABI, addresses, connectFlat } from '../src/lib/flat-owner'
+import { voteEnvelope } from '../src/lib/flat-phone'
+import { SAFE_ABI, contractSignature, execCalldata, safeTx } from '../src/lib/safe'
+import { GUARDIAN_ROW, type ManagementAsk, type SignerRequest, checkReply, signerRequest } from '../src/lib/signer-request'
+import { SAFE_141, initializer } from '../src/lib/solo'
+import * as admin from '../src/wasm/admin.js'
+import { directCore } from './flat-helpers'
+
+const core = directCore()
+const binary = resolve('../target/release/examples/signer_phone')
+const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
+const anvil = it.skipIf(!existsSync(binary) || (!artifacts && process.env.FLAT_OWNER_TESTS !== '1'))
+const F = 'leanSphincsF' as const
+const profile = manifest.profiles.leanSphincsF.id as Hex
+const to = getAddress('0x00000000000000000000000000000000000000ab')
+const RESET_ABI = parseAbi([
+  'struct Plan { uint64 era; uint128 row; bytes32 profile; bytes32 material; }',
+  'struct Signed { uint64 deadline; bytes proof; }',
+  'function era() view returns (uint64)',
+  'function reset(uint128,Plan,Signed,Signed)',
+])
+const folders: string[] = []
+
+beforeAll(() => {
+  admin.initSync({ module: readFileSync(new URL('../src/wasm/admin_bg.wasm', import.meta.url)) })
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+afterAll(() => {
+  for (const dir of folders) rmSync(dir, { recursive: true, force: true })
+})
+
+/** A phone in a folder of its own. Each call restarts it, as closing the app does. */
+function phone(mode: 'setup' | 'guardian') {
+  const dir = mkdtempSync(join(tmpdir(), 'signer-phone-'))
+  folders.push(dir)
+  const run = (how: string, input = '') => spawnSync(binary, [how, dir], { input, encoding: 'utf8' })
+  const read = (codes: string) => {
+    const answer = new admin.Answer()
+    for (const line of codes.trim().split('\n')) answer.take(line)
+    return answer.bytes()
+  }
+  const show = (request: SignerRequest) => {
+    const code = new admin.RequestCode(hexToBytes(request.bytes))
+    return run('sign', Array.from({ length: code.parts() }, () => code.next()).join('\n'))
+  }
+  const made = run(mode)
+  expect(made.stderr).toBe('')
+  const code = read(made.stdout)
+  expect(new TextDecoder().decode(code.subarray(0, 4))).toBe(mode === 'setup' ? 'WLS1' : 'WLG1')
+  return {
+    /** The key in its setup code. */
+    key: toHex(code.subarray(4)),
+    /** Approves a request. The reply's proofs are checked here before the contract sees them. */
+    async answer(request: SignerRequest) {
+      const { status, stdout, stderr } = show(request)
+      expect(stderr).toBe('')
+      expect(status).toBe(0)
+      return checkReply(core, request, read(stdout))
+    },
+    /** Why it refuses a request. */
+    refusal(request: SignerRequest) {
+      const { status, stdout, stderr } = show(request)
+      expect([status, stdout]).toEqual([1, ''])
+      return stderr.trim()
+    },
+    warnings: () => readFileSync(join(dir, 'warnings'), 'utf8'),
+  }
+}
+
+anvil('changes the words, enrols a guardian and hands the wallet to a new phone, on chain', async () => {
+  vi.stubEnv('VITE_FLAT_RELAYER', '')
+  const { proc, url, client } = await startFlatLocal()
+  try {
+    vi.stubEnv('VITE_FLAT_RPC', url)
+    const local = await connectFlat(url)
+    const chain = local.chain
+    const wallet = phone('setup')
+    const genesis = wallet.key
+    const { owner, data, creation, safe } = await addresses(local, genesis)
+    await local.send(FLAT_DEPLOYER, data)
+    await local.send(SAFE_141.factory, encodeFunctionData({
+      abi: FACTORY_ABI, functionName: 'createProxyWithNonce', args: [creation.singleton, initializer(creation), BigInt(creation.saltNonce)],
+    }))
+    await local.send(safe, '0x', 10n ** 18n)
+
+    const at = { address: owner, abi: OWNER_ABI } as const
+    const head = (group: bigint) => client.readContract({ ...at, functionName: 'head', args: [group] })
+    const row = (id: bigint) => client.readContract({ ...at, functionName: 'rowAt', args: [id] })
+    const plan = () => client.readContract({ ...at, functionName: 'planHash' })
+    const deadline = () => flatDeadline(client)
+    /** What every management request names: the wallet, its plan, and the manager as the chain has it. */
+    const by = async (signer: Hex, stamp?: Hex) =>
+      ({ chain, genesis, plan: await plan(), stamp: stamp ?? (await row(0n)).stamp, signer: { profile: F, material: signer } })
+    const key = (material: Hex, rights: number, scope: Address = zeroAddress) => ({ profile, material, scope, start: 0n, height: 0, rights })
+    const edit = (target: bigint, next: ReturnType<typeof key>, until: bigint, grant: Hex, possession: Hex) =>
+      local.send(owner, encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, target, next, { deadline: until, proof: grant }, possession, 0n] }))
+
+    /** A payment key on `holder`'s phone for the wallet's own Safe, granted by the manager `signer`. */
+    const pair = async (holder: ReturnType<typeof phone>, signer: Hex) => {
+      const until = await deadline()
+      const ask: ManagementAsk = {
+        ...await by(signer), kind: 'grant', holder: 'phone', profile: F, material: zeroHash, row: DEVICE,
+        head: await head(1n), retire: false, scope: safe, rights: 24, deadline: until,
+      }
+      const { material, proofs: [grant, possession] } = await holder.answer(signerRequest(ask))
+      await edit(DEVICE, key(material!, 24, safe), until, grant.proof, possession.proof)
+      return material!
+    }
+    /** One wei from the Safe at its next nonce, approved by `holder`'s payment key in the place
+     * that `registered` names: the Safe's call, ready to send. */
+    const payment = async (holder: ReturnType<typeof phone>, paymentKey: Hex, registered: { plan: Hex; stamp: Hex }) => {
+      const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
+      const tx = safeTx({ to, value: 1n, data: '0x', nonce })
+      const { proofs: [{ proof }] } = await holder.answer(signerRequest({ chain, genesis, row: DEVICE, safe, key: paymentKey, content: tx, ...registered }))
+      return execCalldata(tx, contractSignature(owner, voteEnvelope(tx, proof)))
+    }
+    const place = async () => ({ plan: await plan(), stamp: (await row(DEVICE)).stamp })
+    const pay = async (holder: ReturnType<typeof phone>, paymentKey: Hex) => {
+      const before = await client.getBalance({ address: to })
+      await local.send(safe, await payment(holder, paymentKey, await place()))
+      expect(await client.getBalance({ address: to })).toBe(before + 1n)
+    }
+
+    // The first words pair the phone and pay.
+    const first = await pair(wallet, genesis)
+    await pay(wallet, first)
+
+    // Kind 03: new words. The old words grant, the new ones prove possession.
+    const until = await deadline()
+    const rotate = signerRequest({ ...await by(genesis), kind: 'rotate', head: await head(0n), profile: F, deadline: until })
+    const { material: second, proofs: [grant, possession] } = await wallet.answer(rotate)
+    expect(wallet.warnings()).toContain('each network')
+    await edit(0n, key(second!, 3), until, grant.proof, possession.proof)
+    expect((await row(0n)).key.material).toBe(second)
+    // The payment key outlives the change, and the old words now sign nothing the chain takes.
+    await pay(wallet, first)
+    // The same retirement, signed by each set of words. Only simulated, so that nothing is retired.
+    const stale = await deadline()
+    const retirement = async (signer: Hex) => {
+      const request = signerRequest({ ...await by(signer), kind: 'retire', group: 1n, epoch: 0n, deadline: stale })
+      const { proofs: [{ proof }] } = await wallet.answer(request)
+      return client.call({ account: local.account, to: owner, data: encodeFunctionData({
+        abi: OWNER_ABI, functionName: 'retireGroup', args: [0n, 1n, { deadline: stale, proof }, 0n],
+      }) })
+    }
+    await retirement(second!)
+    await expect(retirement(genesis)).rejects.toThrow()
+
+    // Kinds 01 and 05: the new words grant a guardian, whose own phone proves possession. Both
+    // name the same deadline.
+    const guardian = phone('guardian')
+    const enrolled = await deadline()
+    const empty = await head(2n)
+    const admit = signerRequest({
+      ...await by(second!), kind: 'grant', holder: 'guardian', profile: F, material: guardian.key, row: GUARDIAN_ROW,
+      head: empty, retire: false, scope: zeroAddress, rights: 32, deadline: enrolled,
+    })
+    const possess = signerRequest({ ...await by(second!), kind: 'possess', head: empty, profile: F, material: guardian.key, deadline: enrolled })
+    // Each phone signs only its own part.
+    expect(guardian.refusal(admit)).toContain('guardian')
+    expect(wallet.refusal(possess)).toContain('guardian')
+    const { proofs: [admitted] } = await wallet.answer(admit)
+    const { proofs: [possessed] } = await guardian.answer(possess)
+    await edit(GUARDIAN_ROW, key(guardian.key, 32), enrolled, admitted.proof, possessed.proof)
+    const guard = await row(GUARDIAN_ROW)
+    expect(guard.key.material).toBe(guardian.key)
+
+    // Kinds 06 and 07: the guardian releases to a new phone's key, and that phone accepts.
+    const successor = phone('setup')
+    const next = { era: 2n, row: 0n, profile, material: successor.key }
+    const reset = { head: await head(2n), era: next.era, profile: F, material: successor.key }
+    const released = await deadline()
+    const release = signerRequest({ ...await by(guardian.key, guard.stamp), kind: 'release', ...reset, deadline: released })
+    const accepted = released + 1n
+    const accept = signerRequest({ ...await by(successor.key, guard.stamp), kind: 'accept', ...reset, deadline: accepted })
+    expect(wallet.refusal(release)).toContain('guardian')
+    expect(guardian.refusal(accept)).toContain('guardian')
+    const { proofs: [let_go] } = await guardian.answer(release)
+    expect(guardian.warnings()).toContain('compare the new key')
+    const { proofs: [taken] } = await successor.answer(accept)
+    const earlier = await place()
+    await local.send(owner, encodeFunctionData({
+      abi: RESET_ABI, functionName: 'reset',
+      args: [GUARDIAN_ROW, next, { deadline: released, proof: let_go.proof }, { deadline: accepted, proof: taken.proof }],
+    }))
+    expect(await client.readContract({ address: owner, abi: RESET_ABI, functionName: 'era' })).toBe(2n)
+    expect((await row(0n)).key.material).toBe(successor.key)
+    expect(await plan()).not.toBe(earlier.plan)
+
+    // The earlier payment key went with the reset. Its phone still signs in the place it knows,
+    // as it did for the payment above, and the Safe refuses the result.
+    await expect(local.send(safe, await payment(wallet, first, earlier))).rejects.toThrow()
+
+    // The successor's phone is now the wallet's phone: its words grant its own payment key, which pays.
+    const fresh = await pair(successor, successor.key)
+    expect(fresh).not.toBe(first)
+    await pay(successor, fresh)
+  } finally {
+    proc.kill()
+  }
+}, 180_000)
