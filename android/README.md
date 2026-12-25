@@ -19,8 +19,11 @@ aliases. It has no signing flow and never requests camera access.
 signer. It scans the extension's requests, shows what they ask, and answers with a QR code, or
 with sound for a single signature ([request format](../docs/signer-protocol.md)).
 [wallet.rs](rust/src/wallet.rs) reviews and signs. It covers payment keys, key types, ending
-keys, transactions and messages. Rotation, guardian possession and resets are refused for now.
+keys, transactions, messages, a change of the recovery words, and taking over a wallet after a
+guardian's release. A phone set up as a guardian holds one guardian key and no wallet: it signs
+its enrolment and a release, and nothing else. One-time trees (kind `08`) are not built.
 It has its own directory and Keystore aliases, and never opens an earlier version's data.
+Its stored state has the mark `WLP2`. The first trial build wrote `WLP1`, which is still read.
 
 In both packages the camera permission limit and the network and backup exclusions remain.
 

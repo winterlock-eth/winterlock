@@ -1,6 +1,6 @@
 # Signer requests and replies
 
-**Agreed on 2026-12-21.** The phone's parser exists (`android/rust/src/request.rs`). The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
+**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25. The phone's parser exists (`android/rust/src/request.rs`). The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
 
 The extension sends the phone one request with the full contents of what it wants signed. The phone rebuilds every digest from those contents, shows them, and signs only after approval. A request never carries a digest, an ABI body or an operation number from the contract.
 
@@ -8,9 +8,9 @@ The extension sends the phone one request with the full contents of what it want
 
 | Key | Where it lives | Signs |
 |---|---|---|
-| Manager | Derived from the recovery words, typed for each management request. The phone stores only its public key and signing log. | Grants, retirement, verifier changes, rotation, acceptance of a reset |
+| Manager | Derived from the recovery words, typed for each management request. The phone stores only its public key and signing log, one of each for every set of words the wallet has had. | Grants, retirement, verifier changes, rotation, acceptance of a reset |
 | Payment key | Random, encrypted on the phone. A separate one for each chain, Safe and row. | Payments, calls and cancellations. For the wallet's own Safe, also messages. |
-| Guardian key | Random, encrypted on a phone set up as a guardian only | Its own enrolment and the release of a reset |
+| Guardian key | Random leanSPHINCS-f key, encrypted on a phone set up as a guardian only. That phone holds no wallet and has no words. | Its own enrolment and the release of a reset |
 
 Payment keys are reusable leanSPHINCS-f keys. One-time D6 trees can't sign messages and cover a limited range of nonces, so they can't carry the extension's full scope alone. Kind `08` is reserved for them.
 
@@ -28,7 +28,9 @@ Integers are big-endian. `text` is a `u16` length and UTF-8 bytes. `bytes` is a 
 
 ### Setup code, phone to extension
 
-`"WLS1"` · manager public key (32). The extension derives the owner and the Safe from it for any chain. It names no chain and grants nothing.
+`"WLS1"` · the wallet's first manager public key (32). The extension derives the owner and the Safe from it for any chain. It names no chain and grants nothing. On a new phone this key is also the current manager. After a change of words or a reset it isn't, and the extension reads the current manager from row 0 on each chain.
+
+`"WLG1"` · guardian public key (32), from a guardian's phone. The key's profile is `1`. It is the material of the guardian's grant (kind `01`, holder `2`) and of kinds `05` and `06`.
 
 ### Request header
 
@@ -55,8 +57,11 @@ Each starts with plan (32) · signer stamp (32) · signer profile (1) · signer 
 - Profile: `1` leanSPHINCS-f, `2` original leanSPHINCS, `3` D6. The phone pins the identifiers.
 - Kind `05`: the header names the current manager, because the possession is signed in the manager's context. The guardian's key, the material in the request, makes the only proof. The phone refuses if it doesn't hold that key.
 - Holder: `0` this phone, `1` the computer, `2` a guardian. Material is zero exactly when the phone will make the key.
-- Kind `03`: the phone makes the next manager's words during the approval and checks the user's written copy before it signs. It stores the next public key first. A retry needs both sets of words.
+- Kind `03`: the phone makes the next manager's words during the approval and checks the user's written copy before it signs. It stores the next public key first. A retry needs both sets of words. The next profile must be `1`.
+  - The signer is whichever of the wallet's manager keys the request names. If that is the newest, the phone makes new words. If it is an older one, as on a network that hasn't changed yet or in a retry, the phone signs the change to the newest key it has, so every network ends on the same words.
+- Kinds `05` and `06` are signed only by a guardian's phone, and it signs nothing else. It guards one wallet: the first whose enrolment it signs. It warns before a second release, on the same chain and era, to a different key.
 - Kind `07`: the successor's words are made on a phone beforehand, and its setup code supplies the next material in `06` and `07`.
+- A phone that has signed nothing yet takes over the wallet that its first management request names, if the request's signer is the phone's own key. This is how a successor's phone becomes the wallet's phone in kind `07`, and how a new phone is restored from words that replaced the wallet's first ones. The phone says so and asks twice. A phone already in use refuses a request for another wallet.
 - Kinds `06` and `07` sign in the context of the guardian's row, `2 << 64`, whose stamp is the signer stamp.
 
 The phone accepts these grants only:
@@ -139,4 +144,4 @@ One JSON file lists the tokens of each chain. Both sides test against it.
 
 ## Vectors
 
-`android/rust/fixtures/signer_requests.json` holds accepted requests of each kind with their digests, refused requests with the reason, and the typed-data limits exactly at and one over. It holds no replies. The Rust parser and the extension's encoder both run against it. `android/rust/tests/wallet.rs` makes replies and verifies the proofs of grants, payments and personal messages.
+`android/rust/fixtures/signer_requests.json` holds accepted requests of each kind with their digests, refused requests with the reason, and the typed-data limits exactly at and one over. It holds no replies. The Rust parser and the extension's encoder both run against it. `android/rust/tests/wallet.rs` makes replies and verifies the proofs of grants, payments, personal messages, a change of words, a guardian's enrolment and release, and a successor's acceptance.
