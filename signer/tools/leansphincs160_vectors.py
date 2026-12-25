@@ -14,7 +14,7 @@ Run from anywhere, with -I so that Python loads nothing from the current directo
         bytes and of 32 bytes 0xff, and four signatures of each. About a minute with pycryptodome.
     python3 -I signer/tools/leansphincs160_vectors.py automated [OUT_DIR]
         writes leansphincs160_automated.json: one key of the automated profile (b = 20) and two signatures. The
-        key is 2^20 one-time keys: about two hours with pycryptodome and about 1 GB of memory.
+        key is 2^20 one-time keys: about 1 hour 45 minutes with pycryptodome.
 
 OUT_DIR is core/tests/vectors unless given. To compare with the files in the repository, write to a temporary
 directory and `cmp`.

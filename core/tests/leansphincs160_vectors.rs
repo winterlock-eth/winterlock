@@ -1,7 +1,9 @@
 //! The experimental leanSPHINCS:160-v1 signer against upstream's Python reference signer, byte for
 //! byte: the vectors of signer/tools/leansphincs160_vectors.py, upstream's ten valid vectors, and
 //! the proofs the contracts' tests use (contracts/script/leansphincs160-vectors.py made them with
-//! the same reference signer). Runs natively and under Node (WebAssembly).
+//! the same reference signer). Runs natively and under Node (WebAssembly). The test of the
+//! automated profile is native only and not run by default: its key takes about eight minutes of
+//! processor time.
 
 mod common;
 
@@ -140,6 +142,46 @@ fn wrong_kept_nodes() {
     let other = Key::from_nodes(&[9; 32], Profile::Standard, LEVEL, good.kept_nodes().to_vec()).unwrap();
     assert_ne!(other.public_key(), good.public_key());
     assert_eq!(other.sign(&m), Err(Error::SelfCheck("a kept node of the stateless key")));
+}
+
+/// The automated profile (b = 20) against the reference signer: one key and two signatures. The
+/// key is 2^20 one-time keys, about 644 million permutations, so this test is not run by default:
+/// `cargo test --test leansphincs160_vectors -- --ignored`, about eight minutes of processor time.
+/// It computes the kept nodes of level 5 in ranges on all cores, as a platform would, and signs
+/// from them.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+#[ignore = "the key of the automated profile is 2^20 one-time keys: about eight minutes of processor time"]
+fn automated_profile() {
+    let v = load(LEANSPHINCS160_AUTOMATED);
+    assert_eq!((str_(&v["scheme"]), str_(&v["profile"]), uint(&v["b"])), ("leanSPHINCS:160-v1", "automated", 20));
+    assert_eq!(v["keys"].as_array().unwrap().len(), 1);
+    let c = &v["keys"][0];
+    let seed: [u8; 32] = arr(&c["seed"]);
+    // every leaf of the top tree is kept: 21 levels and no surrogates
+    assert_eq!((c["kept"].as_array().unwrap().len(), str_(&c["surrogates"])), (21, "0x"));
+    let level = 5;
+    let plan = l::plan(&seed, Profile::Automated, level).unwrap();
+    assert_eq!(plan.count, 1 << 15);
+    let mut ns = vec![[0u8; 20]; plan.count as usize];
+    let per = ns.len().div_ceil(std::thread::available_parallelism().map_or(1, |n| n.get()));
+    std::thread::scope(|scope| {
+        for (i, part) in ns.chunks_mut(per).enumerate() {
+            let (p, seed) = (&plan.p, &seed);
+            scope.spawn(move || l::nodes(p, seed, level, (i * per) as u32, part));
+        }
+    });
+    assert_eq!(keccak256(&ns.concat()), arr::<32>(&c["kept"][level as usize]));
+    let key = Key::from_nodes(&seed, Profile::Automated, level, ns).unwrap();
+    assert_eq!(hex::encode0x(&key.public_key()), str_(&c["pk"]));
+    assert_eq!((key.profile(), key.kept_level(), key.kept_nodes().len()), (Profile::Automated, level, 1 << 15));
+    let signatures = c["signatures"].as_array().unwrap();
+    assert_eq!(signatures.len(), 2);
+    for s in signatures {
+        // no search for the randomizer: the first one is taken
+        assert_eq!(uint(&s["tries"]), 1);
+        check_signature(&key, &arr(&s["message"]), s);
+    }
 }
 
 #[test]

@@ -26,6 +26,8 @@ pub const KAT_F: &str = include_str!("../../../contracts/test/fixtures/leansphin
 /// leanSPHINCS:160-v1 (experimental) from upstream's Python reference signer
 /// (signer/tools/leansphincs160_vectors.py): the standard profile.
 pub const LEANSPHINCS160: &str = include_str!("../vectors/leansphincs160.json");
+/// The same for the automated profile: one key and two signatures.
+pub const LEANSPHINCS160_AUTOMATED: &str = include_str!("../vectors/leansphincs160_automated.json");
 /// Upstream's ten valid leanSPHINCS:160-v1 vectors (ethereum/lean-sphincs at 395169fc, copied by
 /// contracts/script/leansphincs160-vectors.py).
 pub const L160_UPSTREAM: &str = include_str!("../../../contracts/test/fixtures/leansphincs-160-upstream.json");
