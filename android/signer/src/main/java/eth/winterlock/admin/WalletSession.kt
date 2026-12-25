@@ -1,7 +1,10 @@
 package eth.winterlock.admin
 
 import eth.winterlock.admin.core.Manager
+import eth.winterlock.admin.core.WalletAbout
 import eth.winterlock.admin.core.WalletReview
+import eth.winterlock.admin.core.guardianCreate
+import eth.winterlock.admin.core.walletAbout
 import eth.winterlock.admin.core.walletCheck
 import eth.winterlock.admin.core.walletCreate
 import eth.winterlock.admin.core.walletReserve
@@ -13,9 +16,10 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 /**
- * One wallet in one sealed store: the manager's public key, the payment keys and what each signed.
- * The recovery words are never stored. An approval is recorded and read back before it is signed,
- * and only if nothing changed since its review.
+ * One wallet in one sealed store: the manager keys' public halves, the payment keys and what each
+ * signed. A guardian's phone holds one guardian key in its place. The recovery words are never
+ * stored. An approval is recorded and read back before it is signed, and only if nothing changed
+ * since its review.
  */
 internal class WalletSession(
     private val store: CompanionStore,
@@ -42,21 +46,36 @@ internal class WalletSession(
         store.openOrCreate({ walletCreate(manager) }, ::walletCheck)
     }
 
+    /** A guardian's phone: one key for someone else's wallet, no words and no wallet of its own. */
+    fun createGuardian() {
+        check(!exists()) { "This phone already has a wallet." }
+        val fresh = ByteArray(32)
+        try {
+            SecureRandom().nextBytes(fresh)
+            store.openOrCreate({ guardianCreate(fresh) }, ::walletCheck)
+        } finally {
+            fresh.fill(0)
+        }
+    }
+
     fun setupCode(): ByteArray = store.readOnly(::walletSetupCode)
+
+    fun about(): WalletAbout = store.readOnly(::walletAbout)
 
     fun review(request: ByteArray): Review = store.readOnly { state ->
         Review(walletReview(state, request, now()), request, hash(state))
     }
 
-    fun approve(review: Review, manager: Manager?): ByteArray = store.approve({ state ->
+    /** [next] is the key of the new words, only for a request that changes the recovery words. */
+    fun approve(review: Review, manager: Manager?, next: Manager? = null): ByteArray = store.approve({ state ->
         if (!MessageDigest.isEqual(review.stateHash, hash(state))) throw StaleReview()
         if (review.display.needsWords && !walletUnlocks(state, checkNotNull(manager))) throw WrongWords()
         val fresh = ByteArray(32)
         try {
             SecureRandom().nextBytes(fresh)
-            walletReserve(state, review.request, now(), manager, fresh)
+            walletReserve(state, review.request, now(), manager, fresh, next)
         } finally {
             fresh.fill(0)
         }
-    }, { saved -> walletSign(saved, review.request, now(), manager) })
+    }, { saved -> walletSign(saved, review.request, now(), manager, next) })
 }
