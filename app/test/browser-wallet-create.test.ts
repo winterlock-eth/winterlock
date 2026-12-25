@@ -231,7 +231,11 @@ describe('createUnder and the welcome doors', () => {
   it('the phone’s setup reads its code first and signs nothing here', async () => {
     const review: Enrollment = { chain: CHAIN, owner: OWNER, safe: SAFE, phone: '0x5678' }
     F.preparePhoneEnrollment.mockResolvedValue(review)
+    // The record is written once the hold's faked clock is gone (holdConfirm): a write the database
+    // schedules on the faked clock is lost when the real one returns, and the setup never ends.
+    const held = deferred<void>()
     F.confirmEnrollment.mockImplementation(async (env, _manager, _local, { chain }) => {
+      await held.promise
       await writeStrict(env.db, 'settings', [{ key: 'flat-owner.v1', value: { chain } }])
       return { ...ACCOUNT, holder: 'phone' }
     })
@@ -249,6 +253,7 @@ describe('createUnder and the welcome doors', () => {
     expect(root.textContent).not.toContain('This browser holds the manager key')
     location.hash = '#/setup/device/phone'
     await holdConfirm()
+    held.resolve()
     await until(() => location.hash === '/', 'navigation to /')
     expect(F.confirmEnrollment.mock.calls[0][3]).toEqual(review)
     await mount('/')
