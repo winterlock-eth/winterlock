@@ -20,9 +20,11 @@ library LeanSphincs160Deployment {
     string internal constant UPSTREAM_COMMIT = "395169fc92c7c378aa7f39ef9c06af38a2ace67c";
 
     /// The verifier: upstream's creation bytecode as upstream assembled it, sent unchanged with the zero salt.
-    /// kassandraoftroy/lean-account deploys the same bytes through the same proxy with the same salt
-    /// (script/Deploy.s.sol and DefaultAuthenticators.LEAN_SPHINCS_EVM at its commit c437b9a), so on every chain
-    /// both projects name one verifier instance.
+    /// Two other projects deploy the same bytes through the same proxy, so on every chain all three name one
+    /// verifier instance: kassandraoftroy/lean-account (script/Deploy.s.sol and
+    /// DefaultAuthenticators.LEAN_SPHINCS_EVM at its commit c437b9a) and Safe (src/deploy/deploy_signers.ts of
+    /// safe-fndn/safe-smart-account at commit beb51a4d, for its LeanSphincsSigner). Where the instance exists,
+    /// `deploy` keeps it. Where it is missing, anyone can create it with the same call.
     string internal constant VERIFIER_INITCODE = "vendor/lean-sphincs/evm/bytecode/leansphincs_initcode.hex";
     string internal constant VERIFIER_BYTECODE = "vendor/lean-sphincs/evm/bytecode/leansphincs.hex";
     bytes32 internal constant VERIFIER_SALT = bytes32(0);
@@ -78,13 +80,22 @@ library LeanSphincs160Deployment {
         return Profile(predictAdapter(), ADAPTER_RUNTIME, predictVerifier(), VERIFIER_RUNTIME, 0, false);
     }
 
+    /// No code, or exactly the pinned code.
+    function _emptyOr(address target, bytes32 runtime) private view returns (bool) {
+        return target.code.length == 0 || target.codehash == runtime;
+    }
+
     /// Deploys what is missing and checks both runtimes either way. A verifier that another project already
-    /// deployed at the shared address is kept.
+    /// deployed at the shared address is kept, after its code hash is compared and before anything is sent.
     function deploy() internal returns (Profile memory) {
         Create2.checkProxy();
         require(predictVerifier() == VERIFIER, "wrong verifier address");
         bytes memory verifier = verifierCode();
         bytes memory adapter = adapterCode();
+        require(
+            _emptyOr(VERIFIER, VERIFIER_RUNTIME) && _emptyOr(predictAdapter(), ADAPTER_RUNTIME),
+            "wrong verifier or adapter"
+        );
         address v = Create2._deploy(VERIFIER_SALT, verifier);
         address a = Create2._deploy(ADAPTER_SALT, adapter);
         require(v.codehash == VERIFIER_RUNTIME && a.codehash == ADAPTER_RUNTIME, "wrong verifier or adapter");

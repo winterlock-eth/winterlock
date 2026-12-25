@@ -16,7 +16,7 @@
       "creationCodeKeccak256": "0x9fcb03c933fd8ac29bfe772c8a364251a62022f2e58598d7fc67d029854a058c",
       "source": "vendor/lean-sphincs/evm/bytecode/leansphincs_initcode.hex",
       "runtime": "vendor/lean-sphincs/evm/bytecode/leansphincs.hex",
-      "sharedWith": "kassandraoftroy/lean-account at commit c437b9a216da10c164e4237b40bff6ab5d026d02: script/Deploy.s.sol sends the same creation bytecode through the same proxy with the zero salt, and DefaultAuthenticators.LEAN_SPHINCS_EVM is this address"
+      "sharedWith": "One verifier instance for three projects. Safe, safe-fndn/safe-smart-account at commit beb51a4d01841a86be61f92860ef646907a11045: src/deploy/deploy_signers.ts sends the same creation bytecode through the same proxy, and its LeanSphincsSigner gives the verifier the same message form, a 32-byte hash followed by eight zero bytes. kassandraoftroy/lean-account at commit c437b9a216da10c164e4237b40bff6ab5d026d02: script/Deploy.s.sol sends the same creation bytecode through the same proxy with the zero salt, and DefaultAuthenticators.LEAN_SPHINCS_EVM is this address. The deployment script keeps an instance that exists after comparing its code hash"
     },
     "LeanSphincs160Profile": {
       "address": "0x323E94759a3bf4ae981d370Fab63D6C50631B116",
