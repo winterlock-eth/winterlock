@@ -150,10 +150,15 @@ export function assessActions(safe: SafeReport, trace = approvalTrace(safe)): Ac
   const message = safe.approvalState?.message
   const base = fresh(positions, safe.threshold)
 
+  // A module makes the Safe act without its owners' signatures: it can send a payment, change the
+  // settings, or have the Safe record a message, which its handler then accepts with an empty
+  // signature. What a module may do isn't read here, and neither is a module guard: an enabled
+  // module leaves the route unresolved for every one of these.
+  const viaModule = !safe.modulesComplete ? unresolved('module', 'modules-incomplete', moduleGuard ?? undefined)
+    : safe.modules.length ? unresolved('module', 'module-permissions', moduleGuard ?? undefined)
+      : unavailable('module', 'no-modules')
+
   function transaction(action: 'payment' | 'configuration') {
-    const viaModule = !safe.modulesComplete ? unresolved('module', 'modules-incomplete', moduleGuard ?? undefined)
-      : safe.modules.length ? unresolved('module', 'module-permissions', moduleGuard ?? undefined)
-        : unavailable('module', 'no-modules')
     return summarize(action, [
       guarded(base, safe.guard, 'transaction-guard'),
       guarded(existing(safe, positions, tx?.action === action ? tx : null), safe.guard, 'transaction-guard'),
@@ -169,7 +174,7 @@ export function assessActions(safe: SafeReport, trace = approvalTrace(safe)): Ac
       : message.signed === null ? unresolved('signed-message', 'approval-unread')
         : message.signed ? { method: 'signed-message', state: 'modeled', reason: 'message-recorded', approval: 'already-approved', withoutClassical: 'yes' }
           : unavailable('signed-message', 'message-not-recorded')
-    return summarize('message', [base, existing(safe, positions, message), saved], nested)
+    return summarize('message', [base, existing(safe, positions, message), saved, viaModule], nested)
   }
 
   function userOperation(): ActionRoute {

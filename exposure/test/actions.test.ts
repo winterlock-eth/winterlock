@@ -62,6 +62,50 @@ for (const version of ['1.3.0', '1.4.1', '1.5.0']) describe('Safe ' + version, (
     expect(walletActions(exact)[2]).toMatchObject({ state: 'modeled', approval: 'pq-required', withoutClassical: 'yes' })
   })
 
+  it('counts an enabled module as a route to a message, as it is to a transaction', async () => {
+    const { read } = fixture(version)
+    const none = await read({ owners: [pq] }, query)
+    expect(assessActions(none)[2].routes.at(-1)).toMatchObject({ method: 'module', state: 'unavailable', reason: 'no-modules' })
+    expect(walletActions(none)[2]).toMatchObject({ state: 'modeled', approval: 'pq-required', withoutClassical: 'yes', unresolved: [] })
+    // A module can have the Safe record the message, which the handler accepts with an empty signature.
+    const enabled = await read({ owners: [pq], modules: [addr('unknown')] }, query)
+    expect(assessActions(enabled)[2].routes[0].approval).toBe('pq-required')
+    expect(assessActions(enabled)[2].routes.at(-1)).toMatchObject({ method: 'module', state: 'unknown', reason: 'module-permissions' })
+    expect(walletActions(enabled)[2]).toMatchObject({ state: 'modeled', approval: 'unknown', withoutClassical: 'yes', unresolved: ['module-permissions'] })
+    expect(walletActions(enabled)[2].label).toBe('Unknown')
+    // A module guard is not read, so it leaves the route open: unknown, and named on Safe 1.5.0 only.
+    const guarded = await read({ owners: [pq], modules: [addr('unknown')], moduleGuard }, query)
+    expect(assessActions(guarded)[2].routes.at(-1)).toMatchObject({ method: 'module', state: 'unknown', reason: 'module-permissions' })
+    expect(assessActions(guarded)[2].routes.at(-1)!.guard).toBe(version === '1.5.0' ? moduleGuard : undefined)
+    expect(walletActions(guarded)[2].approval).toBe('unknown')
+    // The guard alone opens nothing.
+    const guardOnly = await read({ owners: [pq], moduleGuard }, query)
+    expect(walletActions(guardOnly)[2]).toMatchObject({ approval: 'pq-required', unresolved: [] })
+    const partial = await read({ owners: [pq], modules: [key, key] }, query)
+    expect(walletActions(partial)[2]).toMatchObject({ approval: 'unknown', unresolved: ['modules-incomplete'] })
+    // What is recorded already, or a classical key that can sign, still decides.
+    const wrapped = safeMessageHash(1, safe, hash)
+    const recorded = await read({ owners: [pq], modules: [addr('unknown')], signed: h => h === wrapped }, query)
+    expect(walletActions(recorded)[2].approval).toBe('already-approved')
+    const classical = await read({ modules: [addr('unknown')] }, query)
+    expect(walletActions(classical)[2].approval).toBe('classical-possible')
+  })
+
+  it('gives the same message result without a digest, with or without a module', async () => {
+    const { read } = fixture(version)
+    for (const owners of [[pq], [key]]) {
+      const plain = walletActions(await read({ owners }))[2]
+      const withModule = walletActions(await read({ owners, modules: [addr('unknown')] }))[2]
+      const { state, approval, withoutClassical, label } = plain
+      expect(withModule).toMatchObject({ state, approval, withoutClassical, label })
+      expect(plain.unresolved).toEqual(['digest-needed'])
+      expect(withModule.unresolved).toEqual(['digest-needed', 'module-permissions'])
+    }
+    // No handler: a module has nothing to answer through either.
+    const missing = await read({ fallbackHandler: undefined, owners: [pq], modules: [addr('unknown')] }, query)
+    expect(walletActions(missing)[2]).toMatchObject({ state: 'unavailable', approval: 'not-applicable' })
+  })
+
   it('distinguishes a caller from a stored vote when a second owner must still sign', async () => {
     const { read } = fixture(version)
     const both = { owners: [key, pq], threshold: 2 }
