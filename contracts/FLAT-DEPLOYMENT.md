@@ -179,7 +179,7 @@ The first three rows are execution only, measured inside a contract frame: the f
 
 ### The listing of the experimental profile
 
-[flat-leansphincs-160.json](flat-leansphincs-160.json) lists the two contracts and the profile. **The listing approves no deployment on any chain, and it records none.** Its status is `experimental`, and it has no entry for a chain, a deployment flag or a verification flag. This project sent nothing to a public network for this profile. The verifier's address is shared with other projects, and some chains hold it already ([below](#where-the-verifier-is-already-deployed)).
+[flat-leansphincs-160.json](flat-leansphincs-160.json) lists the two contracts and the profile. **The listing approves no deployment on any chain, and it records none.** Its status is `experimental`, and it has no entry for a chain, a deployment flag or a verification flag. A testnet deployment is recorded in [a file of its own](#the-testnet-record-of-the-experimental-profile): on 25 December 2026 this project sent the adapter to Sepolia for a test run. The verifier's address is shared with other projects, and some chains hold it already ([below](#where-the-verifier-is-already-deployed)).
 
 | | Salt | Predicted address |
 |---|---|---|
@@ -246,4 +246,19 @@ Read on 25 December 2026 through public nodes, in a separate check that is not p
 
 Repeat the reading with the `cast code` command above before relying on it. On a chain that holds the verifier the script sends the adapter alone. The script still refuses every mainnet, and this record approves nothing.
 
-Record a later testnet deployment in a file of its own, `flat-leansphincs-160-testnets.json`, in the form of [flat-testnets.json](flat-testnets.json): for each chain the chain ID, name, sender and, for each of the two contracts, the address, transaction hash and block. Do not add the two contracts to flat-testnets.json or to `contracts` in flat-owner.json: a test requires each chain of that record to list exactly the candidate's contracts.
+#### The testnet record of the experimental profile
+
+[flat-leansphincs-160-testnets.json](flat-leansphincs-160-testnets.json) records testnet deployments in the form of [flat-testnets.json](flat-testnets.json): for each chain the chain ID, name, sender and, for each of the two contracts, the address, transaction hash and block. Do not add the two contracts to flat-testnets.json or to `contracts` in flat-owner.json: a test requires each chain of that record to list exactly the candidate's contracts. The record approves nothing.
+
+On 25 December 2026 the script ran on Sepolia with `--skip-simulation --gas-estimate-multiplier 120`, so that Forge took the node's gas estimate. It kept the verifier it found and sent one transaction, the adapter's, which used 1,085,386 gas in block 12410668. `verifyDeployed(11155111)` passed afterwards.
+
+The same day [the exit to Safe's signer](test/flat/LeanSphincs160Exit.t.sol) ran there with real transactions, once with a Safe 1.4.1 and once with a Safe 1.5.0, both created for the test with throwaway keys. The reference signer made the signatures. Each Safe paid through the member `0xD9D6e721191443FF15e76E4E8919a94bc47eaD95`, replaced the member by Safe's signer for the same public key with one `swapOwner` transaction, and paid again through that signer.
+
+| | Safe 1.4.1 `0xFedA50cB64B5001346AD9301A987bD1434a614F8` | Safe 1.5.0 `0x13521a6c218778f35117cFB0E8a3a82d7195fee3` |
+|---|---|---|
+| Payment through the member | block 12410678, 511,638 gas | block 12410700, 508,824 gas |
+| `createSigner` | block 12410681, 2,830,802 gas | block 12410703, 2,830,802 gas |
+| `swapOwner` through the member | block 12410684, 532,211 gas | block 12410706, 529,358 gas |
+| Payment through Safe's signer | block 12410687, 480,152 gas | block 12410709, 480,152 gas |
+
+Afterwards each Safe's only owner was Safe's signer. An `eth_call` of a further payment with a valid approval through the member reverted with `GS026`. Safe's signer and its factory are code from Safe's main branch, not a release.
