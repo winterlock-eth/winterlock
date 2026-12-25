@@ -92,8 +92,9 @@ impl Node {
         Node::of(mac)
     }
 
-    /// The child under `label`: HMAC-SHA512(key = N[0:32], msg = 0x00 ‖ label). Any byte string
-    /// is a label, as in SLIP-0021: no rule of a path is checked here.
+    /// The child under `label`: HMAC-SHA512 with the node's first 32 bytes as the key, over a zero
+    /// byte and the label. Any byte string is a label, as in SLIP-0021: no rule of a path is
+    /// checked here.
     pub fn child(&self, label: &[u8]) -> Node {
         let mut mac = HmacSha512::new_from_slice(&self.0[..32]).expect("HMAC takes a key of any length");
         mac.update(&[0]);
