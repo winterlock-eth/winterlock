@@ -44,7 +44,7 @@ Its one function is `verify(bytes pk, bytes message, bytes sig) returns (bool)`,
 ## Tests and vectors
 
 - Upstream's generated Foundry test, `evm/test/LeanSphincs.t.sol` (about 500 KB), is not copied. Its ten valid vectors are in [leansphincs-160-upstream.json](../../test/fixtures/leansphincs-160-upstream.json), and the tests run them against the deployed runtime. To run upstream's whole test, check upstream out at the commit and run `make test` in its `evm/` directory.
-- [sphincs.py](evm/sphincs.py) is upstream's Python reference signer. [leansphincs160-vectors.py](../../script/leansphincs160-vectors.py) uses it to make the other two fixtures, and checks this copy's SHA-256 first.
+- [sphincs.py](evm/sphincs.py) is upstream's Python reference signer. [leansphincs160-vectors.py](../../script/leansphincs160-vectors.py) uses it to make the other fixtures of signatures, and checks this copy's SHA-256 first.
 
 ## A new upstream version
 

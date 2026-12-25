@@ -146,7 +146,7 @@ The verifier's hash is the constant `RUNTIME_CODEHASH` of upstream's `LeanSphinc
 **Signing limit.** Upstream gives 130,687 signing requests for a key of its standard signing profile. Neither the verifier nor the adapter counts signatures. No Winterlock signer makes these signatures yet: the tests use upstream's Python reference signer.
 
 ```sh
-forge test --offline --match-path test/flat/LeanSphincs160.t.sol -vv
+forge test --offline --match-path 'test/flat/LeanSphincs160*.t.sol' -vv
 ```
 
 [The tests](test/flat/LeanSphincs160.t.sol) deploy the verifier from upstream's creation bytecode and compare the result with the pins.
@@ -157,8 +157,9 @@ forge test --offline --match-path test/flat/LeanSphincs160.t.sol -vv
 - **The adapter alone:** a missing dependency, a precompile as dependency, and a dependency that reverts or answers 0, 2, or a reply of 0, 31, 33, 64 or 65,536 bytes.
 - **The two runtimes:** every instruction of each is read and compared with a set that has no storage, block, account, call (other than the adapter's one `STATICCALL`), create or log instruction.
 - **On real Safes** in Forge's disposable state, for Safe 1.4.1 and Safe 1.5.0: a member of the manifest's shared implementation admits the profile with a signed `configure`, installs a fresh credential with its proof of possession and pays from the Safe. A statement after its deadline is refused with `Expired`, and one with another deadline than the signed one with `InvalidProof`. A signature of the Safe transaction hash itself, the message Safe's own signer takes, is refused with `InvalidProof`. A second test makes a key of this profile the member's manager, which then retires leanSPHINCS-f with a signed deadline, and the Safe pays again.
+- **The exit to Safe's signer**, in [a test file of its own](test/flat/LeanSphincs160Exit.t.sol), for Safe 1.4.1 and Safe 1.5.0 in Forge's disposable state. Safe's `LeanSphincsSignerFactory` is deployed from [its creation code](test/fixtures/safe-leansphincs-signer/README.md), which is Safe's code under LGPL-3.0, through the same proxy with the zero salt: the address and the runtime hash are the ones Sepolia holds. A Safe whose only owner is a member pays through the member. `createSigner` then makes Safe's signer for the same 40-byte public key, one `swapOwner` transaction approved through the member puts that signer in the member's place, and the Safe pays again with the same key's signature of the Safe transaction hash. After the swap a valid approval through the member fails with Safe's `GS026`, a signature made for the member fails at Safe's signer with `GS024`, and the signature for Safe's signer inside a member's envelope fails with `InvalidProof`. The test sets no `FlatTransactionGuard` on the Safe.
 
-[The fixture script](script/leansphincs160-vectors.py) makes the signatures with the vendored reference signer. The possession, approval and retirement digests depend on the test's addresses and deadline, so the test prints the new digests when they change and the script signs them.
+[The fixture script](script/leansphincs160-vectors.py) makes the signatures with the vendored reference signer. The possession, approval and retirement digests, and the Safe transaction hashes of the exit test, depend on the test's addresses and deadline, so the test prints the new digests when they change and the script signs them.
 
 Measured locally on 25 December 2026 with Forge 1.9.0 under the Prague rules:
 
