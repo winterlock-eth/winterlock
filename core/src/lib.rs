@@ -11,6 +11,9 @@
 //! - [`leansphincs`]: the stateless key (leanSphincs-keccak, pruned at kept-subtree height b)
 //! - [`leansphincs_f`]: a second stateless key type (leanSphincs-f-keccak: smaller signatures and
 //!   less signing work), checked against its upstream Rust signer instead of the Python signer
+//! - [`leansphincs160`]: experimental, a signer for Ethereum's leanSPHINCS:160-v1 key type
+//!   (20-byte hash values), tested against upstream's Python reference signer, not proved; upstream
+//!   is under audit and may change
 //! - [`wots`]: one-time keys of parameter set D6 and their trees
 //! - [`derive`]: stateless keys, tree secret seeds and gas keys under ERC-8499
 //! - [`hbkd`]: hash-based key derivation from BIP-39 (draft ERC-8499)
@@ -41,6 +44,7 @@ pub mod hex;
 pub mod keccak;
 pub mod keylog;
 pub mod leansphincs;
+pub mod leansphincs160;
 pub mod leansphincs_f;
 pub mod phrase;
 pub mod safe;
