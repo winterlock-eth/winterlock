@@ -17,12 +17,16 @@ Run from anywhere, with -I so that Python loads nothing from the current directo
         label starts with the key's name: `device/...` or `manager/...`. A LABEL=0xDIGEST adds a signature or
         replaces the one of that label, and the others are signed again as they are. The test prints the
         arguments it needs when a digest differs from the file's.
+    python3 -I contracts/script/leansphincs160-vectors.py exit [LABEL=0xDIGEST ...]
+        writes test/fixtures/leansphincs-160-exit.json in the same way for test/flat/LeanSphincs160Exit.t.sol: the
+        public key of that test's device and its signatures. Every label starts with `device/`.
     python3 -I contracts/script/leansphincs160-vectors.py upstream TEST_20 TEST_18
         writes test/fixtures/leansphincs-160-upstream.json from two copies of upstream's generated
         evm/test/LeanSphincs.t.sol: at COMMIT (the ten valid vectors of the 20-byte set) and at COMMIT_18 (one valid
         vector of the older 18-byte set, which the adapter must refuse). The script checks both files' SHA-256.
     python3 -I contracts/script/leansphincs160-vectors.py check
-        makes the adapter and rehearsal vectors again and compares them with the files: signing is deterministic
+        makes the adapter, rehearsal and exit vectors again and compares them with the files: signing is
+        deterministic
 
 The reference signer's own Keccak is slow (minutes per key). With pycryptodome installed the script uses its
 Keccak-256 and hashlib's SHAKE256 instead, after checking that they agree with the reference signer's.
@@ -47,7 +51,23 @@ TEST_20_SHA256 = "ed1b4a00c1a1e1b97aae2e8757c9e2a2cc478b469844baf2b54a3390cc2f3b
 TEST_18_SHA256 = "99dcd73810fea1e872decee78fec5b56ed32525eda7f4eb3f33c34e5305abcb7"
 
 LABEL = b"winterlock.eth test only: leanSPHINCS:160-v1 "
-REHEARSAL_KEYS = ("device", "manager")
+# The fixtures of signed digests: for each, the names of its keys and what the signatures are of.
+SIGNED = {
+    "rehearsal": (
+        ("device", "manager"),
+        "Signatures of the digests test/flat/LeanSphincs160.t.sol computes for its local Safes (proofs of "
+        "possession, payment approvals, a manager's statements, and under safe-hash a Safe transaction "
+        "hash itself, which the member must refuse), each as digest || 8 zero bytes.",
+    ),
+    "exit": (
+        ("device",),
+        "Signatures of the digests test/flat/LeanSphincs160Exit.t.sol computes for its local Safes, each as "
+        "digest || 8 zero bytes. One key signs a member's digests (a proof of possession, the approval of a "
+        "payment, the approval of the swapOwner call that replaces the member by Safe's LeanSphincsSigner for "
+        "the same public key, and an approval that comes too late) and, under device/payment, a Safe "
+        "transaction hash itself, which that signer takes.",
+    ),
+}
 
 
 def sha256_of(path):
@@ -138,30 +158,28 @@ def adapter(signer):
     return out
 
 
-def rehearsal(signer, digests):
+def signed(signer, name, digests):
+    names, what = SIGNED[name]
     keys = Keys(signer)
-    out = header("Signatures of the digests test/flat/LeanSphincs160.t.sol computes for its local Safes (proofs of "
-                 "possession, payment approvals, a manager's statements, and under safe-hash a Safe transaction "
-                 "hash itself, which the member must refuse), each as digest || 8 zero bytes. A label "
-                 "starts with the name of the key that signs. The digests depend on the test's addresses, chain "
-                 "and deadlines: when they change, the test prints the new ones and "
+    out = header(what + " A label starts with the name of the key that signs. The digests depend on the test's "
+                 "addresses, chain and deadlines: when they change, the test prints the new ones and "
                  "contracts/script/leansphincs160-vectors.py signs them. Public test seeds: never use these keys.")
     out["keys"] = {}
-    for name in REHEARSAL_KEYS:
-        seed, pk, _ = keys.get("rehearsal " + name)
-        out["keys"][name] = {"seed": h(seed), "pk": h(pk)}
+    for key in names:
+        seed, pk, _ = keys.get(name + " " + key)
+        out["keys"][key] = {"seed": h(seed), "pk": h(pk)}
     out["signatures"] = []
     for label, digest in sorted(digests.items()):
-        _, _, sig = keys.sign("rehearsal " + key_of(label), digest + bytes(8))
+        _, _, sig = keys.sign(name + " " + key_of(name, label), digest + bytes(8))
         out["signatures"].append({"label": label, "digest": h(digest), "sig": h(sig)})
     return out
 
 
-def key_of(label):
-    name = label.split("/")[0]
-    if name not in REHEARSAL_KEYS:
-        raise SystemExit("a label starts with " + "/ or ".join(REHEARSAL_KEYS) + "/, got " + label)
-    return name
+def key_of(name, label):
+    key = label.split("/")[0]
+    if key not in SIGNED[name][0]:
+        raise SystemExit("a label starts with " + "/ or ".join(SIGNED[name][0]) + "/, got " + label)
+    return key
 
 
 # evm/test/LeanSphincs.t.sol at COMMIT: check("label", hex"pk", hex"message", hex"sig"), and for the first vector a
@@ -227,35 +245,37 @@ def write(name, value):
     print("wrote", os.path.relpath(path_of(name), os.path.join(HERE, "..")))
 
 
-def recorded_digests():
-    if not os.path.exists(path_of("rehearsal")):
+def recorded_digests(name):
+    if not os.path.exists(path_of(name)):
         return {}
-    return {s["label"]: bytes.fromhex(s["digest"][2:]) for s in json.load(open(path_of("rehearsal")))["signatures"]}
+    return {s["label"]: bytes.fromhex(s["digest"][2:]) for s in json.load(open(path_of(name)))["signatures"]}
 
 
 def main(args):
-    if not args or args[0] not in ("adapter", "rehearsal", "upstream", "check"):
+    if not args or args[0] not in ("adapter", *SIGNED, "upstream", "check"):
         raise SystemExit(__doc__)
     signer = load_signer()
     if args[0] == "adapter" and len(args) == 1:
         write("adapter", adapter(signer))
-    elif args[0] == "rehearsal":
-        digests = recorded_digests()
+    elif args[0] in SIGNED:
+        digests = recorded_digests(args[0])
         for item in args[1:]:
             label, _, value = item.rpartition("=")
             if not label or not re.fullmatch(r"0x[0-9a-fA-F]{64}", value):
                 raise SystemExit("expected LABEL=0x followed by 64 hexadecimal digits, got " + item)
-            key_of(label)
+            key_of(args[0], label)
             digests[label] = bytes.fromhex(value[2:])
-        write("rehearsal", rehearsal(signer, digests))
+        write(args[0], signed(signer, args[0], digests))
     elif args[0] == "upstream" and len(args) == 3:
         write("upstream", upstream(signer, args[1], args[2]))
     elif args[0] == "check" and len(args) == 1:
-        made = {"adapter": adapter(signer), "rehearsal": rehearsal(signer, recorded_digests())}
+        made = {"adapter": adapter(signer)}
+        for name in SIGNED:
+            made[name] = signed(signer, name, recorded_digests(name))
         stale = [name for name, value in made.items() if json.load(open(path_of(name))) != value]
         if stale:
             raise SystemExit("stale fixtures: " + ", ".join(stale))
-        print("the adapter and rehearsal fixtures are what the reference signer makes")
+        print("the adapter, rehearsal and exit fixtures are what the reference signer makes")
     else:
         raise SystemExit(__doc__)
 
