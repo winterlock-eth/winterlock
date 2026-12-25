@@ -65,6 +65,8 @@ impl RequestCodeJs {
     }
 
     /// The next code's text. It never runs out.
+    // The page calls this as `code.next()`. It is no Iterator: it never ends and can fail.
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Result<String, JsError> {
         js(self.0.next_part())
     }
