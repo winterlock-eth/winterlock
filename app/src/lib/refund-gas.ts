@@ -51,12 +51,18 @@ export interface RefundFields {
   refundReceiver: Address
 }
 
-// Flat v1 quotes assume a reusable leanSPHINCS-f vote with no trailing history.
-// Other verifier profiles and optional policies need a separate measurement.
+// Flat v1 quotes assume a reusable vote with no trailing history: by a leanSPHINCS-f key ('flat'),
+// or by a key of the experimental leanSPHINCS:160-v1 profile ('flat160'), whose proof is the
+// 40-byte public key and the 6,772-byte signature. Other verifier profiles and optional policies
+// need a separate measurement.
 export const FLAT_PROOF_BYTES = 4_660
 export const FLAT_SIGNATURE_BYTES = 13 * 32 + FLAT_PROOF_BYTES
+export const FLAT160_PROOF_BYTES = 6_812
+export const FLAT160_SIGNATURE_BYTES = 13 * 32 + FLAT160_PROOF_BYTES
 
-export type SignerKind = 'flat' | 'eoa' | 'contract'
+/** 'flat160' costs more than 'flat' in every part of the table: calldata, SafeL2's event and the
+ * signer. So where a flat owner's key type isn't known, 'flat160' is the costlier of the two. */
+export type SignerKind = 'flat' | 'flat160' | 'eoa' | 'contract'
 
 /** simulateAndRevert's revert: [delegatecall success][length][SimulateTxAccessor's return]. */
 export function decodeSimulation(raw: Hex): { estimate: bigint; success: boolean } | null {
@@ -93,13 +99,14 @@ function signatureStandIns(tx: SafeTx, _safe: Address, signers: { owner: Address
   return pack(
     signers.map((s, i) => {
       if (s.kind === 'eoa') return { owner: s.owner, data: fill(65, i), contract: false }
-      // Use the full flat proof size as a placeholder for unknown contracts.
+      // Use the full leanSPHINCS-f proof size as a placeholder for unknown contracts.
       // row, kind 0, SafeTx words, proof length, raw proof
-      const data = new Uint8Array(FLAT_SIGNATURE_BYTES)
+      const proof = s.kind === 'flat160' ? FLAT160_PROOF_BYTES : FLAT_PROOF_BYTES
+      const data = new Uint8Array(13 * 32 + proof)
       data.fill(0xff, 16, 32)
       data.set(words, 64)
-      data.set(hexToBytes(encodeAbiParameters([{ type: 'uint256' }], [BigInt(FLAT_PROOF_BYTES)])), 384)
-      data.set(fill(FLAT_PROOF_BYTES, i), 416)
+      data.set(hexToBytes(encodeAbiParameters([{ type: 'uint256' }], [BigInt(proof)])), 384)
+      data.set(fill(proof, i), 416)
       return { owner: s.owner, data, contract: true }
     }),
   )
@@ -152,7 +159,12 @@ export function signerGas(kind: SignerKind): bigint {
   // Counts the signer before the margin, separately from calldata and Safe costs.
   // 180,000 before the signed-deadline owner (main 14f248ec), whose payments cost 22,202 (1.4.1)
   // and 23,429 (1.5.0) gas less: 394,040 and 398,940 in the relayer's flat-owner test (2026-12-17).
-  return kind === 'eoa' ? GAS.eoa : 158_000n
+  if (kind === 'eoa') return GAS.eoa
+  // A leanSPHINCS:160-v1 vote, counted by this table from payments of a one-owner SafeL2 on
+  // Arbitrum Sepolia and Base Sepolia (2026-12-26): 158,171 to 158,189 (1.4.1) and 155,256 to
+  // 155,325 (1.5.0), where a leanSPHINCS-f vote counted the same way gave 146,853 and 143,958.
+  // 170,000 keeps the room over the measurement that 158,000 has for leanSPHINCS-f.
+  return kind === 'flat160' ? 170_000n : 158_000n
 }
 
 /**
