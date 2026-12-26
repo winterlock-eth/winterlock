@@ -7,7 +7,7 @@ import type { SafeTx } from '../src/lib/safe'
 import type { Core } from '../src/lib/keylog'
 import { type Profile, type SignerAsk, type SignerRequest, signerStatements } from '../src/lib/signer-request'
 
-const PROFILES: Record<number, Profile> = { 1: 'leanSphincsF', 2: 'leanSphincsOriginal', 3: 'd6' }
+const PROFILES: Record<number, Profile> = { 1: 'leanSphincsF', 2: 'leanSphincsOriginal', 3: 'd6', 4: 'leanSphincs160' }
 
 /** A request's fields, without a check. `key` isn't in a vote's request, `accounts` neither. */
 export function readRequest(request: Hex, key: Hex): SignerAsk {
