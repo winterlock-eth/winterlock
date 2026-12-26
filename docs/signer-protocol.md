@@ -1,6 +1,6 @@
 # Signer requests and replies
 
-**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25. The phone's parser exists (`android/rust/src/request.rs`). The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
+**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25, and key type `4` for payment keys on 2026-12-26. The phone's parser exists (`android/rust/src/request.rs`). The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
 
 The extension sends the phone one request with the full contents of what it wants signed. The phone rebuilds every digest from those contents, shows them, and signs only after approval. A request never carries a digest, an ABI body or an operation number from the contract.
 
@@ -9,10 +9,17 @@ The extension sends the phone one request with the full contents of what it want
 | Key | Where it lives | Signs |
 |---|---|---|
 | Manager | Derived from the recovery words, typed for each management request. The one exception: straight after setup, while the app stays open, the grant of the phone's own payment key (kind `01`, holder `0`, row `1 << 64`) is signed with the key of the words just entered. The phone stores only its public key and signing log, one of each for every set of words the wallet has had. | Grants, retirement, verifier changes, rotation, acceptance of a reset |
-| Payment key | Random, encrypted on the phone. A separate one for each chain, Safe and row. | Payments, calls and cancellations. For the wallet's own Safe, also messages. |
+| Payment key | Random, encrypted on the phone. A separate one for each chain, Safe, row and key type. | Payments, calls and cancellations. For the wallet's own Safe, also messages. |
 | Guardian key | Random leanSPHINCS-f key, encrypted on a phone set up as a guardian only. That phone holds no wallet and has no words. | Its own enrolment and the release of a reset |
 
-Payment keys are reusable leanSPHINCS-f keys. One-time D6 trees can't sign messages and cover a limited range of nonces, so they can't carry the extension's full scope alone. Kind `08` is reserved for them.
+Payment keys are reusable keys of the type their grant names: leanSPHINCS-f (`1`) or leanSPHINCS:160-v1 (`4`, experimental: its verifier is tested and not proved, and upstream is under audit). The manager, a successor and a guardian keep type `1`. One-time D6 trees can't sign messages and cover a limited range of nonces, so they can't carry the extension's full scope alone. Kind `08` is reserved for them.
+
+| Key type | Material (32) | Proof |
+|---|---|---|
+| `1` leanSPHINCS-f | the public key | the signature, 4,660 bytes |
+| `4` leanSPHINCS:160-v1 | Keccak-256 of the 40-byte public key | the public key and the signature, 6,812 bytes |
+
+A member must allow type `4` on a network (kind `02`) before a key of that type can be granted there. The phone can't see whether it is allowed: the extension sends kind `02` first, and the network refuses the grant otherwise.
 
 After losing the phone, the user enters the words on another device and retires group 1. That ends every payment key in the group, including the ones for shared Safes, but only on that network. It must be repeated on each network.
 
@@ -22,7 +29,7 @@ The phone accepts Sepolia, Arbitrum Sepolia and Base Sepolia. A lab build also a
 
 ## Transport
 
-Requests go to the phone as an animated QR code: `ur:bytes`, 200-byte fragments, the existing fountain code. The code carries the message as one CBOR byte string with the shortest header, and a reader refuses anything else. Replies return the same way, which needs a camera reader in the extension. Audio stays for single proofs: a replacement grant is about 14 KB, too long to play. A request is at most 24,576 bytes and is refused whole if longer. Both sides read this limit from the vectors file. There is one request per approval.
+Requests go to the phone as an animated QR code: `ur:bytes`, 200-byte fragments, the existing fountain code. The code carries the message as one CBOR byte string with the shortest header, and a reader refuses anything else. Replies return the same way, which needs a camera reader in the extension. Audio stays for single proofs: a replacement grant is about 14 KB, or 16 KB for a key of type `4`, too long to play. A request is at most 24,576 bytes and is refused whole if longer. Both sides read this limit from the vectors file. There is one request per approval.
 
 Integers are big-endian. `text` is a `u16` length and UTF-8 bytes. `bytes` is a `u32` length and contents. A decoder must refuse trailing bytes, unknown kinds and nonzero reserved values.
 
@@ -54,7 +61,8 @@ Each starts with plan (32) · signer stamp (32) · signer profile (1) · signer 
 | `08` one-time tree | reserved | |
 
 - `head` is digest (32) · epoch (`u64`) · writes (`u64`).
-- Profile: `1` leanSPHINCS-f, `2` original leanSPHINCS, `3` D6. The phone pins the identifiers.
+- Profile: `1` leanSPHINCS-f, `2` original leanSPHINCS, `3` D6, `4` leanSPHINCS:160-v1. The phone pins the identifiers, so a changed verifier needs a new number and a new app. The signer of a request, the next manager (`03`), a guardian (`01` with holder `2`, `05`) and a successor (`06`, `07`) can't have type `3` or `4`. A payment key (`01` with holder `0` or `1`) has type `1` or `4`.
+- A proof's size follows from the type of the key that signs it. In a grant of type `4` to the phone, the grant and retirement proofs are the manager's (4,660 bytes each) and the possession proof is the new key's (6,812 bytes).
 - Kind `05`: the header names the current manager, because the possession is signed in the manager's context. The guardian's key, the material in the request, makes the only proof. The phone refuses if it doesn't hold that key.
 - Holder: `0` this phone, `1` the computer, `2` a guardian. Material is zero exactly when the phone will make the key.
 - Kind `03`: the phone makes the next manager's words during the approval and checks the user's written copy before it signs. It stores the next public key first. A retry needs both sets of words. The next profile must be `1`.
@@ -132,9 +140,9 @@ For a shared Safe, the phone says that this is one approval and that it can't se
 
 The request names the deadline: the latest block's time plus 3,600 seconds. The phone refuses one that has passed by its own clock, or that is more than 4,200 seconds ahead, and asks the user to check the clock. One rule covers all management requests, because a guardian's possession and the manager's grant must name the same deadline.
 
-Signing is deterministic, so the same request gives the same bytes. Before signing, the phone writes each digest to that key's log and reads it back. Each reusable key has a budget of 20,000 digests.
+Signing is deterministic, so the same request gives the same bytes. Before signing, the phone writes each digest to that key's log and reads it back. A key of type `1` has a budget of 20,000 digests. A key of type `4` has 65,343: half of the 130,687 its type allows, so that one complete loss of the count stays inside it. Such a key signs one digest for each request, through the core's budget guard (`leansphincs160_budget`).
 
-For a key it makes, the phone stores the key before replying and finds it again by chain, owner, plan, signer stamp, row, scope, rights and the head the grant writes on. That is the head after retirement, so a repeated request finds the same key whether or not the retirement landed. An extension that lost the reply can ask again, with a new deadline, and gets the same key.
+For a key it makes, the phone stores the key before replying and finds it again by chain, owner, plan, signer stamp, row, scope, rights, key type and the head the grant writes on. That is the head after retirement, so a repeated request finds the same key whether or not the retirement landed. An extension that lost the reply can ask again, with a new deadline, and gets the same key.
 
 One phone holds many payment keys, and the extension may ask for a new one at any time. The words are needed only for management requests.
 
@@ -144,4 +152,4 @@ One JSON file lists the tokens of each chain. Both sides test against it.
 
 ## Vectors
 
-`android/rust/fixtures/signer_requests.json` holds accepted requests of each kind with their digests, refused requests with the reason, and the typed-data limits exactly at and one over. It holds no replies. The Rust parser and the extension's encoder both run against it. `android/rust/tests/wallet.rs` makes replies and verifies the proofs of grants, payments, personal messages, a change of words, a guardian's enrolment and release, and a successor's acceptance.
+`android/rust/fixtures/signer_requests.json` holds accepted requests of each kind with their digests, refused requests with the reason, and the typed-data limits exactly at and one over. It holds no replies. The Rust parser and the extension's encoder both run against it. `android/rust/tests/wallet.rs` makes replies and verifies the proofs of grants, payments, personal messages, a change of words, a guardian's enrolment and release, and a successor's acceptance, for payment keys of both types.

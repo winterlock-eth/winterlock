@@ -27,7 +27,12 @@ The words are never stored. Straight after setup their key stays in memory until
 left, so that the request for this phone's own payment key can be scanned without typing the
 words again. Every other management request asks for the words. The camera permission is asked
 for before any words exist, so that Android's question never interrupts that first scan.
-Its stored state has the mark `WLP2`. The first trial build wrote `WLP1`, which is still read.
+A payment key has the type its grant names: leanSPHINCS-f, or leanSPHINCS:160-v1 (experimental),
+whose replies are about half as long again (6,812 bytes for a signature, against 4,660). The keys
+from words and a guardian's key stay leanSPHINCS-f. Times on a phone for the new type are not
+measured yet.
+Its stored state has the mark `WLP3`, in which each stored key names its type. Earlier builds
+wrote `WLP1` and `WLP2`, which are still read: their keys keep working.
 
 In both packages the camera permission limit and the network and backup exclusions remain.
 

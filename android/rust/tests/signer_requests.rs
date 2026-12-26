@@ -72,4 +72,8 @@ fn pins_match_the_manifest() {
     ] {
         assert_eq!(hex::encode0x(&p.id()), text(&m["profiles"][name], "id"));
     }
+    // The experimental type has a manifest of its own.
+    let m: Value = serde_json::from_str(include_str!("../../../contracts/flat-leansphincs-160.json")).unwrap();
+    assert_eq!(hex::encode0x(&Profile::LeanSphincs160.id()), text(&m["profile"], "id"));
+    assert_eq!([Profile::LeanSphincsF, Profile::LeanSphincs, Profile::D6, Profile::LeanSphincs160].map(Profile::code), [1, 2, 3, 4]);
 }
