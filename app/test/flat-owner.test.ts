@@ -8,10 +8,11 @@ import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { browserWallet } from '../src/lib/browser-profile'
 import { type StatelessRecord, all, get } from '../src/lib/db'
+import { EVM } from '../src/lib/derivation'
 import { LEAN160_ID, LEAN160_PROOF_BYTES } from '../src/lib/flat-lean160'
 import {
   DEVICE, type Local, OWNER_ABI, SHOWN_TRIES, SHOWN_WAIT_MS, checkedMember, connectFlat, flatMessage, flatPayment, readFlat,
-  readSafe, replaceFlatDevice, setupFlat, whenShown,
+  readSafe, replaceFlatDevice, setupFlat, stored, whenShown,
 } from '../src/lib/flat-owner'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, batchCalls, multiSendData, safeTx } from '../src/lib/safe'
@@ -134,6 +135,8 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each([
     expect(await client.readContract({ ...member160, functionName: 'active', args: [LEAN160_ID] })).toBe(lean)
     // Its signatures are on record under the key's material, as its row holds it.
     expect((await all<StatelessRecord>(db, 'stateless')).at(-1)).toMatchObject({ signer: 'device', key: row.key.material })
+    // A one-time tree made of the key's bytes takes the same path for either type (flat-tree.ts).
+    expect(await stored(db)).toMatchObject({ publicKey: row.key.material, deviceDerivation: EVM, managerDerivation: EVM })
     expect(await setupFlat(env, member, local)).toEqual(state)
     await lock(db)
     await expect(readFlat(env, local)).rejects.toThrow(/locked/)

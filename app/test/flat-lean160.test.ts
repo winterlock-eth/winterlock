@@ -158,7 +158,8 @@ describe('a local chain', () => {
     const local = await connectFlat(url)
     for (const p of LEAN160_PINS) await checkedCode(local, p.address, p.codeHash)
 
-    const wallet = await setupFlat(env, manager, local)
+    // A wallet with a leanSPHINCS-f payment key: its member allows the profile only when asked.
+    const wallet = await setupFlat(env, manager, local, undefined, 'leanSphincsF')
     expect((await readFlat(env, local)).verifiedQuorum).toBe(true)
     const { owner } = wallet
     const { chain, client } = local

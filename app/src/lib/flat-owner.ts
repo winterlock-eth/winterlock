@@ -704,8 +704,11 @@ async function newDevice(core: Core, type?: Device['type']): Promise<Device> {
   const seed = crypto.getRandomValues(new Uint8Array(32))
   if (type === 'leanSphincs160') {
     const made = await core.call<{ publicKey: Uint8Array; material: Uint8Array; keptNodes: Uint8Array }>('flatL160Key', { entropy: seed })
+    // The key itself has one fixed path from its bytes (the core's binding). `deviceDerivation`
+    // is for what else is made of them: a one-time tree's keys (flat-tree.ts), as for a leanSPHINCS-f key.
     return {
-      type, publicKey: bytesToHex(made.material), key160: bytesToHex(made.publicKey), seed: bytesToHex(seed), keptLeaves: bytesToHex(made.keptNodes),
+      type, deviceDerivation: EVM, publicKey: bytesToHex(made.material), key160: bytesToHex(made.publicKey), seed: bytesToHex(seed),
+      keptLeaves: bytesToHex(made.keptNodes),
     }
   }
   const device = await core.call<{ publicKey: Uint8Array; keptLeaves: Uint8Array }>('newDeviceKey', { seed, derivation: EVM })

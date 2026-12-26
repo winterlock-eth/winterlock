@@ -12,7 +12,7 @@ import { LOCAL_TEST_TOKEN as TST } from '../src/lib/flat-tokens'
 import type { Core } from '../src/lib/keylog'
 import { ERC20_ABI, safeTx } from '../src/lib/safe'
 import { dropKey, keyOf, setKey } from '../src/lib/sealed'
-import { directCore, freshDb, randAddress, wasm } from './flat-helpers'
+import { directCore, freshDb, randAddress, VOTE_OP, wasm } from './flat-helpers'
 
 const CHAIN = 31337
 const safe = getAddress('0x0000000000000000000000000000000000001234')
@@ -308,7 +308,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('the wallet locks 
 
     // A message signed as the wallet locks: the site gets no signature, and the panel says that.
     const core = env.core
-    env.core = { call: (async (...a: Parameters<Core['call']>) => { const r = await core.call(...a); if (a[0] === 'flatSignVote') dropKey(db); return r }) as Core['call'] }
+    env.core = { call: (async (...a: Parameters<Core['call']>) => { const r = await core.call(...a); if (a[0] === VOTE_OP) dropKey(db); return r }) as Core['call'] }
     const heard = send('personal_sign', [toHex('hello'), safe]).then(r => ({ result: r }), e => site.error(e))
     const told = await ask!.approve().then(() => '', e => (e as Error).message)
     expect(await heard).toMatchObject({ code: 4900 })
