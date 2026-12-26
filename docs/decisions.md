@@ -2493,7 +2493,20 @@ The scheme is the leanSphincs-f of SPHINCs- (spec `docs/leanSphincs-f-keccak.md`
 - **Budget:** signing goes through the rules of `winterlock_device::stateless`, unchanged, with upstream's limit of 130,687 for the standard profile. The module owns no storage: the caller writes each record before it shows a signature. A repeat of the last digest costs nothing, because signing is deterministic (tested, not proved).
 - **Decided: one key is in a member and in Safe's signer only as a replacement.** A wallet offers the swap of a member for Safe's `LeanSphincsSigner` with the same key. It does not add an owner whose key already backs another owner of the same Safe: that Safe would list two owners that one key controls, and a threshold of 2 would be 1.
 - **One budget counts both forms of a signature**, the member's proof and the signature for Safe's signer. After a swap another application may sign with the key, and its signatures are not in this budget. A wallet says so at the swap.
-- **Not done:** a WebAssembly binding; any use in the extension, the phone or the board; the wallet's steps for the swap.
+- **Not done:** any use in the extension, the phone or the board; the wallet's steps for the swap. The WebAssembly binding is in the next record.
+
+**2026-12-26: a device's own leanSPHINCS:160-v1 key, and flat owner statements signed with it (#179)** (`core/src/slip28.rs`, `core/src/leansphincs160_budget.rs`, `core/src/flat_owner.rs`, `core-wasm/src/flat_owner.rs`; tests `core/tests/flat_owner_160.rs`, `core/tests/slip28.rs`, `core/tests/leansphincs160_budget.rs`)
+
+Everything here is experimental: tested, not proved. Upstream is under audit and may change.
+
+- **A device's own key:** a key that a device makes for itself takes 32 random bytes of the device. They are the BIP-39 entropy of a 24-word phrase of the key's own, and the key is that phrase's default key by the path of the record above: account 0, key 0 (`slip28::leansphincs160_device_seed`, `leansphincs160_device_key`). So a device's key and a key from recovery words are made the same way, and the 32 bytes can be written as 24 words. It is another derivation than `derive::erc8499`: the same bytes give unrelated keys of the older types.
+- **Not decided here:** which keys of a wallet are a device's own and which come from the wallet's recovery words.
+- **A device's limit:** `leansphincs160_budget::DEVICE_LIMIT`, 65,343 records, half of upstream's 130,687. A device that loses its whole count once and counts to this limit again stays inside upstream's limit. The margin is chosen here, not proved. It covers one such loss, not a second device with the same key.
+- **Flat owner statements:** `Context::sign_operation_160` and `Context::sign_vote_160` make the member's 6,812-byte proof and the Safe envelope around it. They sign only through `leansphincs160_budget::sign`: an error unless the digest is the one recorded last. `Signer`, `KeyType` and the calls for the older key types are unchanged.
+- **Agreement with the contracts:** the Forge tests now record in their two fixtures what each digest is made of (context, operation and body, or Safe, transaction and envelope head). The core's test makes 6 management statements and 10 approvals of Safe transactions again from those parts and requires the same digests, proofs and envelopes, byte for byte, as the ones the member and the Safes of the Forge tests accepted. It does not cover Safe messages or the operations 1, 3, 4 and 5 against the contracts.
+- **Browser binding:** `flat_l160_key`, `flat_l160_operation`, `flat_l160_vote`, `flat_l160_step` and `flat_l160_verify`, beside the calls for the older types. They take the device key's 32 bytes, its public key and its kept nodes. The crate has no tests of its own. `core_bg.wasm` grew from 273,397 to 320,193 bytes.
+- **Testnets:** Arbitrum Sepolia and Base Sepolia hold the verifier and the adapter since this day ([the record](../contracts/FLAT-DEPLOYMENT.md#the-testnet-record-of-the-experimental-profile)).
+- **Not done:** a binding for a key from recovery words and for the bare signature that Safe's own signer takes; any use in the extension, the phone or the board; the wallet's steps for the swap.
 
 ## Integration notes: Kernel v3.3
 
