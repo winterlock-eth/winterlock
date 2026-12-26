@@ -897,18 +897,56 @@ abstract contract LeanSphincs160RehearsalFixture is FlatMigrationFixture, LeanSp
     /// The fixture's signature of `digest`. If the fixture has another digest under this label, prints the
     /// argument that makes script/leansphincs160-vectors.py sign this one.
     function signature(string memory label, bytes32 digest) internal returns (bytes memory sig) {
+        return signature(label, digest, new string[](0), new bytes[](0));
+    }
+
+    /// The same for a statement of the member. The fixture also records what the digest is made of, each value
+    /// under its name, so that the core's signer makes the digest and the proof again from the same inputs
+    /// (core/tests/flat_owner_160.rs). An entry with another value is stale, as one with another digest is.
+    function signature(string memory label, bytes32 digest, string[] memory names, bytes[] memory values)
+        internal
+        returns (bytes memory sig)
+    {
+        string memory argument = string.concat(label, "=", vm.toString(digest));
+        for (uint256 j; j < names.length; ++j) {
+            argument = string.concat(argument, ",", names[j], "=", vm.toString(values[j]));
+        }
         for (uint256 i; vm.keyExistsJson(json, at("signatures", i)); ++i) {
             string memory item = at("signatures", i);
             if (keccak256(bytes(vm.parseJsonString(json, string.concat(item, ".label")))) != keccak256(bytes(label))) {
                 continue;
             }
-            if (vm.parseJsonBytes32(json, string.concat(item, ".digest")) == digest) {
-                return vm.parseJsonBytes(json, string.concat(item, ".sig"));
+            bool same = vm.parseJsonBytes32(json, string.concat(item, ".digest")) == digest;
+            for (uint256 j; same && j < names.length; ++j) {
+                string memory field = string.concat(item, ".", names[j]);
+                same =
+                    vm.keyExistsJson(json, field) && keccak256(vm.parseJsonBytes(json, field)) == keccak256(values[j]);
             }
+            if (same) return vm.parseJsonBytes(json, string.concat(item, ".sig"));
         }
         stale = true;
-        console.log(string.concat("sign: ", label, "=", vm.toString(digest)));
+        console.log(string.concat("sign: ", argument));
         return new bytes(SIG_BYTES);
+    }
+
+    /// A signer's context as the core's signer reads it (Context::decode in core/src/flat_owner.rs): the chain,
+    /// the member, its plan hash, and the signer's row with its stamp.
+    function contextOf(uint128 signer) internal view returns (bytes memory) {
+        return abi.encode(block.chainid, address(owner), owner.planHash(), signer, owner.rowAt(signer).stamp);
+    }
+
+    /// The fixture's signature of a management statement, with the inputs of its digest: the context of the
+    /// signer's row, the operation and its body. The body is the static tuple that the member hashes.
+    function statement(string memory label, bytes32 digest, uint128 signer, FlatOwner.Op op, bytes memory body)
+        internal
+        returns (bytes memory)
+    {
+        string[] memory names = new string[](3);
+        bytes[] memory values = new bytes[](3);
+        (names[0], values[0]) = ("context", contextOf(signer));
+        (names[1], values[1]) = ("op", abi.encodePacked(uint8(op)));
+        (names[2], values[2]) = ("body", body);
+        return signature(label, digest, names, values);
     }
 
     /// Only to reach the next digest when the fixture is stale: the test fails before it ends.
@@ -1005,8 +1043,16 @@ abstract contract LeanSphincs160RehearsalFixture is FlatMigrationFixture, LeanSp
     {
         FlatOwner.Key memory next = FlatOwner.Key(p.id(), keccak256(pk), address(safe), 0, 0, owner.TX());
         FlatOwner.Signed memory grant = by(manager, owner.editDigest(0, DEVICE, next, false, UNTIL), UNTIL);
-        possession =
-            bytes.concat(pk, signature(perSafe("device/possession"), owner.editDigest(0, DEVICE, next, true, UNTIL)));
+        possession = bytes.concat(
+            pk,
+            statement(
+                perSafe("device/possession"),
+                owner.editDigest(0, DEVICE, next, true, UNTIL),
+                0,
+                FlatOwner.Op.Possess,
+                abi.encode(DEVICE, owner.head(uint64(DEVICE >> 64)), next, UNTIL)
+            )
+        );
         vm.expectRevert(FlatOwner.InvalidProof.selector);
         owner.edit(0, DEVICE, next, grant, "", 0);
         vm.expectRevert(FlatOwner.InvalidProof.selector);
@@ -1027,16 +1073,47 @@ abstract contract LeanSphincs160RehearsalFixture is FlatMigrationFixture, LeanSp
         assertEq(owner.rowAt(DEVICE).key.profile, p.id());
     }
 
-    function envelope(SafeTx memory t, bytes memory proof) internal pure returns (bytes memory) {
-        return bytes.concat(abi.encode(DEVICE, uint8(0)), SafeHarness.words(t), abi.encode(proof.length), proof);
+    /// The Safe's contract signature before the proof: the row, the selector of a transaction's first leaf, the
+    /// ten SafeTx words and the proof's length. 416 bytes.
+    function envelopeHead(SafeTx memory t, uint256 size) internal pure returns (bytes memory) {
+        return bytes.concat(abi.encode(DEVICE, uint8(0)), SafeHarness.words(t), abi.encode(size));
     }
 
+    function envelope(SafeTx memory t, bytes memory proof) internal pure returns (bytes memory) {
+        return bytes.concat(envelopeHead(t, proof.length), proof);
+    }
+
+    /// A Safe transaction's fields as the core reads them (safe::decode_tx in core/src/safe.rs): the operation is
+    /// one byte, and the data comes last.
+    function fields(SafeTx memory t) internal pure returns (bytes memory) {
+        return abi.encodePacked(
+            t.to,
+            t.value,
+            t.operation,
+            t.safeTxGas,
+            t.baseGas,
+            t.gasPrice,
+            t.gasToken,
+            t.refundReceiver,
+            t.nonce,
+            t.data
+        );
+    }
+
+    /// The device's approval of a Safe transaction: the member's digest and the fixture's proof. The fixture
+    /// records the inputs of the digest and the head of the envelope that the Safe is given.
     function approval(SafeTx memory t, bytes memory pk, string memory what)
         internal
         returns (bytes32 digest, bytes memory proof)
     {
         digest = owner.approvalDigest(FlatOwner.Vote(DEVICE, address(safe), safe.hash(t), false, t.nonce, 0));
-        proof = bytes.concat(pk, signature(perSafe(what), digest));
+        string[] memory names = new string[](4);
+        bytes[] memory values = new bytes[](4);
+        (names[0], values[0]) = ("context", contextOf(DEVICE));
+        (names[1], values[1]) = ("safe", abi.encodePacked(address(safe)));
+        (names[2], values[2]) = ("tx", fields(t));
+        (names[3], values[3]) = ("head", envelopeHead(t, PROOF_BYTES));
+        proof = bytes.concat(pk, signature(perSafe(what), digest, names, values));
     }
 
     /// Safe's own LeanSphincsSigner gives the same verifier a Safe transaction hash followed by eight zero bytes,
@@ -1126,8 +1203,16 @@ abstract contract LeanSphincs160RehearsalTest is LeanSphincs160RehearsalFixture 
         assertNotEq(keccak256(pk), keccak256(device));
         FlatOwner.Key memory incoming =
             FlatOwner.Key(p.id(), keccak256(pk), address(0), 0, 0, owner.MANAGE() | owner.ROTATE());
-        bytes memory possession =
-            bytes.concat(pk, signature("manager/possession", owner.editDigest(0, 0, incoming, true, UNTIL)));
+        bytes memory possession = bytes.concat(
+            pk,
+            statement(
+                "manager/possession",
+                owner.editDigest(0, 0, incoming, true, UNTIL),
+                0,
+                FlatOwner.Op.Possess,
+                abi.encode(uint128(0), owner.head(0), incoming, UNTIL)
+            )
+        );
         reach(p);
         owner.edit(0, 0, incoming, by(manager, owner.editDigest(0, 0, incoming, false, UNTIL), UNTIL), possession, 0);
         assertEq(owner.rowAt(0).key.profile, p.id());
@@ -1137,7 +1222,17 @@ abstract contract LeanSphincs160RehearsalTest is LeanSphincs160RehearsalFixture 
         // another deadline, the statement is refused.
         bytes32 first = reusable.id();
         FlatOwner.Signed memory retire = FlatOwner.Signed(
-            UNTIL, bytes.concat(pk, signature("manager/retire", owner.configureDigest(0, first, false, UNTIL)))
+            UNTIL,
+            bytes.concat(
+                pk,
+                statement(
+                    "manager/retire",
+                    owner.configureDigest(0, first, false, UNTIL),
+                    0,
+                    FlatOwner.Op.Configure,
+                    abi.encode(first, false, UNTIL)
+                )
+            )
         );
         if (!stale) {
             vm.warp(UNTIL + 1);
