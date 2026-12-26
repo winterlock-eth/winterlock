@@ -60,6 +60,10 @@ export interface GrantAsk extends Key<Signing> {
   head: Head
   /** retire the row's group first; `head` is then the group's head before that */
   retire: boolean
+  /** Allow the key's type first: the signer also signs what a `configure` that enables it signs,
+   * under this request's deadline, and that proof comes last in the reply. For a member that
+   * doesn't allow the type yet: a new one, or one after a recovery. */
+  allow?: boolean
   scope: Address
   rights: number
 }
@@ -190,15 +194,16 @@ interface Encoded { kind: number; body: Hex; plan: Plan }
 const KINDS = { grant: 1, configure: 2, rotate: 3, retire: 4, possess: 5, release: 6, accept: 7 } as const
 const HOLDERS = { phone: 0, computer: 1, guardian: 2 } as const
 
-function checkGrant(g: GrantAsk, signer: Hex, place: Place) {
-  if ((g.holder === 'phone') !== (g.material === zeroHash) || g.material.toLowerCase() === signer) refuse('The key in this request doesn’t match who should hold it.')
+function checkGrant(g: GrantAsk, signer: { profile: Profile; material: Hex }, place: Place) {
+  if ((g.holder === 'phone') !== (g.material === zeroHash) || g.material.toLowerCase() === signer.material) refuse('The key in this request doesn’t match who should hold it.')
   if (g.holder === 'guardian') {
-    if (g.row !== GUARDIAN_ROW || g.rights !== 32 || g.scope !== zeroAddress || g.retire) refuse('A guardian can only get the right to recover.')
+    if (g.row !== GUARDIAN_ROW || g.rights !== 32 || g.scope !== zeroAddress || g.retire || g.allow) refuse('A guardian can only get the right to recover.')
     reusable(g.profile)
     return
   }
   checkScope(place, g.row, g.scope)
   if (!PAYMENT_TYPES.includes(g.profile)) refuse('A payment key can’t have this key type.')
+  if (g.allow && g.profile === signer.profile) refuse('The wallet’s own key type is always allowed.')
   if (g.rights !== (g.row === DEVICE ? 24 : 8)) refuse('These rights don’t fit a payment key.')
   if (g.retire && g.row !== DEVICE) refuse('Only a new key for this wallet’s own Safe can replace the old ones.')
 }
@@ -219,12 +224,16 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
       [row, head.digest, head.epoch, head.writes, profileId(profile), material, scope, 0n, 0, rights, deadline])
   const retirement = (group: bigint, epoch: bigint) =>
     encodeAbiParameters(parseAbiParameters('uint64,uint64,uint64'), [group, epoch, deadline])
+  const configuration = (profile: Profile, enable: boolean) =>
+    encodeAbiParameters(parseAbiParameters('bytes32,bool,uint64'), [profileId(profile), enable, deadline])
   const fields = (): { parts: Hex[]; expected: Expected[]; material?: Plan['material'] } => {
     switch (ask.kind) {
       case 'grant': {
-        checkGrant(ask, signer.material, place)
-        const { head, row, retire, profile, scope, rights } = ask
-        const parts = [uint(HOLDERS[ask.holder], 1), uint(PROFILES[profile], 1), uint(row, 16), headHex(head), uint(retire ? 1 : 0, 1), ask.material, scope, uint(rights, 1)]
+        checkGrant(ask, signer, place)
+        const { head, row, retire, allow, profile, scope, rights } = ask
+        // one byte of flags: 1 retires first, 2 allows the key's type first
+        const flags = (retire ? 1 : 0) + (allow ? 2 : 0)
+        const parts = [uint(HOLDERS[ask.holder], 1), uint(PROFILES[profile], 1), uint(row, 16), headHex(head), uint(flags, 1), ask.material, scope, uint(rights, 1)]
         const phone = ask.holder === 'phone'
         const on = retire ? { digest: zeroHash, epoch: head.epoch + 1n, writes: 0n } : head
         uint(on.epoch, 8)
@@ -235,6 +244,7 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
             statement(1, signer, body),
             ...(phone ? [statement(2, { profile }, body)] : []),
             ...(retire ? [statement(3, signer, () => retirement(row >> 64n, head.epoch))] : []),
+            ...(allow ? [statement(0, signer, () => configuration(profile, true))] : []),
           ],
         }
       }
@@ -243,7 +253,7 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
         if (!enable && profile === signer.profile) refuse('Turning off the manager’s own key type would lock the wallet.')
         return {
           parts: [uint(PROFILES[profile], 1), uint(enable ? 1 : 0, 1)],
-          expected: [statement(0, signer, () => encodeAbiParameters(parseAbiParameters('bytes32,bool,uint64'), [profileId(profile), enable, deadline]))],
+          expected: [statement(0, signer, () => configuration(profile, enable))],
         }
       }
       case 'rotate': {
@@ -481,20 +491,24 @@ export function readReply(request: SignerRequest, bytes: Uint8Array): { material
   return { ...(key && { material: key }), proofs }
 }
 
+/** Whether `proof` is the proof of `digest` by the key that a member's row names with `material`,
+ * a key of the type `profile`. A leanSPHINCS:160-v1 proof starts with its public key, whose hash is
+ * the key's material. */
+export async function proofHolds(core: Core, profile: Profile, material: Hex, digest: Uint8Array, proof: Uint8Array): Promise<boolean> {
+  if (profile !== 'leanSphincs160')
+    return await core.call<boolean>('flatOriginalVerify', { publicKey: hexToBytes(material), digest, proof }) === true
+  const publicKey = proof.subarray(0, LEAN160_PUBLIC_KEY_BYTES)
+  return keccak256(publicKey) === material.toLowerCase() && await core.call<boolean>('flatL160Verify', { publicKey, digest, proof }) === true
+}
+
 /** The reply's proofs, each checked against the digest computed here. */
 export async function checkReply(core: Core, request: SignerRequest, bytes: Uint8Array): Promise<SignerReply> {
   const { expected, material: rule } = planOf(request)
   const { material, proofs } = readReply(request, bytes)
   const statements = await signerStatements(core, request, rule && 'not' in rule ? material : undefined)
   for (const [i, { by }] of expected.entries()) {
-    const key = by.material ?? material!
-    const digest = hexToBytes(statements[i].digest)
-    // A leanSPHINCS:160-v1 proof starts with its public key, whose hash is the key's material.
-    const publicKey = proofs[i].subarray(0, LEAN160_PUBLIC_KEY_BYTES)
-    const holds = by.profile === 'leanSphincs160'
-      ? keccak256(publicKey) === key && await core.call<boolean>('flatL160Verify', { publicKey, digest, proof: proofs[i] })
-      : await core.call<boolean>('flatOriginalVerify', { publicKey: hexToBytes(key), digest, proof: proofs[i] })
-    if (holds !== true) refuse('A signature in this reply doesn’t hold. Nothing was submitted.')
+    if (!await proofHolds(core, by.profile, by.material ?? material!, hexToBytes(statements[i].digest), proofs[i]))
+      refuse('A signature in this reply doesn’t hold. Nothing was submitted.')
   }
   return { ...(material && { material }), proofs: statements.map((s, i) => ({ ...s, proof: bytesToHex(proofs[i]) })) }
 }

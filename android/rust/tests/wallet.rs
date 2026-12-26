@@ -8,7 +8,9 @@ use winterlock_admin::{
     },
 };
 use std::sync::{Arc, LazyLock};
-use winterlock_core::{U256, keccak::keccak256, leansphincs_f::verify, leansphincs160::verify_proof, safe::SafeTx};
+use winterlock_core::{
+    U256, keccak::keccak256, leansphincs_f::verify, leansphincs160::verify_proof, leansphincs160_budget::DEVICE_LIMIT, safe::SafeTx, slip28,
+};
 
 const CHAIN: u64 = 11_155_111;
 const NOW: u64 = 1_800_000_000;
@@ -33,6 +35,9 @@ const WRITTEN: [u8; 48] = {
     head
 };
 const SHARED: [u8; 20] = [0x5a; 20];
+/// Where a grant keeps its flags, counted from its end: before the key, the Safe, the rights and
+/// the deadline. 1 retires the earlier payment keys first, 2 allows the key's type first.
+const FLAGS_FROM_END: usize = 1 + 32 + 20 + 1 + 8;
 /// Keccak-256 of the state that the app made at main 150049a6, before stored keys named their
 /// type, for the first pairing of the_format_before_key_types_is_still_read.
 const SECOND_FORMAT: Word = [
@@ -141,9 +146,10 @@ impl Fixture {
     /// and its stamp.
     fn pair_160(&mut self, request: &[u8], fresh: u8) -> (Word, Word) {
         let r = Request::parse(request, NOW).unwrap();
-        let retire = request[request.len() - 8 - 1 - 20 - 32 - 1] == 1;
-        let sizes: &[usize] = if retire { &[32, PROOF, PROOF_160, PROOF] } else { &[32, PROOF, PROOF_160] };
-        let parts = self.approve_cut(request, true, fresh, sizes);
+        // The manager's proofs after the key's: the retirement, and the permission for the type.
+        let flags = request[request.len() - FLAGS_FROM_END];
+        let sizes = [&[32, PROOF, PROOF_160][..], &[PROOF].repeat(flags.count_ones() as usize)].concat();
+        let parts = self.approve_cut(request, true, fresh, &sizes);
         let material: Word = parts[0].as_slice().try_into().unwrap();
         let statements = r.statements(Some(material)).unwrap();
         assert_eq!(statements.len(), parts.len() - 1);
@@ -488,6 +494,9 @@ fn a_160_key_pairs_pays_and_counts() {
     assert!(review.needs_words && review.own_payment_key && !review.confirm_twice);
     let (key, stamp) = f.pair_160(&grant, 1);
     assert_eq!(&f.state[..4], b"WLP3");
+    // The key is the core's own key of a device for these 32 random bytes (slip28.rs): the bytes
+    // are the entropy of 24 words of the key's own, and the key is their default key.
+    assert_eq!(key, keccak256(&slip28::leansphincs160_device_key(&[1; 32]).unwrap().public_key()));
     assert_eq!(f.count(&key, KEPT), 1, "the possession proof");
     // A lost reply: the same request gives the same key and the same bytes, and records nothing.
     let paired = f.state.clone();
@@ -523,7 +532,9 @@ fn a_160_key_pairs_pays_and_counts() {
     assert_eq!(f.approve_cut(&payment, false, 0, &[PROOF_160]), paid);
     assert_eq!(f.count(&key, KEPT), 4);
 
-    // At its limit the key signs its last request again and nothing new. A count beyond it is damage.
+    // At its limit, the core's for a key that one device counts, the key signs its last request
+    // again and nothing new. A count beyond it is damage.
+    assert_eq!(DEVICE_LIMIT, 65_343);
     let at = f.count_at(&key, KEPT);
     let with = |count: u64| [&f.state[..at], &count.to_be_bytes(), &f.state[at + 8..]].concat();
     let spent = with(65_343);
@@ -585,6 +596,87 @@ fn only_payment_keys_take_the_160_type() {
     assert!(computer.confirm_twice && !computer.own_payment_key);
     // The rights are a payment key's, whatever its type.
     refused(f.manage(1, &[&[0, L160], &DEVICE.to_be_bytes(), &head, &[0], &[0; 32], &f.safe, &[8]], NOW + 60), "rights");
+}
+
+/// The same grant with other flags.
+fn flagged(mut grant: Vec<u8>, flags: u8) -> Vec<u8> {
+    let at = grant.len() - FLAGS_FROM_END;
+    grant[at] = flags;
+    grant
+}
+
+#[test]
+fn one_request_allows_the_160_type_and_pairs_a_key() {
+    let mut f = fixture();
+    let plain = f.grant_of(L160, DEVICE, f.safe, 0, false, NOW + 3600);
+    let allowing = flagged(plain.clone(), 2);
+    let also = |f: &Fixture, request: &[u8]| {
+        let review = wallet_review(f.state.clone(), request.to_vec(), NOW).unwrap();
+        let line = review.lines.iter().find(|l| l.label == "Also allows").map(|l| l.value.clone());
+        (review, line)
+    };
+    // The phone says so, and it is still the one request that the words given at setup approve.
+    let (review, line) = also(&f, &allowing);
+    assert!(review.needs_words && review.own_payment_key && !review.confirm_twice && review.warnings.is_empty());
+    assert_eq!(line.unwrap(), "Keys of the type leanSPHINCS:160-v1 for this wallet on this network.");
+    assert_eq!(also(&f, &plain).1, None);
+
+    // The reply ends with the manager's proof of what kind 02 signs to allow the type, under the
+    // grant's deadline. pair_160 checks each proof against its statement.
+    let ops = |request: &[u8], key: Option<Word>| -> Vec<u8> {
+        Request::parse(request, NOW).unwrap().statements(key).unwrap().iter().map(|s| s.op).collect()
+    };
+    let (key, stamp) = f.pair_160(&allowing, 1);
+    assert_eq!(ops(&allowing, Some(key)), [1, 2, 0]);
+    let last = Request::parse(&allowing, NOW).unwrap().statements(Some(key)).unwrap().pop().unwrap();
+    let alone = Request::parse(&f.manage(2, &[&[L160, 1]], NOW + 3600), NOW).unwrap().statements(None).unwrap();
+    assert_eq!((last.op, last.digest, &last.body), (0, alone[0].digest, &alone[0].body));
+    let later = Request::parse(&f.manage(2, &[&[L160, 1]], NOW + 3599), NOW).unwrap().statements(None).unwrap();
+    assert_ne!(last.digest, later[0].digest, "the grant's deadline is the permission's");
+
+    // The key's place doesn't depend on the flag. Where the type is allowed already, the plain
+    // request gives the same key, and after its record the permission is no longer signed.
+    assert_eq!(f.pair_160(&plain, 2), (key, stamp));
+    assert!(wallet_sign(f.state.clone(), allowing.clone(), NOW, Some(MANAGER.clone()), None).is_err());
+    assert_eq!(f.pair_160(&allowing, 3), (key, stamp));
+    assert_eq!(f.count(&key, 512 * 20), 1, "one possession proof, whatever the flags");
+
+    // A replacement that retires the earlier keys and allows the type: grant, possession,
+    // retirement, permission.
+    let replace = flagged(f.grant_of(L160, DEVICE, f.safe, 3, true, NOW + 3600), 3);
+    let (second, _) = f.pair_160(&replace, 4);
+    assert_ne!(second, key);
+    assert_eq!(ops(&replace, Some(second)), [1, 2, 3, 0]);
+    assert_eq!(f.pair_160(&flagged(replace.clone(), 1), 5).0, second);
+    // A key for a shared Safe.
+    let shared = flagged(f.grant_of(L160, TEAM, SHARED, 0, false, NOW + 3600), 2);
+    let (review, line) = also(&f, &shared);
+    assert!(!review.own_payment_key && line.is_some());
+    f.pair_160(&shared, 6);
+
+    // A key that the computer made: its key again, the grant and the permission.
+    let computer = f.manage(1, &[&[1, L160], &DEVICE.to_be_bytes(), &[0; 48], &[2], &[6; 32], &f.safe, &[24]], NOW + 3600);
+    let (review, line) = also(&f, &computer);
+    assert!(review.confirm_twice && !review.own_payment_key && line.is_some());
+    let parts = f.approve_cut(&computer, true, 0, &[32, PROOF, PROOF]);
+    assert_eq!(parts[0], [6; 32]);
+    let statements = Request::parse(&computer, NOW).unwrap().statements(None).unwrap();
+    assert_eq!(statements.iter().map(|s| s.op).collect::<Vec<_>>(), [1, 0]);
+    for (s, proof) in statements.iter().zip(&parts[1..]) {
+        assert!(verify(&f.signer, &s.digest, proof), "op {}", s.op);
+    }
+
+    // Never for the type of the manager's own key, never for a guardian, and no other flag.
+    let refused = |request: Vec<u8>, why: &str| {
+        let Err(e) = wallet_review(f.state.clone(), request, NOW) else { panic!("not refused: {why}") };
+        assert!(format!("{e:?}").contains(why), "{e:?}");
+    };
+    refused(flagged(f.grant(DEVICE, f.safe, 0, false, NOW + 3600), 2), "always allowed");
+    refused(flagged(f.grant(DEVICE, f.safe, 3, true, NOW + 3600), 3), "always allowed");
+    refused(f.manage(1, &[&[2, 1], &GUARDIAN.to_be_bytes(), &[0; 48], &[2], &[6; 32], &[0; 20], &[32]], NOW + 3600), "guardian");
+    for flags in [4, 5, 8, 0x82, 0xff] {
+        refused(flagged(plain.clone(), flags), "complete");
+    }
 }
 
 #[test]

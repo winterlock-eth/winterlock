@@ -1,6 +1,6 @@
 # Signer requests and replies
 
-**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25, and key type `4` for payment keys on 2026-12-26. The phone's parser exists (`android/rust/src/request.rs`). The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
+**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25, and key type `4` for payment keys on 2026-12-26, with the grant that also allows its key's type. The phone's parser exists (`android/rust/src/request.rs`). The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
 
 The extension sends the phone one request with the full contents of what it wants signed. The phone rebuilds every digest from those contents, shows them, and signs only after approval. A request never carries a digest, an ABI body or an operation number from the contract.
 
@@ -51,7 +51,7 @@ Each starts with plan (32) · signer stamp (32) · signer profile (1) · signer 
 
 | Kind | Fields in between | Reply body |
 |---|---|---|
-| `01` grant | holder (1) · profile (1) · target row (16) · head · retire first (1) · material (32) · scope (20) · rights (1) | material · grant proof · possession proof if the phone holds the key · retirement proof if asked |
+| `01` grant | holder (1) · profile (1) · target row (16) · head · flags (1) · material (32) · scope (20) · rights (1) | material · grant proof · possession proof if the phone holds the key · retirement proof if asked · configure proof if asked |
 | `02` configure | profile (1) · enable (1) | proof |
 | `03` rotate manager | head of group 0 · next profile (1) | material · grant proof · possession proof |
 | `04` retire group | group (`u64`) · epoch (`u64`) | proof |
@@ -62,7 +62,8 @@ Each starts with plan (32) · signer stamp (32) · signer profile (1) · signer 
 
 - `head` is digest (32) · epoch (`u64`) · writes (`u64`).
 - Profile: `1` leanSPHINCS-f, `2` original leanSPHINCS, `3` D6, `4` leanSPHINCS:160-v1. The phone pins the identifiers, so a changed verifier needs a new number and a new app. The signer of a request, the next manager (`03`), a guardian (`01` with holder `2`, `05`) and a successor (`06`, `07`) can't have type `3` or `4`. A payment key (`01` with holder `0` or `1`) has type `1` or `4`.
-- A proof's size follows from the type of the key that signs it. In a grant of type `4` to the phone, the grant and retirement proofs are the manager's (4,660 bytes each) and the possession proof is the new key's (6,812 bytes).
+- A proof's size follows from the type of the key that signs it. In a grant of type `4` to the phone, the grant, retirement and configure proofs are the manager's (4,660 bytes each) and the possession proof is the new key's (6,812 bytes). The largest reply, with all four, has 20,861 bytes.
+- Flags in kind `01`: `1` is "retire first", `2` is "allow the type first", `3` is both. The phone refuses any other value.
 - Kind `05`: the header names the current manager, because the possession is signed in the manager's context. The guardian's key, the material in the request, makes the only proof. The phone refuses if it doesn't hold that key.
 - Holder: `0` this phone, `1` the computer, `2` a guardian. Material is zero exactly when the phone will make the key.
 - Kind `03`: the phone makes the next manager's words during the approval and checks the user's written copy before it signs. It stores the next public key first. A retry needs both sets of words. The next profile must be `1`.
@@ -81,6 +82,8 @@ The phone accepts these grants only:
 | `2 << 64` | recovery (32) | none |
 
 With "retire first", the target is row `1 << 64` and `head` is group 1's head before retirement. The retirement names its epoch, and the grant names the empty head of the next epoch. If only the retirement landed, the extension asks again without "retire first" and with that empty head.
+
+With "allow the type first", the manager also signs what kind `02` signs to enable the grant's profile, under the grant's deadline, and that proof comes last in the reply. A member takes no key of a type it doesn't allow. A new member allows only its manager's type, and so does a member after a recovery, which begins a new era. So one request and one approval pair a payment key of type `4` with a wallet that hasn't allowed the type on that network. The extension sets the flag where the member doesn't allow the type. The proof is sent to the chain only if that is still so, because the contract refuses to enable a type twice. The phone refuses the flag for the type of the manager's own key, which is always allowed, and for a guardian. It finds its key again by the same place with or without the flag.
 
 The phone refuses to retire group 0 or to disable the current manager's profile. Disabling a profile is permanent, and the phone says so. A grant to the computer (holder `1`) gets its own warning, because it lets the computer pay without the phone.
 
