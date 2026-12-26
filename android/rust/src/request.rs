@@ -128,6 +128,9 @@ pub struct Grant {
     pub row: u128,
     pub head: Head,
     pub retire: bool,
+    /// The manager also allows the key's type on this network, in the same reply: the member
+    /// takes no key of a type it doesn't allow, and a new member allows only its manager's.
+    pub allow: bool,
     /// What the member stores for the key: the public key, or its hash for the 160 type. Zero
     /// until the phone has made its key.
     pub material: Word,
@@ -380,6 +383,10 @@ impl Request {
                     let group = (g.row >> 64) as u64;
                     out.push((3, [word_u64(group), word_u64(g.head.epoch), end].concat()));
                 }
+                if g.allow {
+                    // What kind 02 signs to allow a type, under the grant's deadline.
+                    out.push((0, [g.profile.id(), word_u64(1), end].concat()));
+                }
                 out
             }
             Management::Configure { profile, enable } => {
@@ -531,12 +538,19 @@ fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: u64) -> Result<B
                 2 => Holder::Guardian,
                 _ => return Err(DAMAGED),
             };
+            let (profile, row, head) = (Profile::of(r.byte()?)?, u128::from_be_bytes(r.fixed()?), r.head()?);
+            // One byte for both: 1 retires the group first, 2 allows the key's type first.
+            let flags = r.byte()?;
+            if flags > 3 {
+                return Err(DAMAGED);
+            }
             let g = Grant {
                 holder,
-                profile: Profile::of(r.byte()?)?,
-                row: u128::from_be_bytes(r.fixed()?),
-                head: r.head()?,
-                retire: r.flag()?,
+                profile,
+                row,
+                head,
+                retire: flags & 1 != 0,
+                allow: flags & 2 != 0,
                 material: r.fixed()?,
                 scope: r.fixed()?,
                 rights: r.byte()?,
@@ -546,13 +560,16 @@ fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: u64) -> Result<B
             }
             if holder == Holder::Guardian {
                 Profile::reusable(g.profile.code())?;
-                if g.row != GUARDIAN || g.rights != 32 || g.scope != NONE || g.retire {
+                if g.row != GUARDIAN || g.rights != 32 || g.scope != NONE || g.retire || g.allow {
                     return Err("A guardian can only get the right to recover.");
                 }
             } else {
                 place.check_scope(g.row, &g.scope)?;
                 if !g.profile.pays() {
                     return Err("A payment key can't have that key type.");
+                }
+                if g.allow && g.profile == by.profile {
+                    return Err("The wallet's own key type is always allowed.");
                 }
                 if g.rights != if g.row == DEVICE { 24 } else { 8 } {
                     return Err("These rights don't fit a payment key.");

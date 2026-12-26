@@ -386,7 +386,8 @@ impl Wallet {
     }
 }
 
-/// Everything that identifies a grant except its deadline and whether the retirement is still due.
+/// Everything that identifies a grant except its deadline, whether the retirement is still due and
+/// whether the key's type is still to be allowed.
 fn place(r: &Request, plan: &Word, stamp: &Word, g: &Grant) -> Result<Word> {
     let head = g.effective().map_err(refuse)?;
     // The first key type isn't named, so that the keys an earlier version made keep their place.
@@ -871,6 +872,15 @@ fn visible(text: &str) -> String {
         .join("\n")
 }
 
+const fn type_name(profile: Profile) -> &'static str {
+    match profile {
+        Profile::LeanSphincsF => "leanSPHINCS-f",
+        Profile::LeanSphincs => "leanSPHINCS",
+        Profile::D6 => "One-time keys (D6)",
+        Profile::LeanSphincs160 => "leanSPHINCS:160-v1",
+    }
+}
+
 struct Show(WalletReview);
 
 impl Show {
@@ -920,18 +930,15 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
             if g.holder != Holder::Phone {
                 out.line("Key", hex::encode0x(&g.material));
             }
+            if g.allow {
+                out.line("Also allows", format!("Keys of the type {} for this wallet on this network.", type_name(g.profile)));
+            }
             if g.retire {
                 out.warn("This ends all earlier payment keys on this network, including the ones for shared Safes.");
             }
         }
         Management::Configure { profile, enable } => {
-            let name = match profile {
-                Profile::LeanSphincsF => "leanSPHINCS-f",
-                Profile::LeanSphincs => "leanSPHINCS",
-                Profile::D6 => "One-time keys (D6)",
-                Profile::LeanSphincs160 => "leanSPHINCS:160-v1",
-            };
-            out.line("Key type", name);
+            out.line("Key type", type_name(*profile));
             if *enable {
                 out.0.title = "Allow a key type".into();
             } else {
