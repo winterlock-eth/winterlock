@@ -111,9 +111,11 @@ export function pinProblem(chain: number, data: Hex | undefined, pins: readonly 
   return `${name} doesn’t have the expected ${first.name} at ${first.address}${wrong.length > 1 ? ` (and ${wrong.length - 1} more)` : ''}. The wallet won’t sign or send there.`
 }
 
-/** Checks `chain`'s id and pinned code at its latest block: one eth_call. Throws a clear refusal. */
-export async function checkTestnetCode(client: { call(a: { data: Hex }): Promise<{ data?: Hex }> }, chain: number) {
-  const { data } = await client.call({ data: codeHashProbe(TESTNET_PINS.map(p => p.address)) })
-  const problem = pinProblem(chain, data)
+/** Checks `chain`'s id and pinned code at its latest block: one eth_call. Throws a clear refusal.
+ * `pins`: the built-in wallet's, or those with a stored profile's contracts (flat-lean160.ts). */
+export async function checkTestnetCode(client: { call(a: { data: Hex }): Promise<{ data?: Hex }> }, chain: number,
+  pins: readonly Pin[] = TESTNET_PINS) {
+  const { data } = await client.call({ data: codeHashProbe(pins.map(p => p.address)) })
+  const problem = pinProblem(chain, data, pins)
   if (problem) throw new Error(problem)
 }

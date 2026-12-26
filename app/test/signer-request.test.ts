@@ -2,10 +2,10 @@
 // gives each accepted request byte for byte, with the digests viem gave the vectors, and refuses
 // what the phone refuses.
 import { readFileSync } from 'node:fs'
-import { type Address, type Hex, concatBytes, hashTypedData, keccak256, stringToBytes, toHex, zeroAddress, zeroHash } from 'viem'
+import { type Address, type Hex, concatBytes, hashTypedData, hexToBytes, keccak256, stringToBytes, toHex, zeroAddress, zeroHash } from 'viem'
 import { describe, expect, it } from 'vitest'
 import fixture from '../../android/rust/fixtures/signer_requests.json'
-import { type ManagementAsk, type SignerAsk, type VoteAsk, checkReply, phoneTypedData, readReply, readSetupCode, signerRequest, signerStatements } from '../src/lib/signer-request'
+import { type ManagementAsk, type SignerAsk, type SignerRequest, type VoteAsk, checkReply, phoneTypedData, readReply, readSetupCode, signerRequest, signerStatements } from '../src/lib/signer-request'
 import { directCore, wasm } from './flat-helpers'
 import { paymentKey, phoneReply, readRequest, testKey } from './signer-phone'
 
@@ -49,6 +49,7 @@ describe('the shared vectors', () => {
       {
         "32-byte personal message": "Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.",
         "a 201-byte site name": "This site’s name is too long for the phone.",
+        "accept by a successor of type 4": "This key type is only for payment keys.",
         "accept by another key": "Only the successor can accept.",
         "another Safe as the wallet's own": "That address isn’t this wallet’s own Safe.",
         "call to the owner": "Only a direct local ETH payment with optional relayer terms is supported.",
@@ -59,16 +60,23 @@ describe('the shared vectors', () => {
         "enable a module": "The phone doesn’t sign this. It calls the Safe itself (function 0x610b5925). A call to the Safe itself can enable a module, set a guard or a fallback handler, or add a signer.",
         "expired": "This request has expired. Start again, or check this computer’s clock.",
         "fee without a receiver": "This fee names no receiver, so the Safe would pay whoever submits the transaction. The phone doesn’t sign it.",
+        "guardian of type 4": "This key type is only for payment keys.",
+        "guardian possession of type 4": "This key type is only for payment keys.",
         "guardian with manager rights": "A guardian can only get the right to recover.",
         "integer too wide": "the typed data doesn’t hash as EIP-712 says: Number "256" is not in safe 8-bit unsigned integer range (0 to 255)",
         "long personal message": "Use a nonempty message of up to 2000 bytes. The local wallet refuses 32-byte hashes.",
         "mainnet": "The phone doesn’t sign for this network.",
+        "manager of type 4": "This key type is only for payment keys.",
         "manager rights for a payment key": "These rights don’t fit a payment key.",
         "message for a shared Safe": "A shared Safe’s payment key doesn’t sign messages.",
         "message rights for a shared Safe": "These rights don’t fit a payment key.",
         "missing field": "the typed data doesn’t hash as EIP-712 says: Invalid boolean value: "undefined" (type: undefined). Expected: \`true\` or \`false\`.",
+        "new words of type 4": "This key type is only for payment keys.",
+        "one-time payment key": "A payment key can’t have this key type.",
         "own Safe at a shared row": "This wallet’s own Safe has a different payment key.",
         "owner change": "The phone doesn’t sign this. It calls the Safe itself (function 0x0d582f13). A call to the Safe itself can enable a module, set a guard or a fallback handler, or add a signer.",
+        "payment key of type 2": "A payment key can’t have this key type.",
+        "release to a successor of type 4": "This key type is only for payment keys.",
         "retire the manager": "Only payment keys or a guardian can be retired.",
         "retirement for a shared Safe": "Only a new key for this wallet’s own Safe can replace the old ones.",
         "row of the one-time tree": "That place in the signer isn’t for a payment key.",
@@ -106,7 +114,7 @@ describe('the shared vectors', () => {
     expect(JSON.parse(last.form())).toEqual(last.data)
     expect(typed(refused, 'typed data, 8,001 characters').form).toThrow('too long to review on the phone')
     expect(() => signerRequest(readRequest(accepted.find(v => v.name === WALLET)!.request, KEY), now)).toThrow('too large to review')
-    expect([accepted.length, refused.length]).toEqual([30, 54])
+    expect([accepted.length, refused.length]).toEqual([36, 62])
   })
 
   it('names every vector it leaves to the phone’s reader', () => {
@@ -293,6 +301,36 @@ describe('the phone’s replies', () => {
     const swapped = reply.slice()
     swapped.set(Buffer.from(f(5).public.slice(2), 'hex'), 37)
     await expect(checkReply(core, grant, swapped)).rejects.toThrow('doesn’t hold')
+  })
+
+  it('cuts a reply by each signer’s key type, and accepts no proof of type 4 unchecked', async () => {
+    // stands for the material of a key of type 4: the hash of its public key
+    const made = keccak256('0x04')
+    // What only the manager signs is taken as before: a key of type 4 that the computer holds,
+    // and the member's permission for the type.
+    const held = as('payment key of type 4 held by the computer', { material: made })
+    expect((await checkReply(core, held, await phoneReply(core, held, [manager], made))).material).toBe(made)
+    const allow = as('enable key type 4')
+    expect((await checkReply(core, allow, await phoneReply(core, allow, [manager]))).proofs).toHaveLength(1)
+
+    const reply = (request: SignerRequest, sizes: number[], material?: Hex) => concatBytes([
+      stringToBytes('WLA1'), Uint8Array.of(request.kind), hexToBytes(request.hash), ...(material ? [hexToBytes(material)] : []),
+      ...sizes.map((n, i) => new Uint8Array(n).fill(i + 1)),
+    ])
+    // A key the phone made: the manager's proofs have 4,660 bytes, the new key's 6,812.
+    const replaced = as('replacement of type 4 that retires first')
+    expect(readReply(replaced, reply(replaced, [4_660, 6_812, 4_660], made)).proofs.map(p => p.length)).toEqual([4_660, 6_812, 4_660])
+    expect(() => readReply(replaced, reply(replaced, [4_660, 4_660, 4_660], made))).toThrow('complete')
+    await expect(checkReply(core, replaced, reply(replaced, [4_660, 6_812, 4_660], made))).rejects.toThrow('can’t check a signature of this key type yet')
+
+    // A vote by a key of type 4. The request is the same bytes: the key's type isn't in it.
+    const ask = named('ETH payment') as VoteAsk
+    const pay = signerRequest({ ...ask, key: made, profile: 'leanSphincs160' }, now)
+    expect(pay.bytes).toBe(signerRequest({ ...ask, key: made }, now).bytes)
+    expect(readReply(pay, reply(pay, [6_812])).proofs[0]).toHaveLength(6_812)
+    expect(() => readReply(pay, reply(pay, [4_660]))).toThrow('complete')
+    await expect(checkReply(core, pay, reply(pay, [6_812]))).rejects.toThrow('can’t check a signature of this key type yet')
+    expect(() => signerRequest({ ...ask, key: made, profile: 'leanSphincsOriginal' as never }, now)).toThrow('can’t have this key type')
   })
 })
 
