@@ -22,6 +22,14 @@ import { OWNER_ABI, TEAM_ROW, browserKeys, checkedCode, connectFlat, context, re
 import { type Core, recordStatelessThen } from '../src/lib/keylog'
 import { directCore, freshDb, rand, randAddress, wasm } from './flat-helpers'
 
+// The local browser wallet's build: Safe's code pinned from the local artifacts (scripts/wallet-local.ts).
+await vi.hoisted(async () => {
+  const { existsSync } = await import('node:fs')
+  const { walletPins } = await import('../scripts/wallet-local')
+  const built = existsSync(new URL('../../contracts/lib/safe-smart-account-v1.4.1/build/forge-out/SafeProxy.sol/SafeProxy.json', import.meta.url))
+  vi.stubGlobal('__LOCAL_SAFE_PINS__', built ? walletPins({ VITE_FLAT_WALLET: '1', VITE_FLAT_RPC: 'http://127.0.0.1:8545/' }, 'development') : null)
+})
+
 const artifacts = existsSync(resolve('../contracts/out/LeanSphincs160Profile.sol/LeanSphincs160Profile.json'))
 const localTest = it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')
 const CONFIGURED_ABI = [{ type: 'event', name: 'Configured', inputs: [{ name: 'id', type: 'bytes32', indexed: true }, { name: 'enabled', type: 'bool' }] }] as const
@@ -151,6 +159,7 @@ describe('a local chain', () => {
     for (const p of LEAN160_PINS) await checkedCode(local, p.address, p.codeHash)
 
     const wallet = await setupFlat(env, manager, local)
+    expect((await readFlat(env, local)).verifiedQuorum).toBe(true)
     const { owner } = wallet
     const { chain, client } = local
     const active = () => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [LEAN160_ID] })
@@ -180,8 +189,11 @@ describe('a local chain', () => {
     const receipt = await local.send(owner, configure(LEAN160_PROFILE))
     expect(parseEventLogs({ abi: CONFIGURED_ABI, logs: receipt.logs }).map(l => l.args)).toEqual([{ id: LEAN160_ID, enabled: true }])
     expect(await active()).toBe(true)
-    // The wallet's own key and Safe are as before.
-    expect(await readFlat(env, local)).toMatchObject({ owner, safe: wallet.safe, registration: wallet.registration })
+    // The wallet's own key and Safe are as before. Its payment key is a leanSPHINCS-f one, so a
+    // member that allows one more profile no longer reads as verified.
+    const after = await readFlat(env, local)
+    expect(after).toMatchObject({ owner, safe: wallet.safe, registration: wallet.registration })
+    expect(after.verifiedQuorum).toBeUndefined()
 
     // A key of the profile that this browser's core made, granted by the manager at a row of a
     // shared Safe's payment key: the member checks the manager's grant and the key's possession.

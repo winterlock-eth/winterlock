@@ -8,8 +8,9 @@ import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { browserWallet } from '../src/lib/browser-profile'
 import { type StatelessRecord, all, get } from '../src/lib/db'
+import { LEAN160_ID, LEAN160_PROOF_BYTES } from '../src/lib/flat-lean160'
 import {
-  type Local, OWNER_ABI, SHOWN_TRIES, SHOWN_WAIT_MS, checkedMember, connectFlat, flatMessage, flatPayment, readFlat,
+  DEVICE, type Local, OWNER_ABI, SHOWN_TRIES, SHOWN_WAIT_MS, checkedMember, connectFlat, flatMessage, flatPayment, readFlat,
   readSafe, replaceFlatDevice, setupFlat, whenShown,
 } from '../src/lib/flat-owner'
 import type { Core } from '../src/lib/keylog'
@@ -102,7 +103,14 @@ it('refuses wrong code at once, and says so when the endpoint never shows the co
 })
 
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
-it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('installs a scoped key, signs an ERC-1271 message and executes a Safe payment on Anvil', async () => {
+// Once with a leanSPHINCS-f payment key, and once with one of the leanSPHINCS:160-v1 type, which
+// the manager allows in the member in the setup's own transaction.
+it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each([
+  ['leanSphincsF', manifest.profiles.leanSphincsF.id, 4_660],
+  ['leanSphincs160', LEAN160_ID, LEAN160_PROOF_BYTES],
+] as const)('installs a scoped key, signs an ERC-1271 message and executes a Safe payment on Anvil (%s)', async (type, profile, proofBytes) => {
+  const lean = type === 'leanSphincs160'
+  const allowed = lean ? ['flat-configure' as const] : []
   const { proc, url } = await startFlatLocal()
   const session = flatManagerOps(wasm)
   expect(() => session.flatSignRetire({ op: 1 }, () => {})).toThrow('retirement request')
@@ -112,13 +120,20 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('installs a scoped
   try {
     const local = await connectFlat(url)
     const { client } = local
-    const state = await setupFlat(env, member, local)
+    const state = await setupFlat(env, member, local, undefined, type)
     expect(state.nonce).toBe(0n)
     expect(state.registration).not.toBe(zeroHash)
     const raw = await get<Record<string, unknown>>(db, 'settings', 'flat-owner.v1')
     expect(raw?.sealed).toBeDefined()
     expect(raw?.value).toBeUndefined()
-    expect((await all<StatelessRecord>(db, 'stateless')).map(r => r.kind)).toEqual(['flat-grant', 'flat-possession'])
+    expect((await all<StatelessRecord>(db, 'stateless')).map(r => r.kind)).toEqual([...allowed, 'flat-grant', 'flat-possession'])
+    // The key's row names its type's profile, and the member allows the 160 profile only for such a key.
+    const member160 = { address: state.owner, abi: OWNER_ABI } as const
+    const row = await client.readContract({ ...member160, functionName: 'rowAt', args: [DEVICE] })
+    expect(row.key).toMatchObject({ profile, scope: state.safe, rights: 24 })
+    expect(await client.readContract({ ...member160, functionName: 'active', args: [LEAN160_ID] })).toBe(lean)
+    // Its signatures are on record under the key's material, as its row holds it.
+    expect((await all<StatelessRecord>(db, 'stateless')).at(-1)).toMatchObject({ signer: 'device', key: row.key.material })
     expect(await setupFlat(env, member, local)).toEqual(state)
     await lock(db)
     await expect(readFlat(env, local)).rejects.toThrow(/locked/)
@@ -129,6 +144,8 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('installs a scoped
     const message = keccak256(toHex('Flat owner'))
     const sig = await flatMessage(env, local, message)
     expect(sig).toMatch(/^0x/)
+    // the Safe's contract signature of a message's vote: 97 bytes, the vote's 4 words, the key's proof
+    expect((sig.length - 2) / 2).toBe(97 + 4 * 32 + proofBytes)
     expect(await flatMessage(env, local, message)).toEqual(sig)
     const to = getAddress('0x0000000000000000000000000000000000005678')
     await local.send(state.safe, '0x', 55n)
@@ -141,7 +158,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('installs a scoped
     await expect(flatPayment(env, local, { ...tx, nonce: 1n })).rejects.toThrow(/Insufficient/)
     expect(await readFlat(env, local)).toEqual({ ...state, nonce: 1n, balance: 13n })
     await expect(flatPayment(env, local, tx)).rejects.toThrow(/nonce changed/)
-    expect((await all<StatelessRecord>(db, 'stateless')).map(r => r.kind)).toEqual(['flat-grant', 'flat-possession', 'message', 'flat-payment'])
+    expect((await all<StatelessRecord>(db, 'stateless')).map(r => r.kind)).toEqual([...allowed, 'flat-grant', 'flat-possession', 'message', 'flat-payment'])
     const beforeSwap = await readFlat(env, local)
     const head = () => client.readContract({ address: state.owner, abi: OWNER_ABI, functionName: 'head', args: [1n] })
     const group = await head()
@@ -167,6 +184,10 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('installs a scoped
     expect((await all<StatelessRecord>(db, 'stateless')).slice(-3).map(r => r.kind))
       .toEqual(['flat-retire', 'flat-grant', 'flat-possession'])
     expect(after).toEqual({ ...beforeSwap, registration: after.registration })
+    // the replacement is a key of the same type, and of other key material
+    const replaced = await client.readContract({ ...member160, functionName: 'rowAt', args: [DEVICE] })
+    expect(replaced.key.profile).toBe(profile)
+    expect(replaced.key.material).not.toBe(row.key.material)
     await expect(replaceFlatDevice(env, member, local, beforeSwap)).rejects.toThrow('registration changed')
     const check = () => client.readContract({
       address: state.safe, abi: parseAbi(['function isValidSignature(bytes32,bytes) view returns (bytes4)']),

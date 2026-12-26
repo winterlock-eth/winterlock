@@ -54,7 +54,7 @@ export function budgetLockName(device: { publicKey: Hex }): string {
 export async function recordStatelessThen<T>(
   db: IDBDatabase,
   core: Core,
-  device: { kind: 'flat'; publicKey: Hex; signer: 'device' | 'member' },
+  device: { kind: 'flat'; publicKey: Hex; signer: 'device' | 'member'; type?: 'leanSphincs160' },
   digest: Uint8Array,
   rec: Pick<StatelessRecord, 'kind' | 'chain' | 'detail'>,
   sign: (records: Uint8Array) => Promise<T>,
@@ -66,7 +66,8 @@ export async function recordStatelessThen<T>(
     const before = encodeDigests(await signaturesOf(db, device.publicKey))
     let step: number
     try {
-      step = await core.call<number>('statelessStep', { records: before, digest })
+      // A leanSPHINCS:160-v1 key has its own limit, which its own step carries.
+      step = await core.call<number>(device.type === 'leanSphincs160' ? 'flatL160Step' : 'statelessStep', { records: before, digest })
     } catch (e) {
       throw new Refused((e as Error).message)
     }

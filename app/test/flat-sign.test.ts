@@ -32,7 +32,7 @@ import { NETWORKS_STAND_IN } from '../src/lib/chain'
 import { type StatelessRecord, all, get } from '../src/lib/db'
 import { readFlatActivity } from '../src/lib/flat-home'
 import { exactUnits } from '../src/lib/amounts'
-import { FACTORY_ABI, connectFlat, readFlat, selectFlatNetwork, setupFlat, teamState, teamVote } from '../src/lib/flat-owner'
+import { FACTORY_ABI, connectFlat, flatPayment, readFlat, selectFlatNetwork, setupFlat, teamState, teamVote } from '../src/lib/flat-owner'
 import { LOW_ETH, LowEth } from '../src/lib/flat-relay'
 import { reviewTransfer } from '../src/lib/flat-transfer'
 import { collect, safeTxHash } from '../src/lib/flows'
@@ -44,7 +44,7 @@ import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
 import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
 import { TEAM_TEXTS, proposeTeam, queuedTx, reviewTeamTransfer, sendTeam, signTeam, teamStanding } from '../src/lib/team-send'
 import { waitsForYou, walletJoin } from '../src/screens/wallet-team'
-import { directCore, freshDb, wasm } from './flat-helpers'
+import { directCore, freshDb, relayerKeyTypes, wasm } from './flat-helpers'
 
 const CHAIN = 11155111
 const RELAYER_DIR = process.env.RELAYER_DIR
@@ -88,7 +88,7 @@ function loseOnce(path: RegExp, when: 'before' | 'after') {
   return spy
 }
 
-describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat wallet: propose, sign, hand in, follow to paid, through the relayer on a copy of Sepolia', () => {
+describe.skipIf(!RELAYER_DIR || !built).each(relayerKeyTypes())('a team Safe’s payment from the flat wallet: propose, sign, hand in, follow to paid, through the relayer on a copy of Sepolia, payment keys of %s', (type) => {
   let anvil: ChildProcess
   let relayer: ChildProcess
   let dir: string
@@ -108,7 +108,7 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     const env = { db: (await freshDb()).db, core: directCore() }
     // Safe's service would be asked on Sepolia: not from a test
     await setServiceOn(env.db, SAFE_SERVICE_ID, false)
-    const set = await setupFlat(env, manager, await connectFlat())
+    const set = await setupFlat(env, manager, await connectFlat(), undefined, type)
     await addSafe(env.db, CHAIN, set.safe, true)
     return { env, manager, owner: set.owner, safe: set.safe }
   }
@@ -379,5 +379,25 @@ describe.skipIf(!RELAYER_DIR || !built)('a team Safe’s payment from the flat w
     } finally {
       spy.mockRestore()
     }
+  })
+
+  it('A pays from its own Safe as the Send screen does: the relayer’s quote covers the vote of its key’s type, and its refund the gas', async () => {
+    const local = await connectFlat()
+    const own = await readFlat(a.env, local)
+    const review = await reviewTransfer(a.env.db, local, own, to, '0.000001')
+    const [paid, refunded] = await Promise.all([to, fee].map((address) => client.getBalance({ address })))
+    const receipt = await flatPayment(a.env, local, review.intent, none, review.quote, review.tree, review.wallet)
+    expect(receipt.status).toBe('success')
+    expect(await client.getBalance({ address: to })).toBe(paid + parseEther('0.000001'))
+    // the vote in the transaction is of the key's type: its proof is most of the calldata
+    const { input } = await client.getTransaction({ hash: receipt.transactionHash })
+    const proof = type === 'leanSphincs160' ? 6_812 : 4_660
+    expect((input.length - 2) / 2).toBeGreaterThan(proof + 13 * 32)
+    expect((input.length - 2) / 2).toBeLessThan(proof + 13 * 32 + 1_000)
+    // the refund is no less than the transaction's fee, and no more than the review said
+    const got = await client.getBalance({ address: fee }) - refunded
+    expect(got).toBeGreaterThanOrEqual(receipt.gasUsed * receipt.effectiveGasPrice)
+    expect(got).toBeLessThanOrEqual(review.quote!.total)
+    expect((await readFlat(a.env, local)).nonce).toBe(own.nonce + 1n)
   })
 })

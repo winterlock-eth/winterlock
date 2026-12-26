@@ -34,7 +34,7 @@ import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
 import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
 import { waitingKey } from '../src/lib/waiting-badge'
 import { waitsForYou, walletJoin, walletWaits } from '../src/screens/wallet-team'
-import { directCore, freshDb, wasm } from './flat-helpers'
+import { directCore, freshDb, relayerKeyTypes, wasm } from './flat-helpers'
 
 const CHAIN = 11155111
 const RELAYER_DIR = process.env.RELAYER_DIR
@@ -63,7 +63,7 @@ async function until(proc: ChildProcess, ready: RegExp, what: string) {
 
 type Wallet = { env: { db: IDBDatabase; core: Core }; manager: Core & { end(): void }; owner: Address; safe: Address }
 
-describe.skipIf(!RELAYER_DIR || !built)('what waits in a team Safe, counted as the Safe counts it, through the relayer on a copy of Sepolia', () => {
+describe.skipIf(!RELAYER_DIR || !built).each(relayerKeyTypes())('what waits in a team Safe, counted as the Safe counts it, through the relayer on a copy of Sepolia, payment keys of %s', (type) => {
   let anvil: ChildProcess
   let relayer: ChildProcess
   let dir: string
@@ -83,7 +83,7 @@ describe.skipIf(!RELAYER_DIR || !built)('what waits in a team Safe, counted as t
     const env = { db: (await freshDb()).db, core: directCore() }
     // Safe's service would be asked on Sepolia: not from a test
     await setServiceOn(env.db, SAFE_SERVICE_ID, false)
-    const set = await setupFlat(env, manager, await connectFlat())
+    const set = await setupFlat(env, manager, await connectFlat(), undefined, type)
     await addSafe(env.db, CHAIN, set.safe, true)
     return { env, manager, owner: set.owner, safe: set.safe }
   }
