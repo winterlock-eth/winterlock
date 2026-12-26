@@ -179,7 +179,7 @@ The first three rows are execution only, measured inside a contract frame: the f
 
 ### The listing of the experimental profile
 
-[flat-leansphincs-160.json](flat-leansphincs-160.json) lists the two contracts and the profile. **The listing approves no deployment on any chain, and it records none.** Its status is `experimental`, and it has no entry for a chain, a deployment flag or a verification flag. A testnet deployment is recorded in [a file of its own](#the-testnet-record-of-the-experimental-profile): on 25 December 2026 this project sent the adapter to Sepolia for a test run. The verifier's address is shared with other projects, and some chains hold it already ([below](#where-the-verifier-is-already-deployed)).
+[flat-leansphincs-160.json](flat-leansphincs-160.json) lists the two contracts and the profile. **The listing approves no deployment on any chain, and it records none.** Its status is `experimental`, and it has no entry for a chain, a deployment flag or a verification flag. A testnet deployment is recorded in [a file of its own](#the-testnet-record-of-the-experimental-profile): on 25 December 2026 this project sent the adapter to Sepolia for a test run, and on 26 December 2026 the verifier and the adapter to Arbitrum Sepolia and Base Sepolia. The verifier's address is shared with other projects, and some chains hold it already ([below](#where-the-verifier-is-already-deployed)).
 
 | | Salt | Predicted address |
 |---|---|---|
@@ -241,8 +241,8 @@ Read on 25 December 2026 through public nodes, in a separate check that is not p
 |---|---|---|
 | Ethereum mainnet | The pinned runtime | 26707699, 25 December 2026 |
 | Sepolia | The pinned runtime | 12389269, 22 December 2026 |
-| Arbitrum Sepolia | None | |
-| Base Sepolia | None | |
+| Arbitrum Sepolia | None. This project created it on 26 December 2026 ([below](#the-testnet-record-of-the-experimental-profile)) | |
+| Base Sepolia | None. This project created it on 26 December 2026 ([below](#the-testnet-record-of-the-experimental-profile)) | |
 
 Repeat the reading with the `cast code` command above before relying on it. On a chain that holds the verifier the script sends the adapter alone. The script still refuses every mainnet, and this record approves nothing.
 
@@ -252,7 +252,9 @@ Repeat the reading with the `cast code` command above before relying on it. On a
 
 On 25 December 2026 the script ran on Sepolia with `--skip-simulation --gas-estimate-multiplier 120`, so that Forge took the node's gas estimate. It kept the verifier it found and sent one transaction, the adapter's, which used 1,085,386 gas in block 12410668. `verifyDeployed(11155111)` passed afterwards.
 
-The same day [the exit to Safe's signer](test/flat/LeanSphincs160Exit.t.sol) ran there with real transactions, once with a Safe 1.4.1 and once with a Safe 1.5.0, both created for the test with throwaway keys. The reference signer made the signatures. Each Safe paid through the member `0xD9D6e721191443FF15e76E4E8919a94bc47eaD95`, replaced the member by Safe's signer for the same public key with one `swapOwner` transaction, and paid again through that signer.
+On 26 December 2026 the script ran on Arbitrum Sepolia and on Base Sepolia, after a rehearsal on a local fork of each. Neither chain held the verifier, so the script sent two transactions on each: the verifier's creation, which used 2,286,781 gas, and the adapter's, which used 176,228. Arbitrum Sepolia holds them from blocks 341157057 and 341157059, Base Sepolia from blocks 76755291 and 76755293. On both chains a second endpoint returned the two pinned runtime hashes, `verifyDeployed` passed, the verifier answered true for a fixture signature and false for the same signature over another message, both through `eth_call`, and a second run of the script sent nothing. Neither chain held Safe's `LeanSphincsSignerFactory` at the address it has on Sepolia when read that day, so the exit to Safe's signer was not run there.
+
+On 25 December 2026 [the exit to Safe's signer](test/flat/LeanSphincs160Exit.t.sol) ran there with real transactions, once with a Safe 1.4.1 and once with a Safe 1.5.0, both created for the test with throwaway keys. The reference signer made the signatures. Each Safe paid through the member `0xD9D6e721191443FF15e76E4E8919a94bc47eaD95`, replaced the member by Safe's signer for the same public key with one `swapOwner` transaction, and paid again through that signer.
 
 | | Safe 1.4.1 `0xFedA50cB64B5001346AD9301A987bD1434a614F8` | Safe 1.5.0 `0x13521a6c218778f35117cFB0E8a3a82d7195fee3` |
 |---|---|---|
