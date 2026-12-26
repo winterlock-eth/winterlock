@@ -228,6 +228,30 @@ pub fn leansphincs160_key(master: &Node, account: u32, key_index: u32) -> Result
     key
 }
 
+/// The seed of a leanSPHINCS:160-v1 key that a device makes for itself, from the device's 32
+/// random bytes: `leansphincs160_seed(&phrase_master(entropy)?, 0, 0)`.
+///
+/// The rule. A device's key is not a key of the wallet's recovery words. Its 32 random bytes are
+/// the BIP-39 entropy of a 24-word phrase of the key's own, without a passphrase, and the key is
+/// that phrase's default key: account 0, key 0. So every leanSPHINCS:160-v1 key of the wallet is a
+/// key by the ERC's path, whether it comes from recovery words or from a device. The 32 bytes can
+/// be written as 24 words ([`phrase::to_phrase`]), and a program that follows the same path makes
+/// the key again from them.
+///
+/// This is another derivation than [`crate::derive`] and [`crate::hbkd`], which make a device's
+/// keys of the older types from its random bytes: the same 32 bytes give unrelated keys there and
+/// here. Each call makes BIP-39's seed again, one PBKDF2 of 2,048 rounds.
+pub fn leansphincs160_device_seed(entropy: &[u8; 32]) -> Result<[u8; 32], Error> {
+    Ok(leansphincs160_seed(&phrase_master(entropy)?, 0, 0))
+}
+
+/// The key of [`leansphincs160_device_seed`], made on this core as [`leansphincs160_key`] makes
+/// one: `leansphincs160_key(&phrase_master(entropy)?, 0, 0)`. A device that stores the key's kept
+/// nodes opens it again from the seed and those nodes ([`leansphincs160::Key::from_nodes`]).
+pub fn leansphincs160_device_key(entropy: &[u8; 32]) -> Result<leansphincs160::Key, Error> {
+    leansphincs160_key(&phrase_master(entropy)?, 0, 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

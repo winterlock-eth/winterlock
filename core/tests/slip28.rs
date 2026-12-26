@@ -169,6 +169,36 @@ fn the_ercs_test_case() {
     assert_eq!(hex::encode(&m.child(b"SLIP-0021").child(b"Wallet identifier").key()[..4]), "e43d47b6");
 }
 
+/// A device's own key. Its 32 random bytes are the entropy of a 24-word phrase of the key's own,
+/// and the key is that phrase's default key (account 0, key 0). For 32 zero bytes the phrase is
+/// the one of the ERC's test case, so the key is the ERC's.
+#[test]
+fn a_devices_key_is_its_phrases_default_key() {
+    use winterlock_core::derive::erc8499;
+    for entropy in [[0u8; 32], [0x7f; 32], core::array::from_fn(|i| i as u8)] {
+        let m = slip28::phrase_master(&entropy).unwrap();
+        let seed = slip28::leansphincs160_device_seed(&entropy).unwrap();
+        assert_eq!(seed, slip28::leansphincs160_seed(&m, 0, 0));
+        // the older key types take the same bytes through another derivation: other seeds
+        let root = erc8499::device_root(&entropy);
+        assert_ne!(seed, erc8499::stateless_f_key_seed(&root).unwrap());
+        assert_ne!(seed, erc8499::stateless_key_seed(&root).unwrap());
+    }
+    assert_eq!(
+        slip28::leansphincs160_device_seed(&[0; 32]).unwrap(),
+        h32("780ad1491a2735664ceddb6077a3eb46a974ee8a07fa17b8beb7f1a763182e2a")
+    );
+    let key = slip28::leansphincs160_device_key(&[0; 32]).unwrap();
+    assert_eq!(
+        hex::encode(&key.public_key()),
+        "c285e3b706252a6dc552f27363c3f22480ac3d5d1006ffed64e9401431b441f118845176b7afd8c5"
+    );
+    // the same key as the long form makes: the public key and the nodes a device stores
+    let long = slip28::leansphincs160_key(&slip28::phrase_master(&[0; 32]).unwrap(), 0, 0).unwrap();
+    assert_eq!((key.public_key(), key.kept_nodes()), (long.public_key(), long.kept_nodes()));
+    assert_eq!((key.profile(), key.kept_level(), key.kept_nodes_bytes().len()), (Profile::Standard, l::DEFAULT_KEPT_LEVEL, 10_240));
+}
+
 /// The entry points from a phrase as the core holds it, 24 words and 12 words, against the
 /// reference code's seeds for the same words.
 #[test]
