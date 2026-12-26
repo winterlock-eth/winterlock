@@ -13,7 +13,7 @@ use wasm_bindgen_test::wasm_bindgen_test as test;
 
 use common::{L160_EXIT, arr, bytes, load, str_};
 use winterlock_core::leansphincs160::{self as l, Key, Profile};
-use winterlock_core::leansphincs160_budget::{Signed, Step, replay, sign};
+use winterlock_core::leansphincs160_budget::{DEVICE_LIMIT, Signed, Step, replay, sign};
 use winterlock_core::stateless::budget::{Budget, Decision, Digest, decide, read};
 
 /// The exit test's key, standard profile.
@@ -151,6 +151,23 @@ fn only_the_recorded_digest_signs() {
     assert_eq!(sign(&key, &full, &digest(2)), Ok(Step::Spent));
     let last = Budget { count: l::STANDARD_LIMIT - 1, ..full };
     assert_eq!(sign(&key, &last, &digest(2)), Ok(Step::Write(digest(2))));
+}
+
+/// The limit of a device's own key: half of upstream's, so that twice this limit is inside
+/// upstream's, and a limit that `sign` takes.
+#[test]
+fn the_device_limit() {
+    assert_eq!((DEVICE_LIMIT, 2 * DEVICE_LIMIT), (65_343, l::STANDARD_LIMIT - 1));
+    let key = key();
+    let mut b = replay(DEVICE_LIMIT, &[]).unwrap();
+    assert_eq!(b, Budget::new(DEVICE_LIMIT));
+    assert_eq!(sign(&key, &b, &digest(1)), Ok(Step::Write(digest(1))));
+    read(&mut b, &digest(1)).unwrap();
+    assert!(matches!(sign(&key, &b, &digest(1)), Ok(Step::Signed(_))));
+    // at the limit only the last digest signs
+    let full = Budget { limit: DEVICE_LIMIT, count: DEVICE_LIMIT, last: Some(digest(1)) };
+    assert!(matches!(sign(&key, &full, &digest(1)), Ok(Step::Signed(_))));
+    assert_eq!(sign(&key, &full, &digest(2)), Ok(Step::Spent));
 }
 
 #[test]
