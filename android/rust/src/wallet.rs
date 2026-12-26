@@ -3,6 +3,9 @@
 //! one guardian key instead, and no wallet. Kotlin seals each new state and reads it back before
 //! it asks for a signature. The recovery words never enter the state.
 //!
+//! A payment key has the type its grant names: leanSPHINCS-f, or leanSPHINCS:160-v1. The keys
+//! from words and a guardian's key are leanSPHINCS-f.
+//!
 //! review() shows a request. reserve() records its digests and makes a payment key if the request
 //! needs one. sign() signs only digests that the state it is given already records.
 use crate::{
@@ -17,7 +20,10 @@ use winterlock_core::{
     hex,
     keccak::keccak256_parts,
     leansphincs_f::{DEFAULT_KEPT_LEVEL, Key},
+    leansphincs160::{self, key_material},
+    leansphincs160_budget::{self, Step},
     safe::Account,
+    slip28,
     stateless::{
         DEVICE_KEY_BUDGET,
         budget::{Budget, Decision, decide, read},
@@ -25,7 +31,9 @@ use winterlock_core::{
     },
 };
 
-const MAGIC: &[u8; 4] = b"WLP2";
+const MAGIC: &[u8; 4] = b"WLP3";
+/// The second format, still read: every stored key is a leanSPHINCS-f key, and none names its type.
+const SECOND: &[u8; 4] = b"WLP2";
 /// The first format, still read: one manager key and no guardian.
 const FIRST: &[u8; 4] = b"WLP1";
 const ZERO: Word = [0; 32];
@@ -38,6 +46,9 @@ const MAX_MANAGERS: usize = 16;
 /// Releases kept on a guardian's phone, to warn about a second one for another key.
 const MAX_RELEASES: usize = 16;
 const KEPT: usize = 1 << (STATELESS_F_B - DEFAULT_KEPT_LEVEL);
+const KEPT_160: usize = 1 << (leansphincs160::Profile::Standard.b() - leansphincs160::DEFAULT_KEPT_LEVEL);
+/// Half of what the type allows, so that one complete loss of the count stays inside it.
+const LIMIT_160: u64 = leansphincs160::STANDARD_LIMIT / 2;
 
 type Result<T> = core::result::Result<T, InputError>;
 
@@ -57,12 +68,13 @@ struct Log {
 }
 
 impl Log {
-    /// Record a request's digests. The same request again costs nothing: signing is deterministic.
-    fn record(&mut self, digests: &[Word]) -> Result<()> {
+    /// Record a request's digests, up to the `limit` of the key's type. The same request again
+    /// costs nothing: signing is deterministic.
+    fn record(&mut self, digests: &[Word], limit: u64) -> Result<()> {
         if self.last == digests {
             return Ok(());
         }
-        let mut b = Budget { limit: DEVICE_KEY_BUDGET, count: self.count, last: self.last.last().copied() };
+        let mut b = Budget { limit, count: self.count, last: self.last.last().copied() };
         for digest in digests {
             if let Decision::Spent = decide(&b, digest) {
                 return Err(refuse("This key has reached its signing limit. Replace it first."));
@@ -76,13 +88,42 @@ impl Log {
     }
 }
 
+/// The nodes a key stores, so that signing doesn't make it again from its seed. They tell its type.
+enum Kept {
+    F(Vec<[u8; 16]>),
+    L160(Vec<[u8; 20]>),
+}
+
 /// A random key that the phone keeps: a payment key, or a guardian's.
 struct Stored {
+    /// What the member stores for the key and what requests name: a leanSPHINCS-f public key, or
+    /// the hash of a 160 key's 40 bytes.
     public: Word,
     seed: [u8; 32],
-    /// The nodes a key stores, so that signing doesn't make it again from its seed.
-    kept: Vec<[u8; 16]>,
+    kept: Kept,
     log: Log,
+}
+
+/// A stored key, opened to sign.
+enum Opened {
+    F(Key),
+    L160(leansphincs160::Key),
+}
+
+/// The key that signs a statement: one from words, or a stored one.
+#[derive(Clone, Copy)]
+enum Signer<'a> {
+    F(&'a Key),
+    L160(&'a leansphincs160::Key),
+}
+
+impl Opened {
+    fn signer(&self) -> Signer<'_> {
+        match self {
+            Self::F(key) => Signer::F(key),
+            Self::L160(key) => Signer::L160(key),
+        }
+    }
 }
 
 struct PaymentKey {
@@ -149,22 +190,36 @@ impl Input<'_> {
         let n = u32::from_be_bytes(self.take()?) as usize;
         if n > max { Err(damaged()) } else { Ok(n) }
     }
-    fn log(&mut self) -> Result<Log> {
+    /// A log of at most `most` digests in its last request, within the `limit` of its key's type.
+    fn log(&mut self, limit: u64, most: usize) -> Result<Log> {
         let count = self.u64()?;
-        let n = self.count(3)?;
+        let n = self.count(most)?;
         let last = (0..n).map(|_| self.take()).collect::<Result<Vec<_>>>()?;
-        if count > DEVICE_KEY_BUDGET || (n as u64) > count {
+        if count > limit || (n as u64) > count {
             return Err(damaged());
         }
         Ok(Log { count, last })
     }
-    fn stored(&mut self) -> Result<Stored> {
-        Ok(Stored {
-            public: self.take()?,
-            seed: self.take()?,
-            kept: (0..KEPT).map(|_| self.take()).collect::<Result<_>>()?,
-            log: self.log()?,
-        })
+    fn manager_log(&mut self) -> Result<Log> {
+        self.log(DEVICE_KEY_BUDGET, 3)
+    }
+    /// `typed`: the key names its type. Before the third format, every key was leanSPHINCS-f.
+    fn stored(&mut self, typed: bool) -> Result<Stored> {
+        let code = if typed { self.take::<1>()?[0] } else { Profile::LeanSphincsF.code() };
+        let (public, seed) = (self.take()?, self.take()?);
+        // Whole from here on, so that its seed is wiped if the rest can't be read.
+        let mut key = Stored { public, seed, kept: Kept::F(Vec::new()), log: Log::default() };
+        if code == Profile::LeanSphincsF.code() {
+            key.kept = Kept::F((0..KEPT).map(|_| self.take()).collect::<Result<_>>()?);
+            key.log = self.log(DEVICE_KEY_BUDGET, 3)?;
+        } else if code == Profile::LeanSphincs160.code() {
+            key.kept = Kept::L160((0..KEPT_160).map(|_| self.take()).collect::<Result<_>>()?);
+            // A request has one digest for such a key.
+            key.log = self.log(LIMIT_160, 1)?;
+        } else {
+            return Err(damaged());
+        }
+        Ok(key)
     }
 }
 
@@ -175,9 +230,13 @@ fn put_log(out: &mut Vec<u8>, log: &Log) {
 }
 
 fn put_stored(out: &mut Vec<u8>, key: &Stored) {
+    out.push(key.profile().code());
     out.extend(key.public);
     out.extend(key.seed);
-    out.extend(key.kept.as_flattened());
+    match &key.kept {
+        Kept::F(nodes) => out.extend(nodes.as_flattened()),
+        Kept::L160(nodes) => out.extend(nodes.as_flattened()),
+    }
     put_log(out, &key.log);
 }
 
@@ -186,10 +245,11 @@ impl Wallet {
         let mut r = Input(bytes);
         let magic = r.take::<4>()?;
         let genesis: Word = r.take()?;
+        let typed = magic == *MAGIC;
         let managers = if magic == *FIRST {
-            vec![(genesis, r.log()?)]
-        } else if magic == *MAGIC {
-            (0..r.count(MAX_MANAGERS)?).map(|_| Ok((r.take()?, r.log()?))).collect::<Result<_>>()?
+            vec![(genesis, r.manager_log()?)]
+        } else if typed || magic == *SECOND {
+            (0..r.count(MAX_MANAGERS)?).map(|_| Ok((r.take()?, r.manager_log()?))).collect::<Result<_>>()?
         } else {
             return Err(damaged());
         };
@@ -203,7 +263,7 @@ impl Wallet {
                 plan: r.take()?,
                 stamp: r.take()?,
                 safe: r.take()?,
-                key: r.stored()?,
+                key: r.stored(typed)?,
                 votes: Vec::new(),
             };
             for _ in 0..r.count(MAX_VOTES)? {
@@ -211,10 +271,13 @@ impl Wallet {
             }
             keys.push(k);
         }
-        let guardian = match if magic == *MAGIC { r.take::<1>()?[0] } else { 0 } {
+        let guardian = match if magic == *FIRST { 0 } else { r.take::<1>()?[0] } {
             0 => None,
             1 => {
-                let mut g = Guardian { key: r.stored()?, released: Vec::new() };
+                let mut g = Guardian { key: r.stored(typed)?, released: Vec::new() };
+                if g.key.profile() != Profile::LeanSphincsF {
+                    return Err(damaged());
+                }
                 for _ in 0..r.count(MAX_RELEASES)? {
                     g.released.push((r.u64()?, r.u64()?, r.take()?));
                 }
@@ -285,7 +348,7 @@ impl Wallet {
     }
 
     fn record(&mut self, key: &Word, digests: &[Word]) -> Result<()> {
-        self.managers.iter_mut().find(|(k, _)| k == key).ok_or_else(damaged)?.1.record(digests)
+        self.managers.iter_mut().find(|(k, _)| k == key).ok_or_else(damaged)?.1.record(digests, DEVICE_KEY_BUDGET)
     }
 
     /// Made from words and never used. Such a phone takes over the wallet that the first request
@@ -325,6 +388,9 @@ impl Wallet {
 /// Everything that identifies a grant except its deadline and whether the retirement is still due.
 fn place(r: &Request, plan: &Word, stamp: &Word, g: &Grant) -> Result<Word> {
     let head = g.effective().map_err(refuse)?;
+    // The first key type isn't named, so that the keys an earlier version made keep their place.
+    let code = [g.profile.code()];
+    let named: &[u8] = if g.profile == Profile::LeanSphincsF { &[] } else { &code };
     Ok(keccak256_parts(&[
         b"Winterlock.phone.key.v1",
         &r.chain.to_be_bytes(),
@@ -337,6 +403,7 @@ fn place(r: &Request, plan: &Word, stamp: &Word, g: &Grant) -> Result<Word> {
         &head.digest,
         &head.epoch.to_be_bytes(),
         &head.writes.to_be_bytes(),
+        named,
     ]))
 }
 
@@ -369,19 +436,91 @@ fn payment_seed(random: &[u8; 32]) -> Result<[u8; 32]> {
         .map_err(|e| refuse(&e.to_string()))
 }
 
+/// The seed of a 160 key that isn't from the wallet's words. The 32 random bytes are the entropy
+/// of 24 words of the key's own, and the key is those words' default key by ERC-8499: another
+/// derivation than payment_seed's, so the same bytes never give keys of both types.
+fn seed_160(random: &[u8; 32]) -> Result<[u8; 32]> {
+    let master = slip28::phrase_master(random).map_err(|e| refuse(&e.to_string()))?;
+    Ok(slip28::leansphincs160_seed(&master, 0, 0))
+}
+
 impl Stored {
-    fn make(seed: [u8; 32]) -> Result<Self> {
-        let key = Key::new(&payment_seed(&seed)?, STATELESS_F_B, DEFAULT_KEPT_LEVEL).map_err(|e| refuse(&e.to_string()))?;
-        Ok(Self { public: key.public_key(), seed, kept: key.kept_nodes().to_vec(), log: Log::default() })
+    /// A new key of a payment key's type from 32 random bytes.
+    fn make(seed: [u8; 32], profile: Profile) -> Result<Self> {
+        let failed = |e: winterlock_core::Error| refuse(&e.to_string());
+        let (public, kept) = match profile {
+            Profile::LeanSphincsF => {
+                let key = Key::new(&payment_seed(&seed)?, STATELESS_F_B, DEFAULT_KEPT_LEVEL).map_err(failed)?;
+                (key.public_key(), Kept::F(key.kept_nodes().to_vec()))
+            }
+            Profile::LeanSphincs160 => {
+                let mut derived = seed_160(&seed)?;
+                let key = leansphincs160::Key::new(&derived, leansphincs160::Profile::Standard, leansphincs160::DEFAULT_KEPT_LEVEL);
+                wipe(&mut derived);
+                let key = key.map_err(failed)?;
+                (key_material(&key.public_key()), Kept::L160(key.kept_nodes().to_vec()))
+            }
+            _ => return Err(refuse("This phone can't make a key of that type.")),
+        };
+        Ok(Self { public, seed, kept, log: Log::default() })
     }
 
-    /// Reopen the key from its stored nodes, which must still give its public key.
-    fn open(&self) -> Result<Key> {
-        let seed = payment_seed(&self.seed)?;
-        Key::from_nodes(&seed, STATELESS_F_B, DEFAULT_KEPT_LEVEL, self.kept.clone())
-            .ok()
-            .filter(|key| key.public_key() == self.public)
-            .ok_or_else(damaged)
+    fn profile(&self) -> Profile {
+        match self.kept {
+            Kept::F(_) => Profile::LeanSphincsF,
+            Kept::L160(_) => Profile::LeanSphincs160,
+        }
+    }
+
+    /// Reopen the key from its stored nodes, which must still give what the member stores for it.
+    fn open(&self) -> Result<Opened> {
+        match &self.kept {
+            Kept::F(kept) => Key::from_nodes(&payment_seed(&self.seed)?, STATELESS_F_B, DEFAULT_KEPT_LEVEL, kept.clone())
+                .ok()
+                .filter(|key| key.public_key() == self.public)
+                .map(Opened::F),
+            Kept::L160(kept) => {
+                let mut derived = seed_160(&self.seed)?;
+                let key = leansphincs160::Key::from_nodes(
+                    &derived,
+                    leansphincs160::Profile::Standard,
+                    leansphincs160::DEFAULT_KEPT_LEVEL,
+                    kept.clone(),
+                );
+                wipe(&mut derived);
+                key.ok().filter(|key| key_material(&key.public_key()) == self.public).map(Opened::L160)
+            }
+        }
+        .ok_or_else(damaged)
+    }
+
+    /// Record a request's digests in the key's log.
+    fn record(&mut self, digests: &[Word]) -> Result<()> {
+        match self.kept {
+            Kept::F(_) => self.log.record(digests, DEVICE_KEY_BUDGET),
+            // The 160 type signs through a machine that holds one digest, the newest. No request
+            // asks such a key for more.
+            Kept::L160(_) if digests.len() == 1 => self.log.record(digests, LIMIT_160),
+            Kept::L160(_) => Err(damaged()),
+        }
+    }
+}
+
+/// Sign a digest that the key's log records for its last request, and nothing else.
+fn sign(key: Signer<'_>, log: &Log, digest: &Word) -> Result<Vec<u8>> {
+    let unrecorded = || refuse("The phone has no record of this approval. Scan the request again.");
+    if !log.last.contains(digest) {
+        return Err(unrecorded());
+    }
+    match key {
+        Signer::F(key) => stateless_sign(key, digest).map_err(|e| refuse(&e.to_string())),
+        Signer::L160(key) => {
+            let budget = Budget { limit: LIMIT_160, count: log.count, last: log.last.last().copied() };
+            match leansphincs160_budget::sign(key, &budget, digest).map_err(|e| refuse(&e.to_string()))? {
+                Step::Signed(signed) => Ok(signed.into_member_proof()),
+                Step::Spent | Step::Write(_) => Err(unrecorded()),
+            }
+        }
     }
 }
 
@@ -450,7 +589,7 @@ pub fn guardian_create(fresh: Vec<u8>) -> Result<Vec<u8>> {
     if seed == [0; 32] {
         return Err(refuse("The phone couldn't make a guardian key."));
     }
-    let guardian = Guardian { key: Stored::make(seed)?, released: Vec::new() };
+    let guardian = Guardian { key: Stored::make(seed, Profile::LeanSphincsF)?, released: Vec::new() };
     Ok(Wallet { genesis: ZERO, managers: Vec::new(), keys: Vec::new(), guardian: Some(guardian) }.encode())
 }
 
@@ -518,7 +657,7 @@ pub fn wallet_reserve(
         let digest = r.vote_digest().map_err(refuse)?.1;
         let at = w.voter(&r)?;
         let k = &mut w.keys[at];
-        k.key.log.record(&[digest])?;
+        k.key.record(&[digest])?;
         if let Some(nonce) = vote_nonce(&r)
             && !k.votes.contains(&(nonce, digest))
         {
@@ -531,7 +670,7 @@ pub fn wallet_reserve(
     };
     if let Some(g) = &mut w.guardian {
         let digests: Vec<Word> = r.statements(None).map_err(refuse)?.iter().map(|s| s.digest).collect();
-        g.key.log.record(&digests)?;
+        g.key.record(&digests)?;
         if let Management::Release(s) = action {
             let released = (r.chain, s.era, s.material);
             if !g.released.contains(&released) {
@@ -562,7 +701,7 @@ pub fn wallet_reserve(
                     if seed == [0; 32] || w.keys.iter().any(|k| k.key.seed == seed) || w.keys.len() == MAX_KEYS {
                         return Err(refuse("The phone couldn't make a new payment key."));
                     }
-                    let key = Stored::make(seed)?;
+                    let key = Stored::make(seed, g.profile)?;
                     w.keys.push(PaymentKey {
                         place,
                         chain: r.chain,
@@ -604,7 +743,7 @@ pub fn wallet_reserve(
         statements.iter().filter(|s| (s.op == 2) == possession).map(|s| s.digest).collect()
     };
     match (payment, made) {
-        (Some(at), _) => w.keys[at].key.log.record(&of(true))?,
+        (Some(at), _) => w.keys[at].key.record(&of(true))?,
         (None, Some(next)) => w.record(&next, &of(true))?,
         (None, None) => {}
     }
@@ -623,44 +762,38 @@ pub fn wallet_sign(
 ) -> Result<Vec<u8>> {
     let (w, r) = open(Secret(state), &request, now)?;
     let unrecorded = || refuse("The phone has no record of this approval. Scan the request again.");
-    let sign = |key: &Key, log: &Log, digest: &Word| {
-        if !log.last.contains(digest) {
-            return Err(unrecorded());
-        }
-        stateless_sign(key, digest).map_err(|e| refuse(&e.to_string()))
-    };
     let reply = |parts: &[Vec<u8>]| r.reply(&parts.iter().map(Vec::as_slice).collect::<Vec<_>>());
     let Body::Management { by, action, .. } = &r.body else {
         let k = &w.keys[w.voter(&r)?];
         let key = k.key.open()?;
         let digest = r.vote_digest().map_err(refuse)?.1;
-        return Ok(reply(&[sign(&key, &k.key.log, &digest)?]));
+        return Ok(reply(&[sign(key.signer(), &k.key.log, &digest)?]));
     };
     if let Some(g) = &w.guardian {
         let key = g.key.open()?;
         let statements = r.statements(None).map_err(refuse)?;
-        let proofs = statements.iter().map(|s| sign(&key, &g.key.log, &s.digest)).collect::<Result<Vec<_>>>()?;
+        let proofs = statements.iter().map(|s| sign(key.signer(), &g.key.log, &s.digest)).collect::<Result<Vec<_>>>()?;
         return Ok(reply(&proofs));
     }
     // reserve() records the wallet that an unused phone takes over, before anything is signed.
     if r.genesis != w.genesis {
         return Err(unrecorded());
     }
-    let manager = w.unlocked(&manager, &by.key)?;
+    let manager = Signer::F(w.unlocked(&manager, &by.key)?);
     let log = w.manager_log(&by.key)?;
     let opened;
-    let made: Option<(Word, &Key, &Log)> = match action {
+    let made: Option<(Word, Signer<'_>, &Log)> = match action {
         Management::Grant(g @ Grant { holder: Holder::Phone, .. }) => {
             let place = place(&r, &by.plan, &by.stamp, g)?;
             let k = w.keys.iter().find(|k| k.place == place).ok_or_else(unrecorded)?;
             opened = k.key.open()?;
-            Some((k.key.public, &opened, &k.key.log))
+            Some((k.key.public, opened.signer(), &k.key.log))
         }
         Management::Rotate { .. } => {
             let next = &next.as_ref().ok_or_else(|| refuse(NEEDS_NEXT))?.0;
             let public = next.public_key();
             let (_, log) = w.managers.iter().find(|(key, _)| *key == public && *key != by.key).ok_or_else(unrecorded)?;
-            Some((public, next, log))
+            Some((public, Signer::F(next), log))
         }
         _ => None,
     };
@@ -672,7 +805,7 @@ pub fn wallet_sign(
     }
     for s in r.statements(made.map(|(public, ..)| public)).map_err(refuse)? {
         parts.push(match (&made, s.op) {
-            (Some((_, key, log)), 2) => sign(key, log, &s.digest)?,
+            (Some((_, key, log)), 2) => sign(*key, log, &s.digest)?,
             _ => sign(manager, log, &s.digest)?,
         });
     }
@@ -798,6 +931,7 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
                 Profile::LeanSphincsF => "leanSPHINCS-f",
                 Profile::LeanSphincs => "leanSPHINCS",
                 Profile::D6 => "One-time keys (D6)",
+                Profile::LeanSphincs160 => "leanSPHINCS:160-v1",
             };
             out.line("Key type", name);
             if *enable {

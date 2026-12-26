@@ -17,13 +17,13 @@ class WalletSessionTest {
     private val session get() = WalletSession(CompanionStore(dir, ring) {}) { time * 1000 }
     private fun <T> words(use: (Manager) -> T) = Manager(ByteArray(32) { 7 }).use(use)
 
-    /** A payment key on this phone for the shared Safe [scope]. */
-    private fun grant(scope: Int): ByteArray {
+    /** A payment key of the type [profile] on this phone for the shared Safe [scope]. */
+    private fun grant(scope: Int, profile: Int = 1): ByteArray {
         val genesis = session.setupCode().copyOfRange(4, 36)
         return ByteBuffer.allocate(512).run {
             put("WLQ1".toByteArray()).put(1).putLong(11_155_111).put(genesis)
             put(ByteArray(32) { 1 }).put(ByteArray(32) { 2 }).put(1).put(genesis)
-            put(0).put(1).putLong(1).putLong(2) // phone holder, leanSPHINCS-f, the first shared row
+            put(0).put(profile.toByte()).putLong(1).putLong(2) // phone holder, key type, the first shared row
             put(ByteArray(48)).put(0).put(ByteArray(32)).put(ByteArray(20) { scope.toByte() }).put(8)
             putLong(time + 3600)
             array().copyOf(position())
@@ -47,6 +47,22 @@ class WalletSessionTest {
         assertArrayEquals(reply, words { session.approve(session.review(review.request), it) })
         // The first review no longer matches what the phone holds.
         assertThrows(WalletSession.StaleReview::class.java) { words { session.approve(review, it) } }
+    }
+
+    @Test
+    fun aKeyOfTheNewTypeSignsFromTheSealedStore() {
+        words { session.create(it) }
+        val review = session.review(grant(5, profile = 4))
+        assertEquals("Sign for a shared Safe", review.display.title)
+        val reply = words { session.approve(review, it) }
+        // The key's material, the manager's proof, and the new key's own: its public key and signature.
+        assertEquals(4 + 1 + 32 + 32 + 4660 + 6812, reply.size)
+        assertArrayEquals(reply, words { session.approve(session.review(review.request), it) })
+        // The other type for the same Safe is another key, and both stay in the store.
+        val first = words { session.approve(session.review(grant(5)), it) }
+        assertEquals(4 + 1 + 32 + 32 + 2 * 4660, first.size)
+        assertFalse(reply.copyOfRange(37, 69).contentEquals(first.copyOfRange(37, 69)))
+        assertArrayEquals(reply, words { session.approve(session.review(review.request), it) })
     }
 
     @Test

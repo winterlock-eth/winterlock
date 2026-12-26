@@ -41,6 +41,9 @@ pub enum Profile {
     LeanSphincsF,
     LeanSphincs,
     D6,
+    /// leanSPHINCS:160-v1, standard profile. A payment key's type only. Its material is the
+    /// Keccak-256 hash of the 40-byte public key, and its proof is that key and the signature.
+    LeanSphincs160,
 }
 
 impl Profile {
@@ -49,15 +52,33 @@ impl Profile {
             1 => Ok(Self::LeanSphincsF),
             2 => Ok(Self::LeanSphincs),
             3 => Ok(Self::D6),
+            4 => Ok(Self::LeanSphincs160),
             _ => Err("Unknown key type."),
         }
     }
 
+    /// The number that stands for the key type in a request.
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::LeanSphincsF => 1,
+            Self::LeanSphincs => 2,
+            Self::D6 => 3,
+            Self::LeanSphincs160 => 4,
+        }
+    }
+
+    /// The key type of a manager, a successor or a guardian.
     fn reusable(byte: u8) -> Result<Self> {
         match Self::of(byte)? {
             Self::D6 => Err("A one-time key can't hold this role."),
+            Self::LeanSphincs160 => Err("That key type is only for payment keys."),
             p => Ok(p),
         }
+    }
+
+    /// Whether a payment key can have this type, on the phone or on the computer.
+    pub const fn pays(self) -> bool {
+        matches!(self, Self::LeanSphincsF | Self::LeanSphincs160)
     }
 
     pub const fn id(self) -> Word {
@@ -69,6 +90,10 @@ impl Profile {
                 h32("b2b1d08210a49d310e066a30f2bd10a0cd2dda24a4a2664bf8b0b0bc6eb6106f")
             }
             Self::D6 => h32("c777b4d3beb8e9a52b221b8b71e5926afbd69156442f9b5b25afdaae282d03e5"),
+            // Fixed by contracts/flat-leansphincs-160.json, the same on every chain.
+            Self::LeanSphincs160 => {
+                h32("74243644039c4ae8ac0830a06dc0536f66f8ea3da79889af76133e445ec30eba")
+            }
         }
     }
 }
@@ -103,7 +128,8 @@ pub struct Grant {
     pub row: u128,
     pub head: Head,
     pub retire: bool,
-    /// Zero until the phone has made its key.
+    /// What the member stores for the key: the public key, or its hash for the 160 type. Zero
+    /// until the phone has made its key.
     pub material: Word,
     pub scope: Address,
     pub rights: u8,
@@ -507,7 +533,7 @@ fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: u64) -> Result<B
             };
             let g = Grant {
                 holder,
-                profile: Profile::reusable(r.byte()?)?,
+                profile: Profile::of(r.byte()?)?,
                 row: u128::from_be_bytes(r.fixed()?),
                 head: r.head()?,
                 retire: r.flag()?,
@@ -519,12 +545,16 @@ fn management(kind: u8, r: &mut Reader<'_>, place: &Place, now: u64) -> Result<B
                 return Err("The key in this request doesn't match who should hold it.");
             }
             if holder == Holder::Guardian {
+                Profile::reusable(g.profile.code())?;
                 if g.row != GUARDIAN || g.rights != 32 || g.scope != NONE || g.retire {
                     return Err("A guardian can only get the right to recover.");
                 }
             } else {
                 place.check_scope(g.row, &g.scope)?;
-                if g.profile != Profile::LeanSphincsF || g.rights != if g.row == DEVICE { 24 } else { 8 } {
+                if !g.profile.pays() {
+                    return Err("A payment key can't have that key type.");
+                }
+                if g.rights != if g.row == DEVICE { 24 } else { 8 } {
                     return Err("These rights don't fit a payment key.");
                 }
                 if g.retire && g.row != DEVICE {
