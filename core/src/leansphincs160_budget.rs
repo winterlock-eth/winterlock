@@ -63,8 +63,19 @@
 use alloc::vec::Vec;
 
 use crate::Error;
-use crate::leansphincs160::{Key, PK_BYTES};
+use crate::leansphincs160::{Key, PK_BYTES, STANDARD_LIMIT};
 use crate::stateless::budget::{self, Budget, Decision, Digest};
+
+/// The limit a device sets for a key of the standard profile that it made itself: half of
+/// upstream's limit, 65,343 records.
+///
+/// Why half. A device that loses its whole count once (its records set back to none, for example
+/// by a restored backup or cleared storage) and then counts to this limit again has recorded at
+/// most twice this limit, 130,686 digests, which is still inside upstream's limit. This is a
+/// margin chosen here, not something proved. It covers one such loss, not two, and not a second
+/// device with the same key.
+pub const DEVICE_LIMIT: u64 = STANDARD_LIMIT / 2;
+const _: () = assert!(2 * DEVICE_LIMIT <= STANDARD_LIMIT);
 
 /// What a request to sign gives: the machine's `Decision`, with the signature in the place of
 /// `Sign`.

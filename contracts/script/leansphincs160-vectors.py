@@ -11,12 +11,14 @@ Run from anywhere, with -I so that Python loads nothing from the current directo
     python3 -I contracts/script/leansphincs160-vectors.py adapter
         writes test/fixtures/leansphincs-160-adapter.json: signatures of `digest || 8 zero bytes`, the message
         form of the adapter, and one signature of a message with a non-zero tail, which the adapter must refuse
-    python3 -I contracts/script/leansphincs160-vectors.py rehearsal [LABEL=0xDIGEST ...]
+    python3 -I contracts/script/leansphincs160-vectors.py rehearsal [LABEL=0xDIGEST[,NAME=0xBYTES ...] ...]
         writes test/fixtures/leansphincs-160-rehearsal.json: the public keys of the rehearsal's device and manager
         and their signatures of the digests that test/flat/LeanSphincs160.t.sol computes for its local Safes. A
         label starts with the key's name: `device/...` or `manager/...`. A LABEL=0xDIGEST adds a signature or
         replaces the one of that label, and the others are signed again as they are. The test prints the
         arguments it needs when a digest differs from the file's.
+        For a statement of the member the test also names what the digest is made of, as NAME=0xBYTES after the
+        digest. The script does not read these bytes: it keeps them in the entry (INPUTS below).
     python3 -I contracts/script/leansphincs160-vectors.py exit [LABEL=0xDIGEST ...]
         writes test/fixtures/leansphincs-160-exit.json in the same way for test/flat/LeanSphincs160Exit.t.sol: the
         public key of that test's device and its signatures. Every label starts with `device/`.
@@ -51,6 +53,16 @@ TEST_20_SHA256 = "ed1b4a00c1a1e1b97aae2e8757c9e2a2cc478b469844baf2b54a3390cc2f3b
 TEST_18_SHA256 = "99dcd73810fea1e872decee78fec5b56ed32525eda7f4eb3f33c34e5305abcb7"
 
 LABEL = b"winterlock.eth test only: leanSPHINCS:160-v1 "
+# What the Forge tests record next to a digest of the member, so that the core's signer can make the digest and
+# the proof again from the same inputs (core/tests/flat_owner_160.rs).
+INPUTS = (
+    " An entry of a statement of the member also records what its digest is made of. context is abi.encode(chain, "
+    "member, plan hash, the signer's row, the signer's stamp). A management statement has op (one byte) and body "
+    "(its static ABI tuple, the deadline last). An approval has safe (20 bytes), tx (the Safe transaction's "
+    "fields: to, value, operation as one byte, safeTxGas, baseGas, gasPrice, gasToken, refundReceiver, nonce, "
+    "data) and head (the 416 bytes of the Safe's contract signature before the proof: row, selector, the ten "
+    "SafeTx words and the proof's length). An entry without them is a signature of a Safe transaction hash itself."
+)
 # The fixtures of signed digests: for each, the names of its keys and what the signatures are of.
 SIGNED = {
     "rehearsal": (
@@ -158,20 +170,21 @@ def adapter(signer):
     return out
 
 
-def signed(signer, name, digests):
+def signed(signer, name, entries):
     names, what = SIGNED[name]
     keys = Keys(signer)
     out = header(what + " A label starts with the name of the key that signs. The digests depend on the test's "
                  "addresses, chain and deadlines: when they change, the test prints the new ones and "
-                 "contracts/script/leansphincs160-vectors.py signs them. Public test seeds: never use these keys.")
+                 "contracts/script/leansphincs160-vectors.py signs them. Public test seeds: never use these keys."
+                 + INPUTS)
     out["keys"] = {}
     for key in names:
         seed, pk, _ = keys.get(name + " " + key)
         out["keys"][key] = {"seed": h(seed), "pk": h(pk)}
     out["signatures"] = []
-    for label, digest in sorted(digests.items()):
+    for label, (digest, inputs) in sorted(entries.items()):
         _, _, sig = keys.sign(name + " " + key_of(name, label), digest + bytes(8))
-        out["signatures"].append({"label": label, "digest": h(digest), "sig": h(sig)})
+        out["signatures"].append({"label": label, "digest": h(digest), **inputs, "sig": h(sig)})
     return out
 
 
@@ -245,10 +258,32 @@ def write(name, value):
     print("wrote", os.path.relpath(path_of(name), os.path.join(HERE, "..")))
 
 
-def recorded_digests(name):
+# An entry's own names. Every other name is an input that the test recorded.
+FIXED = ("label", "digest", "sig")
+
+
+def recorded(name):
+    """The file's entries: for each label its digest and the inputs recorded with it."""
     if not os.path.exists(path_of(name)):
         return {}
-    return {s["label"]: bytes.fromhex(s["digest"][2:]) for s in json.load(open(path_of(name)))["signatures"]}
+    return {s["label"]: (bytes.fromhex(s["digest"][2:]), {k: v for k, v in s.items() if k not in FIXED})
+            for s in json.load(open(path_of(name)))["signatures"]}
+
+
+def entry(name, item):
+    """LABEL=0xDIGEST[,NAME=0xBYTES ...] as a label, its digest and its inputs."""
+    first, *rest = item.split(",")
+    label, _, value = first.rpartition("=")
+    if not label or not re.fullmatch(r"0x[0-9a-fA-F]{64}", value):
+        raise SystemExit("expected LABEL=0x followed by 64 hexadecimal digits, got " + first)
+    key_of(name, label)
+    inputs = {}
+    for field in rest:
+        match = re.fullmatch(r"([a-z]+)=(0x(?:[0-9a-f]{2})*)", field)
+        if not match or match[1] in FIXED or match[1] in inputs:
+            raise SystemExit("expected NAME=0x followed by bytes in lower case, got " + field[:80])
+        inputs[match[1]] = match[2]
+    return label, (bytes.fromhex(value[2:]), inputs)
 
 
 def main(args):
@@ -258,20 +293,15 @@ def main(args):
     if args[0] == "adapter" and len(args) == 1:
         write("adapter", adapter(signer))
     elif args[0] in SIGNED:
-        digests = recorded_digests(args[0])
-        for item in args[1:]:
-            label, _, value = item.rpartition("=")
-            if not label or not re.fullmatch(r"0x[0-9a-fA-F]{64}", value):
-                raise SystemExit("expected LABEL=0x followed by 64 hexadecimal digits, got " + item)
-            key_of(args[0], label)
-            digests[label] = bytes.fromhex(value[2:])
-        write(args[0], signed(signer, args[0], digests))
+        entries = recorded(args[0])
+        entries.update(entry(args[0], item) for item in args[1:])
+        write(args[0], signed(signer, args[0], entries))
     elif args[0] == "upstream" and len(args) == 3:
         write("upstream", upstream(signer, args[1], args[2]))
     elif args[0] == "check" and len(args) == 1:
         made = {"adapter": adapter(signer)}
         for name in SIGNED:
-            made[name] = signed(signer, name, recorded_digests(name))
+            made[name] = signed(signer, name, recorded(name))
         stale = [name for name, value in made.items() if json.load(open(path_of(name))) != value]
         if stale:
             raise SystemExit("stale fixtures: " + ", ".join(stale))
