@@ -31,7 +31,7 @@ describe('the shared vectors', () => {
   })
 
   // Bytes no request's fields give, so only a reader of them meets these.
-  const READER = ['empty', 'other format', 'unknown kind', 'one-time tree is reserved', 'trailing byte', 'cut short', 'too large']
+  const READER = ['empty', 'other format', 'unknown kind', 'one-time tree is reserved', 'trailing byte', 'cut short', 'too large', 'unknown flag in a grant']
   // The encoder repairs these two: it writes the domain's type out, and a number without its zero.
   const MENDED = ['typed data without EIP712Domain', 'integer with a leading zero']
 
@@ -51,6 +51,9 @@ describe('the shared vectors', () => {
         "a 201-byte site name": "This site’s name is too long for the phone.",
         "accept by a successor of type 4": "This key type is only for payment keys.",
         "accept by another key": "Only the successor can accept.",
+        "allowing a key type for a guardian": "A guardian can only get the right to recover.",
+        "allowing the manager's own key type": "The wallet’s own key type is always allowed.",
+        "allowing the manager's own key type for the computer's key": "The wallet’s own key type is always allowed.",
         "another Safe as the wallet's own": "That address isn’t this wallet’s own Safe.",
         "call to the owner": "Only a direct local ETH payment with optional relayer terms is supported.",
         "deadline too far ahead": "The deadline is too far ahead. Check this computer’s clock.",
@@ -114,7 +117,7 @@ describe('the shared vectors', () => {
     expect(JSON.parse(last.form())).toEqual(last.data)
     expect(typed(refused, 'typed data, 8,001 characters').form).toThrow('too long to review on the phone')
     expect(() => signerRequest(readRequest(accepted.find(v => v.name === WALLET)!.request, KEY), now)).toThrow('too large to review')
-    expect([accepted.length, refused.length]).toEqual([36, 62])
+    expect([accepted.length, refused.length]).toEqual([40, 66])
   })
 
   it('names every vector it leaves to the phone’s reader', () => {
@@ -335,6 +338,29 @@ describe('the phone’s replies', () => {
     expect((await checkReply(core, held, await phoneReply(core, held, [manager], made.public))).material).toBe(made.public)
     const allow = as('enable key type 4')
     expect((await checkReply(core, allow, await phoneReply(core, allow, [manager]))).proofs).toHaveLength(1)
+
+    // One request that also allows the key's type: the manager's proof for it comes last, and
+    // is what a request to enable the type signs under the same deadline.
+    const allowing = as('replacement of type 4 that retires first, allowing the type')
+    const all = await phoneReply(core, allowing, [manager, made, manager, manager], made.public, made.public)
+    expect(all.length).toBe(20_861)
+    const read = await checkReply(core, allowing, all)
+    expect(read.proofs.map(p => (p.proof.length - 2) / 2)).toEqual([4_660, 6_812, 4_660, 4_660])
+    const { deadline } = named('replacement of type 4 that retires first, allowing the type') as ManagementAsk
+    const enable = signerRequest({ ...(named('enable key type 4') as ManagementAsk), signer: { profile: 'leanSphincsF', material: manager.public }, deadline }, now)
+    expect((await signerStatements(core, allowing, made.public)).at(-1)).toEqual((await signerStatements(core, enable))[0])
+    expect(read.proofs.at(-1)!.proof).toBe(toHex((await phoneReply(core, enable, [manager])).subarray(37)))
+    // the same grant without it: every other statement is the same, so its proofs serve both
+    expect((await signerStatements(core, allowing, made.public)).slice(0, 3)).toEqual(await signerStatements(core, replaced, made.public))
+    for (const bad of [all.slice(0, -4_660), Uint8Array.from(all, (b, i) => i === all.length - 1 ? b ^ 1 : b)])
+      await expect(checkReply(core, allowing, bad)).rejects.toThrow(/complete|doesn’t hold/)
+    // by the payment key in the manager's place
+    await expect(checkReply(core, allowing, await phoneReply(core, allowing, [manager, made, manager, f(9)], made.public, made.public))).rejects.toThrow('doesn’t hold')
+    // the flag is for a payment key of another type than the manager's, and never a guardian's
+    expect(() => as('first payment key on 11155111', { allow: true })).toThrow('always allowed')
+    expect(() => as('payment key held by the computer', { allow: true })).toThrow('always allowed')
+    expect(() => as('guardian', { allow: true })).toThrow('only get the right to recover')
+    expect(named('first payment key on 11155111')).toMatchObject({ retire: false, allow: false })
 
     // A vote by the key. The request is the same bytes: the key's type isn't in it.
     const ask = named('ETH payment') as VoteAsk

@@ -38,9 +38,12 @@ export function readRequest(request: Hex, key: Hex): SignerAsk {
   const m = { ...top, stamp: take(32), signer: { profile: profile(), material: take(32) } }
   const rest = (() => {
     switch (kind) {
-      case 1: return {
-        kind: 'grant', holder: (['phone', 'computer', 'guardian'] as const)[num(1)], profile: profile(), row: big(16), head: head(),
-        retire: num(1) === 1, material: take(32), scope: getAddress(take(20)), rights: num(1),
+      case 1: {
+        const start = { kind: 'grant', holder: (['phone', 'computer', 'guardian'] as const)[num(1)], profile: profile(), row: big(16), head: head() }
+        // one byte of flags: 1 retires first, 2 allows the key's type first
+        const flags = num(1)
+        if (flags > 3) throw new Error('unknown flag')
+        return { ...start, retire: (flags & 1) === 1, allow: (flags & 2) === 2, material: take(32), scope: getAddress(take(20)), rights: num(1) }
       }
       case 2: return { kind: 'configure', profile: profile(), enable: num(1) === 1 }
       case 3: return { kind: 'rotate', head: head(), profile: profile() }

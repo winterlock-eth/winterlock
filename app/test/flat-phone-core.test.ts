@@ -371,3 +371,77 @@ anvil('allows the leanSPHINCS:160-v1 type, pairs payment keys of it and pays wit
     proc.kill()
   }
 }, 180_000)
+
+anvil('one request allows the leanSPHINCS:160-v1 type and pairs a key of it, on chain', async () => {
+  const { proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edit } = await launch()
+  try {
+    const active = () => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [LEAN160_ID] })
+    /** Kind 01 for a key of the type on the phone, for the wallet's own Safe; with `allow`, the
+     * words also sign the permission for the type, the reply's last proof. */
+    const ask = async (retire: boolean, allow: boolean, until: bigint) => signerRequest({
+      ...await by(genesis), kind: 'grant', holder: 'phone', profile: L, material: zeroHash, row: DEVICE,
+      head: await head(1n), retire, allow, scope: safe, rights: 24, deadline: until,
+    })
+    /** The phone's reply, cut and checked by the browser (checkReply) before the contract sees it. */
+    const answer = async (request: SignerRequest, sizes: number[]) => {
+      const reply = wallet.reply(request)
+      expect(reply.length).toBe(37 + 32 + sizes.reduce((a, b) => a + b, 0))
+      const { material, proofs } = await checkReply(core, request, reply)
+      expect(proofs.map(x => (x.proof.length - 2) / 2)).toEqual(sizes)
+      return { material: material!, proofs: proofs.map(x => x.proof) }
+    }
+    const configure = (until: bigint, proof: Hex) => encodeFunctionData({
+      abi: D6_ABI, functionName: 'configure', args: [0n, LEAN160_PROFILE, true, { deadline: until, proof }, 0n],
+    })
+    const pay = async (material: Hex) => {
+      const before = await client.getBalance({ address: to })
+      const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
+      const tx = safeTx({ to, value: 1n, data: '0x', nonce })
+      const request = signerRequest({ chain, genesis, row: DEVICE, safe, key: material, profile: L, content: tx, plan: await plan(), stamp: (await row(DEVICE)).stamp })
+      const { proofs: [{ proof }] } = await wallet.answer(request)
+      await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(tx, proof))))
+      expect(await client.getBalance({ address: to })).toBe(before + 1n)
+    }
+
+    // A new member allows its manager's type only, and takes no key of another.
+    expect(await active()).toBe(false)
+    const until = await deadline()
+    const first = await answer(await ask(false, true, until), [4_660, LEAN160_PROOF_BYTES, 4_660])
+    const [granted, possession, allowed] = first.proofs
+    const next = key(first.material, 24, safe, LEAN160_ID)
+    await expect(client.simulateContract({
+      account: local.account, address: owner, abi: EDIT_ABI, functionName: 'edit',
+      args: [0n, DEVICE, next, { deadline: until, proof: granted }, possession, 0n],
+    })).rejects.toThrow('InvalidKey')
+    // The grant's proof is no permission, and the permission holds for the grant's deadline only.
+    await expect(client.call({ account: local.account, to: owner, data: configure(until, granted) })).rejects.toThrow()
+    await expect(client.call({ account: local.account, to: owner, data: configure(until - 1n, allowed) })).rejects.toThrow()
+    await local.send(owner, configure(until, allowed))
+    expect(await active()).toBe(true)
+    await edit(DEVICE, next, until, granted, possession)
+    expect((await row(DEVICE)).key).toEqual(next)
+    await pay(first.material)
+
+    // A replacement that asks for both: the largest reply. The member allows the type by now,
+    // and allows a type once, so that proof stays unused.
+    const later = await deadline()
+    const second = await answer(await ask(true, true, later), [4_660, LEAN160_PROOF_BYTES, 4_660, 4_660])
+    const [granted2, possession2, retirement, allowed2] = second.proofs
+    expect(second.material).not.toBe(first.material)
+    await expect(client.simulateContract({
+      account: local.account, address: owner, abi: EDIT_ABI, functionName: 'configure',
+      args: [0n, LEAN160_PROFILE, true, { deadline: later, proof: allowed2 }, 0n],
+    })).rejects.toThrow('Inactive')
+    await local.send(owner, encodeFunctionData({ abi: OWNER_ABI, functionName: 'retireGroup', args: [0n, 1n, { deadline: later, proof: retirement }, 0n] }))
+    // Only the retirement landed: the request without either, on the empty head, finds the same
+    // key and gives the same two proofs.
+    const plain = await answer(await ask(false, false, later), [4_660, LEAN160_PROOF_BYTES])
+    expect(plain).toEqual({ material: second.material, proofs: [granted2, possession2] })
+    const next2 = key(second.material, 24, safe, LEAN160_ID)
+    await edit(DEVICE, next2, later, granted2, possession2)
+    expect((await row(DEVICE)).key).toEqual(next2)
+    await pay(second.material)
+  } finally {
+    proc.kill()
+  }
+}, 180_000)

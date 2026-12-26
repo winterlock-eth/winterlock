@@ -33,7 +33,7 @@ import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, isPrunedH
 import { FLAT_TEAM_VOTE_PREFIX, LockedError, type Sealed, assertUnlocked, isLocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
 import { refuseWhilePhoneAsks } from './signer-exchange'
-import type { PaymentType, VoteAsk } from './signer-request'
+import { type PaymentType, type VoteAsk, proofHolds } from './signer-request'
 import { MODULES_ABI, SENTINEL, SLOTS, type SetupRefusal, settingRefusal, slotAddress } from './safe-settings'
 import { SAFE_141, SAFE_141_CODE, initializer } from './solo'
 import { teamSelfCall } from './takeover'
@@ -102,8 +102,8 @@ interface Device {
 
 /** The profile a payment key's row names. */
 const profileOf = (k: Pick<Device, 'type'>) => k.type === 'leanSphincs160' ? LEAN160_ID : profile
-/** The type of a wallet's payment keys. A phone's keys are leanSPHINCS-f. */
-const typeOf = (k: Saved) => k.holder === 'phone' ? undefined : k.type
+/** The type of a wallet's payment keys: this browser's, or the one key on the phone. */
+const typeOf = (k: Saved) => k.type
 
 export type FlatTree = { material: Hex; stamp: Hex; device: Hex; start: number }
 // `intent` is missing only in records from before typed intents: a bare ETH payment or cancel.
@@ -783,22 +783,33 @@ export function dropPhoneEnrollment(env: Env, review: Enrollment) {
   })
 }
 
-async function savePhone({ db }: Env, local: Local, { owner, safe, phone }: Enrollment) {
+async function savePhone({ db }: Env, local: Local, { owner, safe, phone }: Enrollment, type: PaymentType) {
   await requireNewWallet(db)
   const { client, chain } = local
   const since = String(await finalBlock(client, chain))
   // Set up before, perhaps with another browser: the wallet's history is older than this record.
   const codes = await Promise.all([owner, safe].map(address => client.getCode({ address })))
-  const value: PhoneKeys = { holder: 'phone', enrolling: true, manager: phone!, chain, ...(codes.some(Boolean) ? {} : { since }) }
+  // The request names the type of the phone's key, and the phone keeps a key for each type apart.
+  // A wallet that has its key keeps that key's type, so the phone answers with the key it made then.
+  let lean = type === 'leanSphincs160'
+  if (codes[0]) {
+    const row = await client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [DEVICE] })
+    if (row.stamp !== zeroHash) lean = row.key.profile === LEAN160_ID
+  }
+  const value: PhoneKeys = {
+    holder: 'phone', enrolling: true, manager: phone!, chain, ...(lean ? { type: 'leanSphincs160' as const } : {}), ...(codes.some(Boolean) ? {} : { since }),
+  }
   await writeStrict(db, 'settings', [{ key: SETTING, value }], 'add')
 }
 
-export async function confirmEnrollment(env: Env, manager: Core, local: Local, review: Enrollment, step = stepNone) {
+/** `type`: the type of the phone's payment key, for a wallet whose keys are on the phone and
+ * which has no key yet. A browser's key has the type its review was prepared with. */
+export async function confirmEnrollment(env: Env, manager: Core, local: Local, review: Enrollment, step = stepNone, type: PaymentType = NEW_PAYMENT_KEY) {
   await refuseWhilePhoneAsks()
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     await assertWalletProfile(env.db)
     await requireNoPayment(env.db)
-    if (review.phone && !await savedKeys(env.db)) await savePhone(env, local, review)
+    if (review.phone && !await savedKeys(env.db)) await savePhone(env, local, review, type)
     const state = await enroll(env, review.phone ? noManager : manager, local, step, undefined, undefined, review)
     const keys = await stored(env.db)
     if (!isReviewed(keys, review)) throw new Error('The reviewed enrollment changed.')
@@ -963,38 +974,47 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   } else if (!resumeRetired && (head.writes !== 0n || head.epoch !== 0n || head.digest !== zeroHash)) {
     throw new Error('The device group was changed or retired. Refusing to restore it.')
   }
+  // A member takes a leanSPHINCS:160-v1 key only once its manager allowed that profile (configure):
+  // signed under the grant's deadline, where the member doesn't allow it yet, and sent before the
+  // grant in the same transaction. Allowing a profile changes no grant's digest. A new member
+  // doesn't allow it, and neither does one after a recovery, so this is read and not remembered.
+  const allows = typeOf(initial) === 'leanSphincs160' && !repairSafe &&
+    !(existing && await client.readContract({ ...existing.member, functionName: 'active', args: [LEAN160_ID] }))
   let k = pending ? { ...browserKeys(initial), ...pending.device } : initial
   if (k.holder === 'phone') {
     if (repairSafe && existing!.row.epoch !== 0n) throw new Error('The device group was changed or retired. Refusing to restore it.')
     // A refusal whose Retry-After hasn't passed refuses again before the phone is asked.
     if (relayer && local.testnet) heldRefusal('/flat/setup', true, chain)
     step(PHONE_STEP)
+    // One request, one reply: with `allows` the phone's manager signs the configure too.
     const asked = await phoneGrant(env, k, owner, safe, await blockTime(client, block), repairSafe ? registration : undefined,
-      value => writeStrict(db, 'settings', [{ key: SETTING, value }]))
+      value => writeStrict(db, 'settings', [{ key: SETTING, value }]), allows)
     if (repairSafe && hasSafe) return verify()
     deadline = BigInt(asked.granted.deadline)
     k = asked
   }
   step('Granting payment and message rights for this Safe')
-  const next = deviceGrant(k as { publicKey: Hex })
+  const next = deviceGrant(k as { publicKey: Hex; type?: Device['type'] })
   const stamp = bootstrap.grantStamp(DEVICE, head, next)
   if (repairSafe && registration !== stamp) throw new Error('The preexisting grant does not match this wallet.')
   const body = hexToBytes(encodeAbiParameters(
     parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
     [DEVICE, head.digest, head.epoch, head.writes, next.profile, next.material, safe, next.start, next.height, next.rights, deadline],
   ))
-  // A member takes a leanSPHINCS:160-v1 key only once its manager allowed that profile (configure):
-  // signed under the grant's deadline, where the member doesn't allow it yet, and sent before the
-  // grant in the same transaction. Allowing a profile changes no grant's digest.
   async function allowance() {
-    if (next.profile !== LEAN160_ID || repairSafe ||
-        (existing && await client.readContract({ ...existing.member, functionName: 'active', args: [LEAN160_ID] }))) return
+    if (!allows) return
     step('Allowing this wallet’s payment key type')
     const intent = { ctx, op: 0, body: hexToBytes(encodeAbiParameters(parseAbiParameters('bytes32,bool,uint64'), [LEAN160_ID, true, deadline])) }
     const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
     if (existing && bytesToHex(digest) !== await client.readContract({
       address: owner, abi: CONFIGURE_ABI, blockNumber: block, functionName: 'configureDigest', args: [0n, LEAN160_ID, true, deadline],
     })) throw new Error('The flat owner disagrees with the configuration digest.')
+    if (k.holder === 'phone') {
+      const signed = k.granted?.allow
+      if (!signed || !await proofHolds(core, 'leanSphincsF', k.manager, digest, hexToBytes(signed)))
+        throw new Error('The phone’s saved approval doesn’t hold. Nothing was submitted.')
+      return signed
+    }
     return bytesToHex(await recordStatelessThen(
       db, core, { kind: 'flat', signer: 'member', publicKey: initial.manager }, digest,
       { kind: 'flat-configure', chain, detail: safe },
@@ -1011,9 +1031,10 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     }
     if (k.holder === 'phone') {
       const signed = hexToBytes(k.granted![possession ? 'possession' : 'grant'])
-      const publicKey = hexToBytes(possession ? k.publicKey! : k.manager)
-      if (await core.call('flatOriginalVerify', { publicKey, digest, proof: signed }) !== true)
-        throw new Error('The phone’s saved approval doesn’t hold. Nothing was submitted.')
+      const holds = possession
+        ? proofHolds(core, k.type ?? 'leanSphincsF', k.publicKey!, digest, signed)
+        : proofHolds(core, 'leanSphincsF', k.manager, digest, signed)
+      if (!await holds) throw new Error('The phone’s saved approval doesn’t hold. Nothing was submitted.')
       return signed
     }
     const { publicKey, manager: root } = k
