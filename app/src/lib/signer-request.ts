@@ -15,7 +15,7 @@ import { flatMember, flatWallet } from './flat-address'
 import type { EMPTY_HEAD } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW } from './flat-deadline'
 import { checkedIntent } from './flat-intent'
-import { LEAN160_ID, LEAN160_PROOF_BYTES } from './flat-lean160'
+import { LEAN160_ID, LEAN160_PROOF_BYTES, LEAN160_PUBLIC_KEY_BYTES } from './flat-lean160'
 import { isFlatTestnet } from './flat-networks'
 import { DEVICE, TEAM_ROW, context } from './flat-owner'
 import { flatSiteMessage } from './flat-site-message'
@@ -486,11 +486,14 @@ export async function checkReply(core: Core, request: SignerRequest, bytes: Uint
   const { expected, material: rule } = planOf(request)
   const { material, proofs } = readReply(request, bytes)
   const statements = await signerStatements(core, request, rule && 'not' in rule ? material : undefined)
-  // The core has no check for a leanSPHINCS:160-v1 proof yet, and an unchecked proof is never
-  // accepted: a reply with one is refused whole until the check exists.
-  if (expected.some(e => e.by.profile === 'leanSphincs160')) refuse('This wallet can’t check a signature of this key type yet. Nothing was submitted.')
   for (const [i, { by }] of expected.entries()) {
-    const holds = await core.call<boolean>('flatOriginalVerify', { publicKey: hexToBytes(by.material ?? material!), digest: hexToBytes(statements[i].digest), proof: proofs[i] })
+    const key = by.material ?? material!
+    const digest = hexToBytes(statements[i].digest)
+    // A leanSPHINCS:160-v1 proof starts with its public key, whose hash is the key's material.
+    const publicKey = proofs[i].subarray(0, LEAN160_PUBLIC_KEY_BYTES)
+    const holds = by.profile === 'leanSphincs160'
+      ? keccak256(publicKey) === key && await core.call<boolean>('flatL160Verify', { publicKey, digest, proof: proofs[i] })
+      : await core.call<boolean>('flatOriginalVerify', { publicKey: hexToBytes(key), digest, proof: proofs[i] })
     if (holds !== true) refuse('A signature in this reply doesn’t hold. Nothing was submitted.')
   }
   return { ...(material && { material }), proofs: statements.map((s, i) => ({ ...s, proof: bytesToHex(proofs[i]) })) }

@@ -2,12 +2,12 @@
 // gives each accepted request byte for byte, with the digests viem gave the vectors, and refuses
 // what the phone refuses.
 import { readFileSync } from 'node:fs'
-import { type Address, type Hex, concatBytes, hashTypedData, hexToBytes, keccak256, stringToBytes, toHex, zeroAddress, zeroHash } from 'viem'
+import { type Address, type Hex, concatBytes, hashTypedData, keccak256, stringToBytes, toHex, zeroAddress, zeroHash } from 'viem'
 import { describe, expect, it } from 'vitest'
 import fixture from '../../android/rust/fixtures/signer_requests.json'
-import { type ManagementAsk, type SignerAsk, type SignerRequest, type VoteAsk, checkReply, phoneTypedData, readReply, readSetupCode, signerRequest, signerStatements } from '../src/lib/signer-request'
+import { type ManagementAsk, type SignerAsk, type VoteAsk, checkReply, phoneTypedData, readReply, readSetupCode, signerRequest, signerStatements } from '../src/lib/signer-request'
 import { directCore, wasm } from './flat-helpers'
-import { paymentKey, phoneReply, readRequest, testKey } from './signer-phone'
+import { paymentKey, paymentKey160, phoneReply, readRequest, testKey } from './signer-phone'
 
 const now = BigInt(fixture.now)
 const genesis = fixture.genesis as Hex
@@ -303,35 +303,50 @@ describe('the phone’s replies', () => {
     await expect(checkReply(core, grant, swapped)).rejects.toThrow('doesn’t hold')
   })
 
-  it('cuts a reply by each signer’s key type, and accepts no proof of type 4 unchecked', async () => {
-    // stands for the material of a key of type 4: the hash of its public key
-    const made = keccak256('0x04')
-    // What only the manager signs is taken as before: a key of type 4 that the computer holds,
-    // and the member's permission for the type.
-    const held = as('payment key of type 4 held by the computer', { material: made })
-    expect((await checkReply(core, held, await phoneReply(core, held, [manager], made))).material).toBe(made)
+  it('takes the proofs of a key of type 4 by their own size and check', async () => {
+    const made = paymentKey160(wasm, 6)
+    const other = paymentKey160(wasm, 7)
+    // The phone's own key of the type, in place of the keys before it: the manager's grant and
+    // retirement, 4,660 bytes each, and the new key's possession, 6,812.
+    const replaced = as('replacement of type 4 that retires first')
+    const bytes = await phoneReply(core, replaced, [manager, made, manager], made.public, made.public)
+    expect(bytes.length).toBe(37 + 32 + 4_660 + 6_812 + 4_660)
+    const reply = await checkReply(core, replaced, bytes)
+    expect(reply.material).toBe(made.public)
+    expect(reply.proofs.map(p => (p.proof.length - 2) / 2)).toEqual([4_660, 6_812, 4_660])
+    const possession = 37 + 32 + 4_660
+    // one bit of the possession proof's public key, and of its signature
+    for (const at of [possession, possession + 6_811]) {
+      const bad = bytes.slice()
+      bad[at] ^= 1
+      await expect(checkReply(core, replaced, bad)).rejects.toThrow('doesn’t hold')
+    }
+    // another key's possession under this key's name: its public key doesn't hash to the name
+    const others = await phoneReply(core, replaced, [manager, other, manager], other.public, other.public)
+    const spliced = bytes.slice()
+    spliced.set(others.subarray(possession, possession + 6_812), possession)
+    await expect(checkReply(core, replaced, spliced)).rejects.toThrow('doesn’t hold')
+    // a proof of the manager's size where the key's belongs
+    expect(() => readReply(replaced, bytes.slice(0, -2_152))).toThrow('complete')
+
+    // What only the manager signs: a key of the type that the computer holds, and the member's
+    // permission for the type.
+    const held = as('payment key of type 4 held by the computer', { material: made.public })
+    expect((await checkReply(core, held, await phoneReply(core, held, [manager], made.public))).material).toBe(made.public)
     const allow = as('enable key type 4')
     expect((await checkReply(core, allow, await phoneReply(core, allow, [manager]))).proofs).toHaveLength(1)
 
-    const reply = (request: SignerRequest, sizes: number[], material?: Hex) => concatBytes([
-      stringToBytes('WLA1'), Uint8Array.of(request.kind), hexToBytes(request.hash), ...(material ? [hexToBytes(material)] : []),
-      ...sizes.map((n, i) => new Uint8Array(n).fill(i + 1)),
-    ])
-    // A key the phone made: the manager's proofs have 4,660 bytes, the new key's 6,812.
-    const replaced = as('replacement of type 4 that retires first')
-    expect(readReply(replaced, reply(replaced, [4_660, 6_812, 4_660], made)).proofs.map(p => p.length)).toEqual([4_660, 6_812, 4_660])
-    expect(() => readReply(replaced, reply(replaced, [4_660, 4_660, 4_660], made))).toThrow('complete')
-    await expect(checkReply(core, replaced, reply(replaced, [4_660, 6_812, 4_660], made))).rejects.toThrow('can’t check a signature of this key type yet')
-
-    // A vote by a key of type 4. The request is the same bytes: the key's type isn't in it.
+    // A vote by the key. The request is the same bytes: the key's type isn't in it.
     const ask = named('ETH payment') as VoteAsk
-    const pay = signerRequest({ ...ask, key: made, profile: 'leanSphincs160' }, now)
-    expect(pay.bytes).toBe(signerRequest({ ...ask, key: made }, now).bytes)
-    expect(readReply(pay, reply(pay, [6_812])).proofs[0]).toHaveLength(6_812)
-    expect(() => readReply(pay, reply(pay, [4_660]))).toThrow('complete')
-    await expect(checkReply(core, pay, reply(pay, [6_812]))).rejects.toThrow('can’t check a signature of this key type yet')
-    expect(() => signerRequest({ ...ask, key: made, profile: 'leanSphincsOriginal' as never }, now)).toThrow('can’t have this key type')
-  })
+    const pay = signerRequest({ ...ask, key: made.public, profile: 'leanSphincs160' }, now)
+    expect(pay.bytes).toBe(signerRequest({ ...ask, key: made.public }, now).bytes)
+    const vote = await phoneReply(core, pay, [made])
+    expect((await checkReply(core, pay, vote)).proofs[0].proof).toHaveLength(2 + 2 * 6_812)
+    await expect(checkReply(core, pay, await phoneReply(core, pay, [other]))).rejects.toThrow('doesn’t hold')
+    // read as a leanSPHINCS-f key's vote, the reply has the wrong size
+    expect(() => readReply(signerRequest({ ...ask, key: made.public }, now), vote)).toThrow('complete')
+    expect(() => signerRequest({ ...ask, key: made.public, profile: 'leanSphincsOriginal' as never }, now)).toThrow('can’t have this key type')
+  }, 120_000)
 })
 
 it('takes only the number from the vectors file, for the bundle’s sake', () => {

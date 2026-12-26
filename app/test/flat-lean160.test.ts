@@ -1,6 +1,6 @@
 // The experimental leanSPHINCS:160-v1 profile (src/lib/flat-lean160.ts): its listing, its pins,
-// and on a local chain its two contracts and a manager's `configure` that admits it. No key of
-// the profile signs here.
+// the device worker's calls for a key of it, and on a local chain its two contracts, a manager's
+// `configure` that admits it and a grant to a key of it that this browser's core made.
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
@@ -14,11 +14,13 @@ import { flatManagerOps } from '../src/core/ops'
 import { flatBootstrap } from '../src/lib/flat-bootstrap'
 import { D6_ABI } from '../src/lib/flat-d6'
 import { flatDeadline } from '../src/lib/flat-deadline'
-import { LEAN160_ID, LEAN160_PINS, LEAN160_PROFILE, LEAN160_PROOF_BYTES, TESTNET_PINS_160 } from '../src/lib/flat-lean160'
+import {
+  LEAN160_ID, LEAN160_PINS, LEAN160_PROFILE, LEAN160_PROOF_BYTES, LEAN160_PUBLIC_KEY_BYTES, TESTNET_PINS_160,
+} from '../src/lib/flat-lean160'
 import { TESTNET_PINS, checkTestnetCode, codeHashProbe } from '../src/lib/flat-networks'
-import { OWNER_ABI, browserKeys, checkedCode, connectFlat, context, readFlat, setupFlat, stored } from '../src/lib/flat-owner'
+import { OWNER_ABI, TEAM_ROW, browserKeys, checkedCode, connectFlat, context, readFlat, setupFlat, stored } from '../src/lib/flat-owner'
 import { type Core, recordStatelessThen } from '../src/lib/keylog'
-import { directCore, freshDb, wasm } from './flat-helpers'
+import { directCore, freshDb, rand, randAddress, wasm } from './flat-helpers'
 
 const artifacts = existsSync(resolve('../contracts/out/LeanSphincs160Profile.sol/LeanSphincs160Profile.json'))
 const localTest = it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')
@@ -65,6 +67,69 @@ describe('pinned code', () => {
     await expect(checkTestnetCode(node(without), 84532, TESTNET_PINS_160)).rejects.toThrow(
       `Base Sepolia doesn’t have the expected LeanSphincs160Profile at ${LEAN160_PINS[1].address}. The wallet won’t sign or send there.`)
     await expect(checkTestnetCode(node(good.slice(0, 12)), 84532, TESTNET_PINS_160)).rejects.toThrow('answered the code check wrongly')
+  })
+})
+
+describe('the device worker’s key', () => {
+  const core = directCore()
+  const word = (n: number) => pad(toHex(n), { size: 32 })
+  const ctx = hexToBytes(`0x${[word(31337), word(1), toHex(rand(32)), word(1 << 16), toHex(rand(32))].map(h => h.slice(2)).join('')}`)
+  type Made = { publicKey: Uint8Array; material: Uint8Array; keptNodes: Uint8Array }
+  const make = async (entropy: Uint8Array) => ({ entropy, ...await core.call<Made>('flatL160Key', { entropy }) })
+  /** A possession body: the edit's words, with the key's material as its sixth. */
+  const possession = (material: Uint8Array) => hexToBytes(`0x${[
+    word(1), word(0), word(0), word(0), LEAN160_ID, toHex(material), word(0), word(0), word(0), word(8), word(1_900_000_000),
+  ].map(h => h.slice(2)).join('')}`)
+
+  it('is made of 32 bytes of its own, and is named by the hash of its public key', async () => {
+    const k = await make(Uint8Array.from({ length: 32 }, (_, i) => i))
+    expect([k.publicKey.length, k.material.length, k.keptNodes.length]).toEqual([LEAN160_PUBLIC_KEY_BYTES, 32, 10_240])
+    expect(toHex(k.material)).toBe(keccak256(k.publicKey))
+    expect(await make(k.entropy)).toEqual(k)
+    expect(toHex((await make(rand(32))).publicKey)).not.toBe(toHex(k.publicKey))
+    await expect(core.call('flatL160Key', { entropy: k.entropy.slice(1) })).rejects.toThrow('expected 32 bytes')
+  })
+
+  it('signs only what its records hold last, and its proof is the public key and the signature', async () => {
+    const k = await make(rand(32))
+    const { entropy, publicKey, keptNodes } = k
+    const body = possession(k.material)
+    const intent = { ctx, op: 2, body }
+    const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
+    const sign = (records: Uint8Array, change: object = {}) =>
+      core.call<Uint8Array>('flatL160Possession', { entropy, publicKey, keptNodes, ...intent, records, ...change })
+    // not on record yet: the step says to record first, and nothing signs
+    expect(await core.call('flatL160Step', { records: new Uint8Array(), digest })).toBe(1)
+    await expect(sign(new Uint8Array())).rejects.toThrow()
+    expect(await core.call('flatL160Step', { records: digest, digest })).toBe(2)
+    const proof = await sign(digest)
+    expect(proof.length).toBe(LEAN160_PROOF_BYTES)
+    expect(toHex(proof.subarray(0, LEAN160_PUBLIC_KEY_BYTES))).toBe(toHex(publicKey))
+    const verify = (a: object) => core.call<boolean>('flatL160Verify', { publicKey, digest, proof, ...a })
+    expect(await verify({})).toBe(true)
+    expect(await verify({ digest: rand(32) })).toBe(false)
+    expect(await verify({ proof: Uint8Array.from(proof, (b, i) => i === proof.length - 1 ? b ^ 1 : b) })).toBe(false)
+    expect(await verify({ publicKey: (await make(rand(32))).publicKey })).toBe(false)
+    // the same request again gives the same bytes and takes no further record
+    expect(toHex(await sign(digest))).toBe(toHex(proof))
+
+    // only possession, only this key, only with its own nodes and entropy
+    await expect(sign(digest, { op: 1 })).rejects.toThrow('Expected a possession request.')
+    await expect(sign(digest, { entropy: rand(32) })).rejects.toThrow('different public key')
+    await expect(sign(digest, { keptNodes: Uint8Array.from(keptNodes, (b, i) => i === 0 ? b ^ 1 : b) })).rejects.toThrow('different public key')
+    const other = possession(rand(32))
+    const otherDigest = await core.call<Uint8Array>('flatOperationDigest', { ctx, op: 2, body: other })
+    await expect(sign(otherDigest, { body: other })).rejects.toThrow()
+
+    // a vote: the Safe's envelope, which ends with the proof
+    const vote = { ctx, safe: hexToBytes(randAddress()), message: true, payload: rand(48) }
+    const voteDigest = await core.call<Uint8Array>('flatVoteDigest', vote)
+    const records = hexToBytes(`0x${toHex(digest).slice(2)}${toHex(voteDigest).slice(2)}`)
+    expect(await core.call('flatL160Step', { records: digest, digest: voteDigest })).toBe(1)
+    const envelope = await core.call<Uint8Array>('flatL160Vote', { entropy, publicKey, keptNodes, ...vote, records })
+    expect(await verify({ digest: voteDigest, proof: envelope.slice(-LEAN160_PROOF_BYTES) })).toBe(true)
+    // the possession's digest is no longer the last on record
+    await expect(sign(records)).rejects.toThrow()
   })
 })
 
@@ -117,5 +182,39 @@ describe('a local chain', () => {
     expect(await active()).toBe(true)
     // The wallet's own key and Safe are as before.
     expect(await readFlat(env, local)).toMatchObject({ owner, safe: wallet.safe, registration: wallet.registration })
+
+    // A key of the profile that this browser's core made, granted by the manager at a row of a
+    // shared Safe's payment key: the member checks the manager's grant and the key's possession.
+    const entropy = rand(32)
+    const made = await env.core.call<{ publicKey: Uint8Array; material: Uint8Array; keptNodes: Uint8Array }>('flatL160Key', { entropy })
+    const key = { profile: LEAN160_ID, material: toHex(made.material), scope: randAddress(), start: 0n, height: 0, rights: 8 }
+    const member = { address: owner, abi: OWNER_ABI } as const
+    const head = await client.readContract({ ...member, functionName: 'head', args: [1n] })
+    const until = await flatDeadline(client)
+    const edit = {
+      ctx: intent.ctx,
+      body: hexToBytes(encodeAbiParameters(
+        parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
+        [TEAM_ROW, head.digest, head.epoch, head.writes, key.profile, key.material, key.scope, key.start, key.height, key.rights, until],
+      )),
+    }
+    const statement = async (possession: boolean) => {
+      const d = await env.core.call<Uint8Array>('flatOperationDigest', { ...edit, op: possession ? 2 : 1 })
+      expect(toHex(d)).toBe(await client.readContract({ ...member, functionName: 'editDigest', args: [0n, TEAM_ROW, key, possession, until] }))
+      return d
+    }
+    const grant = toHex(await recordStatelessThen(db, env.core, { kind: 'flat', signer: 'member', publicKey: keys.manager }, await statement(false),
+      { kind: 'flat-grant', chain, detail: key.scope }, records => manager.call<Uint8Array>('flatSignGrant', { ...edit, op: 1, records })))
+    const possessed = await statement(true)
+    expect(await env.core.call('flatL160Step', { records: new Uint8Array(), digest: possessed })).toBe(1)
+    const possession = await env.core.call<Uint8Array>('flatL160Possession', {
+      entropy, publicKey: made.publicKey, keptNodes: made.keptNodes, ...edit, op: 2, records: possessed,
+    })
+    const install = (proof: Uint8Array) => local.send(owner, encodeFunctionData({
+      abi: OWNER_ABI, functionName: 'edit', args: [0n, TEAM_ROW, key, { deadline: until, proof: grant }, toHex(proof), 0n],
+    }))
+    await expect(install(Uint8Array.from(possession, (b, i) => i === possession.length - 1 ? b ^ 1 : b))).rejects.toThrow()
+    await install(possession)
+    expect((await client.readContract({ ...member, functionName: 'rowAt', args: [TEAM_ROW] })).key).toEqual(key)
   })
 })

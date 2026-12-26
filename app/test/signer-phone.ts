@@ -98,6 +98,20 @@ export function paymentKey(wasm: typeof Wasm, fill: number): TestKey {
   }
 }
 
+/** A leanSPHINCS:160-v1 payment key. `public` is its material: the hash of its 40-byte public key. */
+export function paymentKey160(wasm: typeof Wasm, fill: number): TestKey {
+  const entropy = new Uint8Array(32).fill(fill)
+  const k = wasm.flat_l160_key(entropy)
+  const [publicKey, nodes, material] = [k.public_key(), k.kept_nodes(), toHex(k.material())]
+  k.free()
+  return {
+    public: material,
+    sign: (op, a, digest) => op === 'flatVoteDigest'
+      ? wasm.flat_l160_vote(entropy, publicKey, nodes, a.ctx, a.safe, a.message, a.payload, digest).slice(-6_812)
+      : wasm.flat_l160_operation(entropy, publicKey, nodes, a.ctx, a.op, a.body, digest),
+  }
+}
+
 /** The phone's reply: `keys` sign its statements in order, `material` is the key it names. */
 export async function phoneReply(core: Core, request: SignerRequest, keys: TestKey[], material?: Hex, made?: Hex): Promise<Uint8Array> {
   const asked: [string, any][] = []

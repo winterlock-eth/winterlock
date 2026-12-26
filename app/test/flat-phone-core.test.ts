@@ -2,7 +2,7 @@
 // phone changes its recovery words, a guardian's phone enrols and releases, and a successor's phone
 // takes the wallet over and pays from it. Every proof here is checked by the contract, not only
 // against a digest computed beside it. A second wallet's phone holds payment keys of the
-// leanSPHINCS:160-v1 type: the contract is the only check of their proofs here.
+// leanSPHINCS:160-v1 type, whose proofs the browser's core checks before the contract does.
 //
 // It runs only where the phone was built for local chains beforehand:
 //   cargo build --locked --release -p winterlock-admin-tool --example signer_phone \
@@ -274,9 +274,8 @@ anvil('allows the leanSPHINCS:160-v1 type, pairs payment keys of it and pays wit
     const active = () => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [LEAN160_ID] })
     const place = async () => ({ plan: await plan(), stamp: (await row(DEVICE)).stamp })
     /** A key of the type on the phone for the wallet's own Safe, granted by the words; with
-     * `retire`, in place of the keys before it. The browser can't check a proof of this type yet
-     * (checkReply refuses the reply whole), so the reply is only cut into its parts: the contract
-     * is what checks them. */
+     * `retire`, in place of the keys before it. The reply's proofs are checked here (checkReply)
+     * before the contract sees them. */
     const grant = async (retire: boolean) => {
       const until = await deadline()
       const request = signerRequest({
@@ -284,10 +283,9 @@ anvil('allows the leanSPHINCS:160-v1 type, pairs payment keys of it and pays wit
         head: await head(1n), retire, scope: safe, rights: 24, deadline: until,
       })
       const reply = wallet.reply(request)
-      await expect(checkReply(core, request, reply)).rejects.toThrow('can’t check a signature of this key type yet')
-      const { material, proofs } = readReply(request, reply)
-      expect(proofs.map(x => x.length)).toEqual([4_660, LEAN160_PROOF_BYTES, ...(retire ? [4_660] : [])])
-      const [granted, possession, retirement] = proofs.map(x => toHex(x))
+      expect(readReply(request, reply).proofs.map(x => x.length)).toEqual([4_660, LEAN160_PROOF_BYTES, ...(retire ? [4_660] : [])])
+      const { material, proofs } = await checkReply(core, request, reply)
+      const [granted, possession, retirement] = proofs.map(x => x.proof)
       return { until, next: key(material!, 24, safe, LEAN160_ID), granted, possession, retirement }
     }
     /** One wei from the Safe at its next nonce, approved by the phone's key `paymentKey` in the
@@ -296,7 +294,8 @@ anvil('allows the leanSPHINCS:160-v1 type, pairs payment keys of it and pays wit
       const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
       const tx = safeTx({ to, value: 1n, data: '0x', nonce })
       const request = signerRequest({ chain, genesis, row: DEVICE, safe, key: paymentKey, profile: L, content: tx, ...registered })
-      const { proofs: [proof] } = readReply(request, wallet.reply(request))
+      const { proofs: [checked] } = await wallet.answer(request)
+      const proof = hexToBytes(checked.proof)
       expect(proof.length).toBe(LEAN160_PROOF_BYTES)
       return { tx, proof }
     }
