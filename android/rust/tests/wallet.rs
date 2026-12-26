@@ -8,7 +8,9 @@ use winterlock_admin::{
     },
 };
 use std::sync::{Arc, LazyLock};
-use winterlock_core::{U256, keccak::keccak256, leansphincs_f::verify, leansphincs160::verify_proof, safe::SafeTx};
+use winterlock_core::{
+    U256, keccak::keccak256, leansphincs_f::verify, leansphincs160::verify_proof, leansphincs160_budget::DEVICE_LIMIT, safe::SafeTx, slip28,
+};
 
 const CHAIN: u64 = 11_155_111;
 const NOW: u64 = 1_800_000_000;
@@ -488,6 +490,9 @@ fn a_160_key_pairs_pays_and_counts() {
     assert!(review.needs_words && review.own_payment_key && !review.confirm_twice);
     let (key, stamp) = f.pair_160(&grant, 1);
     assert_eq!(&f.state[..4], b"WLP3");
+    // The key is the core's own key of a device for these 32 random bytes (slip28.rs): the bytes
+    // are the entropy of 24 words of the key's own, and the key is their default key.
+    assert_eq!(key, keccak256(&slip28::leansphincs160_device_key(&[1; 32]).unwrap().public_key()));
     assert_eq!(f.count(&key, KEPT), 1, "the possession proof");
     // A lost reply: the same request gives the same key and the same bytes, and records nothing.
     let paired = f.state.clone();
@@ -523,7 +528,9 @@ fn a_160_key_pairs_pays_and_counts() {
     assert_eq!(f.approve_cut(&payment, false, 0, &[PROOF_160]), paid);
     assert_eq!(f.count(&key, KEPT), 4);
 
-    // At its limit the key signs its last request again and nothing new. A count beyond it is damage.
+    // At its limit, the core's for a key that one device counts, the key signs its last request
+    // again and nothing new. A count beyond it is damage.
+    assert_eq!(DEVICE_LIMIT, 65_343);
     let at = f.count_at(&key, KEPT);
     let with = |count: u64| [&f.state[..at], &count.to_be_bytes(), &f.state[at + 8..]].concat();
     let spent = with(65_343);
