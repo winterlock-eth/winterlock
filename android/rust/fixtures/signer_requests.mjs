@@ -80,13 +80,15 @@ function grant(name, g, options = {}) {
   const statements = [{ op: 1, digest: statement(chain, 1, 0n, stamp, body) }]
   if (phone) statements.push({ op: 2, digest: statement(chain, 2, 0n, stamp, body) })
   if (g.retire) statements.push({ op: 3, digest: statement(chain, 3, 0n, stamp, abi('uint64,uint64,uint64', [g.row >> 64n, g.head.epoch, DEADLINE])) })
+  // Allowing the key's type is what kind 02 signs, under the grant's deadline, and comes last.
+  if (g.allow) statements.push({ op: 0, digest: statement(chain, 0, 0n, stamp, abi('bytes32,bool,uint64', [k.profile, true, DEADLINE])) })
   accepted.push({
     name, request: grantRequest(g, options), ...(phone && { made: material }), statements,
     registration: register(chain, g.row, effective, k, stamp, fact(1, F), fact(2, k.profile)),
   })
 }
 const grantRequest = (g, options) => manage(1, [
-  u(g.holder, 1), u(g.profile ?? 1, 1), u(g.row, 16), head(g.head), u(g.retire ? 1 : 0, 1), g.holder ? g.material : zeroHash, g.scope, u(g.rights, 1),
+  u(g.holder, 1), u(g.profile ?? 1, 1), u(g.row, 16), head(g.head), u(g.flags ?? (g.retire ? 1 : 0) + (g.allow ? 2 : 0), 1), g.holder ? g.material : zeroHash, g.scope, u(g.rights, 1),
 ], options)
 const own = { holder: 0, row: DEVICE, head: EMPTY, scope: safe, rights: 24 }
 const used = { digest: key('head'), epoch: 3n, writes: 2n }
@@ -101,6 +103,11 @@ grant('first payment key of type 4', { ...own, profile: 4 })
 grant('payment key of type 4 held by the computer', { ...own, holder: 1, profile: 4, material: key('computer, type 4') })
 grant('replacement of type 4 that retires first', { ...own, profile: 4, head: used, retire: true })
 grant('shared Safe, type 4', { ...own, profile: 4, row: TEAM, head: used, scope: shared, rights: 8 })
+// One request also allows the type, which a member doesn't do before its manager says so.
+grant('first payment key of type 4, allowing the type', { ...own, profile: 4, allow: true })
+grant('payment key of type 4 held by the computer, allowing the type', { ...own, holder: 1, profile: 4, material: key('computer, type 4'), allow: true })
+grant('replacement of type 4 that retires first, allowing the type', { ...own, profile: 4, head: used, retire: true, allow: true })
+grant('shared Safe, type 4, allowing the type', { ...own, profile: 4, row: TEAM, head: used, scope: shared, rights: 8, allow: true })
 
 const simple = (name, kind, parts, op, row, body, options = {}) => accepted.push({
   name, request: manage(kind, parts, options), ...(options.made && { made: options.made }),
@@ -211,6 +218,10 @@ refuse('guardian with manager rights', 'guardian', grantRequest({ holder: 2, pro
 refuse('disable the manager key type', 'lock', manage(2, [u(1, 1), u(0, 1)]))
 refuse('retire the manager', 'retired', manage(4, [u(0n, 8), u(0n, 8)]))
 refuse('accept by another key', 'successor', manage(7, next, { stamp: key('guardian stamp') }))
+refuse("allowing the manager's own key type", 'always allowed', grantRequest({ ...own, allow: true }))
+refuse("allowing the manager's own key type for the computer's key", 'always allowed', grantRequest({ ...own, holder: 1, material: key('computer'), head: used, retire: true, allow: true }))
+refuse('allowing a key type for a guardian', 'guardian', grantRequest({ holder: 2, profile: 2, row: GUARDIAN, head: EMPTY, material: key('guardian'), scope: zeroAddress, rights: 32, allow: true }))
+refuse('unknown flag in a grant', 'complete', grantRequest({ ...own, profile: 4, flags: 4 }))
 // Type 4 is for payment keys, and a payment key has type 1 or 4.
 const successor4 = [head(used), u(2n, 8), u(4, 1), key('successor')]
 refuse('manager of type 4', 'only for payment keys', manage(4, [u(1n, 8), u(3n, 8)], { profile: 4 }))
