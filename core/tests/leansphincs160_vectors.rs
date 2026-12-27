@@ -120,6 +120,180 @@ fn every_kept_level_gives_the_same_bytes() {
     assert_ne!(l::plan(&seed, Profile::Automated, 20).unwrap().p, l::plan(&seed, Profile::Standard, 10).unwrap().p);
 }
 
+/// The signature of `m` at candidate `i` with the FORS trees and the one-time keys each made in two
+/// parts, split at `trees` and `leaves`.
+fn in_parts(key: &Key, m: &[u8; 40], i: u64, trees: usize, leaves: usize) -> Vec<u8> {
+    let n = key.leaves_per_signature();
+    let mut fors = key.fors_part(m, i, 0..trees).unwrap();
+    let rest = key.fors_part(m, i, trees..l::K).unwrap();
+    assert_eq!((fors.len(), rest.len()), (trees * l::FORS_PART, (l::K - trees) * l::FORS_PART));
+    fors.extend(rest);
+    let mut ns = key.leaves_part(m, i, 0..leaves).unwrap();
+    ns.extend(key.leaves_part(m, i, leaves..n).unwrap());
+    assert_eq!(ns.len(), n);
+    key.finish(m, i, &fors, ns).unwrap()
+}
+
+/// A signature made in parts is the reference signer's and `sign`'s, byte for byte: every key and
+/// signature of the vectors, with another split each time, also where one side is empty.
+#[test]
+fn a_signature_in_parts() {
+    assert_eq!(l::FORS_PART, 240);
+    let v = load(LEANSPHINCS160);
+    let splits = [(0, 0), (17, 66), (9, 33), (1, 65), (16, 1), (8, 32), (17, 3), (5, 64)];
+    let mut n = 0;
+    for c in v["keys"].as_array().unwrap() {
+        let key = key(&c["seed"]);
+        assert_eq!(key.leaves_per_signature(), 66);
+        for s in c["signatures"].as_array().unwrap() {
+            let m: [u8; 40] = arr(&s["message"]);
+            let i = key.grind_range(&m, 0, l::ATTEMPTS).unwrap();
+            let (trees, leaves) = splits[n % splits.len()];
+            let sig = in_parts(&key, &m, i, trees, leaves);
+            assert_eq!(hex::encode0x(&sig), str_(&s["sig"]), "{} split at {trees}, {leaves}", s["label"]);
+            assert_eq!(sig, key.sign(&m).unwrap());
+            n += 1;
+        }
+    }
+    assert_eq!(n, 20);
+    // every split of the FORS trees, and a part in the middle
+    let c = &v["keys"][2];
+    let key = key(&c["seed"]);
+    let m: [u8; 40] = arr(&c["signatures"][1]["message"]);
+    let i = key.grind_range(&m, 0, l::ATTEMPTS).unwrap();
+    let all = key.fors_part(&m, i, 0..l::K).unwrap();
+    for cut in 0..=l::K {
+        let two = [key.fors_part(&m, i, 0..cut).unwrap(), key.fors_part(&m, i, cut..l::K).unwrap()].concat();
+        assert_eq!(two, all, "split at {cut}");
+        assert!(key.fors_part(&m, i, cut..cut).unwrap().is_empty());
+    }
+    assert_eq!(key.fors_part(&m, i, 4..7).unwrap(), all[4 * 240..7 * 240]);
+}
+
+/// The level a signer stores changes how many one-time keys the parts are, and no byte.
+#[test]
+fn parts_at_every_kept_level() {
+    let v = load(LEANSPHINCS160);
+    let c = &v["keys"][4];
+    let seed: [u8; 32] = arr(&c["seed"]);
+    for (level, n) in [(0, 65), (1, 66), (2, 68), (3, 72), (10, 1088)] {
+        let key = Key::new(&seed, Profile::Standard, level).unwrap();
+        assert_eq!(key.leaves_per_signature(), n);
+        let s = &c["signatures"][level as usize % 4];
+        let m: [u8; 40] = arr(&s["message"]);
+        let i = key.grind_range(&m, 0, l::ATTEMPTS).unwrap();
+        assert_eq!(hex::encode0x(&in_parts(&key, &m, i, 11, n / 2)), str_(&s["sig"]), "level {level}");
+    }
+}
+
+/// The hash input of node `i` at height `z` of FORS tree 0, under hypertree leaf `index`: P, the
+/// address and `x`.
+fn fors_input(p: &[u8], index: u32, z: u32, i: u32, x: &[u8]) -> Vec<u8> {
+    let tree = (index as u64 >> 5).to_be_bytes();
+    let (keypair, z, i) = ((index & 31).to_be_bytes(), z.to_be_bytes(), i.to_be_bytes());
+    [p, &[0], &tree, &[3], &keypair, &z, &i, x].concat()
+}
+
+/// What the parts refuse, and what a wrong part of the right length gives: mostly no signature,
+/// but not always. The last cases are why `finish` takes only what the key's own parts returned.
+#[test]
+fn wrong_parts() {
+    let v = load(LEANSPHINCS160);
+    let c = &v["keys"][3];
+    let key = key(&c["seed"]);
+    let pk = key.public_key();
+    let m: [u8; 40] = arr(&c["signatures"][2]["message"]);
+    let i = key.grind_range(&m, 0, l::ATTEMPTS).unwrap();
+    let n = key.leaves_per_signature();
+    let (fors, ns) = (key.fors_part(&m, i, 0..l::K).unwrap(), key.leaves_part(&m, i, 0..n).unwrap());
+    let good = key.finish(&m, i, &fors, ns.clone()).unwrap();
+    assert_eq!(hex::encode0x(&good), str_(&c["signatures"][2]["sig"]));
+    // ranges past the end or the wrong way round, and lengths
+    for (start, end) in [(0, l::K + 1), (l::K + 1, l::K + 1), (3, 2)] {
+        assert!(key.fors_part(&m, i, start..end).is_err(), "{start}..{end}");
+    }
+    for (start, end) in [(0, n + 1), (n + 1, n + 1), (3, 2)] {
+        assert!(key.leaves_part(&m, i, start..end).is_err(), "{start}..{end}");
+    }
+    assert!(key.finish(&m, i, &fors[..fors.len() - 240], ns.clone()).is_err());
+    assert!(key.finish(&m, i, &fors[1..], ns.clone()).is_err());
+    assert!(key.finish(&m, i, &[&fors[..], &[0]].concat(), ns.clone()).is_err());
+    assert!(key.finish(&m, i, &fors, ns[1..].to_vec()).is_err());
+    // a changed byte in an opened secret, a path or a root of the FORS parts
+    for at in [0, 20, 219, 220, 239, 8 * 240 + 100, 16 * 240, fors.len() - 1] {
+        let mut bad = fors.clone();
+        bad[at] ^= 1;
+        assert!(!l::verify(&pk, &m, &key.finish(&m, i, &bad, ns.clone()).unwrap()), "FORS byte {at}");
+    }
+    // two trees in the wrong order
+    let swapped = [&fors[240..480], &fors[..240], &fors[480..]].concat();
+    assert!(!l::verify(&pk, &m, &key.finish(&m, i, &swapped, ns.clone()).unwrap()));
+    // a changed one-time key. The top tree's do not hash to the kept node. A lower tree's gives no
+    // signature if it is the signing one. If it is another, the path and the root above it are
+    // wrong in the same way: the signature verifies and is not the right one
+    let (index, indices) = l::digest(&good[..20].try_into().unwrap(), &pk, &m);
+    let signing = [index as usize & 31, 32 + (index as usize >> 5 & 31)];
+    for j in 0..n {
+        let mut bad = ns.clone();
+        bad[j][7] ^= 0x10;
+        match key.finish(&m, i, &fors, bad) {
+            Ok(sig) => assert!(j < 64 && sig != good && l::verify(&pk, &m, &sig) != signing.contains(&j), "key {j}"),
+            Err(e) => assert_eq!((j >= 64, e), (true, Error::SelfCheck("a kept node of the stateless key"))),
+        }
+    }
+    // the same in a FORS tree: a changed path node, here the highest, and the root that fits it
+    let mut bad = fors.clone();
+    bad[219] ^= 1;
+    let mut opened = keccak256(&fors_input(&pk[..20], index, 0, indices[0] as u32, &bad[..20]));
+    for z in 1..=10u32 {
+        let (mine, sibling) = (&opened[..20], &bad[20 * z as usize..][..20]);
+        let two = if indices[0] >> (z - 1) & 1 == 0 { [mine, sibling].concat() } else { [sibling, mine].concat() };
+        opened = keccak256(&fors_input(&pk[..20], index, z, indices[0] as u32 >> z, &two));
+    }
+    assert!(!l::verify(&pk, &m, &key.finish(&m, i, &bad, ns.clone()).unwrap()));
+    bad[220..240].copy_from_slice(&opened[..20]);
+    let sig = key.finish(&m, i, &bad, ns.clone()).unwrap();
+    assert!(sig != good && l::verify(&pk, &m, &sig));
+    // a candidate that does not hit, and one past the last: every part refuses it
+    for miss in [i + 1, l::ATTEMPTS, u64::MAX] {
+        assert_eq!(key.grind_range(&m, miss, 1), None);
+        assert!(key.fors_part(&m, miss, 0..1).is_err());
+        assert!(key.leaves_part(&m, miss, 0..1).is_err());
+        assert!(key.finish(&m, miss, &fors, ns.clone()).is_err());
+    }
+    // the next candidate that hits: the parts of the first one do not fit it, and its own parts
+    // give a second signature of the message, which `sign` never makes
+    let next = key.grind_range(&m, i + 1, l::ATTEMPTS).unwrap();
+    match key.finish(&m, next, &fors, ns.clone()) {
+        Ok(sig) => assert!(!l::verify(&pk, &m, &sig)),
+        Err(e) => assert_eq!(e, Error::SelfCheck("a kept node of the stateless key")),
+    }
+    let second = in_parts(&key, &m, next, 8, 30);
+    assert!(l::verify(&pk, &m, &second) && second != good);
+}
+
+/// Making a key over two cores: its kept nodes in two halves at the same time (natively), as the
+/// board makes them, and the same key from them.
+#[test]
+fn a_key_from_two_halves() {
+    let v = load(LEANSPHINCS160);
+    let c = &v["keys"][1];
+    let seed: [u8; 32] = arr(&c["seed"]);
+    let plan = l::plan(&seed, Profile::Standard, LEVEL).unwrap();
+    let mut ns = vec![[0u8; 20]; plan.count as usize];
+    let half = ns.len() / 2;
+    let (a, b) = ns.split_at_mut(half);
+    let mut here = || l::nodes(&plan.p, &seed, LEVEL, 0, a);
+    let mut there = || l::nodes(&plan.p, &seed, LEVEL, half as u32, b);
+    two_cores(&mut here, &mut there);
+    let key = Key::from_nodes(&seed, Profile::Standard, LEVEL, ns).unwrap();
+    assert_eq!(hex::encode0x(&key.public_key()), str_(&c["pk"]));
+    let one = Key::new(&seed, Profile::Standard, LEVEL).unwrap();
+    assert_eq!((key.public_key(), key.kept_nodes()), (one.public_key(), one.kept_nodes()));
+    let s = &c["signatures"][0];
+    check_signature(&key, &arr(&s["message"]), s);
+}
+
 /// What a wrong cache does: another public key, and no signature.
 #[test]
 fn wrong_kept_nodes() {

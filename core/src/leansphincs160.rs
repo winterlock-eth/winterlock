@@ -43,6 +43,24 @@
 //! platform can split the work of a key (two cores, workers) and pass them to
 //! [`Key::from_nodes`], or cache them ([`Key::kept_nodes`]).
 //!
+//! A signature in parts, for two cores: [`Key::grind_range`] finds the randomizer,
+//! [`Key::fors_part`] makes any of the 17 FORS trees, [`Key::leaves_part`] any of the one-time
+//! keys that a signature computes, and [`Key::finish`] the signature from them. [`Key::sign`] is
+//! these four, one after the other. What each costs, in permutations on average:
+//!
+//! ```text
+//!   randomizer search                             1,024   any ranges of candidates
+//!   17 FORS trees, 2,198 each                    37,366   any ranges of trees
+//!   66 one-time keys, 613 each                   40,458   any ranges of keys (64 + 2^c of them)
+//!   three WOTS+C signatures, 2,398 each           7,194   on one core: each is a counter search
+//!                                                         (2,017), the secrets and the chains (381)
+//!   nodes over the one-time keys, FORS key,          72   on one core
+//!   and finding the candidate again
+//! ```
+//!
+//! The parts do not count signatures and do not check the signature. A caller signs over two cores
+//! with [`crate::leansphincs160_budget::sign_spread`], which does both.
+//!
 //! Signing is deterministic: a key and a message give one signature. Each of its four searches
 //! (the randomizer, and the counter of each layer's WOTS+C signature) stops after [`ATTEMPTS`]
 //! tries, as the specification says, and [`Key::sign`] then returns an error.
@@ -54,6 +72,7 @@
 
 use alloc::vec;
 use alloc::vec::Vec;
+use core::ops::Range;
 
 use crate::Error;
 use crate::keccak::{Keccak256, RATE, keccak256, permute};
@@ -117,9 +136,16 @@ const WORD2_AT: usize = ADRS_AT + 14;
 const WORD3_AT: usize = ADRS_AT + 18;
 const X_AT: usize = ADRS_AT + 22;
 /// Where the first layer's signature starts: after R and the FORS openings.
-const LAYERS_AT: usize = NB + K * (A as usize + 1) * NB;
+const LAYERS_AT: usize = NB + K * FORS_SIG;
 /// One layer's WOTS+C signature: the counter and the chain values.
 const WOTS_SIG: usize = 4 + V * NB;
+/// One FORS tree's bytes in a signature: its opened secret and its 10 path nodes.
+const FORS_SIG: usize = NB * (1 + A as usize);
+/// One FORS tree's share of a signature made in parts ([`Key::fors_part`]): its opened secret and
+/// path (220 bytes, as in the signature), then its root (20 bytes).
+pub const FORS_PART: usize = FORS_SIG + NB;
+/// The one-time keys of one tree of the bottom or the middle layer.
+const LOWER_LEAVES: usize = 1 << LAYERS[0];
 
 const _: () = assert!(LAYERS_AT + 3 * WOTS_SIG + 30 * NB == SIG_BYTES && PROOF_BYTES == 6812);
 const _: () = assert!(LAYERS[0] + LAYERS[1] + LAYERS[2] == 30 && LAYERS[0] == LAYERS[1] && V * 4 == 8 * NB);
@@ -294,34 +320,23 @@ fn tree_node(p: &Node, tree: Tree, z: u32, i: u32, left: &[u8], right: &[u8]) ->
     trunc(keccak256(&b))
 }
 
-/// Node `g` at height `height` of `tree`, from its 2^height one-time keys (computed into
-/// `scratch`, which has that many slots and is overwritten). With `open`, the place of a leaf
-/// among them and where to write: also appends that leaf's `height` path siblings, lowest first.
-fn subtree(
-    p: &Node,
-    seed: &[u8; 32],
-    tree: Tree,
-    height: u32,
-    g: u32,
-    scratch: &mut [Node],
-    mut open: Option<(usize, &mut Vec<u8>)>,
-) -> Node {
-    debug_assert_eq!(scratch.len(), 1 << height);
-    for (j, s) in scratch.iter_mut().enumerate() {
-        *s = wots_pk(p, seed, tree, (g << height) + j as u32);
-    }
-    let mut len = scratch.len();
+/// Node `g` at height `height` of `tree`, from the 2^height one-time keys under it (`nodes`, which
+/// is overwritten). With `open`, the place of a leaf among them and where to write: also appends
+/// that leaf's `height` path siblings, lowest first.
+fn join(p: &Node, tree: Tree, height: u32, g: u32, nodes: &mut [Node], mut open: Option<(usize, &mut Vec<u8>)>) -> Node {
+    debug_assert_eq!(nodes.len(), 1 << height);
+    let mut len = nodes.len();
     for z in 0..height {
         if let Some((local, out)) = open.as_mut() {
-            out.extend_from_slice(&scratch[(*local >> z) ^ 1]);
+            out.extend_from_slice(&nodes[(*local >> z) ^ 1]);
         }
         let off = g << (height - z - 1);
         for j in 0..len / 2 {
-            scratch[j] = tree_node(p, tree, z + 1, off + j as u32, &scratch[2 * j], &scratch[2 * j + 1]);
+            nodes[j] = tree_node(p, tree, z + 1, off + j as u32, &nodes[2 * j], &nodes[2 * j + 1]);
         }
         len /= 2;
     }
-    scratch[0]
+    nodes[0]
 }
 
 /// What making a key of `profile` stored from level c involves: P, and the nodes 0 .. `count` of
@@ -357,11 +372,31 @@ fn plan_and_prf(seed: &[u8; 32], profile: Profile, level: u32) -> Result<(Plan, 
 /// cores or workers and join them for [`Key::from_nodes`].
 pub fn nodes(p: &Node, seed: &[u8; 32], level: u32, first: u32, out: &mut [Node]) {
     debug_assert!(level <= TOP_HEIGHT && (first as u64 + out.len() as u64) << level <= 1 << TOP_HEIGHT);
-    let mut scratch = vec![[0u8; NB]; 1 << level];
-    for (i, o) in out.iter_mut().enumerate() {
-        *o = subtree(p, seed, TOP, level, first + i as u32, &mut scratch, None);
+    let mut leaves = vec![[0u8; NB]; 1 << level];
+    for (g, o) in (first..).zip(out) {
+        for (j, l) in leaves.iter_mut().enumerate() {
+            *l = wots_pk(p, seed, TOP, (g << level) + j as u32);
+        }
+        *o = join(p, TOP, level, g, &mut leaves, None);
     }
 }
+
+/// What runs two pieces of work at the same time and returns when both are done, the first on the
+/// caller's core and the second on the other: the board's `Platform::both`, or two threads. One
+/// core runs them one after the other, in any order. It must run each of the two; running one
+/// again repeats its work and changes nothing.
+pub type Both<'a> = dyn FnMut(&mut (dyn FnMut() + Send), &mut (dyn FnMut() + Send)) + 'a;
+
+/// How many candidates each core tries in one round of the randomizer search over two cores. A
+/// round without a hit costs both cores this many permutations (and one more for R_0), and a round
+/// hits with probability 0.22 for the standard profile: 4.5 rounds and about 580 permutations a
+/// core on average, where the least possible is 512.
+const GRIND_CHUNK: u64 = 128;
+/// The 17 FORS trees cost as much as 61 one-time keys: 37,366 permutations and 37,393.
+const FORS_IN_LEAVES: usize = 61;
+
+const NO_RANDOMIZER: Error = Error::Invalid("no randomizer in 2^32 tries puts the signature under a kept leaf");
+const HALF_RUN: Error = Error::Invalid("one of the two halves of a signature did not run");
 
 /// A leanSPHINCS:160-v1 key of one profile, stored from level c of the kept part of its top tree
 /// up. Holds the secret seed and the randomizer's secret.
@@ -484,65 +519,82 @@ impl Key {
     /// An error if a kept node is not what the seed gives ([`Key::from_nodes`] with a wrong
     /// cache), or if one of the four searches ends without a result after [`ATTEMPTS`] tries.
     pub fn sign(&self, m: &[u8; MSG_BYTES]) -> Result<Vec<u8>, Error> {
-        let (p, seed) = (&self.plan.p, &self.seed);
-        let (_, r, d) = self
-            .search(m, 0, ATTEMPTS)
-            .ok_or(Error::Invalid("no randomizer in 2^32 tries puts the signature under a kept leaf"))?;
-        let (index, indices) = split(&d);
-        let mut out = Vec::with_capacity(SIG_BYTES);
-        out.extend_from_slice(&r);
-        let (bottom, leaf) = position(index, 0);
-        let mut roots = Keccak256::new();
-        roots.update(p).update(&adrs(0, bottom.index, FORS_ROOTS, leaf, 0, 0));
-        for (c, &s) in indices.iter().enumerate() {
-            roots.update(&self.fors_tree(bottom.index, leaf, c as u32, s as u32, &mut out));
-        }
-        // what a layer's one-time key signs: the FORS key, then the root of the tree below
-        let mut signed = trunc(roots.finalize());
-        for (layer, &height) in LAYERS[..2].iter().enumerate() {
-            let (tree, leaf) = position(index, layer);
-            self.wots_sign(tree, leaf, &signed, &mut out)?;
-            // a lower tree is rebuilt
-            let mut scratch = [[0u8; NB]; 1 << LAYERS[0]];
-            signed = subtree(p, seed, tree, height, 0, &mut scratch, Some((leaf as usize, &mut out)));
-        }
-        let (_, leaf) = position(index, 2);
-        self.wots_sign(TOP, leaf, &signed, &mut out)?;
-        // levels 0 .. c of the top tree: from the 2^c one-time keys under the kept node above this
-        // leaf, computed anew
-        let (b, level) = (self.plan.profile.b(), self.plan.level);
-        let g = leaf >> level;
-        let mut scratch = vec![[0u8; NB]; 1 << level];
-        let local = (leaf & ((1 << level) - 1)) as usize;
-        if subtree(p, seed, TOP, level, g, &mut scratch, Some((local, &mut out))) != self.tree[g as usize] {
-            return Err(Error::SelfCheck("a kept node of the stateless key"));
-        }
-        let n = b - level;
-        for z in level..b {
-            out.extend_from_slice(&self.tree[level_offset(n, z - level) + ((leaf >> z) ^ 1) as usize]);
-        }
-        for s in &self.surrogates {
-            out.extend_from_slice(s);
-        }
-        debug_assert_eq!(out.len(), SIG_BYTES);
-        Ok(out)
+        let i = self.grind_range(m, 0, ATTEMPTS).ok_or(NO_RANDOMIZER)?;
+        let fors = self.fors_part(m, i, 0..K)?;
+        let leaves = self.leaves_part(m, i, 0..self.leaves_per_signature())?;
+        self.finish(m, i, &fors, leaves)
     }
 
     /// A member's proof for a 32-byte digest: P ‖ root ‖ the signature of digest ‖ 0^8, 6,812
     /// bytes, checked with [`verify_proof`] before it is returned. One signing request, as
     /// [`Key::sign`].
     pub fn member_proof(&self, digest: &[u8; 32]) -> Result<Vec<u8>, Error> {
+        self.checked_proof(digest, &self.sign(&message(digest))?)
+    }
+
+    /// The member's proof with this signature of `digest` ‖ 0^8, if it is one.
+    fn checked_proof(&self, digest: &[u8; 32], sig: &[u8]) -> Result<Vec<u8>, Error> {
         let pk = self.public_key();
-        let made = proof(&pk, &self.sign(&message(digest))?)?;
+        let made = proof(&pk, sig)?;
         if !verify_proof(&key_material(&pk), digest, &made) {
             return Err(Error::SelfCheck("stateless signature"));
         }
         Ok(made)
     }
 
+    /// [`Key::member_proof`] over two cores: the same bytes. `both` runs the two halves of each
+    /// phase ([`Both`]).
+    ///
+    /// The randomizer search goes in rounds; the least hit wins, as on one core. Then one half is
+    /// all 17 FORS trees and a few one-time keys, and the other half is the other one-time keys:
+    /// within one one-time key of each other. The rest ([`Key::finish`]) and the check run on the
+    /// caller's core.
+    ///
+    /// An error if `both` did not run both halves. The check at the end does not replace this: a
+    /// later hit than the least one also gives a signature that verifies, but a second one for the
+    /// same digest, which a budget does not count.
+    pub(crate) fn member_proof_spread(&self, digest: &[u8; 32], both: &mut Both<'_>) -> Result<Vec<u8>, Error> {
+        let m = message(digest);
+        let i = self.grind_spread(&m, ATTEMPTS, both)?;
+        let n = self.leaves_per_signature();
+        let cut = (n - FORS_IN_LEAVES).div_ceil(2);
+        let (mut here, mut there) = (None, None);
+        both(&mut || here = Some((self.fors_part(&m, i, 0..K), self.leaves_part(&m, i, 0..cut))), &mut || {
+            there = Some(self.leaves_part(&m, i, cut..n))
+        });
+        let ((fors, first), rest) = here.zip(there).ok_or(HALF_RUN)?;
+        let (fors, mut leaves) = (fors?, first?);
+        leaves.extend(rest?);
+        let sig = self.finish(&m, i, &fors, leaves)?;
+        drop(fors); // 4,080 bytes that the check needs no more
+        self.checked_proof(digest, &sig)
+    }
+
+    /// The least candidate below `attempts` that hits, found over two cores in rounds of
+    /// [`GRIND_CHUNK`] candidates each. Each half says that it ran, so a half that did not run is
+    /// not taken for one without a hit.
+    fn grind_spread(&self, m: &[u8; MSG_BYTES], attempts: u64, both: &mut Both<'_>) -> Result<u64, Error> {
+        let mut from = 0;
+        while from < attempts {
+            let next = from + GRIND_CHUNK;
+            let (mut here, mut there) = (None, None);
+            both(&mut || here = Some(self.grind_range(m, from, GRIND_CHUNK)), &mut || {
+                there = Some(self.grind_range(m, next, GRIND_CHUNK))
+            });
+            let (first, second) = here.zip(there).ok_or(HALF_RUN)?;
+            if let Some(i) = first.or(second) {
+                return if i < attempts { Ok(i) } else { Err(NO_RANDOMIZER) };
+            }
+            from = next + GRIND_CHUNK;
+        }
+        Err(NO_RANDOMIZER)
+    }
+
     /// The least candidate i in `from .. from + count`, below [`ATTEMPTS`], whose randomizer
     /// R_0 + i puts the signature under a kept leaf, if any. [`Key::sign`] takes the least i from
-    /// 0, so i + 1 is the number of randomizers it tries.
+    /// 0, so i + 1 is the number of randomizers it tries. Split the candidates between cores and
+    /// take the least hit of all ranges from 0 on to get the same signature. One permutation for
+    /// each candidate tried, and one more for each call.
     pub fn grind_range(&self, m: &[u8; MSG_BYTES], from: u64, count: u64) -> Option<u64> {
         self.search(m, from, count).map(|(i, _, _)| i)
     }
@@ -565,6 +617,127 @@ impl Key {
             increment(&mut block[..NB]);
         }
         None
+    }
+
+    /// The randomizer of candidate `i` and its digest. Refused if its top leaf is not a kept one:
+    /// this key has no signature there. Two permutations.
+    fn candidate(&self, m: &[u8; MSG_BYTES], i: u64) -> Result<(Node, [u8; 32]), Error> {
+        match self.search(m, i, 1) {
+            Some((_, r, d)) => Ok((r, d)),
+            None => Err(Error::Invalid("this randomizer candidate's top leaf is not a kept one")),
+        }
+    }
+
+    /// FORS trees `trees` (a range of 0..17) of the signature of `m` at candidate `i` (from
+    /// [`Key::grind_range`]): for each tree, [`FORS_PART`] bytes (its opened secret, its path, its
+    /// root). Split the trees between cores and join the parts in order for [`Key::finish`]. 2,198
+    /// permutations for each tree, and two for each call.
+    ///
+    /// The opened secrets belong in the signature of `m` at the least candidate that hits, and
+    /// nowhere else: do not give out a part of another candidate.
+    pub fn fors_part(&self, m: &[u8; MSG_BYTES], i: u64, trees: Range<usize>) -> Result<Vec<u8>, Error> {
+        if trees.start > trees.end || trees.end > K {
+            return Err(Error::Invalid("FORS trees are 0 to 16"));
+        }
+        let (index, indices) = split(&self.candidate(m, i)?.1);
+        let (bottom, leaf) = position(index, 0);
+        let mut out = Vec::with_capacity(FORS_PART * trees.len());
+        for c in trees {
+            let root = self.fors_tree(bottom.index, leaf, c as u32, indices[c] as u32, &mut out);
+            out.extend_from_slice(&root);
+        }
+        Ok(out)
+    }
+
+    /// How many one-time keys a signature computes: the 32 of its bottom tree, the 32 of its
+    /// middle tree, and the 2^c under the kept node above its top leaf. 66 at
+    /// [`DEFAULT_KEPT_LEVEL`].
+    pub fn leaves_per_signature(&self) -> usize {
+        2 * LOWER_LEAVES + (1 << self.plan.level)
+    }
+
+    /// One-time public keys `leaves` (a range of 0..[`Key::leaves_per_signature`]) that the
+    /// signature of `m` at candidate `i` computes, in the order named there. Split them between
+    /// cores and join the parts in order for [`Key::finish`]. 613 permutations for each, and two
+    /// for each call. They do not depend on the FORS trees.
+    pub fn leaves_part(&self, m: &[u8; MSG_BYTES], i: u64, leaves: Range<usize>) -> Result<Vec<Node>, Error> {
+        if leaves.start > leaves.end || leaves.end > self.leaves_per_signature() {
+            return Err(Error::Invalid("a signature computes 64 + 2^c one-time keys"));
+        }
+        let (index, _) = split(&self.candidate(m, i)?.1);
+        let mut out = Vec::with_capacity(leaves.len());
+        for j in leaves {
+            let layer = (j / LOWER_LEAVES).min(2);
+            let local = (j - layer * LOWER_LEAVES) as u32;
+            let (tree, leaf) = position(index, layer);
+            // a lower tree from its first leaf, the top one from the first under the kept node
+            let first = if layer == 2 { leaf >> self.plan.level << self.plan.level } else { 0 };
+            out.push(wots_pk(&self.plan.p, &self.seed, tree, first + local));
+        }
+        Ok(out)
+    }
+
+    /// The signature of `m` at candidate `i`, from the FORS parts of all 17 trees in order and all
+    /// one-time keys of [`Key::leaves_part`] in order. With the least candidate that hits, it is
+    /// byte for byte the signature [`Key::sign`] makes. About 7,270 permutations, of which the
+    /// three WOTS+C signatures take 7,194 on average: each is a counter search of 2,017 tries and
+    /// 381 for the secrets and the chains.
+    ///
+    /// Pass only what [`Key::fors_part`] and [`Key::leaves_part`] of this key returned for the same
+    /// `m` and `i`. The result is not checked here, and [`verify`] does not find every wrong part:
+    /// a one-time key of a lower tree that is wrong, other than the signing one, or a FORS path
+    /// with a root that fits it, still gives a signature that verifies. It is not the one of
+    /// [`Key::sign`], and in it a one-time key signs another value than it does there, which
+    /// weakens the key. A later candidate that hits gives a second signature of `m` too.
+    ///
+    /// An error if a part has a wrong length, if candidate `i` does not hit, if a counter search
+    /// ends without a result, or if the one-time keys of the top tree do not hash to the kept node
+    /// above them.
+    pub fn finish(&self, m: &[u8; MSG_BYTES], i: u64, fors: &[u8], mut leaves: Vec<Node>) -> Result<Vec<u8>, Error> {
+        if fors.len() != FORS_PART * K {
+            return Err(Error::Invalid("the FORS parts of all 17 trees are needed"));
+        }
+        if leaves.len() != self.leaves_per_signature() {
+            return Err(Error::Invalid("all the one-time keys that a signature computes are needed"));
+        }
+        let p = &self.plan.p;
+        let (r, d) = self.candidate(m, i)?;
+        let (index, _) = split(&d);
+        let mut out = Vec::with_capacity(SIG_BYTES);
+        out.extend_from_slice(&r);
+        let (bottom, leaf) = position(index, 0);
+        let mut roots = Keccak256::new();
+        roots.update(p).update(&adrs(0, bottom.index, FORS_ROOTS, leaf, 0, 0));
+        for part in fors.chunks_exact(FORS_PART) {
+            out.extend_from_slice(&part[..FORS_SIG]);
+            roots.update(&part[FORS_SIG..]);
+        }
+        // what a layer's one-time key signs: the FORS key, then the root of the tree below
+        let mut signed = trunc(roots.finalize());
+        let (lower, top) = leaves.split_at_mut(2 * LOWER_LEAVES);
+        for (layer, nodes) in lower.chunks_exact_mut(LOWER_LEAVES).enumerate() {
+            let (tree, leaf) = position(index, layer);
+            self.wots_sign(tree, leaf, &signed, &mut out)?;
+            signed = join(p, tree, LAYERS[layer], 0, nodes, Some((leaf as usize, &mut out)));
+        }
+        let (_, leaf) = position(index, 2);
+        self.wots_sign(TOP, leaf, &signed, &mut out)?;
+        // levels 0 .. c of the top tree: from the one-time keys under the kept node above this leaf
+        let (b, level) = (self.plan.profile.b(), self.plan.level);
+        let g = leaf >> level;
+        let local = (leaf & ((1 << level) - 1)) as usize;
+        if join(p, TOP, level, g, top, Some((local, &mut out))) != self.tree[g as usize] {
+            return Err(Error::SelfCheck("a kept node of the stateless key"));
+        }
+        let n = b - level;
+        for z in level..b {
+            out.extend_from_slice(&self.tree[level_offset(n, z - level) + ((leaf >> z) ^ 1) as usize]);
+        }
+        for s in &self.surrogates {
+            out.extend_from_slice(s);
+        }
+        debug_assert_eq!(out.len(), SIG_BYTES);
+        Ok(out)
     }
 
     /// FORS tree `c` of the instance at `leaf` of the bottom tree `tree`, which opens its secret
@@ -905,6 +1078,53 @@ mod tests {
         assert_eq!(by_one, add(&n, 1));
         assert_eq!(by_one[NB - 3..], [1, 0, 0]);
         assert_eq!(add(&n, u64::MAX)[NB - 9..], [1, 0, 0, 0, 0, 0, 0, 0xFF, 0xFE]);
+    }
+
+    /// The search over two cores: the least hit, as on one core, in any order of the halves. No
+    /// result at the end of the candidates, and none if a half did not run in any one round, also
+    /// when the other half has a hit. A search needs P, the root and the randomizer's secret only,
+    /// so the kept nodes are made up here.
+    #[test]
+    fn search_over_two_cores() {
+        let key = Key::from_nodes(&[3; 32], Profile::Standard, 10, vec![[5; NB]]).unwrap();
+        let (mut by_first, mut by_second) = (0, 0);
+        for t in 0..24u8 {
+            let m = message(&[t; 32]);
+            let least = key.grind_range(&m, 0, ATTEMPTS).unwrap();
+            if (least / GRIND_CHUNK) % 2 == 0 { by_first += 1 } else { by_second += 1 }
+            let mut rounds = 0;
+            let found = key.grind_spread(&m, ATTEMPTS, &mut |here, there| {
+                rounds += 1;
+                here();
+                there();
+            });
+            assert_eq!((found, rounds), (Ok(least), least / (2 * GRIND_CHUNK) + 1));
+            let mut reversed = |here: &mut (dyn FnMut() + Send), there: &mut (dyn FnMut() + Send)| {
+                there();
+                here();
+            };
+            assert_eq!(key.grind_spread(&m, ATTEMPTS, &mut reversed), Ok(least));
+            // the candidates end just after the hit, just before it, and at once
+            assert_eq!(key.grind_spread(&m, least + 1, &mut reversed), Ok(least));
+            assert_eq!(key.grind_spread(&m, least, &mut reversed), Err(NO_RANDOMIZER));
+            assert_eq!(key.grind_spread(&m, 0, &mut reversed), Err(NO_RANDOMIZER));
+            for bad in 0..rounds {
+                for first in [true, false] {
+                    let mut round = 0;
+                    let found = key.grind_spread(&m, ATTEMPTS, &mut |here, there| {
+                        if round != bad || first {
+                            here();
+                        }
+                        if round != bad || !first {
+                            there();
+                        }
+                        round += 1;
+                    });
+                    assert_eq!(found, Err(HALF_RUN), "round {bad} of {rounds}");
+                }
+            }
+        }
+        assert!(by_first > 0 && by_second > 0, "hits in both halves");
     }
 
     /// The parts of a digest, with every bit of the index and of the FORS indices set in turn.
