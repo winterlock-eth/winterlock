@@ -67,8 +67,15 @@ class Qemu:
         self.errors.close()
 
 
-def pin(digits):
-    return "".join("R" * d + "B" for d in digits) + "LB"
+def enter(b, digits):
+    """Enters a PIN and returns the screen after it. Each digit starts at a random one, which the screen shows. To the
+    right come the digits 0 to 9, then delete once there is a digit, and OK once there are four."""
+    s = b.screen()
+    for n, item in enumerate([*digits, "OK"]):
+        shown = int(s[2].split("[")[1][0])
+        steps = (11 if item == "OK" else item) - shown
+        s = b.press("R" * (steps % (10 + (n >= 1) + (n >= 4))) + "B", SLOW)
+    return s
 
 
 def refused(code, call):
@@ -125,7 +132,7 @@ def main(image: Path, out: Path):
         return q
 
     def unlock(b):
-        assert b.press(pin(PIN), SLOW)[0] == "Winterlock"
+        assert enter(b, PIN)[0] == "Winterlock"
 
     def cut(q, writes, request, app_random=None):
         """Approves a request with the firmware stopped after this many flash writes of it: nothing leaves."""
@@ -158,7 +165,9 @@ def main(image: Path, out: Path):
     with boot("blank") as b:
         refused(6, lambda: b.wait(b.request(enrol, bytes(range(32)))))
         rid = b.setup()
-        assert b.press("RR" + pin(PIN) + pin(PIN), SLOW)[0] == "Winterlock"
+        b.press("RR")
+        enter(b, PIN)
+        assert enter(b, PIN)[0] == "Winterlock"
         assert b.wait(rid, SLOW).ty == A_DONE
         s = b.status()
         assert (s["state"], s["keys"], s["slots"]) == ("unlocked", [], 4), s
@@ -191,8 +200,17 @@ def main(image: Path, out: Path):
         refused(5, lambda: b.wait(b.request(pay[0][0])))
         unlock(b)
         refused(10, lambda: b.wait(b.request(wallet.pay(bytes(31) + b"\1", to, 1)[0])))
+        # a request that the computer gives up: nothing else is taken until a hold of both buttons on the board
+        rid = b.request(pay[1][0])
+        read(b)
+        b.cancel()
+        refused(9, lambda: b.wait(rid))
+        for keys in ["", "R", "L"]:
+            assert (b.press(keys) if keys else b.screen())[0] == "Cancelled"
+            refused(4, lambda: b.wait(b.request(pay[0][0])))
+        assert b.status()["busy"] and b.press("B")[0] == "Winterlock" and not b.status()["busy"]
         first, titles = approve(b, pay[0][0])
-        assert titles == ["Send test ETH", "To", "From Safe", "Sign it?"]
+        assert titles == ["Send test ETH", "To", "From Safe", "Send it?"]
         assert holds(material, pay[0][1], first)
         assert (approve(b, pay[0][0])[0], signatures(b)) == (first, 2)
         for request, digest in [wallet.pay(stamp, to, 5, bytes(range(16)) * 990, 1, (60_000, 150_000, 1), b"\x22" * 20,
@@ -216,7 +234,7 @@ def main(image: Path, out: Path):
 
     with boot("locked") as b:
         for title in ["Wrong PIN", "Wrong PIN", "Erased"]:
-            assert b.press(pin(WRONG), SLOW)[0] == title
+            assert enter(b, WRONG)[0] == title
             b.press("R")
         assert b.status()["state"] == "blank"
     assert partition()[24:] == b"\xff" * (SIZE - 24)

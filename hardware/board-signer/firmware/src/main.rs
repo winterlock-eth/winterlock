@@ -30,7 +30,6 @@ use esp_hal::{
 };
 use esp_storage::FlashStorage;
 use winterlock_board::Board;
-use winterlock_board::input::{Buttons, Timing};
 use winterlock_board::proto::Deframer;
 use winterlock_board::ui::Screen;
 
@@ -152,7 +151,6 @@ fn main() -> ! {
     };
     log!("started: {:?}, {} keys, storage {:?}", board.store().phase(), board.store().keys().len(), board.store().usage());
 
-    let mut buttons = Buttons::new(Timing::default());
     let mut deframer = Deframer::new();
     let mut buf = [0u8; 256];
     let mut last_rx = Instant::now();
@@ -189,10 +187,8 @@ fn main() -> ! {
         let now = start.elapsed().as_millis();
         // No press counts if a screen failed to reach the OLED: a review or a warning that nobody
         // saw can't be confirmed.
-        if board.platform.display.available()
-            && let Some(ev) = buttons.sample(now, down(&left), down(&right))
-        {
-            board.button(ev);
+        if board.platform.display.available() {
+            board.sample(now, down(&left), down(&right));
         }
         let t = Instant::now();
         while t.elapsed() < Duration::from_micros(500) {}
