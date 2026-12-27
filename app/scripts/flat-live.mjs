@@ -436,7 +436,7 @@ try {
     report.fee = (report.fee ?? 0n) + fee
     report.left = post
     console.log(`Paid ${AMOUNT} ETH to ${TO} in ${payHash} (block ${receipt.blockNumber}); fee ${formatEther(fee)} ETH of at most ${formatEther(BigInt(quote.total))}; the Safe has ${formatEther(post)} ETH of its ${formatEther(eth.wei)} first ETH left.`)
-    const cost = receipt.gasUsed * receipt.effectiveGasPrice + (receipt.l1Fee ?? 0n)
+    const cost = receipt.gasUsed * receipt.effectiveGasPrice + BigInt(receipt.l1Fee ?? 0)
     console.log(`Gas of payment ${n}: quoted ${quote.estimate?.gas} at ${quote.estimate?.gasPrice} wei, used ${receipt.gasUsed} at ${receipt.effectiveGasPrice} wei; the Safe refunded ${fee} wei. ` +
       `The relayer's sender ${fee < cost ? 'lost' : 'kept'} ${formatEther(fee < cost ? cost - fee : fee - cost)} ETH.`)
   }
