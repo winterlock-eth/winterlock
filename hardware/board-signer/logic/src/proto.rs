@@ -23,18 +23,24 @@ use crate::input::Button;
 
 pub const MAGIC: [u8; 4] = [0xA5, b'W', b'L', 0x5A];
 pub const VERSION: u8 = 1;
-/// Diagnostics only. Never advertise a signer capability.
-pub const LEVEL: u8 = 0;
+/// STATUS's first byte: the messages the board knows. 1 to 6 were the earlier signers (firmware
+/// 0.1.0 to 0.5.1), 0 the diagnostics firmware. 7 is the payment signer without its requests:
+/// STATUS, SETUP and CANCEL. The layer that adds the requests raises it.
+pub const LEVEL: u8 = 7;
 pub const HEADER: usize = 12;
 pub const MAX_PAYLOAD: usize = 16 * 1024;
 /// A frame's bytes around its payload.
 pub const OVERHEAD: usize = HEADER + 4;
 
 /// Message types: requests from the app (below 0x80), answers and events from the board.
+/// 0x10 to 0x1F and 0x90 to 0x9F are kept for the requests to sign and their replies. 0x03 to 0x07,
+/// 0x09 to 0x0E and their answers were the earlier signers': they stay unknown types.
 pub mod ty {
     pub const STATUS: u8 = 0x01;
+    /// Make the first key on a blank board; answered with A_KEY.
+    pub const SETUP: u8 = 0x02;
     pub const CANCEL: u8 = 0x08;
-    /// Test builds only. Preview button navigation without changing board state.
+    /// Test builds only: button events, as if pressed.
     #[cfg(feature = "test-hooks")]
     pub const TEST_BUTTONS: u8 = 0x70;
     /// Test builds only: the screen's text.
@@ -47,8 +53,12 @@ pub mod ty {
     /// as if the power went there (QEMU is then killed); n = 0 turns it off.
     #[cfg(feature = "test-hooks")]
     pub const TEST_STALL: u8 = 0x73;
+    /// Test builds only: review a digest as a request's would be, and sign it when it is confirmed.
+    #[cfg(feature = "test-hooks")]
+    pub const TEST_SIGN: u8 = 0x74;
 
     pub const A_STATUS: u8 = 0x81;
+    pub const A_KEY: u8 = 0x82;
     pub const A_DONE: u8 = 0x88;
     pub const A_ERROR: u8 = 0x8F;
     /// The board started (id 0).
@@ -59,6 +69,9 @@ pub mod ty {
     /// Test builds only: heap and stack use.
     #[cfg(feature = "test-hooks")]
     pub const A_MEMORY: u8 = 0xF1;
+    /// Test builds only: the member's proof for a TEST_SIGN.
+    #[cfg(feature = "test-hooks")]
+    pub const A_TEST_PROOF: u8 = 0xF4;
 }
 
 /// The version text identifies a build with test hooks.
@@ -72,6 +85,25 @@ pub enum Code {
     UnknownType = 1,
     BadPayload = 2,
     BadVersion = 3,
+    /// Another request waits for the user.
+    Busy = 4,
+    /// The PIN hasn't been entered since the board started.
+    Locked = 5,
+    NotSetUp = 6,
+    AlreadySetUp = 7,
+    /// The user said no on the board.
+    Rejected = 8,
+    /// The app cancelled it.
+    Cancelled = 9,
+    /// The board's rules refuse it; the text says which.
+    Refused = 10,
+    /// The storage failed: nothing was signed.
+    Storage = 11,
+    StorageFull = 12,
+    /// The storage holds something the board can't read: it signs nothing until erased.
+    Damaged = 13,
+    /// The storage holds another firmware's data: the board does nothing until it is erased.
+    OtherData = 14,
 }
 
 /// An error answer: a code and a fixed text.
@@ -247,19 +279,21 @@ const BAD: Fail = Fail::new(Code::BadPayload, "the request's fields don't parse"
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     Status,
+    Setup { app_random: [u8; 32] },
     Cancel,
     #[cfg(feature = "test-hooks")]
     TestButtons(Vec<Button>),
     #[cfg(feature = "test-hooks")]
     TestScreen,
+    #[cfg(feature = "test-hooks")]
+    TestSign { slot: u8, digest: [u8; 32] },
 }
 
 pub fn parse_request(ty: u8, payload: &[u8]) -> Result<Request, Fail> {
-    let r = Reader::new(payload);
-    #[cfg(feature = "test-hooks")]
-    let mut r = r;
+    let mut r = Reader::new(payload);
     let req = match ty {
         ty::STATUS => Request::Status,
+        ty::SETUP => Request::Setup { app_random: r.arr()? },
         ty::CANCEL => Request::Cancel,
         #[cfg(feature = "test-hooks")]
         ty::TEST_BUTTONS => {
@@ -276,6 +310,8 @@ pub fn parse_request(ty: u8, payload: &[u8]) -> Result<Request, Fail> {
         }
         #[cfg(feature = "test-hooks")]
         ty::TEST_SCREEN => Request::TestScreen,
+        #[cfg(feature = "test-hooks")]
+        ty::TEST_SIGN => Request::TestSign { slot: r.u8()?, digest: r.arr()? },
         _ => return Err(Fail::new(Code::UnknownType, "unknown request type")),
     };
     r.end()?;
@@ -402,6 +438,11 @@ mod tests {
         assert_eq!(parse_request(0x55, b"").unwrap_err().code, Code::UnknownType);
         assert_eq!(parse_request(ty::CANCEL, b""), Ok(Request::Cancel));
         assert_eq!(parse_request(ty::CANCEL, b"x").unwrap_err().code, Code::BadPayload);
+        assert_eq!(parse_request(ty::SETUP, &[7; 32]), Ok(Request::Setup { app_random: [7; 32] }));
+        // 33 bytes were the earlier signers' SETUP
+        for n in [0, 31, 33] {
+            assert_eq!(parse_request(ty::SETUP, &[7; 33][..n]).unwrap_err().code, Code::BadPayload);
+        }
     }
 
     /// The default build rejects all test hooks.
@@ -410,5 +451,6 @@ mod tests {
     fn no_test_hooks_without_the_feature() {
         assert_eq!(parse_request(0x70, &[3]).unwrap_err().code, Code::UnknownType);
         assert_eq!(parse_request(0x71, b"").unwrap_err().code, Code::UnknownType);
+        assert_eq!(parse_request(0x74, &[0; 33]).unwrap_err().code, Code::UnknownType);
     }
 }

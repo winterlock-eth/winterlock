@@ -3,12 +3,12 @@ name         = "winterlock-board"
 version      = "0.5.1"
 edition      = "2024"
 rust-version = "1.88"
-description  = "Board diagnostics and reusable hardware helpers, no_std with alloc."
+description  = "The board's payment signer without its hardware: button events and link frames in, 128x64 screens and frames out, over winterlock-core and a NOR flash. no_std with alloc."
 license      = "MIT"
 publish      = false
 
 [features]
-# Isolated test builds can preview buttons and read screen text.
+# The test build's requests: simulated buttons, the screen's text and a digest to sign.
 test-hooks = []
 
 [dependencies]

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Read diagnostics over a framed stream. The command line only connects to
-a local QEMU process. Simulated button sequences preview a screen in test builds.
+"""The board's link in Python (PROTOCOL.md): status, setup and cancel, and the requests of a test
+build. The command line only connects to a local QEMU process.
 """
 import binascii
 import socket
@@ -14,13 +14,18 @@ VERSION = 1
 HEADER = 12
 MAX_PAYLOAD = 16 * 1024
 
-STATUS, CANCEL = 0x01, 0x08
-TEST_BUTTONS, TEST_SCREEN, TEST_MEMORY, TEST_STALL = 0x70, 0x71, 0x72, 0x73
-A_STATUS, A_DONE, A_ERROR = 0x81, 0x88, 0x8F
-EV_BOOTED, A_SCREEN, A_MEMORY = 0xA0, 0xF0, 0xF1
+LEVEL = 7
 
-CODES = {1: "unknown type", 2: "bad payload", 3: "bad version"}
-STATES = {0: "blank", 1: "occupied", 2: "failed"}
+STATUS, SETUP, CANCEL = 0x01, 0x02, 0x08
+TEST_BUTTONS, TEST_SCREEN, TEST_MEMORY, TEST_STALL, TEST_SIGN = 0x70, 0x71, 0x72, 0x73, 0x74
+A_STATUS, A_KEY, A_DONE, A_ERROR = 0x81, 0x82, 0x88, 0x8F
+EV_BOOTED, A_SCREEN, A_MEMORY, A_TEST_PROOF = 0xA0, 0xF0, 0xF1, 0xF4
+
+CODES = {1: "unknown type", 2: "bad payload", 3: "bad version", 4: "busy", 5: "locked", 6: "not set up",
+         7: "already set up", 8: "rejected", 9: "cancelled", 10: "refused", 11: "storage failed", 12: "storage full",
+         13: "damaged", 14: "other data"}
+STATES = {0: "blank", 1: "locked", 2: "unlocked", 3: "damaged", 4: "other data", 5: "erase failed"}
+KEY_BYTES = 40
 BUTTONS = {"L": 1, "R": 2, "B": 3}
 
 
@@ -256,19 +261,40 @@ class Board:
 
     @staticmethod
     def parse_status(p: bytes) -> dict:
-        if len(p) < 3 or p[0] != 0:
-            raise ValueError("expected diagnostic protocol level zero")
-        version, end = _text(p, 1)
-        if end + 1 != len(p) or p[end] not in STATES:
+        if len(p) < 3 or p[0] != LEVEL:
+            raise ValueError(f"expected protocol level {LEVEL}")
+        version, at = _text(p, 1)
+        if len(p) < at + 11:
             raise ValueError("malformed status")
-        return {"protocol": 0, "version": version, "storage": STATES[p[end]],
-                "test_hooks": version.startswith("WINTERLOCK-TEST-HOOKS ")}
+        state, busy, used, size, n = struct.unpack(">BBIIB", p[at:at + 11])
+        at += 11
+        if state not in STATES or busy > 1 or len(p) != at + n * (KEY_BYTES + 8):
+            raise ValueError("malformed status")
+        keys = []
+        for i in range(n):
+            k = p[at + i * (KEY_BYTES + 8):][:KEY_BYTES + 8]
+            count, limit = struct.unpack(">II", k[KEY_BYTES:])
+            keys.append({"key": k[:KEY_BYTES].hex(), "signatures": count, "limit": limit})
+        return {"protocol": LEVEL, "version": version, "state": STATES[state], "busy": bool(busy), "used": used,
+                "size": size, "keys": keys, "test_hooks": version.startswith("WINTERLOCK-TEST-HOOKS ")}
+
+    @staticmethod
+    def parse_key(p: bytes) -> dict:
+        if len(p) != 1 + KEY_BYTES:
+            raise ValueError("malformed key")
+        return {"slot": p[0], "key": p[1:].hex()}
 
     def status(self) -> dict:
         frame = self.short(STATUS)
         if frame.ty != A_STATUS:
             raise ValueError("expected status")
         return self.parse_status(frame.payload)
+
+    def setup(self, app_random: bytes) -> int:
+        """Starts a setup and returns its id: the answer (A_KEY) comes once the user is through it."""
+        if len(app_random) != 32:
+            raise ValueError("32 random bytes")
+        return self.send(SETUP, app_random)
 
     def cancel(self):
         return self.short(CANCEL)
@@ -283,10 +309,14 @@ class Board:
             out.append(s)
         return out
 
-    def preview(self, events: str) -> list:
-        """Read a simulated screen for a sequence of L, R and B in one frame."""
+    def press(self, events: str, timeout=60.0) -> list:
+        """Presses L, R and B (both held), as if on the board; the screen after them."""
         payload = bytes(BUTTONS[c] for c in events)
-        return self.parse_screen(self.call(TEST_BUTTONS, payload).payload)
+        return self.parse_screen(self.call(TEST_BUTTONS, payload, timeout).payload)
+
+    def test_sign(self, slot: int, digest: bytes) -> int:
+        """Asks for a digest's review; the answer (A_TEST_PROOF) comes once it is confirmed."""
+        return self.send(TEST_SIGN, bytes([slot]) + digest)
 
     def screen(self) -> list:
         return self.parse_screen(self.call(TEST_SCREEN).payload)
@@ -306,7 +336,7 @@ def main(argv):
     import argparse
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, required=True, help="local QEMU serial port")
-    ap.add_argument("command", choices=["status", "screen", "preview", "memory"])
+    ap.add_argument("command", choices=["status", "screen", "press", "memory"])
     ap.add_argument("args", nargs="*")
     a = ap.parse_args(argv)
     b = Board(TcpLink("127.0.0.1", a.port))
@@ -315,11 +345,11 @@ def main(argv):
         if a.command == "status":
             print(status)
         elif not status["test_hooks"]:
-            ap.error("requires a diagnostic test build")
+            ap.error("requires a test build")
         elif a.command == "screen":
             print("\n".join(b.screen()))
-        elif a.command == "preview":
-            print("\n".join(b.preview("".join(a.args))))
+        elif a.command == "press":
+            print("\n".join(b.press("".join(a.args))))
         elif a.command == "memory":
             print(b.memory())
     finally:

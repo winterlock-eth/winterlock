@@ -1,4 +1,4 @@
-//! Offline D6 qualification, isolated from the diagnostic firmware.
+//! Offline D6 qualification, isolated from the firmware.
 //! Exercise the real append/read-back code with simulated power loss. A
 //! separate write-once witness for each append catches a missing log tail.
 //! A rollback of both sectors is outside this test's durable-store contract.

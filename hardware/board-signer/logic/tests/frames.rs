@@ -27,7 +27,7 @@ fn frames_match_the_python_client() {
         assert_eq!(enc, b(&f["frame"]));
     }
     let requests = v["requests"].as_array().unwrap();
-    assert_eq!(requests.len(), 2);
+    assert_eq!(requests.len(), 3);
     for r in requests {
         let mut d = Deframer::new();
         d.push(&b(&r["frame"]));
@@ -36,13 +36,21 @@ fn frames_match_the_python_client() {
         match r["name"].as_str().unwrap() {
             "status" => assert_eq!(req, Request::Status),
             "cancel" => assert_eq!(req, Request::Cancel),
+            "setup" => assert_eq!(req, Request::Setup { app_random: b(&r["payload"]).try_into().unwrap() }),
             name => panic!("unknown request {name}"),
         }
     }
-    let mut status = proto::Writer::new();
-    status.u8(proto::LEVEL).text("test").u8(winterlock_board::store::Phase::Occupied as u8);
-    assert_eq!(status.0, b(&v["answers"]["status"]["payload"]));
-    assert_eq!(proto::screen_payload(&["Diagnostics".into()]), b(&v["answers"]["screen"]["payload"]));
+    // STATUS as board.rs writes it (tests/common's parser reads the board's own), and A_KEY
+    let (status, key) = (&v["answers"]["status"], &v["answers"]["key"]);
+    let public_key = b(&key["parsed"]["key"]);
+    let parsed = &status["parsed"];
+    let n = |v: &Value| v.as_u64().unwrap() as u32;
+    let mut w = proto::Writer::new();
+    w.u8(proto::LEVEL).text("test").u8(2).u8(0).u32(n(&parsed["used"])).u32(n(&parsed["size"])).u8(1);
+    w.bytes(&public_key).u32(n(&parsed["keys"][0]["signatures"])).u32(n(&parsed["keys"][0]["limit"]));
+    assert_eq!(w.0, b(&status["payload"]));
+    assert_eq!(b(&key["payload"]), [&[0][..], &public_key].concat());
+    assert_eq!(proto::screen_payload(&["Winterlock".into()]), b(&v["answers"]["screen"]["payload"]));
     // the noisy stream, in the same pieces: the same frames, the same bytes skipped
     let s = &v["stream"];
     let bytes = b(&s["bytes"]);
