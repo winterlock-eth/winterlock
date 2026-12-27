@@ -38,8 +38,15 @@ const manager = testKey(wasm, 'leanSphincsF', 11)
 // The phone's payment key: leanSPHINCS-f, or in a scenario's second run leanSPHINCS:160-v1 (`of`).
 const TYPES = ['leanSphincsF', 'leanSphincs160'] as const
 type KeyType = typeof TYPES[number]
-const keyOf = (type: KeyType, fill: number): TestKey => type === 'leanSphincs160' ? paymentKey160(wasm, fill) : paymentKey(wasm, fill)
-let pays = paymentKey(wasm, 12)
+// Each is made once: that takes a second or more, and longer on a busy host than a hook may take.
+const made = new Map<string, TestKey>()
+function keyOf(type: KeyType, fill: number): TestKey {
+  const name = `${type} ${fill}`
+  const key = made.get(name) ?? (type === 'leanSphincs160' ? paymentKey160(wasm, fill) : paymentKey(wasm, fill))
+  made.set(name, key)
+  return key
+}
+let pays = keyOf('leanSphincsF', 12)
 let type: KeyType = 'leanSphincsF'
 const of = (t: KeyType) => { type = t; pays = keyOf(t, 12) }
 /** The other type: what a browser is told that then finds the wallet's key on chain. */
