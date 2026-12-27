@@ -1,11 +1,8 @@
-//! Reusable on-device input controls. Diagnostics do not collect credentials.
+//! The PIN pad: two buttons enter the digits.
 use alloc::{format, string::String, vec::Vec};
-use winterlock_core::phrase;
 
 pub const PIN_MIN: usize = 4;
 pub const PIN_MAX: usize = 8;
-
-// --- the PIN pad ---
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PinItem {
@@ -99,95 +96,6 @@ impl PinPad {
     }
 }
 
-// --- the word wheel (recovery) ---
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WheelItem {
-    Letter(u8),
-    /// The prefix is itself a word, and also the start of others ("add": add, addict, address).
-    Word(u16),
-    Del,
-}
-
-#[derive(Default)]
-pub struct Wheel {
-    prefix: String,
-    cur: usize,
-}
-
-/// The words of the list that start with `prefix`: (first index, count).
-fn candidates(prefix: &str) -> (usize, usize) {
-    let list = phrase::wordlist();
-    let first = list.partition_point(|w| *w < prefix);
-    let count = list[first..]
-        .iter()
-        .take_while(|w| w.starts_with(prefix))
-        .count();
-    (first, count)
-}
-
-impl Wheel {
-    pub fn new() -> Self {
-        Wheel {
-            prefix: String::new(),
-            cur: 0,
-        }
-    }
-
-    fn items(&self) -> Vec<WheelItem> {
-        let list = phrase::wordlist();
-        let (first, count) = candidates(&self.prefix);
-        let n = self.prefix.len();
-        let mut v = Vec::new();
-        let mut last = 0u8;
-        for w in &list[first..first + count] {
-            if let Some(&c) = w.as_bytes().get(n)
-                && c != last
-            {
-                v.push(WheelItem::Letter(c));
-                last = c;
-            }
-        }
-        if count > 1 && list[first] == self.prefix {
-            v.push(WheelItem::Word(first as u16));
-        }
-        v.push(WheelItem::Del);
-        v
-    }
-
-    pub fn item(&self) -> WheelItem {
-        let it = self.items();
-        it[self.cur % it.len()]
-    }
-
-    pub fn step(&mut self, by: isize) {
-        let n = self.items().len() as isize;
-        self.cur = ((self.cur as isize + by.rem_euclid(n)).rem_euclid(n)) as usize;
-    }
-
-    pub fn prefix(&self) -> &str {
-        &self.prefix
-    }
-
-    /// Take a choice, yielding an index once the prefix identifies a word.
-    pub fn take(&mut self) -> Option<u16> {
-        let item = self.item();
-        self.cur = 0;
-        match item {
-            WheelItem::Del => {
-                self.prefix.pop();
-                None
-            }
-            WheelItem::Word(w) => Some(w),
-            WheelItem::Letter(c) => {
-                self.prefix.push(c as char);
-                let (first, count) = candidates(&self.prefix);
-                (count == 1).then_some(first as u16)
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,24 +114,5 @@ mod tests {
         assert!(pad.take().is_none());
         pad.step(-1);
         assert_eq!(pad.take().unwrap(), [4; PIN_MAX - 1]);
-    }
-
-    #[test]
-    fn every_word_is_reachable_including_shorter_prefixes() {
-        for (index, word) in phrase::wordlist().iter().enumerate() {
-            let mut wheel = Wheel::new();
-            loop {
-                let item = match word.as_bytes().get(wheel.prefix().len()) {
-                    Some(&letter) => WheelItem::Letter(letter),
-                    None => WheelItem::Word(index as u16),
-                };
-                let pos = wheel.items().iter().position(|&i| i == item).unwrap();
-                wheel.step(pos as isize);
-                if let Some(selected) = wheel.take() {
-                    assert_eq!(selected as usize, index);
-                    break;
-                }
-            }
-        }
     }
 }

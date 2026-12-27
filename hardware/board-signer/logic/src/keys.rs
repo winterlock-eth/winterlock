@@ -1,75 +1,106 @@
-//! Offline helpers for phrase, PIN and key derivation. No diagnostic command calls these.
-//! The caller supplies the derivation path. No address or credential policy is inferred.
-use crate::{Platform, platform::Secret};
-use alloc::{vec, vec::Vec};
+//! Everything the board computes from a secret: its payment keys, their signatures and the PIN's
+//! check value.
+//!
+//! ```text
+//!   entropy      keccak256(abi.encode("winterlock.board.payment-key.v1", board random, app random))
+//!   key          the core's rule for a key that a device makes itself
+//!                (slip28::leansphincs160_device_seed): the entropy is a 24-word phrase of the
+//!                key's own, and the key is that phrase's leanSPHINCS:160-v1 default key
+//!   kept nodes   512 nodes of level 1 of its top tree, 20 bytes each. They are public values
+//!   check code   eight BIP-39 words from keccak256("winterlock.key-check.v1" ‖ key material)
+//! ```
+//!
+//! leanSPHINCS:160-v1 is experimental: tested against upstream's reference signer, not proved.
+//! Signing goes through [`sign`] only, which asks the key's budget machine first.
+
+use alloc::vec;
+
+use alloc::vec::Vec;
 use winterlock_core::abi::label_hash;
-pub use winterlock_core::derive::erc8499::Derivation;
-use winterlock_core::derive::{self, erc8499};
-use winterlock_core::{Error, leansphincs_f, phrase};
+use winterlock_core::keccak::keccak256_parts;
+use winterlock_core::leansphincs160::{self, DEFAULT_KEPT_LEVEL, Key, Node, PK_BYTES, Profile};
+use winterlock_core::leansphincs160_budget::{self, Step};
+use winterlock_core::stateless::budget::{Budget, Digest};
+use winterlock_core::{Error, phrase, slip28};
 
-/// A root: 64 bytes.
-pub type Root = erc8499::Root;
+use crate::Platform;
+use crate::platform::Secret;
 
-pub const SEED_LABEL: &[u8] = b"winterlock.board.seed.v1";
+pub const ENTROPY_LABEL: &[u8] = b"winterlock.board.payment-key.v1";
 pub const PIN_LABEL: &[u8] = b"winterlock.board.pin.v1";
-/// The stateless key's kept-subtree height, and the level of its nodes the board keeps.
-pub const KEY_B: u32 = derive::STATELESS_F_B;
-pub const KEY_LEVEL: u32 = leansphincs_f::DEFAULT_KEPT_LEVEL;
-/// The stateless key's kept nodes: 1,024, 16 bytes each.
-pub const KEY_NODES: usize = 1 << (KEY_B - KEY_LEVEL);
+const CHECK_LABEL: &[u8] = b"winterlock.key-check.v1";
 
-/// The seed of a new board: the board's randomness hashed with the app's, so neither side alone
-/// sets it.
-pub fn mix_seed(board: &[u8; 32], app: &[u8; 32]) -> [u8; 32] {
-    label_hash(SEED_LABEL, &[*board, *app])
+/// The kept nodes of a key of the standard profile: 512.
+pub const NODES: usize = 1 << (Profile::Standard.b() - DEFAULT_KEPT_LEVEL);
+/// The rounds in which a key's nodes are made, each split between the cores.
+pub const ROUNDS: usize = 16;
+/// The words of a key's check code.
+pub const CHECK_WORDS: usize = 8;
+
+/// A new key's entropy: the board's randomness hashed with the app's, so neither side alone sets it.
+pub fn mix_entropy(board: &Secret, app: &[u8; 32]) -> Secret {
+    Secret(label_hash(ENTROPY_LABEL, &[board.0, *app]))
 }
 
-/// Entropy for a 12-word phrase: the first 16 bytes of the 32 it was made or kept as.
-pub fn seed_12(seed: &[u8; 32]) -> [u8; 16] {
-    seed[..16].try_into().unwrap()
+fn seed(entropy: &Secret) -> Result<Secret, Error> {
+    Ok(Secret(slip28::leansphincs160_device_seed(&entropy.0)?))
 }
 
-/// A 16-byte seed's 12 words, as indices into the BIP-39 English list.
-pub fn phrase_indices_12(seed: &[u8; 16]) -> [u16; phrase::WORDS_12] {
-    let words = phrase::to_phrase_12(seed);
-    core::array::from_fn(|i| phrase::index_of(words[i]).expect("a word of the list"))
-}
-
-/// The seed 12 words encode, if their checksum matches.
-pub fn seed_of_indices_12(ix: &[u16; phrase::WORDS_12]) -> Result<[u8; 16], phrase::PhraseError> {
-    let list = phrase::wordlist();
-    if let Some(position) = ix.iter().position(|&i| i as usize >= list.len()) {
-        return Err(phrase::PhraseError::UnknownWord {
-            position: position + 1,
-            token: alloc::format!("{}", ix[position]),
-        });
+/// Makes the key of `entropy`: its kept nodes in rounds, each split between the cores, with
+/// `progress` called after each one.
+pub fn make<P: Platform>(
+    platform: &mut P,
+    entropy: &Secret,
+    mut progress: impl FnMut(&mut P, usize),
+) -> Result<Key, Error> {
+    let seed = seed(entropy)?;
+    let plan = leansphincs160::plan(&seed.0, Profile::Standard, DEFAULT_KEPT_LEVEL)?;
+    let mut nodes = vec![[0u8; 20]; NODES];
+    for (round, part) in nodes.chunks_mut(NODES / ROUNDS).enumerate() {
+        let first = (round * part.len()) as u32;
+        let half = part.len() / 2;
+        let (here, there) = part.split_at_mut(half);
+        platform.both(
+            &mut || leansphincs160::nodes(&plan.p, &seed.0, plan.level, first, here),
+            &mut || leansphincs160::nodes(&plan.p, &seed.0, plan.level, first + half as u32, there),
+        );
+        progress(platform, round + 1);
     }
-    let words: [&str; phrase::WORDS_12] = core::array::from_fn(|i| list[ix[i] as usize]);
-    phrase::from_words_12(&words)
+    Key::from_nodes(&seed.0, Profile::Standard, DEFAULT_KEPT_LEVEL, nodes)
 }
 
-/// The input to the stateless key derivation, after the path selected for this seed.
-pub fn phrase_root(seed: &[u8; 16], path: Derivation) -> Result<Root, Error> {
-    path.phrase_root_12(seed)
+/// The key from what the board stores. `None` if the entropy and the nodes don't give its public
+/// key: every kept node is part of the public key's root.
+pub fn open(entropy: &Secret, nodes: Vec<Node>, public_key: &[u8; PK_BYTES]) -> Option<Key> {
+    let seed = seed(entropy).ok()?;
+    let key = Key::from_nodes(&seed.0, Profile::Standard, DEFAULT_KEPT_LEVEL, nodes).ok()?;
+    (key.public_key() == *public_key).then_some(key)
 }
 
-/// The plan and seed for calculating the kept nodes of the stateless key.
-pub fn key_plan(root: &Root) -> (leansphincs_f::Plan, [u8; 32]) {
-    let ks =
-        erc8499::stateless_f_key_seed(root).expect("the key type and its length are constants");
-    (
-        leansphincs_f::plan(&ks, KEY_B, KEY_LEVEL).expect("b = 13, level 3"),
-        ks,
-    )
+/// The one place where the board signs: the core's signer behind the budget machine. It gives a
+/// signature only for the digest recorded last, and checks it before it returns it. One core for
+/// now; `platform` is here for a signer that uses both.
+pub fn sign<P: Platform>(
+    _platform: &mut P,
+    key: &Key,
+    budget: &Budget,
+    digest: &Digest,
+) -> Result<Step, Error> {
+    leansphincs160_budget::sign(key, budget, digest)
 }
 
-/// The stateless key from its kept nodes (made at setup, or read from flash).
-pub fn key_from_nodes(
-    root: &Root,
-    nodes: alloc::vec::Vec<leansphincs_f::Node>,
-) -> Result<leansphincs_f::Key, Error> {
-    let ks = Secret(erc8499::stateless_f_key_seed(root)?);
-    leansphincs_f::Key::from_nodes(&ks.0, KEY_B, KEY_LEVEL, nodes)
+/// A key's check code: eight words, 88 bits, for comparing the key on the board's screen with the
+/// key that the wallet is about to allow. It is made from the 32 bytes that a member stores for the
+/// key (the grant's `material`), so whoever sees only those can show it too.
+pub fn check_code(public_key: &[u8; PK_BYTES]) -> [&'static str; CHECK_WORDS] {
+    let h = keccak256_parts(&[CHECK_LABEL, &leansphincs160::key_material(public_key)]);
+    let list = phrase::wordlist();
+    core::array::from_fn(|i| {
+        // 11 bits from bit 11 * i on, most significant first
+        let at = 11 * i;
+        let three = u32::from_be_bytes([0, h[at / 8], h[at / 8 + 1], h[at / 8 + 2]]);
+        list[(three >> (13 - at % 8)) as usize & 0x7FF]
+    })
 }
 
 /// The PIN's check value: keccak256(abi.encode("winterlock.board.pin.v1", salt, pin)), the PIN
@@ -82,60 +113,4 @@ pub fn pin_check(salt: &[u8; 32], digits: &[u8]) -> [u8; 32] {
     w.fill(0);
     core::hint::black_box(&mut w);
     digest
-}
-
-/// Generate the kept nodes in rounds, splitting each round across both cores.
-pub fn key_nodes(platform: &mut impl Platform, root: &Root) -> Vec<leansphincs_f::Node> {
-    const KEY_ROUNDS: usize = 16;
-    let (plan, ks) = key_plan(root);
-    let ks = Secret(ks);
-    let n = plan.count as usize;
-    let mut nodes = vec![[0u8; 16]; n];
-    let per = n / KEY_ROUNDS;
-    for r in 0..KEY_ROUNDS {
-        let first = plan.first + (r * per) as u32;
-        let (a, b) = nodes[r * per..(r + 1) * per].split_at_mut(per / 2);
-        let (p, level) = (plan.p, plan.level);
-        platform.both(
-            &mut || leansphincs_f::nodes(&p, &ks.0, level, first, a),
-            &mut || leansphincs_f::nodes(&p, &ks.0, level, first + (per / 2) as u32, b),
-        );
-    }
-    nodes
-}
-
-const GRIND_CHUNK: u64 = 2048;
-
-/// A stateless signature by `key`, spread over both cores: the randomizer search in rounds (the
-/// least hit wins, as on one core), then the FORS trees in two halves. Verified before it is
-/// returned.
-pub fn sign_spread(
-    platform: &mut impl Platform,
-    key: &leansphincs_f::Key,
-    m: &[u8; 32],
-) -> Result<Vec<u8>, &'static str> {
-    let mut round = 0u64;
-    let i = loop {
-        let (mut a, mut b) = (None, None);
-        let (lo, hi) = (2 * round * GRIND_CHUNK, (2 * round + 1) * GRIND_CHUNK);
-        platform.both(&mut || a = key.grind_range(m, lo, GRIND_CHUNK), &mut || {
-            b = key.grind_range(m, hi, GRIND_CHUNK)
-        });
-        if let Some(i) = a.or(b) {
-            break i;
-        }
-        round += 1;
-    };
-    let (mut fa, mut fb) = (Ok(Vec::new()), Ok(Vec::new()));
-    let half = leansphincs_f::K / 2;
-    platform.both(&mut || fa = key.fors_part(m, i, 0..half), &mut || {
-        fb = key.fors_part(m, i, half..leansphincs_f::K)
-    });
-    let mut fors = fa.map_err(|_| "FORS")?;
-    fors.extend(fb.map_err(|_| "FORS")?);
-    let sig = key.finish(m, i, &fors).map_err(|_| "finish")?;
-    if !leansphincs_f::verify(&key.public_key(), m, &sig) {
-        return Err("the stateless signature failed its own verification");
-    }
-    Ok(sig)
 }
