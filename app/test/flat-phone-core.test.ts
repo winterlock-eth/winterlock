@@ -8,36 +8,40 @@
 //   cargo build --locked --release -p winterlock-admin-tool --example signer_phone \
 //     --features winterlock-admin/flat-prototype
 // and, like the other Anvil tests, where the contracts were built or FLAT_OWNER_TESTS=1.
-// With PHONE_CORE_TESTS=1, as in CI, a missing phone fails the test where it would skip it.
+// With PHONE_CORE_TESTS=1, as in CI, a missing phone fails the test where it would skip it. The test
+// with a board needs that built too (virtual-board.ts).
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type Address, type Hex, encodeFunctionData, getAddress, hexToBytes, parseAbi, toHex, zeroAddress, zeroHash } from 'viem'
+import { type Address, type Hex, encodeFunctionData, getAddress, hashMessage, hexToBytes, parseAbi, stringToHex, toHex, zeroAddress, zeroHash } from 'viem'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
+import { startTestnetCopy } from '../scripts/flat-testnet-local.mjs'
 import { FLAT_DEPLOYER } from '../src/lib/flat-address'
 import { D6_ABI } from '../src/lib/flat-d6'
 import { flatDeadline } from '../src/lib/flat-deadline'
 import { LEAN160_ID, LEAN160_PROFILE, LEAN160_PROOF_BYTES } from '../src/lib/flat-lean160'
-import { DEVICE, FACTORY_ABI, OWNER_ABI, addresses, connectFlat } from '../src/lib/flat-owner'
+import { DEVICE, FACTORY_ABI, type Local, OWNER_ABI, addresses, connectFlat } from '../src/lib/flat-owner'
 import { voteEnvelope } from '../src/lib/flat-phone'
 import { SAFE_ABI, contractSignature, execCalldata, safeTx } from '../src/lib/safe'
-import { GUARDIAN_ROW, type ManagementAsk, type SignerRequest, checkReply, readReply, signerRequest } from '../src/lib/signer-request'
+import { GUARDIAN_ROW, type ManagementAsk, type SignerRequest, checkReply, pairingRequests, readReply, signerRequest } from '../src/lib/signer-request'
 import { SAFE_141, initializer } from '../src/lib/solo'
 import * as admin from '../src/wasm/admin.js'
-import { directCore, wasm } from './flat-helpers'
-import { paymentKey160, phoneReply } from './signer-phone'
+import { directCore } from './flat-helpers'
+import { BOARD_BUILT, BOARD_REQUIRED, boardReady } from './virtual-board'
 
 const core = directCore()
 const binary = fileURLToPath(new URL('../../target/release/examples/signer_phone', import.meta.url))
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
 const required = process.env.PHONE_CORE_TESTS === '1'
 const anvil = it.skipIf(!required && (!existsSync(binary) || (!artifacts && process.env.FLAT_OWNER_TESTS !== '1')))
+const withBoard = BOARD_REQUIRED || BOARD_BUILT ? anvil : it.skip
 const F = 'leanSphincsF' as const
 const L = 'leanSphincs160' as const
+const SEPOLIA = 11155111
 const profile = manifest.profiles.leanSphincsF.id as Hex
 const to = getAddress('0x00000000000000000000000000000000000000ab')
 const RESET_ABI = parseAbi([
@@ -117,15 +121,29 @@ function phone(mode: 'setup' | 'guardian') {
   }
 }
 
-/** A new wallet's phone, its member and its funded Safe on a local chain of its own, with what the
- * steps of a test read and send there. The test ends `proc`. */
-async function launch() {
+/** A local chain of the test's own, or a copy of Sepolia with its chain id and Safe's own release. */
+async function start(copy: boolean): Promise<Pick<Awaited<ReturnType<typeof startTestnetCopy>>, 'proc' | 'client'> & { local: Local }> {
+  if (!copy) {
+    const { proc, url, client } = await startFlatLocal()
+    vi.stubEnv('VITE_FLAT_RPC', url)
+    return { proc, client, local: await connectFlat(url).catch(e => { proc.kill(); throw e }) }
+  }
+  const { proc, client, account } = await startTestnetCopy(SEPOLIA)
+  const send = async (to: Address, data: Hex, value = 0n) => {
+    const receipt = await client.waitForTransactionReceipt({ hash: await client.sendTransaction({ chain: null, account, to, data, value }) })
+    if (receipt.status !== 'success') throw new Error('Local transaction reverted.')
+    return receipt
+  }
+  return { proc, client, local: { chain: SEPOLIA, client, account, send, testnet: true } as unknown as Local }
+}
+
+/** A new wallet's phone, its member and its funded Safe on such a chain, with what the steps of a
+ * test read and send there. The test ends `proc`. */
+async function launch(copy = false) {
   expect(existsSync(binary), 'the phone is not built: see the cargo line at the top of this file').toBe(true)
   vi.stubEnv('VITE_FLAT_RELAYER', '')
-  const { proc, url, client } = await startFlatLocal()
+  const { proc, client, local } = await start(copy)
   try {
-    vi.stubEnv('VITE_FLAT_RPC', url)
-    const local = await connectFlat(url)
     const chain = local.chain
     const wallet = phone('setup')
     const genesis = wallet.key
@@ -447,19 +465,25 @@ anvil('one request allows the leanSPHINCS:160-v1 type and pairs a key of it, on 
   }
 }, 180_000)
 
-anvil('a device without the words makes a key, and the phone with the words grants it, on chain', async () => {
-  const { proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edit } = await launch()
+withBoard('a board makes a key, the phone with the words grants it, and the board pays, on chain', async () => {
+  const { proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edit } = await launch(true)
   try {
-    // The device here is a throwaway key: a phone has the words, and refuses the device's request.
-    const device = paymentKey160(wasm, 21)
+    // Both sign for Sepolia as they ship, and derive the wallet's own Safe themselves.
+    const board = await boardReady()
+    const signed = async (request: SignerRequest) => {
+      const reply = board.client.reply(request)
+      await Promise.resolve()
+      board.approve()
+      return checkReply(core, request, await reply)
+    }
     const until = await deadline()
-    const place = { profile: L, row: DEVICE, head: await head(1n), scope: safe, rights: 24, deadline: until }
-    const enrol = signerRequest({ ...await by(genesis), kind: 'enrol', ...place })
-    expect(() => wallet.reply(enrol)).toThrow()
-    const { material, proofs: [possession] } = await checkReply(core, enrol, await phoneReply(core, enrol, [device], device.public, device.public))
-    const { proofs: [granted, allowed] } = await wallet.answer(signerRequest({
-      ...await by(genesis), kind: 'grant', holder: 'device', material: material!, retire: false, allow: true, ...place,
-    }))
+    const pair = pairingRequests({
+      ...await by(genesis), deadline: until, profile: L, row: DEVICE, head: await head(1n), scope: safe, rights: 24, retire: false, allow: true,
+    })
+    // The phone has the words, and refuses the board's request.
+    expect(() => wallet.reply(pair.enrol())).toThrow()
+    const { material, proofs: [possession] } = await signed(pair.enrol())
+    const { proofs: [granted, allowed] } = await wallet.answer(pair.grant(material!))
     const next = key(material!, 24, safe, LEAN160_ID)
     await local.send(owner, encodeFunctionData({
       abi: D6_ABI, functionName: 'configure', args: [0n, LEAN160_PROFILE, true, { deadline: until, proof: allowed.proof }, 0n],
@@ -475,13 +499,22 @@ anvil('a device without the words makes a key, and the phone with the words gran
     const { key: installed, stamp } = await row(DEVICE)
     expect(installed).toEqual(next)
 
-    // The device pays, on the request a phone would get for its own key.
+    // The board pays, on the request a phone would get for its own key.
     const tx = safeTx({ to, value: 1n, data: '0x', nonce: 0n })
-    const request = signerRequest({ chain, genesis, row: DEVICE, safe, key: material!, profile: L, content: tx, plan: await plan(), stamp })
-    const { proofs: [{ proof }] } = await checkReply(core, request, await phoneReply(core, request, [device]))
+    const vote = { chain, genesis, row: DEVICE, safe, key: material!, profile: L, plan: await plan(), stamp }
+    const { proofs: [{ proof }] } = await signed(signerRequest({ ...vote, content: tx }))
     const before = await client.getBalance({ address: to })
     await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(tx, proof))))
     expect(await client.getBalance({ address: to })).toBe(before + 1n)
+
+    // It signs a site's message too, and the Safe takes the signature.
+    const { proofs: [said] } = await signed(signerRequest({ ...vote, content: { method: 'personal_sign', params: [stringToHex('a message'), safe] } }))
+    const hash = hashMessage('a message')
+    expect(await client.readContract({
+      address: safe, abi: parseAbi(['function isValidSignature(bytes32,bytes) view returns (bytes4)']), functionName: 'isValidSignature',
+      args: [hash, contractSignature(owner, voteEnvelope(hash, said.proof))],
+    })).toBe('0x1626ba7e')
+    expect((await board.client.status()).keys).toMatchObject([{ material, signatures: 3 }])
   } finally {
     proc.kill()
   }

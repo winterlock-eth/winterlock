@@ -242,9 +242,12 @@ jobs:
           FLAT_OWNER_TESTS: "1"
           # A missing phone fails flat-phone-core.test.ts where it would skip it.
           PHONE_CORE_TESTS: "1"
+          # The same for the virtual board (test/virtual-board.ts).
+          BOARD_TESTS: "1"
         run: |
           npm ci --no-audit --no-fund
           npm run wasm
+          scripts/build-board.sh
           npm run typecheck
           npm test
       - name: Check the deployment manifest and real signatures on local Anvil

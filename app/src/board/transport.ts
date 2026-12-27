@@ -1,4 +1,4 @@
-// Byte transport for USB board diagnostics.
+// The bytes to and from a board on USB.
 export type LinkKind = 'serial'
 
 export interface TransportEvents {

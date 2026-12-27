@@ -1,4 +1,4 @@
-// USB diagnostics. A boot event supplies a fresh storage status.
+// The board that is connected, for the screens. A boot event supplies a fresh status.
 import { useEffect, useState } from 'preact/hooks'
 import { BoardClient, type BoardStatus } from './client'
 import { SerialTransport, grantedPorts } from './serial'

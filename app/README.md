@@ -149,6 +149,8 @@ npx --no-install playwright install chromium
 node e2e/ci.ts public
 ```
 
+`scripts/build-board.sh` builds the virtual [board](../hardware/board-signer/README.md) for `test/board-signer.test.ts` and for the pairing with a phone in `test/flat-phone-core.test.ts`. Without it they skip, and with `BOARD_TESTS=1` they fail. The client for a board on USB is `src/board/`. No screen uses it yet.
+
 The public browser checks start disposable chains, run the web app and installed Chromium side panel, and verify password changes, auto-lock, profile refusal, payment recovery, site messages, D6, two-chain recovery and release refusal. They require both Chromium and its headless shell. Missing prerequisites, expected failures, skips and flakes fail the gate.
 
 ### Browser regression checks on a trusted second host

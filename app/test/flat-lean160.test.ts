@@ -98,6 +98,13 @@ describe('the device worker’s key', () => {
     await expect(core.call('flatL160Key', { entropy: k.entropy.slice(1) })).rejects.toThrow('expected 32 bytes')
   })
 
+  it('has a check code of eight words, the same as on a phone and a board', async () => {
+    const { cases } = JSON.parse(readFileSync(new URL('../../core/tests/vectors/key_check_code.json', import.meta.url), 'utf8'))
+    expect(cases).toHaveLength(12)
+    for (const c of cases) expect(await core.call('flatL160CheckCode', { material: hexToBytes(`0x${c.material}`) })).toBe(c.words)
+    await expect(core.call('flatL160CheckCode', { material: new Uint8Array(40) })).rejects.toThrow('expected 32 bytes')
+  })
+
   it('signs only what its records hold last, and its proof is the public key and the signature', async () => {
     const k = await make(rand(32))
     const { entropy, publicKey, keptNodes } = k

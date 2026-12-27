@@ -21,10 +21,14 @@ export const MAX_PAYLOAD = 16 * 1024
 /** Message types: requests below 0x80, answers and events above. */
 export const T = {
   STATUS: 0x01,
+  SETUP: 0x02,
   CANCEL: 0x08,
+  SIGN: 0x10,
+  ENROL: 0x11,
   A_STATUS: 0x81,
   A_DONE: 0x88,
   A_ERROR: 0x8f,
+  A_REPLY: 0x90,
   EV_BOOTED: 0xa0,
 } as const
 
@@ -187,7 +191,7 @@ export class Reader {
     return new DataView(this.take(8).buffer).getBigUint64(0)
   }
   text(): string {
-    return String.fromCharCode(...this.take(this.u8()))
+    return new TextDecoder().decode(this.take(this.u8()))
   }
   end() {
     if (this.at !== this.b.length) throw new Error('the board’s answer is too long')

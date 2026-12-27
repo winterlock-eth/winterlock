@@ -82,7 +82,9 @@ export interface EnrolAsk {
   rights: number
 }
 
-export type ManagementAsk = { chain: number; genesis: Hex; plan: Hex; stamp: Hex; signer: Key; deadline: bigint } & (
+/** What every management request names. */
+interface Named { chain: number; genesis: Hex; plan: Hex; stamp: Hex; signer: Key; deadline: bigint }
+export type ManagementAsk = Named & (
   | GrantAsk
   | EnrolAsk
   | { kind: 'configure'; profile: Profile; enable: boolean }
@@ -206,7 +208,7 @@ interface Encoded { kind: number; body: Hex; plan: Plan }
 
 // --- management ---
 
-const KINDS = { grant: 1, configure: 2, rotate: 3, retire: 4, possess: 5, release: 6, accept: 7, enrol: 9 } as const
+export const KINDS = { grant: 1, configure: 2, rotate: 3, retire: 4, possess: 5, release: 6, accept: 7, enrol: 9 } as const
 const HOLDERS = { phone: 0, computer: 1, guardian: 2, device: 3 } as const
 
 /** The place, type and rights of a payment key. */
@@ -226,6 +228,21 @@ function checkGrant(g: GrantAsk, signer: { profile: Profile; material: Hex }, pl
   checkPayment(g, place)
   if (g.allow && g.profile === signer.profile) refuse('The wallet’s own key type is always allowed.')
   if (g.retire && g.row !== DEVICE) refuse('Only a new key for this wallet’s own Safe can replace the old ones.')
+}
+
+/** The head that a grant writes on: its group's, or the empty one of the next epoch. */
+const grantHead = (head: Head, retire: boolean): Head => retire ? { digest: zeroHash, epoch: head.epoch + 1n, writes: 0n } : head
+
+/** The two requests that pair a device without the wallet's words, from one place and one deadline:
+ * the chain takes the device's proof and the grant only if they agree on both. */
+export function pairingRequests(ask: Named & Omit<GrantAsk, 'kind' | 'holder' | 'material' | 'profile'> & { profile: PaymentType }) {
+  const { retire, allow: _allow, ...place } = ask
+  return {
+    /** first, for the device: its reply names the key it made */
+    enrol: () => signerRequest({ ...place, kind: 'enrol', head: grantHead(ask.head, retire) }),
+    /** then, for whoever has the words, once the person has compared that key's check code */
+    grant: (material: Hex) => signerRequest({ ...ask, kind: 'grant', holder: 'device', material }),
+  }
 }
 
 function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint): Encoded {
@@ -255,7 +272,7 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
         const flags = (retire ? 1 : 0) + (allow ? 2 : 0)
         const parts = [uint(HOLDERS[ask.holder], 1), uint(PROFILES[profile], 1), uint(row, 16), headHex(head), uint(flags, 1), ask.material, scope, uint(rights, 1)]
         const phone = ask.holder === 'phone'
-        const on = retire ? { digest: zeroHash, epoch: head.epoch + 1n, writes: 0n } : head
+        const on = grantHead(head, retire)
         uint(on.epoch, 8)
         const body = (made?: Hex) => edit(row, on, profile, phone ? made! : ask.material, scope, rights)
         return {
