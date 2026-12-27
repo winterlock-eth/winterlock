@@ -119,6 +119,8 @@ val buildRust by tasks.registering(Exec::class) {
         "../../core/Cargo.toml",
         fileTree("../../device/src"),
         "../../device/Cargo.toml",
+        fileTree("../../request/src"),
+        "../../request/Cargo.toml",
         "../../Cargo.toml",
         "../../Cargo.lock",
         "../release/toolchain.json",

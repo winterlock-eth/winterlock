@@ -1,6 +1,18 @@
 //! One signing request from the extension (docs/signer-protocol.md). Every digest is rebuilt here
 //! from the request's contents. A request carries no digest, contract operation or ABI body.
-use crate::typed_data;
+//!
+//! Every device that signs these requests uses this crate: the phone's app (android/rust) and the
+//! board (hardware/board-signer). What a device stores, shows and signs with is its own.
+#![no_std]
+#![forbid(unsafe_code)]
+#![allow(clippy::large_enum_variant)]
+
+extern crate alloc;
+
+#[cfg(feature = "typed-data")]
+pub mod typed_data;
+
+use alloc::{borrow::ToOwned, string::String, vec, vec::Vec};
 use winterlock_core::{
     U256,
     abi::{create2, word_address, word_u64},
@@ -29,7 +41,7 @@ const NONE: Address = [0; 20];
 const DEPLOYER: Address = h20("4e59b44847b379578588920cA78FbF26c0B4956C");
 const SALT: Word = h32("810ebd654e6438d559a8c4ea2546fdc404b6982523aede8db34466b18120ee2e");
 const PREFIX_HASH: Word = h32("45ef26bf78f91689d3e30c0ca164661fa4c04003b51e572de56bf8513d87fe91");
-const MANIFEST: &str = include_str!("../../../contracts/flat-owner.json");
+const MANIFEST: &str = include_str!("../../contracts/flat-owner.json");
 
 pub type Refusal = &'static str;
 type Result<T> = core::result::Result<T, Refusal>;
@@ -172,6 +184,7 @@ pub enum Management {
 pub enum Content {
     Transaction(SafeTx),
     Personal(Vec<u8>),
+    #[cfg(feature = "typed-data")]
     Typed(typed_data::Reviewed),
 }
 
@@ -243,7 +256,7 @@ impl<'a> Reader<'a> {
     }
     fn text(&mut self) -> Result<&'a str> {
         let n = u16::from_be_bytes(self.fixed()?);
-        std::str::from_utf8(self.take(n.into())?).map_err(|_| DAMAGED)
+        core::str::from_utf8(self.take(n.into())?).map_err(|_| DAMAGED)
     }
 }
 
@@ -252,7 +265,7 @@ const fn supported(chain: u64) -> bool {
 }
 
 const fn local(chain: u64) -> bool {
-    cfg!(feature = "flat-prototype") && matches!(chain, 31_337 | 31_338)
+    cfg!(feature = "local-chains") && matches!(chain, 31_337 | 31_338)
 }
 
 /// The member that the genesis key creates, at the same address on every chain.
@@ -310,7 +323,12 @@ impl Request {
         let genesis = r.nonzero()?;
         let owner = member(&genesis)?;
         let own_safe = (!local(chain)).then(|| solo_safe(&owner));
-        let place = Place { chain, owner, own_safe };
+        let place = Place {
+            #[cfg(feature = "typed-data")]
+            chain,
+            owner,
+            own_safe,
+        };
         let body = match kind {
             0x01..=0x07 => management(kind, &mut r, &place, now)?,
             0x10..=0x12 => vote(kind, &mut r, &place)?,
@@ -466,6 +484,7 @@ impl Request {
                 message = personal_hash(text);
                 Vote::Message(&message)
             }
+            #[cfg(feature = "typed-data")]
             Content::Typed(t) => Vote::Message(&t.hash),
         };
         let digest = context.vote_digest(safe, &vote, 0).map_err(|_| DAMAGED)?;
@@ -483,6 +502,7 @@ impl Request {
 }
 
 struct Place {
+    #[cfg(feature = "typed-data")]
     chain: u64,
     owner: Address,
     own_safe: Option<Address>,
@@ -654,7 +674,10 @@ fn vote(kind: u8, r: &mut Reader<'_>, place: &Place) -> Result<Body> {
             }
             Content::Personal(bytes.to_vec())
         }
+        #[cfg(feature = "typed-data")]
         _ => Content::Typed(typed_data::review(bytes, place.chain, &[safe, place.owner])?),
+        #[cfg(not(feature = "typed-data"))]
+        _ => return Err("This device can't show typed data, so it doesn't sign it."),
     };
     Ok(Body::Vote { plan, row, stamp, safe, site, content })
 }

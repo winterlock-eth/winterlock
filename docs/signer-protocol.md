@@ -1,6 +1,6 @@
 # Signer requests and replies
 
-**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25, and key type `4` for payment keys on 2026-12-26, with the grant that also allows its key's type. The phone's parser exists (`android/rust/src/request.rs`). The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
+**Agreed on 2026-12-21.** The guardian's setup code and the rules for who signs kinds `03` and `05` to `07` were added on 2026-12-25, and key type `4` for payment keys on 2026-12-26, with the grant that also allows its key's type. The parser is `request/`, a crate that every signing device uses. The app uses it on the branch `signer-full`. Written against the extension at `2698a7b5`. It replaces the Flat Lab's `WLF1` and `WLF2` codes, which are removed when this lands.
 
 The extension sends the phone one request with the full contents of what it wants signed. The phone rebuilds every digest from those contents, shows them, and signs only after approval. A request never carries a digest, an ABI body or an operation number from the contract.
 

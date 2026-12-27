@@ -1,9 +1,9 @@
-//! The phone's parser against requests and digests that viem made (fixtures/signer_requests.mjs).
+//! The parser against requests and digests that viem made (fixtures/signer_requests.mjs).
 use serde_json::Value;
-use winterlock_admin::request::{MAX_BYTES, Profile, Request};
+use winterlock_request::{MAX_BYTES, Profile, Request};
 use winterlock_core::hex;
 
-const FIXTURE: &str = include_str!("../fixtures/signer_requests.json");
+const FIXTURE: &str = include_str!("../../android/rust/fixtures/signer_requests.json");
 
 fn text<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or_else(|| panic!("{k} in {}", v["name"]))
@@ -11,6 +11,11 @@ fn text<'a>(v: &'a Value, k: &str) -> &'a str {
 
 fn bytes(v: &Value, k: &str) -> Vec<u8> {
     hex::decode(text(v, k)).unwrap()
+}
+
+/// Typed data on a device built without it, which refuses kind 12 for that reason alone.
+fn unshown(request: &[u8]) -> bool {
+    cfg!(not(feature = "typed-data")) && request.get(4) == Some(&0x12)
 }
 
 #[test]
@@ -21,6 +26,10 @@ fn accepted_requests_give_the_same_digests() {
     let cases = f["accepted"].as_array().unwrap();
     for case in cases {
         let raw = bytes(case, "request");
+        if unshown(&raw) {
+            assert!(Request::parse(&raw, now).unwrap_err().contains("can't show typed data"), "{}", case["name"]);
+            continue;
+        }
         let r = Request::parse(&raw, now).unwrap_or_else(|e| panic!("{}: {e}", case["name"]));
         assert_eq!(hex::encode0x(&r.owner), text(&f, "owner").to_lowercase());
         assert_eq!(hex::encode0x(&r.own_safe.unwrap()), text(&f, "safe").to_lowercase());
@@ -56,15 +65,17 @@ fn refused_requests_say_why() {
     let f: Value = serde_json::from_str(FIXTURE).unwrap();
     let now = f["now"].as_u64().unwrap();
     for case in f["refused"].as_array().unwrap() {
-        let why = Request::parse(&bytes(case, "request"), now)
-            .expect_err(&format!("{} must be refused", case["name"]));
-        assert!(why.contains(text(case, "why")), "{}: {why}", case["name"]);
+        let raw = bytes(case, "request");
+        let why = Request::parse(&raw, now).expect_err(&format!("{} must be refused", case["name"]));
+        // Without typed data, a kind 12 request that gets as far as its JSON is refused for that.
+        let known = why.contains(text(case, "why")) || (unshown(&raw) && why.contains("can't show typed data"));
+        assert!(known, "{}: {why}", case["name"]);
     }
 }
 
 #[test]
 fn pins_match_the_manifest() {
-    let m: Value = serde_json::from_str(include_str!("../../../contracts/flat-owner.json")).unwrap();
+    let m: Value = serde_json::from_str(include_str!("../../contracts/flat-owner.json")).unwrap();
     for (name, p) in [
         ("leanSphincsF", Profile::LeanSphincsF),
         ("leanSphincsOriginal", Profile::LeanSphincs),
@@ -73,7 +84,7 @@ fn pins_match_the_manifest() {
         assert_eq!(hex::encode0x(&p.id()), text(&m["profiles"][name], "id"));
     }
     // The experimental type has a manifest of its own.
-    let m: Value = serde_json::from_str(include_str!("../../../contracts/flat-leansphincs-160.json")).unwrap();
+    let m: Value = serde_json::from_str(include_str!("../../contracts/flat-leansphincs-160.json")).unwrap();
     assert_eq!(hex::encode0x(&Profile::LeanSphincs160.id()), text(&m["profile"], "id"));
     assert_eq!([Profile::LeanSphincsF, Profile::LeanSphincs, Profile::D6, Profile::LeanSphincs160].map(Profile::code), [1, 2, 3, 4]);
 }
