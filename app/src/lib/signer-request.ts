@@ -54,8 +54,9 @@ const PAYMENT_TYPES: readonly Profile[] = ['leanSphincsF', 'leanSphincs160']
 
 export interface GrantAsk extends Key<Signing> {
   kind: 'grant'
-  /** who holds the key: the phone makes its own, so its `material` is zero here */
-  holder: 'phone' | 'computer' | 'guardian'
+  /** Who holds the key. The phone makes its own, so its `material` is zero here. A `device` is
+   * another one that signs, without the wallet's words: it made its key for an EnrolAsk before. */
+  holder: 'phone' | 'computer' | 'guardian' | 'device'
   row: bigint
   head: Head
   /** retire the row's group first; `head` is then the group's head before that */
@@ -68,8 +69,22 @@ export interface GrantAsk extends Key<Signing> {
   rights: number
 }
 
+/** For a device without the wallet's words: it makes a payment key for this place and proves that it
+ * holds it. Whoever has the words then grants that key, in a GrantAsk with holder `device`, the
+ * device's `material` and the same place and deadline. The chain needs both proofs. `head` is the
+ * one that the grant writes on: after a retirement, the empty head of the next epoch. */
+export interface EnrolAsk {
+  kind: 'enrol'
+  profile: PaymentType
+  row: bigint
+  head: Head
+  scope: Address
+  rights: number
+}
+
 export type ManagementAsk = { chain: number; genesis: Hex; plan: Hex; stamp: Hex; signer: Key; deadline: bigint } & (
   | GrantAsk
+  | EnrolAsk
   | { kind: 'configure'; profile: Profile; enable: boolean }
   | { kind: 'rotate'; head: Head; profile: Reusable }
   | { kind: 'retire'; group: bigint; epoch: bigint }
@@ -191,8 +206,15 @@ interface Encoded { kind: number; body: Hex; plan: Plan }
 
 // --- management ---
 
-const KINDS = { grant: 1, configure: 2, rotate: 3, retire: 4, possess: 5, release: 6, accept: 7 } as const
-const HOLDERS = { phone: 0, computer: 1, guardian: 2 } as const
+const KINDS = { grant: 1, configure: 2, rotate: 3, retire: 4, possess: 5, release: 6, accept: 7, enrol: 9 } as const
+const HOLDERS = { phone: 0, computer: 1, guardian: 2, device: 3 } as const
+
+/** The place, type and rights of a payment key. */
+function checkPayment(k: Pick<GrantAsk, 'profile' | 'row' | 'scope' | 'rights'>, place: Place) {
+  checkScope(place, k.row, k.scope)
+  if (!PAYMENT_TYPES.includes(k.profile)) refuse('A payment key can’t have this key type.')
+  if (k.rights !== (k.row === DEVICE ? 24 : 8)) refuse('These rights don’t fit a payment key.')
+}
 
 function checkGrant(g: GrantAsk, signer: { profile: Profile; material: Hex }, place: Place) {
   if ((g.holder === 'phone') !== (g.material === zeroHash) || g.material.toLowerCase() === signer.material) refuse('The key in this request doesn’t match who should hold it.')
@@ -201,10 +223,8 @@ function checkGrant(g: GrantAsk, signer: { profile: Profile; material: Hex }, pl
     reusable(g.profile)
     return
   }
-  checkScope(place, g.row, g.scope)
-  if (!PAYMENT_TYPES.includes(g.profile)) refuse('A payment key can’t have this key type.')
+  checkPayment(g, place)
   if (g.allow && g.profile === signer.profile) refuse('The wallet’s own key type is always allowed.')
-  if (g.rights !== (g.row === DEVICE ? 24 : 8)) refuse('These rights don’t fit a payment key.')
   if (g.retire && g.row !== DEVICE) refuse('Only a new key for this wallet’s own Safe can replace the old ones.')
 }
 
@@ -246,6 +266,15 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
             ...(retire ? [statement(3, signer, () => retirement(row >> 64n, head.epoch))] : []),
             ...(allow ? [statement(0, signer, () => configuration(profile, true))] : []),
           ],
+        }
+      }
+      case 'enrol': {
+        checkPayment(ask, place)
+        const { profile, row, head, scope, rights } = ask
+        return {
+          parts: [uint(PROFILES[profile], 1), uint(row, 16), headHex(head), scope, uint(rights, 1)],
+          material: { not: [signer.material, genesis] },
+          expected: [statement(2, { profile }, made => edit(row, head, profile, made!, scope, rights))],
         }
       }
       case 'configure': {
