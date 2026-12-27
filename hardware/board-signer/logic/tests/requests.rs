@@ -57,14 +57,6 @@ fn board_for(raw: &[u8]) -> TestBoard {
     b
 }
 
-/// A refusal shows nothing and writes nothing.
-fn refuses(b: &mut TestBoard, raw: &[u8]) -> (u8, String) {
-    let (before, ops) = (text(b), b.platform.flash.ops());
-    let e = approve(b, 77, raw).unwrap_err();
-    assert_eq!((text(b), b.platform.flash.ops()), (before, ops), "{}", e.1);
-    e
-}
-
 #[test]
 fn accepted_vectors_are_signed_with_their_digests() {
     let v = vectors();

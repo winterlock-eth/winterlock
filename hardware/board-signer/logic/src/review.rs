@@ -510,6 +510,66 @@ mod tests {
         }
     }
 
+    /// The request crate refuses these transactions. If it ever took one, the pages would leave out
+    /// what is special about it, so the board refuses it too.
+    #[test]
+    fn a_field_without_a_page_has_one_value() {
+        let one = U256::from_u128(1);
+        let plain = SafeTx {
+            to: [0x11; 20],
+            value: one,
+            ..Default::default()
+        };
+        let fee = SafeTx {
+            gas_price: one,
+            base_gas: one,
+            refund_receiver: [0x22; 20],
+            ..plain.clone()
+        };
+        let shown = |tx: &SafeTx| transaction(11_155_111, &[0x33; 20], tx).is_ok();
+        assert!(shown(&plain) && shown(&fee));
+        for tx in [
+            SafeTx {
+                operation: Operation::DelegateCall,
+                ..plain.clone()
+            },
+            SafeTx {
+                gas_token: [1; 20],
+                ..plain.clone()
+            },
+            SafeTx {
+                safe_tx_gas: one,
+                ..plain.clone()
+            },
+            SafeTx {
+                base_gas: one,
+                ..plain.clone()
+            },
+            SafeTx {
+                refund_receiver: [1; 20],
+                ..plain.clone()
+            },
+            SafeTx {
+                nonce: U256([1; 32]),
+                ..plain.clone()
+            },
+            SafeTx {
+                gas_price: U256::from_u128(2),
+                ..fee.clone()
+            },
+            SafeTx {
+                gas_token: [1; 20],
+                ..fee.clone()
+            },
+            SafeTx {
+                base_gas: U256([1; 32]),
+                ..fee.clone()
+            },
+        ] {
+            assert!(!shown(&tx), "{tx:?}");
+        }
+    }
+
     #[test]
     fn long_amounts_stay_whole() {
         let max = U256([0xFF; 32]);

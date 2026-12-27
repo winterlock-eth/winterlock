@@ -1096,6 +1096,33 @@ mod tests {
         }
     }
 
+    /// An erase that was cut in the first sector, wherever the cut left it: a word of that sector
+    /// that is blank again, or everything up to it or from it on. The board is never ready: it
+    /// finishes the erase, or without the WIPE record it signs nothing.
+    #[test]
+    fn a_part_of_the_first_sector_is_never_a_setup() {
+        let mut st = set_up(8, 10);
+        st.record(0, &[9; 32]).unwrap();
+        let unmarked = st.log.flash.reboot();
+        st.log.append(rec::WIPE, &[&MAGIC]).unwrap();
+        let marked = st.log.flash.reboot();
+        let sector = SECTOR as usize;
+        for at in (0..sector).step_by(4) {
+            for blank in [at..at + 4, 0..at + 4, at..sector] {
+                let open = |flash: &SimFlash| {
+                    let mut flash = flash.reboot();
+                    flash.mem[blank.clone()].fill(0xFF);
+                    Store::open_with_limit(flash, 10).unwrap().0.phase()
+                };
+                assert_eq!(open(&marked), Phase::Blank, "{blank:?}");
+                assert!(
+                    matches!(open(&unmarked), Phase::Damaged(_) | Phase::Other(_)),
+                    "{blank:?}"
+                );
+            }
+        }
+    }
+
     /// Three counted tries erase the board at the next start, also when its log is damaged.
     #[test]
     fn counted_tries_erase_at_the_next_start() {

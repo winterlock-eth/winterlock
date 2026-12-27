@@ -79,12 +79,7 @@ fn a_key_stops_at_its_limit() {
         vote.pay(9),
         vote.message(b"hello"),
     ] {
-        let before = text(&b);
-        assert_eq!(
-            approve(&mut b, 4, &raw).unwrap_err(),
-            (Code::Refused as u8, SPENT.into())
-        );
-        assert_eq!(text(&b), before, "nothing shown");
+        assert_eq!(refuses(&mut b, &raw), (Code::Refused as u8, SPENT.into()));
     }
     assert_eq!(sign(&mut b, 5, &vote.pay(3)), last);
     assert_eq!(
@@ -93,8 +88,10 @@ fn a_key_stops_at_its_limit() {
         "nothing written"
     );
     // an enrolment's proof counts too: its key is spent, and a new date would be another record
-    let again = approve(&mut b, 6, &Enrol::default().bytes());
-    assert_eq!(again.unwrap_err(), (Code::Refused as u8, SPENT.into()));
+    assert_eq!(
+        refuses(&mut b, &Enrol::default().bytes()),
+        (Code::Refused as u8, SPENT.into())
+    );
 }
 
 /// Only the last page's confirmation signs. Every other way out leaves nothing behind.

@@ -620,6 +620,21 @@ pub fn approve(b: &mut TestBoard, id: u16, bytes: &[u8]) -> Result<Vec<u8>, (u8,
     Ok(reply)
 }
 
+/// Sends a request that the board refuses at once: no screen is shown and nothing is written. The
+/// refusal's code and text.
+pub fn refuses(b: &mut TestBoard, raw: &[u8]) -> (u8, String) {
+    let before = (b.platform.shown.len(), b.platform.flash.ops());
+    ask(b, 77, raw);
+    let e = error(b, 77);
+    assert_eq!(
+        (b.platform.shown.len(), b.platform.flash.ops()),
+        before,
+        "{}",
+        e.1
+    );
+    e
+}
+
 /// Approves a request that the board signs: the proof.
 pub fn sign(b: &mut TestBoard, id: u16, bytes: &[u8]) -> Vec<u8> {
     let reply = approve(b, id, bytes).expect("signed");
