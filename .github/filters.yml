@@ -29,6 +29,7 @@ rust:
   # The requests' vectors and pins, which the crate's tests read.
   - 'android/rust/fixtures/signer_requests.json'
   - 'contracts/flat-leansphincs-160.json'
+  - 'contracts/flat-tokens.json'
   - 'hardware/board-signer/logic/**'
 # The browser builds core-wasm and reads the board framing vectors.
 # Exercise the Android host tools and local Safe fixtures in the same job.

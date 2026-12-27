@@ -1,6 +1,9 @@
 //! The parser against requests and digests that viem made (fixtures/signer_requests.mjs).
 use serde_json::Value;
-use winterlock_request::{MAX_BYTES, Profile, Request};
+use winterlock_request::{
+    MAX_BYTES, Profile, Request,
+    tokens::{TOKENS, Token, token},
+};
 use winterlock_core::hex;
 
 const FIXTURE: &str = include_str!("../../android/rust/fixtures/signer_requests.json");
@@ -122,6 +125,25 @@ fn a_keys_place_is_the_same_for_a_grant_and_an_enrolment() {
     ];
     assert_eq!(others.map(|n| place(n).unwrap()).iter().chain([&first]).collect::<std::collections::BTreeSet<_>>().len(), 5);
     assert!(place("retire the payment keys").is_err());
+}
+
+#[test]
+fn the_tokens_are_the_shared_list() {
+    let shared: Value = serde_json::from_str(include_str!("../../contracts/flat-tokens.json")).unwrap();
+    let mut listed = Vec::new();
+    for (chain, tokens) in shared.as_object().unwrap() {
+        for t in tokens.as_array().unwrap() {
+            let (chain, address) = (chain.parse().unwrap(), hex::decode_array(text(t, "address")).unwrap());
+            let decimals = t["decimals"].as_u64().unwrap() as usize;
+            let found = *token(chain, &address).unwrap_or_else(|| panic!("{t} on {chain}"));
+            assert_eq!(found, Token { chain, address, symbol: found.symbol, decimals });
+            assert_eq!(found.symbol, text(t, "symbol"));
+            // The same address on another chain is another contract.
+            assert_eq!(token(chain + 1, &address), None);
+            listed.push(found);
+        }
+    }
+    assert_eq!(listed.len(), TOKENS.len());
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! Review the exact Safe transaction without requiring a signing protocol or key.
 use super::{
     checksummed,
-    request::{check_transaction, refund, token_transfer},
+    request::{check_transaction, refund, token_transfer, tokens::token},
 };
 use winterlock_core::{
     U256, hex,
@@ -33,17 +33,6 @@ pub struct TransferReview {
     pub second: bool,
 }
 
-const TOKENS: &str = include_str!("../../../contracts/flat-tokens.json");
-
-/// The symbol and decimals of a token on the phone's list. A request supplies no token metadata.
-fn listed(chain: u64, at: &[u8; 20]) -> Option<(String, usize)> {
-    let all: serde_json::Value = serde_json::from_str(TOKENS).ok()?;
-    let found = all.get(chain.to_string())?.as_array()?.iter().find(|t| {
-        t["address"].as_str().and_then(hex::decode_array::<20>).as_ref() == Some(at)
-    })?;
-    Some((found["symbol"].as_str()?.into(), found["decimals"].as_u64()? as usize))
-}
-
 pub fn transfer(tx: &SafeTx, at: &Account) -> Result<TransferReview, &'static str> {
     check_transaction(tx, &at.owner, &at.safe)?;
     let cancel = at.is_cancellation(tx);
@@ -52,7 +41,7 @@ pub fn transfer(tx: &SafeTx, at: &Account) -> Result<TransferReview, &'static st
     // raw review and the second approval.
     let sent = token_transfer(tx);
     let (recipient, units) = sent.unwrap_or((tx.to, tx.value));
-    let token = sent.and_then(|_| listed(at.chain, &tx.to));
+    let token = sent.and_then(|_| token(at.chain, &tx.to));
     let raw_call = !cancel && token.is_none() && !tx.data.is_empty();
     let gas = |v: U256| v.to_u64().ok_or("Unsupported gas or nonce value.");
     let (price, base) = (gas(tx.gas_price)?, gas(tx.base_gas)?);
@@ -65,8 +54,8 @@ pub fn transfer(tx: &SafeTx, at: &Account) -> Result<TransferReview, &'static st
         amount_eth: tx.value.format_units(18),
         value_wei: tx.value.to_dec_string(),
         token_units: sent.map(|_| units.to_dec_string()),
-        token_amount: token.as_ref().map(|(_, decimals)| units.format_units(*decimals)),
-        token_symbol: token.map(|(symbol, _)| symbol),
+        token_amount: token.map(|t| units.format_units(t.decimals)),
+        token_symbol: token.map(|t| t.symbol.into()),
         raw_call,
         selector: tx.data.get(..4).map(hex::encode0x),
         calldata: hex::encode0x(&tx.data),
