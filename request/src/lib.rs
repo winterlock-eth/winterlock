@@ -9,6 +9,7 @@
 
 extern crate alloc;
 
+pub mod tokens;
 #[cfg(feature = "typed-data")]
 pub mod typed_data;
 
