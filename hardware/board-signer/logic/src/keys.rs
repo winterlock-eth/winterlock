@@ -77,16 +77,18 @@ pub fn open(entropy: &Secret, nodes: Vec<Node>, public_key: &[u8; PK_BYTES]) -> 
     (key.public_key() == *public_key).then_some(key)
 }
 
-/// The one place where the board signs: the core's signer behind the budget machine. It gives a
-/// signature only for the digest recorded last, and checks it before it returns it. One core for
-/// now; `platform` is here for a signer that uses both.
+/// The one place where the board signs: the core's signer behind the budget machine, on both
+/// cores. It gives a signature only for the digest recorded last, and checks it before it returns
+/// it. An error, and no signature, if a core did not do its half.
 pub fn sign<P: Platform>(
-    _platform: &mut P,
+    platform: &mut P,
     key: &Key,
     budget: &Budget,
     digest: &Digest,
 ) -> Result<Step, Error> {
-    leansphincs160_budget::sign(key, budget, digest)
+    leansphincs160_budget::sign_spread(key, budget, digest, &mut |here, there| {
+        platform.both(here, there)
+    })
 }
 
 /// A key's check code: eight words, 88 bits, for comparing the key on the board's screen with the

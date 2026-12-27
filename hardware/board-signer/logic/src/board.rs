@@ -37,7 +37,7 @@ pub const PIN_TRIES: u8 = 3;
 /// The refusal of a key that has recorded as many digests as it may.
 pub const SPENT: &str = "This key has given all its signatures. Replace it.";
 const KEY_TIME: &str = "about 30 s";
-const SIGN_TIME: &str = "about 9 s";
+const SIGN_TIME: &str = "about 5 s";
 
 /// A page of a review: a title and up to four lines. The board adds the page's number and what
 /// the buttons do.

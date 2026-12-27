@@ -73,7 +73,7 @@ for the key. The older pairing code had five words, 55 bits. That is too few
 here: one can vary a key of this type for about three hashes a try.
 
 Signing goes through [the core's signature budget](../../core/README.md#the-signature-budget)
-in one function, on one core.
+in one function, on both cores.
 
 ## Storage
 
@@ -216,8 +216,10 @@ QEMU=<qemu-system-xtensa> python3 -IB ../tools/qemu_flows.py test.bin
 **Not run yet:** the firmware in QEMU or on a chip. The harness was tried only
 with a program on the host in QEMU's place. So the times on the screens are
 estimates from the core's measured rate on this chip, about 10,150 permutations
-a second and core (`docs/decisions.md`, 2026-12-07): about 30 s for a key on two
-cores, about 9 s for a signature on one. Stack and heap use are not measured.
+a second and core (`docs/decisions.md`, 2026-12-07): about 30 s for a key and
+about 5 s for a signature, both on two cores. A signature's time varies, because
+it searches: the slowest of 4,096 counted ones would take about 7 s. Stack and
+heap use are not measured.
 
 ## Hardware
 
