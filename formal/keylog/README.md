@@ -15,10 +15,11 @@ reservation, storage failure and restart. They use core Lean only.
   The Lean browser model abstracts those storage controls. The model assumes
   durable commits and one continuous history for each key.
 - [Android](../../android/README.md) has no signing path.
-  [Board firmware](../../hardware/board-signer/README.md) provides diagnostics
-  only. Their [Flat D6 exercises](../flat-owner/SIGNING.md) are host simulations.
-  The phone tests use substitute sealing keys and the board tests use simulated
-  flash. Neither qualifies a physical device.
+  [Board firmware](../../hardware/board-signer/README.md) is not released. It
+  signs with a reusable key and never with a one-time key. Their
+  [Flat D6 exercises](../flat-owner/SIGNING.md) are host simulations. The phone
+  tests use substitute sealing keys and the board tests use simulated flash.
+  Neither qualifies a physical device.
 
 The proofs concern transitions in the models. The TypeScript, Rust, Kotlin,
 WASM and device implementations require separate tests. Cryptographic key
