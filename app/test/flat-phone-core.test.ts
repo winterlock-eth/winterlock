@@ -28,7 +28,8 @@ import { SAFE_ABI, contractSignature, execCalldata, safeTx } from '../src/lib/sa
 import { GUARDIAN_ROW, type ManagementAsk, type SignerRequest, checkReply, readReply, signerRequest } from '../src/lib/signer-request'
 import { SAFE_141, initializer } from '../src/lib/solo'
 import * as admin from '../src/wasm/admin.js'
-import { directCore } from './flat-helpers'
+import { directCore, wasm } from './flat-helpers'
+import { paymentKey160, phoneReply } from './signer-phone'
 
 const core = directCore()
 const binary = fileURLToPath(new URL('../../target/release/examples/signer_phone', import.meta.url))
@@ -441,6 +442,46 @@ anvil('one request allows the leanSPHINCS:160-v1 type and pairs a key of it, on 
     await edit(DEVICE, next2, later, granted2, possession2)
     expect((await row(DEVICE)).key).toEqual(next2)
     await pay(second.material)
+  } finally {
+    proc.kill()
+  }
+}, 180_000)
+
+anvil('a device without the words makes a key, and the phone with the words grants it, on chain', async () => {
+  const { proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edit } = await launch()
+  try {
+    // The device here is a throwaway key: a phone has the words, and refuses the device's request.
+    const device = paymentKey160(wasm, 21)
+    const until = await deadline()
+    const place = { profile: L, row: DEVICE, head: await head(1n), scope: safe, rights: 24, deadline: until }
+    const enrol = signerRequest({ ...await by(genesis), kind: 'enrol', ...place })
+    expect(() => wallet.reply(enrol)).toThrow()
+    const { material, proofs: [possession] } = await checkReply(core, enrol, await phoneReply(core, enrol, [device], device.public, device.public))
+    const { proofs: [granted, allowed] } = await wallet.answer(signerRequest({
+      ...await by(genesis), kind: 'grant', holder: 'device', material: material!, retire: false, allow: true, ...place,
+    }))
+    const next = key(material!, 24, safe, LEAN160_ID)
+    await local.send(owner, encodeFunctionData({
+      abi: D6_ABI, functionName: 'configure', args: [0n, LEAN160_PROFILE, true, { deadline: until, proof: allowed.proof }, 0n],
+    }))
+    // Neither proof does it alone.
+    const install = (grant: Hex, held: Hex) => client.simulateContract({
+      account: local.account, address: owner, abi: EDIT_ABI, functionName: 'edit',
+      args: [0n, DEVICE, next, { deadline: until, proof: grant }, held, 0n],
+    })
+    await expect(install(possession.proof, possession.proof)).rejects.toThrow()
+    await expect(install(granted.proof, granted.proof)).rejects.toThrow()
+    await edit(DEVICE, next, until, granted.proof, possession.proof)
+    const { key: installed, stamp } = await row(DEVICE)
+    expect(installed).toEqual(next)
+
+    // The device pays, on the request a phone would get for its own key.
+    const tx = safeTx({ to, value: 1n, data: '0x', nonce: 0n })
+    const request = signerRequest({ chain, genesis, row: DEVICE, safe, key: material!, profile: L, content: tx, plan: await plan(), stamp })
+    const { proofs: [{ proof }] } = await checkReply(core, request, await phoneReply(core, request, [device]))
+    const before = await client.getBalance({ address: to })
+    await local.send(safe, execCalldata(tx, contractSignature(owner, voteEnvelope(tx, proof))))
+    expect(await client.getBalance({ address: to })).toBe(before + 1n)
   } finally {
     proc.kill()
   }

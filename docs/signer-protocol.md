@@ -94,12 +94,13 @@ The phone refuses to retire group 0 or to disable the current manager's profile.
 A board holds payment keys and no recovery words, so it can't grant its own key. Pairing it takes two requests with the same deadline, plan, stamp, head, row, scope, rights and profile:
 
 1. Kind `09` to the device. It makes a key for that place, stores it, shows its check code and answers with the material and the possession proof.
-2. Kind `01` with holder `3` and that material to whoever has the words. The reply has the grant proof, and the retirement and configure proofs if asked. On a phone, the person compares the key with the one on the device's screen.
+2. Kind `01` with holder `3` and that material to whoever has the words. The reply has the grant proof, and the retirement and configure proofs if asked. On a phone, the person compares the key's check code with the one on the device's screen.
 
 The chain needs both proofs. A possession proof alone gives nobody anything, and it counts only with a grant for the same deadline.
 
 - The head in kind `09` is the one the grant writes on. After a retirement, that is the empty head of the next epoch.
 - The rows, scopes, rights and profiles are those of a grant. The device finds its key again by the same place, so a repeated request with a new deadline gives the same key.
+- The check code is eight words of the BIP-39 English list, from a hash of the material (`check_code` in `core/src/leansphincs160.rs`, vectors in `core/tests/vectors/key_check_code.json`). It isn't secret and isn't a recovery phrase.
 - The computer says who holds a key, and nothing on chain records it. So holder `3` warns as strongly as holder `1`, and only the comparison shows that the key is the device's.
 - A phone refuses kind `09`. If it has the words, kind `01` with holder `0` does the same in one request.
 
@@ -108,6 +109,10 @@ Such a device may do less than a phone:
 - Without a clock it can't check a deadline. It signs votes, which have none, and kind `09`. For kind `09` it shows the deadline as a date and doesn't check it. The device with the words does check it, when it signs the grant. Every other management request is refused.
 - It may refuse any request over 16,384 bytes. The extension sends it none.
 - It may refuse kind `12`, if its screen can't show typed data in full.
+- It may show the calldata of a call it doesn't know as a hash and a length. A phone shows every byte.
+- It may keep no list of the nonces it approved. Then it doesn't warn about a second payment at the same nonce, as a phone does.
+
+The pairing doesn't show how well a device protects its key.
 
 ### Votes
 
@@ -120,6 +125,10 @@ The proof is raw. The extension builds the Safe's signature around it from the r
 | `10` transaction | the ten SafeTx fields in the core's encoding, `bytes` | proof |
 | `11` personal message | the message, `bytes`, at most 2,000 | proof |
 | `12` typed data | JSON with `domain`, `types`, `primaryType` and `message`, `bytes` | proof |
+
+An approval has no deadline. A payment that the computer reports as failed can still go through until its nonce is used. If the person approves it again at the next nonce, both can be paid. Two approvals at the same nonce can't. A signing device can't see the chain, so it can't tell. It shows the nonce with the payment.
+
+For a wallet's own payments, the extension guards against this. A retry sends the same signed bytes. While a payment is open, the only other approval that the extension asks for at its nonce is a cancellation. It asks for a payment at the next nonce only once the earlier one is on chain. A false computer can skip these rules.
 
 The phone hashes a message first, as EIP-191 or EIP-712 defines. That 32-byte hash is the content of the `SafeMessage` it signs.
 
