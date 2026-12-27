@@ -1,18 +1,18 @@
 //! The board: button events and link frames in, screens and answers out. One request is worked on
 //! at a time; it is answered when its flow ends.
 //!
-//! - **Setup** on a blank board: a PIN of 4 to 8 digits, twice; the board's first payment key, from
-//!   its own randomness hashed with the app's; the key's check code on the screen. The board shows
-//!   no words: a lost board is replaced by a new key that the wallet's manager allows.
+//! - **Setup** on a blank board: a PIN of 4 to 8 digits, twice. The board shows no words and has no
+//!   recovery: a lost board is replaced by a new key that the wallet's manager allows.
 //! - **Unlock:** the PIN at every start, each try counted in flash before it is checked; three
 //!   wrong in a row erase the keys.
-//! - **Sign:** the layer that reads requests hands a [`Statement`] to [`Board::review`]. The board
-//!   shows its pages. Both buttons held on the last one make it an approved statement, and only
-//!   that is signed: decide, write the digest's record, read it back, sign, release.
+//! - **Requests:** a payment key made here (kind 09), payments and messages signed with it (kinds 10
+//!   and 11). See [`requests`].
 //! - **Erase** from the menu, of a damaged log, and of another firmware's data.
 //!
 //! The PIN keeps others from using the board through its buttons and its link. The flash isn't
 //! encrypted: whoever reads the chip reads the keys.
+
+pub mod requests;
 
 use alloc::boxed::Box;
 use alloc::format;
@@ -20,7 +20,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use embedded_storage::nor_flash::NorFlash;
-use winterlock_core::leansphincs160::Key;
+use winterlock_core::leansphincs160::{Key, check_code};
 use winterlock_core::leansphincs160_budget::{Signed, Step};
 use winterlock_core::stateless::budget::{self, Decision, Digest};
 
@@ -29,54 +29,16 @@ use crate::input::Button;
 use crate::keys::{self, ROUNDS};
 use crate::platform::{Platform, Secret};
 use crate::proto::{self, Code, Fail, Request, Writer, ty};
+use crate::review::network;
 use crate::store::{KEY_LIMIT, MAX_KEYS, NewKey, Opened, Other, Phase, Store, StoreError};
-use crate::ui::{self, Body, Screen, wrap};
+use crate::ui::{self, Body, Screen, address_lines, wrap};
+
+use self::requests::{Approved, Job, page_screen};
 
 /// Wrong PINs in a row that erase the board.
 pub const PIN_TRIES: u8 = 3;
-/// The refusal of a key that has recorded as many digests as it may.
-pub const SPENT: &str = "This key has given all its signatures. Replace it.";
 const KEY_TIME: &str = "about 30 s";
 const SIGN_TIME: &str = "about 5 s";
-
-/// A page of a review: a title and up to four lines. The board adds the page's number and what
-/// the buttons do.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Page {
-    pub title: String,
-    pub lines: Vec<String>,
-}
-
-/// What the request layer asks the user to approve: the digest that the key of `slot` signs, and
-/// the pages that say what it stands for. That the pages describe the digest is that layer's to
-/// ensure: the board doesn't know what a digest means.
-///
-/// At least two pages. A request can arrive while the user already holds both buttons for another
-/// screen; the step to the last page takes a press of its own, so that hold can't confirm it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Statement {
-    pub slot: u8,
-    pub digest: Digest,
-    pub pages: Vec<Page>,
-}
-
-/// A statement whose last page was confirmed with both buttons. Only [`Board::button`] makes one.
-struct Approved {
-    slot: u8,
-    digest: Digest,
-    /// The first page the review showed: its title and lines.
-    lines: Vec<String>,
-}
-
-/// A signature that may leave the board: its digest's record is in the flash.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Released {
-    /// The request's id, as [`Board::review`] got it.
-    pub id: u16,
-    pub slot: u8,
-    pub digest: Digest,
-    pub signed: Signed,
-}
 
 /// Why the board was erased.
 #[derive(Clone, Copy)]
@@ -86,11 +48,6 @@ enum Why {
     /// At the start: see [`Opened::Wiped`].
     Start,
     Asked,
-}
-
-struct Review {
-    id: u16,
-    statement: Statement,
 }
 
 enum Mode {
@@ -107,7 +64,8 @@ enum Mode {
     Full,
     Home,
     Menu(usize),
-    CheckCode(usize),
+    /// Two pages for each key: its check code, and what it is for.
+    Keys(usize),
     EraseConfirm,
     SetupIntro,
     PinIntro,
@@ -115,8 +73,8 @@ enum Mode {
     PinAgain(PinPad, Vec<u8>),
     PinMismatch,
     /// The new key's check code, then what to do with it.
-    NewKey(u8),
-    Review(Box<Review>, usize),
+    NewKey(u8, u8),
+    Review(Box<Job>, usize),
     Result {
         title: &'static str,
         lines: Vec<String>,
@@ -127,29 +85,17 @@ const CODE: &str = "Key check code";
 const ERASE: &str = "Erase this board";
 const MENU: [&str; 3] = [CODE, ERASE, "Back"];
 
-/// A setup under way.
-struct Setup {
-    id: u16,
-    app_random: [u8; 32],
-}
-
-/// What an unlock gives: one key at a time, open, until the board restarts or is erased.
-struct Session {
-    slot: u8,
-    key: Key,
-}
-
 /// The board.
 pub struct Board<F: NorFlash, P: Platform> {
     store: Store<F>,
     pub platform: P,
     mode: Mode,
-    setup: Option<Setup>,
-    session: Option<Session>,
-    released: Option<Released>,
-    /// The review a TEST_SIGN asked for: its signature leaves in an answer of the test build.
-    #[cfg(feature = "test-hooks")]
-    test_sign: Option<u16>,
+    /// The request whose setup is under way.
+    setup: Option<u16>,
+    /// The PIN was right, and the board wasn't erased since.
+    unlocked: bool,
+    /// The key that signed last, open until another one signs.
+    open: Option<(u8, Key)>,
     screen: Screen,
     version: &'static str,
 }
@@ -225,10 +171,8 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             platform,
             mode: Mode::Blank,
             setup: None,
-            session: None,
-            released: None,
-            #[cfg(feature = "test-hooks")]
-            test_sign: None,
+            unlocked: false,
+            open: None,
             screen,
             version,
         };
@@ -252,65 +196,10 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
     }
 
     pub fn unlocked(&self) -> bool {
-        self.session.is_some()
+        self.unlocked
     }
 
-    // --- for the layer that reads requests ---
-
-    /// Shows a statement's pages and signs it if the user confirms the last one. An `Err` is a
-    /// refusal at once: nothing was shown. Otherwise the review ends in one of two ways: its
-    /// signature is at [`Board::take_signed`], or an ERROR answer to `id` has been sent (rejected
-    /// or cancelled, a budget that is spent, a storage that failed).
-    pub fn review(&mut self, id: u16, statement: Statement) -> Result<(), Fail> {
-        self.usable()?;
-        let key = self
-            .store
-            .key(statement.slot)
-            .map_err(|_| Fail::new(Code::Refused, "the board has no such key"))?;
-        match budget::decide(&key.budget, &statement.digest) {
-            Decision::Spent => return Err(Fail::new(Code::Refused, SPENT)),
-            Decision::Write(_) if self.store.stopped() => {
-                return Err(store_fail(StoreError::Stopped));
-            }
-            _ => {}
-        }
-        let n = statement.pages.len();
-        if n < 2 || !(0..n).all(|page| readable(&review_page(&statement, page))) {
-            return Err(Fail::new(Code::Refused, "the board can't show this review"));
-        }
-        self.released = None;
-        self.go(Mode::Review(Box::new(Review { id, statement }), 0));
-        Ok(())
-    }
-
-    /// The signature of the last review that was confirmed, once.
-    pub fn take_signed(&mut self) -> Option<Released> {
-        self.released.take()
-    }
-
-    /// Makes a further payment key (about half a minute) and returns its slot. The key stays until
-    /// the board is erased, and there are [`MAX_KEYS`] slots: call this only once the user has
-    /// approved a new key on the board.
-    pub fn add_key(&mut self, app_random: &[u8; 32]) -> Result<u8, Fail> {
-        self.usable()?;
-        if self.store.keys().len() >= MAX_KEYS {
-            return Err(Fail::new(
-                Code::Refused,
-                "the board holds as many keys as it can",
-            ));
-        }
-        let (entropy, key) = self.make_key(app_random, "New key")?;
-        let new = NewKey {
-            public_key: key.public_key(),
-            entropy: &entropy,
-            nodes: key.kept_nodes(),
-        };
-        let made = self.store.add_key(&new).map_err(store_fail);
-        self.rest();
-        made
-    }
-
-    /// Whether a request that needs an open key can start now.
+    /// Whether a signer request can start now.
     fn usable(&self) -> Result<(), Fail> {
         if self.pending().is_some() {
             return Err(Fail::new(
@@ -319,7 +208,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             ));
         }
         match self.store.phase() {
-            Phase::Ready if self.session.is_some() => Ok(()),
+            Phase::Ready if self.unlocked => Ok(()),
             Phase::Ready => Err(Fail::new(Code::Locked, "enter the PIN on the board first")),
             Phase::Blank => Err(Fail::new(Code::NotSetUp, "the board isn't set up")),
             p => Err(phase_fail(p)),
@@ -343,7 +232,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
     fn rest(&mut self) {
         self.go(match self.store.phase() {
             Phase::Blank => Mode::Blank,
-            Phase::Ready if self.session.is_some() => Mode::Home,
+            Phase::Ready if self.unlocked => Mode::Home,
             Phase::Ready => Mode::Locked(PinPad::new()),
             Phase::Damaged(why) => Mode::Damaged(why),
             Phase::Other(_) => Mode::Other(0),
@@ -358,17 +247,27 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         });
     }
 
-    fn code_screen(&self, slot: usize) -> Screen {
-        let w = keys::check_code(&self.store.keys()[slot].public_key);
-        let lines = w.chunks(2).map(|two| two.join(" ")).collect();
-        let s = Screen {
-            body: Body::Lines(lines),
-            ..Screen::lines(CODE, &[], "", "")
+    /// A key's check code (`page` 0), or what the key is for.
+    fn key_screen(&self, slot: usize, page: usize) -> Screen {
+        let key = &self.store.keys()[slot];
+        let (title, lines) = if page == 0 {
+            let words = check_code(&key.material());
+            (CODE, words.chunks(2).map(|two| two.join(" ")).collect())
+        } else {
+            let mut lines = address_lines(&key.binding.safe).to_vec();
+            lines.push(
+                network(key.binding.chain)
+                    .unwrap_or("Unknown network")
+                    .into(),
+            );
+            ("Key for Safe", lines)
         };
-        match self.store.keys().len() {
-            1 => s,
-            n => s.with_corner(&format!("{}/{n}", slot + 1)),
+        let corner = format!("{}/{}", slot + 1, self.store.keys().len());
+        Screen {
+            body: Body::Lines(lines),
+            ..Screen::lines(title, &[], "", "")
         }
+        .with_corner(&corner)
     }
 
     fn build_screen(&self) -> Screen {
@@ -497,6 +396,14 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             ),
             Mode::Home => {
                 let keys = self.store.keys();
+                if keys.is_empty() {
+                    let lines = [
+                        "Payment signer.",
+                        "No key yet. Ask for",
+                        "one in the wallet.",
+                    ];
+                    return s("Winterlock", &lines, "", "menu >");
+                }
                 let k = format!("Keys: {} of {MAX_KEYS}", keys.len());
                 let n = format!(
                     "Signatures: {}",
@@ -511,16 +418,15 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                 },
                 ..s("Menu", &[], "< > move", "hold both: open")
             },
-            Mode::CheckCode(slot) => {
-                let right = if slot + 1 < self.store.keys().len() {
-                    "next key >"
-                } else {
-                    ""
-                };
+            Mode::Keys(_) if self.store.keys().is_empty() => {
+                s(CODE, &["No key yet."], "< back", "")
+            }
+            Mode::Keys(i) => {
+                let last = i + 1 == 2 * self.store.keys().len();
                 Screen {
                     left: "< back".into(),
-                    right: right.into(),
-                    ..self.code_screen(*slot)
+                    right: if last { "" } else { "next >" }.into(),
+                    ..self.key_screen(i / 2, i % 2)
                 }
             }
             Mode::EraseConfirm => s(
@@ -536,10 +442,10 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             Mode::SetupIntro => s(
                 "New board",
                 &[
-                    "The board makes its",
-                    "own payment key.",
-                    "There are no words",
-                    "to write down.",
+                    "Choose a PIN now. The",
+                    "wallet asks for a key",
+                    "later. There are no",
+                    "words to write down.",
                 ],
                 "< cancel",
                 "next >",
@@ -563,22 +469,22 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                 "",
                 "next >",
             ),
-            Mode::NewKey(0) => Screen {
+            Mode::NewKey(slot, 0) => Screen {
                 right: "next >".into(),
-                ..self.code_screen(0)
+                ..self.key_screen(*slot as usize, 0)
             },
-            Mode::NewKey(_) => s(
+            Mode::NewKey(..) => s(
                 "Same words?",
                 &[
-                    "The wallet shows the",
-                    "key's words too. If",
-                    "they differ, don't",
-                    "allow the key.",
+                    "The device with the",
+                    "wallet's words shows",
+                    "them too. If they",
+                    "differ, stop there.",
                 ],
                 "< words",
                 "next >",
             ),
-            Mode::Review(r, page) => review_page(&r.statement, *page),
+            Mode::Review(job, page) => page_screen(&job.pages, *page),
             Mode::Result { title, lines } => Screen {
                 body: Body::Lines(lines.clone()),
                 ..s(title, &[], "", "next >")
@@ -614,22 +520,20 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             (Mode::Menu(c), Left) => Mode::Menu((c + MENU.len() - 1) % MENU.len()),
             (Mode::Menu(c), Right) => Mode::Menu((c + 1) % MENU.len()),
             (Mode::Menu(c), Both) => match MENU[c] {
-                CODE => Mode::CheckCode(0),
+                CODE => Mode::Keys(0),
                 ERASE => Mode::EraseConfirm,
                 _ => Mode::Home,
             },
-            (Mode::CheckCode(0), Left) => Mode::Menu(0),
-            (Mode::CheckCode(slot), Left) => Mode::CheckCode(slot - 1),
-            (Mode::CheckCode(slot), Right) if slot + 1 < self.store.keys().len() => {
-                Mode::CheckCode(slot + 1)
-            }
+            (Mode::Keys(0), Left) => Mode::Menu(0),
+            (Mode::Keys(i), Left) => Mode::Keys(i - 1),
+            (Mode::Keys(i), Right) if i + 1 < 2 * self.store.keys().len() => Mode::Keys(i + 1),
             (Mode::EraseConfirm, Left) => return self.rest(),
             (Mode::EraseConfirm, Both) => return self.erase(Why::Asked),
             // setup
             (Mode::SetupIntro, Left) => {
-                if let Some(s) = self.setup.take() {
+                if let Some(id) = self.setup.take() {
                     self.fail(
-                        s.id,
+                        id,
                         Fail::new(Code::Rejected, "setup cancelled on the board"),
                     );
                 }
@@ -661,38 +565,23 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                     Mode::PinMismatch
                 }
             },
-            (Mode::NewKey(0), Right | Both) => Mode::NewKey(1),
-            (Mode::NewKey(1), Left) => Mode::NewKey(0),
-            (Mode::NewKey(_), Right | Both) => Mode::Home,
+            (Mode::NewKey(slot, 0), Right | Both) => Mode::NewKey(slot, 1),
+            (Mode::NewKey(slot, 1), Left) => Mode::NewKey(slot, 0),
+            (Mode::NewKey(..), Right | Both) => Mode::Home,
             // a review
-            (Mode::Review(r, 0), Left) => {
-                self.fail(r.id, Fail::new(Code::Rejected, "rejected on the board"));
+            (Mode::Review(job, 0), Left) => {
+                self.fail(job.id, Fail::new(Code::Rejected, "rejected on the board"));
                 return self.result("Rejected", "Nothing was signed.");
             }
-            (Mode::Review(r, page), Left) => Mode::Review(r, page - 1),
-            (Mode::Review(r, page), Right) if page + 1 < r.statement.pages.len() => {
-                Mode::Review(r, page + 1)
+            (Mode::Review(job, page), Left) => Mode::Review(job, page - 1),
+            (Mode::Review(job, page), Both) if page + 1 == job.pages.len() => {
+                return self.approved(Approved(*job));
             }
-            (Mode::Review(r, page), Both) if page + 1 == r.statement.pages.len() => {
-                let Review {
-                    id,
-                    statement:
-                        Statement {
-                            slot,
-                            digest,
-                            mut pages,
-                        },
-                } = *r;
-                let first = pages.swap_remove(0);
-                let lines = core::iter::once(first.title).chain(first.lines).collect();
-                return self.sign(
-                    id,
-                    Approved {
-                        slot,
-                        digest,
-                        lines,
-                    },
-                );
+            // the first of two approvals takes a hold of its own, any other page a press
+            (Mode::Review(job, page), b)
+                if page + 1 < job.pages.len() && job.pages[page].gate == (b == Both) =>
+            {
+                Mode::Review(job, page + 1)
             }
             (Mode::Result { .. }, Right | Both) => return self.rest(),
             // any other press changes nothing
@@ -726,29 +615,8 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         if let Err(e) = self.store.pin_ok() {
             return self.storage_failed(None, e);
         }
-        self.progress("Unlocking", "Reading the key", "");
-        match self.open_key(0) {
-            Ok(()) => self.go(Mode::Home),
-            Err(e) => self.storage_failed(None, e),
-        }
-    }
-
-    /// Makes the key of `slot` the open one. A key whose record doesn't give its public key damages
-    /// the board.
-    fn open_key(&mut self, slot: u8) -> Result<(), StoreError> {
-        if self.session.as_ref().is_some_and(|s| s.slot == slot) {
-            return Ok(());
-        }
-        let public_key = self.store.key(slot)?.public_key;
-        let (entropy, nodes) = self.store.key_parts(slot)?;
-        let Some(key) = keys::open(&entropy, nodes, &public_key) else {
-            self.session = None;
-            self.store
-                .mark_damaged("A stored key isn't what its record says.");
-            return Err(StoreError::Damaged);
-        };
-        self.session = Some(Session { slot, key });
-        Ok(())
+        self.unlocked = true;
+        self.go(Mode::Home);
     }
 
     fn storage_failed(&mut self, id: Option<u16>, e: StoreError) {
@@ -769,9 +637,9 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
     }
 
     fn erase(&mut self, why: Why) {
-        self.session = None;
+        self.unlocked = false;
+        self.open = None;
         self.setup = None;
-        self.released = None;
         self.progress("Erasing", "Erasing the storage", "keep the power on");
         match self.store.wipe() {
             Ok(()) => self.go(Mode::Erased(why)),
@@ -779,111 +647,22 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         }
     }
 
-    // --- keys ---
-
-    /// Makes a key from the board's randomness and the app's, on both cores.
-    fn make_key(&mut self, app_random: &[u8; 32], title: &str) -> Result<(Secret, Key), Fail> {
-        let mut board_random = Secret([0; 32]);
-        self.platform.random(&mut board_random.0);
-        let entropy = keys::mix_entropy(&board_random, app_random);
-        let text = "Making the key";
-        show(
-            &mut self.platform,
-            &progress(title, text, 0, ROUNDS, KEY_TIME),
-        );
-        let made = keys::make(&mut self.platform, &entropy, |platform, round| {
-            show(platform, &progress(title, text, round, ROUNDS, KEY_TIME));
-        });
-        made.map(|key| (entropy, key))
-            .map_err(|_| Fail::new(Code::Storage, "the key could not be made"))
-    }
-
     fn finish_setup(&mut self, mut pin: Vec<u8>) {
-        let Setup { id, app_random } = self.setup.take().expect("a setup");
+        let id = self.setup.take().expect("a setup");
         let mut salt = [0u8; 32];
         self.platform.random(&mut salt);
         let check = keys::pin_check(&salt, &pin);
         forget(&mut pin);
-        let (entropy, key) = match self.make_key(&app_random, "Setting up") {
-            Ok(made) => made,
-            Err(f) => {
-                self.fail(id, f);
-                return self.result("Failed", "The key could not be made.");
-            }
-        };
-        let public_key = key.public_key();
-        let new = NewKey {
-            public_key,
-            entropy: &entropy,
-            nodes: key.kept_nodes(),
-        };
-        if let Err(e) = self.store.setup(&new, &salt, &check) {
+        if let Err(e) = self.store.setup(&salt, &check) {
             self.fail(id, store_fail(e));
             return self.result(
                 "Storage error",
                 "The storage failed. The board isn't set up. Restart it.",
             );
         }
-        self.session = Some(Session { slot: 0, key });
-        let mut w = Writer::new();
-        w.u8(0).bytes(&public_key);
-        self.send(ty::A_KEY, id, &w.0);
-        self.go(Mode::NewKey(0));
-    }
-
-    /// Signs an approved statement. Each turn asks the key's budget machine: it names the digest's
-    /// record first, which is written, read back and read into the machine; then it says sign. So a
-    /// signature exists only once its record is in the flash, and a power cut at any point leaves
-    /// either no record, or a record that is counted and whose digest signs again without another.
-    fn sign(&mut self, id: u16, a: Approved) {
-        self.progress("Signing", &a.lines[0], SIGN_TIME);
-        if let Err(e) = self.open_key(a.slot) {
-            return self.storage_failed(Some(id), e);
-        }
-        let mut written = false;
-        let signed = loop {
-            let budget = match self.store.key(a.slot) {
-                Ok(key) => key.budget,
-                Err(e) => return self.storage_failed(Some(id), e),
-            };
-            let key = &self.session.as_ref().expect("opened above").key;
-            match keys::sign(&mut self.platform, key, &budget, &a.digest) {
-                Ok(Step::Signed(signed)) => break signed,
-                Ok(Step::Write(d)) if !written => {
-                    if let Err(e) = self.store.record(a.slot, &d) {
-                        return self.storage_failed(Some(id), e);
-                    }
-                    written = true;
-                }
-                Ok(Step::Spent) => return self.refuse(id, SPENT),
-                Ok(Step::Write(_)) | Err(_) => {
-                    return self.refuse(id, "the signature could not be made");
-                }
-            }
-        };
-        self.released = Some(Released {
-            id,
-            slot: a.slot,
-            digest: a.digest,
-            signed,
-        });
-        #[cfg(feature = "test-hooks")]
-        if self.test_sign.take() == Some(id)
-            && let Some(r) = self.take_signed()
-        {
-            self.send(ty::A_TEST_PROOF, id, r.signed.member_proof());
-        }
-        let mut lines = a.lines;
-        lines.truncate(ui::ROWS);
-        self.go(Mode::Result {
-            title: "Signed",
-            lines,
-        });
-    }
-
-    fn refuse(&mut self, id: u16, text: &'static str) {
-        self.fail(id, Fail::new(Code::Refused, text));
-        self.result("Refused", text);
+        self.unlocked = true;
+        self.send(ty::A_DONE, id, &[]);
+        self.go(Mode::Home);
     }
 
     // --- the link ---
@@ -899,8 +678,8 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
     /// The request that waits for the user, if any.
     fn pending(&self) -> Option<u16> {
         match &self.mode {
-            Mode::Review(r, _) => Some(r.id),
-            _ => self.setup.as_ref().map(|s| s.id),
+            Mode::Review(job, _) => Some(job.id),
+            _ => self.setup,
         }
     }
 
@@ -916,7 +695,11 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                 self.send(ty::A_STATUS, f.id, &p);
                 Ok(())
             }
-            Ok(Request::Setup { app_random }) => self.request_setup(f.id, app_random),
+            Ok(Request::Setup) => self.request_setup(f.id),
+            Ok(Request::Sign {
+                request,
+                app_random,
+            }) => self.request(f.id, &request, app_random),
             Ok(Request::Cancel) => {
                 self.cancel();
                 self.send(ty::A_DONE, f.id, &[]);
@@ -933,36 +716,6 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                 self.send_screen(f.id);
                 Ok(())
             }
-            #[cfg(feature = "test-hooks")]
-            Ok(Request::TestSign { slot, digest }) => {
-                let hex = winterlock_core::hex::encode(&digest);
-                let lines = (0..4)
-                    .map(|i| hex[16 * i..16 * i + 16].to_string())
-                    .collect();
-                let page = |title: &str, lines| Page {
-                    title: title.into(),
-                    lines,
-                };
-                let pages = alloc::vec![
-                    page("Test digest", lines),
-                    page(
-                        "Sign it?",
-                        alloc::vec!["A test build's".into(), "request.".into()]
-                    )
-                ];
-                let shown = self.review(
-                    f.id,
-                    Statement {
-                        slot,
-                        digest,
-                        pages,
-                    },
-                );
-                if shown.is_ok() {
-                    self.test_sign = Some(f.id);
-                }
-                shown
-            }
         };
         if let Err(e) = answer {
             self.fail(f.id, e);
@@ -975,7 +728,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         self.send(ty::A_SCREEN, id, &p);
     }
 
-    fn request_setup(&mut self, id: u16, app_random: [u8; 32]) -> Result<(), Fail> {
+    fn request_setup(&mut self, id: u16) -> Result<(), Fail> {
         if self.pending().is_some() {
             return Err(Fail::new(
                 Code::Busy,
@@ -992,7 +745,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             }
             p => return Err(phase_fail(p)),
         }
-        self.setup = Some(Setup { id, app_random });
+        self.setup = Some(id);
         self.go(Mode::SetupIntro);
         Ok(())
     }
@@ -1011,7 +764,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
     fn status_payload(&self) -> Vec<u8> {
         let state = match self.store.phase() {
             Phase::Blank => 0,
-            Phase::Ready if self.session.is_none() => 1,
+            Phase::Ready if !self.unlocked => 1,
             Phase::Ready => 2,
             Phase::Damaged(_) => 3,
             Phase::Other(_) => 4,
@@ -1035,6 +788,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             .u8(self.pending().is_some() as u8)
             .u32(used)
             .u32(size)
+            .u8(MAX_KEYS as u8)
             .u8(keys.len() as u8);
         for k in keys {
             w.bytes(&k.public_key)
@@ -1054,27 +808,6 @@ fn phase_fail(p: Phase) -> Fail {
         Phase::Failed => store_fail(StoreError::Stopped),
         _ => store_fail(StoreError::Damaged),
     }
-}
-
-/// A review's page as the board shows it.
-fn review_page(s: &Statement, page: usize) -> Screen {
-    let last = page + 1 == s.pages.len();
-    let left = if page == 0 { "< reject" } else { "< back" };
-    let right = if last { "hold both: sign" } else { "next >" };
-    let Page { title, lines } = &s.pages[page];
-    let screen = Screen {
-        body: Body::Lines(lines.clone()),
-        ..Screen::lines(title, &[], left, right)
-    };
-    screen.with_corner(&format!("{}/{}", page + 1, s.pages.len()))
-}
-
-/// Whether the display shows all of a page: it fits, and the fonts have its characters.
-fn readable(s: &Screen) -> bool {
-    s.overflows().is_none()
-        && s.text()
-            .iter()
-            .all(|l| l.bytes().all(|b| b == b' ' || b.is_ascii_graphic()))
 }
 
 /// Clears a PIN.

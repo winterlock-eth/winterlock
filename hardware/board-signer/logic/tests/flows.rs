@@ -13,10 +13,23 @@ use winterlock_board::store::log::Log;
 use winterlock_board::store::{Other, Phase, rec};
 use winterlock_board::ui::Body;
 use winterlock_board::{Board, Platform};
+use winterlock_core::leansphincs160::{check_code, key_material};
 use winterlock_core::slip28;
 
 fn code(c: Code) -> u8 {
     c as u8
+}
+
+/// The error code for a payment and for an enrolment, which are refused alike here.
+fn refused(b: &mut TestBoard) -> u8 {
+    let pay = approve(b, 70, &Enrol::default().vote([1; 32]).pay(1))
+        .unwrap_err()
+        .0;
+    assert_eq!(
+        approve(b, 71, &Enrol::default().bytes()).unwrap_err().0,
+        pay
+    );
+    pay
 }
 
 /// A log like the earlier firmware's: its format mark, then a seed.
@@ -31,27 +44,46 @@ fn earlier_flash() -> SimFlash {
     log.flash.reboot()
 }
 
+/// The setup makes no key: the wallet asks for one. The key then comes from both sides' randomness.
 #[test]
-fn setup_makes_the_key_of_both_sides_randomness() {
+fn a_setup_then_a_key_of_both_sides_randomness() {
     let mut b = boot(Shared::new());
     b.platform.threads = true;
     assert_eq!((status(&mut b).state, title(&b)), (0, "Winterlock"));
-    start_setup(&mut b, 1, [9; 32], PIN);
-    assert_eq!(b.platform.jobs, keys::ROUNDS, "both cores make the nodes");
-    // the board's half is what its generator gave after the PIN's salt
+    setup(&mut b, 1, PIN);
+    assert_eq!(
+        (answer(&b, 1).unwrap().ty, text(&b)[2].as_str()),
+        (ty::A_DONE, "No key yet. Ask for")
+    );
+    press(&mut b, &[Right, Both]);
+    assert_eq!(text(&b), ["Key check code", "No key yet.", "< back | "]);
+    press(&mut b, &[Right, Left, Left, Both]);
+    let s = status(&mut b);
+    assert_eq!(
+        (title(&b), s.state, s.busy, s.used, s.keys),
+        ("Winterlock", 2, 0, 4096, vec![])
+    );
+
+    ask(&mut b, 9, &Enrol::default().bytes());
+    read_pages(&mut b);
+    b.button(Both);
+    assert!(
+        b.platform.jobs > keys::ROUNDS,
+        "both cores make the nodes, and sign"
+    );
+    // the board's half is what its generator gave after the PIN's salt; the app's is 32 nines
     let mut random = [0u8; 64];
     TestPlatform::new(Shared::new()).random(&mut random);
     let entropy = keys::mix_entropy(&Secret(random[32..].try_into().unwrap()), &[9; 32]);
     let key = slip28::leansphincs160_device_key(&entropy.0)
         .unwrap()
         .public_key();
-    let f = answer(&b, 1).unwrap();
-    assert_eq!((f.ty, &f.payload), (ty::A_KEY, &[&[0][..], &key].concat()));
-    // its check code: eight words, two a line, which the menu shows again
+    assert_eq!(b.store().keys()[0].public_key, key);
+    // its check code: eight words, two a line, which the menu shows again, with what the key is for
     let Body::Lines(lines) = b.screen().body.clone() else {
         panic!()
     };
-    assert_eq!(lines.join(" "), keys::check_code(&key).join(" "));
+    assert_eq!(lines.join(" "), check_code(&key_material(&key)).join(" "));
     b.button(Right);
     assert_eq!(title(&b), "Same words?");
     press(&mut b, &[Left, Right, Right]);
@@ -61,14 +93,26 @@ fn setup_makes_the_key_of_both_sides_randomness() {
         (title(&b), &b.screen().body),
         ("Key check code", &Body::Lines(lines))
     );
-    press(&mut b, &[Right, Both, Left]);
+    b.button(Right);
+    assert_eq!(
+        text(&b),
+        [
+            "Key for Safe [1/1]",
+            "0x64D0 59a3 fBbe 61D5",
+            "6C96 24cA C425 FC8c",
+            "13ec 5eD2",
+            "Sepolia",
+            "< back | "
+        ]
+    );
+    press(&mut b, &[Right, Both, Left, Left]);
     assert_eq!(title(&b), "Menu");
     let s = status(&mut b);
     assert_eq!(
-        (s.state, s.busy, s.used, s.size),
-        (2, 0, 10_436, SECTORS as u32 * 4096)
+        (s.used, s.size),
+        (4096 + 10_484 + 44, SECTORS as u32 * 4096)
     );
-    assert_eq!(s.keys, [(key, 0, 10_000)]);
+    assert_eq!(s.keys, [(key, 1, 10_000)]);
     // neither the entropy nor the PIN's check value ever leaves
     let mem = b.platform.flash.snapshot().mem;
     let (salt, check) = *b.store().pin().unwrap();
@@ -86,14 +130,10 @@ fn setup_makes_the_key_of_both_sides_randomness() {
 
 #[test]
 fn restart_locks_and_wrong_pins_erase() {
-    let (flash, key) = ready_flash();
-    let mut b = boot(Shared::from(flash));
+    let key = a_key().public_key();
+    let mut b = boot(Shared::from(ready_flash().0));
     assert_eq!((status(&mut b).state, title(&b)), (1, "Enter PIN"));
-    assert_eq!(
-        b.review(5, statement(0, [1; 32])).unwrap_err().code,
-        Code::Locked
-    );
-    assert_eq!(b.add_key(&[0; 32]).unwrap_err().code, Code::Locked);
+    assert_eq!(refused(&mut b), code(Code::Locked));
     // each try is counted in flash before it is checked, and a restart keeps the count
     enter_pin(&mut b, WRONG);
     assert_eq!(
@@ -129,10 +169,7 @@ fn restart_locks_and_wrong_pins_erase() {
         mem[24..].iter().all(|&x| x == 0xFF),
         "only the format mark is left"
     );
-    assert_eq!(
-        b.review(7, statement(0, [1; 32])).unwrap_err().code,
-        Code::NotSetUp
-    );
+    assert_eq!(refused(&mut b), code(Code::NotSetUp));
     let s = status(&mut b);
     assert_eq!((s.state, s.keys), (0, vec![]));
 }
@@ -140,14 +177,14 @@ fn restart_locks_and_wrong_pins_erase() {
 #[test]
 fn pins_must_match_and_a_setup_can_be_left() {
     let mut b = boot(Shared::new());
-    request(&mut b, ty::SETUP, 1, &[1; 32]);
+    request(&mut b, ty::SETUP, 1, &[]);
     assert_eq!(status(&mut b).busy, 1);
     b.button(Left);
     assert_eq!(
         (error(&b, 1).0, title(&b)),
         (code(Code::Rejected), "Winterlock")
     );
-    request(&mut b, ty::SETUP, 2, &[1; 32]);
+    request(&mut b, ty::SETUP, 2, &[]);
     press(&mut b, &[Right, Right]);
     enter_pin(&mut b, &[1, 2, 3, 4]);
     enter_pin(&mut b, &[1, 2, 3, 5]);
@@ -165,13 +202,12 @@ fn pins_must_match_and_a_setup_can_be_left() {
         (Phase::Blank, 2),
         "only the format mark"
     );
-    setup(&mut b, 4, [1; 32], PIN);
+    setup(&mut b, 4, PIN);
 }
 
 #[test]
 fn erase_from_the_menu() {
-    let (flash, first) = ready_flash();
-    let mut b = boot(Shared::from(flash));
+    let mut b = boot(Shared::from(ready_flash().0));
     unlock(&mut b);
     press(&mut b, &[Right, Right, Both]);
     assert_eq!(title(&b), "Erase board?");
@@ -185,8 +221,8 @@ fn erase_from_the_menu() {
     press(&mut b, &[Right, Right, Both, Both]);
     assert_eq!((title(&b), b.store().phase()), ("Erased", Phase::Blank));
     b.button(Right);
-    let second = setup(&mut b, 9, [3; 32], PIN);
-    assert_ne!(first, second);
+    setup(&mut b, 9, PIN);
+    assert_eq!(b.store().keys(), []);
 }
 
 #[test]
@@ -196,8 +232,10 @@ fn requests_a_board_refuses() {
     for b in [&mut b, &mut set_up] {
         let ops = b.platform.flash.ops();
         for t in 0..=u8::MAX {
-            let known = matches!(t, ty::STATUS | ty::SETUP | ty::CANCEL)
-                || (cfg!(feature = "test-hooks") && matches!(t, 0x70 | 0x71 | 0x74));
+            let known = matches!(
+                t,
+                ty::STATUS | ty::SETUP | ty::CANCEL | ty::SIGN | ty::ENROL
+            ) || (cfg!(feature = "test-hooks") && matches!(t, 0x70 | 0x71));
             for payload in [&[][..], &[1], &[1; 33], &[0; 64]] {
                 if !known {
                     request(b, t, 77, payload);
@@ -215,9 +253,8 @@ fn requests_a_board_refuses() {
         for (t, payload) in [
             (ty::STATUS, &[0][..]),
             (ty::CANCEL, &[0]),
-            (ty::SETUP, &[]),
-            (ty::SETUP, &[0; 31]),
-            (ty::SETUP, &[0; 33]),
+            (ty::SETUP, &[0; 32]),
+            (ty::ENROL, &[0; 31]),
         ] {
             request(b, t, 79, payload);
             assert_eq!(error(b, 79).0, code(Code::BadPayload));
@@ -225,15 +262,12 @@ fn requests_a_board_refuses() {
         assert_eq!(b.platform.flash.ops(), ops, "nothing written");
     }
     // one request at a time
-    request(&mut b, ty::SETUP, 3, &[0; 32]);
-    request(&mut b, ty::SETUP, 4, &[0; 32]);
+    request(&mut b, ty::SETUP, 3, &[]);
+    request(&mut b, ty::SETUP, 4, &[]);
     assert_eq!(error(&b, 4).0, code(Code::Busy));
-    assert_eq!(
-        b.review(5, statement(0, [1; 32])).unwrap_err().code,
-        Code::Busy
-    );
+    assert_eq!(refused(&mut b), code(Code::Busy));
     // a board that is set up takes no second setup
-    request(&mut set_up, ty::SETUP, 6, &[0; 32]);
+    request(&mut set_up, ty::SETUP, 6, &[]);
     assert_eq!(
         (error(&set_up, 6).0, title(&set_up)),
         (code(Code::AlreadySetUp), "Enter PIN")
@@ -268,12 +302,9 @@ fn other_data_stays_until_it_is_erased_on_the_board() {
         );
         let s = status(&mut b);
         assert_eq!((s.state, s.used, s.keys), (4, 0, vec![]));
-        request(&mut b, ty::SETUP, 2, &[1; 32]);
+        request(&mut b, ty::SETUP, 2, &[]);
         assert_eq!(error(&b, 2).0, code(Code::OtherData));
-        assert_eq!(
-            b.review(3, statement(0, [1; 32])).unwrap_err().code,
-            Code::OtherData
-        );
+        assert_eq!(refused(&mut b), code(Code::OtherData));
         // every other way through the warnings leads back
         for buttons in [
             &[Both, Both, Both][..],
@@ -296,7 +327,7 @@ fn other_data_stays_until_it_is_erased_on_the_board() {
         erase_other(&mut b);
         assert_eq!((title(&b), b.store().phase()), ("Erased", Phase::Blank));
         b.button(Right);
-        setup(&mut b, 5, [1; 32], PIN);
+        setup(&mut b, 5, PIN);
     }
 }
 
@@ -306,9 +337,8 @@ fn a_damaged_board_signs_nothing_and_erases() {
     let mut log = Log::new(flash.reboot());
     log.scan(|_, _| {}).unwrap();
     log.append(rec::DIGEST | 1, &[&[5; 32]]).unwrap();
-    flash.mem[3000] ^= 1; // a kept node, whose record's checksum then fails
-    // a record that isn't this firmware's to write; a bit that changed in the setup's records, with
-    // a digest after them; a key that isn't what its record says
+    flash.mem[3000] ^= 1; // one of the zeros after the PIN, whose record's checksum then fails
+    // a record that isn't this firmware's to write
     let mut b = boot(Shared::from(log.flash.reboot()));
     assert_eq!(
         (title(&b), b.store().phase()),
@@ -319,20 +349,16 @@ fn a_damaged_board_signs_nothing_and_erases() {
     );
     let s = status(&mut b);
     assert_eq!((s.state, s.keys), (3, vec![]));
-    request(&mut b, ty::SETUP, 2, &[1; 32]);
+    request(&mut b, ty::SETUP, 2, &[]);
     assert_eq!(error(&b, 2).0, code(Code::Damaged));
-    assert_eq!(
-        b.review(3, statement(0, [1; 32])).unwrap_err().code,
-        Code::Damaged
-    );
+    assert_eq!(refused(&mut b), code(Code::Damaged));
     press(&mut b, &[Right, Both]);
     assert_eq!(title(&b), "Erase board?");
     b.button(Left);
     assert_eq!(title(&b), "Storage damaged");
     press(&mut b, &[Both, Both]);
     assert_eq!((title(&b), b.store().phase()), ("Erased", Phase::Blank));
-    // a setup whose records changed right after it looks like one that didn't finish, unless READY
-    // is there
+    // a bit that changed in the setup's records: READY is there, so it isn't an unfinished setup
     let b = boot(Shared::from(flash));
     assert_eq!(
         b.store().phase(),
@@ -340,36 +366,48 @@ fn a_damaged_board_signs_nothing_and_erases() {
     );
 }
 
-/// The unlock compares the key that the entropy and the nodes give with the record's public key.
+/// Before a key signs, what the entropy and the nodes give is compared with the record's public key.
 #[test]
 fn a_key_that_does_not_open_damages_the_board() {
-    let (flash, key) = ready_flash();
+    let (flash, stamp) = ready_flash();
     let mut old = Log::new(flash);
     let mut records = Vec::new();
     old.scan(|f, _| records.push(f)).unwrap();
-    for (offset, bit) in [(0, 1), (39, 0x80), (40, 1), (72, 1), (72 + 10_239, 4)] {
+    let nodes = 40 + 160 + 32;
+    for (offset, bit) in [
+        (0, 1),
+        (39, 0x80),
+        (200, 1),
+        (nodes, 1),
+        (nodes + 10_239, 4),
+    ] {
         // the same log, its checksums right, with one bit of the key's record changed
         let mut log = Log::new(SimFlash::new(SECTORS));
         for f in &records {
             let mut payload = vec![0u8; f.len as usize];
             old.read(f.payload(), &mut payload).unwrap();
             if f.ty == rec::KEY {
-                assert_eq!(payload[..40], key);
+                assert_eq!(
+                    (&payload[..40], &payload[200..232]),
+                    (&a_key().public_key()[..], &ENTROPY[..])
+                );
                 payload[offset] ^= bit;
             }
             log.append(f.ty, &[&payload]).unwrap();
         }
         let mut b = boot(Shared::from(log.flash.reboot()));
-        enter_pin(&mut b, PIN);
+        unlock(&mut b);
+        let e = approve(&mut b, 2, &Enrol::default().vote(stamp).pay(1)).unwrap_err();
         assert_eq!(
-            (title(&b), b.unlocked()),
-            ("Storage damaged", false),
+            (e.0, title(&b)),
+            (code(Code::Damaged), "Storage damaged"),
             "byte {offset}"
         );
         assert_eq!(
             b.store().phase(),
             Phase::Damaged("A stored key isn't what its record says.")
         );
+        assert_eq!(b.store().keys()[0].budget.count, 0, "nothing recorded");
     }
 }
 
@@ -421,7 +459,7 @@ fn an_erase_that_fails_blocks_the_board_until_a_restart() {
     );
     let ops = b.platform.flash.ops();
     erase_other(&mut b);
-    request(&mut b, ty::SETUP, 2, &[1; 32]);
+    request(&mut b, ty::SETUP, 2, &[]);
     assert_eq!(
         (error(&b, 2).0, b.platform.flash.ops()),
         (code(Code::Storage), ops)
@@ -432,43 +470,23 @@ fn an_erase_that_fails_blocks_the_board_until_a_restart() {
     assert_eq!(b.store().phase(), Phase::Blank);
 }
 
-/// The test build's requests: button events count as presses, and TEST_SIGN takes a digest through
-/// the review.
+/// The test build's requests: button events count as presses.
 #[cfg(feature = "test-hooks")]
 #[test]
-fn test_hooks_press_buttons_and_sign() {
-    use winterlock_core::leansphincs160::{key_material, verify_proof};
-    let (flash, key) = ready_flash();
-    let mut b = boot(Shared::from(flash));
-    request(&mut b, ty::TEST_SIGN, 2, &[0; 33]);
-    assert_eq!(error(&b, 2).0, code(Code::Locked));
+fn test_hooks_press_buttons() {
+    let mut b = boot(Shared::from(ready_flash().0));
     // 2, 0, 2, 6, done
-    request(
-        &mut b,
-        ty::TEST_BUTTONS,
-        3,
-        &[2, 2, 3, 3, 2, 2, 3, 2, 2, 2, 2, 2, 2, 3, 1, 3],
-    );
+    let pin = [2, 2, 3, 3, 2, 2, 3, 2, 2, 2, 2, 2, 2, 3, 1, 3];
+    request(&mut b, ty::TEST_BUTTONS, 3, &pin);
     assert_eq!(
         (answer(&b, 3).unwrap().ty, title(&b)),
         (ty::A_SCREEN, "Winterlock")
     );
-    let digest: [u8; 32] = core::array::from_fn(|i| i as u8);
-    request(&mut b, ty::TEST_SIGN, 4, &[&[0][..], &digest].concat());
+    request(&mut b, ty::TEST_SCREEN, 4, &[]);
     assert_eq!(
-        text(&b)[1..5],
-        [
-            "0001020304050607",
-            "08090a0b0c0d0e0f",
-            "1011121314151617",
-            "18191a1b1c1d1e1f"
-        ]
+        answer(&b, 4).unwrap().payload,
+        answer(&b, 3).unwrap().payload
     );
-    request(&mut b, ty::TEST_BUTTONS, 5, &[2, 3]);
-    let f = answer(&b, 4).unwrap();
-    assert_eq!(f.ty, ty::A_TEST_PROOF);
-    assert!(verify_proof(&key_material(&key), &digest, &f.payload));
-    assert!(b.take_signed().is_none(), "it left in the answer");
-    request(&mut b, ty::TEST_SIGN, 6, &[&[1][..], &digest].concat());
-    assert_eq!(error(&b, 6).0, code(Code::Refused));
+    request(&mut b, ty::TEST_BUTTONS, 5, &[4]);
+    assert_eq!(error(&b, 5).0, code(Code::BadPayload));
 }

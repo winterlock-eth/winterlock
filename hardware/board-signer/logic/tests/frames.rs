@@ -27,7 +27,7 @@ fn frames_match_the_python_client() {
         assert_eq!(enc, b(&f["frame"]));
     }
     let requests = v["requests"].as_array().unwrap();
-    assert_eq!(requests.len(), 3);
+    assert_eq!(requests.len(), 5);
     for r in requests {
         let mut d = Deframer::new();
         d.push(&b(&r["frame"]));
@@ -36,20 +36,25 @@ fn frames_match_the_python_client() {
         match r["name"].as_str().unwrap() {
             "status" => assert_eq!(req, Request::Status),
             "cancel" => assert_eq!(req, Request::Cancel),
-            "setup" => assert_eq!(req, Request::Setup { app_random: b(&r["payload"]).try_into().unwrap() }),
+            "setup" => assert_eq!(req, Request::Setup),
+            "sign" => assert_eq!(req, Request::Sign { request: b(&r["payload"]), app_random: None }),
+            "enrol" => {
+                let payload = b(&r["payload"]);
+                let (random, request) = payload.split_first_chunk().unwrap();
+                assert_eq!(req, Request::Sign { request: request.to_vec(), app_random: Some(*random) });
+            }
             name => panic!("unknown request {name}"),
         }
     }
-    // STATUS as board.rs writes it (tests/common's parser reads the board's own), and A_KEY
-    let (status, key) = (&v["answers"]["status"], &v["answers"]["key"]);
-    let public_key = b(&key["parsed"]["key"]);
+    // STATUS as board.rs writes it (tests/common's parser reads the board's own)
+    let status = &v["answers"]["status"];
     let parsed = &status["parsed"];
     let n = |v: &Value| v.as_u64().unwrap() as u32;
     let mut w = proto::Writer::new();
-    w.u8(proto::LEVEL).text("test").u8(2).u8(0).u32(n(&parsed["used"])).u32(n(&parsed["size"])).u8(1);
-    w.bytes(&public_key).u32(n(&parsed["keys"][0]["signatures"])).u32(n(&parsed["keys"][0]["limit"]));
+    w.u8(proto::LEVEL).text("test").u8(2).u8(0).u32(n(&parsed["used"])).u32(n(&parsed["size"])).u8(4).u8(1);
+    let key = &parsed["keys"][0];
+    w.bytes(&b(&key["key"])).u32(n(&key["signatures"])).u32(n(&key["limit"]));
     assert_eq!(w.0, b(&status["payload"]));
-    assert_eq!(b(&key["payload"]), [&[0][..], &public_key].concat());
     assert_eq!(proto::screen_payload(&["Winterlock".into()]), b(&v["answers"]["screen"]["payload"]));
     // the noisy stream, in the same pieces: the same frames, the same bytes skipped
     let s = &v["stream"];

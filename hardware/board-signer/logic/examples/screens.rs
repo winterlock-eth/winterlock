@@ -11,71 +11,19 @@ use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
 use embedded_graphics::text::{Baseline, Text};
 use winterlock_board::input::Button::{self, Both, Left, Right};
-use winterlock_board::proto::{Frame as Message, ty};
+use winterlock_board::proto::ty;
 use winterlock_board::sim::{SimFlash, WriteFault};
 use winterlock_board::store::log::Log;
 use winterlock_board::store::rec;
 use winterlock_board::ui::{Frame, HEIGHT, Screen, WIDTH};
-use winterlock_board::{Board, Page, Platform, Statement};
+use winterlock_request::tokens::TOKENS;
 
-/// Keeps what was shown while the board worked.
+#[path = "../tests/common/mod.rs"]
+mod common;
+
+use common::*;
+
 #[derive(Default)]
-struct Host {
-    shown: Vec<Screen>,
-}
-
-impl Platform for Host {
-    fn random(&mut self, out: &mut [u8]) {
-        out.iter_mut().enumerate().for_each(|(i, b)| *b = i as u8);
-    }
-    fn show(&mut self, s: &Screen, _: &Frame) {
-        assert_eq!(s.overflows(), None, "{:?}", s.text());
-        self.shown.push(s.clone());
-    }
-    fn send(&mut self, _: &[u8]) {}
-    fn both(&mut self, here: &mut (dyn FnMut() + Send), there: &mut (dyn FnMut() + Send)) {
-        std::thread::scope(|s| {
-            s.spawn(there);
-            here();
-        });
-    }
-}
-
-type Bench = Board<SimFlashHandle, Host>;
-
-/// The board's flash, which the tool can also change.
-#[derive(Clone)]
-struct SimFlashHandle(std::rc::Rc<std::cell::RefCell<SimFlash>>);
-
-mod handle {
-    use super::SimFlashHandle;
-    use embedded_storage::nor_flash::{ErrorType, NorFlash, ReadNorFlash};
-    use winterlock_board::sim::SimError;
-
-    impl ErrorType for SimFlashHandle {
-        type Error = SimError;
-    }
-    impl ReadNorFlash for SimFlashHandle {
-        const READ_SIZE: usize = 4;
-        fn read(&mut self, offset: u32, bytes: &mut [u8]) -> Result<(), SimError> {
-            self.0.borrow_mut().read(offset, bytes)
-        }
-        fn capacity(&self) -> usize {
-            self.0.borrow().mem.len()
-        }
-    }
-    impl NorFlash for SimFlashHandle {
-        const WRITE_SIZE: usize = 4;
-        const ERASE_SIZE: usize = 4096;
-        fn erase(&mut self, from: u32, to: u32) -> Result<(), SimError> {
-            self.0.borrow_mut().erase(from, to)
-        }
-        fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), SimError> {
-            self.0.borrow_mut().write(offset, bytes)
-        }
-    }
-}
-
 struct Album {
     list: Vec<(String, Screen)>,
 }
@@ -84,96 +32,132 @@ impl Album {
     fn add(&mut self, name: &str, screen: &Screen) {
         self.list.push((format!("{:02}-{name}", self.list.len() + 1), screen.clone()));
     }
-    fn now(&mut self, name: &str, b: &Bench) {
+    fn now(&mut self, name: &str, b: &TestBoard) {
         self.add(name, b.screen());
     }
     /// Presses the buttons, then keeps the screen.
-    fn after(&mut self, name: &str, b: &mut Bench, buttons: &[Button]) {
-        buttons.iter().for_each(|&x| b.button(x));
+    fn after(&mut self, name: &str, b: &mut TestBoard, buttons: &[Button]) {
+        press(b, buttons);
         self.now(name, b);
     }
-    /// A screen that was shown while the board worked: the first with this title from `from` on.
-    fn working(&mut self, name: &str, b: &Bench, title: &str, skip: usize) {
-        let s = b.platform.shown.iter().filter(|s| s.title == title).nth(skip).expect("shown");
+    /// A screen that was shown while the board worked: the last one with this title.
+    fn working(&mut self, name: &str, b: &TestBoard, title: &str) {
+        let s = b.platform.shown.iter().rfind(|s| s.title == title).expect("shown");
         self.add(name, s);
+    }
+    /// Every page of a request's review. The board stays at the last one.
+    fn pages(&mut self, name: &str, b: &mut TestBoard, raw: &[u8]) {
+        let from = b.platform.shown.len();
+        ask(b, 2, raw);
+        let n = read_pages(b).len();
+        for i in 0..n {
+            let s = b.platform.shown[from + i].clone();
+            self.add(&format!("{name}-{}", i + 1), &s);
+        }
     }
 }
 
-fn boot(flash: SimFlash) -> (Bench, SimFlashHandle) {
-    let handle = SimFlashHandle(std::rc::Rc::new(std::cell::RefCell::new(flash)));
-    (Board::with_limit(handle.clone(), Host::default(), "test", 2).unwrap(), handle)
-}
-
-fn copy(h: &SimFlashHandle) -> SimFlash {
-    h.0.borrow().reboot()
-}
-
-/// The PIN 2 0 2 6, up to its "OK".
-const PIN: [Button; 15] = [Right, Right, Both, Both, Right, Right, Both, Right, Right, Right, Right, Right, Right, Both, Left];
-
-fn statement(slot: u8) -> Statement {
-    let page = |title: &str, lines: &[&str]| Page { title: title.into(), lines: lines.iter().map(|l| l.to_string()).collect() };
-    let pages = vec![page("Pay", &["0.5 ETH", "to 0x1234..5678", "Safe nonce 7"]), page("Sign it?", &["The payment key signs", "for this Safe."])];
-    Statement { slot, digest: [1; 32], pages }
-}
+/// The keys to press for the PIN, up to its "OK".
+const PIN_KEYS: [Button; 15] = [Right, Right, Both, Both, Right, Right, Both, Right, Right, Right, Right, Right, Right, Both, Left];
 
 fn main() {
     let out = PathBuf::from(std::env::args_os().nth(1).unwrap_or_else(|| "../screens/all".into()));
     std::fs::create_dir_all(&out).unwrap();
-    let mut a = Album { list: Vec::new() };
+    let mut a = Album::default();
+    let small = |flash: SimFlash| boot_with(Shared::from(flash), 2);
 
     // setup
-    let (mut b, flash) = boot(SimFlash::new(24));
-    a.working("starting", &b, "Starting", 0);
+    let mut b = small(SimFlash::new(SECTORS));
+    a.working("starting", &b, "Starting");
     a.now("blank", &b);
-    b.frame(&Message { version: 1, ty: ty::SETUP, id: 1, payload: vec![7; 32] });
+    request(&mut b, ty::SETUP, 1, &[]);
     a.now("setup", &b);
     a.after("setup-pin", &mut b, &[Right]);
     a.after("pin-new", &mut b, &[Right]);
-    a.after("pin-new-4-digits", &mut b, &PIN);
+    a.after("pin-new-4-digits", &mut b, &PIN_KEYS);
     a.after("pin-again", &mut b, &[Both]);
-    a.after("pins-differ", &mut b, &[&[Right][..], &PIN, &[Both]].concat());
+    a.after("pins-differ", &mut b, &[&[Right][..], &PIN_KEYS, &[Both]].concat());
     b.button(Right);
-    [&PIN[..], &[Both], &PIN, &[Both]].concat().into_iter().for_each(|x| b.button(x));
-    a.working("setup-making-the-key", &b, "Setting up", 7);
-    a.now("setup-check-code", &b);
-    a.after("setup-same-words", &mut b, &[Right]);
-    a.after("home", &mut b, &[Right]);
-    let ready = copy(&flash);
+    enter_pin(&mut b, PIN);
+    a.after("home-without-a-key", &mut b, &[&PIN_KEYS[..], &[Both]].concat());
 
-    // the menu
+    // an enrolment
+    b.platform.threads = true;
+    a.pages("new-key", &mut b, &Enrol::default().bytes());
+    b.button(Both);
+    let s = b.platform.shown.iter().filter(|s| s.title == "New key").nth(7).unwrap().clone();
+    a.add("making-the-key", &s);
+    a.now("new-key-check-code", &b);
+    a.after("new-key-same-words", &mut b, &[Right]);
+    a.after("home", &mut b, &[Right]);
     a.after("menu", &mut b, &[Right]);
     a.after("menu-check-code", &mut b, &[Both]);
-    b.add_key(&[1; 32]).unwrap();
-    a.after("menu-check-code-of-two", &mut b, &[Right, Both]);
+    a.after("menu-key-for", &mut b, &[Right]);
+    press(&mut b, &[Left, Left, Left, Both]);
+    let shared = Enrol::shared();
+    a.pages("new-key-shared", &mut b, &shared.bytes());
+    request(&mut b, ty::CANCEL, 3, &[]);
+    ask(&mut b, 4, &Enrol::default().bytes());
+    a.now("same-key-again", &b);
+    request(&mut b, ty::CANCEL, 5, &[]);
 
-    // a review and its ends
-    b.review(2, statement(0)).unwrap();
-    a.now("review-first-page", &b);
-    a.after("review-last-page", &mut b, &[Right]);
+    // votes and their ends
+    let (ready, stamp) = ready_flash();
+    let own = Enrol::default().vote(stamp);
+    let mut b = small(ready.reboot());
+    unlock(&mut b);
+    a.pages("pay", &mut b, &own.pay(7));
     b.button(Both);
-    a.working("signing", &b, "Signing", 0);
+    a.working("signing", &b, "Signing");
     a.now("signed", &b);
-    b.review(3, statement(0)).unwrap();
+    ask(&mut b, 3, &own.pay(7));
     a.after("rejected", &mut b, &[Left]);
-    flash.0.borrow_mut().fail_after(0, WriteFault::Torn, 1);
-    b.review(4, statement(1)).unwrap();
-    a.after("storage-error", &mut b, &[Right, Both]);
+    b.button(Right);
+    let cancelled = |b: &mut TestBoard| request(b, ty::CANCEL, 9, &[]);
+    let fee = Tx { gas: [60_000, 150_000, 1], receiver: [0x22; 20], ..Default::default() };
+    a.pages("pay-with-a-fee", &mut b, &Vote { site: "app.example.org".into(), ..own.clone() }.tx(&fee));
+    cancelled(&mut b);
+    a.pages("cancel", &mut b, &own.tx(&Tx { to: SAFE, value: 0, ..Default::default() }));
+    cancelled(&mut b);
+    let listed = TOKENS.iter().find(|t| t.chain == SEPOLIA).unwrap().address;
+    a.pages("token", &mut b, &own.tx(&Tx::token(listed, [0x22; 20], 2_500_000)));
+    cancelled(&mut b);
+    a.pages("unknown-token", &mut b, &own.tx(&Tx::token([0x44; 20], [0x22; 20], 2_500_000)));
+    cancelled(&mut b);
+    let approval = [&[0x09, 0x5e, 0xa7, 0xb3][..], &[0; 12], &[0x22; 20], &[0xFF; 32]].concat();
+    a.pages("call", &mut b, &own.tx(&Tx { value: 0, data: approval, ..Default::default() }));
+    cancelled(&mut b);
+    a.pages("message", &mut b, &own.message("Sign in to example.org\nas Gr\u{fc}n\nNonce: 4217".as_bytes()));
+    cancelled(&mut b);
+    a.pages("message-hex", &mut b, &own.message(&[0xFF; 40]));
+    cancelled(&mut b);
+    b.platform.flash.0.borrow_mut().fail_after(0, WriteFault::Torn, 1);
+    ask(&mut b, 6, &own.pay(8));
+    read_pages(&mut b);
+    a.after("storage-error", &mut b, &[Both]);
+
+    // a vote in a shared Safe
+    let raw = shared.vote(stamp).pay(7);
+    let binding = winterlock_board::store::Binding { safe: SHARED, row: TEAM, ..small(ready.reboot()).store().keys()[0].binding };
+    let mut b = small(flash_for(&[binding]));
+    unlock(&mut b);
+    a.pages("pay-shared", &mut b, &raw);
 
     // locked, wrong PINs
-    let (mut b, _) = boot(ready.reboot());
+    let mut b = small(ready.reboot());
     a.now("locked", &b);
-    a.after("wrong-pin", &mut b, &[Both, Both, Both, Both, Left, Both]);
+    enter_pin(&mut b, WRONG);
+    a.now("wrong-pin", &b);
     a.after("locked-tries-left", &mut b, &[Right]);
-    b.button(Both);
-    [Both, Both, Both, Left, Both, Right, Both, Both, Both, Both, Left, Both].into_iter().for_each(|x| b.button(x));
-    a.working("erasing", &b, "Erasing", 0);
+    enter_pin(&mut b, WRONG);
+    b.button(Right);
+    enter_pin(&mut b, WRONG);
+    a.working("erasing", &b, "Erasing");
     a.now("erased-by-pins", &b);
 
     // erase from the menu
-    let (mut b, _) = boot(ready.reboot());
-    PIN.into_iter().chain([Both]).for_each(|x| b.button(x));
-    a.working("unlocking", &b, "Unlocking", 0);
+    let mut b = small(ready.reboot());
+    unlock(&mut b);
     a.after("erase-confirm", &mut b, &[Right, Right, Both]);
     a.after("erased", &mut b, &[Both]);
 
@@ -185,37 +169,38 @@ fn main() {
     };
     let mut wiping = log(ready.reboot());
     wiping.append(rec::WIPE, &[b"WLBP"]).unwrap();
-    a.now("erased-at-start", &boot(wiping.flash.reboot()).0);
+    a.now("erased-at-start", &small(wiping.flash.reboot()));
     let mut damaged = log(ready.reboot());
     damaged.append(rec::DIGEST | 3, &[&[0; 32]]).unwrap();
-    a.now("damaged", &boot(damaged.flash.reboot()).0);
+    a.now("damaged", &small(damaged.flash.reboot()));
     let mut setup = ready.reboot();
     setup.mem[3000] ^= 1;
-    a.now("damaged-setup", &boot(setup).0);
+    a.now("damaged-setup", &small(setup));
     let mut limit = log(ready.reboot());
     for d in 0..3 {
         limit.append(rec::DIGEST, &[&[d; 32]]).unwrap();
     }
-    a.now("damaged-limit", &boot(limit.flash.reboot()).0);
+    a.now("damaged-limit", &small(limit.flash.reboot()));
     let mut full = log(ready.reboot());
     while full.end() + 40 <= full.size() {
         full.append(rec::PIN_TRY, &[]).unwrap();
         full.append(rec::PIN_OK, &[]).unwrap();
     }
-    let (mut b, _) = boot(full.flash.reboot());
-    a.after("storage-full", &mut b, &[&PIN[..], &[Both]].concat());
+    let mut b = small(full.flash.reboot());
+    enter_pin(&mut b, PIN);
+    a.now("storage-full", &b);
 
     // another firmware's data, and an erase that fails
     let mut earlier = Log::new(SimFlash::new(4));
     earlier.append(1, &[b"WLBS\0\x01\0\0\x40\0"]).unwrap();
-    a.now("other-data-earlier", &boot(earlier.flash.reboot()).0);
+    a.now("other-data-earlier", &small(earlier.flash.reboot()));
     let mut later = Log::new(SimFlash::new(4));
     later.append(rec::FORMAT, &[b"WLBP\0\x02\0\0\0\0\x40\0"]).unwrap();
-    a.now("other-data-later", &boot(later.flash.reboot()).0);
+    a.now("other-data-later", &small(later.flash.reboot()));
     let mut unknown = SimFlash::new(4);
     unknown.mem.fill(0);
     unknown.corrupt_at = Some(1);
-    let (mut b, _) = boot(unknown);
+    let mut b = small(unknown);
     a.now("other-data", &b);
     a.after("other-data-warning", &mut b, &[Right]);
     a.after("other-data-last-warning", &mut b, &[Both]);
@@ -260,8 +245,8 @@ fn write_all(out: &Path, list: &[(String, Screen)]) {
         let f = s.render();
         png(&out.join(format!("{name}.png")), WIDTH * 3, HEIGHT * 3, &pixels(&f, 3));
     }
-    // the contact sheet: 2x screens, 5 across, names under them
-    let (cols, scale, pad, label) = (5usize, 2usize, 12usize, 12usize);
+    // the contact sheet: 2x screens, 8 across, names under them
+    let (cols, scale, pad, label) = (8usize, 2usize, 12usize, 12usize);
     let cw = WIDTH * scale + pad;
     let ch = HEIGHT * scale + label + pad;
     let rows = list.len().div_ceil(cols);

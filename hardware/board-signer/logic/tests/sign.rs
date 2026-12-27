@@ -1,44 +1,40 @@
-//! Signing: a digest is reviewed, recorded, read back and signed; the budget counts every record,
-//! also after a restart.
+//! Signing: an approved request's digest is recorded, read back and signed; the budget counts every
+//! record, also after a restart. The bench checks each record at the moment its signature leaves.
 mod common;
 
 use common::*;
-use winterlock_board::Statement;
-use winterlock_board::board::SPENT;
+use winterlock_board::board::requests::SPENT;
 use winterlock_board::input::Button::{Both, Left, Right};
-use winterlock_board::keys;
 use winterlock_board::proto::{Code, ty};
-use winterlock_board::store::{MAX_KEYS, Phase};
+use winterlock_core::leansphincs160::{key_material, verify_proof};
 use winterlock_core::leansphincs160_budget::replay;
-use winterlock_core::slip28;
+use winterlock_request::Request;
 
 fn counts(b: &TestBoard) -> Vec<u64> {
     b.store().keys().iter().map(|k| k.budget.count).collect()
 }
 
+fn digest(raw: &[u8]) -> [u8; 32] {
+    Request::parse(raw, None).unwrap().vote_digest().unwrap().1
+}
+
+/// An unlocked board with one key, and the vote of that key.
+fn ready(limit: u64) -> (TestBoard, Vote) {
+    let (flash, stamp) = ready_flash();
+    let mut b = boot_with(Shared::from(flash), limit);
+    unlock(&mut b);
+    (b, Enrol::default().vote(stamp))
+}
+
 #[test]
-fn a_digest_signs_again_with_the_same_bytes_and_no_second_record() {
-    let mut b = boot(Shared::new());
-    setup(&mut b, 1, [9; 32], PIN);
-    let (a, other) = ([0xA1; 32], [0xB2; 32]);
-    let first = sign(&mut b, 2, 0, a);
-    assert_eq!(first.len(), 6812);
+fn a_request_signs_again_with_the_same_bytes_and_no_second_record() {
+    let (mut b, vote) = ready(100);
+    let (one, two) = (vote.pay(1), vote.pay(2));
+    let first = sign(&mut b, 2, &one);
     // the core's key makes the same bytes
-    let (entropy, _) = {
-        let mut store = winterlock_board::store::Store::open(b.platform.flash.snapshot())
-            .unwrap()
-            .0;
-        store.key_parts(0).unwrap()
-    };
-    assert_eq!(
-        first,
-        slip28::leansphincs160_device_key(&entropy.0)
-            .unwrap()
-            .member_proof(&a)
-            .unwrap()
-    );
+    assert_eq!(first, a_key().member_proof(&digest(&one)).unwrap());
     let used = b.store().usage().0;
-    assert_eq!(sign(&mut b, 3, 0, a), first);
+    assert_eq!(sign(&mut b, 3, &one), first);
     assert_eq!(
         (counts(&b), b.store().usage().0),
         (vec![1], used),
@@ -47,26 +43,27 @@ fn a_digest_signs_again_with_the_same_bytes_and_no_second_record() {
     // also after a restart, which writes only its PIN try and the right PIN
     let mut b = restart(&b);
     unlock(&mut b);
-    assert_eq!(sign(&mut b, 4, 0, a), first);
+    assert_eq!(sign(&mut b, 4, &one), first);
     assert_eq!((counts(&b), b.store().usage().0), (vec![1], used + 24));
-    // another digest is a record, and so is the first one after it
-    assert_ne!(sign(&mut b, 5, 0, other), first);
+    // another request is a record, and so is the first one after it
+    assert_ne!(sign(&mut b, 5, &two), first);
     assert_eq!(b.store().usage().0, used + 24 + 44);
-    assert_eq!(sign(&mut b, 6, 0, a), first);
+    assert_eq!(sign(&mut b, 6, &one), first);
     assert_eq!(counts(&b), [3]);
 }
 
-/// The budget at its limit: the last digest still signs, no other does, and no restart changes it.
+/// The budget at its limit: the last request still signs, no other does, and no restart changes it.
 #[test]
 fn a_key_stops_at_its_limit() {
     let limit = 4;
-    let mut b = boot_with(Shared::new(), limit);
-    setup(&mut b, 1, [9; 32], PIN);
-    for d in 0..4 {
-        assert_eq!(counts(&b), [d as u64]);
-        sign(&mut b, 2, 0, [d; 32]);
+    let (mut b, vote) = ready(limit);
+    let mut records = Vec::new();
+    for nonce in 0..4 {
+        assert_eq!(counts(&b), [nonce]);
+        sign(&mut b, 2, &vote.pay(nonce));
+        records.extend(digest(&vote.pay(nonce)));
         b = restart(&b);
-        let budget = replay(limit, &(0..=d).flat_map(|d| [d; 32]).collect::<Vec<_>>()).unwrap();
+        let budget = replay(limit, &records).unwrap();
         assert_eq!(
             b.store().keys()[0].budget,
             budget,
@@ -75,50 +72,54 @@ fn a_key_stops_at_its_limit() {
         unlock(&mut b);
     }
     let used = b.store().usage().0;
-    let last = sign(&mut b, 3, 0, [3; 32]);
-    for d in [[0; 32], [2; 32], [9; 32]] {
-        let refused = b.review(4, statement(0, d)).unwrap_err();
-        assert_eq!((refused.code, refused.text), (Code::Refused, SPENT));
+    let last = sign(&mut b, 3, &vote.pay(3));
+    for raw in [
+        vote.pay(0),
+        vote.pay(2),
+        vote.pay(9),
+        vote.message(b"hello"),
+    ] {
+        let before = text(&b);
+        assert_eq!(
+            approve(&mut b, 4, &raw).unwrap_err(),
+            (Code::Refused as u8, SPENT.into())
+        );
+        assert_eq!(text(&b), before, "nothing shown");
     }
-    assert_eq!(sign(&mut b, 5, 0, [3; 32]), last);
+    assert_eq!(sign(&mut b, 5, &vote.pay(3)), last);
     assert_eq!(
         (b.store().usage().0, status(&mut b).keys[0].1),
         (used, 4),
         "nothing written"
     );
+    // an enrolment's proof counts too: its key is spent, and a new date would be another record
+    let again = approve(&mut b, 6, &Enrol::default().bytes());
+    assert_eq!(again.unwrap_err(), (Code::Refused as u8, SPENT.into()));
 }
 
 /// Only the last page's confirmation signs. Every other way out leaves nothing behind.
 #[test]
 fn a_review_signs_only_when_its_last_page_is_confirmed() {
-    let (flash, _) = ready_flash();
-    let mut b = boot(Shared::from(flash));
-    unlock(&mut b);
+    let (mut b, vote) = ready(100);
     let ops = b.platform.flash.ops();
-    let three = || {
-        let pages = vec![
-            page("Pay", &["1 ETH"]),
-            page("To", &["0x12", "34"]),
-            page("Sign it?", &[]),
-        ];
-        Statement {
-            slot: 0,
-            digest: [7; 32],
-            pages,
-        }
-    };
-    b.review(2, three()).unwrap();
+    // four pages: amount, to, from, sign
+    ask(&mut b, 2, &vote.pay(1));
     assert_eq!(status(&mut b).busy, 1);
-    assert_eq!(b.review(3, three()).unwrap_err().code, Code::Busy);
+    assert_eq!(
+        approve(&mut b, 3, &vote.pay(2)).unwrap_err().0,
+        Code::Busy as u8
+    );
     // holds on earlier pages do nothing; left goes back
-    press(&mut b, &[Both, Right, Both, Right, Right, Left, Left]);
+    press(&mut b, &[Both, Right, Both, Right, Right, Left, Left, Left]);
+    let s = b.screen();
     assert_eq!(
         (
             title(&b),
-            b.screen().corner.as_str(),
-            b.screen().right.as_str()
+            s.corner.as_str(),
+            s.right.as_str(),
+            s.left.as_str()
         ),
-        ("Pay", "1/3", "next >")
+        ("Send test ETH", "1/4", "next >", "< reject")
     );
     b.button(Left);
     assert_eq!(
@@ -127,105 +128,78 @@ fn a_review_signs_only_when_its_last_page_is_confirmed() {
     );
     b.button(Right);
     // cancelled by the app on the last page: the hold that follows signs nothing
-    b.review(4, three()).unwrap();
-    press(&mut b, &[Right, Right]);
-    assert_eq!(b.screen().right, "hold both: sign");
+    ask(&mut b, 4, &vote.pay(1));
+    read_pages(&mut b);
     request(&mut b, ty::CANCEL, 5, &[]);
     b.button(Both);
     assert_eq!(
         (title(&b), error(&b, 4).0),
         ("Winterlock", Code::Cancelled as u8)
     );
-    // a review the board can't show whole, or that one hold could confirm, isn't shown
-    let long = "1234567890123456789012";
-    for pages in [
-        vec![],
-        vec![page("Sign it?", &[])],
-        vec![page("Pay", &[long]), page("Sign it?", &[])],
-        vec![
-            page("Pay", &["1", "2", "3", "4", "5"]),
-            page("Sign it?", &[]),
-        ],
-        vec![page(&long[..18], &[]), page("Sign it?", &[])],
-        vec![page("Pay", &["to b\u{fc}cher.eth"]), page("Sign it?", &[])],
-        vec![page("Pay", &["1\n2"]), page("Sign it?", &[])],
-    ] {
-        assert_eq!(
-            b.review(
-                6,
-                Statement {
-                    slot: 0,
-                    digest: [7; 32],
-                    pages
-                }
-            )
-            .unwrap_err()
-            .code,
-            Code::Refused
-        );
-    }
-    assert_eq!(
-        b.review(7, statement(1, [7; 32])).unwrap_err().code,
-        Code::Refused,
-        "no such key"
-    );
-    assert!(b.take_signed().is_none());
-    assert_eq!(
-        (b.platform.flash.ops(), counts(&b)),
-        (ops, vec![0]),
-        "nothing written"
-    );
-    // a signature that isn't taken is gone when the next review starts
-    confirm(&mut b, 8, 0, [7; 32]).unwrap();
+    // on the last page a press of the right button isn't an approval
+    ask(&mut b, 6, &vote.pay(1));
+    read_pages(&mut b);
     b.button(Right);
-    b.review(9, three()).unwrap();
-    assert!(b.take_signed().is_none());
+    assert_eq!(
+        (title(&b), b.platform.flash.ops(), counts(&b)),
+        ("Sign it?", ops, vec![0])
+    );
+    assert!(b.platform.sent.iter().all(|f| f.ty != ty::A_REPLY));
+    b.button(Both);
+    // what was signed stays on the screen
+    assert_eq!(
+        text(&b),
+        ["Signed", "Send test ETH", "0.5 ETH", " | next >"]
+    );
+    assert_eq!(counts(&b), [1]);
 }
 
-/// Further keys: a key of their own and a budget of their own, in the order of their slots.
+/// Two keys: a budget of their own, and each signs its own place's votes.
 #[test]
 fn each_slot_has_its_own_key_and_budget() {
-    let mut b = boot(Shared::new());
+    let mut b = boot(Shared::from(empty_flash()));
     b.platform.threads = true;
-    let first = setup(&mut b, 1, [9; 32], PIN);
-    assert_eq!(b.add_key(&[9; 32]), Ok(1));
-    assert_eq!(title(&b), "Winterlock");
-    let keys: Vec<_> = b.store().keys().iter().map(|k| k.public_key).collect();
-    assert!(keys[0] == first && keys[1] != first);
-    let d = [5; 32];
-    let (p0, p1) = (sign(&mut b, 2, 0, d), sign(&mut b, 3, 1, d));
-    assert_eq!((&p0[..40], &p1[..40]), (&keys[0][..], &keys[1][..]));
-    assert_eq!(counts(&b), [1, 1]);
-    // the last digest of each slot still signs after the other slot recorded one
-    assert_eq!(sign(&mut b, 4, 0, d), p0);
-    sign(&mut b, 5, 1, [6; 32]);
+    unlock(&mut b);
+    let mut votes = Vec::new();
+    for (id, e) in [(2, Enrol::default()), (3, Enrol::shared())] {
+        let raw = e.bytes();
+        let made = material(&approve(&mut b, id, &raw).unwrap());
+        let stamp = Request::parse(&raw, None)
+            .unwrap()
+            .registration(made)
+            .unwrap();
+        votes.push((made, e.vote(stamp).pay(1)));
+    }
+    assert_ne!(votes[0].0, votes[1].0);
+    let proofs: Vec<_> = votes.iter().map(|(_, raw)| sign(&mut b, 4, raw)).collect();
+    for ((material, raw), proof) in votes.iter().zip(&proofs) {
+        assert_eq!(key_material(proof[..40].try_into().unwrap()), *material);
+        assert!(verify_proof(material, &digest(raw), proof));
+    }
+    assert_eq!(counts(&b), [2, 2]);
+    // the last digest of each key still signs after the other key recorded one
+    assert_eq!(sign(&mut b, 5, &votes[0].1), proofs[0]);
     let mut b = restart(&b);
     unlock(&mut b);
-    assert_eq!((counts(&b), sign(&mut b, 6, 0, d)), (vec![1, 2], p0));
-    // the menu shows both codes
+    assert_eq!(
+        (sign(&mut b, 6, &votes[1].1), counts(&b)),
+        (proofs[1].clone(), vec![2, 2])
+    );
+    // the menu shows both keys, each with its Safe
     press(&mut b, &[Right, Both]);
-    assert_eq!(
-        (b.screen().corner.as_str(), b.screen().right.as_str()),
-        ("1/2", "next key >")
-    );
-    b.button(Right);
-    assert_eq!(
-        text(&b)[1..5].join(" "),
-        keys::check_code(&keys[1]).join(" ")
-    );
-    assert_eq!(b.screen().corner, "2/2");
-    press(&mut b, &[Left, Left, Left, Both]);
-    assert_eq!((title(&b), MAX_KEYS), ("Winterlock", 4));
-}
-
-#[test]
-fn a_full_board_makes_no_further_key() {
-    let mut b = boot(Shared::from(winterlock_board::sim::SimFlash::new(24)));
-    setup(&mut b, 1, [9; 32], PIN);
-    for slot in 1..MAX_KEYS as u8 {
-        assert_eq!(b.add_key(&[slot; 32]), Ok(slot));
+    let mut titles = Vec::new();
+    for _ in 0..5 {
+        titles.push(format!("{} {}", title(&b), b.screen().corner));
+        b.button(Right);
     }
-    assert_eq!(b.add_key(&[9; 32]).unwrap_err().code, Code::Refused);
-    let b = restart(&b);
-    assert_eq!((b.store().phase(), counts(&b)), (Phase::Ready, vec![0; 4]));
+    assert_eq!(
+        titles,
+        [
+            "Key check code 1/2",
+            "Key for Safe 1/2",
+            "Key check code 2/2",
+            "Key for Safe 2/2",
+            "Key for Safe 2/2"
+        ]
+    );
 }

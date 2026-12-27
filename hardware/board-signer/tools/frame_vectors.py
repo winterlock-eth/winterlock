@@ -17,6 +17,7 @@ sys.path.insert(0, HERE)
 
 import board_client as bc  # noqa: E402
 
+SHARED = os.path.join(HERE, "..", "..", "..", "android", "rust", "fixtures", "signer_requests.json")
 OUT = os.path.join(os.path.dirname(HERE), "logic", "tests", "vectors", "frames.json")
 
 
@@ -52,6 +53,7 @@ def fake_link():
 
 
 def main():
+    shared = json.load(open(SHARED))
     v = {"note": "from hardware/board-signer/tools/frame_vectors.py (the Python client, board_client.py)"}
 
     # --- checksums ---
@@ -61,25 +63,30 @@ def main():
 
     # --- frames ---
     key = det("key", bc.KEY_BYTES)
-    status = (bytes([bc.LEVEL, 4]) + b"test" + struct.pack(">BBIIB", 2, 0, 10_524, 0x2F0000, 1)
+    status = (bytes([bc.LEVEL, 4]) + b"test" + struct.pack(">BBIIBB", 2, 0, 14_668, 0x2F0000, 4, 1)
               + key + struct.pack(">II", 2, 10_000))
-    blank = bytes([bc.LEVEL, 4]) + b"test" + struct.pack(">BBIIB", 0, 0, 24, 0x2F0000, 0)
+    blank = bytes([bc.LEVEL, 4]) + b"test" + struct.pack(">BBIIBB", 0, 0, 24, 0x2F0000, 4, 0)
     screen = bytes([1, 10]) + b"Winterlock"
+    enrol, vote = (bytes.fromhex(next(c["request"] for c in shared["accepted"] if c["name"] == name)[2:])
+                   for name in ("payment key of a device without the words on 11155111", "ETH payment"))
+    # the shape of a reply to the enrolment: header, material, proof (not a signature)
+    reply = b"WLA1\x09" + det("hash", 32) + det("material", 32) + det("proof", 6812)
     error = b"unknown request type"
     frames = []
     for ty, ident, payload in [
         (bc.STATUS, 1, b""),
-        (bc.SETUP, 5, det("setup", 32)),
+        (bc.SETUP, 5, b""),
+        (bc.SIGN, 8, vote),
+        (bc.ENROL, 9, det("app", 32) + enrol),
         (bc.CANCEL, 0xFFFF, b""),
         (bc.TEST_BUTTONS, 0x1234, bytes([1, 2, 3, 3])),
         (bc.TEST_SCREEN, 2, b""),
         (bc.TEST_MEMORY, 3, b""),
         (bc.TEST_STALL, 4, struct.pack(">I", 1)),
-        (bc.TEST_SIGN, 8, bytes([0]) + det("digest", 32)),
         (bc.A_DONE, 9, b""),
         (bc.A_STATUS, 6, status),
         (bc.EV_BOOTED, 0, blank),
-        (bc.A_KEY, 5, bytes([0]) + key),
+        (bc.A_REPLY, 9, reply),
         (bc.A_ERROR, 7, bytes([1, len(error)]) + error),
         (bc.A_SCREEN, 300, screen),
         (bc.A_MEMORY, 301, det("memory", 32)),
@@ -90,16 +97,27 @@ def main():
 
     b = bc.Board(fake_link())
     requests = []
-    app_random = det("setup", 32)
+    app_random = det("app", 32)
     for name, ty, payload, send in [("status", bc.STATUS, b"", lambda: b.send(bc.STATUS)),
                                     ("cancel", bc.CANCEL, b"", lambda: b.send(bc.CANCEL)),
-                                    ("setup", bc.SETUP, app_random, lambda: b.setup(app_random))]:
+                                    ("setup", bc.SETUP, b"", b.setup),
+                                    ("sign", bc.SIGN, vote, lambda: b.request(vote)),
+                                    ("enrol", bc.ENROL, app_random + enrol, lambda: b.request(enrol, app_random))]:
         ident = send()
         requests.append({"name": name, "id": ident, "type": ty, "payload": h(payload), "frame": h(b.link.sent[-1])})
     v["requests"] = requests
+    # what the client doesn't send
+    for request, rnd in [(vote + bytes(bc.MAX_PAYLOAD + 1 - len(vote)), None), (vote, app_random), (enrol, None),
+                         (enrol, app_random[:31])]:
+        try:
+            b.request(request, rnd)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("sent")
+    assert len(b.link.sent) == len(requests)
     v["answers"] = {"status": {"payload": h(status), "parsed": b.parse_status(status)},
                     "blank": {"payload": h(blank), "parsed": b.parse_status(blank)},
-                    "key": {"payload": h(bytes([0]) + key), "parsed": b.parse_key(bytes([0]) + key)},
                     "screen": {"payload": h(screen), "parsed": b.parse_screen(screen)}}
 
     good1 = bc.encode(bc.EV_BOOTED, 0, status)

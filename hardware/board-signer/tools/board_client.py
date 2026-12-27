@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The board's link in Python (PROTOCOL.md): status, setup and cancel, and the requests of a test
-build. The command line only connects to a local QEMU process.
+"""The board's link in Python (PROTOCOL.md): status, setup, the signer's requests, cancel, and what
+only a test build takes. The command line only connects to a local QEMU process.
 """
 import binascii
 import socket
@@ -14,12 +14,14 @@ VERSION = 1
 HEADER = 12
 MAX_PAYLOAD = 16 * 1024
 
-LEVEL = 7
+LEVEL = 8
 
-STATUS, SETUP, CANCEL = 0x01, 0x02, 0x08
-TEST_BUTTONS, TEST_SCREEN, TEST_MEMORY, TEST_STALL, TEST_SIGN = 0x70, 0x71, 0x72, 0x73, 0x74
-A_STATUS, A_KEY, A_DONE, A_ERROR = 0x81, 0x82, 0x88, 0x8F
-EV_BOOTED, A_SCREEN, A_MEMORY, A_TEST_PROOF = 0xA0, 0xF0, 0xF1, 0xF4
+STATUS, SETUP, CANCEL, SIGN, ENROL = 0x01, 0x02, 0x08, 0x10, 0x11
+TEST_BUTTONS, TEST_SCREEN, TEST_MEMORY, TEST_STALL = 0x70, 0x71, 0x72, 0x73
+A_STATUS, A_DONE, A_ERROR, A_REPLY = 0x81, 0x88, 0x8F, 0x90
+EV_BOOTED, A_SCREEN, A_MEMORY = 0xA0, 0xF0, 0xF1
+# the kind of a signer request that asks for a new key
+NEW_KEY = 0x09
 
 CODES = {1: "unknown type", 2: "bad payload", 3: "bad version", 4: "busy", 5: "locked", 6: "not set up",
          7: "already set up", 8: "rejected", 9: "cancelled", 10: "refused", 11: "storage failed", 12: "storage full",
@@ -264,11 +266,11 @@ class Board:
         if len(p) < 3 or p[0] != LEVEL:
             raise ValueError(f"expected protocol level {LEVEL}")
         version, at = _text(p, 1)
-        if len(p) < at + 11:
+        if len(p) < at + 12:
             raise ValueError("malformed status")
-        state, busy, used, size, n = struct.unpack(">BBIIB", p[at:at + 11])
-        at += 11
-        if state not in STATES or busy > 1 or len(p) != at + n * (KEY_BYTES + 8):
+        state, busy, used, size, slots, n = struct.unpack(">BBIIBB", p[at:at + 12])
+        at += 12
+        if state not in STATES or busy > 1 or n > slots or len(p) != at + n * (KEY_BYTES + 8):
             raise ValueError("malformed status")
         keys = []
         for i in range(n):
@@ -276,13 +278,7 @@ class Board:
             count, limit = struct.unpack(">II", k[KEY_BYTES:])
             keys.append({"key": k[:KEY_BYTES].hex(), "signatures": count, "limit": limit})
         return {"protocol": LEVEL, "version": version, "state": STATES[state], "busy": bool(busy), "used": used,
-                "size": size, "keys": keys, "test_hooks": version.startswith("WINTERLOCK-TEST-HOOKS ")}
-
-    @staticmethod
-    def parse_key(p: bytes) -> dict:
-        if len(p) != 1 + KEY_BYTES:
-            raise ValueError("malformed key")
-        return {"slot": p[0], "key": p[1:].hex()}
+                "size": size, "slots": slots, "keys": keys, "test_hooks": version.startswith("WINTERLOCK-TEST-HOOKS ")}
 
     def status(self) -> dict:
         frame = self.short(STATUS)
@@ -290,11 +286,23 @@ class Board:
             raise ValueError("expected status")
         return self.parse_status(frame.payload)
 
-    def setup(self, app_random: bytes) -> int:
-        """Starts a setup and returns its id: the answer (A_KEY) comes once the user is through it."""
+    def setup(self) -> int:
+        """Starts a setup and returns its id: the answer (A_DONE) comes once the user has chosen a PIN."""
+        return self.send(SETUP)
+
+    def request(self, request: bytes, app_random: bytes = None) -> int:
+        """Sends a signer request (docs/signer-protocol.md) and returns its id: the answer (A_REPLY) comes once the
+        user has approved it. A request for a new key takes 32 random bytes along, and no other does. Refuses what the
+        board can't take."""
+        if len(request) > MAX_PAYLOAD:
+            raise ValueError(f"a request for a board has at most {MAX_PAYLOAD} bytes, this one {len(request)}")
+        if (request[4:5] == bytes([NEW_KEY])) != (app_random is not None):
+            raise ValueError("32 random bytes go with a request for a new key, and only with one")
+        if app_random is None:
+            return self.send(SIGN, request)
         if len(app_random) != 32:
             raise ValueError("32 random bytes")
-        return self.send(SETUP, app_random)
+        return self.send(ENROL, app_random + request)
 
     def cancel(self):
         return self.short(CANCEL)
@@ -313,10 +321,6 @@ class Board:
         """Presses L, R and B (both held), as if on the board; the screen after them."""
         payload = bytes(BUTTONS[c] for c in events)
         return self.parse_screen(self.call(TEST_BUTTONS, payload, timeout).payload)
-
-    def test_sign(self, slot: int, digest: bytes) -> int:
-        """Asks for a digest's review; the answer (A_TEST_PROOF) comes once it is confirmed."""
-        return self.send(TEST_SIGN, bytes([slot]) + digest)
 
     def screen(self) -> list:
         return self.parse_screen(self.call(TEST_SCREEN).payload)

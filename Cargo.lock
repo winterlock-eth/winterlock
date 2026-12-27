@@ -1481,18 +1481,19 @@ dependencies = [
 
 [[package]]
 name = "winterlock-board"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "embedded-graphics",
  "embedded-storage",
  "png",
  "serde_json",
  "winterlock-core",
+ "winterlock-request",
 ]
 
 [[package]]
 name = "winterlock-board-wasm"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "embedded-storage",
  "wasm-bindgen",

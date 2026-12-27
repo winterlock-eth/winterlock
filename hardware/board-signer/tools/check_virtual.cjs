@@ -1,10 +1,11 @@
-// Exercise the generated WASM interface: other data in the partition, an erase, a setup, a restart.
+// Exercise the generated WASM interface: other data in the partition, an erase, a setup, a key made
+// for a signer request, a restart.
 const assert = require('node:assert/strict')
 const { resolve } = require('node:path')
 const { VirtualBoard } = require(resolve(process.argv[2]))
 const vectors = require('../logic/tests/vectors/frames.json')
 const packet = type => Buffer.from(vectors.frames.find(f => f.type === type).frame, 'hex')
-const [STATUS, SETUP, CANCEL] = [0x01, 0x02, 0x08]
+const [STATUS, SETUP, CANCEL, SIGN, ENROL] = [0x01, 0x02, 0x08, 0x10, 0x11]
 const [LEFT, RIGHT, BOTH] = [1, 2, 3]
 const sent = []
 const host = {
@@ -28,7 +29,7 @@ function store(board) {
 function start() {
   const board = new VirtualBoard(host, image)
   const boot = sent.shift()
-  assert.deepEqual([boot[5], boot[12]], [0xa0, 7])
+  assert.deepEqual([boot[5], boot[12]], [0xa0, 8])
   board.receive(packet(STATUS))
   assert.deepEqual(sent.shift().subarray(12, -4), boot.subarray(12, -4))
   return { board, state: boot[14 + boot[13]] }
@@ -43,17 +44,29 @@ function pin(board) {
   board.button(BOTH)
 }
 
+function refused(board, type, code) {
+  board.receive(packet(type))
+  const error = sent.shift()
+  assert.deepEqual([error[5], error[12]], [0x8f, code])
+}
+
+// approves the review on the screen: to its last page, then both buttons
+function approve(board) {
+  while (!/hold both: approve$/.test(board.text())) board.button(RIGHT)
+  board.button(BOTH)
+  const reply = sent.shift()
+  assert.equal(reply[5], 0x90)
+  return reply.subarray(12, -4)
+}
+
 // another firmware's data: nothing changes it but an erase confirmed twice
 let { board, state } = start()
 assert.equal(state, 4)
 assert.match(board.text(), /Other data stored/)
 board.receive(packet(STATUS).subarray(0, 13))
 board.stalled()
-for (const [type, code] of [[0x55, 1], [0x70, 1], [0x71, 1], [0x74, 1], [SETUP, 14]]) {
-  board.receive(packet(type))
-  const error = sent.shift()
-  assert.deepEqual([error[5], error[12]], [0x8f, code])
-}
+for (const type of [0x55, 0x70, 0x71]) refused(board, type, 1)
+for (const type of [SETUP, SIGN, ENROL]) refused(board, type, 14)
 board.button(RIGHT)
 board.button(BOTH)
 assert.match(board.text(), /Last warning/)
@@ -65,27 +78,46 @@ for (const button of [RIGHT, BOTH, BOTH]) board.button(button)
 assert.deepEqual(store(board), [0, last])
 assert.match(board.text(), /Erased/)
 
-// a setup: the key's answer, then its check code
+// a setup, then a key for the shared vector's enrolment
 board.button(RIGHT)
+refused(board, ENROL, 6)
 board.receive(packet(SETUP))
 board.button(RIGHT)
 board.button(RIGHT)
 pin(board)
 pin(board)
-const key = sent.shift()
-assert.deepEqual([key[5], key.length], [0x82, 12 + 41 + 4])
+assert.equal(sent.shift()[5], 0x88)
+assert.deepEqual([store(board), board.unlocked()], [[0], true])
+refused(board, SIGN, 10)
+board.receive(packet(ENROL))
+assert.match(board.text(), /New payment key/)
+const reply = approve(board)
+assert.deepEqual([reply.length, reply.subarray(0, 5).toString('latin1')], [4 + 1 + 32 + 32 + 6812, 'WLA1\x09'])
 assert.match(board.text(), /Key check code/)
-assert.deepEqual(store(board), [0, 1, 2])
-assert.equal(board.unlocked(), true)
+assert.deepEqual(store(board), [1, 2, 3])
 board.free()
 
-// a restart from the stored sectors: locked, then the same key behind the PIN
+// a restart from the stored sectors: locked, then the same request gives the same reply
 ;({ board, state } = start())
 assert.deepEqual([state, board.unlocked()], [1, false])
+refused(board, ENROL, 5)
 pin(board)
-assert.equal(board.unlocked(), true)
-board.receive(packet(STATUS))
-assert.ok(sent.shift().includes(key.subarray(13, 53)))
+board.receive(packet(ENROL))
+assert.match(board.text(), /Same key again/)
+assert.deepEqual(approve(board), reply)
+// a frame that names more than a board takes: the error has its id
+const head = Buffer.from(packet(STATUS).subarray(0, 12))
+head.writeUInt16BE(77, 6)
+head.writeUInt16BE(16385, 8)
+let crc = 0xffff
+for (const b of head.subarray(4, 10)) {
+  crc ^= b << 8
+  for (let k = 0; k < 8; k++) crc = (crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1) & 0xffff
+}
+head.writeUInt16BE(crc, 10)
+board.receive(head)
+const error = sent.shift()
+assert.deepEqual([error[5], error.readUInt16BE(6), error[12]], [0x8f, 77, 2])
 assert.equal(sent.length, 0)
 board.free()
 console.log('Virtual board passed')

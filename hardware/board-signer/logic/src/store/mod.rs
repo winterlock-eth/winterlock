@@ -2,10 +2,10 @@
 //!
 //! ```text
 //!   FORMAT       "WLBP", format 1, the partition's size    always the first record, at offset 0
-//!   KEY | slot   a payment key: its public key (40 bytes), its entropy (32) and its kept nodes
-//!                (10,240). Slot 0 is made at setup, the others after it, in order
-//!   PIN          a 32-byte salt, the PIN's check value
+//!   PIN          a 32-byte salt, the PIN's check value, zeros
 //!   READY        setup is complete
+//!   KEY | slot   a payment key: its public key (40 bytes), what it was made for ([`Binding`], 160),
+//!                its entropy (32) and its kept nodes (10,240). The slots are filled in order
 //!   PIN_TRY      a PIN was entered (written before it is checked)
 //!   PIN_OK       the PIN was right: the tries start again
 //!   DIGEST | slot   the key of this slot signs this 32-byte digest
@@ -30,12 +30,13 @@
 //!   cut short. Anything else is another firmware's data ([`Phase::Other`]): it stays as it is
 //!   until an erase is confirmed on the board.
 //!
-//! Records before READY must be exactly FORMAT, KEY (slot 0), PIN and READY, one after the other.
+//! Records before READY must be exactly FORMAT, PIN and READY, one after the other.
 //! After READY, a torn record is skipped: only the last write before a cut can be torn, and
 //! nothing that depends on a record is done until the record has been written and read back.
 //!
-//! The KEY record covers the first sector from the FORMAT record to its end, with its checksum. So
-//! an erase that was cut in that sector can't leave a setup that reads as complete.
+//! Those three fill the first sector, with the PIN record's zeros, and nothing else is in it. An
+//! erase begins there. So an erase that was cut in that sector leaves a record whose checksum is
+//! wrong, and never a setup that reads as complete with fewer records after it.
 
 pub mod log;
 
@@ -43,7 +44,8 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use embedded_storage::nor_flash::NorFlash;
-use winterlock_core::leansphincs160::{Node, PK_BYTES};
+use winterlock_core::flat_owner::{Address, Word};
+use winterlock_core::leansphincs160::{Node, PK_BYTES, key_material};
 use winterlock_core::leansphincs160_budget::DEVICE_LIMIT;
 use winterlock_core::stateless::budget::{self, Budget, Digest};
 
@@ -83,9 +85,14 @@ pub const PARTITION: u32 = 0x2F_0000;
 
 const FORMAT_LEN: usize = 12;
 const NODES_LEN: usize = NODES * 20;
-/// KEY: the public key, the entropy, the kept nodes.
-const KEY_LEN: usize = PK_BYTES + 32 + NODES_LEN;
-const PIN_LEN: usize = 64;
+/// KEY's first part: the public key and the binding.
+const KEY_HEAD: usize = PK_BYTES + Binding::LEN;
+/// KEY: its first part, the entropy, the kept nodes.
+const KEY_LEN: usize = KEY_HEAD + 32 + NODES_LEN;
+/// PIN: salt, check value, and zeros, so that READY ends the first sector. (A record without a
+/// payload has the bytes that every record has around its own.)
+const PIN_LEN: usize = (SECTOR - capacity::FORMAT - 2 * capacity::EMPTY) as usize;
+const PIN_FILL: [u8; PIN_LEN - 64] = [0; PIN_LEN - 64];
 
 /// The capacity, checked when the crate is built: a full set of keys, each with all its digests,
 /// fits into the partition with the setup, the PIN tries' reserve and the WIPE record.
@@ -106,11 +113,12 @@ pub mod capacity {
     pub const WIPE: u32 = size(MAGIC.len());
     /// Every key with all its digests.
     pub const KEYS: u32 = MAX_KEYS as u32 * (KEY + KEY_LIMIT as u32 * DIGEST);
-    /// What the setup writes besides its key, and the WIPE record.
+    /// What the setup writes, and the WIPE record.
     pub const FIXED: u32 = FORMAT + PIN + EMPTY + WIPE;
     /// The unlocks that fit besides [`KEYS`] and [`FIXED`]: a try and a right PIN each.
     pub const UNLOCKS: u32 = (PARTITION - KEYS - FIXED) / (2 * EMPTY);
 
+    const _: () = assert!(FORMAT + PIN + EMPTY == SECTOR);
     const _: () = assert!(KEYS + FIXED + UNLOCK_RESERVE <= PARTITION);
     const _: () = assert!(KEY_LIMIT <= DEVICE_LIMIT);
     // a start's slot numbers are the low bits of the record types
@@ -182,30 +190,86 @@ pub enum Opened {
     Wiped,
 }
 
+/// What a payment key was made for. A vote must name all of it but the place, or the key doesn't
+/// sign it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Binding {
+    /// What an enrolment is found again by (`winterlock_request::Request::place`).
+    pub place: Word,
+    pub chain: u64,
+    /// The wallet's signer contract.
+    pub owner: Address,
+    pub plan: Word,
+    pub row: u128,
+    pub safe: Address,
+    /// The registration that the grant of this key writes: a vote's stamp.
+    pub stamp: Word,
+}
+
+impl Binding {
+    const LEN: usize = 32 + 8 + 20 + 32 + 16 + 20 + 32;
+
+    fn encode(&self) -> [u8; Binding::LEN] {
+        let mut out = [0u8; Binding::LEN];
+        let mut at = 0;
+        for part in [
+            &self.place[..],
+            &self.chain.to_be_bytes(),
+            &self.owner,
+            &self.plan,
+            &self.row.to_be_bytes(),
+            &self.safe,
+            &self.stamp,
+        ] {
+            out[at..at + part.len()].copy_from_slice(part);
+            at += part.len();
+        }
+        out
+    }
+
+    fn decode(bytes: &[u8; Binding::LEN]) -> Binding {
+        fn take<const N: usize>(rest: &mut &[u8]) -> [u8; N] {
+            let (head, tail) = rest.split_first_chunk().expect("the parts add up to LEN");
+            *rest = tail;
+            *head
+        }
+        let rest = &mut &bytes[..];
+        Binding {
+            place: take(rest),
+            chain: u64::from_be_bytes(take(rest)),
+            owner: take(rest),
+            plan: take(rest),
+            row: u128::from_be_bytes(take(rest)),
+            safe: take(rest),
+            stamp: take(rest),
+        }
+    }
+}
+
 /// A payment key as the log gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeySlot {
     pub public_key: [u8; PK_BYTES],
+    pub binding: Binding,
     /// The digests recorded: every DIGEST record of this slot, read in one by one.
     pub budget: Budget,
     /// Where the KEY record's payload starts.
     at: u32,
 }
 
+impl KeySlot {
+    /// What the member stores for this key.
+    pub fn material(&self) -> Word {
+        key_material(&self.public_key)
+    }
+}
+
 /// A key to store: what a KEY record holds.
 pub struct NewKey<'a> {
     pub public_key: [u8; PK_BYTES],
+    pub binding: Binding,
     pub entropy: &'a Secret,
     pub nodes: &'a [Node],
-}
-
-impl NewKey<'_> {
-    fn parts(&self) -> Result<[&[u8]; 3], StoreError> {
-        if self.nodes.len() != NODES {
-            return Err(StoreError::State);
-        }
-        Ok([&self.public_key, &self.entropy.0, self.nodes.as_flattened()])
-    }
 }
 
 /// What the first bytes and the last ones say about a partition.
@@ -302,7 +366,8 @@ struct Reading {
     late: bool,
     wipe: bool,
     tries: u8,
-    keys: Vec<KeySlot>,
+    /// Where each key's payload starts, and its budget.
+    keys: Vec<(u32, Budget)>,
     pin: Option<([u8; 32], [u8; 32])>,
     damaged: Option<&'static str>,
 }
@@ -324,14 +389,6 @@ impl Reading {
         }
     }
 
-    fn key(&mut self, f: &Found, head: &[u8]) {
-        self.keys.push(KeySlot {
-            public_key: head[..PK_BYTES].try_into().unwrap(),
-            budget: Budget::new(self.limit),
-            at: f.payload(),
-        });
-    }
-
     fn visit(&mut self, f: Found, head: &[u8]) {
         let len = f.len as usize;
         if f.ty == rec::WIPE && len == MAGIC.len() {
@@ -346,22 +403,17 @@ impl Reading {
     fn setup(&mut self, f: Found, len: usize, head: &[u8]) {
         let expected = match f.ty {
             rec::FORMAT => FORMAT_LEN,
-            rec::KEY => KEY_LEN,
             rec::PIN => PIN_LEN,
             _ => 0,
         };
         if self.broken || f.ty != self.next || f.offset != self.next_at || len != expected {
             self.broken = true;
-            self.late |= !matches!(f.ty, rec::FORMAT | rec::KEY | rec::PIN);
+            self.late |= !matches!(f.ty, rec::FORMAT | rec::PIN);
             return;
         }
         self.next_at = f.offset + record_size(f.len);
         self.next = match f.ty {
-            rec::FORMAT => rec::KEY,
-            rec::KEY => {
-                self.key(&f, head);
-                rec::PIN
-            }
+            rec::FORMAT => rec::PIN,
             rec::PIN => {
                 self.pin = Some((
                     head[..32].try_into().unwrap(),
@@ -385,7 +437,7 @@ impl Reading {
             _ if self.damaged.is_some() => {}
             ty if ty & 0xF0 == rec::DIGEST && len == 32 && slot < self.keys.len() => {
                 let digest: &Digest = head[..32].try_into().unwrap();
-                if budget::read(&mut self.keys[slot].budget, digest).is_err() {
+                if budget::read(&mut self.keys[slot].1, digest).is_err() {
                     self.damaged = Some("A key has more signatures than its limit.");
                 }
             }
@@ -394,7 +446,7 @@ impl Reading {
                 && slot == self.keys.len()
                 && slot < MAX_KEYS =>
             {
-                self.key(&f, head);
+                self.keys.push((f.payload(), Budget::new(self.limit)));
             }
             _ => self.damaged = Some("A record this firmware doesn't write."),
         }
@@ -478,8 +530,16 @@ impl<F: NorFlash> Store<F> {
         }
         store.phase = r.damaged.map_or(Phase::Ready, Phase::Damaged);
         store.tries = r.tries;
-        store.keys = r.keys;
         store.pin = r.pin;
+        for (at, budget) in r.keys {
+            let (public_key, binding) = store.read_head(at)?;
+            store.keys.push(KeySlot {
+                public_key,
+                binding,
+                budget,
+                at,
+            });
+        }
         Ok((store, Opened::Read))
     }
 
@@ -584,64 +644,62 @@ impl<F: NorFlash> Store<F> {
         }
     }
 
-    fn slot(&self, key: &NewKey<'_>, payload: u32) -> KeySlot {
-        KeySlot {
-            public_key: key.public_key,
-            budget: Budget::new(self.limit),
-            at: payload,
-        }
+    /// The public key and the binding of the KEY record whose payload starts at `at`.
+    fn read_head(&mut self, at: u32) -> Result<([u8; PK_BYTES], Binding), StoreError> {
+        let mut head = [0u8; KEY_HEAD];
+        self.log.read(at, &mut head)?;
+        let (public_key, binding) = head.split_first_chunk().expect("longer than a public key");
+        Ok((*public_key, Binding::decode(binding.try_into().unwrap())))
     }
 
-    /// Writes a new board's records: its first key, the PIN, then READY. Only on a blank board. If
-    /// a write fails, the board erases what it wrote.
-    pub fn setup(
-        &mut self,
-        key: &NewKey<'_>,
-        pin_salt: &[u8; 32],
-        pin_check: &[u8; 32],
-    ) -> Result<(), StoreError> {
+    /// Writes a new board's records: the PIN, then READY. Only on a blank board. If a write fails,
+    /// the board erases what it wrote.
+    pub fn setup(&mut self, pin_salt: &[u8; 32], pin_check: &[u8; 32]) -> Result<(), StoreError> {
         if self.phase != Phase::Blank {
             return Err(StoreError::State);
         }
-        let parts = key.parts()?;
-        let written = (|| {
-            let at = self.append(rec::KEY, &parts)?;
-            self.append(rec::PIN, &[pin_salt, pin_check])?;
-            self.append(rec::READY, &[])?;
-            Ok(at + HEADER)
-        })();
-        match written {
-            Ok(at) => {
-                self.keys = vec![self.slot(key, at)];
-                self.pin = Some((*pin_salt, *pin_check));
-                self.tries = 0;
-                self.phase = Phase::Ready;
-                Ok(())
-            }
-            Err(e) => {
-                // a log that a write failed in takes no WIPE record; the next start knows an
-                // unfinished setup without one
-                let _ = self.erase();
-                Err(e)
-            }
+        let written = self
+            .append(rec::PIN, &[pin_salt, pin_check, &PIN_FILL])
+            .and_then(|_| self.append(rec::READY, &[]));
+        if let Err(e) = written {
+            // a log that a write failed in takes no WIPE record; the next start knows an
+            // unfinished setup without one
+            let _ = self.erase();
+            return Err(e);
         }
+        self.pin = Some((*pin_salt, *pin_check));
+        self.tries = 0;
+        self.phase = Phase::Ready;
+        Ok(())
     }
 
-    /// Writes a further key and returns its slot.
+    /// Writes a key and what it was made for, and returns its slot.
     pub fn add_key(&mut self, key: &NewKey<'_>) -> Result<u8, StoreError> {
         self.ready()?;
         let slot = self.keys.len();
-        if slot >= MAX_KEYS {
-            return Err(StoreError::Full);
+        if key.nodes.len() != NODES || slot >= MAX_KEYS {
+            return Err(StoreError::State);
         }
-        let at = self.append(rec::KEY | slot as u8, &key.parts()?)? + HEADER;
-        self.keys.push(self.slot(key, at));
+        let binding = key.binding.encode();
+        let parts: [&[u8]; 4] = [
+            &key.public_key,
+            &binding,
+            &key.entropy.0,
+            key.nodes.as_flattened(),
+        ];
+        let at = self.append(rec::KEY | slot as u8, &parts)? + HEADER;
+        self.keys.push(KeySlot {
+            public_key: key.public_key,
+            binding: key.binding,
+            budget: Budget::new(self.limit),
+            at,
+        });
         Ok(slot as u8)
     }
 
     /// A key's entropy and kept nodes.
     pub fn key_parts(&mut self, slot: u8) -> Result<(Secret, Vec<Node>), StoreError> {
-        let at = self.key(slot)?.at + PK_BYTES as u32;
+        let at = self.key(slot)?.at + KEY_HEAD as u32;
         let mut entropy = Secret([0; 32]);
         let mut nodes = vec![[0u8; 20]; NODES];
         self.log.read(at, &mut entropy.0)?;
@@ -691,10 +749,23 @@ mod tests {
     const SALT: [u8; 32] = [3; 32];
     const CHECK: [u8; 32] = [4; 32];
 
+    fn binding(fill: u8) -> Binding {
+        Binding {
+            place: [fill; 32],
+            chain: 11_155_111 + fill as u64,
+            owner: [fill ^ 1; 20],
+            plan: [fill ^ 2; 32],
+            row: (1 << 64) + fill as u128,
+            safe: [fill ^ 3; 20],
+            stamp: [fill ^ 4; 32],
+        }
+    }
+
     fn with_key<R>(fill: u8, f: impl FnOnce(&NewKey<'_>) -> R) -> R {
         let nodes = vec![[fill; 20]; NODES];
         f(&NewKey {
             public_key: [fill; PK_BYTES],
+            binding: binding(fill),
             entropy: &Secret([fill ^ 0xFF; 32]),
             nodes: &nodes,
         })
@@ -703,7 +774,9 @@ mod tests {
     fn set_up(sectors: usize, limit: u64) -> Store<SimFlash> {
         let (mut st, opened) = Store::open_with_limit(SimFlash::new(sectors), limit).unwrap();
         assert_eq!((opened, st.phase()), (Opened::Formatted, Phase::Blank));
-        with_key(1, |k| st.setup(k, &SALT, &CHECK)).unwrap();
+        st.setup(&SALT, &CHECK).unwrap();
+        assert_eq!((st.phase(), st.log.end()), (Phase::Ready, SECTOR));
+        assert_eq!(with_key(1, |k| st.add_key(k)), Ok(0));
         st
     }
 
@@ -738,11 +811,11 @@ mod tests {
                 capacity::DIGEST,
                 capacity::WIPE
             ),
-            (24, 10_324, 76, 12, 44, 16)
+            (24, 10_484, 4_060, 12, 44, 16)
         );
         assert_eq!(
             (capacity::KEYS, capacity::FIXED, capacity::UNLOCKS),
-            (1_801_296, 128, 53_282)
+            (1_801_936, 4_112, 53_089)
         );
         assert_eq!(PARTITION, 3_080_192);
     }
@@ -752,8 +825,8 @@ mod tests {
     #[test]
     fn four_full_keys_and_their_unlocks_fit_the_partition() {
         let (mut st, _) = Store::open(SimFlash::new((PARTITION / SECTOR) as usize)).unwrap();
-        with_key(1, |k| st.setup(k, &SALT, &CHECK)).unwrap();
-        for fill in 2..=MAX_KEYS as u8 {
+        st.setup(&SALT, &CHECK).unwrap();
+        for fill in 1..=MAX_KEYS as u8 {
             with_key(fill, |k| st.add_key(k)).unwrap();
         }
         let mut digest = [0u8; 32];
@@ -815,7 +888,7 @@ mod tests {
         }
         assert_eq!(
             with_key(5, |k| st.add_key(k)),
-            Err(StoreError::Full),
+            Err(StoreError::State),
             "four keys at most"
         );
         st.pin_try().unwrap();
@@ -889,7 +962,7 @@ mod tests {
             }
         };
         assert_eq!((full, st.stopped()), (StoreError::Full, false));
-        assert_eq!(n, (8 * 4096 - 10_436 - 16 - 8192) / 44);
+        assert_eq!(n, (8 * 4096 - 4096 - 10_484 - 16 - 8192) / 44);
         let mut unlocks = 0;
         while st.pin_try().is_ok() {
             st.pin_ok().unwrap();
@@ -961,10 +1034,7 @@ mod tests {
             let before = flash.mem.clone();
             let (mut st, opened) = Store::open(flash).unwrap();
             assert_eq!((opened, st.phase()), (Opened::Read, Phase::Other(want)));
-            assert_eq!(
-                with_key(1, |k| st.setup(k, &SALT, &CHECK)),
-                Err(StoreError::State)
-            );
+            assert_eq!(st.setup(&SALT, &CHECK), Err(StoreError::State));
             assert_eq!(with_key(1, |k| st.add_key(k)), Err(StoreError::State));
             assert_eq!(
                 (st.pin_try(), st.record(0, &[1; 32])),
@@ -1006,10 +1076,12 @@ mod tests {
             (appended(rec::FORMAT, &format_payload(8 * SECTOR)), unknown),
             (appended(rec::READY, &[]), unknown),
             (appended(0x2A, &[1, 2]), unknown),
-            // a bit of the setup's records changed: a kept node, the PIN, READY
+            // a bit of the setup's records changed: the salt, the zeros after the PIN, READY
+            (flipped(24 + 20), setup),
             (flipped(3000), setup),
-            (flipped(24 + 10_324 + 20), setup),
-            (flipped(24 + 10_324 + 76), setup),
+            (flipped(SECTOR as usize - 12), setup),
+            // a kept node: the key's record isn't read, and a digest of it follows
+            (flipped(SECTOR as usize + 3000), unknown),
         ] {
             let before = flash.mem.clone();
             let (mut st, opened) = Store::open_with_limit(flash, 10).unwrap();

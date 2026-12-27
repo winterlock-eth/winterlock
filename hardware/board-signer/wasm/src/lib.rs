@@ -210,6 +210,9 @@ impl VirtualBoard {
         while let Some(f) = self.link.next_frame() {
             self.board.frame(&f);
         }
+        if let Some(id) = self.link.too_long.take() {
+            self.board.platform.host.send(&winterlock_board::proto::too_long(id));
+        }
     }
 
     /// The link went quiet: a frame that started and stopped is given up.

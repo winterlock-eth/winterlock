@@ -20,10 +20,10 @@ impl Platform for Quiet {
 }
 
 /// The key of 32 zero bytes, whose public key is among the ERC's vectors
-/// (core/tests/vectors/slip28_leansphincs160.json), and its check code, computed once with another
-/// program. The order in which the cores make the nodes doesn't matter.
+/// (core/tests/vectors/slip28_leansphincs160.json). The order in which the cores make the nodes
+/// doesn't matter.
 #[test]
-fn a_known_key_and_its_check_code() {
+fn a_known_key_is_made_and_opened_again() {
     let entropy = Secret([0; 32]);
     let mut rounds = Vec::new();
     let key = keys::make(&mut Quiet, &entropy, |_, r| rounds.push(r)).unwrap();
@@ -38,10 +38,6 @@ fn a_known_key_and_its_check_code() {
     assert_eq!(
         hex::encode(&pk),
         "c285e3b706252a6dc552f27363c3f22480ac3d5d1006ffed64e9401431b441f118845176b7afd8c5"
-    );
-    assert_eq!(
-        keys::check_code(&pk).join(" "),
-        "security bar forum ethics member device submit home"
     );
     let opened = keys::open(&entropy, key.kept_nodes().to_vec(), &pk).unwrap();
     let budget = Budget {

@@ -1,6 +1,6 @@
 [package]
 name         = "winterlock-board"
-version      = "0.5.1"
+version      = "0.6.0"
 edition      = "2024"
 rust-version = "1.88"
 description  = "The board's payment signer without its hardware: button events and link frames in, 128x64 screens and frames out, over winterlock-core and a NOR flash. no_std with alloc."
@@ -13,6 +13,8 @@ test-hooks = []
 
 [dependencies]
 winterlock-core   = { path = "../../../core", default-features = false, features = ["tiny-keccak", "hbkd"] }
+# The signer's requests, without typed data: the display can't show it in full.
+winterlock-request = { path = "../../../request", default-features = false }
 embedded-graphics = "0.8"
 embedded-storage  = "0.3"
 

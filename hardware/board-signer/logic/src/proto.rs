@@ -24,22 +24,25 @@ use crate::input::Button;
 pub const MAGIC: [u8; 4] = [0xA5, b'W', b'L', 0x5A];
 pub const VERSION: u8 = 1;
 /// STATUS's first byte: the messages the board knows. 1 to 6 were the earlier signers (firmware
-/// 0.1.0 to 0.5.1), 0 the diagnostics firmware. 7 is the payment signer without its requests:
-/// STATUS, SETUP and CANCEL. The layer that adds the requests raises it.
-pub const LEVEL: u8 = 7;
+/// 0.1.0 to 0.5.1), 0 the diagnostics firmware, 7 the payment signer before it took requests (never
+/// released). 8 takes the signer's requests: SIGN and ENROL.
+pub const LEVEL: u8 = 8;
 pub const HEADER: usize = 12;
 pub const MAX_PAYLOAD: usize = 16 * 1024;
 /// A frame's bytes around its payload.
 pub const OVERHEAD: usize = HEADER + 4;
 
 /// Message types: requests from the app (below 0x80), answers and events from the board.
-/// 0x10 to 0x1F and 0x90 to 0x9F are kept for the requests to sign and their replies. 0x03 to 0x07,
-/// 0x09 to 0x0E and their answers were the earlier signers': they stay unknown types.
+/// 0x03 to 0x07, 0x09 to 0x0E and their answers were the earlier signers': they stay unknown types.
 pub mod ty {
     pub const STATUS: u8 = 0x01;
-    /// Make the first key on a blank board; answered with A_KEY.
+    /// Choose a PIN on a blank board; answered with A_DONE.
     pub const SETUP: u8 = 0x02;
     pub const CANCEL: u8 = 0x08;
+    /// A signer request of kind 10 or 11, as it is; answered with A_REPLY.
+    pub const SIGN: u8 = 0x10;
+    /// 32 random bytes, then a signer request of kind 09; answered with A_REPLY.
+    pub const ENROL: u8 = 0x11;
     /// Test builds only: button events, as if pressed.
     #[cfg(feature = "test-hooks")]
     pub const TEST_BUTTONS: u8 = 0x70;
@@ -53,14 +56,12 @@ pub mod ty {
     /// as if the power went there (QEMU is then killed); n = 0 turns it off.
     #[cfg(feature = "test-hooks")]
     pub const TEST_STALL: u8 = 0x73;
-    /// Test builds only: review a digest as a request's would be, and sign it when it is confirmed.
-    #[cfg(feature = "test-hooks")]
-    pub const TEST_SIGN: u8 = 0x74;
 
     pub const A_STATUS: u8 = 0x81;
-    pub const A_KEY: u8 = 0x82;
     pub const A_DONE: u8 = 0x88;
     pub const A_ERROR: u8 = 0x8F;
+    /// The reply to a signer request (docs/signer-protocol.md), as it is.
+    pub const A_REPLY: u8 = 0x90;
     /// The board started (id 0).
     pub const EV_BOOTED: u8 = 0xA0;
     /// Test builds only: the screen's text.
@@ -69,9 +70,6 @@ pub mod ty {
     /// Test builds only: heap and stack use.
     #[cfg(feature = "test-hooks")]
     pub const A_MEMORY: u8 = 0xF1;
-    /// Test builds only: the member's proof for a TEST_SIGN.
-    #[cfg(feature = "test-hooks")]
-    pub const A_TEST_PROOF: u8 = 0xF4;
 }
 
 /// The version text identifies a build with test hooks.
@@ -153,6 +151,9 @@ pub struct Deframer {
     buf: Vec<u8>,
     /// Bytes skipped since the last frame (noise), for tests and diagnostics.
     pub skipped: usize,
+    /// The id of a frame whose header is whole and names more than [`MAX_PAYLOAD`]: it is skipped,
+    /// and the caller can say so ([`too_long`]).
+    pub too_long: Option<u16>,
 }
 
 impl Deframer {
@@ -192,7 +193,11 @@ impl Deframer {
             }
             let hcrc = u16::from_be_bytes([self.buf[10], self.buf[11]]);
             let len = u16::from_be_bytes([self.buf[8], self.buf[9]]) as usize;
-            if crc16(&self.buf[4..10]) != hcrc || len > MAX_PAYLOAD {
+            let whole = crc16(&self.buf[4..10]) == hcrc;
+            if whole && len > MAX_PAYLOAD {
+                self.too_long = Some(u16::from_be_bytes([self.buf[6], self.buf[7]]));
+            }
+            if !whole || len > MAX_PAYLOAD {
                 self.drop_front(1);
                 continue;
             }
@@ -265,6 +270,11 @@ impl<'a> Reader<'a> {
         Ok(u64::from_be_bytes(self.arr()?))
     }
 
+    /// Everything that is left.
+    pub fn rest(&mut self) -> Vec<u8> {
+        core::mem::take(&mut self.b).to_vec()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.b.is_empty()
     }
@@ -279,22 +289,24 @@ const BAD: Fail = Fail::new(Code::BadPayload, "the request's fields don't parse"
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     Status,
-    Setup { app_random: [u8; 32] },
+    Setup,
     Cancel,
+    /// A signer request, and for an enrolment the app's 32 random bytes.
+    Sign { request: Vec<u8>, app_random: Option<[u8; 32]> },
     #[cfg(feature = "test-hooks")]
     TestButtons(Vec<Button>),
     #[cfg(feature = "test-hooks")]
     TestScreen,
-    #[cfg(feature = "test-hooks")]
-    TestSign { slot: u8, digest: [u8; 32] },
 }
 
 pub fn parse_request(ty: u8, payload: &[u8]) -> Result<Request, Fail> {
     let mut r = Reader::new(payload);
     let req = match ty {
         ty::STATUS => Request::Status,
-        ty::SETUP => Request::Setup { app_random: r.arr()? },
+        ty::SETUP => Request::Setup,
         ty::CANCEL => Request::Cancel,
+        ty::SIGN => Request::Sign { app_random: None, request: r.rest() },
+        ty::ENROL => Request::Sign { app_random: Some(r.arr()?), request: r.rest() },
         #[cfg(feature = "test-hooks")]
         ty::TEST_BUTTONS => {
             let mut evs = Vec::new();
@@ -310,8 +322,6 @@ pub fn parse_request(ty: u8, payload: &[u8]) -> Result<Request, Fail> {
         }
         #[cfg(feature = "test-hooks")]
         ty::TEST_SCREEN => Request::TestScreen,
-        #[cfg(feature = "test-hooks")]
-        ty::TEST_SIGN => Request::TestSign { slot: r.u8()?, digest: r.arr()? },
         _ => return Err(Fail::new(Code::UnknownType, "unknown request type")),
     };
     r.end()?;
@@ -359,6 +369,11 @@ pub fn error_payload(f: &Fail) -> Vec<u8> {
     let mut w = Writer::new();
     w.u8(f.code as u8).text(f.text);
     w.0
+}
+
+/// The answer to a frame that names more than [`MAX_PAYLOAD`] bytes ([`Deframer::too_long`]).
+pub fn too_long(id: u16) -> Vec<u8> {
+    encode(ty::A_ERROR, id, &error_payload(&Fail::new(Code::BadPayload, "a request has at most 16,384 bytes")))
 }
 
 /// The text lines of a screen, for the test hooks' answer.
@@ -428,7 +443,7 @@ mod tests {
         d.push(&header);
         d.push(&encode(ty::STATUS, 9, b""));
         assert_eq!(d.next_frame().unwrap().id, 9);
-        assert_eq!(d.skipped, HEADER);
+        assert_eq!((d.skipped, d.too_long), (HEADER, Some(8)));
     }
 
     #[test]
@@ -438,11 +453,13 @@ mod tests {
         assert_eq!(parse_request(0x55, b"").unwrap_err().code, Code::UnknownType);
         assert_eq!(parse_request(ty::CANCEL, b""), Ok(Request::Cancel));
         assert_eq!(parse_request(ty::CANCEL, b"x").unwrap_err().code, Code::BadPayload);
-        assert_eq!(parse_request(ty::SETUP, &[7; 32]), Ok(Request::Setup { app_random: [7; 32] }));
+        assert_eq!(parse_request(ty::SETUP, b""), Ok(Request::Setup));
         // 33 bytes were the earlier signers' SETUP
-        for n in [0, 31, 33] {
-            assert_eq!(parse_request(ty::SETUP, &[7; 33][..n]).unwrap_err().code, Code::BadPayload);
-        }
+        assert_eq!(parse_request(ty::SETUP, &[7; 33]).unwrap_err().code, Code::BadPayload);
+        assert_eq!(parse_request(ty::SIGN, b"WLQ1"), Ok(Request::Sign { request: b"WLQ1".to_vec(), app_random: None }));
+        let enrol = [&[7; 32][..], b"WLQ1"].concat();
+        assert_eq!(parse_request(ty::ENROL, &enrol), Ok(Request::Sign { request: b"WLQ1".to_vec(), app_random: Some([7; 32]) }));
+        assert_eq!(parse_request(ty::ENROL, &enrol[..31]).unwrap_err().code, Code::BadPayload);
     }
 
     /// The default build rejects all test hooks.
@@ -451,6 +468,5 @@ mod tests {
     fn no_test_hooks_without_the_feature() {
         assert_eq!(parse_request(0x70, &[3]).unwrap_err().code, Code::UnknownType);
         assert_eq!(parse_request(0x71, b"").unwrap_err().code, Code::UnknownType);
-        assert_eq!(parse_request(0x74, &[0; 33]).unwrap_err().code, Code::UnknownType);
     }
 }
