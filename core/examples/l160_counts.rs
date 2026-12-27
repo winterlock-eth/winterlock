@@ -1,5 +1,7 @@
 //! Keccak-f permutations, time and heap use of the experimental leanSPHINCS:160-v1 signer, standard
-//! profile, from the core's own counter: making a key, and the spread over many signatures.
+//! profile, from the core's own counter: making a key, and the spread over many signatures. Then
+//! the same over two cores: what the caller waits for is the longer half of each phase and what
+//! runs on one core. The two halves run one after the other here, each counted on its own.
 //!
 //! usage: cargo run --release --example l160_counts --features count [MESSAGES] [KEPT_LEVEL]
 //!        (default 256 messages, kept level 1)
@@ -55,6 +57,8 @@ fn main() {
     use std::time::Instant;
     use winterlock_core::keccak::{self, keccak256_parts};
     use winterlock_core::leansphincs160::{self as l, Key, Profile};
+    use winterlock_core::leansphincs160_budget::{Step, sign, sign_spread};
+    use winterlock_core::stateless::budget::Budget;
 
     fn taken() -> u64 {
         let n = keccak::permutations() as u64;
@@ -148,4 +152,62 @@ fn main() {
         l::SIG_BYTES
     );
     println!("  verification: 920 permutations, every signature; {:.3} ms median", stats(&verify_ms).1);
+
+    println!("over two cores:");
+    let plan = l::plan(&seed, Profile::Standard, level).unwrap();
+    let mut kept = vec![[0u8; l::NB]; plan.count as usize];
+    let half = kept.len() / 2;
+    let (first, second) = kept.split_at_mut(half);
+    taken();
+    l::nodes(&plan.p, &seed, level, 0, first);
+    let a = taken();
+    l::nodes(&plan.p, &seed, level, half as u32, second);
+    let b = taken();
+    assert_eq!(Key::from_nodes(&seed, Profile::Standard, level, kept).unwrap().public_key(), pk);
+    println!("  the key's nodes in two halves: {a} and {b} permutations; the key from them on one core: {}", taken());
+
+    // the budget's two entries, for the first 32 bytes of each message as the digest recorded last
+    let (mut one_core, mut both_cores, mut waited) = (vec![], vec![], vec![]);
+    let (mut rounds, mut search, mut here, mut there, mut end) = (vec![], vec![], vec![], vec![], vec![]);
+    let mut heap_peak = 0;
+    for m in &messages {
+        let digest: [u8; 32] = m[..32].try_into().unwrap();
+        let budget = Budget { limit: l::STANDARD_LIMIT, count: 1, last: Some(digest) };
+        taken();
+        let want = sign(&key, &budget, &digest).unwrap();
+        one_core.push(taken() as f64);
+        // the permutations of the two halves of each call; nothing is hashed between the calls
+        let mut halves = Vec::with_capacity(64);
+        let before = heap::now();
+        heap::peak();
+        let signed = sign_spread(&key, &budget, &digest, &mut |here, there| {
+            assert_eq!(taken(), 0);
+            here();
+            let a = taken();
+            there();
+            halves.push((a as f64, taken() as f64));
+        })
+        .unwrap();
+        heap_peak = heap_peak.max(heap::peak() - before);
+        let rest = taken() as f64;
+        assert!(matches!(signed, Step::Signed(_)) && signed == want);
+        // the last call makes the parts, those before it are the rounds of the randomizer search
+        let (a, b) = halves.pop().unwrap();
+        rounds.push(halves.len() as f64);
+        search.push(halves.iter().map(|&(a, b)| a.max(b)).sum::<f64>());
+        both_cores.push(halves.iter().map(|&(a, b)| a + b).sum::<f64>() + a + b + rest);
+        waited.push(search[search.len() - 1] + a.max(b) + rest);
+        here.push(a);
+        there.push(b);
+        end.push(rest);
+    }
+    line("signature and its check on one core, permutations", &one_core, 0);
+    line("the same over two cores, permutations of both", &both_cores, 0);
+    line("what the caller waits for, permutations", &waited, 0);
+    line("of which the randomizer search", &search, 0);
+    line("rounds of that search", &rounds, 1);
+    line("of which the parts, first core", &here, 0);
+    line("the parts, second core", &there, 0);
+    line("of which the end on one core, with the check", &end, 0);
+    println!("  heap: {heap_peak} B at the peak of a signature, above the key");
 }
