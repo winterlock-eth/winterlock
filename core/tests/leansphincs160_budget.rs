@@ -11,9 +11,10 @@ mod common;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
-use common::{L160_EXIT, arr, bytes, load, str_};
+use common::{L160_EXIT, arr, bytes, load, str_, two_cores};
+use winterlock_core::Error;
 use winterlock_core::leansphincs160::{self as l, Key, Profile};
-use winterlock_core::leansphincs160_budget::{DEVICE_LIMIT, Signed, Step, replay, sign};
+use winterlock_core::leansphincs160_budget::{DEVICE_LIMIT, Signed, Step, replay, sign, sign_spread};
 use winterlock_core::stateless::budget::{Budget, Decision, Digest, decide, read};
 
 /// The exit test's key, standard profile.
@@ -202,4 +203,143 @@ fn the_records_after_a_restart() {
     over.extend_from_slice(&digest(5));
     assert!(replay(4, &over).is_err());
     assert!(replay(5, &over).is_ok());
+}
+
+type Work<'a> = &'a mut (dyn FnMut() + Send);
+
+/// The shape of the board's `Platform::both`: a method with its own state.
+trait Platform {
+    fn both(&mut self, here: Work<'_>, there: Work<'_>);
+}
+
+/// Two threads, and how often it was asked.
+struct Threads(usize);
+
+impl Platform for Threads {
+    fn both(&mut self, here: Work<'_>, there: Work<'_>) {
+        self.0 += 1;
+        two_cores(here, there);
+    }
+}
+
+/// Over two cores the same bytes as on one, whatever the order of the two halves: the exit test's
+/// signatures, which upstream's reference signer made.
+#[test]
+fn over_two_cores_the_same_bytes() {
+    let v = load(L160_EXIT);
+    let key = key();
+    let mut b = Budget::new(20);
+    let mut platform = Threads(0);
+    for s in v["signatures"].as_array().unwrap() {
+        let (label, hash, want) = (str_(&s["label"]), arr::<32>(&s["digest"]), bytes(&s["sig"]));
+        read(&mut b, &hash).unwrap();
+        let one = sign(&key, &b, &hash).unwrap();
+        assert!(matches!(&one, Step::Signed(x) if x.signature() == want), "{label}");
+        let in_order = sign_spread(&key, &b, &hash, &mut |here, there| {
+            here();
+            there();
+        });
+        assert_eq!(in_order.as_ref(), Ok(&one), "{label}, in order");
+        let reversed = sign_spread(&key, &b, &hash, &mut |here, there| {
+            there();
+            here();
+        });
+        assert_eq!(reversed.as_ref(), Ok(&one), "{label}, in reverse order");
+        let at_once = sign_spread(&key, &b, &hash, &mut |here, there| platform.both(here, there));
+        assert_eq!(at_once.as_ref(), Ok(&one), "{label}, at the same time");
+    }
+    // at least one round of the search and the parts, for each signature
+    assert!(platform.0 >= 20);
+}
+
+#[test]
+fn over_two_cores_at_other_kept_levels() {
+    let seed: [u8; 32] = arr(&load(L160_EXIT)["keys"]["device"]["seed"]);
+    let b = Budget { limit: 5, count: 1, last: Some(digest(1)) };
+    let want = sign(&key(), &b, &digest(1)).unwrap();
+    for level in [0, 2, 3, 7, 10] {
+        let key = Key::new(&seed, Profile::Standard, level).unwrap();
+        assert_eq!(sign_spread(&key, &b, &digest(1), &mut |h, t| two_cores(h, t)).as_ref(), Ok(&want), "level {level}");
+    }
+}
+
+/// The machine's answer comes first and is the one `sign` gives. Without a signature no work is
+/// given to the cores.
+#[test]
+fn over_two_cores_the_same_budget() {
+    let key = key();
+    let mut never = |_: Work<'_>, _: Work<'_>| panic!("no signature here");
+    let mut b = Budget::new(2);
+    assert_eq!(sign_spread(&key, &b, &digest(1), &mut never), Ok(Step::Write(digest(1))));
+    read(&mut b, &digest(1)).unwrap();
+    assert_eq!(sign_spread(&key, &b, &digest(2), &mut never), Ok(Step::Write(digest(2))));
+    let first = sign_spread(&key, &b, &digest(1), &mut |h, t| two_cores(h, t));
+    assert!(matches!(&first, Ok(Step::Signed(_))));
+    assert_eq!(first, sign(&key, &b, &digest(1)));
+    read(&mut b, &digest(2)).unwrap();
+    // spent: only the digest recorded last still signs
+    assert_eq!(sign_spread(&key, &b, &digest(3), &mut never), Ok(Step::Spent));
+    assert_eq!(sign_spread(&key, &b, &digest(1), &mut never), Ok(Step::Spent));
+    assert!(matches!(sign_spread(&key, &b, &digest(2), &mut |h, t| two_cores(h, t)), Ok(Step::Signed(_))));
+    // a budget that no records of this key give
+    for bad in [
+        Budget::new(l::STANDARD_LIMIT + 1),
+        Budget { limit: l::AUTOMATED_LIMIT, count: 1, last: Some(digest(1)) },
+        Budget { limit: 5, count: 6, last: Some(digest(1)) },
+        Budget { limit: 5, count: 0, last: Some(digest(1)) },
+    ] {
+        assert_eq!(sign_spread(&key, &bad, &digest(1), &mut never), sign(&key, &bad, &digest(1)), "{bad:?}");
+        assert!(sign_spread(&key, &bad, &digest(1), &mut never).is_err(), "{bad:?}");
+    }
+    // a wrong cache: the error of `sign`
+    let wrong = key.kept_nodes().iter().map(|n| n.map(|x| !x)).collect();
+    let seed: [u8; 32] = arr(&load(L160_EXIT)["keys"]["device"]["seed"]);
+    let bad = Key::from_nodes(&seed, Profile::Standard, l::DEFAULT_KEPT_LEVEL, wrong).unwrap();
+    let b = Budget { limit: 5, count: 1, last: Some(digest(1)) };
+    let e = sign_spread(&bad, &b, &digest(1), &mut |h, t| two_cores(h, t));
+    assert_eq!(e, Err(Error::SelfCheck("a kept node of the stateless key")));
+    assert_eq!(e, sign(&bad, &b, &digest(1)));
+}
+
+/// A `both` that does not keep its promise at one of its calls, whichever: a half left out gives
+/// an error, also when the other half runs twice, and a half run again gives the right signature.
+/// Never another signature: a second one for the same digest would not be counted.
+#[test]
+fn a_both_that_misbehaves() {
+    let key = key();
+    // how often each half runs at the bad call
+    let modes: [(usize, usize); 8] = [(0, 0), (1, 0), (0, 1), (2, 0), (0, 2), (2, 1), (1, 2), (2, 2)];
+    let mut skipped_hits = 0;
+    for t in 1..=4 {
+        let d = digest(t);
+        let b = Budget { limit: 5, count: 1, last: Some(d) };
+        let want = sign(&key, &b, &d);
+        let mut calls = 0;
+        let good = sign_spread(&key, &b, &d, &mut |h, t| {
+            calls += 1;
+            two_cores(h, t)
+        });
+        assert_eq!(good, want);
+        for bad in 0..calls {
+            for (first, second) in modes {
+                let mut call = 0;
+                let got = sign_spread(&key, &b, &d, &mut |here, there| {
+                    let (first, second) = if call == bad { (first, second) } else { (1, 1) };
+                    call += 1;
+                    (0..second).for_each(|_| there());
+                    (0..first).for_each(|_| here());
+                });
+                if first == 0 || second == 0 {
+                    assert_eq!(got, Err(Error::Invalid("one of the two halves of a signature did not run")));
+                    // the call where the least hit is: without this error, a later hit would sign
+                    skipped_hits += (bad + 2 == calls) as usize;
+                } else {
+                    assert_eq!(got, want, "call {bad} of {calls}: {first} and {second} runs");
+                }
+            }
+        }
+        // the halves swapped at every call: each still does its own work
+        assert_eq!(sign_spread(&key, &b, &d, &mut |h, t| two_cores(t, h)), want);
+    }
+    assert_eq!(skipped_hits, 4 * 5);
 }

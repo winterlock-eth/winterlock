@@ -58,7 +58,8 @@
 //!   and finding the candidate again
 //! ```
 //!
-//! The parts do not count signatures and do not check the signature.
+//! The parts do not count signatures and do not check the signature. A caller signs over two cores
+//! with [`crate::leansphincs160_budget::sign_spread`], which does both.
 //!
 //! Signing is deterministic: a key and a message give one signature. Each of its four searches
 //! (the randomizer, and the counter of each layer's WOTS+C signature) stops after [`ATTEMPTS`]
@@ -380,7 +381,22 @@ pub fn nodes(p: &Node, seed: &[u8; 32], level: u32, first: u32, out: &mut [Node]
     }
 }
 
+/// What runs two pieces of work at the same time and returns when both are done, the first on the
+/// caller's core and the second on the other: the board's `Platform::both`, or two threads. One
+/// core runs them one after the other, in any order. It must run each of the two; running one
+/// again repeats its work and changes nothing.
+pub type Both<'a> = dyn FnMut(&mut (dyn FnMut() + Send), &mut (dyn FnMut() + Send)) + 'a;
+
+/// How many candidates each core tries in one round of the randomizer search over two cores. A
+/// round without a hit costs both cores this many permutations (and one more for R_0), and a round
+/// hits with probability 0.22 for the standard profile: 4.5 rounds and about 580 permutations a
+/// core on average, where the least possible is 512.
+const GRIND_CHUNK: u64 = 128;
+/// The 17 FORS trees cost as much as 61 one-time keys: 37,366 permutations and 37,393.
+const FORS_IN_LEAVES: usize = 61;
+
 const NO_RANDOMIZER: Error = Error::Invalid("no randomizer in 2^32 tries puts the signature under a kept leaf");
+const HALF_RUN: Error = Error::Invalid("one of the two halves of a signature did not run");
 
 /// A leanSPHINCS:160-v1 key of one profile, stored from level c of the kept part of its top tree
 /// up. Holds the secret seed and the randomizer's secret.
@@ -513,12 +529,65 @@ impl Key {
     /// bytes, checked with [`verify_proof`] before it is returned. One signing request, as
     /// [`Key::sign`].
     pub fn member_proof(&self, digest: &[u8; 32]) -> Result<Vec<u8>, Error> {
+        self.checked_proof(digest, &self.sign(&message(digest))?)
+    }
+
+    /// The member's proof with this signature of `digest` ‖ 0^8, if it is one.
+    fn checked_proof(&self, digest: &[u8; 32], sig: &[u8]) -> Result<Vec<u8>, Error> {
         let pk = self.public_key();
-        let made = proof(&pk, &self.sign(&message(digest))?)?;
+        let made = proof(&pk, sig)?;
         if !verify_proof(&key_material(&pk), digest, &made) {
             return Err(Error::SelfCheck("stateless signature"));
         }
         Ok(made)
+    }
+
+    /// [`Key::member_proof`] over two cores: the same bytes. `both` runs the two halves of each
+    /// phase ([`Both`]).
+    ///
+    /// The randomizer search goes in rounds; the least hit wins, as on one core. Then one half is
+    /// all 17 FORS trees and a few one-time keys, and the other half is the other one-time keys:
+    /// within one one-time key of each other. The rest ([`Key::finish`]) and the check run on the
+    /// caller's core.
+    ///
+    /// An error if `both` did not run both halves. The check at the end does not replace this: a
+    /// later hit than the least one also gives a signature that verifies, but a second one for the
+    /// same digest, which a budget does not count.
+    pub(crate) fn member_proof_spread(&self, digest: &[u8; 32], both: &mut Both<'_>) -> Result<Vec<u8>, Error> {
+        let m = message(digest);
+        let i = self.grind_spread(&m, ATTEMPTS, both)?;
+        let n = self.leaves_per_signature();
+        let cut = (n - FORS_IN_LEAVES).div_ceil(2);
+        let (mut here, mut there) = (None, None);
+        both(&mut || here = Some((self.fors_part(&m, i, 0..K), self.leaves_part(&m, i, 0..cut))), &mut || {
+            there = Some(self.leaves_part(&m, i, cut..n))
+        });
+        let ((fors, first), rest) = here.zip(there).ok_or(HALF_RUN)?;
+        let (fors, mut leaves) = (fors?, first?);
+        leaves.extend(rest?);
+        let sig = self.finish(&m, i, &fors, leaves)?;
+        drop(fors); // 4,080 bytes that the check needs no more
+        self.checked_proof(digest, &sig)
+    }
+
+    /// The least candidate below `attempts` that hits, found over two cores in rounds of
+    /// [`GRIND_CHUNK`] candidates each. Each half says that it ran, so a half that did not run is
+    /// not taken for one without a hit.
+    fn grind_spread(&self, m: &[u8; MSG_BYTES], attempts: u64, both: &mut Both<'_>) -> Result<u64, Error> {
+        let mut from = 0;
+        while from < attempts {
+            let next = from + GRIND_CHUNK;
+            let (mut here, mut there) = (None, None);
+            both(&mut || here = Some(self.grind_range(m, from, GRIND_CHUNK)), &mut || {
+                there = Some(self.grind_range(m, next, GRIND_CHUNK))
+            });
+            let (first, second) = here.zip(there).ok_or(HALF_RUN)?;
+            if let Some(i) = first.or(second) {
+                return if i < attempts { Ok(i) } else { Err(NO_RANDOMIZER) };
+            }
+            from = next + GRIND_CHUNK;
+        }
+        Err(NO_RANDOMIZER)
     }
 
     /// The least candidate i in `from .. from + count`, below [`ATTEMPTS`], whose randomizer
@@ -1009,6 +1078,53 @@ mod tests {
         assert_eq!(by_one, add(&n, 1));
         assert_eq!(by_one[NB - 3..], [1, 0, 0]);
         assert_eq!(add(&n, u64::MAX)[NB - 9..], [1, 0, 0, 0, 0, 0, 0, 0xFF, 0xFE]);
+    }
+
+    /// The search over two cores: the least hit, as on one core, in any order of the halves. No
+    /// result at the end of the candidates, and none if a half did not run in any one round, also
+    /// when the other half has a hit. A search needs P, the root and the randomizer's secret only,
+    /// so the kept nodes are made up here.
+    #[test]
+    fn search_over_two_cores() {
+        let key = Key::from_nodes(&[3; 32], Profile::Standard, 10, vec![[5; NB]]).unwrap();
+        let (mut by_first, mut by_second) = (0, 0);
+        for t in 0..24u8 {
+            let m = message(&[t; 32]);
+            let least = key.grind_range(&m, 0, ATTEMPTS).unwrap();
+            if (least / GRIND_CHUNK) % 2 == 0 { by_first += 1 } else { by_second += 1 }
+            let mut rounds = 0;
+            let found = key.grind_spread(&m, ATTEMPTS, &mut |here, there| {
+                rounds += 1;
+                here();
+                there();
+            });
+            assert_eq!((found, rounds), (Ok(least), least / (2 * GRIND_CHUNK) + 1));
+            let mut reversed = |here: &mut (dyn FnMut() + Send), there: &mut (dyn FnMut() + Send)| {
+                there();
+                here();
+            };
+            assert_eq!(key.grind_spread(&m, ATTEMPTS, &mut reversed), Ok(least));
+            // the candidates end just after the hit, just before it, and at once
+            assert_eq!(key.grind_spread(&m, least + 1, &mut reversed), Ok(least));
+            assert_eq!(key.grind_spread(&m, least, &mut reversed), Err(NO_RANDOMIZER));
+            assert_eq!(key.grind_spread(&m, 0, &mut reversed), Err(NO_RANDOMIZER));
+            for bad in 0..rounds {
+                for first in [true, false] {
+                    let mut round = 0;
+                    let found = key.grind_spread(&m, ATTEMPTS, &mut |here, there| {
+                        if round != bad || first {
+                            here();
+                        }
+                        if round != bad || !first {
+                            there();
+                        }
+                        round += 1;
+                    });
+                    assert_eq!(found, Err(HALF_RUN), "round {bad} of {rounds}");
+                }
+            }
+        }
+        assert!(by_first > 0 && by_second > 0, "hits in both halves");
     }
 
     /// The parts of a digest, with every bit of the index and of the FORS indices set in turn.

@@ -5,7 +5,7 @@
 //! Experimental, as [`crate::leansphincs160`] is. This module adds no rule of its own to the
 //! machine and holds no storage. The caller holds the budget (the limit, the count and the digest
 //! recorded last) and the durable records behind it. [`sign`] asks the machine, and signs only
-//! when it says sign: for the digest recorded last.
+//! when it says sign: for the digest recorded last. [`sign_spread`] is the same over two cores.
 //!
 //! The caller's loop, the one in `device/src/stateless.rs` with [`sign`] in the place of `decide`:
 //!
@@ -63,7 +63,7 @@
 use alloc::vec::Vec;
 
 use crate::Error;
-use crate::leansphincs160::{Key, PK_BYTES, STANDARD_LIMIT};
+use crate::leansphincs160::{Both, Key, PK_BYTES, STANDARD_LIMIT};
 use crate::stateless::budget::{self, Budget, Decision, Digest};
 
 /// The limit a device sets for a key of the standard profile that it made itself: half of
@@ -137,6 +137,30 @@ pub fn replay(limit: u64, records: &[u8]) -> Result<Budget, Error> {
 /// profile's, a count above the limit, or a last digest without a count. Also the signer's own
 /// errors ([`Key::member_proof`]): the record of that digest stays counted.
 pub fn sign(key: &Key, budget: &Budget, digest: &Digest) -> Result<Step, Error> {
+    step(key, budget, digest, || key.member_proof(digest))
+}
+
+/// [`sign`] over two cores: the same answer, the same bytes and the same errors, by the same call
+/// of `decide`. `both` runs two pieces of work at the same time ([`Both`]); on the board it is
+/// `&mut |here, there| platform.both(here, there)`. It is called only when the machine says sign.
+///
+/// The caller waits for about 48,000 permutations on average with a key of the standard profile
+/// stored from level 1, where [`sign`] takes about 87,000: the longer half of each phase, and
+/// about 8,200 on one core at the end, of which 920 are the check of the signature.
+///
+/// Also an error, and no signature, if `both` did not run each of its two pieces.
+pub fn sign_spread(key: &Key, budget: &Budget, digest: &Digest, both: &mut Both<'_>) -> Result<Step, Error> {
+    step(key, budget, digest, || key.member_proof_spread(digest, both))
+}
+
+/// What the machine says about `digest`. `prove` makes the member's proof of it, checked, and is
+/// called only when the machine says sign.
+fn step(
+    key: &Key,
+    budget: &Budget,
+    digest: &Digest,
+    prove: impl FnOnce() -> Result<Vec<u8>, Error>,
+) -> Result<Step, Error> {
     if budget.limit > key.profile().limit() {
         return Err(Error::Invalid("a budget above the limit of the key's profile"));
     }
@@ -146,6 +170,6 @@ pub fn sign(key: &Key, budget: &Budget, digest: &Digest) -> Result<Step, Error> 
     Ok(match budget::decide(budget, digest) {
         Decision::Spent => Step::Spent,
         Decision::Write(d) => Step::Write(d),
-        Decision::Sign => Step::Signed(Signed(key.member_proof(digest)?)),
+        Decision::Sign => Step::Signed(Signed(prove()?)),
     })
 }
