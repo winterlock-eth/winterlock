@@ -84,6 +84,21 @@ pub fn safe_tx(v: &Value) -> SafeTx {
     }
 }
 
+/// Runs two pieces of work at the same time on two threads, as the board does on its two cores. In
+/// WebAssembly, which has no threads here, one after the other.
+pub fn two_cores(here: &mut (dyn FnMut() + Send), there: &mut (dyn FnMut() + Send)) {
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::scope(|s| {
+        s.spawn(there);
+        here();
+    });
+    #[cfg(target_arch = "wasm32")]
+    {
+        here();
+        there();
+    }
+}
+
 /// Every position in a buffer of length `n` worth flipping: the ends and a spread between.
 pub fn positions(n: usize) -> Vec<usize> {
     let mut p: Vec<usize> = (0..n).step_by((n / 23).max(1)).collect();
