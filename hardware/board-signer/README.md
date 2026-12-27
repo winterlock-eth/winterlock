@@ -3,6 +3,8 @@
 An ESP32 with a 128×64 OLED and two buttons that signs payments for a wallet.
 It holds payment keys of the type `leanSPHINCS:160-v1` and nothing else.
 
+**For test networks and test money only.**
+
 **Not released.** The board makes keys and signs payments and messages in tests
 on a computer. No board has run this firmware, and neither has an emulator. Both
 release scripts exit with an error, the firmware build rejects `release-image`,
@@ -20,15 +22,17 @@ the ESP32 firmware. The [screens](screens/contact-sheet.png) show every step.
 - **A key.** The wallet asks for one, for one Safe on one network. The board
   shows what the key is for. Once this is approved, the board makes the key from
   its own random bytes and 32 of the wallet's, and stores it. It signs a proof
-  that it has the key and shows the key's check code: eight words. The device
-  with the wallet's words shows them too, before it allows the key.
+  that it has the key and shows the key's check code: eight words, which are not
+  recovery words. The device with the wallet's words shows them too, before it
+  allows the key.
 - **Payments and messages.** The board shows the request page by page and signs
   it once the last page is approved. The digest is recorded and read back before
   the signature exists.
 - **No words.** The board shows no recovery words and has no recovery. If it is
   lost, the wallet's manager allows a new key on another board.
 - **Unlock.** The PIN is asked at every start. Each try is recorded before it is
-  checked. Three wrong PINs in a row erase the board.
+  checked. Three wrong PINs in a row erase the board. Each digit starts at a
+  random one, so the number of presses says next to nothing about it.
 - **Erase** from the menu, with a confirmation. If the partition holds another
   firmware's data, the board says so and changes nothing. It erases such data
   only after two warnings, each confirmed by a hold of its own.
@@ -68,7 +72,9 @@ if it was the last one.
 the key. A field without a page must have the one value that the board checks
 for it, or the request is refused.
 
-- **A payment:** amount, full recipient, Safe, network, nonce.
+- **A payment:** amount and nonce on the first page, full recipient, Safe,
+  network. An approved payment has no end: it can go through until its nonce is
+  used. The first page says so.
 - **A known token:** the amount in its unit, the full recipient, the token's
   contract. The list is the phone's.
 - **An unknown token:** the raw units, the full contract and recipient, and that
@@ -78,16 +84,32 @@ for it, or the request is refused.
   give others rights have a warning.
 - **A network fee:** the highest expected amount, both gas numbers, the full
   receiver.
-- **A message:** the whole text. A character that the display does not have is
-  shown as a code such as `\u{fc}`. Bytes that are not text are shown as hex.
-- **A new key:** what it may do, the full Safe, the network, the key type and the
-  date in the request. The board has no clock. It says that it can't check the
-  date.
+- **A message:** the whole text, so that no two messages look the same. `\n` marks
+  a line's end. A `\` at the end of a line joins a long word with its rest. A
+  backslash is shown as two. A character that the display does not have is shown
+  by its number, such as `\u{fc}`, and so is a space that nobody could see
+  (`\u{20}`). Bytes that are not text are shown as hex.
+- **A new key:** what it may do, the full Safe, the network, the key type, which of
+  the four keys it would be, and the date and time in the request. If the board
+  has a key for that Safe already, a page says so. The board has no clock. It says
+  that it can't check the date.
 - **The site's name**, as what the computer says.
 
 A call and an unreadable message take two approvals, each a hold of its own.
-Every review has at least two pages. A request can arrive while the user already
-holds both buttons for another screen, and that hold approves nothing.
+The last page repeats the amount, or that it is a call, a message or a
+cancellation, with the nonce and the network.
+
+**A request can't change under a press.** A false computer could try to swap it
+while the user presses a button.
+
+- The board takes a request only on its home screen. Until then it answers that
+  it is busy.
+- A press that began before a request was shown counts for nothing.
+- If the computer gives up a request that is shown, the board says "Cancelled by
+  the computer". It takes no other one until the user holds both buttons.
+
+**Refused early.** The board refuses a key that could not be registered or proved
+before it asks, not after it has made one.
 
 **Less than the phone.** The board does not remember nonces. It shows the nonce,
 and it does not warn when it signed another payment with the same one.
@@ -105,6 +127,11 @@ vary a key of this type for about three hashes a try.
 
 Signing goes through [the core's signature budget](../../core/README.md#the-signature-budget)
 in one function, on both cores.
+
+**A computing error during a signature can weaken the key.** The board checks
+each signature before it gives it out. That does not find every error: a wrong
+one-time key inside can still give a signature that is valid
+([core](../../core/README.md), "What the check at the end does not find").
 
 ## Storage
 
@@ -216,6 +243,9 @@ cargo run --locked --release -p winterlock-board --example screens -- screens/al
 
 - [Requests](logic/tests/requests.rs): the shared vectors, one wallet from the
   enrolment to a payment, the pages of each kind, refusals.
+- [Presses](logic/tests/presses.rs): the firmware's button loop with a computer
+  that swaps the request at every moment of a press or a hold.
+  [Random runs](logic/tests/fuzz.rs) of requests, frames and buttons.
 - [Signing](logic/tests/sign.rs): the review, a repeated request, a small limit,
   two keys, restarts. [Flows](logic/tests/flows.rs): setup, unlock, wrong PINs,
   erase, damaged and other data.
@@ -245,7 +275,7 @@ cargo build --release --locked
 cargo check --locked --bins --features test-hooks,touch-buttons
 ```
 
-The app image has 374,944 bytes, 36% of its partition.
+The app image has 382,224 bytes, 36% of its partition.
 
 [The QEMU harness](tools/qemu_flows.py) needs Espressif's QEMU and a test image.
 It checks each signature with upstream's reference signer, against digests of its
@@ -265,9 +295,11 @@ a second and core (`docs/decisions.md`, 2026-12-07): about 30 s for a key and
 about 5 s for a signature, both on two cores. A signature's time varies, because
 it searches: the slowest of 4,096 counted ones would take about 7 s.
 
-**Memory is not measured on the chip.** On a computer the logic uses at most
-107,000 bytes of heap at once, for a request of 16,384 bytes with a key open, and
-39,000 to make a key. The firmware has 180,224 bytes in two parts.
+**Memory is not measured on the chip.** Counted with 32-bit pointers on a
+computer, the logic uses at most 96,235 bytes of heap at once, for a message of
+2,000 spaces with a key open and the start of another request waiting. The
+largest single piece has 24,048 bytes. [A test](logic/tests/heap.rs) keeps an
+upper limit. The firmware has 180,224 bytes in two parts.
 
 ## Hardware
 

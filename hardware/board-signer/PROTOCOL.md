@@ -57,15 +57,22 @@ boot messages, split frames, checksums and status retries. Deterministic
 - **Refusals.** A request that the board does not sign gets code 10 and a
   sentence, most of them the request crate's. Nothing is shown on the board. A
   locked board answers SIGN and ENROL with code 5.
-- **One request at a time.** SETUP, SIGN and ENROL wait for the user. Meanwhile
-  the board answers STATUS and CANCEL and refuses another request with code 4.
+- **One request at a time, from the home screen.** SETUP, SIGN and ENROL wait for
+  the user. An unlocked board takes SIGN and ENROL only while it shows its home
+  screen. Otherwise it answers code 4: during another request, and until the user
+  has left the result of the last one, a new key's check code or the menu. STATUS
+  has the same as its busy byte. A client asks the user to finish on the board and
+  tries again.
 - **CANCEL** ends the request that waits: first that request gets an ERROR with
-  code 9, then CANCEL its answer. It also leaves a question about an erase.
+  code 9, then CANCEL its answer. If a review was shown, the board says that the
+  computer cancelled it. It stays busy (code 4) until the user holds both
+  buttons. CANCEL also leaves a question about an erase.
 - **While the board computes** it does not read the port: about half a minute
   for a key, some seconds for a signature. Bytes sent then can be lost. A CANCEL
   sent after the user approved comes too late.
-- **A lost reply.** Send the same request again. The user approves it again, and
-  the reply has the same bytes. An enrolment finds the key it made.
+- **A lost reply.** Send the same request again once the board is not busy. The
+  user approves it again, and the reply has the same bytes. An enrolment finds
+  the key it made.
 - **No request erases the board.** An erase is asked for and confirmed on the
   board. STATUS shows the result.
 
@@ -76,7 +83,7 @@ boot messages, split frames, checksums and status retries. Deterministic
 | Level | 1 | 8 |
 | Version | text | The firmware's version |
 | State | 1 | 0 blank, 1 locked, 2 unlocked, 3 damaged, 4 other data, 5 erase failed |
-| Busy | 1 | 1 while a request waits for the user |
+| Busy | 1 | 1 while the board would answer SIGN with code 4, or while a setup waits |
 | Used, size | 4, 4 | Bytes of the storage in use, its size |
 | Slots | 1 | The most keys that the board holds: 4 |
 | Keys | 1 | The number of keys that follow, in the order of their slots |
