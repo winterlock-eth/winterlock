@@ -6,7 +6,8 @@
 //! press. Both pressed together count once they have been held for [`Timing::hold_ms`]; letting
 //! go of both earlier counts as nothing. Nothing counts until both buttons have been seen
 //! released once: a button held at start, a stuck one, or a pin that reads pressed all the time
-//! (an emulator) never confirms anything.
+//! (an emulator) never confirms anything. The same holds after [`Buttons::forget`]: a press that
+//! began before a screen changed under it doesn't count for the new one.
 
 /// A button event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +120,13 @@ impl Buttons {
         }
     }
 
+    /// Forgets the press that is under way, also one that isn't debounced yet: nothing counts until
+    /// both buttons have been seen released.
+    pub fn forget(&mut self) {
+        self.armed = false;
+        self.gesture = Gesture::Idle;
+    }
+
     /// Whether either button is down now (debounced), e.g. to wait for a release.
     pub fn any_down(&self) -> bool {
         self.left.stable || self.right.stable
@@ -181,6 +189,28 @@ mod tests {
         // then a real press counts
         let e = run(&[(3000, true, true), (100, false, false), (100, false, true), (100, false, false)]);
         assert_eq!(e.iter().map(|x| x.1).collect::<Vec<_>>(), [Button::Right]);
+    }
+
+    /// A press or a hold that is under way when it is forgotten gives no event, however far it got.
+    /// The next one counts.
+    #[test]
+    fn a_forgotten_press_never_counts() {
+        for at in 0..160 {
+            for hold in [false, true] {
+                let mut b = Buttons::new(Timing::default());
+                let mut events = Vec::new();
+                let len = if hold { 1500 } else { 100 };
+                for t in 0..4000u64 {
+                    let down = (50..50 + len).contains(&t);
+                    if t == 50 + at.min(len - 1) {
+                        b.forget();
+                    }
+                    let again = (3000..3100).contains(&t);
+                    events.extend(b.sample(t, hold && down, down || again).map(|e| (t, e)));
+                }
+                assert!(matches!(events[..], [(3120.., Button::Right)]), "{at} {hold}: {events:?}");
+            }
+        }
     }
 
     #[test]

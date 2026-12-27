@@ -162,6 +162,10 @@ impl Deframer {
     }
 
     pub fn push(&mut self, bytes: &[u8]) {
+        // a long frame gets its whole room in one step: doubling would take twice of it
+        if self.buf.len() + bytes.len() > self.buf.capacity().max(1024) {
+            self.buf.reserve_exact(MAX_PAYLOAD + OVERHEAD + bytes.len());
+        }
         self.buf.extend_from_slice(bytes);
     }
 

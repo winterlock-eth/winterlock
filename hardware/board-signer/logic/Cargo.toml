@@ -1,6 +1,6 @@
 [package]
 name         = "winterlock-board"
-version      = "0.6.0"
+version      = "0.6.1"
 edition      = "2024"
 rust-version = "1.88"
 description  = "The board's payment signer without its hardware: button events and link frames in, 128x64 screens and frames out, over winterlock-core and a NOR flash. no_std with alloc."

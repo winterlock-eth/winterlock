@@ -15,7 +15,7 @@ use winterlock_core::flat_owner::Word;
 use winterlock_core::leansphincs160::key_material;
 use winterlock_request::{Body as Asked, Management, Profile, Refusal, Request as Signing};
 
-use crate::review::{self, Page, UNSHOWN, possession};
+use crate::review::{self, Page, Place, UNSHOWN, possession};
 use crate::store::Binding;
 
 /// The refusal of a key that has recorded as many digests as it may.
@@ -98,19 +98,32 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                     return Err(refused(OTHER_TYPE));
                 }
                 let known = self.enrolled(&r).map_err(refused)?;
+                let keys = self.store.keys();
                 match known {
                     Some(slot) => {
-                        let material = self.store.keys()[slot as usize].material();
+                        let material = keys[slot as usize].material();
                         self.can_sign(slot, &possession(&r, material).map_err(refused)?)?;
                     }
-                    None if self.store.keys().len() >= MAX_KEYS => return Err(refused(NO_PLACE)),
+                    None if keys.len() >= MAX_KEYS => return Err(refused(NO_PLACE)),
                     None if self.store.stopped() => return Err(store_fail(StoreError::Stopped)),
-                    None => {}
+                    None => {
+                        // Whether a key for this place could be registered and proved, tried with
+                        // 32 bytes in the place of its material: refused now, not after the user
+                        // approved and the board made a key.
+                        r.registration(r.hash).map_err(refused)?;
+                        possession(&r, r.hash).map_err(refused)?;
+                    }
                 }
-                (
-                    What::Enrol { app_random },
-                    review::enrolment(&r, known.is_some()),
-                )
+                let place = Place {
+                    number: known.map_or(keys.len(), |slot| slot as usize) + 1,
+                    of: MAX_KEYS,
+                    known: known.is_some(),
+                    another: keys.iter().enumerate().any(|(slot, k)| {
+                        (k.binding.chain, k.binding.safe) == (r.chain, g.scope)
+                            && known != Some(slot as u8)
+                    }),
+                };
+                (What::Enrol { app_random }, review::enrolment(&r, &place))
             }
             _ => {
                 let text =
@@ -193,10 +206,11 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             what,
             mut pages,
         } = job;
-        let first = pages.swap_remove(0);
+        let last = pages.pop().expect("a review has pages");
+        let what_for = pages[0].title;
         let done = match what {
             What::Vote { slot, digest } => self
-                .sign(slot, &digest, first.title)
+                .sign(slot, &digest, what_for)
                 .map(|signed| (request.reply(&[signed.member_proof()]), None)),
             What::Enrol { app_random } => {
                 self.enrol(&request, &app_random)
@@ -213,12 +227,10 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                 self.send(ty::A_REPLY, id, &reply);
                 self.go(match new {
                     Some(slot) => Mode::NewKey(slot, 0),
+                    // what the last page said stays on the screen
                     None => Mode::Result {
                         title: "Signed",
-                        lines: core::iter::once(first.title.to_string())
-                            .chain(first.lines)
-                            .take(ui::ROWS)
-                            .collect(),
+                        lines: last.lines().map(String::from).collect(),
                     },
                 });
             }
@@ -341,16 +353,16 @@ const NOT_SIGNED: &str = "The signature could not be made.";
 
 /// A review's page as the board shows it.
 pub(super) fn page_screen(pages: &[Page], i: usize) -> Screen {
-    let Page { title, lines, gate } = &pages[i];
+    let page = &pages[i];
     let left = if i == 0 { "< reject" } else { "< back" };
-    let right = match (i + 1 == pages.len(), gate) {
+    let right = match (i + 1 == pages.len(), page.gate) {
         (true, _) => "hold both: approve",
         (false, true) => "hold both: go on",
         _ => "next >",
     };
     let screen = Screen {
-        body: Body::Lines(lines.clone()),
-        ..Screen::lines(title, &[], left, right)
+        body: Body::Lines(page.lines().map(String::from).collect()),
+        ..Screen::lines(page.title, &[], left, right)
     };
     screen.with_corner(&format!("{}/{}", i + 1, pages.len()))
 }

@@ -25,7 +25,7 @@ use winterlock_core::leansphincs160_budget::{Signed, Step};
 use winterlock_core::stateless::budget::{self, Decision, Digest};
 
 use crate::entry::PinPad;
-use crate::input::Button;
+use crate::input::{Button, Buttons, Timing};
 use crate::keys::{self, ROUNDS};
 use crate::platform::{Platform, Secret};
 use crate::proto::{self, Code, Fail, Request, Writer, ty};
@@ -75,6 +75,9 @@ enum Mode {
     /// The new key's check code, then what to do with it.
     NewKey(u8, u8),
     Review(Box<Job>, usize),
+    /// The computer gave up a request that was shown. A hold of both buttons leaves this screen, so
+    /// a press that was meant for the review can't.
+    Cancelled,
     Result {
         title: &'static str,
         lines: Vec<String>,
@@ -82,6 +85,8 @@ enum Mode {
 }
 
 const CODE: &str = "Key check code";
+/// Beside a check code: nobody should write these words down, or type them anywhere.
+const NOT_WORDS: &str = "Not recovery words";
 const ERASE: &str = "Erase this board";
 const MENU: [&str; 3] = [CODE, ERASE, "Back"];
 
@@ -97,6 +102,9 @@ pub struct Board<F: NorFlash, P: Platform> {
     /// The key that signed last, open until another one signs.
     open: Option<(u8, Key)>,
     screen: Screen,
+    /// Screens drawn so far.
+    drawn: u32,
+    buttons: Buttons,
     version: &'static str,
 }
 
@@ -174,6 +182,8 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             unlocked: false,
             open: None,
             screen,
+            drawn: 0,
+            buttons: Buttons::new(Timing::default()),
             version,
         };
         if opened == Opened::Wiped {
@@ -199,7 +209,9 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         self.unlocked
     }
 
-    /// Whether a signer request can start now.
+    /// Whether a signer request can start now: only on the home screen. So it never takes the place
+    /// of something that the user is reading or answering, and what the board says stays until the
+    /// user leaves it.
     fn usable(&self) -> Result<(), Fail> {
         if self.pending().is_some() {
             return Err(Fail::new(
@@ -208,7 +220,11 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             ));
         }
         match self.store.phase() {
-            Phase::Ready if self.unlocked => Ok(()),
+            Phase::Ready if self.unlocked && matches!(self.mode, Mode::Home) => Ok(()),
+            Phase::Ready if self.unlocked => Err(Fail::new(
+                Code::Busy,
+                "the board shows something: finish that on the board first",
+            )),
             Phase::Ready => Err(Fail::new(Code::Locked, "enter the PIN on the board first")),
             Phase::Blank => Err(Fail::new(Code::NotSetUp, "the board isn't set up")),
             p => Err(phase_fail(p)),
@@ -219,6 +235,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
 
     fn go(&mut self, mode: Mode) {
         self.mode = mode;
+        self.drawn = self.drawn.wrapping_add(1);
         self.screen = self.build_screen();
         show(&mut self.platform, &self.screen);
     }
@@ -228,16 +245,33 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         show(&mut self.platform, &self.screen);
     }
 
+    /// A PIN pad whose digits start at random.
+    fn pad(&mut self) -> PinPad {
+        PinPad::new(self.digit())
+    }
+
+    /// A digit from the board's generator, each as likely as the others.
+    fn digit(&mut self) -> u8 {
+        let mut b = [0u8];
+        loop {
+            self.platform.random(&mut b);
+            if b[0] < 250 {
+                return b[0] % 10;
+            }
+        }
+    }
+
     /// Back to where the board rests: home if unlocked, else the PIN or what the storage says.
     fn rest(&mut self) {
-        self.go(match self.store.phase() {
+        let mode = match self.store.phase() {
             Phase::Blank => Mode::Blank,
             Phase::Ready if self.unlocked => Mode::Home,
-            Phase::Ready => Mode::Locked(PinPad::new()),
+            Phase::Ready => Mode::Locked(self.pad()),
             Phase::Damaged(why) => Mode::Damaged(why),
             Phase::Other(_) => Mode::Other(0),
             Phase::Failed => Mode::Failed,
-        });
+        };
+        self.go(mode);
     }
 
     fn result(&mut self, title: &'static str, text: &str) {
@@ -424,7 +458,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             Mode::Keys(i) => {
                 let last = i + 1 == 2 * self.store.keys().len();
                 Screen {
-                    left: "< back".into(),
+                    left: if i % 2 == 0 { NOT_WORDS } else { "< back" }.into(),
                     right: if last { "" } else { "next >" }.into(),
                     ..self.key_screen(i / 2, i % 2)
                 }
@@ -470,6 +504,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                 "next >",
             ),
             Mode::NewKey(slot, 0) => Screen {
+                left: NOT_WORDS.into(),
                 right: "next >".into(),
                 ..self.key_screen(*slot as usize, 0)
             },
@@ -485,6 +520,12 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                 "next >",
             ),
             Mode::Review(job, page) => page_screen(&job.pages, *page),
+            Mode::Cancelled => s(
+                "Cancelled",
+                &["Cancelled by the", "computer. Nothing was", "signed."],
+                "",
+                "hold both: ok",
+            ),
             Mode::Result { title, lines } => Screen {
                 body: Body::Lines(lines.clone()),
                 ..s(title, &[], "", "next >")
@@ -494,6 +535,15 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
 
     // --- buttons ---
 
+    /// One sample of the two buttons' levels (true: pressed), every few milliseconds. A press that
+    /// was under way when the link changed the screen counts for nothing.
+    pub fn sample(&mut self, now_ms: u64, left: bool, right: bool) {
+        if let Some(b) = self.buttons.sample(now_ms, left, right) {
+            self.button(b);
+        }
+    }
+
+    /// A button event: from [`Board::sample`], or from a board without buttons of its own.
     pub fn button(&mut self, b: Button) {
         use Button::*;
         let mode = core::mem::replace(&mut self.mode, Mode::Blank);
@@ -509,11 +559,11 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                 pad.step(if b == Left { -1 } else { 1 });
                 Mode::Locked(pad)
             }
-            (Mode::Locked(mut pad), Both) => match pad.take() {
+            (Mode::Locked(mut pad), Both) => match pad.take(self.digit()) {
                 None => Mode::Locked(pad),
                 Some(pin) => return self.check_pin(pin),
             },
-            (Mode::WrongPin(_), Right | Both) => Mode::Locked(PinPad::new()),
+            (Mode::WrongPin(_), Right | Both) => Mode::Locked(self.pad()),
             // home and the menu
             (Mode::Home, Right) => Mode::Menu(0),
             (Mode::Home, Left) => Mode::Menu(MENU.len() - 1),
@@ -540,20 +590,20 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                 return self.rest();
             }
             (Mode::SetupIntro, Right) => Mode::PinIntro,
-            (Mode::PinIntro | Mode::PinMismatch, Right | Both) => Mode::PinNew(PinPad::new()),
+            (Mode::PinIntro | Mode::PinMismatch, Right | Both) => Mode::PinNew(self.pad()),
             (Mode::PinNew(mut pad), Left | Right) => {
                 pad.step(if b == Left { -1 } else { 1 });
                 Mode::PinNew(pad)
             }
-            (Mode::PinNew(mut pad), Both) => match pad.take() {
+            (Mode::PinNew(mut pad), Both) => match pad.take(self.digit()) {
                 None => Mode::PinNew(pad),
-                Some(pin) => Mode::PinAgain(PinPad::new(), pin),
+                Some(pin) => Mode::PinAgain(self.pad(), pin),
             },
             (Mode::PinAgain(mut pad, first), Left | Right) => {
                 pad.step(if b == Left { -1 } else { 1 });
                 Mode::PinAgain(pad, first)
             }
-            (Mode::PinAgain(mut pad, mut first), Both) => match pad.take() {
+            (Mode::PinAgain(mut pad, mut first), Both) => match pad.take(self.digit()) {
                 None => Mode::PinAgain(pad, first),
                 Some(mut pin) => {
                     let same = pin == first;
@@ -583,6 +633,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             {
                 Mode::Review(job, page + 1)
             }
+            (Mode::Cancelled, Both) => return self.rest(),
             (Mode::Result { .. }, Right | Both) => return self.rest(),
             // any other press changes nothing
             (mode, _) => mode,
@@ -683,8 +734,17 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         }
     }
 
-    /// Handles a frame from the app.
+    /// Handles a frame from the app. If it changes the screen, the press that is under way was for
+    /// the old one, and it counts for nothing.
     pub fn frame(&mut self, f: &proto::Frame) {
+        let drawn = self.drawn;
+        self.handle(f);
+        if self.drawn != drawn {
+            self.buttons.forget();
+        }
+    }
+
+    fn handle(&mut self, f: &proto::Frame) {
         if f.version != proto::VERSION {
             return self.fail(f.id, Fail::new(Code::BadVersion, "unknown frame version"));
         }
@@ -751,11 +811,15 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
     }
 
     /// The app gives up: the request that waits is answered, and a warning before an erase is left.
+    /// A review that was on the screen isn't replaced by the next one: the board says that it was
+    /// cancelled, and it stays busy until the user has left that screen.
     fn cancel(&mut self) {
         if let Some(id) = self.pending() {
             self.fail(id, Fail::new(Code::Cancelled, "cancelled by the app"));
-            self.setup = None;
-            self.rest();
+            match self.setup.take() {
+                Some(_) => self.rest(),
+                None => self.go(Mode::Cancelled),
+            }
         } else if matches!(self.mode, Mode::Other(_) | Mode::EraseConfirm) {
             self.rest();
         }
@@ -774,6 +838,8 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         let version = &format!("{} {}", proto::TEST_HOOKS_MARK, self.version);
         #[cfg(not(feature = "test-hooks"))]
         let version = self.version;
+        // whether a request would be told to wait
+        let busy = self.pending().is_some() || self.unlocked && !matches!(self.mode, Mode::Home);
         let (used, size) = self.store.usage();
         // the keys of a log that can't be read aren't the board's to give
         let keys = if self.store.phase() == Phase::Ready {
@@ -785,7 +851,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         w.u8(proto::LEVEL)
             .text(version)
             .u8(state)
-            .u8(self.pending().is_some() as u8)
+            .u8(busy as u8)
             .u32(used)
             .u32(size)
             .u8(MAX_KEYS as u8)

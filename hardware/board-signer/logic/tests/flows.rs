@@ -4,6 +4,7 @@
 mod common;
 
 use common::*;
+use winterlock_board::Board;
 use winterlock_board::input::Button::{Both, Left, Right};
 use winterlock_board::keys;
 use winterlock_board::platform::Secret;
@@ -12,7 +13,6 @@ use winterlock_board::sim::SimFlash;
 use winterlock_board::store::log::Log;
 use winterlock_board::store::{Other, Phase, rec};
 use winterlock_board::ui::Body;
-use winterlock_board::{Board, Platform};
 use winterlock_core::leansphincs160::{check_code, key_material};
 use winterlock_core::slip28;
 
@@ -71,10 +71,8 @@ fn a_setup_then_a_key_of_both_sides_randomness() {
         b.platform.jobs > keys::ROUNDS,
         "both cores make the nodes, and sign"
     );
-    // the board's half is what its generator gave after the PIN's salt; the app's is 32 nines
-    let mut random = [0u8; 64];
-    TestPlatform::new(Shared::new()).random(&mut random);
-    let entropy = keys::mix_entropy(&Secret(random[32..].try_into().unwrap()), &[9; 32]);
+    // the board's half is what its generator gave last; the app's is 32 nines
+    let entropy = keys::mix_entropy(&Secret(b.platform.random32), &[9; 32]);
     let key = slip28::leansphincs160_device_key(&entropy.0)
         .unwrap()
         .public_key();
@@ -470,23 +468,66 @@ fn an_erase_that_fails_blocks_the_board_until_a_restart() {
     assert_eq!(b.store().phase(), Phase::Blank);
 }
 
+/// Each digit of a PIN starts at another place, so the presses for the same PIN differ.
+#[test]
+fn a_pin_takes_other_presses_each_time() {
+    let mut b = boot(Shared::from(empty_flash()));
+    let (mut counts, mut starts) = (
+        std::collections::BTreeSet::new(),
+        std::collections::BTreeSet::new(),
+    );
+    for _ in 0..30 {
+        let rng = b.platform.random32;
+        assert_eq!(rng, [0; 32], "single bytes only");
+        let mut presses = Vec::new();
+        for d in PIN {
+            starts.insert(text(&b)[2].clone());
+            let before = b.platform.shown.len();
+            while !text(&b)[2].ends_with(&format!("[{d}]")) {
+                b.button(Right);
+            }
+            presses.push(b.platform.shown.len() - before);
+            b.button(Both);
+        }
+        counts.insert(presses);
+        while !text(&b)[2].ends_with("[OK]") {
+            b.button(Right);
+        }
+        b.button(Both);
+        assert!(b.unlocked());
+        // the generator goes on across this restart, as the chip's does
+        let platform = std::mem::replace(&mut b.platform, TestPlatform::new(Shared::new()));
+        let flash = Shared::from(platform.flash.snapshot());
+        b = Board::new(flash.clone(), TestPlatform { flash, ..platform }, "test").unwrap();
+    }
+    assert!(counts.len() > 25, "{counts:?}");
+    assert!(starts.len() > 30, "4 places, 10 digits: {starts:?}");
+}
+
 /// The test build's requests: button events count as presses.
 #[cfg(feature = "test-hooks")]
 #[test]
 fn test_hooks_press_buttons() {
     let mut b = boot(Shared::from(ready_flash().0));
-    // 2, 0, 2, 6, done
-    let pin = [2, 2, 3, 3, 2, 2, 3, 2, 2, 2, 2, 2, 2, 3, 1, 3];
-    request(&mut b, ty::TEST_BUTTONS, 3, &pin);
+    let shown = |b: &TestBoard, id| {
+        let p = &answer(b, id).unwrap().payload;
+        String::from_utf8_lossy(p).into_owned()
+    };
+    request(&mut b, ty::TEST_SCREEN, 3, &[]);
+    assert!(shown(&b, 3).contains("Enter PIN"));
+    // two, zero, two, six and OK, wherever each digit starts
+    for item in ["[2]", "[0]", "[2]", "[6]", "[OK]"] {
+        while !text(&b)[2].ends_with(item) {
+            request(&mut b, ty::TEST_BUTTONS, 4, &[2]);
+        }
+        request(&mut b, ty::TEST_BUTTONS, 5, &[3]);
+    }
     assert_eq!(
-        (answer(&b, 3).unwrap().ty, title(&b)),
+        (answer(&b, 5).unwrap().ty, title(&b)),
         (ty::A_SCREEN, "Winterlock")
     );
-    request(&mut b, ty::TEST_SCREEN, 4, &[]);
-    assert_eq!(
-        answer(&b, 4).unwrap().payload,
-        answer(&b, 3).unwrap().payload
-    );
-    request(&mut b, ty::TEST_BUTTONS, 5, &[4]);
-    assert_eq!(error(&b, 5).0, code(Code::BadPayload));
+    request(&mut b, ty::TEST_SCREEN, 6, &[]);
+    assert_eq!(shown(&b, 6), shown(&b, 5));
+    request(&mut b, ty::TEST_BUTTONS, 7, &[4]);
+    assert_eq!(error(&b, 7).0, code(Code::BadPayload));
 }

@@ -25,12 +25,12 @@ use winterlock_request::{
 
 use crate::ui::{COLS, ROWS, address_lines, wrap};
 
-/// A page of a review: a title and up to four lines. The board adds the page's number and what the
-/// buttons do.
+/// A page of a review: a title and up to four lines, kept as one text. The board adds the page's
+/// number and what the buttons do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
     pub title: &'static str,
-    pub lines: Vec<String>,
+    text: String,
     /// Both buttons, held, lead on: a first approval before the one that signs.
     pub gate: bool,
 }
@@ -48,10 +48,16 @@ pub fn network(chain: u64) -> Result<&'static str, Refusal> {
     }
 }
 
+impl Page {
+    pub fn lines(&self) -> impl Iterator<Item = &str> {
+        self.text.split('\n')
+    }
+}
+
 fn page(title: &'static str, lines: Vec<String>) -> Page {
     Page {
         title,
-        lines,
+        text: lines.join("\n"),
         gate: false,
     }
 }
@@ -83,25 +89,27 @@ fn address(title: &'static str, a: &Address, note: &str) -> Page {
     page(title, lines)
 }
 
-/// A number with its unit. One too long for a line continues on the next, with its unit after it.
-fn amount(title: &'static str, number: &str, unit: &str) -> Page {
+/// A number with its unit: on one line, or on as many as it needs.
+fn amount(number: &str, unit: &str) -> Vec<String> {
     let whole = format!("{number} {unit}");
-    if whole.len() <= COLS {
-        return page(title, vec![whole]);
-    }
-    let mut lines = cut(number);
-    if lines.len() < ROWS {
-        lines.push(unit.to_string()); // the longest ones leave no line; ETH is in the title
-    }
-    page(title, lines)
+    let line = |c: &[u8]| {
+        c.iter()
+            .map(|&b| b as char)
+            .collect::<String>()
+            .trim()
+            .to_string()
+    };
+    whole.as_bytes().chunks(COLS).map(line).collect()
 }
 
-/// Cuts a text without spaces into lines.
-fn cut(text: &str) -> Vec<String> {
-    text.as_bytes()
-        .chunks(COLS)
-        .map(|c| c.iter().map(|&b| b as char).collect())
-        .collect()
+/// The payment's number. Its label is short if the number fills the line.
+fn nonce_line(nonce: u64) -> String {
+    let line = format!("Nonce {nonce}");
+    if line.len() <= COLS {
+        line
+    } else {
+        format!("#{nonce}")
+    }
 }
 
 /// Bytes as hex, eight a line, in groups of two.
@@ -116,50 +124,97 @@ fn hex_lines(bytes: &[u8]) -> Vec<String> {
     bytes.chunks(8).map(groups).collect()
 }
 
-fn text_line(label: &str, value: u64) -> Vec<String> {
-    let one = format!("{label} {value}");
-    if one.len() <= COLS {
-        vec![one]
-    } else {
-        vec![label.to_string(), value.to_string()]
-    }
-}
-
-/// A text as the display can show it. Printable ASCII stays. A backslash becomes two, and any other
-/// character `\u{...}`, so no two texts look the same. Line ends stay.
+/// A text as the display can show it, so that no two texts look the same.
+///
+/// - A printable ASCII character is itself, and a backslash is two.
+/// - A line's end is `\n` at the end of a line.
+/// - Any other character is its number, `\u{...}`. So is a space that nobody could see: at the start
+///   or the end of a line, or after another space.
+///
+/// The returned text has a real line end after each `\n`. [`text_pages`] breaks longer lines.
 fn visible(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
+    let mut chars = text.chars().peekable();
+    // the start of a line, or after a space
+    let mut bare = true;
+    while let Some(c) = chars.next() {
         match c {
-            '\n' | ' '..='[' | ']'..='~' => out.push(c),
+            '\n' => out.push_str("\\n\n"),
+            ' ' if !bare && !matches!(chars.peek(), None | Some('\n')) => out.push(' '),
+            '!'..='[' | ']'..='~' => out.push(c),
             '\\' => out.push_str("\\\\"),
             c => out.push_str(&format!("{}", c.escape_unicode())),
         }
+        bare = matches!(c, ' ' | '\n');
     }
     out
 }
 
-/// The lines of a visible text: at its line ends, and else at a space or inside a word that is
-/// longer than a line. The space at such a cut isn't shown.
-fn text_lines(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    for line in text.split('\n') {
-        let mut rest = line;
-        while rest.len() > COLS {
-            let (shown, next) = match rest[..=COLS].rfind(' ') {
-                Some(at) if at > 0 => (at, at + 1),
-                _ => (COLS, COLS),
-            };
-            out.push(rest[..shown].to_string());
-            rest = &rest[next..];
+/// The bytes of the character that a visible text starts with: a code counts as one.
+fn first_len(text: &str) -> usize {
+    match text.as_bytes() {
+        [b'\\', b'u', ..] => text.find('}').map_or(text.len(), |i| i + 1),
+        [b'\\', _, ..] => 2,
+        _ => 1,
+    }
+}
+
+/// What of a line fits the display, and what is left. A line breaks at a space, which isn't shown:
+/// a line without a mark at its end goes on after one space. A word that is longer than a line
+/// breaks between two characters, and a `\` at the end joins the two parts.
+fn break_line(line: &str) -> (&str, &'static str, &str) {
+    if line.len() <= COLS {
+        return (line, "", "");
+    }
+    if let Some(at) = line[..=COLS].rfind(' ') {
+        return (&line[..at], "", &line[at + 1..]);
+    }
+    let mut at = 0;
+    loop {
+        let next = at + first_len(&line[at..]);
+        if next >= COLS {
+            return (&line[..at], "\\", &line[at..]);
         }
-        out.push(rest.to_string());
+        at = next;
+    }
+}
+
+/// A visible text over as many pages as it needs, each with `top` as its first line if it isn't
+/// empty.
+fn text_pages(title: &'static str, top: &str, text: &str) -> Vec<Page> {
+    let mut out: Vec<Page> = Vec::new();
+    let mut rows = ROWS;
+    for line in text.split_terminator('\n') {
+        let mut rest = line;
+        loop {
+            let (shown, joined, next) = break_line(rest);
+            if rows == ROWS {
+                rows = !top.is_empty() as usize;
+                let text = top.to_string();
+                out.push(Page {
+                    title,
+                    text,
+                    gate: false,
+                });
+            }
+            let page = &mut out.last_mut().expect("a page was begun").text;
+            if rows > 0 {
+                page.push('\n');
+            }
+            page.push_str(shown);
+            page.push_str(joined);
+            rows += 1;
+            rest = next;
+            if rest.is_empty() {
+                break;
+            }
+        }
     }
     out
 }
 
-/// Unix seconds as a date and time in UTC, up to the year 9999.
-fn date(seconds: u64) -> Option<String> {
+/// Unix seconds as a date and a time in UTC, up to the year 9999.
+fn date(seconds: u64) -> Option<[String; 2]> {
     let days = seconds / 86_400;
     if days >= 2_932_897 {
         return None; // 10000-01-01
@@ -173,10 +228,11 @@ fn date(seconds: u64) -> Option<String> {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + (month <= 2) as u64;
-    let (hour, minute) = (seconds % 86_400 / 3_600, seconds % 3_600 / 60);
-    Some(format!(
-        "{year:04}-{month:02}-{day:02} {hour:02}:{minute:02} UTC"
-    ))
+    let (hour, minute, second) = (seconds % 86_400 / 3_600, seconds % 3_600 / 60, seconds % 60);
+    Some([
+        format!("{year:04}-{month:02}-{day:02}"),
+        format!("{hour:02}:{minute:02}:{second:02} UTC"),
+    ])
 }
 
 /// Whose Safe it is: the wallet's own one, which the request crate derives, or a shared one.
@@ -198,8 +254,19 @@ pub fn possession(r: &Request, material: Word) -> Result<Word, Refusal> {
     }
 }
 
-/// A request to make a payment key here. `known`: the board has made it already.
-pub fn enrolment(r: &Request, known: bool) -> Result<Vec<Page>, Refusal> {
+/// Where a requested key is or would be among the board's.
+pub struct Place {
+    /// Its number, counted from 1, and how many keys the board can hold.
+    pub number: usize,
+    pub of: usize,
+    /// The board has made it already.
+    pub known: bool,
+    /// The board has another key for the same Safe on the same network.
+    pub another: bool,
+}
+
+/// A request to make a payment key here.
+pub fn enrolment(r: &Request, place: &Place) -> Result<Vec<Page>, Refusal> {
     let Body::Management {
         action: Management::Enrol(g),
         deadline,
@@ -220,12 +287,18 @@ pub fn enrolment(r: &Request, known: bool) -> Result<Vec<Page>, Refusal> {
         ),
         _ => return Err(UNSHOWN),
     };
-    let mut out = if known {
+    let mut out = if place.known {
         let text = "The board has made this key already. It proves it for the new date.";
         say("Same key again", text)
     } else {
         say("New payment key", does)
     };
+    if place.another {
+        out.extend(say(
+            "One more key",
+            "This board already has a key for this Safe.",
+        ));
+    }
     out.push(address("For Safe", scope, whose(r, scope)));
     if r.own_safe != Some(*scope) {
         // the key belongs to one wallet's place in that Safe: named by the wallet's own Safe
@@ -238,17 +311,21 @@ pub fn enrolment(r: &Request, known: bool) -> Result<Vec<Page>, Refusal> {
     out.extend(say("The key may", may));
     let kind = "leanSPHINCS:160-v1 Experimental: tested, not proved.";
     out.extend(say("Key type", kind));
-    let mut until = vec![date(*deadline).ok_or(UNSHOWN)?];
-    until.extend(wrap(
-        "This board has no clock and can't check the date.",
-        COLS,
-    ));
+    let [day, time] = date(*deadline).ok_or(UNSHOWN)?;
+    let mut until = vec![day, time];
+    until.extend(wrap("The board can't check it: it has no clock.", COLS));
     out.push(page("Valid until", until));
-    let mut last = vec![network(r.chain)?.to_string()];
-    if !known {
+    let mut last = vec![
+        format!("Key {} of {}", place.number, place.of),
+        network(r.chain)?.to_string(),
+    ];
+    let title = if place.known {
+        "Prove it again?"
+    } else {
         last.push("Takes about 30 s.".into());
-    }
-    out.push(page("Go on?", last));
+        "Make the key?"
+    };
+    out.push(page(title, last));
     Ok(out)
 }
 
@@ -269,11 +346,16 @@ pub fn vote(r: &Request) -> Result<Vec<Page>, Refusal> {
     // the wildcard is for typed data, which the request crate has only with a feature that the
     // board doesn't use
     #[allow(unreachable_patterns)]
-    let (mut out, unsure, last) = match content {
+    let Shown {
+        pages,
+        unsure,
+        last,
+    } = match content {
         Content::Transaction(tx) => transaction(r.chain, safe, tx)?,
         Content::Personal(bytes) => personal(bytes),
         _ => return Err(NO_TYPED_DATA),
     };
+    let mut out = pages;
     let from = match content {
         Content::Transaction(_) => "From Safe",
         _ => "For Safe",
@@ -286,23 +368,32 @@ pub fn vote(r: &Request) -> Result<Vec<Page>, Refusal> {
         ));
     }
     if !site.is_empty() {
-        out.extend(spread(
-            "Site",
-            "The computer says:",
-            &text_lines(&visible(site)),
-        ));
+        out.extend(text_pages("Site", "The computer says:", &visible(site)));
     }
     if let Some((title, why)) = unsure {
         out.extend(say(title, why));
         out.last_mut().expect("the page of the first approval").gate = true;
     }
-    out.push(page("Sign it?", [vec![network.to_string()], last].concat()));
+    // the page that is held repeats what is signed: the user may have seen the first page long ago
+    let (title, mut lines, fee) = last;
+    lines.push(network.to_string());
+    lines.extend(fee.filter(|_| lines.len() < ROWS).map(String::from));
+    if lines.len() > ROWS {
+        return Err(UNSHOWN); // an amount of more than 42 characters
+    }
+    out.push(page(title, lines));
     Ok(out)
 }
 
-/// The first pages, why a second approval is needed (a title and a sentence), and the last page's
-/// lines.
-type Shown = (Vec<Page>, Option<(&'static str, &'static str)>, Vec<String>);
+/// What a vote's content gives the review.
+struct Shown {
+    /// The first pages.
+    pages: Vec<Page>,
+    /// Why a second approval is needed: a title and a sentence.
+    unsure: Option<(&'static str, &'static str)>,
+    /// The last page's title and lines, and what it says of the fee if there is room.
+    last: (&'static str, Vec<String>, Option<&'static str>),
+}
 
 fn transaction(chain: u64, safe: &Address, tx: &SafeTx) -> Result<Shown, Refusal> {
     let fee = !tx.gas_price.is_zero();
@@ -318,27 +409,52 @@ fn transaction(chain: u64, safe: &Address, tx: &SafeTx) -> Result<Shown, Refusal
     let nonce = tx.nonce.to_u64().filter(|_| constant).ok_or(UNSHOWN)?;
     let sent = token_transfer(tx);
     let listed = token(chain, &tx.to);
+    let number = nonce_line(nonce);
+    let eth = amount(&tx.value.format_units(18), "ETH");
+    // the amount's page: with the payment's number, and that an approval doesn't end
+    let pay = |title, amount: &[String]| {
+        let mut lines = [amount, core::slice::from_ref(&number)].concat();
+        if lines.len() + 2 <= ROWS {
+            lines.extend(["Approved payments".to_string(), "stay valid.".to_string()]);
+        }
+        spread(title, "", &lines)
+    };
     let mut unsure = None;
-    let mut out = match (sent, listed) {
-        _ if is_cancel(tx, safe) => say(
-            "Cancel",
-            "A zero-value call to the Safe can replace a pending transaction at this nonce. The network decides which executes.",
-        ),
-        (Some((to, units)), Some(t)) if tx.value.is_zero() => vec![
-            amount("Send test token", &units.format_units(t.decimals), t.symbol),
-            address("To", &to, ""),
-            address("Token", &tx.to, "On this board's list"),
-        ],
-        _ if tx.data.is_empty() => vec![
-            amount("Send test ETH", &tx.value.format_units(18), "ETH"),
-            address("To", &tx.to, ""),
-        ],
+    let (mut out, title, what) = match (sent, listed) {
+        _ if is_cancel(tx, safe) => {
+            let text = "A zero-value call to the Safe can replace a pending transaction at this nonce. The network decides which executes.";
+            let mut lines = wrap(text, COLS);
+            lines.push(number.clone());
+            (
+                spread("Cancel", "", &lines),
+                "Cancel it?",
+                vec!["No amount".to_string()],
+            )
+        }
+        (Some((to, units)), Some(t)) if tx.value.is_zero() => {
+            let sum = amount(&units.format_units(t.decimals), t.symbol);
+            let mut out = pay("Send test token", &sum);
+            out.push(address("To", &to, ""));
+            out.push(address("Token", &tx.to, "On this board's list"));
+            (out, "Send it?", sum)
+        }
+        _ if tx.data.is_empty() => {
+            let mut out = pay("Send test ETH", &eth);
+            out.push(address("To", &tx.to, ""));
+            (out, "Send it?", eth)
+        }
         _ => {
             unsure = Some((
                 "Unverified call",
                 "Sign only if you verified the target and the calldata hash independently.",
             ));
-            call(tx, sent)
+            let sends = pay("Sends test ETH", &eth);
+            let what = if tx.value.is_zero() {
+                vec!["Contract call".to_string()]
+            } else {
+                eth
+            };
+            (call(tx, sent, sends), "Sign the call?", what)
         }
     };
     if fee {
@@ -366,22 +482,23 @@ fn transaction(chain: u64, safe: &Address, tx: &SafeTx) -> Result<Shown, Refusal
         ));
         out.push(address("Fee receiver", &tx.refund_receiver, ""));
     }
-    let mut last = text_line("Nonce", nonce);
-    last.push(
-        if fee {
-            "With a network fee"
-        } else {
-            "No network fee"
-        }
-        .into(),
-    );
-    Ok((out, unsure, last))
+    let last = [what, vec![number]].concat();
+    let says = if fee {
+        "With a network fee"
+    } else {
+        "No network fee"
+    };
+    Ok(Shown {
+        pages: out,
+        unsure,
+        last: (title, last, Some(says)),
+    })
 }
 
 /// A call whose effect the board can't tell. One that looks like a token transfer is of a contract
 /// that isn't on the list: its amount is in the token's own units, and the contract is named in
 /// full.
-fn call(tx: &SafeTx, sent: Option<(Address, U256)>) -> Vec<Page> {
+fn call(tx: &SafeTx, sent: Option<(Address, U256)>, sends: Vec<Page>) -> Vec<Page> {
     let mut out = Vec::new();
     if let Some((to, units)) = sent {
         out.extend(say(
@@ -390,7 +507,7 @@ fn call(tx: &SafeTx, sent: Option<(Address, U256)>) -> Vec<Page> {
         ));
         out.push(address("Token contract", &tx.to, ""));
         out.push(address("Token recipient", &to, ""));
-        out.push(page("Raw token units", cut(&units.to_dec_string())));
+        out.push(page("Raw token units", amount(&units.to_dec_string(), "")));
     } else {
         out.extend(say(
             "Contract call",
@@ -398,7 +515,7 @@ fn call(tx: &SafeTx, sent: Option<(Address, U256)>) -> Vec<Page> {
         ));
         out.push(address("Call target", &tx.to, ""));
     }
-    out.push(amount("Sends test ETH", &tx.value.format_units(18), "ETH"));
+    out.extend(sends);
     let selector = tx.data.first_chunk::<4>();
     out.push(page(
         "Selector",
@@ -423,27 +540,47 @@ fn call(tx: &SafeTx, sent: Option<(Address, U256)>) -> Vec<Page> {
     out
 }
 
-/// The whole message: as text, with a code for each character that the display doesn't have, or as
-/// hex if it isn't text.
+/// The whole message: as text, or as hex if it isn't text.
 fn personal(bytes: &[u8]) -> Shown {
     let n = bytes.len();
-    let last = vec![format!("Message, {n} bytes")];
+    let last = ("Sign message?", vec![format!("Message, {n} bytes")], None);
     let Ok(text) = core::str::from_utf8(bytes) else {
         let first = format!("{n} bytes that aren't readable text, shown as hex.");
-        let mut out = say("Sign message", &first);
-        out.extend(spread("Message, hex", "", &hex_lines(bytes)));
+        let mut pages = say("Sign message", &first);
+        pages.extend(spread("Message, hex", "", &hex_lines(bytes)));
         let why = "This message isn't readable text. Sign only if you know what it is.";
-        return (out, Some(("Not readable", why)), last);
+        return Shown {
+            pages,
+            unsure: Some(("Not readable", why)),
+            last,
+        };
     };
     let shown = visible(text);
+    let message = text_pages("Message", "", &shown);
+    // the marks that this message has
     let mut first = vec![format!("{n} bytes of text.")];
-    if shown != text {
-        let codes = "Some characters are shown as codes, like \\u{fc}.";
-        first.extend(wrap(codes, COLS));
+    let mut mark = |is: bool, lines: &[&str]| {
+        if is {
+            first.extend(lines.iter().map(|l| l.to_string()));
+        }
+    };
+    mark(text.contains('\n'), &["\\n ends a line."]);
+    let joined = |l: &str| (l.len() - l.trim_end_matches('\\').len()) % 2 == 1;
+    mark(
+        message.iter().any(|p| p.lines().any(joined)),
+        &["\\ joins two lines."],
+    );
+    mark(
+        shown.contains("\\u{"),
+        &["\\u{..} is a character", "by its number."],
+    );
+    let mut pages = spread("Sign message", "", &first);
+    pages.extend(message);
+    Shown {
+        pages,
+        unsure: None,
+        last,
     }
-    let mut out = vec![page("Sign message", first)];
-    out.extend(spread("Message", "", &text_lines(&shown)));
-    (out, None, last)
 }
 
 #[cfg(test)]
@@ -453,60 +590,128 @@ mod tests {
     #[test]
     fn dates() {
         for (seconds, text) in [
-            (0, "1970-01-01 00:00 UTC"),
-            (951_782_399, "2000-02-28 23:59 UTC"),
-            (951_782_400, "2000-02-29 00:00 UTC"),
-            (951_868_800, "2000-03-01 00:00 UTC"),
-            (1_800_003_600, "2027-01-15 09:00 UTC"),
-            (4_107_542_400, "2100-03-01 00:00 UTC"),
-            (253_402_300_799, "9999-12-31 23:59 UTC"),
+            (0, "1970-01-01 00:00:00 UTC"),
+            (951_782_399, "2000-02-28 23:59:59 UTC"),
+            (951_782_400, "2000-02-29 00:00:00 UTC"),
+            (951_868_800, "2000-03-01 00:00:00 UTC"),
+            (1_800_003_601, "2027-01-15 09:00:01 UTC"),
+            (4_107_542_400, "2100-03-01 00:00:00 UTC"),
+            (253_402_300_799, "9999-12-31 23:59:59 UTC"),
         ] {
-            assert_eq!(date(seconds).as_deref(), Some(text));
+            assert_eq!(date(seconds).unwrap().join(" "), text);
         }
         assert_eq!((date(253_402_300_800), date(u64::MAX)), (None, None));
     }
 
-    #[test]
-    fn no_two_texts_look_the_same() {
-        assert_eq!(
-            visible("a\\b \u{fc}\r\n~\u{7f}\0"),
-            "a\\\\b \\u{fc}\\u{d}\n~\\u{7f}\\u{0}"
-        );
-        assert_ne!(visible("\u{fc}"), visible("\\u{fc}"));
-        // right-to-left marks and spaces of no width can't hide
-        assert_eq!(visible("\u{202e}\u{200b}"), "\\u{202e}\\u{200b}");
+    /// The text that the shown lines stand for, read back by the rules of [`visible`] and
+    /// [`break_line`].
+    fn read_back(pages: &[Page]) -> String {
+        let lines: Vec<&str> = pages.iter().flat_map(Page::lines).collect();
+        let (mut out, mut code) = (String::new(), String::new());
+        for (i, line) in lines.iter().enumerate() {
+            let mut rest = *line;
+            let mut ended = false;
+            while !rest.is_empty() {
+                let (c, next) = rest.split_at(first_len(rest).min(rest.len()));
+                rest = next;
+                match c {
+                    "\\" => ended = true, // joined with the next line
+                    "\\n" => {
+                        code.push('\n');
+                        ended = true;
+                    }
+                    "\\\\" => code.push('\\'),
+                    c if c.starts_with("\\u{") => {
+                        let n = u32::from_str_radix(&c[3..c.len() - 1], 16).unwrap();
+                        code.push(char::from_u32(n).unwrap());
+                    }
+                    c => code.push_str(c),
+                }
+                assert!(
+                    !ended || rest.is_empty(),
+                    "a mark is at the end of its line"
+                );
+            }
+            if !ended && i + 1 < lines.len() {
+                code.push(' ');
+            }
+            out.push_str(&code);
+            code.clear();
+        }
+        out
     }
 
+    /// Different texts never give the same pages: the text can be read back from them. And nothing
+    /// on a line is invisible: no space at its ends and no two in a row.
     #[test]
-    fn text_is_cut_into_whole_lines() {
-        let lines = |t: &str| text_lines(t);
-        assert_eq!(
-            lines("Sign in to example.org\nNonce: 1"),
-            ["Sign in to", "example.org", "Nonce: 1"]
-        );
-        assert_eq!(
-            lines("123456789012345678901 2"),
-            ["123456789012345678901", "2"]
-        );
-        assert_eq!(
-            lines("1234567890123456789012 3"),
-            ["123456789012345678901", "2 3"]
-        );
-        assert_eq!(lines("\n\na\n"), ["", "", "a", ""]);
+    fn a_text_can_be_read_back_from_its_pages() {
+        let check = |text: &str| {
+            let pages = text_pages("", "", &visible(text));
+            for line in pages.iter().flat_map(Page::lines) {
+                assert!(
+                    line.len() <= COLS && !line.is_empty(),
+                    "{line:?} of {text:?}"
+                );
+                assert!(
+                    line.trim() == line && !line.contains("  "),
+                    "{line:?} of {text:?}"
+                );
+                assert!(line.bytes().all(|b| (b' '..=b'~').contains(&b)), "{line:?}");
+            }
+            assert!(pages.iter().all(|p| p.lines().count() <= ROWS));
+            assert_eq!(read_back(&pages), text);
+        };
         for text in [
-            "word ".repeat(300),
-            "x".repeat(500),
-            " ".repeat(50),
-            "ab cd\n".repeat(90),
+            "Sign in to example.org",
+            "Sign in to\nexample.org",
+            "a \nb",
+            "a\n b",
+            "pay 1  000",
+            "pay 1 000 ",
+            " ",
+            "\n",
+            "\n\n",
+            "\\",
+            "\\n",
+            "\\\n",
+            "12345678901234567890\\\\ x",
+            "123456789012345678901 2",
+            "1234567890123456789012 3",
+            "\u{fc}",
+            "\\u{fc}",
+            "\u{202e}\u{200b}\r\n\0\u{7f}",
         ] {
-            let shown = lines(&text);
-            assert!(shown.iter().all(|l| l.len() <= COLS));
-            let bare = |t: &str| t.replace([' ', '\n'], "");
-            assert_eq!(
-                bare(&shown.concat()),
-                bare(&text),
-                "nothing but spaces is left out"
-            );
+            check(text);
+        }
+        // random texts of the characters that could be confused
+        let parts = [
+            " ",
+            " ",
+            "\n",
+            "\\",
+            "n",
+            "u{20}",
+            "a",
+            "word",
+            "}",
+            "{",
+            "\u{20ac}",
+            "\u{10ffff}",
+            "123456789",
+        ];
+        let mut state = 0x2545_F491_4F6C_DD1Du64;
+        for _ in 0..20_000 {
+            let mut text = String::new();
+            let mut next = |n: usize| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 32) as usize % n
+            };
+            for _ in 0..=next(40) {
+                text.push_str(parts[next(parts.len())]);
+            }
+            check(&text);
         }
     }
 
@@ -573,10 +778,21 @@ mod tests {
     #[test]
     fn long_amounts_stay_whole() {
         let max = U256([0xFF; 32]);
-        let p = amount("Send test ETH", &max.format_units(18), "ETH");
-        assert_eq!(p.lines.concat(), max.format_units(18));
-        assert!(p.lines.len() == ROWS && p.lines.iter().all(|l| l.len() <= COLS));
-        assert_eq!(amount("", "0.01", "ETH").lines, ["0.01 ETH"]);
-        assert_eq!(cut(&max.to_dec_string()).len(), 4);
+        for (number, unit) in [
+            (max.format_units(18), "ETH"),
+            (max.format_units(6), "USDC"),
+            (max.to_dec_string(), ""),
+            ("0.123456789012345678".into(), "ETH"),
+            ("123456789012345678901".into(), "ETH"),
+        ] {
+            let lines = amount(&number, unit);
+            assert_eq!(lines.concat().replace(' ', ""), format!("{number}{unit}"));
+            assert!(lines.len() <= ROWS && lines.iter().all(|l| l.len() <= COLS && l.trim() == l));
+        }
+        assert_eq!(amount("0.01", "ETH"), ["0.01 ETH"]);
+        assert_eq!(
+            (nonce_line(7), nonce_line(u64::MAX)),
+            ("Nonce 7".into(), "#18446744073709551615".into())
+        );
     }
 }
