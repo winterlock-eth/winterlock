@@ -146,7 +146,7 @@ impl Display {
         let Some(oled) = self.oled.as_mut() else { return };
         let pages = frame.to_pages();
         if oled.set_draw_area((0, 0), (128, 64)).and_then(|_| oled.draw(&pages)).is_err() {
-            // Diagnostics continue over UART, but further local input is disabled.
+            // The link still answers, but the main loop takes no more presses.
             self.oled = None;
         }
     }

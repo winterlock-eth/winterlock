@@ -1,5 +1,6 @@
-//! Diagnostic board logic with the ESP32 display, buttons, partition and UART.
-//! Release packaging is disabled. See ../../README.md for the hardware boundaries.
+//! The board's payment signer on an ESP32: the logic crate (../../logic) with the display, the
+//! buttons, the flash partition, the second core and the UART. Release packaging is disabled. See
+//! ../../README.md for what was checked and what was not.
 
 #![no_std]
 #![no_main]
@@ -142,15 +143,14 @@ fn main() -> ! {
     let mut board = match Board::new(Partition::new(flash, SIGNER_OFFSET, SIGNER_SIZE), platform, VERSION) {
         Ok(b) => b,
         Err(_) => {
-            // the flash partition couldn't be read: the board can't start (the display
-            // went with the platform into the board that failed, so it keeps its blank frame)
-            log!("halted: the signer partition can't be read");
+            // the board said so on its screen before it failed
+            log!("halted: the signer partition can't be read or written");
             loop {
                 core::hint::spin_loop();
             }
         }
     };
-    log!("diagnostics: {:?}", board.phase());
+    log!("started: {:?}, {} keys, storage {:?}", board.store().phase(), board.store().keys().len(), board.store().usage());
 
     let mut buttons = Buttons::new(Timing::default());
     let mut deframer = Deframer::new();
@@ -184,7 +184,8 @@ fn main() -> ! {
         }
         // the buttons, sampled about every millisecond
         let now = start.elapsed().as_millis();
-        // Never allow a local erase if either warning failed to reach the OLED.
+        // No press counts if a screen failed to reach the OLED: a review or a warning that nobody
+        // saw can't be confirmed.
         if board.platform.display.available()
             && let Some(ev) = buttons.sample(now, down(&left), down(&right))
         {

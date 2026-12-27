@@ -3,7 +3,7 @@ name         = "winterlock-board-firmware"
 version      = "0.5.1"
 edition      = "2024"
 rust-version = "1.95"
-description  = "ESP32 diagnostic board with OLED, buttons, NOR flash and UART."
+description  = "The board's payment signer on an ESP32 with OLED, buttons, NOR flash and UART. Not released."
 publish      = false
 
 [[bin]]

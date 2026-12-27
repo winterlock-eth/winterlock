@@ -2,7 +2,7 @@
 include = ["esp-config.toml"]
 
 [target.xtensa-esp32-none-elf]
-# Diagnostic code only. Never let cargo run replace a working signer.
+# Not released. Never let cargo run replace the firmware of a working signer.
 runner = "false"
 
 [build]

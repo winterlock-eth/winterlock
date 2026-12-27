@@ -6,7 +6,7 @@
 fn main() {
     assert!(
         std::env::var_os("CARGO_FEATURE_RELEASE_IMAGE").is_none(),
-        "board diagnostics cannot sign; release images are disabled"
+        "the board's payment signer is not released: release images are disabled"
     );
     linker_be_nice();
     check_xtensa_linker_available();
