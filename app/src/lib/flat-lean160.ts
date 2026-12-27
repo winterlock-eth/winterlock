@@ -8,8 +8,10 @@ import { type Pin, TESTNET_PINS } from './flat-networks'
 
 const { profile, contracts } = listing
 
-/** A proof of this profile: the 40-byte public key, then the 6,772-byte signature. */
-export const LEAN160_PROOF_BYTES = 40 + 6_772
+/** A key's public key. Its keccak256 is the key's material, which a member stores. */
+export const LEAN160_PUBLIC_KEY_BYTES = 40
+/** A proof of this profile: the public key, then the 6,772-byte signature. */
+export const LEAN160_PROOF_BYTES = LEAN160_PUBLIC_KEY_BYTES + 6_772
 
 /** The profile's id: what a key's `profile` names and what `configure` enables. */
 export const LEAN160_ID = profile.id as Hex

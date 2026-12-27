@@ -38,9 +38,12 @@ export function readRequest(request: Hex, key: Hex): SignerAsk {
   const m = { ...top, stamp: take(32), signer: { profile: profile(), material: take(32) } }
   const rest = (() => {
     switch (kind) {
-      case 1: return {
-        kind: 'grant', holder: (['phone', 'computer', 'guardian'] as const)[num(1)], profile: profile(), row: big(16), head: head(),
-        retire: num(1) === 1, material: take(32), scope: getAddress(take(20)), rights: num(1),
+      case 1: {
+        const start = { kind: 'grant', holder: (['phone', 'computer', 'guardian'] as const)[num(1)], profile: profile(), row: big(16), head: head() }
+        // one byte of flags: 1 retires first, 2 allows the key's type first
+        const flags = num(1)
+        if (flags > 3) throw new Error('unknown flag')
+        return { ...start, retire: (flags & 1) === 1, allow: (flags & 2) === 2, material: take(32), scope: getAddress(take(20)), rights: num(1) }
       }
       case 2: return { kind: 'configure', profile: profile(), enable: num(1) === 1 }
       case 3: return { kind: 'rotate', head: head(), profile: profile() }
@@ -95,6 +98,20 @@ export function paymentKey(wasm: typeof Wasm, fill: number): TestKey {
     sign: (op, a, digest) => op === 'flatVoteDigest'
       ? k.flat_sign_vote(a.ctx, a.safe, a.message, a.payload, digest).slice(-4_660)
       : k.flat_sign_operation(a.ctx, a.op, a.body, digest),
+  }
+}
+
+/** A leanSPHINCS:160-v1 payment key. `public` is its material: the hash of its 40-byte public key. */
+export function paymentKey160(wasm: typeof Wasm, fill: number): TestKey {
+  const entropy = new Uint8Array(32).fill(fill)
+  const k = wasm.flat_l160_key(entropy)
+  const [publicKey, nodes, material] = [k.public_key(), k.kept_nodes(), toHex(k.material())]
+  k.free()
+  return {
+    public: material,
+    sign: (op, a, digest) => op === 'flatVoteDigest'
+      ? wasm.flat_l160_vote(entropy, publicKey, nodes, a.ctx, a.safe, a.message, a.payload, digest).slice(-6_812)
+      : wasm.flat_l160_operation(entropy, publicKey, nodes, a.ctx, a.op, a.body, digest),
   }
 }
 

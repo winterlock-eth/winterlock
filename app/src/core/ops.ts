@@ -29,6 +29,9 @@ export function build(builder: { total(): number; done(): number; step(n: number
 
 type FlatKey = { derivation: Derivation; seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array }
 type FlatOriginal = { seed: Uint8Array; publicKey: Uint8Array; records: Uint8Array }
+/** A leanSPHINCS:160-v1 device key as the app keeps it: 32 random bytes of its own, never recovery
+ * words, with its 40-byte public key and its kept nodes, and the records of its signatures. */
+type FlatL160 = { entropy: Uint8Array; publicKey: Uint8Array; keptNodes: Uint8Array; records: Uint8Array }
 type FlatOperation = { ctx: Uint8Array; op: number; body: Uint8Array }
 type FlatSeed = { derivation: Derivation; seed: Uint8Array; issuerCtx: Uint8Array; salt: Uint8Array }
 type FlatTree = { safe: Uint8Array; start: number }
@@ -88,6 +91,32 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
     },
     flatOriginalVote(a: FlatVote & FlatOriginal) {
       return w.flat_original_vote(a.seed, a.publicKey, a.ctx, a.safe, a.message, a.payload, a.records)
+    },
+    // leanSPHINCS:160-v1 device keys (experimental: tested, not proved). Each call opens the key
+    // from its entropy and kept nodes and checks that it is the enrolled public key. None is kept
+    // in the device worker between signatures.
+    flatL160Key(a: { entropy: Uint8Array }) {
+      const k = w.flat_l160_key(a.entropy)
+      try {
+        return { publicKey: k.public_key(), material: k.material(), keptNodes: k.kept_nodes() }
+      } finally {
+        k.free()
+      }
+    },
+    flatL160Possession(a: FlatOperation & FlatL160) {
+      if (a.op !== 2) throw new Error('Expected a possession request.')
+      return w.flat_l160_operation(a.entropy, a.publicKey, a.keptNodes, a.ctx, a.op, a.body, a.records)
+    },
+    flatL160Vote(a: FlatVote & FlatL160) {
+      return w.flat_l160_vote(a.entropy, a.publicKey, a.keptNodes, a.ctx, a.safe, a.message, a.payload, a.records)
+    },
+    /** As statelessStep, for a leanSPHINCS:160-v1 device key and with its limit: 1 record it first, 2 sign, 0 the budget is spent. */
+    flatL160Step(a: { records: Uint8Array; digest: Uint8Array }) {
+      return w.flat_l160_step(a.records, a.digest)
+    },
+    /** Whether `proof` (6,812 bytes) starts with `publicKey` (40 bytes) and holds its signature of `digest`. */
+    flatL160Verify(a: { publicKey: Uint8Array; digest: Uint8Array; proof: Uint8Array }) {
+      return w.flat_l160_verify(a.publicKey, a.digest, a.proof)
     },
     flatSignPossession(a: FlatOperation & FlatKey & { records: Uint8Array }) {
       if (a.op !== 2) throw new Error('Expected a possession request.')

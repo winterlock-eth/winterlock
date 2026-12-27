@@ -20,12 +20,16 @@ export function pairTestSafe({ db, core }: Env, local: Local, second: Address) {
     const intent = { ctx, safe: hexToBytes(safe), message: false, payload: encodeForCore(add) }
     const digest = await core.call<Uint8Array>('flatVoteDigest', intent)
     const envelope = await recordStatelessThen(
-      db, core, { kind: 'flat', signer: 'device', publicKey: k.publicKey }, digest,
+      db, core, { kind: 'flat', signer: 'device', publicKey: k.publicKey, type: k.type }, digest,
       { kind: 'flat-payment', chain, detail: safe },
-      records => core.call<Uint8Array>('flatSignVote', {
-        derivation: derivation(k.deviceDerivation), seed: hexToBytes(k.seed), publicKey: hexToBytes(k.publicKey),
-        keptLeaves: hexToBytes(k.keptLeaves), ...intent, records,
-      }),
+      records => k.type === 'leanSphincs160'
+        ? core.call<Uint8Array>('flatL160Vote', {
+          entropy: hexToBytes(k.seed), publicKey: hexToBytes(k.key160!), keptNodes: hexToBytes(k.keptLeaves), ...intent, records,
+        })
+        : core.call<Uint8Array>('flatSignVote', {
+          derivation: derivation(k.deviceDerivation), seed: hexToBytes(k.seed), publicKey: hexToBytes(k.publicKey),
+          keptLeaves: hexToBytes(k.keptLeaves), ...intent, records,
+        }),
     )
     await local.send(safe, execCalldata(add, contractSignature(owner, envelope)))
   })

@@ -6,12 +6,15 @@ import { flatManagerOps } from '../src/core/ops'
 import { type Ctx, safeState } from '../src/lib/chain'
 import type { ChainConfig } from '../src/lib/chains'
 import { type Listed, checkConfirmations, safeTxData } from '../src/lib/confirmations'
+import manifest from '../../contracts/flat-owner.json'
 import { type StatelessRecord, all, get } from '../src/lib/db'
+import { LEAN160_ID } from '../src/lib/flat-lean160'
 import {
   FACTORY_ABI, type Local, OWNER_ABI, TEAM_ROW, connectFlat, grantTeamKey, readFlat, readJoin, replaceFlatDevice, setupFlat, stored,
   teamState, teamVote,
 } from '../src/lib/flat-owner'
 import { type Core, Refused } from '../src/lib/keylog'
+import type { PaymentType } from '../src/lib/signer-request'
 import { type SafeTx, batchTx, cancelTx, execCalldata, pack, parseSignature, safeTx } from '../src/lib/safe'
 import { TEAM_TEXTS } from '../src/lib/team-send'
 import { DEFAULT_HANDLER, SENTINEL, SLOTS } from '../src/lib/safe-settings'
@@ -28,12 +31,12 @@ await vi.hoisted(async () => {
 
 const CHECK_ABI = parseAbi(['function checkNSignatures(bytes32 dataHash, bytes data, bytes signatures, uint256 requiredSignatures) view'])
 
-async function wallet(local: Local) {
+async function wallet(local: Local, type: PaymentType) {
   const session = flatManagerOps(wasm)
   const manager: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
   const { db } = await freshDb()
   const env = { db, core: directCore() }
-  return { env, manager, ...await setupFlat(env, manager, local) }
+  return { env, manager, ...await setupFlat(env, manager, local, undefined, type) }
 }
 
 type Wallet = Awaited<ReturnType<typeof wallet>>
@@ -41,7 +44,11 @@ type Chain = Awaited<ReturnType<typeof startFlatLocal>>
 
 const artifacts = existsSync('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json')
 // One Anvil for every scenario, run in order: each starts from the chain the one before left.
-describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 team Safe on Anvil', () => {
+// Run with two wallets of leanSPHINCS-f payment keys, with two of leanSPHINCS:160-v1 ones, whose
+// keys for the team Safe are of that type too, and with one of each.
+describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1').each([
+  ['leanSphincsF', 'leanSphincsF'], ['leanSphincs160', 'leanSphincs160'], ['leanSphincs160', 'leanSphincsF'],
+] as const)('a 2-of-3 team Safe on Anvil, its Winterlock signers’ keys of %s and %s', (typeA, typeB) => {
   let chain: Chain
   let client: Chain['client']
   let local: Local
@@ -82,9 +89,9 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     chain = await startFlatLocal()
     client = chain.client
     local = await connectFlat(chain.url)
-    a = await wallet(local)
+    a = await wallet(local, typeA)
     wallets.push(a)
-    b = await wallet(local)
+    b = await wallet(local, typeB)
     wallets.push(b)
     // Two Winterlock signers and an ordinary key.
     key = randAddress()
@@ -100,6 +107,12 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     chain?.proc.kill()
   })
 
+  it('reads each wallet’s own Safe as verified: its member’s history allows its payment keys’ type and nothing else', async () => {
+    for (const w of [a, b]) expect((await readFlat(w.env, local)).verifiedQuorum).toBe(true)
+    const allowed = (owner: Address) => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [LEAN160_ID] })
+    expect([await allowed(a.owner), await allowed(b.owner)]).toEqual([typeA === 'leanSphincs160', typeB === 'leanSphincs160'])
+  })
+
   it('reads the Safe and what each signer is', async () => {
     expect(await teamState(a.env, local, team)).toEqual({
       owner: a.owner, safe: team, threshold: 2n, nonce: 0n, balance: 0n,
@@ -111,7 +124,9 @@ describe.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('a 2-of-3 te
     const before = await kinds(a.env.db)
     granted = await grantTeamKey(a.env, a.manager, local, team)
     expect(granted.registration).toMatch(/^0x[0-9a-f]{64}$/)
-    expect(await rowOf(a.owner, TEAM_ROW)).toMatchObject({ stamp: granted.registration, key: { scope: team, rights: 8, height: 0 } })
+    expect(await rowOf(a.owner, TEAM_ROW)).toMatchObject({
+      stamp: granted.registration, key: { scope: team, rights: 8, height: 0, profile: typeA === 'leanSphincs160' ? LEAN160_ID : manifest.profiles.leanSphincsF.id },
+    })
     expect(await kinds(a.env.db)).toEqual([...before, 'flat-grant', 'flat-possession'])
     expect(await grantTeamKey(a.env, a.manager, local, team)).toEqual(granted)
     expect(await kinds(a.env.db)).toEqual([...before, 'flat-grant', 'flat-possession'])

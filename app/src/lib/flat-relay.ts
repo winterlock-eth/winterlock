@@ -167,9 +167,15 @@ interface FlatSetup {
   possession: Hex
   retire?: Hex
   resumeRetired?: true
+  /** 4 for a payment key of the leanSPHINCS:160-v1 type, whose `device` is the hash of its public
+   * key. Left out for a leanSPHINCS-f key. */
+  keyType?: 4
+  /** With keyType 4, where the member doesn't allow the type yet: the manager's proof for the
+   * `configure` that allows it, under this setup's deadline. */
+  allow?: Hex
 }
 
-type TreeSetup = Omit<FlatSetup, 'possession' | 'retire' | 'resumeRetired'> & {
+type TreeSetup = Omit<FlatSetup, 'possession' | 'retire' | 'resumeRetired' | 'keyType' | 'allow'> & {
   tree: Hex
   start: number
   configure?: Hex
@@ -186,7 +192,7 @@ export async function sponsorFlat(url: string, setup: FlatSetup | TreeSetup) {
   const { chainId, owner, safe, manager, device, deadline, grant } = setup
   const proof = 'tree' in setup
     ? { tree: setup.tree, start: setup.start, configure: setup.configure }
-    : { possession: setup.possession, retire: setup.retire, resumeRetired: setup.resumeRetired }
+    : { possession: setup.possession, retire: setup.retire, resumeRetired: setup.resumeRetired, keyType: setup.keyType, allow: setup.allow }
   const result = await request<SetupResult>(url, '/flat/setup',
     { chainId, owner, safe, manager, device, deadline, grant, ...proof }, 45_000)
   if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.device !== device ||
@@ -196,8 +202,9 @@ export async function sponsorFlat(url: string, setup: FlatSetup | TreeSetup) {
 }
 
 /** A team Safe's payment key for an existing member (POST /flat/grant): the row it goes in, in
- * decimal, the key's public key, and the proofs grantTeamKey signed for that row and key. The
- * relayer builds the key's entry itself (leanSphincs-f, scoped to `safe`, transactions only). */
+ * decimal, the key's material, and the proofs grantTeamKey signed for that row and key. The
+ * relayer builds the key's entry itself (scoped to `safe`, transactions only): of leanSphincs-f,
+ * or with `keyType` 4 of leanSPHINCS:160-v1, which the member must allow already. */
 export interface FlatGrant {
   chainId: number
   owner: Address
@@ -208,15 +215,16 @@ export interface FlatGrant {
   deadline: string
   grant: Hex
   possession: Hex
+  keyType?: 4
 }
 
 /** Sends a team Safe's key grant through the relayer, sponsored as a setup. A null transaction hash
  * means the row already holds this key. */
 export async function grantFlat(url: string, g: FlatGrant): Promise<Hex | null> {
   if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
-  const { chainId, owner, safe, manager, row, device, deadline, grant, possession } = g
+  const { chainId, owner, safe, manager, row, device, deadline, grant, possession, keyType } = g
   const result = await request<Pick<FlatGrant, 'chainId' | 'owner' | 'safe' | 'row' | 'device'> & { txHash: Hex | null }>(url, '/flat/grant',
-    { chainId, owner, safe, manager, row, device, deadline, grant, possession }, 45_000)
+    { chainId, owner, safe, manager, row, device, deadline, grant, possession, keyType }, 45_000)
   if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.row !== row || result.device !== device ||
       (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
     throw new Error('The relayer returned a different grant.')

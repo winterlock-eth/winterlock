@@ -47,8 +47,9 @@ const MAX_MANAGERS: usize = 16;
 const MAX_RELEASES: usize = 16;
 const KEPT: usize = 1 << (STATELESS_F_B - DEFAULT_KEPT_LEVEL);
 const KEPT_160: usize = 1 << (leansphincs160::Profile::Standard.b() - leansphincs160::DEFAULT_KEPT_LEVEL);
-/// Half of what the type allows, so that one complete loss of the count stays inside it.
-const LIMIT_160: u64 = leansphincs160::STANDARD_LIMIT / 2;
+/// The core's limit for a key that one device counts: half of what the type allows, so that one
+/// complete loss of the count stays inside it.
+const LIMIT_160: u64 = leansphincs160_budget::DEVICE_LIMIT;
 
 type Result<T> = core::result::Result<T, InputError>;
 
@@ -385,7 +386,8 @@ impl Wallet {
     }
 }
 
-/// Everything that identifies a grant except its deadline and whether the retirement is still due.
+/// Everything that identifies a grant except its deadline, whether the retirement is still due and
+/// whether the key's type is still to be allowed.
 fn place(r: &Request, plan: &Word, stamp: &Word, g: &Grant) -> Result<Word> {
     let head = g.effective().map_err(refuse)?;
     // The first key type isn't named, so that the keys an earlier version made keep their place.
@@ -436,12 +438,12 @@ fn payment_seed(random: &[u8; 32]) -> Result<[u8; 32]> {
         .map_err(|e| refuse(&e.to_string()))
 }
 
-/// The seed of a 160 key that isn't from the wallet's words. The 32 random bytes are the entropy
-/// of 24 words of the key's own, and the key is those words' default key by ERC-8499: another
-/// derivation than payment_seed's, so the same bytes never give keys of both types.
+/// The seed of a 160 key that isn't from the wallet's words, by the core's rule for a device's own
+/// key (slip28.rs): the 32 random bytes are the entropy of 24 words of the key's own, and the key
+/// is those words' default key by ERC-8499. Another derivation than payment_seed's, so the same
+/// bytes never give keys of both types.
 fn seed_160(random: &[u8; 32]) -> Result<[u8; 32]> {
-    let master = slip28::phrase_master(random).map_err(|e| refuse(&e.to_string()))?;
-    Ok(slip28::leansphincs160_seed(&master, 0, 0))
+    slip28::leansphincs160_device_seed(random).map_err(|e| refuse(&e.to_string()))
 }
 
 impl Stored {
@@ -454,10 +456,7 @@ impl Stored {
                 (key.public_key(), Kept::F(key.kept_nodes().to_vec()))
             }
             Profile::LeanSphincs160 => {
-                let mut derived = seed_160(&seed)?;
-                let key = leansphincs160::Key::new(&derived, leansphincs160::Profile::Standard, leansphincs160::DEFAULT_KEPT_LEVEL);
-                wipe(&mut derived);
-                let key = key.map_err(failed)?;
+                let key = slip28::leansphincs160_device_key(&seed).map_err(failed)?;
                 (key_material(&key.public_key()), Kept::L160(key.kept_nodes().to_vec()))
             }
             _ => return Err(refuse("This phone can't make a key of that type.")),
@@ -873,6 +872,15 @@ fn visible(text: &str) -> String {
         .join("\n")
 }
 
+const fn type_name(profile: Profile) -> &'static str {
+    match profile {
+        Profile::LeanSphincsF => "leanSPHINCS-f",
+        Profile::LeanSphincs => "leanSPHINCS",
+        Profile::D6 => "One-time keys (D6)",
+        Profile::LeanSphincs160 => "leanSPHINCS:160-v1",
+    }
+}
+
 struct Show(WalletReview);
 
 impl Show {
@@ -922,18 +930,15 @@ fn show_management(out: &mut Show, w: &Wallet, r: &Request, action: &Management)
             if g.holder != Holder::Phone {
                 out.line("Key", hex::encode0x(&g.material));
             }
+            if g.allow {
+                out.line("Also allows", format!("Keys of the type {} for this wallet on this network.", type_name(g.profile)));
+            }
             if g.retire {
                 out.warn("This ends all earlier payment keys on this network, including the ones for shared Safes.");
             }
         }
         Management::Configure { profile, enable } => {
-            let name = match profile {
-                Profile::LeanSphincsF => "leanSPHINCS-f",
-                Profile::LeanSphincs => "leanSPHINCS",
-                Profile::D6 => "One-time keys (D6)",
-                Profile::LeanSphincs160 => "leanSPHINCS:160-v1",
-            };
-            out.line("Key type", name);
+            out.line("Key type", type_name(*profile));
             if *enable {
                 out.0.title = "Allow a key type".into();
             } else {

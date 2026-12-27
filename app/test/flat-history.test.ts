@@ -20,7 +20,7 @@ import type { Core } from '../src/lib/keylog'
 import { HistoryUnavailableError, LongReadError } from '../src/lib/log-range'
 import { safeTx } from '../src/lib/safe'
 import { SAFE_141, creationAddress, initializer } from '../src/lib/solo'
-import { directCore, freshDb, randAddress, wasm } from './flat-helpers'
+import { directCore, freshDb, NEW_WALLET_PROFILES, randAddress, wasm } from './flat-helpers'
 
 const localTest = it.skipIf(!existsSync('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json') && process.env.FLAT_OWNER_TESTS !== '1')
 const CONFIGURED = parseAbi(['event Configured(bytes32 indexed id, bool enabled)'])
@@ -73,15 +73,17 @@ localTest('reads the owner\'s configurations from the wallet\'s first block, and
   expect(await flatHistoryStart(db, local.chain)).toBe(BigInt(k.since!))
 
   const asked = vi.spyOn(client, 'getContractEvents')
-  const first = { id: manifest.profiles.leanSphincsF.id as Hex, enabled: true }
+  // the constructor's leanSPHINCS-f, and what the setup allowed for the wallet's payment keys
+  const history = NEW_WALLET_PROFILES.map(id => ({ id, enabled: true }))
+  expect(history[0].id).toBe(manifest.profiles.leanSphincsF.id)
   let head = await client.getBlockNumber()
-  expect(await flatConfigurations(db, local, k, wallet.owner, head)).toEqual([first])
+  expect(await flatConfigurations(db, local, k, wallet.owner, head)).toEqual(history)
   expect(asked.mock.calls.map(([a]) => a.fromBlock)).toEqual([BigInt(k.since!)])
 
   await mine(10)
   asked.mockClear()
   head = await client.getBlockNumber()
-  expect(await flatConfigurations(db, local, k, wallet.owner, head)).toEqual([first])
+  expect(await flatConfigurations(db, local, k, wallet.owner, head)).toEqual(history)
   expect(asked.mock.calls.map(([a]) => [a.fromBlock, a.toBlock])).toEqual([[head - 9n, head]])
 
   // a reorganization below what was kept: read everything again from the wallet's first block
@@ -91,7 +93,7 @@ localTest('reads the owner\'s configurations from the wallet\'s first block, and
   await client.transport.request({ method: 'anvil_reorg', params: [1, []] })
   expect(await client.getBlockNumber()).toBe(head)
   asked.mockClear()
-  expect(await flatConfigurations(db, local, k, wallet.owner, head)).toEqual([first])
+  expect(await flatConfigurations(db, local, k, wallet.owner, head)).toEqual(history)
   expect(asked.mock.calls.map(([a]) => a.fromBlock)).toEqual([BigInt(k.since!)])
 }, 120_000)
 
@@ -107,7 +109,7 @@ localTest('catches a long gap up over several reads, within the chain\'s cap, an
   const asked = vi.spyOn(client, 'getContractEvents')
   await expect(flatConfigurations(db, local, k, wallet.owner, head)).rejects.toBeInstanceOf(LongReadError)
   await expect(flatConfigurations(db, local, k, wallet.owner, head)).rejects.toBeInstanceOf(LongReadError)
-  expect(await flatConfigurations(db, local, k, wallet.owner, head)).toHaveLength(1)
+  expect(await flatConfigurations(db, local, k, wallet.owner, head)).toHaveLength(NEW_WALLET_PROFILES.length)
   const ranges = asked.mock.calls.map(([a]) => [a.fromBlock!, a.toBlock!] as [bigint, bigint])
   expect(ranges.every(([from, to]) => to - from + 1n <= 2n)).toBe(true)
   // each block read once, in order
