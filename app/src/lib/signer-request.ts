@@ -15,6 +15,7 @@ import { flatMember, flatWallet } from './flat-address'
 import type { EMPTY_HEAD } from './flat-bootstrap'
 import { FLAT_DEADLINE_WINDOW } from './flat-deadline'
 import { checkedIntent } from './flat-intent'
+import { LEAN160_ID, LEAN160_PROOF_BYTES } from './flat-lean160'
 import { isFlatTestnet } from './flat-networks'
 import { DEVICE, TEAM_ROW, context } from './flat-owner'
 import { flatSiteMessage } from './flat-site-message'
@@ -34,17 +35,24 @@ const MAX_SHOWN = 16_000
 /** Arrays and structs around a value, not counting the message itself. */
 const MAX_DEPTH = 32
 
-export type Profile = 'leanSphincsF' | 'leanSphincsOriginal' | 'd6'
-type Reusable = Exclude<Profile, 'd6'>
+export type Profile = 'leanSphincsF' | 'leanSphincsOriginal' | 'd6' | 'leanSphincs160'
+/** The key types of a manager, a guardian and a successor. */
+type Reusable = 'leanSphincsF' | 'leanSphincsOriginal'
+/** The key types of a payment key: leanSPHINCS:160-v1 is for payment keys only. */
+export type PaymentType = 'leanSphincsF' | 'leanSphincs160'
+/** Every type whose key signs a proof in a reply. */
+type Signing = Reusable | PaymentType
 type Head = typeof EMPTY_HEAD
 interface Key<P = Reusable> { profile: P; material: Hex }
 
-const PROFILES = { leanSphincsF: 1, leanSphincsOriginal: 2, d6: 3 } as const
-const profileId = (p: Profile) => manifest.profiles[p].id as Hex
-// The core's check picks the key type by the proof's length, so each proof must have its key's.
-const PROOF_BYTES: Record<Reusable, number> = { leanSphincsF: 4_660, leanSphincsOriginal: 5_684 }
+const PROFILES = { leanSphincsF: 1, leanSphincsOriginal: 2, d6: 3, leanSphincs160: 4 } as const
+const profileId = (p: Profile) => p === 'leanSphincs160' ? LEAN160_ID : manifest.profiles[p].id as Hex
+// A proof's size follows from its key's type. The core's check of the first two picks the type by
+// that size. A leanSPHINCS:160-v1 proof is the 40-byte public key and the signature.
+const PROOF_BYTES: Record<Signing, number> = { leanSphincsF: 4_660, leanSphincsOriginal: 5_684, leanSphincs160: LEAN160_PROOF_BYTES }
+const PAYMENT_TYPES: readonly Profile[] = ['leanSphincsF', 'leanSphincs160']
 
-export interface GrantAsk extends Key {
+export interface GrantAsk extends Key<Signing> {
   kind: 'grant'
   /** who holds the key: the phone makes its own, so its `material` is zero here */
   holder: 'phone' | 'computer' | 'guardian'
@@ -72,8 +80,10 @@ export interface VoteAsk {
   row: bigint
   stamp: Hex
   safe: Address
-  /** the payment key the grant registered; it isn't in the request */
+  /** the payment key the grant registered, as its material; it isn't in the request */
   key: Hex
+  /** that key's type, which isn't in the request either; leanSPHINCS-f if not given */
+  profile?: PaymentType
   /** the site that asked, if one did */
   site?: string
   /** other accounts of this wallet, which no typed data may name as its contract */
@@ -103,7 +113,7 @@ export interface SignerReply {
 interface Expected {
   op: number
   /** no material: the key the phone made */
-  by: { profile: Reusable; material?: Hex }
+  by: { profile: Signing; material?: Hex }
   digest(core: Core, made: Hex | undefined): Promise<Uint8Array>
 }
 interface Plan {
@@ -135,8 +145,10 @@ function headHex(h: Head): Hex {
 
 const wellFormed = (s: string) => new TextDecoder().decode(new TextEncoder().encode(s)) === s
 
-function reusable(p: Reusable): Hex {
-  if (!Object.hasOwn(PROOF_BYTES, p)) refuse('A one-time key can’t hold this role.')
+/** The type of a manager, a guardian or a successor. */
+function reusable(p: Profile): Hex {
+  if (p === 'leanSphincs160') refuse('This key type is only for payment keys.')
+  if (p !== 'leanSphincsF' && p !== 'leanSphincsOriginal') refuse('A one-time key can’t hold this role.')
   return uint(PROFILES[p], 1)
 }
 
@@ -182,10 +194,12 @@ function checkGrant(g: GrantAsk, signer: Hex, place: Place) {
   if ((g.holder === 'phone') !== (g.material === zeroHash) || g.material.toLowerCase() === signer) refuse('The key in this request doesn’t match who should hold it.')
   if (g.holder === 'guardian') {
     if (g.row !== GUARDIAN_ROW || g.rights !== 32 || g.scope !== zeroAddress || g.retire) refuse('A guardian can only get the right to recover.')
+    reusable(g.profile)
     return
   }
   checkScope(place, g.row, g.scope)
-  if (g.profile !== 'leanSphincsF' || g.rights !== (g.row === DEVICE ? 24 : 8)) refuse('These rights don’t fit a payment key.')
+  if (!PAYMENT_TYPES.includes(g.profile)) refuse('A payment key can’t have this key type.')
+  if (g.rights !== (g.row === DEVICE ? 24 : 8)) refuse('These rights don’t fit a payment key.')
   if (g.retire && g.row !== DEVICE) refuse('Only a new key for this wallet’s own Safe can replace the old ones.')
 }
 
@@ -200,7 +214,7 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
     op, by,
     digest: (core, made) => core.call('flatOperationDigest', { ctx: context(place.chain, place.owner, plan, row, stamp), op, body: hexToBytes(body(made)) }),
   })
-  const edit = (row: bigint, head: Head, profile: Reusable, material: Hex, scope: Address, rights: number) =>
+  const edit = (row: bigint, head: Head, profile: Signing, material: Hex, scope: Address, rights: number) =>
     encodeAbiParameters(parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
       [row, head.digest, head.epoch, head.writes, profileId(profile), material, scope, 0n, 0, rights, deadline])
   const retirement = (group: bigint, epoch: bigint) =>
@@ -210,7 +224,7 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
       case 'grant': {
         checkGrant(ask, signer.material, place)
         const { head, row, retire, profile, scope, rights } = ask
-        const parts = [uint(HOLDERS[ask.holder], 1), reusable(profile), uint(row, 16), headHex(head), uint(retire ? 1 : 0, 1), ask.material, scope, uint(rights, 1)]
+        const parts = [uint(HOLDERS[ask.holder], 1), uint(PROFILES[profile], 1), uint(row, 16), headHex(head), uint(retire ? 1 : 0, 1), ask.material, scope, uint(rights, 1)]
         const phone = ask.holder === 'phone'
         const on = retire ? { digest: zeroHash, epoch: head.epoch + 1n, writes: 0n } : head
         uint(on.epoch, 8)
@@ -278,6 +292,11 @@ function management(ask: ManagementAsk, place: Place, genesis: Hex, now: bigint)
 
 // --- votes ---
 
+function paymentType(p: PaymentType = 'leanSphincsF'): PaymentType {
+  if (!PAYMENT_TYPES.includes(p)) refuse('A payment key can’t have this key type.')
+  return p
+}
+
 function vote(ask: VoteAsk, place: Place): Encoded {
   const { chain, owner } = place
   const { row, content, site = '' } = ask
@@ -292,7 +311,7 @@ function vote(ask: VoteAsk, place: Place): Encoded {
     kind,
     body: concatHex([plan, uint(row, 16), stamp, safe, uint(size(name), 2), name, uint(size(bytes), 4), bytes]),
     plan: { expected: [{
-      op: 6, by: { profile: 'leanSphincsF', material: word(ask.key) },
+      op: 6, by: { profile: paymentType(ask.profile), material: word(ask.key) },
       digest: core => core.call('flatVoteDigest', { ctx: context(chain, owner, plan, row, stamp), safe: hexToBytes(safe), message: kind !== 0x10, payload: hexToBytes(payload) }),
     }] },
   }
@@ -467,6 +486,9 @@ export async function checkReply(core: Core, request: SignerRequest, bytes: Uint
   const { expected, material: rule } = planOf(request)
   const { material, proofs } = readReply(request, bytes)
   const statements = await signerStatements(core, request, rule && 'not' in rule ? material : undefined)
+  // The core has no check for a leanSPHINCS:160-v1 proof yet, and an unchecked proof is never
+  // accepted: a reply with one is refused whole until the check exists.
+  if (expected.some(e => e.by.profile === 'leanSphincs160')) refuse('This wallet can’t check a signature of this key type yet. Nothing was submitted.')
   for (const [i, { by }] of expected.entries()) {
     const holds = await core.call<boolean>('flatOriginalVerify', { publicKey: hexToBytes(by.material ?? material!), digest: hexToBytes(statements[i].digest), proof: proofs[i] })
     if (holds !== true) refuse('A signature in this reply doesn’t hold. Nothing was submitted.')

@@ -10,6 +10,7 @@ import { concatHex, createWalletClient, encodeAbiParameters, encodeDeployData, g
 const contracts = new URL('../../contracts/', import.meta.url)
 const read = path => JSON.parse(readFileSync(new URL(path, contracts), 'utf8'))
 const manifest = read('flat-owner.json')
+const lean160 = read('flat-leansphincs-160.json')
 const testToken = JSON.parse(readFileSync(new URL('../src/lib/flat-test-token.json', import.meta.url), 'utf8'))
 const factory = '0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67'
 const singleton = '0x29fcB43b46531BcA003ddC8FCB67FFE91900C762'
@@ -22,6 +23,26 @@ const fallbackHandler = '0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99'
 export function rowStampSlot(row) {
   const base = BigInt(keccak256(encodeAbiParameters(parseAbiParameters('uint128, uint256'), [row, 3n])))
   return toHex(base + 1n, { size: 32 })
+}
+
+/** The experimental leanSPHINCS 160 profile's two contracts, as flat-leansphincs-160.json lists
+ * them, through the same deployer: the verifier is upstream's creation bytecode as vendored, the
+ * adapter this checkout's build. Neither takes constructor arguments. `gas`: each deployment's
+ * limit, where Anvil's estimate doesn't do. */
+export async function deployLean160(client, account, gas) {
+  const creation = {
+    LeanSphincs: `0x${readFileSync(new URL(lean160.contracts.LeanSphincs.source, contracts), 'utf8').trim()}`,
+    LeanSphincs160Profile: read('out/LeanSphincs160Profile.sol/LeanSphincs160Profile.json').bytecode.object,
+  }
+  for (const [name, pin] of Object.entries(lean160.contracts)) {
+    if (keccak256(creation[name]) !== pin.creationCodeKeccak256) throw new Error(`Unexpected ${name} creation code`)
+    if (!await client.getCode({ address: pin.address })) {
+      const data = concatHex([pin.salt, creation[name]])
+      const hash = await client.sendTransaction({ chain: null, account, to: lean160.deployer, data, ...(gas ? { gas } : {}) })
+      if ((await client.waitForTransactionReceipt({ hash })).status !== 'success') throw new Error(`Deployment failed for ${name}`)
+    }
+    if (keccak256((await client.getCode({ address: pin.address })) ?? '0x') !== pin.runtimeKeccak256) throw new Error(`Unexpected ${name} runtime`)
+  }
 }
 
 export async function setupFlatLocal(url) {
@@ -47,6 +68,7 @@ export async function setupFlatLocal(url) {
     }
     if (await runtime(pin.address) !== pin.runtimeKeccak256) throw new Error(`Unexpected ${name} runtime`)
   }
+  await deployLean160(client, account)
   // Locally built Safe artifacts can have different metadata from the published release.
   // Read proxyCreationCode from this exact factory when deriving the integration Safe address.
   for (const [address, name] of [[factory, 'SafeProxyFactory'], [singleton, 'SafeL2'], [fallbackHandler, 'CompatibilityFallbackHandler'], [multiSend, 'MultiSendCallOnly']]) {

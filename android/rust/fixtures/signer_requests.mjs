@@ -11,9 +11,11 @@ const {
   hashTypedData, keccak256, padHex, parseAbi, parseAbiParameters, size, stringToHex, toHex, zeroAddress, zeroHash,
 } = createRequire(process.env.APP_PACKAGE ?? here('../../../app/package.json'))('viem')
 const manifest = JSON.parse(readFileSync(here('../../../contracts/flat-owner.json')))
+// The experimental type of payment keys, leanSPHINCS:160-v1, has a manifest of its own.
+const L160 = JSON.parse(readFileSync(here('../../../contracts/flat-leansphincs-160.json'))).profile.id
 
 const F = manifest.profiles.leanSphincsF.id, ORIGINAL = manifest.profiles.leanSphincsOriginal.id, D6 = manifest.profiles.d6.id
-const ids = { 1: F, 2: ORIGINAL, 3: D6 }
+const ids = { 1: F, 2: ORIGINAL, 3: D6, 4: L160 }
 const tag = s => keccak256(stringToHex(s))
 const key = s => tag(`signer request test key ${s}`)
 const abi = (types, values) => encodeAbiParameters(parseAbiParameters(types), values)
@@ -94,12 +96,17 @@ grant('replacement that retires first', { ...own, head: used, retire: true })
 grant('replacement after the retirement landed', { ...own, head: { digest: zeroHash, epoch: 4n, writes: 0n } })
 grant('shared Safe', { ...own, row: TEAM, head: used, scope: shared, rights: 8 })
 grant('guardian', { holder: 2, profile: 2, row: GUARDIAN, head: EMPTY, material: key('guardian'), scope: zeroAddress, rights: 32 })
+// Type 4: the material is the hash of the key's 40 bytes, and the statements are the same otherwise.
+grant('first payment key of type 4', { ...own, profile: 4 })
+grant('payment key of type 4 held by the computer', { ...own, holder: 1, profile: 4, material: key('computer, type 4') })
+grant('replacement of type 4 that retires first', { ...own, profile: 4, head: used, retire: true })
+grant('shared Safe, type 4', { ...own, profile: 4, row: TEAM, head: used, scope: shared, rights: 8 })
 
 const simple = (name, kind, parts, op, row, body, options = {}) => accepted.push({
   name, request: manage(kind, parts, options), ...(options.made && { made: options.made }),
   statements: (Array.isArray(op) ? op : [op]).map(o => ({ op: o, digest: statement(SEPOLIA, o, row, options.stamp ?? rootStamp(SEPOLIA), body) })),
 })
-for (const [profile, enable] of [[3, true], [2, true], [2, false]])
+for (const [profile, enable] of [[3, true], [2, true], [2, false], [4, true], [4, false]])
   simple(`${enable ? 'enable' : 'disable'} key type ${profile}`, 2, [u(profile, 1), u(enable ? 1 : 0, 1)], 0, 0n, abi('bytes32,bool,uint64', [ids[profile], enable, DEADLINE]))
 simple('rotate the manager', 3, [head(used), u(1, 1)], [1, 2], 0n,
   editBody(0n, used, { profile: F, material: key('next manager'), scope: zeroAddress, rights: 3 }, DEADLINE), { made: key('next manager') })
@@ -204,6 +211,16 @@ refuse('guardian with manager rights', 'guardian', grantRequest({ holder: 2, pro
 refuse('disable the manager key type', 'lock', manage(2, [u(1, 1), u(0, 1)]))
 refuse('retire the manager', 'retired', manage(4, [u(0n, 8), u(0n, 8)]))
 refuse('accept by another key', 'successor', manage(7, next, { stamp: key('guardian stamp') }))
+// Type 4 is for payment keys, and a payment key has type 1 or 4.
+const successor4 = [head(used), u(2n, 8), u(4, 1), key('successor')]
+refuse('manager of type 4', 'only for payment keys', manage(4, [u(1n, 8), u(3n, 8)], { profile: 4 }))
+refuse('new words of type 4', 'only for payment keys', manage(3, [head(used), u(4, 1)]))
+refuse('guardian of type 4', 'only for payment keys', grantRequest({ holder: 2, profile: 4, row: GUARDIAN, head: EMPTY, material: key('guardian'), scope: zeroAddress, rights: 32 }))
+refuse('guardian possession of type 4', 'only for payment keys', manage(5, [head(EMPTY), u(4, 1), key('guardian')]))
+refuse('release to a successor of type 4', 'only for payment keys', manage(6, successor4, { stamp: key('guardian stamp'), profile: 2, signer: key('guardian') }))
+refuse('accept by a successor of type 4', 'only for payment keys', manage(7, successor4, { stamp: key('guardian stamp'), profile: 4, signer: key('successor') }))
+refuse('payment key of type 2', "can't have that key type", grantRequest({ ...own, profile: 2 }))
+refuse('one-time payment key', "can't have that key type", grantRequest({ ...own, profile: 3 }))
 const badPay = (name, why, fields, options) => refuse(name, why, vote(0x10, packed({ ...PLAIN, ...fields }), options))
 badPay('zero-value call with no data', 'no amount', {})
 badPay('delegatecall', 'code', { operation: 1, value: 1n })

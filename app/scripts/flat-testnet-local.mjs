@@ -1,7 +1,8 @@
 // A loopback Anvil with a test network's chain id (default Base Sepolia, 84532) and the code the
 // flat wallet and a relayer in testnet mode pin there, at the real addresses: the seven shared flat
 // contracts, deployed through the CREATE2 deployer from the compiled artifacts (their runtime hashes
-// are the manifest's), and Safe's canonical contracts from e2e/safe-canonical.json and
+// are the manifest's), the experimental leanSPHINCS 160 profile's verifier and adapter the same way
+// (flat-local.mjs, deployLean160), and Safe's canonical contracts from e2e/safe-canonical.json and
 // e2e/simulate_tx_accessor.json (anvil_setCode). Stand-ins answer what a relayer reads of the
 // network besides, at addresses of their own that the relayer is told of (its local run's
 // RELAYER_ETH_USD_FEED_<id> and RELAYER_GAS_PRICE_ORACLE_<id>, `relayerEnv`): an ETH/USD feed (a
@@ -66,6 +67,7 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { concatHex, createWalletClient, encodeAbiParameters, encodeDeployData, getAddress, http, keccak256, parseEther, publicActions, toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
+import { deployLean160 } from './flat-local.mjs'
 
 const contracts = new URL('../../contracts/', import.meta.url)
 const read = path => JSON.parse(readFileSync(new URL(path, contracts), 'utf8'))
@@ -127,6 +129,7 @@ export async function stageTestnet(url, chainId, deployGas) {
     }
     if (await runtime(pin.address) !== pin.runtimeKeccak256) throw new Error(`Unexpected ${name} runtime`)
   }
+  await deployLean160(client, account, deployGas)
   const safe = fixture('safe-canonical.json').contracts
   const simulator = fixture('simulate_tx_accessor.json')
   for (const c of [...Object.values(safe), simulator]) {

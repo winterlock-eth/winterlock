@@ -1,7 +1,8 @@
 // The signer app's own Rust core as three phones, against the real contracts on Anvil: the wallet's
 // phone changes its recovery words, a guardian's phone enrols and releases, and a successor's phone
 // takes the wallet over and pays from it. Every proof here is checked by the contract, not only
-// against a digest computed beside it.
+// against a digest computed beside it. A second wallet's phone holds payment keys of the
+// leanSPHINCS:160-v1 type: the contract is the only check of their proofs here.
 //
 // It runs only where the phone was built for local chains beforehand:
 //   cargo build --locked --release -p winterlock-admin-tool --example signer_phone \
@@ -18,11 +19,13 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { FLAT_DEPLOYER } from '../src/lib/flat-address'
+import { D6_ABI } from '../src/lib/flat-d6'
 import { flatDeadline } from '../src/lib/flat-deadline'
+import { LEAN160_ID, LEAN160_PROFILE, LEAN160_PROOF_BYTES } from '../src/lib/flat-lean160'
 import { DEVICE, FACTORY_ABI, OWNER_ABI, addresses, connectFlat } from '../src/lib/flat-owner'
 import { voteEnvelope } from '../src/lib/flat-phone'
 import { SAFE_ABI, contractSignature, execCalldata, safeTx } from '../src/lib/safe'
-import { GUARDIAN_ROW, type ManagementAsk, type SignerRequest, checkReply, signerRequest } from '../src/lib/signer-request'
+import { GUARDIAN_ROW, type ManagementAsk, type SignerRequest, checkReply, readReply, signerRequest } from '../src/lib/signer-request'
 import { SAFE_141, initializer } from '../src/lib/solo'
 import * as admin from '../src/wasm/admin.js'
 import { directCore } from './flat-helpers'
@@ -33,6 +36,7 @@ const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSaf
 const required = process.env.PHONE_CORE_TESTS === '1'
 const anvil = it.skipIf(!required && (!existsSync(binary) || (!artifacts && process.env.FLAT_OWNER_TESTS !== '1')))
 const F = 'leanSphincsF' as const
+const L = 'leanSphincs160' as const
 const profile = manifest.profiles.leanSphincsF.id as Hex
 const to = getAddress('0x00000000000000000000000000000000000000ab')
 const RESET_ABI = parseAbi([
@@ -46,6 +50,17 @@ const RETIRE_ABI = parseAbi([
   'struct Signed { uint64 deadline; bytes proof; }',
   'function retireGroup(uint128,uint64,Signed,uint128)',
   'error InvalidProof()',
+])
+/** The owner's edit and configure with its errors, for the same. */
+const EDIT_ABI = parseAbi([
+  'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
+  'struct Profile { address adapter; bytes32 runtime; address dependency; bytes32 dependencyRuntime; bytes32 parameters; bool oneTime; }',
+  'struct Signed { uint64 deadline; bytes proof; }',
+  'function edit(uint128,uint128,Key,Signed,bytes,uint128)',
+  'function configure(uint128,Profile,bool,Signed,uint128)',
+  'error InvalidKey()',
+  'error InvalidProof()',
+  'error Inactive()',
 ])
 const folders: string[] = []
 
@@ -80,12 +95,16 @@ function phone(mode: 'setup' | 'guardian') {
   return {
     /** The key in its setup code. */
     key: toHex(code.subarray(4)),
-    /** Approves a request. The reply's proofs are checked here before the contract sees them. */
-    async answer(request: SignerRequest) {
+    /** Approves a request: the reply's bytes. */
+    reply(request: SignerRequest) {
       const { status, stdout, stderr } = show(request)
       expect(stderr).toBe('')
       expect(status).toBe(0)
-      return checkReply(core, request, read(stdout))
+      return read(stdout)
+    },
+    /** Approves a request. The reply's proofs are checked here before the contract sees them. */
+    async answer(request: SignerRequest) {
+      return checkReply(core, request, this.reply(request))
     },
     /** Why it refuses a request. */
     refusal(request: SignerRequest) {
@@ -97,7 +116,9 @@ function phone(mode: 'setup' | 'guardian') {
   }
 }
 
-anvil('changes the words, enrols a guardian and hands the wallet to a new phone, on chain', async () => {
+/** A new wallet's phone, its member and its funded Safe on a local chain of its own, with what the
+ * steps of a test read and send there. The test ends `proc`. */
+async function launch() {
   expect(existsSync(binary), 'the phone is not built: see the cargo line at the top of this file').toBe(true)
   vi.stubEnv('VITE_FLAT_RELAYER', '')
   const { proc, url, client } = await startFlatLocal()
@@ -122,10 +143,20 @@ anvil('changes the words, enrols a guardian and hands the wallet to a new phone,
     /** What every management request names: the wallet, its plan, and the manager as the chain has it. */
     const by = async (signer: Hex, stamp?: Hex) =>
       ({ chain, genesis, plan: await plan(), stamp: stamp ?? (await row(0n)).stamp, signer: { profile: F, material: signer } })
-    const key = (material: Hex, rights: number, scope: Address = zeroAddress) => ({ profile, material, scope, start: 0n, height: 0, rights })
+    const key = (material: Hex, rights: number, scope: Address = zeroAddress, type: Hex = profile) =>
+      ({ profile: type, material, scope, start: 0n, height: 0, rights })
     const edit = (target: bigint, next: ReturnType<typeof key>, until: bigint, grant: Hex, possession: Hex) =>
       local.send(owner, encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, target, next, { deadline: until, proof: grant }, possession, 0n] }))
+    return { proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edit }
+  } catch (e) {
+    proc.kill()
+    throw e
+  }
+}
 
+anvil('changes the words, enrols a guardian and hands the wallet to a new phone, on chain', async () => {
+  const { proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edit } = await launch()
+  try {
     /** A payment key on `holder`'s phone for the wallet's own Safe, granted by the manager `signer`. */
     const pair = async (holder: ReturnType<typeof phone>, signer: Hex) => {
       const until = await deadline()
@@ -232,6 +263,111 @@ anvil('changes the words, enrols a guardian and hands the wallet to a new phone,
     const fresh = await pair(successor, successor.key)
     expect(fresh).not.toBe(first)
     await pay(successor, fresh)
+  } finally {
+    proc.kill()
+  }
+}, 180_000)
+
+anvil('allows the leanSPHINCS:160-v1 type, pairs payment keys of it and pays with them, on chain', async () => {
+  const { proc, local, client, chain, wallet, genesis, owner, safe, head, row, plan, deadline, by, key, edit } = await launch()
+  try {
+    const active = () => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'active', args: [LEAN160_ID] })
+    const place = async () => ({ plan: await plan(), stamp: (await row(DEVICE)).stamp })
+    /** A key of the type on the phone for the wallet's own Safe, granted by the words; with
+     * `retire`, in place of the keys before it. The browser can't check a proof of this type yet
+     * (checkReply refuses the reply whole), so the reply is only cut into its parts: the contract
+     * is what checks them. */
+    const grant = async (retire: boolean) => {
+      const until = await deadline()
+      const request = signerRequest({
+        ...await by(genesis), kind: 'grant', holder: 'phone', profile: L, material: zeroHash, row: DEVICE,
+        head: await head(1n), retire, scope: safe, rights: 24, deadline: until,
+      })
+      const reply = wallet.reply(request)
+      await expect(checkReply(core, request, reply)).rejects.toThrow('can’t check a signature of this key type yet')
+      const { material, proofs } = readReply(request, reply)
+      expect(proofs.map(x => x.length)).toEqual([4_660, LEAN160_PROOF_BYTES, ...(retire ? [4_660] : [])])
+      const [granted, possession, retirement] = proofs.map(x => toHex(x))
+      return { until, next: key(material!, 24, safe, LEAN160_ID), granted, possession, retirement }
+    }
+    /** One wei from the Safe at its next nonce, approved by the phone's key `paymentKey` in the
+     * place that `registered` names: the transaction and the key's proof. */
+    const vote = async (paymentKey: Hex, registered: { plan: Hex; stamp: Hex }) => {
+      const nonce = await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })
+      const tx = safeTx({ to, value: 1n, data: '0x', nonce })
+      const request = signerRequest({ chain, genesis, row: DEVICE, safe, key: paymentKey, profile: L, content: tx, ...registered })
+      const { proofs: [proof] } = readReply(request, wallet.reply(request))
+      expect(proof.length).toBe(LEAN160_PROOF_BYTES)
+      return { tx, proof }
+    }
+    const call = (tx: Parameters<typeof execCalldata>[0], proof: Uint8Array) => execCalldata(tx, contractSignature(owner, voteEnvelope(tx, toHex(proof))))
+    const pay = async (paymentKey: Hex) => {
+      const before = await client.getBalance({ address: to })
+      const { tx, proof } = await vote(paymentKey, await place())
+      await local.send(safe, call(tx, proof))
+      expect(await client.getBalance({ address: to })).toBe(before + 1n)
+    }
+
+    // Kind 01: the phone makes its key and proves possession, the words grant it. The member
+    // doesn't allow the type yet, so it refuses the key.
+    expect(await active()).toBe(false)
+    const first = await grant(false)
+    const install = (g: typeof first) => client.simulateContract({
+      account: local.account, address: owner, abi: EDIT_ABI, functionName: 'edit',
+      args: [0n, DEVICE, g.next, { deadline: g.until, proof: g.granted }, g.possession, 0n],
+    })
+    await expect(install(first)).rejects.toThrow('InvalidKey')
+
+    // Kind 02: the words allow the type. The grant from before then holds as it is: allowing a
+    // type changes nothing that a grant signs.
+    const configured = await deadline()
+    const allow = signerRequest({ ...await by(genesis), kind: 'configure', profile: L, enable: true, deadline: configured })
+    const { proofs: [allowed] } = await wallet.answer(allow)
+    const configure = encodeFunctionData({
+      abi: D6_ABI, functionName: 'configure', args: [0n, LEAN160_PROFILE, true, { deadline: configured, proof: allowed.proof }, 0n],
+    })
+    await local.send(owner, configure)
+    expect(await active()).toBe(true)
+    // A type is allowed once.
+    await expect(client.call({ account: local.account, to: owner, data: configure })).rejects.toThrow()
+    // A grant whose possession proof is damaged, or is the words' own proof, is refused.
+    const damaged = hexToBytes(first.possession)
+    damaged[damaged.length - 1] ^= 1
+    await expect(install({ ...first, possession: toHex(damaged) })).rejects.toThrow('InvalidProof')
+    await expect(install({ ...first, possession: first.granted })).rejects.toThrow()
+    await edit(DEVICE, first.next, first.until, first.granted, first.possession)
+    expect((await row(DEVICE)).key).toEqual(first.next)
+
+    // Kind 10: the key pays, twice, the phone restarted in between. Each payment is one of the
+    // key's signatures, which the phone counts.
+    await pay(first.next.material)
+    await pay(first.next.material)
+    // The Safe refuses a payment whose proof is damaged, and one whose proof is for another payment.
+    const { tx, proof } = await vote(first.next.material, await place())
+    const bad = proof.slice()
+    bad[bad.length - 1] ^= 1
+    await expect(client.call({ account: local.account, to: safe, data: call(tx, bad) })).rejects.toThrow()
+    await expect(client.call({ account: local.account, to: safe, data: call({ ...tx, value: 2n }, proof) })).rejects.toThrow()
+    // Asked again for the same payment, the phone answers with the same proof.
+    expect(toHex((await vote(first.next.material, await place())).proof)).toBe(toHex(proof))
+    await local.send(safe, call(tx, proof))
+
+    // Kind 01 with a retirement: a second key of the type on the same phone replaces the first.
+    const earlier = await place()
+    const second = await grant(true)
+    expect(second.next.material).not.toBe(first.next.material)
+    await local.send(owner, encodeFunctionData({
+      abi: OWNER_ABI, functionName: 'retireGroup', args: [0n, 1n, { deadline: second.until, proof: second.retirement }, 0n],
+    }))
+    expect((await row(DEVICE)).stamp).toBe(zeroHash)
+    await edit(DEVICE, second.next, second.until, second.granted, second.possession)
+    expect((await row(DEVICE)).key).toEqual(second.next)
+    await pay(second.next.material)
+    // The first key went with the retirement. Its phone still signs in the place it knows, and
+    // the Safe passes on the owner's InvalidProof() (0x09bde339): the row holds the second key.
+    const outdated = await vote(first.next.material, earlier)
+    await expect(client.call({ account: local.account, to: safe, data: call(outdated.tx, outdated.proof) })).rejects.toThrow(/0x09bde339/)
+    expect(await client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' })).toBe(4n)
   } finally {
     proc.kill()
   }
